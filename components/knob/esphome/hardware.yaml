@@ -308,6 +308,9 @@ light:
   - platform: monochromatic
     id: backlight
     name: Backlight
+    # knob_ui owns the backlight (active and dim levels from the integration's settings): not an
+    # entity in Home Assistant, where a change would be overwritten at the next wake or dim.
+    internal: true
     output: backlight_pwm
     restore_mode: ALWAYS_ON
     default_transition_length: 0s

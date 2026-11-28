@@ -24,6 +24,9 @@ static constexpr uint32_t BATTERY_ARC_MS = 3000;
 // acts on the pushed value (a waking turn, or one right after entering a view).
 static constexpr uint32_t PENDING_TURN_MS = 1000;
 static constexpr int MAX_DIM_AFTER_S = 86400;
+// The development duty mode (set_screen "duty:<n>") ends by itself after this long, so a forgotten
+// sweep does not leave the screen at a raw duty with dimming off.
+static constexpr uint32_t TEST_DUTY_MS = 60000;
 // The system rail: 4.39-4.41 V measured on USB, 4.06 V on battery (a full cell is 4.2 V).
 static constexpr float USB_ON_V = 4.25f;
 static constexpr float USB_OFF_V = 4.22f;
@@ -140,6 +143,10 @@ void KnobUI::loop() {
   this->check_battery_();
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
+  if (this->test_duty_ >= 0 && now - this->test_duty_since_ms_ >= TEST_DUTY_MS) {
+    ESP_LOGI(TAG, "backlight test duty ended after %u s", (unsigned) (TEST_DUTY_MS / 1000));
+    this->end_test_duty_();
+  }
   if (this->screen_ == Screen::ACTIVE && this->dim_after_s_ > 0 && this->test_duty_ < 0 &&
       lv_display_get_inactive_time(nullptr) > this->dim_after_s_ * 1000)
     this->set_screen_(Screen::DIM);
@@ -159,6 +166,7 @@ void KnobUI::check_online_() {
   this->turn_.active = false;
   this->focus_.active = false;
   this->pending_.active = false;
+  this->last_local_key_.clear();  // a turn made before the drop no longer holds back the next push
   this->focus_area_.clear();
   this->focus_view_.clear();
   this->fresh_.clear();
@@ -239,7 +247,7 @@ void KnobUI::set_model(const std::string &json) {
     auto &list = this->sources_[kv.key().c_str()];
     for (JsonVariantConst s : kv.value()["sources"].as<JsonArrayConst>())
       if (list.size() < MAX_SOURCES)
-        list.push_back(cut_label(str_of(s)));
+        list.push_back(str_of(s));  // whole: sent back in "source:<name>"; cut for display only
   }
   this->scenes_.clear();
   for (JsonPairConst kv : root["light"].as<JsonObjectConst>()) {
@@ -325,7 +333,13 @@ void KnobUI::set_values(const std::string &json) {
       air += (air.empty() ? "" : " · ") + std::string(buf);
     }
     this->ov_air_ = air;
-    this->ov_playing_ = cut_label(str_of(ov["playing"]));
+    // `player` and `player_state` (the state translated through the model's strings); an older
+    // integration sends only `playing`, "<name> · <state>" untranslated.
+    const std::string player = str_of(ov["player"]);
+    const std::string player_state = str_of(ov["player_state"]);
+    this->ov_playing_ = cut_label(player.empty() || player_state.empty()
+                                      ? str_of(ov["playing"])
+                                      : player + " · " + this->state_text_(player_state));
   }
   const std::string key = area + "/" + view;
   this->fresh_.insert(key);
@@ -387,7 +401,8 @@ void KnobUI::set_screen(const std::string &mode) {
   } else if (mode == "off") {
     this->set_screen_(Screen::OFF);
   } else if (mode.rfind("duty:", 0) == 0) {
-    // Development: a raw backlight duty in per mille, held until the next input or set_screen.
+    // Development: a raw backlight duty in per mille, held until the next input or set_screen, at
+    // most TEST_DUTY_MS.
     // For finding the lowest visible duty (README, "Measured"); the integration never sends it.
     char *end = nullptr;
     const long raw = strtol(mode.c_str() + 5, &end, 10);
@@ -399,6 +414,7 @@ void KnobUI::set_screen(const std::string &mode) {
     lv_display_trigger_activity(nullptr);
     this->set_screen_(Screen::ACTIVE);
     this->test_duty_ = permille;
+    this->test_duty_since_ms_ = millis();
     this->apply_backlight_();
   } else {
     ESP_LOGW(TAG, "screen mode '%s' unknown (on, dim, off)", mode.c_str());
@@ -478,7 +494,8 @@ std::string KnobUI::str_(const char *key, const char *fallback) const {
 }
 
 std::string KnobUI::state_text_(const std::string &state) const {
-  static const char *const KNOWN[] = {"playing", "paused", "idle", "off", "on", "unavailable"};
+  static const char *const KNOWN[] = {"playing", "paused", "idle",    "off",
+                                      "on",      "standby", "buffering", "unavailable"};
   for (const char *k : KNOWN)
     if (state == k)
       return this->str_(k, k);
@@ -1255,7 +1272,8 @@ void KnobUI::render_picker_() {
   std::vector<std::string> rows;
   if (this->overlay_ == Overlay::SOURCES) {
     set_text(this->p_header_, this->str_("inputs", "Input"));
-    rows = this->sources_[area];
+    for (const auto &s : this->sources_[area])
+      rows.push_back(cut_label(s));
   } else {
     set_text(this->p_header_, this->str_("scenes", "Scenes"));
     for (const auto &s : this->scenes_[area])

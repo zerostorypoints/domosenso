@@ -1,6 +1,6 @@
 {
   "meta": {
-    "description": "A handheld round knob with a touch screen for the sofa table or a stand. Turn it for the volume or the brightness of the area in front of you, with a haptic click per step and the LED ring showing the value; look at it for a glance at the apartment; swipe up for the home's quick actions. Its areas, entities and quick actions come from Home Assistant, so a new area needs no new firmware.",
+    "description": "A handheld round knob with a touch screen for the sofa table or a stand. Turn it for the volume or the brightness of the area in front of you, with the knob's own click per detent, a haptic pulse at either end and the LED ring showing the value; look at it for a glance at the apartment; swipe up for the home's quick actions. Its areas, entities and quick actions come from Home Assistant, so a new area needs no new firmware.",
     "devices": {
       "guition-jc3636k718c": {
         "description": "A round ESP32-S3 board inside a rotary knob: a 1.8-inch 360x360 touch screen, a haptic motor, an LED ring of twelve LEDs and a Li-ion battery with a power switch.",

@@ -9,8 +9,8 @@
 # larger one is refused and the previous one kept, above 24576 bytes the knob logs a warning). Every
 # received model logs its length ("set_model: <n> bytes").
 #
-# Events go to Home Assistant only once the device may perform Home Assistant actions (the
-# component's README, "Manual steps").
+# The event needs no "Allow the device to perform Home Assistant actions": Home Assistant's ESPHome
+# integration fires esphome.* events without it (the component's README, "Manual steps").
 
 api:
   actions:
@@ -31,7 +31,7 @@ api:
         - lambda: 'id(knob).set_settings(settings);'
     - action: knob_set_screen
       variables:
-        mode: string  # on | dim | off
+        mode: string  # on | dim | off (duty:<per mille> is a development mode outside protocol v1)
       then:
         - lambda: 'id(knob).set_screen(mode);'
 

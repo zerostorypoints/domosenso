@@ -15,9 +15,10 @@ has both, quick actions, and the dim and start-view settings.
   release BOOT. The USB-Serial/JTAG port then shows up (`/dev/cu.usbmodem…` on macOS,
   `/dev/ttyACM…` on Linux).
 - **The encoder is two switches, not a quadrature encoder, and has no press.** Each detent gives one
-  short pulse on GPIO1 (clockwise) or GPIO2 (anticlockwise), active low. The firmware reads them as
-  two `gpio` binary sensors; ESPHome's `rotary_encoder` misreads them. A tap on the screen is the
-  press.
+  short pulse on GPIO1 (clockwise) or GPIO2 (anticlockwise), active low. The firmware counts them
+  with its own interrupt component `knob_encoder`, a pulse-length decoder ("Measured" below);
+  ESPHome's `rotary_encoder` misreads them, and polled `gpio` binary sensors lose steps while the
+  display redraws. A tap on the screen is the press.
 - **GPIO0 is BOOT and the LED ring's data line.** ESPHome warns about the strapping pin; the
   firmware sets `ignore_strapping_warning`. The ring stays dark while the board resets, which is
   harmless.
@@ -52,19 +53,20 @@ None of these is done by `domosenso`; a person does them once per knob.
    ```
 
    The factory image is the knob firmware with Improv over USB serial and a fallback access point:
-   give it the Wi-Fi from web.esphome.io, or join its access point. Then flash the device file that
-   `domosenso add` wrote (`esphome/<name>.yaml`) over the air; every later firmware goes over the
-   air too.
+   give it the Wi-Fi from web.esphome.io, or join its access point. **Flash the device file that
+   `domosenso add` wrote (`esphome/<name>.yaml`) over the air right after provisioning:** the
+   factory image has an open fallback access point and OTA without a password, the device file
+   has neither. Every later firmware goes over the air too.
 2. **Adopt the node** in Home Assistant: Settings → Devices & services → Discovered → ESPHome, with
    the API key from the home's ESPHome secrets.
-3. **Allow the device to perform Home Assistant actions.** Settings → Devices & services → ESPHome
-   → the knob → Configure → *Allow the device to perform Home Assistant actions*. Without it the
-   knob's events never reach Home Assistant: turns and taps do nothing.
-4. **Install `domosenso_knob` through HACS.** It lives in its own repository, which is published
-   later; this manifest's `repo` field is set then. Until then it is copied by hand into
-   `custom_components/domosenso_knob/`. Restart Home Assistant, then Settings → Devices & services
-   → Add integration → Domosenso Knob, and pick the knob. `domosenso status` lists it as
-   `integration domosenso_knob (manual)`.
+3. **"Allow the device to perform Home Assistant actions" is not needed**; leave it off. Home
+   Assistant 2026.9's ESPHome integration fires the knob's `esphome.*` events without it, and Home
+   Assistant calling the knob's own actions (`knob_set_model` and the others) never needs it.
+4. **Install `domosenso_knob` through HACS.** It lives in its own repository,
+   https://github.com/docere-priv/domosenso-knob: add it in HACS as a custom repository of type
+   Integration and install it (or copy `custom_components/domosenso_knob/` by hand). Restart Home
+   Assistant, then Settings → Devices & services → Add integration → Domosenso Knob, and pick the
+   knob. `domosenso status` lists it as `integration domosenso_knob (manual)`.
 
 ## Measured
 
@@ -81,7 +83,8 @@ From the first unit (2026-11-28):
   the screen went dark. knob_ui maps levels 1-100 % onto the duties from `BACKLIGHT_MIN_DUTY`
   (knob_ui.h, provisional 2 %) to 100 %; the lowest visible duty is found with
   `tools/knob_probe.py --duty-sweep` in the integration's repository (`knob_set_screen` mode
-  `duty:<per mille>`, a development mode the integration never sends).
+  `duty:<per mille>`, a development mode the integration never sends; it ends by itself after
+  60 s).
 
 Not measured yet:
 
@@ -97,6 +100,8 @@ actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
 version; a knob whose firmware and integration disagree shows "update the integration".
 
 The firmware draws at most 16 carousel entries, 12 quick actions per list, 24 scenes and 8 inputs
-per area and 48 characters per label, and takes a model of at most 32768 bytes: a larger one is
-refused and the previous one kept (above 24576 bytes it logs a warning). Each model's length is
+per area and 48 characters per label (an input's name arrives whole, for `select_source`, and is
+cut for display), and takes a model of at most 32768 bytes: a larger one is refused and the
+previous one kept (above 24576 bytes it logs a warning). The integration measures the model before
+sending it and, above 32768 bytes, cuts scenes per area, then inputs, until it fits. Each model's length is
 logged (`set_model: <n> bytes`). A demo home's model is about 1.2 KB.

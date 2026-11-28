@@ -6,7 +6,7 @@ photo: null
 component: knob
 tested:
   homes: 0
-  note: "Flash layout and download mode read on a unit with esptool; display, touch, knob, ring and haptics run under ESPHome in two public configurations. The catalog's firmware has not run on a unit yet."
+  note: "Flash layout and download mode read on a unit with esptool. The catalog's firmware ran on one unit on 2026-11-28: display, touch, knob (knob_encoder), ring, haptics and battery."
 # SPEC-058. Sold as a "1.85-inch knob screen": an ESP32-S3R8 (octal PSRAM 80 MHz, 16 MB flash,
 # USB-Serial/JTAG) inside a rotary knob around a round 360x360 ST77916 QSPI display.
 #
@@ -15,7 +15,7 @@ tested:
 # | display  | 1.8" round IPS 360x360, ST77916, QSPI  | clk 11, cs 12, data 13-16, reset 17, TE 18 unused |
 # | backlight| PWM                                    | 21                                                |
 # | touch    | CST816, I2C 0x15                       | SDA 9, SCL 10, INT 7, RST 8                       |
-# | knob     | detent switches, not quadrature, no press | GPIO1 clockwise, GPIO2 anticlockwise, active low |
+# | knob     | detent switches, not quadrature, no press | GPIO1 clockwise, GPIO2 anticlockwise, active low; knob_encoder |
 # | LED ring | WS2812, 12 LEDs (13 in the vendor code), GRB | GPIO0 (also BOOT: strapping pin)            |
 # | haptics  | DRV2605L + LRA, I2C 0x5A               | the touch's bus                                   |
 # | battery  | Li-ion, charger, power switch          | ADC GPIO6, divided by 2                           |

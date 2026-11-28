@@ -7,15 +7,16 @@ component 0.1.0 (SPEC-058). The component's README has the first flash, the back
 ## Parts and pins
 
 Read from the vendor schematics as collected by two public ESPHome configurations, and the flash
-layout and download mode confirmed on a unit with `esptool`. The rest is **assumed until a unit runs
-the catalog's firmware**.
+layout and download mode confirmed on a unit with `esptool`. The catalog's firmware ran on one unit
+on 2026-11-28 with these pins (display, touch, knob, ring, haptics, battery); the component's README
+has what was measured.
 
 | part | what | pins / notes |
 |---|---|---|
 | SoC | ESP32-S3R8, octal PSRAM 80 MHz, 16 MB flash | USB-Serial/JTAG |
 | display | 1.8" round IPS 360x360, ST77916, QSPI | clk 11, cs 12, data 13-16, reset 17, TE 18 unused; backlight 21 (PWM) |
 | touch | CST816, I2C 0x15 | SDA 9, SCL 10, INT 7, RST 8 |
-| knob | detent switches, **not quadrature**, **no press** | GPIO1 clockwise pulse, GPIO2 anticlockwise (active low): two `gpio` binary sensors, never `rotary_encoder` |
+| knob | detent switches, **not quadrature**, **no press** | GPIO1 clockwise pulse, GPIO2 anticlockwise (active low): the interrupt component `knob_encoder`, never `rotary_encoder` |
 | LED ring | WS2812, 12 LEDs (13 in the vendor code), GRB | data GPIO0 (also BOOT: strapping warning, ring stays dark at reset) |
 | haptics | DRV2605L + LRA, I2C 0x5A | external component `RAR/esphome-drv2605` |
 | power | Li-ion, charger, power switch | the switch is the only power cycle; battery ADC GPIO6 (divided by 2) |
@@ -24,8 +25,11 @@ the catalog's firmware**.
 
 ## Quirks
 
-- **The knob is two switches.** Each detent gives one short pulse (50-80 ms) on GPIO1 or GPIO2.
-  A quadrature decoder (`rotary_encoder`) misreads it; the firmware counts the pulses.
+- **The knob is two switches.** Each detent gives one short active-low pulse on GPIO1 or GPIO2,
+  measured 3.9-80 ms long on one unit (2026-11-28); the other line shows glitches shorter than
+  30 us. A quadrature decoder (`rotary_encoder`) misreads it, and polled `gpio` binary sensors lose
+  steps while the display redraws; the firmware's `knob_encoder` counts a detent when a pulse of at
+  least 1 ms ends.
 - **The knob has no press.** A tap on the screen is the "press".
 - **GPIO0 is BOOT and the LED ring's data line.** ESPHome warns about the strapping pin; the ring
   stays dark during reset, which is harmless.

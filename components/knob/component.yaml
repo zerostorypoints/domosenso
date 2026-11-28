@@ -24,7 +24,7 @@ host:
 # its own repository (https://github.com/docere-priv/domosenso-knob), installed through HACS
 # (docs/integrate-a-device.md).
 integrations:
-  - {name: esphome, source: core, setup: "flash the factory image over USB, adopt the node in Settings → Devices & services, then allow the device to perform Home Assistant actions"}
+  - {name: esphome, source: core, setup: "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"}
   - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", setup: "add it and pick the knob"}
 
 # One node per knob; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).
@@ -58,10 +58,10 @@ artifacts:
 provides:
   entities:
     - {id: "number.<knob>_dim_after", stability: additive-only, from: domosenso_knob, note: "seconds, default 20"}
-    - {id: "number.<knob>_dim_level", stability: additive-only, from: domosenso_knob, note: "percent, default the lowest visible level"}
-    - {id: "number.<knob>_active_level", stability: additive-only, from: domosenso_knob, note: "percent, default 70"}
-    - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, default 2"}
-    - {id: "number.<knob>_brightness_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, default 5"}
+    - {id: "number.<knob>_dim_level", stability: additive-only, from: domosenso_knob, note: "percent, 1-50, default 10 (provisional)"}
+    - {id: "number.<knob>_active_brightness", stability: additive-only, from: domosenso_knob, note: "percent, 10-100, default 40"}
+    - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-20, default 1"}
+    - {id: "number.<knob>_brightness_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-25, default 5"}
     - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "Last used (default), Overview or an area's view"}
     - {id: "text.<knob>_quick_actions", stability: additive-only, from: domosenso_knob, note: "the apartment's quick actions, a JSON list"}
   events:

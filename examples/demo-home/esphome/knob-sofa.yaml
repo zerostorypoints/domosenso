@@ -1,8 +1,8 @@
 # knob-sofa: a knob. Written once by `domosenso add` from knob 0.1.0,
 # this home's file from now on; the package is the catalog's at that tag.
 #
-# After adopting the node in Home Assistant, allow it to perform Home Assistant actions (the
-# component's README, "Manual steps"): the knob reports every turn and tap as an event.
+# "Allow the device to perform Home Assistant actions" is not needed after adopting the node: Home
+# Assistant receives the knob's events without it (the component's README, "Manual steps").
 substitutions:
   name: "knob-sofa"
   friendly_name: "Sofa knob"

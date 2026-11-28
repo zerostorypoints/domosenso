@@ -1,6 +1,6 @@
 {
   "meta": {
-    "description": "Okrągłe pokrętło z ekranem dotykowym na stolik przy kanapie albo na podstawkę. Obrót zmienia głośność albo jasność w pomieszczeniu, w którym jesteś, z wyczuwalnym kliknięciem na każdy krok i pierścieniem LED pokazującym wartość; jedno spojrzenie pokazuje całe mieszkanie; przesunięcie w górę otwiera szybkie akcje domu. Pomieszczenia, encje i szybkie akcje przychodzą z Home Assistanta, więc nowe pomieszczenie nie wymaga nowego oprogramowania.",
+    "description": "Okrągłe pokrętło z ekranem dotykowym na stolik przy kanapie albo na podstawkę. Obrót zmienia głośność albo jasność w pomieszczeniu, w którym jesteś, z własnym kliknięciem pokrętła na każdym ząbku, wyczuwalnym impulsem na obu końcach zakresu i pierścieniem LED pokazującym wartość; jedno spojrzenie pokazuje całe mieszkanie; przesunięcie w górę otwiera szybkie akcje domu. Pomieszczenia, encje i szybkie akcje przychodzą z Home Assistanta, więc nowe pomieszczenie nie wymaga nowego oprogramowania.",
     "devices": {
       "guition-jc3636k718c": {
         "description": "Okrągła płytka ESP32-S3 w pokrętle: ekran dotykowy 1,8 cala 360x360, silniczek wibracyjny, pierścień dwunastu diod LED i akumulator litowo-jonowy z wyłącznikiem.",

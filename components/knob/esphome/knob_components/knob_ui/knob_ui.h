@@ -23,7 +23,7 @@ static constexpr size_t MAX_CAROUSEL = 16;
 static constexpr size_t MAX_ACTIONS = 12;
 static constexpr size_t MAX_SCENES = 24;  // the picker scrolls
 static constexpr size_t MAX_SOURCES = 8;
-static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes
+static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes; source names arrive whole
 // The largest model the knob takes; a larger one is refused and the previous one kept. The
 // limits above give 3-8 KB for a real home; 32 KiB leaves room. The integration may warn above
 // MODEL_WARN_BYTES.
@@ -125,19 +125,19 @@ class KnobUI : public Component {
   std::map<std::string, std::string> strings_;
   std::vector<Entry> carousel_;
   std::map<std::string, std::string> media_entity_;
-  std::map<std::string, std::vector<std::string>> sources_;
+  std::map<std::string, std::vector<std::string>> sources_;  // whole names: select_source needs them
   std::map<std::string, std::vector<Scene>> scenes_;
   std::map<std::string, std::vector<Action>> actions_;
   std::map<std::string, MediaValues> media_;
   std::map<std::string, LightValues> light_;
   std::string ov_temp_, ov_air_, ov_playing_;
 
-  // -- settings (defaults until Home Assistant sends them) --
+  // -- settings (the integration's defaults, until Home Assistant sends them) --
   uint32_t dim_after_s_{20};
-  int dim_level_{5};  // provisional: the lowest level visible at night is measured later
-  int active_level_{70};
+  int dim_level_{10};
+  int active_level_{40};
   std::string start_view_{"last"};
-  int volume_step_{2};
+  int volume_step_{1};
   int brightness_step_{5};
 
   // -- where the knob is --
@@ -162,6 +162,7 @@ class KnobUI : public Component {
   PendingTurn pending_;
   std::set<std::string> fresh_;  // area/view keys pushed since the last focus change
   int test_duty_{-1};            // per mille, from set_screen "duty:<n>"; -1 = off
+  uint32_t test_duty_since_ms_{0};  // the duty mode ends by itself after TEST_DUTY_MS
   bool shield_pressed_{false};
   uint32_t last_turn_send_ms_{0}, last_focus_send_ms_{0};
 
