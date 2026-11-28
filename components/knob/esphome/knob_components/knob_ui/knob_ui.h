@@ -78,7 +78,8 @@ struct Reading {
 struct ClimateValues {
   bool known{false};
   std::vector<Reading> readings;
-  std::string level;  // good | fair | poor; empty: no level
+  std::string level;  // good | fair | poor, all readings (the ring); empty: no level
+  std::string air_level;  // the air readings only (the verdict); empty: none sent
   std::map<std::string, std::string> levels;  // per reading, when the values carry `levels`
 };
 
@@ -87,6 +88,7 @@ struct Summary {
   bool known{false};
   float temp{NAN}, humidity{NAN};
   std::string level;  // the room's Climate & air level; empty: none
+  std::string air_level;  // its air readings' level ("● Air fair"); empty: none
   bool has_media{false};
   std::string media_state, media_title;
   bool has_light{false}, light_on{false};

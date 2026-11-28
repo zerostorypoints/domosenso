@@ -63,23 +63,28 @@ export function viewsWith(views, view, on) {
 }
 
 // The scene rows: the chosen ones in their order (a chosen scene that is gone stays, so it can be
-// taken off), then the area's others in the default order. `null` is every scene, in that order.
+// taken off), then the area's others in the default order. `null` is every scene, in that order,
+// up to MAX_SCENES: the knob takes no more (the integration cuts the rest), so those show off.
 export function sceneRows(available, chosen) {
   const label = new Map(available.map((s) => [s.id, s.label]));
-  if (chosen == null) return available.map((s) => ({ id: s.id, label: s.label, on: true, gone: false }));
+  if (chosen == null) return available.map((s, i) => ({ id: s.id, label: s.label, on: i < MAX_SCENES, gone: false }));
   const rows = chosen.map((id) => ({ id, label: label.get(id) ?? id, on: true, gone: !label.has(id) }));
   for (const s of available) if (!chosen.includes(s.id)) rows.push({ id: s.id, label: s.label, on: false, gone: false });
   return rows;
 }
 
-// The explicit list a change makes of the area's scenes.
+// The explicit list a change makes of the area's scenes: from `null`, the first MAX_SCENES (what
+// the knob shows), so unticking one of many never sends a list the integration would cut.
 export function chosenScenes(available, chosen) {
-  return chosen == null ? available.map((s) => s.id) : chosen.slice();
+  return chosen == null ? available.slice(0, MAX_SCENES).map((s) => s.id) : chosen.slice();
 }
 
+// The list with one scene switched; unticking the last one is `null` (all scenes, the default):
+// an empty list would leave the knob's Lights tap with nothing.
 export function toggledScenes(available, chosen, id) {
   const list = chosenScenes(available, chosen);
-  return list.includes(id) ? list.filter((s) => s !== id) : [...list, id];
+  const next = list.includes(id) ? list.filter((s) => s !== id) : [...list, id].slice(0, MAX_SCENES);
+  return next.length ? next : null;
 }
 
 export function movedScene(available, chosen, id, delta) {

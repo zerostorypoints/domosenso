@@ -91,6 +91,8 @@ const STYLE = `
   .action .confirm-row { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--mut); }
   .action ha-icon { color: var(--mut); --mdc-icon-size: 22px; }
   .scene.gone .scene-name, .muted { color: var(--mut); }
+  .not-found { flex: 1 0 100%; font-size: 12.5px; color: var(--error-color, #c62828); }
+  .label .not-found { display: block; }
   .linkish { min-height: 44px; margin: 0; padding: 0 4px; border: 0; background: none; color: var(--acc); font: inherit;
     font-size: 14px; cursor: pointer; }
   button.row.number { box-sizing: border-box; width: 100%; margin: 0; padding: 6px 0; border: 0; border-top: 1px solid var(--line);
@@ -201,8 +203,15 @@ class KnobSettingsCard extends HTMLElement {
     return this._hass?.states?.[entityId]?.attributes?.friendly_name || entityId;
   }
 
+  // An entity the settings name that Home Assistant does not have (renamed, deleted): the knob
+  // leaves it out, and the card says so.
+  missing(entityId) {
+    return !!entityId && !!this._hass?.states && !(entityId in this._hass.states);
+  }
+
   async _load() {
     const run = (this._loads = (this._loads || 0) + 1);
+    const answered = this._answered || 0;
     if (this._status !== "ready") this._render();
     try {
       let entry = this._config?.entry_id || null;
@@ -219,10 +228,16 @@ class KnobSettingsCard extends HTMLElement {
       }
       const data = await this._hass.callWS({ type: `${DOMAIN}/settings`, entry_id: entry });
       if (run !== this._loads) return;   // a newer load (another entry_id) wins
+      // Patches made while this load was out stay on top of what it read (their writes are still
+      // queued); those of another knob are dropped.
+      const same = entry === this._loadedEntry;
+      if (!same) this._pending = [];
       this._entry = entry;
-      this._data = data;
-      this._stored = data.settings;
-      this._pending = [];
+      this._loadedEntry = entry;
+      // A write answered meanwhile is newer than what this load read: its settings stay.
+      if (!same || answered === (this._answered || 0)) this._stored = data.settings;
+      this._data = { ...data, settings: this._stored };
+      this._data.settings = this._shown();
       this._status = "ready";
     } catch (err) {
       if (run !== this._loads) return;
@@ -252,6 +267,7 @@ class KnobSettingsCard extends HTMLElement {
       try {
         const answer = await this._hass.callWS({ type: `${DOMAIN}/settings/update`, entry_id: this._entry, patch });
         this._stored = answer.settings;
+        this._answered = (this._answered || 0) + 1;
         this._pending = this._pending.filter((p) => p !== patch);
       } catch (err) {
         this._error = this.t("save_failed", { error: errorText(err) });
@@ -395,6 +411,8 @@ class KnobSettingsCard extends HTMLElement {
       h(home ? "h2" : "h3", {}, this.t(home ? "home_actions" : "actions")),
       h("p", { class: "hint" }, this.t(home ? "home_actions_hint" : "room_actions_hint")));
     if (!actions.length) box.append(h("p", { class: "hint muted" }, this.t("no_actions")));
+    // The store keeps the icon and the model carries it, but the firmware draws none yet.
+    else box.append(h("p", { class: "hint icon-note" }, this.t("action_icon_note")));
     actions.forEach((action, i) => {
       const preview = icon(action.icon || DEFAULT_ICON);
       const label = (ev) => {
@@ -407,8 +425,10 @@ class KnobSettingsCard extends HTMLElement {
         preview.setAttribute("icon", name || DEFAULT_ICON);
         change(i, { icon: name }, { render: false });
       };
-      box.append(h("div", { class: "action", dataset: { index: String(i), entity: action.entity_id } },
+      const gone = this.missing(action.entity_id);
+      box.append(h("div", { class: `action${gone ? " gone" : ""}`, dataset: { index: String(i), entity: action.entity_id } },
         preview,
+        gone ? h("small", { class: "not-found" }, this.t("not_found", { name: action.entity_id })) : null,
         h("input", { class: "label", type: "text", value: action.label ?? "", maxlength: String(MAX_LABEL),
           "aria-label": this.t("action_label"), placeholder: this.t("action_label"), dataset: { focus: key("label", i) },
           onchange: label }),
@@ -450,7 +470,9 @@ class KnobSettingsCard extends HTMLElement {
       onchange: (ev) => this._patch({ radar: { entity_id: ev.target.value || null } }) },
     h("option", { value: "" }, this.t("radar_none")),
     candidates.map((id) => h("option", { value: id }, this.name(id))),
-    radar.entity_id && !candidates.includes(radar.entity_id) ? h("option", { value: radar.entity_id }, this.name(radar.entity_id)) : null);
+    radar.entity_id && !candidates.includes(radar.entity_id)
+      ? h("option", { value: radar.entity_id }, this.missing(radar.entity_id)
+        ? this.t("not_found", { name: radar.entity_id }) : this.name(radar.entity_id)) : null);
     select.value = radar.entity_id || "";
     return h("section", { class: "group radar" },
       h("h2", {}, this.t("radar")),
@@ -459,7 +481,8 @@ class KnobSettingsCard extends HTMLElement {
         this._switch("enabled", !!radar.enabled, this.t("radar_enabled"), (on) => ({ radar: { enabled: on } }))),
       h("label", { class: "row" },
         h("span", { class: "label" }, this.t("radar_entity"),
-          radar.enabled && !radar.entity_id ? h("small", {}, this.t("radar_needs_sensor")) : null), select));
+          radar.enabled && !radar.entity_id ? h("small", {}, this.t("radar_needs_sensor")) : null,
+          this.missing(radar.entity_id) ? h("small", { class: "not-found" }, this.t("radar_not_found")) : null), select));
   }
 
   // --- the number entities ---

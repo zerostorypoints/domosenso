@@ -93,7 +93,7 @@ font:
       weight: 600
     size: 64
     bpp: 4
-    glyphs: ["0123456789%°.,-–"]
+    glyphs: ["0123456789%°.,-– "]  # the space: the big humidity reads "40 %"
 
 lvgl:
   displays: [knob_display]

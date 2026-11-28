@@ -383,3 +383,88 @@ test("back on the page the choices are read again", async () => {
   assert.equal(hass.calls.filter((c) => c.type === "domosenso_knob/settings").length, 2);
   assert.ok(areaIds(card).includes("attic"));
 });
+
+test("unticking the last favourite scene sends null (all scenes), not an empty list", async () => {
+  const hass = hassOf(demo({ areas: { lounge: { scenes: ["scene.lounge_film"] } } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  click(area(card, "lounge").querySelector('.scene[data-scene="scene.lounge_film"] .pick'));
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { scenes: null } } }]);
+  assert.match(area(card, "lounge").querySelector(".scenes .hint").textContent, /default/);
+});
+
+test("more scenes than the knob takes: from the default, a change sends at most 24", async () => {
+  const data = demo();
+  data.scenes.lounge = Array.from({ length: 30 }, (_, i) => ({ id: `scene.lounge_${i}`, label: `Scene ${i}` }));
+  const hass = hassOf(data);
+  const card = await mount(hass, { entry_id: ENTRY });
+  const rows = [...area(card, "lounge").querySelectorAll(".scene")];
+  // The 25th and later are what the knob does not show: off, and not switchable while 24 are on.
+  assert.equal(rows[23].querySelector(".pick").getAttribute("aria-checked"), "true");
+  assert.equal(rows[24].querySelector(".pick").getAttribute("aria-checked"), "false");
+  assert.equal(rows[24].querySelector(".pick").disabled, true);
+  click(rows[0].querySelector(".pick"));
+  await tick();
+  const [patch] = updates(hass);
+  assert.equal(patch.areas.lounge.scenes.length, 23);
+  assert.equal(patch.areas.lounge.scenes[0], "scene.lounge_1");
+});
+
+test("a quick action or radar sensor Home Assistant no longer has is marked not found", async () => {
+  const hass = hassOf(demo({
+    home_actions: [{ entity_id: "script.gone_away", label: "Away", icon: null, confirm: false },
+      { entity_id: "script.good_night", label: "Night", icon: null, confirm: false }],
+    radar: { enabled: true, entity_id: "binary_sensor.old_presence" } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  const home = $(card, '.actions[data-list="home"]');
+  assert.ok(home.querySelector('.action[data-index="0"]').classList.contains("gone"));
+  assert.match(home.querySelector('.action[data-index="0"] .not-found').textContent, /script\.gone_away: not found/);
+  assert.equal(home.querySelector('.action[data-index="1"] .not-found'), null);
+  assert.match($(card, ".radar").textContent, /Not found in Home Assistant/);
+  assert.match($(card, '.radar select option[value="binary_sensor.old_presence"]').textContent, /not found/);
+});
+
+test("the card says the icon is not shown on the knob yet", async () => {
+  const card = await mount(hassOf(demo({ home_actions: [{ entity_id: "script.good_night", label: "Night", icon: "mdi:moon", confirm: false }] })),
+    { entry_id: ENTRY });
+  assert.equal($(card, '.actions[data-list="home"] .icon-note').textContent, "The icon is not shown on the knob yet.");
+});
+
+test("a change made while a reload is out is not dropped", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  // The reload's answer waits until the test lets it go.
+  const inner = hass.callWS.bind(hass);
+  let release;
+  hass.callWS = (msg) => {
+    if (msg.type !== "domosenso_knob/settings") return inner(msg);
+    hass.calls.push(msg);
+    const answer = structuredClone(hass.data);   // read before the write lands
+    return new Promise((resolve) => { release = () => resolve(answer); });
+  };
+  card.remove();
+  document.body.appendChild(card);                // back on the page: a reload
+  await tick();
+  click(area(card, "lounge").querySelector(".visible"));
+  await tick();
+  release();
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { visible: false } } }]);
+  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "false");
+});
+
+test("a write still out when a reload answers stays shown, and is sent", async () => {
+  const hass = deferredHass();
+  const card = await mount(hass, { entry_id: ENTRY });
+  click(area(card, "den").querySelector(".visible"));
+  await tick();
+  card.remove();
+  document.body.appendChild(card);   // a reload; the write is still out (connectedCallback skips it)
+  card._load();                       // as a reload of the same knob would
+  await tick();
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
+  hass.answer();
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { den: { visible: false } } }]);
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
+});

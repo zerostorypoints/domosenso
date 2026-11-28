@@ -88,7 +88,8 @@ One card, `custom:knob-settings-card` (`entry_id` optional: without it, the one 
 from the render). It edits the integration's store per Home Assistant area: shown on the knob, the
 order, the views (Media, Light, Climate & air), the media player (Default: the home's rooms sensor,
 else the area's own) and the favourite scenes in order (none chosen: all of the area's scenes); the
-area's and the apartment's quick actions (label, icon, ask before starting; up to 12 each); and the
+area's and the apartment's quick actions (label, icon — kept but not drawn on the knob yet — ask
+before starting; up to 12 each; one Home Assistant no longer has is marked not found); and the
 radar link (the screen follows a presence sensor, else it only dims). **A room's views also decide
 whether it is in the menu's modes**: without Media it is not in Media, and so on; a room with no
 view is hidden. Dim after, dim level, active brightness and the volume and brightness steps are the

@@ -369,11 +369,16 @@ void KnobUI::set_values(const std::string &json) {
     c.known = true;
     c.readings.clear();
     c.level.clear();
+    c.air_level.clear();
     c.levels.clear();
     for (JsonPairConst kv : climate) {
       const std::string key = kv.key().c_str();
       if (key == "level") {
         c.level = str_of(kv.value());  // null: no level
+        continue;
+      }
+      if (key == "air_level") {
+        c.air_level = str_of(kv.value());  // the air readings only; null or absent: no verdict
         continue;
       }
       if (key == "levels") {
@@ -411,6 +416,7 @@ void KnobUI::set_values(const std::string &json) {
     if (sum["humidity"].is<float>())
       u.humidity = sum["humidity"].as<float>();
     u.level = str_of(sum["level"]);
+    u.air_level = str_of(sum["air_level"]);
     JsonObjectConst sm = sum["media"].as<JsonObjectConst>();
     if (!sm.isNull()) {
       u.has_media = true;
@@ -1715,11 +1721,14 @@ void KnobUI::render_carousel_() {
       snprintf(buf, sizeof(buf), "%.1f°", u.temp);
       grey = buf;
     }
-    if (!u.level.empty()) {
-      // "● Air fair": its own label in the level's colour, after the grey part.
-      const std::string key = "level_" + u.level;
+    if (!u.air_level.empty()) {
+      // "● Air fair": its own label in the level's colour, after the grey part. The air level, not
+      // the room's (a warm room with good air is not "Air poor"); the level word in its lower-case
+      // form after the air word (`level_*_lc`, the strings' own: no case mapping of UTF-8 here).
+      const std::string key = "level_" + u.air_level;
       const std::string air = this->str_("air", "");
-      level = "● " + (air.empty() ? "" : air + " ") + this->str_(key.c_str(), u.level.c_str());
+      const std::string word = this->str_(key.c_str(), u.air_level.c_str());
+      level = "● " + (air.empty() ? word : air + " " + this->str_((key + "_lc").c_str(), word.c_str()));
       if (!grey.empty())
         grey += " ·";
     } else if (!std::isnan(u.humidity)) {
@@ -1745,7 +1754,7 @@ void KnobUI::render_carousel_() {
     // Line 1: the grey part and the level part, centred together.
     set_text(this->c_sum_grey_, grey);
     set_text(this->c_sum_level_, level);
-    lv_obj_set_style_text_color(this->c_sum_level_, lv_color_hex(level_color(u.level)), 0);
+    lv_obj_set_style_text_color(this->c_sum_level_, lv_color_hex(level_color(u.air_level)), 0);
     show(this->c_sum_grey_, !grey.empty());
     show(this->c_sum_level_, !level.empty());
     // The rows from the top: line 1 (if any), then line 2 (if any), never on the same y.
@@ -1832,10 +1841,10 @@ static std::string reading_text(const Reading &r) {
   return buf;
 }
 
-// Climate & air (a view that shows): the verdict "● <level>" in the level's colour when the room has
-// air readings and a level; the temperature big (else the humidity); "NN % <humidity>"; the air
-// readings in rows of three and two, each with a dot in its own level's colour (`levels`), else the
-// room's. The thin ring takes the level's colour at 40 %, neutral without a level.
+// Climate & air (a view that shows): the verdict "● <air level>" in its colour when the room has
+// air readings and an `air_level`; the temperature big (else the humidity); "NN % <humidity>"; the
+// air readings in rows of three and two, each with a dot in its own level's colour (`levels`), else
+// the room's. The thin ring takes the room's overall `level` colour at 40 %, neutral without one.
 void KnobUI::render_climate_() {
   const ClimateValues &c = this->climate_[this->area_()];
   if (c.level.empty() || level_color(c.level) == C_GREY) {
@@ -1859,12 +1868,13 @@ void KnobUI::render_climate_() {
     big = humidity;  // no temperature: the humidity is the big number
     humidity = nullptr;
   }
-  const bool verdict = !c.level.empty() && !air.empty();
+  // The verdict is the air's (`air_level`): temperature and humidity have their own lines.
+  const bool verdict = !c.air_level.empty() && !air.empty();
   show(this->k_verdict_, verdict);
   if (verdict) {
-    const std::string key = "level_" + c.level;
-    set_text(this->k_verdict_, "● " + this->str_(key.c_str(), c.level.c_str()));
-    lv_obj_set_style_text_color(this->k_verdict_, lv_color_hex(level_color(c.level)), 0);
+    const std::string key = "level_" + c.air_level;
+    set_text(this->k_verdict_, "● " + this->str_(key.c_str(), c.air_level.c_str()));
+    lv_obj_set_style_text_color(this->k_verdict_, lv_color_hex(level_color(c.air_level)), 0);
   }
   show(this->k_big_, big != nullptr || !c.known);
   set_text(this->k_big_, big != nullptr ? reading_text(*big) : "–");
