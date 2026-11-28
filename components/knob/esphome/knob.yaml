@@ -27,6 +27,7 @@ esphome:
 logger:
 
 api:
+  reboot_timeout: 0s  # a knob without Home Assistant stays up and shows "offline"; no reboot loop
 
 # No encryption here: a factory board has no API key yet. The device file adds `encryption:` (bare:
 # it takes the API key); ESPHome merges same-port OTA blocks.
