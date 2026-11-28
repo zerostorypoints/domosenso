@@ -51,3 +51,40 @@ def test_secrets_are_the_manifests():
     manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
     for secret in manifest["artifacts"]["esphome"]["secrets"]:
         assert f"!secret {secret}" in text
+
+
+# --- the home's rooms for the integration (sensor.knob_home_rooms) ---------------------------------
+
+import jinja2
+
+DEMO_HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
+ROOM_KEYS = ("id", "area", "name", "media", "lights", "climate", "air")
+
+
+def render_package(tmp_path, home):
+    dr.render_component(COMP, demo_inputs(), tmp_path, ["en"], home=home)
+    path = tmp_path / "package.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def evaluated(sensor: dict):
+    """What Home Assistant's template engine makes of the sensor's state and `rooms` attribute."""
+    env = jinja2.Environment()
+    return (env.from_string(sensor["state"]).render(),
+            env.compile_expression(sensor["attributes"]["rooms"].strip()[2:-2])())
+
+
+def test_home_rooms_sensor_carries_the_homes_rooms(tmp_path):
+    home = yaml.safe_load(DEMO_HOME.read_text(encoding="utf-8"))
+    package = render_package(tmp_path, home)
+    (sensor,) = package["template"][0]["sensor"]
+    assert sensor["default_entity_id"] == "sensor.knob_home_rooms"
+    assert sensor["unique_id"]
+    state, rooms = evaluated(sensor)
+    assert state == str(len(home["rooms"]))
+    assert rooms == [{k: r[k] for k in ROOM_KEYS if k in r} for r in home["rooms"]]
+    assert rooms[0]["media"] == "media_player.living_room_speaker"
+
+
+def test_no_home_inputs_no_sensor(tmp_path):
+    assert render_package(tmp_path, None) is None

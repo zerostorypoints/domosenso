@@ -41,6 +41,7 @@ assistant:
 artifacts:
   templates:
     - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2          # -> packages/knob.yaml, only with home inputs: sensor.knob_home_rooms
   esphome:
     packages:                             # remote packages, github://zerostorypoints/domosenso/components/knob/esphome/<file>@knob/<version>
       - {file: esphome/knob.yaml, project: domosenso.knob}

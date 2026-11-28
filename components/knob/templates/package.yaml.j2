@@ -1,0 +1,25 @@
+[#
+  The home's rooms for domosenso_knob, rendered only with home inputs (otherwise empty, so no file and
+  the integration reads Home Assistant's areas). The integration takes the rooms' order, the player,
+  lights and climate sensors of each room from `attributes.rooms` of this sensor; a room's keys are
+  passed through as the home gave them, nothing else of the home leaves it. The state is the number
+  of rooms. The list is a JSON literal in a block scalar, so no name or id needs YAML quoting.
+#]
+[%- if home is defined and home and home.rooms %]
+[%- set keys = ['id', 'area', 'name', 'media', 'lights', 'climate', 'air'] -%]
+[%- set ns = namespace(rooms=[]) -%]
+[%- for room in home.rooms -%]
+  [%- set row = {} -%]
+  [%- for key in keys if room[key] is defined %][% set _ = row.update({key: room[key]}) %][% endfor -%]
+  [%- set ns.rooms = ns.rooms + [row] -%]
+[%- endfor %]
+template:
+  - sensor:
+      - name: Knob home rooms
+        unique_id: knob_home_rooms
+        default_entity_id: sensor.knob_home_rooms
+        state: "{{ [[ ns.rooms | length ]] }}"
+        attributes:
+          rooms: |-
+            {{ [[ ns.rooms | tojson ]] }}
+[%- endif %]
