@@ -443,13 +443,20 @@ void KnobUI::set_values(const std::string &json) {
       air += (air.empty() ? "" : " · ") + std::string(buf);
     }
     this->ov_air_ = air;
-    // `player` and `player_state` (the state translated through the model's strings); an older
-    // integration sends only `playing`, "<name> · <state>" untranslated.
+    // Only while a player plays or is paused: "<player> · <title or state>", `player` being the
+    // room's label and `title` the track; idle, off, standby or unavailable: no line (the rows
+    // below move up). An older integration sends only `playing`, "<name> · <state>" untranslated.
     const std::string player = str_of(ov["player"]);
     const std::string player_state = str_of(ov["player_state"]);
-    this->ov_playing_ = cut_label(player.empty() || player_state.empty()
-                                      ? str_of(ov["playing"])
-                                      : player + " · " + this->state_text_(player_state));
+    const std::string title = str_of(ov["title"]);
+    if (player.empty() || player_state.empty()) {
+      this->ov_playing_ = cut_label(str_of(ov["playing"]));
+    } else if (player_state == "playing" || player_state == "paused") {
+      // Cut to what the 230 px line holds, so the ellipsis is ours (an inference from Inter 20).
+      this->ov_playing_ = cut_points(player + " · " + (title.empty() ? this->state_text_(player_state) : title), 22);
+    } else {
+      this->ov_playing_.clear();
+    }
   }
   const std::string key = area + "/" + view;
   this->fresh_.insert(key);
