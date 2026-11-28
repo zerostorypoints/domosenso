@@ -3,13 +3,14 @@
 # Assistant's domosenso_knob integration sends the areas, entities and quick actions as data over
 # protocol v1 and gets the person's input back as events.
 #
-# hardware.yaml holds the board and its parts, ui.yaml what the screen shows (for now the hardware
-# test screen); the protocol's API actions and event come with the views.
+# hardware.yaml holds the board and its parts, protocol.yaml the API actions and the event of
+# protocol v1, ui.yaml the views, the ring and the haptics (knob_ui in knob_components/).
 #
 # Shared as a remote package; it reads no secret (Wi-Fi, API key and OTA live in the device file).
 
 packages:
   hardware: !include hardware.yaml
+  protocol: !include protocol.yaml
   ui: !include ui.yaml
 
 substitutions:

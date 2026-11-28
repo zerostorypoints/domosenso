@@ -1,5 +1,7 @@
 #include "knob_encoder.h"
 
+#include <algorithm>
+
 #include "esp_timer.h"
 #include "esphome/core/log.h"
 
@@ -7,6 +9,13 @@ namespace esphome::knob_encoder {
 
 static const char *const TAG = "knob_encoder";
 static constexpr size_t GROUP_MAX = 400;
+
+// snprintf returns the length it wanted, not what it wrote: n never passes the buffer's last byte.
+static size_t append(size_t size, size_t n, int wrote) {
+  if (wrote < 0)
+    return n;
+  return std::min(n + (size_t) wrote, size - 1);
+}
 
 // Both edges interrupt; the level is read right after the edge. A pulse starts at an edge to
 // active from idle and ends at the next edge to idle. It gives one step when it has lasted
@@ -102,7 +111,8 @@ void KnobEncoder::dump_group_() {
   size_t n = 0;
   for (size_t i = 0; i < this->group_.size(); i++) {
     const Edge &e = this->group_[i];
-    n += snprintf(buf + n, sizeof(buf) - n, " %u%c%lld", e.line, e.active ? 'v' : '^', (long long) (e.t_us - t0));
+    n = append(sizeof(buf), n,
+               snprintf(buf + n, sizeof(buf) - n, " %u%c%lld", e.line, e.active ? 'v' : '^', (long long) (e.t_us - t0)));
     if (n > sizeof(buf) - 24 || i + 1 == this->group_.size()) {
       ESP_LOGI(TAG, "trace edges:%s", buf);
       n = 0;
@@ -120,12 +130,13 @@ void KnobEncoder::dump_group_() {
       } else if (since >= 0) {
         const int64_t len = e.t_us - since;
         if (len > 200 && n < sizeof(buf) - 24)
-          n += snprintf(buf + n, sizeof(buf) - n, " %lld@%lld", (long long) len, (long long) (since - t0));
+          n = append(sizeof(buf), n,
+                     snprintf(buf + n, sizeof(buf) - n, " %lld@%lld", (long long) len, (long long) (since - t0)));
         since = -1;
       }
     }
     if (since >= 0 && n < sizeof(buf) - 24)
-      n += snprintf(buf + n, sizeof(buf) - n, " open@%lld", (long long) (since - t0));
+      n = append(sizeof(buf), n, snprintf(buf + n, sizeof(buf) - n, " open@%lld", (long long) (since - t0)));
     buf[n] = 0;
     ESP_LOGI(TAG, "trace line %u pulses (us@start):%s", line, n ? buf : " none");
   }

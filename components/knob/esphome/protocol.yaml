@@ -1,0 +1,54 @@
+# domosenso component knob: protocol v1 between the knob and Home Assistant's domosenso_knob
+# integration (SPEC-058, "The protocol, version 1"; the integration's const.py is the source of the
+# names). Down: four API actions, called by Home Assistant as esphome.<node>_<suffix> with one string
+# variable each. Up: the event esphome.knob_input. The state behind both (model, values, settings,
+# throttle) lives in knob_ui (ui.yaml); this file is the wire.
+#
+# Limits the knob holds to (knob_ui.h): 16 carousel entries, 12 quick actions per list, 8 scenes and
+# 8 inputs per area, 48 characters per label; a model of at most 32768 bytes (MAX_MODEL_BYTES; a
+# larger one is refused and the previous one kept, above 24576 bytes the knob logs a warning). Every
+# received model logs its length ("set_model: <n> bytes").
+#
+# Events go to Home Assistant only once the device may perform Home Assistant actions (the
+# component's README, "Manual steps").
+
+api:
+  actions:
+    - action: knob_set_model
+      variables:
+        model: string  # JSON: v, lang, strings, carousel, media, light, actions
+      then:
+        - lambda: 'id(knob).set_model(model);'
+    - action: knob_set_values
+      variables:
+        values: string  # JSON: area, view and media | light | overview
+      then:
+        - lambda: 'id(knob).set_values(values);'
+    - action: knob_set_settings
+      variables:
+        settings: string  # JSON: v, dim_after_s, dim_level, active_level, start_view, volume_step, brightness_step
+      then:
+        - lambda: 'id(knob).set_settings(settings);'
+    - action: knob_set_screen
+      variables:
+        mode: string  # on | dim | off
+      then:
+        - lambda: 'id(knob).set_screen(mode);'
+
+knob_ui:
+  id: knob
+  # {knob, area, view, kind, target, value}: kind turn (value = the absolute 0-100 after the local
+  # step, views media and light), tap (target play | next | prev | enter), focus (the new area and
+  # view), action (target = an entity id, a scene id or "source:<name>"). Swipes and holds stay on
+  # the knob. Turns are sent at most 5 a second with a trailing final value; nothing is sent or
+  # queued while offline (knob_ui).
+  on_input:
+    - homeassistant.event:
+        event: esphome.knob_input
+        data:
+          knob: !lambda 'return App.get_name().str();'
+          area: !lambda 'return area;'
+          view: !lambda 'return view;'
+          kind: !lambda 'return kind;'
+          target: !lambda 'return target;'
+          value: !lambda 'return value;'

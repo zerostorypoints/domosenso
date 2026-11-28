@@ -1,0 +1,89 @@
+"""knob_ui: the knob's screen, ring and protocol v1 state (SPEC-058).
+
+The firmware knows kinds of view, not the home: Home Assistant's domosenso_knob integration sends
+the model (carousel, views, labels, strings), the values of the view in focus and the settings as
+JSON through the API actions in protocol.yaml, which hand them to this component. It draws the
+views with LVGL on the screen of the `lvgl:` block, turns the knob's steps and the touches into
+local changes first and reports them through `on_input` (protocol.yaml fires the
+`esphome.knob_input` event from it). `on_haptic` asks for a DRV2605 effect.
+
+Built in C++ rather than LVGL YAML because the carousel, the pickers and the radial actions take
+their length from the model.
+"""
+
+from esphome import automation
+import esphome.codegen as cg
+from esphome.components import font, light, sensor
+import esphome.config_validation as cv
+from esphome.const import CONF_ID, CONF_TRIGGER_ID
+
+CODEOWNERS = ["@zerostorypoints"]
+DEPENDENCIES = ["lvgl", "api", "font", "light", "sensor"]
+AUTO_LOAD = ["json"]
+
+CONF_BACKLIGHT = "backlight"
+CONF_BATTERY = "battery"
+CONF_FONT_SMALL = "font_small"
+CONF_FONT_MEDIUM = "font_medium"
+CONF_FONT_LARGE = "font_large"
+CONF_ON_INPUT = "on_input"
+CONF_ON_HAPTIC = "on_haptic"
+
+knob_ui_ns = cg.esphome_ns.namespace("knob_ui")
+KnobUI = knob_ui_ns.class_("KnobUI", cg.Component)
+InputTrigger = knob_ui_ns.class_(
+    "InputTrigger",
+    automation.Trigger.template(cg.std_string, cg.std_string, cg.std_string, cg.std_string, cg.int_),
+)
+HapticTrigger = knob_ui_ns.class_("HapticTrigger", automation.Trigger.template(cg.int_))
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(): cv.declare_id(KnobUI),
+        cv.Required(CONF_BACKLIGHT): cv.use_id(light.LightState),
+        cv.Required(CONF_BATTERY): cv.use_id(sensor.Sensor),
+        # Text fonts (they carry the strings' glyphs, Polish and German included); the large one
+        # is for numbers only.
+        cv.Required(CONF_FONT_SMALL): cv.use_id(font.Font),
+        cv.Required(CONF_FONT_MEDIUM): cv.use_id(font.Font),
+        cv.Required(CONF_FONT_LARGE): cv.use_id(font.Font),
+        # area, view, kind, target, value: one call per event of protocol v1, only while online.
+        cv.Optional(CONF_ON_INPUT): automation.validate_automation(
+            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(InputTrigger)}
+        ),
+        # effect: a DRV2605 library effect number.
+        cv.Optional(CONF_ON_HAPTIC): automation.validate_automation(
+            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(HapticTrigger)}
+        ),
+    }
+).extend(cv.COMPONENT_SCHEMA)
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    cg.add(var.set_backlight(await cg.get_variable(config[CONF_BACKLIGHT])))
+    cg.add(var.set_battery(await cg.get_variable(config[CONF_BATTERY])))
+    cg.add(
+        var.set_fonts(
+            await cg.get_variable(config[CONF_FONT_SMALL]),
+            await cg.get_variable(config[CONF_FONT_MEDIUM]),
+            await cg.get_variable(config[CONF_FONT_LARGE]),
+        )
+    )
+    for conf in config.get(CONF_ON_INPUT, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(
+            trigger,
+            [
+                (cg.std_string, "area"),
+                (cg.std_string, "view"),
+                (cg.std_string, "kind"),
+                (cg.std_string, "target"),
+                (cg.int_, "value"),
+            ],
+            conf,
+        )
+    for conf in config.get(CONF_ON_HAPTIC, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(trigger, [(cg.int_, "effect")], conf)

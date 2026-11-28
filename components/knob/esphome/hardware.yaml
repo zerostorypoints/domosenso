@@ -23,11 +23,13 @@ psram:  # 8 MB octal PSRAM inside the ESP32-S3R8
 external_components:
   - source: github://RAR/esphome-drv2605@71d63d0c6a5fd337b952337058650f80ffdab6e1
     components: [drv2605]
-  # The knob's encoder, beside this file: resolved next to the package, also from github://.
+  # The knob's encoder and its screen, beside this file: resolved next to the package, also from
+  # github://. Not `components/`: a home's own components/ folder beside its device file would
+  # shadow it.
   - source:
       type: local
-      path: components
-    components: [knob_encoder]
+      path: knob_components
+    components: [knob_encoder, knob_ui]
 
 # One I2C bus for touch and haptics (2.2k pull-ups on the board).
 i2c:

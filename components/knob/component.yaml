@@ -64,7 +64,7 @@ provides:
     - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "Last used (default), Overview or an area's view"}
     - {id: "text.<knob>_quick_actions", stability: additive-only, from: domosenso_knob, note: "the apartment's quick actions, a JSON list"}
   events:
-    - {id: esphome.knob_input, stability: frozen, from: esphome, note: "protocol v1: {knob, area, view, kind, value}; a change is a new protocol version"}
+    - {id: esphome.knob_input, stability: frozen, from: esphome, note: "protocol v1: {knob, area, view, kind, target, value}; a change is a new protocol version"}
 
 consumes: []
 
