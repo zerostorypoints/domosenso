@@ -11,8 +11,11 @@
 
 namespace esphome::knob_encoder {
 
+#ifdef KNOB_ENCODER_TRACE
 // A raw-edge trace for finding the switches' real waveform (option `trace`): every edge of both
-// lines, chatter included, written by the interrupts and read by loop(). Off in a normal build.
+// lines, chatter included, written by the interrupts and read by loop(). Compiled only with
+// `trace: true` (the codegen defines KNOB_ENCODER_TRACE): its ISR branch and buffer cost IRAM and
+// 12 KB of RAM that a normal build keeps free.
 struct Edge {
   int64_t t_us;
   uint8_t line;  // 1 = cw_pin, 2 = ccw_pin
@@ -36,6 +39,7 @@ struct Trace {
     this->head.store(h + 1, std::memory_order_release);
   }
 };
+#endif  // KNOB_ENCODER_TRACE
 
 // One switch line of the knob. Its state is shared by the interrupt and loop() under `mux`.
 //
@@ -53,7 +57,9 @@ struct Line {
   std::atomic<uint32_t> steps{0};    // pulses counted, ever (wraps; loop() takes differences)
   std::atomic<uint32_t> glitches{0}; // pulses dropped as shorter than min_pulse
   uint8_t label{0};                  // 1 or 2, for the trace
+#ifdef KNOB_ENCODER_TRACE
   Trace *trace{nullptr};
+#endif
 
   static void IRAM_ATTR isr(Line *line);
   // From loop(): counts a pulse still running after min_pulse, before it ends.
@@ -85,11 +91,13 @@ class KnobEncoder : public Component {
   uint32_t max_gap_ms_{0};  // the longest time between two loop() calls since the last log line
   CallbackManager<void(int)> step_callback_;
 
+  bool tracing_{false};
+#ifdef KNOB_ENCODER_TRACE
   void drain_trace_();
   void dump_group_();
-  bool tracing_{false};
   Trace *trace_{nullptr};
   std::vector<Edge> group_;  // the edges of one burst, dumped once both lines are quiet
+#endif
 };
 
 class StepTrigger : public Trigger<int> {

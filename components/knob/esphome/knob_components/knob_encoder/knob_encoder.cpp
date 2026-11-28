@@ -8,6 +8,7 @@
 namespace esphome::knob_encoder {
 
 static const char *const TAG = "knob_encoder";
+#ifdef KNOB_ENCODER_TRACE
 static constexpr size_t GROUP_MAX = 400;
 
 // snprintf returns the length it wanted, not what it wrote: n never passes the buffer's last byte.
@@ -16,6 +17,7 @@ static size_t append(size_t size, size_t n, int wrote) {
     return n;
   return std::min(n + (size_t) wrote, size - 1);
 }
+#endif  // KNOB_ENCODER_TRACE
 
 // Both edges interrupt; the level is read right after the edge. A pulse starts at an edge to
 // active from idle and ends at the next edge to idle. It gives one step when it has lasted
@@ -25,8 +27,10 @@ static size_t append(size_t size, size_t n, int wrote) {
 void IRAM_ATTR Line::isr(Line *line) {
   const int64_t now = esp_timer_get_time();
   const bool active = line->pin.digital_read();
+#ifdef KNOB_ENCODER_TRACE
   if (line->trace != nullptr)
     line->trace->record(line->label, active, now);
+#endif
   portENTER_CRITICAL_ISR(&line->mux);
   if (active) {
     if (line->active_since_us < 0) {
@@ -69,15 +73,18 @@ void KnobEncoder::setup() {
   this->ccw_pin_->attach_interrupt(&Line::isr, &this->ccw_, gpio::INTERRUPT_ANY_EDGE);
   this->cw_.label = 1;
   this->ccw_.label = 2;
+#ifdef KNOB_ENCODER_TRACE
   if (this->tracing_) {
     this->trace_ = new Trace();  // NOLINT: lives as long as the firmware
     this->group_.reserve(GROUP_MAX);
     this->cw_.trace = this->trace_;
     this->ccw_.trace = this->trace_;
   }
+#endif
   this->last_loop_ms_ = millis();
 }
 
+#ifdef KNOB_ENCODER_TRACE
 // A burst ends when both lines were quiet this long; a longer burst is dumped in parts.
 static constexpr int64_t GROUP_GAP_US = 40000;
 
@@ -142,6 +149,7 @@ void KnobEncoder::dump_group_() {
   }
   this->group_.clear();
 }
+#endif  // KNOB_ENCODER_TRACE
 
 void KnobEncoder::loop() {
   const uint32_t now = millis();
@@ -149,8 +157,10 @@ void KnobEncoder::loop() {
   this->last_loop_ms_ = now;
   if (gap > this->max_gap_ms_)
     this->max_gap_ms_ = gap;
+#ifdef KNOB_ENCODER_TRACE
   if (this->trace_ != nullptr)
     this->drain_trace_();
+#endif
   const int64_t now_us = esp_timer_get_time();
   this->cw_.check_running(now_us);
   this->ccw_.check_running(now_us);

@@ -57,6 +57,9 @@ async def to_code(config):
     cg.add(var.set_cw_pin(await cg.gpio_pin_expression(config[CONF_CW_PIN])))
     cg.add(var.set_ccw_pin(await cg.gpio_pin_expression(config[CONF_CCW_PIN])))
     cg.add(var.set_trace(config[CONF_TRACE]))
+    if config[CONF_TRACE]:
+        # The trace code is compiled out otherwise: its ISR branch would sit in IRAM for nothing.
+        cg.add_define("KNOB_ENCODER_TRACE")
     cg.add(var.set_min_pulse_us(config[CONF_MIN_PULSE].total_microseconds))
     for conf in config.get(CONF_ON_STEP, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
