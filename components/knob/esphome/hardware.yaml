@@ -269,12 +269,13 @@ drv2605:
   address: 0x5A
   motor_type: LRA  # library 6, the LRA waveforms
 
-# The knob is two detent switches, not a quadrature encoder: each detent pulls one line low for
-# 50-80 ms, GPIO1 clockwise, GPIO2 anticlockwise. `rotary_encoder` reads nothing here, and a gpio
-# binary_sensor (sampled in the main loop) loses the pulses of a fast turn while LVGL redraws:
-# 5 of 20 counted on the unit. knob_encoder counts them in the GPIO interrupt instead and calls
-# `knob_step` once per step, delta +1 (clockwise) or -1 (anticlockwise). The debounce is the quiet
-# time a line needs before a pulse counts (README, "Measured").
+# The knob is two detent switches, not a quadrature encoder. A raw-edge trace on a unit: each
+# detent is one active-low pulse on its direction's line (GPIO1 clockwise, GPIO2 anticlockwise),
+# 3.9 ms on a fast turn up to 80 ms on a slow one; the pulse's end makes the other line glitch for
+# under 30 us. `rotary_encoder` reads nothing here, and gpio binary_sensors (sampled in the main
+# loop, which LVGL redraws block for up to 117 ms) lose the short pulses of a fast turn.
+# knob_encoder times each pulse in the GPIO interrupt: one of at least `min_pulse` is a step. It
+# calls `knob_step` once per step, delta +1 (clockwise) or -1 (anticlockwise).
 knob_encoder:
   id: knob_encoder_dial
   cw_pin:
@@ -289,7 +290,7 @@ knob_encoder:
     mode:
       input: true
       pullup: true
-  debounce: 8ms
+  min_pulse: 1ms
   on_step:
     - script.execute:
         id: knob_step

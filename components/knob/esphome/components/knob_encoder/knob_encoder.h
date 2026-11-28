@@ -7,6 +7,7 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
+#include "freertos/FreeRTOS.h"
 
 namespace esphome::knob_encoder {
 
@@ -36,25 +37,34 @@ struct Trace {
   }
 };
 
-// One switch line of the knob, written by its interrupt only.
+// One switch line of the knob. Its state is shared by the interrupt and loop() under `mux`.
+//
+// The signal, from a raw-edge trace on a unit: each detent is one active pulse on its direction's
+// line, 4 ms (fast turn) to 80 ms (slow) long. When the pulse ends, the other line glitches for
+// under 30 us about 0.2 ms later, and the line itself may chatter for under 1 ms. So a step is an
+// active pulse that lasted `min_pulse`; anything shorter is a glitch.
 struct Line {
   ISRInternalGPIOPin pin;
-  uint32_t debounce_us{8000};
-  int64_t last_edge_us{0};          // the last edge of either kind: the line is quiet since then
-  volatile bool level{false};       // read at the last edge: active or idle
-  std::atomic<uint32_t> steps{0};   // debounced pulses, ever (wraps; loop() takes differences)
-  std::atomic<uint32_t> chatter{0}; // edges dropped as chatter
-  uint8_t label{0};                 // 1 or 2, for the trace
+  int64_t min_pulse_us{1000};
+  portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+  int64_t active_since_us{-1};  // the running pulse's start, -1 while the line is idle
+  int64_t idle_since_us{0};     // the last edge to idle
+  bool counted{false};          // the running (or just ended) pulse has given its step
+  std::atomic<uint32_t> steps{0};    // pulses counted, ever (wraps; loop() takes differences)
+  std::atomic<uint32_t> glitches{0}; // pulses dropped as shorter than min_pulse
+  uint8_t label{0};                  // 1 or 2, for the trace
   Trace *trace{nullptr};
 
   static void IRAM_ATTR isr(Line *line);
+  // From loop(): counts a pulse still running after min_pulse, before it ends.
+  void check_running(int64_t now_us);
 };
 
 class KnobEncoder : public Component {
  public:
   void set_cw_pin(InternalGPIOPin *pin) { this->cw_pin_ = pin; }
   void set_ccw_pin(InternalGPIOPin *pin) { this->ccw_pin_ = pin; }
-  void set_debounce_us(uint32_t us) { this->cw_.debounce_us = this->ccw_.debounce_us = us; }
+  void set_min_pulse_us(uint32_t us) { this->cw_.min_pulse_us = this->ccw_.min_pulse_us = us; }
   void set_trace(bool trace) { this->tracing_ = trace; }
   void add_on_step_callback(std::function<void(int)> &&callback) { this->step_callback_.add(std::move(callback)); }
 

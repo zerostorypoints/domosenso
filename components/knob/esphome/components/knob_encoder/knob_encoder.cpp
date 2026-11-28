@@ -8,23 +8,47 @@ namespace esphome::knob_encoder {
 static const char *const TAG = "knob_encoder";
 static constexpr size_t GROUP_MAX = 400;
 
-// Both edges interrupt. The first edge after the line was quiet for the debounce time leaves the
-// level the line settled at: from idle it is a press, one step; from active a release. Edges
-// sooner than that are chatter. The settled level is the one read at the burst's last edge, after
-// which the line kept still, so a read in the middle of chatter never decides a step.
+// Both edges interrupt; the level is read right after the edge. A pulse starts at an edge to
+// active from idle and ends at the next edge to idle. It gives one step when it has lasted
+// min_pulse: at its end here, or earlier from loop() (check_running) while it still runs.
+// An idle gap shorter than min_pulse inside a counted pulse (release chatter) does not start a
+// new one.
 void IRAM_ATTR Line::isr(Line *line) {
   const int64_t now = esp_timer_get_time();
-  const bool quiet = now - line->last_edge_us >= line->debounce_us;
-  const bool settled_active = line->level;
-  line->last_edge_us = now;
-  line->level = line->pin.digital_read();
+  const bool active = line->pin.digital_read();
   if (line->trace != nullptr)
-    line->trace->record(line->label, line->level, now);
-  if (!quiet) {
-    line->chatter.fetch_add(1, std::memory_order_relaxed);
-  } else if (!settled_active) {
-    line->steps.fetch_add(1, std::memory_order_relaxed);
+    line->trace->record(line->label, active, now);
+  portENTER_CRITICAL_ISR(&line->mux);
+  if (active) {
+    if (line->active_since_us < 0) {
+      if (now - line->idle_since_us >= line->min_pulse_us)
+        line->counted = false;  // a new pulse; else chatter of the counted one, which stays counted
+      line->active_since_us = now;
+    }
+  } else if (line->active_since_us >= 0) {
+    if (!line->counted) {
+      if (now - line->active_since_us >= line->min_pulse_us) {
+        line->counted = true;
+        line->steps.fetch_add(1, std::memory_order_relaxed);
+      } else {
+        line->glitches.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
+    line->active_since_us = -1;
+    line->idle_since_us = now;
   }
+  portEXIT_CRITICAL_ISR(&line->mux);
+}
+
+void Line::check_running(int64_t now_us) {
+  if (!this->pin.digital_read())
+    return;
+  portENTER_CRITICAL(&this->mux);
+  if (this->active_since_us >= 0 && !this->counted && now_us - this->active_since_us >= this->min_pulse_us) {
+    this->counted = true;
+    this->steps.fetch_add(1, std::memory_order_relaxed);
+  }
+  portEXIT_CRITICAL(&this->mux);
 }
 
 void KnobEncoder::setup() {
@@ -32,8 +56,6 @@ void KnobEncoder::setup() {
   this->ccw_pin_->setup();
   this->cw_.pin = this->cw_pin_->to_isr();
   this->ccw_.pin = this->ccw_pin_->to_isr();
-  this->cw_.level = this->cw_pin_->digital_read();
-  this->ccw_.level = this->ccw_pin_->digital_read();
   this->cw_pin_->attach_interrupt(&Line::isr, &this->cw_, gpio::INTERRUPT_ANY_EDGE);
   this->ccw_pin_->attach_interrupt(&Line::isr, &this->ccw_, gpio::INTERRUPT_ANY_EDGE);
   this->cw_.label = 1;
@@ -118,6 +140,9 @@ void KnobEncoder::loop() {
     this->max_gap_ms_ = gap;
   if (this->trace_ != nullptr)
     this->drain_trace_();
+  const int64_t now_us = esp_timer_get_time();
+  this->cw_.check_running(now_us);
+  this->ccw_.check_running(now_us);
 
   const uint32_t cw = this->cw_.steps.load(std::memory_order_relaxed);
   const uint32_t ccw = this->ccw_.steps.load(std::memory_order_relaxed);
@@ -127,11 +152,11 @@ void KnobEncoder::loop() {
     return;
   this->cw_seen_ = cw;
   this->ccw_seen_ = ccw;
-  // How late loop() ran and how much chatter was dropped: the numbers that tune the debounce.
-  ESP_LOGD(TAG, "+%u -%u (total +%u -%u, chatter %u/%u, longest loop gap %u ms)", (unsigned) up,
+  // How late loop() ran and how many glitches were dropped: the numbers that tune min_pulse.
+  ESP_LOGD(TAG, "+%u -%u (total +%u -%u, glitches %u/%u, longest loop gap %u ms)", (unsigned) up,
            (unsigned) down, (unsigned) cw, (unsigned) ccw,
-           (unsigned) this->cw_.chatter.load(std::memory_order_relaxed),
-           (unsigned) this->ccw_.chatter.load(std::memory_order_relaxed), (unsigned) this->max_gap_ms_);
+           (unsigned) this->cw_.glitches.load(std::memory_order_relaxed),
+           (unsigned) this->ccw_.glitches.load(std::memory_order_relaxed), (unsigned) this->max_gap_ms_);
   this->max_gap_ms_ = 0;
   // Steps of one direction first: both in one loop pass means a reversal faster than a loop, rare.
   for (uint32_t i = 0; i < up; i++)
@@ -144,7 +169,7 @@ void KnobEncoder::dump_config() {
   ESP_LOGCONFIG(TAG, "Knob encoder:");
   LOG_PIN("  Clockwise pin: ", this->cw_pin_);
   LOG_PIN("  Anticlockwise pin: ", this->ccw_pin_);
-  ESP_LOGCONFIG(TAG, "  Debounce: %u ms", (unsigned) (this->cw_.debounce_us / 1000));
+  ESP_LOGCONFIG(TAG, "  Minimum pulse: %u us", (unsigned) this->cw_.min_pulse_us);
   ESP_LOGCONFIG(TAG, "  Trace: %s", this->tracing_ ? "on" : "off");
 }
 
