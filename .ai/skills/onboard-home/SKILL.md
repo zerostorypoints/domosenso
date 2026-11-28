@@ -206,6 +206,16 @@ Present, in this order:
   "would add <feature>". Never order or buy anything;
 - a sound sensor or an `m5stack-atom-echos3r` token: name `audio-sensor` (level and spectrum per room;
   with the Ramka its music visual);
+- a home with media players and lights whose owner wants something in the hand (the sofa, a
+  bedside table) rather than a phone or the wall tablet: name `knob`, a handheld round knob with a
+  touch screen (Guition JC3636K718C, sold as a "1.85-inch knob screen", ESP32-S3; `--have
+  guition-jc3636k718c` once they own one). Turning sets the volume or the brightness without
+  looking; a hold opens a menu of Rooms, Climate & air, Media and Lights; a swipe up runs their own
+  quick actions. Say what it takes: the board replaced by the catalog's firmware (a factory backup
+  first, one USB flash, then over the air), the HACS integration `domosenso_knob`, a charger or
+  stand (Wi-Fi is always on, a battery lasts hours), and that it is tested on one unit so far. It
+  works better with the home inputs' rooms (each room's player), and Climate & air shows levels
+  only with `climate-air`'s thresholds;
 - `describes` components install nothing (they say what the Ramka reads);
 - where each part of a chosen component runs, from the table "What runs where" in
   `<catalog>/docs/getting-started.md`: inside Home Assistant, as a container next to it, on their

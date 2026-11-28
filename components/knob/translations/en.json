@@ -1,6 +1,6 @@
 {
   "meta": {
-    "description": "A handheld round knob with a touch screen for the sofa table or a stand. Turn it for the volume or the brightness of the area in front of you, with the knob's own click per detent, a haptic pulse at either end and the LED ring showing the value; look at it for a glance at the apartment; swipe up for the home's quick actions. Its areas, entities and quick actions come from Home Assistant, so a new area needs no new firmware.",
+    "description": "A handheld round knob with a touch screen for the sofa table or a stand. Turn it for the volume or the brightness of the room in front of you, with the knob's own click per detent, a haptic pulse at either end and the LED ring showing the value; hold it for a menu of Rooms, Climate & air, Media and Lights; swipe up for the home's quick actions. Its rooms, entities and quick actions come from Home Assistant and its settings live there, so a new room needs no new firmware.",
     "devices": {
       "guition-jc3636k718c": {
         "description": "A round ESP32-S3 board inside a rotary knob: a 1.8-inch 360x360 touch screen, a haptic motor, an LED ring of twelve LEDs and a Li-ion battery with a power switch.",
@@ -10,7 +10,7 @@
     "assistant": {
       "explain": {
         "title": "About the knob",
-        "description": "The knob is a handheld round controller: turning it sets the volume or the brightness of the area in focus, and a swipe up opens quick actions; installed metadata does not show what the knob shows now.",
+        "description": "The knob is a handheld round controller: turning sets the volume or brightness of the room in focus; a hold opens a menu of Rooms, Climate & air, Media and Lights; a swipe up opens quick actions. Installed metadata does not show what the knob shows now.",
         "examples": [
           "What does the knob do?"
         ]

@@ -90,6 +90,15 @@ points at its release `v0.1.7`.
 **Done when:** the repository is public, its CI is green, a tagged release exists, and HACS installs it
 as a custom repository on your own Home Assistant, where the player meets the contract.
 
+A second integration of this kind serves a device the catalog flashes itself:
+[domosenso-knob](https://github.com/docere-priv/domosenso-knob) (`domosenso_knob`) drives the
+[`knob`](../components/knob/README.md) component's firmware. It has no network API of its own: it
+finds the knob among the ESPHome devices by the firmware's `project` name, sends it data through
+the node's ESPHome actions and turns its `esphome.knob_input` events into service calls, a protocol
+the component's spec fixes (SPEC-058). Its settings are number and select entities plus its own
+store, edited by a card the component ships over an admin-only websocket API. Firmware and
+integration pair by protocol version (`components/knob/UPGRADE.md`).
+
 ## 4. Bring the device into the catalog
 
 Now the catalog learns the device, so `recommend --from-ha` finds it in the next home. This is a pull

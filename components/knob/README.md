@@ -1,13 +1,32 @@
-# knob: field notes
+# knob
 
 A handheld round controller driven by Home Assistant (SPEC-058): a rotary knob around a 360x360
-round touch screen, a haptic motor and an LED ring. The firmware is fixed and knows kinds of view
-(Overview, Media, Light); the areas, entities and quick actions arrive from Home Assistant as data,
-built by the `domosenso_knob` integration. Board, parts and pins:
-[devices/guition-jc3636k718c.md](../../devices/guition-jc3636k718c.md).
+round touch screen, a haptic motor and an LED ring, for the sofa table or a stand. Turn it for the
+volume or the brightness without looking; look at it for the apartment's climate and air, what
+plays and which lights are on; swipe up for the home's own quick actions.
 
-0.1.0 is the prototype: the carousel and the apartment overview, Media and Light in an area that
-has both, quick actions, and the dim and start-view settings.
+The firmware is fixed and knows kinds of view (the overview, Media, Light, Climate & air, the menu,
+the wheel, the quick actions). The home's areas, players, lights, sensors and quick actions arrive
+from Home Assistant as data, built by the `domosenso_knob` integration
+(https://github.com/docere-priv/domosenso-knob). A new area needs no firmware build.
+
+0.1.0 has everything built so far: the menu and its four modes (Rooms, Climate & air, Media,
+Lights), the input and scene wheels, quick actions, the room summary on the carousel, the settings
+dashboard with its card, the integration's per-room store and the radar link. It is tested with one
+knob in one home.
+
+## What you need
+
+- **The board:** a Guition JC3636K718C, sold as a "1.85-inch knob screen" (ESP32-S3, 16 MB flash,
+  round ST77916 display, CST816 touch, a detent knob, a WS2812 ring of 12 LEDs, a DRV2605L haptic
+  motor, a Li-ion battery with a power switch). Parts, pins and quirks:
+  [devices/guition-jc3636k718c.md](../../devices/guition-jc3636k718c.md). It is the only board of
+  0.1.0.
+- **Home Assistant 2026.9 or newer**, Container or Home Assistant OS, with the ESPHome integration
+  and HACS.
+- **A computer with `uv`** for the ESPHome CLI (`uvx esphome@2026.9.1`) and `esptool`, a USB-C data
+  cable, and a clone of this catalog for the first flash.
+- A charger or stand: Wi-Fi is always on, so a battery lasts hours, not days.
 
 ## The board in brief
 
@@ -23,7 +42,33 @@ has both, quick actions, and the dim and start-view settings.
   firmware sets `ignore_strapping_warning`. The ring stays dark while the board resets, which is
   harmless.
 
-## Back up the factory firmware first
+## Install
+
+`domosenso` does none of steps 1-5; a person does them once per knob (`domosenso status` lists them
+as `integration ... (manual)` and `esphome-secret ...` lines). An agent prepares the commands and
+checks the result (skill `add-component`).
+
+### 1. Add the component
+
+```bash
+domosenso add knob@0.1.0
+```
+
+`add` writes `domosenso/knob.inputs.yaml` with one input, `nodes`: one entry per knob,
+`{name, friendly_name?, area?}` (`name` is the ESPHome node name, `area` the Home Assistant area the
+device sits in). It then writes each knob's device file once, `<esphome_dir>/<name>.yaml`, which is
+the home's from then on. The device file reads `wifi_ssid`, `wifi_password` and
+`api_encryption_key` from the home's ESPHome `secrets.yaml` (2.4 GHz Wi-Fi; an API key from
+`openssl rand -base64 32`).
+
+With home inputs (`domosenso.yaml` `home_inputs`), `render` also writes `packages/knob.yaml`: the
+template sensor `sensor.knob_home_rooms`, whose state is the number of rooms and whose attribute
+`rooms` is the home inputs' rooms list. The integration reads it when it exists, for the rooms'
+order and each room's player, lights and climate sensors, with Home Assistant's other areas after
+them; without it, Home Assistant's areas in registry order, each with its first player. A home whose player has no area, or whose area holds
+several players, wants the home inputs (or the player setting on the card).
+
+### 2. Back up the factory firmware
 
 The first flash replaces the vendor's firmware as a whole, with the component's own 16 MB partition
 table. Read the full flash before it, so the board can go back:
@@ -34,67 +79,165 @@ uvx esptool --chip esp32s3 --port <port> flash-id          # expect 16MB
 uvx esptool --chip esp32s3 --port <port> read-flash 0 0x1000000 jc3636k718c-factory.bin
 ```
 
-Keep the 16 MB file somewhere that is backed up, outside any repository. To restore it:
+Keep the 16 MB file somewhere that is backed up, outside any repository.
+
+### 3. The first flash, over USB: the factory image
+
+From a catalog checkout at the component's tag (`git checkout knob/0.1.0`), in download mode:
 
 ```bash
-uvx esptool --chip esp32s3 --port <port> write-flash 0 jc3636k718c-factory.bin
+uvx --from esphome==2026.9.1 esphome run components/knob/esphome/knob.factory.yaml --device <port>
 ```
 
-Then switch the board off and on.
+The factory image is the knob firmware plus Improv over USB serial and a fallback access point. Give
+it the Wi-Fi: open https://web.esphome.io with the knob on USB and choose *Connect* → the Wi-Fi, or
+join the knob's own access point (`knob-<mac>`) and pick the network in its captive portal. The node
+is then `knob-<mac>.local` on the network.
 
-## Manual steps
+### 4. The device file, over the air, at once
 
-None of these is done by `domosenso`; a person does them once per knob.
+The factory image has an open fallback access point and OTA without a password; the device file
+has neither. Flash it right after provisioning, from `<esphome_dir>`:
 
-1. **The first flash, over USB.** From a catalog checkout, in download mode:
+```bash
+uvx esphome@2026.9.1 config <name>.yaml
+uvx esphome@2026.9.1 run <name>.yaml --device knob-<mac>.local   # or the knob's IP address
+```
 
-   ```bash
-   uvx --from esphome==2026.9.1 esphome run components/knob/esphome/knob.factory.yaml --device <port>
-   ```
+Every later firmware goes the same way, over the air, to `<name>.local`. The device file pulls the
+firmware as a remote package at the component's tag
+(`github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0`); a new
+component version is a new tag in that line and a new flash.
 
-   The factory image is the knob firmware with Improv over USB serial and a fallback access point:
-   give it the Wi-Fi from web.esphome.io, or join its access point. **Flash the device file that
-   `domosenso add` wrote (`esphome/<name>.yaml`) over the air right after provisioning:** the
-   factory image has an open fallback access point and OTA without a password, the device file
-   has neither. Every later firmware goes over the air too.
-2. **Adopt the node** in Home Assistant: Settings → Devices & services → Discovered → ESPHome, with
-   the API key from the home's ESPHome secrets.
-3. **"Allow the device to perform Home Assistant actions" is not needed**; leave it off. Home
-   Assistant 2026.9's ESPHome integration fires the knob's `esphome.*` events without it, and Home
-   Assistant calling the knob's own actions (`knob_set_model` and the others) never needs it.
-4. **Install `domosenso_knob` through HACS.** It lives in its own repository,
-   https://github.com/docere-priv/domosenso-knob: add it in HACS as a custom repository of type
-   Integration and install it (or copy `custom_components/domosenso_knob/` by hand). Restart Home
-   Assistant, then Settings → Devices & services → Add integration → Domosenso Knob, and pick the
-   knob. `domosenso status` lists it as `integration domosenso_knob (manual)`.
-5. **Register the settings dashboard.** `domosenso render` writes `dashboards/knob-settings.<lang>.yaml`
-   (one per language of the component) and installs the card `custom:knob-settings-card` with its
-   Lovelace resource. Add each file to the `lovelace: dashboards:` of `configuration.yaml`, for
-   admins only, since the integration's settings commands are:
+### 5. Adopt the knob in ESPHome
 
-   ```yaml
-   knob-settings:
-     mode: yaml
-     title: Knob settings
-     icon: mdi:knob
-     filename: dashboards/knob-settings.en.yaml
-     show_in_sidebar: true
-     require_admin: true
-   ```
+Settings → Devices & services → Discovered → ESPHome → the knob, with the API key from the home's
+`secrets.yaml`. **"Allow the device to perform Home Assistant actions" is not needed; leave it
+off.** Home Assistant 2026.9's ESPHome integration fires the knob's `esphome.knob_input` events
+without it, and Home Assistant calling the knob's own actions (`knob_set_model` and the others)
+never needs it. Reserve the knob's address in the router.
 
-## Settings dashboard
+### 6. Install the integration through HACS
 
-One card, `custom:knob-settings-card` (`entry_id` optional: without it, the one loaded knob; `lang`
-from the render). It edits the integration's store per Home Assistant area: shown on the knob, the
-order, the views (Media, Light, Climate & air), the media player (Default: the home's rooms sensor,
-else the area's own) and the favourite scenes in order (none chosen: all of the area's scenes); the
-area's and the apartment's quick actions (label, icon — kept but not drawn on the knob yet — ask
-before starting; up to 12 each; one Home Assistant no longer has is marked not found); and the
-radar link (the screen follows a presence sensor, else it only dims). **A room's views also decide
-whether it is in the menu's modes**: without Media it is not in Media, and so on; a room with no
-view is hidden. Dim after, dim level, active brightness and the volume and brightness steps are the
-integration's number entities on the knob's device, found by their translation keys; each row opens
-Home Assistant's more-info. A change reaches the knob at once, or on its next connect.
+`domosenso_knob` lives in its own repository, https://github.com/docere-priv/domosenso-knob:
+
+1. HACS → ⋮ → Custom repositories → `https://github.com/docere-priv/domosenso-knob`, type
+   **Integration** → Add. Then find **Domosenso Knob** in HACS, Download, the version this
+   component's `UPGRADE.md` pairs with the firmware (0.1.0 for knob 0.1.0).
+   Without HACS: copy `custom_components/domosenso_knob/` of that release into the configuration's
+   `custom_components/`.
+2. Restart Home Assistant.
+3. Settings → Devices & services → Add integration → **Domosenso Knob**, and pick the knob: the list
+   shows the ESPHome devices of project `domosenso.knob`. One entry per knob.
+
+Within a few seconds the knob leaves "Waiting for Home Assistant" and shows the Apartment.
+
+### 7. Register the settings dashboard
+
+`domosenso render` writes `dashboards/knob-settings.<lang>.yaml` (one per language of the
+component) and installs the card `custom:knob-settings-card` under
+`www/domosenso/knob/<version>/` with its Lovelace resource. Add each file to the
+`lovelace: dashboards:` of `configuration.yaml` (`domosenso status` prints
+`missing-dashboard-entry` until it is there), for admins only, since the integration's settings
+commands are:
+
+```yaml
+knob-settings:
+  mode: yaml
+  title: Knob settings
+  icon: mdi:knob
+  filename: dashboards/knob-settings.en.yaml
+  show_in_sidebar: true
+  require_admin: true
+```
+
+Then `domosenso deploy` (plan first, the owner's yes) restarts Home Assistant once.
+
+### Check that it works
+
+- `domosenso status`: the component locked, no `unclassified` line, the manual lines dealt with.
+- The knob's device page shows the five numbers and the start view, and `sensor.<knob>_battery_voltage`.
+- On the knob: hold for the menu; in Media the volume follows a turn on the player; a quick action
+  added on the settings card appears on a swipe up within a second or two.
+- The knob's log (`uvx esphome@2026.9.1 logs <name>.yaml`) shows each model it gets
+  (`set_model: <n> bytes`) and every event it sends.
+
+## Using the knob
+
+**The rule of the knob:** on a view that **controls** (Media: the volume, Light: the brightness)
+turning changes the value, and a value arc shows it; on a view that **shows** (the Apartment
+overview, Climate & air) turning moves to the next room.
+
+| gesture | does |
+|---|---|
+| hold anywhere (600 ms) | opens the menu: Rooms, Climate & air, Media, Lights at 12, 3, 6 and 9 o'clock; turn to highlight, tap to open; a mode with nothing in it is greyed |
+| swipe ↑ | quick actions around the rim: in a room (and in Media) the room's first, then the apartment's; turn to highlight, tap to run; one marked "ask before starting" wants a second tap |
+| swipe ↓ | closes the menu, a wheel or the quick actions; from a room's view back to the carousel; on the carousel and on the top level of a mode it opens the menu |
+| swipe ← → | in a room, its views (Media, Light, Climate & air); in Lights, the next room |
+| tap | on the carousel, enters the room; in Media, previous / play-pause / next; **on the source line (ending in ▼), the input wheel**; **on Light, the scene wheel** |
+| turn | the value on Media and Light; the next room on the carousel, the overview and Climate & air; the highlight in the menu, a wheel or the quick actions |
+
+**The modes.**
+
+- **Rooms:** the carousel of Apartment (the overview: temperature, CO2, air, what plays where) and
+  the visible rooms. A room's tile shows its name and a discreet summary: "22.1° · ● Air fair" and,
+  while something plays, "<title> · ☀ 60 %". Inside a room, its Media, Light and Climate & air
+  views.
+- **Climate & air:** one screen per room with a temperature, humidity or air sensor, outside last:
+  the air's verdict "● Good / Fair / Poor", the temperature, the humidity, the air readings each
+  with a dot in its level's colour, and a thin ring in the room's overall level. The levels are
+  climate-air's thresholds (its helpers), as Pocket and the Ramka judge them; without them no
+  colours.
+- **Media:** the player that plays now, else the last one used: the room, the title, the source,
+  the volume and quiet buttons.
+- **Lights:** one screen per room with a light: the brightness (a Hue room group dims only the lamps
+  that are on, so a scene keeps its balance) and a tap for the scene wheel.
+
+**The wheel** (inputs and scenes): a highlight band, ✓ on the current entry, "n / total", a scroll
+rail; turn to choose, tap to select, swipe ↓ to leave. The list wraps.
+
+**The screen.** After *Dim after* seconds without a touch or turn the screen dims to *Dim level*;
+a touch only wakes it, a turn acts at once. After a wake the knob opens the *Start view*. With the
+radar link on, a presence sensor switches the screen on and off.
+
+**The ring and haptics.** The ring shows the value while turning and goes out 2 s after the last
+step; on USB it breathes dim, unplugged it shows the battery's level for a moment. The knob clicks
+mechanically per detent; the motor pulses only at either end of a range and when an action runs.
+
+## Settings
+
+Everything is in Home Assistant, on the **Knob settings** dashboard: one card,
+`custom:knob-settings-card` (`entry_id` optional: without it, the one loaded knob; with two knobs,
+give each card its `entry_id`; `lang` from the render).
+
+- **Rooms**, per Home Assistant area: shown on the knob, the order, the views (Media, Light,
+  Climate & air), the media player (Default: the home's rooms sensor, else the area's own) and the
+  favourite scenes in order (none chosen: all of the area's scenes, up to 24). **A room's views
+  also decide whether it is in the menu's modes**: without Media it is not in Media, and so on; a
+  room with no view is hidden.
+- **Quick actions**, per room and for the apartment, up to 12 each: one of the home's own
+  automations, scripts, scenes, buttons or input buttons, with a label, an icon (kept, not drawn
+  yet) and "ask before starting". An automation runs with its conditions. One Home Assistant no
+  longer has is marked *not found* and skipped.
+- **Radar link:** a presence sensor switches the screen on and off; an unavailable sensor never
+  switches it off. Off: the screen only dims.
+- **The integration's entities** on the knob's device, each row opening Home Assistant's more-info:
+
+  | entity | what | range | default |
+  |---|---|---|---|
+  | `number.<knob>_dim_after` | seconds without a touch or turn before the screen dims | 5-600 s | 20 |
+  | `number.<knob>_dim_level` | the dimmed backlight, mapped onto its visible range | 1-50 % | 10 |
+  | `number.<knob>_active_brightness` | the backlight while in use | 10-100 % | 40 |
+  | `number.<knob>_volume_step` | volume per detent | 1-20 % | 1 |
+  | `number.<knob>_brightness_step` | brightness per detent | 1-25 % | 5 |
+  | `select.<knob>_start_view` | the screen after a wake: Last used, Overview, a mode (`mode:rooms`, `mode:climate`, `mode:media`, `mode:lights`) or a room's view | | Last used |
+
+  Home Assistant names them after the device, so a knob in an area may get the area's name in
+  front (`number.living_room_knob_dim_after`).
+
+A change reaches the knob at once, or on its next connect. The settings are kept in
+`.storage/domosenso_knob.<entry_id>` and in the config entry's options; they survive a restart and
+an integration update.
 
 ## Measured
 
@@ -114,22 +257,43 @@ From the first unit (2026-11-28):
   `duty:<per mille>`, a development mode the integration never sends; it ends by itself after
   60 s).
 
-Not measured yet:
+Not measured yet: the latency of blind volume, from the detent to the player (the knob sends at
+most 5 values a second, the last one trailing, and applies the value on its screen at once).
 
-- the throttle of values sent while turning (planned: at most 5 per second, a trailing final
-  value);
-- the latency of blind volume, from the detent to the player.
+## Troubleshooting
+
+| what you see | why, and what to do |
+|---|---|
+| no USB port shows up | the board is not in download mode: power switch off, hold BOOT, switch on, release. Use a data cable. |
+| OTA fails with `No route to host` on macOS while ping works | macOS Local Network privacy blocks the Python that `uvx esphome` runs: allow the terminal app in System Settings → Privacy & Security → Local Network, then run it again from that terminal. A Python started over SSH cannot get the permission: run it locally, or relay the OTA port (3232) through `/usr/bin/nc` on 127.0.0.1. Or flash over USB. |
+| "Knob" on the screen | not connected to Home Assistant: the node is not adopted, or Home Assistant is down. The knob sends nothing while offline. |
+| "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob, or no area has a player, a light or a climate sensor. |
+| "Update the integration (model vN, knob vM)" | firmware and integration speak different protocol versions: install the `domosenso_knob` release `UPGRADE.md` pairs with this firmware. |
+| a turn in Media changes the wrong player | the area holds several players, or the player has no area: give the home inputs' rooms their `media`, or choose the room's player on the settings card. |
+| an input is missing from the wheel | the wheel lists the player's `source_list`, the first 8. |
+| a scene is missing from the wheel | the wheel lists the scenes assigned to the area (or the home inputs' room), up to 24: assign the scene to the area, or choose the favourite scenes and their order on the card. |
+| the screen goes dark instead of dim | raise *Dim level*; the lowest visible level is provisional (Measured). |
+
+**Restore the factory firmware**, in download mode:
+
+```bash
+uvx esptool --chip esp32s3 --port <port> write-flash 0 jc3636k718c-factory.bin
+```
+
+Then switch the board off and on. Remove the knob's ESPHome device and the `domosenso_knob` entry in
+Home Assistant afterwards.
 
 ## Protocol v1
 
 The firmware and the integration agree on SPEC-058's protocol and nothing else: four ESPHome API
 actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
-`_knob_set_screen`) and one event up, `esphome.knob_input`. A protocol change is a new protocol
-version; a knob whose firmware and integration disagree shows "update the integration".
+`_knob_set_screen`) and one event up, `esphome.knob_input`
+(`{knob, area, view, kind, target, value}`). A protocol change is a new protocol version; a knob
+whose firmware and integration disagree shows "Update the integration".
 
-The firmware draws at most 16 carousel entries, 12 quick actions per list, 24 scenes and 8 inputs
-per area and 48 characters per label (an input's name arrives whole, for `select_source`, and is
-cut for display), and takes a model of at most 32768 bytes: a larger one is refused and the
-previous one kept (above 24576 bytes it logs a warning). The integration measures the model before
-sending it and, above 32768 bytes, cuts scenes per area, then inputs, until it fits. Each model's length is
-logged (`set_model: <n> bytes`). A demo home's model is about 1.2 KB.
+The firmware draws at most 16 carousel entries, 16 climate rooms, 16 light rooms, 12 quick actions
+per list, 24 scenes and 8 inputs per area and 48 characters per label (an input's name arrives
+whole, for `select_source`, and is cut for display), and takes a model of at most 32768 bytes: a
+larger one is refused and the previous one kept (above 24576 bytes it logs a warning). The
+integration measures the model before sending it and, above 32768 bytes, cuts scenes per area,
+then inputs, until it fits.

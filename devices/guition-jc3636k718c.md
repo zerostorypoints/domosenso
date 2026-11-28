@@ -2,7 +2,8 @@
 
 Sold as a **"1.85-inch knob screen"**: an ESP32-S3 inside a rotary knob around a round touch
 screen, with a haptic motor, an LED ring and a Li-ion battery. It is the only board of the `knob`
-component 0.1.0 (SPEC-058). The component's README has the first flash, the backup and the restore.
+component 0.1.0 (SPEC-058). The component's [README](../components/knob/README.md) has the
+backup, the first flash with the factory image, the restore and what was measured.
 
 ## Parts and pins
 
@@ -37,3 +38,9 @@ has what was measured.
   image.
 - **The power switch is the only power cycle.** Download mode: switch off, hold BOOT, switch on,
   release BOOT.
+- **The charger's state is not readable.** Its status line drives only the board's own LED. The
+  battery rail reads 4.39-4.41 V on USB and 4.06 V on the battery (one unit, 2026-11-28), so the
+  firmware takes a rail above 4.25 V as "on USB"; there is no "full" state.
+- **The backlight wants no gamma.** With ESPHome's default `gamma_correct` of 2.8 a low level is a
+  duty too small to see; the firmware sets 1.0 and maps its levels onto the visible range (the
+  lowest visible duty is still provisional).
