@@ -364,10 +364,18 @@ void KnobUI::set_values(const std::string &json) {
     c.known = true;
     c.readings.clear();
     c.level.clear();
+    c.levels.clear();
     for (JsonPairConst kv : climate) {
       const std::string key = kv.key().c_str();
       if (key == "level") {
         c.level = str_of(kv.value());  // null: no level
+        continue;
+      }
+      if (key == "levels") {
+        // Optional, per reading ({"co2": "good", ...}): each air row's dot; else the room's level.
+        c.levels.clear();
+        for (JsonPairConst lv : kv.value().as<JsonObjectConst>())
+          c.levels[lv.key().c_str()] = str_of(lv.value());
         continue;
       }
       static const char *const READINGS[] = {"temp", "humidity", "score", "co2", "pm2_5", "voc", "nox"};
@@ -1376,6 +1384,16 @@ void KnobUI::build_() {
   lv_obj_set_style_arc_width(this->arc_, 12, LV_PART_INDICATOR);
   lv_obj_set_style_arc_color(this->arc_, lv_color_hex(0x202020), LV_PART_MAIN);
 
+  // The thin rim of the views that show: tinted by the room's level, neutral without one.
+  this->ring_ = lv_obj_create(this->scr_);
+  lv_obj_remove_style_all(this->ring_);
+  lv_obj_set_size(this->ring_, 350, 350);
+  lv_obj_align(this->ring_, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_set_style_radius(this->ring_, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_border_width(this->ring_, 2, 0);
+  lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
+  lv_obj_remove_flag(this->ring_, LV_OBJ_FLAG_CLICKABLE);
+
   // Carousel: the Apartment entry shows the headline, a room its name and views.
   this->carousel_cont_ = this->container_(this->scr_, true);
   this->c_title_ = this->label_(this->carousel_cont_, this->font_medium_, C_TEXT, -70, 260);
@@ -1427,11 +1445,20 @@ void KnobUI::build_() {
 
   // Climate & air: the level (the Ramka's colours) over the temperature, then humidity and air.
   this->climate_cont_ = this->container_(this->scr_, true);
-  this->k_level_ = this->label_(this->climate_cont_, this->font_small_, C_MUTED, -80, 200);
-  this->k_big_ = this->label_(this->climate_cont_, this->font_large_, C_TEXT, -22, 0);
-  this->k_lines_[0] = this->label_(this->climate_cont_, this->font_medium_, C_TEXT, 40, 240);
-  this->k_lines_[1] = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 78, 300);
-  this->k_lines_[2] = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 106, 240);
+  // A view that shows: no value arc (mockup 2026-11-28-climate-view, approved by the owner).
+  this->k_verdict_ = this->label_(this->climate_cont_, this->font_small_, C_MUTED, -92, 220);
+  this->k_big_ = this->label_(this->climate_cont_, this->font_large_, C_TEXT, -40, 0);
+  this->k_humidity_ = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 12, 240);
+  for (size_t i = 0; i < AIR_CELLS; i++) {
+    this->k_cells_[i] = this->label_(this->climate_cont_, this->font_small_, C_TEXT, 0, 0);
+    lv_obj_t *d = lv_obj_create(this->climate_cont_);
+    lv_obj_remove_style_all(d);
+    lv_obj_set_size(d, 8, 8);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
+    this->k_dots_[i] = d;
+  }
 
   this->top_ = this->label_(this->scr_, this->font_small_, C_MUTED, -124, 200);
   for (size_t i = 0; i < MAX_CAROUSEL; i++) {
@@ -1547,7 +1574,15 @@ void KnobUI::render_() {
   show(this->media_cont_, room && view == "media");
   show(this->light_cont_, room && view == "light");
   show(this->climate_cont_, room && view == "climate");
-  show(this->arc_, room);
+  // The value arc only where turning sets a value; the views that show get the thin ring.
+  const Entry *here = this->entry_ptr_();
+  const bool overview = views && !room && here != nullptr && here->id == HOME_ID;
+  show(this->arc_, room && view != "climate");
+  show(this->ring_, (room && view == "climate") || overview);
+  if (overview) {
+    lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
+    lv_obj_set_style_border_opa(this->ring_, LV_OPA_COVER, 0);
+  }
   show(this->top_, room);
   show(this->wheel_cont_, views && (this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES));
   show(this->radial_cont_, views && this->overlay_ == Overlay::ACTIONS);
@@ -1699,41 +1734,71 @@ static std::string reading_text(const Reading &r) {
   return buf;
 }
 
-// Climate & air: the temperature big (else the humidity), then the humidity, then the air readings
-// two to a line; only what the room has. The arc is whole, in the level's colour.
+// Climate & air (a view that shows): the verdict "● <level>" in the level's colour when the room has
+// air readings and a level; the temperature big (else the humidity); "NN % <humidity>"; the air
+// readings in rows of three and two, each with a dot in its own level's colour (`levels`), else the
+// room's. The thin ring takes the level's colour at 40 %, neutral without a level.
 void KnobUI::render_climate_() {
   const ClimateValues &c = this->climate_[this->area_()];
-  lv_obj_set_style_arc_color(this->arc_, lv_color_hex(level_color(c.level)), LV_PART_INDICATOR);
-  lv_arc_set_value(this->arc_, c.level.empty() ? 0 : 100);
-  show(this->k_level_, !c.level.empty());
-  if (!c.level.empty()) {
-    const std::string key = "level_" + c.level;
-    set_text(this->k_level_, this->str_(key.c_str(), c.level.c_str()));
-    lv_obj_set_style_text_color(this->k_level_, lv_color_hex(level_color(c.level)), 0);
+  if (c.level.empty() || level_color(c.level) == C_GREY) {
+    lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
+    lv_obj_set_style_border_opa(this->ring_, LV_OPA_COVER, 0);
+  } else {
+    lv_obj_set_style_border_color(this->ring_, lv_color_hex(level_color(c.level)), 0);
+    lv_obj_set_style_border_opa(this->ring_, LV_OPA_40, 0);
   }
-  const Reading *big = nullptr;
-  for (const auto &r : c.readings)
-    if (r.key == "temp" || (big == nullptr && r.key == "humidity"))
-      big = &r;
-  std::string lines[3];  // the humidity under the temperature, then the air three and two to a line
-  std::vector<std::string> air;
+  const Reading *big = nullptr, *humidity = nullptr;
+  std::vector<const Reading *> air;
   for (const auto &r : c.readings) {
-    if (&r == big)
-      continue;
-    if (r.key == "temp" || r.key == "humidity")
-      lines[0] = reading_text(r);
+    if (r.key == "temp")
+      big = &r;
+    else if (r.key == "humidity")
+      humidity = &r;
     else
-      air.push_back(reading_text(r));
+      air.push_back(&r);
   }
-  // Three to the wider line, two below it: all five air readings fit.
-  for (size_t i = 0; i < air.size() && i < 5; i++) {
-    std::string &line = lines[i < 3 ? 1 : 2];
-    line += (line.empty() ? "" : " · ") + air[i];
+  if (big == nullptr) {
+    big = humidity;  // no temperature: the humidity is the big number
+    humidity = nullptr;
+  }
+  const bool verdict = !c.level.empty() && !air.empty();
+  show(this->k_verdict_, verdict);
+  if (verdict) {
+    const std::string key = "level_" + c.level;
+    set_text(this->k_verdict_, "● " + this->str_(key.c_str(), c.level.c_str()));
+    lv_obj_set_style_text_color(this->k_verdict_, lv_color_hex(level_color(c.level)), 0);
   }
   show(this->k_big_, big != nullptr || !c.known);
   set_text(this->k_big_, big != nullptr ? reading_text(*big) : "–");
-  for (int i = 0; i < 3; i++)
-    set_text(this->k_lines_[i], lines[i]);
+  show(this->k_humidity_, humidity != nullptr);
+  if (humidity != nullptr) {
+    // "40 %", and the word when the model's strings carry one (`humidity`).
+    const std::string word = this->str_("humidity", "");
+    set_text(this->k_humidity_, reading_text(*humidity) + (word.empty() ? "" : " " + word));
+  }
+  // Rows of three, then two, centred; a cell is the dot, then the reading.
+  static const int ROW_Y[2] = {50, 82};
+  static const int COLS_3[3] = {-100, 0, 100};
+  static const int COLS_2[2] = {-52, 52};
+  const size_t n = std::min(air.size(), AIR_CELLS);
+  for (size_t i = 0; i < AIR_CELLS; i++) {
+    const bool there = i < n;
+    show(this->k_cells_[i], there);
+    show(this->k_dots_[i], there);
+    if (!there)
+      continue;
+    const size_t row = i < 3 ? 0 : 1;
+    const size_t in_row = row == 0 ? std::min<size_t>(n, 3) : n - 3;
+    const size_t col = row == 0 ? i : i - 3;
+    const int x = in_row == 3 ? COLS_3[col] : in_row == 2 ? COLS_2[col] : 0;
+    set_text(this->k_cells_[i], reading_text(*air[i]));
+    lv_obj_align(this->k_cells_[i], LV_ALIGN_CENTER, x + 7, ROW_Y[row]);
+    lv_obj_update_layout(this->k_cells_[i]);
+    lv_obj_align_to(this->k_dots_[i], this->k_cells_[i], LV_ALIGN_OUT_LEFT_MID, -6, 0);
+    auto own = c.levels.find(air[i]->key);
+    const std::string &level = own != c.levels.end() ? own->second : c.level;
+    lv_obj_set_style_bg_color(this->k_dots_[i], lv_color_hex(level_color(level)), 0);
+  }
 }
 
 void KnobUI::render_menu_() {

@@ -74,7 +74,7 @@ font:
     size: 20
     bpp: 4
     glyphsets: [GF_Latin_Core]
-    glyphs: ["₂·–…°✓▼"]  # ✓ the wheel's current entry, ▼ the source line (Inter has no ▾)
+    glyphs: ["₂·–…°✓▼●"]  # ✓ the wheel's current entry, ▼ the source line (Inter has no ▾), ● the verdict
     ignore_missing_glyphs: true  # Inter lacks one combining mark of Latin Core (U+030B)
   - id: knob_font_medium
     file:

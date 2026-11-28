@@ -79,6 +79,7 @@ struct ClimateValues {
   bool known{false};
   std::vector<Reading> readings;
   std::string level;  // good | fair | poor; empty: no level
+  std::map<std::string, std::string> levels;  // per reading, when the values carry `levels`
 };
 
 // One pending event of the throttle: sent at most every SEND_INTERVAL_MS, the last value kept.
@@ -228,7 +229,11 @@ class KnobUI : public Component {
   lv_obj_t *media_cont_{nullptr}, *m_title_{nullptr}, *m_source_{nullptr}, *m_volume_{nullptr};  // a tap on m_source_: inputs
   lv_obj_t *m_buttons_[3]{}, *m_icons_[3]{};
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr}, *l_hint_{nullptr};
-  lv_obj_t *climate_cont_{nullptr}, *k_level_{nullptr}, *k_big_{nullptr}, *k_lines_[3]{};
+  // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
+  static constexpr size_t AIR_CELLS = 5;
+  lv_obj_t *climate_cont_{nullptr}, *k_verdict_{nullptr}, *k_big_{nullptr}, *k_humidity_{nullptr};
+  lv_obj_t *k_cells_[AIR_CELLS]{}, *k_dots_[AIR_CELLS]{};
+  lv_obj_t *ring_{nullptr};  // the thin rim of the views that show (Climate & air, the overview)
   lv_obj_t *wheel_cont_{nullptr};
   Wheel wheel_;
   lv_obj_t *menu_cont_{nullptr}, *menu_items_[MENU_ITEMS]{};
