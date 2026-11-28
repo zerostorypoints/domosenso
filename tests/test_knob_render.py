@@ -88,3 +88,25 @@ def test_home_rooms_sensor_carries_the_homes_rooms(tmp_path):
 
 def test_no_home_inputs_no_sensor(tmp_path):
     assert render_package(tmp_path, None) is None
+
+
+# --- the settings dashboard (knob-settings.<lang>.yaml) ------------------------------------------
+
+
+def test_knob_settings_dashboard_renders_per_lang(tmp_path):
+    dr.render_component(COMP, demo_inputs(), tmp_path, ["en", "de", "pl"])
+    titles = set()
+    for lang in ("en", "de", "pl"):
+        dashboard = yaml.safe_load((tmp_path / f"knob-settings.{lang}.yaml").read_text(encoding="utf-8"))
+        (view,) = dashboard["views"]
+        (card,) = view["cards"]
+        assert card == {"type": "custom:knob-settings-card", "lang": lang}
+        titles.add(dashboard["title"])
+    assert len(titles) == 3
+
+
+def test_settings_card_is_a_lovelace_resource():
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert "cards/knob-settings-card.js" in manifest["artifacts"]["dashboard_cards"]
+    assert manifest["artifacts"]["install_path"] == "www/domosenso/knob/<version>/"
+    assert "templates/knob-settings.lang.yaml.j2" in manifest["artifacts"]["templates"]

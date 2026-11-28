@@ -67,6 +67,33 @@ None of these is done by `domosenso`; a person does them once per knob.
    Integration and install it (or copy `custom_components/domosenso_knob/` by hand). Restart Home
    Assistant, then Settings → Devices & services → Add integration → Domosenso Knob, and pick the
    knob. `domosenso status` lists it as `integration domosenso_knob (manual)`.
+5. **Register the settings dashboard.** `domosenso render` writes `dashboards/knob-settings.<lang>.yaml`
+   (one per language of the component) and installs the card `custom:knob-settings-card` with its
+   Lovelace resource. Add each file to the `lovelace: dashboards:` of `configuration.yaml`, for
+   admins only, since the integration's settings commands are:
+
+   ```yaml
+   knob-settings:
+     mode: yaml
+     title: Knob settings
+     icon: mdi:knob
+     filename: dashboards/knob-settings.en.yaml
+     show_in_sidebar: true
+     require_admin: true
+   ```
+
+## Settings dashboard
+
+One card, `custom:knob-settings-card` (`entry_id` optional: without it, the one loaded knob; `lang`
+from the render). It edits the integration's store per Home Assistant area: shown on the knob, the
+order, the views (Media, Light, Climate & air), the media player (Default: the home's rooms sensor,
+else the area's own) and the favourite scenes in order (none chosen: all of the area's scenes); the
+area's and the apartment's quick actions (label, icon, ask before starting; up to 12 each); and the
+radar link (the screen follows a presence sensor, else it only dims). **A room's views also decide
+whether it is in the menu's modes**: without Media it is not in Media, and so on; a room with no
+view is hidden. Dim after, dim level, active brightness and the volume and brightness steps are the
+integration's number entities on the knob's device, found by their translation keys; each row opens
+Home Assistant's more-info. A change reaches the knob at once, or on its next connect.
 
 ## Measured
 

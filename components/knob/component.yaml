@@ -42,6 +42,7 @@ artifacts:
   templates:
     - templates/assistant-bindings.yaml.j2
     - templates/package.yaml.j2          # -> packages/knob.yaml, only with home inputs: sensor.knob_home_rooms
+    - templates/knob-settings.lang.yaml.j2   # -> dashboards/knob-settings.<lang>.yaml, the admins' knob settings
   esphome:
     packages:                             # remote packages, github://zerostorypoints/domosenso/components/knob/esphome/<file>@knob/<version>
       - {file: esphome/knob.yaml, project: domosenso.knob}
@@ -51,6 +52,12 @@ artifacts:
       {template: esphome/device.yaml.j2, each: nodes, file: <name>.yaml}
     secrets: [wifi_ssid, wifi_password, api_encryption_key]
   ha_packages: []
+  # Served as /local/domosenso/knob/<version>/: cards/*.js, cards/lib/ and translations/ keep their
+  # paths from this directory (tests and cards/testing/ stay behind); each card is a Lovelace
+  # resource of type module.
+  install_path: www/domosenso/knob/<version>/
+  dashboard_cards:
+    - cards/knob-settings-card.js   # custom:knob-settings-card, the per-room settings (settings dashboard)
   services: []
 
 # The settings are entities of domosenso_knob on the knob's device (SPEC-058, "Provides"); the
@@ -64,6 +71,8 @@ provides:
     - {id: "number.<knob>_brightness_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-25, default 5"}
     - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "Last used (default), Overview or an area's view"}
     - {id: "text.<knob>_quick_actions", stability: additive-only, from: domosenso_knob, note: "the apartment's quick actions, a JSON list"}
+  dashboards:
+    - {file: "knob-settings.<lang>.yaml", stability: stable, note: "the admins' knob settings: one panel view with custom:knob-settings-card (rooms: shown, order, views, player, favourite scenes, quick actions; the apartment's quick actions; the radar link; the number entities as more-info rows), through the integration's admin-only websocket commands domosenso_knob/settings and domosenso_knob/settings/update"}
   events:
     - {id: esphome.knob_input, stability: frozen, from: esphome, note: "protocol v1: {knob, area, view, kind, target, value}; a change is a new protocol version"}
 
