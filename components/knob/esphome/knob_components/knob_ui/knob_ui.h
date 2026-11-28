@@ -82,6 +82,17 @@ struct ClimateValues {
   std::map<std::string, std::string> levels;  // per reading, when the values carry `levels`
 };
 
+// A carousel tile's summary (values of `<area>/carousel`, key `summary`); NAN: not sent.
+struct Summary {
+  bool known{false};
+  float temp{NAN}, humidity{NAN};
+  std::string level;  // the room's Climate & air level; empty: none
+  bool has_media{false};
+  std::string media_state, media_title;
+  bool has_light{false}, light_on{false};
+  int brightness{-1};
+};
+
 // One pending event of the throttle: sent at most every SEND_INTERVAL_MS, the last value kept.
 struct Pending {
   bool active{false};
@@ -157,6 +168,7 @@ class KnobUI : public Component {
   std::map<std::string, MediaValues> media_;
   std::map<std::string, LightValues> light_;
   std::map<std::string, ClimateValues> climate_;
+  std::map<std::string, Summary> summary_;
   std::string ov_temp_, ov_air_, ov_playing_;
   // Step 2 (SPEC-058 amendment 15). An integration without `modes` offers only Rooms.
   bool modes_known_{false};

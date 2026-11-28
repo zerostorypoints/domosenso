@@ -91,6 +91,11 @@ static std::string cut_points(const std::string &s, size_t points) {
 // What the source line (220 px, Inter 20) holds before " ▼": an inference from the font's widths.
 static constexpr size_t SOURCE_POINTS = 16;
 
+// The level's colour as the Ramka draws it (lib/climate-widgets.js THRESHOLD); grey without one.
+static uint32_t level_color(const std::string &level) {
+  return level == "good" ? C_GOOD : level == "fair" ? C_FAIR : level == "poor" ? C_POOR : C_GREY;
+}
+
 static int clamp_percent(int v) { return std::max(0, std::min(100, v)); }
 
 // A JSON number, rounded: Home Assistant may send 34 or 34.0.
@@ -394,6 +399,30 @@ void KnobUI::set_values(const std::string &json) {
       int brightness = 0;
       l.on = light["on"] | false;
       l.brightness = l.on && number_of(light["brightness"], brightness) ? clamp_percent(brightness) : 0;
+    }
+  }
+  JsonObjectConst sum = root["summary"].as<JsonObjectConst>();
+  if (!sum.isNull()) {
+    Summary &u = this->summary_[area];
+    u = Summary{};
+    u.known = true;
+    if (sum["temp"].is<float>())
+      u.temp = sum["temp"].as<float>();
+    if (sum["humidity"].is<float>())
+      u.humidity = sum["humidity"].as<float>();
+    u.level = str_of(sum["level"]);
+    JsonObjectConst sm = sum["media"].as<JsonObjectConst>();
+    if (!sm.isNull()) {
+      u.has_media = true;
+      u.media_state = str_of(sm["state"]);
+      u.media_title = str_of(sm["title"]);
+    }
+    JsonObjectConst sl = sum["light"].as<JsonObjectConst>();
+    if (!sl.isNull()) {
+      int b;
+      u.has_light = true;
+      u.light_on = sl["on"] | false;
+      u.brightness = number_of(sl["brightness"], b) ? clamp_percent(b) : -1;
     }
   }
   JsonObjectConst ov = root["overview"].as<JsonObjectConst>();
@@ -1399,6 +1428,7 @@ void KnobUI::build_() {
   this->c_title_ = this->label_(this->carousel_cont_, this->font_medium_, C_TEXT, -70, 260);
   this->c_big_ = this->label_(this->carousel_cont_, this->font_large_, C_TEXT, -5, 0);
   this->c_line1_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 50, 250);
+  lv_label_set_recolor(this->c_line1_, true);  // a room's level dot and word in the level's colour
   this->c_line2_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 82, 230);
 
   // Media: title, source, volume, the three buttons; a tap on the source line opens the input wheel.
@@ -1652,15 +1682,50 @@ void KnobUI::render_carousel_() {
     show(this->c_line2_, true);
     lv_obj_align(this->c_line1_, LV_ALIGN_CENTER, 0, 50);
   } else {
+    // A discreet summary of the room in two lines (values `summary` for `<area>/carousel`), only
+    // the parts it has; nothing until it arrives (an integration without it shows the name only).
     lv_obj_align(this->c_title_, LV_ALIGN_CENTER, 0, -16);
-    std::string views;
-    for (const auto &v : e->views)
-      views += (views.empty() ? "" : " · ") + (v == "climate" ? this->str_("menu_climate", "Climate & air")
-                                                              : this->str_(v.c_str(), v == "media" ? "Media" : "Light"));
-    set_text(this->c_line1_, views);
+    const Summary &u = this->summary_[e->id];
+    char buf[24];
+    std::string line1, line2;
+    if (!std::isnan(u.temp)) {
+      snprintf(buf, sizeof(buf), "%.1f°", u.temp);
+      line1 = buf;
+    }
+    if (!u.level.empty()) {
+      // "● Air fair" in the level's colour (recolor: the strings carry no '#').
+      const std::string key = "level_" + u.level;
+      const std::string air = this->str_("air", "");
+      std::string text = this->str_(key.c_str(), u.level.c_str());
+      if (!air.empty())
+        text = air + " " + text;
+      snprintf(buf, sizeof(buf), "#%06X ", (unsigned) level_color(u.level));
+      line1 += (line1.empty() ? "" : " · ") + std::string(buf) + "● " + text + "#";
+    } else if (!std::isnan(u.humidity)) {
+      snprintf(buf, sizeof(buf), "%.0f %%", u.humidity);
+      line1 += (line1.empty() ? "" : " · ") + std::string(buf);
+    }
+    if (u.has_media) {
+      // The title while playing or paused, else the state (Inter has no ♪: plain text).
+      const bool track = (u.media_state == "playing" || u.media_state == "paused") && !u.media_title.empty();
+      line2 = cut_points(track ? u.media_title : this->state_text_(u.media_state), 18);
+    }
+    if (u.has_light) {
+      std::string light = "☀ ";
+      if (u.light_on && u.brightness >= 0) {
+        snprintf(buf, sizeof(buf), "%d %%", u.brightness);
+        light += buf;
+      } else {
+        light += u.light_on ? this->str_("on", "On") : this->str_("state_off", this->str_("off", "Off").c_str());
+      }
+      line2 += (line2.empty() ? "" : " · ") + light;
+    }
+    set_text(this->c_line1_, line1);
+    set_text(this->c_line2_, line2);
     lv_obj_align(this->c_line1_, LV_ALIGN_CENTER, 0, 26);
+    lv_obj_align(this->c_line2_, LV_ALIGN_CENTER, 0, 56);
     show(this->c_big_, false);
-    show(this->c_line2_, false);
+    show(this->c_line2_, true);
   }
 }
 
@@ -1707,11 +1772,6 @@ void KnobUI::render_light_() {
         scene = s.label;
   set_text(this->l_scene_, scene);
   set_text(this->l_hint_, this->scenes_[area].empty() ? "" : this->str_("scenes", "Scenes"));
-}
-
-// The level's colour as the Ramka draws it (lib/climate-widgets.js THRESHOLD); grey without one.
-static uint32_t level_color(const std::string &level) {
-  return level == "good" ? C_GOOD : level == "fair" ? C_FAIR : level == "poor" ? C_POOR : C_GREY;
 }
 
 static std::string reading_text(const Reading &r) {
