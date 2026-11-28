@@ -1,0 +1,75 @@
+# Domosenso component manifest: a handheld round controller driven by Home Assistant. A rotary knob
+# around a 360x360 round touch screen, a haptic motor and an LED ring, on the sofa table or a stand.
+# The firmware is fixed and knows kinds of view; the home's areas, entities and quick actions arrive
+# from Home Assistant as data (protocol v1), built by the domosenso_knob integration. SPEC-058.
+id: knob
+version: 0.1.0
+summary: A handheld round knob with a touch screen for the volume, the lights and quick actions of any area, its content from Home Assistant
+description_key: meta.description
+photo: null
+uses_home: optional           # the integration reads the home's rooms for the carousel order; without them Home Assistant's areas
+
+devices:
+  requires:
+    - kind: knob-display
+      recommend: [guition-jc3636k718c]
+      count: "1 per node"
+      note: "the only board of 0.1.0; flashed over USB once, then over the air"
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+# domosenso_knob builds the room model and turns the knob's events into service calls. It lives in
+# its own repository, installed through HACS (docs/integrate-a-device.md); the repository is
+# published later and the field is set then (README, "Manual steps").
+integrations:
+  - {name: esphome, source: core, setup: "flash the factory image over USB, adopt the node in Settings → Devices & services, then allow the device to perform Home Assistant actions"}
+  - {name: domosenso_knob, source: hacs, repo: "<set when published>", setup: "add it and pick the knob"}
+
+# One node per knob; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).
+inputs:
+  nodes:
+    type: "list[{name: slug, friendly_name?: string, area?: area_name}]"
+    example: [{name: knob-sofa, friendly_name: Sofa knob, area: Living room}]
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+  esphome:
+    packages:                             # remote packages, github://zerostorypoints/domosenso/components/knob/esphome/<file>@knob/<version>
+      - {file: esphome/knob.yaml, project: domosenso.knob}
+    factory: esphome/knob.factory.yaml    # the firmware plus Improv over USB: what a board gets with the first flash
+    instance: examples/demo-home/esphome/<name>.yaml
+    devices:
+      {template: esphome/device.yaml.j2, each: nodes, file: <name>.yaml}
+    secrets: [wifi_ssid, wifi_password, api_encryption_key]
+  ha_packages: []
+  services: []
+
+# The settings are entities of domosenso_knob on the knob's device (SPEC-058, "Provides"); the
+# firmware itself shows only its backlight.
+provides:
+  entities:
+    - {id: "number.<knob>_dim_after", stability: additive-only, from: domosenso_knob, note: "seconds, default 20"}
+    - {id: "number.<knob>_dim_level", stability: additive-only, from: domosenso_knob, note: "percent, default the lowest visible level"}
+    - {id: "number.<knob>_active_level", stability: additive-only, from: domosenso_knob, note: "percent, default 70"}
+    - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, default 2"}
+    - {id: "number.<knob>_brightness_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, default 5"}
+    - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "Last used (default), Overview or an area's view"}
+    - {id: "text.<knob>_quick_actions", stability: additive-only, from: domosenso_knob, note: "the apartment's quick actions, a JSON list"}
+  events:
+    - {id: esphome.knob_input, stability: frozen, from: esphome, note: "protocol v1: {knob, area, view, kind, value}; a change is a new protocol version"}
+
+consumes: []
+
+tested:
+  ha: ["2026.9.2"]
+  esphome: ["2026.9.1"]                   # config of the demo device file and the factory image
+  homes: 0
+local_only: true

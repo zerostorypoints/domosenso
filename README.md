@@ -109,6 +109,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **plants** — soil moisture, conductivity, light and temperature of houseplants (Mi Flora). Tested in 1 home.
 - **awnings** — Somfy RTS awnings through an ESPSomfy-RTS radio node, with the wind sensor. Tested in 1 home.
 - **gate-remote** — a garage door or gate opened from Home Assistant by sending its own handset's fixed code from an ESP32 and a CC1101 transceiver. Tested in 1 home.
+- **knob** — a handheld round knob with a touch screen (Guition JC3636K718C): blind volume and brightness with haptic steps, an apartment overview and quick actions, its content from Home Assistant through the domosenso_knob integration. Prototype; tested in 0 homes.
 - **lights** — Philips Hue lights per room, from the bridge's rooms. Tested in 1 home.
 - **media** — a network audio player as a media player; tested with a Hegel H400. Tested in 1 home.
 - **calendar** — events from a CalDAV server such as iCloud. Tested in 1 home.
@@ -118,7 +119,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.
 - **roon** — a Roon Core's zones as media players through the core roon integration, with Roon's volume buttons bridged to an amplifier Roon cannot control. Tested in 1 home; the volume bridge only in checks so far.
 
-Every component except remote-access runs in one home so far. Yours would be the second.
+Every component except remote-access and knob runs in one home so far. Yours would be the second.
 
 ## The `domosenso` command
 

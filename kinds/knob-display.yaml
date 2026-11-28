@@ -1,0 +1,10 @@
+# SPEC-058. A handheld knob with a round touch screen running the catalog's firmware: it sets
+# project domosenso.knob, which ESPHome reports as manufacturer domosenso, model knob (inference,
+# from ESPHome's device info; no unit runs it yet). A board with the vendor's firmware is not on
+# the network and is not found.
+id: knob-display
+match:
+  - integration: esphome
+    manufacturer: domosenso
+    model: knob
+    note: inference

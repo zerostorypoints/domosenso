@@ -1,0 +1,56 @@
+# domosenso component knob: the fixed firmware of the Guition JC3636K718C, a round 360x360 touch
+# screen inside a rotary knob (SPEC-058). The firmware knows kinds of view, not the home: Home
+# Assistant's domosenso_knob integration sends the areas, entities and quick actions as data over
+# protocol v1 and gets the person's input back as events.
+#
+# This is the hardware base only. The display, touch, knob switches, haptics, LED ring, battery,
+# the protocol's API actions and event and the LVGL views are added by the firmware task.
+#
+# Shared as a remote package; it reads no secret (Wi-Fi, API key and OTA live in the device file).
+
+substitutions:
+  name: knob
+  friendly_name: Knob
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.9.0
+  project:
+    name: domosenso.knob
+    version: 0.1.0  # the manifest's version (catalog_check)
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  partitions: partitions.csv  # two 7.9 MB app slots for OTA; the factory firmware's layout is replaced
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+
+api:
+
+# No encryption here: a factory board has no API key yet. The device file adds `encryption:` (bare:
+# it takes the API key); ESPHome merges same-port OTA blocks.
+ota:
+  - platform: esphome
+
+wifi:
+  power_save_mode: none  # the knob answers a turn at once; it lives on a charger or stand
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO21
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON

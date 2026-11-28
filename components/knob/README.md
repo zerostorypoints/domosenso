@@ -1,0 +1,84 @@
+# knob: field notes
+
+A handheld round controller driven by Home Assistant (SPEC-058): a rotary knob around a 360x360
+round touch screen, a haptic motor and an LED ring. The firmware is fixed and knows kinds of view
+(Overview, Media, Light); the areas, entities and quick actions arrive from Home Assistant as data,
+built by the `domosenso_knob` integration. Board, parts and pins:
+[devices/guition-jc3636k718c.md](../../devices/guition-jc3636k718c.md).
+
+0.1.0 is the prototype: the carousel and the apartment overview, Media and Light in an area that
+has both, quick actions, and the dim and start-view settings.
+
+## The board in brief
+
+- **Download mode.** The power switch is the only power cycle: switch off, hold BOOT, switch on,
+  release BOOT. The USB-Serial/JTAG port then shows up (`/dev/cu.usbmodem…` on macOS,
+  `/dev/ttyACM…` on Linux).
+- **The encoder is two switches, not a quadrature encoder, and has no press.** Each detent gives one
+  short pulse on GPIO1 (clockwise) or GPIO2 (anticlockwise), active low. The firmware reads them as
+  two `gpio` binary sensors; ESPHome's `rotary_encoder` misreads them. A tap on the screen is the
+  press.
+- **GPIO0 is BOOT and the LED ring's data line.** ESPHome warns about the strapping pin; the
+  firmware sets `ignore_strapping_warning`. The ring stays dark while the board resets, which is
+  harmless.
+
+## Back up the factory firmware first
+
+The first flash replaces the vendor's firmware as a whole, with the component's own 16 MB partition
+table. Read the full flash before it, so the board can go back:
+
+```bash
+# Download mode first (above). <port> is the board's USB port.
+uvx esptool --chip esp32s3 --port <port> flash-id          # expect 16MB
+uvx esptool --chip esp32s3 --port <port> read-flash 0 0x1000000 jc3636k718c-factory.bin
+```
+
+Keep the 16 MB file somewhere that is backed up, outside any repository. To restore it:
+
+```bash
+uvx esptool --chip esp32s3 --port <port> write-flash 0 jc3636k718c-factory.bin
+```
+
+Then switch the board off and on.
+
+## Manual steps
+
+None of these is done by `domosenso`; a person does them once per knob.
+
+1. **The first flash, over USB.** From a catalog checkout, in download mode:
+
+   ```bash
+   uvx --from esphome==2026.9.1 esphome run components/knob/esphome/knob.factory.yaml --device <port>
+   ```
+
+   The factory image is the knob firmware with Improv over USB serial and a fallback access point:
+   give it the Wi-Fi from web.esphome.io, or join its access point. Then flash the device file that
+   `domosenso add` wrote (`esphome/<name>.yaml`) over the air; every later firmware goes over the
+   air too.
+2. **Adopt the node** in Home Assistant: Settings → Devices & services → Discovered → ESPHome, with
+   the API key from the home's ESPHome secrets.
+3. **Allow the device to perform Home Assistant actions.** Settings → Devices & services → ESPHome
+   → the knob → Configure → *Allow the device to perform Home Assistant actions*. Without it the
+   knob's events never reach Home Assistant: turns and taps do nothing.
+4. **Install `domosenso_knob` through HACS.** It lives in its own repository, which is published
+   later; this manifest's `repo` field is set then. Until then it is copied by hand into
+   `custom_components/domosenso_knob/`. Restart Home Assistant, then Settings → Devices & services
+   → Add integration → Domosenso Knob, and pick the knob. `domosenso status` lists it as
+   `integration domosenso_knob (manual)`.
+
+## Measured
+
+Not measured yet: the firmware has not run on a unit. To be filled from the first unit:
+
+- the lowest visible backlight level (the default of `number.<knob>_dim_level`);
+- the encoder's pulse length and the debounce that drops no step on a fast turn;
+- the throttle of values sent while turning (planned: at most 5 per second, a trailing final
+  value);
+- the latency of blind volume, from the detent to the player.
+
+## Protocol v1
+
+The firmware and the integration agree on SPEC-058's protocol and nothing else: four ESPHome API
+actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
+`_knob_set_screen`) and one event up, `esphome.knob_input`. A protocol change is a new protocol
+version; a knob whose firmware and integration disagree shows "update the integration".

@@ -1,0 +1,35 @@
+# Guition JC3636K718C: the knob's board
+
+Sold as a **"1.85-inch knob screen"**: an ESP32-S3 inside a rotary knob around a round touch
+screen, with a haptic motor, an LED ring and a Li-ion battery. It is the only board of the `knob`
+component 0.1.0 (SPEC-058). The component's README has the first flash, the backup and the restore.
+
+## Parts and pins
+
+Read from the vendor schematics as collected by two public ESPHome configurations, and the flash
+layout and download mode confirmed on a unit with `esptool`. The rest is **assumed until a unit runs
+the catalog's firmware**.
+
+| part | what | pins / notes |
+|---|---|---|
+| SoC | ESP32-S3R8, octal PSRAM 80 MHz, 16 MB flash | USB-Serial/JTAG |
+| display | 1.8" round IPS 360x360, ST77916, QSPI | clk 11, cs 12, data 13-16, reset 17, TE 18 unused; backlight 21 (PWM) |
+| touch | CST816, I2C 0x15 | SDA 9, SCL 10, INT 7, RST 8 |
+| knob | detent switches, **not quadrature**, **no press** | GPIO1 clockwise pulse, GPIO2 anticlockwise (active low): two `gpio` binary sensors, never `rotary_encoder` |
+| LED ring | WS2812, 12 LEDs (13 in the vendor code), GRB | data GPIO0 (also BOOT: strapping warning, ring stays dark at reset) |
+| haptics | DRV2605L + LRA, I2C 0x5A | external component `RAR/esphome-drv2605` |
+| power | Li-ion, charger, power switch | the switch is the only power cycle; battery ADC GPIO6 (divided by 2) |
+| not present | light sensor, IMU, RTC | |
+| unused | DAC and amplifier, PDM microphone, microSD | |
+
+## Quirks
+
+- **The knob is two switches.** Each detent gives one short pulse (50-80 ms) on GPIO1 or GPIO2.
+  A quadrature decoder (`rotary_encoder`) misreads it; the firmware counts the pulses.
+- **The knob has no press.** A tap on the screen is the "press".
+- **GPIO0 is BOOT and the LED ring's data line.** ESPHome warns about the strapping pin; the ring
+  stays dark during reset, which is harmless.
+- **The display needs the vendor's full ST77916 init table.** A partial one gives a fading, noisy
+  image.
+- **The power switch is the only power cycle.** Download mode: switch off, hold BOOT, switch on,
+  release BOOT.

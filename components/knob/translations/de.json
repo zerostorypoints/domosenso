@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "description": "Ein runder Drehknopf mit Touchscreen für den Sofatisch oder einen Ständer. Drehen stellt die Lautstärke oder die Helligkeit des Bereichs vor einem ein, mit einem spürbaren Klick pro Schritt und dem LED-Ring, der den Wert zeigt; ein Blick zeigt die Wohnung im Überblick; nach oben wischen öffnet die Schnellaktionen des Zuhauses. Bereiche, Entitäten und Schnellaktionen kommen aus Home Assistant, ein neuer Bereich braucht also keine neue Firmware.",
+    "devices": {
+      "guition-jc3636k718c": {
+        "description": "Eine runde ESP32-S3-Platine in einem Drehknopf: ein 1,8-Zoll-Touchscreen mit 360x360 Pixeln, ein Vibrationsmotor, ein LED-Ring mit zwölf LEDs und ein Li-Ion-Akku mit Ein-/Ausschalter.",
+        "does": "Führt die Firmware des Knopfs aus: zeigt die Bereiche, die Home Assistant schickt, und meldet jede Drehung und jedes Tippen zurück."
+      }
+    },
+    "assistant": {
+      "explain": {
+        "title": "Über den Drehknopf",
+        "description": "Der Drehknopf ist eine runde Fernbedienung für die Hand: Drehen stellt die Lautstärke oder die Helligkeit des gewählten Bereichs ein, nach oben wischen öffnet die Schnellaktionen; die installierten Metadaten zeigen nicht, was der Knopf gerade anzeigt.",
+        "examples": [
+          "Was macht der Drehknopf?"
+        ]
+      }
+    }
+  },
+  "knob": {
+    "apartment": "Wohnung",
+    "media": "Medien",
+    "light": "Licht",
+    "scenes": "Szenen",
+    "inputs": "Eingang",
+    "playing": "Wiedergabe",
+    "paused": "Pausiert",
+    "idle": "Bereit",
+    "off": "Aus",
+    "on": "An",
+    "unavailable": "Nicht verfügbar",
+    "offline": "Offline",
+    "confirm": "Bestätigen"
+  }
+}
