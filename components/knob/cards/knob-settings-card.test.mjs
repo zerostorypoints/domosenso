@@ -42,7 +42,8 @@ function hassOf(data = demo(), { entries = [{ entry_id: ENTRY, domain: "domosens
     "binary_sensor.hall_presence": "Hall presence" };
   const states = Object.fromEntries(Object.entries(names).map(([id, name]) => [id, { state: "off", attributes: { friendly_name: name } }]));
   const numbers = { dim_after: ["number.sofa_knob_dim_after", "20", "s"],
-    off_after: ["number.sofa_knob_off_after", "60", "s"], dim_level: ["number.sofa_knob_dim_level", "10", "%"],
+    off_after: ["number.sofa_knob_off_after", "60", "s"], wifi_off_after: ["number.sofa_knob_wi_fi_off_after", "60", "min"],
+    dim_level: ["number.sofa_knob_dim_level", "10", "%"],
     active_level: ["number.sofa_knob_active_brightness", "40", "%"], volume_step: ["number.sofa_knob_volume_step", "1", "%"],
     brightness_step: ["number.sofa_knob_brightness_step", "5", "%"] };
   const entities = {};
@@ -242,11 +243,11 @@ test("the number entities are rows that open Home Assistant's more-info", async 
   const opened = [];
   card.addEventListener("hass-more-info", (ev) => opened.push(ev.detail.entityId));
   const rows = $$(card, ".number");
-  assert.deepEqual(rows.map((r) => r.dataset.key), ["dim_after", "off_after", "dim_level", "active_level", "volume_step", "brightness_step"]);
+  assert.deepEqual(rows.map((r) => r.dataset.key), ["dim_after", "off_after", "wifi_off_after", "dim_level", "active_level", "volume_step", "brightness_step"]);
   assert.match(rows[0].textContent, /Dim after/);
   assert.match(rows[0].textContent, /20 s/);
   assert.match(rows[1].textContent, /Off after/);
-  click(rows[3]);
+  click(rows[4]);
   assert.deepEqual(opened, ["number.sofa_knob_active_brightness"]);
 });
 

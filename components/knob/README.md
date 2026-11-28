@@ -198,16 +198,30 @@ overview, Climate & air) turning moves to the next room.
 **The wheel** (inputs and scenes): a highlight band, ✓ on the current entry, "n / total", a scroll
 rail; turn to choose, tap to select, swipe ↓ to leave. The list wraps.
 
-**Display states.** The screen is active, dimmed or off, to save the battery. After *Dim after*
-seconds without a touch or turn it dims to *Dim level*; after *Off after* seconds (default 60, 0 =
-never) it goes off. An *Off after* at or below *Dim after* skips the dimmed state. From dimmed or
-off, a touch only wakes the screen and a turn acts at once (the volume, blind). After a wake the
-knob opens the *Start view*. While off the LED ring stays dark, except its dim breath on USB. With
-the radar link on, a presence sensor also switches the screen on and off.
-
 **The ring and haptics.** The ring shows the value while turning and goes out 2 s after the last
 step; on USB it breathes dim, unplugged it shows the battery's level for a moment. The knob clicks
 mechanically per detent; the motor pulses only at either end of a range and when an action runs.
+
+## Display and power
+
+- **Three display states**, to save the battery: active, dimmed after *Dim after* seconds without a
+  touch or turn (to *Dim level*), off after *Off after* seconds (default 60, 0 = never). An *Off
+  after* at or below *Dim after* skips the dimmed state. From dimmed or off, a touch only wakes the
+  screen and a turn acts at once (the volume, blind). After a wake the knob opens the *Start view*.
+  While off the LED ring stays dark, except its dim breath on USB. With the radar link on, a
+  presence sensor also switches the screen on and off.
+- **Wi-Fi off after inactivity:** after *Wi-Fi off after* minutes without a touch or turn (default
+  60, 0 = never) the knob switches Wi-Fi off; Home Assistant shows it disconnected, which is
+  expected. Any touch or turn switches Wi-Fi on; the knob shows "Connecting…" until Home Assistant
+  is back (a few seconds), then gets its model, settings and values again. A turn made meanwhile
+  moves the value on the knob and is sent once connected, if it is at most 10 s old. **The same
+  rule applies on USB power** (it can be changed later, for example to keep Wi-Fi on while
+  charging). While the knob is awake Wi-Fi is on, so OTA and logs work.
+- **Bluetooth is disabled** in the firmware (`CONFIG_BT_ENABLED: n`); nothing uses it.
+- **Dim level:** 1 % is the lowest visible backlight, provisionally a 0.3 % duty (the LEDC runs at
+  20 kHz with 11 bits, 0.05 % per step). To find the real lowest visible duty, call
+  `esphome.<node>_knob_set_screen` with `mode: duty:<per mille>` from Developer Tools (for example
+  `duty:3` = 0.3 %); it holds 60 s or until the next input.
 
 ## Settings
 
@@ -232,6 +246,7 @@ give each card its `entry_id`; `lang` from the render).
   |---|---|---|---|
   | `number.<knob>_dim_after` | seconds without a touch or turn before the screen dims | 5-600 s | 20 |
   | `number.<knob>_off_after` | seconds without a touch or turn before the screen goes off; 0 = never | 0-3600 s, step 5 | 60 |
+  | `number.<knob>_wi_fi_off_after` | minutes without a touch or turn before Wi-Fi goes off; 0 = never | 0-1440 min, step 5 | 60 |
   | `number.<knob>_dim_level` | the dimmed backlight, mapped onto its visible range | 1-50 % | 10 |
   | `number.<knob>_active_brightness` | the backlight while in use | 10-100 % | 40 |
   | `number.<knob>_volume_step` | volume per detent | 1-20 % | 1 |

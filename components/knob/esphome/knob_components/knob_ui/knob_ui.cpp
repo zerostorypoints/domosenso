@@ -7,6 +7,9 @@
 #include <cstring>
 
 #include "esphome/components/api/api_server.h"
+#ifdef USE_WIFI
+#include "esphome/components/wifi/wifi_component.h"
+#endif
 #include "esphome/components/json/json_util.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
@@ -28,6 +31,9 @@ static constexpr uint32_t BATTERY_ARC_MS = 3000;
 // acts on the pushed value (a waking turn, or one right after entering a view).
 static constexpr uint32_t PENDING_TURN_MS = 1000;
 static constexpr int MAX_DIM_AFTER_S = 86400;
+static constexpr int MAX_WIFI_OFF_AFTER_MIN = 1440;
+// A turn made while reconnecting is sent once Home Assistant is back only if it is this fresh.
+static constexpr uint32_t QUEUED_TURN_MS = 10000;
 // The development duty mode (set_screen "duty:<n>") ends by itself after this long, so a forgotten
 // sweep does not leave the screen at a raw duty with dimming off.
 static constexpr uint32_t TEST_DUTY_MS = 60000;
@@ -160,6 +166,7 @@ void KnobUI::loop() {
     this->check_online_();
   }
   this->check_battery_();
+  this->check_wifi_();
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
   if (this->test_duty_ >= 0 && now - this->test_duty_since_ms_ >= TEST_DUTY_MS) {
@@ -201,7 +208,57 @@ void KnobUI::check_online_() {
   this->fresh_.clear();
   if (online && this->model_ok_)
     this->report_focus_(true);  // Home Assistant learns where the knob is and pushes its values
+  if (online) {
+    this->reconnecting_ = false;
+    // The one exception to "nothing queued offline": the last turn per view made while Wi-Fi came
+    // back after a wake, if still fresh. The local value is held against the pushes before it.
+    const uint32_t now = millis();
+    for (const auto &kv : this->queued_) {
+      const QueuedTurn &q = kv.second;
+      if (now - q.ms > QUEUED_TURN_MS) {
+        ESP_LOGD(TAG, "turn on %s made %u ms ago dropped: too old", kv.first.c_str(), (unsigned) (now - q.ms));
+        continue;
+      }
+      ESP_LOGD(TAG, "sending the turn on %s made while reconnecting: %d", kv.first.c_str(), q.value);
+      this->last_local_ms_ = now;
+      this->last_local_key_ = kv.first;
+      this->emit_(q.area, q.view, "turn", "", q.value);
+    }
+  }
+  this->queued_.clear();
   this->render_();
+}
+
+// Wi-Fi off after wifi_off_after_min without a touch or turn (battery); any input turns it on.
+void KnobUI::check_wifi_() {
+#ifdef USE_WIFI
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi == nullptr)
+    return;
+  const uint32_t idle = lv_display_get_inactive_time(nullptr);
+  const uint32_t limit = this->wifi_off_after_min_ * 60000;
+  if (!this->wifi_off_ && this->wifi_off_after_min_ > 0 && idle > limit) {
+    ESP_LOGI(TAG, "Wi-Fi off after %u min without a touch or turn; any input turns it on",
+             (unsigned) this->wifi_off_after_min_);
+    this->wifi_off_ = true;
+    wifi->disable();
+  } else if (this->wifi_off_ && (this->wifi_off_after_min_ == 0 || idle < limit)) {
+    this->wake_wifi_();  // a touch (LVGL reset the inactivity) or a changed setting
+  }
+#endif
+}
+
+void KnobUI::wake_wifi_() {
+#ifdef USE_WIFI
+  if (!this->wifi_off_ || wifi::global_wifi_component == nullptr)
+    return;
+  ESP_LOGI(TAG, "Wi-Fi on: woken");
+  this->wifi_off_ = false;
+  this->reconnecting_ = true;
+  this->queued_.clear();
+  wifi::global_wifi_component->enable();
+  this->render_();
+#endif
 }
 
 void KnobUI::check_battery_() {
@@ -507,6 +564,8 @@ void KnobUI::set_settings(const std::string &json) {
     this->dim_after_s_ = std::max(0, std::min(MAX_DIM_AFTER_S, n));
   if (number_of(root["off_after_s"], n))
     this->off_after_s_ = std::max(0, std::min(MAX_DIM_AFTER_S, n));
+  if (number_of(root["wifi_off_after_min"], n))
+    this->wifi_off_after_min_ = std::max(0, std::min(MAX_WIFI_OFF_AFTER_MIN, n));
   if (number_of(root["dim_level"], n))
     this->dim_level_ = clamp_percent(n);
   if (number_of(root["active_level"], n))
@@ -518,9 +577,9 @@ void KnobUI::set_settings(const std::string &json) {
   const std::string start = str_of(root["start_view"]);
   if (!start.empty())
     this->start_view_ = start;
-  ESP_LOGI(TAG, "settings: dim after %u s to %d%%, off after %u s, active %d%%, start %s, steps %d/%d",
-           (unsigned) this->dim_after_s_, (unsigned) this->off_after_s_,
-           this->dim_level_, this->active_level_, this->start_view_.c_str(), this->volume_step_,
+  ESP_LOGI(TAG, "settings: dim after %u s to %d%%, off after %u s, Wi-Fi off after %u min, active %d%%, start %s, "
+           "steps %d/%d", (unsigned) this->dim_after_s_, this->dim_level_, (unsigned) this->off_after_s_,
+           (unsigned) this->wifi_off_after_min_, this->active_level_, this->start_view_.c_str(), this->volume_step_,
            this->brightness_step_);
   // The first settings after boot decide a fixed start view (the model came first, with "last").
   if (!this->settings_seen_ && this->model_ok_ && this->start_view_ != "last")
@@ -810,6 +869,7 @@ void KnobUI::remember_() {
 // --- input --------------------------------------------------------------------------------------
 
 void KnobUI::step(int delta) {
+  this->wake_wifi_();  // first: a turn made now is kept for the reconnect
   this->end_test_duty_();
   if (this->built_)
     lv_display_trigger_activity(nullptr);
@@ -933,6 +993,8 @@ void KnobUI::turn_value_(int delta) {
   this->turn_.view = view;
   this->turn_.kind = "turn";
   this->turn_.value = new_value;
+  if (!this->online_ && this->reconnecting_)
+    this->queued_[area + "/" + view] = QueuedTurn{area, view, new_value, now};
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->render_();
 }
@@ -1367,6 +1429,7 @@ void KnobUI::event_cb_(lv_event_t *e) {
     case LV_EVENT_PRESSED:
       if (target == self->shield_) {
         self->shield_pressed_ = true;
+        self->wake_wifi_();  // Wi-Fi back first, if it was off
         self->wake_(false);  // a touch while dimmed only wakes
       }
       break;
@@ -1621,7 +1684,9 @@ void KnobUI::render_dots_(size_t count, size_t active) {
 void KnobUI::render_() {
   if (!this->built_)
     return;
-  set_text(this->offline_, this->str_("offline", "Offline"));
+  // While Wi-Fi comes back after a wake: "Connecting…"; else "Offline".
+  set_text(this->offline_, this->reconnecting_ ? this->str_("connecting", "Connecting…")
+                                               : this->str_("offline", "Offline"));
   show(this->offline_, !this->online_);
   const bool views = this->model_ok_;
   // A screen of one area and view: a room's view in Rooms, or any screen of the other modes.

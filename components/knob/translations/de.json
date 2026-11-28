@@ -88,6 +88,7 @@
     "device_hint": "Jede Zeile öffnet den Dialog von Home Assistant für die Einstellung.",
     "number_dim_after": "Dimmen nach",
     "number_off_after": "Ausschalten nach",
+    "number_wifi_off_after": "WLAN aus nach",
     "number_dim_level": "Dimmstufe",
     "number_active_level": "Aktive Helligkeit",
     "number_volume_step": "Lautstärkeschritt",

@@ -36,7 +36,10 @@ static constexpr size_t MAX_LIGHT_ROOMS = 16;    // the Lights mode
 static constexpr size_t MAX_RADIAL = 12;  // the radial shows the room's actions, then _home's, this many
 // The lowest backlight duty that still lights the screen: dim level 1 % is this duty (measured
 // with set_screen "duty:<per mille>", README "Measured").
-static constexpr float BACKLIGHT_MIN_DUTY = 0.02f;
+// Provisional 0.3 % (was 2 %, still too bright at dim 1 %): the owner finds the lowest visible duty
+// with set_screen "duty:<per mille>". The LEDC runs at 20 kHz with 11 bits (80 MHz / 2^11 = 39 kHz
+// is the highest frequency for 11 bits, 2^12 gives 19.5 kHz < 20 kHz), so a step is 1/2047 = 0.05 %.
+static constexpr float BACKLIGHT_MIN_DUTY = 0.003f;
 
 struct Entry {
   std::string id;
@@ -100,6 +103,14 @@ struct Pending {
   bool active{false};
   std::string area, view, kind;
   int value{0};
+};
+
+// A turn made while Wi-Fi reconnects after a wake: its last value per area/view, sent once Home
+// Assistant is back if it is still fresh (SPEC-058 amendment 18).
+struct QueuedTurn {
+  std::string area, view;
+  int value{0};
+  uint32_t ms{0};
 };
 
 // Detents turned on a view whose values are not fresh, applied when its push arrives.
@@ -182,6 +193,10 @@ class KnobUI : public Component {
   // -- settings (the integration's defaults, until Home Assistant sends them) --
   uint32_t dim_after_s_{20};
   uint32_t off_after_s_{60};  // inactivity before the screen goes off; 0: never (amendment 17)
+  uint32_t wifi_off_after_min_{60};  // inactivity before Wi-Fi goes off; 0: never (amendment 18)
+  bool wifi_off_{false};       // knob_ui switched Wi-Fi off
+  bool reconnecting_{false};   // woken, Wi-Fi back on, Home Assistant not yet connected
+  std::map<std::string, QueuedTurn> queued_;
   int dim_level_{10};
   int active_level_{40};
   std::string start_view_{"last"};
@@ -305,6 +320,8 @@ class KnobUI : public Component {
   void turn_value_(int delta);
 
   void wake_(bool by_turn);
+  void wake_wifi_();
+  void check_wifi_();
   void set_screen_(Screen screen);
   void apply_backlight_();
   void end_test_duty_();
