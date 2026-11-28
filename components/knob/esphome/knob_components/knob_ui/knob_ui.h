@@ -238,6 +238,8 @@ class KnobUI : public Component {
   lv_obj_t *dots_[MAX_CAROUSEL]{};
   lv_obj_t *message_{nullptr};
   lv_obj_t *carousel_cont_{nullptr}, *c_title_{nullptr}, *c_big_{nullptr}, *c_line1_{nullptr}, *c_line2_{nullptr};
+  // A room tile's first summary line: the grey part and the level part ("● Air fair") side by side.
+  lv_obj_t *c_sum_grey_{nullptr}, *c_sum_level_{nullptr};
   lv_obj_t *media_cont_{nullptr}, *m_title_{nullptr}, *m_source_{nullptr}, *m_volume_{nullptr};  // a tap on m_source_: inputs
   lv_obj_t *m_buttons_[3]{}, *m_icons_[3]{};
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr}, *l_hint_{nullptr};

@@ -1428,8 +1428,10 @@ void KnobUI::build_() {
   this->c_title_ = this->label_(this->carousel_cont_, this->font_medium_, C_TEXT, -70, 260);
   this->c_big_ = this->label_(this->carousel_cont_, this->font_large_, C_TEXT, -5, 0);
   this->c_line1_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 50, 250);
-  lv_label_set_recolor(this->c_line1_, true);  // a room's level dot and word in the level's colour
   this->c_line2_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 82, 230);
+  // Content-sized, placed together by render_carousel_; the level part takes the level's colour.
+  this->c_sum_grey_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 26, 0);
+  this->c_sum_level_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 26, 0);
 
   // Media: title, source, volume, the three buttons; a tap on the source line opens the input wheel.
   this->media_cont_ = this->container_(this->scr_, true);
@@ -1679,7 +1681,10 @@ void KnobUI::render_carousel_() {
     set_text(this->c_line1_, this->ov_air_);
     set_text(this->c_line2_, this->ov_playing_);
     show(this->c_big_, true);
+    show(this->c_line1_, true);
     show(this->c_line2_, true);
+    show(this->c_sum_grey_, false);
+    show(this->c_sum_level_, false);
     lv_obj_align(this->c_line1_, LV_ALIGN_CENTER, 0, 50);
   } else {
     // A discreet summary of the room in two lines (values `summary` for `<area>/carousel`), only
@@ -1687,28 +1692,27 @@ void KnobUI::render_carousel_() {
     lv_obj_align(this->c_title_, LV_ALIGN_CENTER, 0, -16);
     const Summary &u = this->summary_[e->id];
     char buf[24];
-    std::string line1, line2;
+    std::string grey, level, line2;
     if (!std::isnan(u.temp)) {
       snprintf(buf, sizeof(buf), "%.1f°", u.temp);
-      line1 = buf;
+      grey = buf;
     }
     if (!u.level.empty()) {
-      // "● Air fair" in the level's colour (recolor: the strings carry no '#').
+      // "● Air fair": its own label in the level's colour, after the grey part.
       const std::string key = "level_" + u.level;
       const std::string air = this->str_("air", "");
-      std::string text = this->str_(key.c_str(), u.level.c_str());
-      if (!air.empty())
-        text = air + " " + text;
-      snprintf(buf, sizeof(buf), "#%06X ", (unsigned) level_color(u.level));
-      line1 += (line1.empty() ? "" : " · ") + std::string(buf) + "● " + text + "#";
+      level = "● " + (air.empty() ? "" : air + " ") + this->str_(key.c_str(), u.level.c_str());
+      if (!grey.empty())
+        grey += " ·";
     } else if (!std::isnan(u.humidity)) {
       snprintf(buf, sizeof(buf), "%.0f %%", u.humidity);
-      line1 += (line1.empty() ? "" : " · ") + std::string(buf);
+      grey += (grey.empty() ? "" : " · ") + std::string(buf);
     }
-    if (u.has_media) {
-      // The title while playing or paused, else the state (Inter has no ♪: plain text).
-      const bool track = (u.media_state == "playing" || u.media_state == "paused") && !u.media_title.empty();
-      line2 = cut_points(track ? u.media_title : this->state_text_(u.media_state), 18);
+    // Only a player that plays or is paused (discreet: idle, off, standby show nothing): the title,
+    // else the state (Inter has no ♪: plain text). Its budget leaves room for "☀ NN %".
+    if (u.has_media && (u.media_state == "playing" || u.media_state == "paused")) {
+      const std::string text = !u.media_title.empty() ? u.media_title : this->state_text_(u.media_state);
+      line2 = cut_points(text, u.has_light ? 11 : 18);
     }
     if (u.has_light) {
       std::string light = "☀ ";
@@ -1720,11 +1724,24 @@ void KnobUI::render_carousel_() {
       }
       line2 += (line2.empty() ? "" : " · ") + light;
     }
-    set_text(this->c_line1_, line1);
+    // Line 1: the grey part and the level part, centred together.
+    set_text(this->c_sum_grey_, grey);
+    set_text(this->c_sum_level_, level);
+    lv_obj_set_style_text_color(this->c_sum_level_, lv_color_hex(level_color(u.level)), 0);
+    show(this->c_sum_grey_, !grey.empty());
+    show(this->c_sum_level_, !level.empty());
+    lv_obj_update_layout(this->c_sum_grey_);
+    lv_obj_update_layout(this->c_sum_level_);
+    const int wg = grey.empty() ? 0 : lv_obj_get_width(this->c_sum_grey_);
+    const int wl = level.empty() ? 0 : lv_obj_get_width(this->c_sum_level_);
+    const int gap = wg > 0 && wl > 0 ? 6 : 0;
+    const int left = -(wg + gap + wl) / 2;
+    lv_obj_align(this->c_sum_grey_, LV_ALIGN_CENTER, left + wg / 2, 26);
+    lv_obj_align(this->c_sum_level_, LV_ALIGN_CENTER, left + wg + gap + wl / 2, 26);
     set_text(this->c_line2_, line2);
-    lv_obj_align(this->c_line1_, LV_ALIGN_CENTER, 0, 26);
     lv_obj_align(this->c_line2_, LV_ALIGN_CENTER, 0, 56);
     show(this->c_big_, false);
+    show(this->c_line1_, false);
     show(this->c_line2_, true);
   }
 }
