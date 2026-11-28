@@ -17,6 +17,7 @@ CONF_CW_PIN = "cw_pin"
 CONF_CCW_PIN = "ccw_pin"
 CONF_DEBOUNCE = "debounce"
 CONF_ON_STEP = "on_step"
+CONF_TRACE = "trace"
 
 knob_encoder_ns = cg.esphome_ns.namespace("knob_encoder")
 KnobEncoder = knob_encoder_ns.class_("KnobEncoder", cg.Component)
@@ -35,6 +36,9 @@ CONFIG_SCHEMA = cv.All(
                 cv.positive_time_period_milliseconds,
                 cv.Range(max=cv.TimePeriod(milliseconds=100)),
             ),
+            # Log every raw edge of both lines, grouped by burst, with the pulse lengths: for
+            # reading the switches' waveform on a unit. Costs log time; off in a normal build.
+            cv.Optional(CONF_TRACE, default=False): cv.boolean,
             # One call per step, `delta` +1 (cw_pin) or -1 (ccw_pin).
             cv.Optional(CONF_ON_STEP): automation.validate_automation(
                 {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(StepTrigger)}
@@ -50,6 +54,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_cw_pin(await cg.gpio_pin_expression(config[CONF_CW_PIN])))
     cg.add(var.set_ccw_pin(await cg.gpio_pin_expression(config[CONF_CCW_PIN])))
+    cg.add(var.set_trace(config[CONF_TRACE]))
     cg.add(var.set_debounce_us(config[CONF_DEBOUNCE].total_milliseconds * 1000))
     for conf in config.get(CONF_ON_STEP, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)

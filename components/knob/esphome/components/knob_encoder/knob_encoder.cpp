@@ -6,6 +6,7 @@
 namespace esphome::knob_encoder {
 
 static const char *const TAG = "knob_encoder";
+static constexpr size_t GROUP_MAX = 400;
 
 // Both edges interrupt. The first edge after the line was quiet for the debounce time leaves the
 // level the line settled at: from idle it is a press, one step; from active a release. Edges
@@ -17,6 +18,8 @@ void IRAM_ATTR Line::isr(Line *line) {
   const bool settled_active = line->level;
   line->last_edge_us = now;
   line->level = line->pin.digital_read();
+  if (line->trace != nullptr)
+    line->trace->record(line->label, line->level, now);
   if (!quiet) {
     line->chatter.fetch_add(1, std::memory_order_relaxed);
   } else if (!settled_active) {
@@ -33,7 +36,78 @@ void KnobEncoder::setup() {
   this->ccw_.level = this->ccw_pin_->digital_read();
   this->cw_pin_->attach_interrupt(&Line::isr, &this->cw_, gpio::INTERRUPT_ANY_EDGE);
   this->ccw_pin_->attach_interrupt(&Line::isr, &this->ccw_, gpio::INTERRUPT_ANY_EDGE);
+  this->cw_.label = 1;
+  this->ccw_.label = 2;
+  if (this->tracing_) {
+    this->trace_ = new Trace();  // NOLINT: lives as long as the firmware
+    this->group_.reserve(GROUP_MAX);
+    this->cw_.trace = this->trace_;
+    this->ccw_.trace = this->trace_;
+  }
   this->last_loop_ms_ = millis();
+}
+
+// A burst ends when both lines were quiet this long; a longer burst is dumped in parts.
+static constexpr int64_t GROUP_GAP_US = 40000;
+
+void KnobEncoder::drain_trace_() {
+  const uint32_t head = this->trace_->head.load(std::memory_order_acquire);
+  uint32_t tail = this->trace_->tail.load(std::memory_order_relaxed);
+  while (tail != head) {
+    const Edge &e = this->trace_->edges[tail % Trace::SIZE];
+    if (!this->group_.empty() && e.t_us - this->group_.back().t_us >= GROUP_GAP_US)
+      this->dump_group_();
+    this->group_.push_back(e);
+    tail++;
+    if (this->group_.size() >= GROUP_MAX)
+      this->dump_group_();
+  }
+  this->trace_->tail.store(tail, std::memory_order_release);
+  if (!this->group_.empty() && esp_timer_get_time() - this->group_.back().t_us >= GROUP_GAP_US)
+    this->dump_group_();
+}
+
+// One burst as log lines: its edges ("1v" = line 1 became active, "2^" = line 2 back to idle) at
+// microseconds from the burst's first edge, then each line's active pulses longer than 200 us.
+void KnobEncoder::dump_group_() {
+  if (this->group_.empty())
+    return;
+  const int64_t t0 = this->group_.front().t_us;
+  const int64_t span = this->group_.back().t_us - t0;
+  ESP_LOGI(TAG, "trace burst: %u edges, %lld us, dropped %u", (unsigned) this->group_.size(), (long long) span,
+           (unsigned) this->trace_->dropped.load(std::memory_order_relaxed));
+  char buf[200];
+  size_t n = 0;
+  for (size_t i = 0; i < this->group_.size(); i++) {
+    const Edge &e = this->group_[i];
+    n += snprintf(buf + n, sizeof(buf) - n, " %u%c%lld", e.line, e.active ? 'v' : '^', (long long) (e.t_us - t0));
+    if (n > sizeof(buf) - 24 || i + 1 == this->group_.size()) {
+      ESP_LOGI(TAG, "trace edges:%s", buf);
+      n = 0;
+    }
+  }
+  for (uint8_t line = 1; line <= 2; line++) {
+    n = 0;
+    int64_t since = -1;
+    for (const Edge &e : this->group_) {
+      if (e.line != line)
+        continue;
+      if (e.active) {
+        if (since < 0)
+          since = e.t_us;
+      } else if (since >= 0) {
+        const int64_t len = e.t_us - since;
+        if (len > 200 && n < sizeof(buf) - 24)
+          n += snprintf(buf + n, sizeof(buf) - n, " %lld@%lld", (long long) len, (long long) (since - t0));
+        since = -1;
+      }
+    }
+    if (since >= 0 && n < sizeof(buf) - 24)
+      n += snprintf(buf + n, sizeof(buf) - n, " open@%lld", (long long) (since - t0));
+    buf[n] = 0;
+    ESP_LOGI(TAG, "trace line %u pulses (us@start):%s", line, n ? buf : " none");
+  }
+  this->group_.clear();
 }
 
 void KnobEncoder::loop() {
@@ -42,6 +116,8 @@ void KnobEncoder::loop() {
   this->last_loop_ms_ = now;
   if (gap > this->max_gap_ms_)
     this->max_gap_ms_ = gap;
+  if (this->trace_ != nullptr)
+    this->drain_trace_();
 
   const uint32_t cw = this->cw_.steps.load(std::memory_order_relaxed);
   const uint32_t ccw = this->ccw_.steps.load(std::memory_order_relaxed);
@@ -69,6 +145,7 @@ void KnobEncoder::dump_config() {
   LOG_PIN("  Clockwise pin: ", this->cw_pin_);
   LOG_PIN("  Anticlockwise pin: ", this->ccw_pin_);
   ESP_LOGCONFIG(TAG, "  Debounce: %u ms", (unsigned) (this->cw_.debounce_us / 1000));
+  ESP_LOGCONFIG(TAG, "  Trace: %s", this->tracing_ ? "on" : "off");
 }
 
 }  // namespace esphome::knob_encoder
