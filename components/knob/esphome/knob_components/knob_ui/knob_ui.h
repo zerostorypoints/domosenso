@@ -21,7 +21,7 @@ namespace esphome::knob_ui {
 static constexpr int PROTOCOL_VERSION = 1;
 static constexpr size_t MAX_CAROUSEL = 16;
 static constexpr size_t MAX_ACTIONS = 12;
-static constexpr size_t MAX_SCENES = 8;
+static constexpr size_t MAX_SCENES = 24;  // the picker scrolls
 static constexpr size_t MAX_SOURCES = 8;
 static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes
 // The largest model the knob takes; a larger one is refused and the previous one kept. The

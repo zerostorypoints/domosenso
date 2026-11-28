@@ -36,14 +36,23 @@ static constexpr size_t RING_LEDS = 12;  // 13 driven, 12 fitted
 static constexpr int HAPTIC_END = 1;     // Strong Click 100%: a turn reaches 0 or 100
 static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a quick action runs
 
-static constexpr uint32_t C_TEXT = 0xE9EDF2;
-static constexpr uint32_t C_MUTED = 0x8B93A1;
-static constexpr uint32_t C_CHIP = 0x1B2029;
-static constexpr uint32_t C_GREY = 0x3A404B;
-static constexpr uint32_t C_ACCENT = 0xFFB648;
-static constexpr uint32_t C_MEDIA = 0x5FD3A5;
-static constexpr uint32_t C_LIGHT = 0xFFD27A;
-static constexpr uint32_t C_OFFLINE = 0xFF6B6B;
+// The Ramka's colours (catalog components/ramka), the same colour for the same meaning:
+// - volume and the accent (highlights, the picker's row): --primary-color of now-playing-card.js's
+//   volume bar, which the Ramka's palette gives as blue, graph-color-1 #5b8def;
+// - light brightness: amber, graph-color-2 #f5c542 (lib/colours.js "amber");
+// - air levels (lib/climate-widgets.js THRESHOLD), for the Air view when it comes: good green
+//   graph-color-9 #5be37a, fair #f5c542, poor #ff6b5c (no view draws them yet); offline and errors: red, graph-color-3 #ff7a5c;
+// - background black (the Ramka's dark mode, darker for the night), text the dark mode's primary
+//   text #e1e1e1, secondary #9aa0a6 (plants-card.js --neutral).
+static constexpr uint32_t C_BG = 0x000000;
+static constexpr uint32_t C_TEXT = 0xE1E1E1;
+static constexpr uint32_t C_MUTED = 0x9AA0A6;
+static constexpr uint32_t C_CHIP = 0x1C1F24;
+static constexpr uint32_t C_GREY = 0x3A3D42;
+static constexpr uint32_t C_ACCENT = 0x5B8DEF;
+static constexpr uint32_t C_MEDIA = 0x5B8DEF;
+static constexpr uint32_t C_LIGHT = 0xF5C542;
+static constexpr uint32_t C_OFFLINE = 0xFF7A5C;
 
 static const char *const HOME_ID = "_home";
 
@@ -641,6 +650,9 @@ void KnobUI::turn_value_(int delta) {
 
 void KnobUI::on_gesture_(lv_dir_t dir) {
   lv_indev_wait_release(lv_indev_active());  // no tap at the end of a swipe
+  ESP_LOGD(TAG, "swipe %s on %s/%s, overlay %d", dir == LV_DIR_TOP ? "up" : dir == LV_DIR_BOTTOM ? "down"
+                : dir == LV_DIR_LEFT ? "left" : "right", this->area_().c_str(), this->view_name_().c_str(),
+           (int) this->overlay_);
   if (!this->model_ok_ || this->screen_ != Screen::ACTIVE)
     return;
   if (dir == LV_DIR_TOP) {
@@ -957,7 +969,8 @@ lv_obj_t *KnobUI::label_(lv_obj_t *parent, const lv_font_t *font, uint32_t color
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   if (width > 0) {
-    lv_obj_set_width(l, width);
+    // One line, ellipsised: DOTS only cuts a label of fixed height, else it wraps and grows.
+    lv_obj_set_size(l, width, lv_font_get_line_height(font));
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
   }
   lv_label_set_text(l, "");
@@ -967,8 +980,12 @@ lv_obj_t *KnobUI::label_(lv_obj_t *parent, const lv_font_t *font, uint32_t color
 
 void KnobUI::build_() {
   this->built_ = true;
+  // The dark default theme: any object not styled here (a widget LVGL creates itself) stays dark.
+  lv_display_t *disp = lv_display_get_default();
+  lv_display_set_theme(disp, lv_theme_default_init(disp, lv_color_hex(C_ACCENT), lv_color_hex(C_LIGHT), true,
+                                                   this->font_small_));
   this->scr_ = lv_screen_active();
-  lv_obj_set_style_bg_color(this->scr_, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_color(this->scr_, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(this->scr_, LV_OPA_COVER, 0);
   lv_obj_remove_flag(this->scr_, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(this->scr_, event_cb_, LV_EVENT_GESTURE, this);
@@ -994,10 +1011,11 @@ void KnobUI::build_() {
   // Media: title, artist, source, volume, the three buttons; a long press opens the input picker.
   this->media_cont_ = this->container_(this->scr_, true);
   lv_obj_add_event_cb(this->media_cont_, event_cb_, LV_EVENT_LONG_PRESSED, this);
-  this->m_state_ = this->label_(this->media_cont_, this->font_small_, C_MUTED, -92, 240);
-  this->m_title_ = this->label_(this->media_cont_, this->font_medium_, C_TEXT, -58, 260);
-  this->m_artist_ = this->label_(this->media_cont_, this->font_small_, C_MUTED, -24, 260);
-  this->m_volume_ = this->label_(this->media_cont_, this->font_large_, C_TEXT, 28, 0);
+  // Under the area's name: the title (one line) and the source (one short line), then the volume.
+  this->m_title_ = this->label_(this->media_cont_, this->font_medium_, C_TEXT, -80, 240);
+  this->m_state_ = this->label_(this->media_cont_, this->font_small_, C_MUTED, -48, 200);
+  this->m_artist_ = nullptr;
+  this->m_volume_ = this->label_(this->media_cont_, this->font_large_, C_TEXT, 14, 0);
   static const char *const ICONS[3] = {LV_SYMBOL_PREV, LV_SYMBOL_PLAY, LV_SYMBOL_NEXT};
   for (int i = 0; i < 3; i++) {
     lv_obj_t *b = lv_button_create(this->media_cont_);
@@ -1042,13 +1060,13 @@ void KnobUI::build_() {
 
   // Picker (inputs or scenes): five rows around the highlighted one; turn = highlight, tap = select.
   this->picker_cont_ = this->container_(this->scr_, true);
-  lv_obj_set_style_bg_color(this->picker_cont_, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_color(this->picker_cont_, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(this->picker_cont_, LV_OPA_COVER, 0);
   this->p_header_ = this->label_(this->picker_cont_, this->font_small_, C_MUTED, -124, 200);
   for (int i = 0; i < 5; i++) {
     const bool mid = i == 2;
     lv_obj_t *r = this->label_(this->picker_cont_, mid ? this->font_medium_ : this->font_small_,
-                               mid ? 0x000000 : C_MUTED, (i - 2) * 46, mid ? 250 : 220);
+                               mid ? 0xFFFFFF : C_MUTED, (i - 2) * 46, mid ? 250 : 220);
     if (mid) {
       lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
       lv_obj_set_style_bg_color(r, lv_color_hex(C_ACCENT), 0);
@@ -1061,7 +1079,7 @@ void KnobUI::build_() {
 
   // Radial actions: the quick actions around the rim; turn = highlight, tap = run.
   this->radial_cont_ = this->container_(this->scr_, true);
-  lv_obj_set_style_bg_color(this->radial_cont_, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_color(this->radial_cont_, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(this->radial_cont_, LV_OPA_COVER, 0);
   for (size_t i = 0; i < MAX_RADIAL; i++) {
     lv_obj_t *r = this->label_(this->radial_cont_, this->font_small_, C_TEXT, 0, 92);
@@ -1191,12 +1209,17 @@ void KnobUI::render_media_() {
   lv_obj_set_style_arc_color(this->arc_, lv_color_hex(inactive || m.volume < 0 ? C_GREY : C_MEDIA),
                              LV_PART_INDICATOR);
   lv_arc_set_value(this->arc_, std::max(0, m.volume));
-  std::string state = m.known ? this->state_text_(m.state) : "";
-  if (!inactive && !m.source.empty())
-    state += " · " + m.source;
-  set_text(this->m_state_, state);
-  set_text(this->m_title_, inactive ? "" : m.title);
-  set_text(this->m_artist_, inactive ? "" : m.artist);
+  // The title, else the artist, else the state; off or unavailable: the state only. The source
+  // without its device prefix ("Amplifier · TV" -> "TV"), on its own line.
+  std::string title = inactive ? "" : (!m.title.empty() ? m.title : m.artist);
+  if (title.empty())
+    title = m.known ? this->state_text_(m.state) : "";
+  std::string source = inactive ? "" : m.source;
+  const size_t dot = source.rfind(" · ");
+  if (dot != std::string::npos)
+    source = source.substr(dot + strlen(" · "));
+  set_text(this->m_title_, title);
+  set_text(this->m_state_, source);
   set_text(this->m_volume_, m.volume >= 0 ? std::to_string(m.volume) : "–");
   lv_obj_set_style_text_color(this->m_volume_, lv_color_hex(inactive ? C_GREY : C_TEXT), 0);
   set_text(this->m_icons_[1], m.state == "playing" ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
@@ -1256,7 +1279,7 @@ void KnobUI::render_radial_() {
     lv_obj_align(r, LV_ALIGN_CENTER, (int) lroundf(124 * cosf(angle)), (int) lroundf(124 * sinf(angle)));
     const bool hi = (int) i == this->pick_;
     lv_obj_set_style_bg_color(r, lv_color_hex(hi ? C_ACCENT : C_CHIP), 0);
-    lv_obj_set_style_text_color(r, lv_color_hex(hi ? 0x000000 : C_TEXT), 0);
+    lv_obj_set_style_text_color(r, lv_color_hex(hi ? 0xFFFFFF : C_TEXT), 0);
   }
   if (n == 0) {
     set_text(this->r_center_, "–");

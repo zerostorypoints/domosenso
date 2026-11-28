@@ -4,7 +4,7 @@
 # variable each. Up: the event esphome.knob_input. The state behind both (model, values, settings,
 # throttle) lives in knob_ui (ui.yaml); this file is the wire.
 #
-# Limits the knob holds to (knob_ui.h): 16 carousel entries, 12 quick actions per list, 8 scenes and
+# Limits the knob holds to (knob_ui.h): 16 carousel entries, 12 quick actions per list, 24 scenes and
 # 8 inputs per area, 48 characters per label; a model of at most 32768 bytes (MAX_MODEL_BYTES; a
 # larger one is refused and the previous one kept, above 24576 bytes the knob logs a warning). Every
 # received model logs its length ("set_model: <n> bytes").

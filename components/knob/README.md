@@ -88,7 +88,7 @@ actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
 `_knob_set_screen`) and one event up, `esphome.knob_input`. A protocol change is a new protocol
 version; a knob whose firmware and integration disagree shows "update the integration".
 
-The firmware draws at most 16 carousel entries, 12 quick actions per list, 8 scenes and 8 inputs
+The firmware draws at most 16 carousel entries, 12 quick actions per list, 24 scenes and 8 inputs
 per area and 48 characters per label, and takes a model of at most 32768 bytes: a larger one is
 refused and the previous one kept (above 24576 bytes it logs a warning). Each model's length is
 logged (`set_model: <n> bytes`). A demo home's model is about 1.2 KB.
