@@ -1670,6 +1670,9 @@ void KnobUI::render_() {
     this->render_menu_();
 }
 
+// The step between two small lines of a carousel tile (Inter 20 is 24 px high).
+static constexpr int SUMMARY_ROW = 30;
+
 void KnobUI::render_carousel_() {
   const Entry *e = this->entry_ptr_();
   if (e == nullptr)
@@ -1681,11 +1684,19 @@ void KnobUI::render_carousel_() {
     set_text(this->c_line1_, this->ov_air_);
     set_text(this->c_line2_, this->ov_playing_);
     show(this->c_big_, true);
-    show(this->c_line1_, true);
-    show(this->c_line2_, true);
     show(this->c_sum_grey_, false);
     show(this->c_sum_level_, false);
-    lv_obj_align(this->c_line1_, LV_ALIGN_CENTER, 0, 50);
+    // Each line the overview has gets the next row below the number: the room tiles move these
+    // labels, so every row is placed here again (two lines never share a y).
+    int y = 50;
+    for (lv_obj_t *line : {this->c_line1_, this->c_line2_}) {
+      const bool there = lv_label_get_text(line)[0] != '\0';
+      show(line, there);
+      if (there) {
+        lv_obj_align(line, LV_ALIGN_CENTER, 0, y);
+        y += SUMMARY_ROW;
+      }
+    }
   } else {
     // A discreet summary of the room in two lines (values `summary` for `<area>/carousel`), only
     // the parts it has; nothing until it arrives (an integration without it shows the name only).
@@ -1730,19 +1741,22 @@ void KnobUI::render_carousel_() {
     lv_obj_set_style_text_color(this->c_sum_level_, lv_color_hex(level_color(u.level)), 0);
     show(this->c_sum_grey_, !grey.empty());
     show(this->c_sum_level_, !level.empty());
+    // The rows from the top: line 1 (if any), then line 2 (if any), never on the same y.
+    const int y1 = 26;
+    const int y2 = grey.empty() && level.empty() ? y1 : y1 + SUMMARY_ROW;
     lv_obj_update_layout(this->c_sum_grey_);
     lv_obj_update_layout(this->c_sum_level_);
     const int wg = grey.empty() ? 0 : lv_obj_get_width(this->c_sum_grey_);
     const int wl = level.empty() ? 0 : lv_obj_get_width(this->c_sum_level_);
     const int gap = wg > 0 && wl > 0 ? 6 : 0;
     const int left = -(wg + gap + wl) / 2;
-    lv_obj_align(this->c_sum_grey_, LV_ALIGN_CENTER, left + wg / 2, 26);
-    lv_obj_align(this->c_sum_level_, LV_ALIGN_CENTER, left + wg + gap + wl / 2, 26);
+    lv_obj_align(this->c_sum_grey_, LV_ALIGN_CENTER, left + wg / 2, y1);
+    lv_obj_align(this->c_sum_level_, LV_ALIGN_CENTER, left + wg + gap + wl / 2, y1);
     set_text(this->c_line2_, line2);
-    lv_obj_align(this->c_line2_, LV_ALIGN_CENTER, 0, 56);
+    lv_obj_align(this->c_line2_, LV_ALIGN_CENTER, 0, y2);
     show(this->c_big_, false);
-    show(this->c_line1_, false);
-    show(this->c_line2_, true);
+    show(this->c_line1_, false);  // the overview's lines are not a room's
+    show(this->c_line2_, !line2.empty());
   }
 }
 
