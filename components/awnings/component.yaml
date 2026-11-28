@@ -1,9 +1,10 @@
 # Domosenso component manifest: Somfy RTS awnings, driven from Home Assistant by an ESPSomfy-RTS
 # radio node. From 0.2.0 a package with the covers, the wind sensor and its watch, and the frame
-# bridge as a compose service (SPEC-007).
+# bridge as a compose service (SPEC-007). From 0.5.0 the node can run ESPHome instead, built from
+# this component's packages, which serves the same MQTT topics without the frame bridge (SPEC-058).
 id: awnings
-version: 0.4.0
-summary: Somfy RTS awnings through an ESPSomfy-RTS radio node (ESP32 + CC1101), with the awnings' wind sensor
+version: 0.5.0
+summary: Somfy RTS awnings through a radio node (ESP32 + CC1101) on ESPSomfy-RTS or ESPHome, with the awnings' wind sensor
 description_key: meta.description
 photo: null
 
@@ -16,10 +17,10 @@ devices:
     - kind: esp32-board
       recommend: [m5stack-atom-lite]
       count: 1
-      note: "runs ESPSomfy-RTS firmware, not ESPHome, so it is not a Bluetooth proxy; a second board is needed for those"
+      note: "on ESPSomfy-RTS it is no Bluetooth proxy, so a second board is needed for those; on this component's ESPHome firmware the same board can also be one (README.md)"
     - kind: radio-transceiver
       recommend: [cc1101]
-      note: "the module's band has to match the awnings (433.42 MHz for Somfy RTS in Europe); wired to the board over SPI"
+      note: "the module's band has to match the awnings (433.42 MHz for Somfy RTS in Europe); wired to the board over SPI; under ESPHome a module can need a frequency correction (devices/cc1101.md)"
     - kind: mqtt-broker
       note: "the home provides it (Mosquitto, for example); the node and the frame bridge publish to it"
   optional:
@@ -38,11 +39,29 @@ integrations:
     repo: rstrouse/ESPSomfy-RTS
     tested: "2.4.6"
     setup: "flashed over USB, then Wi-Fi and the radio pins in its web page; pair each awning from its own virtual remote"
+  - name: esphome
+    source: core
+    setup: "with firmware esphome: flash the device file `add` writes over USB, set each virtual remote's rolling code, then add the node in Settings → Devices & services (README.md, \"ESPHome node\")"
+  - name: somfy-esphome
+    source: firmware
+    repo: swoboda1337/somfy-esphome
+    tested: f0ce606b5b69bdca395791ee1b370215a8c6b505
+    setup: "an ESPHome external component, pulled by node.yaml at that commit; nothing to install"
 
 inputs:
+  firmware:                     # 0.5.0: the node's firmware; esphome renders the wind sensor's availability from <root>/status
+    type: "espsomfy-rts | esphome"
+    default: espsomfy-rts
   covers:                       # one MQTT cover per awning; entity_id (0.2.0) pins the cover's id
-    type: "list[{name, shade_id, entity_id?, room?}]"
+    # 0.5.0, with esphome_nodes: address (the virtual remote, 24-bit), open/close_duration (full
+    # extend / retract, measured), handsets (the handset channels that move it), wind_retract (paired
+    # with the wind sensor; default true when the node has wind_sensor_address)
+    type: "list[{name, shade_id, entity_id?, room?, address?: int, open_duration?: duration, close_duration?: duration, handsets?: list[int], wind_retract?: bool}]"
     example: [{name: Awning Living room, shade_id: 1}, {name: Awning Kitchen, shade_id: 2}]
+  esphome_nodes:                # 0.5.0: the ESPHome node, one item; `add` writes its device file <name>.yaml
+    type: "list[{name: slug, friendly_name?, area?: area_name, broker: string, mqtt_username?: string, frequency?: frequency, wind_sensor_address?: int, pins?: {clk?, mosi?, miso?, cs?, gdo0?, gdo2?}}]"
+    default: []
+    example: [{name: awning-node, area: Living room, broker: 192.0.2.10, frequency: 433.42MHz, wind_sensor_address: 0x0C0101}]
   mqtt_root_topic: {type: string, default: espsomfy}
   wind_sensor:                  # 0.2.0: the package declares the sensor under this id; absent, no wind entities
     type: entity_id
@@ -94,8 +113,17 @@ artifacts:
     # discovery is rejected by HA with firmware 2.4.6 ("A device can not be its own via device"), so
     # it is switched off there.
     - templates/package.yaml.j2   # -> packages/awnings.yaml
+  esphome:                      # 0.5.0 (SPEC-058): the ESPHome node, built on the owner's computer; no binary is published
+    packages:                   # remote packages, github://zerostorypoints/domosenso/components/awnings/esphome/<file>@awnings/<version>
+      - {file: esphome/node.yaml, project: domosenso.awnings}
+      - {file: esphome/shade.yaml}       # once per cover, with vars (device.yaml.j2)
+    factory: esphome/listen.factory.yaml # listen only, Improv over USB: addresses and the frequency correction, before the device file
+    instance: examples/demo-home/esphome/<name>.yaml
+    devices:
+      {template: esphome/device.yaml.j2, each: esphome_nodes, file: <name>.yaml}
+    secrets: [wifi_ssid, wifi_password, api_encryption_key]   # and awnings_mqtt_password (README.md): not listed, so a home on ESPSomfy-RTS is not told it lacks one
   ha_packages: []
-  services:                     # SPEC-015: what runs outside Home Assistant; `status` lists them as manual
+  services:                     # both for firmware espsomfy-rts only (README.md)                     # SPEC-015: what runs outside Home Assistant; `status` lists them as manual
     # The node's firmware, a release binary flashed over USB from the owner's computer (README.md,
     # "Flashing the node"); erase-flash first, which also erases the paired shades.
     - {name: espsomfy-rts, kind: firmware, repo: rstrouse/ESPSomfy-RTS, version: "2.4.6",
@@ -116,16 +144,28 @@ provides:
     - {id: automation.awnings_retract_at_sunset, unique_id: awnings_retract_at_sunset, stability: stable}
     - {id: automation.awnings_wind_sensor_heard, unique_id: awnings_wind_sensor_heard, stability: stable, feature: wind}
     - {id: automation.awnings_wind_sensor_silent, unique_id: awnings_wind_sensor_silent, stability: stable, feature: wind}
+    # 0.5.0, firmware esphome: the node's own ESPHome device; ids built by HA from its friendly name
+    - {id: "sensor.<node>_heap_free", stability: additive-only, from: esphome}
+    - {id: "sensor.<node>_heap_max_block", stability: additive-only, from: esphome}
+    - {id: "sensor.<node>_wi_fi_signal", stability: additive-only, from: esphome}
+    - {id: "sensor.<node>_reset_reason", stability: additive-only, from: esphome}
   mqtt_topics:                  # what the frame bridge publishes, under mqtt_root_topic
     - {topic: "<root>/frames", stability: additive-only, note: "every frame as JSON: ts, address, command, rcode, rssi, bits, valid"}
     - {topic: "<root>/wind_sensor/state", stability: additive-only, note: "1 / 0 per wind sensor frame"}
     - {topic: "<root>/bridge/status", stability: additive-only, note: "online / offline, retained, last will"}
     - {topic: "<root>/shades/<n>/position", stability: additive-only, note: "retained"}
+    # 0.5.0: the ESPHome node publishes <root>/frames as {address, command, code}, without ts, rssi, bits
+    # and valid (UPGRADE.md); the other topics as above, bridge/status without a last will.
+  actions:                      # 0.5.0, firmware esphome: the node's API actions (Developer tools → Actions)
+    - {id: "esphome.<node>_set_rolling_code_<shade_id>", stability: stable, from: esphome, note: "code: int; before the first command"}
+    - {id: "esphome.<node>_mark_all_retracted", stability: stable, from: esphome, note: "the position models to retracted, nothing sent"}
+    - {id: "esphome.<node>_set_frequency", stability: additive-only, from: esphome, note: "khz: float, until the next restart"}
 
 consumes: []
 
 tested:
   ha: ["2026.9.2"]
   espsomfy_rts: ["2.4.6"]
+  esphome: ["2026.11.0"]        # config of the demo device file and the factory image, compile of both; the node itself in one home since 2026-11-22
   homes: 1
 local_only: true

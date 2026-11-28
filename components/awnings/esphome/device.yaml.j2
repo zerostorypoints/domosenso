@@ -1,0 +1,77 @@
+[# One device file per item of the `esphome_nodes` input, written once by `domosenso add` into the
+   home's esphome_dir as <name>.yaml (SPEC-058, SPEC-015). The home owns it afterwards. Every cover of
+   the `covers` input is a shade of this node; travel times, handsets and wind links come from there.
+   A home with firmware espsomfy-rts leaves esphome_nodes empty and gets no device file. -#]
+[%- set root = inputs.mqtt_root_topic | default('espsomfy') -%]
+[%- set pins = item.pins | default({}) -%]
+[%- set wind = item.wind_sensor_address | default(none) -%]
+[%- set hex_format = '0x%06X' -%]
+[%- macro hex(value) -%][[ hex_format | format(value) ]][%- endmacro -%]
+# [[ item.name ]]: the Somfy RTS radio node of the awnings, on ESPHome. Written once by `domosenso add`
+# from [[ component.id ]] [[ component.version ]], this home's file from now on; the packages are the catalog's at that tag.
+#
+# Before the first command, set each virtual remote's rolling code (set_rolling_code_<shade_id>,
+# components/awnings/UPGRADE.md). To make the same board a Bluetooth proxy, add bermuda-presence's
+# ble-proxy.yaml under packages (components/awnings/README.md, "ESPHome node").
+substitutions:
+  name: [[ item.name | yaml ]]
+  friendly_name: [[ item.friendly_name | default(item.name) | yaml ]]
+  root: [[ root | yaml ]]
+  broker: [[ item.broker | yaml ]]
+[%- if item.mqtt_username is defined %]
+  mqtt_username: [[ item.mqtt_username | yaml ]]
+[%- endif %]
+[%- if item.frequency is defined %]
+  frequency: [[ item.frequency | yaml ]]
+[%- endif %]
+[%- if wind is not none %]
+  wind_sensor_address: "[[ hex(wind) ]]"
+[%- endif %]
+[%- for key in ['clk', 'mosi', 'miso', 'cs', 'gdo0', 'gdo2'] %]
+[%- if pins[key] is defined %]
+  pin_[[ key ]]: [[ pins[key] | yaml ]]
+[%- endif %]
+[%- endfor %]
+[%- if item.area is defined %]
+
+esphome:
+  area: [[ item.area | yaml ]]
+[%- endif %]
+
+packages:
+  node: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/node.yaml@[[ component.id ]]/[[ component.version ]]
+[%- for cover in inputs.covers %]
+[%- set n = loop.index0 %]
+[%- for key in ['address', 'open_duration', 'close_duration'] %]
+[%- if cover[key] is not defined %][[ fail('covers[' ~ n ~ '].' ~ key ~ ' is required with esphome_nodes') ]][% endif %]
+[%- endfor %]
+[%- set retract = (cover.wind_retract | default(wind is not none)) | lower %]
+  # [[ cover.name ]]
+  shade_[[ cover.shade_id ]]:
+    url: https://github.com/zerostorypoints/domosenso
+    ref: [[ component.id ]]/[[ component.version ]]
+    files:
+      - path: components/[[ component.id ]]/esphome/shade.yaml
+        vars:
+          shade_id: "[[ cover.shade_id ]]"
+          address: "[[ hex(cover.address) ]]"
+          open_duration: [[ cover.open_duration | yaml ]]
+          close_duration: [[ cover.close_duration | yaml ]]
+          handsets: "{[% for h in cover.handsets | default([]) %][[ hex(h) ]][% if not loop.last %], [% endif %][% endfor %]}"
+          wind_retract: "[[ retract ]]"
+[%- endfor %]
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key
+
+mqtt:
+  password: !secret awnings_mqtt_password

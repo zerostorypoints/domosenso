@@ -1,9 +1,17 @@
 # awnings: field notes
 
-What a home needs to know beyond `component.yaml`. Tested with ESPSomfy-RTS 2.4.6 on an Atom Lite
-with a CC1101 module.
+What a home needs to know beyond `component.yaml`. The radio node is an Atom Lite with a CC1101
+module and runs one of two firmwares (input `firmware`):
 
-## Flashing the node
+| firmware | what it is | the frame bridge | tested |
+|---|---|---|---|
+| `espsomfy-rts` (default) | ESPSomfy-RTS 2.4.6, a release binary | needed | one home, until 2026-11-22 |
+| `esphome` (0.5.0) | built on the owner's computer from this component's packages, [ESPHome node](#esphome-node) | not needed | one home, since 2026-11-22 |
+
+Home Assistant reads and writes the same MQTT topics on both, so a home can switch without touching
+its covers or automations. Sections marked ESPSomfy-RTS apply to that firmware only.
+
+## Flashing the node (ESPSomfy-RTS)
 
 The firmware is a release binary, not built here: `SomfyController.onboard.esp32.bin` from the
 ESPSomfy-RTS 2.4.6 release on GitHub (`rstrouse/ESPSomfy-RTS`). The owner flashes it over USB from
@@ -28,7 +36,7 @@ the router.
 Wiring of the CC1101 (Ebyte E07-M1101D) to the Atom Lite, with a diagram, the antenna and what to
 check when the radio does not answer: [devices/cc1101.md](../../devices/cc1101.md).
 
-## The node
+## The node (ESPSomfy-RTS)
 
 - **The firmware prints the Wi-Fi passphrase on the serial console at boot.** Never paste a boot
   log into an issue, a chat or a commit.
@@ -53,7 +61,7 @@ check when the radio does not answer: [devices/cc1101.md](../../devices/cc1101.m
   that receives no frame means the node hears nothing. A client that keeps the node's websocket
   open should send pings; without them it can sit on a dead connection.
 
-## The frame bridge (`services/frame-bridge/`)
+## The frame bridge (`services/frame-bridge/`, ESPSomfy-RTS)
 
 - **Why it exists.** The node offers received RTS frames only on its websocket. Over MQTT it publishes
   a shade's wind flag only when the flag changes, so a missed all-clear leaves it set for good, and
@@ -68,6 +76,58 @@ check when the radio does not answer: [devices/cc1101.md](../../devices/cc1101.m
 - The wind sensor's state is `unknown` after a Home Assistant restart until its next frame.
 - The bridge pings the websocket every 20 s; without pings it sat on a dead connection after the
   node rebooted.
+
+## ESPHome node
+
+The node as ESPHome firmware (SPEC-058): `esphome/node.yaml` (radio, MQTT, the frame listener) and
+`esphome/shade.yaml` once per cover, remote packages at the component's tag. `domosenso add` writes
+the home's device file `<name>.yaml` from `esphome_nodes` and `covers`; the home owns it afterwards.
+Compiled and flashed from the owner's computer with ESPHome 2026.11.0; no binary is published, and
+an agent prepares the commands without running them (AGENTS.md, Boundaries).
+
+- **Inputs.** `firmware: esphome`, one item in `esphome_nodes` (name, broker, the wind sensor's
+  address, the frequency if the module needs a correction, pins if not wired as in
+  [devices/cc1101.md](../../devices/cc1101.md)), and per cover its virtual remote's `address`, its
+  `open_duration` and `close_duration`, its `handsets` and whether it is paired with the wind sensor
+  (`wind_retract`). The MQTT password goes into `esphome/secrets.yaml` as `awnings_mqtt_password`
+  (not listed by `domosenso status`, which would otherwise ask every ESPSomfy home for it).
+- **Addresses** come from the listen image `esphome/listen.factory.yaml`: flash it, press each
+  handset channel and watch the log (`frame address <n> (0x...) command 0x<c>`). The wind sensor
+  sends command `0xE` about every 20 minutes. A home that leaves ESPSomfy-RTS keeps its virtual
+  remotes: their addresses and rolling codes are on its `/controller` page (`remoteAddress`,
+  `lastRollingCode`), so the motors need no new pairing. Pairing a new motor from this node (PROG) is
+  not part of 0.5.0.
+- **Frequency.** Somfy RTS is 433.42 MHz, but a module can need a correction for its crystal: the
+  tested E07-M1101D decoded nothing useful until `frequency: 433.4755MHz`
+  ([devices/cc1101.md](../../devices/cc1101.md), "Frequency correction"). Find it with the listen
+  image before the first command.
+- **Rolling codes.** Before any command, call `set_rolling_code_<shade_id>` for each cover (Developer
+  tools → Actions): a node taking over from ESPSomfy uses the old code plus a margin (the first home
+  used +20; that the motors accept the jump is inference from how RTS counts). The node writes each
+  new code to flash at once (`flash_write_interval: 0s`).
+- **Positions** are estimated from the travel times, as on ESPSomfy: measure each awning's full
+  extend and retract. A newly flashed node starts at 50 %; `mark_all_retracted` sets every model to
+  retracted without sending anything. The motors stop at their limits themselves
+  (`has_built_in_endstop`), so the node sends no MY at the end of a full travel; MY would stop a
+  motor still moving or send an idle one to its favourite position.
+- **Handsets and the wind sensor.** The node follows a handset channel for every cover that lists it,
+  without transmitting. On the wind sensor's alarm only the covers with `wind_retract` follow: the
+  motors paired with the sensor retract by themselves, others (a vertical blind, in the first home)
+  stay where they are.
+- **What replaces the frame bridge.** The node publishes `<root>/frames` (`address`, `command`,
+  `code` of the first frame of each burst; no `ts`, `rssi`, `bits`, `valid`), the wind sensor's state
+  per burst and each position retained, again after every reconnect. `<root>/bridge/status` stays
+  `online`: ESPHome has one last will, on `<root>/status`, and the package rendered with
+  `firmware: esphome` takes the wind sensor's availability from there.
+- **A Bluetooth proxy on the same board** works: the first home runs Bermuda's proxy on its awning
+  node. Add `bermuda-presence`'s `ble-proxy.yaml` under `packages:` in the device file at that
+  component's tag; both use the substitutions `name` and `friendly_name`. Watch the node's
+  `Heap free` and `Heap max block` for a few days after.
+- **Diagnostics:** `Heap free`, `Heap max block`, `Wi-Fi signal`, `Reset reason`. The node's own
+  entities stay off the awnings' topics (`<root>/esphome/...`, discovery off); add it in Home
+  Assistant's ESPHome integration for them and its actions.
+- **Going back to ESPSomfy-RTS** is the node's full flash image, read before the switch, written
+  back with `esptool`; then start the frame bridge again and render with `firmware: espsomfy-rts`.
 
 ## The package (0.2.0)
 

@@ -13,11 +13,16 @@ set -euo pipefail
 shopt -s nullglob
 COMP=${1:?component id}; shift
 MODE=${1:-config}; [ $# -gt 0 ] && shift
-ESPHOME_VERSION=${ESPHOME_VERSION:-2026.9.1}
 SRC=$(pwd)
 CDIR=$SRC/components/$COMP
 INSTANCE=$SRC/examples/demo-home/esphome
 [ -f "$CDIR/component.yaml" ] || { echo "no component $COMP" >&2; exit 2; }
+# The ESPHome the component is tested with: the first of its manifest's `tested.esphome`, else the
+# catalog's pin (awnings needs 2026.11.0, SPEC-058).
+COMP_ESPHOME=$(python3 -c 'import re,sys
+m=re.search(r"^  esphome: *\[\"?([0-9.]+)", open(sys.argv[1]).read(), re.M)
+print(m.group(1) if m else "")' "$CDIR/component.yaml")
+ESPHOME_VERSION=${ESPHOME_VERSION:-${COMP_ESPHOME:-2026.9.1}}
 if [ ! -d "$CDIR/esphome" ]; then echo "$COMP has no esphome/: nothing to check"; exit 0; fi
 VERSION=$(sed -n 's/^version: *//p' "$CDIR/component.yaml")
 TAG="$COMP/$VERSION"
@@ -56,10 +61,23 @@ for f in sorted(src.glob("*.yaml")):
         continue
     text = pat.sub(lambda m: f"{m[1]}{m[2]}:\n{m[1]}  url: file://{remote}\n{m[1]}  ref: {m[4]}\n"
                              f"{m[1]}  files: [{m[3]}]\n{m[1]}  refresh: 0s", f.read_text())
+    # A package in the long form (awnings' shade.yaml, with vars) names the repository itself.
+    text = re.sub(r"^(\s+url: )https://github\.com/zerostorypoints/domosenso$", rf"\g<1>file://{remote}", text, flags=re.M)
     (dst / f.name).write_text(text)
 PY
 KEY=$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')
 printf 'wifi_ssid: "check"\nwifi_password: "check-password"\napi_encryption_key: "%s"\n' "$KEY" > "$WORK/home/secrets.yaml"
+# Any other secret a device file reads (awnings_mqtt_password) gets a fake value too.
+python3 - "$WORK/home" <<'PY'
+import pathlib, re, sys
+home = pathlib.Path(sys.argv[1])
+secrets = home / "secrets.yaml"
+have = set(re.findall(r"^(\w+):", secrets.read_text(), re.M))
+keys = {k for f in home.glob("*.yaml") for k in re.findall(r"!secret (\w+)", f.read_text())}
+with secrets.open("a") as out:
+    for key in sorted(keys - have):
+        out.write(f'{key}: "check-{key}"\n')
+PY
 # The factory image includes the package locally; build it from a copy so .esphome/ stays out of
 # the catalog.
 cp -R "$WORK/remote/components/$COMP/esphome" "$WORK/factory"

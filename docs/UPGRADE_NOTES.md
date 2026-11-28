@@ -3,6 +3,16 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## Unreleased: awnings 0.5.0, an ESPHome radio node
+
+The awnings' radio node can run ESPHome firmware built from the component's packages instead of
+ESPSomfy-RTS (SPEC-058); it serves the same MQTT topics, so the covers, the wind sensor and the
+automations stay as they are, and the frame bridge is no longer needed. A home on ESPSomfy-RTS changes
+nothing: with the default `firmware: espsomfy-rts` the rendered package is unchanged. Switching is a
+flash and a set of rolling codes; the steps and the way back are in the
+[awnings upgrade steps](../components/awnings/UPGRADE.md). `tools/esphome-check.sh` now takes each
+component's ESPHome version from its manifest's `tested.esphome` (awnings: 2026.11.0).
+
 ## Unreleased: audio-sensor 0.5.0 adds a PDM assembly
 
 Optional `sensors[].board` selects Atom (default) or `esp32-s3-im73d122`; `oled` adds the PDM-only

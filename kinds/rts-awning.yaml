@@ -4,3 +4,9 @@ match:
   - integration: [mqtt, espsomfy_rts]
     manufacturer: "rstrouse*"
     entity_domain: cover
+  # The awnings package with firmware esphome names the node's MQTT device domosenso / awnings
+  # (SPEC-058; inference until a home on it is scanned).
+  - integration: mqtt
+    manufacturer: domosenso
+    model: awnings
+    entity_domain: cover

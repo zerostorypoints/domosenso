@@ -1,9 +1,17 @@
 # The values the demo home supplies to the awnings component (its `inputs:` in component.yaml): two
-# awnings on one ESPSomfy-RTS node, and the awnings' wind sensor.
+# awnings and the awnings' wind sensor on one radio node running the component's ESPHome firmware
+# (0.5.0). The Living room awning follows handset channel 1 and the handset's "all" channel and is
+# paired with the wind sensor; the Kitchen one is not paired with it. Addresses are fictional.
+firmware: esphome
 node_id: espsomfy_a1b2c3
-node: {area: Living room, url: "http://espsomfy.local"}
+node: {area: Living room}
 covers:
-  - {name: Awning Living room, shade_id: 1}
-  - {name: Awning Kitchen, shade_id: 2}
+  - {name: Awning Living room, shade_id: 1, address: 0x1A0001, open_duration: 30s, close_duration: 31s,
+     handsets: [0xB0A001, 0xB0A004]}
+  - {name: Awning Kitchen, shade_id: 2, address: 0x1A0002, open_duration: 28s, close_duration: 29s,
+     handsets: [0xB0A002, 0xB0A004], wind_retract: false}
+esphome_nodes:
+  - {name: awning-node, friendly_name: Awning node, area: Living room, broker: 192.0.2.10,
+     wind_sensor_address: 0x0C0101}
 wind_sensor: binary_sensor.awnings_wind
 notify: notify.mobile_app_alex_phone

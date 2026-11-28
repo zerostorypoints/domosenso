@@ -8,5 +8,10 @@ match:
     manufacturer: "rstrouse*"
     entity_domain: binary_sensor
     device_classes: [safety]
+  - integration: mqtt              # the same on the awnings' ESPHome node (SPEC-058, inference)
+    manufacturer: domosenso
+    model: awnings
+    entity_domain: binary_sensor
+    device_classes: [safety]
   - device_classes: [wind_speed]
     certainty: maybe

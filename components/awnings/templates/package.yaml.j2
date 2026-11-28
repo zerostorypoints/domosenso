@@ -21,6 +21,7 @@
 [%- set node_id = inputs.node_id -%]
 [%- set node = inputs.node | default({}) -%]
 [%- set wind = inputs.wind_sensor | default(none) -%]
+[%- set esphome = (inputs.firmware | default('espsomfy-rts')) == 'esphome' -%]
 [%- from '_wind-defaults.jinja' import wind_last_heard, wind_silent_hours -%]
 [%- set heard = inputs.wind_last_heard | default(wind_last_heard) -%]
 [%- set silent_hours = inputs.wind_silent_hours | default(wind_silent_hours) -%]
@@ -60,7 +61,13 @@ mqtt:
       payload_on: "1"
       payload_off: "0"
       off_delay: [[ inputs.wind_off_delay | default(120) ]]
+[%- if esphome %]
+      # The ESPHome node serves this topic itself; its last will is on status, so the sensor goes
+      # unavailable with the node.
+      availability_topic: [[ root ]]/status
+[%- else %]
       availability_topic: [[ root ]]/bridge/status
+[%- endif %]
       payload_available: online
       payload_not_available: offline
       device:
@@ -88,9 +95,15 @@ mqtt:
 [%- if loop.first %]
       device: &node_device
         identifiers: [ [[ node_id ]] ]
+[%- if esphome %]
+        name: [[ node.name | default('Awning node') | yaml ]]
+        manufacturer: domosenso
+        model: [[ node.model | default('awnings') | yaml ]]
+[%- else %]
         name: [[ node.name | default('ESPSomfy RTS') | yaml ]]
         manufacturer: rstrouse
         model: [[ node.model | default('ESPSomfy-RTS') | yaml ]]
+[%- endif %]
 [%- if node.area is defined %]
         suggested_area: [[ node.area | yaml ]]
 [%- endif %]

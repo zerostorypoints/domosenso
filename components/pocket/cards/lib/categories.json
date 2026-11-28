@@ -103,6 +103,11 @@
      "manufacturer": "rstrouse*"
     },
     {
+     "integration": "mqtt",
+     "manufacturer": "domosenso",
+     "model": "awnings"
+    },
+    {
      "integration": "tplink_deco"
     }
    ]

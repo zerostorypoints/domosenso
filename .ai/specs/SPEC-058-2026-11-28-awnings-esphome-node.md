@@ -1,8 +1,30 @@
 # SPEC-058: awnings 0.5.0, an ESPHome radio node as the second supported firmware
 
-- Status: draft 2026-11-28. Implementation waits for the first home's 72-hour check of its ESPHome
-  node (wind-sensor frame rate against its ESPSomfy baseline, heap trend, BLE dropouts) and for
-  approval of this spec.
+- Status: approved 2026-11-28 by the maintainer ("Go"). Open questions 1, 3 and 4 take the
+  recommended answers: ESPHome version per component; `frames` fields dropped and noted in
+  `UPGRADE.md`; services kept unconditional and explained in the README. The pull request and the
+  release wait for the first home's 72-hour check of its ESPHome node (wind-sensor frame rate against
+  its ESPSomfy baseline, heap trend, BLE dropouts). The check may change the CC1101 settings
+  (question 5).
+- Amendment 1 (2026-11-28, during implementation):
+  - Renderer: `render_device_files` treats an absent `each` input as an empty list when the
+    manifest gives it `default: []`. Without that, every home on ESPSomfy-RTS would fail `add` for
+    want of `esphome_nodes`.
+  - `tools/esphome-check.sh`:
+    - takes the ESPHome version from the component's `tested.esphome` (others stay at 2026.9.1);
+    - rewrites a long-form `url:` of this repository in device files to the throwaway remote;
+    - fakes every `!secret` a device file reads.
+  - The package with `firmware: esphome` names the MQTT device `manufacturer: domosenso`,
+    `model: awnings`. New match rules in `kinds/rts-awning.yaml`, `kinds/wind-sensor.yaml` and
+    `devices/cc1101.yaml` find it (inference until a home on it is scanned).
+  - `awnings_mqtt_password` is not in `artifacts.esphome.secrets`, so `status` does not ask homes on
+    ESPSomfy-RTS for it; the README names it.
+  - Question 2 is answered: `vars` in the long form and list merging of `mqtt.on_message` and
+    `api.actions` across packages work at 2026.11.0 (config and compile).
+  - ESPHome 2026.11.0 has no FSCTRL0 setting, but `CC1101Component::set_frequency` retunes at run
+    time. `node.yaml` gets an API action `set_frequency` (kHz, until the next restart) for the
+    correction search.
+  - `mark_all_retracted` iterates `App.get_covers()` instead of a fixed list.
 - Source: maintainer request. Since 2026-11-22 the first home's awning node (M5Stack Atom Lite +
   Ebyte E07-M1101D) runs one ESPHome firmware that is both a Bluetooth proxy and the Somfy RTS node
   for three covers, in place of ESPSomfy-RTS 2.4.6. That firmware lives in the home's private
