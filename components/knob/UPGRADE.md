@@ -9,7 +9,8 @@ The first release: the prototype and step 2 together (SPEC-058). The menu (hold 
 modes Rooms, Climate & air, Media and Lights; the input and scene wheels; quick actions; the room
 summary on the carousel; the settings dashboard `knob-settings.<lang>.yaml` with
 `custom:knob-settings-card`; the integration's per-room store and the radar link;
-`sensor.knob_home_rooms` from the home inputs.
+`sensor.knob_home_rooms` from the home inputs; three display states (active, dimmed, off after
+`number.<knob>_off_after`, default 60 s, 0 = never; SPEC-058 amendment 17).
 
 A new home follows the README's "Install". A home that ran a development render of the knob before
 the tag:

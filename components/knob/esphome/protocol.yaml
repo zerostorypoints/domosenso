@@ -30,7 +30,7 @@ api:
         - lambda: 'id(knob).set_values(values);'
     - action: knob_set_settings
       variables:
-        # JSON: v, dim_after_s, dim_level, active_level, start_view (last | _home | mode:<mode> |
+        # JSON: v, dim_after_s, off_after_s (0 = never), dim_level, active_level, start_view (last | _home | mode:<mode> |
         # <area>/<view>), volume_step, brightness_step
         settings: string
       then:

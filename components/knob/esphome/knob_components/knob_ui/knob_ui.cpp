@@ -166,9 +166,19 @@ void KnobUI::loop() {
     ESP_LOGI(TAG, "backlight test duty ended after %u s", (unsigned) (TEST_DUTY_MS / 1000));
     this->end_test_duty_();
   }
-  if (this->screen_ == Screen::ACTIVE && this->dim_after_s_ > 0 && this->test_duty_ < 0 &&
-      lv_display_get_inactive_time(nullptr) > this->dim_after_s_ * 1000)
-    this->set_screen_(Screen::DIM);
+  // Active -> dim at dim_after_s -> off at off_after_s (0: never), to save the battery. An off at
+  // or before the dim time skips the dim. Any touch or turn, or set_screen on, leaves both.
+  if (this->test_duty_ < 0 && this->screen_ != Screen::OFF) {
+    const uint32_t idle = lv_display_get_inactive_time(nullptr);
+    const bool off_first = this->off_after_s_ > 0 && this->off_after_s_ <= this->dim_after_s_;
+    if (this->off_after_s_ > 0 && idle > this->off_after_s_ * 1000) {
+      ESP_LOGD(TAG, "screen off after %u s without a touch or turn", (unsigned) this->off_after_s_);
+      this->set_screen_(Screen::OFF);
+    } else if (this->screen_ == Screen::ACTIVE && this->dim_after_s_ > 0 && !off_first &&
+               idle > this->dim_after_s_ * 1000) {
+      this->set_screen_(Screen::DIM);
+    }
+  }
 }
 
 void KnobUI::check_online_() {
@@ -495,6 +505,8 @@ void KnobUI::set_settings(const std::string &json) {
   int n;
   if (number_of(root["dim_after_s"], n))
     this->dim_after_s_ = std::max(0, std::min(MAX_DIM_AFTER_S, n));
+  if (number_of(root["off_after_s"], n))
+    this->off_after_s_ = std::max(0, std::min(MAX_DIM_AFTER_S, n));
   if (number_of(root["dim_level"], n))
     this->dim_level_ = clamp_percent(n);
   if (number_of(root["active_level"], n))
@@ -506,7 +518,8 @@ void KnobUI::set_settings(const std::string &json) {
   const std::string start = str_of(root["start_view"]);
   if (!start.empty())
     this->start_view_ = start;
-  ESP_LOGI(TAG, "settings: dim after %u s to %d%%, active %d%%, start %s, steps %d/%d", (unsigned) this->dim_after_s_,
+  ESP_LOGI(TAG, "settings: dim after %u s to %d%%, off after %u s, active %d%%, start %s, steps %d/%d",
+           (unsigned) this->dim_after_s_, (unsigned) this->off_after_s_,
            this->dim_level_, this->active_level_, this->start_view_.c_str(), this->volume_step_,
            this->brightness_step_);
   // The first settings after boot decide a fixed start view (the model came first, with "last").

@@ -37,7 +37,7 @@ const DOMAIN = "domosenso_knob";
 const MAX_LABEL = 48;
 const DEFAULT_ICON = "mdi:gesture-tap-button";
 // The integration's number entities (number.py SPECS), in the order the card lists them.
-export const NUMBER_KEYS = ["dim_after", "dim_level", "active_level", "volume_step", "brightness_step"];
+export const NUMBER_KEYS = ["dim_after", "off_after", "dim_level", "active_level", "volume_step", "brightness_step"];
 
 const STYLE = `
   :host { display: block; }

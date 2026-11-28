@@ -198,9 +198,12 @@ overview, Climate & air) turning moves to the next room.
 **The wheel** (inputs and scenes): a highlight band, ✓ on the current entry, "n / total", a scroll
 rail; turn to choose, tap to select, swipe ↓ to leave. The list wraps.
 
-**The screen.** After *Dim after* seconds without a touch or turn the screen dims to *Dim level*;
-a touch only wakes it, a turn acts at once. After a wake the knob opens the *Start view*. With the
-radar link on, a presence sensor switches the screen on and off.
+**Display states.** The screen is active, dimmed or off, to save the battery. After *Dim after*
+seconds without a touch or turn it dims to *Dim level*; after *Off after* seconds (default 60, 0 =
+never) it goes off. An *Off after* at or below *Dim after* skips the dimmed state. From dimmed or
+off, a touch only wakes the screen and a turn acts at once (the volume, blind). After a wake the
+knob opens the *Start view*. While off the LED ring stays dark, except its dim breath on USB. With
+the radar link on, a presence sensor also switches the screen on and off.
 
 **The ring and haptics.** The ring shows the value while turning and goes out 2 s after the last
 step; on USB it breathes dim, unplugged it shows the battery's level for a moment. The knob clicks
@@ -228,6 +231,7 @@ give each card its `entry_id`; `lang` from the render).
   | entity | what | range | default |
   |---|---|---|---|
   | `number.<knob>_dim_after` | seconds without a touch or turn before the screen dims | 5-600 s | 20 |
+  | `number.<knob>_off_after` | seconds without a touch or turn before the screen goes off; 0 = never | 0-3600 s, step 5 | 60 |
   | `number.<knob>_dim_level` | the dimmed backlight, mapped onto its visible range | 1-50 % | 10 |
   | `number.<knob>_active_brightness` | the backlight while in use | 10-100 % | 40 |
   | `number.<knob>_volume_step` | volume per detent | 1-20 % | 1 |

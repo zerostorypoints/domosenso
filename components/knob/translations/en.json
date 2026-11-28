@@ -87,6 +87,7 @@
     "device": "Screen and steps",
     "device_hint": "Each opens Home Assistant's own dialog for the setting.",
     "number_dim_after": "Dim after",
+    "number_off_after": "Off after",
     "number_dim_level": "Dim level",
     "number_active_level": "Active brightness",
     "number_volume_step": "Volume step",

@@ -181,6 +181,7 @@ class KnobUI : public Component {
 
   // -- settings (the integration's defaults, until Home Assistant sends them) --
   uint32_t dim_after_s_{20};
+  uint32_t off_after_s_{60};  // inactivity before the screen goes off; 0: never (amendment 17)
   int dim_level_{10};
   int active_level_{40};
   std::string start_view_{"last"};

@@ -87,6 +87,7 @@
     "device": "Ekran i kroki",
     "device_hint": "Każdy wiersz otwiera okno Home Assistant dla tego ustawienia.",
     "number_dim_after": "Przyciemnij po",
+    "number_off_after": "Wyłącz po",
     "number_dim_level": "Poziom przyciemnienia",
     "number_active_level": "Jasność aktywna",
     "number_volume_step": "Krok głośności",
