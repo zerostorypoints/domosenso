@@ -54,6 +54,7 @@
     "view_light": "Światło",
     "view_climate": "Klimat i powietrze",
     "view_missing": "W tym pokoju nie ma jeszcze nic do tego",
+    "views_empty": "Ukryty na pokrętle i w menu.",
     "player": "Odtwarzacz",
     "player_default": "Domyślny",
     "player_gone": "{name} (nie znaleziono)",

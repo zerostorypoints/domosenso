@@ -22,7 +22,7 @@
 //     and translation key in hass.entities (the device's config_entries name this entry), each a row
 //     that opens Home Assistant's more-info.
 
-import { createT, language } from "./lib/i18n.js";
+import { createT } from "./lib/i18n.js";
 import {
   MAX_ACTIONS, MAX_SCENES, VIEWS, actionsPatch, areaSettings, merge, movePatch, moved, movedScene, newAction,
   orderedAreas, sceneRows, toggledScenes, viewsWith,
@@ -33,6 +33,9 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const translate = createT({ en, de, pl });
 const DOMAIN = "domosenso_knob";
+// The firmware's label limit (SPEC-058: 48 characters).
+const MAX_LABEL = 48;
+const DEFAULT_ICON = "mdi:gesture-tap-button";
 // The integration's number entities (number.py SPECS), in the order the card lists them.
 export const NUMBER_KEYS = ["dim_after", "dim_level", "active_level", "volume_step", "brightness_step"];
 
@@ -117,6 +120,17 @@ function h(tag, props = {}, ...children) {
 
 const icon = (name) => h("ha-icon", { icon: name });
 
+// Equal settings, whatever the order of their keys (the answer's may differ from the card's merge).
+function same(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i]));
+  }
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((k) => same(a[k] ?? null, b[k] ?? null));
+}
+
 function errorText(err) {
   return err?.message || err?.code || String(err);
 }
@@ -139,11 +153,20 @@ class KnobSettingsCard extends HTMLElement {
     this._open = new Set();       // the rooms shown opened, kept across renders
     this._status = "loading";
     this._error = "";
+    this._pending = [];           // patches shown but not answered yet, in the order they go out
   }
 
+  // A new entry_id loads that knob's settings; the same config again (the dashboard editor) does not.
   setConfig(config) {
+    const before = this._config?.entry_id || null;
     this._config = { ...(config || {}) };
-    this._entry = this._config.entry_id || null;
+    const wanted = this._config.entry_id || null;
+    if (wanted !== before) {
+      this._entry = wanted;
+      if (this._hass) this._load();
+    } else if (!this._entry) {
+      this._entry = wanted;
+    }
   }
 
   set hass(hass) {
@@ -154,6 +177,15 @@ class KnobSettingsCard extends HTMLElement {
   }
 
   get hass() { return this._hass; }
+
+  // Back on the page (a dashboard switch, the app from the background): the choices (areas,
+  // players, scenes) may have changed meanwhile, so they are read again, unless a write is out.
+  connectedCallback() {
+    if (this._away && this._hass && !this._pending.length) this._load();
+    this._away = false;
+  }
+
+  disconnectedCallback() { this._away = true; }
 
   getCardSize() { return 12; }
 
@@ -170,59 +202,90 @@ class KnobSettingsCard extends HTMLElement {
   }
 
   async _load() {
-    this._render();
+    const run = (this._loads = (this._loads || 0) + 1);
+    if (this._status !== "ready") this._render();
     try {
-      if (!this._entry) {
+      let entry = this._config?.entry_id || null;
+      if (!entry) {
         const entries = (await this._hass.callWS({ type: "config_entries/get", domain: DOMAIN }))
           .filter((e) => e.domain === DOMAIN && (e.state === undefined || e.state === "loaded"));
+        if (run !== this._loads) return;
         if (entries.length !== 1) {
           this._status = entries.length ? "many" : "none";
           this._render();
           return;
         }
-        this._entry = entries[0].entry_id;
+        entry = entries[0].entry_id;
       }
-      this._data = await this._hass.callWS({ type: `${DOMAIN}/settings`, entry_id: this._entry });
-      this._stored = this._data.settings;
+      const data = await this._hass.callWS({ type: `${DOMAIN}/settings`, entry_id: entry });
+      if (run !== this._loads) return;   // a newer load (another entry_id) wins
+      this._entry = entry;
+      this._data = data;
+      this._stored = data.settings;
+      this._pending = [];
       this._status = "ready";
     } catch (err) {
+      if (run !== this._loads) return;
       this._status = "failed";
       this._error = errorText(err);
     }
     this._render();
   }
 
-  // Shows the patch at once; the answer's settings replace it, a refusal puts the stored ones back.
-  // Writes go one after another, so each is computed from the settings the one before left.
-  _patch(patch) {
-    this._data.settings = merge(this._data.settings, patch);
+  // What the card shows: the stored settings with every pending patch on top.
+  _shown() {
+    return this._pending.reduce((settings, patch) => merge(settings, patch), this._stored);
+  }
+
+  // Shows the patch at once and sends it; writes go one after another. An answer replaces the
+  // stored settings and the patches still out stay on top of them. A refusal puts the stored ones
+  // back and drops the patches queued after it, since each was built on the refused state.
+  // `render: false` (a text field's change) leaves the page as it is: the field shows it already.
+  _patch(patch, { render = true } = {}) {
+    this._pending.push(patch);
+    this._data.settings = this._shown();
     this._error = "";
-    this._render();
+    if (render) this._render();
     this._queue = (this._queue || Promise.resolve()).then(async () => {
+      if (!this._pending.includes(patch)) return;   // dropped after an earlier refusal
+      const before = this._data.settings;
       try {
         const answer = await this._hass.callWS({ type: `${DOMAIN}/settings/update`, entry_id: this._entry, patch });
         this._stored = answer.settings;
+        this._pending = this._pending.filter((p) => p !== patch);
       } catch (err) {
         this._error = this.t("save_failed", { error: errorText(err) });
+        this._pending = [];
       }
-      this._data.settings = this._stored;
-      this._render();
+      this._data.settings = this._shown();
+      if (this._error || !same(before, this._data.settings)) this._render();
     });
     return this._queue;
   }
 
+  // Rebuilds the card; the focused control (its data-focus key) gets the focus back.
   _render() {
     const root = this.shadowRoot;
+    const active = root.activeElement;
+    const key = active?.dataset?.focus;
+    const caret = key && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
     const card = h("ha-card", {}, h("h1", {}, this.t("title")));
     if (this._status !== "ready") {
-      const key = { loading: "loading", none: "no_knob", many: "many_knobs", failed: "load_failed" }[this._status];
-      card.append(h("p", { class: this._status === "failed" ? "error" : "hint" }, this.t(key, { error: this._error })));
+      const k = { loading: "loading", none: "no_knob", many: "many_knobs", failed: "load_failed" }[this._status];
+      card.append(h("p", { class: this._status === "failed" ? "error" : "hint" }, this.t(k, { error: this._error })));
     } else {
       card.append(h("p", { class: "hint" }, this.t("intro")));
       if (this._error) card.append(h("p", { class: "error", role: "alert" }, this._error));
       card.append(this._rooms(), this._actionsGroup("home"), this._radar(), this._device());
     }
     root.replaceChildren(h("style", {}, STYLE), card);
+    if (!key) return;
+    const again = [...root.querySelectorAll("[data-focus]")].find((n) => n.dataset.focus === key);
+    if (!again) return;
+    again.focus();
+    if (caret && typeof again.setSelectionRange === "function") {
+      try { again.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ }
+    }
   }
 
   // --- rooms ---
@@ -252,13 +315,15 @@ class KnobSettingsCard extends HTMLElement {
             onclick: () => this._patch(movePatch(this._data.areas, this._data.settings, area.id, -1)) }, icon("mdi:arrow-up")),
           h("button", { class: "tool down", title: this.t("down"), "aria-label": this.t("down"), disabled: index === count - 1,
             onclick: () => this._patch(movePatch(this._data.areas, this._data.settings, area.id, 1)) }, icon("mdi:arrow-down")),
-          this._switch("visible", s.visible, this.t("visible"), (on) => ({ areas: { [area.id]: { visible: on } } })))),
+          this._switch("visible", s.visible, this.t("visible"), (on) => ({ areas: { [area.id]: { visible: on } } }), false,
+            `visible:${area.id}`))),
       h("div", { class: "body", hidden: !open },
         this._views(area, s), this._player(area, s), this._scenes(area, s), this._actionsGroup(area.id)));
   }
 
-  _switch(cls, on, label, patchOf, disabled = false) {
+  _switch(cls, on, label, patchOf, disabled = false, focus = cls) {
     return h("button", { class: `switch ${cls}`, role: "switch", "aria-checked": String(on), "aria-label": label, title: label,
+      dataset: { focus },
       disabled, onclick: () => this._patch(patchOf(!on)) }, h("i"));
   }
 
@@ -266,15 +331,16 @@ class KnobSettingsCard extends HTMLElement {
     return h("div", { class: "views" }, h("h3", {}, this.t("views")),
       VIEWS.map((view) => h("div", { class: "row sub" },
         h("span", { class: "label" }, this.t(`view_${view}`), area.has?.[view] ? null : h("small", {}, this.t("view_missing"))),
-        h("button", { class: "switch view", role: "switch", dataset: { view }, "aria-checked": String(s.views.includes(view)),
+        h("button", { class: "switch view", role: "switch", dataset: { view, focus: `view:${area.id}:${view}` }, "aria-checked": String(s.views.includes(view)),
           "aria-label": this.t(`view_${view}`),
           onclick: () => this._patch({ areas: { [area.id]: { views: viewsWith(s.views, view, !s.views.includes(view)) } } }) },
-        h("i")))));
+        h("i")))),
+      s.views.length ? null : h("p", { class: "hint views-empty" }, this.t("views_empty")));
   }
 
   _player(area, s) {
     const players = this._data.players || [];
-    const select = h("select", { class: "player", "aria-label": this.t("player"),
+    const select = h("select", { class: "player", "aria-label": this.t("player"), dataset: { focus: `player:${area.id}` },
       onchange: (ev) => this._patch({ areas: { [area.id]: { media_player: ev.target.value || null } } }) },
     h("option", { value: "" }, this.t("player_default")),
     players.map((id) => h("option", { value: id }, this.name(id))),
@@ -319,32 +385,47 @@ class KnobSettingsCard extends HTMLElement {
 
   _actionsGroup(list) {
     const home = list === "home";
-    const actions = (home ? this._data.settings.home_actions : areaSettings(this._data.settings, list).actions) || [];
-    const send = (next) => this._patch(actionsPatch(list, next));
-    const change = (i, fields) => send(actions.map((a, j) => (j === i ? { ...a, ...fields } : a)));
+    // Read at each event, not at render: a text field's change does not re-render (focus stays).
+    const current = () => (home ? this._data.settings.home_actions : areaSettings(this._data.settings, list).actions) || [];
+    const actions = current();
+    const send = (next, options) => this._patch(actionsPatch(list, next), options);
+    const change = (i, fields, options) => send(current().map((a, j) => (j === i ? { ...a, ...fields } : a)), options);
+    const key = (what, i) => `${what}:${list}:${i}`;
     const box = h(home ? "section" : "div", { class: `actions${home ? " group" : ""}`, dataset: { list } },
       h(home ? "h2" : "h3", {}, this.t(home ? "home_actions" : "actions")),
       h("p", { class: "hint" }, this.t(home ? "home_actions_hint" : "room_actions_hint")));
     if (!actions.length) box.append(h("p", { class: "hint muted" }, this.t("no_actions")));
     actions.forEach((action, i) => {
+      const preview = icon(action.icon || DEFAULT_ICON);
+      const label = (ev) => {
+        const text = ev.target.value.trim() || this.name(action.entity_id);
+        if (!ev.target.value.trim()) ev.target.value = text;
+        change(i, { label: text }, { render: false });
+      };
+      const iconOf = (ev) => {
+        const name = ev.target.value.trim() || null;
+        preview.setAttribute("icon", name || DEFAULT_ICON);
+        change(i, { icon: name }, { render: false });
+      };
       box.append(h("div", { class: "action", dataset: { index: String(i), entity: action.entity_id } },
-        icon(action.icon || "mdi:gesture-tap-button"),
-        h("input", { class: "label", type: "text", value: action.label ?? "", "aria-label": this.t("action_label"),
-          placeholder: this.t("action_label"), onchange: (ev) => change(i, { label: ev.target.value.trim() || this.name(action.entity_id) }) }),
+        preview,
+        h("input", { class: "label", type: "text", value: action.label ?? "", maxlength: String(MAX_LABEL),
+          "aria-label": this.t("action_label"), placeholder: this.t("action_label"), dataset: { focus: key("label", i) },
+          onchange: label }),
         h("input", { class: "icon", type: "text", value: action.icon ?? "", "aria-label": this.t("action_icon"),
-          placeholder: this.t("action_icon"), onchange: (ev) => change(i, { icon: ev.target.value.trim() || null }) }),
+          placeholder: this.t("action_icon"), dataset: { focus: key("icon", i) }, onchange: iconOf }),
         h("span", { class: "confirm-row" },
           h("button", { class: "switch confirm", role: "switch", "aria-checked": String(!!action.confirm),
-            "aria-label": this.t("action_confirm"), title: this.t("action_confirm"),
-            onclick: () => change(i, { confirm: !action.confirm }) }, h("i")),
+            "aria-label": this.t("action_confirm"), title: this.t("action_confirm"), dataset: { focus: key("confirm", i) },
+            onclick: () => change(i, { confirm: !current()[i]?.confirm }) }, h("i")),
           this.t("action_confirm")),
         h("span", { class: "tools" },
           h("button", { class: "tool up", "aria-label": this.t("up"), title: this.t("up"), disabled: i === 0,
-            onclick: () => send(moved(actions, i, -1)) }, icon("mdi:arrow-up")),
+            onclick: () => send(moved(current(), i, -1)) }, icon("mdi:arrow-up")),
           h("button", { class: "tool down", "aria-label": this.t("down"), title: this.t("down"), disabled: i === actions.length - 1,
-            onclick: () => send(moved(actions, i, 1)) }, icon("mdi:arrow-down")),
+            onclick: () => send(moved(current(), i, 1)) }, icon("mdi:arrow-down")),
           h("button", { class: "tool remove", "aria-label": this.t("remove"), title: this.t("remove"),
-            onclick: () => send(actions.filter((_, j) => j !== i)) }, icon("mdi:close")))));
+            onclick: () => send(current().filter((_, j) => j !== i)) }, icon("mdi:close")))));
     });
     if (actions.length >= MAX_ACTIONS) {
       box.append(h("p", { class: "hint" }, this.t("actions_full", { max: MAX_ACTIONS })));
@@ -352,8 +433,8 @@ class KnobSettingsCard extends HTMLElement {
       const options = (this._data.actions_available || []).map((id) => ({ id, label: this.name(id) }))
         .sort((a, b) => a.label.localeCompare(b.label));
       box.append(h("div", { class: "row" },
-        h("select", { class: "add", "aria-label": this.t("action_add"),
-          onchange: (ev) => { if (ev.target.value) send([...actions, newAction(ev.target.value, this.name(ev.target.value))]); } },
+        h("select", { class: "add", "aria-label": this.t("action_add"), dataset: { focus: `add:${list}` },
+          onchange: (ev) => { if (ev.target.value) send([...current(), newAction(ev.target.value, this.name(ev.target.value).slice(0, MAX_LABEL))]); } },
         h("option", { value: "" }, this.t("action_add")),
         options.map((o) => h("option", { value: o.id }, o.label)))));
     }
@@ -365,7 +446,7 @@ class KnobSettingsCard extends HTMLElement {
   _radar() {
     const radar = { enabled: false, entity_id: null, ...(this._data.settings.radar || {}) };
     const candidates = this._data.radar_candidates || [];
-    const select = h("select", { class: "radar-entity", "aria-label": this.t("radar_entity"),
+    const select = h("select", { class: "radar-entity", "aria-label": this.t("radar_entity"), dataset: { focus: "radar-entity" },
       onchange: (ev) => this._patch({ radar: { entity_id: ev.target.value || null } }) },
     h("option", { value: "" }, this.t("radar_none")),
     candidates.map((id) => h("option", { value: id }, this.name(id))),

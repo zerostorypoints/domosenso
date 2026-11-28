@@ -54,6 +54,7 @@
     "view_light": "Light",
     "view_climate": "Climate & air",
     "view_missing": "Nothing in this room for it yet",
+    "views_empty": "Hidden on the knob and in the menu.",
     "player": "Media player",
     "player_default": "Default",
     "player_gone": "{name} (not found)",

@@ -54,6 +54,7 @@
     "view_light": "Licht",
     "view_climate": "Klima & Luft",
     "view_missing": "In diesem Raum noch nichts dafür",
+    "views_empty": "Auf dem Knob und im Menü ausgeblendet.",
     "player": "Mediaplayer",
     "player_default": "Standard",
     "player_gone": "{name} (nicht gefunden)",

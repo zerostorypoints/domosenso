@@ -268,3 +268,118 @@ test("the card's language follows its config", async () => {
   const de = await mount(hassOf(demo(), { lang: "de" }), { entry_id: ENTRY });
   assert.equal($(de, ".rooms h2").textContent, "Räume");
 });
+
+// --- review fixes -------------------------------------------------------------------------------
+
+test("editing a label then clicking into the icon field keeps the icon field focused", async () => {
+  const hass = hassOf(demo({ home_actions: [{ entity_id: "script.good_night", label: "Good night", icon: null, confirm: false }] }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  const row = () => $(card, '.actions[data-list="home"] .action[data-index="0"]');
+  const label = row().querySelector("input.label");
+  const iconField = row().querySelector("input.icon");
+  assert.equal(label.getAttribute("maxlength"), "48");
+  label.focus();
+  label.value = "Sleep";
+  label.dispatchEvent(new window.Event("change", { bubbles: true }));   // the blur's change
+  iconField.focus();
+  await tick();
+  assert.equal(iconField.isConnected, true);
+  assert.equal(card.shadowRoot.activeElement, iconField);
+  assert.deepEqual(updates(hass), [{ home_actions: [{ entity_id: "script.good_night", label: "Sleep", icon: null, confirm: false }] }]);
+  // A change in the next field builds on the label just typed.
+  iconField.value = "mdi:weather-night";
+  iconField.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick();
+  assert.deepEqual(updates(hass)[1], { home_actions: [{ entity_id: "script.good_night", label: "Sleep", icon: "mdi:weather-night", confirm: false }] });
+  assert.equal(card.shadowRoot.activeElement, iconField);
+});
+
+test("a re-render gives the focus back to the same control", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  const sw = area(card, "lounge").querySelector(".visible");
+  sw.focus();
+  click(sw);
+  await tick();
+  const again = area(card, "lounge").querySelector(".visible");
+  assert.notEqual(again, sw);
+  assert.equal(card.shadowRoot.activeElement, again);
+});
+
+// A callWS whose updates wait until the test answers them, in order.
+function deferredHass() {
+  const hass = hassOf();
+  const inner = hass.callWS.bind(hass);
+  hass.waiting = [];
+  hass.callWS = (msg) => {
+    if (msg.type !== "domosenso_knob/settings/update") return inner(msg);
+    hass.calls.push(msg);
+    return new Promise((resolve, reject) => hass.waiting.push({ msg, resolve, reject }));
+  };
+  hass.answer = () => {
+    const { msg, resolve } = hass.waiting.shift();
+    hass.data.settings = merge(hass.data.settings, msg.patch);
+    resolve({ settings: structuredClone(hass.data.settings) });
+  };
+  hass.refuse = () => hass.waiting.shift().reject({ code: "invalid_format", message: "no" });
+  return hass;
+}
+
+test("a pending change stays shown when the write before it is answered", async () => {
+  const hass = deferredHass();
+  const card = await mount(hass, { entry_id: ENTRY });
+  click(area(card, "lounge").querySelector(".visible"));
+  click(area(card, "den").querySelector(".visible"));
+  await tick();
+  hass.answer();
+  await tick();
+  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "false");
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
+  hass.answer();
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { visible: false } } }, { areas: { den: { visible: false } } }]);
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
+});
+
+test("two queued patches, the first refused: the second is dropped and the stored settings show", async () => {
+  const hass = deferredHass();
+  const card = await mount(hass, { entry_id: ENTRY });
+  click(area(card, "lounge").querySelector(".down"));
+  click(area(card, "lounge").querySelector(".down"));    // built on the first move
+  await tick();
+  assert.deepEqual(areaIds(card), ["galley", "den", "lounge"]);
+  hass.refuse();
+  await tick();
+  assert.equal(updates(hass).length, 1);
+  assert.equal(hass.waiting.length, 0);
+  assert.deepEqual(areaIds(card), ["lounge", "galley", "den"]);
+  assert.match(shadowText(card), /not saved: no/);
+});
+
+test("a room with no view says it is hidden on the knob and in the menu", async () => {
+  const card = await mount(hassOf(demo({ areas: { galley: { views: [] } } })), { entry_id: ENTRY });
+  assert.equal(area(card, "galley").querySelector(".views-empty").textContent, "Hidden on the knob and in the menu.");
+  assert.equal(area(card, "lounge").querySelector(".views-empty"), null);
+});
+
+test("a new entry_id loads that knob; the same config again does not", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  card.setConfig({ entry_id: ENTRY });
+  await tick();
+  assert.equal(hass.calls.filter((c) => c.type === "domosenso_knob/settings").length, 1);
+  card.setConfig({ entry_id: "entry-other" });
+  await tick();
+  assert.deepEqual(hass.calls.at(-1), { type: "domosenso_knob/settings", entry_id: "entry-other" });
+});
+
+test("back on the page the choices are read again", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  card.remove();
+  hass.data.areas.push({ id: "attic", name: "Attic", has: { media: false, light: true, climate: false } });
+  document.body.appendChild(card);
+  await tick();
+  assert.equal(hass.calls.filter((c) => c.type === "domosenso_knob/settings").length, 2);
+  assert.ok(areaIds(card).includes("attic"));
+});
