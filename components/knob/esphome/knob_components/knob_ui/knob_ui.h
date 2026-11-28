@@ -14,6 +14,9 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
+#ifdef USE_OTA_STATE_LISTENER
+#include "esphome/components/ota/ota_backend.h"
+#endif
 
 #include "wheel.h"
 
@@ -105,14 +108,6 @@ struct Pending {
   int value{0};
 };
 
-// A turn made while Wi-Fi reconnects after a wake: its last value per area/view, sent once Home
-// Assistant is back if it is still fresh (SPEC-058 amendment 18).
-struct QueuedTurn {
-  std::string area, view;
-  int value{0};
-  uint32_t ms{0};
-};
-
 // Detents turned on a view whose values are not fresh, applied when its push arrives.
 struct PendingTurn {
   bool active{false};
@@ -136,7 +131,12 @@ enum class Level : uint8_t { CAROUSEL, ROOM };
 enum class Overlay : uint8_t { NONE, ACTIONS, SOURCES, SCENES, MENU };
 enum class Screen : uint8_t { ACTIVE, DIM, OFF };
 
-class KnobUI : public Component {
+class KnobUI : public Component
+#ifdef USE_OTA_STATE_LISTENER
+    ,
+                public ota::OTAGlobalStateListener
+#endif
+{
  public:
   void set_backlight(light::LightState *backlight) { this->backlight_ = backlight; }
   void set_battery(sensor::Sensor *battery) { this->battery_ = battery; }
@@ -164,6 +164,11 @@ class KnobUI : public Component {
   void setup() override;
   void loop() override;
   void dump_config() override;
+#ifdef USE_OTA_STATE_LISTENER
+  void on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *component) override {
+    this->ota_active_ = state == ota::OTA_STARTED || state == ota::OTA_IN_PROGRESS;
+  }
+#endif
   float get_setup_priority() const override { return setup_priority::LATE; }
 
  protected:
@@ -196,7 +201,9 @@ class KnobUI : public Component {
   uint32_t wifi_off_after_min_{60};  // inactivity before Wi-Fi goes off; 0: never (amendment 18)
   bool wifi_off_{false};       // knob_ui switched Wi-Fi off
   bool reconnecting_{false};   // woken, Wi-Fi back on, Home Assistant not yet connected
-  std::map<std::string, QueuedTurn> queued_;
+  uint32_t wifi_change_ms_{0};  // when knob_ui last switched Wi-Fi off or on
+  bool ota_active_{false};      // an OTA runs: Wi-Fi stays on
+
   int dim_level_{10};
   int active_level_{40};
   std::string start_view_{"last"};
@@ -321,6 +328,7 @@ class KnobUI : public Component {
 
   void wake_(bool by_turn);
   void wake_wifi_();
+  bool controls_ok_();
   void check_wifi_();
   void set_screen_(Screen screen);
   void apply_backlight_();

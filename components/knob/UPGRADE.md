@@ -11,8 +11,8 @@ summary on the carousel; the settings dashboard `knob-settings.<lang>.yaml` with
 `custom:knob-settings-card`; the integration's per-room store and the radar link;
 `sensor.knob_home_rooms` from the home inputs; three display states (active, dimmed, off after
 `number.<knob>_off_after`, default 60 s, 0 = never; SPEC-058 amendment 17); Wi-Fi off after
-`number.<knob>_wi_fi_off_after` minutes without input (default 60) and Bluetooth disabled
-(amendment 18).
+`number.<knob>_wi_fi_off_after` minutes without input (default 60), controls blocked while not
+connected, and Bluetooth disabled (amendment 18).
 
 A new home follows the README's "Install". A home that ran a development render of the knob before
 the tag:

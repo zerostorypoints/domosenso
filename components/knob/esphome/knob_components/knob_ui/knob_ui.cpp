@@ -32,8 +32,9 @@ static constexpr uint32_t BATTERY_ARC_MS = 3000;
 static constexpr uint32_t PENDING_TURN_MS = 1000;
 static constexpr int MAX_DIM_AFTER_S = 86400;
 static constexpr int MAX_WIFI_OFF_AFTER_MIN = 1440;
-// A turn made while reconnecting is sent once Home Assistant is back only if it is this fresh.
-static constexpr uint32_t QUEUED_TURN_MS = 10000;
+// A wake whose reconnect has not reached Home Assistant after this long shows "Offline" and switches
+// Wi-Fi off again; the next input tries again.
+static constexpr uint32_t RECONNECT_MS = 60000;
 // The development duty mode (set_screen "duty:<n>") ends by itself after this long, so a forgotten
 // sweep does not leave the screen at a raw duty with dimming off.
 static constexpr uint32_t TEST_DUTY_MS = 60000;
@@ -135,6 +136,9 @@ static bool player_inactive(const std::string &state) {
 // --- life cycle ---------------------------------------------------------------------------------
 
 void KnobUI::setup() {
+#ifdef USE_OTA_STATE_LISTENER
+  ota::get_global_ota_callback()->add_global_state_listener(this);  // no Wi-Fi off during an OTA
+#endif
   // A new key with the mode added: the old record (area and view only) is not read as this one.
   this->last_pref_ = global_preferences->make_preference<LastView>(fnv1_hash("knob_last_view_2"));
   if (!this->last_pref_.load(&this->last_)) {
@@ -208,24 +212,8 @@ void KnobUI::check_online_() {
   this->fresh_.clear();
   if (online && this->model_ok_)
     this->report_focus_(true);  // Home Assistant learns where the knob is and pushes its values
-  if (online) {
+  if (online)
     this->reconnecting_ = false;
-    // The one exception to "nothing queued offline": the last turn per view made while Wi-Fi came
-    // back after a wake, if still fresh. The local value is held against the pushes before it.
-    const uint32_t now = millis();
-    for (const auto &kv : this->queued_) {
-      const QueuedTurn &q = kv.second;
-      if (now - q.ms > QUEUED_TURN_MS) {
-        ESP_LOGD(TAG, "turn on %s made %u ms ago dropped: too old", kv.first.c_str(), (unsigned) (now - q.ms));
-        continue;
-      }
-      ESP_LOGD(TAG, "sending the turn on %s made while reconnecting: %d", kv.first.c_str(), q.value);
-      this->last_local_ms_ = now;
-      this->last_local_key_ = kv.first;
-      this->emit_(q.area, q.view, "turn", "", q.value);
-    }
-  }
-  this->queued_.clear();
   this->render_();
 }
 
@@ -235,15 +223,30 @@ void KnobUI::check_wifi_() {
   auto *wifi = wifi::global_wifi_component;
   if (wifi == nullptr)
     return;
+  const uint32_t now = millis();
   const uint32_t idle = lv_display_get_inactive_time(nullptr);
-  const uint32_t limit = this->wifi_off_after_min_ * 60000;
-  if (!this->wifi_off_ && this->wifi_off_after_min_ > 0 && idle > limit) {
+  if (this->wifi_off_) {
+    // An input since Wi-Fi went off (LVGL's inactivity is shorter than the time since): on again.
+    if (idle < now - this->wifi_change_ms_)
+      this->wake_wifi_();
+    return;
+  }
+  if (this->reconnecting_ && now - this->wifi_change_ms_ > RECONNECT_MS) {
+    ESP_LOGW(TAG, "Home Assistant not reached %u s after the wake: Wi-Fi off again, the next input retries",
+             (unsigned) (RECONNECT_MS / 1000));
+    this->reconnecting_ = false;
+    this->wifi_off_ = true;
+    this->wifi_change_ms_ = now;
+    wifi->disable();
+    this->render_();  // "Offline"
+    return;
+  }
+  if (this->wifi_off_after_min_ > 0 && !this->ota_active_ && idle > this->wifi_off_after_min_ * 60000) {
     ESP_LOGI(TAG, "Wi-Fi off after %u min without a touch or turn; any input turns it on",
              (unsigned) this->wifi_off_after_min_);
     this->wifi_off_ = true;
+    this->wifi_change_ms_ = now;
     wifi->disable();
-  } else if (this->wifi_off_ && (this->wifi_off_after_min_ == 0 || idle < limit)) {
-    this->wake_wifi_();  // a touch (LVGL reset the inactivity) or a changed setting
   }
 #endif
 }
@@ -255,7 +258,7 @@ void KnobUI::wake_wifi_() {
   ESP_LOGI(TAG, "Wi-Fi on: woken");
   this->wifi_off_ = false;
   this->reconnecting_ = true;
-  this->queued_.clear();
+  this->wifi_change_ms_ = millis();
   wifi::global_wifi_component->enable();
   this->render_();
 #endif
@@ -657,7 +660,9 @@ void KnobUI::report_focus_(bool now) {
   this->focus_view_ = view;
   // Values cached from an earlier visit may be stale: the next turn waits for this focus's push.
   this->fresh_.clear();
-  this->pending_.active = false;
+  // Detents waiting for this same view (a new model re-reports the focus) keep waiting.
+  if (this->pending_.key != area + "/" + view)
+    this->pending_.active = false;
   this->focus_.active = true;
   this->focus_.area = area;
   this->focus_.view = view;
@@ -939,9 +944,15 @@ void KnobUI::turn_value_(int delta) {
   const std::string area = this->area_();
   const std::string view = this->view_name_();
   const std::string key = area + "/" + view;
+  // Not connected (offline, or Wi-Fi coming back after a wake): controls are blocked, the value
+  // does not move and nothing is kept (SPEC-058 amendment 18, the owner's rule).
+  if (!this->online_) {
+    ESP_LOGD(TAG, "turn on %s ignored: not connected", key.c_str());
+    return;
+  }
   // Online, a turn acts on Home Assistant's current value: until this view's push arrives, the
-  // detents wait (PENDING_TURN_MS). Offline, the cached value moves locally; nothing is sent.
-  if (this->online_ && this->fresh_.count(key) == 0) {
+  // detents wait (PENDING_TURN_MS).
+  if (this->fresh_.count(key) == 0) {
     if (!this->pending_.active || this->pending_.key != key) {
       this->pending_.active = true;
       this->pending_.key = key;
@@ -952,6 +963,7 @@ void KnobUI::turn_value_(int delta) {
     ESP_LOGD(TAG, "turn on %s waits for its values (%d detent(s))", key.c_str(), this->pending_.delta);
     return;
   }
+
   int old_value, new_value;
   if (view == "media") {
     MediaValues &m = this->media_[area];
@@ -993,8 +1005,6 @@ void KnobUI::turn_value_(int delta) {
   this->turn_.view = view;
   this->turn_.kind = "turn";
   this->turn_.value = new_value;
-  if (!this->online_ && this->reconnecting_)
-    this->queued_[area + "/" + view] = QueuedTurn{area, view, new_value, now};
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->render_();
 }
@@ -1090,6 +1100,16 @@ void KnobUI::on_gesture_(lv_dir_t dir) {
   }
 }
 
+// Controls act only when connected and the view's values have arrived since (fresh): after a
+// reconnect the knob first gets Home Assistant's state. Navigation does not need it.
+bool KnobUI::controls_ok_() {
+  const bool ok = this->online_ && this->fresh_.count(this->area_() + "/" + this->view_name_()) > 0;
+  if (!ok)
+    ESP_LOGD(TAG, "control on %s/%s ignored: %s", this->area_().c_str(), this->view_name_().c_str(),
+             this->online_ ? "values not fresh yet" : "not connected");
+  return ok;
+}
+
 void KnobUI::on_tap_(lv_obj_t *target) {
   if (!this->model_ok_)
     return;
@@ -1107,12 +1127,14 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     }
   }
   if (target == this->wheel_cont_) {
-    this->select_pick_();
+    if (this->controls_ok_())
+      this->select_pick_();
   } else if (target == this->m_source_) {
     if (!this->sources_[this->sources_area_(area)].empty())  // a player without a source list has no wheel
       this->open_picker_(Overlay::SOURCES);
   } else if (target == this->radial_cont_) {
-    this->run_radial_();
+    if (this->controls_ok_())
+      this->run_radial_();
   } else if (target == this->carousel_cont_) {
     const Entry *e = this->entry_ptr_();
     if (e != nullptr && e->id != HOME_ID && !e->views.empty()) {
@@ -1125,18 +1147,22 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     if (!this->scenes_[area].empty())
       this->open_picker_(Overlay::SCENES);
   } else if (target == this->m_buttons_[0]) {
-    this->emit_(area, "media", "tap", "prev", 0);
+    if (this->controls_ok_())
+      this->emit_(area, "media", "tap", "prev", 0);
   } else if (target == this->m_buttons_[1]) {
-    this->emit_(area, "media", "tap", "play", 0);
+    if (this->controls_ok_())
+      this->emit_(area, "media", "tap", "play", 0);
   } else if (target == this->m_buttons_[2]) {
-    this->emit_(area, "media", "tap", "next", 0);
+    if (this->controls_ok_())
+      this->emit_(area, "media", "tap", "next", 0);
   } else {
     for (size_t i = 0; i < MAX_RADIAL; i++) {
       if (target == this->r_items_[i] && i < this->radial_.size()) {
         if ((int) i != this->pick_)
           this->confirm_pending_ = false;
         this->pick_ = i;
-        this->run_radial_();
+        if (this->controls_ok_())
+          this->run_radial_();
         return;
       }
     }

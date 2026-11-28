@@ -207,16 +207,25 @@ mechanically per detent; the motor pulses only at either end of a range and when
 - **Three display states**, to save the battery: active, dimmed after *Dim after* seconds without a
   touch or turn (to *Dim level*), off after *Off after* seconds (default 60, 0 = never). An *Off
   after* at or below *Dim after* skips the dimmed state. From dimmed or off, a touch only wakes the
-  screen and a turn acts at once (the volume, blind). After a wake the knob opens the *Start view*.
-  While off the LED ring stays dark, except its dim breath on USB. With the radar link on, a
-  presence sensor also switches the screen on and off.
+  screen and a turn acts at once (the volume, blind), while connected; after Wi-Fi was off it
+  acts only once Home Assistant is back. After a wake the knob opens the *Start view*.
+  While off the LED ring stays dark, except its dim breath on USB and the short battery arc on
+  unplugging. With the radar link on, a presence sensor also switches the screen on and off.
 - **Wi-Fi off after inactivity:** after *Wi-Fi off after* minutes without a touch or turn (default
   60, 0 = never) the knob switches Wi-Fi off; Home Assistant shows it disconnected, which is
   expected. Any touch or turn switches Wi-Fi on; the knob shows "Connecting…" until Home Assistant
-  is back (a few seconds), then gets its model, settings and values again. A turn made meanwhile
-  moves the value on the knob and is sent once connected, if it is at most 10 s old. **The same
-  rule applies on USB power** (it can be changed later, for example to keep Wi-Fi on while
-  charging). While the knob is awake Wi-Fi is on, so OTA and logs work.
+  is back (a few seconds), then gets its model, settings and values again. **Until then the
+  controls are blocked**: turning, play/pause, a wheel's selection and quick actions do nothing
+  (the value does not move), and they unlock once the view shows Home Assistant's state again; the
+  menu, the carousel and swipes work meanwhile. The same holds whenever the knob is offline. If Home
+  Assistant is not reached within 60 s the knob shows "Offline" and switches Wi-Fi off again; the
+  next touch or turn retries. **The same rule applies on USB power** (it can be changed later, for
+  example to keep Wi-Fi on while charging). While Wi-Fi is off the radar link cannot wake the
+  knob. Wi-Fi stays on during an OTA; touch the knob before an OTA or `esphome logs` if it has been
+  idle for a long time.
+- **Settings live in Home Assistant**, not on the knob: after a reboot without Home Assistant the
+  firmware's defaults apply (dim after 20 s, off after 60 s, Wi-Fi off after 60 min) until it
+  connects.
 - **Bluetooth is disabled** in the firmware (`CONFIG_BT_ENABLED: n`); nothing uses it.
 - **Dim level:** 1 % is the lowest visible backlight, provisionally a 0.3 % duty (the LEDC runs at
   20 kHz with 11 bits, 0.05 % per step). To find the real lowest visible duty, call

@@ -14,6 +14,7 @@ their length from the model.
 from esphome import automation
 import esphome.codegen as cg
 from esphome.components import font, light, sensor
+from esphome.components.ota import request_ota_state_listeners
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_TRIGGER_ID
 
@@ -60,6 +61,8 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
+    # Wi-Fi is never switched off during an OTA (knob_ui listens to the OTA state).
+    request_ota_state_listeners()
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_backlight(await cg.get_variable(config[CONF_BACKLIGHT])))

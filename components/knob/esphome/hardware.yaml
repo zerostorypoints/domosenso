@@ -14,8 +14,8 @@ esp32:
   framework:
     type: esp-idf
     sdkconfig_options:
-      # Bluetooth is disabled: no BLE component uses it, and this keeps the controller and its RAM
-      # out of the build explicitly (SPEC-058 amendment 18).
+      # Bluetooth is disabled. It already was by default (no BLE component); the option makes it
+      # explicit and verifiable (SPEC-058 amendment 18).
       CONFIG_BT_ENABLED: n
 
 psram:  # 8 MB octal PSRAM inside the ESP32-S3R8

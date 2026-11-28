@@ -15,7 +15,8 @@
 #   rail, the hint; turn = highlight (wraps), tap = select, swipe down = close;
 # - swipe up anywhere = the radial quick actions, the area's first, then the apartment's; turn =
 #   highlight, tap = run, a second tap when the action asks to confirm;
-# - "offline" while Home Assistant is not connected (local values still move, nothing is queued);
+# - "Offline" or "Connecting…" while Home Assistant is not connected: controls are blocked (no value
+#   moves, nothing is queued) until the view's values arrive again; navigation still works;
 # - dim after dim_after_s; a touch while dimmed only wakes, a turn wakes and acts; the start view.
 #
 # The LED ring shows the value under the knob while turning and goes dark 2 s after the last step;
