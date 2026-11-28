@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,7 +29,10 @@ static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes
 // MODEL_WARN_BYTES.
 static constexpr size_t MAX_MODEL_BYTES = 32768;
 static constexpr size_t MODEL_WARN_BYTES = 24576;
-static constexpr size_t MAX_RADIAL = 12;  // the radial shows the room's actions, then _home's, this many
+static constexpr size_t MAX_RADIAL = 12;
+// The lowest backlight duty that still lights the screen: dim level 1 % is this duty (measured
+// with set_screen "duty:<per mille>", README "Measured").
+static constexpr float BACKLIGHT_MIN_DUTY = 0.02f;  // the radial shows the room's actions, then _home's, this many
 
 struct Entry {
   std::string id;
@@ -62,6 +66,14 @@ struct Pending {
   bool active{false};
   std::string area, view, kind;
   int value{0};
+};
+
+// Detents turned on a view whose values are not fresh, applied when its push arrives.
+struct PendingTurn {
+  bool active{false};
+  std::string key;  // area/view
+  int delta{0};
+  uint32_t since_ms{0};
 };
 
 // The last area and view, kept across reboots for the start view "last".
@@ -147,6 +159,10 @@ class KnobUI : public Component {
   bool online_{false};
   uint32_t last_online_check_ms_{0};
   Pending turn_, focus_;
+  PendingTurn pending_;
+  std::set<std::string> fresh_;  // area/view keys pushed since the last focus change
+  int test_duty_{-1};            // per mille, from set_screen "duty:<n>"; -1 = off
+  bool shield_pressed_{false};
   uint32_t last_turn_send_ms_{0}, last_focus_send_ms_{0};
 
   // -- ring --
@@ -218,6 +234,7 @@ class KnobUI : public Component {
   void wake_(bool by_turn);
   void set_screen_(Screen screen);
   void apply_backlight_();
+  void end_test_duty_();
   void check_online_();
   void check_battery_();
 

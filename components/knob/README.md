@@ -71,6 +71,11 @@ None of these is done by `domosenso`; a person does them once per knob.
 Not measured yet: the firmware has not run on a unit. To be filled from the first unit:
 
 - the lowest visible backlight level (the default of `number.<knob>_dim_level`);
+  the backlight light has no gamma (`gamma_correct: 1.0`): with ESPHome's default 2.8 a dim
+  level of 10 % was a 0.16 % duty and the screen went dark. knob_ui maps levels 1-100 % onto the
+  duties from `BACKLIGHT_MIN_DUTY` (knob_ui.h, provisional 2 %) to 100 %; the lowest visible duty
+  is found with `tools/knob_probe.py --duty-sweep` in the integration's repository
+  (`knob_set_screen` mode `duty:<per mille>`, a development mode the integration never sends);
 - the encoder's pulse length and the debounce that drops no step on a fast turn;
 - the throttle of values sent while turning (planned: at most 5 per second, a trailing final
   value);

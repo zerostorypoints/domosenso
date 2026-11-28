@@ -311,6 +311,9 @@ light:
     output: backlight_pwm
     restore_mode: ALWAYS_ON
     default_transition_length: 0s
+    # Brightness is the PWM duty as it is. With the default gamma of 2.8 a dim level of 10 % was a
+    # duty of 0.16 %, which leaves the screen dark; knob_ui maps its levels onto the visible range.
+    gamma_correct: 1.0
   # WS2812 ring: 12 LEDs fitted, the vendor code drives 13. GPIO0 is also BOOT: the strapping
   # warning is expected, the ring stays dark while the board resets.
   - platform: esp32_rmt_led_strip

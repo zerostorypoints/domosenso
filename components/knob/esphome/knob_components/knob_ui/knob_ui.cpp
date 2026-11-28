@@ -20,6 +20,10 @@ static constexpr uint32_t SEND_INTERVAL_MS = 200;  // at most 5 sends a second, 
 static constexpr uint32_t LOCAL_HOLD_MS = 1500;
 static constexpr uint32_t RING_TIMEOUT_MS = 2000;
 static constexpr uint32_t BATTERY_ARC_MS = 3000;
+// A turn on a view whose values are not fresh waits this long for Home Assistant's push, then
+// acts on the pushed value (a waking turn, or one right after entering a view).
+static constexpr uint32_t PENDING_TURN_MS = 1000;
+static constexpr int MAX_DIM_AFTER_S = 86400;
 // The system rail: 4.39-4.41 V measured on USB, 4.06 V on battery (a full cell is 4.2 V).
 static constexpr float USB_ON_V = 4.25f;
 static constexpr float USB_OFF_V = 4.22f;
@@ -64,6 +68,17 @@ static std::string cut_label(const std::string &s) {
 }
 
 static int clamp_percent(int v) { return std::max(0, std::min(100, v)); }
+
+// A JSON number, rounded: Home Assistant may send 34 or 34.0.
+static bool number_of(JsonVariantConst v, int &out) {
+  if (!v.is<float>())
+    return false;
+  const float f = v.as<float>();
+  if (std::isnan(f))
+    return false;
+  out = (int) lroundf(f);
+  return true;
+}
 
 static void set_text(lv_obj_t *label, const std::string &text) {
   const char *now = lv_label_get_text(label);
@@ -115,7 +130,7 @@ void KnobUI::loop() {
   this->check_battery_();
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
-  if (this->screen_ == Screen::ACTIVE && this->dim_after_s_ > 0 &&
+  if (this->screen_ == Screen::ACTIVE && this->dim_after_s_ > 0 && this->test_duty_ < 0 &&
       lv_display_get_inactive_time(nullptr) > this->dim_after_s_ * 1000)
     this->set_screen_(Screen::DIM);
 }
@@ -128,14 +143,17 @@ void KnobUI::check_online_() {
   if (online == this->online_)
     return;
   this->online_ = online;
+  this->last_online_check_ms_ = millis();
   ESP_LOGI(TAG, "%s", online ? "online" : "offline: nothing is sent or queued until Home Assistant is back");
-  if (!online) {
-    // Nothing stale on reconnect: the integration re-sends the model, the knob its focus.
-    this->turn_.active = false;
-    this->focus_.active = false;
-    this->focus_area_.clear();
-    this->focus_view_.clear();
-  }
+  // Nothing stale on reconnect: pending sends are dropped, and the cached values are not fresh.
+  this->turn_.active = false;
+  this->focus_.active = false;
+  this->pending_.active = false;
+  this->focus_area_.clear();
+  this->focus_view_.clear();
+  this->fresh_.clear();
+  if (online && this->model_ok_)
+    this->report_focus_(true);  // Home Assistant learns where the knob is and pushes its values
   this->render_();
 }
 
@@ -161,6 +179,7 @@ void KnobUI::check_battery_() {
 // --- protocol: down -----------------------------------------------------------------------------
 
 void KnobUI::set_model(const std::string &json) {
+  this->check_online_();  // Home Assistant calls this right after connecting, before the next check
   ESP_LOGI(TAG, "set_model: %u bytes", (unsigned) json.size());
   if (json.size() > MAX_MODEL_BYTES) {
     ESP_LOGE(TAG, "model of %u bytes refused (limit %u); the previous one stays", (unsigned) json.size(),
@@ -262,7 +281,10 @@ void KnobUI::set_values(const std::string &json) {
     m.artist = str_of(media["artist"]);
     m.source = str_of(media["source"]);
     if (!hold)
-      m.volume = media["volume"].is<int>() ? clamp_percent(media["volume"].as<int>()) : -1;
+    {
+      int volume;
+      m.volume = number_of(media["volume"], volume) ? clamp_percent(volume) : -1;
+    }
   }
   JsonObjectConst light = root["light"].as<JsonObjectConst>();
   if (!light.isNull()) {
@@ -270,8 +292,9 @@ void KnobUI::set_values(const std::string &json) {
     l.known = true;
     l.scene = str_of(light["scene"]);
     if (!hold) {
+      int brightness = 0;
       l.on = light["on"] | false;
-      l.brightness = l.on ? clamp_percent(light["brightness"] | 0) : 0;
+      l.brightness = l.on && number_of(light["brightness"], brightness) ? clamp_percent(brightness) : 0;
     }
   }
   JsonObjectConst ov = root["overview"].as<JsonObjectConst>();
@@ -294,7 +317,20 @@ void KnobUI::set_values(const std::string &json) {
     this->ov_air_ = air;
     this->ov_playing_ = cut_label(str_of(ov["playing"]));
   }
-  ESP_LOGD(TAG, "values for %s/%s%s", area.c_str(), view.c_str(), hold ? " (local value held)" : "");
+  const std::string key = area + "/" + view;
+  this->fresh_.insert(key);
+  ESP_LOGD(TAG, "values for %s%s: %.*s", key.c_str(), hold ? " (local value held)" : "",
+           (int) std::min<size_t>(json.size(), 240), json.c_str());
+  if (this->pending_.active && this->pending_.key == key) {
+    const int delta = this->pending_.delta;
+    const bool in_time = now - this->pending_.since_ms < PENDING_TURN_MS;
+    this->pending_.active = false;
+    if (in_time && key == this->area_() + "/" + this->view_name_()) {
+      ESP_LOGD(TAG, "applying %d waiting detent(s) on %s", delta, key.c_str());
+      this->turn_value_(delta);
+      return;  // turn_value_ renders
+    }
+  }
   this->render_();
 }
 
@@ -307,11 +343,17 @@ void KnobUI::set_settings(const std::string &json) {
   }
   if ((root["v"] | 0) != PROTOCOL_VERSION)
     ESP_LOGW(TAG, "settings of protocol v%d, this firmware speaks v%d", root["v"] | 0, PROTOCOL_VERSION);
-  this->dim_after_s_ = std::max(0, root["dim_after_s"] | (int) this->dim_after_s_);
-  this->dim_level_ = clamp_percent(root["dim_level"] | this->dim_level_);
-  this->active_level_ = std::max(1, clamp_percent(root["active_level"] | this->active_level_));
-  this->volume_step_ = std::max(1, std::min(20, root["volume_step"] | this->volume_step_));
-  this->brightness_step_ = std::max(1, std::min(25, root["brightness_step"] | this->brightness_step_));
+  int n;
+  if (number_of(root["dim_after_s"], n))
+    this->dim_after_s_ = std::max(0, std::min(MAX_DIM_AFTER_S, n));
+  if (number_of(root["dim_level"], n))
+    this->dim_level_ = clamp_percent(n);
+  if (number_of(root["active_level"], n))
+    this->active_level_ = std::max(1, clamp_percent(n));
+  if (number_of(root["volume_step"], n))
+    this->volume_step_ = std::max(1, std::min(20, n));
+  if (number_of(root["brightness_step"], n))
+    this->brightness_step_ = std::max(1, std::min(25, n));
   const std::string start = str_of(root["start_view"]);
   if (!start.empty())
     this->start_view_ = start;
@@ -334,6 +376,14 @@ void KnobUI::set_screen(const std::string &mode) {
     this->set_screen_(Screen::DIM);
   } else if (mode == "off") {
     this->set_screen_(Screen::OFF);
+  } else if (mode.rfind("duty:", 0) == 0) {
+    // Development: a raw backlight duty in per mille, held until the next input or set_screen.
+    // For finding the lowest visible duty (README, "Measured"); the integration never sends it.
+    const int permille = std::max(0, std::min(1000, atoi(mode.c_str() + 5)));
+    lv_display_trigger_activity(nullptr);
+    this->set_screen_(Screen::ACTIVE);
+    this->test_duty_ = permille;
+    this->apply_backlight_();
   } else {
     ESP_LOGW(TAG, "screen mode '%s' unknown (on, dim, off)", mode.c_str());
   }
@@ -343,6 +393,7 @@ void KnobUI::set_screen(const std::string &mode) {
 
 void KnobUI::emit_(const std::string &area, const std::string &view, const std::string &kind,
                    const std::string &target, int value) {
+  this->check_online_();
   if (!this->online_)
     return;  // offline: nothing sent, nothing queued
   ESP_LOGD(TAG, "event %s %s/%s target=%s value=%d", kind.c_str(), area.c_str(), view.c_str(), target.c_str(), value);
@@ -352,6 +403,9 @@ void KnobUI::emit_(const std::string &area, const std::string &view, const std::
 void KnobUI::send_(Pending &slot, uint32_t &last_ms, bool force) {
   if (!slot.active)
     return;
+  this->check_online_();
+  if (!slot.active)
+    return;  // dropped by going offline
   if (!this->online_) {
     slot.active = false;
     return;
@@ -371,6 +425,9 @@ void KnobUI::report_focus_(bool now) {
     return;
   this->focus_area_ = area;
   this->focus_view_ = view;
+  // Values cached from an earlier visit may be stale: the next turn waits for this focus's push.
+  this->fresh_.clear();
+  this->pending_.active = false;
   this->focus_.active = true;
   this->focus_.area = area;
   this->focus_.view = view;
@@ -475,6 +532,7 @@ void KnobUI::remember_() {
 // --- input --------------------------------------------------------------------------------------
 
 void KnobUI::step(int delta) {
+  this->end_test_duty_();
   if (this->built_)
     lv_display_trigger_activity(nullptr);
   if (this->screen_ != Screen::ACTIVE)
@@ -516,6 +574,20 @@ void KnobUI::step(int delta) {
 void KnobUI::turn_value_(int delta) {
   const std::string area = this->area_();
   const std::string view = this->view_name_();
+  const std::string key = area + "/" + view;
+  // Online, a turn acts on Home Assistant's current value: until this view's push arrives, the
+  // detents wait (PENDING_TURN_MS). Offline, the cached value moves locally; nothing is sent.
+  if (this->online_ && this->fresh_.count(key) == 0) {
+    if (!this->pending_.active || this->pending_.key != key) {
+      this->pending_.active = true;
+      this->pending_.key = key;
+      this->pending_.delta = 0;
+      this->pending_.since_ms = millis();
+    }
+    this->pending_.delta += delta;
+    ESP_LOGD(TAG, "turn on %s waits for its values (%d detent(s))", key.c_str(), this->pending_.delta);
+    return;
+  }
   int old_value, new_value;
   if (view == "media") {
     MediaValues &m = this->media_[area];
@@ -725,8 +797,6 @@ void KnobUI::wake_(bool by_turn) {
   if (this->screen_ == Screen::ACTIVE)
     return;
   this->set_screen_(Screen::ACTIVE);
-  if (by_turn && this->shield_ != nullptr)
-    show(this->shield_, false);  // a touch hides it on release
   if (this->start_view_ != "last" && this->model_ok_)
     this->apply_start_view_(false);
 }
@@ -735,8 +805,11 @@ void KnobUI::set_screen_(Screen screen) {
   if (screen == this->screen_)
     return;
   this->screen_ = screen;
-  if (screen != Screen::ACTIVE && this->shield_ != nullptr)
-    show(this->shield_, true);
+  this->test_duty_ = -1;
+  // The shield catches the waking touch. Active: it goes, except under a finger still on it (that
+  // touch only wakes; the shield goes on its release).
+  if (this->shield_ != nullptr && (screen != Screen::ACTIVE || !this->shield_pressed_))
+    show(this->shield_, screen != Screen::ACTIVE);
   if (screen != Screen::ACTIVE) {
     this->overlay_ = Overlay::NONE;
     this->confirm_pending_ = false;
@@ -750,13 +823,24 @@ void KnobUI::apply_backlight_() {
   if (this->backlight_ == nullptr)
     return;
   auto call = this->backlight_->make_call();
+  if (this->test_duty_ >= 0) {
+    call.set_state(this->test_duty_ > 0);
+    if (this->test_duty_ > 0)
+      call.set_brightness(this->test_duty_ / 1000.0f);
+    call.set_transition_length(0);
+    call.perform();
+    ESP_LOGI(TAG, "backlight test duty %.1f%%", this->test_duty_ / 10.0f);
+    return;
+  }
   if (this->screen_ == Screen::OFF) {
     call.set_state(false);
   } else {
+    // Level 1-100 % maps onto the visible duty range: 1 % is the lowest duty still lit
+    // (BACKLIGHT_MIN_DUTY), 100 % full. The backlight light has no gamma (hardware.yaml).
     const int level = this->screen_ == Screen::ACTIVE ? this->active_level_ : this->dim_level_;
     call.set_state(level > 0);
     if (level > 0)
-      call.set_brightness(level / 100.0f);
+      call.set_brightness(BACKLIGHT_MIN_DUTY + (1.0f - BACKLIGHT_MIN_DUTY) * (level - 1) / 99.0f);
   }
   call.set_transition_length(this->screen_ == Screen::ACTIVE ? 150 : 800);
   call.perform();
@@ -798,9 +882,18 @@ void KnobUI::render_ring(light::AddressableLight &it) {
 
 // --- widgets ------------------------------------------------------------------------------------
 
+void KnobUI::end_test_duty_() {
+  if (this->test_duty_ < 0)
+    return;
+  this->test_duty_ = -1;
+  this->apply_backlight_();
+}
+
 void KnobUI::event_cb_(lv_event_t *e) {
   auto *self = static_cast<KnobUI *>(lv_event_get_user_data(e));
   auto *target = static_cast<lv_obj_t *>(lv_event_get_current_target(e));
+  if (lv_event_get_code(e) == LV_EVENT_PRESSED)
+    self->end_test_duty_();
   switch (lv_event_get_code(e)) {
     case LV_EVENT_GESTURE:
       // Once per swipe: a media button's gesture also bubbles to its container.
@@ -817,13 +910,18 @@ void KnobUI::event_cb_(lv_event_t *e) {
         self->on_long_press_();
       break;
     case LV_EVENT_PRESSED:
-      if (target == self->shield_)
+      if (target == self->shield_) {
+        self->shield_pressed_ = true;
         self->wake_(false);  // a touch while dimmed only wakes
+      }
       break;
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
-      if (target == self->shield_)
-        show(self->shield_, false);
+      if (target == self->shield_) {
+        self->shield_pressed_ = false;
+        if (self->screen_ == Screen::ACTIVE)
+          show(self->shield_, false);
+      }
       break;
     default:
       break;
