@@ -10,7 +10,7 @@ namespace esphome::knob_ui {
 // - light brightness: amber, graph-color-2 #f5c542 (lib/colours.js "amber");
 // - offline and errors: red, graph-color-3 #ff7a5c;
 // - Climate & air levels (lib/climate-widgets.js THRESHOLD): good green graph-color-9 #5be37a,
-//   fair #f5c542, poor #ff6b5c;
+//   fair #f5c542, poor the Ramka red #ff7a5c (lib/colours.js; #ff6b5c is only a fallback);
 // - background black (the Ramka's dark mode, darker for the night), text the dark mode's primary
 //   text #e1e1e1, secondary #9aa0a6 (plants-card.js --neutral).
 static constexpr uint32_t C_BG = 0x000000;
@@ -25,6 +25,6 @@ static constexpr uint32_t C_LIGHT = 0xF5C542;
 static constexpr uint32_t C_OFFLINE = 0xFF7A5C;
 static constexpr uint32_t C_GOOD = 0x5BE37A;
 static constexpr uint32_t C_FAIR = 0xF5C542;
-static constexpr uint32_t C_POOR = 0xFF6B5C;
+static constexpr uint32_t C_POOR = 0xFF7A5C;
 
 }  // namespace esphome::knob_ui

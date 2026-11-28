@@ -274,7 +274,7 @@ class KnobUI : public Component {
   void open_radial_();
   void open_picker_(Overlay which);
   bool load_wheel_(bool keep_pick);
-  void open_menu_();
+  void open_menu_(bool keep);
   void enter_mode_(Mode mode);
   void move_lens_(int delta);
   void move_room_climate_(int delta);

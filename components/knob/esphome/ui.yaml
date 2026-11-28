@@ -1,8 +1,9 @@
 # domosenso component knob: what the knob shows and does (SPEC-058, "Behaviour of the firmware").
 # knob_ui (knob_components/knob_ui) draws the views on the LVGL screen below:
 #
-# - hold anywhere (600 ms) = the menu: Rooms, Climate & air, Media, Lights at 12, 3, 6 and 9
-#   o'clock; turn = highlight, tap = open, swipe down = close; a mode the model lacks is greyed;
+# - hold anywhere (600 ms), or swipe down on the carousel or a mode's screen, = the menu: Rooms,
+#   Climate & air, Media, Lights at 12, 3, 6 and 9 o'clock; turn = highlight, tap = open, swipe
+#   down = close; a mode the model lacks is greyed;
 # - Rooms, the carousel: Apartment (the overview) and the areas; turn = next entry, tap = enter;
 # - in an area, Media (volume; tap prev / play-pause / next; a tap on the source line "▼" = the
 #   input wheel), Light (brightness; a tap = the scene wheel) and Climate & air (turn = the next

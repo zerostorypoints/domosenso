@@ -76,6 +76,21 @@ static std::string cut_label(const std::string &s) {
   return s;
 }
 
+// The first `points` code points of a UTF-8 string, "…" ending a cut one.
+static std::string cut_points(const std::string &s, size_t points) {
+  size_t seen = 0;
+  for (size_t i = 0; i < s.size(); i++) {
+    if ((static_cast<uint8_t>(s[i]) & 0xC0) != 0x80) {
+      if (seen == points)
+        return s.substr(0, i) + "…";
+      seen++;
+    }
+  }
+  return s;
+}
+// What the source line (220 px, Inter 20) holds before " ▼": an inference from the font's widths.
+static constexpr size_t SOURCE_POINTS = 16;
+
 static int clamp_percent(int v) { return std::max(0, std::min(100, v)); }
 
 // A JSON number, rounded: Home Assistant may send 34 or 34.0.
@@ -305,7 +320,7 @@ void KnobUI::set_model(const std::string &json) {
       if (!this->load_wheel_(true))
         this->overlay_ = Overlay::NONE;
     } else if (keep_overlay == Overlay::MENU) {
-      this->open_menu_();  // the items' state follows the new model
+      this->open_menu_(true);  // the items' state follows the new model
     }
   }
   this->focus_area_.clear();  // a new model: Home Assistant gets the focus again, and pushes its values
@@ -651,6 +666,13 @@ void KnobUI::go_to_(const std::string &area, const std::string &view) {
 
 // The place in a mode; a mode that is gone or empty falls back to the carousel at `area`.
 void KnobUI::restore_(Mode mode, const std::string &area, const std::string &view) {
+  // A shorter carousel in a new model: the Rooms position stays inside it, for a later return.
+  if (this->entry_ >= this->carousel_.size()) {
+    this->entry_ = 0;
+    this->view_ = 0;
+  }
+  if (const Entry *e = this->entry_ptr_(); e != nullptr && this->view_ >= e->views.size())
+    this->view_ = 0;
   if (mode == Mode::ROOMS || !this->mode_enabled_(mode)) {
     this->go_to_(mode == Mode::ROOMS ? area : HOME_ID, view);
     return;
@@ -904,6 +926,8 @@ void KnobUI::on_gesture_(lv_dir_t dir) {
     } else if (this->mode_ == Mode::ROOMS && this->level_ == Level::ROOM) {
       this->level_ = Level::CAROUSEL;
       this->after_move_();
+    } else {
+      this->open_menu_(false);  // back from a mode's top level, or from the carousel: the menu
     }
     return;
   }
@@ -998,12 +1022,17 @@ void KnobUI::on_tap_(lv_obj_t *target) {
 void KnobUI::on_hold_() {
   if (!this->model_ok_ || this->overlay_ == Overlay::MENU)
     return;
-  this->open_menu_();
+  this->open_menu_(false);
 }
 
-void KnobUI::open_menu_() {
+// `keep`: a new model while the menu is open keeps the highlight while its item can still be chosen.
+void KnobUI::open_menu_(bool keep) {
   this->overlay_ = Overlay::MENU;
   this->confirm_pending_ = false;
+  if (keep && this->menu_pick_ >= 0 && this->mode_enabled_((Mode) this->menu_pick_)) {
+    this->render_();
+    return;
+  }
   // The highlight starts on the mode the knob is in, else on the first that can be chosen.
   this->menu_pick_ = -1;
   if (this->mode_enabled_(this->mode_)) {
@@ -1401,7 +1430,7 @@ void KnobUI::build_() {
   this->k_level_ = this->label_(this->climate_cont_, this->font_small_, C_MUTED, -80, 200);
   this->k_big_ = this->label_(this->climate_cont_, this->font_large_, C_TEXT, -22, 0);
   this->k_lines_[0] = this->label_(this->climate_cont_, this->font_medium_, C_TEXT, 40, 240);
-  this->k_lines_[1] = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 78, 270);
+  this->k_lines_[1] = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 78, 300);
   this->k_lines_[2] = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 106, 240);
 
   this->top_ = this->label_(this->scr_, this->font_small_, C_MUTED, -124, 200);
@@ -1617,7 +1646,8 @@ void KnobUI::render_media_() {
     source = source.substr(dot + strlen(" · "));
   // The source line opens the input wheel: "▼" marks it, "Input ▼" when no source is known.
   if (!this->sources_[this->sources_area_(this->area_())].empty())
-    source = (source.empty() ? this->str_("inputs", "Input") : source) + " ▼";
+    // Cut before the marker, so the line's ellipsis never takes the "▼".
+    source = cut_points(source.empty() ? this->str_("inputs", "Input") : source, SOURCE_POINTS) + " ▼";
   set_text(this->m_title_, title);
   set_text(this->m_source_, source);
   set_text(this->m_volume_, m.volume >= 0 ? std::to_string(m.volume) : "–");
@@ -1685,7 +1715,7 @@ void KnobUI::render_climate_() {
   for (const auto &r : c.readings)
     if (r.key == "temp" || (big == nullptr && r.key == "humidity"))
       big = &r;
-  std::string lines[3];  // the humidity under the temperature, then the air two to a line
+  std::string lines[3];  // the humidity under the temperature, then the air three and two to a line
   std::vector<std::string> air;
   for (const auto &r : c.readings) {
     if (&r == big)
@@ -1695,8 +1725,9 @@ void KnobUI::render_climate_() {
     else
       air.push_back(reading_text(r));
   }
-  for (size_t i = 0; i < air.size() && i < 4; i++) {
-    std::string &line = lines[1 + i / 2];
+  // Three to the wider line, two below it: all five air readings fit.
+  for (size_t i = 0; i < air.size() && i < 5; i++) {
+    std::string &line = lines[i < 3 ? 1 : 2];
     line += (line.empty() ? "" : " · ") + air[i];
   }
   show(this->k_big_, big != nullptr || !c.known);
