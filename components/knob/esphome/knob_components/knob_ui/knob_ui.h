@@ -29,10 +29,10 @@ static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes
 // MODEL_WARN_BYTES.
 static constexpr size_t MAX_MODEL_BYTES = 32768;
 static constexpr size_t MODEL_WARN_BYTES = 24576;
-static constexpr size_t MAX_RADIAL = 12;
+static constexpr size_t MAX_RADIAL = 12;  // the radial shows the room's actions, then _home's, this many
 // The lowest backlight duty that still lights the screen: dim level 1 % is this duty (measured
 // with set_screen "duty:<per mille>", README "Measured").
-static constexpr float BACKLIGHT_MIN_DUTY = 0.02f;  // the radial shows the room's actions, then _home's, this many
+static constexpr float BACKLIGHT_MIN_DUTY = 0.02f;
 
 struct Entry {
   std::string id;

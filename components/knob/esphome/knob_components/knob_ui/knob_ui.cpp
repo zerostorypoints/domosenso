@@ -328,10 +328,9 @@ void KnobUI::set_values(const std::string &json) {
     if (in_time && key == this->area_() + "/" + this->view_name_()) {
       ESP_LOGD(TAG, "applying %d waiting detent(s) on %s", delta, key.c_str());
       this->turn_value_(delta);
-      return;  // turn_value_ renders
     }
   }
-  this->render_();
+  this->render_();  // also when turn_value_ ignored the detents (no volume, player off)
 }
 
 void KnobUI::set_settings(const std::string &json) {
@@ -371,6 +370,7 @@ void KnobUI::set_screen(const std::string &mode) {
   ESP_LOGI(TAG, "set_screen: %s", mode.c_str());
   if (mode == "on") {
     lv_display_trigger_activity(nullptr);
+    this->end_test_duty_();  // also when the screen is already active
     this->set_screen_(Screen::ACTIVE);
   } else if (mode == "dim") {
     this->set_screen_(Screen::DIM);
@@ -379,7 +379,13 @@ void KnobUI::set_screen(const std::string &mode) {
   } else if (mode.rfind("duty:", 0) == 0) {
     // Development: a raw backlight duty in per mille, held until the next input or set_screen.
     // For finding the lowest visible duty (README, "Measured"); the integration never sends it.
-    const int permille = std::max(0, std::min(1000, atoi(mode.c_str() + 5)));
+    char *end = nullptr;
+    const long raw = strtol(mode.c_str() + 5, &end, 10);
+    if (end == mode.c_str() + 5 || *end != '\0') {
+      ESP_LOGW(TAG, "screen mode '%s' ignored: duty:<per mille 0-1000>", mode.c_str());
+      return;
+    }
+    const int permille = (int) std::max(0L, std::min(1000L, raw));
     lv_display_trigger_activity(nullptr);
     this->set_screen_(Screen::ACTIVE);
     this->test_duty_ = permille;
@@ -582,8 +588,8 @@ void KnobUI::turn_value_(int delta) {
       this->pending_.active = true;
       this->pending_.key = key;
       this->pending_.delta = 0;
-      this->pending_.since_ms = millis();
     }
+    this->pending_.since_ms = millis();  // from the last detent: a long turn keeps them all
     this->pending_.delta += delta;
     ESP_LOGD(TAG, "turn on %s waits for its values (%d detent(s))", key.c_str(), this->pending_.delta);
     return;
