@@ -1,7 +1,9 @@
 # domosenso component knob: the hardware test screen of the first flash (Task 5, step 1). It proves
 # the display, touch, knob, haptics, ring and battery on a unit before the views are written: the
-# battery voltage, a counter of knob steps (+1 clockwise, -1 anticlockwise), a haptic click per step
-# and an arc of the ring following the counter modulo 12. The views of protocol v1 replace it.
+# battery voltage, a counter of knob steps (+1 clockwise, -1 anticlockwise) and an arc of the ring
+# following the counter modulo 12. No haptic per step: the knob has a mechanical detent and click.
+# Haptics are for the end of a range and a confirmed action; here one click each time the counter
+# crosses a multiple of 12, so the haptic path stays testable. The views of protocol v1 replace it.
 
 globals:
   - id: knob_steps
@@ -12,14 +14,19 @@ script:
   # Called by hardware.yaml for every detent.
   - id: knob_step
     mode: queued
-    max_runs: 32  # a fast turn must not drop a step while one is being drawn
+    max_runs: 32  # knob_encoder calls it once per step, several in one loop pass on a fast turn
     parameters:
       delta: int
     then:
       - lambda: 'id(knob_steps) += delta;'
-      - drv2605.play_effect:
-          id: knob_haptic
-          effect: 1  # Strong Click 100%
+      - if:
+          # reached a multiple of 12 turning up, or left one turning down: one click per round
+          condition:
+            lambda: 'return ((id(knob_steps) - (delta < 0 ? delta : 0)) % 12) == 0;'
+          then:
+            - drv2605.play_effect:
+                id: knob_haptic
+                effect: 1  # Strong Click 100%
       - lvgl.label.update:
           id: test_steps
           text: !lambda 'return std::to_string(id(knob_steps));'

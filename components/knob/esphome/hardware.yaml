@@ -4,8 +4,8 @@
 # and the views read these ids; both are defined by the package that includes this file.
 #
 # Ids other files use: display `knob_display`, touchscreen `knob_touch`, haptics `knob_haptic`,
-# LED ring `knob_ring`, backlight `backlight`, battery `battery_voltage`, encoder `knob_cw` and
-# `knob_ccw`.
+# LED ring `knob_ring`, backlight `backlight`, battery `battery_voltage`, encoder
+# `knob_encoder_dial` (it replaces the binary sensors `knob_cw`/`knob_ccw`).
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -23,6 +23,11 @@ psram:  # 8 MB octal PSRAM inside the ESP32-S3R8
 external_components:
   - source: github://RAR/esphome-drv2605@71d63d0c6a5fd337b952337058650f80ffdab6e1
     components: [drv2605]
+  # The knob's encoder, beside this file: resolved next to the package, also from github://.
+  - source:
+      type: local
+      path: components
+    components: [knob_encoder]
 
 # One I2C bus for touch and haptics (2.2k pull-ups on the board).
 i2c:
@@ -265,39 +270,30 @@ drv2605:
   motor_type: LRA  # library 6, the LRA waveforms
 
 # The knob is two detent switches, not a quadrature encoder: each detent pulls one line low for
-# 50-80 ms, GPIO1 clockwise, GPIO2 anticlockwise. `rotary_encoder` reads nothing here.
-# The debounce drops contact chatter only; it is tuned on the unit (README, "Measured").
-binary_sensor:
-  - platform: gpio
-    id: knob_cw
-    internal: true
-    pin:
-      number: GPIO1
-      inverted: true
-      mode:
-        input: true
-        pullup: true
-    filters:
-      - delayed_on_off: 5ms
-    on_press:
-      - script.execute:
-          id: knob_step
-          delta: 1
-  - platform: gpio
-    id: knob_ccw
-    internal: true
-    pin:
-      number: GPIO2
-      inverted: true
-      mode:
-        input: true
-        pullup: true
-    filters:
-      - delayed_on_off: 5ms
-    on_press:
-      - script.execute:
-          id: knob_step
-          delta: -1
+# 50-80 ms, GPIO1 clockwise, GPIO2 anticlockwise. `rotary_encoder` reads nothing here, and a gpio
+# binary_sensor (sampled in the main loop) loses the pulses of a fast turn while LVGL redraws:
+# 5 of 20 counted on the unit. knob_encoder counts them in the GPIO interrupt instead and calls
+# `knob_step` once per step, delta +1 (clockwise) or -1 (anticlockwise). The debounce is the quiet
+# time a line needs before a pulse counts (README, "Measured").
+knob_encoder:
+  id: knob_encoder_dial
+  cw_pin:
+    number: GPIO1
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  ccw_pin:
+    number: GPIO2
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  debounce: 8ms
+  on_step:
+    - script.execute:
+        id: knob_step
+        delta: !lambda 'return delta;'
 
 output:
   - platform: ledc
