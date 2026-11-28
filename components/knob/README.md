@@ -68,15 +68,23 @@ None of these is done by `domosenso`; a person does them once per knob.
 
 ## Measured
 
-Not measured yet: the firmware has not run on a unit. To be filled from the first unit:
+From the first unit (2026-11-28):
 
-- the lowest visible backlight level (the default of `number.<knob>_dim_level`);
-  the backlight light has no gamma (`gamma_correct: 1.0`): with ESPHome's default 2.8 a dim
-  level of 10 % was a 0.16 % duty and the screen went dark. knob_ui maps levels 1-100 % onto the
-  duties from `BACKLIGHT_MIN_DUTY` (knob_ui.h, provisional 2 %) to 100 %; the lowest visible duty
-  is found with `tools/knob_probe.py --duty-sweep` in the integration's repository
-  (`knob_set_screen` mode `duty:<per mille>`, a development mode the integration never sends);
-- the encoder's pulse length and the debounce that drops no step on a fast turn;
+- **Encoder.** One active-low pulse per detent on the line of the turn's direction, 3.9-80 ms long;
+  the other line shows glitches shorter than 30 us. The `knob_encoder` pulse-length decoder
+  (`min_pulse` 1 ms) counted 1..10, 1..20 and 1..50 detents and back to 0 with no wrong step,
+  including fast turns. A polled `gpio` binary sensor lost steps while the display redrew.
+- **Battery rail.** 4.39-4.41 V on USB, 4.06 V on the battery; the ring treats a rail above 4.25 V
+  as USB. The charger's status line is not readable, so there is no "full" state.
+- **Backlight, provisional.** The lowest visible level is not settled. The backlight light has no
+  gamma (`gamma_correct: 1.0`): with ESPHome's default 2.8 a dim level of 10 % was a 0.16 % duty and
+  the screen went dark. knob_ui maps levels 1-100 % onto the duties from `BACKLIGHT_MIN_DUTY`
+  (knob_ui.h, provisional 2 %) to 100 %; the lowest visible duty is found with
+  `tools/knob_probe.py --duty-sweep` in the integration's repository (`knob_set_screen` mode
+  `duty:<per mille>`, a development mode the integration never sends).
+
+Not measured yet:
+
 - the throttle of values sent while turning (planned: at most 5 per second, a trailing final
   value);
 - the latency of blind volume, from the detent to the player.

@@ -21,11 +21,11 @@ host:
   ha_min: "2026.9"
 
 # domosenso_knob builds the room model and turns the knob's events into service calls. It lives in
-# its own repository, installed through HACS (docs/integrate-a-device.md); the repository is
-# published later and the field is set then (README, "Manual steps").
+# its own repository (https://github.com/docere-priv/domosenso-knob), installed through HACS
+# (docs/integrate-a-device.md).
 integrations:
   - {name: esphome, source: core, setup: "flash the factory image over USB, adopt the node in Settings → Devices & services, then allow the device to perform Home Assistant actions"}
-  - {name: domosenso_knob, source: hacs, repo: "<set when published>", setup: "add it and pick the knob"}
+  - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", setup: "add it and pick the knob"}
 
 # One node per knob; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).
 inputs:
