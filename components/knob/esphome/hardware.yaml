@@ -58,6 +58,8 @@ display:
     # MichalZaniewicz/esphome-guition-jc3636k718c-va base/core.yaml at 8ffed08 (MIT), which takes it
     # from the manufacturer's JC3636K718_knob_EN demo (scr_st77916.h); it matches, command for
     # command, the table in the factory firmware and the vendor's ST77916_T 1.8" INI file.
+    # Copyright (c) 2026 Michał Zaniewicz, MIT License: licenses/esphome-guition-jc3636k718c-va-MIT.txt
+    # (THIRD_PARTY_NOTICES.md).
     init_sequence:
       - [0xF0, 0x28]
       - [0xF2, 0x28]
@@ -240,7 +242,8 @@ display:
       - [0xD9, 0xAA]
       - [0xF3, 0x01]
       - [0xF0, 0x00]
-      - [0x3A, 0x55]  # RGB565; not in the vendor table, which leaves the panel at its default
+      # The tail as in MZ's table; ESPHome's mipi_spi also appends PIXFMT, MADCTL, INVON, SLPOUT and DISPON.
+      - [0x3A, 0x55]  # RGB565
       - [0x21, 0x00]  # inversion on
       - [0x11, 0x00]  # sleep out
       - delay 120ms
