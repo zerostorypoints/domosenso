@@ -7,7 +7,7 @@ views with LVGL on the screen of the `lvgl:` block, turns the knob's steps and t
 local changes first and reports them through `on_input` (protocol.yaml fires the
 `esphome.knob_input` event from it). `on_haptic` asks for a DRV2605 effect.
 
-Built in C++ rather than LVGL YAML because the carousel, the pickers and the radial actions take
+Built in C++ rather than LVGL YAML because the carousel, the modes, the wheel and the radial actions take
 their length from the model.
 """
 
