@@ -44,9 +44,11 @@ knob in one home.
 
 ## Install
 
-`domosenso` does none of steps 1-5; a person does them once per knob (`domosenso status` lists them
-as `integration ... (manual)` and `esphome-secret ...` lines). An agent prepares the commands and
-checks the result (skill `add-component`).
+`domosenso` does steps 1 and 7 (`add` writes the inputs and the device file, `render` and `deploy`
+the dashboard and card). A person does steps 2-6 once per knob: the backup, the flashes, the
+adoption and the integration (`domosenso status` lists what is open as `integration ... (manual)`
+and `esphome-secret ...` lines), and adds the dashboard entry in step 7. An agent prepares the
+commands and checks the result (skill `add-component`).
 
 ### 1. Add the component
 
