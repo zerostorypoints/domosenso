@@ -188,7 +188,7 @@ class KnobUI : public Component {
   lv_obj_t *dots_[MAX_CAROUSEL]{};
   lv_obj_t *message_{nullptr};
   lv_obj_t *carousel_cont_{nullptr}, *c_title_{nullptr}, *c_big_{nullptr}, *c_line1_{nullptr}, *c_line2_{nullptr};
-  lv_obj_t *media_cont_{nullptr}, *m_state_{nullptr}, *m_title_{nullptr}, *m_artist_{nullptr}, *m_volume_{nullptr};
+  lv_obj_t *media_cont_{nullptr}, *m_title_{nullptr}, *m_source_{nullptr}, *m_volume_{nullptr};
   lv_obj_t *m_buttons_[3]{}, *m_icons_[3]{};
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr}, *l_hint_{nullptr};
   lv_obj_t *picker_cont_{nullptr}, *p_header_{nullptr}, *p_rows_[5]{};

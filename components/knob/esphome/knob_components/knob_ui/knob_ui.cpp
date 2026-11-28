@@ -40,8 +40,9 @@ static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a quick action run
 // - volume and the accent (highlights, the picker's row): --primary-color of now-playing-card.js's
 //   volume bar, which the Ramka's palette gives as blue, graph-color-1 #5b8def;
 // - light brightness: amber, graph-color-2 #f5c542 (lib/colours.js "amber");
-// - air levels (lib/climate-widgets.js THRESHOLD), for the Air view when it comes: good green
-//   graph-color-9 #5be37a, fair #f5c542, poor #ff6b5c (no view draws them yet); offline and errors: red, graph-color-3 #ff7a5c;
+// - offline and errors: red, graph-color-3 #ff7a5c;
+// - air levels (lib/climate-widgets.js THRESHOLD), for the Air view when it comes (no view draws
+//   them yet): good green graph-color-9 #5be37a, fair #f5c542, poor #ff6b5c;
 // - background black (the Ramka's dark mode, darker for the night), text the dark mode's primary
 //   text #e1e1e1, secondary #9aa0a6 (plants-card.js --neutral).
 static constexpr uint32_t C_BG = 0x000000;
@@ -749,6 +750,12 @@ void KnobUI::open_radial_() {
   for (const auto &a : this->actions_[HOME_ID])
     if (this->radial_.size() < MAX_RADIAL)
       this->radial_.push_back(a);
+  if (this->radial_.empty()) {
+    // No quick actions for this area or the apartment: no empty ring (no haptic either: haptics
+    // are for the ends of a range and a quick action that runs).
+    ESP_LOGD(TAG, "no quick actions for %s", area.c_str());
+    return;
+  }
   this->overlay_ = Overlay::ACTIONS;
   this->pick_ = 0;
   this->confirm_pending_ = false;
@@ -1013,8 +1020,7 @@ void KnobUI::build_() {
   lv_obj_add_event_cb(this->media_cont_, event_cb_, LV_EVENT_LONG_PRESSED, this);
   // Under the area's name: the title (one line) and the source (one short line), then the volume.
   this->m_title_ = this->label_(this->media_cont_, this->font_medium_, C_TEXT, -80, 240);
-  this->m_state_ = this->label_(this->media_cont_, this->font_small_, C_MUTED, -48, 200);
-  this->m_artist_ = nullptr;
+  this->m_source_ = this->label_(this->media_cont_, this->font_small_, C_MUTED, -48, 200);
   this->m_volume_ = this->label_(this->media_cont_, this->font_large_, C_TEXT, 14, 0);
   static const char *const ICONS[3] = {LV_SYMBOL_PREV, LV_SYMBOL_PLAY, LV_SYMBOL_NEXT};
   for (int i = 0; i < 3; i++) {
@@ -1219,7 +1225,7 @@ void KnobUI::render_media_() {
   if (dot != std::string::npos)
     source = source.substr(dot + strlen(" · "));
   set_text(this->m_title_, title);
-  set_text(this->m_state_, source);
+  set_text(this->m_source_, source);
   set_text(this->m_volume_, m.volume >= 0 ? std::to_string(m.volume) : "–");
   lv_obj_set_style_text_color(this->m_volume_, lv_color_hex(inactive ? C_GREY : C_TEXT), 0);
   set_text(this->m_icons_[1], m.state == "playing" ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
