@@ -1,0 +1,110 @@
+# domosenso component knob: the hardware test screen of the first flash (Task 5, step 1). It proves
+# the display, touch, knob, haptics, ring and battery on a unit before the views are written: the
+# battery voltage, a counter of knob steps (+1 clockwise, -1 anticlockwise), a haptic click per step
+# and an arc of the ring following the counter modulo 12. The views of protocol v1 replace it.
+
+globals:
+  - id: knob_steps
+    type: int
+    initial_value: '0'
+
+script:
+  # Called by hardware.yaml for every detent.
+  - id: knob_step
+    mode: queued
+    max_runs: 32  # a fast turn must not drop a step while one is being drawn
+    parameters:
+      delta: int
+    then:
+      - lambda: 'id(knob_steps) += delta;'
+      - drv2605.play_effect:
+          id: knob_haptic
+          effect: 1  # Strong Click 100%
+      - lvgl.label.update:
+          id: test_steps
+          text: !lambda 'return std::to_string(id(knob_steps));'
+      - lvgl.arc.update:
+          id: test_arc
+          value: !lambda 'return ((id(knob_steps) % 12) + 12) % 12;'
+      - logger.log:
+          format: "knob step %d -> %d"
+          args: [delta, 'id(knob_steps)']
+
+light:
+  - id: !extend knob_ring
+    effects:
+      - addressable_lambda:
+          name: Steps
+          update_interval: 16ms
+          lambda: |-
+            int lit = ((id(knob_steps) % 12) + 12) % 12;
+            for (int i = 0; i < it.size(); i++)
+              it[i] = i < lit ? Color(0, 64, 255) : Color::BLACK;
+
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - light.turn_on:
+          id: knob_ring
+          brightness: 40%
+          effect: Steps
+
+interval:
+  - interval: 5s
+    then:
+      - lvgl.label.update:
+          id: test_battery
+          text: !lambda |-
+            float v = id(battery_voltage).state;
+            if (std::isnan(v)) return std::string("battery -");
+            char buf[24];
+            snprintf(buf, sizeof(buf), "battery %.2f V", v);
+            return std::string(buf);
+
+lvgl:
+  displays: [knob_display]
+  touchscreens: [knob_touch]
+  buffer_size: 24%  # the draw buffer in fast internal RAM; at 100% it lands in slow PSRAM
+  bg_color: 0x000000
+  pages:
+    - id: test_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: test_arc
+            align: CENTER
+            width: 340
+            height: 340
+            min_value: 0
+            max_value: 12
+            value: 0
+            start_angle: 135
+            end_angle: 45
+            adjustable: false
+            arc_width: 14
+            arc_color: 0x202020
+            indicator:
+              arc_width: 14
+              arc_color: 0x0040FF
+            knob:
+              opa: TRANSP
+        - label:
+            id: test_steps
+            align: CENTER
+            text: "0"
+            text_font: montserrat_48
+            text_color: 0xFFFFFF
+        - label:
+            id: test_battery
+            align: CENTER
+            y: 60
+            text: "battery -"
+            text_font: montserrat_20
+            text_color: 0xA0A0A0
+        - label:
+            align: CENTER
+            y: -60
+            text: "knob test"
+            text_font: montserrat_20
+            text_color: 0x606060
