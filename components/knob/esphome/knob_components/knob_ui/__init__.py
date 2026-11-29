@@ -31,6 +31,7 @@ CONF_FONT_LARGE = "font_large"
 CONF_FONT_ICONS = "font_icons"
 CONF_ON_INPUT = "on_input"
 CONF_ON_HAPTIC = "on_haptic"
+CONF_ON_POWER_DOWN = "on_power_down"
 
 knob_ui_ns = cg.esphome_ns.namespace("knob_ui")
 KnobUI = knob_ui_ns.class_("KnobUI", cg.Component)
@@ -39,6 +40,7 @@ InputTrigger = knob_ui_ns.class_(
     automation.Trigger.template(cg.std_string, cg.std_string, cg.std_string, cg.std_string, cg.int_),
 )
 HapticTrigger = knob_ui_ns.class_("HapticTrigger", automation.Trigger.template(cg.int_))
+PowerDownTrigger = knob_ui_ns.class_("PowerDownTrigger", automation.Trigger.template())
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -59,6 +61,11 @@ CONFIG_SCHEMA = cv.Schema(
         # effect: a DRV2605 library effect number.
         cv.Optional(CONF_ON_HAPTIC): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(HapticTrigger)}
+        ),
+        # The battery is empty (and not charging): the screen said "Connect the charger"; this
+        # powers the knob down (deep sleep, ui.yaml).
+        cv.Optional(CONF_ON_POWER_DOWN): automation.validate_automation(
+            {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(PowerDownTrigger)}
         ),
     }
 ).extend(cv.COMPONENT_SCHEMA)
@@ -95,3 +102,6 @@ async def to_code(config):
     for conf in config.get(CONF_ON_HAPTIC, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(trigger, [(cg.int_, "effect")], conf)
+    for conf in config.get(CONF_ON_POWER_DOWN, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(trigger, [], conf)

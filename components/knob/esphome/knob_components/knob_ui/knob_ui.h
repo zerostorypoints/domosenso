@@ -173,6 +173,17 @@ class KnobUI : public Component
     this->input_callback_.add(std::move(callback));
   }
   void add_on_haptic_callback(std::function<void(int)> &&callback) { this->haptic_callback_.add(std::move(callback)); }
+  void add_on_power_down_callback(std::function<void()> &&callback) {
+    this->power_down_callback_.add(std::move(callback));
+  }
+
+  // The battery, for the knob's own entities (ui.yaml): the estimated charge 0-100 (NAN: no
+  // plausible reading yet), charging, low (<= 20 % and not charging).
+  float battery_percent() const { return this->percent_ >= 0 ? (float) this->percent_ : NAN; }
+  bool battery_charging() const { return this->charging_; }
+  bool battery_low() const { return this->low_; }
+  // A deep-sleep wake pin keeps its pull-up (ext1 needs the RTC's own; on_power_down, ui.yaml).
+  static void sleep_pullup(int gpio);
 
   // The four API actions of the protocol.
   void set_model(const std::string &json);
@@ -284,12 +295,26 @@ class KnobUI : public Component
   bool usb_known_{false};
   uint32_t battery_arc_until_ms_{0};
 
+  // -- battery (the rail's estimate; the charger's state is not readable) --
+  static constexpr size_t RAIL_HISTORY = 21;  // every 30 s: 10 minutes
+  float rail_avg_{NAN};
+  bool rail_valid_{false};  // the last reading was plausible (a number >= 2.0 V)
+  float rail_history_[RAIL_HISTORY]{};
+  size_t rail_count_{0};
+  uint32_t rail_history_ms_{0};
+  bool rising_{false};  // the rail's trend says a charger is in
+  bool charging_{false}, low_{false};
+  int percent_{-1};
+  uint32_t empty_since_ms_{0}, empty_shown_ms_{0};
+  bool empty_shown_{false}, powering_down_{false};
+
   // -- parts --
   light::LightState *backlight_{nullptr};
   sensor::Sensor *battery_{nullptr};
   const lv_font_t *font_small_{nullptr}, *font_medium_{nullptr}, *font_large_{nullptr}, *font_icons_{nullptr};
   CallbackManager<void(std::string, std::string, std::string, std::string, int)> input_callback_;
   CallbackManager<void(int)> haptic_callback_;
+  CallbackManager<void()> power_down_callback_;
 
   // -- widgets --
   bool built_{false};
@@ -327,6 +352,8 @@ class KnobUI : public Component
   lv_obj_t *launcher_cont_{nullptr};
   Launcher launcher_;
   lv_obj_t *shield_{nullptr};  // catches the touch that only wakes a dimmed screen
+  lv_obj_t *battery_mark_{nullptr};  // the battery icon and percentage (the launcher; every screen when low)
+  lv_obj_t *empty_cont_{nullptr};    // "Connect the charger", over everything, before the power-down
 
   void build_();
   lv_obj_t *container_(lv_obj_t *parent, bool clickable);
@@ -398,6 +425,9 @@ class KnobUI : public Component
   void end_test_duty_();
   void check_online_();
   void check_battery_();
+  void on_battery_(float v);
+  void render_battery_();
+  void power_down_();
 
   static void event_cb_(lv_event_t *e);
 };
@@ -409,6 +439,13 @@ class InputTrigger : public Trigger<std::string, std::string, std::string, std::
         [this](std::string area, std::string view, std::string kind, std::string target, int value) {
           this->trigger(area, view, kind, target, value);
         });
+  }
+};
+
+class PowerDownTrigger : public Trigger<> {
+ public:
+  explicit PowerDownTrigger(KnobUI *parent) {
+    parent->add_on_power_down_callback([this]() { this->trigger(); });
   }
 };
 

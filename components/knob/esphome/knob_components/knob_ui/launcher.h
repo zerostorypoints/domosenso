@@ -30,6 +30,9 @@ struct CentreRow {
 class Launcher {
  public:
   static constexpr size_t MAX_ENTRIES = 6;
+  // Kept free at the top edge for the owner's battery mark (centre-relative, the mark's 24 px line
+  // from y -176): no entry's box comes into it.
+  static constexpr int TOP_RESERVE_W = 88, TOP_RESERVE_Y1 = -176, TOP_RESERVE_Y2 = -152;
   static constexpr size_t PREVIEW_ROWS = 4;
   static constexpr size_t CENTRE_ROWS = PREVIEW_ROWS + 1;  // and the alert
 

@@ -51,11 +51,18 @@ static int text_width(const lv_font_t *font, const std::string &text) {
 }
 
 // The largest distance (<= RING_R) at which a w x h box on the spoke at `angle` keeps its far
-// corners inside RIM_R.
+// corners inside RIM_R and stays CENTRE_MARGIN clear of the battery mark's place at the top (the
+// 12 o'clock entry sits ~8 px lower for it).
 static int radius_for(float angle, int w, int h) {
   for (int r = RING_R; r > 0; r--) {
-    const float x = fabsf(r * cosf(angle)) + w / 2.0f, y = fabsf(r * sinf(angle)) + h / 2.0f;
-    if (x * x + y * y <= (float) (RIM_R * RIM_R))
+    const float cx = r * cosf(angle), cy = r * sinf(angle);
+    const float x = fabsf(cx) + w / 2.0f, y = fabsf(cy) + h / 2.0f;
+    if (x * x + y * y > (float) (RIM_R * RIM_R))
+      continue;
+    const bool reserve = cx - w / 2.0f < Launcher::TOP_RESERVE_W / 2.0f + CENTRE_MARGIN &&
+                         cx + w / 2.0f > -Launcher::TOP_RESERVE_W / 2.0f - CENTRE_MARGIN &&
+                         cy - h / 2.0f < Launcher::TOP_RESERVE_Y2 + CENTRE_MARGIN;
+    if (!reserve)
       return r;
   }
   return 0;
@@ -217,7 +224,8 @@ bool Launcher::place_rows_(const int *w, const int *h, size_t n, int min_w, int 
     natural += h[i] + (i > 0 ? ROW_GAP : 0);
   int best_score = -1;
   int tops[CENTRE_ROWS];
-  for (int start = -150; start <= 0; start += 2) {
+  // Starts down to 60 below the middle: with five entries the room can lie under the side ones.
+  for (int start = -150; start <= 60; start += 2) {
     if (this->free_width_(start, h[0]) < std::min(w[0], min_w))
       continue;  // a later start places the first row where a scan from here would
     tops[0] = start;

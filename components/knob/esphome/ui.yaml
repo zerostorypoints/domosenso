@@ -37,6 +37,12 @@
 #   (last used, the launcher, or an app; a swipe down on a launcher that was the start view does
 #   nothing).
 #
+# The battery: an estimate from the rail (a Li-ion curve on its average; charging = USB or a rising
+# rail); the launcher shows "<battery> 62 %" at its top edge, the charging glyph while charging; at
+# 20 % and not charging it turns red and shows on every screen, and Home Assistant has Battery,
+# Charging and Battery low; at 5 % for 30 s "Connect the charger" for 10 s, then deep sleep until a
+# turn or a touch (never on USB, while charging, or on an implausible reading).
+#
 # The LED ring shows the value under the knob while turning and goes dark 2 s after the last step;
 # on USB power it breathes dimly, and on unplugging it shows the battery level for 3 s. Haptics:
 # a strong click when a turn reaches 0 or 100, a click when a shortcut runs; none per detent
@@ -54,6 +60,49 @@ knob_ui:
     - drv2605.play_effect:
         id: knob_haptic
         effect: !lambda 'return effect;'
+  # The battery ran empty: deep sleep until a turn (the encoder's lines, GPIO1/GPIO2) or a touch
+  # (the touch controller's interrupt, GPIO7) pulls a line low. ext1 needs the RTC's own pull-ups
+  # on the encoder's lines (their GPIO pull-ups are off in deep sleep).
+  on_power_down:
+    - lambda: |-
+        for (int gpio : {1, 2, 7})
+          esphome::knob_ui::KnobUI::sleep_pullup(gpio);
+    - deep_sleep.enter: knob_sleep
+
+deep_sleep:
+  id: knob_sleep
+  esp32_ext1_wakeup:
+    pins:
+      - number: GPIO1
+        allow_other_uses: true
+      - number: GPIO2
+        allow_other_uses: true
+      - number: GPIO7
+        allow_other_uses: true
+    mode: ANY_LOW
+
+# The battery for Home Assistant (a phone notification on low), the knob's own estimate from the
+# rail (knob_ui: a Li-ion curve on the averaged rail; charging = USB or a rising rail).
+sensor:
+  - platform: template
+    name: Battery
+    id: knob_battery_level
+    unit_of_measurement: "%"
+    device_class: battery
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 30s
+    lambda: 'return id(knob).battery_percent();'
+
+binary_sensor:
+  - platform: template
+    name: Charging
+    device_class: battery_charging
+    lambda: 'return id(knob).battery_charging();'
+  - platform: template
+    name: Battery low
+    device_class: battery
+    lambda: 'return id(knob).battery_low();'
 
 script:
   # Called by hardware.yaml for every detent.
@@ -112,7 +161,9 @@ font:
           "\U000F0599", "\U000F0210", "\U000F001B", "\U000F058C", "\U000F00AC", "\U000F111C",
           "\U000F1846", "\U000F081A", "\U000F033E", "\U000F033F", "\U000F06D9", "\U000F068A",
           "\U000F0176", "\U000F0A70", "\U000F0020", "\U000F009A", "\U000F070D", "\U000F072A",
-          "\U000F0004", "\U000F0297", "\U000F14F7", "\U000F0F9B", "\U000F0F9C"
+          "\U000F0004", "\U000F0297", "\U000F14F7", "\U000F0F9B", "\U000F0F9C",
+          "\U000F0079", "\U000F007A", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E",
+          "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F008E", "\U000F0083", "\U000F0084"
           ]
   - id: knob_font_medium
     file:

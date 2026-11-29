@@ -67,6 +67,19 @@ inline constexpr IconGlyph ICONS[] = {
     {"mdi:book-open-variant", "\U000F14F7"},
     {"mdi:home-export-outline", "\U000F0F9B"},
     {"mdi:home-import-outline", "\U000F0F9C"},
+    {"mdi:battery", "\U000F0079"},
+    {"mdi:battery-10", "\U000F007A"},
+    {"mdi:battery-20", "\U000F007B"},
+    {"mdi:battery-30", "\U000F007C"},
+    {"mdi:battery-40", "\U000F007D"},
+    {"mdi:battery-50", "\U000F007E"},
+    {"mdi:battery-60", "\U000F007F"},
+    {"mdi:battery-70", "\U000F0080"},
+    {"mdi:battery-80", "\U000F0081"},
+    {"mdi:battery-90", "\U000F0082"},
+    {"mdi:battery-outline", "\U000F008E"},
+    {"mdi:battery-alert", "\U000F0083"},
+    {"mdi:battery-charging", "\U000F0084"},
 };
 // What a shortcut whose icon is outside the subset (or has none) draws.
 inline constexpr const char *GENERIC_ICON = "mdi:gesture-tap";

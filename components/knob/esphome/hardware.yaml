@@ -265,7 +265,9 @@ touchscreen:
     id: knob_touch
     i2c_id: knob_i2c
     address: 0x15
-    interrupt_pin: GPIO7
+    interrupt_pin:
+      number: GPIO7
+      allow_other_uses: true  # also a deep-sleep wake pin (ui.yaml)
     reset_pin: GPIO8
     display: knob_display
 
@@ -286,12 +288,14 @@ knob_encoder:
   id: knob_encoder_dial
   cw_pin:
     number: GPIO1
+    allow_other_uses: true  # also a deep-sleep wake pin (ui.yaml)
     inverted: true
     mode:
       input: true
       pullup: true
   ccw_pin:
     number: GPIO2
+    allow_other_uses: true
     inverted: true
     mode:
       input: true

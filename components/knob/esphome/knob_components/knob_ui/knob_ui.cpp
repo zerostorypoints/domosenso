@@ -15,6 +15,9 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
+#include "driver/rtc_io.h"
+#include "esp_sleep.h"
+
 #include "icons.h"
 #include "palette.h"
 
@@ -47,6 +50,54 @@ static constexpr float USB_OFF_V = 4.22f;
 static constexpr float CELL_EMPTY_V = 3.30f;
 static constexpr float CELL_FULL_V = 4.15f;
 static constexpr size_t RING_LEDS = 12;  // 13 driven, 12 fitted
+
+// The battery's charge from the rail: the rail is the cell under the knob's load (the switch and
+// the divider in between), an estimate. A typical Li-ion discharge curve under a light load
+// (inference: the README's 4.06 V on battery with a full cell reads ~91 %); 3.30 V is 0 % as the
+// ring's CELL_EMPTY_V, well above the 2.56 V brown-out of 2026-11-29. Linear between the points.
+static const float CURVE_V[] = {3.30f, 3.50f, 3.62f, 3.68f, 3.72f, 3.75f, 3.79f, 3.84f, 3.90f, 3.97f, 4.05f, 4.15f};
+static const int CURVE_P[] = {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+static constexpr float RAIL_MIN_V = 2.0f;  // below: not a reading (a loose pin, the ADC at reset)
+static constexpr float RAIL_EMA = 0.2f;    // per 5 s reading: ~25 s to settle
+static constexpr uint32_t RAIL_HISTORY_MS = 30000;
+// Charging: the rail above USB_ON_V (USB with a nearly full cell), or rising: +20 mV over 2 min
+// starts it, -20 mV over 2 min (unplugged) or less than +5 mV over 10 min (a charging cell rises)
+// ends it. 2026-11-29: on USB right after running flat the rail read 3.81 V, below USB_ON_V.
+static constexpr float RISE_V = 0.020f;
+static constexpr float STEADY_V = 0.005f;
+static constexpr int LOW_PERCENT = 20, LOW_CLEAR_PERCENT = 23, EMPTY_PERCENT = 5;
+static constexpr uint32_t EMPTY_AFTER_MS = 30000;  // at or below EMPTY_PERCENT this long: the message
+static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, then the power-down
+
+static int text_width_of(const lv_font_t *font, const char *text) {
+  lv_point_t size;
+  lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  return size.x;
+}
+
+static int battery_percent_of(float v) {
+  const size_t n = sizeof(CURVE_V) / sizeof(CURVE_V[0]);
+  if (v <= CURVE_V[0])
+    return 0;
+  for (size_t i = 1; i < n; i++)
+    if (v <= CURVE_V[i])
+      return (int) lroundf(CURVE_P[i - 1] + (CURVE_P[i] - CURVE_P[i - 1]) * (v - CURVE_V[i - 1]) /
+                                                (CURVE_V[i] - CURVE_V[i - 1]));
+  return 100;
+}
+
+// The battery glyph for a charge: tenths, "outline" below 10 %, charging its own.
+static const char *battery_glyph(int percent, bool charging) {
+  if (charging)
+    return icon_glyph("mdi:battery-charging");
+  if (percent >= 95)
+    return icon_glyph("mdi:battery");
+  if (percent < 10)
+    return icon_glyph("mdi:battery-outline");
+  char name[24];
+  snprintf(name, sizeof(name), "mdi:battery-%d", percent / 10 * 10);
+  return icon_glyph(name);
+}
 
 // DRV2605 library effects. No haptic per detent: the knob has its own mechanical click.
 static constexpr int HAPTIC_END = 1;     // Strong Click 100%: a turn reaches 0 or 100
@@ -176,7 +227,57 @@ void KnobUI::setup() {
   this->last_.area[sizeof(this->last_.area) - 1] = 0;
   if (this->last_.app >= APP_COUNT)
     this->last_.app = 0;
+  if (this->battery_ != nullptr)
+    this->battery_->add_on_state_callback([this](float v) { this->on_battery_(v); });
   this->apply_backlight_();
+}
+
+void KnobUI::sleep_pullup(int gpio) {
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // the RTC pull-ups stay powered
+  rtc_gpio_pullup_en((gpio_num_t) gpio);
+  rtc_gpio_pulldown_dis((gpio_num_t) gpio);
+}
+
+// A reading of the rail (every 5 s): the average, its trend, the charge, low.
+void KnobUI::on_battery_(float v) {
+  const uint32_t now = millis();
+  if (std::isnan(v) || v < RAIL_MIN_V) {
+    this->rail_valid_ = false;  // nothing decided on it: no power-down, the last estimate stays
+    return;
+  }
+  this->rail_valid_ = true;
+  this->rail_avg_ = std::isnan(this->rail_avg_) ? v : this->rail_avg_ + RAIL_EMA * (v - this->rail_avg_);
+  if (this->rail_count_ == 0 || now - this->rail_history_ms_ >= RAIL_HISTORY_MS) {
+    this->rail_history_ms_ = now;
+    if (this->rail_count_ == RAIL_HISTORY)
+      std::copy(this->rail_history_ + 1, this->rail_history_ + RAIL_HISTORY, this->rail_history_);
+    else
+      this->rail_count_++;
+    this->rail_history_[this->rail_count_ - 1] = this->rail_avg_;
+    const size_t n = this->rail_count_;
+    if (n > 4) {
+      const float rise = this->rail_history_[n - 1] - this->rail_history_[n - 5];  // 2 minutes
+      if (rise >= RISE_V)
+        this->rising_ = true;
+      else if (rise <= -RISE_V)
+        this->rising_ = false;
+    }
+    if (n == RAIL_HISTORY && this->rail_history_[n - 1] - this->rail_history_[0] < STEADY_V)
+      this->rising_ = false;  // ten minutes without a rise: not charging
+  }
+  const int before = this->percent_;
+  const bool was_charging = this->charging_, was_low = this->low_;
+  this->percent_ = battery_percent_of(this->rail_avg_);
+  this->charging_ = this->on_usb_ || this->rising_;
+  if (this->charging_ || this->percent_ >= LOW_CLEAR_PERCENT)
+    this->low_ = false;
+  else if (this->percent_ <= LOW_PERCENT)
+    this->low_ = true;
+  if (this->charging_ != was_charging || this->low_ != was_low)
+    ESP_LOGI(TAG, "battery %d %% (rail %.2f V)%s%s", this->percent_, this->rail_avg_,
+             this->charging_ ? ", charging" : "", this->low_ ? ", low" : "");
+  if (this->percent_ != before || this->charging_ != was_charging || this->low_ != was_low)
+    this->render_();
 }
 
 void KnobUI::dump_config() {
@@ -314,10 +415,48 @@ void KnobUI::check_battery_() {
   }
   if (!this->on_usb_ && v > USB_ON_V) {
     this->on_usb_ = true;
+    this->charging_ = true;
   } else if (this->on_usb_ && v < USB_OFF_V) {
     this->on_usb_ = false;
+    this->charging_ = this->rising_;
     this->battery_arc_until_ms_ = millis() + BATTERY_ARC_MS;
   }
+  // Empty: at or below EMPTY_PERCENT, not charging, on a plausible reading, for EMPTY_AFTER_MS:
+  // "Connect the charger" for EMPTY_SHOW_MS, then a clean power-down (before the brown-out boot
+  // loop of 2026-11-29). A charger or a better reading in between cancels it.
+  const uint32_t now = millis();
+  const bool empty = this->rail_valid_ && !this->charging_ && this->percent_ >= 0 && this->percent_ <= EMPTY_PERCENT;
+  if (!empty) {
+    this->empty_since_ms_ = 0;
+    if (this->empty_shown_ && !this->powering_down_) {
+      ESP_LOGI(TAG, "battery no longer empty: the power-down is cancelled");
+      this->empty_shown_ = false;
+      this->render_();
+    }
+    return;
+  }
+  if (this->empty_since_ms_ == 0)
+    this->empty_since_ms_ = now | 1;
+  if (!this->empty_shown_ && now - this->empty_since_ms_ >= EMPTY_AFTER_MS) {
+    ESP_LOGW(TAG, "battery empty (%d %%, rail %.2f V): \"Connect the charger\", power-down in %u s", this->percent_,
+             this->rail_avg_, (unsigned) (EMPTY_SHOW_MS / 1000));
+    this->empty_shown_ = true;
+    this->empty_shown_ms_ = now;
+    if (this->built_)
+      lv_display_trigger_activity(nullptr);
+    this->set_screen_(Screen::ACTIVE);
+    this->render_();
+  }
+  if (this->empty_shown_ && !this->powering_down_ && now - this->empty_shown_ms_ >= EMPTY_SHOW_MS)
+    this->power_down_();
+}
+
+// The ring goes dark first (WS2812s keep their last colour while powered), then on_power_down
+// (ui.yaml: the wake pins' pull-ups and deep sleep).
+void KnobUI::power_down_() {
+  ESP_LOGW(TAG, "powering down: deep sleep until a turn or a touch");
+  this->powering_down_ = true;
+  this->set_timeout("power_down", 300, [this]() { this->power_down_callback_.call(); });
 }
 
 // --- protocol: down -----------------------------------------------------------------------------
@@ -1463,6 +1602,8 @@ void KnobUI::render_ring(light::AddressableLight &it) {
   const uint32_t now = millis();
   for (int i = 0; i < it.size(); i++)
     it[i] = Color::BLACK;
+  if (this->powering_down_)
+    return;
   const size_t leds = std::min<size_t>(RING_LEDS, it.size());
   if (this->ring_value_ >= 0 && (int32_t) (this->ring_until_ms_ - now) > 0) {
     // The value under the knob: an arc of the 12 LEDs, at least one while above 0.
@@ -1796,6 +1937,8 @@ void KnobUI::build_() {
   this->message_ = this->label_(this->scr_, this->font_small_, C_MUTED, 0, 240);
   lv_label_set_long_mode(this->message_, LV_LABEL_LONG_MODE_WRAP);
   this->offline_ = this->label_(this->scr_, this->font_small_, C_OFFLINE, -150, 180);
+  // The battery mark: "<glyph> 62 %", content-sized; placed by render_battery_.
+  this->battery_mark_ = this->label_(this->scr_, this->font_small_, C_MUTED, 0, 0);
 
   // Over everything: catches the touch that wakes a dimmed screen, so it does not act.
   this->shield_ = lv_obj_create(lv_layer_top());
@@ -1808,6 +1951,21 @@ void KnobUI::build_() {
   lv_obj_add_event_cb(this->shield_, event_cb_, LV_EVENT_RELEASED, this);
   lv_obj_add_event_cb(this->shield_, event_cb_, LV_EVENT_PRESS_LOST, this);
   show(this->shield_, this->screen_ != Screen::ACTIVE);
+
+  // "Connect the charger" over everything (also the shield) before the power-down.
+  this->empty_cont_ = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(this->empty_cont_);
+  lv_obj_set_size(this->empty_cont_, 360, 360);
+  lv_obj_set_style_bg_color(this->empty_cont_, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(this->empty_cont_, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(this->empty_cont_, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *glyph = this->label_(this->empty_cont_, this->font_icons_, C_OFFLINE, -44, 0);
+  lv_label_set_text(glyph, icon_glyph("mdi:battery-alert"));
+  lv_obj_t *words = this->label_(this->empty_cont_, this->font_medium_, C_TEXT, 16, 0);
+  lv_obj_set_width(words, 240);
+  lv_label_set_long_mode(words, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_user_data(this->empty_cont_, words);
+  show(this->empty_cont_, false);
 
   this->render_();
 }
@@ -1841,6 +1999,7 @@ void KnobUI::render_() {
   // On the launcher the mark is the centre's last row (the ring leaves no free rim).
   const std::string offline = this->online_ ? "" : lv_label_get_text(this->offline_);
   show(this->offline_, !this->online_ && !(this->model_ok_ && this->app_ == App::LAUNCHER));
+  this->render_battery_();
   const bool views = this->model_ok_;
   const App app = this->app_;
   const bool now_playing = views && app == App::MEDIA && this->sub_[(int) App::MEDIA] == 1;
@@ -2466,6 +2625,47 @@ void KnobUI::wave_draw_(lv_event_t *e) {
     ESP_LOGD(TAG, "Sound wave drawn: amplitude %.1f px (target %.1f), box %dx%d at (%d, %d), timer %s",
              self->wave_amp_, self->wave_target_(), (int) lv_area_get_width(&a), (int) lv_area_get_height(&a),
              (int) a.x1, (int) a.y1, lv_timer_get_paused(self->wave_timer_) ? "paused" : "running");
+  }
+}
+
+// --- battery ---------------------------------------------------------------------------------------
+
+// The battery mark: on the launcher always, at its top edge (the place Launcher keeps free); on
+// every other screen only when low, at the "Offline" mark's height beside it. Red when low, the
+// charging glyph while charging. "Connect the charger" over everything while empty.
+void KnobUI::render_battery_() {
+  if (this->empty_cont_ != nullptr) {
+    show(this->empty_cont_, this->empty_shown_);
+    if (this->empty_shown_)
+      set_text(static_cast<lv_obj_t *>(lv_obj_get_user_data(this->empty_cont_)),
+               this->str_("battery_empty", "Connect the charger"));
+  }
+  const bool launcher = this->model_ok_ && this->app_ == App::LAUNCHER;
+  const bool there = this->percent_ >= 0 && (launcher || this->low_);
+  show(this->battery_mark_, there);
+  if (!there) {
+    lv_obj_align(this->offline_, LV_ALIGN_CENTER, 0, -150);
+    return;
+  }
+  char buf[48];
+  snprintf(buf, sizeof(buf), "%s %d %%", battery_glyph(this->percent_, this->charging_), this->percent_);
+  set_text(this->battery_mark_, buf);
+  lv_obj_set_style_text_color(this->battery_mark_, lv_color_hex(this->low_ ? C_OFFLINE : C_MUTED), 0);
+  if (launcher) {
+    lv_obj_align(this->battery_mark_, LV_ALIGN_TOP_MID, 0, 180 + Launcher::TOP_RESERVE_Y1);
+    return;
+  }
+  // Beside "Offline" when both show (the offline mark is centred alone otherwise).
+  const bool offline = !lv_obj_has_flag(this->offline_, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_update_layout(this->battery_mark_);
+  const int wb = lv_obj_get_width(this->battery_mark_);
+  if (offline) {
+    const int wo = text_width_of(this->font_small_, lv_label_get_text(this->offline_));
+    lv_obj_align(this->offline_, LV_ALIGN_CENTER, -(wb + 10) / 2, -150);
+    lv_obj_align(this->battery_mark_, LV_ALIGN_CENTER, (wo + 10) / 2, -150);
+  } else {
+    lv_obj_align(this->offline_, LV_ALIGN_CENTER, 0, -150);
+    lv_obj_align(this->battery_mark_, LV_ALIGN_CENTER, 0, -150);
   }
 }
 
