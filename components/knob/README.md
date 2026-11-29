@@ -257,9 +257,10 @@ mechanically per detent; the motor pulses only at either end of a range and when
     flash from a floating line is possible) and
     sleeps. A turn (GPIO1, GPIO2) or a touch (the touch interrupt, GPIO7) wakes it; a wake line
     already low is left out of that sleep. Woken and still at 10 % or less, it shows the message
-    without starting Wi-Fi and watches the rail for 60 s: USB, or the rail rising 20 mV above its
-    lowest reading since the wake on two readings in a row (a charger on a flat cell), starts it
-    as usual and counts as charging; otherwise it sleeps again. To revive an empty knob, plug in
+    without starting Wi-Fi and watches the rail for 90 s: USB, or the rail rising (from 10 s
+    after the wake, the median of three readings at least 30 mV above its lowest since, four
+    readings in a row: a charger on a flat cell), starts it as usual and counts as charging;
+    otherwise it sleeps again. To revive an empty knob, plug in
     the charger and touch or turn it.
   - **The sleep is not off.** The rail stays on: the 12 WS2812s draw about 0.3-1 mA each even
     when dark, the rail divider about 0.2 mA, so the sleep current is an estimate of 4-13 mA. It

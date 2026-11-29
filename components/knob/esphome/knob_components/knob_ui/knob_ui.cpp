@@ -85,7 +85,12 @@ static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, the
 // Woken from the empty sleep and still empty: the message, and the rail watched this long for a
 // charger (a rise), then sleep again. No plausible reading this long after boot: the knob starts
 // as usual (nothing decided on no reading).
-static constexpr uint32_t EMPTY_AGAIN_WATCH_MS = 60000;
+static constexpr uint32_t EMPTY_AGAIN_WATCH_MS = 90000;  // room for the charger check below (~45 s at best)
+// The charger check after that wake (on_battery_): from WAKE_SETTLE_MS after boot, medians of
+// three readings, WAKE_RISE_READINGS in a row at least WAKE_RISE_V above the lowest one.
+static constexpr uint32_t WAKE_SETTLE_MS = 10000;
+static constexpr float WAKE_RISE_V = 0.030f;
+static constexpr uint8_t WAKE_RISE_READINGS = 4;
 static constexpr uint32_t EMPTY_AGAIN_WAIT_MS = 15000;
 // Deep sleep (prepare_deep_sleep): the outputs held, so nothing floats while the chip sleeps. The
 // backlight (GPIO21) low; the touch controller's reset (GPIO8) and the display's (GPIO17) high, so
@@ -331,16 +336,24 @@ void KnobUI::on_battery_(float v) {
     return;
   }
   this->rail_valid_ = true;
-  if (this->after_empty_) {
-    // After the empty sleep: a rise over the lowest raw reading since the wake (the load only
-    // grows then, so a rise is a charger, not the cell relaxing). Two readings in a row count.
-    if (std::isnan(this->wake_min_v_) || v < this->wake_min_v_) {
-      this->wake_min_v_ = v;
-      this->wake_rises_ = 0;
-    } else if (v >= this->wake_min_v_ + RISE_V) {
-      this->wake_rises_++;
-    } else {
-      this->wake_rises_ = 0;
+  if (this->after_empty_ && now >= WAKE_SETTLE_MS) {
+    // After the empty sleep: a charger shows as a rise of the rail. Not the first WAKE_SETTLE_MS
+    // (the backlight and display start-up sag and recover), each reading the median of the last
+    // three (ADC noise), measured against the lowest median since: WAKE_RISE_READINGS in a row
+    // at least WAKE_RISE_V above it count.
+    this->wake_raw_[this->wake_raw_count_ % 3] = v;
+    this->wake_raw_count_++;
+    if (this->wake_raw_count_ >= 3) {
+      const float a = this->wake_raw_[0], b = this->wake_raw_[1], c = this->wake_raw_[2];
+      const float median = std::max(std::min(a, b), std::min(std::max(a, b), c));
+      if (std::isnan(this->wake_min_v_) || median < this->wake_min_v_) {
+        this->wake_min_v_ = median;
+        this->wake_rises_ = 0;
+      } else if (median >= this->wake_min_v_ + WAKE_RISE_V) {
+        this->wake_rises_++;
+      } else {
+        this->wake_rises_ = 0;
+      }
     }
   }
   this->rail_avg_ = std::isnan(this->rail_avg_) ? v : this->rail_avg_ + RAIL_EMA * (v - this->rail_avg_);
@@ -585,15 +598,15 @@ void KnobUI::check_battery_() {
 
 // Woken from the empty sleep (Wi-Fi off, input ignored). It runs as usual, Wi-Fi started, as soon
 // as one of these holds: USB (a rail above USB_ON_V), the estimate above EMPTY_PERCENT (a charger
-// with a flat cell usually reads well above it), or the rail rising: two readings in a row at
-// least RISE_V above the lowest one since the wake (a charger below USB_ON_V; then charging).
+// with a flat cell usually reads well above it), or the rail rising (on_battery_: a charger below
+// USB_ON_V; then charging).
 // Still empty with none of these: "Connect the charger" while the rail is watched for
 // EMPTY_AGAIN_WATCH_MS, then sleep again.
 void KnobUI::check_after_empty_() {
   if (!this->after_empty_ || this->powering_down_ || !this->built_)
     return;
   const uint32_t now = millis();
-  const bool rose = this->wake_rises_ >= 2;
+  const bool rose = this->wake_rises_ >= WAKE_RISE_READINGS;
   if (this->on_usb_ || rose || (this->rail_valid_ && this->percent_ > EMPTY_PERCENT)) {
     if (rose && !this->on_usb_) {
       this->rising_ = true;  // a charger below USB_ON_V: charging (the trend's rules end it)
