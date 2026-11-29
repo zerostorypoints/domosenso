@@ -775,28 +775,26 @@ void KnobUI::open_launcher_() {
 }
 
 // The start view: `last` (the app used last, kept across reboots; only at boot), `launcher`, or
-// `app:<shortcuts|media|light|room|home>`; an app the model lacks opens the launcher, any other
-// value reads as `last`.
+// `app:<shortcuts|media|light|room|home>`; a known app the model lacks opens the launcher, any other
+// value (an unknown app included) reads as `last`.
 void KnobUI::apply_start_view_(bool boot) {
   const std::string &start = this->start_view_;
+  App app = App::LAUNCHER;  // stays LAUNCHER: not an app:<app> this firmware knows
+  for (size_t i = (size_t) App::SHORTCUTS; i < APP_COUNT; i++)
+    if (start == std::string("app:") + APP_NAMES[i])
+      app = (App) i;
   if (start == "launcher") {
     this->place_(App::LAUNCHER, "", false);
     this->from_ = App::LAUNCHER;  // a launcher that is the start view: a swipe down does nothing
-  } else if (start.rfind("app:", 0) == 0) {
-    App app = App::LAUNCHER;
-    for (size_t i = (size_t) App::SHORTCUTS; i < APP_COUNT; i++)
-      if (start == std::string("app:") + APP_NAMES[i])
-        app = (App) i;
-    if (app == App::LAUNCHER)
-      ESP_LOGW(TAG, "start view '%s' is not an app this firmware knows: the launcher", start.c_str());
-    else if (!this->app_present_(app))
+  } else if (app != App::LAUNCHER) {
+    if (!this->app_present_(app))
       ESP_LOGD(TAG, "start view '%s': the model has no such app, the launcher", start.c_str());
     this->place_(app, HOME_ID, false);  // Home starts on the overview
     if (this->app_ == App::LAUNCHER)
       this->from_ = App::LAUNCHER;
   } else if (boot) {
     if (start != "last")
-      ESP_LOGW(TAG, "start view '%s' is not last, launcher or app:<app>: read as last", start.c_str());
+      ESP_LOGW(TAG, "start view '%s' is not last, launcher or a known app:<app>: read as last", start.c_str());
     this->place_((App) this->last_.app, this->last_.area, false);
   }
   this->after_move_();
@@ -811,8 +809,10 @@ void KnobUI::after_move_() {
   this->render_();
 }
 
+// `last` remembers the last app, not the launcher: a hold to change apps does not overwrite it, and
+// a knob that never left the launcher keeps what was stored.
 void KnobUI::remember_() {
-  if (!this->model_ok_)
+  if (!this->model_ok_ || this->app_ == App::LAUNCHER)
     return;
   const uint8_t app = (uint8_t) this->app_;
   const std::string area = this->app_ == App::HOME ? this->area_() : "";
@@ -1506,7 +1506,9 @@ void KnobUI::render_() {
   // While Wi-Fi comes back after a wake: "Connecting…"; else "Offline".
   set_text(this->offline_, this->reconnecting_ ? this->str_("connecting", "Connecting…")
                                                : this->str_("offline", "Offline"));
-  show(this->offline_, !this->online_);
+  // On the launcher the mark takes the centre's playing line (the ring leaves no free rim).
+  const std::string offline = this->online_ ? "" : lv_label_get_text(this->offline_);
+  show(this->offline_, !this->online_ && !(this->model_ok_ && this->app_ == App::LAUNCHER));
   const bool views = this->model_ok_;
   const App app = this->app_;
   const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES ||
@@ -1525,8 +1527,8 @@ void KnobUI::render_() {
     lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
     lv_obj_set_style_border_opa(this->ring_, LV_OPA_COVER, 0);
   }
-  // The header: the app's icon and name in its colour (Room: the room's name); the Shortcuts
-  // wheel's counter is its own header.
+  // The header: the app's icon and name in its colour; the Shortcuts wheel's counter is its own
+  // header.
   show(this->top_, views && app != App::LAUNCHER && app != App::SHORTCUTS);
   show(this->wheel_cont_, wheel);
   if (!views) {
@@ -1543,14 +1545,13 @@ void KnobUI::render_() {
   }
   const uint32_t color = this->app_color_(app);
   if (app != App::LAUNCHER) {
-    set_text(this->top_, std::string(this->app_icon_(app)) + " " +
-                             (app == App::ROOM ? this->room_label_ : this->app_name_(app)));
+    set_text(this->top_, std::string(this->app_icon_(app)) + " " + this->app_name_(app));
     lv_obj_set_style_text_color(this->top_, lv_color_hex(color), 0);
   }
   render_dots_(app == App::HOME ? this->home_.size() : 0, this->home_idx_, color);
   switch (app) {
     case App::LAUNCHER:
-      this->render_launcher_();
+      this->render_launcher_(offline);
       break;
     case App::MEDIA:
       this->render_media_();
@@ -1624,7 +1625,7 @@ void KnobUI::summary_lines_(const Summary &u, bool with_light, size_t title_poin
 
 // The launcher: each app's live state on the ring, the room's status in the centre (the values of
 // `<room>/launcher`).
-void KnobUI::render_launcher_() {
+void KnobUI::render_launcher_(const std::string &offline) {
   std::vector<LauncherEntry> entries;
   char buf[16];
   for (App a : this->apps_) {
@@ -1632,12 +1633,14 @@ void KnobUI::render_launcher_() {
     if (a == App::SHORTCUTS) {
       e.state = std::to_string(this->shortcuts_.size());
     } else if (a == App::MEDIA) {
-      // While playing a fragment of the title (the entry is narrow), paused the state; else none.
+      // While playing ♪ (mdi:music) and a fragment of the title (the entry is narrow), paused the
+      // state; else none.
       auto m = this->media_.find(this->room_id_);
       if (m != this->media_.end() && m->second.known) {
         const MediaValues &v = m->second;
         if (v.state == "playing")
-          e.state = cut_points(!v.title.empty() ? v.title : this->state_text_(v.state), 7);
+          e.state = std::string(icon_glyph("mdi:music")) + " " +
+                    cut_points(!v.title.empty() ? v.title : this->state_text_(v.state), 6);
         else if (v.state == "paused")
           e.state = this->state_text_(v.state);
       }
@@ -1653,14 +1656,15 @@ void KnobUI::render_launcher_() {
   this->launcher_.set_entries(std::move(entries));
   this->launcher_.set_pick(this->ring_pick_);
   if (this->room_id_.empty()) {
-    this->launcher_.set_centre("", "", "", C_GREY, "", this->str_("no_area", "Assign the knob to an area in Home Assistant"));
+    this->launcher_.set_centre("", "", "", C_GREY, "", this->str_("no_area", "Assign the knob to an area in Home Assistant"),
+                               offline);
   } else {
     std::string grey, level, playing;
     auto u = this->summary_.find(this->room_id_);
     const Summary none{};
     const Summary &s = u != this->summary_.end() ? u->second : none;
     this->summary_lines_(s, false, 14, grey, level, playing);
-    this->launcher_.set_centre(this->room_label_, grey, level, level_color(s.air_level), playing, "");
+    this->launcher_.set_centre(this->room_label_, grey, level, level_color(s.air_level), playing, "", offline);
   }
   this->launcher_.render();
 }

@@ -283,7 +283,7 @@ class KnobUI : public Component
   lv_obj_t *label_(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int y, int width);
   void render_();
   void render_home_();
-  void render_launcher_();
+  void render_launcher_(const std::string &offline);
   void render_media_();
   void render_light_();
   void render_climate_();

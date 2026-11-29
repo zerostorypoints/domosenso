@@ -8,16 +8,34 @@
 
 namespace esphome::knob_ui {
 
-// The ring: entry centres this far from the screen's centre. An entry is its icon over its name
-// over its state; at 12 o'clock its box ends 14 px inside the rim, at 3 and 9 o'clock its corners
-// stay inside the round screen.
+// The ring: entry centres at most RING_R from the screen's centre. An entry is its icon over its
+// name over its state, in a box whose every corner stays within RIM_R of the centre (the screen is
+// round, 180 px): the radius shrinks per entry count until all boxes fit (radius_for).
 static constexpr int RING_R = 126;
+static constexpr int RIM_R = 172;
 static constexpr int BOX_W = 92;
 static constexpr int BOX_H = 84;
 // The centre: inside the ring (its inner edge is RING_R - BOX_W / 2 = 80 px from the centre at
 // 3 and 9 o'clock).
 static constexpr int CENTRE_D = 160;
 static constexpr int CENTRE_W = 152;  // the centre's lines
+
+// The largest ring radius (<= RING_R) at which `n` entries, the first at 12 o'clock, keep their
+// boxes' far corners inside RIM_R: 1 and 2 entries 123 px, 4 entries 120 px, 3 and 5 entries
+// 110 px.
+static int radius_for(size_t n) {
+  for (int r = RING_R; r > BOX_H; r--) {
+    bool fits = true;
+    for (size_t i = 0; i < n && fits; i++) {
+      const float angle = -static_cast<float>(M_PI) / 2 + 2 * static_cast<float>(M_PI) * i / n;
+      const float x = fabsf(r * cosf(angle)) + BOX_W / 2.0f, y = fabsf(r * sinf(angle)) + BOX_H / 2.0f;
+      fits = x * x + y * y <= (float) (RIM_R * RIM_R);
+    }
+    if (fits)
+      return r;
+  }
+  return BOX_H;
+}
 
 static void l_text(lv_obj_t *label, const std::string &text) {
   const char *now = lv_label_get_text(label);
@@ -73,6 +91,7 @@ void Launcher::build(lv_obj_t *cont, const lv_font_t *icons, const lv_font_t *sm
   this->message_ = l_label(this->centre_, small, C_MUTED, 0, 0);
   lv_obj_set_width(this->message_, CENTRE_W);
   lv_label_set_long_mode(this->message_, LV_LABEL_LONG_MODE_WRAP);
+  this->alert_ = l_label(this->centre_, small, C_OFFLINE, 26, CENTRE_W);
 
   for (size_t i = 0; i < MAX_ENTRIES; i++) {
     lv_obj_t *b = lv_obj_create(cont);
@@ -102,14 +121,19 @@ void Launcher::set_pick(int pick) {
 }
 
 void Launcher::set_centre(const std::string &label, const std::string &grey, const std::string &level,
-                          uint32_t level_color, const std::string &playing, const std::string &message) {
+                          uint32_t level_color, const std::string &playing, const std::string &message,
+                          const std::string &alert) {
   const bool text = message.empty();
   l_show(this->message_, !text);
   l_text(this->message_, message);
+  l_text(this->alert_, alert);
+  l_show(this->alert_, !alert.empty());
   for (lv_obj_t *l : {this->label_, this->grey_, this->level_, this->playing_})
     l_show(l, text);
-  if (!text)
+  if (!text) {
+    lv_obj_align(this->alert_, LV_ALIGN_CENTER, 0, 60);  // under the message's (up to three) lines
     return;
+  }
   l_text(this->label_, label);
   l_text(this->grey_, grey);
   l_text(this->level_, level);
@@ -117,7 +141,7 @@ void Launcher::set_centre(const std::string &label, const std::string &grey, con
   l_text(this->playing_, playing);
   l_show(this->grey_, !grey.empty());
   l_show(this->level_, !level.empty());
-  l_show(this->playing_, !playing.empty());
+  l_show(this->playing_, !playing.empty() && alert.empty());
   // "22.1° · ● Air good" on one line, centred together; too wide for the centre: two lines.
   lv_obj_update_layout(this->grey_);
   lv_obj_update_layout(this->level_);
@@ -137,10 +161,12 @@ void Launcher::set_centre(const std::string &label, const std::string &grey, con
   if (!grey.empty() || !level.empty())
     y += 32;
   lv_obj_align(this->playing_, LV_ALIGN_CENTER, 0, y);
+  lv_obj_align(this->alert_, LV_ALIGN_CENTER, 0, y);
 }
 
 void Launcher::render() {
   const size_t n = this->entries_.size();
+  const int radius = radius_for(n);
   for (size_t i = 0; i < MAX_ENTRIES; i++) {
     lv_obj_t *b = this->boxes_[i];
     if (i >= n) {
@@ -151,7 +177,7 @@ void Launcher::render() {
     const LauncherEntry &e = this->entries_[i];
     // Clockwise from 12 o'clock, as the knob turns.
     const float angle = -static_cast<float>(M_PI) / 2 + 2 * static_cast<float>(M_PI) * i / n;
-    lv_obj_align(b, LV_ALIGN_CENTER, (int) lroundf(RING_R * cosf(angle)), (int) lroundf(RING_R * sinf(angle)));
+    lv_obj_align(b, LV_ALIGN_CENTER, (int) lroundf(radius * cosf(angle)), (int) lroundf(radius * sinf(angle)));
     const bool hi = (int) i == this->pick_;
     // The highlight: a chip edged in the app's colour, the name in the text colour.
     lv_obj_set_style_bg_opa(b, hi ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
