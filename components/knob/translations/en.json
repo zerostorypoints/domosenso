@@ -112,6 +112,17 @@
     "number_active_level": "Active brightness",
     "number_volume_step": "Volume step",
     "number_brightness_step": "Brightness step",
-    "number_missing": "Not found"
+    "number_missing": "Not found",
+    "light_zones": "Light zones",
+    "light_zones_hint": "What the Light app offers: the room's light, then these zones, in this order; up to {max} in all.",
+    "room_light": "The room's light",
+    "zone_add": "Add a zone…",
+    "zone_gone": "{name}: not found in Home Assistant; the knob leaves it out.",
+    "zones_full": "The knob takes {max} lights in all.",
+    "no_lights": "Home Assistant has no lights.",
+    "on_scene": "Scene when turning on",
+    "on_scene_hint": "What a tap activates when the light is off.",
+    "on_scene_default": "Default: {name}",
+    "on_scene_last": "Last state"
   }
 }

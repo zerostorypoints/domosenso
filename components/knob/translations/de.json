@@ -112,6 +112,17 @@
     "number_active_level": "Aktive Helligkeit",
     "number_volume_step": "Lautstärkeschritt",
     "number_brightness_step": "Helligkeitsschritt",
-    "number_missing": "Nicht gefunden"
+    "number_missing": "Nicht gefunden",
+    "light_zones": "Lichtzonen",
+    "light_zones_hint": "Was die Licht-App anbietet: das Licht des Raums, dann diese Zonen, in dieser Reihenfolge; höchstens {max} insgesamt.",
+    "room_light": "Das Licht des Raums",
+    "zone_add": "Zone hinzufügen…",
+    "zone_gone": "{name}: in Home Assistant nicht gefunden; der Knob lässt es weg.",
+    "zones_full": "Der Knob nimmt insgesamt {max} Lichter.",
+    "no_lights": "Home Assistant hat keine Lichter.",
+    "on_scene": "Szene beim Einschalten",
+    "on_scene_hint": "Was ein Tippen aktiviert, wenn das Licht aus ist.",
+    "on_scene_default": "Standard: {name}",
+    "on_scene_last": "Letzter Zustand"
   }
 }

@@ -2,17 +2,20 @@
 // (domosenso_knob store.py) and the patches the card sends to `domosenso_knob/settings/update`.
 // Plain ES module: no imports, no DOM.
 //
-//   {areas: {<area id>: {visible, position, views, media_player, scenes, actions}},
+//   {areas: {<area id>: {visible, position, views, media_player, scenes, actions, zones, on_scenes}},
 //    home_actions: [{entity_id, label, icon, confirm}], radar: {enabled, entity_id}}
 //
 // A patch is deep-merged by the integration: objects merge, lists replace, null puts a field back to
 // its default. `merge` here is the same rule, so the card shows a change before the answer comes.
 
 export const VIEWS = ["media", "light", "climate"];
-export const AREA_DEFAULTS = { visible: true, position: 0, views: VIEWS, media_player: null, scenes: null, actions: [] };
-// The firmware's limits (SPEC-059): quick actions per list, scenes per area.
+export const AREA_DEFAULTS = { visible: true, position: 0, views: VIEWS, media_player: null, scenes: null, actions: [],
+  zones: [], on_scenes: {} };
+// The firmware's limits (SPEC-059): quick actions per list, scenes per area, the Light app's
+// targets (the room's light and its zones).
 export const MAX_ACTIONS = 12;
 export const MAX_SCENES = 24;
+export const MAX_TARGETS = 6;
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -100,4 +103,21 @@ export function newAction(entityId, label) {
 // The patch that stores a list of actions: the apartment's (`home`) or an area's.
 export function actionsPatch(list, actions) {
   return list === "home" ? { home_actions: actions } : { areas: { [list]: { actions } } };
+}
+
+// The Light app's zones: the lights it offers after the room's own light, in order. `zones` is a
+// list, so a patch replaces it whole.
+export function zonesPatch(areaId, zones) {
+  return { areas: { [areaId]: { zones } } };
+}
+
+// The lights a zone can be added from: every light but the room's own and the zones already there.
+export function zoneChoices(lights, roomLight, zones) {
+  return (lights || []).filter((id) => id !== roomLight && !(zones || []).includes(id));
+}
+
+// The scene a tap "on" activates for one target; `null` (Default) removes that light's entry only:
+// the integration merges `on_scenes` (store.py _MERGED_FIELDS), as `merge` above does.
+export function onScenePatch(areaId, light, scene) {
+  return { areas: { [areaId]: { on_scenes: { [light]: scene || null } } } };
 }

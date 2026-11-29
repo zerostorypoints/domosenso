@@ -7,7 +7,7 @@
 //
 // It reads and writes the integration's store through its websocket commands (admins only):
 // `domosenso_knob/settings` {entry_id} -> {settings, knob_area, areas, players, scenes,
-// actions_available, radar_candidates, icons}, and `domosenso_knob/settings/update` {entry_id, patch}
+// actions_available, lights, scenes_by_light, on_scene_defaults, radar_candidates, icons}, and `domosenso_knob/settings/update` {entry_id, patch}
 // -> {settings}, a deep merge (lib/settings.js). A change shows at once and the answer's settings replace it; a refused
 // change puts the stored settings back and says why. The store is the truth: last write wins.
 //
@@ -15,7 +15,9 @@
 // left with a grey line under it, a native drop-down or a switch right, tools of 44 px), in the
 // order of the knob's own priorities (SPEC-059 amendment 19, the sofa remote):
 //   - This knob's room (its device's area, `knob_area`): its views (which apps the launcher shows),
-//     its player (Default or any player) and favourite scenes (a checklist with order); without an
+//     its player (Default or any player), favourite scenes (a checklist with order) and the Light
+//     app's targets: the room's light, then its zones (lights added, moved, removed), each with the
+//     scene a tap "on" activates (Default: its Hue smart scene, else the last state); without an
 //     area, the hint to assign one and a link to the device's page;
 //   - Shortcuts: the room's quick actions, then the apartment's, each with whether the knob draws
 //     its icon (`icons`, the firmware's MDI subset) or a generic one;
@@ -29,8 +31,8 @@
 
 import { createT } from "./lib/i18n.js";
 import {
-  MAX_ACTIONS, MAX_SCENES, VIEWS, actionsPatch, areaSettings, merge, movePatch, moved, movedScene, newAction,
-  orderedAreas, sceneRows, toggledScenes, viewsWith,
+  MAX_ACTIONS, MAX_SCENES, MAX_TARGETS, VIEWS, actionsPatch, areaSettings, merge, movePatch, moved, movedScene,
+  newAction, onScenePatch, orderedAreas, sceneRows, toggledScenes, viewsWith, zoneChoices, zonesPatch,
 } from "./lib/settings.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -62,6 +64,7 @@ const STYLE = `
   .row .label { flex: 1 1 7em; min-width: 0; overflow-wrap: break-word; }
   .row .label small { display: block; font-size: 12.5px; color: var(--mut); }
   .row.sub { padding-left: 14px; }
+  .target .on-scene-row { padding-left: 28px; }
   .area { border-top: 1px solid var(--line); }
   .area > .row { border-top: 0; }
   .area-name { font-weight: 600; }
@@ -164,6 +167,29 @@ export function numberEntities(hass, entryId) {
 
 export function startViewEntity(hass, entryId) {
   return knobEntities(hass, entryId, "select", [START_VIEW_KEY])[START_VIEW_KEY];
+}
+
+// The room's light as the integration picks it (model.py chosen_light): the area's lights (an
+// entity's own area, else its device's), a group standing for its members, the Hue room first,
+// else the first. The choices do not name it, so the card reads hass's registries; a light the home
+// inputs name for the room instead is not seen here, and then shows as a zone choice.
+export function roomLight(hass, areaId, lights) {
+  if (!areaId) return null;
+  const placed = (lights || []).filter((id) => {
+    const entry = hass?.entities?.[id];
+    if (!entry || !hass?.states?.[id]) return false;
+    return (entry.area_id || hass?.devices?.[entry.device_id]?.area_id) === areaId;
+  });
+  const members = new Set(placed.flatMap((id) => {
+    const listed = hass.states[id].attributes?.entity_id;
+    return Array.isArray(listed) ? listed.filter((m) => m !== id) : [];
+  }));
+  const own = placed.filter((id) => !members.has(id));
+  const hueRoom = own.find((id) => {
+    const a = hass.states[id].attributes || {};
+    return a.is_hue_group && a.hue_type === "room";
+  });
+  return hueRoom || own[0] || null;
 }
 
 // The knob's device: the one whose config entries name this entry, else that of its entities.
@@ -353,7 +379,77 @@ class KnobSettingsCard extends HTMLElement {
     return h("section", { class: "group knob-room", dataset: { room: area.id } },
       h("h2", {}, this.t("knob_room", { name: area.name })),
       h("p", { class: "hint" }, this.t("knob_room_hint")),
-      this._views(area, s, true), this._player(area, s), this._scenes(area, s));
+      this._views(area, s, true), this._player(area, s), this._scenes(area, s), this._light(area, s));
+  }
+
+  // --- the Light app: the room's light, then its zones, each with its scene when turning on ---
+
+  _light(area, s) {
+    const lights = this._data.lights || [];
+    const own = roomLight(this._hass, area.id, lights);
+    const zones = (s.zones || []).filter((id) => id !== own);
+    const box = h("div", { class: "light" }, h("h3", {}, this.t("light_zones")),
+      h("p", { class: "hint" }, this.t("light_zones_hint", { max: MAX_TARGETS })));
+    if (!own && !zones.length && !lights.length) {
+      box.append(h("p", { class: "hint muted" }, this.t("no_lights")));
+      return box;
+    }
+    const send = (next) => this._patch(zonesPatch(area.id, next));
+    // Read at each click: a queued change may have moved the list since this render.
+    const current = () => (areaSettings(this._data.settings, area.id).zones || []).filter((id) => id !== own);
+    if (own) {
+      box.append(h("div", { class: "target room-light", dataset: { light: own } },
+        h("div", { class: "row sub" }, h("span", { class: "label" }, this.name(own), h("small", {}, this.t("room_light")))),
+        this._onScene(area, s, own)));
+    }
+    zones.forEach((id, i) => {
+      const gone = this.missing(id);
+      box.append(h("div", { class: "target zone", dataset: { light: id } },
+        h("div", { class: "row sub" },
+          h("span", { class: "label" }, gone ? this.t("zone_gone", { name: id }) : this.name(id)),
+          h("span", { class: "tools" },
+            h("button", { class: "tool up", "aria-label": this.t("up"), title: this.t("up"), disabled: i === 0,
+              dataset: { focus: `zone-up:${id}` },
+              onclick: () => { const list = current(); send(moved(list, list.indexOf(id), -1)); } }, icon("mdi:arrow-up")),
+            h("button", { class: "tool down", "aria-label": this.t("down"), title: this.t("down"), disabled: i === zones.length - 1,
+              dataset: { focus: `zone-down:${id}` },
+              onclick: () => { const list = current(); send(moved(list, list.indexOf(id), 1)); } }, icon("mdi:arrow-down")),
+            h("button", { class: "tool remove", "aria-label": this.t("remove"), title: this.t("remove"),
+              onclick: () => send(current().filter((z) => z !== id)) }, icon("mdi:close")))),
+        gone ? null : this._onScene(area, s, id)));
+    });
+    // Up to MAX_TARGETS reach the knob, the room's light among them.
+    const room = MAX_TARGETS - (own ? 1 : 0);
+    const choices = zoneChoices(lights, own, zones).map((id) => ({ id, label: this.name(id) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    if (zones.length >= room) {
+      box.append(h("p", { class: "hint" }, this.t("zones_full", { max: MAX_TARGETS })));
+    } else if (choices.length) {
+      box.append(h("div", { class: "row sub" },
+        h("select", { class: "add zone-add", "aria-label": this.t("zone_add"), dataset: { focus: `zone-add:${area.id}` },
+          onchange: (ev) => { if (ev.target.value) send([...current(), ev.target.value]); } },
+        h("option", { value: "" }, this.t("zone_add")),
+        choices.map((o) => h("option", { value: o.id }, o.label)))));
+    }
+    return box;
+  }
+
+  // "Scene when turning on" for one target: Default (its smart scene, named, else the last state)
+  // or one of the scenes it offers; a chosen scene the choices no longer list stays, marked.
+  _onScene(area, s, light) {
+    const offered = this._data.scenes_by_light?.[light] || [];
+    const label = (id) => offered.find((o) => o.id === id)?.label || this.name(id);
+    const fallback = this._data.on_scene_defaults?.[light];
+    const chosen = s.on_scenes?.[light] || "";
+    const select = h("select", { class: "on-scene", "aria-label": this.t("on_scene"), dataset: { focus: `on-scene:${light}` },
+      onchange: (ev) => this._patch(onScenePatch(area.id, light, ev.target.value)) },
+    h("option", { value: "" }, this.t("on_scene_default", { name: fallback ? label(fallback) : this.t("on_scene_last") })),
+    offered.map((o) => h("option", { value: o.id }, o.label)),
+    chosen && !offered.some((o) => o.id === chosen)
+      ? h("option", { value: chosen }, this.t("player_gone", { name: this.name(chosen) })) : null);
+    select.value = chosen;
+    return h("label", { class: "row sub on-scene-row" },
+      h("span", { class: "label" }, this.t("on_scene"), h("small", {}, this.t("on_scene_hint"))), select);
   }
 
   // A link inside Home Assistant: its own navigation, no page load.

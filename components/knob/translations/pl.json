@@ -112,6 +112,17 @@
     "number_active_level": "Jasność aktywna",
     "number_volume_step": "Krok głośności",
     "number_brightness_step": "Krok jasności",
-    "number_missing": "Nie znaleziono"
+    "number_missing": "Nie znaleziono",
+    "light_zones": "Strefy światła",
+    "light_zones_hint": "Co oferuje aplikacja Światło: światło pokoju, potem te strefy, w tej kolejności; razem najwyżej {max}.",
+    "room_light": "Światło pokoju",
+    "zone_add": "Dodaj strefę…",
+    "zone_gone": "{name}: nie ma w Home Assistant; pokrętło je pomija.",
+    "zones_full": "Pokrętło przyjmuje razem {max} świateł.",
+    "no_lights": "Home Assistant nie ma świateł.",
+    "on_scene": "Scena przy włączaniu",
+    "on_scene_hint": "Co uruchamia stuknięcie, gdy światło jest wyłączone.",
+    "on_scene_default": "Domyślnie: {name}",
+    "on_scene_last": "Ostatni stan"
   }
 }

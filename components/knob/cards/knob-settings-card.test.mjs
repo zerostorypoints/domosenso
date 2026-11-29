@@ -37,6 +37,15 @@ function demo(settings = {}, { knobArea = { id: "lounge", name: "Lounge" } } = {
       { id: "scene.lounge_dinner", label: "Dinner" }] },
     actions_available: ["script.good_night", "scene.lounge_film", "button.doorbell_mute"],
     radar_candidates: ["binary_sensor.hall_presence"],
+    // The Light app's zones and on-scenes: the lounge's Hue room, a lamp in it, a Hue zone with a
+    // smart scene, the galley's light.
+    lights: ["light.galley", "light.lounge", "light.lounge_lamp", "light.reading_corner"],
+    scenes_by_light: {
+      "light.lounge": [{ id: "scene.lounge_bright", label: "Bright" }, { id: "scene.lounge_film", label: "Film" }],
+      "light.reading_corner": [{ id: "scene.reading_corner_relax", label: "Relax" },
+        { id: "scene.reading_corner_natural", label: "Natural light" }],
+    },
+    on_scene_defaults: { "light.reading_corner": "scene.reading_corner_natural" },
   };
 }
 
@@ -61,13 +70,29 @@ function hassOf(data = demo(), { entries = [{ entry_id: ENTRY, domain: "domosens
   states[startView] = { state: "last", attributes: { friendly_name: startView,
     options: ["last", "launcher", "app:shortcuts", "app:media", "app:light", "app:room", "app:home"] } };
   entities[startView] = { entity_id: startView, platform: "domosenso_knob", translation_key: "start_view", device_id: "dev-knob" };
+  // The lights, as the entity registry's display entries place them: the lounge's Hue room and its
+  // lamp (a member) in the lounge, the Hue zone without an area, the galley's light on a device there.
+  const lights = {
+    "light.lounge": [{ is_hue_group: true, hue_type: "room", entity_id: ["light.lounge_lamp"], friendly_name: "Lounge" }, "lounge", null],
+    "light.lounge_lamp": [{ friendly_name: "Lounge lamp" }, "lounge", null],
+    "light.reading_corner": [{ is_hue_group: true, hue_type: "zone", friendly_name: "Reading corner" }, null, null],
+    "light.galley": [{ friendly_name: "Galley light" }, null, "dev-galley"],
+  };
+  for (const [id, [attributes, areaId, deviceId]] of Object.entries(lights)) {
+    states[id] = { state: "off", attributes };
+    entities[id] = { entity_id: id, platform: "hue", area_id: areaId, device_id: deviceId };
+  }
+  for (const [id, name] of [["scene.reading_corner_natural", "Reading corner Natural light"], ["scene.reading_corner_relax", "Relax"]]) {
+    states[id] = { state: "unknown", attributes: { friendly_name: name } };
+  }
   const services = [];
   return {
     calls, data, services,
     async callService(domain, service, data) { services.push([domain, service, data]); },
     locale: { language: lang }, language: lang,
     states, entities,
-    devices: { "dev-knob": { id: "dev-knob", config_entries: ["esphome-entry", ENTRY] } },
+    devices: { "dev-knob": { id: "dev-knob", config_entries: ["esphome-entry", ENTRY] },
+      "dev-galley": { id: "dev-galley", area_id: "galley", config_entries: ["hue-entry"] } },
     async callWS(msg) {
       calls.push(msg);
       if (msg.type === "config_entries/get") return entries.filter((e) => !msg.domain || e.domain === msg.domain);
@@ -564,4 +589,90 @@ test("the start view lists the apps by name and sets the select entity", async (
   hass.states["select.sofa_knob_start_view"] = { state: "app:light", attributes: { options: ["last", "launcher", "app:light"] } };
   card.hass = { ...hass };
   assert.match($(card, ".device select.start-view").selectedOptions[0].textContent, /Light/);
+});
+
+// --- the Light app: the room's zones and the scene a tap "on" activates ---------------------------
+
+const zoneIds = (card) => [...room(card).querySelectorAll(".zone")].map((z) => z.dataset.light);
+const target = (card, id) => room(card).querySelector(`.target[data-light="${id}"]`);
+
+test("adds a zone", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  // The room's light comes first and is no zone; the others can be added.
+  assert.ok(target(card, "light.lounge"));
+  assert.deepEqual(zoneIds(card), []);
+  const add = room(card).querySelector("select.zone-add");
+  assert.deepEqual([...add.options].map((o) => o.value), ["", "light.galley", "light.lounge_lamp", "light.reading_corner"]);
+  pick(add, "light.reading_corner");
+  await tick();
+  pick(room(card).querySelector("select.zone-add"), "light.galley");
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { zones: ["light.reading_corner"] } } },
+    { areas: { lounge: { zones: ["light.reading_corner", "light.galley"] } } }]);
+  assert.deepEqual(zoneIds(card), ["light.reading_corner", "light.galley"]);
+  assert.deepEqual([...room(card).querySelector("select.zone-add").options].map((o) => o.value), ["", "light.lounge_lamp"]);
+});
+
+test("reorders zones", async () => {
+  const hass = hassOf(demo({ areas: { lounge: { zones: ["light.reading_corner", "light.galley"] } } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  const first = room(card).querySelector('.zone[data-light="light.reading_corner"]');
+  assert.equal(first.querySelector(".up").disabled, true);
+  click(first.querySelector(".down"));
+  await tick();
+  assert.deepEqual(zoneIds(card), ["light.galley", "light.reading_corner"]);
+  assert.equal(room(card).querySelector('.zone[data-light="light.reading_corner"] .down').disabled, true);
+  click(room(card).querySelector('.zone[data-light="light.reading_corner"] .up'));
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { zones: ["light.galley", "light.reading_corner"] } } },
+    { areas: { lounge: { zones: ["light.reading_corner", "light.galley"] } } }]);
+});
+
+test("removes a zone", async () => {
+  const hass = hassOf(demo({ areas: { lounge: { zones: ["light.reading_corner", "light.galley"] } } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  click(room(card).querySelector('.zone[data-light="light.reading_corner"] .remove'));
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { zones: ["light.galley"] } } }]);
+  assert.deepEqual(zoneIds(card), ["light.galley"]);
+  assert.ok([...room(card).querySelector("select.zone-add").options].some((o) => o.value === "light.reading_corner"));
+});
+
+test("on-scene default shows the smart scene name", async () => {
+  const hass = hassOf(demo({ areas: { lounge: { zones: ["light.reading_corner"] } } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  const zone = target(card, "light.reading_corner").querySelector("select.on-scene");
+  assert.deepEqual([...zone.options].map((o) => o.textContent), ["Default: Natural light", "Relax", "Natural light"]);
+  assert.equal(zone.value, "");
+  // The room's light has no smart scene: its default turns the light on as it was.
+  const own = target(card, "light.lounge").querySelector("select.on-scene");
+  assert.deepEqual([...own.options].map((o) => o.textContent), ["Default: Last state", "Bright", "Film"]);
+});
+
+test("choosing an on-scene sends the patch", async () => {
+  const hass = hassOf(demo({ areas: { lounge: { zones: ["light.reading_corner"] } } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  pick(target(card, "light.reading_corner").querySelector("select.on-scene"), "scene.reading_corner_relax");
+  await tick();
+  pick(target(card, "light.lounge").querySelector("select.on-scene"), "scene.lounge_film");
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { on_scenes: { "light.reading_corner": "scene.reading_corner_relax" } } } },
+    { areas: { lounge: { on_scenes: { "light.lounge": "scene.lounge_film" } } } }]);
+  assert.equal(target(card, "light.reading_corner").querySelector("select.on-scene").value, "scene.reading_corner_relax");
+  assert.equal(target(card, "light.lounge").querySelector("select.on-scene").value, "scene.lounge_film");
+});
+
+test("default clears the override", async () => {
+  const hass = hassOf(demo({ areas: { lounge: { zones: ["light.reading_corner"],
+    on_scenes: { "light.reading_corner": "scene.reading_corner_relax", "light.lounge": "scene.lounge_bright" } } } }));
+  const card = await mount(hass, { entry_id: ENTRY });
+  assert.equal(target(card, "light.reading_corner").querySelector("select.on-scene").value, "scene.reading_corner_relax");
+  pick(target(card, "light.reading_corner").querySelector("select.on-scene"), "");
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { lounge: { on_scenes: { "light.reading_corner": null } } } }]);
+  // Only that light's entry goes: the other stays.
+  assert.deepEqual(hass.data.settings.areas.lounge.on_scenes, { "light.lounge": "scene.lounge_bright" });
+  assert.equal(target(card, "light.reading_corner").querySelector("select.on-scene").value, "");
+  assert.equal(target(card, "light.lounge").querySelector("select.on-scene").value, "scene.lounge_bright");
 });
