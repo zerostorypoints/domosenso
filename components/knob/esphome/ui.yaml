@@ -43,8 +43,9 @@
 # shows on every screen until charging is seen or the estimate exceeds 30 %, and Home Assistant has
 # Battery (unknown while charging), Charging and Battery low; at 10 % for 30 s "Connect the
 # charger" for 10 s (turns and touches ignored), then deep sleep until a turn or a touch (never on
-# USB, while charging, or on an implausible reading). Woken and still empty: the message for 3 s
-# and sleep again, Wi-Fi not started.
+# USB, while charging, or on an implausible reading). Woken and still empty, Wi-Fi not started:
+# the message while the rail is watched for 60 s; USB or a rising rail (a charger) starts the
+# knob as usual, else it sleeps again.
 #
 # The LED ring shows the value under the knob while turning and goes dark 2 s after the last step;
 # on USB power it breathes dimly, and on unplugging it shows the battery level for 3 s. Haptics:

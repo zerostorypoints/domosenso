@@ -237,9 +237,10 @@ mechanically per detent; the motor pulses only at either end of a range and when
   (the value does not move), and they unlock once the view shows Home Assistant's state again; the
   launcher, the apps' subpages and swipes work meanwhile. The same holds whenever the knob is offline. Wi-Fi goes
   off only by this timer: a slow reconnect keeps trying and shows "Connecting…" until connected.
-  **The same rule applies on USB power** (it can be changed later, for
-  example to keep Wi-Fi on while charging). While Wi-Fi is off the radar link cannot wake the
-  knob. Wi-Fi stays on during an OTA; touch the knob before an OTA or `esphome logs` if it has been
+  **On the charger Wi-Fi stays on**: on USB (a rail above 4.25 V) or while the knob sees it
+  charging, the timer does not switch Wi-Fi off, and plugging in switches it back on if it was
+  off; the minutes count again from the moment the knob leaves the charger. While Wi-Fi is off
+  the radar link cannot wake the knob. Wi-Fi stays on during an OTA; touch the knob before an OTA or `esphome logs` if it has been
   idle for a long time.
 - **Battery.** The knob estimates its charge from the rail (a Li-ion curve on the rail's average;
   not calibrated for the cell) and gives Home Assistant three entities: **Battery** (%, unknown
@@ -255,8 +256,11 @@ mechanically per detent; the motor pulses only at either end of a range and when
     line GPIO0, a strapping pin that held low at a wake risks download mode, so a stray LED
     flash from a floating line is possible) and
     sleeps. A turn (GPIO1, GPIO2) or a touch (the touch interrupt, GPIO7) wakes it; a wake line
-    already low is left out of that sleep. Woken and still at 10 % or less without USB, it shows
-    the message for 3 s and sleeps again, without starting Wi-Fi.
+    already low is left out of that sleep. Woken and still at 10 % or less, it shows the message
+    without starting Wi-Fi and watches the rail for 60 s: USB, or the rail rising 20 mV above its
+    lowest reading since the wake on two readings in a row (a charger on a flat cell), starts it
+    as usual and counts as charging; otherwise it sleeps again. To revive an empty knob, plug in
+    the charger and touch or turn it.
   - **The sleep is not off.** The rail stays on: the 12 WS2812s draw about 0.3-1 mA each even
     when dark, the rail divider about 0.2 mA, so the sleep current is an estimate of 4-13 mA. It
     has **not been measured**; measure it before relying on it. Do not count on a cell

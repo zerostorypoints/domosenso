@@ -68,9 +68,11 @@ static constexpr uint32_t RAIL_HISTORY_MS = 30000;
 // a rise counts only when it is sustained and far from a load change: rising starts when the
 // averaged rail rose at least RISE_V in each of the last two 2-minute windows and no screen-state
 // or Wi-Fi change happened since LOAD_QUIET_MS before the older window began (9 minutes in all).
-// It ends at once on a fall of RISE_V over one window (unplugged; a load rise also gives one: a
-// missed charge is safe, a false one blocks the power-down), or after 10 minutes with less than
-// STEADY_V of rise (a charging cell rises).
+// It ends on a fall of RISE_V over one window that began LOAD_QUIET_MS after the last load change
+// (unplugged; a charger's rail also sags when the load grows, e.g. Wi-Fi coming on), or after 10
+// minutes with less than STEADY_V of rise (a charging cell rises). USB above USB_ON_V is seen at
+// once either way. An unplug right after a load change is seen up to ~7 minutes late, which
+// delays a power-down by as much.
 static constexpr float RISE_V = 0.020f;
 static constexpr float STEADY_V = 0.005f;
 static constexpr size_t RISE_WINDOW = 4;  // history points (30 s apart): 2 minutes
@@ -80,9 +82,10 @@ static constexpr uint32_t LOAD_QUIET_MS = 5 * 60000;
 static constexpr int LOW_PERCENT = 20, LOW_CLEAR_PERCENT = 30, EMPTY_PERCENT = 10;
 static constexpr uint32_t EMPTY_AFTER_MS = 30000;  // at or below EMPTY_PERCENT this long: the message
 static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, then the power-down
-// Woken from the empty sleep and still empty: the message this long, then sleep again. No
-// plausible reading this long after boot: the knob starts as usual (nothing decided on no reading).
-static constexpr uint32_t EMPTY_AGAIN_SHOW_MS = 3000;
+// Woken from the empty sleep and still empty: the message, and the rail watched this long for a
+// charger (a rise), then sleep again. No plausible reading this long after boot: the knob starts
+// as usual (nothing decided on no reading).
+static constexpr uint32_t EMPTY_AGAIN_WATCH_MS = 60000;
 static constexpr uint32_t EMPTY_AGAIN_WAIT_MS = 15000;
 // Deep sleep (prepare_deep_sleep): the outputs held, so nothing floats while the chip sleeps. The
 // backlight (GPIO21) low; the touch controller's reset (GPIO8) and the display's (GPIO17) high, so
@@ -328,6 +331,18 @@ void KnobUI::on_battery_(float v) {
     return;
   }
   this->rail_valid_ = true;
+  if (this->after_empty_) {
+    // After the empty sleep: a rise over the lowest raw reading since the wake (the load only
+    // grows then, so a rise is a charger, not the cell relaxing). Two readings in a row count.
+    if (std::isnan(this->wake_min_v_) || v < this->wake_min_v_) {
+      this->wake_min_v_ = v;
+      this->wake_rises_ = 0;
+    } else if (v >= this->wake_min_v_ + RISE_V) {
+      this->wake_rises_++;
+    } else {
+      this->wake_rises_ = 0;
+    }
+  }
   this->rail_avg_ = std::isnan(this->rail_avg_) ? v : this->rail_avg_ + RAIL_EMA * (v - this->rail_avg_);
   if (this->rail_count_ == 0 || now - this->rail_history_ms_ >= RAIL_HISTORY_MS) {
     this->rail_history_ms_ = now;
@@ -338,7 +353,8 @@ void KnobUI::on_battery_(float v) {
     this->rail_history_[this->rail_count_ - 1] = this->rail_avg_;
     const size_t n = this->rail_count_;
     const float *h = this->rail_history_;
-    if (n > RISE_WINDOW && h[n - 1] - h[n - 1 - RISE_WINDOW] <= -RISE_V) {
+    const bool fall_quiet = now - this->load_change_ms_ >= LOAD_QUIET_MS + RISE_WINDOW * RAIL_HISTORY_MS;
+    if (n > RISE_WINDOW && fall_quiet && h[n - 1] - h[n - 1 - RISE_WINDOW] <= -RISE_V) {
       this->rising_ = false;
     } else if (n > 2 * RISE_WINDOW) {
       const bool quiet = now - this->load_change_ms_ >= LOAD_QUIET_MS + 2 * RISE_WINDOW * RAIL_HISTORY_MS;
@@ -383,8 +399,8 @@ void KnobUI::loop() {
     this->last_online_check_ms_ = now;
     this->check_online_();
   }
+  this->check_battery_();  // first: USB is known before check_after_empty_ judges the battery
   this->check_after_empty_();
-  this->check_battery_();
   // A toggle no push confirmed: the knob asks for its values again (the focus), which shows the
   // light's state.
   bool expired = false;
@@ -456,6 +472,8 @@ void KnobUI::check_online_() {
 }
 
 // Wi-Fi off after wifi_off_after_min without a touch or turn (battery); any input turns it on.
+// On the charger (USB or charging) Wi-Fi stays on, and comes back on if it was off; the timer
+// counts again from the moment the knob leaves the charger (the owner's rule).
 void KnobUI::check_wifi_() {
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
@@ -465,15 +483,26 @@ void KnobUI::check_wifi_() {
   const uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (this->after_empty_)
     return;  // check_after_empty_ decides (a touch now must not start Wi-Fi on an empty cell)
+  const bool charger = this->on_usb_ || this->charging_;
+  if (charger)
+    this->charger_ms_ = now;  // the last moment on the charger: the timer starts from it
   if (this->wifi_off_) {
-    // An input since Wi-Fi went off (LVGL's inactivity is shorter than the time since): on again.
-    if (idle < now - this->wifi_change_ms_)
+    // An input since Wi-Fi went off (LVGL's inactivity is shorter than the time since), or the
+    // charger: on again.
+    if (charger) {
+      ESP_LOGI(TAG, "on the charger: Wi-Fi on");
       this->wake_wifi_();
+    } else if (idle < now - this->wifi_change_ms_) {
+      this->wake_wifi_();
+    }
     return;
   }
-  // The only thing that switches Wi-Fi off (the owner's rule): this long since the last input,
-  // never during an OTA. A reconnect that takes long keeps trying (ESPHome's own retries).
-  if (this->wifi_off_after_min_ > 0 && !this->ota_active_ && idle > this->wifi_off_after_min_ * 60000) {
+  // The only thing that switches Wi-Fi off (the owner's rule): this long since the last input and
+  // since the knob left the charger, never on it, never during an OTA. A reconnect that takes
+  // long keeps trying (ESPHome's own retries).
+  const uint32_t off_ms = this->wifi_off_after_min_ * 60000;
+  if (this->wifi_off_after_min_ > 0 && !this->ota_active_ && !charger && idle > off_ms &&
+      now - this->charger_ms_ > off_ms) {
     ESP_LOGI(TAG, "Wi-Fi off after %u min without a touch or turn; any input turns it on",
              (unsigned) this->wifi_off_after_min_);
     this->wifi_off_ = true;
@@ -554,28 +583,42 @@ void KnobUI::check_battery_() {
     this->power_down_();
 }
 
-// Woken from the empty sleep: the first plausible reading decides. Still empty and no USB: the
-// message for EMPTY_AGAIN_SHOW_MS, then sleep again, Wi-Fi never started (a wake loop costs a
-// few seconds each). Else Wi-Fi starts and the knob runs as usual. (Charging by the rail's trend
-// cannot be seen this early; a charger with a flat cell reads well above EMPTY_PERCENT.)
+// Woken from the empty sleep (Wi-Fi off, input ignored). It runs as usual, Wi-Fi started, as soon
+// as one of these holds: USB (a rail above USB_ON_V), the estimate above EMPTY_PERCENT (a charger
+// with a flat cell usually reads well above it), or the rail rising: two readings in a row at
+// least RISE_V above the lowest one since the wake (a charger below USB_ON_V; then charging).
+// Still empty with none of these: "Connect the charger" while the rail is watched for
+// EMPTY_AGAIN_WATCH_MS, then sleep again.
 void KnobUI::check_after_empty_() {
   if (!this->after_empty_ || this->powering_down_ || !this->built_)
     return;
   const uint32_t now = millis();
+  const bool rose = this->wake_rises_ >= 2;
+  if (this->on_usb_ || rose || (this->rail_valid_ && this->percent_ > EMPTY_PERCENT)) {
+    if (rose && !this->on_usb_) {
+      this->rising_ = true;  // a charger below USB_ON_V: charging (the trend's rules end it)
+      this->charging_ = true;
+      this->low_ = false;
+    }
+    ESP_LOGI(TAG, "battery %d %% (rail %.2f V)%s after the empty sleep: starting Wi-Fi", this->percent_,
+             this->rail_avg_, this->on_usb_ ? ", USB" : rose ? ", rail rising (charging)" : "");
+    this->after_empty_ = false;
+    this->empty_shown_ = false;
+    this->wake_wifi_();
+    this->render_();
+    return;
+  }
   if (this->empty_shown_) {
-    if (now - this->empty_shown_ms_ >= EMPTY_AGAIN_SHOW_MS)
+    if (now - this->empty_shown_ms_ >= EMPTY_AGAIN_WATCH_MS) {
+      ESP_LOGW(TAG, "still empty after %u s, the rail not rising: sleeping again",
+               (unsigned) (EMPTY_AGAIN_WATCH_MS / 1000));
       this->power_down_();
+    }
     return;
   }
   if (this->rail_valid_ && this->percent_ >= 0) {
-    if (this->on_usb_ || this->percent_ > EMPTY_PERCENT) {
-      ESP_LOGI(TAG, "battery %d %% (rail %.2f V) after the empty sleep: starting Wi-Fi", this->percent_,
-               this->rail_avg_);
-      this->after_empty_ = false;
-      this->wake_wifi_();
-      return;
-    }
-    ESP_LOGW(TAG, "still empty after the sleep (%d %%, rail %.2f V): sleeping again", this->percent_, this->rail_avg_);
+    ESP_LOGW(TAG, "still empty after the sleep (%d %%, rail %.2f V): watching the rail for a charger", this->percent_,
+             this->rail_avg_);
     this->empty_shown_ = true;
     this->empty_shown_ms_ = now;
     lv_display_trigger_activity(nullptr);

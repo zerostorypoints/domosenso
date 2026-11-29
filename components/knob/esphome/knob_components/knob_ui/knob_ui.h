@@ -248,6 +248,7 @@ class KnobUI : public Component
   bool wifi_off_{false};       // knob_ui switched Wi-Fi off
   bool reconnecting_{false};   // woken, Wi-Fi back on, Home Assistant not yet connected
   uint32_t wifi_change_ms_{0};  // when knob_ui last switched Wi-Fi off or on
+  uint32_t charger_ms_{0};      // the last time seen on the charger (USB or charging): Wi-Fi off counts from it
   bool ota_active_{false};      // an OTA runs: Wi-Fi stays on
   // A focused view whose values do not come: the focus is re-sent once after FOCUS_RETRY_MS, and
   // after FOCUS_GIVE_UP_MS more its taps are unblocked (turns keep waiting for fresh values).
@@ -319,6 +320,8 @@ class KnobUI : public Component
   // Woken from the empty sleep: Wi-Fi stays off and input is ignored until the first plausible
   // reading says the battery is no longer empty (else the knob sleeps again).
   bool after_empty_{false};
+  float wake_min_v_{NAN};  // the lowest raw reading since that wake
+  uint8_t wake_rises_{0};  // readings in a row at least RISE_V above it (a charger)
   // The last screen-state or Wi-Fi change: the rail moves with the load, so no rise near it counts.
   uint32_t load_change_ms_{0};
 
