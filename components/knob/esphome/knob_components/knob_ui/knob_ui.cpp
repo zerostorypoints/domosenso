@@ -957,7 +957,7 @@ void KnobUI::step(int delta) {
 
 void KnobUI::turn_value_(int delta) {
   const std::string area = this->area_();
-  // Freshness is the focused view's (now_playing or media); the event and the local hold name the
+  // Freshness is the focused view's (media, now_playing or sound; light); the event and the local hold name the
   // value's view (media, light), which the integration acts on.
   const std::string key = area + "/" + this->view_name_();
   const std::string view = this->app_ == App::MEDIA ? "media" : this->app_ == App::LIGHT ? "light" : "";
@@ -2259,10 +2259,12 @@ void KnobUI::update_wave_timer_() {
     return;
   const bool run = this->model_ok_ && this->app_ == App::MEDIA && this->sub_[(int) App::MEDIA] == 2 &&
                    this->screen_ == Screen::ACTIVE;
-  if (run)
+  if (run) {
     lv_timer_resume(this->wave_timer_);
-  else
+  } else {
     lv_timer_pause(this->wave_timer_);
+    this->wave_amp_ = 0;  // every entry to Sound swells in from a flat line
+  }
 }
 
 void KnobUI::wave_tick_(lv_timer_t *timer) {
@@ -2284,12 +2286,14 @@ void KnobUI::wave_draw_(lv_event_t *e) {
   lv_area_t a;
   lv_obj_get_coords(obj, &a);
   const float cy = (a.y1 + a.y2) / 2.0f, w = (float) lv_area_get_width(&a);
+  // Local: lv_draw_line copies the points into its draw task (LVGL 9.5).
+  lv_point_precise_t pts[WAVE_POINTS];
   const size_t n = WAVE_POINTS - 1;
   for (size_t i = 0; i <= n; i++) {
     const float t = (float) i / n;
     const float taper = sinf(static_cast<float>(M_PI) * t);
-    self->wave_pts_[i].x = (lv_value_precise_t) (a.x1 + t * (w - 1));
-    self->wave_pts_[i].y = (lv_value_precise_t) lroundf(
+    pts[i].x = (lv_value_precise_t) (a.x1 + t * (w - 1));
+    pts[i].y = (lv_value_precise_t) lroundf(
         cy + self->wave_amp_ * taper * sinf(self->wave_phase_ + t * 3.0f * static_cast<float>(M_PI)));
   }
   lv_draw_line_dsc_t dsc;
@@ -2297,9 +2301,12 @@ void KnobUI::wave_draw_(lv_event_t *e) {
   dsc.color = lv_color_hex(C_MEDIA);
   dsc.width = 2;
   dsc.opa = WAVE_OPA;
-  dsc.round_start = 1;
-  dsc.round_end = 1;
-  dsc.points = self->wave_pts_;
+  // No round caps: LVGL draws a polyline as two-point segments that keep the flags, so each of
+  // the 39 joints would get two extra caps, dots 2-3x darker on a 15 % line. The taper already
+  // ends it at nothing.
+  dsc.round_start = 0;
+  dsc.round_end = 0;
+  dsc.points = pts;
   dsc.point_cnt = WAVE_POINTS;
   lv_draw_line(lv_event_get_layer(e), &dsc);
 }

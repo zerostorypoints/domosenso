@@ -296,7 +296,6 @@ class KnobUI : public Component
   lv_timer_t *wave_timer_{nullptr};
   float wave_phase_{0}, wave_amp_{0};
   static constexpr size_t WAVE_POINTS = 41;  // 40 segments, 7.4 px each
-  lv_point_precise_t wave_pts_[WAVE_POINTS]{};  // kept: the draw task reads them after the event
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};
   // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
   static constexpr size_t AIR_CELLS = 5;
