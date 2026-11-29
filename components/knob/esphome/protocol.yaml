@@ -31,7 +31,7 @@ api:
         # (the ring's icon colours, the centre's preview of the highlighted app; overview as for
         # _home, Home's preview); <room>/now_playing and <room>/media media;
         # <room>/sound sound ({now, min, avg, max, unit, online}); <room>/light and
-        # <room>/scenes light; <room>/climate climate; _home/overview overview;
+        # <room>/scenes light; <room>/climate and <room>/air climate; _home/overview overview;
         # <other room>/carousel summary
         values: string
       then:
@@ -55,7 +55,7 @@ knob_ui:
   id: knob
   # {knob, area, view, kind, target, value}: area = the knob's room (Home's pages: `_home` or the
   # other room's id), view = launcher | shortcuts | media | now_playing | sound | light | scenes |
-  # climate | carousel (`overview` for `_home`); media, now_playing and sound are Media's
+  # climate | air | carousel (`overview` for `_home`); media, now_playing and sound are Media's
   # subpages, light and scenes Light's. kind turn (value = the absolute 0-100 after the local step;
   # view media from all of Media's subpages, light from Light's first), tap (target play | next | prev on view
   # media, also from Now playing, where a tap is play; target toggle on view light: on or off),

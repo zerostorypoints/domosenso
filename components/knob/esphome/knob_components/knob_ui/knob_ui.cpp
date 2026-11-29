@@ -58,17 +58,20 @@ static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a shortcut runs
 // tap on the 1.8" screen moves a few pixels; a deliberate swipe moves 50 or more.
 static constexpr int TAP_SLOP_PX = 20;
 static constexpr int SWIPE_MIN_PX = 40;
-// Sound's wave: one sine line behind the numbers, 15 % of the Media colour, 1.5 periods across
-// WAVE_W, tapering to nothing at both ends; its amplitude follows the level (WAVE_AMP_MIN at
-// 40 dB / -70 dBFS, WAVE_AMP_MAX at 90 dB / -10 dBFS), eased per frame; the phase moves slowly.
-// WAVE_W keeps the ends (|y| <= 42 there) inside the value arc's inner edge (160 px).
+// Sound's wave: one sine line behind the numbers, half the Media colour's opacity, 1.5 periods
+// across WAVE_W, tapering to nothing at both ends; its amplitude follows the level (WAVE_AMP_MIN at
+// 40 dB / -70 dBFS and below, so a quiet room still shows a gentle wave, WAVE_AMP_MAX at 90 dB /
+// -10 dBFS), eased per frame; the phase moves slowly. At 15 % and 2 px (iteration 2b) the owner
+// saw nothing on the unit. The box (296 x 90 at WAVE_Y -10: y -55..35) keeps its corners
+// (148, 55) 158 px out, inside the value arc's inner edge (160 px).
 static constexpr int WAVE_W = 296;
 static constexpr int WAVE_Y = -10;
-static constexpr int WAVE_AMP_MIN = 4;
-static constexpr int WAVE_AMP_MAX = 28;
+static constexpr int WAVE_AMP_MIN = 8;
+static constexpr int WAVE_AMP_MAX = 40;
+static constexpr int WAVE_WIDTH = 3;
 static constexpr uint32_t WAVE_FRAME_MS = 70;  // about 14 frames a second, only while Sound shows
 static constexpr float WAVE_PHASE_STEP = 0.12f;  // radians per frame: a period in about 3.7 s
-static constexpr lv_opa_t WAVE_OPA = 38;  // 15 %
+static constexpr lv_opa_t WAVE_OPA = 128;  // 50 %
 // Now playing's volume box stays this long after the last detent.
 static constexpr uint32_t VOLUME_TOAST_MS = 1500;
 
@@ -564,6 +567,11 @@ void KnobUI::set_values(const std::string &json) {
       this->ov_playing_.clear();
     }
   }
+  // Room's Air quality went with its last air reading: back to Climate.
+  if (this->app_ == App::ROOM && this->sub_[(int) App::ROOM] >= this->subpages_(App::ROOM)) {
+    this->sub_[(int) App::ROOM] = 0;
+    this->after_move_();
+  }
   const std::string key = area + "/" + view;
   this->fresh_.insert(key);
   ESP_LOGD(TAG, "values for %s%s: %.*s", key.c_str(), hold ? " (local value held)" : "",
@@ -729,6 +737,8 @@ std::string KnobUI::view_name_() const {
     return this->sub_[(int) App::MEDIA] == 0 ? "media" : this->sub_[(int) App::MEDIA] == 1 ? "now_playing" : "sound";
   if (this->app_ == App::LIGHT)
     return this->sub_[(int) App::LIGHT] == 0 ? "light" : "scenes";
+  if (this->app_ == App::ROOM)
+    return this->sub_[(int) App::ROOM] == 0 ? "climate" : "air";  // air: answered with the climate values
   return APP_VIEWS[(int) this->app_];
 }
 
@@ -796,9 +806,24 @@ size_t KnobUI::subpages_(App app) const {
       return this->sound_entity_.empty() ? 2 : 3;  // Sound with an audio-sensor board in the room
     case App::LIGHT:
       return this->scenes_.empty() ? 1 : 2;
+    case App::ROOM:
+      return this->room_has_air_() ? 2 : 1;
     default:
       return 1;
   }
+}
+
+// Room's Air quality subpage: when the room's climate values (of `climate` or `air`, kept per area)
+// carry an air reading (score, co2, pm2_5, voc or nox). The model says only that the room has
+// Climate & air; until its values arrive Room has one subpage.
+bool KnobUI::room_has_air_() const {
+  auto it = this->climate_.find(this->room_id_);
+  if (it == this->climate_.end())
+    return false;
+  for (const auto &r : it->second.readings)
+    if (r.key != "temp" && r.key != "humidity")
+      return true;
+  return false;
 }
 
 // Stands on `app` (the launcher when the model lacks it) and, in Home, on the subpage of
@@ -951,7 +976,8 @@ void KnobUI::step(int delta) {
       this->move_home_(delta);  // an app without a value: the next subpage
       return;
     case App::ROOM:
-      return;  // no value, one subpage
+      this->move_sub_(delta);  // no value: the next subpage (Climate, Air quality)
+      return;
   }
 }
 
@@ -1107,7 +1133,7 @@ void KnobUI::on_swipe_(lv_dir_t dir) {
     return;
   if (this->app_ == App::HOME)
     this->move_home_(delta);
-  else if (this->app_ == App::MEDIA || this->app_ == App::LIGHT)
+  else if (this->app_ == App::MEDIA || this->app_ == App::LIGHT || this->app_ == App::ROOM)
     this->move_sub_(delta);
 }
 
@@ -1601,7 +1627,7 @@ void KnobUI::build_() {
   this->sound_cont_ = this->container_(this->scr_, true);
   this->wave_ = lv_obj_create(this->sound_cont_);
   lv_obj_remove_style_all(this->wave_);
-  lv_obj_set_size(this->wave_, WAVE_W, 2 * (WAVE_AMP_MAX + 4));
+  lv_obj_set_size(this->wave_, WAVE_W, 2 * (WAVE_AMP_MAX + WAVE_WIDTH + 2));  // the line's whole swing
   lv_obj_align(this->wave_, LV_ALIGN_CENTER, 0, WAVE_Y);
   lv_obj_remove_flag(this->wave_, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(this->wave_, LV_OBJ_FLAG_SCROLLABLE);
@@ -1638,9 +1664,17 @@ void KnobUI::build_() {
   // Climate & air: the level (the Ramka's colours) over the temperature, then humidity and air.
   this->climate_cont_ = this->container_(this->scr_, true);
   // A view that shows: no value arc (mockup 2026-11-28-climate-view, approved by the owner).
-  this->k_verdict_ = this->label_(this->climate_cont_, this->font_small_, C_MUTED, -92, 220);
+  this->k_verdict_ = this->label_(this->climate_cont_, this->font_medium_, C_MUTED, -52, 240);
   this->k_big_ = this->label_(this->climate_cont_, this->font_large_, C_TEXT, -40, 0);
-  this->k_humidity_ = this->label_(this->climate_cont_, this->font_small_, C_MUTED, 12, 240);
+  this->k_humidity_ = this->label_(this->climate_cont_, this->font_large_, C_TEXT, 40, 0);
+  for (lv_obj_t **d : {&this->k_big_dot_, &this->k_humidity_dot_}) {
+    *d = lv_obj_create(this->climate_cont_);
+    lv_obj_remove_style_all(*d);
+    lv_obj_set_size(*d, 12, 12);
+    lv_obj_set_style_radius(*d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(*d, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(*d, LV_OBJ_FLAG_CLICKABLE);
+  }
   for (size_t i = 0; i < AIR_CELLS; i++) {
     this->k_cells_[i] = this->label_(this->climate_cont_, this->font_small_, C_TEXT, 0, 0);
     lv_obj_t *d = lv_obj_create(this->climate_cont_);
@@ -2146,10 +2180,11 @@ static std::string reading_text(const Reading &r) {
   return buf;
 }
 
-// Climate & air (a view that shows): the verdict "● <air level>" in its colour when the room has
-// air readings and an `air_level`; the temperature big (else the humidity); "NN % <humidity>"; the
-// air readings in rows of three and two, each with a dot in its own level's colour (`levels`), else
-// the room's. The thin ring takes the room's overall `level` colour at 40 %, neutral without one.
+// Room (a view that shows), two subpages. Climate: the temperature big (else the humidity), the
+// humidity big under it, each with a dot in its own level's colour. Air quality: the verdict
+// "● <air level>" in its colour when the room has an `air_level`, the air readings in rows of three
+// and two, each with a dot in its own level's colour (`levels`), else the room's. The thin ring
+// takes the room's overall `level` colour at 40 %, neutral without one.
 void KnobUI::render_climate_() {
   const ClimateValues &c = this->climate_[this->area_()];
   if (c.level.empty() || level_color(c.level) == C_GREY) {
@@ -2173,27 +2208,42 @@ void KnobUI::render_climate_() {
     big = humidity;  // no temperature: the humidity is the big number
     humidity = nullptr;
   }
-  // The verdict is the air's (`air_level`): temperature and humidity have their own lines.
-  const bool verdict = !c.air_level.empty() && !air.empty();
+  // Two subpages (iteration 2c): Climate, the temperature and the humidity large, each with a dot
+  // in its own level's colour (`levels`; none without one); Air quality, the verdict "● Good" (the
+  // air readings' `air_level`) over the readings in rows of three and two.
+  const bool air_page = this->sub_[(int) App::ROOM] == 1;
+  auto own_level = [&](const Reading *r, lv_obj_t *dot, lv_obj_t *label) {
+    auto it = r != nullptr ? c.levels.find(r->key) : c.levels.end();
+    const bool there = it != c.levels.end() && level_color(it->second) != C_GREY;
+    show(dot, there && !air_page);
+    if (there) {
+      lv_obj_set_style_bg_color(dot, lv_color_hex(level_color(it->second)), 0);
+      lv_obj_update_layout(label);
+      lv_obj_align_to(dot, label, LV_ALIGN_OUT_LEFT_MID, -10, 0);
+    }
+  };
+  show(this->k_big_, !air_page && (big != nullptr || !c.known));
+  set_text(this->k_big_, big != nullptr ? reading_text(*big) : "–");
+  // With the humidity: the temperature over it; alone: in the middle.
+  lv_obj_align(this->k_big_, LV_ALIGN_CENTER, 0, humidity != nullptr ? -42 : 0);
+  show(this->k_humidity_, !air_page && humidity != nullptr);
+  if (humidity != nullptr)
+    set_text(this->k_humidity_, reading_text(*humidity));
+  own_level(big, this->k_big_dot_, this->k_big_);
+  own_level(humidity, this->k_humidity_dot_, this->k_humidity_);
+  const bool verdict = air_page && !c.air_level.empty() && !air.empty();
   show(this->k_verdict_, verdict);
   if (verdict) {
     const std::string key = "level_" + c.air_level;
     set_text(this->k_verdict_, "● " + this->str_(key.c_str(), c.air_level.c_str()));
     lv_obj_set_style_text_color(this->k_verdict_, lv_color_hex(level_color(c.air_level)), 0);
   }
-  show(this->k_big_, big != nullptr || !c.known);
-  set_text(this->k_big_, big != nullptr ? reading_text(*big) : "–");
-  show(this->k_humidity_, humidity != nullptr);
-  if (humidity != nullptr) {
-    // "40 %", and the word when the model's strings carry one (`humidity`).
-    const std::string word = this->str_("humidity", "");
-    set_text(this->k_humidity_, reading_text(*humidity) + (word.empty() ? "" : " " + word));
-  }
   // Rows of three, then two, centred; a cell is the dot, then the reading.
-  static const int ROW_Y[2] = {50, 82};
+  // Under the verdict (medium, y -52): rows at -2 and 34, the widest cell's corner ~150 px out.
+  static const int ROW_Y[2] = {-2, 34};
   static const int COLS_3[3] = {-100, 0, 100};
   static const int COLS_2[2] = {-52, 52};
-  const size_t n = std::min(air.size(), AIR_CELLS);
+  const size_t n = air_page ? std::min(air.size(), AIR_CELLS) : 0;
   for (size_t i = 0; i < AIR_CELLS; i++) {
     const bool there = i < n;
     show(this->k_cells_[i], there);
@@ -2264,6 +2314,7 @@ void KnobUI::update_wave_timer_() {
   } else {
     lv_timer_pause(this->wave_timer_);
     this->wave_amp_ = 0;  // every entry to Sound swells in from a flat line
+    this->wave_logged_ = false;
   }
 }
 
@@ -2277,7 +2328,7 @@ void KnobUI::wave_tick_(lv_timer_t *timer) {
   self->wave_phase_ += WAVE_PHASE_STEP;
   if (self->wave_phase_ > 2 * static_cast<float>(M_PI))
     self->wave_phase_ -= 2 * static_cast<float>(M_PI);
-  lv_obj_invalidate(self->wave_);  // only its 296 x 64 px box is drawn again
+  lv_obj_invalidate(self->wave_);  // only its box is drawn again
 }
 
 void KnobUI::wave_draw_(lv_event_t *e) {
@@ -2299,7 +2350,7 @@ void KnobUI::wave_draw_(lv_event_t *e) {
   lv_draw_line_dsc_t dsc;
   lv_draw_line_dsc_init(&dsc);
   dsc.color = lv_color_hex(C_MEDIA);
-  dsc.width = 2;
+  dsc.width = WAVE_WIDTH;
   dsc.opa = WAVE_OPA;
   // No round caps: LVGL draws a polyline as two-point segments that keep the flags, so each of
   // the 39 joints would get two extra caps, dots 2-3x darker on a 15 % line. The taper already
@@ -2309,6 +2360,12 @@ void KnobUI::wave_draw_(lv_event_t *e) {
   dsc.points = pts;
   dsc.point_cnt = WAVE_POINTS;
   lv_draw_line(lv_event_get_layer(e), &dsc);
+  if (!self->wave_logged_) {
+    self->wave_logged_ = true;
+    ESP_LOGD(TAG, "Sound wave drawn: amplitude %.1f px (target %.1f), box %dx%d at (%d, %d), timer %s",
+             self->wave_amp_, self->wave_target_(), (int) lv_area_get_width(&a), (int) lv_area_get_height(&a),
+             (int) a.x1, (int) a.y1, lv_timer_get_paused(self->wave_timer_) ? "paused" : "running");
+  }
 }
 
 }  // namespace esphome::knob_ui

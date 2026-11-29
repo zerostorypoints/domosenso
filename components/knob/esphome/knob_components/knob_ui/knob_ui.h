@@ -231,7 +231,8 @@ class KnobUI : public Component
   App from_{App::LAUNCHER};
   Overlay overlay_{Overlay::NONE};
   size_t home_idx_{0};  // Home's subpage
-  // Media's and Light's subpage (Media: 0 Controls, 1 Now playing, 2 Sound; Light: 0 brightness, 1 Scenes);
+  // Media's, Light's and Room's subpage (Room: 0 Climate, 1 Air quality; Media: 0 Controls, 1 Now
+  // playing, 2 Sound; Light: 0 brightness, 1 Scenes);
   // kept while the launcher is open, so a swipe down back to the app returns to it.
   uint8_t sub_[APP_COUNT]{};
   int ring_pick_{0};    // the launcher's highlighted entry, an index of apps_
@@ -295,11 +296,13 @@ class KnobUI : public Component
   lv_obj_t *wave_{nullptr};
   lv_timer_t *wave_timer_{nullptr};
   float wave_phase_{0}, wave_amp_{0};
+  bool wave_logged_{false};  // the first frame of each visit to Sound is logged (DEBUG)
   static constexpr size_t WAVE_POINTS = 41;  // 40 segments, 7.4 px each
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};
   // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
   static constexpr size_t AIR_CELLS = 5;
   lv_obj_t *climate_cont_{nullptr}, *k_verdict_{nullptr}, *k_big_{nullptr}, *k_humidity_{nullptr};
+  lv_obj_t *k_big_dot_{nullptr}, *k_humidity_dot_{nullptr};  // Climate: each value's level
   lv_obj_t *k_cells_[AIR_CELLS]{}, *k_dots_[AIR_CELLS]{};
   lv_obj_t *ring_{nullptr};  // the thin rim of the views that show (Climate & air, the overview)
   lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, Light's Scenes, the input wheel over Media
@@ -337,6 +340,7 @@ class KnobUI : public Component
   uint32_t app_color_(App app) const;
   bool app_present_(App app) const;
   size_t subpages_(App app) const;
+  bool room_has_air_() const;
   bool scenes_page_() const { return this->app_ == App::LIGHT && this->sub_[(int) App::LIGHT] == 1; }
 
   void enter_app_(App app, bool keep_pick);

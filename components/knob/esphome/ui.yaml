@@ -23,8 +23,9 @@
 #   15 minutes, a faint wave); turn = volume on all, Now playing and Sound show it in a box for
 #   1.5 s; Light: the room's light, two subpages: the brightness
 #   (turn; tap = on / off) and Scenes, when it has scenes (the scene wheel inline: turn = highlight,
-#   tap = select); Room: the
-#   room's Climate & air, level colours of the Ramka; Home: the overview, then each other room's
+#   tap = select); Room: Climate (temperature and humidity, large, each with its level's dot),
+#   then Air quality when the room has air readings (the verdict, the readings), level colours of
+#   the Ramka, turn or swipe = the other one; Home: the overview, then each other room's
 #   summary, read only (turn or swipe = the next one);
 # - every app has an icon and a colour (palette.h): the header shows both, the value arc and the
 #   dots take the colour, the dots count the app's subpages;
