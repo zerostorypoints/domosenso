@@ -17,10 +17,16 @@ function merge(data, patch) {
   return out;
 }
 
-// A demo home with invented names: three areas, scenes in the lounge, one presence sensor.
-function demo(settings = {}) {
+// The MDI subset the firmware draws (the integration's knob_icons.json), a few of them.
+const ICONS = ["mdi:gesture-tap", "mdi:lightning-bolt", "mdi:music", "mdi:lightbulb", "mdi:home", "mdi:movie", "mdi:weather-night"];
+
+// A demo home with invented names: three areas, the knob in the lounge (scenes there), one
+// presence sensor.
+function demo(settings = {}, { knobArea = { id: "lounge", name: "Lounge" } } = {}) {
   return {
     settings: merge({ areas: {}, home_actions: [], radar: { enabled: false, entity_id: null } }, settings),
+    knob_area: knobArea,
+    icons: ICONS,
     areas: [
       { id: "lounge", name: "Lounge", has: { media: true, light: true, climate: true } },
       { id: "galley", name: "Galley", has: { media: false, light: true, climate: false } },
@@ -51,8 +57,14 @@ function hassOf(data = demo(), { entries = [{ entry_id: ENTRY, domain: "domosens
     states[id] = { state: value, attributes: { unit_of_measurement: unit, friendly_name: id } };
     entities[id] = { entity_id: id, platform: "domosenso_knob", translation_key: key, device_id: "dev-knob" };
   }
+  const startView = "select.sofa_knob_start_view";
+  states[startView] = { state: "last", attributes: { friendly_name: startView,
+    options: ["last", "launcher", "app:shortcuts", "app:media", "app:light", "app:room", "app:home"] } };
+  entities[startView] = { entity_id: startView, platform: "domosenso_knob", translation_key: "start_view", device_id: "dev-knob" };
+  const services = [];
   return {
-    calls, data,
+    calls, data, services,
+    async callService(domain, service, data) { services.push([domain, service, data]); },
     locale: { language: lang }, language: lang,
     states, entities,
     devices: { "dev-knob": { id: "dev-knob", config_entries: ["esphome-entry", ENTRY] } },
@@ -85,6 +97,8 @@ const pick = (select, value) => { select.value = value; select.dispatchEvent(new
 const updates = (hass) => hass.calls.filter((c) => c.type === "domosenso_knob/settings/update").map((c) => c.patch);
 const areaIds = (card) => $$(card, ".area").map((a) => a.dataset.area);
 const area = (card, id) => $(card, `.area[data-area="${id}"]`);
+// The knob's own room, at the top of the card.
+const room = (card) => $(card, ".knob-room");
 
 beforeEach(() => { document.body.innerHTML = ""; });
 
@@ -92,13 +106,13 @@ test("renders areas from settings", async () => {
   const hass = hassOf(demo({ areas: { den: { position: -1 }, galley: { visible: false } } }));
   const card = await mount(hass, { entry_id: ENTRY });
   assert.deepEqual(hass.calls[0], { type: "domosenso_knob/settings", entry_id: ENTRY });
-  // By position, then the integration's order: the same sort as the model's.
-  assert.deepEqual(areaIds(card), ["den", "lounge", "galley"]);
-  assert.deepEqual($$(card, ".area .area-name").map((n) => n.textContent), ["Den", "Lounge", "Galley"]);
+  // Home: the other rooms, by position, then the integration's order (the model's sort); the
+  // knob's own room is not among them.
+  assert.deepEqual(areaIds(card), ["den", "galley"]);
+  assert.deepEqual($$(card, ".area .area-name").map((n) => n.textContent), ["Den", "Galley"]);
   assert.equal(area(card, "galley").querySelector(".visible").getAttribute("aria-checked"), "false");
-  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "true");
-  // The views say what the menu's modes take, too (the controller's ruling).
-  assert.match(shadowText(card), /also decide whether the room appears in the menu's modes/);
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "true");
+  assert.equal($(card, ".rooms h2").textContent, "Home");
 });
 
 test("without an entry_id the single loaded knob is found with config_entries/get", async () => {
@@ -106,7 +120,7 @@ test("without an entry_id the single loaded knob is found with config_entries/ge
   const card = await mount(hass);
   assert.deepEqual(hass.calls[0], { type: "config_entries/get", domain: "domosenso_knob" });
   assert.deepEqual(hass.calls[1], { type: "domosenso_knob/settings", entry_id: ENTRY });
-  assert.equal(areaIds(card).length, 3);
+  assert.equal(areaIds(card).length, 2);
 });
 
 test("two knobs and no entry_id: a hint, no settings call", async () => {
@@ -120,25 +134,26 @@ test("two knobs and no entry_id: a hint, no settings call", async () => {
 test("toggling visible sends patch {areas:{id:{visible:false}}}", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
-  click(area(card, "lounge").querySelector(".visible"));
+  click(area(card, "den").querySelector(".visible"));
   await tick();
-  assert.deepEqual(updates(hass), [{ areas: { lounge: { visible: false } } }]);
-  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "false");
+  assert.deepEqual(updates(hass), [{ areas: { den: { visible: false } } }]);
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
 });
 
 test("a view switch sends the area's views, in the fixed order", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
-  click(area(card, "lounge").querySelector('.view[data-view="light"]'));
+  click(room(card).querySelector('.view[data-view="light"]'));
   await tick();
-  click(area(card, "lounge").querySelector('.view[data-view="light"]'));
+  click(room(card).querySelector('.view[data-view="light"]'));
   await tick();
   assert.deepEqual(updates(hass), [{ areas: { lounge: { views: ["media", "climate"] } } },
     { areas: { lounge: { views: ["media", "light", "climate"] } } }]);
 });
 
 test("reordering sends positions", async () => {
-  const hass = hassOf();
+  // Without an area every room is on Home.
+  const hass = hassOf(demo({}, { knobArea: null }));
   const card = await mount(hass, { entry_id: ENTRY });
   const lounge = area(card, "lounge");
   assert.equal(lounge.querySelector(".up").disabled, true);
@@ -149,6 +164,15 @@ test("reordering sends positions", async () => {
   click(area(card, "den").querySelector(".up"));
   await tick();
   assert.deepEqual(updates(hass)[1], { areas: { galley: { position: 0 }, den: { position: 1 }, lounge: { position: 2 } } });
+});
+
+test("reordering Home renumbers the other rooms only", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  click(area(card, "galley").querySelector(".down"));
+  await tick();
+  assert.deepEqual(updates(hass), [{ areas: { den: { position: 0 }, galley: { position: 1 } } }]);
+  assert.deepEqual(areaIds(card), ["den", "galley"]);
 });
 
 test("the player: Default or one of the players", async () => {
@@ -167,15 +191,15 @@ test("the player: Default or one of the players", async () => {
 test("favourite scenes keep order", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
-  const labels = () => [...area(card, "lounge").querySelectorAll(".scene")].map((s) =>
+  const labels = () => [...room(card).querySelectorAll(".scene")].map((s) =>
     `${s.querySelector(".scene-name").textContent}:${s.querySelector(".pick").getAttribute("aria-checked")}`);
   // null: every scene, in the default order.
   assert.deepEqual(labels(), ["Bright:true", "Film:true", "Dinner:true"]);
-  click(area(card, "lounge").querySelector('.scene[data-scene="scene.lounge_bright"] .pick'));
+  click(room(card).querySelector('.scene[data-scene="scene.lounge_bright"] .pick'));
   await tick();
-  click(area(card, "lounge").querySelector('.scene[data-scene="scene.lounge_dinner"] .up'));
+  click(room(card).querySelector('.scene[data-scene="scene.lounge_dinner"] .up'));
   await tick();
-  click(area(card, "lounge").querySelector('.scene[data-scene="scene.lounge_bright"] .pick'));
+  click(room(card).querySelector('.scene[data-scene="scene.lounge_bright"] .pick'));
   await tick();
   assert.deepEqual(updates(hass), [
     { areas: { lounge: { scenes: ["scene.lounge_film", "scene.lounge_dinner"] } } },
@@ -183,7 +207,7 @@ test("favourite scenes keep order", async () => {
     { areas: { lounge: { scenes: ["scene.lounge_dinner", "scene.lounge_film", "scene.lounge_bright"] } } },
   ]);
   assert.deepEqual(labels(), ["Dinner:true", "Film:true", "Bright:true"]);
-  click(area(card, "lounge").querySelector(".scenes-all"));
+  click(room(card).querySelector(".scenes-all"));
   await tick();
   assert.deepEqual(updates(hass)[3], { areas: { lounge: { scenes: null } } });
   assert.deepEqual(labels(), ["Bright:true", "Film:true", "Dinner:true"]);
@@ -220,7 +244,7 @@ test("quick action add/remove sends home_actions", async () => {
 test("an area's quick actions are that area's actions list", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
-  pick(area(card, "lounge").querySelector('.actions[data-list="lounge"] select.add'), "scene.lounge_film");
+  pick($(card, '.actions[data-list="lounge"] select.add'), "scene.lounge_film");
   await tick();
   assert.deepEqual(updates(hass), [{ areas: { lounge: { actions: [
     { entity_id: "scene.lounge_film", label: "Film", icon: null, confirm: false }] } } }]);
@@ -259,17 +283,19 @@ test("a failed save shows the error and puts the stored settings back", async ()
     if (msg.type === "domosenso_knob/settings/update") throw { code: "invalid_format", message: "no" };
     return structuredClone(hass.data);
   };
-  click(area(card, "lounge").querySelector(".visible"));
+  click(area(card, "den").querySelector(".visible"));
   await tick();
-  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "true");
+  assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "true");
   assert.match(shadowText(card), /not saved: no/);
 });
 
 test("the card's language follows its config", async () => {
   const card = await mount(hassOf(), { entry_id: ENTRY, lang: "pl" });
-  assert.equal($(card, ".rooms h2").textContent, "Pokoje");
+  assert.equal($(card, ".shortcuts h2").textContent, "Skróty");
+  assert.equal($(card, ".knob-room h2").textContent, "Pokój tego pokrętła: Lounge");
   const de = await mount(hassOf(demo(), { lang: "de" }), { entry_id: ENTRY });
-  assert.equal($(de, ".rooms h2").textContent, "Räume");
+  assert.equal($(de, ".shortcuts h2").textContent, "Kurzbefehle");
+  assert.equal($(de, ".rooms h2").textContent, "Wohnung");
 });
 
 // --- review fixes -------------------------------------------------------------------------------
@@ -300,18 +326,18 @@ test("editing a label then clicking into the icon field keeps the icon field foc
 test("a re-render gives the focus back to the same control", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
-  const sw = area(card, "lounge").querySelector(".visible");
+  const sw = area(card, "den").querySelector(".visible");
   sw.focus();
   click(sw);
   await tick();
-  const again = area(card, "lounge").querySelector(".visible");
+  const again = area(card, "den").querySelector(".visible");
   assert.notEqual(again, sw);
   assert.equal(card.shadowRoot.activeElement, again);
 });
 
 // A callWS whose updates wait until the test answers them, in order.
-function deferredHass() {
-  const hass = hassOf();
+function deferredHass(data = demo()) {
+  const hass = hassOf(data);
   const inner = hass.callWS.bind(hass);
   hass.waiting = [];
   hass.callWS = (msg) => {
@@ -331,21 +357,21 @@ function deferredHass() {
 test("a pending change stays shown when the write before it is answered", async () => {
   const hass = deferredHass();
   const card = await mount(hass, { entry_id: ENTRY });
-  click(area(card, "lounge").querySelector(".visible"));
+  click(area(card, "galley").querySelector(".visible"));
   click(area(card, "den").querySelector(".visible"));
   await tick();
   hass.answer();
   await tick();
-  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "false");
+  assert.equal(area(card, "galley").querySelector(".visible").getAttribute("aria-checked"), "false");
   assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
   hass.answer();
   await tick();
-  assert.deepEqual(updates(hass), [{ areas: { lounge: { visible: false } } }, { areas: { den: { visible: false } } }]);
+  assert.deepEqual(updates(hass), [{ areas: { galley: { visible: false } } }, { areas: { den: { visible: false } } }]);
   assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
 });
 
 test("two queued patches, the first refused: the second is dropped and the stored settings show", async () => {
-  const hass = deferredHass();
+  const hass = deferredHass(demo({}, { knobArea: null }));
   const card = await mount(hass, { entry_id: ENTRY });
   click(area(card, "lounge").querySelector(".down"));
   click(area(card, "lounge").querySelector(".down"));    // built on the first move
@@ -359,10 +385,11 @@ test("two queued patches, the first refused: the second is dropped and the store
   assert.match(shadowText(card), /not saved: no/);
 });
 
-test("a room with no view says it is hidden on the knob and in the menu", async () => {
-  const card = await mount(hassOf(demo({ areas: { galley: { views: [] } } })), { entry_id: ENTRY });
-  assert.equal(area(card, "galley").querySelector(".views-empty").textContent, "Hidden on the knob and in the menu.");
-  assert.equal(area(card, "lounge").querySelector(".views-empty"), null);
+test("a room with no view says it is not on Home; the knob's room, what the launcher keeps", async () => {
+  const card = await mount(hassOf(demo({ areas: { galley: { views: [] }, lounge: { views: [] } } })), { entry_id: ENTRY });
+  assert.equal(area(card, "galley").querySelector(".views-empty").textContent, "Not on Home.");
+  assert.equal(area(card, "den").querySelector(".views-empty"), null);
+  assert.equal(room(card).querySelector(".views-empty").textContent, "The launcher shows Shortcuts and Home only.");
 });
 
 test("a new entry_id loads that knob; the same config again does not", async () => {
@@ -390,10 +417,10 @@ test("back on the page the choices are read again", async () => {
 test("unticking the last favourite scene sends null (all scenes), not an empty list", async () => {
   const hass = hassOf(demo({ areas: { lounge: { scenes: ["scene.lounge_film"] } } }));
   const card = await mount(hass, { entry_id: ENTRY });
-  click(area(card, "lounge").querySelector('.scene[data-scene="scene.lounge_film"] .pick'));
+  click(room(card).querySelector('.scene[data-scene="scene.lounge_film"] .pick'));
   await tick();
   assert.deepEqual(updates(hass), [{ areas: { lounge: { scenes: null } } }]);
-  assert.match(area(card, "lounge").querySelector(".scenes .hint").textContent, /default/);
+  assert.match(room(card).querySelector(".scenes .hint").textContent, /default/);
 });
 
 test("more scenes than the knob takes: from the default, a change sends at most 24", async () => {
@@ -401,7 +428,7 @@ test("more scenes than the knob takes: from the default, a change sends at most 
   data.scenes.lounge = Array.from({ length: 30 }, (_, i) => ({ id: `scene.lounge_${i}`, label: `Scene ${i}` }));
   const hass = hassOf(data);
   const card = await mount(hass, { entry_id: ENTRY });
-  const rows = [...area(card, "lounge").querySelectorAll(".scene")];
+  const rows = [...room(card).querySelectorAll(".scene")];
   // The 25th and later are what the knob does not show: off, and not switchable while 24 are on.
   assert.equal(rows[23].querySelector(".pick").getAttribute("aria-checked"), "true");
   assert.equal(rows[24].querySelector(".pick").getAttribute("aria-checked"), "false");
@@ -427,10 +454,22 @@ test("a quick action or radar sensor Home Assistant no longer has is marked not 
   assert.match($(card, '.radar select option[value="binary_sensor.old_presence"]').textContent, /not found/);
 });
 
-test("the card says the icon is not shown on the knob yet", async () => {
-  const card = await mount(hassOf(demo({ home_actions: [{ entity_id: "script.good_night", label: "Night", icon: "mdi:moon", confirm: false }] })),
-    { entry_id: ENTRY });
-  assert.equal($(card, '.actions[data-list="home"] .icon-note').textContent, "The icon is not shown on the knob yet.");
+test("icon outside the subset is marked generic", async () => {
+  const night = { entity_id: "script.good_night", confirm: false };
+  const card = await mount(hassOf(demo({ home_actions: [{ ...night, label: "Night", icon: "mdi:weather-night" },
+    { ...night, label: "Moon", icon: "mdi:moon" }, { ...night, label: "Plain", icon: null }] })), { entry_id: ENTRY });
+  const states = $$(card, '.actions[data-list="home"] .action .icon-state');
+  assert.deepEqual(states.map((n) => n.textContent), ["Drawn on the knob", "Shown as a generic icon", "Shown as a generic icon"]);
+  assert.deepEqual(states.map((n) => n.dataset.drawn), ["true", "false", "false"]);
+  // The preview shows what the knob draws: the generic icon for one outside the subset.
+  assert.deepEqual($$(card, '.actions[data-list="home"] .action > ha-icon').map((n) => n.getAttribute("icon")),
+    ["mdi:weather-night", "mdi:gesture-tap", "mdi:gesture-tap"]);
+  // Typing an icon updates the hint without a re-render.
+  const field = $(card, '.actions[data-list="home"] .action[data-index="1"] input.icon');
+  field.value = "mdi:movie";
+  field.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick();
+  assert.equal($(card, '.actions[data-list="home"] .action[data-index="1"] .icon-state').textContent, "Drawn on the knob");
 });
 
 test("a change made while a reload is out is not dropped", async () => {
@@ -448,12 +487,12 @@ test("a change made while a reload is out is not dropped", async () => {
   card.remove();
   document.body.appendChild(card);                // back on the page: a reload
   await tick();
-  click(area(card, "lounge").querySelector(".visible"));
+  click(area(card, "galley").querySelector(".visible"));
   await tick();
   release();
   await tick();
-  assert.deepEqual(updates(hass), [{ areas: { lounge: { visible: false } } }]);
-  assert.equal(area(card, "lounge").querySelector(".visible").getAttribute("aria-checked"), "false");
+  assert.deepEqual(updates(hass), [{ areas: { galley: { visible: false } } }]);
+  assert.equal(area(card, "galley").querySelector(".visible").getAttribute("aria-checked"), "false");
 });
 
 test("a write still out when a reload answers stays shown, and is sent", async () => {
@@ -470,4 +509,59 @@ test("a write still out when a reload answers stays shown, and is sent", async (
   await tick();
   assert.deepEqual(updates(hass), [{ areas: { den: { visible: false } } }]);
   assert.equal(area(card, "den").querySelector(".visible").getAttribute("aria-checked"), "false");
+});
+
+// --- the sofa remote: the knob's room, Shortcuts, Home, icons, start view --------------------------
+
+test("shows the knob's room first", async () => {
+  const card = await mount(hassOf(), { entry_id: ENTRY });
+  const sections = $$(card, "ha-card > section").map((n) => n.className.split(" ").find((c) => c !== "group"));
+  assert.deepEqual(sections, ["knob-room", "shortcuts", "rooms", "radar", "device"]);
+  assert.equal(room(card).querySelector("h2").textContent, "This knob's room: Lounge");
+  // Its player and favourite scenes are there, not in Home.
+  assert.ok(room(card).querySelector("select.player"));
+  assert.equal(room(card).querySelectorAll(".scene").length, 3);
+  assert.equal(room(card).querySelector(".visible"), null);
+  assert.equal(area(card, "lounge"), null);
+});
+
+test("no area shows the hint", async () => {
+  const card = await mount(hassOf(demo({}, { knobArea: null })), { entry_id: ENTRY });
+  assert.equal(room(card).querySelector("h2").textContent, "This knob's room");
+  assert.match(room(card).querySelector(".no-area").textContent, /assign the knob to an area in Home Assistant/);
+  const link = room(card).querySelector("a.device-link");
+  assert.equal(link.getAttribute("href"), "/config/devices/device/dev-knob");
+  const went = [];
+  window.addEventListener("location-changed", () => went.push(window.location.pathname), { once: true });
+  link.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+  assert.deepEqual(went, ["/config/devices/device/dev-knob"]);
+  // No room: no player, scenes or room shortcuts; every area is on Home.
+  assert.equal(room(card).querySelector("select.player"), null);
+  assert.deepEqual($$(card, ".shortcuts .actions").map((n) => n.dataset.list), ["home"]);
+  assert.deepEqual(areaIds(card), ["lounge", "galley", "den"]);
+});
+
+test("quick actions are titled Shortcuts, room first", async () => {
+  const card = await mount(hassOf(), { entry_id: ENTRY });
+  assert.equal($(card, ".shortcuts h2").textContent, "Shortcuts");
+  assert.deepEqual($$(card, ".shortcuts .actions").map((n) => n.dataset.list), ["lounge", "home"]);
+  assert.deepEqual($$(card, ".shortcuts .actions h3").map((n) => n.textContent), ["This room", "Apartment"]);
+  // The other rooms have no shortcuts of their own on this knob.
+  assert.equal(area(card, "den").querySelector(".actions"), null);
+});
+
+test("the start view lists the apps by name and sets the select entity", async () => {
+  const hass = hassOf();
+  const card = await mount(hass, { entry_id: ENTRY });
+  const select = $(card, ".device select.start-view");
+  assert.deepEqual([...select.options].map((o) => o.textContent),
+    ["Last used", "Launcher", "Shortcuts", "Media", "Light", "Room", "Home"]);
+  assert.equal(select.value, "last");
+  pick(select, "app:media");
+  await tick();
+  assert.deepEqual(hass.services, [["select", "select_option", { entity_id: "select.sofa_knob_start_view", option: "app:media" }]]);
+  // An option the room lacks now (the entity keeps it listed) says so.
+  hass.states["select.sofa_knob_start_view"] = { state: "app:light", attributes: { options: ["last", "launcher", "app:light"] } };
+  card.hass = { ...hass };
+  assert.match($(card, ".device select.start-view").selectedOptions[0].textContent, /Light/);
 });

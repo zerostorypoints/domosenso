@@ -1,19 +1,20 @@
 # knob
 
 A handheld round controller driven by Home Assistant (SPEC-059): a rotary knob around a 360x360
-round touch screen, a haptic motor and an LED ring, for the sofa table or a stand. Turn it for the
-volume or the brightness without looking; look at it for the apartment's climate and air, what
-plays and which lights are on; swipe up for the home's own quick actions.
+round touch screen, a haptic motor and an LED ring, for the sofa table or a stand. It is **a remote
+for one room**: the Home Assistant area its device is in. Turn it for the volume or the brightness
+without looking; hold it for the launcher of its apps (Shortcuts, Media, Light, Home); look at the
+launcher's centre for the room's temperature, air and what plays.
 
-The firmware is fixed and knows kinds of view (the overview, Media, Light, Climate & air, the menu,
-the wheel, the quick actions). The home's areas, players, lights, sensors and quick actions arrive
-from Home Assistant as data, built by the `domosenso_knob` integration
+The firmware is fixed and knows kinds of view (the launcher, the apps Shortcuts, Media, Light,
+Room and Home, the wheels). The room's player, light, scenes, sensors and shortcuts, and the other
+rooms Home shows, arrive from Home Assistant as data, built by the `domosenso_knob` integration
 (https://github.com/docere-priv/domosenso-knob). A new area needs no firmware build.
 
-0.1.0 has everything built so far: the menu and its four modes (Rooms, Climate & air, Media,
-Lights), the input and scene wheels, quick actions, the room summary on the carousel, the settings
-dashboard with its card, the integration's per-room store and the radar link. It is tested with one
-knob in one home.
+Built so far: the launcher of apps with one gesture grammar (SPEC-059 amendment 19, proposed; it
+replaces 0.1.0's menu of four modes), the input and scene wheels, the shortcuts with their icons,
+the settings dashboard with its card, the integration's per-room store and the radar link. It is
+tested with one knob in one home.
 
 ## What you need
 
@@ -58,7 +59,7 @@ domosenso add knob@0.1.0
 
 `add` writes `domosenso/knob.inputs.yaml` with one input, `nodes`: one entry per knob,
 `{name, friendly_name?, area?}` (`name` is the ESPHome node name, `area` the Home Assistant area the
-device sits in). It then writes each knob's device file once, `<esphome_dir>/<name>.yaml`, which is
+device sits in: the knob's room). It then writes each knob's device file once, `<esphome_dir>/<name>.yaml`, which is
 the home's from then on. The device file reads `wifi_ssid`, `wifi_password` and
 `api_encryption_key` from the home's ESPHome `secrets.yaml` (2.4 GHz Wi-Fi; an API key from
 `openssl rand -base64 32`).
@@ -132,7 +133,8 @@ never needs it. Reserve the knob's address in the router.
 3. Settings → Devices & services → Add integration → **Domosenso Knob**, and pick the knob: the list
    shows the ESPHome devices of project `domosenso.knob`. One entry per knob.
 
-Within a few seconds the knob leaves "Waiting for Home Assistant" and shows the Apartment.
+Within a few seconds the knob leaves "Waiting for Home Assistant" and shows the launcher. Assign
+the knob's device to its room (the device page → Area): without an area the knob shows Home only.
 
 ### 7. Register the settings dashboard
 
@@ -159,41 +161,54 @@ Then `domosenso deploy` (plan first, the owner's yes) restarts Home Assistant on
 
 - `domosenso status`: the component locked, no `unclassified` line, the manual lines dealt with.
 - The knob's device page shows the five numbers and the start view, and `sensor.<knob>_battery_voltage`.
-- On the knob: hold for the menu; in Media the volume follows a turn on the player; a quick action
-  added on the settings card appears on a swipe up within a second or two.
+- On the knob: hold for the launcher, with the room's name in the centre; in Media the volume follows
+  a turn on the player; a shortcut added on the settings card appears in Shortcuts within a second
+  or two.
 - The knob's log (`uvx esphome@2026.9.1 logs <name>.yaml`) shows each model it gets
   (`set_model: <n> bytes`) and every event it sends.
 
 ## Using the knob
 
-**The rule of the knob:** on a view that **controls** (Media: the volume, Light: the brightness)
-turning changes the value, and a value arc shows it; on a view that **shows** (the Apartment
-overview, Climate & air) turning moves to the next room.
+The knob is about its own room. Its **launcher** holds the room's apps; an app may have several
+**subpages**; a **wheel** (inputs, scenes) opens over an app for a moment. Nothing is deeper.
 
-| gesture | does |
+| gesture | always means |
 |---|---|
-| hold anywhere (600 ms) | opens the menu: Rooms, Climate & air, Media, Lights at 12, 3, 6 and 9 o'clock; turn to highlight, tap to open; a mode with nothing in it is greyed |
-| swipe ↑ | quick actions around the rim: in a room (and in Media) the room's first, then the apartment's; turn to highlight, tap to run; one marked "ask before starting" wants a second tap |
-| swipe ↓ | closes the menu, a wheel or the quick actions; from a room's view back to the carousel; on the carousel and on the top level of a mode it opens the menu |
-| swipe ← → | in a room, its views (Media, Light, Climate & air); in Lights, the next room |
-| tap | on the carousel, enters the room; in Media, previous / play-pause / next; **on the source line (ending in ▼), the input wheel**; **on Light, the scene wheel** |
-| turn | the value on Media and Light; the next room on the carousel, the overview and Climate & air; the highlight in the menu, a wheel or the quick actions |
+| hold, anywhere | the launcher |
+| swipe ↓ | one level up: a wheel → its app, an app → the launcher, the launcher → back to the app it came from (nothing, when the launcher was the start view) |
+| swipe ← → | the previous / next subpage of the app; only Home has several today |
+| turn | the app's value (Media: the volume, Light: the brightness); in Room and Home, the next subpage; the highlight in the launcher, Shortcuts and a wheel |
+| tap | the app's main action, or the highlighted entry |
+| swipe ↑ | nothing, on purpose |
 
-**The modes.**
+**The launcher.** Shortcuts at 12 o'clock, then clockwise Media, Light and Home. An app with
+nothing behind it is not drawn (Media without a player in the room, Light without a light,
+Shortcuts without one), and the rest spread evenly. Each entry shows a live state: ♪ and the
+title while the room's player plays, the light's brightness or "Off", the number of shortcuts.
+Turn to highlight, tap to open. The centre shows the room's status: its name, the temperature,
+the air level as a coloured dot, what plays; a tap on it opens **Room** when the room has
+Climate & air readings. "Hold, tap at the top" opens Shortcuts without looking at the ring.
 
-- **Rooms:** the carousel of Apartment (the overview: temperature, CO2, air, what plays where) and
-  the visible rooms. A room's tile shows its name and a discreet summary: "22.1° · ● Air fair" and,
-  while something plays, "<title> · ☀ 60 %". Inside a room, its Media, Light and Climate & air
-  views.
-- **Climate & air:** one screen per room with a temperature, humidity or air sensor, outside last:
-  the air's verdict "● Good / Fair / Poor", the temperature, the humidity, the air readings each
-  with a dot in its level's colour, and a thin ring in the room's overall level. The levels are
-  climate-air's thresholds (its helpers), as Pocket and the Ramka judge them; without them no
-  colours.
-- **Media:** the player that plays now, else the last one used: the room, the title, the source,
-  the volume and quiet buttons.
-- **Lights:** one screen per room with a light: the brightness (a Hue room group dims only the lamps
-  that are on, so a scene keeps its balance) and a tap for the scene wheel.
+**The apps.** Each has an icon and a colour; the header shows them, the value arc and the dots take
+the colour, and the dots count the app's subpages (hidden when there is one).
+
+- **Shortcuts:** the room's quick actions, then the apartment's, around the rim. Turn to
+  highlight, tap to run; one marked "ask before starting" wants a second tap. An automation runs
+  with its conditions. Its icon is drawn when it is in the knob's icon set, else a generic one.
+- **Media:** the room's own player only, even when another room plays: the title, the source, the
+  volume. Tap previous, play-pause or next; **a tap on the source line (ending in ▼) opens the
+  input wheel**.
+- **Light:** the room's light: the brightness (a Hue room group dims only the lamps that are on, so
+  a scene keeps its balance); **a tap opens the scene wheel**.
+- **Room:** the room's Climate & air: the air's verdict "● Good / Fair / Poor", the temperature, the
+  humidity, the air readings each with a dot in its level's colour. The levels are climate-air's
+  thresholds (its helpers), as Pocket and the Ramka judge them; without them no colours.
+- **Home:** read only. The apartment's overview (temperature, CO2, air, what plays where), then
+  each other room's summary: "22.1° · ● Air fair" and, while something plays, "<title> · ☀ 60 %".
+  Home is the only place other rooms appear.
+
+**No area.** A knob whose device has no area shows Home only, and the launcher's centre says
+"Assign the knob to an area in Home Assistant".
 
 **The wheel** (inputs and scenes): a highlight band, ✓ on the current entry, "n / total", a scroll
 rail; turn to choose, tap to select, swipe ↓ to leave. The list wraps.
@@ -208,16 +223,17 @@ mechanically per detent; the motor pulses only at either end of a range and when
   touch or turn (to *Dim level*), off after *Off after* seconds (default 60, 0 = never). An *Off
   after* at or below *Dim after* skips the dimmed state. From dimmed or off, a touch only wakes the
   screen and a turn acts at once (the volume, blind), while connected; after Wi-Fi was off it
-  acts only once Home Assistant is back. After a wake the knob opens the *Start view*.
+  acts only once Home Assistant is back. After a wake the knob opens the *Start view*: Last used
+  (the app used last), the Launcher, or an app; an app the room lacks opens the launcher.
   While off the LED ring stays dark, except its dim breath on USB and the short battery arc on
   unplugging. With the radar link on, a presence sensor also switches the screen on and off.
 - **Wi-Fi off after inactivity:** after *Wi-Fi off after* minutes without a touch or turn (default
   60, 0 = never) the knob switches Wi-Fi off; Home Assistant shows it disconnected, which is
   expected. Any touch or turn switches Wi-Fi on; the knob shows "Connecting…" until Home Assistant
   is back (a few seconds), then gets its model, settings and values again. **Until then the
-  controls are blocked**: turning, play/pause, a wheel's selection and quick actions do nothing
+  controls are blocked**: turning, play/pause, a wheel's selection and shortcuts do nothing
   (the value does not move), and they unlock once the view shows Home Assistant's state again; the
-  menu, the carousel and swipes work meanwhile. The same holds whenever the knob is offline. Wi-Fi goes
+  launcher, the apps' subpages and swipes work meanwhile. The same holds whenever the knob is offline. Wi-Fi goes
   off only by this timer: a slow reconnect keeps trying and shows "Connecting…" until connected.
   **The same rule applies on USB power** (it can be changed later, for
   example to keep Wi-Fi on while charging). While Wi-Fi is off the radar link cannot wake the
@@ -236,20 +252,28 @@ mechanically per detent; the motor pulses only at either end of a range and when
 
 Everything is in Home Assistant, on the **Knob settings** dashboard: one card,
 `custom:knob-settings-card` (`entry_id` optional: without it, the one loaded knob; with two knobs,
-give each card its `entry_id`; `lang` from the render).
+give each card its `entry_id`; `lang` from the render). Its groups, in the order of the knob's own
+priorities:
 
-- **Rooms**, per Home Assistant area: shown on the knob, the order, the views (Media, Light,
-  Climate & air), the media player (Default: the home's rooms sensor, else the area's own) and the
-  favourite scenes in order (none chosen: all of the area's scenes, up to 24). **A room's views
-  also decide whether it is in the menu's modes**: without Media it is not in Media, and so on; a
-  room with no view is hidden.
-- **Quick actions**, per room and for the apartment, up to 12 each: one of the home's own
-  automations, scripts, scenes, buttons or input buttons, with a label, an icon (kept, not drawn
-  yet) and "ask before starting". An automation runs with its conditions. One Home Assistant no
-  longer has is marked *not found* and skipped.
+- **This knob's room** ("This knob's room: Lounge"): the area of the knob's device. Its views
+  (Media, Light, Climate & air) decide the launcher's apps; then its media player (Default: the
+  home's rooms sensor, else the area's own) and its favourite scenes in order (none chosen: all of
+  the area's scenes, up to 24). Without an area, the card says to assign one and links to the
+  device's page.
+- **Shortcuts:** the room's quick actions, then the apartment's, up to 12 each: one of the home's
+  own automations, scripts, scenes, buttons or input buttons, with a label, an icon and "ask before
+  starting". Each row says whether the knob draws its icon ("Drawn on the knob") or "Shown as a
+  generic icon": the knob draws a fixed set of Material Design Icons (`icons.yaml`), any other as
+  `mdi:gesture-tap`. An automation runs with its conditions. One Home Assistant no longer has is
+  marked *not found* and skipped.
+- **Home:** the other rooms, in the order Home shows them after the apartment's overview: shown or
+  hidden, up / down, their views (what each summary shows; a room with no view is not on Home) and
+  their player.
 - **Radar link:** a presence sensor switches the screen on and off; an unavailable sensor never
   switches it off. Off: the screen only dims.
-- **The integration's entities** on the knob's device, each row opening Home Assistant's more-info:
+- **Screen and steps:** the start view, chosen on the card with the apps' names (Home Assistant's
+  own dialog shows its raw values, such as `app:media`), and the integration's numbers on the
+  knob's device, each row opening Home Assistant's more-info:
 
   | entity | what | range | default |
   |---|---|---|---|
@@ -260,7 +284,7 @@ give each card its `entry_id`; `lang` from the render).
   | `number.<knob>_active_brightness` | the backlight while in use | 10-100 % | 40 |
   | `number.<knob>_volume_step` | volume per detent | 1-20 % | 1 |
   | `number.<knob>_brightness_step` | brightness per detent | 1-25 % | 5 |
-  | `select.<knob>_start_view` | the screen after a wake: Last used, Overview, a mode (`mode:rooms`, `mode:climate`, `mode:media`, `mode:lights`) or a room's view | | Last used |
+  | `select.<knob>_start_view` | the screen after a wake: `last` (Last used), `launcher`, or an app the room has (`app:shortcuts`, `app:media`, `app:light`, `app:room`, `app:home`); an unknown value reads as `last`, an app the room lacks opens the launcher | | Last used |
 
   Home Assistant names them after the device, so a knob in an area may get the area's name in
   front (`number.living_room_knob_dim_after`).
@@ -297,9 +321,11 @@ most 5 values a second, the last one trailing, and applies the value on its scre
 | no USB port shows up | the board is not in download mode: power switch off, hold BOOT, switch on, release. Use a data cable. |
 | OTA fails with `No route to host` on macOS while ping works | macOS Local Network privacy blocks the Python that `uvx esphome` runs: allow the terminal app in System Settings → Privacy & Security → Local Network, then run it again from that terminal. A Python started over SSH cannot get the permission: run it locally, or relay the OTA port (3232) through `/usr/bin/nc` on 127.0.0.1. Or flash over USB. |
 | "Knob" on the screen | not connected to Home Assistant: the node is not adopted, or Home Assistant is down. The knob sends nothing while offline. |
-| "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob, or no area has a player, a light or a climate sensor. |
+| "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob. |
+| the launcher shows Home only, "Assign the knob to an area" in the centre | the knob's device has no area: set it on the device page (the settings card links there). |
+| Media or Light is missing from the launcher | the room has no player or no light, or its view is off on the settings card ("This knob's room"). |
 | "Update the integration (model vN, knob vM)" | firmware and integration speak different protocol versions: install the `domosenso_knob` release `UPGRADE.md` pairs with this firmware. |
-| a turn in Media changes the wrong player | the area holds several players, or the player has no area: give the home inputs' rooms their `media`, or choose the room's player on the settings card. |
+| a turn in Media changes the wrong player | Media follows the room's own player only: the area holds several players, or the player has no area. Give the home inputs' room its `media`, or choose the room's player on the settings card. |
 | an input is missing from the wheel | the wheel lists the player's `source_list`, the first 8. |
 | a scene is missing from the wheel | the wheel lists the scenes assigned to the area (or the home inputs' room), up to 24: assign the scene to the area, or choose the favourite scenes and their order on the card. |
 | the screen goes dark instead of dim | raise *Dim level* (1 % is a 0.3 % duty, Measured). |
@@ -313,17 +339,19 @@ uvx esptool --chip esp32s3 --port <port> write-flash 0 jc3636k718c-factory.bin
 Then switch the board off and on. Remove the knob's ESPHome device and the `domosenso_knob` entry in
 Home Assistant afterwards.
 
-## Protocol v1
+## Protocol v2
 
 The firmware and the integration agree on SPEC-059's protocol and nothing else: four ESPHome API
 actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
 `_knob_set_screen`) and one event up, `esphome.knob_input`
-(`{knob, area, view, kind, target, value}`). A protocol change is a new protocol version; a knob
-whose firmware and integration disagree shows "Update the integration".
+(`{knob, area, view, kind, target, value}`). Version 2 (SPEC-059 amendment 19) keeps v1's
+transport and scopes the model to the knob's room: `{v: 2, lang, strings, room, apps, media?,
+light?, shortcuts?, home}`, `room` null when the knob's device has no area. There is no v1
+compatibility: a knob whose firmware and integration disagree shows "Update the integration".
 
-The firmware draws at most 16 carousel entries, 16 climate rooms, 16 light rooms, 12 quick actions
-per list, 24 scenes and 8 inputs per area and 48 characters per label (an input's name arrives
-whole, for `select_source`, and is cut for display), and takes a model of at most 32768 bytes: a
-larger one is refused and the previous one kept (above 24576 bytes it logs a warning). The
-integration measures the model before sending it and, above 32768 bytes, cuts scenes per area,
-then inputs, until it fits.
+The firmware draws at most 24 shortcuts (the room's 12, then the apartment's 12), 16 Home entries
+(the overview and 15 rooms), 24 scenes and 8 inputs, and 48 characters per label (an input's name
+arrives whole, for `select_source`, and is cut for display), and takes a model of at most 32768
+bytes: a larger one is refused and the previous one kept (above 24576 bytes it logs a warning). The
+integration measures the model before sending it and, above 32768 bytes, cuts scenes, then inputs,
+until it fits.
