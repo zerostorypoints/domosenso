@@ -2236,7 +2236,7 @@ void KnobUI::build_() {
   this->wave_timer_ = lv_timer_create(wave_tick_, WAVE_FRAME_MS, this);
   lv_timer_pause(this->wave_timer_);
 
-  // The volume box over Now playing and Sound while turning: the number large, in the Media colour.
+  // The volume box over Now playing and Sound while turning: the number large, in white (the owner's call).
   this->np_toast_ = lv_obj_create(this->scr_);
   lv_obj_remove_style_all(this->np_toast_);
   lv_obj_set_size(this->np_toast_, 150, 104);
@@ -2245,11 +2245,11 @@ void KnobUI::build_() {
   lv_obj_set_style_bg_color(this->np_toast_, lv_color_hex(C_CHIP), 0);
   lv_obj_set_style_bg_opa(this->np_toast_, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(this->np_toast_, 2, 0);
-  lv_obj_set_style_border_color(this->np_toast_, lv_color_hex(C_MEDIA), 0);
+  lv_obj_set_style_border_color(this->np_toast_, lv_color_hex(C_TEXT), 0);
   lv_obj_set_style_opa(this->np_toast_, LV_OPA_TRANSP, 0);
   lv_obj_remove_flag(this->np_toast_, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(this->np_toast_, LV_OBJ_FLAG_SCROLLABLE);
-  this->np_toast_value_ = this->label_(this->np_toast_, this->font_large_, C_MEDIA, 0, 0);
+  this->np_toast_value_ = this->label_(this->np_toast_, this->font_large_, C_TEXT, 0, 0);
 
   // Light: brightness of the room's light, the active scene; a tap turns it on or off.
   this->light_cont_ = this->container_(this->scr_, true);
