@@ -58,6 +58,17 @@ static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a shortcut runs
 // tap on the 1.8" screen moves a few pixels; a deliberate swipe moves 50 or more.
 static constexpr int TAP_SLOP_PX = 20;
 static constexpr int SWIPE_MIN_PX = 40;
+// Sound's wave: one sine line behind the numbers, 15 % of the Media colour, 1.5 periods across
+// WAVE_W, tapering to nothing at both ends; its amplitude follows the level (WAVE_AMP_MIN at
+// 40 dB / -70 dBFS, WAVE_AMP_MAX at 90 dB / -10 dBFS), eased per frame; the phase moves slowly.
+// WAVE_W keeps the ends (|y| <= 42 there) inside the value arc's inner edge (160 px).
+static constexpr int WAVE_W = 296;
+static constexpr int WAVE_Y = -10;
+static constexpr int WAVE_AMP_MIN = 4;
+static constexpr int WAVE_AMP_MAX = 28;
+static constexpr uint32_t WAVE_FRAME_MS = 70;  // about 14 frames a second, only while Sound shows
+static constexpr float WAVE_PHASE_STEP = 0.12f;  // radians per frame: a period in about 3.7 s
+static constexpr lv_opa_t WAVE_OPA = 38;  // 15 %
 // Now playing's volume box stays this long after the last detent.
 static constexpr uint32_t VOLUME_TOAST_MS = 1500;
 
@@ -338,6 +349,10 @@ void KnobUI::set_model(const std::string &json) {
   for (JsonVariantConst s : media["sources"].as<JsonArrayConst>())
     if (this->sources_.size() < MAX_SOURCES)
       this->sources_.push_back(str_of(s));  // whole: sent back in "source:<name>"; cut for display only
+  // Sound: only with a media key and a board in the room (a Media subpage).
+  JsonObjectConst sound = root["sound"].as<JsonObjectConst>();
+  this->sound_entity_ = sound.isNull() || this->media_entity_.empty() ? "" : str_of(sound["entity"]);
+  this->sound_unit_ = sound.isNull() ? "" : str_of(sound["unit"]);
   JsonObjectConst light = root["light"].as<JsonObjectConst>();
   this->light_entity_ = light.isNull() ? "" : str_of(light["entity"]);
   this->scenes_.clear();
@@ -435,6 +450,18 @@ void KnobUI::set_values(const std::string &json) {
       int volume;
       m.volume = number_of(media["volume"], volume) ? clamp_percent(volume) : -1;
     }
+  }
+  JsonObjectConst sound = root["sound"].as<JsonObjectConst>();
+  if (!sound.isNull()) {
+    SoundValues &v = this->sound_[area];
+    v.known = true;
+    auto num = [](JsonVariantConst x) { return x.is<float>() ? x.as<float>() : NAN; };
+    v.now = num(sound["now"]);
+    v.min = num(sound["min"]);
+    v.avg = num(sound["avg"]);
+    v.max = num(sound["max"]);
+    v.unit = str_of(sound["unit"]);
+    v.online = sound["online"] | false;
   }
   JsonObjectConst climate = root["climate"].as<JsonObjectConst>();
   if (!climate.isNull()) {
@@ -699,7 +726,7 @@ std::string KnobUI::view_name_() const {
   // Media's and Light's first and second subpages report views of their own; the integration
   // answers now_playing as media and scenes as light. Turns and taps still name media or light.
   if (this->app_ == App::MEDIA)
-    return this->sub_[(int) App::MEDIA] == 0 ? "media" : "now_playing";
+    return this->sub_[(int) App::MEDIA] == 0 ? "media" : this->sub_[(int) App::MEDIA] == 1 ? "now_playing" : "sound";
   if (this->app_ == App::LIGHT)
     return this->sub_[(int) App::LIGHT] == 0 ? "light" : "scenes";
   return APP_VIEWS[(int) this->app_];
@@ -758,14 +785,15 @@ bool KnobUI::app_present_(App app) const {
   return std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end();
 }
 
-// The dots: Home's rooms; Media Controls, then Now playing (the owner's order, on the unit); Light
+// The dots: Home's rooms; Media Controls, then Now playing (the owner's order, on the unit), then
+// Sound with a board; Light
 // brightness and, with scenes, Scenes.
 size_t KnobUI::subpages_(App app) const {
   switch (app) {
     case App::HOME:
       return this->home_.size();
     case App::MEDIA:
-      return 2;
+      return this->sound_entity_.empty() ? 2 : 3;  // Sound with an audio-sensor board in the room
     case App::LIGHT:
       return this->scenes_.empty() ? 1 : 2;
     default:
@@ -982,8 +1010,8 @@ void KnobUI::turn_value_(int delta) {
   const uint32_t now = millis();
   this->ring_value_ = new_value;
   this->ring_until_ms_ = now + RING_TIMEOUT_MS;
-  if (this->app_ == App::MEDIA && this->sub_[(int) App::MEDIA] == 1) {
-    // Now playing has no volume of its own: a box with it over the title, until VOLUME_TOAST_MS
+  if (this->app_ == App::MEDIA && this->sub_[(int) App::MEDIA] >= 1) {
+    // Now playing and Sound have no volume of their own: a box with it over the title, until VOLUME_TOAST_MS
     // after the last detent (loop fades it). Not clickable: the next turn and taps go through.
     this->toast_until_ms_ = now + VOLUME_TOAST_MS;
     if (!this->toast_shown_ && this->np_toast_ != nullptr) {
@@ -1300,6 +1328,7 @@ void KnobUI::set_screen_(Screen screen) {
     this->overlay_ = Overlay::NONE;  // a wheel closes, a shortcut waiting to confirm is cancelled
     this->render_();
   }
+  this->update_wave_timer_();  // the wave runs only on an active screen
   ESP_LOGD(TAG, "screen %s", screen == Screen::ACTIVE ? "active" : screen == Screen::DIM ? "dim" : "off");
   this->apply_backlight_();
 }
@@ -1565,8 +1594,28 @@ void KnobUI::build_() {
     lv_label_set_long_mode(*l, LV_LABEL_LONG_MODE_DOTS);
   }
   this->np_state_ = this->label_(this->np_cont_, this->font_small_, C_MUTED, 0, 240);
-  // The volume box over them while turning: the number large, in the Media colour.
-  this->np_toast_ = lv_obj_create(this->np_cont_);
+  // Media's Sound: the wave behind, the level large with its unit, min · avg · max, the state.
+  // The big number's 77 px line at y -26 (-64..13), the unit under it (12..36), the numbers at
+  // 60 (48..72), their words at 86 (74..98), the state at 116 (104..128): inside the arc (inner
+  // radius 160) and above the dots (147).
+  this->sound_cont_ = this->container_(this->scr_, true);
+  this->wave_ = lv_obj_create(this->sound_cont_);
+  lv_obj_remove_style_all(this->wave_);
+  lv_obj_set_size(this->wave_, WAVE_W, 2 * (WAVE_AMP_MAX + 4));
+  lv_obj_align(this->wave_, LV_ALIGN_CENTER, 0, WAVE_Y);
+  lv_obj_remove_flag(this->wave_, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(this->wave_, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(this->wave_, wave_draw_, LV_EVENT_DRAW_MAIN, this);
+  this->s_now_ = this->label_(this->sound_cont_, this->font_large_, C_TEXT, -26, 0);
+  this->s_unit_ = this->label_(this->sound_cont_, this->font_small_, C_MUTED, 24, 0);
+  this->s_stats_ = this->label_(this->sound_cont_, this->font_small_, C_TEXT, 60, 250);
+  this->s_words_ = this->label_(this->sound_cont_, this->font_small_, C_MUTED, 86, 230);
+  this->s_state_ = this->label_(this->sound_cont_, this->font_small_, C_OFFLINE, 116, 180);
+  this->wave_timer_ = lv_timer_create(wave_tick_, WAVE_FRAME_MS, this);
+  lv_timer_pause(this->wave_timer_);
+
+  // The volume box over Now playing and Sound while turning: the number large, in the Media colour.
+  this->np_toast_ = lv_obj_create(this->scr_);
   lv_obj_remove_style_all(this->np_toast_);
   lv_obj_set_size(this->np_toast_, 150, 104);
   lv_obj_align(this->np_toast_, LV_ALIGN_CENTER, 0, 0);
@@ -1671,6 +1720,7 @@ void KnobUI::render_dots_(size_t count, size_t active, uint32_t color) {
 void KnobUI::render_() {
   if (!this->built_)
     return;
+  this->update_wave_timer_();
   // While Wi-Fi comes back after a wake: "Connecting…"; else "Offline".
   set_text(this->offline_, this->reconnecting_ ? this->str_("connecting", "Connecting…")
                                                : this->str_("offline", "Offline"));
@@ -1685,8 +1735,11 @@ void KnobUI::render_() {
   show(this->message_, !views);
   show(this->launcher_cont_, views && app == App::LAUNCHER);
   show(this->home_cont_, views && app == App::HOME);
+  const bool sound = views && app == App::MEDIA && this->sub_[(int) App::MEDIA] == 2;
   show(this->np_cont_, now_playing);
-  show(this->media_cont_, views && app == App::MEDIA && !now_playing);
+  show(this->sound_cont_, sound);
+  show(this->np_toast_, now_playing || sound);
+  show(this->media_cont_, views && app == App::MEDIA && !now_playing && !sound);
   show(this->light_cont_, views && app == App::LIGHT && !scenes);
   show(this->climate_cont_, views && app == App::ROOM);
   // The value arc only where turning sets a value (on Scenes a turn moves the wheel); the views
@@ -1730,6 +1783,8 @@ void KnobUI::render_() {
       this->render_media_();  // also the arc, on both subpages
       if (now_playing)
         this->render_now_playing_();
+      if (sound)
+        this->render_sound_();
       break;
     case App::LIGHT:
       this->render_light_();
@@ -1991,6 +2046,7 @@ void KnobUI::render_media_() {
   set_text(this->m_volume_, m.volume >= 0 ? std::to_string(m.volume) : "–");
   lv_obj_set_style_text_color(this->m_volume_, lv_color_hex(inactive ? C_GREY : C_TEXT), 0);
   set_text(this->m_icons_[1], m.state == "playing" ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+  set_text(this->np_toast_value_, m.volume >= 0 ? std::to_string(m.volume) : "–");
 }
 
 void KnobUI::render_light_() {
@@ -2039,7 +2095,6 @@ void KnobUI::render_now_playing_() {
   const bool inactive = player_inactive(m.state);
   const bool named = !inactive && (!m.title.empty() || !m.artist.empty());
   const std::string state = m.known ? this->state_text_(m.state) : "–";
-  set_text(this->np_toast_value_, m.volume >= 0 ? std::to_string(m.volume) : "–");
   int h[3];
   if (named) {
     h[0] = np_block(this->np_title_, m.title.empty() ? m.artist : m.title, this->font_medium_);
@@ -2157,6 +2212,96 @@ void KnobUI::render_climate_() {
     const std::string &level = own != c.levels.end() ? own->second : c.level;
     lv_obj_set_style_bg_color(this->k_dots_[i], lv_color_hex(level_color(level)), 0);
   }
+}
+
+// --- Media's Sound -------------------------------------------------------------------------------
+
+static std::string sound_number(float v) {
+  if (std::isnan(v))
+    return "–";
+  char buf[16];
+  snprintf(buf, sizeof(buf), "%.1f", v);
+  return buf;
+}
+
+// The level now, large, with its unit under it ("dB", or "dBFS" without the board's calibration);
+// the last 15 minutes' "min · avg · max" over those words; "Offline" while the board has no state.
+void KnobUI::render_sound_() {
+  const SoundValues &v = this->sound_[this->area_()];
+  const bool live = v.known && v.online;
+  set_text(this->s_now_, live ? sound_number(v.now) : "–");
+  lv_obj_set_style_text_color(this->s_now_, lv_color_hex(live ? C_TEXT : C_GREY), 0);
+  set_text(this->s_unit_, !v.unit.empty() ? v.unit : this->sound_unit_);
+  set_text(this->s_stats_, v.known ? sound_number(v.min) + " · " + sound_number(v.avg) + " · " + sound_number(v.max)
+                                   : "");
+  // The words under the numbers, the strings' own when the model carries them (sound_min...).
+  set_text(this->s_words_, v.known ? this->str_("sound_min", "min") + " · " + this->str_("sound_avg", "avg") + " · " +
+                                         this->str_("sound_max", "max")
+                                   : "");
+  set_text(this->s_state_, v.known && !v.online ? this->str_("offline", "Offline") : "");
+  show(this->s_state_, v.known && !v.online);
+}
+
+// The wave's amplitude for the level now (0: no level, offline).
+float KnobUI::wave_target_() const {
+  auto it = this->sound_.find(this->area_());
+  if (it == this->sound_.end() || !it->second.known || !it->second.online || std::isnan(it->second.now))
+    return 0;
+  const bool fs = (it->second.unit.empty() ? this->sound_unit_ : it->second.unit) == "dBFS";
+  const float lo = fs ? -70.0f : 40.0f, hi = fs ? -10.0f : 90.0f;
+  const float part = std::max(0.0f, std::min(1.0f, (it->second.now - lo) / (hi - lo)));
+  return WAVE_AMP_MIN + part * (WAVE_AMP_MAX - WAVE_AMP_MIN);
+}
+
+// The wave's timer runs only while Sound shows on an active screen; elsewhere it costs nothing.
+void KnobUI::update_wave_timer_() {
+  if (this->wave_timer_ == nullptr)
+    return;
+  const bool run = this->model_ok_ && this->app_ == App::MEDIA && this->sub_[(int) App::MEDIA] == 2 &&
+                   this->screen_ == Screen::ACTIVE;
+  if (run)
+    lv_timer_resume(this->wave_timer_);
+  else
+    lv_timer_pause(this->wave_timer_);
+}
+
+void KnobUI::wave_tick_(lv_timer_t *timer) {
+  auto *self = static_cast<KnobUI *>(lv_timer_get_user_data(timer));
+  const float target = self->wave_target_();
+  const float before = self->wave_amp_;
+  self->wave_amp_ += (target - self->wave_amp_) * 0.2f;  // eased: a level jump swells over ~1 s
+  if (self->wave_amp_ < 0.3f && target == 0 && before < 0.3f)
+    return;  // flat and staying flat: nothing to redraw
+  self->wave_phase_ += WAVE_PHASE_STEP;
+  if (self->wave_phase_ > 2 * static_cast<float>(M_PI))
+    self->wave_phase_ -= 2 * static_cast<float>(M_PI);
+  lv_obj_invalidate(self->wave_);  // only its 296 x 64 px box is drawn again
+}
+
+void KnobUI::wave_draw_(lv_event_t *e) {
+  auto *self = static_cast<KnobUI *>(lv_event_get_user_data(e));
+  lv_obj_t *obj = static_cast<lv_obj_t *>(lv_event_get_current_target(e));
+  lv_area_t a;
+  lv_obj_get_coords(obj, &a);
+  const float cy = (a.y1 + a.y2) / 2.0f, w = (float) lv_area_get_width(&a);
+  const size_t n = WAVE_POINTS - 1;
+  for (size_t i = 0; i <= n; i++) {
+    const float t = (float) i / n;
+    const float taper = sinf(static_cast<float>(M_PI) * t);
+    self->wave_pts_[i].x = (lv_value_precise_t) (a.x1 + t * (w - 1));
+    self->wave_pts_[i].y = (lv_value_precise_t) lroundf(
+        cy + self->wave_amp_ * taper * sinf(self->wave_phase_ + t * 3.0f * static_cast<float>(M_PI)));
+  }
+  lv_draw_line_dsc_t dsc;
+  lv_draw_line_dsc_init(&dsc);
+  dsc.color = lv_color_hex(C_MEDIA);
+  dsc.width = 2;
+  dsc.opa = WAVE_OPA;
+  dsc.round_start = 1;
+  dsc.round_end = 1;
+  dsc.points = self->wave_pts_;
+  dsc.point_cnt = WAVE_POINTS;
+  lv_draw_line(lv_event_get_layer(e), &dsc);
 }
 
 }  // namespace esphome::knob_ui

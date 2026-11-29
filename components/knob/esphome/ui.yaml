@@ -17,9 +17,11 @@
 #   next subpage); tap = its main action; swipe up = nothing (kept free);
 # - Shortcuts: the wheel of the room's shortcuts, then the apartment's, an icon before each; tap =
 #   run, one that asks to confirm shows "Confirm" and runs on a second tap (swipe down cancels);
-# - Media: the room's player, two subpages: Controls first (tap prev / play-pause / next; a tap on
-#   the source line "▼" = the input wheel), then Now playing (title and artist, two lines each;
-#   tap = play / pause; a turn shows the volume in a box for 1.5 s); turn = volume on both; Light: the room's light, two subpages: the brightness
+# - Media: the room's player: Controls first (tap prev / play-pause / next; a tap on the source
+#   line "▼" = the input wheel), then Now playing (title and artist, two lines each; tap = play /
+#   pause), then Sound with an audio-sensor board in the room (the level now, min · avg · max of
+#   15 minutes, a faint wave); turn = volume on all, Now playing and Sound show it in a box for
+#   1.5 s; Light: the room's light, two subpages: the brightness
 #   (turn; tap = on / off) and Scenes, when it has scenes (the scene wheel inline: turn = highlight,
 #   tap = select); Room: the
 #   room's Climate & air, level colours of the Ramka; Home: the overview, then each other room's

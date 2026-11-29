@@ -63,6 +63,15 @@ struct MediaValues {
   std::string title, artist, source;
   int volume{-1};  // 0-100, -1 unknown
 };
+// The room's sound level (the Media app's Sound subpage, values of `<room>/sound`): now and the
+// last 15 minutes' min, avg and max, in `unit` (dB SPL with the board's calibration, else dBFS);
+// NAN: no number.
+struct SoundValues {
+  bool known{false};
+  float now{NAN}, min{NAN}, avg{NAN}, max{NAN};
+  std::string unit;
+  bool online{false};
+};
 struct LightValues {
   bool known{false};
   bool on{false};
@@ -180,6 +189,8 @@ class KnobUI : public Component
   bool room_climate_{false};  // the Room app (the launcher's centre) has Climate & air
   std::vector<App> apps_;     // the ring, in the model's order
   std::string media_entity_;  // the room's player; empty: no Media app
+  std::string sound_entity_;  // the room's sound level (an audio-sensor board); empty: no Sound subpage
+  std::string sound_unit_;    // the model's unit, until the values bring theirs
   std::vector<std::string> sources_;  // whole names: select_source needs them
   std::string light_entity_;  // the room's light; empty: no Light app
   std::vector<Scene> scenes_;
@@ -187,6 +198,7 @@ class KnobUI : public Component
   std::vector<HomeEntry> home_;
   // Values by area: the room's (launcher, media, light, climate) and Home's rooms' summaries.
   std::map<std::string, MediaValues> media_;
+  std::map<std::string, SoundValues> sound_;
   std::map<std::string, LightValues> light_;
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
@@ -219,7 +231,7 @@ class KnobUI : public Component
   App from_{App::LAUNCHER};
   Overlay overlay_{Overlay::NONE};
   size_t home_idx_{0};  // Home's subpage
-  // Media's and Light's subpage (Media: 0 Controls, 1 Now playing; Light: 0 brightness, 1 Scenes);
+  // Media's and Light's subpage (Media: 0 Controls, 1 Now playing, 2 Sound; Light: 0 brightness, 1 Scenes);
   // kept while the launcher is open, so a swipe down back to the app returns to it.
   uint8_t sub_[APP_COUNT]{};
   int ring_pick_{0};    // the launcher's highlighted entry, an index of apps_
@@ -277,6 +289,14 @@ class KnobUI : public Component
   // Media's Now playing: the title and the artist (two lines each, then "…"), the state.
   lv_obj_t *np_cont_{nullptr}, *np_title_{nullptr}, *np_artist_{nullptr}, *np_state_{nullptr};
   lv_obj_t *np_toast_{nullptr}, *np_toast_value_{nullptr};  // the volume while turning
+  // Media's Sound: the level now (large) and its unit, "min · avg · max", "Offline"; the wave.
+  lv_obj_t *sound_cont_{nullptr}, *s_now_{nullptr}, *s_unit_{nullptr}, *s_stats_{nullptr}, *s_words_{nullptr},
+      *s_state_{nullptr};
+  lv_obj_t *wave_{nullptr};
+  lv_timer_t *wave_timer_{nullptr};
+  float wave_phase_{0}, wave_amp_{0};
+  static constexpr size_t WAVE_POINTS = 41;  // 40 segments, 7.4 px each
+  lv_point_precise_t wave_pts_[WAVE_POINTS]{};  // kept: the draw task reads them after the event
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};
   // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
   static constexpr size_t AIR_CELLS = 5;
@@ -297,6 +317,11 @@ class KnobUI : public Component
   void render_launcher_(const std::string &offline);
   void render_media_();
   void render_now_playing_();
+  void render_sound_();
+  void update_wave_timer_();
+  float wave_target_() const;
+  static void wave_tick_(lv_timer_t *timer);
+  static void wave_draw_(lv_event_t *e);
   std::vector<CentreRow> preview_(App app) const;
   void render_light_();
   void render_climate_();
