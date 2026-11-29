@@ -1,16 +1,16 @@
 {
   "meta": {
-    "description": "Ein runder Drehknopf mit Touchscreen für das Sofa: eine Fernbedienung für den Raum, in dem er steht. Halten öffnet den Launcher seiner Apps (Kurzbefehle oben, dann Medien, Licht und Wohnung, in der Mitte der Zustand des Raums); Drehen stellt die Lautstärke oder die Helligkeit ein, mit dem eigenen Klick des Knopfs pro Raste, einem spürbaren Impuls an beiden Enden und dem LED-Ring, der den Wert zeigt; Tippen löst die Hauptaktion aus. Sein Raum ist der Bereich seines Geräts in Home Assistant; Apps, Entitäten und Kurzbefehle kommen von dort, und dort liegen auch seine Einstellungen, ein neuer Raum braucht also keine neue Firmware.",
+    "description": "Ein runder Drehknopf mit Touchscreen für das Sofa: eine Fernbedienung für den Raum, in dem er steht. Halten öffnet den Launcher seiner Apps (Kurzbefehle oben, dann Medien, Licht, Raum und Wohnung; die Mitte zeigt eine Vorschau der markierten App); Drehen stellt die Lautstärke oder die Helligkeit ein, mit dem eigenen Klick des Knopfs pro Raste, einem spürbaren Impuls an beiden Enden und dem LED-Ring, der den Wert zeigt; Tippen löst die Hauptaktion aus. Sein Raum ist der Bereich seines Geräts in Home Assistant; Apps, Entitäten und Kurzbefehle kommen von dort, und dort liegen auch seine Einstellungen, ein neuer Raum braucht also keine neue Firmware.",
     "devices": {
       "guition-jc3636k718c": {
         "description": "Eine runde ESP32-S3-Platine in einem Drehknopf: ein 1,8-Zoll-Touchscreen mit 360x360 Pixeln, ein Vibrationsmotor, ein LED-Ring mit zwölf LEDs und ein Li-Ion-Akku mit Ein-/Ausschalter.",
-        "does": "Führt die Firmware des Knopfs aus: zeigt die Bereiche, die Home Assistant schickt, und meldet jede Drehung und jedes Tippen zurück."
+        "does": "Führt die Firmware des Knopfs aus: zeigt den Raum und die Apps, die Home Assistant schickt, und meldet jede Drehung und jedes Tippen zurück."
       }
     },
     "assistant": {
       "explain": {
         "title": "Über den Drehknopf",
-        "description": "Der Drehknopf ist eine runde Fernbedienung für seinen Raum: Halten öffnet den Launcher seiner Apps (Kurzbefehle, Medien, Licht, Wohnung); Drehen stellt den Wert der App ein, etwa die Lautstärke. Die Metadaten zeigen nicht, was der Knopf gerade anzeigt.",
+        "description": "Der Drehknopf ist eine runde Fernbedienung für seinen Raum: Halten öffnet den Launcher seiner Apps (Kurzbefehle, Medien, Licht, Raum, Wohnung); Drehen stellt den Wert der App ein, etwa die Lautstärke. Die Metadaten zeigen nicht, was der Knopf gerade anzeigt.",
         "examples": [
           "Was macht der Drehknopf?"
         ]
@@ -44,7 +44,7 @@
     "save_failed": "Die Änderung wurde nicht gespeichert: {error}",
     "knob_room": "Raum dieses Knobs: {name}",
     "knob_room_none": "Raum dieses Knobs",
-    "knob_room_hint": "Der Bereich des Knob-Geräts in Home Assistant. Seine Ansichten bestimmen die Apps des Launchers: Medien, Licht und Raum (Klima & Luft) in der Mitte.",
+    "knob_room_hint": "Der Bereich des Knob-Geräts in Home Assistant. Seine Ansichten bestimmen die Apps des Launchers: Medien, Licht und Raum (Klima & Luft).",
     "no_area": "Das Gerät des Knobs hat keinen Bereich: Weise den Knob in Home Assistant einem Bereich zu. Bis dahin zeigt der Knob nur die Wohnung.",
     "device_link": "Gerät des Knobs öffnen",
     "room_views_empty": "Der Launcher zeigt nur Kurzbefehle und Wohnung.",

@@ -1,16 +1,16 @@
 {
   "meta": {
-    "description": "Okrągłe pokrętło z ekranem dotykowym na kanapę: pilot do pomieszczenia, w którym stoi. Przytrzymanie otwiera launcher jego aplikacji (Skróty na górze, potem Multimedia, Światło i Mieszkanie, a w środku stan pokoju); obrót zmienia głośność albo jasność, z własnym kliknięciem pokrętła na każdym ząbku, wyczuwalnym impulsem na obu końcach zakresu i pierścieniem LED pokazującym wartość; dotknięcie wykonuje główną akcję. Jego pokój to obszar jego urządzenia w Home Assistancie; aplikacje, encje i skróty przychodzą stamtąd i tam są jego ustawienia, więc nowe pomieszczenie nie wymaga nowego oprogramowania.",
+    "description": "Okrągłe pokrętło z ekranem dotykowym na kanapę: pilot do pomieszczenia, w którym stoi. Przytrzymanie otwiera launcher jego aplikacji (Skróty na górze, potem Multimedia, Światło, Pokój i Mieszkanie; środek pokazuje podgląd zaznaczonej aplikacji); obrót zmienia głośność albo jasność, z własnym kliknięciem pokrętła na każdym ząbku, wyczuwalnym impulsem na obu końcach zakresu i pierścieniem LED pokazującym wartość; dotknięcie wykonuje główną akcję. Jego pokój to obszar jego urządzenia w Home Assistancie; aplikacje, encje i skróty przychodzą stamtąd i tam są jego ustawienia, więc nowe pomieszczenie nie wymaga nowego oprogramowania.",
     "devices": {
       "guition-jc3636k718c": {
         "description": "Okrągła płytka ESP32-S3 w pokrętle: ekran dotykowy 1,8 cala 360x360, silniczek wibracyjny, pierścień dwunastu diod LED i akumulator litowo-jonowy z wyłącznikiem.",
-        "does": "Działa na nim oprogramowanie pokrętła: pokazuje pomieszczenia wysłane przez Home Assistanta i odsyła każdy obrót i dotknięcie."
+        "does": "Działa na nim oprogramowanie pokrętła: pokazuje pokój i aplikacje wysłane przez Home Assistanta i odsyła każdy obrót i dotknięcie."
       }
     },
     "assistant": {
       "explain": {
         "title": "O pokrętle",
-        "description": "Pokrętło to okrągły pilot do swojego pokoju: przytrzymanie otwiera launcher aplikacji (Skróty, Multimedia, Światło, Mieszkanie); obrót zmienia wartość aplikacji, na przykład głośność. Metadane nie pokazują, co pokrętło wyświetla w tej chwili.",
+        "description": "Pokrętło to okrągły pilot do swojego pokoju: przytrzymanie otwiera launcher aplikacji (Skróty, Multimedia, Światło, Pokój, Mieszkanie); obrót zmienia wartość aplikacji, na przykład głośność. Metadane nie pokazują, co pokrętło wyświetla w tej chwili.",
         "examples": [
           "Do czego służy pokrętło?"
         ]
@@ -44,7 +44,7 @@
     "save_failed": "Zmiana nie została zapisana: {error}",
     "knob_room": "Pokój tego pokrętła: {name}",
     "knob_room_none": "Pokój tego pokrętła",
-    "knob_room_hint": "Obszar urządzenia pokrętła w Home Assistant. Jego widoki decydują o aplikacjach launchera: Multimedia, Światło i Pokój (Klimat i powietrze) w środku.",
+    "knob_room_hint": "Obszar urządzenia pokrętła w Home Assistant. Jego widoki decydują o aplikacjach launchera: Multimedia, Światło i Pokój (Klimat i powietrze).",
     "no_area": "Urządzenie pokrętła nie ma obszaru: przypisz pokrętło do obszaru w Home Assistant. Do tego czasu pokrętło pokazuje tylko Mieszkanie.",
     "device_link": "Otwórz urządzenie pokrętła",
     "room_views_empty": "Launcher pokazuje tylko Skróty i Mieszkanie.",

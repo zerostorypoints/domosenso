@@ -1,16 +1,16 @@
 {
   "meta": {
-    "description": "A handheld round knob with a touch screen for the sofa: a remote for the room it is in. Hold it for the launcher of its apps (Shortcuts at the top, then Media, Light and Home, the room's status in the centre); turn for the volume or the brightness, with the knob's own click per detent, a haptic pulse at either end and the LED ring showing the value; tap for the main action. Its room is its device's area in Home Assistant, and its apps, entities and shortcuts come from there, as do its settings, so a new room needs no new firmware.",
+    "description": "A handheld round knob with a touch screen for the sofa: a remote for the room it is in. Hold it for the launcher of its apps (Shortcuts at the top, then Media, Light, Room and Home; the centre previews the highlighted app); turn for the volume or the brightness, with the knob's own click per detent, a haptic pulse at either end and the LED ring showing the value; tap for the main action. Its room is its device's area in Home Assistant, and its apps, entities and shortcuts come from there, as do its settings, so a new room needs no new firmware.",
     "devices": {
       "guition-jc3636k718c": {
         "description": "A round ESP32-S3 board inside a rotary knob: a 1.8-inch 360x360 touch screen, a haptic motor, an LED ring of twelve LEDs and a Li-ion battery with a power switch.",
-        "does": "Runs the knob's firmware: shows the areas Home Assistant sends and reports every turn and tap back."
+        "does": "Runs the knob's firmware: shows the room and the apps Home Assistant sends and reports every turn and tap back."
       }
     },
     "assistant": {
       "explain": {
         "title": "About the knob",
-        "description": "The knob is a handheld round remote for the room it is in: a hold opens the launcher of its apps (Shortcuts, Media, Light, Home); a turn sets the app's value, such as the volume; a tap runs the main action. Installed metadata does not show what the knob shows now.",
+        "description": "The knob is a handheld round remote for the room it is in: a hold opens the launcher of its apps (Shortcuts, Media, Light, Room, Home); a turn sets the app's value, such as the volume; a tap runs the main action. Installed metadata does not show what the knob shows now.",
         "examples": [
           "What does the knob do?"
         ]
@@ -44,7 +44,7 @@
     "save_failed": "The change was not saved: {error}",
     "knob_room": "This knob's room: {name}",
     "knob_room_none": "This knob's room",
-    "knob_room_hint": "The area of the knob's device in Home Assistant. Its views decide the launcher's apps: Media, Light, and Room (Climate & air) in the centre.",
+    "knob_room_hint": "The area of the knob's device in Home Assistant. Its views decide the launcher's apps: Media, Light, and Room (Climate & air).",
     "no_area": "The knob's device has no area: assign the knob to an area in Home Assistant. Until then the knob shows Home only.",
     "device_link": "Open the knob's device",
     "room_views_empty": "The launcher shows Shortcuts and Home only.",
