@@ -1,6 +1,16 @@
 # ramka: upgrade notes
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
+
+## 0.25.0
+
+The optional HiFiSync music pages use the current HiFiSync equipment and room
+drawings. The display starts with the whole System, highlights each component
+for three seconds, then shows the whole Room and each placed component for
+three seconds. Speaker and subwoofer pairs share their turn and show both
+saved positions. After the last placement, the existing Now Playing card
+returns. Use the normal Ramka component update. Frame HA 0.5.0 or later
+continues to supply the projection for the existing pair and player mapping.
 `<prefix>` is the home's `prefix` input.
 
 ## 0.24.0 (2026-11-22): a photo folder tree (SPEC-057)

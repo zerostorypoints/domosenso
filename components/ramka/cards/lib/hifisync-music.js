@@ -1,34 +1,133 @@
-// The first page belongs to Lovelace. Studio only draws the two HiFiSync pages.
+// Now Playing belongs to Lovelace. The HiFiSync overlay only covers System and Room.
+import { language } from './i18n.js';
+import { HiFiContextView, hiFiText } from './hifisync-context.js';
+
 const DWELL = 15_000;
+const OVERVIEW_DWELL = 4_000;
+const COMPONENT_DWELL = 3_000;
 const ROOM_IDLE = 30_000;
 const PLAYER = 'playing';
 const SYSTEM = 'system';
 const ROOM = 'room';
-const STUDIO_ASSET = '/domosenso_frame/ui/0.2.7/frame-ui.js';
-const STUDIO_I18N = '/domosenso_frame/ui/0.2.7/renderer-i18n.js';
-const LABEL_KEYS = {playing: 'media', system: 'hifisync-system', room: 'hifisync-room'};
 
+function systemParts(system) {
+  const cabinetOrder = new Map();
+  for (const id of (system?.rack ?? []).flat()) {
+    if (!cabinetOrder.has(id)) cabinetOrder.set(id, cabinetOrder.size);
+  }
+  return (system?.components ?? []).toSorted((a, b) =>
+    (cabinetOrder.get(a.id) ?? Infinity) - (cabinetOrder.get(b.id) ?? Infinity)
+  ).flatMap(component => Array.from({length: component.quantity}, (_, index) => ({
+    key: JSON.stringify([component.id, index]), component, index,
+  })));
+}
+
+function roomParts(room, equipment) {
+  const order = {left: 0, right: 1, subwoofer: 2};
+  const speakers = equipment.filter(part => part.component.role === 'speaker');
+  const subwoofers = equipment.filter(part => part.component.role === 'subwoofer');
+  const positions = (room?.placements ?? []).filter(point => Object.hasOwn(order, point.role));
+  const occurrences = {left: 0, right: 0, subwoofer: 0};
+  return positions.toSorted((a, b) => order[a.role] - order[b.role]).map(placement => {
+    const occurrence = occurrences[placement.role]++;
+    const index = placement.role === 'subwoofer' ? occurrence : order[placement.role];
+    const matched = (placement.role === 'subwoofer' ? subwoofers : speakers)[index];
+    return {
+      key: JSON.stringify([placement.role, occurrence]), component: matched?.component,
+      index, placement,
+    };
+  });
+}
+
+function componentTurns(parts) {
+  const turns = new Map();
+  for (const part of parts) {
+    const role = part.component?.role ?? (part.placement?.role === 'subwoofer' ? 'subwoofer' : 'speaker');
+    const pairable = role === 'speaker' || role === 'subwoofer';
+    const key = pairable ? JSON.stringify(['group', role, part.component?.id]) : part.key;
+    if (!turns.has(key)) turns.set(key, {...part, key, role, members: []});
+    turns.get(key).members.push(part);
+  }
+  return [...turns.values()];
+}
 
 export class MusicPlaylist {
   pages = [PLAYER];
   page = PLAYER;
   deadline = 0;
   roomHold = null;
+  equipment = [];
+  positions = [];
+  systemTurns = [];
+  roomTurns = [];
+  focusIndex = -1;
+
+  get parts() {
+    if (this.page === SYSTEM) return this.systemTurns;
+    if (this.page === ROOM) return this.roomTurns;
+    return [];
+  }
+
+  get drawingParts() {
+    if (this.page === SYSTEM) return this.equipment;
+    if (this.page === ROOM) return this.positions;
+    return [];
+  }
+
+  get focus() {
+    return this.parts[this.focusIndex] ?? null;
+  }
 
   update(snapshot, now) {
-    this.pages = !snapshot ? [PLAYER] : snapshot.room ? [PLAYER, SYSTEM, ROOM] : [PLAYER, SYSTEM];
+    const previousFocus = this.focus?.key;
+    const system = snapshot?.system?.id;
     const room = snapshot?.room?.id ?? snapshot?.room?.name;
-    if (!this.pages.includes(this.page) || (this.page === ROOM && room !== this.room)) this.select(PLAYER, now);
+    this.pages = !snapshot ? [PLAYER] : snapshot.room ? [PLAYER, SYSTEM, ROOM] : [PLAYER, SYSTEM];
+    this.equipment = systemParts(snapshot?.system);
+    this.positions = roomParts(snapshot?.room, this.equipment);
+    this.systemTurns = componentTurns(this.equipment);
+    this.roomTurns = componentTurns(this.positions);
+    const differentSystem = system !== this.system;
+    this.system = system;
+    if (!this.pages.includes(this.page) || (this.page === ROOM && room !== this.room)) {
+      this.select(PLAYER, now);
+    } else if (system && differentSystem) {
+      this.page = SYSTEM;
+      this.roomHold = null;
+      this.begin(-1, now);
+    } else if (previousFocus) {
+      const index = this.parts.findIndex(part => part.key === previousFocus);
+      if (index === -1) {
+        this.roomHold = null;
+        this.begin(-1, now);
+      } else this.focusIndex = index;
+    }
     if (this.pages.length === 1) this.deadline = 0;
     else if (!this.deadline) this.deadline = now + DWELL;
     this.room = room;
+  }
+
+  begin(index, now) {
+    this.focusIndex = index;
+    const dwell = index >= 0 ? COMPONENT_DWELL : this.page === PLAYER || !this.system ? DWELL : OVERVIEW_DWELL;
+    this.deadline = this.pages.length > 1 ? now + dwell : 0;
   }
 
   select(page, now) {
     if (page === this.page || !this.pages.includes(page)) return false;
     this.page = page;
     this.roomHold = null;
-    this.deadline = this.pages.length > 1 ? now + DWELL : 0;
+    this.begin(-1, now);
+    return true;
+  }
+
+  selectDrawingPart(index, now) {
+    const key = this.drawingParts[index]?.key;
+    const turn = this.parts.findIndex(part => part.members.some(member => member.key === key));
+    if (turn < 0) return false;
+    this.roomHold = null;
+    this.begin(turn, now);
+    if (this.page === ROOM) this.interact('touch', now);
     return true;
   }
 
@@ -64,7 +163,10 @@ export class MusicPlaylist {
 
   tick(now) {
     this.resumeAfterHold(now);
-    return !this.roomHold && this.deadline > 0 && now >= this.deadline ? this.step(1, now) : false;
+    if (this.roomHold || this.deadline === 0 || now < this.deadline) return false;
+    if (this.focusIndex + 1 >= this.parts.length) return this.step(1, now);
+    this.begin(this.focusIndex + 1, now);
+    return true;
   }
 }
 
@@ -73,33 +175,8 @@ export function musicIsShowing(config, states) {
     && states[config.player]?.state === 'playing';
 }
 
-export function musicSnapshot(hifisync, page, locale, timezone, visit, label = id => id) {
-  const screen = (id, type, requires = []) => ({
-    id, title: label(id), duration: 15, requires,
-    widgets: [{ id: type, type, layout: {x: 0, y: 0, w: 12, h: 12} }],
-  });
-  const playing = screen(PLAYER, 'media');
-  const screens = [playing, screen(SYSTEM, 'hifisync-system', ['hifisync-system'])];
-  const capabilities = ['hifisync-system'];
-  if (hifisync.snapshot.room) {
-    screens.push(screen(ROOM, 'hifisync-room', ['hifisync-room']));
-    capabilities.push('hifisync-room');
-  }
-  return {
-    version: 2, hifisyncStudioVersion: 1, connected: true, fetchedAt: new Date().toISOString(),
-    timezone, capabilities, mode: 'media', screen: page, data: {hifisync},
-    ...(page === ROOM ? {roomVisitId: visit} : {}),
-    config: {
-      version: 2, name: 'HiFiSync', locale, theme: 'modern', modes: [
-        {id: 'controls', screens: [playing]}, {id: 'ambient', screens: [playing]}, {id: 'media', screens},
-      ],
-    },
-  };
-}
-
 export class RamkaHiFiMusic {
   queue = new MusicPlaylist();
-  visit = 0;
   serial = 0;
   nextFetch = 0;
 
@@ -109,10 +186,10 @@ export class RamkaHiFiMusic {
       if (this.hass) this.reset();
       return;
     }
-    if (this.hass?.connection !== hass.connection) this.reset();
+    if (this.hass?.connection !== hass.connection || this.config?.player !== config.player) this.reset();
     this.hass = hass;
     this.config = config;
-    if (!this.timer) this.timer = setInterval(() => this.poll(), 500);
+    if (!this.timer) this.timer = setInterval(() => this.poll(), 150);
     this.poll();
   }
 
@@ -125,7 +202,7 @@ export class RamkaHiFiMusic {
     this.pending = false;
     this.projection = null;
     this.queue.update(null, Date.now());
-    this.overlay?.remove();
+    this.hideFrame();
     this.tabs?.remove();
   }
 
@@ -141,11 +218,7 @@ export class RamkaHiFiMusic {
       const result = await this.hass.callWS({type: 'domosenso_frame/lovelace_music', entity: this.config.player});
       if (serial !== this.serial) return;
       if (result?.hifisync) {
-        const [, i18n] = await (this.renderer ??= Promise.all([import(STUDIO_ASSET), import(STUDIO_I18N)]).catch(error => {
-          this.renderer = null;
-          throw error;
-        }));
-        this.translate = i18n.translate;
+        this.drawings ??= await import('./hifisync-context-drawings.js');
       }
       if (serial === this.serial) this.setProjection(result?.hifisync ?? null);
     } catch {
@@ -170,41 +243,45 @@ export class RamkaHiFiMusic {
   show() {
     const {page, pages} = this.queue;
     if (!this.projection || pages.length < 2) {
-      this.overlay?.remove();
+      this.hideFrame();
       this.tabs?.remove();
-      this.shownPage = PLAYER;
       return;
     }
-    const language = String(this.hass.locale?.language ?? this.hass.language ?? 'en').split(/[-_]/)[0];
-    const locale = ['pl', 'de', 'en'].includes(language) ? language : 'en';
-    if (page !== this.shownPage) this.visit++;
-    this.shownPage = page;
-    if (page === PLAYER) this.overlay?.remove();
+    const locale = language(this.hass);
+    if (page === PLAYER) this.hideFrame();
     else this.showFrame(page, locale);
     this.showTabs(locale);
   }
 
+  hideFrame() {
+    this.view?.dispose();
+    this.overlay?.remove();
+    this.overlay = this.view = null;
+    this.drawn = null;
+  }
+
   showFrame(page, locale) {
+    const {stale, snapshot: {system, room, revision}} = this.projection;
+    const {parts: turns, drawingParts: parts, focus} = this.queue;
+    const signature = [revision, page, focus?.key, locale, stale];
+    if (this.drawn?.every((value, index) => value === signature[index])) return;
     if (!this.overlay) {
       this.overlay = document.createElement('section');
       this.overlay.setAttribute('data-own-tap', '');
-      this.overlay.setAttribute('data-ramka-hifisync', '');
-      Object.assign(this.overlay.style, {position: 'fixed', inset: '0', zIndex: '9800', background: '#100e0c'});
-      this.frame = document.createElement('domosenso-studio-frame');
-      Object.assign(this.frame.style, {display: 'block', width: '100%', height: '100%'});
-      this.frame.addEventListener('frame-action', event => {
-        const {kind, action, visitId, gestureId} = event.detail;
-        if (kind === 'navigation' && action === 'next') this.step(1);
-        if (kind === 'navigation' && action === 'previous') this.step(-1);
-        if (kind === 'room_interaction' && visitId === 'room-' + this.visit) {
-          this.queue.interact(action, Date.now(), gestureId);
-        }
-      });
-      this.overlay.append(this.frame);
+      this.overlay.setAttribute('data-ramka-hifisync', 'context');
+      Object.assign(this.overlay.style, {position: 'fixed', inset: '0', zIndex: '9800'});
+      this.view = new HiFiContextView(this.overlay, this.drawings.mountContextDrawing, {
+        step: direction => this.step(direction),
+        interact: (action, gesture) => this.queue.interact(action, Date.now(), gesture),
+        selectPart: index => {
+          if (this.queue.selectDrawingPart(index, Date.now())) this.show();
+        },
+      }, {font: this.drawings.hiFiBrandFont, medallion: this.drawings.hiFiMedallion});
+      document.body.append(this.overlay);
     }
-    if (!this.overlay.isConnected) document.body.append(this.overlay);
-    this.frame.snapshot = musicSnapshot(this.projection, page, locale, this.hass.config.time_zone, 'room-' + this.visit,
-      id => this.translate(locale, LABEL_KEYS[id]));
+    this.view.show({page, locale, parts, turns, focus, room, stale, roomKey: this.queue.room,
+      name: page === SYSTEM ? system.name : room.name, rack: system.rack});
+    this.drawn = signature;
   }
 
   showTabs(locale) {
@@ -214,22 +291,23 @@ export class RamkaHiFiMusic {
       this.tabs.setAttribute('data-ramka-hifisync', '');
       Object.assign(this.tabs.style, {
         position: 'fixed', zIndex: '9801', bottom: '8px', left: '50%', transform: 'translateX(-50%)',
-        display: 'flex', gap: '4px', padding: '3px', borderRadius: '20px',
-        background: '#211b15', boxShadow: '0 1px 8px #0008',
+        display: 'flex', width: 'max-content', maxWidth: 'calc(100% - 24px)', gap: '4px',
+        padding: '3px', borderRadius: '22px', background: '#211b15', boxShadow: '0 1px 8px #0008',
+        fontFamily: 'system-ui, sans-serif',
       });
     }
     const signature = [locale, this.queue.page, ...this.queue.pages].join('/');
     if (this.tabSignature !== signature) {
       this.tabSignature = signature;
-      this.tabs.setAttribute('aria-label', this.translate(locale, 'music'));
+      this.tabs.setAttribute('aria-label', hiFiText(locale, 'music'));
       this.tabs.replaceChildren(...this.queue.pages.map(page => {
         const button = document.createElement('button');
         const selected = page === this.queue.page;
         button.type = 'button';
-        button.textContent = this.translate(locale, LABEL_KEYS[page]);
+        button.textContent = hiFiText(locale, page);
         button.setAttribute('aria-pressed', String(selected));
         Object.assign(button.style, {
-          padding: '4px 11px', border: 'none', borderRadius: '14px', font: 'inherit',
+          minHeight: '40px', padding: '4px 11px', border: 'none', borderRadius: '19px', font: 'inherit',
           color: selected ? '#211b15' : '#fff6e6', background: selected ? '#eca54b' : 'transparent',
         });
         button.onclick = () => { if (this.queue.select(page, Date.now())) this.show(); };

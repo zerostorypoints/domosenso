@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Window } from 'happy-dom';
+import { HiFiContextView } from './hifisync-context.js';
+
+test('shows a component in its room with saved distances and a shared drawing selection', () => {
+  const window = new Window();
+  const element = window.document.createElement('section');
+  const room = {name: 'Sample room', widthM: 5, lengthM: 6, heightM: 2.5,
+    placements: [{role: 'listening', xM: 3, yM: 4}]};
+  const focus = {key: 'right', index: 1, component: {label: 'Sample speaker', role: 'speaker'},
+    placement: {role: 'right', xM: 4, yM: 1, rotationDeg: 350}};
+  const rendered = [];
+  const view = new HiFiContextView(element, () => ({update: state => rendered.push(state)}), {});
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus, locale: 'pl'});
+  const shadow = element.shadowRoot;
+  assert.equal(shadow.querySelector('h2').textContent, 'Sample speaker');
+  assert.match(shadow.querySelector('dl').textContent, /3,16 m/);
+  assert.match(shadow.querySelector('dl').textContent, /1,00 m/);
+  assert.match(shadow.querySelector('dl').textContent, /[−-]10°/u);
+  assert.equal(rendered.at(-1).focus.key, 'right');
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl'});
+  assert.equal(shadow.querySelector('h2').textContent, room.name);
+  assert.equal(shadow.querySelector('.measurements').hidden, true);
+  assert.equal(rendered.at(-1).focus, null);
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl', stale: true});
+  assert.equal(shadow.querySelector('.stale').textContent, 'Dane z ostatniego odczytu');
+  assert.equal(shadow.querySelector('.stale').hidden, false);
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl', stale: false});
+  assert.equal(shadow.querySelector('.stale').hidden, true);
+});
+
+test('stationary Room touch renews the hold until pointer capture is lost', t => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  const window = new Window();
+  const element = window.document.createElement('section');
+  const events = [];
+  const room = {name: 'Sample room', widthM: 5, lengthM: 6, heightM: 2.5, placements: []};
+  const view = new HiFiContextView(element, () => ({update() {}}),
+    {interact: (action, id) => events.push([action, id])});
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [], focus: null, locale: 'en'});
+  const art = element.shadowRoot.querySelector('.drawing');
+  const pointer = name => new window.PointerEvent(name, {pointerId: 7, button: 0, bubbles: true});
+  art.dispatchEvent(pointer('pointerdown'));
+  t.mock.timers.tick(35_000);
+  assert.equal(events.filter(([action]) => action === 'progress').length, 7);
+  assert.deepEqual(events.at(-1), ['progress', '7']);
+  art.dispatchEvent(pointer('lostpointercapture'));
+  assert.deepEqual(events.at(-1), ['end', '7']);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(events.at(-1), ['end', '7']);
+  view.dispose();
+});
+
+test('uses the catalog type and renders the approved brand asset', () => {
+  const window = new Window();
+  const element = window.document.createElement('section');
+  const focus = {key: 'phono', index: 0, members: [], component: {
+    label: 'Example Fono', role: 'processor', drawing: {rackKind: 'phono'},
+  }};
+  const view = new HiFiContextView(element, () => ({update() {}}), {},
+    {medallion: '<svg viewBox="0 0 100 100"></svg>'});
+  view.show({page: 'system', name: 'Stereo', parts: [focus], turns: [focus], focus, locale: 'pl'});
+  assert.equal(element.shadowRoot.querySelector('.role').textContent, 'Przedwzmacniacz gramofonowy');
+  assert.equal(element.shadowRoot.querySelector('.medallion svg').getAttribute('viewBox'), '0 0 100 100');
+});
