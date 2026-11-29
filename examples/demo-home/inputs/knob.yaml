@@ -1,0 +1,5 @@
+# knob in the demo home: one knob on the living room's sofa table.
+nodes:
+  - name: knob-sofa
+    friendly_name: Sofa knob
+    area: Living room

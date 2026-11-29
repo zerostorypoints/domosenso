@@ -368,7 +368,8 @@ test("the forecast sheet lists every warning at its top, then the wind line", ()
   assert.deepEqual(items.map((li) => text(li.querySelector(".atitle"))),
     ["Severe gale", "Heavy rain in the hills", "Gale · 40 km/h SW, gusts 95"]);
   assert.equal(text(items[0].querySelector(".adetail")), "Orange warning");
-  assert.match(text(items[1].querySelector(".adetail")), /^Yellow warning · until \d\d:\d\d$/);
+  // expires is an hour from now, so after 23:00 it falls on the next day and the sheet names the day.
+  assert.match(text(items[1].querySelector(".adetail")), /^Yellow warning · until (\S+ )?\d\d:\d\d$/);
   assert.equal(text(items[2].querySelector(".adetail")), "");
   // An update with the same rows keeps the list's nodes; Polish redraws it.
   forecastSheet.update(content, ctx);

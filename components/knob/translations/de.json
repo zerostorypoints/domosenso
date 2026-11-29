@@ -1,0 +1,98 @@
+{
+  "meta": {
+    "description": "Ein runder Drehknopf mit Touchscreen für den Sofatisch oder einen Ständer. Drehen stellt die Lautstärke oder die Helligkeit des Raums vor einem ein, mit dem eigenen Klick des Knopfs pro Raste, einem spürbaren Impuls an beiden Enden und dem LED-Ring, der den Wert zeigt; Halten öffnet ein Menü mit Räumen, Klima & Luft, Medien und Licht; nach oben wischen öffnet die Schnellaktionen des Zuhauses. Räume, Entitäten und Schnellaktionen kommen aus Home Assistant, und dort liegen auch seine Einstellungen, ein neuer Raum braucht also keine neue Firmware.",
+    "devices": {
+      "guition-jc3636k718c": {
+        "description": "Eine runde ESP32-S3-Platine in einem Drehknopf: ein 1,8-Zoll-Touchscreen mit 360x360 Pixeln, ein Vibrationsmotor, ein LED-Ring mit zwölf LEDs und ein Li-Ion-Akku mit Ein-/Ausschalter.",
+        "does": "Führt die Firmware des Knopfs aus: zeigt die Bereiche, die Home Assistant schickt, und meldet jede Drehung und jedes Tippen zurück."
+      }
+    },
+    "assistant": {
+      "explain": {
+        "title": "Über den Drehknopf",
+        "description": "Der Drehknopf ist eine runde Fernbedienung für die Hand: Drehen stellt Lautstärke oder Helligkeit des gewählten Raums ein; Halten öffnet ein Menü mit Räumen, Klima & Luft, Medien und Licht; nach oben wischen öffnet Schnellaktionen. Die Metadaten zeigen nicht, was der Knopf gerade anzeigt.",
+        "examples": [
+          "Was macht der Drehknopf?"
+        ]
+      }
+    }
+  },
+  "knob": {
+    "apartment": "Wohnung",
+    "media": "Medien",
+    "light": "Licht",
+    "scenes": "Szenen",
+    "inputs": "Eingang",
+    "playing": "Wiedergabe",
+    "paused": "Pausiert",
+    "idle": "Bereit",
+    "off": "Aus",
+    "on": "An",
+    "unavailable": "Nicht verfügbar",
+    "offline": "Offline",
+    "confirm": "Bestätigen"
+  },
+  "settings": {
+    "dashboard_title": "Knob-Einstellungen",
+    "view_title": "Knob",
+    "title": "Knob-Einstellungen",
+    "intro": "Was der Knob in jedem Raum zeigt und was seine Schnellaktionen starten. Eine Änderung erreicht den Knob sofort oder bei seiner nächsten Verbindung.",
+    "loading": "Die Einstellungen des Knobs werden geladen…",
+    "no_knob": "Kein Knob ist eingerichtet. Füge zuerst die Integration Domosenso Knob hinzu und wähle den Knob.",
+    "many_knobs": "Es gibt mehr als einen Knob: Gib dieser Karte die entry_id des Knobs, den sie einstellt.",
+    "load_failed": "Die Einstellungen des Knobs konnten nicht geladen werden: {error}",
+    "save_failed": "Die Änderung wurde nicht gespeichert: {error}",
+    "rooms": "Räume",
+    "rooms_hint": "Die Räume in der Reihenfolge des Knobs. Die Ansichten eines Raums bestimmen, was der Knob dort anbietet, und auch, ob der Raum in den Modi des Menüs erscheint: Ein Raum ohne Medien fehlt in Medien, einer ohne Licht in Lichter, einer ohne Klima & Luft in Klima & Luft. Ein Raum ohne jede Ansicht ist ausgeblendet.",
+    "visible": "Auf dem Knob zeigen",
+    "hidden": "Auf dem Knob ausgeblendet",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "remove": "Entfernen",
+    "views": "Ansichten",
+    "view_media": "Medien",
+    "view_light": "Licht",
+    "view_climate": "Klima & Luft",
+    "view_missing": "In diesem Raum noch nichts dafür",
+    "views_empty": "Auf dem Knob und im Menü ausgeblendet.",
+    "player": "Mediaplayer",
+    "player_default": "Standard",
+    "player_gone": "{name} (nicht gefunden)",
+    "player_hint": "Standard: der Player des Zuhauses für diesen Raum, sonst der des Raums.",
+    "scenes": "Lieblingsszenen",
+    "scenes_hint": "Die Szenen, die der Knob anbietet, in dieser Reihenfolge; bis zu {max}.",
+    "scenes_default": "Alle Szenen des Raums (Standard).",
+    "scenes_all": "Alle Szenen verwenden",
+    "scene_gone": "{name} (entfernt)",
+    "no_scenes": "Dieser Raum hat keine Szenen.",
+    "actions": "Schnellaktionen",
+    "room_actions_hint": "Nach oben wischen in diesem Raum.",
+    "home_actions": "Schnellaktionen der Wohnung",
+    "home_actions_hint": "Nach oben wischen in der Übersicht.",
+    "action_add": "Schnellaktion hinzufügen…",
+    "action_label": "Bezeichnung",
+    "action_icon": "Symbol (mdi:…)",
+    "action_icon_note": "Das Symbol zeigt der Knopf noch nicht an.",
+    "action_confirm": "Vor dem Start fragen",
+    "actions_full": "Der Knob zeigt bis zu {max} Schnellaktionen.",
+    "no_actions": "Keine Schnellaktionen.",
+    "not_found": "{name}: in Home Assistant nicht gefunden; der Knopf lässt es weg.",
+    "radar": "Radar",
+    "radar_enabled": "Bildschirm folgt der Anwesenheit",
+    "radar_hint": "Ein: Der Bildschirm geht bei Anwesenheit an und aus, wenn sie endet. Aus: Der Knob dimmt nur.",
+    "radar_entity": "Anwesenheitssensor",
+    "radar_none": "Keiner",
+    "radar_needs_sensor": "Wähle einen Anwesenheitssensor, sonst dimmt der Bildschirm nur.",
+    "radar_not_found": "In Home Assistant nicht gefunden: der Bildschirm wird nur gedimmt.",
+    "device": "Bildschirm und Schritte",
+    "device_hint": "Jede Zeile öffnet den Dialog von Home Assistant für die Einstellung.",
+    "number_dim_after": "Dimmen nach",
+    "number_off_after": "Ausschalten nach",
+    "number_wifi_off_after": "WLAN aus nach",
+    "number_dim_level": "Dimmstufe",
+    "number_active_level": "Aktive Helligkeit",
+    "number_volume_step": "Lautstärkeschritt",
+    "number_brightness_step": "Helligkeitsschritt",
+    "number_missing": "Nicht gefunden"
+  }
+}

@@ -1,0 +1,22 @@
+# domosenso component knob: factory image for a knob nobody has configured. It is the knob firmware
+# plus Wi-Fi provisioning over USB (Improv serial, e.g. from web.esphome.io) and a fallback access
+# point. It is what the first USB flash puts on the board (README, "First flash"); after that the
+# home's device file goes over the air.
+#
+# Flashed from the catalog: `uvx --from esphome==2026.9.1 esphome run components/knob/esphome/knob.factory.yaml --device <port>`.
+
+packages:
+  knob: !include knob.yaml
+
+esphome:
+  name_add_mac_suffix: true
+
+wifi:
+  ap:
+
+captive_portal:
+
+improv_serial:
+
+dashboard_import:
+  package_import_url: github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0

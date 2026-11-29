@@ -1,0 +1,354 @@
+# domosenso component knob: the hardware of the Guition JC3636K718C (SPEC-059, devices/
+# guition-jc3636k718c.md). Board, PSRAM, display, touch, the knob's two detent switches, haptics,
+# LED ring, backlight and battery. No behaviour lives here: the encoder calls the `knob_step` script
+# and the views read these ids; both are defined by the package that includes this file.
+#
+# Ids other files use: display `knob_display`, touchscreen `knob_touch`, haptics `knob_haptic`,
+# LED ring `knob_ring`, backlight `backlight`, battery `battery_voltage`, encoder
+# `knob_encoder_dial` (it replaces the binary sensors `knob_cw`/`knob_ccw`).
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  partitions: partitions.csv  # two 7.9 MB app slots for OTA; the factory firmware's layout is replaced
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # Bluetooth is disabled. It already was by default (no BLE component); the option makes it
+      # explicit and verifiable (SPEC-059 amendment 18).
+      CONFIG_BT_ENABLED: n
+
+psram:  # 8 MB octal PSRAM inside the ESP32-S3R8
+  mode: octal
+  speed: 80MHz
+
+# DRV2605L haptic driver (not in ESPHome). MIT; pinned to a commit so a push upstream cannot change
+# a released firmware.
+external_components:
+  - source: github://RAR/esphome-drv2605@71d63d0c6a5fd337b952337058650f80ffdab6e1
+    components: [drv2605]
+  # The knob's encoder and its screen, beside this file: resolved next to the package, also from
+  # github://. Not `components/`: a home's own components/ folder beside its device file would
+  # shadow it.
+  - source:
+      type: local
+      path: knob_components
+    components: [knob_encoder, knob_ui]
+
+# One I2C bus for touch and haptics (2.2k pull-ups on the board).
+i2c:
+  id: knob_i2c
+  sda: GPIO9
+  scl: GPIO10
+  frequency: 400kHz
+
+spi:
+  id: knob_qspi
+  type: quad
+  clk_pin: GPIO11
+  data_pins: [GPIO13, GPIO14, GPIO15, GPIO16]
+
+display:
+  - platform: mipi_spi
+    id: knob_display
+    model: CUSTOM
+    spi_id: knob_qspi
+    bus_mode: quad
+    data_rate: 80MHz
+    cs_pin: GPIO12
+    reset_pin: GPIO17
+    color_order: rgb
+    invert_colors: true
+    dimensions:
+      width: 360
+      height: 360
+    auto_clear_enabled: false  # LVGL owns every pixel
+    update_interval: never
+    # The vendor's FULL ST77916 init table. A shorter table (the power, gamma and gate-timing pages
+    # missing, as in some vendor demos) gives a noisy image that fades. Copied from
+    # MichalZaniewicz/esphome-guition-jc3636k718c-va base/core.yaml at 8ffed08 (MIT), which takes it
+    # from the manufacturer's JC3636K718_knob_EN demo (scr_st77916.h); it matches, command for
+    # command, the table in the factory firmware and the vendor's ST77916_T 1.8" INI file.
+    # Copyright (c) 2026 Michał Zaniewicz, MIT License: licenses/esphome-guition-jc3636k718c-va-MIT.txt
+    # (THIRD_PARTY_NOTICES.md).
+    init_sequence:
+      - [0xF0, 0x28]
+      - [0xF2, 0x28]
+      - [0x73, 0xF0]
+      - [0x7C, 0xD1]
+      - [0x83, 0xE0]
+      - [0x84, 0x61]
+      - [0xF2, 0x82]
+      - [0xF0, 0x00]
+      - [0xF0, 0x01]
+      - [0xF1, 0x01]
+      - [0xB0, 0x56]
+      - [0xB1, 0x4D]
+      - [0xB2, 0x24]
+      - [0xB4, 0x87]
+      - [0xB5, 0x44]
+      - [0xB6, 0x8B]
+      - [0xB7, 0x40]
+      - [0xB8, 0x86]
+      - [0xBA, 0x00]
+      - [0xBB, 0x08]
+      - [0xBC, 0x08]
+      - [0xBD, 0x00]
+      - [0xC0, 0x80]
+      - [0xC1, 0x10]
+      - [0xC2, 0x37]
+      - [0xC3, 0x80]
+      - [0xC4, 0x10]
+      - [0xC5, 0x37]
+      - [0xC6, 0xA9]
+      - [0xC7, 0x41]
+      - [0xC8, 0x01]
+      - [0xC9, 0xA9]
+      - [0xCA, 0x41]
+      - [0xCB, 0x01]
+      - [0xD0, 0x91]
+      - [0xD1, 0x68]
+      - [0xD2, 0x68]
+      - [0xF5, 0x00, 0xA5]
+      - [0xDD, 0x4F]
+      - [0xDE, 0x4F]
+      - [0xF1, 0x10]
+      - [0xF0, 0x00]
+      - [0xF0, 0x02]
+      - [0xE0, 0xF0, 0x0A, 0x10, 0x09, 0x09, 0x36, 0x35, 0x33, 0x4A, 0x29, 0x15, 0x15, 0x2E, 0x34]
+      - [0xE1, 0xF0, 0x0A, 0x0F, 0x08, 0x08, 0x05, 0x34, 0x33, 0x4A, 0x39, 0x15, 0x15, 0x2D, 0x33]
+      - [0xF0, 0x10]
+      - [0xF3, 0x10]
+      - [0xE0, 0x07]
+      - [0xE1, 0x00]
+      - [0xE2, 0x00]
+      - [0xE3, 0x00]
+      - [0xE4, 0xE0]
+      - [0xE5, 0x06]
+      - [0xE6, 0x21]
+      - [0xE7, 0x01]
+      - [0xE8, 0x05]
+      - [0xE9, 0x02]
+      - [0xEA, 0xDA]
+      - [0xEB, 0x00]
+      - [0xEC, 0x00]
+      - [0xED, 0x0F]
+      - [0xEE, 0x00]
+      - [0xEF, 0x00]
+      - [0xF8, 0x00]
+      - [0xF9, 0x00]
+      - [0xFA, 0x00]
+      - [0xFB, 0x00]
+      - [0xFC, 0x00]
+      - [0xFD, 0x00]
+      - [0xFE, 0x00]
+      - [0xFF, 0x00]
+      - [0x60, 0x40]
+      - [0x61, 0x04]
+      - [0x62, 0x00]
+      - [0x63, 0x42]
+      - [0x64, 0xD9]
+      - [0x65, 0x00]
+      - [0x66, 0x00]
+      - [0x67, 0x00]
+      - [0x68, 0x00]
+      - [0x69, 0x00]
+      - [0x6A, 0x00]
+      - [0x6B, 0x00]
+      - [0x70, 0x40]
+      - [0x71, 0x03]
+      - [0x72, 0x00]
+      - [0x73, 0x42]
+      - [0x74, 0xD8]
+      - [0x75, 0x00]
+      - [0x76, 0x00]
+      - [0x77, 0x00]
+      - [0x78, 0x00]
+      - [0x79, 0x00]
+      - [0x7A, 0x00]
+      - [0x7B, 0x00]
+      - [0x80, 0x48]
+      - [0x81, 0x00]
+      - [0x82, 0x06]
+      - [0x83, 0x02]
+      - [0x84, 0xD6]
+      - [0x85, 0x04]
+      - [0x86, 0x00]
+      - [0x87, 0x00]
+      - [0x88, 0x48]
+      - [0x89, 0x00]
+      - [0x8A, 0x08]
+      - [0x8B, 0x02]
+      - [0x8C, 0xD8]
+      - [0x8D, 0x04]
+      - [0x8E, 0x00]
+      - [0x8F, 0x00]
+      - [0x90, 0x48]
+      - [0x91, 0x00]
+      - [0x92, 0x0A]
+      - [0x93, 0x02]
+      - [0x94, 0xDA]
+      - [0x95, 0x04]
+      - [0x96, 0x00]
+      - [0x97, 0x00]
+      - [0x98, 0x48]
+      - [0x99, 0x00]
+      - [0x9A, 0x0C]
+      - [0x9B, 0x02]
+      - [0x9C, 0xDC]
+      - [0x9D, 0x04]
+      - [0x9E, 0x00]
+      - [0x9F, 0x00]
+      - [0xA0, 0x48]
+      - [0xA1, 0x00]
+      - [0xA2, 0x05]
+      - [0xA3, 0x02]
+      - [0xA4, 0xD5]
+      - [0xA5, 0x04]
+      - [0xA6, 0x00]
+      - [0xA7, 0x00]
+      - [0xA8, 0x48]
+      - [0xA9, 0x00]
+      - [0xAA, 0x07]
+      - [0xAB, 0x02]
+      - [0xAC, 0xD7]
+      - [0xAD, 0x04]
+      - [0xAE, 0x00]
+      - [0xAF, 0x00]
+      - [0xB0, 0x48]
+      - [0xB1, 0x00]
+      - [0xB2, 0x09]
+      - [0xB3, 0x02]
+      - [0xB4, 0xD9]
+      - [0xB5, 0x04]
+      - [0xB6, 0x00]
+      - [0xB7, 0x00]
+      - [0xB8, 0x48]
+      - [0xB9, 0x00]
+      - [0xBA, 0x0B]
+      - [0xBB, 0x02]
+      - [0xBC, 0xDB]
+      - [0xBD, 0x04]
+      - [0xBE, 0x00]
+      - [0xBF, 0x00]
+      - [0xC0, 0x10]
+      - [0xC1, 0x47]
+      - [0xC2, 0x56]
+      - [0xC3, 0x65]
+      - [0xC4, 0x74]
+      - [0xC5, 0x88]
+      - [0xC6, 0x99]
+      - [0xC7, 0x01]
+      - [0xC8, 0xBB]
+      - [0xC9, 0xAA]
+      - [0xD0, 0x10]
+      - [0xD1, 0x47]
+      - [0xD2, 0x56]
+      - [0xD3, 0x65]
+      - [0xD4, 0x74]
+      - [0xD5, 0x88]
+      - [0xD6, 0x99]
+      - [0xD7, 0x01]
+      - [0xD8, 0xBB]
+      - [0xD9, 0xAA]
+      - [0xF3, 0x01]
+      - [0xF0, 0x00]
+      # The tail as in MZ's table; ESPHome's mipi_spi also appends PIXFMT, MADCTL, INVON, SLPOUT and DISPON.
+      - [0x3A, 0x55]  # RGB565
+      - [0x21, 0x00]  # inversion on
+      - [0x11, 0x00]  # sleep out
+      - delay 120ms
+      - [0x29, 0x00]  # display on
+
+touchscreen:
+  - platform: cst816
+    id: knob_touch
+    i2c_id: knob_i2c
+    address: 0x15
+    interrupt_pin: GPIO7
+    reset_pin: GPIO8
+    display: knob_display
+
+drv2605:
+  id: knob_haptic
+  i2c_id: knob_i2c
+  address: 0x5A
+  motor_type: LRA  # library 6, the LRA waveforms
+
+# The knob is two detent switches, not a quadrature encoder. A raw-edge trace on a unit: each
+# detent is one active-low pulse on its direction's line (GPIO1 clockwise, GPIO2 anticlockwise),
+# 3.9 ms on a fast turn up to 80 ms on a slow one; the pulse's end makes the other line glitch for
+# under 30 us. `rotary_encoder` reads nothing here, and gpio binary_sensors (sampled in the main
+# loop, which LVGL redraws block for up to 117 ms) lose the short pulses of a fast turn.
+# knob_encoder times each pulse in the GPIO interrupt: one of at least `min_pulse` is a step. It
+# calls `knob_step` once per step, delta +1 (clockwise) or -1 (anticlockwise).
+knob_encoder:
+  id: knob_encoder_dial
+  cw_pin:
+    number: GPIO1
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  ccw_pin:
+    number: GPIO2
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  min_pulse: 1ms
+  on_step:
+    - script.execute:
+        id: knob_step
+        delta: !lambda 'return delta;'
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO21  # high = on, pulled down at reset
+    frequency: 20kHz  # as the vendor demo: no audible whine, no visible flicker
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Backlight
+    # knob_ui owns the backlight (active and dim levels from the integration's settings): not an
+    # entity in Home Assistant, where a change would be overwritten at the next wake or dim.
+    internal: true
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+    # Brightness is the PWM duty as it is. With the default gamma of 2.8 a dim level of 10 % was a
+    # duty of 0.16 %, which leaves the screen dark; knob_ui maps its levels onto the visible range.
+    gamma_correct: 1.0
+  # WS2812 ring: 12 LEDs fitted, the vendor code drives 13. GPIO0 is also BOOT: the strapping
+  # warning is expected, the ring stays dark while the board resets.
+  - platform: esp32_rmt_led_strip
+    id: knob_ring
+    name: Ring
+    internal: true
+    pin:
+      number: GPIO0
+      ignore_strapping_warning: true
+    num_leds: 13
+    channel_colors: GRB
+    chipset: WS2812
+    rmt_symbols: 128
+    use_dma: true  # display transfers cannot break the WS2812 timing
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+sensor:
+  # The system rail after the power switch through a 10k/10k divider: about the cell voltage on
+  # battery, the charger's level on USB. No capacitor on the pin, so many samples.
+  - platform: adc
+    id: battery_voltage
+    name: Battery voltage
+    pin: GPIO6
+    attenuation: 12db
+    samples: 64
+    update_interval: 5s
+    accuracy_decimals: 2
+    entity_category: diagnostic
+    filters:
+      - multiply: 2.0

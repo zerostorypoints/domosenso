@@ -1,0 +1,112 @@
+"""The knob component's thin ESPHome device file, rendered for the demo home (SPEC-059)."""
+from pathlib import Path
+
+import yaml
+
+import domosenso_render as dr
+
+REPO = Path(__file__).resolve().parent.parent
+COMP = REPO / "components" / "knob"
+DEMO_INPUTS = REPO / "examples" / "demo-home" / "inputs" / "knob.yaml"
+PACKAGE = "github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0"
+
+
+def demo_inputs() -> dict:
+    return yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
+
+
+def parse(text: str) -> dict:
+    """A device file as plain data: `!secret` is an ESPHome tag, read as None here."""
+    class Loader(yaml.SafeLoader):
+        pass
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    return yaml.load(text, Loader=Loader)
+
+
+def test_demo_renders_the_committed_device_file():
+    rendered = dict(dr.render_device_files(COMP, demo_inputs()))
+    committed = {p.name: p.read_text(encoding="utf-8")
+                 for p in (REPO / "examples/demo-home/esphome").glob("knob-*.yaml")}
+    assert rendered and rendered == committed
+
+
+def test_package_url_is_the_components_tag():
+    (name, text), = dr.render_device_files(COMP, demo_inputs())
+    assert parse(text)["packages"] == {"knob": PACKAGE}
+
+
+def test_area_appears_only_when_given():
+    files = dict(dr.render_device_files(COMP, {"nodes": [
+        {"name": "knob-den", "area": "Den"},
+        {"name": "knob-hall"},
+    ]}))
+    den, hall = parse(files["knob-den.yaml"]), parse(files["knob-hall.yaml"])
+    assert den["esphome"] == {"area": "Den"}
+    assert "esphome" not in hall
+    assert hall["substitutions"] == {"name": "knob-hall", "friendly_name": "knob-hall"}
+
+
+def test_secrets_are_the_manifests():
+    (name, text), = dr.render_device_files(COMP, demo_inputs())
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    for secret in manifest["artifacts"]["esphome"]["secrets"]:
+        assert f"!secret {secret}" in text
+
+
+# --- the home's rooms for the integration (sensor.knob_home_rooms) ---------------------------------
+
+import jinja2
+
+DEMO_HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
+ROOM_KEYS = ("id", "area", "name", "media", "lights", "climate", "air")
+
+
+def render_package(tmp_path, home):
+    dr.render_component(COMP, demo_inputs(), tmp_path, ["en"], home=home)
+    path = tmp_path / "package.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def evaluated(sensor: dict):
+    """What Home Assistant's template engine makes of the sensor's state and `rooms` attribute."""
+    env = jinja2.Environment()
+    return (env.from_string(sensor["state"]).render(),
+            env.compile_expression(sensor["attributes"]["rooms"].strip()[2:-2])())
+
+
+def test_home_rooms_sensor_carries_the_homes_rooms(tmp_path):
+    home = yaml.safe_load(DEMO_HOME.read_text(encoding="utf-8"))
+    package = render_package(tmp_path, home)
+    (sensor,) = package["template"][0]["sensor"]
+    assert sensor["default_entity_id"] == "sensor.knob_home_rooms"
+    assert sensor["unique_id"]
+    state, rooms = evaluated(sensor)
+    assert state == str(len(home["rooms"]))
+    assert rooms == [{k: r[k] for k in ROOM_KEYS if k in r} for r in home["rooms"]]
+    assert rooms[0]["media"] == "media_player.living_room_speaker"
+
+
+def test_no_home_inputs_no_sensor(tmp_path):
+    assert render_package(tmp_path, None) is None
+
+
+# --- the settings dashboard (knob-settings.<lang>.yaml) ------------------------------------------
+
+
+def test_knob_settings_dashboard_renders_per_lang(tmp_path):
+    dr.render_component(COMP, demo_inputs(), tmp_path, ["en", "de", "pl"])
+    titles = set()
+    for lang in ("en", "de", "pl"):
+        dashboard = yaml.safe_load((tmp_path / f"knob-settings.{lang}.yaml").read_text(encoding="utf-8"))
+        (view,) = dashboard["views"]
+        (card,) = view["cards"]
+        assert card == {"type": "custom:knob-settings-card", "lang": lang}
+        titles.add(dashboard["title"])
+    assert len(titles) == 3
+
+
+def test_settings_card_is_a_lovelace_resource():
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert "cards/knob-settings-card.js" in manifest["artifacts"]["dashboard_cards"]
+    assert manifest["artifacts"]["install_path"] == "www/domosenso/knob/<version>/"
+    assert "templates/knob-settings.lang.yaml.j2" in manifest["artifacts"]["templates"]

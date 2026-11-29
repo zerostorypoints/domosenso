@@ -2092,7 +2092,8 @@ test("not live: banner with the time as HH:MM, no heat cells", async () => {
   click($(card, '.bar [data-map="traffic_heat"]'));
   assert.equal(trafficCells(card).length, 0);
   const banner = $(card, ".banner");
-  assert.ok(banner && !banner.textContent.includes("{time}") && /^Router data from \d\d:\d\d, not live$/.test(banner.textContent), banner?.textContent);
+  // The update is an hour old, so between 00:00 and 01:00 it falls on the previous day and the banner names it.
+  assert.ok(banner && !banner.textContent.includes("{time}") && /^Router data from (\S+ \d+ \S+, )?\d\d:\d\d, not live$/.test(banner.textContent), banner?.textContent);
   window.localStorage.clear();
 });
 

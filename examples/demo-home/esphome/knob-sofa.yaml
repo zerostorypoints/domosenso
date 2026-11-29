@@ -1,0 +1,26 @@
+# knob-sofa: a knob. Written once by `domosenso add` from knob 0.1.0,
+# this home's file from now on; the package is the catalog's at that tag.
+#
+# "Allow the device to perform Home Assistant actions" is not needed after adopting the node: Home
+# Assistant receives the knob's events without it (the component's README, "Manual steps").
+substitutions:
+  name: "knob-sofa"
+  friendly_name: "Sofa knob"
+
+esphome:
+  area: "Living room"
+
+packages:
+  knob: github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key

@@ -1,0 +1,98 @@
+{
+  "meta": {
+    "description": "A handheld round knob with a touch screen for the sofa table or a stand. Turn it for the volume or the brightness of the room in front of you, with the knob's own click per detent, a haptic pulse at either end and the LED ring showing the value; hold it for a menu of Rooms, Climate & air, Media and Lights; swipe up for the home's quick actions. Its rooms, entities and quick actions come from Home Assistant and its settings live there, so a new room needs no new firmware.",
+    "devices": {
+      "guition-jc3636k718c": {
+        "description": "A round ESP32-S3 board inside a rotary knob: a 1.8-inch 360x360 touch screen, a haptic motor, an LED ring of twelve LEDs and a Li-ion battery with a power switch.",
+        "does": "Runs the knob's firmware: shows the areas Home Assistant sends and reports every turn and tap back."
+      }
+    },
+    "assistant": {
+      "explain": {
+        "title": "About the knob",
+        "description": "The knob is a handheld round controller: turning sets the volume or brightness of the room in focus; a hold opens a menu of Rooms, Climate & air, Media and Lights; a swipe up opens quick actions. Installed metadata does not show what the knob shows now.",
+        "examples": [
+          "What does the knob do?"
+        ]
+      }
+    }
+  },
+  "knob": {
+    "apartment": "Apartment",
+    "media": "Media",
+    "light": "Light",
+    "scenes": "Scenes",
+    "inputs": "Input",
+    "playing": "Playing",
+    "paused": "Paused",
+    "idle": "Idle",
+    "off": "Off",
+    "on": "On",
+    "unavailable": "Unavailable",
+    "offline": "Offline",
+    "confirm": "Confirm"
+  },
+  "settings": {
+    "dashboard_title": "Knob settings",
+    "view_title": "Knob",
+    "title": "Knob settings",
+    "intro": "What the knob shows in each room and what its quick actions start. A change reaches the knob at once, or when it next connects.",
+    "loading": "Loading the knob's settings…",
+    "no_knob": "No knob is set up. Add the Domosenso Knob integration and pick the knob first.",
+    "many_knobs": "There is more than one knob: give this card the entry_id of the one it sets.",
+    "load_failed": "The knob's settings could not be loaded: {error}",
+    "save_failed": "The change was not saved: {error}",
+    "rooms": "Rooms",
+    "rooms_hint": "The rooms in the knob's order. A room's views say what the knob offers there, and they also decide whether the room appears in the menu's modes: a room without Media is left out of Media, one without Light out of Lights, one without Climate & air out of Climate & air. A room with no view at all is hidden.",
+    "visible": "Show on the knob",
+    "hidden": "Hidden on the knob",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove",
+    "views": "Views",
+    "view_media": "Media",
+    "view_light": "Light",
+    "view_climate": "Climate & air",
+    "view_missing": "Nothing in this room for it yet",
+    "views_empty": "Hidden on the knob and in the menu.",
+    "player": "Media player",
+    "player_default": "Default",
+    "player_gone": "{name} (not found)",
+    "player_hint": "Default: the home's player for this room, else the room's own.",
+    "scenes": "Favourite scenes",
+    "scenes_hint": "The scenes the knob offers, in this order; up to {max}.",
+    "scenes_default": "All the room's scenes (the default).",
+    "scenes_all": "Use all scenes",
+    "scene_gone": "{name} (removed)",
+    "no_scenes": "This room has no scenes.",
+    "actions": "Quick actions",
+    "room_actions_hint": "A swipe up in this room.",
+    "home_actions": "Apartment quick actions",
+    "home_actions_hint": "A swipe up on the overview.",
+    "action_add": "Add a quick action…",
+    "action_label": "Label",
+    "action_icon": "Icon (mdi:…)",
+    "action_icon_note": "The icon is not shown on the knob yet.",
+    "action_confirm": "Ask before starting",
+    "actions_full": "The knob shows up to {max} quick actions.",
+    "no_actions": "No quick actions.",
+    "not_found": "{name}: not found in Home Assistant; the knob leaves it out.",
+    "radar": "Radar",
+    "radar_enabled": "Screen follows presence",
+    "radar_hint": "On: the screen switches on with presence and off when it ends. Off: the knob only dims.",
+    "radar_entity": "Presence sensor",
+    "radar_none": "None",
+    "radar_needs_sensor": "Choose a presence sensor, or the screen only dims.",
+    "radar_not_found": "Not found in Home Assistant: the screen only dims.",
+    "device": "Screen and steps",
+    "device_hint": "Each opens Home Assistant's own dialog for the setting.",
+    "number_dim_after": "Dim after",
+    "number_off_after": "Off after",
+    "number_wifi_off_after": "Wi-Fi off after",
+    "number_dim_level": "Dim level",
+    "number_active_level": "Active brightness",
+    "number_volume_step": "Volume step",
+    "number_brightness_step": "Brightness step",
+    "number_missing": "Not found"
+  }
+}

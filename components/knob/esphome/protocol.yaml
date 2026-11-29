@@ -1,0 +1,61 @@
+# domosenso component knob: protocol v1 between the knob and Home Assistant's domosenso_knob
+# integration (SPEC-059, "The protocol, version 1"; the integration's const.py is the source of the
+# names). Down: four API actions, called by Home Assistant as esphome.<node>_<suffix> with one string
+# variable each. Up: the event esphome.knob_input. The state behind both (model, values, settings,
+# throttle) lives in knob_ui (ui.yaml); this file is the wire.
+#
+# Limits the knob holds to (knob_ui.h): 16 carousel entries, 12 quick actions per list, 24 scenes and
+# 8 inputs per area, 48 characters per label, 16 Climate & air rooms and 16 Lights rooms; a model of at most 32768 bytes (MAX_MODEL_BYTES; a
+# larger one is refused and the previous one kept, above 24576 bytes the knob logs a warning). Every
+# received model logs its length ("set_model: <n> bytes").
+#
+# The event needs no "Allow the device to perform Home Assistant actions": Home Assistant's ESPHome
+# integration fires esphome.* events without it (the component's README, "Manual steps").
+
+api:
+  actions:
+    - action: knob_set_model
+      variables:
+        # JSON: v, lang, strings, carousel, media, light, actions; step 2 (SPEC-059 amendment 15) adds
+        # modes, climate_rooms, light_rooms and the view "climate" in carousel entries
+        model: string
+      then:
+        - lambda: 'id(knob).set_model(model);'
+    - action: knob_set_values
+      variables:
+        # JSON: area, view and media | light | climate | overview; the Media mode's area `_media`
+        # adds media.area (the resolved area) and media.area_label
+        values: string
+      then:
+        - lambda: 'id(knob).set_values(values);'
+    - action: knob_set_settings
+      variables:
+        # JSON: v, dim_after_s, off_after_s (0 = never), wifi_off_after_min (0 = never), dim_level, active_level, start_view (last | _home | mode:<mode> |
+        # <area>/<view>), volume_step, brightness_step
+        settings: string
+      then:
+        - lambda: 'id(knob).set_settings(settings);'
+    - action: knob_set_screen
+      variables:
+        mode: string  # on | dim | off (duty:<per mille> is a development mode outside protocol v1)
+      then:
+        - lambda: 'id(knob).set_screen(mode);'
+
+knob_ui:
+  id: knob
+  # {knob, area, view, kind, target, value}: kind turn (value = the absolute 0-100 after the local
+  # step, views media and light), tap (target play | next | prev | enter), focus (the new area and
+  # view; `_media/media` in Media mode, `<area>/climate` in the Climate & air lens), action (target =
+  # an entity id, a scene id or "source:<name>"). Swipes and holds (the menu) stay on
+  # the knob. Turns are sent at most 5 a second with a trailing final value; nothing is sent or
+  # queued while offline (knob_ui).
+  on_input:
+    - homeassistant.event:
+        event: esphome.knob_input
+        data:
+          knob: !lambda 'return App.get_name().str();'
+          area: !lambda 'return area;'
+          view: !lambda 'return view;'
+          kind: !lambda 'return kind;'
+          target: !lambda 'return target;'
+          value: !lambda 'return value;'

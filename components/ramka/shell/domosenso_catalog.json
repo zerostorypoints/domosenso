@@ -24,6 +24,9 @@
   "gate-remote": {
    "page": true
   },
+  "knob": {
+   "page": false
+  },
   "lights": {
    "page": true
   },
@@ -84,6 +87,19 @@
    ],
    "name": "ESP32-S3 with IM73D122",
    "page": true
+  },
+  {
+   "id": "guition-jc3636k718c",
+   "match": [
+    {
+     "integration": "esphome",
+     "manufacturer": "domosenso",
+     "model": "knob",
+     "note": "inference"
+    }
+   ],
+   "name": "Guition JC3636K718C (1.85-inch knob screen)",
+   "page": false
   },
   {
    "id": "hegel-h400",

@@ -1,0 +1,121 @@
+# domosenso component knob: what the knob shows and does (SPEC-059, "Behaviour of the firmware").
+# knob_ui (knob_components/knob_ui) draws the views on the LVGL screen below:
+#
+# - hold anywhere (600 ms), or swipe down on the carousel or a mode's screen, = the menu: Rooms,
+#   Climate & air, Media, Lights at 12, 3, 6 and 9 o'clock; turn = highlight, tap = open, swipe
+#   down = close; a mode the model lacks is greyed;
+# - Rooms, the carousel: Apartment (the overview) and the areas; turn = next entry, tap = enter;
+# - in an area, Media (volume; tap prev / play-pause / next; a tap on the source line "▼" = the
+#   input wheel), Light (brightness; a tap = the scene wheel) and Climate & air (turn = the next
+#   room with one); swipe left and right = view, swipe down = back;
+# - Climate & air: one screen per room, turn = next room (the lens), level colours of the Ramka;
+# - Media: the room whose player plays (`_media`, resolved by Home Assistant), as the Media view;
+# - Lights: one screen per room with a light; turn = brightness, swipe = room, tap = scenes;
+# - the wheel (inputs and scenes): a band in the middle, ✓ on the current entry, "n / total", a
+#   rail, the hint; turn = highlight (wraps), tap = select, swipe down = close;
+# - swipe up anywhere = the radial quick actions, the area's first, then the apartment's; turn =
+#   highlight, tap = run, a second tap when the action asks to confirm;
+# - "Offline" or "Connecting…" while Home Assistant is not connected: controls are blocked (no value
+#   moves, nothing is queued) until the view's values arrive again; navigation still works;
+# - dim after dim_after_s; a touch while dimmed only wakes, a turn wakes and acts; the start view.
+#
+# The LED ring shows the value under the knob while turning and goes dark 2 s after the last step;
+# on USB power it breathes dimly, and on unplugging it shows the battery level for 3 s. Haptics:
+# a strong click when a turn reaches 0 or 100, a click when a quick action runs; none per detent
+# (the knob clicks mechanically).
+
+knob_ui:
+  id: knob
+  backlight: backlight
+  battery: battery_voltage
+  font_small: knob_font_small
+  font_medium: knob_font_medium
+  font_large: knob_font_large
+  on_haptic:
+    - drv2605.play_effect:
+        id: knob_haptic
+        effect: !lambda 'return effect;'
+
+script:
+  # Called by hardware.yaml for every detent.
+  - id: knob_step
+    mode: queued
+    max_runs: 32  # knob_encoder calls it once per step, several in one loop pass on a fast turn
+    parameters:
+      delta: int
+    then:
+      - lambda: 'id(knob).step(delta);'
+
+light:
+  - id: !extend knob_ring
+    gamma_correct: 1.0  # the breath and the arc are set in linear steps; 2.8 crushes the low ones
+    effects:
+      - addressable_lambda:
+          name: Knob
+          update_interval: 33ms
+          lambda: 'id(knob).render_ring(it);'
+
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - light.turn_on:
+          id: knob_ring
+          brightness: 100%  # knob_ui sets each LED's level
+          effect: Knob
+
+# Inter (SIL Open Font License 1.1), from Google Fonts at build time. Latin Core carries German and
+# Polish; the large size is for numbers only.
+font:
+  - id: knob_font_small
+    file:
+      type: gfonts
+      family: Inter
+      weight: 400
+    size: 20
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: ["₂·–…°✓▼●☀"]  # ✓ the wheel's current entry, ▼ the source line (Inter has no ▾), ● the level, ☀ light (Inter has no ♪)
+    ignore_missing_glyphs: true  # Inter lacks one combining mark of Latin Core (U+030B)
+  - id: knob_font_medium
+    file:
+      type: gfonts
+      family: Inter
+      weight: 600
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: ["·–…°✓"]
+    ignore_missing_glyphs: true
+  - id: knob_font_large
+    file:
+      type: gfonts
+      family: Inter
+      weight: 600
+    size: 64
+    bpp: 4
+    glyphs: ["0123456789%°.,-– "]  # the space: the big humidity reads "40 %"
+
+lvgl:
+  displays: [knob_display]
+  touchscreens:
+    - touchscreen_id: knob_touch
+      long_press_time: 600ms  # hold anywhere = the menu (SPEC-059 amendment 16)
+  buffer_size: 24%  # the draw buffer in fast internal RAM; at 100% it lands in slow PSRAM
+  bg_color: 0x000000
+  default_font: knob_font_small
+  pages:
+    - id: knob_page
+      bg_color: 0x000000
+      scrollable: false
+      widgets:
+        # knob_ui builds the views on this page in C++. The hidden widgets make ESPHome compile
+        # the LVGL parts it uses (arc, button, label) and the built-in font of the button symbols.
+        - arc:
+            hidden: true
+        - button:
+            hidden: true
+        - label:
+            hidden: true
+            text_font: montserrat_28
+            text: ""

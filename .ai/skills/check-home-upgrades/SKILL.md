@@ -47,6 +47,9 @@ relevant framework upgrade notes. If notes are missing or incomplete, inspect th
 manifest and relevant diff, and identify what remains unknown. Distinguish behavior that changes
 on adoption, opt-in settings, and changes that do not apply to the home's current inputs. Call
 out CLI prerequisites, mandatory migrations, external dependencies and manual actions separately.
+A component whose firmware and HACS integration pair by protocol version (the `knob` and
+`domosenso_knob`) lists the pairs in its `UPGRADE.md`: report the flashed firmware, the installed
+integration version and whether the candidate moves both together.
 
 Report the audited home/CLI revisions and source freshness. For each candidate give the locked,
 last confirmed deployed and available versions, user-visible impact, required steps, priority and

@@ -1,6 +1,6 @@
 ---
 name: add-component
-description: Add one catalog component to a home that is already on Domosenso and take it all the way to working - the Home Assistant integrations it needs (built in or from HACS on a Container install), the containers next to Home Assistant (an MQTT broker, a bridge, a connector), the ESPHome device files and secrets, the firmware a board needs, then render, plan, deploy with the owner's yes and verify. Use after onboarding, when a home wants a next component such as bermuda-presence, awnings, plants, climate-air, lights or the ramka.
+description: Add one catalog component to a home that is already on Domosenso and take it all the way to working - the Home Assistant integrations it needs (built in or from HACS on a Container install), the containers next to Home Assistant (an MQTT broker, a bridge, a connector), the ESPHome device files and secrets, the firmware a board needs, then render, plan, deploy with the owner's yes and verify. Use after onboarding, when a home wants a next component such as bermuda-presence, awnings, plants, climate-air, lights, the ramka or the knob.
 ---
 
 # add-component
@@ -165,6 +165,52 @@ a water reservoir with a float gauge; common in Swiss and German homes). Then:
   a sensor may never show on `sensor.plants_unplaced_in_soil` (it waits for moisture above 0): find
   it by its discovery name.
 - Read each new sensor's signal strength: below about -90 dBm it needs a nearer proxy.
+
+## 5.3 The knob (only for `knob`)
+
+A handheld round controller on a Guition JC3636K718C (SPEC-059, `knob/README.md`). Three parts,
+each the owner's hands: the firmware, the HACS integration `domosenso_knob`
+(https://github.com/docere-priv/domosenso-knob) and the settings dashboard. Before the first
+write, name all three and that the board's vendor firmware is replaced as a whole.
+
+- **Inputs:** `nodes`, one `{name, friendly_name?, area?}` per knob; `area` is the Home Assistant
+  area the device sits in (read it from their areas). `add` writes one device file per node.
+  With home inputs (`home_inputs` in `domosenso.yaml`) `render` also writes `packages/knob.yaml`,
+  `sensor.knob_home_rooms`: the rooms' order and each room's player. Read their areas' players
+  first: an area with several players, or a player without an area, needs the home inputs' room
+  `media` (or the player chosen later on the card), else a turn in Media moves the wrong player.
+- **Secrets:** `wifi_ssid`, `wifi_password`, `api_encryption_key` in `<esphome_dir>/secrets.yaml`,
+  as in section 5.
+- **Firmware, by them, in this order** (`knob/README.md`, "Install" 2-4): the board in download
+  mode (power switch off, hold BOOT, switch on, release); the 16 MB factory backup with `esptool
+  read-flash` (keep it outside every repository); the factory image over USB from a catalog
+  checkout at the tag (`uvx --from esphome==<tested> esphome run
+  components/knob/esphome/knob.factory.yaml --device <port>`); Wi-Fi through Improv
+  (web.esphome.io) or the knob's access point; then **at once** the device file over the air
+  (`uvx esphome@<tested> run <name>.yaml --device knob-<mac>.local`), because the factory image
+  has an open access point and OTA without a password. You run `config` and `compile` of the
+  device file; the flashes are theirs.
+- **Adoption:** Settings → Devices & services → Discovered → ESPHome, with the API key. *Allow the
+  device to perform Home Assistant actions* is **not** needed: tell them to leave it off.
+- **Integration:** HACS → Custom repositories → `https://github.com/docere-priv/domosenso-knob`,
+  type Integration → download the version `knob/UPGRADE.md` pairs with the firmware → restart
+  (their yes) → Add integration → Domosenso Knob → pick the knob. Done when `discover --domain
+  domosenso_knob` prints `configured domosenso_knob 1` and the knob shows the Apartment instead of
+  "Waiting for Home Assistant".
+- **Settings dashboard:** `render` writes `dashboards/knob-settings.<lang>.yaml` and the card. When
+  `status` prints `missing-dashboard-entry dashboards/knob-settings.<lang>.yaml`, add the
+  `lovelace: dashboards:` entry from `knob/README.md` (`mode: yaml`, `require_admin: true`) to
+  `configuration.yaml`, then plan and deploy (section 6). The rooms, views, players, favourite
+  scenes, quick actions (their own automations, scripts, scenes, buttons) and the radar link are
+  set there by them; nothing of it is a render input.
+- **Verify, read-only:** the knob's device has `number.<knob>_dim_after`, `_dim_level`,
+  `_active_brightness`, `_volume_step`, `_brightness_step` and `select.<knob>_start_view` (Home
+  Assistant may put the area's name in front of `<knob>`); `sensor.knob_home_rooms` exists when the
+  home has home inputs; `uvx esphome@<tested> logs <name>.yaml` shows `set_model: <n> bytes` and an
+  `event ...` line per turn or tap. Ask them to hold for the menu and turn the volume in Media.
+- **Stays manual:** every flash, the factory backup and its restore, HACS and the integration's
+  setup, the restart, all settings on the card. `OTA ... No route to host` on macOS is Local
+  Network privacy for Python (`knob/README.md`, "Troubleshooting"), not a broken knob.
 
 ## 6. Render, plan, apply, verify
 

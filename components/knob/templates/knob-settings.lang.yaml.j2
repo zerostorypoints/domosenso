@@ -1,0 +1,18 @@
+[#
+  The "Knob settings" dashboard (SPEC-059, step 2 "Per-room settings"): one panel view with
+  custom:knob-settings-card, which edits the domosenso_knob integration's per-room settings, quick
+  actions, radar link and (as more-info rows) its number entities. Rendered once per language
+  (knob-settings.<lang>.yaml, a dashboard in the home's dashboards/) by tools/domosenso_render.py;
+  the card's own labels follow its `lang`. For admins: the integration's websocket commands are
+  admin-only, so the home's lovelace: entry carries require_admin (README, "Settings dashboard").
+  Without an entry_id the card uses the one loaded knob.
+#]
+title: [[ t('settings.dashboard_title') ]]
+views:
+  - title: [[ t('settings.view_title') ]]
+    path: knob
+    icon: mdi:knob
+    type: panel
+    cards:
+      - type: custom:knob-settings-card
+        lang: [[ lang ]]

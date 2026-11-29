@@ -1,0 +1,30 @@
+id: guition-jc3636k718c
+names: {en: "Guition JC3636K718C (1.85-inch knob screen)", de: "Guition JC3636K718C (1,85-Zoll-Knopfbildschirm)", pl: "Guition JC3636K718C (pokrętło z ekranem 1,85 cala)"}
+description_key: meta.devices.guition-jc3636k718c.description
+does_key: meta.devices.guition-jc3636k718c.does
+photo: null
+component: knob
+tested:
+  homes: 0
+  note: "Flash layout and download mode read on a unit with esptool. The catalog's firmware ran on one unit on 2026-11-28: display, touch, knob (knob_encoder), ring, haptics and battery."
+# SPEC-059. Sold as a "1.85-inch knob screen": an ESP32-S3R8 (octal PSRAM 80 MHz, 16 MB flash,
+# USB-Serial/JTAG) inside a rotary knob around a round 360x360 ST77916 QSPI display.
+#
+# | part     | what                                   | pins                                              |
+# |----------|----------------------------------------|---------------------------------------------------|
+# | display  | 1.8" round IPS 360x360, ST77916, QSPI  | clk 11, cs 12, data 13-16, reset 17, TE 18 unused |
+# | backlight| PWM                                    | 21                                                |
+# | touch    | CST816, I2C 0x15                       | SDA 9, SCL 10, INT 7, RST 8                       |
+# | knob     | detent switches, not quadrature, no press | GPIO1 clockwise, GPIO2 anticlockwise, active low; knob_encoder |
+# | LED ring | WS2812, 12 LEDs (13 in the vendor code), GRB | GPIO0 (also BOOT: strapping pin)            |
+# | haptics  | DRV2605L + LRA, I2C 0x5A               | the touch's bus                                   |
+# | battery  | Li-ion, charger, power switch          | ADC GPIO6, divided by 2                           |
+#
+# The board is not a device of its own in Home Assistant: the ESPHome node reports it, and the
+# catalog's firmware sets project domosenso.knob, which ESPHome reports as manufacturer domosenso
+# (inference, from ESPHome's device info).
+match:
+  - integration: esphome
+    manufacturer: domosenso
+    model: knob
+    note: inference

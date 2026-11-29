@@ -1,0 +1,30 @@
+[# One device file per item of the `nodes` input, written once by `domosenso add` into the home's
+   esphome_dir as <name>.yaml (SPEC-059). The home owns it afterwards. -#]
+# [[ item.name ]]: a knob. Written once by `domosenso add` from [[ component.id ]] [[ component.version ]],
+# this home's file from now on; the package is the catalog's at that tag.
+#
+# "Allow the device to perform Home Assistant actions" is not needed after adopting the node: Home
+# Assistant receives the knob's events without it (the component's README, "Manual steps").
+substitutions:
+  name: [[ item.name | yaml ]]
+  friendly_name: [[ item.friendly_name | default(item.name) | yaml ]]
+[%- if item.area is defined %]
+
+esphome:
+  area: [[ item.area | yaml ]]
+[%- endif %]
+
+packages:
+  knob: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/knob.yaml@[[ component.id ]]/[[ component.version ]]
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key
