@@ -69,7 +69,7 @@ provides:
   entities:
     - {id: "number.<knob>_dim_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen dims, 5-600, default 20"}
     - {id: "number.<knob>_off_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen goes off, 0-3600 in steps of 5, default 60, 0 = never (SPEC-059 amendment 17)"}
-    - {id: "number.<knob>_wi_fi_off_after", stability: additive-only, from: domosenso_knob, note: "minutes without a touch or turn (and off the charger) before Wi-Fi goes off, never while on the charger, 0-1440 in steps of 5, default 60, 0 = never; translation key wifi_off_after (SPEC-059 amendment 18)"}
+    - {id: "number.<knob>_wi_fi_off_after", stability: additive-only, from: domosenso_knob, note: "minutes without a touch or turn (and off the charger) before Wi-Fi goes off, never while on the charger, 0-1440 in steps of 5, default 15 (60 before amendment 21), 0 = never; translation key wifi_off_after (SPEC-059 amendments 18, 21)"}
     - {id: "number.<knob>_dim_level", stability: additive-only, from: domosenso_knob, note: "percent, 1-50, default 10, mapped onto the visible backlight range, from a 0.3 % duty"}
     - {id: "number.<knob>_active_brightness", stability: additive-only, from: domosenso_knob, note: "percent, 10-100, default 40 (translation key active_level)"}
     - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-20, default 1"}

@@ -9,6 +9,7 @@
 #include "esphome/components/api/api_server.h"
 #ifdef USE_WIFI
 #include "esphome/components/wifi/wifi_component.h"
+#include "esp_wifi.h"
 #endif
 #include "esphome/components/json/json_util.h"
 #include "esphome/core/hal.h"
@@ -639,9 +640,12 @@ void KnobUI::check_hello_() {
     ESP_LOGW(TAG, "no model yet: hello again (%u retries left)", (unsigned) this->hello_retries_left_);
   }
   this->emit_("", "", "hello", std::to_string(PROTOCOL_VERSION), 0);
+  if (this->screen_ == Screen::OFF)
+    this->emit_("", "", "screen", "off", 0);  // Home Assistant takes a connected knob as lit
 }
 
-// Wi-Fi off after wifi_off_after_min without a touch or turn (battery); any input turns it on.
+// Wi-Fi off after wifi_off_after_min (default 15) without a touch or turn (battery); any input
+// turns it on.
 // On the charger (USB or charging) Wi-Fi stays on, and comes back on if it was off; the timer
 // counts again from the moment the knob leaves the charger (the owner's rule).
 void KnobUI::check_wifi_() {
@@ -653,6 +657,10 @@ void KnobUI::check_wifi_() {
   const uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (this->after_empty_)
     return;  // check_after_empty_ decides (a touch now must not start Wi-Fi on an empty cell)
+  if (now - this->wifi_ps_check_ms_ >= 1000) {
+    this->wifi_ps_check_ms_ = now;
+    this->apply_wifi_power_save_();  // after a reconnect, and when the charger comes or goes
+  }
   const bool charger = this->on_usb_ || this->charging_;
   if (charger)
     this->charger_ms_ = now;  // the last moment on the charger: the timer starts from it
@@ -1949,6 +1957,7 @@ void KnobUI::wake_(bool by_turn) {
 void KnobUI::set_screen_(Screen screen) {
   if (screen == this->screen_)
     return;
+  const Screen before = this->screen_;
   this->screen_ = screen;
   this->load_change_ms_ = millis();  // the rail follows the load: no rise near this counts
   this->test_duty_ = -1;
@@ -1962,7 +1971,39 @@ void KnobUI::set_screen_(Screen screen) {
   }
   this->update_wave_timer_();  // the wave runs only on an active screen
   ESP_LOGD(TAG, "screen %s", screen == Screen::ACTIVE ? "active" : screen == Screen::DIM ? "dim" : "off");
+  // The display sleeps while the screen is off (a few mA); awake again before the backlight.
+  const bool asleep = screen == Screen::OFF;
+  if (asleep != this->panel_asleep_) {
+    this->panel_asleep_ = asleep;
+    this->panel_callback_.call(asleep);
+  }
   this->apply_backlight_();
+  this->apply_wifi_power_save_();
+  // Home Assistant stops the once-a-second pushes (Sound's level) while nobody can see them.
+  if (screen == Screen::OFF || before == Screen::OFF)
+    this->emit_("", "", "screen", screen == Screen::OFF ? "off" : "on", 0);
+}
+
+// Modem sleep (WIFI_PS_MIN_MODEM) while the screen is dimmed or off and the knob is off the
+// charger: the radio wakes for each beacon instead of listening all the time. A push from Home
+// Assistant may then wait one beacon interval (about 0.1-0.3 s); what the knob sends goes at once.
+// Active, or on the charger: no power save, as before. ESPHome sets its own mode (none,
+// knob.yaml) on every connect, so the actual mode is checked once a second (check_wifi_).
+void KnobUI::apply_wifi_power_save_() {
+#ifdef USE_WIFI
+  if (this->wifi_off_ || wifi::global_wifi_component == nullptr || !wifi::global_wifi_component->is_connected())
+    return;
+  const bool charger = this->on_usb_ || this->charging_;
+  const wifi_ps_type_t want = this->screen_ == Screen::ACTIVE || charger ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM;
+  wifi_ps_type_t now;
+  if (esp_wifi_get_ps(&now) == ESP_OK && now == want)
+    return;
+  if (esp_wifi_set_ps(want) == ESP_OK) {
+    if ((int) want != this->wifi_ps_)
+      ESP_LOGD(TAG, "Wi-Fi power save: %s", want == WIFI_PS_NONE ? "none" : "modem sleep");
+    this->wifi_ps_ = (int) want;
+  }
+#endif
 }
 
 void KnobUI::apply_backlight_() {

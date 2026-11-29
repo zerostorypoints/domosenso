@@ -196,6 +196,7 @@ class KnobUI : public Component
   void add_on_power_down_callback(std::function<void()> &&callback) {
     this->power_down_callback_.add(std::move(callback));
   }
+  void add_on_panel_callback(std::function<void(bool)> &&callback) { this->panel_callback_.add(std::move(callback)); }
 
   // The battery, for the knob's own entities (ui.yaml): the trusted charge 0-100 (on_battery_'s
   // rules; NAN: none yet, or on the charger: the rail is then the charger's level), on the
@@ -265,8 +266,11 @@ class KnobUI : public Component
   // -- settings (the integration's defaults, until Home Assistant sends them) --
   uint32_t dim_after_s_{20};
   uint32_t off_after_s_{60};  // inactivity before the screen goes off; 0: never (amendment 17)
-  uint32_t wifi_off_after_min_{60};  // inactivity before Wi-Fi goes off; 0: never (amendment 18)
+  uint32_t wifi_off_after_min_{15};  // inactivity before Wi-Fi goes off; 0: never (amendment 18)
   bool wifi_off_{false};       // knob_ui switched Wi-Fi off
+  int wifi_ps_{-1};            // the modem sleep knob_ui last set (wifi_ps_type_t); -1: none yet
+  uint32_t wifi_ps_check_ms_{0};
+  bool panel_asleep_{false};   // the display sent to sleep with the screen off (on_panel)
   bool reconnecting_{false};   // woken, Wi-Fi back on, Home Assistant not yet connected
   uint32_t wifi_change_ms_{0};  // when knob_ui last switched Wi-Fi off or on
   uint32_t charger_ms_{0};      // the last time seen on the charger (USB or charging): Wi-Fi off counts from it
@@ -368,6 +372,7 @@ class KnobUI : public Component
   CallbackManager<void(std::string, std::string, std::string, std::string, int)> input_callback_;
   CallbackManager<void(int)> haptic_callback_;
   CallbackManager<void()> power_down_callback_;
+  CallbackManager<void(bool)> panel_callback_;
 
   // -- widgets --
   bool built_{false};
@@ -480,6 +485,7 @@ class KnobUI : public Component
   void check_fresh_();
   void set_screen_(Screen screen);
   void apply_backlight_();
+  void apply_wifi_power_save_();
   void end_test_duty_();
   void check_online_();
   void check_hello_();
@@ -509,6 +515,13 @@ class PowerDownTrigger : public Trigger<> {
  public:
   explicit PowerDownTrigger(KnobUI *parent) {
     parent->add_on_power_down_callback([this]() { this->trigger(); });
+  }
+};
+
+class PanelTrigger : public Trigger<bool> {
+ public:
+  explicit PanelTrigger(KnobUI *parent) {
+    parent->add_on_panel_callback([this](bool asleep) { this->trigger(asleep); });
   }
 };
 
