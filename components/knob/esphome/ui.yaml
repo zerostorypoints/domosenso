@@ -51,7 +51,7 @@
 # knob as usual, else it sleeps again.
 #
 # The LED ring shows the value under the knob while turning and goes dark 2 s after the last step;
-# on USB power it breathes dimly, and on unplugging it shows the battery level for 3 s. Haptics:
+# on USB power it breathes dimly, and on unplugging it shows the battery's trusted percentage for 3 s (none known: nothing). Haptics:
 # a strong click when a turn reaches 0 or 100, a click when a shortcut runs; none per detent
 # (the knob clicks mechanically).
 

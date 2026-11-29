@@ -214,7 +214,7 @@ previews:
 
 - Shortcuts: the first three, each with its icon;
 - Media: the title, the artist, the state and the volume;
-- Light: the room light's brightness or "Off", its scene, and "+2 zones on" when zones are on;
+- Light: the room light's brightness or "Off", its scene, and "zones on: 2" when zones are on;
 - Room: the temperature and the air level;
 - Home: the apartment's temperature and air.
 
@@ -267,8 +267,8 @@ colour. The dots count the app's subpages and hide when there is one.
 Turn to choose, tap to select, swipe ↓ to leave. The list wraps.
 
 **The ring and haptics.** The ring shows the value while turning and goes out 2 s after the last
-step. On USB it breathes dimly; on unplugging it shows the battery's level for 3 s. The knob clicks
-mechanically per detent. The motor pulses at either end of a range and when a shortcut runs.
+step. On USB it breathes dimly; on unplugging it shows the battery's percentage (the launcher's)
+for 3 s, nothing while none is known. The knob clicks mechanically per detent. The motor pulses at either end of a range and when a shortcut runs.
 
 ### Connecting to Home Assistant
 

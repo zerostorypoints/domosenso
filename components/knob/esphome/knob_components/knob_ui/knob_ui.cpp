@@ -55,15 +55,11 @@ static constexpr float USB_ON_V = 4.20f;
 static constexpr float USB_OFF_V = 4.19f;
 static constexpr uint8_t USB_ON_READINGS = 3;   // 15 s
 static constexpr uint8_t USB_OFF_READINGS = 2;  // 10 s
-// Inference: a linear map of the cell voltage under load; good enough for an arc of 12 LEDs.
-static constexpr float CELL_EMPTY_V = 3.30f;
-static constexpr float CELL_FULL_V = 4.15f;
 static constexpr size_t RING_LEDS = 12;  // 13 driven, 12 fitted
 
 // The battery's charge from the rail: the rail is the cell under the knob's load (the switch and
 // the divider in between), an estimate. A typical Li-ion discharge curve under a light load
-// (inference: the README's 4.06 V on battery with a full cell reads ~91 %); 3.30 V is 0 % as the
-// ring's CELL_EMPTY_V, well above the 2.56 V brown-out of 2026-11-29. Linear between the points.
+// (inference: the README's 4.06 V on battery with a full cell reads ~91 %); 3.30 V is 0 %, well above the 2.56 V brown-out of 2026-11-29. Linear between the points.
 static const float CURVE_V[] = {3.30f, 3.50f, 3.62f, 3.68f, 3.72f, 3.75f, 3.79f, 3.84f, 3.90f, 3.97f, 4.05f, 4.15f};
 static const int CURVE_P[] = {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
 static constexpr float RAIL_MIN_V = 2.0f;  // below: not a reading (a loose pin, the ADC at reset)
@@ -1995,10 +1991,9 @@ void KnobUI::render_ring(light::AddressableLight &it) {
       it[i] = Color(96, 60, 16);
     return;
   }
-  if ((int32_t) (this->battery_arc_until_ms_ - now) > 0 && this->battery_ != nullptr &&
-      !std::isnan(this->battery_->state)) {
-    const float part = (this->battery_->state - CELL_EMPTY_V) / (CELL_FULL_V - CELL_EMPTY_V);
-    const size_t lit = std::max<size_t>(1, std::min<size_t>(leds, (size_t) lroundf(part * leds)));
+  // On unplugging: the trusted percentage, as the launcher shows it (none known: no arc).
+  if ((int32_t) (this->battery_arc_until_ms_ - now) > 0 && this->percent_ >= 0) {
+    const size_t lit = std::max<size_t>(1, std::min<size_t>(leds, (size_t) ((this->percent_ * leds + 50) / 100)));
     for (size_t i = 0; i < lit; i++)
       it[i] = Color(16, 72, 32);
     return;
@@ -2602,8 +2597,9 @@ std::vector<CentreRow> KnobUI::preview_(App app) const {
       for (size_t i = 1; i < this->light_.size(); i++)
         zones += this->light_[i].known && this->light_[i].on ? 1 : 0;
       if (zones > 0) {
-        snprintf(buf, sizeof(buf), "+%d ", zones);
-        rows.push_back(CentreRow{buf + this->str_("zones_on", "zones on"), false, C_LIGHT});
+        // "<zones on>: N", not "+N <zones on>": a number before the noun needs plurals (pl "+1 strefy").
+        snprintf(buf, sizeof(buf), ": %d", zones);
+        rows.push_back(CentreRow{this->str_("zones_on", "zones on") + buf, false, C_LIGHT});
       }
       break;
     }
