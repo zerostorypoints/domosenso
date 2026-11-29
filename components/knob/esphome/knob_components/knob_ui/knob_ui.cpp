@@ -1744,8 +1744,9 @@ void KnobUI::render_launcher_(const std::string &offline) {
 // The highlighted app's preview, the most important row first (the launcher leaves rows out from
 // the end where the ring has no room): Shortcuts its first three; Media the title, the artist, the
 // state and the volume; Light the brightness or "Off" and the scene; Room the temperature and the
-// air level; Home the apartment's temperature and air (the overview's values, as last received:
-// the launcher's focus does not bring them).
+// air level; Home the apartment's temperature and air (the `overview` key, which `<room>/launcher`
+// carries as `_home/overview` does; set_values reads it from any view, so an older integration
+// without it leaves the last received).
 std::vector<CentreRow> KnobUI::preview_(App app) const {
   std::vector<CentreRow> rows;
   char buf[32];

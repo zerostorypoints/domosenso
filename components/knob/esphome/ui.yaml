@@ -3,20 +3,25 @@
 #
 # A remote for the knob's own room (the device's area): a launcher of apps and one gesture grammar.
 #
-# - the launcher: the apps on a ring, Shortcuts at 12 o'clock, then Media, Light, Home clockwise,
-#   spread evenly (an app with nothing behind it is not shown), each with its icon, name and live
-#   state (the shortcuts' count, the title while playing, the brightness or "Off"); the centre the
-#   room's name, temperature, air level and what plays ("Assign the knob to an area" without one);
-#   turn = highlight (wraps), tap on an entry or with one highlighted = open it, tap on the centre
-#   = Room (when the room has Climate & air);
+# - the launcher: the apps on a ring, Shortcuts at 12 o'clock, then Media, Light, Room (when the
+#   room has Climate & air), Home clockwise, spread evenly (an app with nothing behind it is not
+#   shown), each its icon and full name, its state the icon's colour (Media while playing, Light
+#   while on, grey otherwise); the centre previews the highlighted app (Shortcuts the first three,
+#   Media title, artist, state and volume, Light the brightness or "Off" and the scene, Room the
+#   temperature and air level, Home the apartment's; "Assign the knob to an area" without one);
+#   turn = highlight (wraps) and preview, tap on an entry = open it, tap on the centre or elsewhere
+#   = open the highlighted one;
 # - the grammar, the same everywhere: hold (600 ms) = the launcher, closing any overlay; swipe down
 #   = one level up (overlay -> app -> launcher; on the launcher, back to the app it came from);
 #   swipe left and right = the app's subpages; turn = the app's value (in an app without one, the
 #   next subpage); tap = its main action; swipe up = nothing (kept free);
 # - Shortcuts: the wheel of the room's shortcuts, then the apartment's, an icon before each; tap =
 #   run, one that asks to confirm shows "Confirm" and runs on a second tap (swipe down cancels);
-# - Media: the room's player (volume; tap prev / play-pause / next; a tap on the source line "▼" =
-#   the input wheel); Light: the room's light (brightness; a tap = the scene wheel); Room: the
+# - Media: the room's player, two subpages: Now playing (title and artist, two lines each; tap =
+#   play / pause) and Controls (tap prev / play-pause / next; a tap on the source line "▼" = the
+#   input wheel); turn = volume on both; Light: the room's light, two subpages: the brightness
+#   (turn; tap = on / off) and Scenes, when it has scenes (the scene wheel inline: turn = highlight,
+#   tap = select); Room: the
 #   room's Climate & air, level colours of the Ramka; Home: the overview, then each other room's
 #   summary, read only (turn or swipe = the next one);
 # - every app has an icon and a colour (palette.h): the header shows both, the value arc and the

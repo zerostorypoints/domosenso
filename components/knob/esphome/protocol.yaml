@@ -26,10 +26,10 @@ api:
         - lambda: 'id(knob).set_model(model);'
     - action: knob_set_values
       variables:
-        # JSON: area, view and the view's keys: <room>/launcher summary, media and light (the ring's
-        # icon colours, the centre's preview of the highlighted app); <room>/now_playing and
-        # <room>/media media; <room>/light and <room>/scenes light; <room>/climate climate;
-        # _home/overview overview (also Home's preview on the launcher, as last received);
+        # JSON: area, view and the view's keys: <room>/launcher summary, media, light and overview
+        # (the ring's icon colours, the centre's preview of the highlighted app; overview as for
+        # _home, Home's preview); <room>/now_playing and <room>/media media; <room>/light and
+        # <room>/scenes light; <room>/climate climate; _home/overview overview;
         # <other room>/carousel summary
         values: string
       then:
