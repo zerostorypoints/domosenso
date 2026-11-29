@@ -1,5 +1,34 @@
 {
   "card": {
+    "hifisync": {
+      "playing": "Läuft gerade",
+      "system": "System",
+      "room": "Raum",
+      "music": "Musikansichten",
+      "left": "Linker Lautsprecher",
+      "right": "Rechter Lautsprecher",
+      "speaker": "Lautsprecher",
+      "subwoofer": "Subwoofer",
+      "amplifier": "Verstärker",
+      "source": "Quelle",
+      "dac": "DAC",
+      "processor": "Prozessor",
+      "headphone_amp": "Kopfhörerverstärker",
+      "headphones": "Kopfhörer",
+      "other": "Komponente",
+      "listener": "Zum Hörplatz",
+      "front_wall": "Zur Vorderwand",
+      "side_wall": "Zur nächsten Seitenwand",
+      "angle": "Einwinkelung",
+      "overview_system": "Gesamtes System",
+      "overview_room": "Gesamter Raum",
+      "position": "{index} von {total}",
+      "plan": "Draufsicht",
+      "isometric": "Isometrie",
+      "zoom_in": "Vergrössern",
+      "zoom_out": "Verkleinern",
+      "fit": "Einpassen"
+    },
     "common": {
       "weekday_short": {
         "0": "So",

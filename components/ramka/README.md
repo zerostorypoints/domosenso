@@ -36,12 +36,25 @@ registered player in Ramka and Frame Studio, and enable System and Room for
 that panel. The HiFiSync connector in that Home Assistant instance supplies
 the read-only system and room data.
 
-The first page is the existing Now Playing section. Use its music tabs or
-swipe from an area outside an active control. Room interaction holds rotation
-for 30 seconds after the last interaction. When playback stops, the original
-ambient or control pages take over. If the app is unpaired, the connector is
-unavailable, or the panel has no matching player, the original Now Playing
-section is still available.
+Once the linked data arrives during playback, the display opens the whole
+System for four seconds. It then highlights each physical component for three
+seconds, keeping the rest of the equipment visible. Room opens with a
+four-second overview, followed by three seconds per saved speaker or subwoofer
+position. Each position shows the saved angle when available and distances
+derived from the room and listening position. The original Now Playing
+section follows for 15 seconds. A system without a room goes directly from
+System to Now Playing.
+
+Use the music tabs or swipe from an area outside an active control. Room
+interaction holds rotation for 30 seconds after the last interaction. When
+playback stops, the original ambient or control pages take over. If the app
+is unpaired, the connector is unavailable, or the panel has no matching
+player, the original Now Playing section is still available.
+
+The music drawings use the HiFiSync procedural model. To regenerate them,
+use a clean HiFiSync checkout at the commit in the generated module header,
+with its locked dependencies installed. From the catalog run
+`node tools/build_hifisync_drawings.mjs <HiFiSync checkout> --context`.
 
 ## Setting up the tablet
 
