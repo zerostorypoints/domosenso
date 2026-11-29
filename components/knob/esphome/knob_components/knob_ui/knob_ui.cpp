@@ -82,6 +82,21 @@ static constexpr uint32_t LOAD_QUIET_MS = 5 * 60000;
 static constexpr int LOW_PERCENT = 20, LOW_CLEAR_PERCENT = 30, EMPTY_PERCENT = 10;
 static constexpr uint32_t EMPTY_AFTER_MS = 30000;  // at or below EMPTY_PERCENT this long: the message
 static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, then the power-down
+// The trusted percentage (percent_: shown, published, and what low and empty use). The rail on
+// the charger is the charger's level, and right after it the cell's surface charge reads high
+// (2026-11-29 on the unit: 36 %, 100 % on USB, 74 % just unplugged and falling). So:
+// - on the charger (USB or charging) nothing is estimated: Home Assistant gets unknown, the
+//   launcher the charging glyph alone, and percent_ keeps the last on-battery value;
+// - after the charger, that value is held for SETTLE_MS (unknown if there was none); then the
+//   estimate takes over, from the rail's current average. Without a real charge in between (on
+//   USB at least CHARGED_USB_MS, or the rail at CHARGED_V or more while charging by its trend)
+//   the estimate may only lower the held value;
+// - on battery the estimate is the curve's percentage smoothed over PERCENT_TAU_MS (a screen or
+//   Wi-Fi swing moves it by a point or two at most; inference), and percent_ only falls.
+static constexpr uint32_t SETTLE_MS = 10 * 60000;
+static constexpr uint32_t CHARGED_USB_MS = 30 * 60000;
+static constexpr float CHARGED_V = 4.15f;
+static constexpr float PERCENT_EMA = 5000.0f / (5 * 60000);  // per 5 s reading: a 5-minute EMA
 // Woken from the empty sleep and still empty: the message, and the rail watched this long for a
 // charger (a rise), then sleep again. No plausible reading this long after boot: the knob starts
 // as usual (nothing decided on no reading).
@@ -111,14 +126,13 @@ static int text_width_of(const lv_font_t *font, const char *text) {
   return size.x;
 }
 
-static int battery_percent_of(float v) {
+static float battery_percent_of(float v) {
   const size_t n = sizeof(CURVE_V) / sizeof(CURVE_V[0]);
   if (v <= CURVE_V[0])
     return 0;
   for (size_t i = 1; i < n; i++)
     if (v <= CURVE_V[i])
-      return (int) lroundf(CURVE_P[i - 1] + (CURVE_P[i] - CURVE_P[i - 1]) * (v - CURVE_V[i - 1]) /
-                                                (CURVE_V[i] - CURVE_V[i - 1]));
+      return CURVE_P[i - 1] + (CURVE_P[i] - CURVE_P[i - 1]) * (v - CURVE_V[i - 1]) / (CURVE_V[i] - CURVE_V[i - 1]);
   return 100;
 }
 
@@ -381,8 +395,47 @@ void KnobUI::on_battery_(float v) {
   }
   const int before = this->percent_;
   const bool was_charging = this->charging_, was_low = this->low_;
-  this->percent_ = battery_percent_of(this->rail_avg_);
-  this->charging_ = this->on_usb_ || this->rising_;
+  // USB before check_battery_ has seen it (the first reading at boot): the rail decides.
+  const bool usb = this->on_usb_ || (!this->usb_known_ && v > USB_ON_V);
+  this->charging_ = usb || this->rising_;
+  const bool charger = this->charging_;
+  if (charger) {
+    // On the charger: nothing estimated, percent_ keeps the last on-battery value.
+    if (!this->on_charger_) {
+      this->on_charger_ = true;
+      this->charger_since_ms_ = now;
+      this->charged_ = false;
+    }
+    if ((usb && now - this->charger_since_ms_ >= CHARGED_USB_MS) || (!usb && this->rail_avg_ >= CHARGED_V))
+      this->charged_ = true;
+    this->percent_f_ = NAN;
+  } else {
+    if (this->on_charger_) {
+      this->on_charger_ = false;
+      this->settle_until_ms_ = (now + SETTLE_MS) | 1;
+      ESP_LOGI(TAG, "off the charger%s: holding %d %% for %u min", this->charged_ ? " (charged)" : "",
+               this->percent_, (unsigned) (SETTLE_MS / 60000));
+    }
+    if (this->settle_until_ms_ != 0 && (int32_t) (now - this->settle_until_ms_) < 0) {
+      // Settling after the charger: the held value stays.
+    } else {
+      const float estimate = battery_percent_of(this->rail_avg_);
+      const bool settled = this->settle_until_ms_ != 0;
+      this->settle_until_ms_ = 0;
+      if (std::isnan(this->percent_f_)) {
+        this->percent_f_ = estimate;  // first on-battery reading, or the end of a settle
+      } else {
+        this->percent_f_ += PERCENT_EMA * (estimate - this->percent_f_);
+      }
+      const int p = (int) lroundf(this->percent_f_);
+      if (this->percent_ < 0 || (settled && this->charged_))
+        this->percent_ = p;  // nothing trusted yet, or a real charge: the estimate as it is
+      else
+        this->percent_ = std::min(this->percent_, p);  // on battery the charge only falls
+      if (settled)
+        this->charged_ = false;
+    }
+  }
   if (this->charging_ || this->percent_ > LOW_CLEAR_PERCENT)
     this->low_ = false;
   else if (this->percent_ <= LOW_PERCENT)
@@ -2918,7 +2971,9 @@ void KnobUI::render_battery_() {
                this->str_("battery_empty", "Connect the charger"));
   }
   const bool launcher = this->model_ok_ && this->app_ == App::LAUNCHER;
-  const bool there = this->percent_ >= 0 && (launcher || this->low_);
+  // On the charger the glyph alone, also with no trusted value yet.
+  const bool charger = this->on_usb_ || this->charging_;
+  const bool there = (this->percent_ >= 0 || charger) && (launcher || this->low_);
   show(this->battery_mark_, there);
   if (!there) {
     lv_obj_align(this->offline_, LV_ALIGN_CENTER, 0, -150);
@@ -2926,7 +2981,7 @@ void KnobUI::render_battery_() {
   }
   char buf[48];
   // Charging: the glyph alone (the rail is the charger's level then, not the cell's charge).
-  if (this->charging_)
+  if (charger)
     snprintf(buf, sizeof(buf), "%s", battery_glyph(this->percent_, true));
   else
     snprintf(buf, sizeof(buf), "%s %d %%", battery_glyph(this->percent_, false), this->percent_);

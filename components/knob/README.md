@@ -249,6 +249,15 @@ mechanically per detent; the motor pulses only at either end of a range and when
   5 minutes before them) and **Battery low** (at 20 %, until charging is seen or the estimate
   exceeds 30 %: notify a phone from it). The launcher shows the battery and its percentage at its
   top edge, the charging glyph alone while charging; when low the mark is red on every screen.
+  - **The percentage holds still around the charger.** On USB or while charging, Battery is
+    unknown and the launcher shows the charging glyph alone (the rail is the charger's level).
+    After unplugging, the last percentage from before the charge (unknown if there was none) is
+    held for 10 minutes while the cell's surface charge settles; then the estimate takes over.
+    The estimate may raise it only after a real charge (on USB for 30 minutes or more, or the
+    rail at 4.15 V while charging by its trend); otherwise it can only lower it. On battery the
+    percentage is the curve's value smoothed over 5 minutes and only falls, so a screen or Wi-Fi
+    swing moves it by a point or two at most (inference, not measured). Low and the power-down
+    use this same percentage.
   - **Power-down.** At 10 % or less for 30 s, not charging, the knob shows "Connect the charger"
     for 10 s (turns and touches do nothing), then turns the ring and the backlight off, sends the
     display to sleep (DISPOFF, SLPIN), puts the haptic driver in standby, holds its outputs

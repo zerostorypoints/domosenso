@@ -191,10 +191,12 @@ class KnobUI : public Component
     this->power_down_callback_.add(std::move(callback));
   }
 
-  // The battery, for the knob's own entities (ui.yaml): the estimated charge 0-100 (NAN: no
-  // plausible reading yet, or charging: the rail is then the charger's level, not the cell's),
+  // The battery, for the knob's own entities (ui.yaml): the trusted charge 0-100 (on_battery_'s
+  // rules; NAN: none yet, or on USB or charging: the rail is then the charger's level),
   // charging, low (latched at <= 20 % until charging is seen or the estimate exceeds 30 %).
-  float battery_percent() const { return this->percent_ >= 0 && !this->charging_ ? (float) this->percent_ : NAN; }
+  float battery_percent() const {
+    return this->percent_ >= 0 && !this->on_usb_ && !this->charging_ ? (float) this->percent_ : NAN;
+  }
   bool battery_charging() const { return this->charging_; }
   bool battery_low() const { return this->low_; }
   // Deep sleep when empty (ui.yaml). early_boot, from an on_boot before any pin is set up: the
@@ -329,7 +331,11 @@ class KnobUI : public Component
   uint32_t rail_history_ms_{0};
   bool rising_{false};  // the rail's trend says a charger is in
   bool charging_{false}, low_{false};
-  int percent_{-1};
+  int percent_{-1};          // the trusted percentage (on_battery_); -1: none yet
+  float percent_f_{NAN};      // its smoothed estimate on battery; NAN: restart from the next reading
+  bool on_charger_{false}, charged_{false};  // charged_: a real charge since the charger came
+  uint32_t charger_since_ms_{0};
+  uint32_t settle_until_ms_{0};  // after the charger, percent_ is held until then; 0: not settling
   uint32_t empty_since_ms_{0}, empty_shown_ms_{0};
   bool empty_shown_{false}, powering_down_{false};
   // Woken from the empty sleep: Wi-Fi stays off and input is ignored until the first plausible
