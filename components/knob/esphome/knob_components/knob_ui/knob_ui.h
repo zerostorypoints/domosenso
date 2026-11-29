@@ -111,8 +111,8 @@ struct PendingTurn {
   uint32_t since_ms{0};
 };
 
-// Where the knob is: the launcher or one of its apps. Room is the launcher's centre, not a ring
-// entry; the ring shows the model's `apps` (Shortcuts, Media, Light, Home) in that order.
+// Where the knob is: the launcher or one of its apps. The ring shows the model's `apps`
+// (Shortcuts, Media, Light, Home) in that order, Room before Home when the room has Climate & air.
 enum class App : uint8_t { LAUNCHER, SHORTCUTS, MEDIA, LIGHT, ROOM, HOME };
 static constexpr size_t APP_COUNT = 6;
 
@@ -122,8 +122,9 @@ struct LastView {
   uint8_t app;    // App
 };
 
-// What lies over an app: a wheel of its own (inputs, scenes) or a shortcut asking to confirm.
-enum class Overlay : uint8_t { NONE, SOURCES, SCENES, CONFIRM };
+// What lies over an app: the input wheel (over Media's Controls) or a shortcut asking to confirm.
+// Light's scene wheel is a subpage of its own, not an overlay (iteration 2).
+enum class Overlay : uint8_t { NONE, SOURCES, CONFIRM };
 enum class Screen : uint8_t { ACTIVE, DIM, OFF };
 
 class KnobUI : public Component
@@ -218,6 +219,9 @@ class KnobUI : public Component
   App from_{App::LAUNCHER};
   Overlay overlay_{Overlay::NONE};
   size_t home_idx_{0};  // Home's subpage
+  // Media's and Light's subpage (Media: 0 Now playing, 1 Controls; Light: 0 brightness, 1 Scenes);
+  // kept while the launcher is open, so a swipe down back to the app returns to it.
+  uint8_t sub_[APP_COUNT]{};
   int ring_pick_{0};    // the launcher's highlighted entry, an index of apps_
   // What each wheel entry stands for: a whole source name, a scene id or a shortcut's entity.
   std::vector<std::string> wheel_keys_;
@@ -266,13 +270,15 @@ class KnobUI : public Component
   lv_obj_t *c_sum_grey_{nullptr}, *c_sum_level_{nullptr};
   lv_obj_t *media_cont_{nullptr}, *m_title_{nullptr}, *m_source_{nullptr}, *m_volume_{nullptr};  // a tap on m_source_: inputs
   lv_obj_t *m_buttons_[3]{}, *m_icons_[3]{};
-  lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr}, *l_hint_{nullptr};
+  // Media's Now playing: the title and the artist (two lines each, then "…"), the state.
+  lv_obj_t *np_cont_{nullptr}, *np_title_{nullptr}, *np_artist_{nullptr}, *np_state_{nullptr};
+  lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};
   // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
   static constexpr size_t AIR_CELLS = 5;
   lv_obj_t *climate_cont_{nullptr}, *k_verdict_{nullptr}, *k_big_{nullptr}, *k_humidity_{nullptr};
   lv_obj_t *k_cells_[AIR_CELLS]{}, *k_dots_[AIR_CELLS]{};
   lv_obj_t *ring_{nullptr};  // the thin rim of the views that show (Climate & air, the overview)
-  lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, and the input and scene wheels over Media and Light
+  lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, Light's Scenes, the input wheel over Media
   Wheel wheel_;
   lv_obj_t *launcher_cont_{nullptr};
   Launcher launcher_;
@@ -285,6 +291,8 @@ class KnobUI : public Component
   void render_home_();
   void render_launcher_(const std::string &offline);
   void render_media_();
+  void render_now_playing_();
+  std::vector<CentreRow> preview_(App app) const;
   void render_light_();
   void render_climate_();
   void render_dots_(size_t count, size_t active, uint32_t color);
@@ -299,6 +307,8 @@ class KnobUI : public Component
   const char *app_icon_(App app) const;
   uint32_t app_color_(App app) const;
   bool app_present_(App app) const;
+  size_t subpages_(App app) const;
+  bool scenes_page_() const { return this->app_ == App::LIGHT && this->sub_[(int) App::LIGHT] == 1; }
 
   void enter_app_(App app, bool keep_pick);
   void open_launcher_();
@@ -318,6 +328,7 @@ class KnobUI : public Component
   void open_picker_(Overlay which);
   bool load_wheel_(bool keep_pick);
   void move_home_(int delta);
+  void move_sub_(int delta);
   void select_pick_();
   void run_shortcut_();
   void turn_value_(int delta);

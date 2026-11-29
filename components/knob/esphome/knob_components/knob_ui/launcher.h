@@ -7,21 +7,31 @@
 
 namespace esphome::knob_ui {
 
-// One entry of the launcher's ring: an app's icon, name and short live state.
+// One entry of the launcher's ring: an app's icon and its full name; the app's state is the
+// icon's colour (iteration 2: no state text, the owner saw "Shortc… 1" and "♪ The…" cut).
 struct LauncherEntry {
-  std::string icon;   // the glyph, UTF-8 (icons.h)
-  std::string name;
-  std::string state;  // "5", "40 %", "Off", a title fragment; empty: none
-  uint32_t color;     // the app's colour (palette.h)
+  std::string icon;     // the glyph, UTF-8 (icons.h)
+  std::string name;     // never cut: the entry is as wide as its name
+  uint32_t color;       // the app's colour (palette.h): the highlight's edge
+  uint32_t icon_color;  // the icon: the app's colour, or grey while its app is idle (off, not playing)
 };
 
-// The launcher (the sofa remote, step 1): the apps on a ring, the first at 12 o'clock and the rest
-// clockwise, spread evenly; the room's status in the centre. The owner (KnobUI) keeps the
-// highlight (a turn moves it entry by entry, wrapping), what each entry stands for, and acts on a
-// tap.
+// One row of the centre's preview: one line, cut with "…" where the ring leaves less room.
+struct CentreRow {
+  std::string text;
+  bool big{false};  // the medium font (the preview's headline), else the small one
+  uint32_t color;
+};
+
+// The launcher (the sofa remote): the apps on a ring, the first at 12 o'clock and the rest
+// clockwise, spread evenly; the centre previews the highlighted app (iteration 2 change: turning
+// moves the highlight and the preview). The owner (KnobUI) keeps the highlight (a turn moves it
+// entry by entry, wrapping), what each entry stands for, writes the preview and acts on a tap.
 class Launcher {
  public:
   static constexpr size_t MAX_ENTRIES = 6;
+  static constexpr size_t PREVIEW_ROWS = 4;
+  static constexpr size_t CENTRE_ROWS = PREVIEW_ROWS + 1;  // and the alert
 
   // Draws into `cont`, a full-screen container the owner created. The entries and the centre are
   // tappable on their own: `cb` gets their taps, holds and swipes with `user`.
@@ -31,23 +41,34 @@ class Launcher {
   void set_pick(int pick);
   int pick() const { return this->pick_; }
   size_t size() const { return this->entries_.size(); }
-  // The room's status: its name, the grey part ("22.1°") and the level part ("● Air good", in
-  // `level_color`) on one line when they fit, and what plays. `message` instead (no area): the
-  // other lines are hidden. `alert` ("Offline", in red) takes the playing line's place, or goes
-  // under the message.
-  void set_centre(const std::string &label, const std::string &grey, const std::string &level, uint32_t level_color,
-                  const std::string &playing, const std::string &message, const std::string &alert);
+  // The preview (at most PREVIEW_ROWS, the most important first: rows that find no room are left
+  // out from the end). `message` instead (no area): the rows are hidden. `alert` ("Offline", in
+  // red) goes under the rows, or under the message, and is never left out.
+  void set_centre(std::vector<CentreRow> rows, const std::string &message, const std::string &alert);
   void render();
   // The entry `obj` is (-1: none); the centre.
   int entry_of(const lv_obj_t *obj) const;
   lv_obj_t *centre() const { return this->centre_; }
 
  protected:
+  struct Rect {
+    int x1, y1, x2, y2;
+  };
+  void layout_centre_();
+  bool place_rows_(const int *w, const int *h, size_t n, int min_w, int *top) const;
+  int free_width_(int y, int h) const;
+
+  const lv_font_t *small_{nullptr}, *medium_{nullptr};
   std::vector<LauncherEntry> entries_;
   int pick_{0};
-  lv_obj_t *boxes_[MAX_ENTRIES]{}, *icons_[MAX_ENTRIES]{}, *names_[MAX_ENTRIES]{}, *states_[MAX_ENTRIES]{};
-  lv_obj_t *centre_{nullptr}, *label_{nullptr}, *grey_{nullptr}, *level_{nullptr}, *playing_{nullptr},
-      *message_{nullptr}, *alert_{nullptr};
+  // The boxes the entries take on the screen (centre-relative), for the centre's layout.
+  Rect rects_[MAX_ENTRIES]{};
+  size_t rect_count_{0};
+  std::vector<CentreRow> rows_text_;
+  std::string message_text_, alert_text_;
+  std::string laid_out_;  // what the centre was laid out for: it is laid out again only on a change
+  lv_obj_t *boxes_[MAX_ENTRIES]{}, *icons_[MAX_ENTRIES]{}, *names_[MAX_ENTRIES]{};
+  lv_obj_t *centre_{nullptr}, *rows_[CENTRE_ROWS]{}, *message_{nullptr};
 };
 
 }  // namespace esphome::knob_ui

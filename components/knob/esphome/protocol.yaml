@@ -18,7 +18,8 @@ api:
     - action: knob_set_model
       variables:
         # JSON: v (2), lang, strings, room ({id, label, climate} | null), apps (shortcuts, media,
-        # light, home: the launcher's ring), media ({entity, sources}), light ({entity, scenes}),
+        # light, home: the launcher's ring; the knob adds room before home when room.climate, or
+        # keeps it where apps lists it), media ({entity, sources}), light ({entity, scenes}),
         # shortcuts ([{id, label, icon, confirm}]), home ([{id: _home, label}, {id, label}...])
         model: string
       then:
@@ -26,8 +27,10 @@ api:
     - action: knob_set_values
       variables:
         # JSON: area, view and the view's keys: <room>/launcher summary, media and light (the ring's
-        # live states, the centre); <room>/media media; <room>/light light; <room>/climate
-        # climate; _home/overview overview; <other room>/carousel summary
+        # icon colours, the centre's preview of the highlighted app); <room>/now_playing and
+        # <room>/media media; <room>/light and <room>/scenes light; <room>/climate climate;
+        # _home/overview overview (also Home's preview on the launcher, as last received);
+        # <other room>/carousel summary
         values: string
       then:
         - lambda: 'id(knob).set_values(values);'
@@ -49,10 +52,13 @@ api:
 knob_ui:
   id: knob
   # {knob, area, view, kind, target, value}: area = the knob's room (Home's pages: `_home` or the
-  # other room's id), view = launcher | shortcuts | media | light | climate | carousel (`overview`
-  # for `_home`). kind turn (value = the absolute 0-100 after the local step, views media and
-  # light), tap (target play | next | prev, view media), focus (the new area and view), action
-  # (target = a shortcut's entity id, a scene id or "source:<name>"). Swipes and holds (the
+  # other room's id), view = launcher | shortcuts | now_playing | media | light | scenes | climate
+  # | carousel (`overview` for `_home`); now_playing and media are Media's subpages, light and
+  # scenes Light's. kind turn (value = the absolute 0-100 after the local step; view media from
+  # both of Media's subpages, light from Light's first), tap (target play | next | prev on view
+  # media, also from Now playing, where a tap is play; target toggle on view light: on or off),
+  # focus (the new area and view, now_playing and scenes included), action (target = a
+  # shortcut's entity id, a scene id or "source:<name>"). Swipes and holds (the
   # launcher) stay on the knob; swipe up sends nothing. Turns are sent at most 5 a second with a
   # trailing final value; nothing is sent or queued while offline (knob_ui).
   on_input:

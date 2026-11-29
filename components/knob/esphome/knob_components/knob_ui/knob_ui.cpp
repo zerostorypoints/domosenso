@@ -345,23 +345,27 @@ void KnobUI::set_model(const std::string &json) {
       this->home_.push_back(std::move(entry));
   }
   // The ring: the apps the model lists that this firmware draws and that have something behind
-  // them, once each, in the model's order. Room is the centre, never a ring entry.
+  // them, once each, in the model's order. Room is a ring entry when the room has Climate & air
+  // (iteration 2 change): where the model lists it, else before Home (else last).
   this->apps_.clear();
   for (JsonVariantConst v : root["apps"].as<JsonArrayConst>()) {
     const std::string name = str_of(v);
     for (size_t i = (size_t) App::SHORTCUTS; i < APP_COUNT; i++) {
       const App app = (App) i;
-      if (name != APP_NAMES[i] || app == App::ROOM ||
-          std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end())
+      if (name != APP_NAMES[i] || std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end())
         continue;
       const bool has = app == App::SHORTCUTS ? !this->shortcuts_.empty()
                        : app == App::MEDIA   ? !this->media_entity_.empty()
                        : app == App::LIGHT   ? !this->light_entity_.empty()
+                       : app == App::ROOM    ? this->room_climate_
                                              : !this->home_.empty();
       if (has && this->apps_.size() < Launcher::MAX_ENTRIES)
         this->apps_.push_back(app);
     }
   }
+  if (this->room_climate_ && this->apps_.size() < Launcher::MAX_ENTRIES &&
+      std::find(this->apps_.begin(), this->apps_.end(), App::ROOM) == this->apps_.end())
+    this->apps_.insert(std::find(this->apps_.begin(), this->apps_.end(), App::HOME), App::ROOM);
   ESP_LOGI(TAG, "model v%d: room %s%s, %u apps, %u shortcuts, %u Home pages, lang %s", this->version_seen_,
            this->room_id_.empty() ? "(none)" : this->room_id_.c_str(), this->room_climate_ ? " (climate)" : "",
            (unsigned) this->apps_.size(), (unsigned) this->shortcuts_.size(), (unsigned) this->home_.size(),
@@ -377,9 +381,10 @@ void KnobUI::set_model(const std::string &json) {
     // The Shortcuts wheel keeps its pick on the same shortcut when it is still there.
     this->place_(keep_app, keep_home, true);
     this->from_ = this->app_present_(keep_from) ? keep_from : App::LAUNCHER;
-    if ((keep_overlay == Overlay::SOURCES || keep_overlay == Overlay::SCENES) && this->app_ == keep_app) {
-      // An open wheel stays open on its new list (the active amplifier may have changed), the
-      // pick on the same entry when it is still there. A shortcut waiting to confirm is cancelled.
+    if (keep_overlay == Overlay::SOURCES && this->app_ == keep_app) {
+      // An open input wheel stays open on its new list (the active amplifier may have changed),
+      // the pick on the same entry when it is still there. A shortcut waiting to confirm is
+      // cancelled. (Shortcuts and Scenes reload their wheels in place_.)
       this->overlay_ = keep_overlay;
       if (!this->load_wheel_(true))
         this->overlay_ = Overlay::NONE;
@@ -532,9 +537,13 @@ void KnobUI::set_values(const std::string &json) {
       this->turn_value_(delta);
     }
   }
-  if ((this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES) &&
-      key == this->area_() + "/" + this->view_name_() && !this->load_wheel_(true))
-    this->overlay_ = Overlay::NONE;  // the ✓ follows the push
+  // The ✓ follows the push (the input wheel, Light's Scenes).
+  if (key == this->area_() + "/" + this->view_name_()) {
+    if (this->overlay_ == Overlay::SOURCES && !this->load_wheel_(true))
+      this->overlay_ = Overlay::NONE;
+    else if (this->scenes_page_())
+      this->load_wheel_(true);
+  }
   this->render_();  // also when turn_value_ ignored the detents (no volume, player off)
 }
 
@@ -674,6 +683,12 @@ std::string KnobUI::view_name_() const {
     return this->area_() == HOME_ID ? OVERVIEW_VIEW : "carousel";
   if (this->room_id_.empty())
     return OVERVIEW_VIEW;
+  // Media's and Light's first and second subpages report views of their own; the integration
+  // answers now_playing as media and scenes as light. Turns and taps still name media or light.
+  if (this->app_ == App::MEDIA)
+    return this->sub_[(int) App::MEDIA] == 0 ? "now_playing" : "media";
+  if (this->app_ == App::LIGHT)
+    return this->sub_[(int) App::LIGHT] == 0 ? "light" : "scenes";
   return APP_VIEWS[(int) this->app_];
 }
 
@@ -730,11 +745,31 @@ bool KnobUI::app_present_(App app) const {
   return std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end();
 }
 
+// The dots: Home's rooms; Media Now playing and Controls; Light brightness and, with scenes, Scenes.
+size_t KnobUI::subpages_(App app) const {
+  switch (app) {
+    case App::HOME:
+      return this->home_.size();
+    case App::MEDIA:
+      return 2;
+    case App::LIGHT:
+      return this->scenes_.empty() ? 1 : 2;
+    default:
+      return 1;
+  }
+}
+
 // Stands on `app` (the launcher when the model lacks it) and, in Home, on the subpage of
-// `home_area` (else the one it showed, within the new list). No focus, no drawing.
+// `home_area` (else the one it showed, within the new list). Media and Light start on their first
+// subpage unless `keep_pick` (back from the launcher, a new model). No focus, no drawing.
 void KnobUI::place_(App app, const std::string &home_area, bool keep_pick) {
   this->overlay_ = Overlay::NONE;
   this->app_ = this->app_present_(app) ? app : App::LAUNCHER;
+  for (size_t i = 0; i < APP_COUNT; i++)
+    if (!keep_pick && (App) i == this->app_)
+      this->sub_[i] = 0;
+    else if (this->sub_[i] >= this->subpages_((App) i))
+      this->sub_[i] = 0;  // Scenes went with the light's last scene
   for (size_t i = 0; i < this->home_.size(); i++)
     if (this->home_[i].id == home_area)
       this->home_idx_ = i;
@@ -742,7 +777,7 @@ void KnobUI::place_(App app, const std::string &home_area, bool keep_pick) {
     this->home_idx_ = 0;
   if (this->app_ == App::LAUNCHER)
     this->ring_pick_ = std::min<int>(this->ring_pick_, std::max<int>(0, (int) this->apps_.size() - 1));
-  if (this->app_ == App::SHORTCUTS)
+  if (this->app_ == App::SHORTCUTS || this->scenes_page_())
     this->load_wheel_(keep_pick);
 }
 
@@ -837,7 +872,6 @@ void KnobUI::step(int delta) {
     return;
   switch (this->overlay_) {
     case Overlay::SOURCES:
-    case Overlay::SCENES:
       this->wheel_.step(delta);
       this->render_();
       return;
@@ -861,8 +895,15 @@ void KnobUI::step(int delta) {
       this->render_();
       return;
     case App::MEDIA:
+      this->turn_value_(delta);  // the volume, on Now playing and on Controls
+      return;
     case App::LIGHT:
-      this->turn_value_(delta);
+      if (this->scenes_page_()) {
+        this->wheel_.step(delta);  // Scenes: the highlight, not the brightness
+        this->render_();
+      } else {
+        this->turn_value_(delta);
+      }
       return;
     case App::HOME:
       this->move_home_(delta);  // an app without a value: the next subpage
@@ -874,8 +915,10 @@ void KnobUI::step(int delta) {
 
 void KnobUI::turn_value_(int delta) {
   const std::string area = this->area_();
-  const std::string view = this->view_name_();
-  const std::string key = area + "/" + view;
+  // Freshness is the focused view's (now_playing or media); the event and the local hold name the
+  // value's view (media, light), which the integration acts on.
+  const std::string key = area + "/" + this->view_name_();
+  const std::string view = this->app_ == App::MEDIA ? "media" : this->app_ == App::LIGHT ? "light" : "";
   this->check_online_();  // online_ is polled every 500 ms: a silent drop is seen here at once
   // Not connected (offline, or Wi-Fi coming back after a wake): controls are blocked, the value
   // does not move and nothing is kept (SPEC-059 amendment 18, the owner's rule).
@@ -942,6 +985,19 @@ void KnobUI::turn_value_(int delta) {
   this->render_();
 }
 
+// Media's or Light's next or previous subpage (a swipe), stopping at the ends.
+void KnobUI::move_sub_(int delta) {
+  const int n = this->subpages_(this->app_);
+  uint8_t &sub = this->sub_[(int) this->app_];
+  const int next = std::max(0, std::min(n - 1, (int) sub + delta));
+  if (next == (int) sub)
+    return;
+  sub = next;
+  if (this->scenes_page_())
+    this->load_wheel_(false);  // on the current scene
+  this->after_move_();
+}
+
 // Home's next or previous subpage, stopping at the ends.
 void KnobUI::move_home_(int delta) {
   const int n = this->home_.size();
@@ -977,8 +1033,12 @@ void KnobUI::on_gesture_(lv_dir_t dir) {
   if (this->overlay_ != Overlay::NONE)
     return;
   const int delta = dir == LV_DIR_LEFT ? 1 : dir == LV_DIR_RIGHT ? -1 : 0;
-  if (delta != 0 && this->app_ == App::HOME)
-    this->move_home_(delta);  // the only app with several subpages in step 1
+  if (delta == 0)
+    return;
+  if (this->app_ == App::HOME)
+    this->move_home_(delta);
+  else if (this->app_ == App::MEDIA || this->app_ == App::LIGHT)
+    this->move_sub_(delta);
 }
 
 // Controls act only when connected and the view's values have arrived since (fresh): after a
@@ -1020,22 +1080,19 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     return;
   const std::string area = this->area_();
   if (this->app_ == App::LAUNCHER) {
-    // An entry opens its app; the centre opens Room when the room has Climate & air and does
-    // nothing otherwise; a tap anywhere else opens the highlighted entry.
+    // An entry opens its app; the centre (the highlighted app's preview), or a tap anywhere else,
+    // opens the highlighted one.
     const int entry = this->launcher_.entry_of(target);
     if (entry >= 0 && entry < (int) this->apps_.size()) {
       this->ring_pick_ = entry;
       this->enter_app_(this->apps_[entry], false);
-    } else if (target == this->launcher_.centre()) {
-      if (this->room_climate_)
-        this->enter_app_(App::ROOM, false);
     } else if (this->ring_pick_ < (int) this->apps_.size()) {
       this->enter_app_(this->apps_[this->ring_pick_], false);
     }
     return;
   }
   if (target == this->wheel_cont_) {
-    if (this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES) {
+    if (this->overlay_ == Overlay::SOURCES || this->scenes_page_()) {
       if (this->controls_ok_())
         this->select_pick_();
     } else if (this->app_ == App::SHORTCUTS && this->controls_ok_()) {
@@ -1045,8 +1102,17 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     if (!this->sources_.empty())  // a player without a source list has no wheel
       this->open_picker_(Overlay::SOURCES);
   } else if (target == this->light_cont_) {
-    if (!this->scenes_.empty())
-      this->open_picker_(Overlay::SCENES);
+    // On or off; the integration turns it on without a brightness, so the last one returns.
+    if (this->controls_ok_()) {
+      if (this->turn_.active)
+        this->send_(this->turn_, this->last_turn_send_ms_, true);  // a trailing turn goes first
+      this->last_local_key_.clear();  // the next push carries the toggle: nothing held against it
+      this->emit_(area, "light", "tap", "toggle", 0);
+    }
+  } else if (target == this->np_cont_) {
+    // Now playing: a tap plays or pauses.
+    if (this->controls_ok_())
+      this->emit_(area, "media", "tap", "play", 0);
   } else if (target == this->m_buttons_[0]) {
     if (this->controls_ok_())
       this->emit_(area, "media", "tap", "prev", 0);
@@ -1072,8 +1138,8 @@ void KnobUI::open_picker_(Overlay which) {
   this->render_();
 }
 
-// Fills the wheel: the room player's inputs, the room's scenes (the overlays), else the shortcuts
-// (the Shortcuts app), each with an icon. `keep_pick`: the pick stays on the same entry when the
+// Fills the wheel: the room player's inputs (the overlay), the room's scenes (Light's Scenes),
+// else the shortcuts (the Shortcuts app), each with an icon. `keep_pick`: the pick stays on the same entry when the
 // new list still has it (a new model or values while the wheel is open), else it starts on the
 // current one. False when the list is empty.
 bool KnobUI::load_wheel_(bool keep_pick) {
@@ -1094,7 +1160,7 @@ bool KnobUI::load_wheel_(bool keep_pick) {
     }
     title = this->str_("inputs", "Input");
     color = C_MEDIA;
-  } else if (this->overlay_ == Overlay::SCENES) {
+  } else if (this->scenes_page_()) {
     const std::string &scene = this->light_[this->room_id_].scene;
     for (const auto &s : this->scenes_) {
       if (s.id == scene)
@@ -1102,7 +1168,7 @@ bool KnobUI::load_wheel_(bool keep_pick) {
       this->wheel_keys_.push_back(s.id);
       labels.push_back(s.label);
     }
-    title = this->str_("scenes", "Scenes");
+    title = std::string(this->app_icon_(App::LIGHT)) + " " + this->str_("scenes", "Scenes");
     color = C_LIGHT;
   } else {
     for (const auto &s : this->shortcuts_) {
@@ -1136,9 +1202,12 @@ void KnobUI::select_pick_() {
     if (this->overlay_ == Overlay::SOURCES) {
       this->emit_(area, view, "action", "source:" + key, 0);
       this->media_[area].source = key;
-    } else if (this->overlay_ == Overlay::SCENES) {
+    } else if (this->scenes_page_()) {
       this->emit_(area, view, "action", key, 0);
       this->light_[area].scene = key;
+      this->load_wheel_(true);  // Scenes stays, the ✓ on the chosen one
+      this->render_();
+      return;
     }
   }
   this->overlay_ = Overlay::NONE;
@@ -1416,12 +1485,21 @@ void KnobUI::build_() {
     this->m_icons_[i] = icon;
   }
 
-  // Light: brightness of the room's light, the active scene; a tap opens the scene picker.
+  // Media's Now playing: the title and the artist in the medium font, two lines each then "…",
+  // and the state; placed by render_now_playing_. NP_W keeps a two-line block's corners inside the
+  // value arc (inner radius 160) wherever the stack puts it.
+  this->np_cont_ = this->container_(this->scr_, true);
+  for (lv_obj_t **l : {&this->np_title_, &this->np_artist_}) {
+    *l = this->label_(this->np_cont_, this->font_medium_, l == &this->np_title_ ? C_TEXT : C_MUTED, 0, 0);
+    lv_label_set_long_mode(*l, LV_LABEL_LONG_MODE_DOTS);
+  }
+  this->np_state_ = this->label_(this->np_cont_, this->font_small_, C_MUTED, 0, 240);
+
+  // Light: brightness of the room's light, the active scene; a tap turns it on or off.
   this->light_cont_ = this->container_(this->scr_, true);
   this->l_percent_ = this->label_(this->light_cont_, this->font_large_, C_TEXT, -10, 0);
   this->l_off_ = this->label_(this->light_cont_, this->font_medium_, C_MUTED, -10, 200);
   this->l_scene_ = this->label_(this->light_cont_, this->font_small_, C_LIGHT, 50, 240);
-  this->l_hint_ = this->label_(this->light_cont_, this->font_small_, C_MUTED, 92, 200);
 
   // Climate & air: the level (the Ramka's colours) over the temperature, then humidity and air.
   this->climate_cont_ = this->container_(this->scr_, true);
@@ -1462,6 +1540,10 @@ void KnobUI::build_() {
   lv_obj_set_style_bg_color(this->wheel_cont_, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(this->wheel_cont_, LV_OPA_COVER, 0);
   this->wheel_.build(this->wheel_cont_, this->font_small_, this->font_medium_);
+  // The dots over the wheel: Light's Scenes is a subpage (the wheel's hint ends at y 144, the dots
+  // sit at 150).
+  for (size_t i = 0; i < MAX_HOME; i++)
+    lv_obj_move_foreground(this->dots_[i]);
 
   this->message_ = this->label_(this->scr_, this->font_small_, C_MUTED, 0, 240);
   lv_label_set_long_mode(this->message_, LV_LABEL_LONG_MODE_WRAP);
@@ -1507,22 +1589,25 @@ void KnobUI::render_() {
   // While Wi-Fi comes back after a wake: "Connecting…"; else "Offline".
   set_text(this->offline_, this->reconnecting_ ? this->str_("connecting", "Connecting…")
                                                : this->str_("offline", "Offline"));
-  // On the launcher the mark takes the centre's playing line (the ring leaves no free rim).
+  // On the launcher the mark is the centre's last row (the ring leaves no free rim).
   const std::string offline = this->online_ ? "" : lv_label_get_text(this->offline_);
   show(this->offline_, !this->online_ && !(this->model_ok_ && this->app_ == App::LAUNCHER));
   const bool views = this->model_ok_;
   const App app = this->app_;
-  const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES ||
-                               this->overlay_ == Overlay::SCENES);
+  const bool scenes = views && this->scenes_page_();
+  const bool now_playing = views && app == App::MEDIA && this->sub_[(int) App::MEDIA] == 0;
+  const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES || scenes);
   show(this->message_, !views);
   show(this->launcher_cont_, views && app == App::LAUNCHER);
   show(this->home_cont_, views && app == App::HOME);
-  show(this->media_cont_, views && app == App::MEDIA);
-  show(this->light_cont_, views && app == App::LIGHT);
+  show(this->np_cont_, now_playing);
+  show(this->media_cont_, views && app == App::MEDIA && !now_playing);
+  show(this->light_cont_, views && app == App::LIGHT && !scenes);
   show(this->climate_cont_, views && app == App::ROOM);
-  // The value arc only where turning sets a value; the views that show get the thin ring.
+  // The value arc only where turning sets a value (on Scenes a turn moves the wheel); the views
+  // that show get the thin ring.
   const bool overview = views && app == App::HOME && this->area_() == HOME_ID;
-  show(this->arc_, views && (app == App::MEDIA || app == App::LIGHT));
+  show(this->arc_, views && (app == App::MEDIA || (app == App::LIGHT && !scenes)) && this->overlay_ == Overlay::NONE);
   show(this->ring_, views && (app == App::ROOM || app == App::LAUNCHER || overview));
   if (overview || app == App::LAUNCHER) {
     lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
@@ -1530,7 +1615,7 @@ void KnobUI::render_() {
   }
   // The header: the app's icon and name in its colour; the Shortcuts wheel's counter is its own
   // header.
-  show(this->top_, views && app != App::LAUNCHER && app != App::SHORTCUTS);
+  show(this->top_, views && app != App::LAUNCHER && !wheel);
   show(this->wheel_cont_, wheel);
   if (!views) {
     render_dots_(0, 0, C_TEXT);
@@ -1549,13 +1634,17 @@ void KnobUI::render_() {
     set_text(this->top_, std::string(this->app_icon_(app)) + " " + this->app_name_(app));
     lv_obj_set_style_text_color(this->top_, lv_color_hex(color), 0);
   }
-  render_dots_(app == App::HOME ? this->home_.size() : 0, this->home_idx_, color);
+  // No dots under an overlay: its swipes do not change the subpage.
+  render_dots_(this->overlay_ == Overlay::NONE ? this->subpages_(app) : 0,
+               app == App::HOME ? this->home_idx_ : this->sub_[(int) app], color);
   switch (app) {
     case App::LAUNCHER:
       this->render_launcher_(offline);
       break;
     case App::MEDIA:
-      this->render_media_();
+      this->render_media_();  // also the arc, on both subpages
+      if (now_playing)
+        this->render_now_playing_();
       break;
     case App::LIGHT:
       this->render_light_();
@@ -1624,50 +1713,116 @@ void KnobUI::summary_lines_(const Summary &u, bool with_light, size_t title_poin
   }
 }
 
-// The launcher: each app's live state on the ring, the room's status in the centre (the values of
-// `<room>/launcher`).
+// The launcher: each app's icon and full name on the ring, its state as the icon's colour (Media
+// while playing, Light while on; grey otherwise), the highlighted app's preview in the centre (the
+// values of `<room>/launcher`).
 void KnobUI::render_launcher_(const std::string &offline) {
   std::vector<LauncherEntry> entries;
-  char buf[16];
   for (App a : this->apps_) {
-    LauncherEntry e{this->app_icon_(a), this->app_name_(a), "", this->app_color_(a)};
-    if (a == App::SHORTCUTS) {
-      e.state = std::to_string(this->shortcuts_.size());
-    } else if (a == App::MEDIA) {
-      // While playing ♪ (mdi:music) and a fragment of the title (the entry is narrow), paused the
-      // state; else none.
+    const uint32_t color = this->app_color_(a);
+    uint32_t icon = color;
+    if (a == App::MEDIA) {
       auto m = this->media_.find(this->room_id_);
-      if (m != this->media_.end() && m->second.known) {
-        const MediaValues &v = m->second;
-        if (v.state == "playing")
-          e.state = std::string(icon_glyph("mdi:music")) + " " +
-                    cut_points(!v.title.empty() ? v.title : this->state_text_(v.state), 6);
-        else if (v.state == "paused")
-          e.state = this->state_text_(v.state);
-      }
+      icon = m != this->media_.end() && m->second.known && m->second.state == "playing" ? color : C_MUTED;
     } else if (a == App::LIGHT) {
       auto l = this->light_.find(this->room_id_);
-      if (l != this->light_.end() && l->second.known) {
-        snprintf(buf, sizeof(buf), "%d %%", l->second.brightness);
-        e.state = l->second.on ? std::string(buf) : this->str_("off", "Off");
-      }
+      icon = l != this->light_.end() && l->second.known && l->second.on ? color : C_MUTED;
     }
-    entries.push_back(std::move(e));
+    entries.push_back(LauncherEntry{this->app_icon_(a), this->app_name_(a), color, icon});
   }
   this->launcher_.set_entries(std::move(entries));
   this->launcher_.set_pick(this->ring_pick_);
   if (this->room_id_.empty()) {
-    this->launcher_.set_centre("", "", "", C_GREY, "", this->str_("no_area", "Assign the knob to an area in Home Assistant"),
-                               offline);
+    this->launcher_.set_centre({}, this->str_("no_area", "Assign the knob to an area in Home Assistant"), offline);
   } else {
-    std::string grey, level, playing;
-    auto u = this->summary_.find(this->room_id_);
-    const Summary none{};
-    const Summary &s = u != this->summary_.end() ? u->second : none;
-    this->summary_lines_(s, false, 14, grey, level, playing);
-    this->launcher_.set_centre(this->room_label_, grey, level, level_color(s.air_level), playing, "", offline);
+    const App pick = this->ring_pick_ < (int) this->apps_.size() ? this->apps_[this->ring_pick_] : App::LAUNCHER;
+    this->launcher_.set_centre(this->preview_(pick), "", offline);
   }
   this->launcher_.render();
+}
+
+// The highlighted app's preview, the most important row first (the launcher leaves rows out from
+// the end where the ring has no room): Shortcuts its first three; Media the title, the artist, the
+// state and the volume; Light the brightness or "Off" and the scene; Room the temperature and the
+// air level; Home the apartment's temperature and air (the overview's values, as last received:
+// the launcher's focus does not bring them).
+std::vector<CentreRow> KnobUI::preview_(App app) const {
+  std::vector<CentreRow> rows;
+  char buf[32];
+  switch (app) {
+    case App::SHORTCUTS:
+      for (size_t i = 0; i < this->shortcuts_.size() && i < 3; i++)
+        rows.push_back(CentreRow{std::string(icon_glyph(this->shortcuts_[i].icon)) + " " + this->shortcuts_[i].label,
+                                 false, i == 0 ? C_TEXT : C_MUTED});
+      break;
+    case App::MEDIA: {
+      auto it = this->media_.find(this->room_id_);
+      if (it == this->media_.end() || !it->second.known) {
+        rows.push_back(CentreRow{"–", true, C_MUTED});
+        break;
+      }
+      const MediaValues &m = it->second;
+      const bool inactive = player_inactive(m.state);
+      if (!inactive && !m.title.empty())
+        rows.push_back(CentreRow{m.title, true, C_TEXT});
+      if (!inactive && !m.artist.empty())
+        rows.push_back(CentreRow{m.artist, m.title.empty(), m.title.empty() ? C_TEXT : C_MUTED});
+      std::string state = this->state_text_(m.state);
+      if (!inactive && m.volume >= 0) {
+        snprintf(buf, sizeof(buf), "%d", m.volume);
+        state += std::string(" · ") + icon_glyph("mdi:volume-high") + " " + buf;
+      }
+      rows.push_back(CentreRow{state, rows.empty(), m.state == "playing" ? C_MEDIA : C_MUTED});
+      break;
+    }
+    case App::LIGHT: {
+      auto it = this->light_.find(this->room_id_);
+      if (it == this->light_.end() || !it->second.known) {
+        rows.push_back(CentreRow{"–", true, C_MUTED});
+        break;
+      }
+      const LightValues &l = it->second;
+      if (!l.on) {
+        rows.push_back(CentreRow{this->str_("off", "Off"), true, C_MUTED});
+        break;
+      }
+      snprintf(buf, sizeof(buf), "%d %%", l.brightness);
+      rows.push_back(CentreRow{buf, true, C_LIGHT});
+      for (const auto &s : this->scenes_)
+        if (s.id == l.scene)
+          rows.push_back(CentreRow{s.label, false, C_MUTED});
+      break;
+    }
+    case App::ROOM: {
+      auto u = this->summary_.find(this->room_id_);
+      if (u == this->summary_.end() || !u->second.known) {
+        rows.push_back(CentreRow{"–", true, C_MUTED});
+        break;
+      }
+      std::string grey, level, line2;
+      this->summary_lines_(u->second, false, 0, grey, level, line2);
+      // The temperature alone on top ("22.1°", without the " ·" that joins it to the level).
+      if (!std::isnan(u->second.temp)) {
+        snprintf(buf, sizeof(buf), "%.1f°", u->second.temp);
+        rows.push_back(CentreRow{buf, true, C_TEXT});
+      } else if (!grey.empty()) {
+        rows.push_back(CentreRow{grey, true, C_TEXT});  // the humidity
+      }
+      if (!level.empty())
+        rows.push_back(CentreRow{level, false, level_color(u->second.air_level)});
+      if (rows.empty())
+        rows.push_back(CentreRow{"–", true, C_MUTED});
+      break;
+    }
+    case App::HOME:
+      rows.push_back(CentreRow{this->ov_temp_.empty() ? "–" : this->ov_temp_, true, this->ov_temp_.empty() ? C_MUTED : C_TEXT});
+      if (!this->ov_air_.empty())
+        rows.push_back(CentreRow{this->ov_air_, false, C_MUTED});
+      break;
+    case App::LAUNCHER:
+      break;
+  }
+  return rows;
 }
 
 // Home: the overview (`_home`), then another room's summary (values `summary` of `<area>/carousel`),
@@ -1768,7 +1923,65 @@ void KnobUI::render_light_() {
       if (s.id == l.scene)
         scene = s.label;
   set_text(this->l_scene_, scene);
-  set_text(this->l_hint_, this->scenes_.empty() ? "" : this->str_("scenes", "Scenes"));
+}
+
+// Now playing's blocks: NP_W wide, two lines of the medium font at most, then "…".
+static constexpr int NP_W = 240;
+static constexpr int NP_GAP = 8;
+
+// A block of `text` NP_W wide: as many lines as it takes, at most two (DOTS cuts the second);
+// returns its height (0 when empty).
+static int np_block(lv_obj_t *label, const std::string &text, const lv_font_t *font) {
+  set_text(label, text);
+  show(label, !text.empty());
+  if (text.empty())
+    return 0;
+  lv_point_t size;
+  lv_text_get_size(&size, text.c_str(), font, 0, 0, NP_W, LV_TEXT_FLAG_NONE);
+  const int line = lv_font_get_line_height(font);
+  const int h = std::max(line, std::min(2 * line, (int) size.y));
+  lv_obj_set_size(label, NP_W, h);
+  return h;
+}
+
+// Media's Now playing: the title and the artist on their own lines (two each, then "…"), the
+// state under them ("Playing" in the Media colour); off, unavailable, or nothing to name: the state
+// word alone, in the middle. The stack is centred between the header (y -112) and the dots (147):
+// at most 2 x 34 + 8 + 2 x 34 + 8 + 24 = 176 px, so -88..88, every corner inside the arc.
+void KnobUI::render_now_playing_() {
+  const MediaValues &m = this->media_[this->area_()];
+  const bool inactive = player_inactive(m.state);
+  const bool named = !inactive && (!m.title.empty() || !m.artist.empty());
+  const std::string state = m.known ? this->state_text_(m.state) : "–";
+  int h[3];
+  if (named) {
+    h[0] = np_block(this->np_title_, m.title.empty() ? m.artist : m.title, this->font_medium_);
+    h[1] = np_block(this->np_artist_, m.title.empty() ? "" : m.artist, this->font_medium_);
+    h[2] = np_block(this->np_state_, state, this->font_small_);
+    lv_obj_set_style_text_font(this->np_state_, this->font_small_, 0);
+  } else {
+    // The state word, not empty space (Review Focus 4): in the medium font, alone.
+    h[0] = np_block(this->np_title_, "", this->font_medium_);
+    h[1] = np_block(this->np_artist_, "", this->font_medium_);
+    lv_obj_set_style_text_font(this->np_state_, this->font_medium_, 0);
+    h[2] = np_block(this->np_state_, state, this->font_medium_);
+  }
+  lv_obj_set_style_text_color(this->np_state_, lv_color_hex(m.state == "playing" ? C_MEDIA : C_MUTED), 0);
+  int total = 0, blocks = 0;
+  for (int v : h)
+    if (v > 0) {
+      total += v;
+      blocks++;
+    }
+  total += NP_GAP * std::max(0, blocks - 1);
+  int y = -total / 2;
+  lv_obj_t *labels[3] = {this->np_title_, this->np_artist_, this->np_state_};
+  for (int i = 0; i < 3; i++) {
+    if (h[i] == 0)
+      continue;
+    lv_obj_align(labels[i], LV_ALIGN_TOP_MID, 0, 180 + y);
+    y += h[i] + NP_GAP;
+  }
 }
 
 static std::string reading_text(const Reading &r) {
