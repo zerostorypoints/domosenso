@@ -349,7 +349,7 @@ most 5 values a second, the last one trailing, and applies the value on its scre
 | no USB port shows up | the board is not in download mode: power switch off, hold BOOT, switch on, release. Use a data cable. |
 | OTA fails with `No route to host` on macOS while ping works | macOS Local Network privacy blocks the Python that `uvx esphome` runs: allow the terminal app in System Settings → Privacy & Security → Local Network, then run it again from that terminal. A Python started over SSH cannot get the permission: run it locally, or relay the OTA port (3232) through `/usr/bin/nc` on 127.0.0.1. Or flash over USB. |
 | "Knob" on the screen | not connected to Home Assistant: the node is not adopted, or Home Assistant is down. The knob sends nothing while offline. |
-| "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob. |
+| "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob, or its release predates `hello` (reload its entry after a reboot). |
 | the launcher shows Home only, "Assign the knob to an area" in the centre | the knob's device has no area: set it on the device page (the settings card links there). |
 | Media or Light is missing from the launcher | the room has no player or no light, or its view is off on the settings card ("This knob's room"). |
 | "Update the integration (model vN, knob vM)" | firmware and integration speak different protocol versions: install the `domosenso_knob` release `UPGRADE.md` pairs with this firmware. |
@@ -377,6 +377,13 @@ actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
 transport and scopes the model to the knob's room: `{v: 2, lang, strings, room, apps, media?,
 light?, shortcuts?, home}`, `room` null when the knob's device has no area. There is no v1
 compatibility: a knob whose firmware and integration disagree shows "Update the integration".
+
+`kind` is `turn`, `tap`, `action`, `focus` or `hello`. The knob sends `hello` (area and view
+empty, `target` its protocol version, `"2"`) once on every Home Assistant connection: after a
+reboot, a Wi-Fi-off wake or a dropped connection; the integration answers with the model, the
+settings and the values. Home Assistant's ESPHome integration keeps a device with `deep_sleep:`
+available across a disconnect, so the knob's entities alone do not show a reconnect. Without a
+model 5 s after connecting the knob says hello again, then every 30 s, at most 10 times.
 
 The firmware draws at most 24 shortcuts (the room's 12, then the apartment's 12), 16 Home entries
 (the overview and 15 rooms), 24 scenes and 8 inputs, and 48 characters per label (an input's name

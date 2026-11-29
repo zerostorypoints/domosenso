@@ -412,6 +412,7 @@ void KnobUI::loop() {
     this->last_online_check_ms_ = now;
     this->check_online_();
   }
+  this->check_hello_();
   this->check_battery_();  // first: USB is known before check_after_empty_ judges the battery
   this->check_after_empty_();
   // A toggle no push confirmed: the knob asks for its values again (the focus), which shows the
@@ -481,7 +482,40 @@ void KnobUI::check_online_() {
     this->report_focus_(true);  // Home Assistant learns where the knob is and pushes its values
   if (online)
     this->reconnecting_ = false;
+  if (online && this->hello_pending_)
+    this->hello_at_ms_ = millis() + HELLO_DELAY_MS;  // events reach Home Assistant once it subscribed
   this->render_();
+}
+
+void KnobUI::client_connected() {
+  ESP_LOGD(TAG, "Home Assistant connected: hello in %u ms", (unsigned) HELLO_DELAY_MS);
+  this->hello_pending_ = true;
+  this->hello_at_ms_ = millis() + HELLO_DELAY_MS;
+  this->hello_retries_left_ = HELLO_RETRIES;
+}
+
+// The hello of this connection, then the retries while the knob has no model (HELLO_* in knob_ui.h).
+void KnobUI::check_hello_() {
+  if (!this->hello_pending_ && this->hello_retries_left_ == 0)
+    return;
+  if ((int32_t) (millis() - this->hello_at_ms_) < 0)
+    return;
+  this->check_online_();  // fresh, not the last 500 ms poll; a new subscription moves hello_at_ms_
+  const uint32_t now = millis();
+  if (!this->online_ || (int32_t) (now - this->hello_at_ms_) < 0)
+    return;  // still due: sent once Home Assistant subscribed
+  if (this->hello_pending_) {
+    this->hello_pending_ = false;
+    this->hello_at_ms_ = now + HELLO_CHECK_MS - HELLO_DELAY_MS;
+  } else if (this->model_ok_) {
+    this->hello_retries_left_ = 0;  // the model came: no more retries on this connection
+    return;
+  } else {
+    this->hello_retries_left_--;
+    this->hello_at_ms_ = now + HELLO_RETRY_MS;
+    ESP_LOGW(TAG, "no model yet: hello again (%u retries left)", (unsigned) this->hello_retries_left_);
+  }
+  this->emit_("", "", "hello", std::to_string(PROTOCOL_VERSION), 0);
 }
 
 // Wi-Fi off after wifi_off_after_min without a touch or turn (battery); any input turns it on.

@@ -36,6 +36,16 @@ static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes;
 // MODEL_WARN_BYTES.
 static constexpr size_t MAX_MODEL_BYTES = 32768;
 static constexpr size_t MODEL_WARN_BYTES = 24576;
+// `hello` (kind hello, target PROTOCOL_VERSION): once per Home Assistant connection, HELLO_DELAY_MS
+// after the connection or its state subscription, whichever is later (Home Assistant subscribes to
+// the knob's events right after its states). HA's ESPHome integration keeps a knob with deep sleep
+// available across a disconnect, so the integration learns of a reboot or a wake only from this.
+// The safety net: without a model HELLO_CHECK_MS after the connection, hello again, then every
+// HELLO_RETRY_MS while there is none, at most HELLO_RETRIES times per connection.
+static constexpr uint32_t HELLO_DELAY_MS = 1000;
+static constexpr uint32_t HELLO_CHECK_MS = 5000;
+static constexpr uint32_t HELLO_RETRY_MS = 30000;
+static constexpr uint8_t HELLO_RETRIES = 10;
 // The lowest backlight duty: dim level 1 % is this duty. 0.3 % (was 2 %, too bright at dim 1 %),
 // accepted by the owner on the unit 2026-11-29. The LEDC runs at 20 kHz with 11 bits (80 MHz /
 // 2^11 = 39 kHz is the highest frequency for 11 bits, 2^12 gives 19.5 kHz < 20 kHz), so a step is
@@ -199,6 +209,8 @@ class KnobUI : public Component
   void set_values(const std::string &json);
   void set_settings(const std::string &json);
   void set_screen(const std::string &mode);
+  // A Home Assistant client connected (protocol.yaml, api on_client_connected): hello is due.
+  void client_connected();
   // One detent: +1 clockwise, -1 anticlockwise.
   void step(int delta);
   // The LED ring's frame, from its addressable_lambda effect.
@@ -286,6 +298,9 @@ class KnobUI : public Component
   std::string last_local_key_;
   bool online_{false};
   uint32_t last_online_check_ms_{0};
+  bool hello_pending_{false};      // this connection's hello is not sent yet
+  uint32_t hello_at_ms_{0};        // the next hello (the first, or a retry) is due then
+  uint8_t hello_retries_left_{0};  // retries left while there is no model
   Pending turn_, focus_;
   PendingTurn pending_;
   std::set<std::string> fresh_;  // area/view keys pushed since the last focus change
@@ -443,6 +458,7 @@ class KnobUI : public Component
   void apply_backlight_();
   void end_test_duty_();
   void check_online_();
+  void check_hello_();
   void check_battery_();
   void check_after_empty_();
   // The "Connect the charger" message, the power-down or the check after an empty sleep: turns
