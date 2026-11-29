@@ -3,6 +3,34 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 Each entry carries the integration and firmware pairing of its version.
 
+## Unreleased (protocol v2)
+
+The sofa remote (SPEC-059 amendment 20): a launcher of apps in place of the menu, one gesture
+grammar, and a battery indicator. The firmware and `domosenso_knob` move to protocol v2
+**together**: a knob on v2 with an integration on v1 (or the other way round) shows "Update the
+integration". The release numbers are the owner's call; until then both read "unreleased".
+
+| knob (firmware) | protocol | domosenso_knob |
+|---|---|---|
+| unreleased | v2 | unreleased |
+
+What a home that runs 0.1.0 has to know:
+
+1. Update both: the component (`domosenso update knob`, then deploy: the card and the package) and
+   `domosenso_knob` from HACS (restart), then flash the device file over the air.
+2. **Start view:** the old values (the menu's modes) read as `last` (Last used). Choose the start
+   view again on the settings card if it was something else.
+3. **Battery entities:** `binary_sensor.<knob>_charging` is replaced by
+   `binary_sensor.<knob>_on_charger` (on USB, or the rail rising; the knob cannot see charging)
+   and `binary_sensor.<knob>_probably_full` (3 h on the charger: an estimate). Move automations
+   on the old id to the new ones, and remove the old entity if Home Assistant keeps it as
+   unavailable. `sensor.<knob>_battery` is **unknown while on the charger**.
+4. **Hello:** the knob says `hello` on each Home Assistant connection (and once more 5 s later);
+   the integration answers with the model, the settings and the values. Nothing to do.
+5. **Quick actions are now the Shortcuts app**: the room's quick actions, then the apartment's.
+6. **Media follows only the room's player.**
+7. **Light:** its zones and the scene used when turning on are set on the settings card.
+
 ## 0.1.0: first release
 
 The first release: the prototype and step 2 together (SPEC-059). The menu (hold anywhere) and its
@@ -34,6 +62,7 @@ both on a pair from this table; a mismatch shows "Update the integration" on the
 
 | knob (firmware) | protocol | domosenso_knob |
 |---|---|---|
+| unreleased | v2 | unreleased |
 | 0.1.0 | v1 | 0.1.0 |
 
 Within protocol v1, keys are only added: an older firmware ignores what it does not know, and a

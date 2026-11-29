@@ -1,10 +1,10 @@
 # domosenso component knob: the fixed firmware of the Guition JC3636K718C, a round 360x360 touch
 # screen inside a rotary knob (SPEC-059). The firmware knows kinds of view, not the home: Home
 # Assistant's domosenso_knob integration sends the areas, entities and quick actions as data over
-# protocol v1 and gets the person's input back as events.
+# protocol v2 and gets the person's input back as events.
 #
 # hardware.yaml holds the board and its parts, protocol.yaml the API actions and the event of
-# protocol v1, ui.yaml the views, the ring and the haptics (knob_ui in knob_components/).
+# the protocol, ui.yaml the views, the ring and the haptics (knob_ui in knob_components/).
 #
 # Shared as a remote package; it reads no secret (Wi-Fi, API key and OTA live in the device file).
 

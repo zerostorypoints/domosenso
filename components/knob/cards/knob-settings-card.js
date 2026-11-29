@@ -6,26 +6,33 @@
 //   lang: en                      # optional: the dashboard's language, else Home Assistant's
 //
 // It reads and writes the integration's store through its websocket commands (admins only):
-// `domosenso_knob/settings` {entry_id} -> {settings, areas, players, scenes, actions_available,
-// radar_candidates}, and `domosenso_knob/settings/update` {entry_id, patch} -> {settings}, a deep
-// merge (lib/settings.js). A change shows at once and the answer's settings replace it; a refused
+// `domosenso_knob/settings` {entry_id} -> {settings, knob_area, areas, players, scenes,
+// actions_available, lights, scenes_by_light, on_scene_defaults, radar_candidates, icons}, and `domosenso_knob/settings/update` {entry_id, patch}
+// -> {settings}, a deep merge (lib/settings.js). A change shows at once and the answer's settings replace it; a refused
 // change puts the stored settings back and says why. The store is the truth: last write wins.
 //
 // Groups, as Pocket's settings rows (components/pocket/DESIGN.md 4.5, 4.7: rows of 48 px, the name
-// left with a grey line under it, a native drop-down or a switch right, tools of 44 px):
-//   - Rooms, in the knob's order: per room, shown or hidden, up / down, its views (which also decide
-//     whether it is in the menu's modes), its player (Default or any player), favourite scenes
-//     (a checklist with order) and its quick actions;
-//   - Apartment quick actions;
+// left with a grey line under it, a native drop-down or a switch right, tools of 44 px), in the
+// order of the knob's own priorities (SPEC-059 amendment 19, the sofa remote):
+//   - This knob's room (its device's area, `knob_area`): its views (which apps the launcher shows),
+//     its player (Default or any player), favourite scenes (a checklist with order) and the Light
+//     app's targets: the room's light, then its zones (lights added, moved, removed), each with the
+//     scene a tap "on" activates (Default: its Hue smart scene, else the last state); without an
+//     area, the hint to assign one and a link to the device's page;
+//   - Shortcuts: the room's quick actions, then the apartment's, each with whether the knob draws
+//     its icon (`icons`, the firmware's MDI subset) or a generic one;
+//   - Home: the other rooms, shown or hidden, up / down, their views and player (what each
+//     summary shows);
 //   - Radar: the switch and the presence sensor;
-//   - Screen and steps: the integration's number entities on the knob's device, found by platform
-//     and translation key in hass.entities (the device's config_entries name this entry), each a row
-//     that opens Home Assistant's more-info.
+//   - Screen and steps: the start view (the select entity, with the apps' names: Home Assistant
+//     cannot translate `app:*` states) and the number entities, found by platform and translation
+//     key in hass.entities (the device's config_entries name this entry); a number row opens Home
+//     Assistant's more-info.
 
 import { createT } from "./lib/i18n.js";
 import {
-  MAX_ACTIONS, MAX_SCENES, VIEWS, actionsPatch, areaSettings, merge, movePatch, moved, movedScene, newAction,
-  orderedAreas, sceneRows, toggledScenes, viewsWith,
+  MAX_ACTIONS, MAX_SCENES, MAX_TARGETS, VIEWS, actionsPatch, areaSettings, merge, movePatch, moved, movedScene,
+  newAction, onScenePatch, orderedAreas, sceneRows, toggledScenes, viewsWith, zoneChoices, zonesPatch,
 } from "./lib/settings.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -35,9 +42,11 @@ const translate = createT({ en, de, pl });
 const DOMAIN = "domosenso_knob";
 // The firmware's label limit (SPEC-059: 48 characters).
 const MAX_LABEL = 48;
-const DEFAULT_ICON = "mdi:gesture-tap-button";
+// What the firmware draws for an icon outside its subset, or none (components/knob/icons.yaml).
+const GENERIC_ICON = "mdi:gesture-tap";
 // The integration's number entities (number.py SPECS), in the order the card lists them.
 export const NUMBER_KEYS = ["dim_after", "off_after", "wifi_off_after", "dim_level", "active_level", "volume_step", "brightness_step"];
+const START_VIEW_KEY = "start_view";
 
 const STYLE = `
   :host { display: block; }
@@ -55,6 +64,7 @@ const STYLE = `
   .row .label { flex: 1 1 7em; min-width: 0; overflow-wrap: break-word; }
   .row .label small { display: block; font-size: 12.5px; color: var(--mut); }
   .row.sub { padding-left: 14px; }
+  .target .on-scene-row { padding-left: 28px; }
   .area { border-top: 1px solid var(--line); }
   .area > .row { border-top: 0; }
   .area-name { font-weight: 600; }
@@ -98,6 +108,9 @@ const STYLE = `
   button.row.number { box-sizing: border-box; width: 100%; margin: 0; padding: 6px 0; border: 0; border-top: 1px solid var(--line);
     background: none; color: var(--fg); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
   .number .value { color: var(--mut); }
+  .icon-state { flex: 1 0 100%; font-size: 12.5px; color: var(--mut); }
+  .no-area { color: var(--fg); }
+  a.device-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--acc); font-size: 14px; text-decoration: none; }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 `;
 
@@ -137,15 +150,54 @@ function errorText(err) {
   return err?.message || err?.code || String(err);
 }
 
-// The knob's number entities: platform domosenso_knob and their translation keys in the entity
-// registry's display entries; with several knobs, those on the device of this config entry.
-export function numberEntities(hass, entryId) {
-  const all = Object.values(hass?.entities ?? {}).filter((e) => e.platform === DOMAIN && NUMBER_KEYS.includes(e.translation_key)
-    && String(e.entity_id).startsWith("number."));
+// The knob's entities of one domain: platform domosenso_knob and their translation keys in the
+// entity registry's display entries; with several knobs, those on the device of this config entry.
+function knobEntities(hass, entryId, domain, keys) {
+  const all = Object.values(hass?.entities ?? {}).filter((e) => e.platform === DOMAIN && keys.includes(e.translation_key)
+    && String(e.entity_id).startsWith(`${domain}.`));
   const mine = all.filter((e) => hass?.devices?.[e.device_id]?.config_entries?.includes(entryId));
   const devices = new Set(all.map((e) => e.device_id));
   const use = mine.length ? mine : devices.size <= 1 ? all : [];
-  return Object.fromEntries(NUMBER_KEYS.map((key) => [key, use.find((e) => e.translation_key === key)?.entity_id ?? null]));
+  return Object.fromEntries(keys.map((key) => [key, use.find((e) => e.translation_key === key)?.entity_id ?? null]));
+}
+
+export function numberEntities(hass, entryId) {
+  return knobEntities(hass, entryId, "number", NUMBER_KEYS);
+}
+
+export function startViewEntity(hass, entryId) {
+  return knobEntities(hass, entryId, "select", [START_VIEW_KEY])[START_VIEW_KEY];
+}
+
+// The room's light as the integration picks it (model.py chosen_light): the area's lights (an
+// entity's own area, else its device's), a group standing for its members, the Hue room first,
+// else the first. Only for an integration whose choices lack `knob_area.light`: a light the home
+// inputs name for the room is not seen here, and then shows as a zone choice.
+export function roomLight(hass, areaId, lights) {
+  if (!areaId) return null;
+  const placed = (lights || []).filter((id) => {
+    const entry = hass?.entities?.[id];
+    if (!entry || !hass?.states?.[id]) return false;
+    return (entry.area_id || hass?.devices?.[entry.device_id]?.area_id) === areaId;
+  });
+  const members = new Set(placed.flatMap((id) => {
+    const listed = hass.states[id].attributes?.entity_id;
+    return Array.isArray(listed) ? listed.filter((m) => m !== id) : [];
+  }));
+  const own = placed.filter((id) => !members.has(id));
+  const hueRoom = own.find((id) => {
+    const a = hass.states[id].attributes || {};
+    return a.is_hue_group && a.hue_type === "room";
+  });
+  return hueRoom || own[0] || null;
+}
+
+// The knob's device: the one whose config entries name this entry, else that of its entities.
+export function knobDevice(hass, entryId) {
+  const own = Object.values(hass?.devices ?? {}).find((d) => d?.config_entries?.includes(entryId));
+  if (own) return own.id;
+  const any = Object.values(numberEntities(hass, entryId)).find(Boolean);
+  return (any && hass?.entities?.[any]?.device_id) || null;
 }
 
 class KnobSettingsCard extends HTMLElement {
@@ -292,7 +344,7 @@ class KnobSettingsCard extends HTMLElement {
     } else {
       card.append(h("p", { class: "hint" }, this.t("intro")));
       if (this._error) card.append(h("p", { class: "error", role: "alert" }, this._error));
-      card.append(this._rooms(), this._actionsGroup("home"), this._radar(), this._device());
+      card.append(this._room(), this._shortcuts(), this._home(), this._radar(), this._device());
     }
     root.replaceChildren(h("style", {}, STYLE), card);
     if (!key) return;
@@ -304,14 +356,136 @@ class KnobSettingsCard extends HTMLElement {
     }
   }
 
-  // --- rooms ---
+  // --- the knob's room ---
 
-  _rooms() {
-    const { areas, settings } = this._data;
-    const order = orderedAreas(areas, settings);
+  // The knob's room as an area of the choices ({id, name, has}); null without an area.
+  _knobArea() {
+    const own = this._data.knob_area;
+    if (!own?.id) return null;
+    return { has: {}, ...(this._data.areas || []).find((a) => a.id === own.id), id: own.id, name: own.name || own.id };
+  }
+
+  _room() {
+    const area = this._knobArea();
+    if (!area) {
+      const device = knobDevice(this._hass, this._entry);
+      const href = device ? `/config/devices/device/${device}` : "/config/devices/dashboard";
+      return h("section", { class: "group knob-room" },
+        h("h2", {}, this.t("knob_room_none")),
+        h("p", { class: "hint no-area" }, this.t("no_area")),
+        h("a", { class: "device-link", href, onclick: (ev) => this._navigate(ev, href) }, this.t("device_link")));
+    }
+    const s = areaSettings(this._data.settings, area.id);
+    return h("section", { class: "group knob-room", dataset: { room: area.id } },
+      h("h2", {}, this.t("knob_room", { name: area.name })),
+      h("p", { class: "hint" }, this.t("knob_room_hint")),
+      this._views(area, s, true), this._player(area, s), this._scenes(area, s), this._light(area, s));
+  }
+
+  // --- the Light app: the room's light, then its zones, each with its scene when turning on ---
+
+  _light(area, s) {
+    const lights = this._data.lights || [];
+    // The integration names the room's light (`knob_area.light`, an entity or null); an older one
+    // does not, and then the card reads it from the registries.
+    const given = this._data.knob_area;
+    const own = given && "light" in given ? given.light || null : roomLight(this._hass, area.id, lights);
+    const zones = (s.zones || []).filter((id) => id !== own);
+    const box = h("div", { class: "light" }, h("h3", {}, this.t("light_zones")),
+      h("p", { class: "hint" }, this.t("light_zones_hint", { max: MAX_TARGETS })));
+    if (!own && !zones.length && !lights.length) {
+      box.append(h("p", { class: "hint muted" }, this.t("no_lights")));
+      return box;
+    }
+    const send = (next) => this._patch(zonesPatch(area.id, next));
+    // Read at each click: a queued change may have moved the list since this render.
+    const current = () => (areaSettings(this._data.settings, area.id).zones || []).filter((id) => id !== own);
+    if (own) {
+      box.append(h("div", { class: "target room-light", dataset: { light: own } },
+        h("div", { class: "row sub" }, h("span", { class: "label" }, this.name(own), h("small", {}, this.t("room_light")))),
+        this._onScene(area, s, own)));
+    }
+    zones.forEach((id, i) => {
+      const gone = this.missing(id);
+      box.append(h("div", { class: "target zone", dataset: { light: id } },
+        h("div", { class: "row sub" },
+          h("span", { class: "label" }, gone ? this.t("zone_gone", { name: id }) : this.name(id)),
+          h("span", { class: "tools" },
+            h("button", { class: "tool up", "aria-label": this.t("up"), title: this.t("up"), disabled: i === 0,
+              dataset: { focus: `zone-up:${id}` },
+              onclick: () => { const list = current(); send(moved(list, list.indexOf(id), -1)); } }, icon("mdi:arrow-up")),
+            h("button", { class: "tool down", "aria-label": this.t("down"), title: this.t("down"), disabled: i === zones.length - 1,
+              dataset: { focus: `zone-down:${id}` },
+              onclick: () => { const list = current(); send(moved(list, list.indexOf(id), 1)); } }, icon("mdi:arrow-down")),
+            h("button", { class: "tool remove", "aria-label": this.t("remove"), title: this.t("remove"),
+              onclick: () => send(current().filter((z) => z !== id)) }, icon("mdi:close")))),
+        gone ? null : this._onScene(area, s, id)));
+    });
+    // Up to MAX_TARGETS reach the knob, the room's light among them.
+    const room = MAX_TARGETS - (own ? 1 : 0);
+    const choices = zoneChoices(lights, own, zones).map((id) => ({ id, label: this.name(id) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    if (zones.length >= room) {
+      box.append(h("p", { class: "hint" }, this.t("zones_full", { max: MAX_TARGETS })));
+    } else if (choices.length) {
+      box.append(h("div", { class: "row sub" },
+        h("select", { class: "add zone-add", "aria-label": this.t("zone_add"), dataset: { focus: `zone-add:${area.id}` },
+          onchange: (ev) => { if (ev.target.value) send([...current(), ev.target.value]); } },
+        h("option", { value: "" }, this.t("zone_add")),
+        choices.map((o) => h("option", { value: o.id }, o.label)))));
+    }
+    return box;
+  }
+
+  // "Scene when turning on" for one target: Default (its smart scene, named, else the last state)
+  // or one of the scenes it offers; a chosen scene the choices no longer list stays, marked.
+  _onScene(area, s, light) {
+    const offered = this._data.scenes_by_light?.[light] || [];
+    const label = (id) => offered.find((o) => o.id === id)?.label || this.name(id);
+    const fallback = this._data.on_scene_defaults?.[light];
+    const chosen = s.on_scenes?.[light] || "";
+    const select = h("select", { class: "on-scene", "aria-label": this.t("on_scene"), dataset: { focus: `on-scene:${light}` },
+      onchange: (ev) => this._patch(onScenePatch(area.id, light, ev.target.value)) },
+    h("option", { value: "" }, this.t("on_scene_default", { name: fallback ? label(fallback) : this.t("on_scene_last") })),
+    offered.map((o) => h("option", { value: o.id }, o.label)),
+    chosen && !offered.some((o) => o.id === chosen)
+      ? h("option", { value: chosen }, this.t("player_gone", { name: this.name(chosen) })) : null);
+    select.value = chosen;
+    return h("label", { class: "row sub on-scene-row" },
+      h("span", { class: "label" }, this.t("on_scene"), h("small", {}, this.t("on_scene_hint"))), select);
+  }
+
+  // A link inside Home Assistant: its own navigation, no page load.
+  _navigate(ev, href) {
+    ev.preventDefault();
+    window.history.pushState(null, "", href);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  // --- Shortcuts: the room's quick actions, then the apartment's ---
+
+  _shortcuts() {
+    const area = this._knobArea();
+    return h("section", { class: "group shortcuts" },
+      h("h2", {}, this.t("shortcuts")),
+      h("p", { class: "hint" }, this.t("shortcuts_hint")),
+      area ? this._actionsGroup(area.id) : null,
+      this._actionsGroup("home"));
+  }
+
+  // --- Home: the other rooms ---
+
+  _others() {
+    const own = this._data.knob_area?.id;
+    return (this._data.areas || []).filter((a) => a.id !== own);
+  }
+
+  _home() {
+    const others = this._others();
+    const order = orderedAreas(others, this._data.settings);
     return h("section", { class: "group rooms" },
-      h("h2", {}, this.t("rooms")),
-      h("p", { class: "hint" }, this.t("rooms_hint")),
+      h("h2", {}, this.t("home")),
+      h("p", { class: "hint" }, this.t("home_hint")),
       order.map((area, i) => this._area(area, i, order.length)));
   }
 
@@ -328,13 +502,13 @@ class KnobSettingsCard extends HTMLElement {
           hidden ? h("small", {}, this.t("hidden")) : null),
         h("span", { class: "tools" },
           h("button", { class: "tool up", title: this.t("up"), "aria-label": this.t("up"), disabled: index === 0,
-            onclick: () => this._patch(movePatch(this._data.areas, this._data.settings, area.id, -1)) }, icon("mdi:arrow-up")),
+            onclick: () => this._patch(movePatch(this._others(), this._data.settings, area.id, -1)) }, icon("mdi:arrow-up")),
           h("button", { class: "tool down", title: this.t("down"), "aria-label": this.t("down"), disabled: index === count - 1,
-            onclick: () => this._patch(movePatch(this._data.areas, this._data.settings, area.id, 1)) }, icon("mdi:arrow-down")),
+            onclick: () => this._patch(movePatch(this._others(), this._data.settings, area.id, 1)) }, icon("mdi:arrow-down")),
           this._switch("visible", s.visible, this.t("visible"), (on) => ({ areas: { [area.id]: { visible: on } } }), false,
             `visible:${area.id}`))),
       h("div", { class: "body", hidden: !open },
-        this._views(area, s), this._player(area, s), this._scenes(area, s), this._actionsGroup(area.id)));
+        this._views(area, s, false), this._player(area, s)));
   }
 
   _switch(cls, on, label, patchOf, disabled = false, focus = cls) {
@@ -343,15 +517,18 @@ class KnobSettingsCard extends HTMLElement {
       disabled, onclick: () => this._patch(patchOf(!on)) }, h("i"));
   }
 
-  _views(area, s) {
+  // `own`: the knob's room, whose views decide the launcher's apps; another room's decide what its
+  // summary on Home shows.
+  _views(area, s, own) {
     return h("div", { class: "views" }, h("h3", {}, this.t("views")),
+      own ? null : h("p", { class: "hint" }, this.t("views_hint")),
       VIEWS.map((view) => h("div", { class: "row sub" },
         h("span", { class: "label" }, this.t(`view_${view}`), area.has?.[view] ? null : h("small", {}, this.t("view_missing"))),
         h("button", { class: "switch view", role: "switch", dataset: { view, focus: `view:${area.id}:${view}` }, "aria-checked": String(s.views.includes(view)),
           "aria-label": this.t(`view_${view}`),
           onclick: () => this._patch({ areas: { [area.id]: { views: viewsWith(s.views, view, !s.views.includes(view)) } } }) },
         h("i")))),
-      s.views.length ? null : h("p", { class: "hint views-empty" }, this.t("views_empty")));
+      s.views.length ? null : h("p", { class: "hint views-empty" }, this.t(own ? "room_views_empty" : "views_empty")));
   }
 
   _player(area, s) {
@@ -407,14 +584,15 @@ class KnobSettingsCard extends HTMLElement {
     const send = (next, options) => this._patch(actionsPatch(list, next), options);
     const change = (i, fields, options) => send(current().map((a, j) => (j === i ? { ...a, ...fields } : a)), options);
     const key = (what, i) => `${what}:${list}:${i}`;
-    const box = h(home ? "section" : "div", { class: `actions${home ? " group" : ""}`, dataset: { list } },
-      h(home ? "h2" : "h3", {}, this.t(home ? "home_actions" : "actions")),
-      h("p", { class: "hint" }, this.t(home ? "home_actions_hint" : "room_actions_hint")));
+    const box = h("div", { class: "actions", dataset: { list } },
+      h("h3", {}, this.t(home ? "home_actions" : "room_actions")),
+      h("p", { class: "hint" }, this.t(home ? "home_actions_hint" : "room_actions_hint", { max: MAX_ACTIONS })));
     if (!actions.length) box.append(h("p", { class: "hint muted" }, this.t("no_actions")));
-    // The store keeps the icon and the model carries it, but the firmware draws none yet.
-    else box.append(h("p", { class: "hint icon-note" }, this.t("action_icon_note")));
     actions.forEach((action, i) => {
-      const preview = icon(action.icon || DEFAULT_ICON);
+      // The preview is what the knob draws: the icon when it is in the firmware's subset, else
+      // the generic one.
+      const preview = icon(this._drawn(action.icon));
+      const state = this._iconState(action.icon);
       const label = (ev) => {
         const text = ev.target.value.trim() || this.name(action.entity_id);
         if (!ev.target.value.trim()) ev.target.value = text;
@@ -422,7 +600,9 @@ class KnobSettingsCard extends HTMLElement {
       };
       const iconOf = (ev) => {
         const name = ev.target.value.trim() || null;
-        preview.setAttribute("icon", name || DEFAULT_ICON);
+        preview.setAttribute("icon", this._drawn(name));
+        const next = this._iconState(name);
+        if (state && next) state.replaceWith(next);
         change(i, { icon: name }, { render: false });
       };
       const gone = this.missing(action.entity_id);
@@ -434,6 +614,7 @@ class KnobSettingsCard extends HTMLElement {
           onchange: label }),
         h("input", { class: "icon", type: "text", value: action.icon ?? "", "aria-label": this.t("action_icon"),
           placeholder: this.t("action_icon"), dataset: { focus: key("icon", i) }, onchange: iconOf }),
+        state,
         h("span", { class: "confirm-row" },
           h("button", { class: "switch confirm", role: "switch", "aria-checked": String(!!action.confirm),
             "aria-label": this.t("action_confirm"), title: this.t("action_confirm"), dataset: { focus: key("confirm", i) },
@@ -459,6 +640,20 @@ class KnobSettingsCard extends HTMLElement {
         options.map((o) => h("option", { value: o.id }, o.label)))));
     }
     return box;
+  }
+
+  // The icon the knob draws for `name`; without the integration's list, the name itself.
+  _drawn(name) {
+    const icons = this._data.icons;
+    if (!Array.isArray(icons)) return name || GENERIC_ICON;
+    return name && icons.includes(name) ? name : GENERIC_ICON;
+  }
+
+  // "Drawn on the knob" or "Shown as a generic icon"; nothing without the integration's list.
+  _iconState(name) {
+    if (!Array.isArray(this._data.icons)) return null;
+    const drawn = !!name && this._data.icons.includes(name);
+    return h("small", { class: "icon-state", dataset: { drawn: String(drawn) } }, this.t(drawn ? "icon_drawn" : "icon_generic"));
   }
 
   // --- radar ---
@@ -492,10 +687,35 @@ class KnobSettingsCard extends HTMLElement {
     return h("section", { class: "group device" },
       h("h2", {}, this.t("device")),
       h("p", { class: "hint" }, this.t("device_hint")),
+      this._startRow(),
       NUMBER_KEYS.map((key) => h("button", { class: "row number", dataset: { key }, disabled: !ids[key],
         onclick: () => this._moreInfo(ids[key]) },
       h("span", { class: "label" }, this.t(`number_${key}`)),
       h("span", { class: "value" }, this._numberText(ids[key])))));
+  }
+
+  // The start view: the select entity's options with their names. Home Assistant cannot translate
+  // a state with ':' in it (`app:media`), so its own dialog shows the raw value; this row does not.
+  _startRow() {
+    const id = startViewEntity(this._hass, this._entry);
+    const state = id ? this._hass?.states?.[id] : null;
+    this._startShown = state ? JSON.stringify([state.state, state.attributes?.options]) : null;
+    const label = h("span", { class: "label" }, this.t("start_view"), h("small", {}, this.t(state ? "start_view_hint" : "number_missing")));
+    if (!state) return h("div", { class: "row start-row" }, label);
+    const options = [...(state.attributes?.options || [])];
+    if (!options.includes(state.state)) options.push(state.state);
+    const select = h("select", { class: "start-view", "aria-label": this.t("start_view"), dataset: { focus: "start-view" },
+      onchange: (ev) => this._hass.callService("select", "select_option", { entity_id: id, option: ev.target.value }) },
+    options.map((o) => h("option", { value: o }, this._startName(o))));
+    select.value = state.state;
+    return h("label", { class: "row start-row" }, label, select);
+  }
+
+  _startName(option) {
+    if (option === "last") return this.t("start_last");
+    if (option === "launcher") return this.t("start_launcher");
+    const app = /^app:(shortcuts|media|light|room|home)$/.exec(option);
+    return app ? this.t(`app_${app[1]}`) : option;
   }
 
   _numberText(id) {
@@ -507,6 +727,16 @@ class KnobSettingsCard extends HTMLElement {
 
   _updateNumbers() {
     if (this._status !== "ready") return;
+    const id = startViewEntity(this._hass, this._entry);
+    const state = id ? this._hass?.states?.[id] : null;
+    const shown = state ? JSON.stringify([state.state, state.attributes?.options]) : null;
+    const startRow = this.shadowRoot.querySelector(".start-row");
+    if (startRow && shown !== this._startShown) {
+      const focused = this.shadowRoot.activeElement?.dataset?.focus === "start-view";
+      const next = this._startRow();
+      startRow.replaceWith(next);
+      if (focused) next.querySelector("select")?.focus();
+    }
     const ids = numberEntities(this._hass, this._entry);
     for (const row of this.shadowRoot.querySelectorAll(".number")) {
       const value = row.querySelector(".value");
@@ -524,5 +754,5 @@ if (!customElements.get("knob-settings-card")) customElements.define("knob-setti
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "knob-settings-card")) {
   window.customCards.push({ type: "knob-settings-card", name: "Knob settings",
-    description: "The Domosenso knob's rooms, quick actions and radar link (administrators)." });
+    description: "The Domosenso knob's room, shortcuts, Home rooms, start view and radar link (administrators)." });
 }

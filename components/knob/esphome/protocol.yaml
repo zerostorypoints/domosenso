@@ -1,54 +1,76 @@
-# domosenso component knob: protocol v1 between the knob and Home Assistant's domosenso_knob
-# integration (SPEC-059, "The protocol, version 1"; the integration's const.py is the source of the
-# names). Down: four API actions, called by Home Assistant as esphome.<node>_<suffix> with one string
+# domosenso component knob: protocol v2 between the knob and Home Assistant's domosenso_knob
+# integration (SPEC-059's protocol v1 transport, the model scoped to the knob's own room; the
+# integration's const.py and README "Protocol v2" are the source of the names). Down: four API actions, called by Home Assistant as esphome.<node>_<suffix> with one string
 # variable each. Up: the event esphome.knob_input. The state behind both (model, values, settings,
 # throttle) lives in knob_ui (ui.yaml); this file is the wire.
 #
-# Limits the knob holds to (knob_ui.h): 16 carousel entries, 12 quick actions per list, 24 scenes and
-# 8 inputs per area, 48 characters per label, 16 Climate & air rooms and 16 Lights rooms; a model of at most 32768 bytes (MAX_MODEL_BYTES; a
-# larger one is refused and the previous one kept, above 24576 bytes the knob logs a warning). Every
-# received model logs its length ("set_model: <n> bytes").
+# Limits the knob holds to (knob_ui.h): 24 shortcuts (the room's 12, then the apartment's 12), 16
+# Home entries, 24 scenes and 8 inputs, 48 characters per label; a model of at most 32768 bytes
+# (MAX_MODEL_BYTES; a larger one is refused and the previous one kept, above 24576 bytes the knob
+# logs a warning). Every received model logs its length ("set_model: <n> bytes"). A model of
+# another version shows "Update the integration (model v<n>, knob v2)".
 #
 # The event needs no "Allow the device to perform Home Assistant actions": Home Assistant's ESPHome
 # integration fires esphome.* events without it (the component's README, "Manual steps").
 
 api:
+  # Every Home Assistant connection (a reboot, a Wi-Fi-off wake, a dropped connection): knob_ui
+  # sends `hello` once Home Assistant has subscribed, and again while no model comes (on_input).
+  on_client_connected:
+    - lambda: 'id(knob).client_connected();'
   actions:
     - action: knob_set_model
       variables:
-        # JSON: v, lang, strings, carousel, media, light, actions; step 2 (SPEC-059 amendment 15) adds
-        # modes, climate_rooms, light_rooms and the view "climate" in carousel entries
+        # JSON: v (2), lang, strings, room ({id, label, climate} | null), apps (shortcuts, media,
+        # light, home: the launcher's ring; the knob adds room before home when room.climate, or
+        # keeps it where apps lists it), media ({entity, sources}), sound ({entity, offset, unit}:
+        # the room's audio-sensor board, Media's Sound subpage), light ({targets: [{entity, label,
+        # scenes: [{id, label}], on_scene}]}: the room's light, then its zones, at most 6), shortcuts ([{id, label, icon, confirm}]), home ([{id: _home, label}, {id, label}...])
         model: string
       then:
         - lambda: 'id(knob).set_model(model);'
     - action: knob_set_values
       variables:
-        # JSON: area, view and media | light | climate | overview; the Media mode's area `_media`
-        # adds media.area (the resolved area) and media.area_label
+        # JSON: area, view and the view's keys: <room>/launcher summary, media, light and overview
+        # (the ring's icon colours, the centre's preview of the highlighted app; overview as for
+        # _home, Home's preview); <room>/now_playing and <room>/media media;
+        # <room>/sound sound ({now, min, avg, max, unit, online}); <room>/light light ({targets:
+        # [{on, brightness, scene}]}, the model's order; also in launcher); <room>/climate and <room>/air climate; _home/overview overview;
+        # <other room>/carousel summary
         values: string
       then:
         - lambda: 'id(knob).set_values(values);'
     - action: knob_set_settings
       variables:
-        # JSON: v, dim_after_s, off_after_s (0 = never), wifi_off_after_min (0 = never), dim_level, active_level, start_view (last | _home | mode:<mode> |
-        # <area>/<view>), volume_step, brightness_step
+        # JSON: v, dim_after_s, off_after_s (0 = never), wifi_off_after_min (0 = never), dim_level,
+        # active_level, start_view (last | launcher | app:<shortcuts|media|light|room|home>; an app
+        # the model lacks opens the launcher, anything else reads as last), volume_step,
+        # brightness_step
         settings: string
       then:
         - lambda: 'id(knob).set_settings(settings);'
     - action: knob_set_screen
       variables:
-        mode: string  # on | dim | off (duty:<per mille> is a development mode outside protocol v1)
+        mode: string  # on | dim | off (duty:<per mille> is a development mode outside the protocol)
       then:
         - lambda: 'id(knob).set_screen(mode);'
 
 knob_ui:
   id: knob
-  # {knob, area, view, kind, target, value}: kind turn (value = the absolute 0-100 after the local
-  # step, views media and light), tap (target play | next | prev | enter), focus (the new area and
-  # view; `_media/media` in Media mode, `<area>/climate` in the Climate & air lens), action (target =
-  # an entity id, a scene id or "source:<name>"). Swipes and holds (the menu) stay on
-  # the knob. Turns are sent at most 5 a second with a trailing final value; nothing is sent or
-  # queued while offline (knob_ui).
+  # {knob, area, view, kind, target, value}: area = the knob's room (Home's pages: `_home` or the
+  # other room's id), view = launcher | shortcuts | media | now_playing | sound | light | climate |
+  # air | carousel (`overview` for `_home`); media, now_playing and sound are Media's subpages,
+  # Light's subpages (its targets) all report light. kind turn (value = the absolute 0-100 after
+  # the local step; view media from all of Media's subpages; view light with target = the light
+  # target's entity), tap (target play | next | prev on view media, also from Now playing, where a
+  # tap is play; target toggle:<entity> on view light: that target on or off), focus (the new area
+  # and view), action (target = a shortcut's entity id, a scene id or "source:<name>"), hello
+  # (area and view empty, target = the firmware's protocol version, "2"; once on every Home
+  # Assistant connection, then 5 s later and every 30 s while there is no model, at most 10 times:
+  # the integration sends model, settings and values again; HA's ESPHome integration keeps a knob
+  # with deep sleep available across a disconnect, so its entities do not show it). Swipes and holds (the
+  # launcher) stay on the knob; swipe up sends nothing. Turns are sent at most 5 a second with a
+  # trailing final value; nothing is sent or queued while offline (knob_ui).
   on_input:
     - homeassistant.event:
         event: esphome.knob_input

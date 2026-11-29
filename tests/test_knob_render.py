@@ -1,4 +1,5 @@
 """The knob component's thin ESPHome device file, rendered for the demo home (SPEC-059)."""
+import re
 from pathlib import Path
 
 import yaml
@@ -110,3 +111,34 @@ def test_settings_card_is_a_lovelace_resource():
     assert "cards/knob-settings-card.js" in manifest["artifacts"]["dashboard_cards"]
     assert manifest["artifacts"]["install_path"] == "www/domosenso/knob/<version>/"
     assert "templates/knob-settings.lang.yaml.j2" in manifest["artifacts"]["templates"]
+
+
+# --- the icon subset (icons.yaml, the firmware's icon fonts and icons.h) --------------------------
+
+ICONS = COMP / "icons.yaml"
+UI = COMP / "esphome" / "ui.yaml"
+ICONS_H = COMP / "esphome" / "knob_components" / "knob_ui" / "icons.h"
+MDI_FONT = "https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf"
+
+
+def _points(glyphs) -> set[int]:
+    return {ord(c) for g in glyphs for c in g}
+
+
+def test_icons_subset_matches_font():
+    """The icons the firmware draws are one list: icons.yaml's codepoints are the icon font's
+    glyphs, the MDI extras of the text fonts (an icon before a label) and icons.h's table."""
+    icons = yaml.safe_load(ICONS.read_text(encoding="utf-8"))
+    assert icons and all(re.fullmatch(r"mdi:[a-z0-9-]+", k) for k in icons)
+    assert "mdi:gesture-tap" in icons  # the generic glyph of an icon outside the subset
+    want = {int(str(cp), 16) for cp in icons.values()}
+    assert len(want) == len(icons)
+    fonts = {f["id"]: f for f in parse(UI.read_text(encoding="utf-8"))["font"]}
+    icon_font = fonts["knob_font_icons"]
+    assert icon_font["file"] == {"type": "web", "url": MDI_FONT}
+    assert _points(icon_font["glyphs"]) == want
+    for text_font in ("knob_font_small", "knob_font_medium"):
+        (extra,) = [e for e in fonts[text_font]["extras"] if e["file"] == {"type": "web", "url": MDI_FONT}]
+        assert _points(extra["glyphs"]) == want, text_font
+    table = re.findall(r'\{"(mdi:[a-z0-9-]+)", "\\U000([0-9A-F]{5})"\}', ICONS_H.read_text(encoding="utf-8"))
+    assert {k: int(v, 16) for k, v in table} == {k: int(str(v), 16) for k, v in icons.items()}

@@ -1,13 +1,14 @@
 # Domosenso component manifest: a handheld round controller driven by Home Assistant. A rotary knob
 # around a 360x360 round touch screen, a haptic motor and an LED ring, on the sofa table or a stand.
 # The firmware is fixed and knows kinds of view; the home's areas, entities and quick actions arrive
-# from Home Assistant as data (protocol v1), built by the domosenso_knob integration. SPEC-059.
+# from Home Assistant as data (protocol v2: the knob's own room), built by the domosenso_knob
+# integration. SPEC-059.
 id: knob
 version: 0.1.0
-summary: A handheld round knob with a touch screen for the volume, the lights, the climate and air and the quick actions of any area, its content from Home Assistant
+summary: A handheld round knob with a touch screen, a remote for its own room - the volume, the lights and their zones, the climate and air and the shortcuts - its content from Home Assistant
 description_key: meta.description
 photo: null
-uses_home: optional           # the integration reads the home's rooms for the carousel order; without them Home Assistant's areas
+uses_home: optional           # the integration reads the home's rooms for Home's order and each room's player, lights and sensors; without them Home Assistant's areas
 
 devices:
   requires:
@@ -25,7 +26,7 @@ host:
 # (docs/integrate-a-device.md).
 integrations:
   - {name: esphome, source: core, setup: "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"}
-  - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", tested: "0.1.0", setup: "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v1"}
+  - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", tested: "0.1.0", setup: "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v2: the integration release UPGRADE.md pairs with the firmware"}
 
 # One node per knob; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).
 inputs:
@@ -62,24 +63,25 @@ artifacts:
 
 # The settings are domosenso_knob's: five number entities and a select on the knob's device, the
 # rest in the integration's own store, edited through the settings card (SPEC-059, "Provides"). The
-# firmware itself shows only its battery voltage.
+# firmware's own entities (not listed here): Battery voltage, Battery, On charger, Probably full and
+# Battery low.
 provides:
   entities:
     - {id: "number.<knob>_dim_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen dims, 5-600, default 20"}
     - {id: "number.<knob>_off_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen goes off, 0-3600 in steps of 5, default 60, 0 = never (SPEC-059 amendment 17)"}
-    - {id: "number.<knob>_wi_fi_off_after", stability: additive-only, from: domosenso_knob, note: "minutes without a touch or turn before Wi-Fi goes off, 0-1440 in steps of 5, default 60, 0 = never; translation key wifi_off_after (SPEC-059 amendment 18)"}
+    - {id: "number.<knob>_wi_fi_off_after", stability: additive-only, from: domosenso_knob, note: "minutes without a touch or turn (and off the charger) before Wi-Fi goes off, never while on the charger, 0-1440 in steps of 5, default 60, 0 = never; translation key wifi_off_after (SPEC-059 amendment 18)"}
     - {id: "number.<knob>_dim_level", stability: additive-only, from: domosenso_knob, note: "percent, 1-50, default 10, mapped onto the visible backlight range, from a 0.3 % duty"}
     - {id: "number.<knob>_active_brightness", stability: additive-only, from: domosenso_knob, note: "percent, 10-100, default 40 (translation key active_level)"}
     - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-20, default 1"}
     - {id: "number.<knob>_brightness_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-25, default 5"}
-    - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "the screen after a wake: last (default, the last used), _home (the overview), mode:rooms, mode:climate, mode:media, mode:lights (a mode's first screen) or <area>/<view>"}
+    - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "the screen after a wake: last (default, the last used app), launcher, or app:shortcuts, app:media, app:light, app:room, app:home; an unknown value (a v1 value) reads as last, an app the room lacks opens the launcher"}
     - {id: "sensor.knob_home_rooms", stability: additive-only, note: "rendered only with home inputs: state the number of rooms, attribute rooms the home inputs' rooms; the integration reads it when present"}
   dashboards:
-    - {file: "knob-settings.<lang>.yaml", stability: additive-only, note: "the admins' knob settings: one panel view with custom:knob-settings-card (rooms: shown, order, views, player, favourite scenes, quick actions; the apartment's quick actions; the radar link; the number entities as more-info rows), through the integration's admin-only websocket commands domosenso_knob/settings and domosenso_knob/settings/update"}
+    - {file: "knob-settings.<lang>.yaml", stability: additive-only, note: "the admins' knob settings: one panel view with custom:knob-settings-card (the knob's room: views, player, favourite scenes, Light zones and the scene when turning on; shortcuts of the room and the apartment; the other rooms on Home: shown, order, views, player; the radar link; the start view and the number entities as more-info rows), through the integration's admin-only websocket commands domosenso_knob/settings and domosenso_knob/settings/update"}
   cards:
     - {id: "custom:knob-settings-card", stability: additive-only, note: "options: entry_id (optional; without it the one loaded knob), lang"}
   events:
-    - {id: esphome.knob_input, stability: frozen, from: esphome, note: "protocol v1: {knob, area, view, kind, target, value}; a change is a new protocol version"}
+    - {id: esphome.knob_input, stability: frozen, from: esphome, note: "protocol v2 (v1's transport): {knob, area, view, kind, target, value}, kind turn, tap, action, focus or hello; a change is a new protocol version"}
 
 consumes: []
 

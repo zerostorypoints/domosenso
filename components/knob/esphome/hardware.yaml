@@ -265,7 +265,7 @@ touchscreen:
     id: knob_touch
     i2c_id: knob_i2c
     address: 0x15
-    interrupt_pin: GPIO7
+    interrupt_pin: GPIO7  # also a deep-sleep wake pin (knob_ui, set in C++)
     reset_pin: GPIO8
     display: knob_display
 
@@ -285,7 +285,7 @@ drv2605:
 knob_encoder:
   id: knob_encoder_dial
   cw_pin:
-    number: GPIO1
+    number: GPIO1  # also a deep-sleep wake pin (knob_ui, set in C++)
     inverted: true
     mode:
       input: true
