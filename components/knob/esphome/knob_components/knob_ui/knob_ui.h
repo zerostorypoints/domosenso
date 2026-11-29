@@ -203,6 +203,11 @@ class KnobUI : public Component
   bool reconnecting_{false};   // woken, Wi-Fi back on, Home Assistant not yet connected
   uint32_t wifi_change_ms_{0};  // when knob_ui last switched Wi-Fi off or on
   bool ota_active_{false};      // an OTA runs: Wi-Fi stays on
+  // A focused view whose values do not come: the focus is re-sent once after FOCUS_RETRY_MS, and
+  // after FOCUS_GIVE_UP_MS more its taps are unblocked (turns keep waiting for fresh values).
+  uint32_t focus_ms_{0};
+  uint8_t focus_retry_{0};
+  std::string unblocked_key_;
 
   int dim_level_{10};
   int active_level_{40};
@@ -330,6 +335,7 @@ class KnobUI : public Component
   void wake_wifi_();
   bool controls_ok_();
   void check_wifi_();
+  void check_fresh_();
   void set_screen_(Screen screen);
   void apply_backlight_();
   void end_test_duty_();

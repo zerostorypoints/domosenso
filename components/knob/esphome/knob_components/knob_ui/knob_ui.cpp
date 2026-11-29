@@ -35,6 +35,10 @@ static constexpr int MAX_WIFI_OFF_AFTER_MIN = 1440;
 // A wake whose reconnect has not reached Home Assistant after this long shows "Offline" and switches
 // Wi-Fi off again; the next input tries again.
 static constexpr uint32_t RECONNECT_MS = 60000;
+// No values for the focused view this long after the focus: the focus goes again, once.
+static constexpr uint32_t FOCUS_RETRY_MS = 3000;
+// Still none this long after that: a warning, and the view's taps unblock (turns do not).
+static constexpr uint32_t FOCUS_GIVE_UP_MS = 5000;
 // The development duty mode (set_screen "duty:<n>") ends by itself after this long, so a forgotten
 // sweep does not leave the screen at a raw duty with dimming off.
 static constexpr uint32_t TEST_DUTY_MS = 60000;
@@ -171,6 +175,7 @@ void KnobUI::loop() {
   }
   this->check_battery_();
   this->check_wifi_();
+  this->check_fresh_();
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
   if (this->test_duty_ >= 0 && now - this->test_duty_since_ms_ >= TEST_DUTY_MS) {
@@ -197,6 +202,8 @@ void KnobUI::check_online_() {
 #ifdef USE_API
   online = api::global_api_server != nullptr && api::global_api_server->is_connected_with_state_subscription();
 #endif
+  if (online)
+    this->reconnecting_ = false;  // also when the API outlived a Wi-Fi off: connected is connected
   if (online == this->online_)
     return;
   this->online_ = online;
@@ -231,7 +238,8 @@ void KnobUI::check_wifi_() {
       this->wake_wifi_();
     return;
   }
-  if (this->reconnecting_ && now - this->wifi_change_ms_ > RECONNECT_MS) {
+  // An OTA in progress counts as connected: Wi-Fi never goes off under it.
+  if (this->reconnecting_ && !this->online_ && !this->ota_active_ && now - this->wifi_change_ms_ > RECONNECT_MS) {
     ESP_LOGW(TAG, "Home Assistant not reached %u s after the wake: Wi-Fi off again, the next input retries",
              (unsigned) (RECONNECT_MS / 1000));
     this->reconnecting_ = false;
@@ -658,6 +666,9 @@ void KnobUI::report_focus_(bool now) {
     return;
   this->focus_area_ = area;
   this->focus_view_ = view;
+  this->focus_ms_ = millis();
+  this->focus_retry_ = 0;
+  this->unblocked_key_.clear();
   // Values cached from an earlier visit may be stale: the next turn waits for this focus's push.
   this->fresh_.clear();
   // Detents waiting for this same view (a new model re-reports the focus) keep waiting.
@@ -944,6 +955,7 @@ void KnobUI::turn_value_(int delta) {
   const std::string area = this->area_();
   const std::string view = this->view_name_();
   const std::string key = area + "/" + view;
+  this->check_online_();  // online_ is polled every 500 ms: a silent drop is seen here at once
   // Not connected (offline, or Wi-Fi coming back after a wake): controls are blocked, the value
   // does not move and nothing is kept (SPEC-058 amendment 18, the owner's rule).
   if (!this->online_) {
@@ -1103,11 +1115,35 @@ void KnobUI::on_gesture_(lv_dir_t dir) {
 // Controls act only when connected and the view's values have arrived since (fresh): after a
 // reconnect the knob first gets Home Assistant's state. Navigation does not need it.
 bool KnobUI::controls_ok_() {
-  const bool ok = this->online_ && this->fresh_.count(this->area_() + "/" + this->view_name_()) > 0;
+  this->check_online_();  // online_ is polled every 500 ms: a silent drop is seen here at once
+  const std::string key = this->area_() + "/" + this->view_name_();
+  const bool ok = this->online_ && (this->fresh_.count(key) > 0 || this->unblocked_key_ == key);
   if (!ok)
     ESP_LOGD(TAG, "control on %s/%s ignored: %s", this->area_().c_str(), this->view_name_().c_str(),
              this->online_ ? "values not fresh yet" : "not connected");
   return ok;
+}
+
+// The focused view's values should follow its focus: if they do not (a lost event, an older
+// integration), the focus goes again once, then the view's taps unblock with a warning.
+void KnobUI::check_fresh_() {
+  if (!this->online_ || !this->model_ok_ || this->focus_area_.empty())
+    return;
+  const std::string key = this->focus_area_ + "/" + this->focus_view_;
+  if (this->fresh_.count(key) > 0 || this->unblocked_key_ == key || this->focus_.active)
+    return;
+  const uint32_t now = millis();
+  if (this->focus_retry_ == 0 && now - this->focus_ms_ > FOCUS_RETRY_MS) {
+    ESP_LOGD(TAG, "no values for %s %u ms after its focus: sending it again", key.c_str(),
+             (unsigned) (now - this->focus_ms_));
+    this->focus_area_.clear();
+    this->report_focus_(true);
+    this->focus_retry_ = 1;
+  } else if (this->focus_retry_ == 1 && now - this->focus_ms_ > FOCUS_GIVE_UP_MS) {
+    ESP_LOGW(TAG, "no values for %s after two focus events: its taps act on the cached state", key.c_str());
+    this->unblocked_key_ = key;
+    this->focus_retry_ = 2;
+  }
 }
 
 void KnobUI::on_tap_(lv_obj_t *target) {
@@ -1298,6 +1334,7 @@ bool KnobUI::load_wheel_(bool keep_pick) {
 }
 
 void KnobUI::select_pick_() {
+  this->check_online_();
   const std::string area = this->area_();
   const std::string view = this->view_name_();
   const int pick = this->wheel_.pick();
