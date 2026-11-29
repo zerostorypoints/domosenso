@@ -1,4 +1,5 @@
 """The knob component's thin ESPHome device file, rendered for the demo home (SPEC-059)."""
+import re
 from pathlib import Path
 
 import yaml
@@ -113,8 +114,6 @@ def test_settings_card_is_a_lovelace_resource():
 
 
 # --- the icon subset (icons.yaml, the firmware's icon fonts and icons.h) --------------------------
-
-import re
 
 ICONS = COMP / "icons.yaml"
 UI = COMP / "esphome" / "ui.yaml"

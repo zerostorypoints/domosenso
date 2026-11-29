@@ -701,7 +701,8 @@ void KnobUI::check_battery_() {
     return;  // check_after_empty_ decides after an empty sleep
   // Empty: at or below EMPTY_PERCENT, not charging, on a plausible reading, for EMPTY_AFTER_MS:
   // "Connect the charger" for EMPTY_SHOW_MS, then a clean power-down (before the brown-out boot
-  // loop of 2026-11-29). A charger or a better reading in between cancels it.
+  // loop of 2026-11-29). Only seeing the charger in between cancels it (on battery the trusted
+  // percentage does not rise).
   const uint32_t now = millis();
   const bool empty = this->rail_valid_ && !this->charging_ && this->percent_ >= 0 && this->percent_ <= EMPTY_PERCENT;
   if (!empty) {
@@ -1282,9 +1283,9 @@ std::string KnobUI::view_name_() const {
     return this->area_() == HOME_ID ? OVERVIEW_VIEW : "carousel";
   if (this->room_id_.empty())
     return OVERVIEW_VIEW;
-  // Media's and Light's first and second subpages report views of their own; the integration
-  // answers now_playing as media; every Light target reports light. Turns and taps name media or
-  // light.
+  // Media's subpages report views of their own (media, now_playing, sound; the integration
+  // answers now_playing as media); every Light subpage reports light. Turns and taps name media
+  // or light.
   if (this->app_ == App::MEDIA)
     return this->sub_[(int) App::MEDIA] == 0 ? "media" : this->sub_[(int) App::MEDIA] == 1 ? "now_playing" : "sound";
   if (this->app_ == App::LIGHT)

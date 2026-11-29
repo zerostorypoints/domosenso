@@ -385,6 +385,9 @@ least 15 s). Between samples it holds.
   10 s after the wake, the median of three readings at least 30 mV above its lowest since, four
   readings in a row: a charger on a flat cell.) Otherwise it sleeps again.
 - To revive an empty knob, plug in the charger and touch or turn it.
+- A charger plugged into a flat cell during the 40 s before the power-down may not be seen for
+  about 9 minutes (below 4.20 V only the rising rule sees it), so the knob can still say "Connect
+  the charger" and sleep while plugged in. It keeps charging, and a touch wakes it.
 
 **The sleep is not off.** The rail stays on: the 12 WS2812s draw about 0.3-1 mA each even when
 dark, the rail divider about 0.2 mA. So the sleep current is an estimate of 4-13 mA. It has **not
