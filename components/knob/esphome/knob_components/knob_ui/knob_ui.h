@@ -77,6 +77,7 @@ struct SoundValues {
 struct LightTarget {
   std::string entity, label;
   std::vector<Scene> scenes;
+  size_t pos{0};  // its place in the model's list: the values' `targets` are in that order
 };
 static constexpr size_t MAX_TARGETS = 6;
 struct LightValues {
@@ -123,7 +124,8 @@ struct Pending {
 // Detents turned on a view whose values are not fresh, applied when its push arrives.
 struct PendingTurn {
   bool active{false};
-  std::string key;  // area/view
+  std::string key;     // area/view
+  std::string target;  // Light: the target the detents were turned on (another's push drops them)
   int delta{0};
   uint32_t since_ms{0};
 };
@@ -147,10 +149,12 @@ enum class Overlay : uint8_t { NONE, SOURCES, SCENES, CONFIRM };
 // that contradicts it within TOGGLE_HOLD_MS is held back, after that the knob asks again.
 struct PendingToggle {
   bool active{false};
-  size_t index{0};
   bool expect_on{false};
   uint32_t since_ms{0};
 };
+// A second tap on the same target this soon after the first is ignored: Home Assistant toggles on
+// the state it has, so a double tap could end where it began, or opposite to what shows.
+static constexpr uint32_t TOGGLE_REPEAT_MS = 1000;
 enum class Screen : uint8_t { ACTIVE, DIM, OFF };
 
 class KnobUI : public Component
@@ -227,7 +231,7 @@ class KnobUI : public Component
   std::map<std::string, MediaValues> media_;
   std::map<std::string, SoundValues> sound_;
   std::vector<LightValues> light_;  // the room's, in the order of targets_ (Light is the room's own)
-  PendingToggle toggle_;
+  PendingToggle toggles_[MAX_TARGETS];  // per light target (by its index in targets_)
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
   std::string ov_temp_, ov_air_, ov_playing_;
@@ -347,7 +351,7 @@ class KnobUI : public Component
   lv_obj_t *k_big_dot_{nullptr}, *k_humidity_dot_{nullptr};  // Climate: each value's level
   lv_obj_t *k_cells_[AIR_CELLS]{}, *k_dots_[AIR_CELLS]{};
   lv_obj_t *ring_{nullptr};  // the thin rim of the views that show (Climate & air, the overview)
-  lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, Light's Scenes, the input wheel over Media
+  lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, the input wheel over Media, a target's scenes over Light
   Wheel wheel_;
   lv_obj_t *launcher_cont_{nullptr};
   Launcher launcher_;
