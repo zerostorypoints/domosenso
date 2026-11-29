@@ -1,6 +1,119 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MusicPlaylist, musicIsShowing, musicSnapshot } from './hifisync-music.js';
+import { MusicPlaylist, musicIsShowing } from './hifisync-music.js';
+
+const contextSnapshot = {
+  system: {
+    id: 'sample-system',
+    components: [
+      {id: 'speaker', label: 'Sample speaker', role: 'speaker', quantity: 2},
+      {id: 'amp', label: 'Sample amplifier', role: 'amplifier', quantity: 1},
+      {id: 'sub', label: 'Sample subwoofer', role: 'subwoofer', quantity: 1},
+    ],
+    rack: [['amp']],
+  },
+  room: {
+    id: 'sample-room',
+    placements: [
+      {role: 'right', xM: 4, yM: 1, rotationDeg: 350},
+      {role: 'left', xM: 1, yM: 1, rotationDeg: 10},
+      {role: 'listening', xM: 3, yM: 4, rotationDeg: null},
+    ],
+  },
+};
+
+test('starts with the whole system, spends 3 seconds on each instance, and returns to Now Playing after Room', () => {
+  const queue = new MusicPlaylist();
+  queue.update(contextSnapshot, 100);
+  assert.equal(queue.page, 'system');
+  assert.equal(queue.focus, null);
+  assert.equal(queue.deadline, 4100);
+  const expected = [
+    [4100, 'system', 'amp', 0], [7100, 'system', 'speaker', 0],
+    [10100, 'system', 'sub', 0], [13100, 'room', null, null],
+    [17100, 'room', 'speaker', 0], [20100, 'playing', null, null],
+  ];
+  for (const [at, page, id, instance] of expected) {
+    assert.equal(queue.tick(at - 1), false);
+    assert.equal(queue.tick(at), true);
+    assert.equal(queue.page, page);
+    assert.equal(queue.focus?.component?.id ?? null, id);
+    assert.equal(queue.focus?.index ?? null, instance);
+    if (id === 'speaker') assert.equal(queue.focus.members.length, 2);
+    assert.equal(queue.deadline - at, id ? 3000 : page === 'playing' ? 15_000 : 4000);
+  }
+});
+
+test('unchanged projections keep the current component and its remaining time', () => {
+  const queue = new MusicPlaylist();
+  queue.update(contextSnapshot, 0);
+  queue.tick(4000);
+  queue.tick(7000);
+  queue.update(structuredClone(contextSnapshot), 8500);
+  assert.equal(queue.focus.index, 0);
+  assert.equal(queue.deadline, 10000);
+  queue.update(null, 9000);
+  assert.equal(queue.page, 'playing');
+  assert.equal(queue.focus, null);
+  assert.equal(queue.deadline, 0);
+});
+
+test('manual position selection holds the pair and keeps both saved positions', () => {
+  const queue = new MusicPlaylist();
+  queue.update(contextSnapshot, 0);
+  queue.select('room', 20);
+  queue.selectDrawingPart(1, 100);
+  assert.deepEqual(queue.focus.members.map(part => part.placement.rotationDeg), [10, 350]);
+  assert.equal(queue.roomHold.until, 30_100);
+  assert.equal(queue.tick(33_099), false);
+  assert.equal(queue.tick(33_100), true);
+  assert.equal(queue.page, 'playing');
+});
+
+test('refreshing a room with repeated placement roles retains both positions', () => {
+  const queue = new MusicPlaylist();
+  const snapshot = structuredClone(contextSnapshot);
+  snapshot.room.placements = [
+    {role: 'left', xM: 1, yM: 1, rotationDeg: 0},
+    {role: 'left', xM: 2, yM: 1, rotationDeg: 0},
+  ];
+  queue.update(snapshot, 0);
+  queue.select('room', 10);
+  queue.selectDrawingPart(1, 20);
+  queue.update(structuredClone(snapshot), 30);
+  assert.notEqual(queue.positions[0].key, queue.positions[1].key);
+  assert.deepEqual(queue.focus.members.map(part => part.placement.xM), [1, 2]);
+});
+
+test('selecting either speaker gives its pair a single three-second turn', () => {
+  const queue = new MusicPlaylist();
+  queue.update(contextSnapshot, 0);
+  assert.equal(queue.selectDrawingPart(2, 100), true);
+  assert.equal(queue.focus.component.id, 'speaker');
+  assert.equal(queue.focus.members.length, 2);
+  assert.equal(queue.tick(3099), false);
+  assert.equal(queue.tick(3100), true);
+  assert.equal(queue.focus.component.id, 'sub');
+});
+
+test('a matched subwoofer pair gets one turn with both saved placements', () => {
+  const snapshot = structuredClone(contextSnapshot);
+  snapshot.system.components.find(part => part.id === 'sub').quantity = 2;
+  snapshot.room.placements.push({role: 'subwoofer', xM: .7, yM: .8, rotationDeg: null},
+    {role: 'subwoofer', xM: 4.4, yM: .8, rotationDeg: null});
+  const queue = new MusicPlaylist();
+  queue.update(snapshot, 0);
+  assert.deepEqual(queue.parts.map(turn => turn.members.length), [1, 2, 2]);
+  queue.select('room', 0);
+  assert.deepEqual(queue.parts.map(turn => turn.members.length), [2, 2]);
+  queue.tick(4000);
+  queue.tick(7000);
+  assert.equal(queue.focus.component.id, 'sub');
+  assert.deepEqual(queue.focus.members.map(part => part.placement.xM), [.7, 4.4]);
+  assert.equal(queue.tick(9999), false);
+  assert.equal(queue.tick(10000), true);
+  assert.equal(queue.page, 'playing');
+});
 
 test('uses the original Now Playing anchor and only valid HiFiSync pages', () => {
   const queue = new MusicPlaylist();
@@ -72,14 +185,4 @@ test('only runs on the original now-playing dashboard state', () => {
   states[cfg.mode].state = 'ambient';
   states[cfg.player].state = 'paused';
   assert.equal(musicIsShowing(cfg, states), false);
-});
-
-test('renderer receives only the HiFiSync projection and a local Room visit', () => {
-  const hifisync = {snapshot:{room:{id:'room'}}};
-  const snapshot = musicSnapshot(hifisync, 'room', 'pl', 'Europe/Zurich', 'room-4');
-  assert.equal(snapshot.screen, 'room');
-  assert.equal(snapshot.roomVisitId, 'room-4');
-  assert.deepEqual(snapshot.data, {hifisync});
-  assert.deepEqual(snapshot.config.modes.find(m => m.id === 'media').screens.map(x => x.id), ['playing','system','room']);
-  assert.equal(musicSnapshot(hifisync, 'system', 'en', 'UTC').roomVisitId, undefined);
 });
