@@ -296,7 +296,8 @@ the subpages and swipes work meanwhile.
   app. An app the room lacks opens the launcher.
 - While the screen is off the LED ring stays dark, except its dim breath on USB and the short
   battery arc on unplugging. With the radar link on, a presence sensor also switches the screen on
-  and off.
+  when someone comes back (the sensor off for 5 minutes or more) and off after 5 minutes of
+  absence; a sensor that flaps while someone sits still does not wake it.
 - **Dim level:** 1 % is the lowest backlight, a 0.3 % duty (the LEDC runs at 20 kHz with 11 bits,
   0.05 % per step), accepted on the unit. To try another duty, call
   `esphome.<node>_knob_set_screen` with `mode: duty:<per mille>` from Developer Tools (for example
@@ -304,8 +305,17 @@ the subpages and swipes work meanwhile.
 
 ### Wi-Fi
 
-- After *Wi-Fi off after* minutes without a touch or turn (default 60, 0 = never) the knob switches
+- After *Wi-Fi off after* minutes without a touch or turn (default 15, 0 = never) the knob switches
   Wi-Fi off. Home Assistant cannot reach it then; that is expected.
+- **Modem sleep while dimmed or off.** Off the charger, while the screen is dimmed or off, Wi-Fi is
+  in modem sleep (`WIFI_PS_MIN_MODEM`): the radio wakes for each beacon instead of listening all
+  the time. A push to a dimmed knob may wait one beacon interval (about 0.1-0.3 s); a turn or a
+  touch is sent at once and switches the power save off. Active, or on the charger: none
+  (`power_save_mode: none`, which ESPHome sets on each connect; knob_ui checks once a second).
+- **The display sleeps while the screen is off** (DISPOFF, SLPIN; on_panel in ui.yaml). It wakes
+  (SLPOUT, 120 ms, DISPON) before the backlight comes on; its frame memory is kept.
+- **The screen event.** The knob tells Home Assistant when its screen goes off and comes back
+  (`screen`, `off` / `on`); while it is off, Sound's once-a-second pushes wait.
 - Any touch or turn switches Wi-Fi on. The knob shows "Connecting…" until Home Assistant is back
   (a few seconds), then says hello and gets everything again.
 - Only this timer switches Wi-Fi off. A slow reconnect keeps trying.
@@ -399,7 +409,7 @@ charge it, or switch it off with the power switch.
 ## Settings
 
 Everything is in Home Assistant, not on the knob. After a reboot without Home Assistant the
-firmware's defaults apply (dim after 20 s, off after 60 s, Wi-Fi off after 60 min) until it
+firmware's defaults apply (dim after 20 s, off after 60 s, Wi-Fi off after 15 min) until it
 connects.
 
 The **Knob settings** dashboard holds one card, `custom:knob-settings-card`. Its options:
