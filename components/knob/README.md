@@ -217,9 +217,9 @@ mechanically per detent; the motor pulses only at either end of a range and when
   is back (a few seconds), then gets its model, settings and values again. **Until then the
   controls are blocked**: turning, play/pause, a wheel's selection and quick actions do nothing
   (the value does not move), and they unlock once the view shows Home Assistant's state again; the
-  menu, the carousel and swipes work meanwhile. The same holds whenever the knob is offline. If Home
-  Assistant is not reached within 60 s the knob shows "Offline" and switches Wi-Fi off again; the
-  next touch or turn retries. **The same rule applies on USB power** (it can be changed later, for
+  menu, the carousel and swipes work meanwhile. The same holds whenever the knob is offline. Wi-Fi goes
+  off only by this timer: a slow reconnect keeps trying and shows "Connecting…" until connected.
+  **The same rule applies on USB power** (it can be changed later, for
   example to keep Wi-Fi on while charging). While Wi-Fi is off the radar link cannot wake the
   knob. Wi-Fi stays on during an OTA; touch the knob before an OTA or `esphome logs` if it has been
   idle for a long time.
@@ -227,8 +227,8 @@ mechanically per detent; the motor pulses only at either end of a range and when
   firmware's defaults apply (dim after 20 s, off after 60 s, Wi-Fi off after 60 min) until it
   connects.
 - **Bluetooth is disabled** in the firmware (`CONFIG_BT_ENABLED: n`); nothing uses it.
-- **Dim level:** 1 % is the lowest visible backlight, provisionally a 0.3 % duty (the LEDC runs at
-  20 kHz with 11 bits, 0.05 % per step). To find the real lowest visible duty, call
+- **Dim level:** 1 % is the lowest backlight, a 0.3 % duty (the LEDC runs at
+  20 kHz with 11 bits, 0.05 % per step), accepted on the unit. To try another duty, call
   `esphome.<node>_knob_set_screen` with `mode: duty:<per mille>` from Developer Tools (for example
   `duty:3` = 0.3 %); it holds 60 s or until the next input.
 
@@ -279,10 +279,10 @@ From the first unit (2026-11-28):
   including fast turns. A polled `gpio` binary sensor lost steps while the display redrew.
 - **Battery rail.** 4.39-4.41 V on USB, 4.06 V on the battery; the ring treats a rail above 4.25 V
   as USB. The charger's status line is not readable, so there is no "full" state.
-- **Backlight, provisional.** The lowest visible level is not settled. The backlight light has no
+- **Backlight.** The lowest level is a 0.3 % duty, accepted on the unit 2026-11-29. The backlight light has no
   gamma (`gamma_correct: 1.0`): with ESPHome's default 2.8 a dim level of 10 % was a 0.16 % duty and
   the screen went dark. knob_ui maps levels 1-100 % onto the duties from `BACKLIGHT_MIN_DUTY`
-  (knob_ui.h, provisional 2 %) to 100 %; the lowest visible duty is found with
+  (knob_ui.h, 0.3 %) to 100 %; the lowest visible duty was found with
   `tools/knob_probe.py --duty-sweep` in the integration's repository (`knob_set_screen` mode
   `duty:<per mille>`, a development mode the integration never sends; it ends by itself after
   60 s).
@@ -302,7 +302,7 @@ most 5 values a second, the last one trailing, and applies the value on its scre
 | a turn in Media changes the wrong player | the area holds several players, or the player has no area: give the home inputs' rooms their `media`, or choose the room's player on the settings card. |
 | an input is missing from the wheel | the wheel lists the player's `source_list`, the first 8. |
 | a scene is missing from the wheel | the wheel lists the scenes assigned to the area (or the home inputs' room), up to 24: assign the scene to the area, or choose the favourite scenes and their order on the card. |
-| the screen goes dark instead of dim | raise *Dim level*; the lowest visible level is provisional (Measured). |
+| the screen goes dark instead of dim | raise *Dim level* (1 % is a 0.3 % duty, Measured). |
 
 **Restore the factory firmware**, in download mode:
 

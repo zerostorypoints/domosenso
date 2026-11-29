@@ -37,11 +37,10 @@ static constexpr size_t MODEL_WARN_BYTES = 24576;
 static constexpr size_t MAX_CLIMATE_ROOMS = 16;  // the Climate & air lens
 static constexpr size_t MAX_LIGHT_ROOMS = 16;    // the Lights mode
 static constexpr size_t MAX_RADIAL = 12;  // the radial shows the room's actions, then _home's, this many
-// The lowest backlight duty that still lights the screen: dim level 1 % is this duty (measured
-// with set_screen "duty:<per mille>", README "Measured").
-// Provisional 0.3 % (was 2 %, still too bright at dim 1 %): the owner finds the lowest visible duty
-// with set_screen "duty:<per mille>". The LEDC runs at 20 kHz with 11 bits (80 MHz / 2^11 = 39 kHz
-// is the highest frequency for 11 bits, 2^12 gives 19.5 kHz < 20 kHz), so a step is 1/2047 = 0.05 %.
+// The lowest backlight duty: dim level 1 % is this duty. 0.3 % (was 2 %, too bright at dim 1 %),
+// accepted by the owner on the unit 2026-11-29. The LEDC runs at 20 kHz with 11 bits (80 MHz /
+// 2^11 = 39 kHz is the highest frequency for 11 bits, 2^12 gives 19.5 kHz < 20 kHz), so a step is
+// 1/2047 = 0.05 %; set_screen "duty:<per mille>" measures it.
 static constexpr float BACKLIGHT_MIN_DUTY = 0.003f;
 
 struct Entry {

@@ -37,6 +37,6 @@ ota:
 
 wifi:
   power_save_mode: none  # the knob answers a turn at once; it lives on a charger or stand
-  # No reboot when the network is unreachable: the knob shows "Offline" and switches Wi-Fi off
-  # after a failed reconnect (SPEC-058 amendment 18); a reboot every 15 min would defeat that.
+  # No reboot when the network is unreachable: the knob shows "Connecting…" and keeps trying until
+  # its Wi-Fi-off timer (SPEC-058 amendment 18); a reboot every 15 min would defeat that timer.
   reboot_timeout: 0s

@@ -32,9 +32,6 @@ static constexpr uint32_t BATTERY_ARC_MS = 3000;
 static constexpr uint32_t PENDING_TURN_MS = 1000;
 static constexpr int MAX_DIM_AFTER_S = 86400;
 static constexpr int MAX_WIFI_OFF_AFTER_MIN = 1440;
-// A wake whose reconnect has not reached Home Assistant after this long shows "Offline" and switches
-// Wi-Fi off again; the next input tries again.
-static constexpr uint32_t RECONNECT_MS = 60000;
 // No values for the focused view this long after the focus: the focus goes again, once.
 static constexpr uint32_t FOCUS_RETRY_MS = 3000;
 // Still none this long after that: a warning, and the view's taps unblock (turns do not).
@@ -238,17 +235,8 @@ void KnobUI::check_wifi_() {
       this->wake_wifi_();
     return;
   }
-  // An OTA in progress counts as connected: Wi-Fi never goes off under it.
-  if (this->reconnecting_ && !this->online_ && !this->ota_active_ && now - this->wifi_change_ms_ > RECONNECT_MS) {
-    ESP_LOGW(TAG, "Home Assistant not reached %u s after the wake: Wi-Fi off again, the next input retries",
-             (unsigned) (RECONNECT_MS / 1000));
-    this->reconnecting_ = false;
-    this->wifi_off_ = true;
-    this->wifi_change_ms_ = now;
-    wifi->disable();
-    this->render_();  // "Offline"
-    return;
-  }
+  // The only thing that switches Wi-Fi off (the owner's rule): this long since the last input,
+  // never during an OTA. A reconnect that takes long keeps trying (ESPHome's own retries).
   if (this->wifi_off_after_min_ > 0 && !this->ota_active_ && idle > this->wifi_off_after_min_ * 60000) {
     ESP_LOGI(TAG, "Wi-Fi off after %u min without a touch or turn; any input turns it on",
              (unsigned) this->wifi_off_after_min_);
