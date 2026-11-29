@@ -533,6 +533,11 @@ void KnobUI::dump_config() {
   ESP_LOGCONFIG(TAG, "  Model limit: %u bytes (warn above %u)", (unsigned) MAX_MODEL_BYTES,
                 (unsigned) MODEL_WARN_BYTES);
   ESP_LOGCONFIG(TAG, "  Last app: %s '%s'", APP_NAMES[this->last_.app], this->last_.area);
+  if (this->pm_ok_)
+    ESP_LOGCONFIG(TAG, "  Power management: %d-%d MHz, light sleep with the screen off (now: %s, %s)", PM_MIN_MHZ,
+                  PM_MAX_MHZ, this->cpu_held_ ? "fast" : "slow", this->light_sleep_ ? "light sleep" : "awake");
+  else
+    ESP_LOGCONFIG(TAG, "  Power management: off");
 }
 
 void KnobUI::loop() {
