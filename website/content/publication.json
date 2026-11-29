@@ -77,6 +77,17 @@
       ]
     },
     {
+      "id": "knob",
+      "version": "0.1.0",
+      "tag": "knob/0.1.0",
+      "commit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "limitations": [
+        "Run with one knob in one home, on Home Assistant 2026.9.2 and ESPHome 2026.9.1; the component records no field-tested home yet. The latency from a detent to the player has not been measured.",
+        "Needs the separate domosenso_knob integration from https://github.com/docere-priv/domosenso-knob, which pairs with this firmware by protocol v1. That repository has no release tag yet, so HACS installs its default branch.",
+        "One board only, the Guition JC3636K718C. Wi-Fi stays on until the inactivity timer switches it off (60 minutes by default), so a battery lasts hours, not days; while the knob is not connected to Home Assistant its controls do nothing."
+      ]
+    },
+    {
       "id": "lights",
       "version": "0.5.1",
       "tag": "lights/0.5.1",
@@ -170,5 +181,5 @@
       "title": "Ramka photo slideshow"
     }
   ],
-  "documentationCommit": "3fe3ed7ce0521bfb720b8f4ba2fe0f7af7309247"
+  "documentationCommit": "24187aa85769f4dadb6018a3eb9414bf31823622"
 }

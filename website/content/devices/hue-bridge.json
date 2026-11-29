@@ -3,7 +3,7 @@
   "title": "Philips Hue Bridge",
   "summary": "Lighting through the bridge’s room groups.",
   "sourcePath": "devices/hue-bridge.yaml",
-  "sourceCommit": "3fe3ed7ce0521bfb720b8f4ba2fe0f7af7309247",
+  "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
   "components": [
     "lights"
   ],

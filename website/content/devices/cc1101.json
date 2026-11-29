@@ -3,7 +3,7 @@
   "title": "CC1101 radio module",
   "summary": "A radio link to Somfy RTS awnings.",
   "sourcePath": "devices/cc1101.md",
-  "sourceCommit": "3fe3ed7ce0521bfb720b8f4ba2fe0f7af7309247",
+  "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
   "components": [
     "awnings"
   ],

@@ -1,0 +1,107 @@
+{
+  "outcome": "Turn a knob for the volume or the brightness without looking, and glance at it for each room's climate and air, what plays and which lights are on.",
+  "categories": [
+    "media-display",
+    "lighting-shading"
+  ],
+  "hardware": "required",
+  "ui": "own",
+  "deviceIds": [
+    "guition-jc3636k718c"
+  ],
+  "views": [
+    {
+      "id": "knob-settings",
+      "title": "Knob settings dashboard",
+      "owner": "knob",
+      "providers": [
+        "knob"
+      ],
+      "availability": "opt-in",
+      "condition": "domosenso render writes the dashboard and its card custom:knob-settings-card; add the dashboard to lovelace: dashboards: in configuration.yaml, for admins only. Per Home Assistant area it sets whether the room shows, its order, its views, its player, its favourite scenes and up to 12 quick actions; it also holds the apartment's quick actions, the radar link and the knob's display and Wi-Fi timers.",
+      "preview": "/previews/knob-settings.svg",
+      "previewType": "illustration",
+      "layout": "Native Home Assistant dashboard for administrators. The knob's own 360 × 360 round screen is drawn by its firmware, not by a dashboard.",
+      "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "evidencePath": "components/knob/cards/knob-settings-card.js"
+    }
+  ],
+  "setup": [
+    "Add the component with domosenso add knob@0.1.0 and list one node per knob; add writes each knob's device file, which reads the Wi-Fi and the API key from the home's ESPHome secrets.",
+    "Read the board's full 16 MB factory flash with esptool and keep it outside any repository. Then flash the factory image over USB from the component's tag, give it the Wi-Fi over Improv or its own access point, and flash the device file over the air at once, because the factory image has an open access point and OTA without a password.",
+    "Adopt the knob in Home Assistant's ESPHome integration; allowing it to perform Home Assistant actions is not needed. Install the domosenso_knob integration through HACS as a custom repository, restart, and add Domosenso Knob for the knob.",
+    "Register the knob settings dashboard that render wrote and deploy. Hold the knob for the menu; in Media a turn changes the player's volume."
+  ],
+  "id": "knob",
+  "version": "0.1.0",
+  "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+  "evidencePaths": [
+    "components/knob/component.yaml",
+    "components/knob/README.md",
+    "components/knob/UPGRADE.md"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Media",
+        "headline": "Turn for the volume",
+        "detail": "On a view that controls, a turn changes the value and an arc shows it. The knob sends at most five values a second, the last one trailing.",
+        "values": [
+          {
+            "label": "Room",
+            "value": "Living room"
+          },
+          {
+            "label": "Player",
+            "value": "Playing"
+          },
+          {
+            "label": "Volume",
+            "value": "32 %"
+          }
+        ],
+        "level": 32
+      },
+      {
+        "label": "Light",
+        "headline": "Turn for the brightness",
+        "detail": "A room group of lights dims only the lamps that are on, so a scene keeps its balance. A tap opens the scene wheel.",
+        "values": [
+          {
+            "label": "Room",
+            "value": "Kitchen"
+          },
+          {
+            "label": "Brightness",
+            "value": "60 %"
+          },
+          {
+            "label": "Scenes",
+            "value": "Tap for the wheel"
+          }
+        ],
+        "level": 60
+      },
+      {
+        "label": "Climate & air",
+        "headline": "Turn for the next room",
+        "detail": "On a view that shows, a turn moves to the next room. The air's verdict uses climate-air's thresholds; without them the readings have no colours.",
+        "values": [
+          {
+            "label": "Room",
+            "value": "Bedroom"
+          },
+          {
+            "label": "Temperature",
+            "value": "21.4 °C"
+          },
+          {
+            "label": "Air",
+            "value": "Fair"
+          }
+        ],
+        "level": 50
+      }
+    ]
+  }
+}
