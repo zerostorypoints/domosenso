@@ -543,13 +543,15 @@ void KnobUI::check_online_() {
 void KnobUI::client_connected() {
   ESP_LOGD(TAG, "Home Assistant connected: hello in %u ms", (unsigned) HELLO_DELAY_MS);
   this->hello_pending_ = true;
+  this->hello_second_ = true;
   this->hello_at_ms_ = millis() + HELLO_DELAY_MS;
   this->hello_retries_left_ = HELLO_RETRIES;
 }
 
-// The hello of this connection, then the retries while the knob has no model (HELLO_* in knob_ui.h).
+// The hello of this connection, a second one at HELLO_CHECK_MS, then the retries while the knob
+// has no model (HELLO_* in knob_ui.h).
 void KnobUI::check_hello_() {
-  if (!this->hello_pending_ && this->hello_retries_left_ == 0)
+  if (!this->hello_pending_ && !this->hello_second_ && this->hello_retries_left_ == 0)
     return;
   if ((int32_t) (millis() - this->hello_at_ms_) < 0)
     return;
@@ -560,6 +562,15 @@ void KnobUI::check_hello_() {
   if (this->hello_pending_) {
     this->hello_pending_ = false;
     this->hello_at_ms_ = now + HELLO_CHECK_MS - HELLO_DELAY_MS;
+  } else if (this->hello_second_) {
+    // The second hello, also with a model (a stale one after a reconnect without a reboot).
+    this->hello_second_ = false;
+    this->hello_at_ms_ = now + HELLO_RETRY_MS;
+    if (this->model_ok_)
+      this->hello_retries_left_ = 0;
+    else if (this->hello_retries_left_ > 0)
+      this->hello_retries_left_--;
+    ESP_LOGD(TAG, "hello again, %u s after the connection", (unsigned) (HELLO_CHECK_MS / 1000));
   } else if (this->model_ok_) {
     this->hello_retries_left_ = 0;  // the model came: no more retries on this connection
     return;

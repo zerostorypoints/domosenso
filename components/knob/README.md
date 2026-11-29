@@ -391,8 +391,10 @@ compatibility: a knob whose firmware and integration disagree shows "Update the 
 empty, `target` its protocol version, `"2"`) once on every Home Assistant connection: after a
 reboot, a Wi-Fi-off wake or a dropped connection; the integration answers with the model, the
 settings and the values. Home Assistant's ESPHome integration keeps a device with `deep_sleep:`
-available across a disconnect, so the knob's entities alone do not show a reconnect. Without a
-model 5 s after connecting the knob says hello again, then every 30 s, at most 10 times.
+available across a disconnect, so the knob's entities alone do not show a reconnect.
+5 s after connecting the knob says hello again, always (a knob that reconnects without a reboot
+keeps its old model, so a lost first hello would otherwise go unnoticed); without a model it
+then repeats every 30 s, at most 10 times.
 
 The firmware draws at most 24 shortcuts (the room's 12, then the apartment's 12), 16 Home entries
 (the overview and 15 rooms), 24 scenes and 8 inputs, and 48 characters per label (an input's name

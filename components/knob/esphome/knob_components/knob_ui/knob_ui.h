@@ -40,8 +40,10 @@ static constexpr size_t MODEL_WARN_BYTES = 24576;
 // after the connection or its state subscription, whichever is later (Home Assistant subscribes to
 // the knob's events right after its states). HA's ESPHome integration keeps a knob with deep sleep
 // available across a disconnect, so the integration learns of a reboot or a wake only from this.
-// The safety net: without a model HELLO_CHECK_MS after the connection, hello again, then every
-// HELLO_RETRY_MS while there is none, at most HELLO_RETRIES times per connection.
+// The safety net: HELLO_CHECK_MS after the connection, hello again, always (a knob that reconnects
+// without a reboot keeps its old model, so a lost first hello would go unnoticed; the integration
+// debounces hellos within 2 s, and this one is outside that). Then, while there is no model, every
+// HELLO_RETRY_MS, at most HELLO_RETRIES times per connection.
 static constexpr uint32_t HELLO_DELAY_MS = 1000;
 static constexpr uint32_t HELLO_CHECK_MS = 5000;
 static constexpr uint32_t HELLO_RETRY_MS = 30000;
@@ -301,6 +303,7 @@ class KnobUI : public Component
   bool online_{false};
   uint32_t last_online_check_ms_{0};
   bool hello_pending_{false};      // this connection's hello is not sent yet
+  bool hello_second_{false};       // the second hello (HELLO_CHECK_MS) is not sent yet
   uint32_t hello_at_ms_{0};        // the next hello (the first, or a retry) is due then
   uint8_t hello_retries_left_{0};  // retries left while there is no model
   Pending turn_, focus_;
