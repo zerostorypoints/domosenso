@@ -1,0 +1,29 @@
+# domosenso component awnings: factory image for a board nobody has configured (SPEC-058). The radio
+# node with no shades: it transmits nothing and logs every burst it hears with its address, so a home
+# finds its handsets', its wind sensor's and an old node's virtual-remote addresses, and checks its
+# module's frequency correction, before the device file is written. Wi-Fi over USB (Improv serial,
+# e.g. from web.esphome.io) or a fallback access point; MQTT is optional here.
+#
+# Flashed from the catalog:
+#   uvx esphome@2026.11.0 run components/awnings/esphome/listen.factory.yaml --device <port>
+# then read the frames over the same cable:
+#   uvx esphome@2026.11.0 logs components/awnings/esphome/listen.factory.yaml --device <port>
+# Each line `frame address <n> (0x...) command 0x<c> code <rolling code>` is one burst. Command 0xE is
+# a sensor; 0x2 up, 0x4 down, 0x1 MY from a handset.
+
+packages:
+  node: !include node.yaml
+
+substitutions:
+  name: awning-listen
+  friendly_name: Awning listen
+
+esphome:
+  name_add_mac_suffix: true
+
+wifi:
+  ap:
+
+captive_portal:
+
+improv_serial:

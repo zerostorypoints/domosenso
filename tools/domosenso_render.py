@@ -299,6 +299,9 @@ def render_device_files(component_dir: Path, inputs: dict) -> list[tuple[str, st
         return []
     inputs = drop_none(inputs)
     items = inputs.get(devices["each"])
+    if items is None and ((manifest.get("inputs") or {}).get(devices["each"]) or {}).get("default") == []:
+        # An optional list of nodes (awnings: only a home on its ESPHome firmware has one, SPEC-058).
+        items = []
     if not isinstance(items, list):
         raise RenderError(f"input {devices['each']!r} must be a list: it names the ESPHome device files")
     en = _load_translations(component_dir, "en")

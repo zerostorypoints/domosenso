@@ -113,6 +113,15 @@ def test_awnings_wind_sensor_is_found_on_the_espsomfy_node():
     assert "wind-sensor" not in matched(ESPSOMFY_WITHOUT_WIND)
 
 
+# The same package rendered with firmware esphome (SPEC-058): the MQTT device is domosenso / awnings.
+ESPHOME_AWNINGS = scanned(["mqtt"], "domosenso", "awnings", None, ["cover", "binary_sensor"],
+                          ["awning", "safety"], ["Awnings wind"])
+
+
+def test_awnings_on_the_esphome_node_are_found_like_on_espsomfy():
+    assert {"rts-awning", "wind-sensor", "cc1101"} <= matched(ESPHOME_AWNINGS)
+
+
 def test_all_eight_scenes_valid():
     assert sorted(p.stem for p in (REPO / "scenes").glob("*.yaml")) == sorted(SCENES)
     for scene_id, (time, tablet) in SCENES.items():
