@@ -187,12 +187,12 @@ Shortcuts without one), and the rest spread evenly. Each entry shows a live stat
 title while the room's player plays, the light's brightness or "Off", the number of shortcuts.
 Turn to highlight, tap to open. The centre shows the room's status: its name, the temperature,
 the air level as a coloured dot, what plays; a tap on it opens **Room** when the room has
-Climate & air readings. "Hold, tap at the top" opens Shortcuts without looking at the ring.
+Climate & air readings, and does nothing otherwise. To reach Shortcuts without looking at the ring, hold, then tap the entry at 12 o'clock.
 
 **The apps.** Each has an icon and a colour; the header shows them, the value arc and the dots take
 the colour, and the dots count the app's subpages (hidden when there is one).
 
-- **Shortcuts:** the room's quick actions, then the apartment's, around the rim. Turn to
+- **Shortcuts:** the room's quick actions, then the apartment's, as a wheel list. Turn to
   highlight, tap to run; one marked "ask before starting" wants a second tap. An automation runs
   with its conditions. Its icon is drawn when it is in the knob's icon set, else a generic one.
 - **Media:** the room's own player only, even when another room plays: the title, the source, the
@@ -325,6 +325,7 @@ most 5 values a second, the last one trailing, and applies the value on its scre
 | the launcher shows Home only, "Assign the knob to an area" in the centre | the knob's device has no area: set it on the device page (the settings card links there). |
 | Media or Light is missing from the launcher | the room has no player or no light, or its view is off on the settings card ("This knob's room"). |
 | "Update the integration (model vN, knob vM)" | firmware and integration speak different protocol versions: install the `domosenso_knob` release `UPGRADE.md` pairs with this firmware. |
+| "Update the integration (model v2, knob v1)" during an update, although the firmware is the one behind | the knob is still on the old (v1) firmware and the new integration is installed: flash the knob's firmware. |
 | a turn in Media changes the wrong player | Media follows the room's own player only: the area holds several players, or the player has no area. Give the home inputs' room its `media`, or choose the room's player on the settings card. |
 | an input is missing from the wheel | the wheel lists the player's `source_list`, the first 8. |
 | a scene is missing from the wheel | the wheel lists the scenes assigned to the area (or the home inputs' room), up to 24: assign the scene to the area, or choose the favourite scenes and their order on the card. |

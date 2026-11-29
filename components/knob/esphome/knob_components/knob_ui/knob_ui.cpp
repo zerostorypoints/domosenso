@@ -1020,14 +1020,15 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     return;
   const std::string area = this->area_();
   if (this->app_ == App::LAUNCHER) {
-    // An entry opens its app; the centre opens Room when the room has Climate & air; anywhere else
-    // (or the centre without Room) opens the highlighted entry.
+    // An entry opens its app; the centre opens Room when the room has Climate & air and does
+    // nothing otherwise; a tap anywhere else opens the highlighted entry.
     const int entry = this->launcher_.entry_of(target);
     if (entry >= 0 && entry < (int) this->apps_.size()) {
       this->ring_pick_ = entry;
       this->enter_app_(this->apps_[entry], false);
-    } else if (target == this->launcher_.centre() && this->room_climate_) {
-      this->enter_app_(App::ROOM, false);
+    } else if (target == this->launcher_.centre()) {
+      if (this->room_climate_)
+        this->enter_app_(App::ROOM, false);
     } else if (this->ring_pick_ < (int) this->apps_.size()) {
       this->enter_app_(this->apps_[this->ring_pick_], false);
     }
