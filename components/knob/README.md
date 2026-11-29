@@ -238,8 +238,9 @@ colour. The dots count the app's subpages and hide when there is one.
   every subpage. Three subpages:
   1. **Controls:** the title, the source line and the volume. Tap previous, play-pause or next. A
      tap on the source line (ending in ▼) opens the input wheel.
-  2. **Now playing:** the title and the artist, large, up to two lines each, and the state. A tap
-     plays or pauses. A turn shows the volume in a box for 1.5 s.
+  2. **Now playing:** the title and the artist, large, up to two lines each, the state, and the
+     track's progress (a bar with the time played and the length) when the player reports both;
+     a stream shows none. A tap plays or pauses. A turn shows the volume in a box for 1.5 s.
   3. **Sound,** only when the room has an audio-sensor board: the level now, large, and min · avg ·
      max of the last 15 minutes, rolling. A calm wave behind it follows the level. The unit is
      dB SPL whenever the board has an SPL offset (calibrated or not, as the Ramka shows it), else
@@ -551,7 +552,7 @@ The knob adds Room before Home when `room.climate` is true (or keeps it where `a
 | area/view | keys |
 |---|---|
 | `<room>/launcher` | `summary`, `media`, `light`, `overview`: the ring's icon colours and the centre's previews |
-| `<room>/media`, `<room>/now_playing` | `media`: `{state, title, artist, source, volume}` |
+| `<room>/media`, `<room>/now_playing` | `media`: `{state, title, artist, source, volume}`; `now_playing` adds `position` and `duration` (whole seconds, the position as of the push) when the player has `media_duration` and `media_position`; the knob moves the bar on while playing |
 | `<room>/sound` | `sound`: `{now, min, avg, max, unit, online}` (the last 15 minutes) |
 | `<room>/light` | `light`: `{targets: [{on, brightness, scene}]}`, in the model's order |
 | `<room>/climate`, `<room>/air` | `climate`: the readings, their levels and the verdict |

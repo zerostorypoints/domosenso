@@ -74,6 +74,10 @@ struct MediaValues {
   std::string state;  // Home Assistant's state: playing, paused, idle, off, unavailable...
   std::string title, artist, source;
   int volume{-1};  // 0-100, -1 unknown
+  // The track's progress (Now playing's bar), seconds; -1: none (a stream, a player without it).
+  // `position` is the one at `at_ms`; while playing the knob moves it on itself.
+  int position{-1}, duration{-1};
+  uint32_t at_ms{0};
 };
 // The room's sound level (the Media app's Sound subpage, values of `<room>/sound`): now and the
 // last 15 minutes' min, avg and max, in `unit` (dB SPL with the board's calibration, else dBFS);
@@ -381,6 +385,9 @@ class KnobUI : public Component
   // Media's Now playing: the title and the artist (two lines each, then "…"), the state.
   lv_obj_t *np_cont_{nullptr}, *np_title_{nullptr}, *np_artist_{nullptr}, *np_state_{nullptr};
   lv_obj_t *np_toast_{nullptr}, *np_toast_value_{nullptr};  // the volume while turning
+  // Now playing's progress: the bar (its rail and fill), the time played and the track's length.
+  lv_obj_t *np_bar_{nullptr}, *np_fill_{nullptr}, *np_elapsed_{nullptr}, *np_total_{nullptr};
+  uint32_t np_tick_ms_{0};
   // Media's Sound: the level now (large) and its unit, "min · avg · max", "Offline"; the wave.
   lv_obj_t *sound_cont_{nullptr}, *s_now_{nullptr}, *s_unit_{nullptr}, *s_stats_{nullptr}, *s_words_{nullptr},
       *s_state_{nullptr};
@@ -412,6 +419,8 @@ class KnobUI : public Component
   void render_launcher_(const std::string &offline);
   void render_media_();
   void render_now_playing_();
+  void render_progress_();  // the bar and its times, as of now
+  void tick_progress_();    // once a second while a track plays on Now playing
   void render_sound_();
   void update_wave_timer_();
   float wave_target_() const;

@@ -38,6 +38,12 @@ static constexpr uint32_t BATTERY_ARC_MS = 3000;
 static constexpr uint32_t PENDING_TURN_MS = 1000;
 static constexpr int MAX_DIM_AFTER_S = 86400;
 static constexpr int MAX_WIFI_OFF_AFTER_MIN = 1440;
+// The progress row: the bar NP_BAR_W wide, the times NP_TIME_GAP beside it. The row (about
+// 44 + 8 + 120 + 8 + 44 = 224 px at most, "1:23:45" wider) stays inside the arc where the stack can
+// put it (half-width 125 at y +-100).
+static constexpr int NP_BAR_W = 120;
+static constexpr int NP_BAR_H = 6;
+static constexpr int NP_TIME_GAP = 8;
 // No values for the focused view this long after the focus: the focus goes again, once.
 static constexpr uint32_t FOCUS_RETRY_MS = 3000;
 // Still none this long after that: a warning, and the view's taps unblock (turns do not).
@@ -540,6 +546,7 @@ void KnobUI::loop() {
   }
   this->check_wifi_();
   this->check_fresh_();
+  this->tick_progress_();
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
   if (this->test_duty_ >= 0 && now - this->test_duty_since_ms_ >= TEST_DUTY_MS) {
@@ -971,6 +978,17 @@ void KnobUI::set_values(const std::string &json) {
     if (!hold_media) {
       int volume;
       m.volume = number_of(media["volume"], volume) ? clamp_percent(volume) : -1;
+    }
+    // Only Now playing's values carry the progress; the other views' pushes leave it.
+    if (view == "now_playing") {
+      int position, duration;
+      if (number_of(media["position"], position) && number_of(media["duration"], duration) && duration > 0) {
+        m.position = std::max(0, std::min(duration, position));
+        m.duration = duration;
+        m.at_ms = now;
+      } else {
+        m.position = m.duration = -1;
+      }
     }
   }
   JsonObjectConst sound = root["sound"].as<JsonObjectConst>();
@@ -2216,6 +2234,23 @@ void KnobUI::build_() {
     lv_label_set_long_mode(*l, LV_LABEL_LONG_MODE_DOTS);
   }
   this->np_state_ = this->label_(this->np_cont_, this->font_small_, C_MUTED, 0, 240);
+  // The progress under the state, as the Ramka's now-playing card has it: a rail, its fill in the
+  // Media colour, the time played left of it and the track's length right of it.
+  this->np_bar_ = lv_obj_create(this->np_cont_);
+  this->np_fill_ = lv_obj_create(this->np_bar_);
+  for (lv_obj_t *o : {this->np_bar_, this->np_fill_}) {
+    lv_obj_remove_style_all(o);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(o == this->np_bar_ ? C_RAIL : C_MEDIA), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);  // a tap anywhere plays or pauses
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  }
+  lv_obj_set_size(this->np_bar_, NP_BAR_W, NP_BAR_H);
+  lv_obj_set_size(this->np_fill_, 0, NP_BAR_H);
+  lv_obj_align(this->np_fill_, LV_ALIGN_LEFT_MID, 0, 0);
+  this->np_elapsed_ = this->label_(this->np_cont_, this->font_small_, C_MUTED, 0, 0);
+  this->np_total_ = this->label_(this->np_cont_, this->font_small_, C_MUTED, 0, 0);
   // Media's Sound: the wave behind, the level large with its unit, min · avg · max, the state.
   // The big number's 77 px line at y -26 (-64..13), the unit under it (12..36), the numbers at
   // 60 (48..72), their words at 86 (74..98), the state at 116 (104..128): inside the arc (inner
@@ -2236,7 +2271,7 @@ void KnobUI::build_() {
   this->wave_timer_ = lv_timer_create(wave_tick_, WAVE_FRAME_MS, this);
   lv_timer_pause(this->wave_timer_);
 
-  // The volume box over Now playing and Sound while turning: the number large, in the Media colour.
+  // The volume box over Now playing and Sound while turning: the number large, in white (the owner's call).
   this->np_toast_ = lv_obj_create(this->scr_);
   lv_obj_remove_style_all(this->np_toast_);
   lv_obj_set_size(this->np_toast_, 150, 104);
@@ -2245,11 +2280,11 @@ void KnobUI::build_() {
   lv_obj_set_style_bg_color(this->np_toast_, lv_color_hex(C_CHIP), 0);
   lv_obj_set_style_bg_opa(this->np_toast_, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(this->np_toast_, 2, 0);
-  lv_obj_set_style_border_color(this->np_toast_, lv_color_hex(C_MEDIA), 0);
+  lv_obj_set_style_border_color(this->np_toast_, lv_color_hex(C_TEXT), 0);
   lv_obj_set_style_opa(this->np_toast_, LV_OPA_TRANSP, 0);
   lv_obj_remove_flag(this->np_toast_, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(this->np_toast_, LV_OBJ_FLAG_SCROLLABLE);
-  this->np_toast_value_ = this->label_(this->np_toast_, this->font_large_, C_MEDIA, 0, 0);
+  this->np_toast_value_ = this->label_(this->np_toast_, this->font_large_, C_TEXT, 0, 0);
 
   // Light: brightness of the room's light, the active scene; a tap turns it on or off.
   this->light_cont_ = this->container_(this->scr_, true);
@@ -2750,6 +2785,17 @@ void KnobUI::render_light_() {
 static constexpr int NP_W = 240;
 static constexpr int NP_GAP = 8;
 
+// Seconds as m:ss, h:mm:ss from an hour.
+static std::string track_time(int s) {
+  char buf[16];
+  s = std::max(0, s);
+  if (s >= 3600)
+    snprintf(buf, sizeof(buf), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+  else
+    snprintf(buf, sizeof(buf), "%d:%02d", s / 60, s % 60);
+  return buf;
+}
+
 // A block of `text` NP_W wide: as many lines as it takes, at most two (DOTS cuts the second);
 // returns its height (0 when empty).
 static int np_block(lv_obj_t *label, const std::string &text, const lv_font_t *font) {
@@ -2767,18 +2813,26 @@ static int np_block(lv_obj_t *label, const std::string &text, const lv_font_t *f
 
 // Media's Now playing: the title and the artist on their own lines (two each, then "…"), the
 // state under them ("Playing" in the Media colour); off, unavailable, or nothing to name: the state
-// word alone, in the middle. The stack is centred between the header (y -112) and the dots (147):
-// at most 2 x 34 + 8 + 2 x 34 + 8 + 24 = 176 px, so -88..88, every corner inside the arc.
+// word alone, in the middle. A track of known length adds the progress row under the state. The
+// stack is centred between the header (y -112) and the dots (147): at most 2 x 34 + 8 + 2 x 34 + 8 +
+// 24 + 8 + 24 = 208 px, so -104..104, every corner inside the arc (a 240 px block at y -104 reaches
+// radius 159).
 void KnobUI::render_now_playing_() {
   const MediaValues &m = this->media_[this->area_()];
   const bool inactive = player_inactive(m.state);
   const bool named = !inactive && (!m.title.empty() || !m.artist.empty());
   const std::string state = m.known ? this->state_text_(m.state) : "–";
-  int h[3];
+  int h[4] = {0, 0, 0, 0};
+  // The progress row only with a track named and a length known (a stream has none).
+  const bool progress = named && m.duration > 0;
+  show(this->np_bar_, progress);
+  show(this->np_elapsed_, progress);
+  show(this->np_total_, progress);
   if (named) {
     h[0] = np_block(this->np_title_, m.title.empty() ? m.artist : m.title, this->font_medium_);
     h[1] = np_block(this->np_artist_, m.title.empty() ? "" : m.artist, this->font_medium_);
     h[2] = np_block(this->np_state_, state, this->font_small_);
+    h[3] = progress ? lv_font_get_line_height(this->font_small_) : 0;
     lv_obj_set_style_text_font(this->np_state_, this->font_small_, 0);
   } else {
     // The state word, not empty space (Review Focus 4): in the medium font, alone.
@@ -2803,6 +2857,40 @@ void KnobUI::render_now_playing_() {
     lv_obj_align(labels[i], LV_ALIGN_TOP_MID, 0, 180 + y);
     y += h[i] + NP_GAP;
   }
+  if (progress) {
+    lv_obj_align(this->np_bar_, LV_ALIGN_TOP_MID, 0, 180 + y + (h[3] - NP_BAR_H) / 2);
+    this->render_progress_();
+  }
+}
+
+void KnobUI::render_progress_() {
+  const MediaValues &m = this->media_[this->area_()];
+  if (m.duration <= 0)
+    return;
+  int position = m.position;
+  if (m.state == "playing")
+    position += (int) ((millis() - m.at_ms) / 1000);
+  position = std::max(0, std::min(m.duration, position));
+  const int fill = (int) ((int64_t) NP_BAR_W * position / m.duration);
+  lv_obj_set_width(this->np_fill_, fill > 0 ? std::max(fill, NP_BAR_H) : 0);  // round from the start
+  set_text(this->np_elapsed_, track_time(position));
+  set_text(this->np_total_, track_time(m.duration));
+  lv_obj_align_to(this->np_elapsed_, this->np_bar_, LV_ALIGN_OUT_LEFT_MID, -NP_TIME_GAP, 0);
+  lv_obj_align_to(this->np_total_, this->np_bar_, LV_ALIGN_OUT_RIGHT_MID, NP_TIME_GAP, 0);
+}
+
+// The bar moves on once a second while a track plays and Now playing shows on a lit screen.
+void KnobUI::tick_progress_() {
+  const uint32_t now = millis();
+  if (now - this->np_tick_ms_ < 1000)
+    return;
+  this->np_tick_ms_ = now;
+  if (!this->built_ || !this->model_ok_ || this->app_ != App::MEDIA || this->sub_[(int) App::MEDIA] != 1 ||
+      this->screen_ == Screen::OFF)
+    return;
+  const MediaValues &m = this->media_[this->area_()];
+  if (m.state == "playing" && m.duration > 0)
+    this->render_progress_();
 }
 
 static std::string reading_text(const Reading &r) {
