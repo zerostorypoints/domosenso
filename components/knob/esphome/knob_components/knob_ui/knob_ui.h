@@ -194,12 +194,13 @@ class KnobUI : public Component
   }
 
   // The battery, for the knob's own entities (ui.yaml): the trusted charge 0-100 (on_battery_'s
-  // rules; NAN: none yet, or on USB or charging: the rail is then the charger's level),
-  // charging, low (latched at <= 20 % until charging is seen or the estimate exceeds 30 %).
-  float battery_percent() const {
-    return this->percent_ >= 0 && !this->on_usb_ && !this->charging_ ? (float) this->percent_ : NAN;
-  }
-  bool battery_charging() const { return this->charging_; }
+  // rules; NAN: none yet, or on the charger: the rail is then the charger's level), on the
+  // charger (on USB or the rail rising: not "charging", which the knob cannot see), probably full
+  // (on the charger 3 h without a break: an estimate), low (latched at <= 20 % until the charger
+  // is seen or the estimate exceeds 30 %).
+  float battery_percent() const { return this->percent_ >= 0 && !this->charging_ ? (float) this->percent_ : NAN; }
+  bool battery_on_charger() const { return this->charging_; }
+  bool battery_probably_full() const { return this->probably_full_; }
   bool battery_low() const { return this->low_; }
   // Deep sleep when empty (ui.yaml). early_boot, from an on_boot before any pin is set up: the
   // pins held in the last sleep are released, and a wake from the empty sleep is noted (Wi-Fi
@@ -333,9 +334,14 @@ class KnobUI : public Component
   size_t rail_count_{0};
   uint32_t rail_history_ms_{0};
   bool rising_{false};  // the rail's trend says a charger is in
-  bool charging_{false}, low_{false};
+  bool charging_{false}, low_{false};  // charging_: on the charger (USB or a rising rail)
   int percent_{-1};          // the trusted percentage (on_battery_); -1: none yet
-  float percent_f_{NAN};      // its smoothed estimate on battery; NAN: restart from the next reading
+  bool probably_full_{false};  // on the charger PROBABLY_FULL_MS without a break
+  bool after_settle_{false};   // the hold after the charger ended: the next sample may replace it
+  uint8_t usb_count_{0};       // readings in a row past the USB threshold being tested
+  uint32_t traffic_ms_{0};     // the last radio traffic (an event sent, a push received)
+  float samples_[12]{};        // the battery's readings in the one load state (SAMPLE_WINDOW)
+  uint32_t sample_count_{0};   // readings in the current stretch of that state
   bool on_charger_{false}, charged_{false};  // charged_: a real charge since the charger came
   uint32_t charger_since_ms_{0};
   uint32_t settle_until_ms_{0};  // after the charger, percent_ is held until then; 0: not settling

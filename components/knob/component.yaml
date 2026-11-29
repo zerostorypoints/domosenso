@@ -62,7 +62,8 @@ artifacts:
 
 # The settings are domosenso_knob's: five number entities and a select on the knob's device, the
 # rest in the integration's own store, edited through the settings card (SPEC-059, "Provides"). The
-# firmware itself shows only its battery voltage.
+# firmware's own entities (not listed here): Battery voltage, Battery, On charger, Probably full and
+# Battery low.
 provides:
   entities:
     - {id: "number.<knob>_dim_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen dims, 5-600, default 20"}

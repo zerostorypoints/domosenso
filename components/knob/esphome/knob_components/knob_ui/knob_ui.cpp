@@ -45,9 +45,16 @@ static constexpr uint32_t FOCUS_GIVE_UP_MS = 5000;
 // The development duty mode (set_screen "duty:<n>") ends by itself after this long, so a forgotten
 // sweep does not leave the screen at a raw duty with dimming off.
 static constexpr uint32_t TEST_DUTY_MS = 60000;
-// The system rail: 4.39-4.41 V measured on USB, 4.06 V on battery (a full cell is 4.2 V).
-static constexpr float USB_ON_V = 4.25f;
-static constexpr float USB_OFF_V = 4.22f;
+// The system rail (devices/guition-jc3636k718c.md: the ETA6003's SYS after the switch, not the
+// cell): 4.39-4.41 V on USB, but 4.22 V on USB with a near-full cell; 4.06 V on battery (a full
+// cell is 4.2 V, 4.15-4.2 V under the knob's load right after the charger; inference). On USB:
+// at least USB_ON_V on USB_ON_READINGS readings in a row (the first reading at boot decides
+// alone); off it: below USB_OFF_V on USB_OFF_READINGS in a row. Blind spot: a just-charged cell
+// that stays at USB_OFF_V or more on battery reads as on the charger until it sags below.
+static constexpr float USB_ON_V = 4.20f;
+static constexpr float USB_OFF_V = 4.19f;
+static constexpr uint8_t USB_ON_READINGS = 3;   // 15 s
+static constexpr uint8_t USB_OFF_READINGS = 2;  // 10 s
 // Inference: a linear map of the cell voltage under load; good enough for an arc of 12 LEDs.
 static constexpr float CELL_EMPTY_V = 3.30f;
 static constexpr float CELL_FULL_V = 4.15f;
@@ -82,21 +89,32 @@ static constexpr uint32_t LOAD_QUIET_MS = 5 * 60000;
 static constexpr int LOW_PERCENT = 20, LOW_CLEAR_PERCENT = 30, EMPTY_PERCENT = 10;
 static constexpr uint32_t EMPTY_AFTER_MS = 30000;  // at or below EMPTY_PERCENT this long: the message
 static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, then the power-down
-// The trusted percentage (percent_: shown, published, and what low and empty use). The rail on
-// the charger is the charger's level, and right after it the cell's surface charge reads high
-// (2026-11-29 on the unit: 36 %, 100 % on USB, 74 % just unplugged and falling). So:
-// - on the charger (USB or charging) nothing is estimated: Home Assistant gets unknown, the
-//   launcher the charging glyph alone, and percent_ keeps the last on-battery value;
-// - after the charger, that value is held for SETTLE_MS (unknown if there was none); then the
-//   estimate takes over, from the rail's current average. Without a real charge in between (on
-//   USB at least CHARGED_USB_MS, or the rail at CHARGED_V or more while charging by its trend)
-//   the estimate may only lower the held value;
-// - on battery the estimate is the curve's percentage smoothed over PERCENT_TAU_MS (a screen or
-//   Wi-Fi swing moves it by a point or two at most; inference), and percent_ only falls.
+// The trusted percentage (percent_: shown, published, and what low and empty use). The rail
+// cannot see the cell on the charger, and on battery it sags 20-60 mV with the load (inference),
+// several percent in the curve's flat middle (2026-11-29 on the unit: 36 %, 100 % on USB, 74 %
+// just unplugged and falling). So:
+// - on the charger (on USB, or the rail rising) nothing is estimated: Home Assistant gets
+//   unknown, the launcher the charger glyph alone, and percent_ keeps the last on-battery value;
+// - the percentage is sampled in one load state only: the screen dimmed or off and no traffic
+//   (an event sent, a push received, a Wi-Fi or screen change) for SAMPLE_QUIET_MS. Its value is
+//   the curve at the mean of up to SAMPLE_WINDOW readings of the current stretch in that state
+//   (at least SAMPLE_MIN). Between samples it holds;
+// - on battery percent_ only falls;
+// - after the charger, the value from before it is held for SETTLE_MS (unknown if there was
+//   none). The first sample after that replaces it, also upwards, only after a real charge (on
+//   USB at least CHARGED_USB_MS, or the rail at CHARGED_V or more while rising); otherwise it may
+//   only lower it;
+// - the one exception to the load state: a loaded estimate at or below EMPTY_PERCENT lowers
+//   percent_ at once, so the power-down still comes during a long session.
 static constexpr uint32_t SETTLE_MS = 10 * 60000;
 static constexpr uint32_t CHARGED_USB_MS = 30 * 60000;
 static constexpr float CHARGED_V = 4.15f;
-static constexpr float PERCENT_EMA = 5000.0f / (5 * 60000);  // per 5 s reading: a 5-minute EMA
+static constexpr uint32_t SAMPLE_QUIET_MS = 10000;
+static constexpr uint8_t SAMPLE_WINDOW = 12;  // a minute of readings
+static constexpr uint8_t SAMPLE_MIN = 3;
+// "Probably full": on the charger this long without a break (an estimate: the charger's own done
+// state is not readable; a cell of up to ~1000 mAh charges in that time at ~0.45 A; inference).
+static constexpr uint32_t PROBABLY_FULL_MS = 3 * 3600000;
 // Woken from the empty sleep and still empty: the message, and the rail watched this long for a
 // charger (a rise), then sleep again. No plausible reading this long after boot: the knob starts
 // as usual (nothing decided on no reading).
@@ -394,12 +412,31 @@ void KnobUI::on_battery_(float v) {
       this->rising_ = false;  // ten minutes without a rise: not charging
   }
   const int before = this->percent_;
-  const bool was_charging = this->charging_, was_low = this->low_;
-  // USB before check_battery_ has seen it (the first reading at boot): the rail decides.
-  const bool usb = this->on_usb_ || (!this->usb_known_ && v > USB_ON_V);
+  const bool was_charger = this->charging_, was_full = this->probably_full_, was_low = this->low_;
+  // On USB (USB_* above).
+  if (!this->usb_known_) {
+    this->usb_known_ = true;
+    this->on_usb_ = v >= USB_ON_V;
+  } else if (!this->on_usb_) {
+    this->usb_count_ = v >= USB_ON_V ? this->usb_count_ + 1 : 0;
+    if (this->usb_count_ >= USB_ON_READINGS) {
+      this->on_usb_ = true;
+      this->usb_count_ = 0;
+    }
+  } else {
+    this->usb_count_ = v < USB_OFF_V ? this->usb_count_ + 1 : 0;
+    if (this->usb_count_ >= USB_OFF_READINGS) {
+      this->on_usb_ = false;
+      this->usb_count_ = 0;
+      this->rising_ = false;  // the rise was USB's
+      this->battery_arc_until_ms_ = now + BATTERY_ARC_MS;
+    }
+  }
+  const bool usb = this->on_usb_;
+  // charging_ means "on the charger": on USB or the rail rising. The knob cannot see whether the
+  // cell takes a charge or is full (the charger's state is not readable).
   this->charging_ = usb || this->rising_;
-  const bool charger = this->charging_;
-  if (charger) {
+  if (this->charging_) {
     // On the charger: nothing estimated, percent_ keeps the last on-battery value.
     if (!this->on_charger_) {
       this->on_charger_ = true;
@@ -408,42 +445,60 @@ void KnobUI::on_battery_(float v) {
     }
     if ((usb && now - this->charger_since_ms_ >= CHARGED_USB_MS) || (!usb && this->rail_avg_ >= CHARGED_V))
       this->charged_ = true;
-    this->percent_f_ = NAN;
+    this->probably_full_ = now - this->charger_since_ms_ >= PROBABLY_FULL_MS;
+    this->sample_count_ = 0;
   } else {
+    this->probably_full_ = false;
     if (this->on_charger_) {
       this->on_charger_ = false;
       this->settle_until_ms_ = (now + SETTLE_MS) | 1;
       ESP_LOGI(TAG, "off the charger%s: holding %d %% for %u min", this->charged_ ? " (charged)" : "",
                this->percent_, (unsigned) (SETTLE_MS / 60000));
     }
-    if (this->settle_until_ms_ != 0 && (int32_t) (now - this->settle_until_ms_) < 0) {
-      // Settling after the charger: the held value stays.
-    } else {
-      const float estimate = battery_percent_of(this->rail_avg_);
-      const bool settled = this->settle_until_ms_ != 0;
+    const bool settling = this->settle_until_ms_ != 0 && (int32_t) (now - this->settle_until_ms_) < 0;
+    if (!settling && this->settle_until_ms_ != 0) {
       this->settle_until_ms_ = 0;
-      if (std::isnan(this->percent_f_)) {
-        this->percent_f_ = estimate;  // first on-battery reading, or the end of a settle
-      } else {
-        this->percent_f_ += PERCENT_EMA * (estimate - this->percent_f_);
-      }
-      const int p = (int) lroundf(this->percent_f_);
-      if (this->percent_ < 0 || (settled && this->charged_))
-        this->percent_ = p;  // nothing trusted yet, or a real charge: the estimate as it is
-      else
-        this->percent_ = std::min(this->percent_, p);  // on battery the charge only falls
-      if (settled)
-        this->charged_ = false;
+      this->after_settle_ = true;  // the next sample may replace the held value
     }
+    // The one load state (dimmed or off, no traffic): a sample of the mean of its readings.
+    const bool quiet = this->screen_ != Screen::ACTIVE && now - this->load_change_ms_ >= SAMPLE_QUIET_MS &&
+                       now - this->traffic_ms_ >= SAMPLE_QUIET_MS;
+    if (settling || !quiet) {
+      this->sample_count_ = 0;  // the stretch ends; the value holds
+    } else {
+      this->samples_[this->sample_count_ % SAMPLE_WINDOW] = v;
+      this->sample_count_++;
+      const uint8_t n = std::min<uint32_t>(this->sample_count_, SAMPLE_WINDOW);
+      if (n >= SAMPLE_MIN) {
+        float sum = 0;
+        for (uint8_t i = 0; i < n; i++)
+          sum += this->samples_[i];
+        const int p = (int) lroundf(battery_percent_of(sum / n));
+        if (this->percent_ < 0 || (this->after_settle_ && this->charged_))
+          this->percent_ = p;  // nothing trusted yet, or a real charge: the sample as it is
+        else
+          this->percent_ = std::min(this->percent_, p);  // on battery the charge only falls
+        if (this->after_settle_) {
+          this->after_settle_ = false;
+          this->charged_ = false;
+        }
+      }
+    }
+    // Near empty the load state is not waited for: the power-down must come in a long session.
+    const int loaded = (int) lroundf(battery_percent_of(this->rail_avg_));
+    if (!settling && loaded <= EMPTY_PERCENT && (this->percent_ < 0 || loaded < this->percent_))
+      this->percent_ = loaded;
   }
   if (this->charging_ || this->percent_ > LOW_CLEAR_PERCENT)
     this->low_ = false;
-  else if (this->percent_ <= LOW_PERCENT)
+  else if (this->percent_ >= 0 && this->percent_ <= LOW_PERCENT)
     this->low_ = true;
-  if (this->charging_ != was_charging || this->low_ != was_low)
-    ESP_LOGI(TAG, "battery %d %% (rail %.2f V)%s%s", this->percent_, this->rail_avg_,
-             this->charging_ ? ", charging" : "", this->low_ ? ", low" : "");
-  if (this->percent_ != before || this->charging_ != was_charging || this->low_ != was_low)
+  if (this->charging_ != was_charger || this->probably_full_ != was_full || this->low_ != was_low)
+    ESP_LOGI(TAG, "battery %d %% (rail %.2f V)%s%s%s", this->percent_, this->rail_avg_,
+             this->charging_ ? ", on the charger" : "", this->probably_full_ ? ", probably full" : "",
+             this->low_ ? ", low" : "");
+  if (this->percent_ != before || this->charging_ != was_charger || this->probably_full_ != was_full ||
+      this->low_ != was_low)
     this->render_();
 }
 
@@ -541,6 +596,7 @@ void KnobUI::check_online_() {
 }
 
 void KnobUI::client_connected() {
+  this->traffic_ms_ = millis();  // radio traffic: no battery sample for a while
   ESP_LOGD(TAG, "Home Assistant connected: hello in %u ms", (unsigned) HELLO_DELAY_MS);
   this->hello_pending_ = true;
   this->hello_second_ = true;
@@ -644,24 +700,7 @@ void KnobUI::check_battery_() {
   const float v = this->battery_->state;
   if (std::isnan(v))
     return;
-  if (!this->usb_known_) {
-    this->usb_known_ = true;
-    this->on_usb_ = v > USB_ON_V;
-    return;
-  }
-  // The USB edges show at once (on_battery_ waits for the next reading).
-  if (!this->on_usb_ && v > USB_ON_V) {
-    this->on_usb_ = true;
-    this->charging_ = true;
-    this->low_ = false;
-    this->render_();
-  } else if (this->on_usb_ && v < USB_OFF_V) {
-    this->on_usb_ = false;
-    this->rising_ = false;  // the rise was USB's: unplugged, nothing charges
-    this->charging_ = false;
-    this->battery_arc_until_ms_ = millis() + BATTERY_ARC_MS;
-    this->render_();
-  }
+  // USB and the charger are decided per reading, in on_battery_.
   if (this->after_empty_)
     return;  // check_after_empty_ decides after an empty sleep
   // Empty: at or below EMPTY_PERCENT, not charging, on a plausible reading, for EMPTY_AFTER_MS:
@@ -705,14 +744,18 @@ void KnobUI::check_after_empty_() {
     return;
   const uint32_t now = millis();
   const bool rose = this->wake_rises_ >= WAKE_RISE_READINGS;
-  if (this->on_usb_ || rose || (this->rail_valid_ && this->percent_ > EMPTY_PERCENT)) {
+  // The loaded estimate decides here (lower than the idle one: on the safe side); the trusted
+  // percentage needs the dimmed load state, which this wake does not reach.
+  const bool known = this->rail_valid_ && !std::isnan(this->rail_avg_);
+  const int loaded = known ? (int) lroundf(battery_percent_of(this->rail_avg_)) : -1;
+  if (this->on_usb_ || rose || loaded > EMPTY_PERCENT) {
     if (rose && !this->on_usb_) {
-      this->rising_ = true;  // a charger below USB_ON_V: charging (the trend's rules end it)
+      this->rising_ = true;  // a charger below USB_ON_V: on the charger (the trend's rules end it)
       this->charging_ = true;
       this->low_ = false;
     }
-    ESP_LOGI(TAG, "battery %d %% (rail %.2f V)%s after the empty sleep: starting Wi-Fi", this->percent_,
-             this->rail_avg_, this->on_usb_ ? ", USB" : rose ? ", rail rising (charging)" : "");
+    ESP_LOGI(TAG, "battery ~%d %% loaded (rail %.2f V)%s after the empty sleep: starting Wi-Fi", loaded,
+             this->rail_avg_, this->on_usb_ ? ", USB" : rose ? ", rail rising (a charger)" : "");
     this->after_empty_ = false;
     this->empty_shown_ = false;
     this->wake_wifi_();
@@ -727,8 +770,8 @@ void KnobUI::check_after_empty_() {
     }
     return;
   }
-  if (this->rail_valid_ && this->percent_ >= 0) {
-    ESP_LOGW(TAG, "still empty after the sleep (%d %%, rail %.2f V): watching the rail for a charger", this->percent_,
+  if (known) {
+    ESP_LOGW(TAG, "still empty after the sleep (~%d %% loaded, rail %.2f V): watching the rail for a charger", loaded,
              this->rail_avg_);
     this->empty_shown_ = true;
     this->empty_shown_ms_ = now;
@@ -761,6 +804,7 @@ void KnobUI::power_down_() {
 // --- protocol: down -----------------------------------------------------------------------------
 
 void KnobUI::set_model(const std::string &json) {
+  this->traffic_ms_ = millis();  // radio traffic: no battery sample for a while
   this->check_online_();  // Home Assistant calls this right after connecting, before the next check
   ESP_LOGI(TAG, "set_model: %u bytes", (unsigned) json.size());
   if (json.size() > MAX_MODEL_BYTES) {
@@ -902,6 +946,7 @@ void KnobUI::set_model(const std::string &json) {
 }
 
 void KnobUI::set_values(const std::string &json) {
+  this->traffic_ms_ = millis();  // radio traffic: no battery sample for a while
   JsonDocument doc = json::parse_json(json);
   JsonObjectConst root = doc.as<JsonObjectConst>();
   if (root.isNull()) {
@@ -1104,6 +1149,7 @@ void KnobUI::set_values(const std::string &json) {
 }
 
 void KnobUI::set_settings(const std::string &json) {
+  this->traffic_ms_ = millis();  // radio traffic: no battery sample for a while
   JsonDocument doc = json::parse_json(json);
   JsonObjectConst root = doc.as<JsonObjectConst>();
   if (root.isNull()) {
@@ -1180,6 +1226,7 @@ void KnobUI::emit_(const std::string &area, const std::string &view, const std::
   if (!this->online_)
     return;  // offline: nothing sent, nothing queued
   ESP_LOGD(TAG, "event %s %s/%s target=%s value=%d", kind.c_str(), area.c_str(), view.c_str(), target.c_str(), value);
+  this->traffic_ms_ = millis();  // the battery's sample waits for a quiet radio
   this->input_callback_.call(area, view, kind, target, value);
 }
 
@@ -2991,9 +3038,10 @@ void KnobUI::render_battery_() {
     return;
   }
   char buf[48];
-  // Charging: the glyph alone (the rail is the charger's level then, not the cell's charge).
+  // On the charger: the glyph alone (the rail is the charger's level then, not the cell's
+  // charge): the charger glyph, the full one once probably full.
   if (charger)
-    snprintf(buf, sizeof(buf), "%s", battery_glyph(this->percent_, true));
+    snprintf(buf, sizeof(buf), "%s", this->probably_full_ ? icon_glyph("mdi:battery") : battery_glyph(this->percent_, true));
   else
     snprintf(buf, sizeof(buf), "%s %d %%", battery_glyph(this->percent_, false), this->percent_);
   set_text(this->battery_mark_, buf);

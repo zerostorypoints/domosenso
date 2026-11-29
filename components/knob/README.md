@@ -161,8 +161,9 @@ Then `domosenso deploy` (plan first, the owner's yes) restarts Home Assistant on
 
 - `domosenso status`: the component locked, no `unclassified` line, the manual lines dealt with.
 - The knob's device page shows the five numbers and the start view, `sensor.<knob>_battery`,
-  `binary_sensor.<knob>_charging`, `binary_sensor.<knob>_battery_low` and
-  `sensor.<knob>_battery_voltage`.
+  `binary_sensor.<knob>_on_charger`, `binary_sensor.<knob>_probably_full`,
+  `binary_sensor.<knob>_battery_low` and `sensor.<knob>_battery_voltage`. (Before this release
+  the charger state was `binary_sensor.<knob>_charging`; an automation on it needs the new id.)
 - On the knob: hold for the launcher, with the room's name in the centre; in Media the volume follows
   a turn on the player; a shortcut added on the settings card appears in Shortcuts within a second
   or two.
@@ -237,28 +238,51 @@ mechanically per detent; the motor pulses only at either end of a range and when
   (the value does not move), and they unlock once the view shows Home Assistant's state again; the
   launcher, the apps' subpages and swipes work meanwhile. The same holds whenever the knob is offline. Wi-Fi goes
   off only by this timer: a slow reconnect keeps trying and shows "Connecting…" until connected.
-  **On the charger Wi-Fi stays on**: on USB (a rail above 4.25 V) or while the knob sees it
-  charging, the timer does not switch Wi-Fi off, and plugging in switches it back on if it was
+  **On the charger Wi-Fi stays on**: while the knob is on the charger (below), the timer does not switch Wi-Fi off, and plugging in switches it back on if it was
   off; the minutes count again from the moment the knob leaves the charger. While Wi-Fi is off
   the radar link cannot wake the knob. Wi-Fi stays on during an OTA; touch the knob before an OTA or `esphome logs` if it has been
   idle for a long time.
-- **Battery.** The knob estimates its charge from the rail (a Li-ion curve on the rail's average;
-  not calibrated for the cell) and gives Home Assistant three entities: **Battery** (%, unknown
-  while charging, when the rail is the charger's level), **Charging** (a rail above 4.25 V, or a
-  rise of at least 20 mV in each of two 2-minute windows with no screen or Wi-Fi change from
-  5 minutes before them) and **Battery low** (at 20 %, until charging is seen or the estimate
-  exceeds 30 %: notify a phone from it). The launcher shows the battery and its percentage at its
-  top edge, the charging glyph alone while charging; when low the mark is red on every screen.
-  - **The percentage holds still around the charger.** On USB or while charging, Battery is
-    unknown and the launcher shows the charging glyph alone (the rail is the charger's level).
-    After unplugging, the last percentage from before the charge (unknown if there was none) is
-    held for 10 minutes while the cell's surface charge settles; then the estimate takes over.
-    The estimate may raise it only after a real charge (on USB for 30 minutes or more, or the
-    rail at 4.15 V while charging by its trend); otherwise it can only lower it. On battery the
-    percentage is the curve's value smoothed over 5 minutes and only falls, so a screen or Wi-Fi
-    swing moves it by a point or two at most (inference, not measured). Low and the power-down
-    use this same percentage.
-  - **Power-down.** At 10 % or less for 30 s, not charging, the knob shows "Connect the charger"
+- **What the knob can know about its battery.** Very little, honestly. Its only battery input is
+  the system rail after the power switch (GPIO6, halved), not the cell: on USB the charger
+  regulates that rail to its own level (about 4.4 V, 4.22 V seen with a near-full cell), so the
+  knob cannot see whether the cell is charging, in its last phase or full; the charger's status
+  line drives only its LED. On battery the rail is the cell under the knob's load, which sags
+  20-60 mV with the screen and Wi-Fi (several percent in the curve's flat middle; inference). So
+  the knob says "On charger", never "charging", and "Probably full" only as a time estimate; the
+  percentage is good to about ±10 % (inference, the curve is not calibrated for this cell). Real
+  sensing needs hardware (the charger's status line on a free GPIO, or a fuel gauge on the cell):
+  see the board's note, `devices/guition-jc3636k718c.md`.
+- **Battery.** Home Assistant gets four entities:
+  - **Battery** (%): the trusted percentage below; unknown on the charger, and until the first
+    sample.
+  - **On charger** (`device_class: battery_charging`): on USB, or the rail rising on battery.
+    - On USB: the rail at 4.20 V or more on three readings in a row (15 s), off below 4.19 V on two
+      in a row (10 s); the first reading at boot decides alone.
+    - The rail rising: at least 20 mV in each of two 2-minute windows with no screen or Wi-Fi
+      change from 5 minutes before them (a charger with a flat cell, below 4.20 V).
+    - **Blind spot:** a just-charged cell can stay at 4.19 V or more on battery for a while after
+      unplugging (inference); until it sags below, the knob still reads as on the charger, and a
+      boot in that state reads as USB. A near-full cell on USB can also read just above 4.20 V, so
+      the margin is about 20 mV.
+  - **Probably full**: on the charger 3 hours without a break (an estimate for a cell of up to
+    about 1000 mAh at the charger's ~0.45 A; inference); off when the knob leaves the charger.
+  - **Battery low**: at 20 %, until the charger is seen or the percentage exceeds 30 % (notify a
+    phone from it).
+
+  The launcher shows the battery and its percentage at its top edge; on the charger the charger
+  glyph alone, and the full-battery glyph once probably full. When low the mark is red on every
+  screen.
+  - **The percentage is sampled in one load state.** Only while the screen is dimmed or off and
+    the radio quiet (no event sent, no push received, no screen or Wi-Fi change for 10 s) does
+    the knob take the curve at the mean of that stretch's readings (up to the last minute, at
+    least 15 s); between samples it holds. On battery it only falls. On the charger nothing is
+    estimated. After unplugging, the last percentage from before the charge (unknown if there was
+    none) is held for 10 minutes while the cell's surface charge settles; the next sample then
+    replaces it, also upwards only after a real charge (on USB for 30 minutes or more, or the rail
+    at 4.15 V while rising), and otherwise only lowers it. Near empty (a loaded reading at 10 % or
+    less) it falls at once, so the power-down also comes during a long session. Low and the
+    power-down use this same percentage.
+  - **Power-down.** At 10 % or less for 30 s, off the charger, the knob shows "Connect the charger"
     for 10 s (turns and touches do nothing), then turns the ring and the backlight off, sends the
     display to sleep (DISPOFF, SLPIN), puts the haptic driver in standby, holds its outputs
     (backlight low, the display's and the touch controller's reset high; not the ring's data
@@ -268,7 +292,7 @@ mechanically per detent; the motor pulses only at either end of a range and when
     already low is left out of that sleep. Woken and still at 10 % or less, it shows the message
     without starting Wi-Fi and watches the rail for 90 s: USB, or the rail rising (from 10 s
     after the wake, the median of three readings at least 30 mV above its lowest since, four
-    readings in a row: a charger on a flat cell), starts it as usual and counts as charging;
+    readings in a row: a charger on a flat cell), starts it as usual and counts as on the charger;
     otherwise it sleeps again. To revive an empty knob, plug in
     the charger and touch or turn it.
   - **The sleep is not off.** The rail stays on: the 12 WS2812s draw about 0.3-1 mA each even
@@ -338,8 +362,9 @@ From the first unit (2026-11-28):
   the other line shows glitches shorter than 30 us. The `knob_encoder` pulse-length decoder
   (`min_pulse` 1 ms) counted 1..10, 1..20 and 1..50 detents and back to 0 with no wrong step,
   including fast turns. A polled `gpio` binary sensor lost steps while the display redrew.
-- **Battery rail.** 4.39-4.41 V on USB, 4.06 V on the battery; the ring treats a rail above 4.25 V
-  as USB. The charger's status line is not readable, so there is no "full" state.
+- **Battery rail.** 4.39-4.41 V on USB, 4.22 V on USB with a near-full cell, 4.06 V on the
+  battery; the knob treats a rail at 4.20 V or more (sustained) as USB. The charger's status line
+  is not readable, so there is no real "charging" or "full" state.
 - **Backlight.** The lowest level is a 0.3 % duty, accepted on the unit 2026-11-29. The backlight light has no
   gamma (`gamma_correct: 1.0`): with ESPHome's default 2.8 a dim level of 10 % was a 0.16 % duty and
   the screen went dark. knob_ui maps levels 1-100 % onto the duties from `BACKLIGHT_MIN_DUTY`

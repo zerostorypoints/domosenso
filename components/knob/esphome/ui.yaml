@@ -37,14 +37,16 @@
 #   (last used, the launcher, or an app; a swipe down on a launcher that was the start view does
 #   nothing).
 #
-# The battery: an estimate from the rail (a Li-ion curve on its average; charging = USB or a
-# sustained rise of the rail away from load changes); the launcher shows "<battery> 62 %" at its
-# top edge, the charging glyph alone while charging; at 20 % and not charging it turns red and
-# shows on every screen until charging is seen or the estimate exceeds 30 %, and Home Assistant has
-# Battery (unknown on USB or while charging, held 10 min after the charger, only falling on
-# battery), Charging and Battery low; at 10 % for 30 s "Connect the
-# charger" for 10 s (turns and touches ignored), then deep sleep until a turn or a touch (never on
-# USB, while charging, or on an implausible reading). Woken and still empty, Wi-Fi not started:
+# The battery: what the rail can tell (README, "What the knob can know about its battery"). On
+# the charger = on USB (the rail at 4.20 V or more for 15 s) or a sustained rise of the rail away
+# from load changes; the percentage = a Li-ion curve on the rail, sampled only while the screen is
+# dimmed or off and the radio quiet, held in between, only falling on battery, held 10 min after
+# the charger. The launcher shows "<battery> 62 %" at its top edge, on the charger the charger
+# glyph alone (the full glyph once probably full: 3 h on the charger); at 20 % and off the charger
+# it turns red and shows on every screen until the charger is seen or the estimate exceeds 30 %.
+# Home Assistant has Battery (unknown on the charger), On charger, Probably full and Battery low.
+# At 10 % for 30 s "Connect the charger" for 10 s (turns and touches ignored), then deep sleep
+# until a turn or a touch (never on the charger, or on an implausible reading). Woken and still empty, Wi-Fi not started:
 # the message while the rail is watched for 90 s; USB or a rising rail (a charger) starts the
 # knob as usual, else it sleeps again.
 #
@@ -104,10 +106,15 @@ sensor:
     lambda: 'return id(knob).battery_percent();'
 
 binary_sensor:
+  # On USB or the rail rising: not "charging" (the charger's state is not readable).
   - platform: template
-    name: Charging
+    name: On charger
     device_class: battery_charging
-    lambda: 'return id(knob).battery_charging();'
+    lambda: 'return id(knob).battery_on_charger();'
+  # On the charger 3 h without a break: an estimate, not the charger's done state.
+  - platform: template
+    name: Probably full
+    lambda: 'return id(knob).battery_probably_full();'
   - platform: template
     name: Battery low
     device_class: battery
