@@ -25,7 +25,7 @@
    "page": true
   },
   "knob": {
-   "page": false
+   "page": true
   },
   "lights": {
    "page": true
@@ -99,7 +99,7 @@
     }
    ],
    "name": "Guition JC3636K718C (1.85-inch knob screen)",
-   "page": false
+   "page": true
   },
   {
    "id": "hegel-h400",
