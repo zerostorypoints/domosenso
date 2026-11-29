@@ -1,13 +1,18 @@
 {
   "card": {
     "hifisync": {
+      "speaker_pair": "Para kolumn",
+      "subwoofer_pair": "Para subwooferów",
+      "speakers": "Kolumny",
+      "subwoofers": "Subwoofery",
+      "phono": "Przedwzmacniacz gramofonowy",
+      "turntable": "Gramofon",
+      "placement": "Pozycja {number}",
       "stale": "Dane z ostatniego odczytu",
       "playing": "Teraz gra",
       "system": "System",
       "room": "Pokój",
       "music": "Widoki muzyki",
-      "left": "Lewa kolumna",
-      "right": "Prawa kolumna",
       "speaker": "Kolumna",
       "subwoofer": "Subwoofer",
       "amplifier": "Wzmacniacz",

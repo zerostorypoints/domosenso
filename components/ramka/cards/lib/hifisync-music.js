@@ -39,6 +39,18 @@ function roomParts(room, equipment) {
   });
 }
 
+function componentTurns(parts) {
+  const turns = new Map();
+  for (const part of parts) {
+    const role = part.component?.role ?? (part.placement?.role === 'subwoofer' ? 'subwoofer' : 'speaker');
+    const pairable = role === 'speaker' || role === 'subwoofer';
+    const key = pairable ? JSON.stringify(['group', role, part.component?.id]) : part.key;
+    if (!turns.has(key)) turns.set(key, {...part, key, role, members: []});
+    turns.get(key).members.push(part);
+  }
+  return [...turns.values()];
+}
+
 export class MusicPlaylist {
   pages = [PLAYER];
   page = PLAYER;
@@ -46,9 +58,17 @@ export class MusicPlaylist {
   roomHold = null;
   equipment = [];
   positions = [];
+  systemTurns = [];
+  roomTurns = [];
   focusIndex = -1;
 
   get parts() {
+    if (this.page === SYSTEM) return this.systemTurns;
+    if (this.page === ROOM) return this.roomTurns;
+    return [];
+  }
+
+  get drawingParts() {
     if (this.page === SYSTEM) return this.equipment;
     if (this.page === ROOM) return this.positions;
     return [];
@@ -65,6 +85,8 @@ export class MusicPlaylist {
     this.pages = !snapshot ? [PLAYER] : snapshot.room ? [PLAYER, SYSTEM, ROOM] : [PLAYER, SYSTEM];
     this.equipment = systemParts(snapshot?.system);
     this.positions = roomParts(snapshot?.room, this.equipment);
+    this.systemTurns = componentTurns(this.equipment);
+    this.roomTurns = componentTurns(this.positions);
     const differentSystem = system !== this.system;
     this.system = system;
     if (!this.pages.includes(this.page) || (this.page === ROOM && room !== this.room)) {
@@ -99,10 +121,12 @@ export class MusicPlaylist {
     return true;
   }
 
-  selectPart(index, now) {
-    if (!this.parts[index]) return false;
+  selectDrawingPart(index, now) {
+    const key = this.drawingParts[index]?.key;
+    const turn = this.parts.findIndex(part => part.members.some(member => member.key === key));
+    if (turn < 0) return false;
     this.roomHold = null;
-    this.begin(index, now);
+    this.begin(turn, now);
     if (this.page === ROOM) this.interact('touch', now);
     return true;
   }
@@ -238,7 +262,7 @@ export class RamkaHiFiMusic {
 
   showFrame(page, locale) {
     const {stale, snapshot: {system, room, revision}} = this.projection;
-    const {parts, focus} = this.queue;
+    const {parts: turns, drawingParts: parts, focus} = this.queue;
     const signature = [revision, page, focus?.key, locale, stale];
     if (this.drawn?.every((value, index) => value === signature[index])) return;
     if (!this.overlay) {
@@ -250,12 +274,12 @@ export class RamkaHiFiMusic {
         step: direction => this.step(direction),
         interact: (action, gesture) => this.queue.interact(action, Date.now(), gesture),
         selectPart: index => {
-          if (this.queue.selectPart(index, Date.now())) this.show();
+          if (this.queue.selectDrawingPart(index, Date.now())) this.show();
         },
-      }, this.drawings.hiFiBrandFont);
+      }, {font: this.drawings.hiFiBrandFont, medallion: this.drawings.hiFiMedallion});
       document.body.append(this.overlay);
     }
-    this.view.show({page, locale, parts, focus, room, stale, roomKey: this.queue.room,
+    this.view.show({page, locale, parts, turns, focus, room, stale, roomKey: this.queue.room,
       name: page === SYSTEM ? system.name : room.name, rack: system.rack});
     this.drawn = signature;
   }

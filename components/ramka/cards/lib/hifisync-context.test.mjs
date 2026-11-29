@@ -21,7 +21,7 @@ test('shows a component in its room with saved distances and a shared drawing se
   assert.equal(rendered.at(-1).focus.key, 'right');
   view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl'});
   assert.equal(shadow.querySelector('h2').textContent, room.name);
-  assert.equal(shadow.querySelector('dl').hidden, true);
+  assert.equal(shadow.querySelector('.measurements').hidden, true);
   assert.equal(rendered.at(-1).focus, null);
   view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl', stale: true});
   assert.equal(shadow.querySelector('.stale').textContent, 'Dane z ostatniego odczytu');
@@ -50,4 +50,17 @@ test('stationary Room touch renews the hold until pointer capture is lost', t =>
   t.mock.timers.tick(30_000);
   assert.deepEqual(events.at(-1), ['end', '7']);
   view.dispose();
+});
+
+test('uses the catalog type and renders the approved brand asset', () => {
+  const window = new Window();
+  const element = window.document.createElement('section');
+  const focus = {key: 'phono', index: 0, members: [], component: {
+    label: 'Example Fono', role: 'processor', drawing: {rackKind: 'phono'},
+  }};
+  const view = new HiFiContextView(element, () => ({update() {}}), {},
+    {medallion: '<svg viewBox="0 0 100 100"></svg>'});
+  view.show({page: 'system', name: 'Stereo', parts: [focus], turns: [focus], focus, locale: 'pl'});
+  assert.equal(element.shadowRoot.querySelector('.role').textContent, 'Przedwzmacniacz gramofonowy');
+  assert.equal(element.shadowRoot.querySelector('.medallion svg').getAttribute('viewBox'), '0 0 100 100');
 });

@@ -15,7 +15,7 @@ type Drawing = {
 };
 type Equipment = {id: string; label: string; role: string; drawing?: Drawing};
 type Placement = {role: string; xM: number; yM: number; rotationDeg: number | null};
-type Part = {key: string; index: number; component?: Equipment; placement?: Placement};
+type Part = {key: string; index: number; component?: Equipment; placement?: Placement; members?: Part[]};
 type Room = {widthM: number; lengthM: number; heightM: number | null; placements: Placement[]};
 type View = {
   page: 'system' | 'room'; name: string; parts: Part[]; focus: Part | null;
@@ -68,8 +68,12 @@ function modelFor(part: Part): DrawnModel {
   };
 }
 
+function selected(view: View, key: string) {
+  return view.focus?.members?.some(part => part.key === key) || view.focus?.key === key;
+}
+
 function opacity(view: View, key: string) {
-  return view.focus && view.focus.key !== key ? 0.45 : 1;
+  return view.focus && !selected(view, key) ? 0.45 : 1;
 }
 
 function SystemDrawing({view}: {view: View}) {
@@ -119,7 +123,7 @@ function SystemDrawing({view}: {view: View}) {
     {positioned.map(({item, x, y, stand}) => <g key={item.part.key} opacity={opacity(view, item.part.key)}
       data-context-part={item.index} role="button" tabIndex={0} aria-label={item.part.component!.label}>
       <GenericObject model={item.model} detail="rack" camera={camera}
-        selected={view.focus?.key === item.part.key} pxPerCm={1} {...{x, y, stand}}/>
+        selected={selected(view, item.part.key)} pxPerCm={1} {...{x, y, stand}}/>
     </g>)}
   </svg>;
 }
@@ -141,6 +145,9 @@ function RoomDrawing({view, room}: {view: View; room: Room}) {
   const box = `${(bounds.minX + bounds.maxX - w) / 2 - panX} ${(bounds.minY + bounds.maxY - h) / 2 - panY} ${w} ${h}`;
   const world = (point: Placement) => ({x: point.xM * 100, y: (room.lengthM - point.yM) * 100, z: 0});
   const seat = room.placements.find(point => point.role === 'listening');
+  const positions = (view.focus?.members ?? (view.focus ? [view.focus] : []))
+    .flatMap(part => part.placement ? [{key: part.key, point: world(part.placement)}] : []);
+  const markerSize = Math.max(11, Math.min(30, Math.max(room.widthM, room.lengthM) * 2.8));
   const cabinets = view.parts.map((part, index) => ({part, index, model: modelFor(part), position: world(part.placement!)}));
   const objects = [...cabinets, ...(seat ? [{part: null, position: world(seat)}] : [])]
     .sort((a, b) => camera.depth(b.position) - camera.depth(a.position));
@@ -156,7 +163,8 @@ function RoomDrawing({view, room}: {view: View; room: Room}) {
       const y = room.lengthM * 100 * (index + 1) / 6;
       return <path key={index} className="context-grid" d={`M${p({x,y:0,z:0})}L${p({x,y:room.lengthM * 100,z:0})}M${p({x:0,y,z:0})}L${p({x:room.widthM * 100,y,z:0})}`}/>;
     })}
-    {seat && view.focus?.placement && <path className="context-range" d={`M${p(world(seat))}L${p(world(view.focus.placement))}`}/>}
+    {seat && positions.map(({key, point}) =>
+      <path key={key} className="context-range" d={`M${p(world(seat))}L${p(point)}`}/>)}
     {objects.map(item => {
       if (!('model' in item)) return <PlainBoxes key="seat" boxes={seatBoxes()} pxPerCm={1}
         camera={placedCamera(camera, worldPlacement(dimensions,
@@ -168,7 +176,13 @@ function RoomDrawing({view, room}: {view: View; room: Room}) {
         {cx:point.xM, cy:point.yM, rotation:point.rotationDeg ?? 0, w:w / 100, d:d / 100, z:0}));
       return <g data-context-position={index} data-context-part={index} key={part.key} opacity={opacity(view, part.key)}
         role="button" tabIndex={0} aria-label={part.component?.label ?? point.role}>
-        <GenericObject model={model} detail="room" camera={placed} selected={view.focus?.key === part.key} pxPerCm={1} stand/>
+        <GenericObject model={model} detail="room" camera={placed} selected={selected(view, part.key)} pxPerCm={1} stand/>
+      </g>;
+    })}
+    {positions.length > 1 && positions.map(({key, point}, index) => {
+      const location = camera.project(point);
+      return <g className="position-marker" key={key} transform={`translate(${location.x} ${location.y + markerSize})`}>
+        <circle r={markerSize * .72}/><text fontSize={markerSize}>{index + 1}</text>
       </g>;
     })}
   </svg>;

@@ -30,9 +30,8 @@ test('starts with the whole system, spends 3 seconds on each instance, and retur
   assert.equal(queue.deadline, 4100);
   const expected = [
     [4100, 'system', 'amp', 0], [7100, 'system', 'speaker', 0],
-    [10100, 'system', 'speaker', 1], [13100, 'system', 'sub', 0],
-    [16100, 'room', null, null], [20100, 'room', 'speaker', 0],
-    [23100, 'room', 'speaker', 1], [26100, 'playing', null, null],
+    [10100, 'system', 'sub', 0], [13100, 'room', null, null],
+    [17100, 'room', 'speaker', 0], [20100, 'playing', null, null],
   ];
   for (const [at, page, id, instance] of expected) {
     assert.equal(queue.tick(at - 1), false);
@@ -40,6 +39,7 @@ test('starts with the whole system, spends 3 seconds on each instance, and retur
     assert.equal(queue.page, page);
     assert.equal(queue.focus?.component?.id ?? null, id);
     assert.equal(queue.focus?.index ?? null, instance);
+    if (id === 'speaker') assert.equal(queue.focus.members.length, 2);
     assert.equal(queue.deadline - at, id ? 3000 : page === 'playing' ? 15_000 : 4000);
   }
 });
@@ -58,20 +58,19 @@ test('unchanged projections keep the current component and its remaining time', 
   assert.equal(queue.deadline, 0);
 });
 
-test('manual position selection starts a fresh hold, and keeps the saved position data', () => {
+test('manual position selection holds the pair and keeps both saved positions', () => {
   const queue = new MusicPlaylist();
   queue.update(contextSnapshot, 0);
   queue.select('room', 20);
-  queue.selectPart(1, 100);
-  assert.equal(queue.focus.placement.role, 'right');
-  assert.equal(queue.focus.placement.rotationDeg, 350);
+  queue.selectDrawingPart(1, 100);
+  assert.deepEqual(queue.focus.members.map(part => part.placement.rotationDeg), [10, 350]);
   assert.equal(queue.roomHold.until, 30_100);
   assert.equal(queue.tick(33_099), false);
   assert.equal(queue.tick(33_100), true);
   assert.equal(queue.page, 'playing');
 });
 
-test('refreshing a room with repeated placement roles retains the chosen physical position', () => {
+test('refreshing a room with repeated placement roles retains both positions', () => {
   const queue = new MusicPlaylist();
   const snapshot = structuredClone(contextSnapshot);
   snapshot.room.placements = [
@@ -80,21 +79,40 @@ test('refreshing a room with repeated placement roles retains the chosen physica
   ];
   queue.update(snapshot, 0);
   queue.select('room', 10);
-  queue.selectPart(1, 20);
+  queue.selectDrawingPart(1, 20);
   queue.update(structuredClone(snapshot), 30);
   assert.notEqual(queue.positions[0].key, queue.positions[1].key);
-  assert.equal(queue.focus.placement.xM, 2);
+  assert.deepEqual(queue.focus.members.map(part => part.placement.xM), [1, 2]);
 });
 
-test('selecting a System object gives the selected unit a new three-second turn', () => {
+test('selecting either speaker gives its pair a single three-second turn', () => {
   const queue = new MusicPlaylist();
   queue.update(contextSnapshot, 0);
-  assert.equal(queue.selectPart(2, 100), true);
+  assert.equal(queue.selectDrawingPart(2, 100), true);
   assert.equal(queue.focus.component.id, 'speaker');
-  assert.equal(queue.focus.index, 1);
+  assert.equal(queue.focus.members.length, 2);
   assert.equal(queue.tick(3099), false);
   assert.equal(queue.tick(3100), true);
   assert.equal(queue.focus.component.id, 'sub');
+});
+
+test('a matched subwoofer pair gets one turn with both saved placements', () => {
+  const snapshot = structuredClone(contextSnapshot);
+  snapshot.system.components.find(part => part.id === 'sub').quantity = 2;
+  snapshot.room.placements.push({role: 'subwoofer', xM: .7, yM: .8, rotationDeg: null},
+    {role: 'subwoofer', xM: 4.4, yM: .8, rotationDeg: null});
+  const queue = new MusicPlaylist();
+  queue.update(snapshot, 0);
+  assert.deepEqual(queue.parts.map(turn => turn.members.length), [1, 2, 2]);
+  queue.select('room', 0);
+  assert.deepEqual(queue.parts.map(turn => turn.members.length), [2, 2]);
+  queue.tick(4000);
+  queue.tick(7000);
+  assert.equal(queue.focus.component.id, 'sub');
+  assert.deepEqual(queue.focus.members.map(part => part.placement.xM), [.7, 4.4]);
+  assert.equal(queue.tick(9999), false);
+  assert.equal(queue.tick(10000), true);
+  assert.equal(queue.page, 'playing');
 });
 
 test('uses the original Now Playing anchor and only valid HiFiSync pages', () => {

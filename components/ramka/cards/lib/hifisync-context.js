@@ -9,6 +9,7 @@ export function hiFiText(locale, key, vars) {
 
 const translate = createT({en, de, pl});
 const knownRoles = new Set(['speaker', 'subwoofer', 'amplifier', 'source', 'dac', 'processor', 'headphone_amp', 'headphones']);
+const catalogRoles = {tt: 'turntable', phono: 'phono', dac: 'dac'};
 const signedAngle = angle => ((angle + 540) % 360) - 180;
 const clamp = (number, min, max) => Math.min(max, Math.max(min, number));
 
@@ -29,6 +30,8 @@ const CSS = `
   }
   header { border-bottom: 1px solid var(--line); }
   header strong { color: var(--ink); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .medallion svg { display: block; width: clamp(30px, 4vw, 46px); height: auto; }
   .stale { color: var(--schematic-accent); text-align: center; }
   footer { border-top: 1px solid var(--line); padding-bottom: clamp(52px, 9vh, 68px); }
   .stage {
@@ -43,10 +46,10 @@ const CSS = `
     font-size: clamp(28px, 5vw, 72px); line-height: 1.06; overflow-wrap: anywhere;
   }
   .role { color: var(--muted); font-size: clamp(15px, 2vw, 24px); }
-  dl {
-    display: flex; flex-wrap: wrap; gap: 13px 20px; margin: 20px 0 0; padding-top: 14px;
-    border-top: 1px solid var(--line); font-variant-numeric: tabular-nums;
-  }
+  .measurements { margin: 17px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .measurements section + section { margin-top: 13px; }
+  .position-title { margin: 0 0 7px; color: var(--schematic-accent); font-size: 13px; font-weight: 600; }
+  dl { display: flex; flex-wrap: wrap; gap: 9px 16px; margin: 0; font-variant-numeric: tabular-nums; }
   dt { font-size: 12px; color: var(--muted); }
   dd { margin: 4px 0 0; font-size: clamp(16px, 2vw, 24px); }
   .picture { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
@@ -57,6 +60,8 @@ const CSS = `
   .context-floor { fill: #1d2a33; stroke: #8096a2; }
   .context-wall { fill: #273742; stroke: #8096a2; }
   .context-range { fill: none; stroke: var(--schematic-accent); stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
+  .position-marker { fill: var(--schematic-accent); pointer-events: none; }
+  .position-marker text { fill: #151a20; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
   [data-context-part] { cursor: pointer; }
   .actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; justify-content: center; }
   button {
@@ -68,14 +73,16 @@ const CSS = `
     .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
     .copy { align-self: start; }
     h2 { font-size: clamp(25px, 7vw, 60px); }
-    dl { margin-top: 12px; padding-top: 8px; gap: 8px 15px; }
+    .measurements { margin-top: 10px; padding-top: 7px; }
+    .measurements section + section { margin-top: 8px; }
+    dl { gap: 6px 12px; }
   }
 `;
 
 const fontDocuments = new WeakSet();
 
 export class HiFiContextView {
-  constructor(host, mount, callbacks, font) {
+  constructor(host, mount, callbacks, {font, medallion} = {}) {
     const document = host.ownerDocument;
     const {FontFace} = document.defaultView;
     if (font && FontFace && document.fonts && !fontDocuments.has(document)) {
@@ -87,11 +94,13 @@ export class HiFiContextView {
     this.callbacks = callbacks;
     this.root = host.attachShadow({mode: 'open'});
     this.root.innerHTML = `<style>${CSS}</style><main>
-      <header><strong>HiFiSync</strong><span class="stale" hidden></span><span class="page"></span></header>
-      <div class="stage"><div class="copy"><span class="eyebrow"></span><h2></h2><p class="role"></p><dl hidden></dl></div>
+      <header><span class="brand"><span class="medallion" aria-hidden="true"></span><strong>HiFiSync</strong></span>
+      <span class="stale" hidden></span><span class="page"></span></header>
+      <div class="stage"><div class="copy"><span class="eyebrow"></span><h2></h2><p class="role"></p><div class="measurements" hidden></div></div>
       <div class="picture"><div class="drawing"></div><div class="actions" hidden></div></div></div>
       <footer><span></span><span></span></footer>
     </main>`;
+    if (medallion) this.root.querySelector('.medallion').innerHTML = medallion;
     this.art = this.root.querySelector('.drawing');
     this.draw = mount(this.art);
     this.yaw = -32;
@@ -116,17 +125,16 @@ export class HiFiContextView {
       this.stopHeartbeat();
     }
     this.state = state;
-    const {focus, name, parts, page} = state;
-    const position = focus?.placement?.role;
-    const role = focus?.component?.role;
-    const index = focus ? parts.findIndex(part => part.key === focus.key) : -1;
-    const quantity = position === 'subwoofer' ? parts.filter(part => part.placement?.role === position).length
-      : focus?.component?.quantity ?? 1;
-    const roleName = role === 'speaker' && focus.component.quantity === 2
-      ? this.text(focus.index === 0 ? 'left' : 'right')
-      : this.text(knownRoles.has(role) ? role : 'other');
-    const numbered = quantity > 1 && role !== 'speaker' && !['left', 'right'].includes(position);
-    const descriptor = position ? this.text(position) : roleName;
+    const {focus, name, turns = state.parts, page} = state;
+    const role = focus?.role ?? focus?.component?.role;
+    const count = focus?.members?.length || 1;
+    const index = focus ? turns.findIndex(part => part.key === focus.key) : -1;
+    const type = focus?.component?.drawing?.rackKind;
+    const roleKey = count > 1 && (role === 'speaker' || role === 'subwoofer')
+      ? count === 2 ? role + '_pair' : role + 's'
+      : (Object.hasOwn(catalogRoles, type) ? catalogRoles[type] : knownRoles.has(role) ? role : 'other');
+    const descriptor = this.text(roleKey);
+    const numbered = count === 1 && focus?.component?.quantity > 1 && role !== 'speaker' && role !== 'subwoofer';
     this.root.querySelector('.page').textContent = this.text(page);
     const stale = this.root.querySelector('.stale');
     stale.textContent = this.text('stale');
@@ -136,7 +144,7 @@ export class HiFiContextView {
     this.root.querySelector('.role').textContent = focus
       ? numbered ? `${descriptor} · ${focus.index + 1}` : descriptor : '';
     this.root.querySelector('footer span').textContent = focus
-      ? this.text('position', {index: index + 1, total: parts.length})
+      ? this.text('position', {index: index + 1, total: turns.length})
       : this.text(page === 'room' ? 'overview_room' : 'overview_system');
     this.root.querySelector('footer span:last-child').textContent = focus ? '3 s' : '';
     this.showMeasurements();
@@ -145,29 +153,42 @@ export class HiFiContextView {
   }
 
   showMeasurements() {
-    const list = this.root.querySelector('dl');
-    list.replaceChildren();
+    const container = this.root.querySelector('.measurements');
+    container.replaceChildren();
     const {room, focus, locale} = this.state;
-    const point = focus?.placement;
-    list.hidden = !point;
-    if (!point || !room) return;
+    const positions = (focus?.members ?? (focus ? [focus] : [])).flatMap(part => part.placement ? [part.placement] : []);
+    container.hidden = !positions.length;
+    if (!positions.length || !room) return;
+    const document = container.ownerDocument;
     const decimal = new Intl.NumberFormat(locale, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const angle = new Intl.NumberFormat(locale, {maximumFractionDigits: 1});
     const metres = value => decimal.format(value) + ' m';
     const seat = room.placements.find(place => place.role === 'listening');
-    const side = Math.min(point.xM, room.widthM - point.xM);
-    const rows = [
-      ...(seat ? [['listener', metres(Math.hypot(point.xM - seat.xM, point.yM - seat.yM))]] : []),
-      ['front_wall', metres(point.yM)], ['side_wall', metres(side)],
-      ...(point.rotationDeg === null ? [] : [['angle', new Intl.NumberFormat(locale, {maximumFractionDigits: 1}).format(signedAngle(point.rotationDeg)) + '°']]),
-    ];
-    for (const [label, value] of rows) {
-      const cell = list.ownerDocument.createElement('div');
-      const title = list.ownerDocument.createElement('dt');
-      const detail = list.ownerDocument.createElement('dd');
-      title.textContent = this.text(label);
-      detail.textContent = value;
-      cell.append(title, detail);
-      list.append(cell);
+    for (const [index, point] of positions.entries()) {
+      const section = document.createElement('section');
+      if (positions.length > 1) {
+        const label = document.createElement('p');
+        label.className = 'position-title';
+        label.textContent = this.text('placement', {number: index + 1});
+        section.append(label);
+      }
+      const list = document.createElement('dl');
+      const rows = [
+        ...(seat ? [['listener', metres(Math.hypot(point.xM - seat.xM, point.yM - seat.yM))]] : []),
+        ['front_wall', metres(point.yM)], ['side_wall', metres(Math.min(point.xM, room.widthM - point.xM))],
+        ...(point.rotationDeg === null ? [] : [['angle', angle.format(signedAngle(point.rotationDeg)) + '°']]),
+      ];
+      for (const [label, value] of rows) {
+        const cell = document.createElement('div');
+        const title = document.createElement('dt');
+        const detail = document.createElement('dd');
+        title.textContent = this.text(label);
+        detail.textContent = value;
+        cell.append(title, detail);
+        list.append(cell);
+      }
+      section.append(list);
+      container.append(section);
     }
   }
 

@@ -1,13 +1,18 @@
 {
   "card": {
     "hifisync": {
+      "speaker_pair": "Lautsprecherpaar",
+      "subwoofer_pair": "Subwooferpaar",
+      "speakers": "Lautsprecher",
+      "subwoofers": "Subwoofer",
+      "phono": "Phono-Vorverstärker",
+      "turntable": "Plattenspieler",
+      "placement": "Position {number}",
       "stale": "Zuletzt verfügbare Daten",
       "playing": "Läuft gerade",
       "system": "System",
       "room": "Raum",
       "music": "Musikansichten",
-      "left": "Linker Lautsprecher",
-      "right": "Rechter Lautsprecher",
       "speaker": "Lautsprecher",
       "subwoofer": "Subwoofer",
       "amplifier": "Verstärker",

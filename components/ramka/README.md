@@ -37,11 +37,13 @@ that panel. The HiFiSync connector in that Home Assistant instance supplies
 the read-only system and room data.
 
 Once the linked data arrives during playback, the display opens the whole
-System for four seconds. It then highlights each physical component for three
-seconds, keeping the rest of the equipment visible. Room opens with a
-four-second overview, followed by three seconds per saved speaker or subwoofer
-position. Each position shows the saved angle when available and distances
-derived from the room and listening position. The original Now Playing
+System for four seconds. It then highlights each component for three seconds,
+keeping the rest of the equipment visible. Speakers and subwoofers of one
+model share a turn. Room opens with a four-second overview, followed by three
+seconds per component with a saved position. When a pair has two saved
+positions, they are highlighted and measured together. Each position shows
+the saved angle when available and distances derived from the room and
+listening position. The original Now Playing
 section follows for 15 seconds. A system without a room goes directly from
 System to Now Playing.
 
