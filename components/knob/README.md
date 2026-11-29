@@ -160,7 +160,9 @@ Then `domosenso deploy` (plan first, the owner's yes) restarts Home Assistant on
 ### Check that it works
 
 - `domosenso status`: the component locked, no `unclassified` line, the manual lines dealt with.
-- The knob's device page shows the five numbers and the start view, and `sensor.<knob>_battery_voltage`.
+- The knob's device page shows the five numbers and the start view, `sensor.<knob>_battery`,
+  `binary_sensor.<knob>_charging`, `binary_sensor.<knob>_battery_low` and
+  `sensor.<knob>_battery_voltage`.
 - On the knob: hold for the launcher, with the room's name in the centre; in Media the volume follows
   a turn on the player; a shortcut added on the settings card appears in Shortcuts within a second
   or two.
@@ -239,6 +241,25 @@ mechanically per detent; the motor pulses only at either end of a range and when
   example to keep Wi-Fi on while charging). While Wi-Fi is off the radar link cannot wake the
   knob. Wi-Fi stays on during an OTA; touch the knob before an OTA or `esphome logs` if it has been
   idle for a long time.
+- **Battery.** The knob estimates its charge from the rail (a Li-ion curve on the rail's average;
+  not calibrated for the cell) and gives Home Assistant three entities: **Battery** (%, unknown
+  while charging, when the rail is the charger's level), **Charging** (a rail above 4.25 V, or a
+  rise of at least 20 mV in each of two 2-minute windows with no screen or Wi-Fi change from
+  5 minutes before them) and **Battery low** (at 20 %, until charging is seen or the estimate
+  exceeds 30 %: notify a phone from it). The launcher shows the battery and its percentage at its
+  top edge, the charging glyph alone while charging; when low the mark is red on every screen.
+  - **Power-down.** At 10 % or less for 30 s, not charging, the knob shows "Connect the charger"
+    for 10 s (turns and touches do nothing), then turns the ring and the backlight off, sends the
+    display to sleep (DISPOFF, SLPIN), puts the haptic driver in standby, holds its outputs
+    (backlight and ring data low, the display's and the touch controller's reset high) and
+    sleeps. A turn (GPIO1, GPIO2) or a touch (the touch interrupt, GPIO7) wakes it; a wake line
+    already low is left out of that sleep. Woken and still at 10 % or less without USB, it shows
+    the message for 3 s and sleeps again, without starting Wi-Fi.
+  - **The sleep is not off.** The rail stays on: the 12 WS2812s draw about 0.3-1 mA each even
+    when dark, the rail divider about 0.2 mA, so the sleep current is an estimate of 4-13 mA. It
+    has **not been measured**; measure it before relying on it. Do not count on a cell
+    protection circuit either: on 2026-11-29 the rail reached 2.56 V. A knob left empty drains
+    the cell further in its sleep: charge it, or switch it off with the power switch.
 - **Settings live in Home Assistant**, not on the knob: after a reboot without Home Assistant the
   firmware's defaults apply (dim after 20 s, off after 60 s, Wi-Fi off after 60 min) until it
   connects.

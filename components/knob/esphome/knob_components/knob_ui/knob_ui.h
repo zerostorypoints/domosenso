@@ -182,12 +182,17 @@ class KnobUI : public Component
   }
 
   // The battery, for the knob's own entities (ui.yaml): the estimated charge 0-100 (NAN: no
-  // plausible reading yet), charging, low (<= 20 % and not charging).
-  float battery_percent() const { return this->percent_ >= 0 ? (float) this->percent_ : NAN; }
+  // plausible reading yet, or charging: the rail is then the charger's level, not the cell's),
+  // charging, low (latched at <= 20 % until charging is seen or the estimate exceeds 30 %).
+  float battery_percent() const { return this->percent_ >= 0 && !this->charging_ ? (float) this->percent_ : NAN; }
   bool battery_charging() const { return this->charging_; }
   bool battery_low() const { return this->low_; }
-  // A deep-sleep wake pin keeps its pull-up (ext1 needs the RTC's own; on_power_down, ui.yaml).
-  static void sleep_pullup(int gpio);
+  // Deep sleep when empty (ui.yaml). early_boot, from an on_boot before any pin is set up: the
+  // pins held in the last sleep are released, and a wake from the empty sleep is noted (Wi-Fi
+  // then does not start until the battery is read). prepare_deep_sleep, right before
+  // deep_sleep.enter: the outputs held at a safe level, the wake pins with the RTC's pull-ups.
+  static void early_boot();
+  static void prepare_deep_sleep();
 
   // The four API actions of the protocol.
   void set_model(const std::string &json);
@@ -311,6 +316,11 @@ class KnobUI : public Component
   int percent_{-1};
   uint32_t empty_since_ms_{0}, empty_shown_ms_{0};
   bool empty_shown_{false}, powering_down_{false};
+  // Woken from the empty sleep: Wi-Fi stays off and input is ignored until the first plausible
+  // reading says the battery is no longer empty (else the knob sleeps again).
+  bool after_empty_{false};
+  // The last screen-state or Wi-Fi change: the rail moves with the load, so no rise near it counts.
+  uint32_t load_change_ms_{0};
 
   // -- parts --
   light::LightState *backlight_{nullptr};
@@ -429,6 +439,10 @@ class KnobUI : public Component
   void end_test_duty_();
   void check_online_();
   void check_battery_();
+  void check_after_empty_();
+  // The "Connect the charger" message, the power-down or the check after an empty sleep: turns
+  // and touches are ignored.
+  bool input_blocked_() const { return this->empty_shown_ || this->powering_down_ || this->after_empty_; }
   void on_battery_(float v);
   void render_battery_();
   void power_down_();

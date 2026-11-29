@@ -37,11 +37,14 @@
 #   (last used, the launcher, or an app; a swipe down on a launcher that was the start view does
 #   nothing).
 #
-# The battery: an estimate from the rail (a Li-ion curve on its average; charging = USB or a rising
-# rail); the launcher shows "<battery> 62 %" at its top edge, the charging glyph while charging; at
-# 20 % and not charging it turns red and shows on every screen, and Home Assistant has Battery,
-# Charging and Battery low; at 5 % for 30 s "Connect the charger" for 10 s, then deep sleep until a
-# turn or a touch (never on USB, while charging, or on an implausible reading).
+# The battery: an estimate from the rail (a Li-ion curve on its average; charging = USB or a
+# sustained rise of the rail away from load changes); the launcher shows "<battery> 62 %" at its
+# top edge, the charging glyph alone while charging; at 20 % and not charging it turns red and
+# shows on every screen until charging is seen or the estimate exceeds 30 %, and Home Assistant has
+# Battery (unknown while charging), Charging and Battery low; at 10 % for 30 s "Connect the
+# charger" for 10 s (turns and touches ignored), then deep sleep until a turn or a touch (never on
+# USB, while charging, or on an implausible reading). Woken and still empty: the message for 3 s
+# and sleep again, Wi-Fi not started.
 #
 # The LED ring shows the value under the knob while turning and goes dark 2 s after the last step;
 # on USB power it breathes dimly, and on unplugging it shows the battery level for 3 s. Haptics:
@@ -60,26 +63,30 @@ knob_ui:
     - drv2605.play_effect:
         id: knob_haptic
         effect: !lambda 'return effect;'
-  # The battery ran empty: deep sleep until a turn (the encoder's lines, GPIO1/GPIO2) or a touch
-  # (the touch controller's interrupt, GPIO7) pulls a line low. ext1 needs the RTC's own pull-ups
-  # on the encoder's lines (their GPIO pull-ups are off in deep sleep).
+  # The battery ran empty (knob_ui has turned the ring dark and the backlight off): everything
+  # that can sleep sleeps, then deep sleep until a turn (the encoder's lines, GPIO1/GPIO2) or a
+  # touch (the touch controller's interrupt, GPIO7) pulls a line low. The rail is not cut: the
+  # LED ring's idle draw stays (README, "Battery").
   on_power_down:
     - lambda: |-
-        for (int gpio : {1, 2, 7})
-          esphome::knob_ui::KnobUI::sleep_pullup(gpio);
+        // The display: DISPOFF (0x28), then SLPIN (0x10), as mipi_spi sends a quad-SPI command.
+        auto *display = id(knob_display);
+        for (uint8_t cmd : {0x28, 0x10}) {
+          display->enable();
+          display->write_cmd_addr_data(8, 0x02, 24, cmd << 8, &cmd, 0);
+          display->disable();
+          delay(10);  // the ST77916 wants 5 ms after SLPIN before the next command
+        }
+        id(knob_haptic)->standby();  // DRV2605 MODE register, STANDBY bit (6)
+        // The outputs held (backlight and ring data low, both resets high) and the wake pins
+        // (ext1, ANY_LOW, the RTC's pull-ups; a pin already low is left out).
+        esphome::knob_ui::KnobUI::prepare_deep_sleep();
     - deep_sleep.enter: knob_sleep
 
+# No wake source here: knob_ui sets ext1 itself, without a pin that is already low (a stuck line
+# would wake the knob at once, again and again).
 deep_sleep:
   id: knob_sleep
-  esp32_ext1_wakeup:
-    pins:
-      - number: GPIO1
-        allow_other_uses: true
-      - number: GPIO2
-        allow_other_uses: true
-      - number: GPIO7
-        allow_other_uses: true
-    mode: ANY_LOW
 
 # The battery for Home Assistant (a phone notification on low), the knob's own estimate from the
 # rail (knob_ui: a Li-ion curve on the averaged rail; charging = USB or a rising rail).
@@ -125,12 +132,17 @@ light:
 
 esphome:
   on_boot:
-    priority: -100
-    then:
-      - light.turn_on:
-          id: knob_ring
-          brightness: 100%  # knob_ui sets each LED's level
-          effect: Knob
+    # Before any pin is set up (the buses are 1000): the pins held in the empty sleep are
+    # released, and a wake from it keeps Wi-Fi off until the battery is read (knob_ui).
+    - priority: 1100
+      then:
+        - lambda: 'esphome::knob_ui::KnobUI::early_boot();'
+    - priority: -100
+      then:
+        - light.turn_on:
+            id: knob_ring
+            brightness: 100%  # knob_ui sets each LED's level
+            effect: Knob
 
 # Inter (SIL Open Font License 1.1), from Google Fonts at build time. Latin Core carries German and
 # Polish; the large size is for numbers only. The icons: a subset of Material Design Icons (the
