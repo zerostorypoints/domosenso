@@ -11,3 +11,7 @@ tested: {homes: 1}  # the maintainer's home (SPEC-011)
 match:
   - integration: [mqtt, espsomfy_rts]
     manufacturer: "rstrouse*"
+  # The awnings' ESPHome node (SPEC-058) drives one too; its MQTT device is domosenso / awnings (inference).
+  - integration: mqtt
+    manufacturer: domosenso
+    model: awnings

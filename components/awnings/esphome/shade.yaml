@@ -1,0 +1,159 @@
+# domosenso component awnings: one cover on the ESPHome radio node (SPEC-058), pulled by the home's
+# device file once per cover with these vars, next to node.yaml:
+#
+#   shade_id        the cover's shade_id in the awnings inputs: its topics are ${root}/shades/<shade_id>/...
+#   address         the virtual remote paired with this motor, 24-bit ("0x1A0001")
+#   open_duration   full extend (down) time, measured
+#   close_duration  full retract (up) time, measured
+#   handsets        the handset channels that drive this motor, a C++ list: "{0xB0A001, 0xB0A004}", "{}"
+#   wind_retract    "true" when the motor is paired with the wind sensor and retracts on its alarm
+#
+# Topics, under ${root}/shades/<shade_id>/:
+#   position        0-100, retained, 0 = retracted
+#   direction       -1 retracting, 0 idle, 1 extending, retained
+#   direction/set   "1" extend, "-1" retract, "0" stop (from HA)
+#   target/set      0-100 (from HA)
+
+somfy:
+  - id: remote_${shade_id}
+    address: ${address}
+    # Every somfy entry decodes every frame: this one moves its own model when one of its handsets
+    # or, if linked, the wind sensor's alarm moved the motor, without transmitting.
+    on_command:
+      - lambda: |-
+          static std::map<uint32_t, uint16_t> last_code;
+          static std::map<uint32_t, uint32_t> last_ms;
+          const uint32_t now = millis();
+          const bool sensor = command == 0xE;
+          if (sensor ? (last_ms.count(address) && now - last_ms[address] < 3000)
+                     : (last_code.count(address) && last_code[address] == code)) {
+            return;
+          }
+          last_code[address] = code;
+          last_ms[address] = now;
+
+          uint8_t cmd = command;
+          if (sensor) {
+            // The motors linked to the sensor retract by themselves on its alarm; the others stay put.
+            const uint32_t wind = ${wind_sensor_address};
+            if (!(${wind_retract}) || wind == 0 || address != wind || !(code & 1)) return;
+            cmd = 0x2;
+          } else {
+            bool mine = false;
+            for (uint32_t handset : std::initializer_list<uint32_t>${handsets}) {
+              if (handset == address) mine = true;
+            }
+            if (!mine) return;
+          }
+          auto *c = id(cover_${shade_id});
+          auto call = c->make_call();
+          if (cmd == 0x4) call.set_command_open();           // DOWN: extend
+          else if (cmd == 0x2) call.set_command_close();     // UP: retract
+          else if (cmd == 0x1) {                             // MY: stop while moving
+            if (c->current_operation == cover::COVER_OPERATION_IDLE) return;
+            call.set_command_stop();
+          } else return;
+          id(syncing) = true;
+          call.perform();
+          id(syncing) = false;
+
+api:
+  actions:
+    # Before the first command: the virtual remote's rolling code, from the old node plus a margin
+    # (components/awnings/UPGRADE.md, 0.5.0).
+    - action: set_rolling_code_${shade_id}
+      variables:
+        code: int
+      then:
+        - somfy.set_code:
+            id: remote_${shade_id}
+            code: !lambda "return code;"
+
+# The position model from the travel times (down = extend, up = retract). internal: Home Assistant
+# knows the awning only through the awnings package's MQTT cover.
+# has_built_in_endstop: the motors stop at their limits by themselves, so the model sends nothing when
+# its travel time runs out. Without it the model sent MY at the end of every full travel, and MY stops
+# a motor still moving or sends an idle one to its favourite position. A stop at a position set from
+# Home Assistant still sends MY.
+cover:
+  - platform: time_based
+    id: cover_${shade_id}
+    name: Shade ${shade_id}
+    internal: true
+    has_built_in_endstop: true
+    open_duration: ${open_duration}
+    close_duration: ${close_duration}
+    open_action:
+      - if:
+          condition:
+            lambda: "return !id(syncing);"
+          then:
+            - somfy.send_command:
+                id: remote_${shade_id}
+                command: DOWN
+                repeat: 2
+    close_action:
+      - if:
+          condition:
+            lambda: "return !id(syncing);"
+          then:
+            - somfy.send_command:
+                id: remote_${shade_id}
+                command: UP
+                repeat: 2
+    stop_action:
+      - if:
+          condition:
+            lambda: "return !id(syncing);"
+          then:
+            - somfy.send_command:
+                id: remote_${shade_id}
+                command: MY
+                repeat: 2
+
+# Position and direction, retained, published when they change and again after each MQTT connect.
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          static int last_position = -2, last_direction = -2, epoch = -1;
+          auto *mqtt = id(mqtt_client);
+          if (!mqtt->is_connected()) return;
+          if (epoch != id(mqtt_epoch)) {
+            epoch = id(mqtt_epoch);
+            last_position = last_direction = -2;
+          }
+          auto *c = id(cover_${shade_id});
+          const int position = static_cast<int>(c->position * 100.0f + 0.5f);
+          int direction = 0;
+          if (c->current_operation == cover::COVER_OPERATION_OPENING) direction = 1;
+          else if (c->current_operation == cover::COVER_OPERATION_CLOSING) direction = -1;
+          if (position != last_position &&
+              mqtt->publish("${root}/shades/${shade_id}/position", to_string(position), 0, true)) {
+            last_position = position;
+          }
+          if (direction != last_direction &&
+              mqtt->publish("${root}/shades/${shade_id}/direction", to_string(direction), 0, true)) {
+            last_direction = direction;
+          }
+
+mqtt:
+  on_message:
+    - topic: ${root}/shades/${shade_id}/direction/set
+      then:
+        - lambda: |-
+            auto call = id(cover_${shade_id}).make_call();
+            if (x == "1") call.set_command_open();
+            else if (x == "-1") call.set_command_close();
+            else if (x == "0") call.set_command_stop();
+            else return;
+            call.perform();
+    - topic: ${root}/shades/${shade_id}/target/set
+      then:
+        - lambda: |-
+            char *end = nullptr;
+            const long value = std::strtol(x.c_str(), &end, 10);
+            if (end == x.c_str() || value < 0 || value > 100) return;
+            auto call = id(cover_${shade_id}).make_call();
+            call.set_position(value / 100.0f);
+            call.perform();

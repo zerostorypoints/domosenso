@@ -3,6 +3,52 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.5.0 (2026-11-28): an ESPHome radio node as the second firmware
+
+Adds the node as ESPHome firmware (SPEC-058): remote packages `esphome/node.yaml` and
+`esphome/shade.yaml`, the listen factory image, and a device file `domosenso add` writes from the new
+input `esphome_nodes`. New inputs: `firmware` (default `espsomfy-rts`), `esphome_nodes` (default
+empty), per cover `address`, `open_duration`, `close_duration`, `handsets`, `wind_retract`.
+
+### What a home on ESPSomfy-RTS does
+
+Nothing. With the default `firmware: espsomfy-rts` the rendered package is the same as 0.4.0's, and
+without `esphome_nodes` no device file is written. `domosenso update awnings --to 0.5.0` is enough.
+
+### What a home switching to ESPHome does
+
+Calm weather, daytime, someone at the awnings with a handset. Each step is a human's.
+
+1. Fill in the new inputs (README.md, "ESPHome node"): addresses and rolling codes from the old
+   node's `/controller` page, travel times from its shade settings, handsets and the wind sensor's
+   address from its frames or the listen image. `render`, then check the device file `add` wrote.
+2. Turn off any automation that moves the awnings for the duration
+   (`automation.awnings_retract_at_sunset`). Write down every shade's `lastRollingCode` from the old
+   node; nobody uses the awnings until step 7.
+3. Stop the frame bridge so its last will marks `<root>/bridge/status` offline.
+4. Read the old node's full flash over USB and keep it with its checksum in the home's private
+   folder (`esptool read-flash 0 0x400000 <file>`): it is the way back, and it holds the Wi-Fi
+   passphrase.
+5. Flash the device file over USB (`uvx esphome@2026.11.0 run <name>.yaml --device <port>`) and add
+   the node in Home Assistant's ESPHome integration.
+6. Before any command: `set_rolling_code_<shade_id>` with each old code plus a margin (the first
+   home used +20; inference that the motors accept it), then `mark_all_retracted` if the awnings
+   are retracted.
+7. Check each cover from Home Assistant (extend a little, stop, retract) and from the handset (Home
+   Assistant follows, the node sends nothing), and that `<root>/frames` shows the handset.
+8. `firmware: esphome` in the inputs, render and deploy: the wind sensor's availability moves to
+   `<root>/status`. Turn the automations back on.
+9. Over the next 72 hours compare the wind sensor's frames on `<root>/frames` with the old
+   baseline, and watch `Heap free` for a downward trend.
+
+Going back the same day: write the full flash image back with `esptool`, start the frame bridge,
+render with `firmware: espsomfy-rts`. The old node keeps its own rolling codes, which the motors
+have already passed by the ones the ESPHome node sent, so it needs them raised too (inference from
+how RTS counts).
+
+`<root>/frames` from the ESPHome node carries `address`, `command` and `code` only; anything that
+read `ts`, `rssi`, `bits` or `valid` there has to do without them.
+
 ## 0.4.0 (2026-11-04): optional assistant action metadata
 
 Adds a private managed `domosenso/assistant-actions/awnings.yaml` sidecar for awning extend/retract/STOP.

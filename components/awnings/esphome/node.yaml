@@ -1,0 +1,216 @@
+# domosenso component awnings: the Somfy RTS radio node on ESPHome (SPEC-058), the second firmware
+# next to ESPSomfy-RTS. An ESP32 with a CC1101 sends to the awnings' motors, hears their handsets and
+# the wind sensor, and serves the MQTT topics the awnings package reads and writes, the same ones
+# ESPSomfy-RTS and the frame bridge published. Home Assistant does not change.
+#
+# Shared as a remote package. A home's device file (device.yaml.j2) sets the substitutions below,
+# pulls this file once and shade.yaml once per cover, and adds Wi-Fi, the API key, OTA and the MQTT
+# password (a remote package reads no secret).
+#
+# Topics, under ${root}:
+#   status                  online/offline (birth, last will): the covers' availability
+#   bridge/status           online, retained, at connect and every 60 s. ESPHome has one last will,
+#                           so this one never goes offline; packages rendered with firmware: esphome
+#                           take the wind sensor's availability from status instead
+#   frames                  JSON {address, command, code}: the first frame of each burst heard
+#   wind_sensor/state       "1"/"0", one per burst from the wind sensor
+#   shades/N/...            shade.yaml
+#   esphome/...             the node's own entities (topic_prefix), so they cannot collide with those
+#
+# Derived from a working node (2026-11-22 to 2026-11-28): an M5Stack Atom Lite with an E07-M1101D,
+# three covers and a wind sensor, which also ran a Bluetooth proxy on the same board.
+
+substitutions:
+  name: awning-node
+  friendly_name: Awning node
+  root: espsomfy                # the awnings component's mqtt_root_topic
+  broker: mqtt.local            # the home's MQTT broker
+  mqtt_username: awnings
+  # Somfy RTS is 433.42 MHz. A CC1101 module's crystal error can need a correction on top: the tested
+  # E07-M1101D decoded only at 433.4755MHz (devices/cc1101.md, "Frequency correction").
+  frequency: 433.42MHz
+  # The tested module's settings: the closest to ESPSomfy-RTS's 99.97 kHz RX bandwidth, and 10 dBm.
+  filter_bandwidth: 102kHz
+  output_power: "10"
+  # The address of the listen-only virtual remote (it never transmits). Any 24-bit address no motor
+  # is paired with.
+  listener_address: "0x0D0500"
+  # The wind sensor's 24-bit address; 0 = none. Read it from the listen image's log.
+  wind_sensor_address: "0"
+  # The Atom Lite wiring of devices/cc1101.md.
+  pin_clk: GPIO33
+  pin_mosi: GPIO23
+  pin_miso: GPIO19
+  pin_cs: GPIO21
+  pin_gdo0: GPIO22              # TX data into the CC1101
+  pin_gdo2: GPIO25              # RX data out of it
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.11.0
+  project:
+    name: domosenso.awnings
+    version: 0.5.0  # the manifest's version (catalog_check)
+
+esp32:
+  board: m5stack-atom
+  variant: esp32
+  framework:
+    type: esp-idf
+
+logger:
+
+# A rolling code is saved after every frame sent; written at once, so a power cut cannot set a
+# counter back to a code the motors have already seen.
+preferences:
+  flash_write_interval: 0s
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/swoboda1337/somfy-esphome
+      ref: f0ce606b5b69bdca395791ee1b370215a8c6b505  # 80e9db7 (read in full) plus the play() signature fix, swoboda1337/somfy-esphome#3
+    components: [somfy]
+
+api:
+  actions:
+    # Tells every position model that its awning is retracted, without transmitting: after the
+    # first flash the time-based covers start at 50 %, and whenever the model and the awnings disagree.
+    - action: mark_all_retracted
+      then:
+        - lambda: |-
+            #ifdef USE_COVER  // the listen image has no covers
+            for (auto *c : App.get_covers()) {
+              c->position = cover::COVER_CLOSED;
+              c->current_operation = cover::COVER_OPERATION_IDLE;
+              c->publish_state();
+            }
+            #endif
+    # Retunes the radio until the next restart, for finding a module's frequency correction without
+    # a compile per step (devices/cc1101.md). The value that works goes into `frequency`.
+    - action: set_frequency
+      variables:
+        khz: float
+      then:
+        - lambda: |-
+            id(radio).set_frequency(khz * 1000.0f);
+            ESP_LOGI("awnings", "radio at %.3f kHz", khz);
+
+debug:
+  update_interval: 60s
+
+spi:
+  clk_pin: ${pin_clk}
+  mosi_pin: ${pin_mosi}
+  miso_pin: ${pin_miso}
+
+cc1101:
+  id: radio
+  cs_pin: ${pin_cs}
+  frequency: ${frequency}
+  filter_bandwidth: ${filter_bandwidth}
+  output_power: ${output_power}
+
+remote_receiver:
+  pin: ${pin_gdo2}
+  filter: 200us
+  idle: 6000us
+
+remote_transmitter:
+  pin: ${pin_gdo0}
+  carrier_duty_percent: 100%
+  non_blocking: true
+  on_transmit:
+    then:
+      - cc1101.begin_tx
+  on_complete:
+    then:
+      - cc1101.begin_rx
+
+globals:
+  # True while a cover moves only to follow a handset or the wind sensor: its actions must not transmit.
+  - id: syncing
+    type: bool
+    initial_value: "false"
+  # Counts MQTT connects; each shade publishes its position and direction again when it changes.
+  - id: mqtt_epoch
+    type: int
+    initial_value: "0"
+
+somfy:
+  # Every somfy entry decodes every frame. This one only listens: it reports each burst and the wind
+  # sensor; each shade's own entry (shade.yaml) follows its handsets and the wind.
+  - id: listener
+    address: ${listener_address}
+    on_command:
+      - lambda: |-
+          static std::map<uint32_t, uint16_t> last_code;
+          static std::map<uint32_t, uint32_t> last_ms;
+          const uint32_t now = millis();
+          // A press repeats the same frame; a sensor frame carries a status, not a counter.
+          const bool sensor = command == 0xE;
+          if (sensor ? (last_ms.count(address) && now - last_ms[address] < 3000)
+                     : (last_code.count(address) && last_code[address] == code)) {
+            return;
+          }
+          last_code[address] = code;
+          last_ms[address] = now;
+          ESP_LOGI("awnings", "frame address %u (0x%06X) command 0x%X code %u",
+                   (unsigned) address, (unsigned) address, (unsigned) command, (unsigned) code);
+          char frame[96];
+          snprintf(frame, sizeof(frame), "{\"address\":%u,\"command\":%u,\"code\":%u}",
+                   (unsigned) address, (unsigned) command, (unsigned) code);
+          id(mqtt_client).publish("${root}/frames", frame);
+          const uint32_t wind = ${wind_sensor_address};
+          if (sensor && wind != 0 && address == wind) {
+            id(mqtt_client).publish("${root}/wind_sensor/state", (code & 1) ? "1" : "0");
+          }
+
+interval:
+  # The wind sensor's availability topic, retained. A publish only at connect did not reach the
+  # broker on the tested node's first boot, so it is repeated.
+  - interval: 60s
+    then:
+      - if:
+          condition: mqtt.connected
+          then:
+            - mqtt.publish:
+                topic: ${root}/bridge/status
+                payload: online
+                retain: true
+
+sensor:
+  - platform: debug
+    free:
+      name: Heap free
+    block:
+      name: Heap max block
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+
+text_sensor:
+  - platform: debug
+    reset_reason:
+      name: Reset reason
+
+mqtt:
+  id: mqtt_client
+  broker: ${broker}
+  username: ${mqtt_username}
+  topic_prefix: ${root}/esphome
+  discovery: false
+  log_topic: null
+  birth_message:
+    topic: ${root}/status
+    payload: online
+  will_message:
+    topic: ${root}/status
+    payload: offline
+  on_connect:
+    - mqtt.publish:
+        topic: ${root}/bridge/status
+        payload: online
+        retain: true
+    - lambda: "id(mqtt_epoch) += 1;"

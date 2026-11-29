@@ -65,6 +65,11 @@
       "espsomfy_rts"
      ],
      "manufacturer": "rstrouse*"
+    },
+    {
+     "integration": "mqtt",
+     "manufacturer": "domosenso",
+     "model": "awnings"
     }
    ],
    "name": "CC1101 radio module",

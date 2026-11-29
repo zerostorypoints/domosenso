@@ -76,7 +76,7 @@ image, or code from this catalog.
 | part | for | what it is | how it gets there |
 |---|---|---|---|
 | MQTT broker | `awnings` (any device that speaks MQTT) | ready image `eclipse-mosquitto:2.1.2-alpine`, the home's own (one broker serves every MQTT device) | the home template's `services/mosquitto/` (compose file and config: no anonymous access, one login per client), copied into the home when it has no broker |
-| frame bridge | `awnings` | **code from this catalog**: `bridge.py` and a `Dockerfile` on `python:3.14-slim` with `websockets` 15.0.1 and `paho-mqtt` 2.1.0; no image is published | `add` copies the files to the home's `services/frame-bridge/`; from there to the host, `bridge.env` from `bridge.env.example`, then `docker compose up -d --build` |
+| frame bridge | `awnings` on ESPSomfy-RTS | **code from this catalog**: `bridge.py` and a `Dockerfile` on `python:3.14-slim` with `websockets` 15.0.1 and `paho-mqtt` 2.1.0; no image is published | `add` copies the files to the home's `services/frame-bridge/`; from there to the host, `bridge.env` from `bridge.env.example`, then `docker compose up -d --build` |
 | `cloudflared` connector | `remote-access` (unreleased) | ready image `cloudflare/cloudflared:2026.10.1` | `add` copies the compose file to the home's `services/cloudflared/`; on the host with the tunnel token in a file, `docker compose up -d` |
 
 **On your computer**
@@ -92,7 +92,8 @@ image, or code from this catalog.
 | part | for | what it is | how it gets there |
 |---|---|---|---|
 | ESPHome firmware (BLE proxies, radar boards) | `bermuda-presence` | compiled on your computer from the home's device file (`add` writes one per proxy from the inputs), which pulls the component's ESPHome package from this repository at its tag (`github://zerostorypoints/domosenso/components/bermuda-presence/esphome/ble-proxy.yaml@bermuda-presence/0.2.1`) | first flash over USB, later over Wi-Fi |
-| ESPSomfy-RTS 2.4.6 | `awnings` | ready binary from the project's GitHub releases (rstrouse/ESPSomfy-RTS, `SomfyController.onboard.esp32.bin`) | `esptool` over USB (`erase-flash`, then `write-flash 0x0 <bin>`); Wi-Fi and the radio pins afterwards in its own web page |
+| ESPHome firmware (the awnings' radio node) | `awnings` 0.5.0, `firmware: esphome` | compiled with ESPHome 2026.11.0 on your computer from the home's device file (`add` writes it from `esphome_nodes`), which pulls `github://zerostorypoints/domosenso/components/awnings/esphome/node.yaml@awnings/0.5.0` and `shade.yaml` once per cover at the same tag; the external component `swoboda1337/somfy-esphome` is pinned at a commit. No frame bridge | first flash over USB (the listen image `listen.factory.yaml` first, for the addresses and the frequency), later over Wi-Fi |
+| ESPSomfy-RTS 2.4.6 | `awnings`, `firmware: espsomfy-rts` (default) | ready binary from the project's GitHub releases (rstrouse/ESPSomfy-RTS, `SomfyController.onboard.esp32.bin`) | `esptool` over USB (`erase-flash`, then `write-flash 0x0 <bin>`); Wi-Fi and the radio pins afterwards in its own web page |
 | the knob's ESPHome firmware | `knob` | compiled on your computer: the first time the factory image from a catalog checkout (`components/knob/esphome/knob.factory.yaml`), then the home's device file, which pulls the component's package at its tag | the factory image over USB once, the device file over Wi-Fi right after and for every update |
 | Home Assistant Companion app | `ramka` | ready app from the Play Store; Android System WebView 123 or newer comes with Android | the tablet's store (`docs/tablet-setup.md`) |
 
@@ -113,7 +114,7 @@ Assistant (`ghcr.io/esphome/esphome`, host network); the catalog does not test t
 | `climate-air` | temperature/humidity sensors per room, a `weather` entity | indoor averages and extremes, outside figures, most humid room, lowest battery |
 | `bermuda-presence` | ESPHome BLE proxies (M5Stack Atom Lite) and the Bermuda integration | which room each phone is in |
 | `plants` | Mi Flora sensors | plant entities, water reminder, silent-sensor alert |
-| `awnings` | Somfy RTS awnings, an ESPSomfy-RTS node | MQTT covers, wind sensor watch, sunset retract |
+| `awnings` | Somfy RTS awnings, a radio node on ESPSomfy-RTS or ESPHome | MQTT covers, wind sensor watch, sunset retract |
 | `lights` | Hue rooms | room lights that follow reachable bulbs, lights-on count, lowest Hue battery |
 
 Each component's `component.yaml` lists its inputs (your entity ids, names, rooms) and what it
