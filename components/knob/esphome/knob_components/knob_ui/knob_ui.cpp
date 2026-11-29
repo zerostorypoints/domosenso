@@ -15,6 +15,7 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
+#include "icons.h"
 #include "palette.h"
 
 namespace esphome::knob_ui {
@@ -49,20 +50,21 @@ static constexpr size_t RING_LEDS = 12;  // 13 driven, 12 fitted
 
 // DRV2605 library effects. No haptic per detent: the knob has its own mechanical click.
 static constexpr int HAPTIC_END = 1;     // Strong Click 100%: a turn reaches 0 or 100
-static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a quick action runs
+static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a shortcut runs
 
 static const char *const HOME_ID = "_home";
-// The Media mode's pseudo-area: Home Assistant resolves it to the area whose player plays, else the
-// last one used, else the first (SPEC-059 amendment 15).
-static const char *const MEDIA_ID = "_media";
+// The view of Home's overview (the integration's HOME_VIEW); Home's rooms are `<area>/carousel`.
+static const char *const OVERVIEW_VIEW = "overview";
 
-// The menu's modes as the model's `modes` names them, in Mode's order, and their labels' keys.
-static const char *const MODE_NAMES[MENU_ITEMS] = {"rooms", "climate", "media", "lights"};
-static const char *const MODE_KEYS[MENU_ITEMS] = {"menu_rooms", "menu_climate", "menu_media", "menu_lights"};
-static const char *const MODE_FALLBACKS[MENU_ITEMS] = {"Rooms", "Climate & air", "Media", "Lights"};
-// Where each item sits, clockwise from 12 o'clock.
-static const int MENU_X[MENU_ITEMS] = {0, 104, 0, -104};
-static const int MENU_Y[MENU_ITEMS] = {-108, 0, 108, 0};
+// The apps in App's order: the names the model's `apps` and the start view (`app:<name>`) use,
+// their strings' keys and fallbacks, and their icons (icons.yaml).
+static const char *const APP_NAMES[APP_COUNT] = {"launcher", "shortcuts", "media", "light", "room", "home"};
+static const char *const APP_KEYS[APP_COUNT] = {"", "app_shortcuts", "app_media", "app_light", "app_room", "app_home"};
+static const char *const APP_FALLBACKS[APP_COUNT] = {"", "Shortcuts", "Media", "Light", "Room", "Home"};
+static const char *const APP_ICONS[APP_COUNT] = {"mdi:home", "mdi:lightning-bolt", "mdi:music", "mdi:lightbulb",
+                                                 "mdi:thermometer", "mdi:home"};
+// The view each app reports in its focus (Home: OVERVIEW_VIEW or "carousel", by subpage).
+static const char *const APP_VIEWS[APP_COUNT] = {"launcher", "shortcuts", "media", "light", "climate", "carousel"};
 
 // --- helpers ------------------------------------------------------------------------------------
 
@@ -140,15 +142,14 @@ void KnobUI::setup() {
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);  // no Wi-Fi off during an OTA
 #endif
-  // A new key with the mode added: the old record (area and view only) is not read as this one.
-  this->last_pref_ = global_preferences->make_preference<LastView>(fnv1_hash("knob_last_view_2"));
+  // A new key for protocol v2's apps: v1's record (a mode, an area and a view) is not read as one.
+  this->last_pref_ = global_preferences->make_preference<LastView>(fnv1_hash("knob_last_view_3"));
   if (!this->last_pref_.load(&this->last_)) {
     memset(&this->last_, 0, sizeof(this->last_));
   }
   this->last_.area[sizeof(this->last_.area) - 1] = 0;
-  this->last_.view[sizeof(this->last_.view) - 1] = 0;
-  if (this->last_.mode >= MENU_ITEMS)
-    this->last_.mode = 0;
+  if (this->last_.app >= APP_COUNT)
+    this->last_.app = 0;
   this->apply_backlight_();
 }
 
@@ -156,7 +157,7 @@ void KnobUI::dump_config() {
   ESP_LOGCONFIG(TAG, "Knob UI (protocol v%d):", PROTOCOL_VERSION);
   ESP_LOGCONFIG(TAG, "  Model limit: %u bytes (warn above %u)", (unsigned) MAX_MODEL_BYTES,
                 (unsigned) MODEL_WARN_BYTES);
-  ESP_LOGCONFIG(TAG, "  Last view: %s '%s' '%s'", MODE_NAMES[this->last_.mode], this->last_.area, this->last_.view);
+  ESP_LOGCONFIG(TAG, "  Last app: %s '%s'", APP_NAMES[this->last_.app], this->last_.area);
 }
 
 void KnobUI::loop() {
@@ -305,93 +306,83 @@ void KnobUI::set_model(const std::string &json) {
     this->render_();
     return;
   }
-  const Mode keep_mode = this->mode_;
-  const std::string keep_area = this->area_();
-  const std::string keep_view = this->mode_ != Mode::ROOMS || this->level_ == Level::ROOM ? this->view_name_() : "";
+  const App keep_app = this->app_;
+  const App keep_from = this->from_;
+  const std::string keep_home = this->home_idx_ < this->home_.size() ? this->home_[this->home_idx_].id : "";
   const Overlay keep_overlay = this->overlay_;
 
   this->strings_.clear();
   for (JsonPairConst kv : root["strings"].as<JsonObjectConst>())
     this->strings_[kv.key().c_str()] = cut_label(str_of(kv.value()));
-  this->carousel_.clear();
-  for (JsonObjectConst e : root["carousel"].as<JsonArrayConst>()) {
-    if (this->carousel_.size() >= MAX_CAROUSEL)
-      break;
-    Entry entry{str_of(e["id"]), cut_label(str_of(e["label"])), {}};
-    if (entry.id.empty())
-      continue;
-    for (JsonVariantConst v : e["views"].as<JsonArrayConst>()) {
-      const std::string view = str_of(v);
-      if (view == "media" || view == "light" || view == "climate")  // the views this firmware draws
-        entry.views.push_back(view);
-    }
-    this->carousel_.push_back(std::move(entry));
-  }
-  this->media_entity_.clear();
+  // The knob's own room; null: the device has no area (the launcher has Home only).
+  JsonObjectConst room = root["room"].as<JsonObjectConst>();
+  this->room_id_ = room.isNull() ? "" : str_of(room["id"]);
+  this->room_label_ = room.isNull() ? "" : cut_label(str_of(room["label"]));
+  this->room_climate_ = !this->room_id_.empty() && (room["climate"] | false);
+  JsonObjectConst media = root["media"].as<JsonObjectConst>();
+  this->media_entity_ = media.isNull() ? "" : str_of(media["entity"]);
   this->sources_.clear();
-  for (JsonPairConst kv : root["media"].as<JsonObjectConst>()) {
-    this->media_entity_[kv.key().c_str()] = str_of(kv.value()["entity"]);
-    auto &list = this->sources_[kv.key().c_str()];
-    for (JsonVariantConst s : kv.value()["sources"].as<JsonArrayConst>())
-      if (list.size() < MAX_SOURCES)
-        list.push_back(str_of(s));  // whole: sent back in "source:<name>"; cut for display only
-  }
+  for (JsonVariantConst s : media["sources"].as<JsonArrayConst>())
+    if (this->sources_.size() < MAX_SOURCES)
+      this->sources_.push_back(str_of(s));  // whole: sent back in "source:<name>"; cut for display only
+  JsonObjectConst light = root["light"].as<JsonObjectConst>();
+  this->light_entity_ = light.isNull() ? "" : str_of(light["entity"]);
   this->scenes_.clear();
-  for (JsonPairConst kv : root["light"].as<JsonObjectConst>()) {
-    auto &list = this->scenes_[kv.key().c_str()];
-    for (JsonObjectConst s : kv.value()["scenes"].as<JsonArrayConst>())
-      if (list.size() < MAX_SCENES)
-        list.push_back(Scene{str_of(s["id"]), cut_label(str_of(s["label"]))});
-  }
-  this->actions_.clear();
-  for (JsonPairConst kv : root["actions"].as<JsonObjectConst>()) {
-    auto &list = this->actions_[kv.key().c_str()];
-    for (JsonObjectConst a : kv.value().as<JsonArrayConst>())
-      if (list.size() < MAX_ACTIONS && !str_of(a["id"]).empty())
-        list.push_back(Action{str_of(a["id"]), cut_label(str_of(a["label"])), a["confirm"] | false});
-  }
-  // Step 2 (amendment 15): the menu's modes and what the lens and the Lights mode go through. An
-  // integration without these keys offers only Rooms; unknown modes are ignored.
-  this->modes_.clear();
-  this->modes_known_ = root["modes"].is<JsonArrayConst>();
-  for (JsonVariantConst m : root["modes"].as<JsonArrayConst>())
-    this->modes_.insert(str_of(m));
-  this->climate_rooms_.clear();
-  for (JsonObjectConst r : root["climate_rooms"].as<JsonArrayConst>()) {
-    if (this->climate_rooms_.size() >= MAX_CLIMATE_ROOMS)
+  for (JsonObjectConst s : light["scenes"].as<JsonArrayConst>())
+    if (this->scenes_.size() < MAX_SCENES)
+      this->scenes_.push_back(Scene{str_of(s["id"]), cut_label(str_of(s["label"]))});
+  this->shortcuts_.clear();
+  for (JsonObjectConst a : root["shortcuts"].as<JsonArrayConst>())
+    if (this->shortcuts_.size() < MAX_SHORTCUTS && !str_of(a["id"]).empty())
+      this->shortcuts_.push_back(
+          Shortcut{str_of(a["id"]), cut_label(str_of(a["label"])), str_of(a["icon"]), a["confirm"] | false});
+  this->home_.clear();
+  for (JsonObjectConst e : root["home"].as<JsonArrayConst>()) {
+    if (this->home_.size() >= MAX_HOME)
       break;
-    ClimateRoom room{str_of(r["id"]), cut_label(str_of(r["label"])), r["outside"] | false};
-    if (!room.id.empty())
-      this->climate_rooms_.push_back(std::move(room));
+    HomeEntry entry{str_of(e["id"]), cut_label(str_of(e["label"]))};
+    if (!entry.id.empty())
+      this->home_.push_back(std::move(entry));
   }
-  this->light_rooms_.clear();
-  for (JsonVariantConst r : root["light_rooms"].as<JsonArrayConst>()) {
-    const std::string id = str_of(r);
-    // Only a room the model gives a light: the Lights mode turns model.light[<id>].
-    if (this->light_rooms_.size() < MAX_LIGHT_ROOMS && !id.empty() && this->scenes_.count(id))
-      this->light_rooms_.push_back(id);
+  // The ring: the apps the model lists that this firmware draws and that have something behind
+  // them, once each, in the model's order. Room is the centre, never a ring entry.
+  this->apps_.clear();
+  for (JsonVariantConst v : root["apps"].as<JsonArrayConst>()) {
+    const std::string name = str_of(v);
+    for (size_t i = (size_t) App::SHORTCUTS; i < APP_COUNT; i++) {
+      const App app = (App) i;
+      if (name != APP_NAMES[i] || app == App::ROOM ||
+          std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end())
+        continue;
+      const bool has = app == App::SHORTCUTS ? !this->shortcuts_.empty()
+                       : app == App::MEDIA   ? !this->media_entity_.empty()
+                       : app == App::LIGHT   ? !this->light_entity_.empty()
+                                             : !this->home_.empty();
+      if (has && this->apps_.size() < Launcher::MAX_ENTRIES)
+        this->apps_.push_back(app);
+    }
   }
-  ESP_LOGI(TAG, "model v%d: %u carousel entries, %u climate rooms, %u light rooms, modes %s, lang %s",
-           this->version_seen_, (unsigned) this->carousel_.size(), (unsigned) this->climate_rooms_.size(),
-           (unsigned) this->light_rooms_.size(), this->modes_known_ ? "sent" : "absent (Rooms only)",
+  ESP_LOGI(TAG, "model v%d: room %s%s, %u apps, %u shortcuts, %u Home pages, lang %s", this->version_seen_,
+           this->room_id_.empty() ? "(none)" : this->room_id_.c_str(), this->room_climate_ ? " (climate)" : "",
+           (unsigned) this->apps_.size(), (unsigned) this->shortcuts_.size(), (unsigned) this->home_.size(),
            str_of(root["lang"]).c_str());
 
-  this->model_ok_ = !this->carousel_.empty();
+  this->model_ok_ = !this->home_.empty();  // Home always has the overview
   this->overlay_ = Overlay::NONE;
   if (!this->started_ && this->model_ok_) {
     this->started_ = true;  // the first model since boot: the start view
     this->apply_start_view_(true);
   } else {
-    this->restore_(keep_mode, keep_area, keep_view);  // the same place, if the new model still has it
-    const bool same = this->area_() == keep_area && this->view_name_() == keep_view;
-    if ((keep_overlay == Overlay::SOURCES || keep_overlay == Overlay::SCENES) && same) {
+    // The same place, if the new model still has it; else the launcher.
+    // The Shortcuts wheel keeps its pick on the same shortcut when it is still there.
+    this->place_(keep_app, keep_home, true);
+    this->from_ = this->app_present_(keep_from) ? keep_from : App::LAUNCHER;
+    if ((keep_overlay == Overlay::SOURCES || keep_overlay == Overlay::SCENES) && this->app_ == keep_app) {
       // An open wheel stays open on its new list (the active amplifier may have changed), the
-      // pick on the same entry when it is still there.
+      // pick on the same entry when it is still there. A shortcut waiting to confirm is cancelled.
       this->overlay_ = keep_overlay;
       if (!this->load_wheel_(true))
         this->overlay_ = Overlay::NONE;
-    } else if (keep_overlay == Overlay::MENU) {
-      this->open_menu_(true);  // the items' state follows the new model
     }
   }
   this->focus_area_.clear();  // a new model: Home Assistant gets the focus again, and pushes its values
@@ -408,8 +399,12 @@ void KnobUI::set_values(const std::string &json) {
   const std::string area = str_of(root["area"]);
   const std::string view = str_of(root["view"]);
   const uint32_t now = millis();
-  // The local value wins over a push that may predate it (see LOCAL_HOLD_MS).
-  const bool hold = this->last_local_key_ == area + "/" + view && now - this->last_local_ms_ < LOCAL_HOLD_MS;
+  // The local value wins over a push that may predate it (see LOCAL_HOLD_MS): a turn in Media or
+  // Light, also when the push is the launcher's, which carries the same player's and light's values.
+  const bool recent = now - this->last_local_ms_ < LOCAL_HOLD_MS;
+  const bool hold_media = recent && this->last_local_key_ == area + "/media";
+  const bool hold_light = recent && this->last_local_key_ == area + "/light";
+  const bool hold = hold_media || hold_light;
   JsonObjectConst media = root["media"].as<JsonObjectConst>();
   if (!media.isNull()) {
     MediaValues &m = this->media_[area];
@@ -418,15 +413,9 @@ void KnobUI::set_values(const std::string &json) {
     m.title = str_of(media["title"]);
     m.artist = str_of(media["artist"]);
     m.source = str_of(media["source"]);
-    if (!hold)
-    {
+    if (!hold_media) {
       int volume;
       m.volume = number_of(media["volume"], volume) ? clamp_percent(volume) : -1;
-    }
-    if (area == MEDIA_ID) {
-      // The area `_media` stands for: its sources are the input wheel's list.
-      this->media_area_ = str_of(media["area"]);
-      this->media_label_ = cut_label(str_of(media["area_label"]));
     }
   }
   JsonObjectConst climate = root["climate"].as<JsonObjectConst>();
@@ -466,7 +455,7 @@ void KnobUI::set_values(const std::string &json) {
     LightValues &l = this->light_[area];
     l.known = true;
     l.scene = str_of(light["scene"]);
-    if (!hold) {
+    if (!hold_light) {
       int brightness = 0;
       l.on = light["on"] | false;
       l.brightness = l.on && number_of(light["brightness"], brightness) ? clamp_percent(brightness) : 0;
@@ -545,7 +534,7 @@ void KnobUI::set_values(const std::string &json) {
   }
   if ((this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES) &&
       key == this->area_() + "/" + this->view_name_() && !this->load_wheel_(true))
-    this->overlay_ = Overlay::NONE;  // the ✓ (and in Media mode the list) follow the push
+    this->overlay_ = Overlay::NONE;  // the ✓ follows the push
   this->render_();  // also when turn_value_ ignored the detents (no volume, player off)
 }
 
@@ -672,46 +661,20 @@ void KnobUI::report_focus_(bool now) {
 
 // --- navigation ---------------------------------------------------------------------------------
 
-const Entry *KnobUI::entry_ptr_() const {
-  return this->entry_ < this->carousel_.size() ? &this->carousel_[this->entry_] : nullptr;
-}
-
+// The area and view of the focus: the room's (`<room>/<app's view>`), Home's subpage (`_home/overview`
+// or `<area>/carousel`); without a room the launcher stands on the overview.
 std::string KnobUI::area_() const {
-  switch (this->mode_) {
-    case Mode::CLIMATE:
-      if (this->climate_idx_ < this->climate_rooms_.size())
-        return this->climate_rooms_[this->climate_idx_].id;
-      break;
-    case Mode::MEDIA:
-      return MEDIA_ID;
-    case Mode::LIGHTS:
-      if (this->light_idx_ < this->light_rooms_.size())
-        return this->light_rooms_[this->light_idx_];
-      break;
-    case Mode::ROOMS:
-      break;
-  }
-  const Entry *e = this->entry_ptr_();
-  return e != nullptr ? e->id : std::string(HOME_ID);
+  if (this->app_ == App::HOME)
+    return this->home_idx_ < this->home_.size() ? this->home_[this->home_idx_].id : std::string(HOME_ID);
+  return this->room_id_.empty() ? std::string(HOME_ID) : this->room_id_;
 }
 
 std::string KnobUI::view_name_() const {
-  switch (this->mode_) {
-    case Mode::CLIMATE:
-      return "climate";
-    case Mode::MEDIA:
-      return "media";
-    case Mode::LIGHTS:
-      return "light";
-    case Mode::ROOMS:
-      break;
-  }
-  const Entry *e = this->entry_ptr_();
-  if (e == nullptr || e->id == HOME_ID)
-    return "overview";
-  if (this->level_ == Level::CAROUSEL || this->view_ >= e->views.size())
-    return "carousel";
-  return e->views[this->view_];
+  if (this->app_ == App::HOME)
+    return this->area_() == HOME_ID ? OVERVIEW_VIEW : "carousel";
+  if (this->room_id_.empty())
+    return OVERVIEW_VIEW;
+  return APP_VIEWS[(int) this->app_];
 }
 
 std::string KnobUI::str_(const char *key, const char *fallback) const {
@@ -728,125 +691,118 @@ std::string KnobUI::state_text_(const std::string &state) const {
   return state;
 }
 
-std::string KnobUI::label_of_(const std::string &area) const {
-  if (area == MEDIA_ID)
-    return !this->media_label_.empty() ? this->media_label_ : this->str_("menu_media", "Media");
-  for (const auto &e : this->carousel_)
-    if (e.id == area)
-      return e.label;
-  for (const auto &r : this->climate_rooms_)
-    if (r.id == area)
-      return r.label;
-  return area;
-}
+std::string KnobUI::app_name_(App app) const { return this->str_(APP_KEYS[(int) app], APP_FALLBACKS[(int) app]); }
 
-std::string KnobUI::sources_area_(const std::string &area) const {
-  return area == MEDIA_ID ? this->media_area_ : area;
-}
+const char *KnobUI::app_icon_(App app) const { return icon_glyph(APP_ICONS[(int) app]); }
 
-// A mode has something to show: the lens its rooms, Media a player, Lights its rooms.
-bool KnobUI::mode_has_(Mode mode) const {
-  switch (mode) {
-    case Mode::ROOMS:
-      return !this->carousel_.empty();
-    case Mode::CLIMATE:
-      return !this->climate_rooms_.empty();
-    case Mode::MEDIA:
-      return !this->media_entity_.empty();
-    case Mode::LIGHTS:
-      return !this->light_rooms_.empty();
+uint32_t KnobUI::app_color_(App app) const {
+  switch (app) {
+    case App::SHORTCUTS:
+      return C_SHORTCUTS;
+    case App::MEDIA:
+      return C_MEDIA;
+    case App::LIGHT:
+      return C_LIGHT;
+    case App::ROOM: {
+      // The room's air level: its Climate & air values, else the launcher's summary.
+      std::string level;
+      if (auto c = this->climate_.find(this->room_id_); c != this->climate_.end())
+        level = c->second.air_level;
+      if (auto u = this->summary_.find(this->room_id_); level.empty() && u != this->summary_.end())
+        level = u->second.air_level;
+      const uint32_t color = level_color(level);
+      return color == C_GREY ? C_TEXT : color;
+    }
+    case App::HOME:
+      return C_HOME;
+    case App::LAUNCHER:
+      break;
   }
-  return false;
+  return C_TEXT;
 }
 
-// A menu item can be chosen: the model lists its mode and it has something in it (Review Focus 1:
-// never an empty screen). Without `modes` (an integration before step 2) only Rooms: such an
-// integration does not resolve `_media`.
-bool KnobUI::mode_enabled_(Mode mode) const {
-  if (!this->mode_has_(mode))
-    return false;
-  if (!this->modes_known_)
-    return mode == Mode::ROOMS;
-  return this->modes_.count(MODE_NAMES[(int) mode]) > 0;
+// An app can be opened: on the ring (the model lists it), Room when the room has Climate & air.
+bool KnobUI::app_present_(App app) const {
+  if (app == App::LAUNCHER)
+    return true;
+  if (app == App::ROOM)
+    return this->room_climate_;
+  return std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end();
 }
 
-void KnobUI::go_to_(const std::string &area, const std::string &view) {
+// Stands on `app` (the launcher when the model lacks it) and, in Home, on the subpage of
+// `home_area` (else the one it showed, within the new list). No focus, no drawing.
+void KnobUI::place_(App app, const std::string &home_area, bool keep_pick) {
   this->overlay_ = Overlay::NONE;
-  this->mode_ = Mode::ROOMS;
-  this->level_ = Level::CAROUSEL;
-  this->entry_ = 0;
-  this->view_ = 0;
-  for (size_t i = 0; i < this->carousel_.size(); i++) {
-    if (this->carousel_[i].id != area)
-      continue;
-    this->entry_ = i;
-    const auto &views = this->carousel_[i].views;
-    auto it = std::find(views.begin(), views.end(), view);
-    if (area != HOME_ID && it != views.end()) {
-      this->level_ = Level::ROOM;
-      this->view_ = it - views.begin();
+  this->app_ = this->app_present_(app) ? app : App::LAUNCHER;
+  for (size_t i = 0; i < this->home_.size(); i++)
+    if (this->home_[i].id == home_area)
+      this->home_idx_ = i;
+  if (this->home_idx_ >= this->home_.size())
+    this->home_idx_ = 0;
+  if (this->app_ == App::LAUNCHER)
+    this->ring_pick_ = std::min<int>(this->ring_pick_, std::max<int>(0, (int) this->apps_.size() - 1));
+  if (this->app_ == App::SHORTCUTS)
+    this->load_wheel_(keep_pick);
+}
+
+// Opens an app from the launcher; `keep_pick`: back to it by a swipe down, the Shortcuts wheel on
+// the entry it showed.
+void KnobUI::enter_app_(App app, bool keep_pick) {
+  if (!this->app_present_(app))
+    return;
+  ESP_LOGD(TAG, "app %s", APP_NAMES[(int) app]);
+  this->place_(app, "", keep_pick);
+  this->after_move_();
+}
+
+// Hold anywhere, or a swipe down in an app: the launcher, the highlight on the app it came from.
+// Closes any overlay and cancels a shortcut waiting to confirm.
+void KnobUI::open_launcher_() {
+  if (this->app_ == App::LAUNCHER) {
+    if (this->overlay_ != Overlay::NONE) {
+      this->overlay_ = Overlay::NONE;
+      this->render_();
     }
     return;
   }
+  this->from_ = this->app_;
+  auto it = std::find(this->apps_.begin(), this->apps_.end(), this->app_);
+  this->ring_pick_ = it != this->apps_.end() ? it - this->apps_.begin() : 0;
+  ESP_LOGD(TAG, "launcher (from %s)", APP_NAMES[(int) this->from_]);
+  this->place_(App::LAUNCHER, "", false);
+  this->after_move_();
 }
 
-// The place in a mode; a mode that is gone or empty falls back to the carousel at `area`.
-void KnobUI::restore_(Mode mode, const std::string &area, const std::string &view) {
-  // A shorter carousel in a new model: the Rooms position stays inside it, for a later return.
-  if (this->entry_ >= this->carousel_.size()) {
-    this->entry_ = 0;
-    this->view_ = 0;
-  }
-  if (const Entry *e = this->entry_ptr_(); e != nullptr && this->view_ >= e->views.size())
-    this->view_ = 0;
-  if (mode == Mode::ROOMS || !this->mode_enabled_(mode)) {
-    this->go_to_(mode == Mode::ROOMS ? area : HOME_ID, view);
-    return;
-  }
-  this->overlay_ = Overlay::NONE;
-  this->mode_ = mode;
-  if (mode == Mode::CLIMATE) {
-    this->climate_idx_ = 0;
-    for (size_t i = 0; i < this->climate_rooms_.size(); i++)
-      if (this->climate_rooms_[i].id == area)
-        this->climate_idx_ = i;
-  } else if (mode == Mode::LIGHTS) {
-    this->light_idx_ = 0;
-    for (size_t i = 0; i < this->light_rooms_.size(); i++)
-      if (this->light_rooms_[i] == area)
-        this->light_idx_ = i;
-  }
-}
-
+// The start view: `last` (the app used last, kept across reboots; only at boot), `launcher`, or
+// `app:<shortcuts|media|light|room|home>`; an app the model lacks opens the launcher, any other
+// value reads as `last`.
 void KnobUI::apply_start_view_(bool boot) {
   const std::string &start = this->start_view_;
-  if (start == "last") {
-    if (boot)
-      this->restore_((Mode) this->last_.mode, this->last_.area, this->last_.view);
-  } else if (start == HOME_ID || start == "mode:rooms") {
-    this->go_to_(HOME_ID, "");
-  } else if (start.rfind("mode:", 0) == 0) {
-    // A mode's first screen; a mode that is empty or unknown opens the overview.
-    Mode mode = Mode::ROOMS;
-    for (size_t i = 1; i < MENU_ITEMS; i++)
-      if (start == std::string("mode:") + MODE_NAMES[i])
-        mode = (Mode) i;
-    if (mode == Mode::ROOMS)
-      ESP_LOGW(TAG, "start view '%s' is not a mode this firmware knows", start.c_str());
-    this->restore_(mode, "", "");
-  } else {
-    const size_t slash = start.find('/');
-    if (slash == std::string::npos) {
-      ESP_LOGW(TAG, "start view '%s' is not last, _home, mode:<mode> or <area>/<view>", start.c_str());
-      return;
-    }
-    this->go_to_(start.substr(0, slash), start.substr(slash + 1));
+  if (start == "launcher") {
+    this->place_(App::LAUNCHER, "", false);
+    this->from_ = App::LAUNCHER;  // a launcher that is the start view: a swipe down does nothing
+  } else if (start.rfind("app:", 0) == 0) {
+    App app = App::LAUNCHER;
+    for (size_t i = (size_t) App::SHORTCUTS; i < APP_COUNT; i++)
+      if (start == std::string("app:") + APP_NAMES[i])
+        app = (App) i;
+    if (app == App::LAUNCHER)
+      ESP_LOGW(TAG, "start view '%s' is not an app this firmware knows: the launcher", start.c_str());
+    else if (!this->app_present_(app))
+      ESP_LOGD(TAG, "start view '%s': the model has no such app, the launcher", start.c_str());
+    this->place_(app, HOME_ID, false);  // Home starts on the overview
+    if (this->app_ == App::LAUNCHER)
+      this->from_ = App::LAUNCHER;
+  } else if (boot) {
+    if (start != "last")
+      ESP_LOGW(TAG, "start view '%s' is not last, launcher or app:<app>: read as last", start.c_str());
+    this->place_((App) this->last_.app, this->last_.area, false);
   }
   this->after_move_();
 }
 
 void KnobUI::after_move_() {
-  this->confirm_pending_ = false;
   this->remember_();
   // A trailing turn of the view just left goes now, with its own area and view.
   if (this->turn_.active && (this->turn_.area != this->area_() || this->turn_.view != this->view_name_()))
@@ -858,15 +814,13 @@ void KnobUI::after_move_() {
 void KnobUI::remember_() {
   if (!this->model_ok_)
     return;
-  const std::string area = this->area_();
-  const std::string view = this->mode_ != Mode::ROOMS || this->level_ == Level::ROOM ? this->view_name_() : "";
-  const uint8_t mode = (uint8_t) this->mode_;
-  if (area == this->last_.area && view == this->last_.view && mode == this->last_.mode)
+  const uint8_t app = (uint8_t) this->app_;
+  const std::string area = this->app_ == App::HOME ? this->area_() : "";
+  if (app == this->last_.app && area == this->last_.area)
     return;
   memset(&this->last_, 0, sizeof(this->last_));
   strncpy(this->last_.area, area.c_str(), sizeof(this->last_.area) - 1);
-  strncpy(this->last_.view, view.c_str(), sizeof(this->last_.view) - 1);
-  this->last_.mode = mode;
+  this->last_.app = app;
   this->last_pref_.save(&this->last_);  // written to flash with ESPHome's flash_write_interval
 }
 
@@ -882,61 +836,40 @@ void KnobUI::step(int delta) {
   if (!this->model_ok_)
     return;
   switch (this->overlay_) {
-    case Overlay::ACTIONS: {
-      const int n = this->radial_.size();
-      if (n > 0)
-        this->pick_ = ((this->pick_ + delta) % n + n) % n;
-      this->confirm_pending_ = false;
-      this->render_();
-      return;
-    }
     case Overlay::SOURCES:
     case Overlay::SCENES:
       this->wheel_.step(delta);
       this->render_();
       return;
-    case Overlay::MENU: {
-      // The next item that can be chosen, either way round; greyed ones are passed over.
-      if (this->menu_pick_ < 0)
-        return;
-      const int dir = delta > 0 ? 1 : -1;
-      for (int moves = std::abs(delta); moves > 0; moves--) {
-        for (int i = 1; i <= (int) MENU_ITEMS; i++) {
-          const int next = ((this->menu_pick_ + dir * i) % (int) MENU_ITEMS + (int) MENU_ITEMS) % (int) MENU_ITEMS;
-          if (this->mode_enabled_((Mode) next)) {
-            this->menu_pick_ = next;
-            break;
-          }
-        }
-      }
-      this->render_();
-      return;
-    }
+    case Overlay::CONFIRM:
+      this->overlay_ = Overlay::NONE;  // a turn cancels the confirm and moves on
+      break;
     case Overlay::NONE:
       break;
   }
-  if (this->mode_ == Mode::CLIMATE) {
-    this->move_lens_(delta);  // a view that shows: turning moves to the next room
-    return;
-  }
-  if (this->mode_ == Mode::MEDIA || this->mode_ == Mode::LIGHTS) {
-    this->turn_value_(delta);
-    return;
-  }
-  if (this->level_ == Level::ROOM && this->view_name_() == "climate") {
-    this->move_room_climate_(delta);
-    return;
-  }
-  if (this->level_ == Level::CAROUSEL) {
-    const int n = this->carousel_.size();
-    const int next = std::max(0, std::min(n - 1, (int) this->entry_ + delta));
-    if (next != (int) this->entry_) {
-      this->entry_ = next;
-      this->after_move_();
+  switch (this->app_) {
+    case App::LAUNCHER: {
+      // The highlight, entry by entry, wrapping.
+      const int n = this->apps_.size();
+      if (n > 0)
+        this->ring_pick_ = ((this->ring_pick_ + delta) % n + n) % n;
+      this->render_();
+      return;
     }
-    return;
+    case App::SHORTCUTS:
+      this->wheel_.step(delta);
+      this->render_();
+      return;
+    case App::MEDIA:
+    case App::LIGHT:
+      this->turn_value_(delta);
+      return;
+    case App::HOME:
+      this->move_home_(delta);  // an app without a value: the next subpage
+      return;
+    case App::ROOM:
+      return;  // no value, one subpage
   }
-  this->turn_value_(delta);
 }
 
 void KnobUI::turn_value_(int delta) {
@@ -1009,38 +942,18 @@ void KnobUI::turn_value_(int delta) {
   this->render_();
 }
 
-// The Climate & air lens: the next or previous room, stopping at the ends as the carousel does.
-void KnobUI::move_lens_(int delta) {
-  const int n = this->climate_rooms_.size();
-  const int next = std::max(0, std::min(n - 1, (int) this->climate_idx_ + delta));
-  if (n > 0 && next != (int) this->climate_idx_) {
-    this->climate_idx_ = next;
+// Home's next or previous subpage, stopping at the ends.
+void KnobUI::move_home_(int delta) {
+  const int n = this->home_.size();
+  const int next = std::max(0, std::min(n - 1, (int) this->home_idx_ + delta));
+  if (n > 0 && next != (int) this->home_idx_) {
+    this->home_idx_ = next;
     this->after_move_();
   }
 }
 
-// A room's Climate & air view in Rooms shows: turning moves to the next room that has one, in the
-// carousel's order, staying on Climate & air.
-void KnobUI::move_room_climate_(int delta) {
-  int at = this->entry_;
-  const int dir = delta > 0 ? 1 : -1;
-  for (int moves = std::abs(delta); moves > 0; moves--) {
-    for (int i = at + dir; i >= 0 && i < (int) this->carousel_.size(); i += dir) {
-      const auto &views = this->carousel_[i].views;
-      if (std::find(views.begin(), views.end(), "climate") != views.end()) {
-        at = i;
-        break;
-      }
-    }
-  }
-  if (at == (int) this->entry_)
-    return;
-  this->entry_ = at;
-  const auto &views = this->carousel_[at].views;
-  this->view_ = std::find(views.begin(), views.end(), "climate") - views.begin();
-  this->after_move_();
-}
-
+// One gesture grammar everywhere: down = one level up (overlay -> app -> launcher; on the launcher
+// back to the app it came from), left and right = the app's subpages, up = nothing.
 void KnobUI::on_gesture_(lv_dir_t dir) {
   lv_indev_wait_release(lv_indev_active());  // no tap at the end of a swipe
   ESP_LOGD(TAG, "swipe %s on %s/%s, overlay %d", dir == LV_DIR_TOP ? "up" : dir == LV_DIR_BOTTOM ? "down"
@@ -1048,56 +961,24 @@ void KnobUI::on_gesture_(lv_dir_t dir) {
            (int) this->overlay_);
   if (!this->model_ok_ || this->screen_ != Screen::ACTIVE)
     return;
-  if (dir == LV_DIR_TOP) {
-    if (this->overlay_ == Overlay::NONE)
-      this->open_radial_();
-    return;
-  }
+  if (dir == LV_DIR_TOP)
+    return;  // kept free on purpose: no event, nothing moves
   if (dir == LV_DIR_BOTTOM) {
     if (this->overlay_ != Overlay::NONE) {
-      this->overlay_ = Overlay::NONE;  // the menu, a wheel or the quick actions close
-      this->confirm_pending_ = false;
+      this->overlay_ = Overlay::NONE;  // a wheel closes, a shortcut waiting to confirm is cancelled
       this->render_();
-    } else if (this->mode_ == Mode::ROOMS && this->level_ == Level::ROOM) {
-      this->level_ = Level::CAROUSEL;
-      this->after_move_();
-    } else {
-      this->open_menu_(false);  // back from a mode's top level, or from the carousel: the menu
+    } else if (this->app_ != App::LAUNCHER) {
+      this->open_launcher_();
+    } else if (this->from_ != App::LAUNCHER && this->app_present_(this->from_)) {
+      this->enter_app_(this->from_, true);
     }
     return;
   }
   if (this->overlay_ != Overlay::NONE)
     return;
   const int delta = dir == LV_DIR_LEFT ? 1 : dir == LV_DIR_RIGHT ? -1 : 0;
-  if (delta == 0)
-    return;
-  if (this->mode_ == Mode::LIGHTS) {
-    // Turning sets the brightness here, so the room changes by swipe.
-    const int n = this->light_rooms_.size();
-    const int next = std::max(0, std::min(n - 1, (int) this->light_idx_ + delta));
-    if (n > 0 && next != (int) this->light_idx_) {
-      this->light_idx_ = next;
-      this->after_move_();
-    }
-    return;
-  }
-  if (this->mode_ != Mode::ROOMS)
-    return;  // Climate & air moves by turning, Media has one screen
-  if (this->level_ == Level::ROOM) {
-    const int n = this->entry_ptr_() != nullptr ? this->entry_ptr_()->views.size() : 0;
-    const int next = std::max(0, std::min(n - 1, (int) this->view_ + delta));
-    if (next != (int) this->view_) {
-      this->view_ = next;
-      this->after_move_();
-    }
-  } else {
-    const int n = this->carousel_.size();
-    const int next = std::max(0, std::min(n - 1, (int) this->entry_ + delta));
-    if (next != (int) this->entry_) {
-      this->entry_ = next;
-      this->after_move_();
-    }
-  }
+  if (delta != 0 && this->app_ == App::HOME)
+    this->move_home_(delta);  // the only app with several subpages in step 1
 }
 
 // Controls act only when connected and the view's values have arrived since (fresh): after a
@@ -1138,37 +1019,32 @@ void KnobUI::on_tap_(lv_obj_t *target) {
   if (!this->model_ok_)
     return;
   const std::string area = this->area_();
-  if (target == this->menu_cont_) {
-    if (this->menu_pick_ >= 0)
-      this->enter_mode_((Mode) this->menu_pick_);
+  if (this->app_ == App::LAUNCHER) {
+    // An entry opens its app; the centre opens Room when the room has Climate & air; anywhere else
+    // (or the centre without Room) opens the highlighted entry.
+    const int entry = this->launcher_.entry_of(target);
+    if (entry >= 0 && entry < (int) this->apps_.size()) {
+      this->ring_pick_ = entry;
+      this->enter_app_(this->apps_[entry], false);
+    } else if (target == this->launcher_.centre() && this->room_climate_) {
+      this->enter_app_(App::ROOM, false);
+    } else if (this->ring_pick_ < (int) this->apps_.size()) {
+      this->enter_app_(this->apps_[this->ring_pick_], false);
+    }
     return;
   }
-  for (size_t i = 0; i < MENU_ITEMS; i++) {
-    if (target == this->menu_items_[i]) {
-      if (this->mode_enabled_((Mode) i))  // a greyed item does nothing
-        this->enter_mode_((Mode) i);
-      return;
-    }
-  }
   if (target == this->wheel_cont_) {
-    if (this->controls_ok_())
-      this->select_pick_();
-  } else if (target == this->m_source_) {
-    if (!this->sources_[this->sources_area_(area)].empty())  // a player without a source list has no wheel
-      this->open_picker_(Overlay::SOURCES);
-  } else if (target == this->radial_cont_) {
-    if (this->controls_ok_())
-      this->run_radial_();
-  } else if (target == this->carousel_cont_) {
-    const Entry *e = this->entry_ptr_();
-    if (e != nullptr && e->id != HOME_ID && !e->views.empty()) {
-      this->level_ = Level::ROOM;
-      this->view_ = 0;
-      this->emit_(area, e->views[0], "tap", "enter", 0);
-      this->after_move_();
+    if (this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES) {
+      if (this->controls_ok_())
+        this->select_pick_();
+    } else if (this->app_ == App::SHORTCUTS && this->controls_ok_()) {
+      this->run_shortcut_();
     }
+  } else if (target == this->m_source_) {
+    if (!this->sources_.empty())  // a player without a source list has no wheel
+      this->open_picker_(Overlay::SOURCES);
   } else if (target == this->light_cont_) {
-    if (!this->scenes_[area].empty())
+    if (!this->scenes_.empty())
       this->open_picker_(Overlay::SCENES);
   } else if (target == this->m_buttons_[0]) {
     if (this->controls_ok_())
@@ -1179,98 +1055,13 @@ void KnobUI::on_tap_(lv_obj_t *target) {
   } else if (target == this->m_buttons_[2]) {
     if (this->controls_ok_())
       this->emit_(area, "media", "tap", "next", 0);
-  } else {
-    for (size_t i = 0; i < MAX_RADIAL; i++) {
-      if (target == this->r_items_[i] && i < this->radial_.size()) {
-        if ((int) i != this->pick_)
-          this->confirm_pending_ = false;
-        this->pick_ = i;
-        if (this->controls_ok_())
-          this->run_radial_();
-        return;
-      }
-    }
   }
 }
 
-// Hold anywhere: the menu. Also over a wheel or the quick actions, which it replaces.
+// Hold anywhere: the launcher, closing any overlay.
 void KnobUI::on_hold_() {
-  if (!this->model_ok_ || this->overlay_ == Overlay::MENU)
-    return;
-  this->open_menu_(false);
-}
-
-// `keep`: a new model while the menu is open keeps the highlight while its item can still be chosen.
-void KnobUI::open_menu_(bool keep) {
-  this->overlay_ = Overlay::MENU;
-  this->confirm_pending_ = false;
-  if (keep && this->menu_pick_ >= 0 && this->mode_enabled_((Mode) this->menu_pick_)) {
-    this->render_();
-    return;
-  }
-  // The highlight starts on the mode the knob is in, else on the first that can be chosen.
-  this->menu_pick_ = -1;
-  if (this->mode_enabled_(this->mode_)) {
-    this->menu_pick_ = (int) this->mode_;
-  } else {
-    for (size_t i = 0; i < MENU_ITEMS && this->menu_pick_ < 0; i++)
-      if (this->mode_enabled_((Mode) i))
-        this->menu_pick_ = i;
-  }
-  ESP_LOGD(TAG, "menu: highlight %s", this->menu_pick_ >= 0 ? MODE_NAMES[this->menu_pick_] : "none (no mode)");
-  this->render_();
-}
-
-void KnobUI::enter_mode_(Mode mode) {
-  if (!this->mode_enabled_(mode))
-    return;
-  // The room the knob shows now, so the lens and Lights open on it when they have it.
-  const std::string here = this->mode_ == Mode::MEDIA ? this->media_area_ : this->area_();
-  ESP_LOGD(TAG, "menu: %s (from %s)", MODE_NAMES[(int) mode], here.c_str());
-  this->overlay_ = Overlay::NONE;
-  if (mode == Mode::ROOMS) {
-    // Today's carousel, on the room the knob showed when it has one.
-    const Mode was = this->mode_;
-    this->mode_ = Mode::ROOMS;
-    this->level_ = Level::CAROUSEL;
-    if (was != Mode::ROOMS)
-      for (size_t i = 0; i < this->carousel_.size(); i++)
-        if (this->carousel_[i].id == here)
-          this->entry_ = i;
-  } else if (this->mode_ != mode) {
-    const size_t keep_climate = this->climate_idx_, keep_light = this->light_idx_;
-    this->restore_(mode, here, "");
-    // A room the mode lacks: the screen it showed last.
-    if (mode == Mode::CLIMATE && this->climate_rooms_[this->climate_idx_].id != here &&
-        keep_climate < this->climate_rooms_.size())
-      this->climate_idx_ = keep_climate;
-    if (mode == Mode::LIGHTS && this->light_rooms_[this->light_idx_] != here && keep_light < this->light_rooms_.size())
-      this->light_idx_ = keep_light;
-  }
-  this->after_move_();
-}
-
-void KnobUI::open_radial_() {
-  this->radial_.clear();
-  // In Media mode, the actions of the room `_media` stands for.
-  const std::string area = this->sources_area_(this->area_());
-  if (area != HOME_ID)
-    for (const auto &a : this->actions_[area])
-      if (this->radial_.size() < MAX_RADIAL)
-        this->radial_.push_back(a);
-  for (const auto &a : this->actions_[HOME_ID])
-    if (this->radial_.size() < MAX_RADIAL)
-      this->radial_.push_back(a);
-  if (this->radial_.empty()) {
-    // No quick actions for this area or the apartment: no empty ring (no haptic either: haptics
-    // are for the ends of a range and a quick action that runs).
-    ESP_LOGD(TAG, "no quick actions for %s", area.c_str());
-    return;
-  }
-  this->overlay_ = Overlay::ACTIONS;
-  this->pick_ = 0;
-  this->confirm_pending_ = false;
-  this->render_();
+  if (this->model_ok_)
+    this->open_launcher_();
 }
 
 void KnobUI::open_picker_(Overlay which) {
@@ -1280,31 +1071,45 @@ void KnobUI::open_picker_(Overlay which) {
   this->render_();
 }
 
-// Fills the wheel from the current list: the inputs of the area's player (in Media mode, of the
-// area `_media` stands for) or the area's scenes. `keep_pick`: the pick stays on the same entry when
-// the new list still has it (a new model or values while the wheel is open), else it starts on the
+// Fills the wheel: the room player's inputs, the room's scenes (the overlays), else the shortcuts
+// (the Shortcuts app), each with an icon. `keep_pick`: the pick stays on the same entry when the
+// new list still has it (a new model or values while the wheel is open), else it starts on the
 // current one. False when the list is empty.
 bool KnobUI::load_wheel_(bool keep_pick) {
-  const std::string area = this->area_();
   const int was = this->wheel_.pick();
   const std::string keep = keep_pick && was < (int) this->wheel_keys_.size() ? this->wheel_keys_[was] : "";
   this->wheel_keys_.clear();
   std::vector<std::string> labels;
   int current = -1;
+  std::string title;
+  uint32_t color;
   if (this->overlay_ == Overlay::SOURCES) {
-    for (const auto &s : this->sources_[this->sources_area_(area)]) {
-      if (s == this->media_[area].source)
+    const std::string &source = this->media_[this->room_id_].source;
+    for (const auto &s : this->sources_) {
+      if (s == source)
         current = labels.size();
       this->wheel_keys_.push_back(s);  // whole: select_source needs the exact name
       labels.push_back(cut_label(s));
     }
-  } else {
-    for (const auto &s : this->scenes_[area]) {
-      if (s.id == this->light_[area].scene)
+    title = this->str_("inputs", "Input");
+    color = C_MEDIA;
+  } else if (this->overlay_ == Overlay::SCENES) {
+    const std::string &scene = this->light_[this->room_id_].scene;
+    for (const auto &s : this->scenes_) {
+      if (s.id == scene)
         current = labels.size();
       this->wheel_keys_.push_back(s.id);
       labels.push_back(s.label);
     }
+    title = this->str_("scenes", "Scenes");
+    color = C_LIGHT;
+  } else {
+    for (const auto &s : this->shortcuts_) {
+      this->wheel_keys_.push_back(s.id);
+      labels.push_back(std::string(icon_glyph(s.icon)) + "  " + s.label);
+    }
+    title = std::string(this->app_icon_(App::SHORTCUTS)) + " " + this->app_name_(App::SHORTCUTS);
+    color = C_SHORTCUTS;
   }
   if (labels.empty())
     return false;
@@ -1314,10 +1119,8 @@ bool KnobUI::load_wheel_(bool keep_pick) {
     if (it != this->wheel_keys_.end())
       pick = it - this->wheel_keys_.begin();
   }
-  const bool sources = this->overlay_ == Overlay::SOURCES;
-  this->wheel_.set(sources ? this->str_("inputs", "Input") : this->str_("scenes", "Scenes"), std::move(labels), current,
-                   pick);
-  this->wheel_.set_hint(this->str_("wheel_hint", "turn to choose · tap to select"));
+  this->wheel_.set(title, std::move(labels), current, pick);
+  this->wheel_.set_color(color);
   return true;
 }
 
@@ -1341,18 +1144,23 @@ void KnobUI::select_pick_() {
   this->render_();
 }
 
-void KnobUI::run_radial_() {
-  if (this->pick_ >= (int) this->radial_.size())
+// A tap in Shortcuts runs the highlighted one; one that asks to confirm shows "Confirm" first and
+// runs on a second tap (a turn, a swipe down or a hold cancels).
+void KnobUI::run_shortcut_() {
+  const int pick = this->wheel_.pick();
+  if (pick < 0 || pick >= (int) this->wheel_keys_.size())
     return;
-  const Action &a = this->radial_[this->pick_];
-  if (a.confirm && !this->confirm_pending_) {
-    this->confirm_pending_ = true;  // a second tap runs it
+  const std::string &id = this->wheel_keys_[pick];
+  auto it = std::find_if(this->shortcuts_.begin(), this->shortcuts_.end(), [&](const Shortcut &s) { return s.id == id; });
+  if (it == this->shortcuts_.end())
+    return;
+  if (it->confirm && this->overlay_ != Overlay::CONFIRM) {
+    this->overlay_ = Overlay::CONFIRM;
     this->render_();
     return;
   }
-  this->emit_(this->area_(), this->view_name_(), "action", a.id, 0);
+  this->emit_(this->area_(), this->view_name_(), "action", id, 0);
   this->haptic_(HAPTIC_ACTION);
-  this->confirm_pending_ = false;
   this->overlay_ = Overlay::NONE;
   this->render_();
 }
@@ -1377,8 +1185,7 @@ void KnobUI::set_screen_(Screen screen) {
   if (this->shield_ != nullptr && (screen != Screen::ACTIVE || !this->shield_pressed_))
     show(this->shield_, screen != Screen::ACTIVE);
   if (screen != Screen::ACTIVE) {
-    this->overlay_ = Overlay::NONE;
-    this->confirm_pending_ = false;
+    this->overlay_ = Overlay::NONE;  // a wheel closes, a shortcut waiting to confirm is cancelled
     this->render_();
   }
   ESP_LOGD(TAG, "screen %s", screen == Screen::ACTIVE ? "active" : screen == Screen::DIM ? "dim" : "off");
@@ -1472,8 +1279,8 @@ void KnobUI::event_cb_(lv_event_t *e) {
         self->on_tap_(target);
       break;
     case LV_EVENT_LONG_PRESSED:
-      // Hold anywhere (the touchscreen's long_press_time, ui.yaml): the menu. A media button's
-      // hold bubbles to its container; a second call while the menu is open does nothing.
+      // Hold anywhere (the touchscreen's long_press_time, ui.yaml): the launcher. A media button's
+      // hold bubbles to its container; a second call while the launcher is open does nothing.
       if (self->screen_ == Screen::ACTIVE)
         self->on_hold_();
       break;
@@ -1508,7 +1315,7 @@ lv_obj_t *KnobUI::container_(lv_obj_t *parent, bool clickable) {
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(c, event_cb_, LV_EVENT_SHORT_CLICKED, this);
     lv_obj_add_event_cb(c, event_cb_, LV_EVENT_GESTURE, this);
-    lv_obj_add_event_cb(c, event_cb_, LV_EVENT_LONG_PRESSED, this);  // hold anywhere: the menu
+    lv_obj_add_event_cb(c, event_cb_, LV_EVENT_LONG_PRESSED, this);  // hold anywhere: the launcher
   } else {
     lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
   }
@@ -1563,19 +1370,19 @@ void KnobUI::build_() {
   lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
   lv_obj_remove_flag(this->ring_, LV_OBJ_FLAG_CLICKABLE);
 
-  // Carousel: the Apartment entry shows the headline, a room its name and views.
-  this->carousel_cont_ = this->container_(this->scr_, true);
-  this->c_title_ = this->label_(this->carousel_cont_, this->font_medium_, C_TEXT, -70, 260);
-  this->c_big_ = this->label_(this->carousel_cont_, this->font_large_, C_TEXT, -5, 0);
-  this->c_line1_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 50, 250);
-  this->c_line2_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 82, 230);
-  // Content-sized, placed together by render_carousel_; the level part takes the level's colour.
-  this->c_sum_grey_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 26, 0);
-  this->c_sum_level_ = this->label_(this->carousel_cont_, this->font_small_, C_MUTED, 26, 0);
+  // Home: the overview shows the headline, a room its name and summary.
+  this->home_cont_ = this->container_(this->scr_, true);
+  this->c_title_ = this->label_(this->home_cont_, this->font_medium_, C_TEXT, -70, 260);
+  this->c_big_ = this->label_(this->home_cont_, this->font_large_, C_TEXT, -5, 0);
+  this->c_line1_ = this->label_(this->home_cont_, this->font_small_, C_MUTED, 50, 250);
+  this->c_line2_ = this->label_(this->home_cont_, this->font_small_, C_MUTED, 82, 230);
+  // Content-sized, placed together by render_home_; the level part takes the level's colour.
+  this->c_sum_grey_ = this->label_(this->home_cont_, this->font_small_, C_MUTED, 26, 0);
+  this->c_sum_level_ = this->label_(this->home_cont_, this->font_small_, C_MUTED, 26, 0);
 
   // Media: title, source, volume, the three buttons; a tap on the source line opens the input wheel.
   this->media_cont_ = this->container_(this->scr_, true);
-  // Under the area's name: the title (one line) and the source (one short line, "▼"), then the volume.
+  // Under the header: the title (one line) and the source (one short line, "▼"), then the volume.
   this->m_title_ = this->label_(this->media_cont_, this->font_medium_, C_TEXT, -80, 240);
   this->m_source_ = this->label_(this->media_cont_, this->font_small_, C_MUTED, -48, 220);
   lv_obj_add_flag(this->m_source_, LV_OBJ_FLAG_CLICKABLE);
@@ -1594,7 +1401,7 @@ void KnobUI::build_() {
     // Quiet: a thin grey icon without a circle; a press lights it up.
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);  // a hold on a button still opens the menu
+    lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);  // a hold on a button still opens the launcher
     lv_obj_add_event_cb(b, event_cb_, LV_EVENT_SHORT_CLICKED, this);
     lv_obj_add_event_cb(b, event_cb_, LV_EVENT_GESTURE, this);
     // The icon inherits the button's text colour, so the pressed state reaches it.
@@ -1608,7 +1415,7 @@ void KnobUI::build_() {
     this->m_icons_[i] = icon;
   }
 
-  // Light: brightness of the area's light, the active scene; a tap opens the scene picker.
+  // Light: brightness of the room's light, the active scene; a tap opens the scene picker.
   this->light_cont_ = this->container_(this->scr_, true);
   this->l_percent_ = this->label_(this->light_cont_, this->font_large_, C_TEXT, -10, 0);
   this->l_off_ = this->label_(this->light_cont_, this->font_medium_, C_MUTED, -10, 200);
@@ -1633,7 +1440,7 @@ void KnobUI::build_() {
   }
 
   this->top_ = this->label_(this->scr_, this->font_small_, C_MUTED, -124, 200);
-  for (size_t i = 0; i < MAX_CAROUSEL; i++) {
+  for (size_t i = 0; i < MAX_HOME; i++) {
     lv_obj_t *d = lv_obj_create(this->scr_);
     lv_obj_remove_style_all(d);
     lv_obj_set_size(d, 6, 6);
@@ -1643,58 +1450,17 @@ void KnobUI::build_() {
     this->dots_[i] = d;
   }
 
-  // The wheel (inputs or scenes): turn = highlight, wrapping; tap = select.
+  // The launcher (hold anywhere): the apps on a ring, the room's status in the centre.
+  this->launcher_cont_ = this->container_(this->scr_, true);
+  this->launcher_.build(this->launcher_cont_, this->font_icons_, this->font_small_, this->font_medium_, event_cb_,
+                        this);
+
+  // The wheel (the Shortcuts app; inputs or scenes over Media and Light): turn = highlight,
+  // wrapping; tap = run or select.
   this->wheel_cont_ = this->container_(this->scr_, true);
   lv_obj_set_style_bg_color(this->wheel_cont_, lv_color_hex(C_BG), 0);
   lv_obj_set_style_bg_opa(this->wheel_cont_, LV_OPA_COVER, 0);
   this->wheel_.build(this->wheel_cont_, this->font_small_, this->font_medium_);
-
-  // Radial actions: the quick actions around the rim; turn = highlight, tap = run.
-  this->radial_cont_ = this->container_(this->scr_, true);
-  lv_obj_set_style_bg_color(this->radial_cont_, lv_color_hex(C_BG), 0);
-  lv_obj_set_style_bg_opa(this->radial_cont_, LV_OPA_COVER, 0);
-  for (size_t i = 0; i < MAX_RADIAL; i++) {
-    lv_obj_t *r = this->label_(this->radial_cont_, this->font_small_, C_TEXT, 0, 92);
-    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(r, 12, 0);
-    lv_obj_set_style_pad_ver(r, 3, 0);
-    lv_obj_set_style_pad_hor(r, 6, 0);
-    lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(r, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_event_cb(r, event_cb_, LV_EVENT_SHORT_CLICKED, this);
-    lv_obj_add_event_cb(r, event_cb_, LV_EVENT_GESTURE, this);
-    lv_obj_add_event_cb(r, event_cb_, LV_EVENT_LONG_PRESSED, this);
-    this->r_items_[i] = r;
-  }
-  this->r_center_ = this->label_(this->radial_cont_, this->font_medium_, C_TEXT, -12, 170);
-  this->r_hint_ = this->label_(this->radial_cont_, this->font_small_, C_ACCENT, 28, 170);
-
-  // The menu (hold anywhere): the four modes at 12, 3, 6 and 9 o'clock; turn = highlight, tap = go.
-  // The side items wrap onto two lines ("Climate &\nair"), the rim is narrow there.
-  this->menu_cont_ = this->container_(this->scr_, true);
-  lv_obj_set_style_bg_color(this->menu_cont_, lv_color_hex(C_BG), 0);
-  lv_obj_set_style_bg_opa(this->menu_cont_, LV_OPA_COVER, 0);
-  for (size_t i = 0; i < MENU_ITEMS; i++) {
-    lv_obj_t *m = lv_label_create(this->menu_cont_);
-    lv_obj_set_style_text_font(m, this->font_small_, 0);
-    lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(m, 14, 0);
-    lv_obj_set_style_pad_ver(m, 5, 0);
-    lv_obj_set_style_pad_hor(m, 10, 0);
-    const bool side = MENU_Y[i] == 0;
-    // The labels are short words (menu_rooms, menu_media); only the side ones need a fixed width.
-    lv_obj_set_width(m, side ? 128 : LV_SIZE_CONTENT);
-    lv_label_set_long_mode(m, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(m, "");
-    lv_obj_align(m, LV_ALIGN_CENTER, MENU_X[i], MENU_Y[i]);
-    lv_obj_add_flag(m, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(m, 10);
-    lv_obj_remove_flag(m, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_event_cb(m, event_cb_, LV_EVENT_SHORT_CLICKED, this);
-    lv_obj_add_event_cb(m, event_cb_, LV_EVENT_GESTURE, this);
-    this->menu_items_[i] = m;
-  }
 
   this->message_ = this->label_(this->scr_, this->font_small_, C_MUTED, 0, 240);
   lv_label_set_long_mode(this->message_, LV_LABEL_LONG_MODE_WRAP);
@@ -1717,10 +1483,12 @@ void KnobUI::build_() {
 
 // --- drawing ------------------------------------------------------------------------------------
 
-void KnobUI::render_dots_(size_t count, size_t active) {
+// The dots count the current app's subpages, hidden when it has one; the current one in the app's
+// colour.
+void KnobUI::render_dots_(size_t count, size_t active, uint32_t color) {
   const int spacing = 12;
   const int x0 = -(int) (count - 1) * spacing / 2;
-  for (size_t i = 0; i < MAX_CAROUSEL; i++) {
+  for (size_t i = 0; i < MAX_HOME; i++) {
     lv_obj_t *d = this->dots_[i];
     if (i >= count || count < 2) {
       show(d, false);
@@ -1728,7 +1496,7 @@ void KnobUI::render_dots_(size_t count, size_t active) {
     }
     show(d, true);
     lv_obj_align(d, LV_ALIGN_CENTER, x0 + (int) i * spacing, 150);
-    lv_obj_set_style_bg_color(d, lv_color_hex(i == active ? C_TEXT : C_GREY), 0);
+    lv_obj_set_style_bg_color(d, lv_color_hex(i == active ? color : C_GREY), 0);
   }
 }
 
@@ -1740,29 +1508,29 @@ void KnobUI::render_() {
                                                : this->str_("offline", "Offline"));
   show(this->offline_, !this->online_);
   const bool views = this->model_ok_;
-  // A screen of one area and view: a room's view in Rooms, or any screen of the other modes.
-  const bool room = views && (this->mode_ != Mode::ROOMS || this->level_ == Level::ROOM);
-  const std::string view = this->view_name_();
+  const App app = this->app_;
+  const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES ||
+                               this->overlay_ == Overlay::SCENES);
   show(this->message_, !views);
-  show(this->carousel_cont_, views && !room);
-  show(this->media_cont_, room && view == "media");
-  show(this->light_cont_, room && view == "light");
-  show(this->climate_cont_, room && view == "climate");
+  show(this->launcher_cont_, views && app == App::LAUNCHER);
+  show(this->home_cont_, views && app == App::HOME);
+  show(this->media_cont_, views && app == App::MEDIA);
+  show(this->light_cont_, views && app == App::LIGHT);
+  show(this->climate_cont_, views && app == App::ROOM);
   // The value arc only where turning sets a value; the views that show get the thin ring.
-  const Entry *here = this->entry_ptr_();
-  const bool overview = views && !room && here != nullptr && here->id == HOME_ID;
-  show(this->arc_, room && view != "climate");
-  show(this->ring_, (room && view == "climate") || overview);
-  if (overview) {
+  const bool overview = views && app == App::HOME && this->area_() == HOME_ID;
+  show(this->arc_, views && (app == App::MEDIA || app == App::LIGHT));
+  show(this->ring_, views && (app == App::ROOM || app == App::LAUNCHER || overview));
+  if (overview || app == App::LAUNCHER) {
     lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
     lv_obj_set_style_border_opa(this->ring_, LV_OPA_COVER, 0);
   }
-  show(this->top_, room);
-  show(this->wheel_cont_, views && (this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES));
-  show(this->radial_cont_, views && this->overlay_ == Overlay::ACTIONS);
-  show(this->menu_cont_, views && this->overlay_ == Overlay::MENU);
+  // The header: the app's icon and name in its colour (Room: the room's name); the Shortcuts
+  // wheel's counter is its own header.
+  show(this->top_, views && app != App::LAUNCHER && app != App::SHORTCUTS);
+  show(this->wheel_cont_, wheel);
   if (!views) {
-    render_dots_(0, 0);
+    render_dots_(0, 0, C_TEXT);
     if (this->version_seen_ != 0 && this->version_seen_ != PROTOCOL_VERSION) {
       char buf[96];
       snprintf(buf, sizeof(buf), "Update the integration\n(model v%d, knob v%d)", this->version_seen_,
@@ -1773,54 +1541,138 @@ void KnobUI::render_() {
     }
     return;
   }
-  const Entry *e = this->entry_ptr_();
-  if (room) {
-    // The dots: a room's views in Rooms, the rooms of the lens and of Lights; Media has one screen.
-    switch (this->mode_) {
-      case Mode::ROOMS:
-        set_text(this->top_, e->label);
-        render_dots_(e->views.size(), this->view_);
-        break;
-      case Mode::CLIMATE:
-        set_text(this->top_, this->label_of_(this->area_()));
-        render_dots_(this->climate_rooms_.size(), this->climate_idx_);
-        break;
-      case Mode::MEDIA:
-        set_text(this->top_, this->label_of_(MEDIA_ID));
-        render_dots_(0, 0);
-        break;
-      case Mode::LIGHTS:
-        set_text(this->top_, this->label_of_(this->area_()));
-        render_dots_(this->light_rooms_.size(), this->light_idx_);
-        break;
-    }
-    if (view == "media")
-      this->render_media_();
-    else if (view == "climate")
-      this->render_climate_();
-    else
-      this->render_light_();
-  } else {
-    render_dots_(this->carousel_.size(), this->entry_);
-    this->render_carousel_();
+  const uint32_t color = this->app_color_(app);
+  if (app != App::LAUNCHER) {
+    set_text(this->top_, std::string(this->app_icon_(app)) + " " +
+                             (app == App::ROOM ? this->room_label_ : this->app_name_(app)));
+    lv_obj_set_style_text_color(this->top_, lv_color_hex(color), 0);
   }
-  if (this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES)
+  render_dots_(app == App::HOME ? this->home_.size() : 0, this->home_idx_, color);
+  switch (app) {
+    case App::LAUNCHER:
+      this->render_launcher_();
+      break;
+    case App::MEDIA:
+      this->render_media_();
+      break;
+    case App::LIGHT:
+      this->render_light_();
+      break;
+    case App::ROOM:
+      this->render_climate_();
+      break;
+    case App::HOME:
+      this->render_home_();
+      break;
+    case App::SHORTCUTS:
+      break;  // the wheel
+  }
+  if (wheel) {
+    const bool confirm = this->overlay_ == Overlay::CONFIRM;
+    this->wheel_.set_hint(confirm ? this->str_("confirm", "Confirm") : this->str_("wheel_hint", "turn to choose · tap to select"),
+                          confirm ? C_SHORTCUTS : C_MUTED);
     this->wheel_.render();
-  else if (this->overlay_ == Overlay::ACTIONS)
-    this->render_radial_();
-  else if (this->overlay_ == Overlay::MENU)
-    this->render_menu_();
+  }
 }
 
-// The step between two small lines of a carousel tile (Inter 20 is 24 px high).
+// The step between two small lines of a Home tile (Inter 20 is 24 px high).
 static constexpr int SUMMARY_ROW = 30;
 
-void KnobUI::render_carousel_() {
-  const Entry *e = this->entry_ptr_();
-  if (e == nullptr)
+// A room's summary as lines: the grey part ("22.1° ·", or the humidity without an air level), the
+// level part ("● Air fair", in the air level's colour) and what plays (only while playing or
+// paused: the title, else the state; `title_points` long), then the light ("☀ NN %") when asked.
+void KnobUI::summary_lines_(const Summary &u, bool with_light, size_t title_points, std::string &grey,
+                            std::string &level, std::string &line2) const {
+  char buf[24];
+  grey.clear();
+  level.clear();
+  line2.clear();
+  if (!std::isnan(u.temp)) {
+    snprintf(buf, sizeof(buf), "%.1f°", u.temp);
+    grey = buf;
+  }
+  if (!u.air_level.empty()) {
+    // The air level, not the room's (a warm room with good air is not "Air poor"); the level word
+    // in its lower-case form after the air word (`level_*_lc`, the strings' own: no case mapping of
+    // UTF-8 here).
+    const std::string key = "level_" + u.air_level;
+    const std::string air = this->str_("air", "");
+    const std::string word = this->str_(key.c_str(), u.air_level.c_str());
+    level = "● " + (air.empty() ? word : air + " " + this->str_((key + "_lc").c_str(), word.c_str()));
+    if (!grey.empty())
+      grey += " ·";
+  } else if (!std::isnan(u.humidity)) {
+    snprintf(buf, sizeof(buf), "%.0f %%", u.humidity);
+    grey += (grey.empty() ? "" : " · ") + std::string(buf);
+  }
+  // Only a player that plays or is paused (discreet: idle, off, standby show nothing).
+  if (u.has_media && (u.media_state == "playing" || u.media_state == "paused")) {
+    const std::string text = !u.media_title.empty() ? u.media_title : this->state_text_(u.media_state);
+    line2 = cut_points(text, with_light && u.has_light ? 11 : title_points);
+  }
+  if (with_light && u.has_light) {
+    std::string light = "☀ ";
+    if (u.light_on && u.brightness >= 0) {
+      snprintf(buf, sizeof(buf), "%d %%", u.brightness);
+      light += buf;
+    } else {
+      light += u.light_on ? this->str_("on", "On") : this->str_("state_off", this->str_("off", "Off").c_str());
+    }
+    line2 += (line2.empty() ? "" : " · ") + light;
+  }
+}
+
+// The launcher: each app's live state on the ring, the room's status in the centre (the values of
+// `<room>/launcher`).
+void KnobUI::render_launcher_() {
+  std::vector<LauncherEntry> entries;
+  char buf[16];
+  for (App a : this->apps_) {
+    LauncherEntry e{this->app_icon_(a), this->app_name_(a), "", this->app_color_(a)};
+    if (a == App::SHORTCUTS) {
+      e.state = std::to_string(this->shortcuts_.size());
+    } else if (a == App::MEDIA) {
+      // While playing a fragment of the title (the entry is narrow), paused the state; else none.
+      auto m = this->media_.find(this->room_id_);
+      if (m != this->media_.end() && m->second.known) {
+        const MediaValues &v = m->second;
+        if (v.state == "playing")
+          e.state = cut_points(!v.title.empty() ? v.title : this->state_text_(v.state), 7);
+        else if (v.state == "paused")
+          e.state = this->state_text_(v.state);
+      }
+    } else if (a == App::LIGHT) {
+      auto l = this->light_.find(this->room_id_);
+      if (l != this->light_.end() && l->second.known) {
+        snprintf(buf, sizeof(buf), "%d %%", l->second.brightness);
+        e.state = l->second.on ? std::string(buf) : this->str_("off", "Off");
+      }
+    }
+    entries.push_back(std::move(e));
+  }
+  this->launcher_.set_entries(std::move(entries));
+  this->launcher_.set_pick(this->ring_pick_);
+  if (this->room_id_.empty()) {
+    this->launcher_.set_centre("", "", "", C_GREY, "", this->str_("no_area", "Assign the knob to an area in Home Assistant"));
+  } else {
+    std::string grey, level, playing;
+    auto u = this->summary_.find(this->room_id_);
+    const Summary none{};
+    const Summary &s = u != this->summary_.end() ? u->second : none;
+    this->summary_lines_(s, false, 14, grey, level, playing);
+    this->launcher_.set_centre(this->room_label_, grey, level, level_color(s.air_level), playing, "");
+  }
+  this->launcher_.render();
+}
+
+// Home: the overview (`_home`), then another room's summary (values `summary` of `<area>/carousel`),
+// only the parts it has; nothing until it arrives.
+void KnobUI::render_home_() {
+  if (this->home_idx_ >= this->home_.size())
     return;
-  set_text(this->c_title_, e->label);
-  if (e->id == HOME_ID) {
+  const HomeEntry &e = this->home_[this->home_idx_];
+  set_text(this->c_title_, e.label);
+  if (e.id == HOME_ID) {
     lv_obj_align(this->c_title_, LV_ALIGN_CENTER, 0, -72);
     set_text(this->c_big_, this->ov_temp_.empty() ? "–" : this->ov_temp_);
     set_text(this->c_line1_, this->ov_air_);
@@ -1839,70 +1691,34 @@ void KnobUI::render_carousel_() {
         y += SUMMARY_ROW;
       }
     }
-  } else {
-    // A discreet summary of the room in two lines (values `summary` for `<area>/carousel`), only
-    // the parts it has; nothing until it arrives (an integration without it shows the name only).
-    lv_obj_align(this->c_title_, LV_ALIGN_CENTER, 0, -16);
-    const Summary &u = this->summary_[e->id];
-    char buf[24];
-    std::string grey, level, line2;
-    if (!std::isnan(u.temp)) {
-      snprintf(buf, sizeof(buf), "%.1f°", u.temp);
-      grey = buf;
-    }
-    if (!u.air_level.empty()) {
-      // "● Air fair": its own label in the level's colour, after the grey part. The air level, not
-      // the room's (a warm room with good air is not "Air poor"); the level word in its lower-case
-      // form after the air word (`level_*_lc`, the strings' own: no case mapping of UTF-8 here).
-      const std::string key = "level_" + u.air_level;
-      const std::string air = this->str_("air", "");
-      const std::string word = this->str_(key.c_str(), u.air_level.c_str());
-      level = "● " + (air.empty() ? word : air + " " + this->str_((key + "_lc").c_str(), word.c_str()));
-      if (!grey.empty())
-        grey += " ·";
-    } else if (!std::isnan(u.humidity)) {
-      snprintf(buf, sizeof(buf), "%.0f %%", u.humidity);
-      grey += (grey.empty() ? "" : " · ") + std::string(buf);
-    }
-    // Only a player that plays or is paused (discreet: idle, off, standby show nothing): the title,
-    // else the state (Inter has no ♪: plain text). Its budget leaves room for "☀ NN %".
-    if (u.has_media && (u.media_state == "playing" || u.media_state == "paused")) {
-      const std::string text = !u.media_title.empty() ? u.media_title : this->state_text_(u.media_state);
-      line2 = cut_points(text, u.has_light ? 11 : 18);
-    }
-    if (u.has_light) {
-      std::string light = "☀ ";
-      if (u.light_on && u.brightness >= 0) {
-        snprintf(buf, sizeof(buf), "%d %%", u.brightness);
-        light += buf;
-      } else {
-        light += u.light_on ? this->str_("on", "On") : this->str_("state_off", this->str_("off", "Off").c_str());
-      }
-      line2 += (line2.empty() ? "" : " · ") + light;
-    }
-    // Line 1: the grey part and the level part, centred together.
-    set_text(this->c_sum_grey_, grey);
-    set_text(this->c_sum_level_, level);
-    lv_obj_set_style_text_color(this->c_sum_level_, lv_color_hex(level_color(u.air_level)), 0);
-    show(this->c_sum_grey_, !grey.empty());
-    show(this->c_sum_level_, !level.empty());
-    // The rows from the top: line 1 (if any), then line 2 (if any), never on the same y.
-    const int y1 = 26;
-    const int y2 = grey.empty() && level.empty() ? y1 : y1 + SUMMARY_ROW;
-    lv_obj_update_layout(this->c_sum_grey_);
-    lv_obj_update_layout(this->c_sum_level_);
-    const int wg = grey.empty() ? 0 : lv_obj_get_width(this->c_sum_grey_);
-    const int wl = level.empty() ? 0 : lv_obj_get_width(this->c_sum_level_);
-    const int gap = wg > 0 && wl > 0 ? 6 : 0;
-    const int left = -(wg + gap + wl) / 2;
-    lv_obj_align(this->c_sum_grey_, LV_ALIGN_CENTER, left + wg / 2, y1);
-    lv_obj_align(this->c_sum_level_, LV_ALIGN_CENTER, left + wg + gap + wl / 2, y1);
-    set_text(this->c_line2_, line2);
-    lv_obj_align(this->c_line2_, LV_ALIGN_CENTER, 0, y2);
-    show(this->c_big_, false);
-    show(this->c_line1_, false);  // the overview's lines are not a room's
-    show(this->c_line2_, !line2.empty());
+    return;
   }
+  lv_obj_align(this->c_title_, LV_ALIGN_CENTER, 0, -16);
+  const Summary &u = this->summary_[e.id];
+  std::string grey, level, line2;
+  this->summary_lines_(u, true, 18, grey, level, line2);
+  // Line 1: the grey part and the level part, centred together.
+  set_text(this->c_sum_grey_, grey);
+  set_text(this->c_sum_level_, level);
+  lv_obj_set_style_text_color(this->c_sum_level_, lv_color_hex(level_color(u.air_level)), 0);
+  show(this->c_sum_grey_, !grey.empty());
+  show(this->c_sum_level_, !level.empty());
+  // The rows from the top: line 1 (if any), then line 2 (if any), never on the same y.
+  const int y1 = 26;
+  const int y2 = grey.empty() && level.empty() ? y1 : y1 + SUMMARY_ROW;
+  lv_obj_update_layout(this->c_sum_grey_);
+  lv_obj_update_layout(this->c_sum_level_);
+  const int wg = grey.empty() ? 0 : lv_obj_get_width(this->c_sum_grey_);
+  const int wl = level.empty() ? 0 : lv_obj_get_width(this->c_sum_level_);
+  const int gap = wg > 0 && wl > 0 ? 6 : 0;
+  const int left = -(wg + gap + wl) / 2;
+  lv_obj_align(this->c_sum_grey_, LV_ALIGN_CENTER, left + wg / 2, y1);
+  lv_obj_align(this->c_sum_level_, LV_ALIGN_CENTER, left + wg + gap + wl / 2, y1);
+  set_text(this->c_line2_, line2);
+  lv_obj_align(this->c_line2_, LV_ALIGN_CENTER, 0, y2);
+  show(this->c_big_, false);
+  show(this->c_line1_, false);  // the overview's lines are not a room's
+  show(this->c_line2_, !line2.empty());
 }
 
 void KnobUI::render_media_() {
@@ -1921,7 +1737,7 @@ void KnobUI::render_media_() {
   if (dot != std::string::npos)
     source = source.substr(dot + strlen(" · "));
   // The source line opens the input wheel: "▼" marks it, "Input ▼" when no source is known.
-  if (!this->sources_[this->sources_area_(this->area_())].empty())
+  if (!this->sources_.empty())
     // Cut before the marker, so the line's ellipsis never takes the "▼".
     source = cut_points(source.empty() ? this->str_("inputs", "Input") : source, SOURCE_POINTS) + " ▼";
   set_text(this->m_title_, title);
@@ -1943,11 +1759,11 @@ void KnobUI::render_light_() {
   set_text(this->l_off_, this->str_("off", "Off"));
   std::string scene;
   if (lit)
-    for (const auto &s : this->scenes_[area])
+    for (const auto &s : this->scenes_)
       if (s.id == l.scene)
         scene = s.label;
   set_text(this->l_scene_, scene);
-  set_text(this->l_hint_, this->scenes_[area].empty() ? "" : this->str_("scenes", "Scenes"));
+  set_text(this->l_hint_, this->scenes_.empty() ? "" : this->str_("scenes", "Scenes"));
 }
 
 static std::string reading_text(const Reading &r) {
@@ -2036,44 +1852,6 @@ void KnobUI::render_climate_() {
     const std::string &level = own != c.levels.end() ? own->second : c.level;
     lv_obj_set_style_bg_color(this->k_dots_[i], lv_color_hex(level_color(level)), 0);
   }
-}
-
-void KnobUI::render_menu_() {
-  for (size_t i = 0; i < MENU_ITEMS; i++) {
-    lv_obj_t *m = this->menu_items_[i];
-    set_text(m, this->str_(MODE_KEYS[i], MODE_FALLBACKS[i]));
-    const bool on = (int) i == this->menu_pick_;
-    const bool enabled = this->mode_enabled_((Mode) i);
-    lv_obj_set_style_bg_color(m, lv_color_hex(on ? C_ACCENT : C_CHIP), 0);
-    lv_obj_set_style_text_color(m, lv_color_hex(on ? 0x000000 : enabled ? C_TEXT : C_GREY), 0);
-  }
-}
-
-void KnobUI::render_radial_() {
-  const size_t n = this->radial_.size();
-  for (size_t i = 0; i < MAX_RADIAL; i++) {
-    lv_obj_t *r = this->r_items_[i];
-    if (i >= n) {
-      show(r, false);
-      continue;
-    }
-    show(r, true);
-    set_text(r, this->radial_[i].label);
-    // Clockwise from the top, as the knob turns.
-    const float angle = -static_cast<float>(M_PI) / 2 + 2 * static_cast<float>(M_PI) * i / n;
-    lv_obj_align(r, LV_ALIGN_CENTER, (int) lroundf(124 * cosf(angle)), (int) lroundf(124 * sinf(angle)));
-    const bool hi = (int) i == this->pick_;
-    lv_obj_set_style_bg_color(r, lv_color_hex(hi ? C_ACCENT : C_CHIP), 0);
-    lv_obj_set_style_text_color(r, lv_color_hex(hi ? 0xFFFFFF : C_TEXT), 0);
-  }
-  if (n == 0) {
-    set_text(this->r_center_, "–");
-    set_text(this->r_hint_, "");
-    return;
-  }
-  const Action &a = this->radial_[std::min<size_t>(this->pick_, n - 1)];
-  set_text(this->r_center_, a.label);
-  set_text(this->r_hint_, this->confirm_pending_ ? this->str_("confirm", "Confirm") : "");
 }
 
 }  // namespace esphome::knob_ui

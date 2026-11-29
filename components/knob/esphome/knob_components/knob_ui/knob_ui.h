@@ -18,14 +18,16 @@
 #include "esphome/components/ota/ota_backend.h"
 #endif
 
+#include "launcher.h"
 #include "wheel.h"
 
 namespace esphome::knob_ui {
 
-// Protocol v1 (SPEC-059; the integration's const.py holds the same numbers).
-static constexpr int PROTOCOL_VERSION = 1;
-static constexpr size_t MAX_CAROUSEL = 16;
-static constexpr size_t MAX_ACTIONS = 12;
+// Protocol v2 (SPEC-059, the sofa remote: the knob's own room; the integration's const.py holds the
+// same numbers).
+static constexpr int PROTOCOL_VERSION = 2;
+static constexpr size_t MAX_HOME = 16;       // Home's subpages: the overview, then the other rooms
+static constexpr size_t MAX_SHORTCUTS = 24;  // the room's 12, then the apartment's 12
 static constexpr size_t MAX_SCENES = 24;  // the picker scrolls
 static constexpr size_t MAX_SOURCES = 8;
 static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes; source names arrive whole
@@ -34,32 +36,25 @@ static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes;
 // MODEL_WARN_BYTES.
 static constexpr size_t MAX_MODEL_BYTES = 32768;
 static constexpr size_t MODEL_WARN_BYTES = 24576;
-static constexpr size_t MAX_CLIMATE_ROOMS = 16;  // the Climate & air lens
-static constexpr size_t MAX_LIGHT_ROOMS = 16;    // the Lights mode
-static constexpr size_t MAX_RADIAL = 12;  // the radial shows the room's actions, then _home's, this many
 // The lowest backlight duty: dim level 1 % is this duty. 0.3 % (was 2 %, too bright at dim 1 %),
 // accepted by the owner on the unit 2026-11-29. The LEDC runs at 20 kHz with 11 bits (80 MHz /
 // 2^11 = 39 kHz is the highest frequency for 11 bits, 2^12 gives 19.5 kHz < 20 kHz), so a step is
 // 1/2047 = 0.05 %; set_screen "duty:<per mille>" measures it.
 static constexpr float BACKLIGHT_MIN_DUTY = 0.003f;
 
-struct Entry {
+// One of Home's subpages: the overview (`_home`) or another room's summary.
+struct HomeEntry {
   std::string id;
   std::string label;
-  std::vector<std::string> views;  // "media", "light", "climate"
-};
-struct ClimateRoom {
-  std::string id;
-  std::string label;
-  bool outside{false};
 };
 struct Scene {
   std::string id;
   std::string label;
 };
-struct Action {
-  std::string id;
+struct Shortcut {
+  std::string id;  // the entity the integration runs
   std::string label;
+  std::string icon;  // mdi:<name>; empty: the generic glyph
   bool confirm{false};
 };
 struct MediaValues {
@@ -88,7 +83,8 @@ struct ClimateValues {
   std::map<std::string, std::string> levels;  // per reading, when the values carry `levels`
 };
 
-// A carousel tile's summary (values of `<area>/carousel`, key `summary`); NAN: not sent.
+// A room's summary (key `summary` of `<room>/launcher` and of a Home room's `<area>/carousel`);
+// NAN: not sent.
 struct Summary {
   bool known{false};
   float temp{NAN}, humidity{NAN};
@@ -115,19 +111,19 @@ struct PendingTurn {
   uint32_t since_ms{0};
 };
 
-// The menu's modes, in the menu's order (12, 3, 6 and 9 o'clock).
-enum class Mode : uint8_t { ROOMS, CLIMATE, MEDIA, LIGHTS };
-static constexpr size_t MENU_ITEMS = 4;
+// Where the knob is: the launcher or one of its apps. Room is the launcher's centre, not a ring
+// entry; the ring shows the model's `apps` (Shortcuts, Media, Light, Home) in that order.
+enum class App : uint8_t { LAUNCHER, SHORTCUTS, MEDIA, LIGHT, ROOM, HOME };
+static constexpr size_t APP_COUNT = 6;
 
-// The last mode, area and view, kept across reboots for the start view "last".
+// The last app (and Home's subpage), kept across reboots for the start view "last".
 struct LastView {
-  char area[64];
-  char view[16];
-  uint8_t mode;  // Mode
+  char area[64];  // Home's subpage: an id of `home`
+  uint8_t app;    // App
 };
 
-enum class Level : uint8_t { CAROUSEL, ROOM };
-enum class Overlay : uint8_t { NONE, ACTIONS, SOURCES, SCENES, MENU };
+// What lies over an app: a wheel of its own (inputs, scenes) or a shortcut asking to confirm.
+enum class Overlay : uint8_t { NONE, SOURCES, SCENES, CONFIRM };
 enum class Screen : uint8_t { ACTIVE, DIM, OFF };
 
 class KnobUI : public Component
@@ -139,10 +135,11 @@ class KnobUI : public Component
  public:
   void set_backlight(light::LightState *backlight) { this->backlight_ = backlight; }
   void set_battery(sensor::Sensor *battery) { this->battery_ = battery; }
-  void set_fonts(font::Font *small, font::Font *medium, font::Font *large) {
+  void set_fonts(font::Font *small, font::Font *medium, font::Font *large, font::Font *icons) {
     this->font_small_ = small->get_lv_font();
     this->font_medium_ = medium->get_lv_font();
     this->font_large_ = large->get_lv_font();
+    this->font_icons_ = icons->get_lv_font();
   }
   void add_on_input_callback(
       std::function<void(std::string, std::string, std::string, std::string, int)> &&callback) {
@@ -150,7 +147,7 @@ class KnobUI : public Component
   }
   void add_on_haptic_callback(std::function<void(int)> &&callback) { this->haptic_callback_.add(std::move(callback)); }
 
-  // The four API actions of protocol v1.
+  // The four API actions of the protocol.
   void set_model(const std::string &json);
   void set_values(const std::string &json);
   void set_settings(const std::string &json);
@@ -177,22 +174,22 @@ class KnobUI : public Component
   bool settings_seen_{false};
   bool started_{false};  // the start view was applied once since boot
   std::map<std::string, std::string> strings_;
-  std::vector<Entry> carousel_;
-  std::map<std::string, std::string> media_entity_;
-  std::map<std::string, std::vector<std::string>> sources_;  // whole names: select_source needs them
-  std::map<std::string, std::vector<Scene>> scenes_;
-  std::map<std::string, std::vector<Action>> actions_;
+  // The knob's own room (empty: the device has no area, the launcher has Home only).
+  std::string room_id_, room_label_;
+  bool room_climate_{false};  // the Room app (the launcher's centre) has Climate & air
+  std::vector<App> apps_;     // the ring, in the model's order
+  std::string media_entity_;  // the room's player; empty: no Media app
+  std::vector<std::string> sources_;  // whole names: select_source needs them
+  std::string light_entity_;  // the room's light; empty: no Light app
+  std::vector<Scene> scenes_;
+  std::vector<Shortcut> shortcuts_;
+  std::vector<HomeEntry> home_;
+  // Values by area: the room's (launcher, media, light, climate) and Home's rooms' summaries.
   std::map<std::string, MediaValues> media_;
   std::map<std::string, LightValues> light_;
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
   std::string ov_temp_, ov_air_, ov_playing_;
-  // Step 2 (SPEC-059 amendment 15). An integration without `modes` offers only Rooms.
-  bool modes_known_{false};
-  std::set<std::string> modes_;
-  std::vector<ClimateRoom> climate_rooms_;
-  std::vector<std::string> light_rooms_;
-  std::string media_area_, media_label_;  // the area `_media` stands for now, and its label
 
   // -- settings (the integration's defaults, until Home Assistant sends them) --
   uint32_t dim_after_s_{20};
@@ -215,17 +212,15 @@ class KnobUI : public Component
   int brightness_step_{5};
 
   // -- where the knob is --
-  Mode mode_{Mode::ROOMS};
-  Level level_{Level::CAROUSEL};
+  App app_{App::LAUNCHER};
+  // The app the launcher was opened from: a swipe down on the launcher goes back to it. LAUNCHER:
+  // none (the launcher was the start view), a swipe down there does nothing.
+  App from_{App::LAUNCHER};
   Overlay overlay_{Overlay::NONE};
-  size_t entry_{0};
-  size_t view_{0};
-  size_t climate_idx_{0}, light_idx_{0};  // the screen of the Climate & air lens, of the Lights mode
-  int pick_{0};       // the highlighted item of the radial
-  int menu_pick_{-1};  // the highlighted item of the menu; -1: none can be chosen
-  std::vector<std::string> wheel_keys_;  // what each wheel entry sends: a whole source name or a scene id
-  bool confirm_pending_{false};
-  std::vector<Action> radial_;
+  size_t home_idx_{0};  // Home's subpage
+  int ring_pick_{0};    // the launcher's highlighted entry, an index of apps_
+  // What each wheel entry stands for: a whole source name, a scene id or a shortcut's entity.
+  std::vector<std::string> wheel_keys_;
   LastView last_{};
   ESPPreferenceObject last_pref_;
   std::string focus_area_, focus_view_;  // the last focus reported
@@ -254,7 +249,7 @@ class KnobUI : public Component
   // -- parts --
   light::LightState *backlight_{nullptr};
   sensor::Sensor *battery_{nullptr};
-  const lv_font_t *font_small_{nullptr}, *font_medium_{nullptr}, *font_large_{nullptr};
+  const lv_font_t *font_small_{nullptr}, *font_medium_{nullptr}, *font_large_{nullptr}, *font_icons_{nullptr};
   CallbackManager<void(std::string, std::string, std::string, std::string, int)> input_callback_;
   CallbackManager<void(int)> haptic_callback_;
 
@@ -262,11 +257,11 @@ class KnobUI : public Component
   bool built_{false};
   lv_obj_t *scr_{nullptr};
   lv_obj_t *arc_{nullptr};
-  lv_obj_t *top_{nullptr};      // the area's name
+  lv_obj_t *top_{nullptr};      // the header: the app's icon and name in its colour
   lv_obj_t *offline_{nullptr};  // the "offline" mark
-  lv_obj_t *dots_[MAX_CAROUSEL]{};
+  lv_obj_t *dots_[MAX_HOME]{};  // the current app's subpages
   lv_obj_t *message_{nullptr};
-  lv_obj_t *carousel_cont_{nullptr}, *c_title_{nullptr}, *c_big_{nullptr}, *c_line1_{nullptr}, *c_line2_{nullptr};
+  lv_obj_t *home_cont_{nullptr}, *c_title_{nullptr}, *c_big_{nullptr}, *c_line1_{nullptr}, *c_line2_{nullptr};
   // A room tile's first summary line: the grey part and the level part ("● Air fair") side by side.
   lv_obj_t *c_sum_grey_{nullptr}, *c_sum_level_{nullptr};
   lv_obj_t *media_cont_{nullptr}, *m_title_{nullptr}, *m_source_{nullptr}, *m_volume_{nullptr};  // a tap on m_source_: inputs
@@ -277,36 +272,37 @@ class KnobUI : public Component
   lv_obj_t *climate_cont_{nullptr}, *k_verdict_{nullptr}, *k_big_{nullptr}, *k_humidity_{nullptr};
   lv_obj_t *k_cells_[AIR_CELLS]{}, *k_dots_[AIR_CELLS]{};
   lv_obj_t *ring_{nullptr};  // the thin rim of the views that show (Climate & air, the overview)
-  lv_obj_t *wheel_cont_{nullptr};
+  lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, and the input and scene wheels over Media and Light
   Wheel wheel_;
-  lv_obj_t *menu_cont_{nullptr}, *menu_items_[MENU_ITEMS]{};
-  lv_obj_t *radial_cont_{nullptr}, *r_items_[MAX_RADIAL]{}, *r_center_{nullptr}, *r_hint_{nullptr};
+  lv_obj_t *launcher_cont_{nullptr};
+  Launcher launcher_;
   lv_obj_t *shield_{nullptr};  // catches the touch that only wakes a dimmed screen
 
   void build_();
   lv_obj_t *container_(lv_obj_t *parent, bool clickable);
   lv_obj_t *label_(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int y, int width);
   void render_();
-  void render_carousel_();
+  void render_home_();
+  void render_launcher_();
   void render_media_();
   void render_light_();
   void render_climate_();
-  void render_radial_();
-  void render_menu_();
-  void render_dots_(size_t count, size_t active);
+  void render_dots_(size_t count, size_t active, uint32_t color);
+  void summary_lines_(const Summary &u, bool with_light, size_t title_points, std::string &grey, std::string &level,
+                      std::string &line2) const;
 
-  const Entry *entry_ptr_() const;
   std::string area_() const;
   std::string view_name_() const;
   std::string str_(const char *key, const char *fallback) const;
   std::string state_text_(const std::string &state) const;
-  std::string label_of_(const std::string &area) const;
-  std::string sources_area_(const std::string &area) const;
-  bool mode_has_(Mode mode) const;
-  bool mode_enabled_(Mode mode) const;
+  std::string app_name_(App app) const;
+  const char *app_icon_(App app) const;
+  uint32_t app_color_(App app) const;
+  bool app_present_(App app) const;
 
-  void go_to_(const std::string &area, const std::string &view);
-  void restore_(Mode mode, const std::string &area, const std::string &view);
+  void enter_app_(App app, bool keep_pick);
+  void open_launcher_();
+  void place_(App app, const std::string &home_area, bool keep_pick);
   void apply_start_view_(bool boot);
   void after_move_();
   void remember_();
@@ -319,15 +315,11 @@ class KnobUI : public Component
   void on_tap_(lv_obj_t *target);
   void on_hold_();
   void on_gesture_(lv_dir_t dir);
-  void open_radial_();
   void open_picker_(Overlay which);
   bool load_wheel_(bool keep_pick);
-  void open_menu_(bool keep);
-  void enter_mode_(Mode mode);
-  void move_lens_(int delta);
-  void move_room_climate_(int delta);
+  void move_home_(int delta);
   void select_pick_();
-  void run_radial_();
+  void run_shortcut_();
   void turn_value_(int delta);
 
   void wake_(bool by_turn);

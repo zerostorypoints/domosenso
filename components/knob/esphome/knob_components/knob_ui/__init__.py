@@ -1,14 +1,15 @@
-"""knob_ui: the knob's screen, ring and protocol v1 state (SPEC-059).
+"""knob_ui: the knob's screen, ring and protocol v2 state (SPEC-059, the sofa remote).
 
 The firmware knows kinds of view, not the home: Home Assistant's domosenso_knob integration sends
-the model (carousel, views, labels, strings), the values of the view in focus and the settings as
+the model (the knob's room, its apps, shortcuts, Home's rooms, strings), the values of the view in
+focus and the settings as
 JSON through the API actions in protocol.yaml, which hand them to this component. It draws the
 views with LVGL on the screen of the `lvgl:` block, turns the knob's steps and the touches into
 local changes first and reports them through `on_input` (protocol.yaml fires the
 `esphome.knob_input` event from it). `on_haptic` asks for a DRV2605 effect.
 
-Built in C++ rather than LVGL YAML because the carousel, the modes, the wheel and the radial actions take
-their length from the model.
+Built in C++ rather than LVGL YAML because the launcher's ring, Home's subpages and the wheels
+(shortcuts, inputs, scenes) take their length from the model.
 """
 
 from esphome import automation
@@ -27,6 +28,7 @@ CONF_BATTERY = "battery"
 CONF_FONT_SMALL = "font_small"
 CONF_FONT_MEDIUM = "font_medium"
 CONF_FONT_LARGE = "font_large"
+CONF_FONT_ICONS = "font_icons"
 CONF_ON_INPUT = "on_input"
 CONF_ON_HAPTIC = "on_haptic"
 
@@ -48,7 +50,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_FONT_SMALL): cv.use_id(font.Font),
         cv.Required(CONF_FONT_MEDIUM): cv.use_id(font.Font),
         cv.Required(CONF_FONT_LARGE): cv.use_id(font.Font),
-        # area, view, kind, target, value: one call per event of protocol v1, only while online.
+        # The launcher's app icons: the MDI subset of components/knob/icons.yaml.
+        cv.Required(CONF_FONT_ICONS): cv.use_id(font.Font),
+        # area, view, kind, target, value: one call per event of the protocol, only while online.
         cv.Optional(CONF_ON_INPUT): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(InputTrigger)}
         ),
@@ -72,6 +76,7 @@ async def to_code(config):
             await cg.get_variable(config[CONF_FONT_SMALL]),
             await cg.get_variable(config[CONF_FONT_MEDIUM]),
             await cg.get_variable(config[CONF_FONT_LARGE]),
+            await cg.get_variable(config[CONF_FONT_ICONS]),
         )
     )
     for conf in config.get(CONF_ON_INPUT, []):

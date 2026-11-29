@@ -95,12 +95,20 @@ void Wheel::set(const std::string &title, std::vector<std::string> labels, int c
   this->pick_ = n > 0 ? std::max(0, std::min(n - 1, pick)) : 0;
 }
 
-void Wheel::set_hint(const std::string &hint) {
+void Wheel::set_hint(const std::string &hint, uint32_t color) {
   std::string text = hint;
   const size_t dot = text.find(" · ");
   if (dot != std::string::npos)
     text.replace(dot, strlen(" · "), "\n");
   wheel_text(this->hint_, text);
+  lv_obj_set_style_text_color(this->hint_, lv_color_hex(color), 0);
+}
+
+void Wheel::set_color(uint32_t color) {
+  lv_obj_set_style_text_color(this->header_, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_color(this->band_, lv_color_hex(color), 0);
+  lv_obj_set_style_border_color(this->band_, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_color(this->thumb_, lv_color_hex(color), 0);
 }
 
 void Wheel::step(int delta) {
