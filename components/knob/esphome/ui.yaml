@@ -78,7 +78,7 @@ knob_ui:
           delay(10);  // the ST77916 wants 5 ms after SLPIN before the next command
         }
         id(knob_haptic)->standby();  // DRV2605 MODE register, STANDBY bit (6)
-        // The outputs held (backlight and ring data low, both resets high) and the wake pins
+        // The outputs held (backlight low, both resets high; not GPIO0, a strapping pin) and the wake pins
         // (ext1, ANY_LOW, the RTC's pull-ups; a pin already low is left out).
         esphome::knob_ui::KnobUI::prepare_deep_sleep();
     - deep_sleep.enter: knob_sleep

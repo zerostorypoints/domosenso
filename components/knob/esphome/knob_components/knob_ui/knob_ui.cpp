@@ -85,10 +85,12 @@ static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, the
 static constexpr uint32_t EMPTY_AGAIN_SHOW_MS = 3000;
 static constexpr uint32_t EMPTY_AGAIN_WAIT_MS = 15000;
 // Deep sleep (prepare_deep_sleep): the outputs held, so nothing floats while the chip sleeps. The
-// backlight (GPIO21) and the LED ring's data line (GPIO0, also BOOT) low; the touch controller's
-// reset (GPIO8) and the display's (GPIO17) high, so neither is held in reset with an undefined
-// touch interrupt on a wake pin. The wake pins: the encoder's lines and the touch interrupt.
-static const gpio_num_t SLEEP_LOW_PINS[] = {GPIO_NUM_21, GPIO_NUM_0};
+// backlight (GPIO21) low; the touch controller's reset (GPIO8) and the display's (GPIO17) high, so
+// neither is held in reset with an undefined touch interrupt on a wake pin. The wake pins: the
+// encoder's lines and the touch interrupt. Not GPIO0, the LED ring's data line: it is also BOOT, a
+// strapping pin, and one held low at a wake risks download mode (a knob stuck awake at full draw);
+// a floating data line at worst lights an LED by noise.
+static const gpio_num_t SLEEP_LOW_PINS[] = {GPIO_NUM_21};
 static const gpio_num_t SLEEP_HIGH_PINS[] = {GPIO_NUM_8, GPIO_NUM_17};
 static const gpio_num_t WAKE_PINS[] = {GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_7};
 // Kept in RTC memory across deep sleep (cleared at power-on): the last sleep was the empty one.

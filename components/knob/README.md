@@ -251,7 +251,9 @@ mechanically per detent; the motor pulses only at either end of a range and when
   - **Power-down.** At 10 % or less for 30 s, not charging, the knob shows "Connect the charger"
     for 10 s (turns and touches do nothing), then turns the ring and the backlight off, sends the
     display to sleep (DISPOFF, SLPIN), puts the haptic driver in standby, holds its outputs
-    (backlight and ring data low, the display's and the touch controller's reset high) and
+    (backlight low, the display's and the touch controller's reset high; not the ring's data
+    line GPIO0, a strapping pin that held low at a wake risks download mode, so a stray LED
+    flash from a floating line is possible) and
     sleeps. A turn (GPIO1, GPIO2) or a touch (the touch interrupt, GPIO7) wakes it; a wake line
     already low is left out of that sleep. Woken and still at 10 % or less without USB, it shows
     the message for 3 s and sleeps again, without starting Wi-Fi.
