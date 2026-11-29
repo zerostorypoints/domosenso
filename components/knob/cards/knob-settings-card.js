@@ -171,8 +171,8 @@ export function startViewEntity(hass, entryId) {
 
 // The room's light as the integration picks it (model.py chosen_light): the area's lights (an
 // entity's own area, else its device's), a group standing for its members, the Hue room first,
-// else the first. The choices do not name it, so the card reads hass's registries; a light the home
-// inputs name for the room instead is not seen here, and then shows as a zone choice.
+// else the first. Only for an integration whose choices lack `knob_area.light`: a light the home
+// inputs name for the room is not seen here, and then shows as a zone choice.
 export function roomLight(hass, areaId, lights) {
   if (!areaId) return null;
   const placed = (lights || []).filter((id) => {
@@ -386,7 +386,10 @@ class KnobSettingsCard extends HTMLElement {
 
   _light(area, s) {
     const lights = this._data.lights || [];
-    const own = roomLight(this._hass, area.id, lights);
+    // The integration names the room's light (`knob_area.light`, an entity or null); an older one
+    // does not, and then the card reads it from the registries.
+    const given = this._data.knob_area;
+    const own = given && "light" in given ? given.light || null : roomLight(this._hass, area.id, lights);
     const zones = (s.zones || []).filter((id) => id !== own);
     const box = h("div", { class: "light" }, h("h3", {}, this.t("light_zones")),
       h("p", { class: "hint" }, this.t("light_zones_hint", { max: MAX_TARGETS })));

@@ -676,3 +676,16 @@ test("default clears the override", async () => {
   assert.equal(target(card, "light.reading_corner").querySelector("select.on-scene").value, "");
   assert.equal(target(card, "light.lounge").querySelector("select.on-scene").value, "scene.lounge_bright");
 });
+
+test("room light comes from knob_area.light", async () => {
+  // The integration names the room's light: the lamp, not the Hue room the registries would pick.
+  const card = await mount(hassOf(demo({}, { knobArea: { id: "lounge", name: "Lounge", light: "light.lounge_lamp" } })),
+    { entry_id: ENTRY });
+  assert.deepEqual([...room(card).querySelectorAll(".room-light")].map((n) => n.dataset.light), ["light.lounge_lamp"]);
+  assert.deepEqual([...room(card).querySelector("select.zone-add").options].map((o) => o.value),
+    ["", "light.galley", "light.lounge", "light.reading_corner"]);
+  // null: the room has no light of its own, so no room-light row and every light is a zone choice.
+  const none = await mount(hassOf(demo({}, { knobArea: { id: "lounge", name: "Lounge", light: null } })), { entry_id: ENTRY });
+  assert.equal(none.shadowRoot.querySelector(".knob-room .room-light"), null);
+  assert.equal(none.shadowRoot.querySelector(".knob-room select.zone-add").options.length, 5);
+});
