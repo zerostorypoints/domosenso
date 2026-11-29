@@ -219,7 +219,7 @@ class KnobUI : public Component
   App from_{App::LAUNCHER};
   Overlay overlay_{Overlay::NONE};
   size_t home_idx_{0};  // Home's subpage
-  // Media's and Light's subpage (Media: 0 Now playing, 1 Controls; Light: 0 brightness, 1 Scenes);
+  // Media's and Light's subpage (Media: 0 Controls, 1 Now playing; Light: 0 brightness, 1 Scenes);
   // kept while the launcher is open, so a swipe down back to the app returns to it.
   uint8_t sub_[APP_COUNT]{};
   int ring_pick_{0};    // the launcher's highlighted entry, an index of apps_
@@ -241,6 +241,10 @@ class KnobUI : public Component
   int test_duty_{-1};            // per mille, from set_screen "duty:<n>"; -1 = off
   uint32_t test_duty_since_ms_{0};  // the duty mode ends by itself after TEST_DUTY_MS
   bool shield_pressed_{false};
+  lv_point_t press_point_{0, 0};  // where the current touch began
+  bool swipe_seen_{false};        // the current touch was a swipe (LVGL's gesture, or read as one)
+  uint32_t toast_until_ms_{0};    // Now playing's volume box shows until then
+  bool toast_shown_{false};
   uint32_t last_turn_send_ms_{0}, last_focus_send_ms_{0};
 
   // -- ring --
@@ -272,6 +276,7 @@ class KnobUI : public Component
   lv_obj_t *m_buttons_[3]{}, *m_icons_[3]{};
   // Media's Now playing: the title and the artist (two lines each, then "…"), the state.
   lv_obj_t *np_cont_{nullptr}, *np_title_{nullptr}, *np_artist_{nullptr}, *np_state_{nullptr};
+  lv_obj_t *np_toast_{nullptr}, *np_toast_value_{nullptr};  // the volume while turning
   lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};
   // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
   static constexpr size_t AIR_CELLS = 5;
@@ -325,6 +330,8 @@ class KnobUI : public Component
   void on_tap_(lv_obj_t *target);
   void on_hold_();
   void on_gesture_(lv_dir_t dir);
+  void on_swipe_(lv_dir_t dir);
+  bool moved_() const;
   void open_picker_(Overlay which);
   bool load_wheel_(bool keep_pick);
   void move_home_(int delta);

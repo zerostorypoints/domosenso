@@ -92,6 +92,8 @@ static void l_tappable(lv_obj_t *obj, lv_event_cb_t cb, void *user) {
   lv_obj_remove_flag(obj, LV_OBJ_FLAG_GESTURE_BUBBLE);
   lv_obj_add_event_cb(obj, cb, LV_EVENT_SHORT_CLICKED, user);
   lv_obj_add_event_cb(obj, cb, LV_EVENT_GESTURE, user);
+  lv_obj_add_event_cb(obj, cb, LV_EVENT_PRESSED, user);  // the owner tells a tap from a slow swipe
+  lv_obj_add_event_cb(obj, cb, LV_EVENT_RELEASED, user);
   lv_obj_add_event_cb(obj, cb, LV_EVENT_LONG_PRESSED, user);
 }
 

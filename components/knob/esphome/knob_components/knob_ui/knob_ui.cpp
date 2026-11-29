@@ -52,6 +52,15 @@ static constexpr size_t RING_LEDS = 12;  // 13 driven, 12 fitted
 static constexpr int HAPTIC_END = 1;     // Strong Click 100%: a turn reaches 0 or 100
 static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a shortcut runs
 
+// A touch that moved farther than TAP_SLOP_PX from its press is neither a tap nor a hold; one
+// released at least SWIPE_MIN_PX along an axis that LVGL did not report as a gesture is read as a
+// swipe that way. Inference: a finger
+// tap on the 1.8" screen moves a few pixels; a deliberate swipe moves 50 or more.
+static constexpr int TAP_SLOP_PX = 20;
+static constexpr int SWIPE_MIN_PX = 40;
+// Now playing's volume box stays this long after the last detent.
+static constexpr uint32_t VOLUME_TOAST_MS = 1500;
+
 static const char *const HOME_ID = "_home";
 // The view of Home's overview (the integration's HOME_VIEW); Home's rooms are `<area>/carousel`.
 static const char *const OVERVIEW_VIEW = "overview";
@@ -172,6 +181,10 @@ void KnobUI::loop() {
     this->check_online_();
   }
   this->check_battery_();
+  if (this->toast_shown_ && (int32_t) (now - this->toast_until_ms_) >= 0) {
+    this->toast_shown_ = false;
+    lv_obj_fade_out(this->np_toast_, 300, 0);
+  }
   this->check_wifi_();
   this->check_fresh_();
   this->send_(this->turn_, this->last_turn_send_ms_, false);
@@ -686,7 +699,7 @@ std::string KnobUI::view_name_() const {
   // Media's and Light's first and second subpages report views of their own; the integration
   // answers now_playing as media and scenes as light. Turns and taps still name media or light.
   if (this->app_ == App::MEDIA)
-    return this->sub_[(int) App::MEDIA] == 0 ? "now_playing" : "media";
+    return this->sub_[(int) App::MEDIA] == 0 ? "media" : "now_playing";
   if (this->app_ == App::LIGHT)
     return this->sub_[(int) App::LIGHT] == 0 ? "light" : "scenes";
   return APP_VIEWS[(int) this->app_];
@@ -745,7 +758,8 @@ bool KnobUI::app_present_(App app) const {
   return std::find(this->apps_.begin(), this->apps_.end(), app) != this->apps_.end();
 }
 
-// The dots: Home's rooms; Media Now playing and Controls; Light brightness and, with scenes, Scenes.
+// The dots: Home's rooms; Media Controls, then Now playing (the owner's order, on the unit); Light
+// brightness and, with scenes, Scenes.
 size_t KnobUI::subpages_(App app) const {
   switch (app) {
     case App::HOME:
@@ -968,6 +982,16 @@ void KnobUI::turn_value_(int delta) {
   const uint32_t now = millis();
   this->ring_value_ = new_value;
   this->ring_until_ms_ = now + RING_TIMEOUT_MS;
+  if (this->app_ == App::MEDIA && this->sub_[(int) App::MEDIA] == 1) {
+    // Now playing has no volume of its own: a box with it over the title, until VOLUME_TOAST_MS
+    // after the last detent (loop fades it). Not clickable: the next turn and taps go through.
+    this->toast_until_ms_ = now + VOLUME_TOAST_MS;
+    if (!this->toast_shown_ && this->np_toast_ != nullptr) {
+      this->toast_shown_ = true;
+      lv_anim_delete(this->np_toast_, nullptr);
+      lv_obj_set_style_opa(this->np_toast_, LV_OPA_COVER, 0);
+    }
+  }
   if (new_value == old_value) {
     this->render_();
     return;  // against the end: nothing new to send
@@ -1012,6 +1036,24 @@ void KnobUI::move_home_(int delta) {
 // back to the app it came from), left and right = the app's subpages, up = nothing.
 void KnobUI::on_gesture_(lv_dir_t dir) {
   lv_indev_wait_release(lv_indev_active());  // no tap at the end of a swipe
+  this->swipe_seen_ = true;
+  this->on_swipe_(dir);
+}
+
+// The current touch moved farther than a tap does (or was a swipe): no tap, no hold.
+bool KnobUI::moved_() const {
+  if (this->swipe_seen_)
+    return true;
+  lv_indev_t *indev = lv_indev_active();
+  if (indev == nullptr)
+    return false;
+  lv_point_t p;
+  lv_indev_get_point(indev, &p);
+  const int dx = p.x - this->press_point_.x, dy = p.y - this->press_point_.y;
+  return dx * dx + dy * dy > TAP_SLOP_PX * TAP_SLOP_PX;
+}
+
+void KnobUI::on_swipe_(lv_dir_t dir) {
   ESP_LOGD(TAG, "swipe %s on %s/%s, overlay %d", dir == LV_DIR_TOP ? "up" : dir == LV_DIR_BOTTOM ? "down"
                 : dir == LV_DIR_LEFT ? "left" : "right", this->area_().c_str(), this->view_name_().c_str(),
            (int) this->overlay_);
@@ -1344,17 +1386,26 @@ void KnobUI::event_cb_(lv_event_t *e) {
         self->on_gesture_(lv_indev_get_gesture_dir(lv_indev_active()));
       break;
     case LV_EVENT_SHORT_CLICKED:
-      // A tap after a long press or a swipe is not sent as SHORT_CLICKED.
-      if (target != self->shield_ && self->screen_ == Screen::ACTIVE)
+      // LVGL sends SHORT_CLICKED at every release that was not a long press and did not scroll;
+      // nothing here scrolls, so a swipe too slow or too short for LVGL's gesture (its velocity
+      // and distance limits) ended as a tap: on Scenes it chose a scene, on Light it toggled. A
+      // release this far from its press is never a tap (RELEASED, before this, read it as a swipe).
+      if (target != self->shield_ && self->screen_ == Screen::ACTIVE && !self->moved_())
         self->on_tap_(target);
       break;
     case LV_EVENT_LONG_PRESSED:
-      // Hold anywhere (the touchscreen's long_press_time, ui.yaml): the launcher. A media button's
-      // hold bubbles to its container; a second call while the launcher is open does nothing.
-      if (self->screen_ == Screen::ACTIVE)
+      // Hold anywhere (the touchscreen's long_press_time, ui.yaml): the launcher; a finger that
+      // moved is a slow swipe, not a hold. A media button's hold bubbles to its container; a
+      // second call while the launcher is open does nothing.
+      if (self->screen_ == Screen::ACTIVE && !self->moved_())
         self->on_hold_();
       break;
     case LV_EVENT_PRESSED:
+      // Where a touch began: its release decides tap or swipe (SHORT_CLICKED above).
+      if (target == lv_event_get_target(e)) {
+        lv_indev_get_point(lv_indev_active(), &self->press_point_);
+        self->swipe_seen_ = false;
+      }
       if (target == self->shield_) {
         self->shield_pressed_ = true;
         self->wake_wifi_();  // Wi-Fi back first, if it was off
@@ -1363,6 +1414,20 @@ void KnobUI::event_cb_(lv_event_t *e) {
       break;
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
+      // A swipe LVGL did not report as a gesture (too slow): read by its direction, once (a
+      // button's release bubbles to its container).
+      if (lv_event_get_code(e) == LV_EVENT_RELEASED && target == lv_event_get_target(e) && target != self->shield_ &&
+          !self->swipe_seen_ && self->screen_ == Screen::ACTIVE) {
+        lv_point_t p;
+        lv_indev_get_point(lv_indev_active(), &p);
+        const int dx = p.x - self->press_point_.x, dy = p.y - self->press_point_.y;
+        if (std::max(abs(dx), abs(dy)) >= SWIPE_MIN_PX) {
+          self->swipe_seen_ = true;
+          ESP_LOGD(TAG, "a slow swipe (%d, %d): read as a swipe", dx, dy);
+          self->on_swipe_(abs(dx) > abs(dy) ? (dx > 0 ? LV_DIR_RIGHT : LV_DIR_LEFT)
+                                            : (dy > 0 ? LV_DIR_BOTTOM : LV_DIR_TOP));
+        }
+      }
       if (target == self->shield_) {
         self->shield_pressed_ = false;
         if (self->screen_ == Screen::ACTIVE)
@@ -1385,6 +1450,8 @@ lv_obj_t *KnobUI::container_(lv_obj_t *parent, bool clickable) {
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(c, event_cb_, LV_EVENT_SHORT_CLICKED, this);
     lv_obj_add_event_cb(c, event_cb_, LV_EVENT_GESTURE, this);
+    lv_obj_add_event_cb(c, event_cb_, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(c, event_cb_, LV_EVENT_RELEASED, this);
     lv_obj_add_event_cb(c, event_cb_, LV_EVENT_LONG_PRESSED, this);  // hold anywhere: the launcher
   } else {
     lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
@@ -1460,6 +1527,8 @@ void KnobUI::build_() {
   lv_obj_remove_flag(this->m_source_, LV_OBJ_FLAG_GESTURE_BUBBLE);
   lv_obj_add_event_cb(this->m_source_, event_cb_, LV_EVENT_SHORT_CLICKED, this);
   lv_obj_add_event_cb(this->m_source_, event_cb_, LV_EVENT_GESTURE, this);
+  lv_obj_add_event_cb(this->m_source_, event_cb_, LV_EVENT_PRESSED, this);
+  lv_obj_add_event_cb(this->m_source_, event_cb_, LV_EVENT_RELEASED, this);
   lv_obj_add_event_cb(this->m_source_, event_cb_, LV_EVENT_LONG_PRESSED, this);
   this->m_volume_ = this->label_(this->media_cont_, this->font_large_, C_TEXT, 14, 0);
   static const char *const ICONS[3] = {LV_SYMBOL_PREV, LV_SYMBOL_PLAY, LV_SYMBOL_NEXT};
@@ -1474,6 +1543,8 @@ void KnobUI::build_() {
     lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);  // a hold on a button still opens the launcher
     lv_obj_add_event_cb(b, event_cb_, LV_EVENT_SHORT_CLICKED, this);
     lv_obj_add_event_cb(b, event_cb_, LV_EVENT_GESTURE, this);
+    lv_obj_add_event_cb(b, event_cb_, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(b, event_cb_, LV_EVENT_RELEASED, this);
     // The icon inherits the button's text colour, so the pressed state reaches it.
     lv_obj_set_style_text_color(b, lv_color_hex(C_MUTED), 0);
     lv_obj_set_style_text_color(b, lv_color_hex(C_TEXT), LV_STATE_PRESSED);
@@ -1494,6 +1565,20 @@ void KnobUI::build_() {
     lv_label_set_long_mode(*l, LV_LABEL_LONG_MODE_DOTS);
   }
   this->np_state_ = this->label_(this->np_cont_, this->font_small_, C_MUTED, 0, 240);
+  // The volume box over them while turning: the number large, in the Media colour.
+  this->np_toast_ = lv_obj_create(this->np_cont_);
+  lv_obj_remove_style_all(this->np_toast_);
+  lv_obj_set_size(this->np_toast_, 150, 104);
+  lv_obj_align(this->np_toast_, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_set_style_radius(this->np_toast_, 28, 0);
+  lv_obj_set_style_bg_color(this->np_toast_, lv_color_hex(C_CHIP), 0);
+  lv_obj_set_style_bg_opa(this->np_toast_, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(this->np_toast_, 2, 0);
+  lv_obj_set_style_border_color(this->np_toast_, lv_color_hex(C_MEDIA), 0);
+  lv_obj_set_style_opa(this->np_toast_, LV_OPA_TRANSP, 0);
+  lv_obj_remove_flag(this->np_toast_, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(this->np_toast_, LV_OBJ_FLAG_SCROLLABLE);
+  this->np_toast_value_ = this->label_(this->np_toast_, this->font_large_, C_MEDIA, 0, 0);
 
   // Light: brightness of the room's light, the active scene; a tap turns it on or off.
   this->light_cont_ = this->container_(this->scr_, true);
@@ -1595,7 +1680,7 @@ void KnobUI::render_() {
   const bool views = this->model_ok_;
   const App app = this->app_;
   const bool scenes = views && this->scenes_page_();
-  const bool now_playing = views && app == App::MEDIA && this->sub_[(int) App::MEDIA] == 0;
+  const bool now_playing = views && app == App::MEDIA && this->sub_[(int) App::MEDIA] == 1;
   const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES || scenes);
   show(this->message_, !views);
   show(this->launcher_cont_, views && app == App::LAUNCHER);
@@ -1954,6 +2039,7 @@ void KnobUI::render_now_playing_() {
   const bool inactive = player_inactive(m.state);
   const bool named = !inactive && (!m.title.empty() || !m.artist.empty());
   const std::string state = m.known ? this->state_text_(m.state) : "–";
+  set_text(this->np_toast_value_, m.volume >= 0 ? std::to_string(m.volume) : "–");
   int h[3];
   if (named) {
     h[0] = np_block(this->np_title_, m.title.empty() ? m.artist : m.title, this->font_medium_);

@@ -53,7 +53,7 @@ knob_ui:
   id: knob
   # {knob, area, view, kind, target, value}: area = the knob's room (Home's pages: `_home` or the
   # other room's id), view = launcher | shortcuts | now_playing | media | light | scenes | climate
-  # | carousel (`overview` for `_home`); now_playing and media are Media's subpages, light and
+  # | carousel (`overview` for `_home`); media and now_playing are Media's subpages, light and
   # scenes Light's. kind turn (value = the absolute 0-100 after the local step; view media from
   # both of Media's subpages, light from Light's first), tap (target play | next | prev on view
   # media, also from Now playing, where a tap is play; target toggle on view light: on or off),
