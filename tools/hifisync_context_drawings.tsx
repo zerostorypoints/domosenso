@@ -74,7 +74,7 @@ function opacity(view: View, key: string) {
 
 function SystemDrawing({view}: {view: View}) {
   const camera = cameraForView('front');
-  const items = view.parts.map(part => ({part, model: modelFor(part)}));
+  const items = view.parts.map((part, index) => ({part, index, model: modelFor(part)}));
   const onFloor = (item: typeof items[number]) => ['speaker', 'subwoofer'].includes(item.part.component?.role ?? '');
   const left = items.filter(item => onFloor(item) && item.part.index % 2 === 0);
   const right = items.filter(item => onFloor(item) && item.part.index % 2 === 1);
@@ -116,7 +116,8 @@ function SystemDrawing({view}: {view: View}) {
     {rackWidth > 0 && <path className="context-grid"
       d={`M${rackStart} 0V${shelfLines.at(-1)}M${rackStart + rackWidth} 0V${shelfLines.at(-1)}` +
         shelfLines.map(y => `M${rackStart} ${y}h${rackWidth}`).join('')}/>}
-    {positioned.map(({item, x, y, stand}) => <g key={item.part.key} opacity={opacity(view, item.part.key)}>
+    {positioned.map(({item, x, y, stand}) => <g key={item.part.key} opacity={opacity(view, item.part.key)}
+      data-context-part={item.index} role="button" tabIndex={0} aria-label={item.part.component!.label}>
       <GenericObject model={item.model} detail="rack" camera={camera}
         selected={view.focus?.key === item.part.key} pxPerCm={1} {...{x, y, stand}}/>
     </g>)}
@@ -140,29 +141,32 @@ function RoomDrawing({view, room}: {view: View; room: Room}) {
   const box = `${(bounds.minX + bounds.maxX - w) / 2 - panX} ${(bounds.minY + bounds.maxY - h) / 2 - panY} ${w} ${h}`;
   const world = (point: Placement) => ({x: point.xM * 100, y: (room.lengthM - point.yM) * 100, z: 0});
   const seat = room.placements.find(point => point.role === 'listening');
-  const objects = view.parts.map((part, index) => ({part, index, model: modelFor(part), position: world(part.placement!)}))
+  const cabinets = view.parts.map((part, index) => ({part, index, model: modelFor(part), position: world(part.placement!)}));
+  const objects = [...cabinets, ...(seat ? [{part: null, position: world(seat)}] : [])]
     .sort((a, b) => camera.depth(b.position) - camera.depth(a.position));
   return <svg viewBox={box} role="img" aria-label={view.name}>
     <polygon points={points(floor)} className="context-floor"/>
     {!plan && <>
       <polygon points={wall(floor[3]!, floor[2]!)} className="context-wall"/>
-      {view.yaw < 0 && <polygon points={wall(floor[0]!, floor[3]!)} className="context-wall"/>}
-      {view.yaw > 0 && <polygon points={wall(floor[2]!, floor[1]!)} className="context-wall"/>}
+      {view.yaw > 0 && <polygon points={wall(floor[0]!, floor[3]!)} className="context-wall" data-side-wall="left"/>}
+      {view.yaw < 0 && <polygon points={wall(floor[2]!, floor[1]!)} className="context-wall" data-side-wall="right"/>}
     </>}
     {Array.from({length: 5}, (_, index) => {
       const x = room.widthM * 100 * (index + 1) / 6;
       const y = room.lengthM * 100 * (index + 1) / 6;
       return <path key={index} className="context-grid" d={`M${p({x,y:0,z:0})}L${p({x,y:room.lengthM * 100,z:0})}M${p({x:0,y,z:0})}L${p({x:room.widthM * 100,y,z:0})}`}/>;
     })}
-    {seat && <PlainBoxes boxes={seatBoxes()} pxPerCm={1} camera={placedCamera(camera, worldPlacement(dimensions,
-      {cx:seat.xM, cy:seat.yM, rotation:seat.rotationDeg ?? 0, w:.7, d:.7, z:0}))}/>}
     {seat && view.focus?.placement && <path className="context-range" d={`M${p(world(seat))}L${p(world(view.focus.placement))}`}/>}
-    {objects.map(({part, model, index}) => {
+    {objects.map(item => {
+      if (!('model' in item)) return <PlainBoxes key="seat" boxes={seatBoxes()} pxPerCm={1}
+        camera={placedCamera(camera, worldPlacement(dimensions,
+          {cx:seat!.xM, cy:seat!.yM, rotation:seat!.rotationDeg ?? 0, w:.7, d:.7, z:0}))}/>;
+      const {part, model, index} = item;
       const [, w, d] = sizeCm(model);
       const point = part.placement!;
       const placed = placedCamera(camera, worldPlacement(dimensions,
         {cx:point.xM, cy:point.yM, rotation:point.rotationDeg ?? 0, w:w / 100, d:d / 100, z:0}));
-      return <g data-context-position={index} key={part.key} opacity={opacity(view, part.key)}
+      return <g data-context-position={index} data-context-part={index} key={part.key} opacity={opacity(view, part.key)}
         role="button" tabIndex={0} aria-label={part.component?.label ?? point.role}>
         <GenericObject model={model} detail="room" camera={placed} selected={view.focus?.key === part.key} pxPerCm={1} stand/>
       </g>;

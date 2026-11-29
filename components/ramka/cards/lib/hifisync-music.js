@@ -27,12 +27,13 @@ function roomParts(room, equipment) {
   const speakers = equipment.filter(part => part.component.role === 'speaker');
   const subwoofers = equipment.filter(part => part.component.role === 'subwoofer');
   const positions = (room?.placements ?? []).filter(point => Object.hasOwn(order, point.role));
-  let sub = 0;
+  const occurrences = {left: 0, right: 0, subwoofer: 0};
   return positions.toSorted((a, b) => order[a.role] - order[b.role]).map(placement => {
-    const index = placement.role === 'subwoofer' ? sub++ : order[placement.role];
+    const occurrence = occurrences[placement.role]++;
+    const index = placement.role === 'subwoofer' ? occurrence : order[placement.role];
     const matched = (placement.role === 'subwoofer' ? subwoofers : speakers)[index];
     return {
-      key: JSON.stringify([placement.role, index]), component: matched?.component,
+      key: JSON.stringify([placement.role, occurrence]), component: matched?.component,
       index, placement,
     };
   });
@@ -98,11 +99,11 @@ export class MusicPlaylist {
     return true;
   }
 
-  selectPosition(index, now) {
-    if (this.page !== ROOM || !this.positions[index]) return false;
+  selectPart(index, now) {
+    if (!this.parts[index]) return false;
     this.roomHold = null;
     this.begin(index, now);
-    this.interact('touch', now);
+    if (this.page === ROOM) this.interact('touch', now);
     return true;
   }
 
@@ -236,9 +237,9 @@ export class RamkaHiFiMusic {
   }
 
   showFrame(page, locale) {
-    const {system, room, revision} = this.projection.snapshot;
+    const {stale, snapshot: {system, room, revision}} = this.projection;
     const {parts, focus} = this.queue;
-    const signature = [revision, page, focus?.key, locale];
+    const signature = [revision, page, focus?.key, locale, stale];
     if (this.drawn?.every((value, index) => value === signature[index])) return;
     if (!this.overlay) {
       this.overlay = document.createElement('section');
@@ -248,13 +249,13 @@ export class RamkaHiFiMusic {
       this.view = new HiFiContextView(this.overlay, this.drawings.mountContextDrawing, {
         step: direction => this.step(direction),
         interact: (action, gesture) => this.queue.interact(action, Date.now(), gesture),
-        selectPosition: index => {
-          if (this.queue.selectPosition(index, Date.now())) this.show();
+        selectPart: index => {
+          if (this.queue.selectPart(index, Date.now())) this.show();
         },
       }, this.drawings.hiFiBrandFont);
       document.body.append(this.overlay);
     }
-    this.view.show({page, locale, parts, focus, room, roomKey: this.queue.room,
+    this.view.show({page, locale, parts, focus, room, stale, roomKey: this.queue.room,
       name: page === SYSTEM ? system.name : room.name, rack: system.rack});
     this.drawn = signature;
   }

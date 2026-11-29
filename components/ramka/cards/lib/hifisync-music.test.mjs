@@ -62,13 +62,39 @@ test('manual position selection starts a fresh hold, and keeps the saved positio
   const queue = new MusicPlaylist();
   queue.update(contextSnapshot, 0);
   queue.select('room', 20);
-  queue.selectPosition(1, 100);
+  queue.selectPart(1, 100);
   assert.equal(queue.focus.placement.role, 'right');
   assert.equal(queue.focus.placement.rotationDeg, 350);
   assert.equal(queue.roomHold.until, 30_100);
   assert.equal(queue.tick(33_099), false);
   assert.equal(queue.tick(33_100), true);
   assert.equal(queue.page, 'playing');
+});
+
+test('refreshing a room with repeated placement roles retains the chosen physical position', () => {
+  const queue = new MusicPlaylist();
+  const snapshot = structuredClone(contextSnapshot);
+  snapshot.room.placements = [
+    {role: 'left', xM: 1, yM: 1, rotationDeg: 0},
+    {role: 'left', xM: 2, yM: 1, rotationDeg: 0},
+  ];
+  queue.update(snapshot, 0);
+  queue.select('room', 10);
+  queue.selectPart(1, 20);
+  queue.update(structuredClone(snapshot), 30);
+  assert.notEqual(queue.positions[0].key, queue.positions[1].key);
+  assert.equal(queue.focus.placement.xM, 2);
+});
+
+test('selecting a System object gives the selected unit a new three-second turn', () => {
+  const queue = new MusicPlaylist();
+  queue.update(contextSnapshot, 0);
+  assert.equal(queue.selectPart(2, 100), true);
+  assert.equal(queue.focus.component.id, 'speaker');
+  assert.equal(queue.focus.index, 1);
+  assert.equal(queue.tick(3099), false);
+  assert.equal(queue.tick(3100), true);
+  assert.equal(queue.focus.component.id, 'sub');
 });
 
 test('uses the original Now Playing anchor and only valid HiFiSync pages', () => {

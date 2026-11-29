@@ -1,6 +1,7 @@
 {
   "card": {
     "hifisync": {
+      "stale": "Zuletzt verfügbare Daten",
       "playing": "Läuft gerade",
       "system": "System",
       "room": "Raum",

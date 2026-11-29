@@ -29,6 +29,7 @@ const CSS = `
   }
   header { border-bottom: 1px solid var(--line); }
   header strong { color: var(--ink); }
+  .stale { color: var(--schematic-accent); text-align: center; }
   footer { border-top: 1px solid var(--line); padding-bottom: clamp(52px, 9vh, 68px); }
   .stage {
     display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -56,7 +57,7 @@ const CSS = `
   .context-floor { fill: #1d2a33; stroke: #8096a2; }
   .context-wall { fill: #273742; stroke: #8096a2; }
   .context-range { fill: none; stroke: var(--schematic-accent); stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
-  [data-context-position] { cursor: pointer; }
+  [data-context-part] { cursor: pointer; }
   .actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; justify-content: center; }
   button {
     min-height: 44px; min-width: 44px; padding: 6px 12px; color: var(--ink); font: inherit;
@@ -86,7 +87,7 @@ export class HiFiContextView {
     this.callbacks = callbacks;
     this.root = host.attachShadow({mode: 'open'});
     this.root.innerHTML = `<style>${CSS}</style><main>
-      <header><strong>HiFiSync</strong><span></span></header>
+      <header><strong>HiFiSync</strong><span class="stale" hidden></span><span class="page"></span></header>
       <div class="stage"><div class="copy"><span class="eyebrow"></span><h2></h2><p class="role"></p><dl hidden></dl></div>
       <div class="picture"><div class="drawing"></div><div class="actions" hidden></div></div></div>
       <footer><span></span><span></span></footer>
@@ -112,6 +113,7 @@ export class HiFiContextView {
       this.plan = state.room?.heightM === null;
       this.resetCamera();
       this.pointers.clear();
+      this.stopHeartbeat();
     }
     this.state = state;
     const {focus, name, parts, page} = state;
@@ -125,7 +127,10 @@ export class HiFiContextView {
       : this.text(knownRoles.has(role) ? role : 'other');
     const numbered = quantity > 1 && role !== 'speaker' && !['left', 'right'].includes(position);
     const descriptor = position ? this.text(position) : roleName;
-    this.root.querySelector('header span').textContent = this.text(page);
+    this.root.querySelector('.page').textContent = this.text(page);
+    const stale = this.root.querySelector('.stale');
+    stale.textContent = this.text('stale');
+    stale.hidden = !state.stale;
     this.root.querySelector('.eyebrow').textContent = focus ? name : '';
     this.root.querySelector('h2').textContent = focus?.component?.label ?? (focus ? descriptor : name);
     this.root.querySelector('.role').textContent = focus
@@ -178,7 +183,13 @@ export class HiFiContextView {
   }
 
   dispose() {
+    this.stopHeartbeat();
     this.draw.dispose?.();
+  }
+
+  stopHeartbeat() {
+    clearInterval(this.heartbeat);
+    this.heartbeat = undefined;
   }
 
   zoomControls() {
@@ -226,31 +237,36 @@ export class HiFiContextView {
         if (this.pointers.size === 1) {
           this.gesture = String(event.pointerId);
           this.callbacks.interact?.('begin', this.gesture);
+          this.heartbeat = setInterval(() => this.callbacks.interact?.('progress', this.gesture), 5000);
         }
       } else swipe = {id: event.pointerId, x: event.clientX, y: event.clientY};
     });
     this.root.addEventListener('pointermove', event => this.moveRoom(event));
-    for (const type of ['pointerup', 'pointercancel']) this.root.addEventListener(type, event => {
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.root.addEventListener(type, event => {
       if (this.pointers.delete(event.pointerId)) {
-        if (!this.pointers.size) this.callbacks.interact?.('end', this.gesture);
+        if (!this.pointers.size) {
+          this.stopHeartbeat();
+          this.callbacks.interact?.('end', this.gesture);
+        }
         return;
       }
       if (!swipe || swipe.id !== event.pointerId) return;
       const dx = event.clientX - swipe.x;
       const dy = event.clientY - swipe.y;
       if (type === 'pointerup' && Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        this.suppressClickUntil = Date.now() + 350;
         this.callbacks.step?.(dx > 0 ? -1 : 1);
       }
       swipe = null;
     });
     const select = event => {
       if (Date.now() < this.suppressClickUntil) return;
-      const box = event.target.closest('[data-context-position]');
-      if (box) this.callbacks.selectPosition?.(Number(box.dataset.contextPosition));
+      const box = event.target.closest('[data-context-part]');
+      if (box) this.callbacks.selectPart?.(Number(box.dataset.contextPart));
     };
     this.art.addEventListener('click', select);
     this.art.addEventListener('keydown', event => {
-      if (!['Enter', ' '].includes(event.key) || !event.target.closest('[data-context-position]')) return;
+      if (!['Enter', ' '].includes(event.key) || !event.target.closest('[data-context-part]')) return;
       event.preventDefault();
       select(event);
     });
@@ -264,6 +280,9 @@ export class HiFiContextView {
     const dy = point.y - previous.y;
     const other = [...this.pointers].find(([id]) => id !== event.pointerId)?.[1];
     if (Math.hypot(dx, dy) < 3) return;
+    if (this.art.setPointerCapture && !this.art.hasPointerCapture(event.pointerId)) {
+      this.art.setPointerCapture(event.pointerId);
+    }
     this.pointers.set(event.pointerId, point);
     if (other) {
       const before = Math.hypot(previous.x - other.x, previous.y - other.y);

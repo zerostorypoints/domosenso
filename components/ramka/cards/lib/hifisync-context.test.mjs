@@ -23,4 +23,31 @@ test('shows a component in its room with saved distances and a shared drawing se
   assert.equal(shadow.querySelector('h2').textContent, room.name);
   assert.equal(shadow.querySelector('dl').hidden, true);
   assert.equal(rendered.at(-1).focus, null);
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl', stale: true});
+  assert.equal(shadow.querySelector('.stale').textContent, 'Dane z ostatniego odczytu');
+  assert.equal(shadow.querySelector('.stale').hidden, false);
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [focus], focus: null, locale: 'pl', stale: false});
+  assert.equal(shadow.querySelector('.stale').hidden, true);
+});
+
+test('stationary Room touch renews the hold until pointer capture is lost', t => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  const window = new Window();
+  const element = window.document.createElement('section');
+  const events = [];
+  const room = {name: 'Sample room', widthM: 5, lengthM: 6, heightM: 2.5, placements: []};
+  const view = new HiFiContextView(element, () => ({update() {}}),
+    {interact: (action, id) => events.push([action, id])});
+  view.show({page: 'room', name: room.name, room, rack: [], parts: [], focus: null, locale: 'en'});
+  const art = element.shadowRoot.querySelector('.drawing');
+  const pointer = name => new window.PointerEvent(name, {pointerId: 7, button: 0, bubbles: true});
+  art.dispatchEvent(pointer('pointerdown'));
+  t.mock.timers.tick(35_000);
+  assert.equal(events.filter(([action]) => action === 'progress').length, 7);
+  assert.deepEqual(events.at(-1), ['progress', '7']);
+  art.dispatchEvent(pointer('lostpointercapture'));
+  assert.deepEqual(events.at(-1), ['end', '7']);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(events.at(-1), ['end', '7']);
+  view.dispose();
 });
