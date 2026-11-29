@@ -3,7 +3,7 @@
   "title": "M5Stack Atom EchoS3R",
   "summary": "A small ESP32-S3 board with a microphone, used as a room sound sensor.",
   "sourcePath": "devices/m5stack-atom-echos3r.yaml",
-  "sourceCommit": "3fe3ed7ce0521bfb720b8f4ba2fe0f7af7309247",
+  "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
   "components": [
     "audio-sensor"
   ],

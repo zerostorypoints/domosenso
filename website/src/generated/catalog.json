@@ -682,6 +682,68 @@
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/7d087839c6189ca41dfdaf2995fe15d9c2604c67/components/gate-remote/UPGRADE.md"
     },
     {
+      "id": "knob",
+      "version": "0.1.0",
+      "sourceTag": "knob/0.1.0",
+      "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "summary": "A handheld round knob with a touch screen for the volume, the lights, the climate and air and the quick actions of any area, its content from Home Assistant",
+      "requirements": [
+        {
+          "kind": "knob-display",
+          "recommend": [
+            "guition-jc3636k718c"
+          ],
+          "count": "1 per node",
+          "note": "the only board of 0.1.0; flashed over USB once, then over the air"
+        }
+      ],
+      "integrations": [
+        {
+          "name": "esphome",
+          "source": "core",
+          "setup": "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"
+        },
+        {
+          "name": "domosenso_knob",
+          "source": "hacs",
+          "repo": "docere-priv/domosenso-knob",
+          "tested": "0.1.0",
+          "setup": "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v1"
+        }
+      ],
+      "optionalRequirements": [],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.9.2"
+      ],
+      "testedEspHome": [
+        "2026.9.1"
+      ],
+      "testedHomes": 0,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "Run with one knob in one home, on Home Assistant 2026.9.2 and ESPHome 2026.9.1; the component records no field-tested home yet. The latency from a detent to the player has not been measured.",
+        "Needs the separate domosenso_knob integration from https://github.com/docere-priv/domosenso-knob, which pairs with this firmware by protocol v1. That repository has no release tag yet, so HACS installs its default branch.",
+        "One board only, the Guition JC3636K718C. Wi-Fi stays on until the inactivity timer switches it off (60 minutes by default), so a battery lasts hours, not days; while the knob is not connected to Home Assistant its controls do nothing."
+      ],
+      "inputs": [
+        {
+          "name": "nodes",
+          "type": "list[{name: slug, friendly_name?: string, area?: area_name}]",
+          "required": true
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/24187aa85769f4dadb6018a3eb9414bf31823622/components/knob",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/24187aa85769f4dadb6018a3eb9414bf31823622/components/knob/UPGRADE.md"
+    },
+    {
       "id": "lights",
       "version": "0.5.1",
       "sourceTag": "lights/0.5.1",
