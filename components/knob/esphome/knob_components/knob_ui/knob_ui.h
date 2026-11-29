@@ -231,7 +231,11 @@ class KnobUI : public Component
   void dump_config() override;
 #ifdef USE_OTA_STATE_LISTENER
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *component) override {
-    this->ota_active_ = state == ota::OTA_STARTED || state == ota::OTA_IN_PROGRESS;
+    const bool active = state == ota::OTA_STARTED || state == ota::OTA_IN_PROGRESS;
+    if (active != this->ota_active_) {
+      this->ota_active_ = active;
+      this->apply_power_locks_();  // an OTA runs awake and fast
+    }
   }
 #endif
   float get_setup_priority() const override { return setup_priority::LATE; }
@@ -269,6 +273,15 @@ class KnobUI : public Component
   uint32_t wifi_off_after_min_{15};  // inactivity before Wi-Fi goes off; 0: never (amendment 18)
   bool wifi_off_{false};       // knob_ui switched Wi-Fi off
   int wifi_ps_{-1};            // the modem sleep knob_ui last set (wifi_ps_type_t); -1: none yet
+  // Light sleep (amendment 22): ESP-IDF power management, with locks knob_ui holds while it must
+  // stay awake (no_sleep_lock_) or fast (cpu_lock_); light_sleep_ while both are released.
+  void *no_sleep_lock_{nullptr};  // esp_pm_lock_handle_t
+  void *cpu_lock_{nullptr};       // esp_pm_lock_handle_t
+  bool pm_ok_{false};             // esp_pm_configure accepted the configuration
+  bool no_sleep_held_{false};
+  bool cpu_held_{false};
+  bool light_sleep_{false};       // the wake pins are set for a GPIO wake (enter/leave_light_sleep_)
+  uint32_t loop_interval_before_{16};
   uint32_t wifi_ps_check_ms_{0};
   bool panel_asleep_{false};   // the display sent to sleep with the screen off (on_panel)
   bool reconnecting_{false};   // woken, Wi-Fi back on, Home Assistant not yet connected
@@ -486,6 +499,11 @@ class KnobUI : public Component
   void set_screen_(Screen screen);
   void apply_backlight_();
   void apply_wifi_power_save_();
+  void setup_power_management_();
+  void apply_power_locks_();
+  void enter_light_sleep_();
+  void leave_light_sleep_();
+  void check_light_sleep_wake_();
   void end_test_duty_();
   void check_online_();
   void check_hello_();
