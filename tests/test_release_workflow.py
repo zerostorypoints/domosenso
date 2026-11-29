@@ -77,7 +77,9 @@ def test_every_step_is_valid_bash():
 
 def test_both_workflows_read_the_one_hold_list():
     ids = [line for line in (REPO / ".github" / "release-hold").read_text().splitlines() if line and not line.startswith("#")]
-    assert ids == ["remote-access"]
+    # The list is data (a component held while it is developed); each entry must be a component.
+    assert "remote-access" in ids
+    assert all((REPO / "components" / i / "component.yaml").is_file() for i in ids), ids
     for name in ("release.yml", "release-reminder.yml"):
         text = "\n".join(scripts(workflow(name)))
         assert "grep -v '^#' .github/release-hold" in text, name
