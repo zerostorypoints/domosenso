@@ -95,7 +95,7 @@ A second integration of this kind serves a device the catalog flashes itself:
 [`knob`](../components/knob/README.md) component's firmware. It has no network API of its own: it
 finds the knob among the ESPHome devices by the firmware's `project` name, sends it data through
 the node's ESPHome actions and turns its `esphome.knob_input` events into service calls, a protocol
-the component's spec fixes (SPEC-058). Its settings are number and select entities plus its own
+the component's spec fixes (SPEC-059). Its settings are number and select entities plus its own
 store, edited by a card the component ships over an admin-only websocket API. Firmware and
 integration pair by protocol version (`components/knob/UPGRADE.md`).
 

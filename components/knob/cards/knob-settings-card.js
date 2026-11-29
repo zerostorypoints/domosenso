@@ -1,4 +1,4 @@
-// custom:knob-settings-card, the knob's per-room settings for administrators (SPEC-058, the step-2
+// custom:knob-settings-card, the knob's per-room settings for administrators (SPEC-059, the step-2
 // "Per-room settings"): one card on the knob settings dashboard of each language.
 //
 //   type: custom:knob-settings-card
@@ -33,7 +33,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const translate = createT({ en, de, pl });
 const DOMAIN = "domosenso_knob";
-// The firmware's label limit (SPEC-058: 48 characters).
+// The firmware's label limit (SPEC-059: 48 characters).
 const MAX_LABEL = 48;
 const DEFAULT_ICON = "mdi:gesture-tap-button";
 // The integration's number entities (number.py SPECS), in the order the card lists them.

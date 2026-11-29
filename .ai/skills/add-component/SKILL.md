@@ -168,7 +168,7 @@ a water reservoir with a float gauge; common in Swiss and German homes). Then:
 
 ## 5.3 The knob (only for `knob`)
 
-A handheld round controller on a Guition JC3636K718C (SPEC-058, `knob/README.md`). Three parts,
+A handheld round controller on a Guition JC3636K718C (SPEC-059, `knob/README.md`). Three parts,
 each the owner's hands: the firmware, the HACS integration `domosenso_knob`
 (https://github.com/docere-priv/domosenso-knob) and the settings dashboard. Before the first
 write, name all three and that the board's vendor firmware is replaced as a whole.

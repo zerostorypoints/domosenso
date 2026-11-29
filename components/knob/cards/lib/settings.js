@@ -10,7 +10,7 @@
 
 export const VIEWS = ["media", "light", "climate"];
 export const AREA_DEFAULTS = { visible: true, position: 0, views: VIEWS, media_player: null, scenes: null, actions: [] };
-// The firmware's limits (SPEC-058): quick actions per list, scenes per area.
+// The firmware's limits (SPEC-059): quick actions per list, scenes per area.
 export const MAX_ACTIONS = 12;
 export const MAX_SCENES = 24;
 

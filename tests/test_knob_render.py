@@ -1,4 +1,4 @@
-"""The knob component's thin ESPHome device file, rendered for the demo home (SPEC-058)."""
+"""The knob component's thin ESPHome device file, rendered for the demo home (SPEC-059)."""
 from pathlib import Path
 
 import yaml

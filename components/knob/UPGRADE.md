@@ -5,12 +5,12 @@ Each entry carries the integration and firmware pairing of its version.
 
 ## 0.1.0: first release
 
-The first release: the prototype and step 2 together (SPEC-058). The menu (hold anywhere) and its
+The first release: the prototype and step 2 together (SPEC-059). The menu (hold anywhere) and its
 modes Rooms, Climate & air, Media and Lights; the input and scene wheels; quick actions; the room
 summary on the carousel; the settings dashboard `knob-settings.<lang>.yaml` with
 `custom:knob-settings-card`; the integration's per-room store and the radar link;
 `sensor.knob_home_rooms` from the home inputs; three display states (active, dimmed, off after
-`number.<knob>_off_after`, default 60 s, 0 = never; SPEC-058 amendment 17); Wi-Fi off after
+`number.<knob>_off_after`, default 60 s, 0 = never; SPEC-059 amendment 17); Wi-Fi off after
 `number.<knob>_wi_fi_off_after` minutes without input (default 60), controls blocked while not
 connected, and Bluetooth disabled (amendment 18).
 

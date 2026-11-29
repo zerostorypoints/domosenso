@@ -22,7 +22,7 @@
 
 namespace esphome::knob_ui {
 
-// Protocol v1 (SPEC-058; the integration's const.py holds the same numbers).
+// Protocol v1 (SPEC-059; the integration's const.py holds the same numbers).
 static constexpr int PROTOCOL_VERSION = 1;
 static constexpr size_t MAX_CAROUSEL = 16;
 static constexpr size_t MAX_ACTIONS = 12;
@@ -187,7 +187,7 @@ class KnobUI : public Component
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
   std::string ov_temp_, ov_air_, ov_playing_;
-  // Step 2 (SPEC-058 amendment 15). An integration without `modes` offers only Rooms.
+  // Step 2 (SPEC-059 amendment 15). An integration without `modes` offers only Rooms.
   bool modes_known_{false};
   std::set<std::string> modes_;
   std::vector<ClimateRoom> climate_rooms_;

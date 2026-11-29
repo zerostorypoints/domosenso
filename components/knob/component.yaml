@@ -1,7 +1,7 @@
 # Domosenso component manifest: a handheld round controller driven by Home Assistant. A rotary knob
 # around a 360x360 round touch screen, a haptic motor and an LED ring, on the sofa table or a stand.
 # The firmware is fixed and knows kinds of view; the home's areas, entities and quick actions arrive
-# from Home Assistant as data (protocol v1), built by the domosenso_knob integration. SPEC-058.
+# from Home Assistant as data (protocol v1), built by the domosenso_knob integration. SPEC-059.
 id: knob
 version: 0.1.0
 summary: A handheld round knob with a touch screen for the volume, the lights, the climate and air and the quick actions of any area, its content from Home Assistant
@@ -61,13 +61,13 @@ artifacts:
   services: []
 
 # The settings are domosenso_knob's: five number entities and a select on the knob's device, the
-# rest in the integration's own store, edited through the settings card (SPEC-058, "Provides"). The
+# rest in the integration's own store, edited through the settings card (SPEC-059, "Provides"). The
 # firmware itself shows only its battery voltage.
 provides:
   entities:
     - {id: "number.<knob>_dim_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen dims, 5-600, default 20"}
-    - {id: "number.<knob>_off_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen goes off, 0-3600 in steps of 5, default 60, 0 = never (SPEC-058 amendment 17)"}
-    - {id: "number.<knob>_wi_fi_off_after", stability: additive-only, from: domosenso_knob, note: "minutes without a touch or turn before Wi-Fi goes off, 0-1440 in steps of 5, default 60, 0 = never; translation key wifi_off_after (SPEC-058 amendment 18)"}
+    - {id: "number.<knob>_off_after", stability: additive-only, from: domosenso_knob, note: "seconds without a touch or turn before the screen goes off, 0-3600 in steps of 5, default 60, 0 = never (SPEC-059 amendment 17)"}
+    - {id: "number.<knob>_wi_fi_off_after", stability: additive-only, from: domosenso_knob, note: "minutes without a touch or turn before Wi-Fi goes off, 0-1440 in steps of 5, default 60, 0 = never; translation key wifi_off_after (SPEC-059 amendment 18)"}
     - {id: "number.<knob>_dim_level", stability: additive-only, from: domosenso_knob, note: "percent, 1-50, default 10, mapped onto the visible backlight range, from a 0.3 % duty"}
     - {id: "number.<knob>_active_brightness", stability: additive-only, from: domosenso_knob, note: "percent, 10-100, default 40 (translation key active_level)"}
     - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-20, default 1"}

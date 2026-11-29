@@ -53,7 +53,7 @@ static constexpr int HAPTIC_ACTION = 2;  // Strong Click 60%: a quick action run
 
 static const char *const HOME_ID = "_home";
 // The Media mode's pseudo-area: Home Assistant resolves it to the area whose player plays, else the
-// last one used, else the first (SPEC-058 amendment 15).
+// last one used, else the first (SPEC-059 amendment 15).
 static const char *const MEDIA_ID = "_media";
 
 // The menu's modes as the model's `modes` names them, in Mode's order, and their labels' keys.
@@ -945,7 +945,7 @@ void KnobUI::turn_value_(int delta) {
   const std::string key = area + "/" + view;
   this->check_online_();  // online_ is polled every 500 ms: a silent drop is seen here at once
   // Not connected (offline, or Wi-Fi coming back after a wake): controls are blocked, the value
-  // does not move and nothing is kept (SPEC-058 amendment 18, the owner's rule).
+  // does not move and nothing is kept (SPEC-059 amendment 18, the owner's rule).
   if (!this->online_) {
     ESP_LOGD(TAG, "turn on %s ignored: not connected", key.c_str());
     return;

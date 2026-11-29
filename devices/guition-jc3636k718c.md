@@ -2,7 +2,7 @@
 
 Sold as a **"1.85-inch knob screen"**: an ESP32-S3 inside a rotary knob around a round touch
 screen, with a haptic motor, an LED ring and a Li-ion battery. It is the only board of the `knob`
-component 0.1.0 (SPEC-058). The component's [README](../components/knob/README.md) has the
+component 0.1.0 (SPEC-059). The component's [README](../components/knob/README.md) has the
 backup, the first flash with the factory image, the restore and what was measured.
 
 ## Parts and pins

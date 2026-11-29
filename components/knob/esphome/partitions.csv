@@ -1,4 +1,4 @@
-# knob: 16 MB flash, two OTA app slots (SPEC-058). Name, Type, SubType, Offset, Size
+# knob: 16 MB flash, two OTA app slots (SPEC-059). Name, Type, SubType, Offset, Size
 nvs,      data, nvs,     0x9000,   0x5000,
 otadata,  data, ota,     0xe000,   0x2000,
 phy_init, data, phy,     0x10000,  0x1000,

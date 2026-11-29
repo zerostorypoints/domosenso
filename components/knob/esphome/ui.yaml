@@ -1,4 +1,4 @@
-# domosenso component knob: what the knob shows and does (SPEC-058, "Behaviour of the firmware").
+# domosenso component knob: what the knob shows and does (SPEC-059, "Behaviour of the firmware").
 # knob_ui (knob_components/knob_ui) draws the views on the LVGL screen below:
 #
 # - hold anywhere (600 ms), or swipe down on the carousel or a mode's screen, = the menu: Rooms,
@@ -100,7 +100,7 @@ lvgl:
   displays: [knob_display]
   touchscreens:
     - touchscreen_id: knob_touch
-      long_press_time: 600ms  # hold anywhere = the menu (SPEC-058 amendment 16)
+      long_press_time: 600ms  # hold anywhere = the menu (SPEC-059 amendment 16)
   buffer_size: 24%  # the draw buffer in fast internal RAM; at 100% it lands in slow PSRAM
   bg_color: 0x000000
   default_font: knob_font_small

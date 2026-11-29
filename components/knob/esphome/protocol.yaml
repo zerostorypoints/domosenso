@@ -1,5 +1,5 @@
 # domosenso component knob: protocol v1 between the knob and Home Assistant's domosenso_knob
-# integration (SPEC-058, "The protocol, version 1"; the integration's const.py is the source of the
+# integration (SPEC-059, "The protocol, version 1"; the integration's const.py is the source of the
 # names). Down: four API actions, called by Home Assistant as esphome.<node>_<suffix> with one string
 # variable each. Up: the event esphome.knob_input. The state behind both (model, values, settings,
 # throttle) lives in knob_ui (ui.yaml); this file is the wire.
@@ -16,7 +16,7 @@ api:
   actions:
     - action: knob_set_model
       variables:
-        # JSON: v, lang, strings, carousel, media, light, actions; step 2 (SPEC-058 amendment 15) adds
+        # JSON: v, lang, strings, carousel, media, light, actions; step 2 (SPEC-059 amendment 15) adds
         # modes, climate_rooms, light_rooms and the view "climate" in carousel entries
         model: string
       then:

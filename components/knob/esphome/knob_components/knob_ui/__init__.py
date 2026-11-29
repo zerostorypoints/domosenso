@@ -1,4 +1,4 @@
-"""knob_ui: the knob's screen, ring and protocol v1 state (SPEC-058).
+"""knob_ui: the knob's screen, ring and protocol v1 state (SPEC-059).
 
 The firmware knows kinds of view, not the home: Home Assistant's domosenso_knob integration sends
 the model (carousel, views, labels, strings), the values of the view in focus and the settings as

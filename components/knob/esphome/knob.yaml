@@ -1,5 +1,5 @@
 # domosenso component knob: the fixed firmware of the Guition JC3636K718C, a round 360x360 touch
-# screen inside a rotary knob (SPEC-058). The firmware knows kinds of view, not the home: Home
+# screen inside a rotary knob (SPEC-059). The firmware knows kinds of view, not the home: Home
 # Assistant's domosenso_knob integration sends the areas, entities and quick actions as data over
 # protocol v1 and gets the person's input back as events.
 #
@@ -38,5 +38,5 @@ ota:
 wifi:
   power_save_mode: none  # the knob answers a turn at once; it lives on a charger or stand
   # No reboot when the network is unreachable: the knob shows "Connecting…" and keeps trying until
-  # its Wi-Fi-off timer (SPEC-058 amendment 18); a reboot every 15 min would defeat that timer.
+  # its Wi-Fi-off timer (SPEC-059 amendment 18); a reboot every 15 min would defeat that timer.
   reboot_timeout: 0s

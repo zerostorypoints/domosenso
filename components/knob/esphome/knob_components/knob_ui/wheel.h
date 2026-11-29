@@ -7,7 +7,7 @@
 
 namespace esphome::knob_ui {
 
-// The wheel the input picker and the scene picker share (SPEC-058 amendment 16): five rows around a
+// The wheel the input picker and the scene picker share (SPEC-059 amendment 16): five rows around a
 // highlight band in the middle, ✓ on the current entry, a counter "<title> · n / total" above, a
 // scroll rail on the right and a hint below. Turning moves the pick and wraps at the ends; the
 // owner (KnobUI) keeps what each row stands for and acts on a tap.

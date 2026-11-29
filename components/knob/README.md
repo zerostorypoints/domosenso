@@ -1,6 +1,6 @@
 # knob
 
-A handheld round controller driven by Home Assistant (SPEC-058): a rotary knob around a 360x360
+A handheld round controller driven by Home Assistant (SPEC-059): a rotary knob around a 360x360
 round touch screen, a haptic motor and an LED ring, for the sofa table or a stand. Turn it for the
 volume or the brightness without looking; look at it for the apartment's climate and air, what
 plays and which lights are on; swipe up for the home's own quick actions.
@@ -315,7 +315,7 @@ Home Assistant afterwards.
 
 ## Protocol v1
 
-The firmware and the integration agree on SPEC-058's protocol and nothing else: four ESPHome API
+The firmware and the integration agree on SPEC-059's protocol and nothing else: four ESPHome API
 actions down (`<node>_knob_set_model`, `_knob_set_values`, `_knob_set_settings`,
 `_knob_set_screen`) and one event up, `esphome.knob_input`
 (`{knob, area, view, kind, target, value}`). A protocol change is a new protocol version; a knob

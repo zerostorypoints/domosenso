@@ -1,4 +1,4 @@
-# domosenso component knob: the hardware of the Guition JC3636K718C (SPEC-058, devices/
+# domosenso component knob: the hardware of the Guition JC3636K718C (SPEC-059, devices/
 # guition-jc3636k718c.md). Board, PSRAM, display, touch, the knob's two detent switches, haptics,
 # LED ring, backlight and battery. No behaviour lives here: the encoder calls the `knob_step` script
 # and the views read these ids; both are defined by the package that includes this file.
@@ -15,7 +15,7 @@ esp32:
     type: esp-idf
     sdkconfig_options:
       # Bluetooth is disabled. It already was by default (no BLE component); the option makes it
-      # explicit and verifiable (SPEC-058 amendment 18).
+      # explicit and verifiable (SPEC-059 amendment 18).
       CONFIG_BT_ENABLED: n
 
 psram:  # 8 MB octal PSRAM inside the ESP32-S3R8
