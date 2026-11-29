@@ -19,9 +19,9 @@ api:
       variables:
         # JSON: v (2), lang, strings, room ({id, label, climate} | null), apps (shortcuts, media,
         # light, home: the launcher's ring; the knob adds room before home when room.climate, or
-        # keeps it where apps lists it), media ({entity, sources}), sound
-        # ({entity, offset, unit}: the room's audio-sensor board, Media's Sound subpage), light ({entity, scenes}),
-        # shortcuts ([{id, label, icon, confirm}]), home ([{id: _home, label}, {id, label}...])
+        # keeps it where apps lists it), media ({entity, sources}), sound ({entity, offset, unit}:
+        # the room's audio-sensor board, Media's Sound subpage), light ({targets: [{entity, label,
+        # scenes: [{id, label}], on_scene}]}: the room's light, then its zones, at most 6), shortcuts ([{id, label, icon, confirm}]), home ([{id: _home, label}, {id, label}...])
         model: string
       then:
         - lambda: 'id(knob).set_model(model);'
@@ -30,8 +30,8 @@ api:
         # JSON: area, view and the view's keys: <room>/launcher summary, media, light and overview
         # (the ring's icon colours, the centre's preview of the highlighted app; overview as for
         # _home, Home's preview); <room>/now_playing and <room>/media media;
-        # <room>/sound sound ({now, min, avg, max, unit, online}); <room>/light and
-        # <room>/scenes light; <room>/climate and <room>/air climate; _home/overview overview;
+        # <room>/sound sound ({now, min, avg, max, unit, online}); <room>/light light ({targets:
+        # [{on, brightness, scene}]}, the model's order; also in launcher); <room>/climate and <room>/air climate; _home/overview overview;
         # <other room>/carousel summary
         values: string
       then:
@@ -54,13 +54,13 @@ api:
 knob_ui:
   id: knob
   # {knob, area, view, kind, target, value}: area = the knob's room (Home's pages: `_home` or the
-  # other room's id), view = launcher | shortcuts | media | now_playing | sound | light | scenes |
-  # climate | air | carousel (`overview` for `_home`); media, now_playing and sound are Media's
-  # subpages, light and scenes Light's. kind turn (value = the absolute 0-100 after the local step;
-  # view media from all of Media's subpages, light from Light's first), tap (target play | next | prev on view
-  # media, also from Now playing, where a tap is play; target toggle on view light: on or off),
-  # focus (the new area and view, now_playing, sound and scenes included), action (target = a
-  # shortcut's entity id, a scene id or "source:<name>"). Swipes and holds (the
+  # other room's id), view = launcher | shortcuts | media | now_playing | sound | light | climate |
+  # air | carousel (`overview` for `_home`); media, now_playing and sound are Media's subpages,
+  # Light's subpages (its targets) all report light. kind turn (value = the absolute 0-100 after
+  # the local step; view media from all of Media's subpages; view light with target = the light
+  # target's entity), tap (target play | next | prev on view media, also from Now playing, where a
+  # tap is play; target toggle:<entity> on view light: that target on or off), focus (the new area
+  # and view), action (target = a shortcut's entity id, a scene id or "source:<name>"). Swipes and holds (the
   # launcher) stay on the knob; swipe up sends nothing. Turns are sent at most 5 a second with a
   # trailing final value; nothing is sent or queued while offline (knob_ui).
   on_input:

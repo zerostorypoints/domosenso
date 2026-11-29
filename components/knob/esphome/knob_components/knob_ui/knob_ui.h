@@ -72,7 +72,15 @@ struct SoundValues {
   std::string unit;
   bool online{false};
 };
+// One of the Light app's targets (iteration 3a): the room's light, then its zones (Hue zones are
+// light groups), each with its scenes; `on_scene` is the integration's (a tap "on" activates it).
+struct LightTarget {
+  std::string entity, label;
+  std::vector<Scene> scenes;
+};
+static constexpr size_t MAX_TARGETS = 6;
 struct LightValues {
+  int last_on{-1};  // the last brightness seen while on: an optimistic "on" shows it
   bool known{false};
   bool on{false};
   int brightness{0};  // 0-100; 0 while off
@@ -108,7 +116,7 @@ struct Summary {
 // One pending event of the throttle: sent at most every SEND_INTERVAL_MS, the last value kept.
 struct Pending {
   bool active{false};
-  std::string area, view, kind;
+  std::string area, view, kind, target;  // target: a turn's light target (its entity), else empty
   int value{0};
 };
 
@@ -131,9 +139,18 @@ struct LastView {
   uint8_t app;    // App
 };
 
-// What lies over an app: the input wheel (over Media's Controls) or a shortcut asking to confirm.
-// Light's scene wheel is a subpage of its own, not an overlay (iteration 2).
-enum class Overlay : uint8_t { NONE, SOURCES, CONFIRM };
+// What lies over an app: the input wheel (over Media's Controls), a light target's scene wheel
+// (its scene line, iteration 3a) or a shortcut asking to confirm.
+enum class Overlay : uint8_t { NONE, SOURCES, SCENES, CONFIRM };
+
+// A toggle tap shown at once (optimistic) until a push confirms it: the delay is logged; a push
+// that contradicts it within TOGGLE_HOLD_MS is held back, after that the knob asks again.
+struct PendingToggle {
+  bool active{false};
+  size_t index{0};
+  bool expect_on{false};
+  uint32_t since_ms{0};
+};
 enum class Screen : uint8_t { ACTIVE, DIM, OFF };
 
 class KnobUI : public Component
@@ -192,14 +209,14 @@ class KnobUI : public Component
   std::string sound_entity_;  // the room's sound level (an audio-sensor board); empty: no Sound subpage
   std::string sound_unit_;    // the model's unit, until the values bring theirs
   std::vector<std::string> sources_;  // whole names: select_source needs them
-  std::string light_entity_;  // the room's light; empty: no Light app
-  std::vector<Scene> scenes_;
+  std::vector<LightTarget> targets_;  // Light's subpages; empty: no Light app
   std::vector<Shortcut> shortcuts_;
   std::vector<HomeEntry> home_;
   // Values by area: the room's (launcher, media, light, climate) and Home's rooms' summaries.
   std::map<std::string, MediaValues> media_;
   std::map<std::string, SoundValues> sound_;
-  std::map<std::string, LightValues> light_;
+  std::vector<LightValues> light_;  // the room's, in the order of targets_ (Light is the room's own)
+  PendingToggle toggle_;
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
   std::string ov_temp_, ov_air_, ov_playing_;
@@ -232,7 +249,7 @@ class KnobUI : public Component
   Overlay overlay_{Overlay::NONE};
   size_t home_idx_{0};  // Home's subpage
   // Media's, Light's and Room's subpage (Room: 0 Climate, 1 Air quality; Media: 0 Controls, 1 Now
-  // playing, 2 Sound; Light: 0 brightness, 1 Scenes);
+  // playing, 2 Sound; Light: the target, 0 the room's light, then its zones);
   // kept while the launcher is open, so a swipe down back to the app returns to it.
   uint8_t sub_[APP_COUNT]{};
   int ring_pick_{0};    // the launcher's highlighted entry, an index of apps_
@@ -298,7 +315,7 @@ class KnobUI : public Component
   float wave_phase_{0}, wave_amp_{0};
   bool wave_logged_{false};  // the first frame of each visit to Sound is logged (DEBUG)
   static constexpr size_t WAVE_POINTS = 41;  // 40 segments, 7.4 px each
-  lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};
+  lv_obj_t *light_cont_{nullptr}, *l_percent_{nullptr}, *l_off_{nullptr}, *l_scene_{nullptr};  // a tap on l_scene_: the target's scenes
   // Climate & air: the verdict, the temperature, the humidity, the air readings each with a dot.
   static constexpr size_t AIR_CELLS = 5;
   lv_obj_t *climate_cont_{nullptr}, *k_verdict_{nullptr}, *k_big_{nullptr}, *k_humidity_{nullptr};
@@ -341,7 +358,10 @@ class KnobUI : public Component
   bool app_present_(App app) const;
   size_t subpages_(App app) const;
   bool room_has_air_() const;
-  bool scenes_page_() const { return this->app_ == App::LIGHT && this->sub_[(int) App::LIGHT] == 1; }
+  // Light's current target (its subpage) and its values; nullptr without one.
+  const LightTarget *target_() const;
+  LightValues *light_values_(size_t index);
+  size_t target_idx_() const { return this->sub_[(int) App::LIGHT]; }
 
   void enter_app_(App app, bool keep_pick);
   void open_launcher_();

@@ -72,6 +72,9 @@ static constexpr int WAVE_WIDTH = 3;
 static constexpr uint32_t WAVE_FRAME_MS = 70;  // about 14 frames a second, only while Sound shows
 static constexpr float WAVE_PHASE_STEP = 0.12f;  // radians per frame: a period in about 3.7 s
 static constexpr lv_opa_t WAVE_OPA = 128;  // 50 %
+// A toggle shown at once is held against pushes that contradict it this long (Hue answers in well
+// under a second, measured: the DEBUG line "toggle of ... confirmed after <n> ms").
+static constexpr uint32_t TOGGLE_HOLD_MS = 3000;
 // Now playing's volume box stays this long after the last detent.
 static constexpr uint32_t VOLUME_TOAST_MS = 1500;
 
@@ -195,6 +198,16 @@ void KnobUI::loop() {
     this->check_online_();
   }
   this->check_battery_();
+  // A toggle no push confirmed: the knob asks for its values again (the focus), which shows the
+  // light's state.
+  if (this->toggle_.active && now - this->toggle_.since_ms >= TOGGLE_HOLD_MS) {
+    ESP_LOGD(TAG, "toggle not confirmed after %u ms: asking for the values again", (unsigned) TOGGLE_HOLD_MS);
+    this->toggle_.active = false;
+    if (this->online_ && this->model_ok_) {
+      this->focus_area_.clear();
+      this->report_focus_(true);
+    }
+  }
   if (this->toast_shown_ && (int32_t) (now - this->toast_until_ms_) >= 0) {
     this->toast_shown_ = false;
     lv_obj_fade_out(this->np_toast_, 300, 0);
@@ -357,11 +370,19 @@ void KnobUI::set_model(const std::string &json) {
   this->sound_entity_ = sound.isNull() || this->media_entity_.empty() ? "" : str_of(sound["entity"]);
   this->sound_unit_ = sound.isNull() ? "" : str_of(sound["unit"]);
   JsonObjectConst light = root["light"].as<JsonObjectConst>();
-  this->light_entity_ = light.isNull() ? "" : str_of(light["entity"]);
-  this->scenes_.clear();
-  for (JsonObjectConst s : light["scenes"].as<JsonArrayConst>())
-    if (this->scenes_.size() < MAX_SCENES)
-      this->scenes_.push_back(Scene{str_of(s["id"]), cut_label(str_of(s["label"]))});
+  // Light's targets (iteration 3a): the room's light, then its zones, each with its scenes.
+  this->targets_.clear();
+  for (JsonObjectConst t : light["targets"].as<JsonArrayConst>()) {
+    if (this->targets_.size() >= MAX_TARGETS || str_of(t["entity"]).empty())
+      continue;
+    LightTarget target{str_of(t["entity"]), cut_label(str_of(t["label"])), {}};
+    for (JsonObjectConst s : t["scenes"].as<JsonArrayConst>())
+      if (target.scenes.size() < MAX_SCENES)
+        target.scenes.push_back(Scene{str_of(s["id"]), cut_label(str_of(s["label"]))});
+    this->targets_.push_back(std::move(target));
+  }
+  this->light_.resize(this->targets_.size());
+  this->toggle_.active = false;
   this->shortcuts_.clear();
   for (JsonObjectConst a : root["shortcuts"].as<JsonArrayConst>())
     if (this->shortcuts_.size() < MAX_SHORTCUTS && !str_of(a["id"]).empty())
@@ -387,7 +408,7 @@ void KnobUI::set_model(const std::string &json) {
         continue;
       const bool has = app == App::SHORTCUTS ? !this->shortcuts_.empty()
                        : app == App::MEDIA   ? !this->media_entity_.empty()
-                       : app == App::LIGHT   ? !this->light_entity_.empty()
+                       : app == App::LIGHT   ? !this->targets_.empty()
                        : app == App::ROOM    ? this->room_climate_
                                              : !this->home_.empty();
       if (has && this->apps_.size() < Launcher::MAX_ENTRIES)
@@ -412,7 +433,7 @@ void KnobUI::set_model(const std::string &json) {
     // The Shortcuts wheel keeps its pick on the same shortcut when it is still there.
     this->place_(keep_app, keep_home, true);
     this->from_ = this->app_present_(keep_from) ? keep_from : App::LAUNCHER;
-    if (keep_overlay == Overlay::SOURCES && this->app_ == keep_app) {
+    if ((keep_overlay == Overlay::SOURCES || keep_overlay == Overlay::SCENES) && this->app_ == keep_app) {
       // An open input wheel stays open on its new list (the active amplifier may have changed),
       // the pick on the same entry when it is still there. A shortcut waiting to confirm is
       // cancelled. (Shortcuts and Scenes reload their wheels in place_.)
@@ -439,7 +460,8 @@ void KnobUI::set_values(const std::string &json) {
   // Light, also when the push is the launcher's, which carries the same player's and light's values.
   const bool recent = now - this->last_local_ms_ < LOCAL_HOLD_MS;
   const bool hold_media = recent && this->last_local_key_ == area + "/media";
-  const bool hold_light = recent && this->last_local_key_ == area + "/light";
+  // Light: per target (`<area>/light/<entity>`).
+  const bool hold_light = recent && this->last_local_key_.rfind(area + "/light/", 0) == 0;
   const bool hold = hold_media || hold_light;
   JsonObjectConst media = root["media"].as<JsonObjectConst>();
   if (!media.isNull()) {
@@ -498,15 +520,41 @@ void KnobUI::set_values(const std::string &json) {
       c.readings.push_back(Reading{key, kv.value().is<float>() ? kv.value().as<float>() : NAN});
     }
   }
-  JsonObjectConst light = root["light"].as<JsonObjectConst>();
-  if (!light.isNull()) {
-    LightValues &l = this->light_[area];
-    l.known = true;
-    l.scene = str_of(light["scene"]);
-    if (!hold_light) {
+  // Light's targets, in the model's order (the room's own: Light is the room's app).
+  JsonArrayConst targets = root["light"]["targets"].as<JsonArrayConst>();
+  if (!targets.isNull() && area == this->room_id_) {
+    size_t i = 0;
+    for (JsonObjectConst t : targets) {
+      if (i >= this->light_.size())
+        break;
+      LightValues &l = this->light_[i];
+      l.known = true;
+      l.scene = str_of(t["scene"]);
       int brightness = 0;
-      l.on = light["on"] | false;
-      l.brightness = l.on && number_of(light["brightness"], brightness) ? clamp_percent(brightness) : 0;
+      const bool on = t["on"] | false;
+      const int level = on && number_of(t["brightness"], brightness) ? clamp_percent(brightness) : 0;
+      const bool held = hold_light && this->last_local_key_ == area + "/light/" + this->targets_[i].entity;
+      bool take = !held;
+      if (this->toggle_.active && this->toggle_.index == i) {
+        if (on == this->toggle_.expect_on) {
+          ESP_LOGD(TAG, "toggle of %s confirmed by Home Assistant after %u ms", this->targets_[i].entity.c_str(),
+                   (unsigned) (now - this->toggle_.since_ms));
+          this->toggle_.active = false;
+        } else if (now - this->toggle_.since_ms < TOGGLE_HOLD_MS) {
+          take = false;  // the push predates the tap: the optimistic state stays
+        } else {
+          ESP_LOGD(TAG, "toggle of %s not confirmed after %u ms: the light's state shows",
+                   this->targets_[i].entity.c_str(), (unsigned) (now - this->toggle_.since_ms));
+          this->toggle_.active = false;
+        }
+      }
+      if (take) {
+        l.on = on;
+        l.brightness = level;
+      }
+      if (on && level > 0)
+        l.last_on = level;
+      i++;
     }
   }
   JsonObjectConst sum = root["summary"].as<JsonObjectConst>();
@@ -587,10 +635,8 @@ void KnobUI::set_values(const std::string &json) {
   }
   // The ✓ follows the push (the input wheel, Light's Scenes).
   if (key == this->area_() + "/" + this->view_name_()) {
-    if (this->overlay_ == Overlay::SOURCES && !this->load_wheel_(true))
+    if ((this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES) && !this->load_wheel_(true))
       this->overlay_ = Overlay::NONE;
-    else if (this->scenes_page_())
-      this->load_wheel_(true);
   }
   this->render_();  // also when turn_value_ ignored the detents (no volume, player off)
 }
@@ -690,7 +736,7 @@ void KnobUI::send_(Pending &slot, uint32_t &last_ms, bool force) {
     return;  // the loop sends it when the interval is over, with the latest value
   slot.active = false;
   last_ms = now;
-  this->emit_(slot.area, slot.view, slot.kind, "", slot.value);
+  this->emit_(slot.area, slot.view, slot.kind, slot.target, slot.value);
 }
 
 void KnobUI::report_focus_(bool now) {
@@ -736,7 +782,7 @@ std::string KnobUI::view_name_() const {
   if (this->app_ == App::MEDIA)
     return this->sub_[(int) App::MEDIA] == 0 ? "media" : this->sub_[(int) App::MEDIA] == 1 ? "now_playing" : "sound";
   if (this->app_ == App::LIGHT)
-    return this->sub_[(int) App::LIGHT] == 0 ? "light" : "scenes";
+    return "light";  // every target: the integration answers with all of them
   if (this->app_ == App::ROOM)
     return this->sub_[(int) App::ROOM] == 0 ? "climate" : "air";  // air: answered with the climate values
   return APP_VIEWS[(int) this->app_];
@@ -805,12 +851,20 @@ size_t KnobUI::subpages_(App app) const {
     case App::MEDIA:
       return this->sound_entity_.empty() ? 2 : 3;  // Sound with an audio-sensor board in the room
     case App::LIGHT:
-      return this->scenes_.empty() ? 1 : 2;
+      return std::max<size_t>(1, this->targets_.size());  // the room's light, then its zones
     case App::ROOM:
       return this->room_has_air_() ? 2 : 1;
     default:
       return 1;
   }
+}
+
+const LightTarget *KnobUI::target_() const {
+  return this->target_idx_() < this->targets_.size() ? &this->targets_[this->target_idx_()] : nullptr;
+}
+
+LightValues *KnobUI::light_values_(size_t index) {
+  return index < this->light_.size() ? &this->light_[index] : nullptr;
 }
 
 // Room's Air quality subpage: when the room's climate values (of `climate` or `air`, kept per area)
@@ -844,7 +898,7 @@ void KnobUI::place_(App app, const std::string &home_area, bool keep_pick) {
     this->home_idx_ = 0;
   if (this->app_ == App::LAUNCHER)
     this->ring_pick_ = std::min<int>(this->ring_pick_, std::max<int>(0, (int) this->apps_.size() - 1));
-  if (this->app_ == App::SHORTCUTS || this->scenes_page_())
+  if (this->app_ == App::SHORTCUTS)
     this->load_wheel_(keep_pick);
 }
 
@@ -905,7 +959,9 @@ void KnobUI::apply_start_view_(bool boot) {
 void KnobUI::after_move_() {
   this->remember_();
   // A trailing turn of the view just left goes now, with its own area and view.
-  if (this->turn_.active && (this->turn_.area != this->area_() || this->turn_.view != this->view_name_()))
+  const LightTarget *t = this->app_ == App::LIGHT ? this->target_() : nullptr;
+  if (this->turn_.active && (this->turn_.area != this->area_() || this->turn_.view != this->view_name_() ||
+                             this->turn_.target != (t != nullptr ? t->entity : "")))
     this->send_(this->turn_, this->last_turn_send_ms_, true);
   this->report_focus_(false);
   this->render_();
@@ -939,6 +995,7 @@ void KnobUI::step(int delta) {
     return;
   switch (this->overlay_) {
     case Overlay::SOURCES:
+    case Overlay::SCENES:
       this->wheel_.step(delta);
       this->render_();
       return;
@@ -965,12 +1022,7 @@ void KnobUI::step(int delta) {
       this->turn_value_(delta);  // the volume, on Now playing and on Controls
       return;
     case App::LIGHT:
-      if (this->scenes_page_()) {
-        this->wheel_.step(delta);  // Scenes: the highlight, not the brightness
-        this->render_();
-      } else {
-        this->turn_value_(delta);
-      }
+      this->turn_value_(delta);  // the current target's brightness
       return;
     case App::HOME:
       this->move_home_(delta);  // an app without a value: the next subpage
@@ -1021,15 +1073,18 @@ void KnobUI::turn_value_(int delta) {
     new_value = clamp_percent(old_value + delta * this->volume_step_);
     m.volume = new_value;
   } else if (view == "light") {
-    LightValues &l = this->light_[area];
-    if (!l.known) {
+    LightValues *l = this->light_values_(this->target_idx_());
+    if (l == nullptr || !l->known) {
       ESP_LOGD(TAG, "turn on %s/light ignored: no values yet", area.c_str());
       return;
     }
-    old_value = l.brightness;
+    old_value = l->brightness;
     new_value = clamp_percent(old_value + delta * this->brightness_step_);
-    l.brightness = new_value;
-    l.on = new_value > 0;
+    l->brightness = new_value;
+    l->on = new_value > 0;
+    if (new_value > 0)
+      l->last_on = new_value;
+    this->toggle_.active = false;  // a turn after a tap: its value is what shows now
   } else {
     return;
   }
@@ -1052,11 +1107,18 @@ void KnobUI::turn_value_(int delta) {
   }
   if (new_value == 0 || new_value == 100)
     this->haptic_(HAPTIC_END);
+  // Light: the target's entity, in the event and in the hold (one target's push is not held for
+  // another's turn).
+  const LightTarget *target = view == "light" ? this->target_() : nullptr;
+  const std::string entity = target != nullptr ? target->entity : "";
+  if (this->turn_.active && this->turn_.target != entity)
+    this->send_(this->turn_, this->last_turn_send_ms_, true);  // another target's trailing turn first
   this->last_local_ms_ = now;
-  this->last_local_key_ = area + "/" + view;
+  this->last_local_key_ = area + "/" + view + (entity.empty() ? "" : "/" + entity);
   this->turn_.active = true;
   this->turn_.area = area;
   this->turn_.view = view;
+  this->turn_.target = entity;
   this->turn_.kind = "turn";
   this->turn_.value = new_value;
   this->send_(this->turn_, this->last_turn_send_ms_, false);
@@ -1071,8 +1133,6 @@ void KnobUI::move_sub_(int delta) {
   if (next == (int) sub)
     return;
   sub = next;
-  if (this->scenes_page_())
-    this->load_wheel_(false);  // on the current scene
   this->after_move_();
 }
 
@@ -1188,7 +1248,7 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     return;
   }
   if (target == this->wheel_cont_) {
-    if (this->overlay_ == Overlay::SOURCES || this->scenes_page_()) {
+    if (this->overlay_ == Overlay::SOURCES || this->overlay_ == Overlay::SCENES) {
       if (this->controls_ok_())
         this->select_pick_();
     } else if (this->app_ == App::SHORTCUTS && this->controls_ok_()) {
@@ -1197,13 +1257,24 @@ void KnobUI::on_tap_(lv_obj_t *target) {
   } else if (target == this->m_source_) {
     if (!this->sources_.empty())  // a player without a source list has no wheel
       this->open_picker_(Overlay::SOURCES);
+  } else if (target == this->l_scene_) {
+    const LightTarget *t = this->target_();
+    if (t != nullptr && !t->scenes.empty())  // a target without scenes has no line
+      this->open_picker_(Overlay::SCENES);
   } else if (target == this->light_cont_) {
-    // On or off; the integration turns it on without a brightness, so the last one returns.
-    if (this->controls_ok_()) {
+    // The current target on or off (the integration: off, or its scene for "on", else its last
+    // state). The screen changes at once; the next push confirms it (toggle_).
+    const LightTarget *t = this->target_();
+    LightValues *l = this->light_values_(this->target_idx_());
+    if (t != nullptr && l != nullptr && l->known && this->controls_ok_()) {
       if (this->turn_.active)
         this->send_(this->turn_, this->last_turn_send_ms_, true);  // a trailing turn goes first
       this->last_local_key_.clear();  // the next push carries the toggle: nothing held against it
-      this->emit_(area, "light", "tap", "toggle", 0);
+      this->emit_(area, "light", "tap", "toggle:" + t->entity, 0);
+      l->on = !l->on;
+      l->brightness = l->on ? (l->last_on > 0 ? l->last_on : 100) : 0;
+      this->toggle_ = PendingToggle{true, this->target_idx_(), l->on, millis()};
+      this->render_();
     }
   } else if (target == this->np_cont_) {
     // Now playing: a tap plays or pauses.
@@ -1256,9 +1327,12 @@ bool KnobUI::load_wheel_(bool keep_pick) {
     }
     title = this->str_("inputs", "Input");
     color = C_MEDIA;
-  } else if (this->scenes_page_()) {
-    const std::string &scene = this->light_[this->room_id_].scene;
-    for (const auto &s : this->scenes_) {
+  } else if (this->overlay_ == Overlay::SCENES) {
+    const LightTarget *t = this->target_();
+    if (t == nullptr)
+      return false;
+    const std::string scene = this->light_values_(this->target_idx_())->scene;
+    for (const auto &s : t->scenes) {
       if (s.id == scene)
         current = labels.size();
       this->wheel_keys_.push_back(s.id);
@@ -1298,12 +1372,9 @@ void KnobUI::select_pick_() {
     if (this->overlay_ == Overlay::SOURCES) {
       this->emit_(area, view, "action", "source:" + key, 0);
       this->media_[area].source = key;
-    } else if (this->scenes_page_()) {
+    } else if (this->overlay_ == Overlay::SCENES) {
       this->emit_(area, view, "action", key, 0);
-      this->light_[area].scene = key;
-      this->load_wheel_(true);  // Scenes stays, the ✓ on the chosen one
-      this->render_();
-      return;
+      this->light_values_(this->target_idx_())->scene = key;
     }
   }
   this->overlay_ = Overlay::NONE;
@@ -1659,7 +1730,16 @@ void KnobUI::build_() {
   this->light_cont_ = this->container_(this->scr_, true);
   this->l_percent_ = this->label_(this->light_cont_, this->font_large_, C_TEXT, -10, 0);
   this->l_off_ = this->label_(this->light_cont_, this->font_medium_, C_MUTED, -10, 200);
-  this->l_scene_ = this->label_(this->light_cont_, this->font_small_, C_LIGHT, 50, 240);
+  // The scene line: the target's active scene (else "Scenes") and "▼"; a tap opens its wheel.
+  this->l_scene_ = this->label_(this->light_cont_, this->font_small_, C_LIGHT, 50, 220);
+  lv_obj_add_flag(this->l_scene_, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(this->l_scene_, 12);  // a finger, not a 24 px line
+  lv_obj_remove_flag(this->l_scene_, LV_OBJ_FLAG_GESTURE_BUBBLE);
+  lv_obj_add_event_cb(this->l_scene_, event_cb_, LV_EVENT_SHORT_CLICKED, this);
+  lv_obj_add_event_cb(this->l_scene_, event_cb_, LV_EVENT_GESTURE, this);
+  lv_obj_add_event_cb(this->l_scene_, event_cb_, LV_EVENT_PRESSED, this);
+  lv_obj_add_event_cb(this->l_scene_, event_cb_, LV_EVENT_RELEASED, this);
+  lv_obj_add_event_cb(this->l_scene_, event_cb_, LV_EVENT_LONG_PRESSED, this);
 
   // Climate & air: the level (the Ramka's colours) over the temperature, then humidity and air.
   this->climate_cont_ = this->container_(this->scr_, true);
@@ -1763,9 +1843,9 @@ void KnobUI::render_() {
   show(this->offline_, !this->online_ && !(this->model_ok_ && this->app_ == App::LAUNCHER));
   const bool views = this->model_ok_;
   const App app = this->app_;
-  const bool scenes = views && this->scenes_page_();
   const bool now_playing = views && app == App::MEDIA && this->sub_[(int) App::MEDIA] == 1;
-  const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES || scenes);
+  const bool wheel = views && (app == App::SHORTCUTS || this->overlay_ == Overlay::SOURCES ||
+                               this->overlay_ == Overlay::SCENES);
   show(this->message_, !views);
   show(this->launcher_cont_, views && app == App::LAUNCHER);
   show(this->home_cont_, views && app == App::HOME);
@@ -1774,12 +1854,12 @@ void KnobUI::render_() {
   show(this->sound_cont_, sound);
   show(this->np_toast_, now_playing || sound);
   show(this->media_cont_, views && app == App::MEDIA && !now_playing && !sound);
-  show(this->light_cont_, views && app == App::LIGHT && !scenes);
+  show(this->light_cont_, views && app == App::LIGHT);
   show(this->climate_cont_, views && app == App::ROOM);
-  // The value arc only where turning sets a value (on Scenes a turn moves the wheel); the views
-  // that show get the thin ring.
+  // The value arc only where turning sets a value (under a wheel a turn moves the wheel); the
+  // views that show get the thin ring.
   const bool overview = views && app == App::HOME && this->area_() == HOME_ID;
-  show(this->arc_, views && (app == App::MEDIA || (app == App::LIGHT && !scenes)) && this->overlay_ == Overlay::NONE);
+  show(this->arc_, views && (app == App::MEDIA || app == App::LIGHT) && this->overlay_ == Overlay::NONE);
   show(this->ring_, views && (app == App::ROOM || app == App::LAUNCHER || overview));
   if (overview || app == App::LAUNCHER) {
     lv_obj_set_style_border_color(this->ring_, lv_color_hex(C_RAIL), 0);
@@ -1803,7 +1883,10 @@ void KnobUI::render_() {
   }
   const uint32_t color = this->app_color_(app);
   if (app != App::LAUNCHER) {
-    set_text(this->top_, std::string(this->app_icon_(app)) + " " + this->app_name_(app));
+    // Light: the target's name after the app's ("Light · Sofa").
+    const LightTarget *t = app == App::LIGHT ? this->target_() : nullptr;
+    set_text(this->top_, std::string(this->app_icon_(app)) + " " + this->app_name_(app) +
+                             (t != nullptr && !t->label.empty() ? " · " + t->label : ""));
     lv_obj_set_style_text_color(this->top_, lv_color_hex(color), 0);
   }
   // No dots under an overlay: its swipes do not change the subpage.
@@ -1899,8 +1982,10 @@ void KnobUI::render_launcher_(const std::string &offline) {
       auto m = this->media_.find(this->room_id_);
       icon = m != this->media_.end() && m->second.known && m->second.state == "playing" ? color : C_MUTED;
     } else if (a == App::LIGHT) {
-      auto l = this->light_.find(this->room_id_);
-      icon = l != this->light_.end() && l->second.known && l->second.on ? color : C_MUTED;
+      // On while any target (the room's light or a zone) is on.
+      const bool any = std::any_of(this->light_.begin(), this->light_.end(),
+                                   [](const LightValues &l) { return l.known && l.on; });
+      icon = any ? color : C_MUTED;
     }
     entries.push_back(LauncherEntry{this->app_icon_(a), this->app_name_(a), color, icon});
   }
@@ -1951,21 +2036,28 @@ std::vector<CentreRow> KnobUI::preview_(App app) const {
       break;
     }
     case App::LIGHT: {
-      auto it = this->light_.find(this->room_id_);
-      if (it == this->light_.end() || !it->second.known) {
+      // The room's target (the first): its level or "Off" and its scene; "+N zones on".
+      if (this->light_.empty() || !this->light_[0].known) {
         rows.push_back(CentreRow{"–", true, C_MUTED});
         break;
       }
-      const LightValues &l = it->second;
+      const LightValues &l = this->light_[0];
       if (!l.on) {
         rows.push_back(CentreRow{this->str_("off", "Off"), true, C_MUTED});
-        break;
+      } else {
+        snprintf(buf, sizeof(buf), "%d %%", l.brightness);
+        rows.push_back(CentreRow{buf, true, C_LIGHT});
+        for (const auto &s : this->targets_[0].scenes)
+          if (s.id == l.scene)
+            rows.push_back(CentreRow{s.label, false, C_MUTED});
       }
-      snprintf(buf, sizeof(buf), "%d %%", l.brightness);
-      rows.push_back(CentreRow{buf, true, C_LIGHT});
-      for (const auto &s : this->scenes_)
-        if (s.id == l.scene)
-          rows.push_back(CentreRow{s.label, false, C_MUTED});
+      int zones = 0;
+      for (size_t i = 1; i < this->light_.size(); i++)
+        zones += this->light_[i].known && this->light_[i].on ? 1 : 0;
+      if (zones > 0) {
+        snprintf(buf, sizeof(buf), "+%d ", zones);
+        rows.push_back(CentreRow{buf + this->str_("zones_on", "zones on"), false, C_LIGHT});
+      }
       break;
     }
     case App::ROOM: {
@@ -2083,9 +2175,13 @@ void KnobUI::render_media_() {
   set_text(this->np_toast_value_, m.volume >= 0 ? std::to_string(m.volume) : "–");
 }
 
+// Light: the current target's brightness (the arc and the number) or "Off", and its scene line
+// (the active scene, else "Scenes", with "▼"; none without scenes).
 void KnobUI::render_light_() {
-  const std::string area = this->area_();
-  const LightValues &l = this->light_[area];
+  const LightTarget *t = this->target_();
+  const LightValues none{};
+  const LightValues *lp = this->light_values_(this->target_idx_());
+  const LightValues &l = lp != nullptr ? *lp : none;
   lv_obj_set_style_arc_color(this->arc_, lv_color_hex(l.on ? C_LIGHT : C_GREY), LV_PART_INDICATOR);
   lv_arc_set_value(this->arc_, l.brightness);
   const bool lit = l.known && l.on;
@@ -2093,12 +2189,17 @@ void KnobUI::render_light_() {
   show(this->l_off_, l.known && !l.on);
   set_text(this->l_percent_, l.known ? std::to_string(l.brightness) + "%" : "–");
   set_text(this->l_off_, this->str_("off", "Off"));
-  std::string scene;
-  if (lit)
-    for (const auto &s : this->scenes_)
-      if (s.id == l.scene)
-        scene = s.label;
-  set_text(this->l_scene_, scene);
+  const bool scenes = t != nullptr && !t->scenes.empty();
+  show(this->l_scene_, scenes);
+  if (scenes) {
+    std::string scene;
+    if (lit)
+      for (const auto &s : t->scenes)
+        if (s.id == l.scene)
+          scene = s.label;
+    // Cut before the marker, so the line's ellipsis never takes the "▼".
+    set_text(this->l_scene_, cut_points(scene.empty() ? this->str_("scenes", "Scenes") : scene, SOURCE_POINTS) + " ▼");
+  }
 }
 
 // Now playing's blocks: NP_W wide, two lines of the medium font at most, then "…".

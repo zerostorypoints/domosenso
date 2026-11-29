@@ -21,9 +21,9 @@
 #   line "▼" = the input wheel), then Now playing (title and artist, two lines each; tap = play /
 #   pause), then Sound with an audio-sensor board in the room (the level now, min · avg · max of
 #   15 minutes, a faint wave); turn = volume on all, Now playing and Sound show it in a box for
-#   1.5 s; Light: the room's light, two subpages: the brightness
-#   (turn; tap = on / off) and Scenes, when it has scenes (the scene wheel inline: turn = highlight,
-#   tap = select); Room: Climate (temperature and humidity, large, each with its level's dot),
+#   1.5 s; Light: a subpage per target, the room's light then its zones ("Light · <name>" in the
+#   header): turn = its brightness, tap = on / off (shown at once), a tap on the scene line "▼" =
+#   its scene wheel; Room: Climate (temperature and humidity, large, each with its level's dot),
 #   then Air quality when the room has air readings (the verdict, the readings), level colours of
 #   the Ramka, turn or swipe = the other one; Home: the overview, then each other room's
 #   summary, read only (turn or swipe = the next one);
