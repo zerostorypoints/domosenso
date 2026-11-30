@@ -136,6 +136,59 @@ def test_a_failed_trusted_export_can_never_authorize_a_merge(repo):
         verify_tree(repo, base, head, export=export)
 
 
+@pytest.mark.parametrize(("case", "expected"), [
+    ("updates-from-main", True),
+    ("stale", False),
+    ("unreviewed-parent", False),
+    ("edited-merge", False),
+    ("editorial", False),
+    ("converged-editorial", False),
+])
+def test_only_clean_main_updates_can_extend_a_generated_commit(repo, case, expected):
+    from website_publish_automerge import verify_tree
+
+    git(repo, "switch", "-qc", BRANCH)
+    publish_release.publish(repo, "radio")
+    if case == "editorial":
+        data = read(repo, "components/radio.json")
+        data["outcome"] = "handwritten edit"
+        write(repo / "website/content/components/radio.json", data)
+    if case == "converged-editorial":
+        (repo / "README.md").write_text("First update on main\n")
+        git(repo, "add", "README.md")
+    git(repo, "commit", "-qam", "generated publication")
+
+    git(repo, "switch", "-q", "main")
+    (repo / "README.md").write_text("First update on main\n")
+    git(repo, "add", "README.md")
+    git(repo, "commit", "-qm", "first main update")
+    parent = "main"
+    if case == "unreviewed-parent":
+        # This side branch has an empty diff, but its commit is absent from main.
+        git(repo, "switch", "-qc", "other")
+        git(repo, "commit", "-qm", "unreviewed commit", "--allow-empty")
+        parent = "other"
+    git(repo, "switch", "-q", BRANCH)
+    git(repo, "merge", "--no-ff", "--no-commit", parent)
+    if case == "edited-merge":
+        # The next main update adopts the same text. The final tree alone would match.
+        (repo / "README.md").write_text("Second update on main\n")
+        git(repo, "add", "README.md")
+    git(repo, "commit", "-qm", "update publication branch from main")
+
+    git(repo, "switch", "-q", "main")
+    (repo / "README.md").write_text("Second update on main\n")
+    git(repo, "commit", "-qam", "second main update")
+    base = git(repo, "rev-parse", "HEAD")
+    if case != "stale":
+        git(repo, "switch", "-q", BRANCH)
+        git(repo, "merge", "--no-ff", "--no-edit", "main")
+        git(repo, "switch", "-q", "main")
+    head = git(repo, "rev-parse", BRANCH)
+
+    assert verify_tree(repo, base, head, export=lambda path: None) is expected
+
+
 def test_release_uses_app_for_publication_prs_only_when_configured():
     release = workflow("release.yml")["jobs"]["release"]
     assert release["environment"] == "website-publish"

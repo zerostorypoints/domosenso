@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from publish_release import PublishError, publish
 
@@ -68,11 +69,43 @@ def export_website(root):
     command(root, sys.executable, str(root / "tools/export_website.py"), "--verify-remote")
 
 
-def verify_tree(root, base, head, *, export=export_website):
-    if command(root, "git", "rev-parse", "HEAD") != base or command(root, "git", "status", "--porcelain"):
-        raise ValueError("the verifier needs a clean checkout of the expected main commit")
-    if command(root, "git", "rev-list", "--parents", "-n", "1", head).split() != [head, base]:
-        return False
+def publication_origin(root, base, head):
+    """Return the original publication and its base if only clean main updates follow it."""
+    commits = command(root, "git", "log", "--first-parent", "--reverse",
+                      "--format=%H %T %P", f"{base}..{head}").splitlines()
+    if not commits:
+        return None
+    generated, *updates = (line.split() for line in commits)
+    if len(generated) != 3:
+        return None
+    initial, _, initial_base = generated
+    if not updates:
+        return (initial, initial_base) if initial == head and initial_base == base else None
+
+    main_history = command(root, "git", "rev-list", "--first-parent", base).splitlines()
+    main_order = {sha: position for position, sha in enumerate(reversed(main_history))}
+    if initial_base not in main_order:
+        return None
+    previous, previous_base = initial, initial_base
+    for update in updates:
+        if len(update) != 4:
+            return None
+        commit, tree, first_parent, merged_base = update
+        if (first_parent != previous or merged_base not in main_order
+                or main_order[merged_base] <= main_order[previous_base]):
+            return None
+        # A clean merge must reproduce the saved tree, including any intermediate update.
+        try:
+            merged_tree = command(root, "git", "merge-tree", "--write-tree", previous, merged_base)
+        except subprocess.CalledProcessError:
+            return None
+        if merged_tree != tree:
+            return None
+        previous, previous_base = commit, merged_base
+    return (initial, initial_base) if previous == head and previous_base == base else None
+
+
+def matches_generated_tree(root, head, export):
     current = components((root / PUBLICATION).read_text(encoding="utf-8"))
     proposed = components(command(root, "git", "show", f"{head}:{PUBLICATION}"))
     if current.keys() != proposed.keys():
@@ -87,6 +120,26 @@ def verify_tree(root, base, head, *, export=export_website):
     export(root)
     command(root, "git", "add", "-A", "--", "website")
     return command(root, "git", "write-tree") == command(root, "git", "rev-parse", f"{head}^{{tree}}")
+
+
+def verify_tree(root, base, head, *, export=export_website):
+    if command(root, "git", "rev-parse", "HEAD") != base or command(root, "git", "status", "--porcelain"):
+        raise ValueError("the verifier needs a clean checkout of the expected main commit")
+    origin = publication_origin(root, base, head)
+    if origin is None:
+        return False
+    initial, initial_base = origin
+    if initial != head:
+        # Verify the original tree before any later main change can hide an extra edit.
+        with TemporaryDirectory(prefix="website-publication-") as directory:
+            initial_root = Path(directory) / "main"
+            command(root, "git", "worktree", "add", "--quiet", "--detach", str(initial_root), initial_base)
+            try:
+                if not matches_generated_tree(initial_root, initial, export):
+                    return False
+            finally:
+                command(root, "git", "worktree", "remove", "--force", str(initial_root))
+    return matches_generated_tree(root, head, export)
 
 
 def evaluate(root, repository, bot, event):
