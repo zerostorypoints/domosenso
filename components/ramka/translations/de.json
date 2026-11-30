@@ -161,6 +161,7 @@
         "close": "Schliessen",
         "period": "Zeitraum",
         "hours": "{hours} h",
+        "measurements": "Messwerte",
         "loading": "Wird geladen…",
         "empty": "Keine Messwerte für diesen Zeitraum",
         "error": "Der Verlauf konnte nicht geladen werden",

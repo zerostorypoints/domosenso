@@ -1,5 +1,5 @@
 import { formatDate, language } from "./i18n.js";
-import { airPlot, EVENT_RANGES, pairedHistory, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
+import { airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
 
 const TICKS = [0, .25, .5, .75, 1];
 const IDLE_MS = 45_000;
@@ -18,6 +18,10 @@ const MARKUP = `
       border-radius: 8px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
     button[aria-pressed="true"] { border-color: var(--primary-color, #42b9e5); background: var(--secondary-background-color, #444); }
     button:focus-visible { outline: 2px solid var(--primary-color, #42b9e5); outline-offset: 2px; }
+    .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 8px; margin-top: 14px; }
+    .readings button { display: grid; gap: 3px; padding: 7px 9px; text-align: start; min-width: 0; }
+    .reading-name { font-size: 13px; color: var(--secondary-text-color, inherit); }
+    .reading-value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .period { display: flex; gap: 8px; margin: 10px 0 14px; }
     .chart, .track, .time { margin-inline-start: 42px; }
     .chart { height: clamp(115px, 27dvh, 220px); position: relative; }
@@ -53,6 +57,7 @@ const MARKUP = `
   <dialog aria-labelledby="air-trend-title">
     <div class="body">
       <header><h2 id="air-trend-title"></h2><button class="close" type="button" autofocus></button></header>
+      <div class="readings" role="group"></div>
       <div class="period" role="group"></div>
       <div class="chart">
         <div class="bands" aria-hidden="true"></div><div class="ticks" aria-hidden="true" hidden></div>
@@ -82,7 +87,7 @@ class RamkaAirTrend extends HTMLElement {
     window.removeEventListener("popstate", this._closeForNavigation);
   }
 
-  open({ hass, lang, tile, title, pair, trigger, t }) {
+  open({ hass, lang, tile, title, readings, pairs, trigger, t }) {
     this.toggleAttribute("data-own-tap", true);
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
@@ -110,15 +115,14 @@ class RamkaAirTrend extends HTMLElement {
       this._idleTimer = setTimeout(close, IDLE_MS);
     };
     for (const type of ["click", "pointerdown", "keydown"]) dialog.addEventListener(type, renewIdle);
-    get("h2").textContent = [tile.name, tile.unit, title].filter(Boolean).join(" · ");
     get(".close").textContent = label("close");
     get(".close").addEventListener("click", () => close());
     dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
     dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });
     get(".period").setAttribute("aria-label", label("period"));
-    get(".events h3").textContent = pair.label;
+    get(".readings").setAttribute("aria-label", label("measurements"));
 
-    const draw = ({ points, intervals }, start, end) => {
+    const draw = ({ points, intervals }, start, end, pair) => {
       const plot = airPlot(points, start, end);
       const svg = get("svg");
       const ticks = get(".ticks");
@@ -138,6 +142,8 @@ class RamkaAirTrend extends HTMLElement {
         return node;
       }));
       get(".time").hidden = false;
+      if (!pair) return;
+      get(".events h3").textContent = pair.label;
       const track = get(".track");
       track.hidden = pair.display !== "track";
       const bands = pair.display === "track" ? intervals : intervals.filter(({ state }) => state !== "closed");
@@ -165,6 +171,27 @@ class RamkaAirTrend extends HTMLElement {
     };
 
     let sequence = 0;
+    let selected = tile;
+    let period = "4h";
+    const readingButtons = readings.map((reading) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.reading = reading.entity;
+      const name = span(reading.name);
+      name.className = "reading-name";
+      const digits = reading.digits ?? 0;
+      const format = new Intl.NumberFormat(language(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      const value = format.format(parseFloat(hass.states[reading.entity].state));
+      const readingValue = span([value, reading.unit].filter(Boolean).join(" "));
+      readingValue.className = "reading-value";
+      button.append(name, readingValue);
+      button.addEventListener("click", () => {
+        if (selected === reading) return;
+        selected = reading;
+        load(period);
+      });
+      return button;
+    });
     const buttons = Object.keys(EVENT_RANGES).map((range) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -174,7 +201,12 @@ class RamkaAirTrend extends HTMLElement {
       return button;
     });
     const load = async (range) => {
+      period = range;
+      const reading = selected;
+      const pair = pairs.get(reading.entity);
       const request = ++sequence;
+      get("h2").textContent = [reading.name, reading.unit, title].filter(Boolean).join(" · ");
+      for (const button of readingButtons) button.setAttribute("aria-pressed", String(button.dataset.reading === reading.entity));
       for (const button of buttons) button.setAttribute("aria-pressed", String(`${button.dataset.hours}h` === range));
       get(".chart-message").hidden = false;
       get(".chart-message").textContent = label("loading");
@@ -185,13 +217,14 @@ class RamkaAirTrend extends HTMLElement {
       const end = Date.now();
       const start = end - EVENT_RANGES[range];
       try {
-        const history = await pairedHistory(hass, tile.entity, pair, start, end);
-        if (this.isConnected && request === sequence) draw(history, start, end);
+        const history = await airHistory(hass, reading.entity, pair, start, end);
+        if (this.isConnected && request === sequence) draw(history, start, end, pair);
       } catch {
         if (this.isConnected && request === sequence) get(".chart-message").textContent = label("error");
       }
     };
 
+    get(".readings").append(...readingButtons);
     get(".period").append(...buttons);
     this._closeForNavigation = () => close(false);
     window.addEventListener("location-changed", this._closeForNavigation);

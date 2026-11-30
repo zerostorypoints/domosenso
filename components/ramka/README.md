@@ -165,7 +165,9 @@ input, render and review the normal deployment plan; never hand-edit the generat
 Add `trend_events` to the Ramka inputs to open details from matching Air tiles. The format is
 the same as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
 exact reading entity and use `bands` for a contact or `track` for process stages. The Air tile
-opens a 4 h chart with a 24 h option. The line and event marks share the same time axis. Closing
+opens the available readings for that room together with one chart. Tap a reading to
+change the chart while keeping the 4 h or 24 h range. The line and any event marks share the same
+time axis. Closing
 the chart reveals the current view of the ambient rotation. The chart closes after 45 seconds
 without interaction.
 

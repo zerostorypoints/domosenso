@@ -161,6 +161,7 @@
         "close": "Close",
         "period": "Period",
         "hours": "{hours} h",
+        "measurements": "Measurements",
         "loading": "Loading…",
         "empty": "No readings for this period",
         "error": "Could not load the history",

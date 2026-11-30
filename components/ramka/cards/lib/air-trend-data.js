@@ -27,8 +27,10 @@ export function eventsOf(config, measurement) {
   return { label: pair.label, display: pair.display, states, rules, sources };
 }
 
-export async function pairedHistory(hass, measurement, pair, start, end) {
-  const rows = await historyRowsOf(hass, [measurement, ...pair.sources], start, end);
+export async function airHistory(hass, measurement, pair, start, end) {
+  const rows = await historyRowsOf(hass, [measurement, ...(pair?.sources ?? [])], start, end);
+  const points = numericPoints(rows[measurement]);
+  if (!pair) return { points, intervals: [] };
   const changes = pair.sources.flatMap((id) => rows[id]
     .filter(({ t }) => t < end).map(({ t, s }) => ({ id, t, s })))
     .sort((a, b) => a.t - b.t);
@@ -49,7 +51,7 @@ export async function pairedHistory(hass, measurement, pair, start, end) {
     else intervals.push({ state, from, to });
     from = to;
   }
-  return { points: numericPoints(rows[measurement]), intervals };
+  return { points, intervals };
 }
 
 const numeric = (state) => {

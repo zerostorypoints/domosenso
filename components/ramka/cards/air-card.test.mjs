@@ -161,6 +161,7 @@ test("only a configured air reading opens details and loads aligned history for 
       return Promise.resolve({
         "sensor.co2": [{ s: "900", lu: start }, { s: "870", lu: start + 300 }],
         "binary_sensor.window": [{ s: "on", lu: start }],
+        "sensor.voc": [{ s: "105", lu: start }, { s: "97", lu: start + 300 }],
       });
     },
   };
@@ -186,6 +187,20 @@ test("only a configured air reading opens details and loads aligned history for 
     assert.equal(Date.parse(calls[1].end_time) - Date.parse(calls[1].start_time), 24 * 3600000);
     assert.equal(dialog.querySelector("button[data-hours='24']").getAttribute("aria-pressed"), "true");
     assert.ok(dialog.querySelector("path").getAttribute("d"));
+    const readingButtons = [...dialog.querySelectorAll(".readings button")];
+    assert.deepEqual(readingButtons.map((button) => button.dataset.reading), ["sensor.co2", "sensor.voc"]);
+    assert.match(readingButtons[1].textContent, /VOC.*105/);
+    readingButtons[1].click();
+    await new Promise(setImmediate);
+    assert.deepEqual(calls[2].entity_ids, ["sensor.voc"]);
+    assert.equal(Date.parse(calls[2].end_time) - Date.parse(calls[2].start_time), 24 * 3600000);
+    assert.equal(readingButtons[1].getAttribute("aria-pressed"), "true");
+    assert.equal(dialog.querySelector(".events").hidden, true);
+    assert.equal(dialog.querySelector(".bands").childElementCount, 0);
+    assert.equal(dialog.querySelectorAll(".chart svg:not([hidden])").length, 1);
+    readingButtons[0].click();
+    await new Promise(setImmediate);
+    assert.ok(dialog.querySelector(".bands [data-state='open']"));
     window.dispatchEvent(new window.Event("location-changed"));
     assert.equal(document.body.querySelector("ramka-air-trend"), null, "navigation dismisses air details");
   } finally {

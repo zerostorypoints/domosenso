@@ -161,6 +161,7 @@
         "close": "Zamknij",
         "period": "Zakres",
         "hours": "{hours} h",
+        "measurements": "Pomiary",
         "loading": "Wczytywanie…",
         "empty": "Brak pomiarów w tym okresie",
         "error": "Nie udało się wczytać historii",
