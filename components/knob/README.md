@@ -314,6 +314,13 @@ the subpages and swipes work meanwhile.
   (`power_save_mode: none`, which ESPHome sets on each connect; knob_ui checks once a second).
 - **The display sleeps while the screen is off** (DISPOFF, SLPIN; on_panel in ui.yaml). It wakes
   (SLPOUT, 120 ms, DISPON) before the backlight comes on; its frame memory is kept.
+- **Light sleep while the screen is off** (amendment 22). Off the charger, with the screen off,
+  the processor light-sleeps between Wi-Fi beacons; the knob stays connected and Home Assistant
+  can still reach it, with a delay of up to one beacon interval. A turn or a touch wakes it (a
+  turn that wakes it is also a step). The CPU runs at 240 MHz while the screen is active or on the
+  charger, at 80 MHz while dimmed. The LED ring is switched off while the knob sleeps (it was dark
+  then already): its driver would otherwise keep the chip awake. The config log says
+  `Power management: 80-240 MHz, light sleep with the screen off`.
 - **The screen event.** The knob tells Home Assistant when its screen goes off and comes back
   (`screen`, `off` / `on`); while it is off, Sound's once-a-second pushes wait.
 - Any touch or turn switches Wi-Fi on. The knob shows "Connecting…" until Home Assistant is back

@@ -59,6 +59,7 @@ knob_ui:
   id: knob
   backlight: backlight
   battery: battery_voltage
+  ring: knob_ring
   font_small: knob_font_small
   font_medium: knob_font_medium
   font_large: knob_font_large
