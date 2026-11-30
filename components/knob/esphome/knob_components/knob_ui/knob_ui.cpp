@@ -779,6 +779,31 @@ void KnobUI::set_ring_rmt_(bool on) {
 #endif
 }
 
+// The ring's effect sends a frame at every update, even a dark one, and a frame to a stopped
+// channel blocks the loop for a second: the ring is off (no effect, no frames) for a light sleep,
+// its channel stops a couple of passes later, and both come back before the next frame.
+void KnobUI::set_ring_light_(bool on) {
+#ifdef KNOB_UI_RMT_RING
+  if (this->led_ring_ == nullptr)
+    return;
+  if (on) {
+    this->set_ring_rmt_(true);
+    auto call = this->led_ring_->turn_on();
+    call.set_brightness(1.0f);
+    call.set_effect("Knob");
+    call.set_transition_length(0);
+    call.set_save(false);
+    call.perform();
+  } else {
+    this->ring_off_passes_ = 0;
+    auto call = this->led_ring_->turn_off();
+    call.set_transition_length(0);
+    call.set_save(false);
+    call.perform();
+  }
+#endif
+}
+
 // Runs in the idle task right after each light sleep, interrupts off (so only IRAM code: the pins
 // are read from the register): notes the wake lines that are low and wakes the main loop, which
 // would otherwise sleep on to its next pass. A timer or Wi-Fi wake finds every line high.
@@ -882,7 +907,7 @@ void KnobUI::enter_light_sleep_() {
   esp_sleep_enable_gpio_wakeup();
   this->loop_interval_before_ = esphome::App.get_loop_interval();
   esphome::App.set_loop_interval(LIGHT_SLEEP_LOOP_MS);
-  this->set_ring_rmt_(false);
+  this->set_ring_light_(false);
   this->light_sleep_ = true;
   ESP_LOGD(TAG, "light sleep: on (a turn or a touch wakes the knob)");
 }
@@ -891,7 +916,7 @@ void KnobUI::leave_light_sleep_() {
   if (!this->light_sleep_)
     return;
   this->light_sleep_ = false;
-  this->set_ring_rmt_(true);
+  this->set_ring_light_(true);
   esphome::App.set_loop_interval(this->loop_interval_before_);
   for (gpio_num_t pin : WAKE_PINS) {
     gpio_wakeup_disable(pin);  // it also resets the pin's interrupt type: set it again
@@ -907,6 +932,9 @@ void KnobUI::check_light_sleep_wake_() {
   uint32_t pins = s_wake_pins.exchange(0, std::memory_order_relaxed);
   if (!this->light_sleep_)
     return;
+  // The ring's last frame (dark) went out on an earlier pass: its channel can stop now.
+  if (!this->ring_disabled_ && ++this->ring_off_passes_ >= 2)
+    this->set_ring_rmt_(false);
   // A line low at this pass (a held finger, a slow detent) wakes too, should the GPIO wake be missed.
   for (gpio_num_t pin : WAKE_PINS)
     if (gpio_get_level(pin) == 0)

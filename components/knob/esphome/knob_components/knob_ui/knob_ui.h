@@ -285,7 +285,9 @@ class KnobUI : public Component
   uint32_t loop_interval_before_{16};
   light::LightState *led_ring_{nullptr};  // its RMT channel is off during a light sleep
   bool ring_disabled_{false};
+  uint8_t ring_off_passes_{0};  // loop passes since the ring was turned off for a light sleep
   void set_ring_rmt_(bool on);
+  void set_ring_light_(bool on);
   uint32_t diag_ms_{0};  // DIAGNOSTIC (prototype only): the last `diag` event
   uint32_t wifi_ps_check_ms_{0};
   bool panel_asleep_{false};   // the display sent to sleep with the screen off (on_panel)
