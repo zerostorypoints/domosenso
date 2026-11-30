@@ -269,9 +269,19 @@
       "trend": {
         "period": "Okres",
         "range": {
+          "4h": "4 h",
           "24h": "24 h",
           "7d": "7 dni",
           "30d": "30 dni"
+        },
+        "event": {
+          "open": "Otwarte",
+          "closed": "Zamknięte",
+          "preparing": "Przygotowanie",
+          "printing": "Druk",
+          "paused": "Pauza",
+          "idle": "Bez zadania",
+          "gap": "Brak sygnału"
         },
         "loading": "Wczytywanie…",
         "empty": "Brak danych za ten okres",

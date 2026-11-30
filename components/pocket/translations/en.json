@@ -269,9 +269,19 @@
       "trend": {
         "period": "Period",
         "range": {
+          "4h": "4 h",
           "24h": "24 h",
           "7d": "7 d",
           "30d": "30 d"
+        },
+        "event": {
+          "open": "Open",
+          "closed": "Closed",
+          "preparing": "Preparing",
+          "printing": "Printing",
+          "paused": "Paused",
+          "idle": "No job",
+          "gap": "No signal"
         },
         "loading": "Loading…",
         "empty": "No data for this period",
