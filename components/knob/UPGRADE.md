@@ -30,6 +30,11 @@ What a home that runs 0.1.0 has to know:
 5. **Quick actions are now the Shortcuts app**: the room's quick actions, then the apartment's.
 6. **Media follows only the room's player.**
 7. **Light:** its zones and the scene used when turning on are set on the settings card.
+8. **Battery life (amendment 21):** the radar link wakes the screen only when someone comes back
+   (the sensor off for 5 minutes or more) and switches it off after 5 minutes of absence; Wi-Fi is
+   in modem sleep while the screen is dimmed or off; the display sleeps while the screen is off.
+   *Wi-Fi off after* defaults to 15 minutes: a knob whose setting was never changed now switches
+   Wi-Fi off after 15 minutes; set it back to 60 on the settings card to keep the old behaviour.
 
 ## 0.1.0: first release
 

@@ -67,6 +67,25 @@ knob_ui:
     - drv2605.play_effect:
         id: knob_haptic
         effect: !lambda 'return effect;'
+  # The screen went off (asleep: the backlight is going off): DISPOFF (0x28), SLPIN (0x10); back
+  # on (before the backlight): SLPOUT (0x11), 120 ms for the ST77916 to wake, DISPON (0x29). The
+  # panel keeps its frame memory and LVGL keeps drawing into it, so the screen is current at once.
+  on_panel:
+    - lambda: |-
+        auto *display = id(knob_display);
+        auto send = [display](uint8_t cmd) {
+          display->enable();
+          display->write_cmd_addr_data(8, 0x02, 24, cmd << 8, &cmd, 0);
+          display->disable();
+        };
+        if (asleep) {
+          send(0x28);
+          send(0x10);
+        } else {
+          send(0x11);
+          delay(120);
+          send(0x29);
+        }
   # The battery ran empty (knob_ui has turned the ring dark and the backlight off): everything
   # that can sleep sleeps, then deep sleep until a turn (the encoder's lines, GPIO1/GPIO2) or a
   # touch (the touch controller's interrupt, GPIO7) pulls a line low. The rail is not cut: the
