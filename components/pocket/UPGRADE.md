@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
+## 0.3.0 (2026-11-30): Recorder events on measurement trends
+
+- A Pocket dashboard can pair a measurement with Recorder states from other entities on the same
+  time axis. Use background bands for a binary event or a separate track for several states.
+  Paired sheets offer 4-hour and 24-hour ranges.
+- Existing dashboards keep their trend behaviour. To add a pair, configure `trend_events` in the
+  home's Pocket inputs, then render and deploy. The measurement and event entities need Recorder
+  history. See [the Pocket setup guide](README.md) for example rules.
+
 ## Unreleased (SPEC-056 and its amendment 1): the wind and the weather warnings from the weather component
 
 - **The weather row and the forecast sheet** show the wind: now "32 km/h SW", from breezy the level
