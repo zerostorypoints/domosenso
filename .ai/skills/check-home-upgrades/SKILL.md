@@ -56,6 +56,9 @@ last confirmed deployed and available versions, user-visible impact, required st
 a concrete staging check. Include blockers such as divergent rollout history, tag mismatches,
 stale renders or hand-edited managed files. An audit does not establish staging compatibility.
 
-When the owner chooses an upgrade to try, hand off the baseline and exact released tag and commit
-to `stage-home-update`. Use `add-component` for a new component and `preview-pr` for a framework PR
-demo. Keep production approval separate. Clean up scratch, preserving only authorized evidence.
+When the owner chooses a catalog component upgrade to try, hand off the baseline and exact
+released tag and commit to `stage-home-update`. When the candidate changes the Home Assistant
+Core image, follow the [Home Assistant Container upgrade playbook](https://github.com/zerostorypoints/domosenso/blob/main/docs/HOME_ASSISTANT_CONTAINER_UPGRADE.md)
+with the installation's own runbook. Use `add-component` for a new component and `preview-pr`
+for a framework PR demo. Keep production approval separate. Clean up scratch, preserving
+only authorized evidence.
