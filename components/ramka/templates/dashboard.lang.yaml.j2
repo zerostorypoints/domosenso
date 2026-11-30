@@ -145,8 +145,8 @@
 # language [[ lang ]]. Edit the inputs and render again rather than editing this file.
 #
 # The tablet's only dashboard. One view; each section is visible in exactly one state of the
-# helpers from the ramka package, so the tablet shows one thing at a time. No navigation, no
-# more-info on the ambient cards: the frame must never sit in a dialog. kiosk-mode hides header
+# helpers from the ramka package, so the tablet shows one thing at a time. The optional air details
+# close after 45 seconds without interaction. kiosk-mode hides header
 # and sidebar for the tablet's user; ?disable_km on the URL shows them again.
 title: Ramka
 [%- if inputs.kiosk_user is defined %]
@@ -571,6 +571,10 @@ views:
         cards:
           - type: custom:air-card
             height: calc([[ vh ]] - 272px)
+            [%- if inputs.trend_events | default([]) %]
+            lang: [[ lang ]]
+            trend_events: [[ inputs.trend_events | yaml ]]
+            [%- endif %]
             [%- if air_many %]
             title: [[ air.label | yaml ]]
             [%- endif %]

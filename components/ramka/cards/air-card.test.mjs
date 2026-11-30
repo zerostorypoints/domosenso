@@ -141,3 +141,133 @@ test("a lone tile takes both rows (a room with one reading, 0.19.0)", () => {
   const pair = makeCard({ states: { "sensor.co2": sensor("755"), "sensor.pm": sensor("3") }, config: two });
   assert.deepEqual([...pair.shadowRoot.querySelectorAll(".tile")].map((e) => e.className), ["tile", "tile"]);
 });
+
+test("only a configured air reading opens details and loads aligned history for 4 h and 24 h", async () => {
+  const card = makeCard({
+    lang: "en",
+    states: { "sensor.co2": sensor("900"), "sensor.voc": sensor("105") },
+    config: {
+      tiles: live.tiles,
+      trend_events: [{ measurement: "sensor.co2", label: "Patio window", display: "bands",
+        rules: [{ state: "open", when: { "binary_sensor.window": ["on"] } }] }],
+    },
+  });
+  const calls = [];
+  card.hass = {
+    ...card._hass,
+    callWS(request) {
+      calls.push(request);
+      const start = Date.parse(request.start_time) / 1000;
+      return Promise.resolve({
+        "sensor.co2": [{ s: "900", lu: start }, { s: "870", lu: start + 300 }],
+        "binary_sensor.window": [{ s: "on", lu: start }],
+      });
+    },
+  };
+  assert.equal(card.shadowRoot.querySelector('[data-i="1"]').tagName, "DIV");
+  const trigger = card.shadowRoot.querySelector('button[data-i="0"]');
+  assert.ok(trigger, "the paired CO₂ tile is a keyboard-accessible button");
+  trigger.dispatchEvent(new window.PointerEvent("pointerdown", { clientX: 10, clientY: 10 }));
+  trigger.dispatchEvent(new window.MouseEvent("click", { detail: 1, clientX: 110, clientY: 10 }));
+  const unwanted = document.body.querySelector("ramka-air-trend");
+  unwanted?.shadowRoot.querySelector(".close").click();
+  assert.ok(!unwanted, "dragging a tile must not open details");
+  trigger.click();
+  await new Promise(setImmediate);
+  const dialog = document.body.querySelector("ramka-air-trend").shadowRoot.querySelector("dialog");
+  try {
+    assert.equal(dialog.open, true);
+    assert.deepEqual(calls[0].entity_ids, ["sensor.co2", "binary_sensor.window"]);
+    assert.equal(Date.parse(calls[0].end_time) - Date.parse(calls[0].start_time), 4 * 3600000);
+    assert.equal(dialog.querySelector("button[data-hours='4']").getAttribute("aria-pressed"), "true");
+    assert.ok(dialog.querySelector("[data-state='open']"));
+    dialog.querySelector("button[data-hours='24']").click();
+    await new Promise(setImmediate);
+    assert.equal(Date.parse(calls[1].end_time) - Date.parse(calls[1].start_time), 24 * 3600000);
+    assert.equal(dialog.querySelector("button[data-hours='24']").getAttribute("aria-pressed"), "true");
+    assert.ok(dialog.querySelector("path").getAttribute("d"));
+    window.dispatchEvent(new window.Event("location-changed"));
+    assert.equal(document.body.querySelector("ramka-air-trend"), null, "navigation dismisses air details");
+  } finally {
+    dialog.querySelector("button.close").click();
+    assert.equal(document.body.querySelector("ramka-air-trend"), null);
+  }
+});
+
+test("the printing track keeps pause and missing status distinct when the stage stays printing", async () => {
+  const measurement = "sensor.particles";
+  const status = "sensor.printer_status";
+  const stage = "sensor.printer_stage";
+  const card = makeCard({
+    lang: "en",
+    states: { [measurement]: sensor("3") },
+    config: {
+      lang: "pl",
+      tiles: [{ name: "PM2.5", entity: measurement }],
+      trend_events: [{ measurement, display: "track", label: "Printer", rules: [
+        { state: "paused", when: { [status]: ["pause"] } },
+        { state: "preparing", when: { [status]: ["prepare"] } },
+        { state: "printing", when: { [status]: ["running"], [stage]: ["printing"] } },
+        { state: "idle", when: { [status]: ["finish"] } },
+      ] }],
+    },
+  });
+  card.hass = {
+    ...card._hass,
+    callWS({ start_time, entity_ids }) {
+      const start = Date.parse(start_time) / 1000;
+      assert.deepEqual(entity_ids, [measurement, status, stage]);
+      return Promise.resolve({
+        [measurement]: [{ s: "3", lu: start }, { s: "unavailable", lu: start + 600 }],
+        [status]: ["prepare", "running", "pause", "unavailable", "finish"]
+          .map((s, i) => ({ s, lu: start + i * 2000 })),
+        [stage]: [{ s: "printing", lu: start + 2000 }],
+      });
+    },
+  };
+  const trigger = card.shadowRoot.querySelector("button.tile");
+  assert.ok(trigger.hasAttribute("data-own-tap"), "a tile tap must not trigger the Ramka's outside controls");
+  trigger.click();
+  const modal = document.body.querySelector("ramka-air-trend");
+  const root = modal.shadowRoot;
+  try {
+    await new Promise(setImmediate);
+    assert.ok(modal.hasAttribute("data-own-swipe"));
+    assert.equal(root.querySelector(".close").textContent, "Zamknij");
+    assert.deepEqual([...root.querySelectorAll(".track [data-state]")].map((node) => node.dataset.state),
+      ["preparing", "printing", "paused", "gap", "idle"]);
+    assert.equal(root.querySelector(".line").getAttribute("d"), "M0 100 L26.7 100");
+    assert.equal(root.querySelectorAll(".bands [data-state]").length, 0);
+  } finally {
+    root.querySelector(".close").click();
+  }
+});
+
+test("air details return to the ambient page after 45 seconds without interaction", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const card = makeCard({
+    states: { "sensor.co2": sensor("840") },
+    config: {
+      tiles: live.tiles,
+      trend_events: [{ measurement: "sensor.co2", display: "bands", label: "Window", rules: [
+        { state: "open", when: { "binary_sensor.window": ["on"] } },
+      ] }],
+    },
+  });
+  card.hass = { ...card._hass, callWS: async () => ({}) };
+  card.shadowRoot.querySelector("button.tile").click();
+  const modal = document.body.querySelector("ramka-air-trend");
+  const root = modal.shadowRoot;
+  try {
+    await new Promise(setImmediate);
+    context.mock.timers.tick(44_000);
+    assert.ok(modal.isConnected);
+    root.querySelector('button[data-hours="24"]').click();
+    context.mock.timers.tick(44_000);
+    assert.ok(modal.isConnected);
+    context.mock.timers.tick(1_000);
+    assert.equal(modal.isConnected, false);
+  } finally {
+    root.querySelector(".close").click();
+  }
+});

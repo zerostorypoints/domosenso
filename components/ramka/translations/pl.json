@@ -157,6 +157,23 @@
       "hydroculture": "Hydrokultura · podlewaj według wskaźnika"
     },
     "air": {
+      "trend": {
+        "close": "Zamknij",
+        "period": "Zakres",
+        "hours": "{hours} h",
+        "loading": "Wczytywanie…",
+        "empty": "Brak pomiarów w tym okresie",
+        "error": "Nie udało się wczytać historii",
+        "state": {
+          "open": "Otwarte",
+          "closed": "Zamknięte",
+          "preparing": "Przygotowanie",
+          "printing": "Druk",
+          "paused": "Pauza",
+          "idle": "Bez zadania",
+          "gap": "Brak sygnału"
+        }
+      },
       "level": {
         "good": "Dobry",
         "fair": "Umiarkowany",

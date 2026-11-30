@@ -160,6 +160,19 @@ input, render and review the normal deployment plan; never hand-edit the generat
   `near_cm` brings the controls up, and the corner goes with the rotation: the pause is then reached
   only from beyond `near_cm`, or with approach off (Settings, Controls).
 
+## Air reading history with events
+
+Add `trend_events` to the Ramka inputs to open details from matching Air tiles. The format is
+the same as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
+exact reading entity and use `bands` for a contact or `track` for process stages. The Air tile
+opens a 4 h chart with a 24 h option. The line and event marks share the same time axis. Closing
+the chart reveals the current view of the ambient rotation. The chart closes after 45 seconds
+without interaction.
+
+Home Assistant Recorder must keep the measurement and the event sources named in the rules.
+Each Ramka reads history from its own Home Assistant. Missing states appear as gaps, including
+when a source is recorded only by a separate Home Assistant.
+
 ## Music visual
 
 With `music_visual: spectrum` or `level` (0.4.0) the now-playing view draws the room's music in its

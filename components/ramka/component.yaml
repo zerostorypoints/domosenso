@@ -122,6 +122,16 @@ inputs:
     type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
     default: null               # with at least one reading, titled with its label; the switches and limits are shared
     example: [{label: Dining, score: sensor.dining_air_quality_score, co2: sensor.dining_air_carbon_dioxide}, {label: Bedroom, co2: sensor.bedroom_co2}]
+  trend_events:                 # optional Recorder history and state bands/track for an Air tile
+    type: "list[object]"
+    default: []
+    example:
+      - measurement: sensor.dining_air_carbon_dioxide
+        label: Patio window
+        display: bands
+        rules:
+          - {state: open, when: {binary_sensor.patio_window: ["on"]}}
+          - {state: closed, when: {binary_sensor.patio_window: ["off"]}}
   pressure: {type: entity_id, default: null}               # after the wind on the climate page
   plants:                       # the plants page; any extra key but room is a band override; absent: no plants page (0.2.0);
                                 # discover: every plant the plants component marks, bands from it (0.7.0, SPEC-022)
