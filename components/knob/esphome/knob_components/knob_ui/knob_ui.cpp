@@ -1,6 +1,7 @@
 #include "knob_ui.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -20,6 +21,13 @@
 #include "driver/rtc_io.h"
 #include "esp_attr.h"
 #include "esp_sleep.h"
+#include "esp_pm.h"
+#ifdef KNOB_UI_RMT_RING
+#include "driver/rmt_tx.h"
+#include "esphome/components/esp32_rmt_led_strip/led_strip.h"
+#endif
+#include "hal/gpio_ll.h"
+#include "esphome/core/application.h"
 
 #include "icons.h"
 #include "palette.h"
@@ -137,6 +145,27 @@ static constexpr uint32_t EMPTY_AGAIN_WAIT_MS = 15000;
 static const gpio_num_t SLEEP_LOW_PINS[] = {GPIO_NUM_21};
 static const gpio_num_t SLEEP_HIGH_PINS[] = {GPIO_NUM_8, GPIO_NUM_17};
 static const gpio_num_t WAKE_PINS[] = {GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_7};
+// Light sleep (amendment 22). The CPU runs between 80 and 240 MHz (the APB stays at 80 MHz, so the
+// backlight's LEDC, the ring's RMT, I2C and the display's SPI keep their clocks): 240 while the
+// screen is active, 80 while dimmed. With the screen off and the knob off the charger it light-
+// sleeps between beacons and loop passes; the main loop then runs every LIGHT_SLEEP_LOOP_MS
+// (sockets and the API still wake it at once). A turn or a touch wakes it by GPIO: while asleep
+// the wake pins' interrupts are off (a level interrupt would fire for the whole pulse) and a
+// light-sleep exit callback notes which line woke it; the loop then gives the wake turn as a step.
+static constexpr int PM_MAX_MHZ = 240;
+static constexpr int PM_MIN_MHZ = 80;
+static constexpr uint32_t LIGHT_SLEEP_LOOP_MS = 500;
+static constexpr uint32_t SHIELD_AFTER_WAKE_MS = 400;
+static std::atomic<uint32_t> s_wake_pins{0};  // bit n: GPIOn was low at a light-sleep wake
+// Bit 31 of s_wake_pins: a GPIO wake whose line was already high again when the CPU ran (a short
+// touch pulse, a fast detent): it still wakes the knob, without a step.
+static constexpr uint32_t WAKE_BY_GPIO = 1U << 31;
+// Pins that keep their state through a light sleep (gpio_sleep_sel_dis); IDF floats the others.
+// The wake lines (inputs with their pull-ups), the display's and the touch's resets (high), the
+// display's chip select (high), the backlight (low) and the ring's data line (low: a floating one
+// lights LEDs by noise).
+static const gpio_num_t LIGHT_SLEEP_KEEP_PINS[] = {GPIO_NUM_0,  GPIO_NUM_1,  GPIO_NUM_2,  GPIO_NUM_7,
+                                                   GPIO_NUM_8,  GPIO_NUM_12, GPIO_NUM_17, GPIO_NUM_21};
 // Kept in RTC memory across deep sleep (cleared at power-on): the last sleep was the empty one.
 static RTC_DATA_ATTR bool s_empty_sleep = false;
 static bool s_after_empty = false;  // this boot is a wake from it (early_boot)
@@ -290,6 +319,7 @@ void KnobUI::setup() {
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);  // no Wi-Fi off during an OTA
 #endif
+  this->setup_power_management_();
   // A new key for protocol v2's apps: v1's record (a mode, an area and a view) is not read as one.
   this->last_pref_ = global_preferences->make_preference<LastView>(fnv1_hash("knob_last_view_3"));
   if (!this->last_pref_.load(&this->last_)) {
@@ -510,6 +540,11 @@ void KnobUI::dump_config() {
   ESP_LOGCONFIG(TAG, "  Model limit: %u bytes (warn above %u)", (unsigned) MAX_MODEL_BYTES,
                 (unsigned) MODEL_WARN_BYTES);
   ESP_LOGCONFIG(TAG, "  Last app: %s '%s'", APP_NAMES[this->last_.app], this->last_.area);
+  if (this->pm_ok_)
+    ESP_LOGCONFIG(TAG, "  Power management: %d-%d MHz, light sleep with the screen off (now: %s, %s)", PM_MIN_MHZ,
+                  PM_MAX_MHZ, this->cpu_held_ ? "fast" : "slow", this->light_sleep_ ? "light sleep" : "awake");
+  else
+    ESP_LOGCONFIG(TAG, "  Power management: off");
 }
 
 void KnobUI::loop() {
@@ -545,6 +580,7 @@ void KnobUI::loop() {
     this->toast_shown_ = false;
     lv_obj_fade_out(this->np_toast_, 300, 0);
   }
+  this->check_light_sleep_wake_();
   this->check_wifi_();
   this->check_fresh_();
   this->tick_progress_();
@@ -660,6 +696,7 @@ void KnobUI::check_wifi_() {
   if (now - this->wifi_ps_check_ms_ >= 1000) {
     this->wifi_ps_check_ms_ = now;
     this->apply_wifi_power_save_();  // after a reconnect, and when the charger comes or goes
+    this->apply_power_locks_();      // the charger, an OTA
   }
   const bool charger = this->on_usb_ || this->charging_;
   if (charger)
@@ -703,6 +740,222 @@ void KnobUI::wake_wifi_() {
   wifi::global_wifi_component->enable();
   this->render_();
 #endif
+}
+
+// --- power management (amendment 22) --------------------------------------------------------------
+
+#ifdef KNOB_UI_RMT_RING
+// The ring's RMT channel is a protected member of a final class: read through the explicit-
+// instantiation rule (access checks do not apply to the names in an explicit instantiation).
+namespace {
+using RingOutput = esphome::esp32_rmt_led_strip::ESP32RMTLEDStripLightOutput;
+rmt_channel_handle_t RingOutput::*ring_channel_member();
+template<rmt_channel_handle_t RingOutput::*M> struct RingChannelAccess {
+  friend rmt_channel_handle_t RingOutput::*ring_channel_member() { return M; }
+};
+template struct RingChannelAccess<&RingOutput::channel_>;
+}  // namespace
+#endif
+
+// The ring's driver holds a no-light-sleep lock while its channel is enabled: off for a light
+// sleep (after its last frame), on again before the next write.
+void KnobUI::set_ring_rmt_(bool on) {
+#ifdef KNOB_UI_RMT_RING
+  if (this->led_ring_ == nullptr || on != this->ring_disabled_)
+    return;
+  auto *out = static_cast<RingOutput *>(this->led_ring_->get_output());
+  rmt_channel_handle_t ch = out->*ring_channel_member();
+  if (ch == nullptr)
+    return;
+  if (on) {
+    this->ring_disabled_ = rmt_enable(ch) != ESP_OK;
+  } else {
+    rmt_tx_wait_all_done(ch, 100);
+    this->ring_disabled_ = rmt_disable(ch) == ESP_OK;
+  }
+#endif
+}
+
+// The ring's effect sends a frame at every update, even a dark one, and a frame to a stopped
+// channel blocks the loop for a second: the ring is off (no effect, no frames) for a light sleep,
+// its channel stops a couple of passes later, and both come back before the next frame.
+void KnobUI::set_ring_light_(bool on) {
+#ifdef KNOB_UI_RMT_RING
+  if (this->led_ring_ == nullptr)
+    return;
+  if (on) {
+    this->set_ring_rmt_(true);
+    auto call = this->led_ring_->turn_on();
+    call.set_brightness(1.0f);
+    call.set_effect("Knob");
+    call.set_transition_length(0);
+    call.set_save(false);
+    call.perform();
+  } else {
+    this->ring_off_passes_ = 0;
+    auto call = this->led_ring_->turn_off();
+    call.set_transition_length(0);
+    call.set_save(false);
+    call.perform();
+  }
+#endif
+}
+
+// Runs in the idle task right after each light sleep, interrupts off (so only IRAM code: the pins
+// are read from the register): notes the wake lines that are low and wakes the main loop, which
+// would otherwise sleep on to its next pass. A timer or Wi-Fi wake finds every line high.
+static IRAM_ATTR esp_err_t on_light_sleep_exit(int64_t sleep_time_us, void *arg) {
+  if (sleep_time_us <= 0)
+    return ESP_OK;  // the sleep was refused: no wake to read
+  // The wake cause, not the lines' levels alone: by the time the CPU runs (it was powered down) a
+  // touch's pulse or a fast detent may be over.
+  const bool by_gpio = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
+  // The wake lines one by one, not WAKE_PINS: a const array may sit in flash.
+  uint32_t low = 0;
+  if (gpio_ll_get_level(&GPIO, GPIO_NUM_1) == 0)
+    low |= 1U << GPIO_NUM_1;
+  if (gpio_ll_get_level(&GPIO, GPIO_NUM_2) == 0)
+    low |= 1U << GPIO_NUM_2;
+  if (gpio_ll_get_level(&GPIO, GPIO_NUM_7) == 0)
+    low |= 1U << GPIO_NUM_7;
+  if (low == 0 && !by_gpio)
+    return ESP_OK;
+  s_wake_pins.fetch_or(low | (by_gpio ? WAKE_BY_GPIO : 0), std::memory_order_relaxed);
+  esphome::App.wake_loop_isrsafe(nullptr);
+  return ESP_OK;
+}
+
+void KnobUI::setup_power_management_() {
+  esp_pm_config_t config = {};
+  config.max_freq_mhz = PM_MAX_MHZ;
+  config.min_freq_mhz = PM_MIN_MHZ;
+  config.light_sleep_enable = true;
+  esp_err_t err = esp_pm_configure(&config);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "power management off: esp_pm_configure: %s", esp_err_to_name(err));
+    return;
+  }
+  esp_pm_lock_handle_t no_sleep = nullptr, cpu = nullptr;
+  if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "knob_awake", &no_sleep) != ESP_OK ||
+      esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "knob_fast", &cpu) != ESP_OK) {
+    ESP_LOGW(TAG, "power management off: no locks");
+    return;
+  }
+  for (gpio_num_t pin : LIGHT_SLEEP_KEEP_PINS)
+    gpio_sleep_sel_dis(pin);
+  this->no_sleep_lock_ = no_sleep;
+  this->cpu_lock_ = cpu;
+  // Awake and fast until apply_power_locks_ decides otherwise.
+  esp_pm_lock_acquire(no_sleep);
+  esp_pm_lock_acquire(cpu);
+  this->no_sleep_held_ = this->cpu_held_ = true;
+  esp_pm_sleep_cbs_register_config_t cbs = {};
+  cbs.exit_cb = on_light_sleep_exit;
+  esp_pm_light_sleep_register_cbs(&cbs);
+  this->pm_ok_ = true;
+  ESP_LOGI(TAG, "power management: %d-%d MHz, light sleep with the screen off", PM_MIN_MHZ, PM_MAX_MHZ);
+}
+
+// Active, or on the charger: 240 MHz and awake (as before). Dimmed: 80 MHz, awake (the dimmed
+// backlight's PWM needs the clock). Off, off the charger: light sleep. Never during an OTA, nor
+// while "Connect the charger" shows or the knob powers down.
+void KnobUI::apply_power_locks_() {
+  if (!this->pm_ok_)
+    return;
+  const bool charger = this->on_usb_ || this->charging_;
+  const bool busy = this->ota_active_ || this->empty_shown_ || this->powering_down_ || this->after_empty_ ||
+                    !this->built_ || this->test_duty_ >= 0;
+  const bool fast = charger || busy || this->screen_ == Screen::ACTIVE;
+  const bool awake = fast || this->screen_ != Screen::OFF;
+  auto *cpu = static_cast<esp_pm_lock_handle_t>(this->cpu_lock_);
+  auto *no_sleep = static_cast<esp_pm_lock_handle_t>(this->no_sleep_lock_);
+  if (fast != this->cpu_held_) {
+    fast ? esp_pm_lock_acquire(cpu) : esp_pm_lock_release(cpu);
+    this->cpu_held_ = fast;
+  }
+  if (awake && !this->no_sleep_held_) {
+    esp_pm_lock_acquire(no_sleep);
+    this->no_sleep_held_ = true;
+    this->leave_light_sleep_();
+  } else if (!awake && this->no_sleep_held_) {
+    this->enter_light_sleep_();
+    esp_pm_lock_release(no_sleep);
+    this->no_sleep_held_ = false;
+  }
+}
+
+void KnobUI::enter_light_sleep_() {
+  if (this->light_sleep_)
+    return;
+  s_wake_pins.store(0, std::memory_order_relaxed);
+  for (gpio_num_t pin : WAKE_PINS) {
+    gpio_intr_disable(pin);  // the encoder's and the touch's own interrupts wait (no level storm)
+    if (gpio_get_level(pin) == 0)
+      continue;  // a line already low would wake the knob again and again
+    gpio_wakeup_enable(pin, GPIO_INTR_LOW_LEVEL);
+  }
+  esp_sleep_enable_gpio_wakeup();
+  this->loop_interval_before_ = esphome::App.get_loop_interval();
+  esphome::App.set_loop_interval(LIGHT_SLEEP_LOOP_MS);
+  this->set_ring_light_(false);
+  this->light_sleep_ = true;
+  ESP_LOGD(TAG, "light sleep: on (a turn or a touch wakes the knob)");
+}
+
+void KnobUI::leave_light_sleep_() {
+  if (!this->light_sleep_)
+    return;
+  this->light_sleep_ = false;
+  this->set_ring_light_(true);
+  esphome::App.set_loop_interval(this->loop_interval_before_);
+  for (gpio_num_t pin : WAKE_PINS) {
+    gpio_wakeup_disable(pin);  // it also resets the pin's interrupt type: set it again
+    gpio_set_intr_type(pin, pin == GPIO_NUM_7 ? GPIO_INTR_NEGEDGE : GPIO_INTR_ANYEDGE);
+    gpio_intr_enable(pin);
+  }
+  ESP_LOGD(TAG, "light sleep: off");
+}
+
+// A turn or a touch woke the knob from light sleep: the turn's detent is a step (the encoder's
+// interrupt was off), a touch only wakes.
+void KnobUI::check_light_sleep_wake_() {
+  uint32_t pins = s_wake_pins.exchange(0, std::memory_order_relaxed);
+  if (!this->light_sleep_)
+    return;
+  // The ring's last frame (dark) went out on an earlier pass: its channel can stop now.
+  if (!this->ring_disabled_ && ++this->ring_off_passes_ >= 2)
+    this->set_ring_rmt_(false);
+  // A line low at this pass (a held finger, a slow detent) wakes too, should the GPIO wake be missed.
+  for (gpio_num_t pin : WAKE_PINS)
+    if (gpio_get_level(pin) == 0)
+      pins |= 1U << pin;
+  if (pins == 0)
+    return;
+  ESP_LOGD(TAG, "woken from light sleep by GPIO mask 0x%x", (unsigned) pins);
+  this->wake_wifi_();
+  if (pins & (1U << GPIO_NUM_1)) {
+    this->step(1);  // wakes the screen, which takes the locks back
+  } else if (pins & (1U << GPIO_NUM_2)) {
+    this->step(-1);
+  } else if (!this->input_blocked_()) {
+    // A touch only wakes, as on a dimmed screen: the shield stays for that finger (its interrupt
+    // was off, so LVGL has not seen the press yet) and goes on its release, or after
+    // SHIELD_AFTER_WAKE_MS if the finger was already gone.
+    if (this->built_)
+      lv_display_trigger_activity(nullptr);
+    this->shield_pressed_ = true;
+    this->wake_(false);
+    this->set_timeout("shield_after_wake", SHIELD_AFTER_WAKE_MS, [this]() {
+      lv_indev_t *touch = lv_indev_get_next(nullptr);
+      const bool down = touch != nullptr && lv_indev_get_state(touch) == LV_INDEV_STATE_PRESSED;
+      if (!down && this->shield_pressed_) {
+        this->shield_pressed_ = false;
+        if (this->screen_ == Screen::ACTIVE)
+          show(this->shield_, false);
+      }
+    });
+  }
+  this->apply_power_locks_();  // also when the screen stayed off (a blocked input)
 }
 
 void KnobUI::check_battery_() {
@@ -1979,6 +2232,7 @@ void KnobUI::set_screen_(Screen screen) {
   }
   this->apply_backlight_();
   this->apply_wifi_power_save_();
+  this->apply_power_locks_();
   // Home Assistant stops the once-a-second pushes (Sound's level) while nobody can see them.
   if (screen == Screen::OFF || before == Screen::OFF)
     this->emit_("", "", "screen", screen == Screen::OFF ? "off" : "on", 0);

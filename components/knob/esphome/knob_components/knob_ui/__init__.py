@@ -33,6 +33,7 @@ CONF_ON_INPUT = "on_input"
 CONF_ON_HAPTIC = "on_haptic"
 CONF_ON_POWER_DOWN = "on_power_down"
 CONF_ON_PANEL = "on_panel"
+CONF_RING = "ring"
 
 knob_ui_ns = cg.esphome_ns.namespace("knob_ui")
 KnobUI = knob_ui_ns.class_("KnobUI", cg.Component)
@@ -49,6 +50,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.GenerateID(): cv.declare_id(KnobUI),
         cv.Required(CONF_BACKLIGHT): cv.use_id(light.LightState),
         cv.Required(CONF_BATTERY): cv.use_id(sensor.Sensor),
+        # The esp32_rmt_led_strip ring: its RMT channel holds a no-light-sleep lock while enabled, so
+        # knob_ui disables it for a light sleep.
+        cv.Optional(CONF_RING): cv.use_id(light.LightState),
         # Text fonts (they carry the strings' glyphs, Polish and German included); the large one
         # is for numbers only.
         cv.Required(CONF_FONT_SMALL): cv.use_id(font.Font),
@@ -85,6 +89,9 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_backlight(await cg.get_variable(config[CONF_BACKLIGHT])))
     cg.add(var.set_battery(await cg.get_variable(config[CONF_BATTERY])))
+    if CONF_RING in config:
+        cg.add_define("KNOB_UI_RMT_RING")
+        cg.add(var.set_ring(await cg.get_variable(config[CONF_RING])))
     cg.add(
         var.set_fonts(
             await cg.get_variable(config[CONF_FONT_SMALL]),
