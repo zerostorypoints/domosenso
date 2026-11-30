@@ -22,9 +22,9 @@ integration as the worked example (skill `new-integration`).
 - **Agent-operated development:** agents implement, test and review; Piotr or Łukasz manually
   approves the outcome. Follow [startup and enforcement](docs/AGENT_WORKFLOW.md).
 - **Independent review:** a separate agent reviews; a core maintainer approves the current revision
-  manually, subject to GitHub's author-account restriction. Authorised auto-merge may finish after CI
-  and approval. Keep CI
-  green and the branch current; resolve review conversations. Published tags never move.
+  manually, subject to GitHub's author-account restriction. Every new ready PR to protected `main`
+  gets auto-merge from an author with write access or an authorised maintainer. Required checks and
+  independent approval still apply. Keep the branch current and resolve review conversations. Published tags never move.
 - **Working agreement:** [team workflow](docs/TEAM_WORKFLOW.md) covers claims, Codex/Claude handoff,
   staging evidence, version ownership and the separate home deployment decision.
 - **Issues** use the forms on GitHub and follow [docs/ISSUES.md](docs/ISSUES.md): problem, value,

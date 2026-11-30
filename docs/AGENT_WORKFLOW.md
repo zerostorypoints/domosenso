@@ -160,9 +160,9 @@ for human acceptance. It ends at the live-preview handoff; approval and adoption
 
 Give the agent the issue, expected outcome, approved spec if applicable, constraints and authorised
 actions. A practical brief is: implement and test; push this task branch; open/update its PR;
-queue auto-merge after independent agent review. That last action is optional and must be within
-the human's task authorisation. Agents handle technical review and test evidence; humans get a
-short summary of changed behaviour, screenshots/demo evidence, risks and unresolved decisions.
+queue auto-merge after independent agent review. Agents handle technical review and test evidence;
+humans get a short summary of changed behaviour, screenshots/demo evidence, risks and unresolved
+decisions.
 A pull request that changes a screen carries screenshots of it in its description: from the
 fictional demo, at the device's size, light and dark, never from a real home
 ([how](LOCAL_DEVELOPMENT.md#screenshots-for-a-pull-request)).
@@ -187,16 +187,21 @@ Do not weaken protection or use a self-approval workaround to remove that constr
 
 ## Auto-merge
 
-Repository auto-merge availability is enabled. When authorised for a specific PR, the agent may
-queue GitHub auto-merge; the human's later approval and green required checks permit GitHub to merge.
-Use squash for a single-issue PR; preserve child history where appropriate for an integration PR.
-Queueing auto-merge is still a merge decision: never enable it outside the task's agreed scope,
-never use admin bypass, and do not queue it merely because the repository offers the option.
+An author with upstream write access enables native GitHub auto-merge when a new ready-for-review
+PR opens, or when an explicitly requested draft becomes ready. For a fork contributor without
+write access, an authorised upstream maintainer enables it. Opening a task PR still requires
+task-scoped authorisation. The default applies to newly opened PRs.
 
-New changes require refreshed evidence and renewed approval where GitHub dismisses stale reviews.
-A main merge does not publish a component tag, flash hardware or deploy a home. Those remain
-separate authorised operations. This amendment enables the repository option, not auto-merge of
-PR #68; that PR still awaits a human decision.
+After independent agent review and local checks, request the human review and run
+`gh pr merge <number> --auto --squash --match-head-commit <reviewed-head>`. Use `--merge`
+when an integration PR needs its child history. Verify that GitHub reports auto-merge enabled
+or that it merged the approved revision. If GitHub disables auto-merge after a new push,
+refresh the review evidence before re-enabling it.
+
+Queue on bases that enforce the required checks and independent human approval. Use the regular
+review workflow for a base without those protections. Never use admin bypass. Generated website
+publication PRs keep their separate SPEC-027 verification. A main merge can trigger the Release
+workflow. Production deployment and flashing still need separate authorisation.
 
 Sources checked on 2026-10-28: [Codex hooks](https://learn.chatgpt.com/docs/hooks),
 [Claude Code hooks](https://code.claude.com/docs/en/hooks),
