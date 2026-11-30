@@ -324,8 +324,10 @@ committed configuration and guard regressions, not the state of every contributo
 Each workstation must complete the documented activation and negative-test checklist. No global
 trust bypass, private credentials or new bot account is introduced.
 
-Enable repository auto-merge availability without weakening protection. An agent may queue it for
-a PR when the task authorisation includes that action; approval remains a manual core-team action.
+Enable repository auto-merge availability without weakening protection. As of 2026-11-30,
+new ready PRs to protected `main` get native auto-merge after independent technical review.
+An author with upstream write access or an authorised maintainer queues it. Approval remains a
+manual core-team action. The gated generated website workflow keeps its SPEC-027 exception.
 Agents never submit that human approval themselves. GitHub's author-account restriction still
 applies: PRs opened with one maintainer's account need the other maintainer's approval, and vice versa. Allowing either
 person to approve every PR would require a separately configured agent identity, outside this slice.
