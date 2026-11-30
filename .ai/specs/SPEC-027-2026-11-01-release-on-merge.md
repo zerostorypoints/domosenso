@@ -171,10 +171,14 @@ latest runs of both standard workflows for the exact head SHA, associated with a
 repository `website: publish` PR to main from the dedicated App. A reused source branch or
 a PR whose target changed stays in review. In a trusted checkout
 of current main it replays the existing publisher and exporter using public tags and
-compares the entire generated Git tree. A stale base, any extra commit, an editorial
-edit, a modified executable bit, a missing tag or a failed check leaves the PR for the
-ordinary review process. The merge request specifies the verified head. GitHub's
-required checks and up-to-date rule are still enforced at merge time.
+compares the entire generated Git tree. The branch may contain one publication commit
+followed by clean merges from successive commits on main, ending at the current tip.
+For an updated branch, the verifier also reproduces the original publication on its
+then-current main base and each intermediate merge. A stale base, other commits, an
+editorial edit, a modified executable bit,
+a missing tag or a failed check leaves the PR for the ordinary review process. The merge
+request specifies the verified head. GitHub's required checks and up-to-date rule are
+still enforced at merge time.
 
 ### Repository activation
 
