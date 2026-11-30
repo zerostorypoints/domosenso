@@ -35,6 +35,9 @@ What a home that runs 0.1.0 has to know:
    in modem sleep while the screen is dimmed or off; the display sleeps while the screen is off.
    *Wi-Fi off after* defaults to 15 minutes: a knob whose setting was never changed now switches
    Wi-Fi off after 15 minutes; set it back to 60 on the settings card to keep the old behaviour.
+9. **Light sleep (amendment 22):** with the screen off and the knob off the charger, the processor
+   light-sleeps; a turn or a touch wakes it. Nothing to do but flash the new firmware (`ui.yaml`
+   gives `knob_ui` the new `ring:`, the LED ring it switches off for a light sleep).
 
 ## 0.1.0: first release
 

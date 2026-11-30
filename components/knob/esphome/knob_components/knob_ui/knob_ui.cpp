@@ -160,9 +160,6 @@ static std::atomic<uint32_t> s_wake_pins{0};  // bit n: GPIOn was low at a light
 // Bit 31 of s_wake_pins: a GPIO wake whose line was already high again when the CPU ran (a short
 // touch pulse, a fast detent): it still wakes the knob, without a step.
 static constexpr uint32_t WAKE_BY_GPIO = 1U << 31;
-// DIAGNOSTIC (prototype only, removed before the pull request): light sleeps, GPIO wakes, wakes
-// with a line still low; sent to Home Assistant as a `diag` event every 10 s while asleep.
-static std::atomic<uint32_t> s_diag_sleeps{0}, s_diag_gpio{0}, s_diag_low{0};
 // Pins that keep their state through a light sleep (gpio_sleep_sel_dis); IDF floats the others.
 // The wake lines (inputs with their pull-ups), the display's and the touch's resets (high), the
 // display's chip select (high), the backlight (low) and the ring's data line (low: a floating one
@@ -807,12 +804,9 @@ void KnobUI::set_ring_light_(bool on) {
 // Runs in the idle task right after each light sleep, interrupts off (so only IRAM code: the pins
 // are read from the register): notes the wake lines that are low and wakes the main loop, which
 // would otherwise sleep on to its next pass. A timer or Wi-Fi wake finds every line high.
-static std::atomic<uint32_t> s_diag_exits{0};  // DIAGNOSTIC: every exit callback, also with no sleep
 static IRAM_ATTR esp_err_t on_light_sleep_exit(int64_t sleep_time_us, void *arg) {
-  s_diag_exits.fetch_add(1, std::memory_order_relaxed);
   if (sleep_time_us <= 0)
     return ESP_OK;  // the sleep was refused: no wake to read
-  s_diag_sleeps.fetch_add(1, std::memory_order_relaxed);
   // The wake cause, not the lines' levels alone: by the time the CPU runs (it was powered down) a
   // touch's pulse or a fast detent may be over.
   const bool by_gpio = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
@@ -824,10 +818,6 @@ static IRAM_ATTR esp_err_t on_light_sleep_exit(int64_t sleep_time_us, void *arg)
     low |= 1U << GPIO_NUM_2;
   if (gpio_ll_get_level(&GPIO, GPIO_NUM_7) == 0)
     low |= 1U << GPIO_NUM_7;
-  if (by_gpio)
-    s_diag_gpio.fetch_add(1, std::memory_order_relaxed);
-  if (low != 0)
-    s_diag_low.fetch_add(1, std::memory_order_relaxed);
   if (low == 0 && !by_gpio)
     return ESP_OK;
   s_wake_pins.fetch_or(low | (by_gpio ? WAKE_BY_GPIO : 0), std::memory_order_relaxed);
@@ -939,30 +929,6 @@ void KnobUI::check_light_sleep_wake_() {
   for (gpio_num_t pin : WAKE_PINS)
     if (gpio_get_level(pin) == 0)
       pins |= 1U << pin;
-  const uint32_t now = millis();
-  if (now - this->diag_ms_ >= 10000) {  // DIAGNOSTIC (prototype only)
-    this->diag_ms_ = now;
-    char buf[96];
-    snprintf(buf, sizeof(buf), "exits=%u sleeps=%u gpio=%u low=%u lines=%d%d%d", (unsigned) s_diag_exits.load(),
-             (unsigned) s_diag_sleeps.load(),
-             (unsigned) s_diag_gpio.load(), (unsigned) s_diag_low.load(), gpio_get_level(GPIO_NUM_1),
-             gpio_get_level(GPIO_NUM_2), gpio_get_level(GPIO_NUM_7));
-    this->emit_("", "", "diag", buf, 0);
-#ifdef CONFIG_PM_PROFILING
-    // Who holds a power-management lock, and the time spent in each mode (light sleep among them).
-    static char dump[2048];
-    FILE *f = fmemopen(dump, sizeof(dump) - 1, "w");
-    if (f != nullptr) {
-      esp_pm_dump_locks(f);
-      const long n = ftell(f);
-      fclose(f);
-      dump[n < 0 ? 0 : n] = 0;
-      char *save = nullptr;
-      for (char *line = strtok_r(dump, "\n", &save); line != nullptr; line = strtok_r(nullptr, "\n", &save))
-        ESP_LOGI(TAG, "pm: %s", line);
-    }
-#endif
-  }
   if (pins == 0)
     return;
   ESP_LOGD(TAG, "woken from light sleep by GPIO mask 0x%x", (unsigned) pins);
