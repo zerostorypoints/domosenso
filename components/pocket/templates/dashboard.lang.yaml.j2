@@ -52,6 +52,9 @@ views:
     cards:
       - type: custom:pocket-app
         lang: [[ lang ]]
+[%- if inputs.trend_events | default([]) %]
+        trend_events: [[ inputs.trend_events | yaml ]]
+[%- endif %]
         rooms:[% if not home_rooms %] [][% endif %]
 [%- for room in home_rooms %]
           - id: [[ room.id | yaml ]]

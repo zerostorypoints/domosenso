@@ -45,6 +45,76 @@ function mount(ctx, spec) {
 
 beforeEach(() => { document.body.innerHTML = ""; });
 
+test("a paired contact shares the CO₂ history range and leaves visible gaps", async () => {
+  const measure = "sensor.living_room_co2";
+  const contact = "binary_sensor.patio_window";
+  const hass = wsHass({
+    "history/history_during_period": (msg) => ({
+      ...history(measure, [750, 680, 650, 640])(msg),
+      ...history(contact, ["on", "unavailable", "off", "on"])(msg),
+    }),
+  });
+  const ctx = ctxOf({ hass, cfg: { ...config, trend_events: [{
+    measurement: measure, label: "Patio window", display: "bands", rules: [
+      { state: "open", when: { [contact]: ["on"] } },
+      { state: "closed", when: { [contact]: ["off"] } },
+    ],
+  }] } });
+  const el = mount(ctx, { kind: "trend", entity: measure, reading: "co2" });
+  await tick();
+  assert.deepEqual(hass.ws[0].entity_ids, [measure, contact]);
+  assert.equal(Date.parse(hass.ws[0].end_time) - Date.parse(hass.ws[0].start_time), 4 * HOUR);
+  assert.deepEqual([...el.querySelectorAll(".seg button")].map(text), ["4 h", "24 h"]);
+  assert.equal(el.querySelector('[data-range="4h"]').getAttribute("aria-pressed"), "true");
+  assert.equal(text(el.querySelector(".event-title")), "Patio window");
+  const spans = [...el.querySelectorAll(".event-overlay [data-state]")];
+  assert.deepEqual(spans.map((n) => [n.dataset.state, n.style.left, n.style.width]), [
+    ["open", "0%", "25%"], ["gap", "25%", "25%"], ["open", "75%", "25%"],
+  ]);
+  assert.match(el.querySelector("path.line").getAttribute("d"), /^M0 /);
+  assert.equal(el.querySelectorAll(".event-legend li").length, 3);
+  el.querySelector('[data-range="24h"]').click();
+  await tick();
+  assert.equal(Date.parse(hass.ws[1].end_time) - Date.parse(hass.ws[1].start_time), 24 * HOUR);
+});
+
+test("a process track gives a pause priority over a stale printing stage", async () => {
+  const measure = "sensor.office_particles";
+  const status = "sensor.printer_status";
+  const stage = "sensor.printer_stage";
+  const hass = wsHass({
+    "history/history_during_period": (msg) => ({
+      ...history(measure, [2, 5, 3, 2, 2])(msg),
+      ...history(status, ["running", "running", "pause", "unavailable", "finish"])(msg),
+      ...history(stage, ["heating", "printing", "printing", "printing", "printing"])(msg),
+    }),
+  });
+  const ctx = ctxOf({ hass, cfg: { ...config, trend_events: [{
+    measurement: measure, label: "Printer", display: "track", rules: [
+      { state: "paused", when: { [status]: ["pause"] } },
+      { state: "printing", when: { [status]: ["running"], [stage]: ["printing"] } },
+      { state: "preparing", when: { [status]: ["running"], [stage]: ["heating"] } },
+      { state: "idle", when: { [status]: ["finish"] } },
+    ],
+  }] } });
+  const el = mount(ctx, { kind: "trend", entity: measure, reading: "pm2_5" });
+  await tick();
+  assert.deepEqual(hass.ws[0].entity_ids, [measure, status, stage]);
+  const spans = [...el.querySelectorAll(".event-track [data-state]")];
+  assert.deepEqual(spans.map((n) => [n.dataset.state, n.style.left, n.style.width]), [
+    ["preparing", "0%", "20%"], ["printing", "20%", "20%"], ["paused", "40%", "20%"],
+    ["gap", "60%", "20%"], ["idle", "80%", "20%"],
+  ]);
+  assert.equal(el.querySelectorAll(".event-overlay [data-state]").length, 0);
+  assert.ok(!el.querySelector(".event-track").hidden);
+});
+
+test("a paired plot draws a lone numeric state up to the point it became unavailable", () => {
+  const points = [{ t: HOUR, v: 700 }, { t: 2 * HOUR, v: null }];
+  assert.equal(chartOf(points, {}, 0, 4 * HOUR, { paired: true, floor: 0 }).path, "M80 75 L160 75");
+  assert.equal(chartOf(points, {}, 0, 4 * HOUR).path, "M80 75");
+});
+
 test("trendSpec: a room's temperature, its comfort range as band and level", () => {
   const ctx = ctxOf();
   assert.deepEqual(trendSpec(ctx, room("living_room"), "temperature"), {
