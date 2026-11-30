@@ -17,9 +17,9 @@ covers image replacement and version-specific installation.
    effective service definition and its inputs. Keep sensitive values outside shared logs.
 3. Capture the current state of required integrations, entities, automations, and dashboards.
    Pick representative live readings and a known Recorder history query from before the upgrade.
-   Record existing errors and unavailable entities, the acceptance checks, the startup deadline,
-   and the conditions for recovery or rollback. For a DomoSenso home, use `domosenso snapshot`
-   with the verified target and a private output file.
+   Record existing errors and unavailable entities. Identify required acceptance checks, the
+   startup and acceptance deadlines, and the conditions for recovery or rollback. For a
+   DomoSenso home, use `domosenso snapshot` with the verified target and a private output file.
 
 ## Test the candidate on staging
 
@@ -45,10 +45,11 @@ and keep it available to restart with its original data.
   and the Recorder database or its matching external backup. Record the creation time,
   version, location, and integrity evidence.
 - For SQLite, use Home Assistant's backup including history or a consistent stopped copy.
-  Open the restored copy in isolation and check SQLite integrity, for example with
-  `PRAGMA quick_check`. For an external Recorder database, create and verify a separate
-  database-native backup. Align it with the configuration backup at a common recovery point
-  and verify that both can be restored together under the old version.
+  In isolation, open the existing restored database read-only and check its integrity, for
+  example with `PRAGMA quick_check`. For an external Recorder database, create and verify a
+  separate database-native backup. Align it with the configuration backup at a common recovery
+  point and verify that both can be restored together under the old version. For either backend,
+  confirm that the restored Recorder returns the known history sample from the baseline.
 - Rehearse reading or extracting the backup to an isolated location. For an encrypted
   Home Assistant backup, verify access to the backup emergency kit and that the restore
   workflow can open the archive. Keep the backup and recovery instructions accessible
@@ -79,10 +80,10 @@ through the installation's retention window.
    home's runbook. Compare equivalent features on other instances and record any version
    or feature gaps.
 
-An unexpected failure in a required check blocks acceptance. Diagnose it within the agreed
-window and scope. If a compatible integration release or retry restores the behavior, rerun
-the affected checks. If service cannot be restored within the window, follow the planned
-rollback and the installation's approval rules.
+Every required check must pass for acceptance. Diagnose failed or unverified checks within
+the agreed window and scope. If a compatible integration release or retry restores the
+behavior, rerun the affected checks. If any required check still fails or remains unverified
+at the acceptance deadline, follow the planned rollback and the installation's approval rules.
 
 ## Roll back and close the change
 
