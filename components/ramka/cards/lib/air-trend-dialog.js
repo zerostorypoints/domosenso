@@ -10,7 +10,7 @@ const MARKUP = `
       padding: 0; border: 1px solid var(--divider-color, #777); border-radius: 18px;
       color: var(--primary-text-color, #eee); background: var(--card-background-color, #242424);
       font: 16px var(--paper-font-body1_-_font-family, system-ui); }
-    dialog::backdrop { background: rgb(0 0 0 / .66); }
+    dialog::backdrop { background-color: var(--primary-background-color, #151515); }
     .body { padding: clamp(12px, 2vw, 24px); }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h2 { margin: 0; font-size: clamp(20px, 3vw, 32px); }
@@ -25,10 +25,10 @@ const MARKUP = `
     .period { display: flex; gap: 8px; margin: 10px 0 14px; }
     .chart, .track, .time { margin-inline-start: 42px; }
     .chart { height: clamp(115px, 27dvh, 220px); position: relative; }
-    .chart svg { display: block; position: relative; width: 100%; height: 100%; overflow: visible; }
+    .chart svg { display: block; position: relative; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
     .chart svg[hidden] { display: none; }
     .chart-message { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; }
-    .chart-message[hidden], [hidden].track, [hidden].ticks, [hidden].events, [hidden].time { display: none; }
+    .chart-message[hidden], [hidden].track, [hidden].ticks, [hidden].time { display: none; }
     .grid { stroke: var(--divider-color, #777); fill: none; opacity: .68; }
     .line { stroke: var(--primary-color, #42b9e5); stroke-width: 3; stroke-linecap: round; fill: none; }
     .ticks { position: absolute; inset: -.55em calc(100% + 7px) -.55em auto; display: flex; flex-direction: column;
@@ -40,12 +40,6 @@ const MARKUP = `
     .time span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
     .time span:first-child { transform: none; }
     .time span:last-child { transform: translateX(-100%); }
-    .events h3 { margin: 12px 0 7px; font-size: 16px; }
-    ul { display: grid; gap: 4px 20px; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
-      list-style: none; margin: 0; padding: 0; }
-    li { display: grid; grid-template-columns: 12px auto 1fr; gap: 6px; align-items: baseline; font-size: 13px; }
-    li span:first-child { width: 12px; height: 10px; border-radius: 2px; }
-    li span:last-child { text-align: end; color: var(--secondary-text-color, inherit); }
     [data-state="open"] { background: rgb(30 187 126 / .28); border-top: 2px solid #1ebb7e; }
     [data-state="closed"], [data-state="idle"] { background: var(--secondary-background-color, #555); }
     [data-state="preparing"] { background: #2398c3; }
@@ -60,16 +54,15 @@ const MARKUP = `
       <div class="readings" role="group"></div>
       <div class="period" role="group"></div>
       <div class="chart">
-        <div class="bands" aria-hidden="true"></div><div class="ticks" aria-hidden="true" hidden></div>
+        <div class="bands" role="group" hidden></div><div class="ticks" aria-hidden="true" hidden></div>
         <svg viewBox="0 0 ${PLOT_WIDTH} ${PLOT_HEIGHT}" preserveAspectRatio="none" aria-hidden="true" hidden>
           <path class="grid" vector-effect="non-scaling-stroke"></path>
           <path class="line" vector-effect="non-scaling-stroke"></path>
         </svg>
         <p class="chart-message" role="status"></p>
       </div>
-      <div class="track" aria-hidden="true" hidden></div>
+      <div class="track" role="group" hidden></div>
       <div class="time" hidden></div>
-      <section class="events" hidden><h3></h3><ul></ul></section>
     </div>
   </dialog>`;
 
@@ -92,7 +85,7 @@ class RamkaAirTrend extends HTMLElement {
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
     for (const name of ["--primary-text-color", "--secondary-text-color", "--primary-color",
-      "--card-background-color", "--secondary-background-color", "--divider-color"]) {
+      "--card-background-color", "--primary-background-color", "--secondary-background-color", "--divider-color"]) {
       const value = theme.getPropertyValue(name);
       if (value) this.style.setProperty(name, value);
     }
@@ -143,31 +136,24 @@ class RamkaAirTrend extends HTMLElement {
       }));
       get(".time").hidden = false;
       if (!pair) return;
-      get(".events h3").textContent = pair.label;
-      const track = get(".track");
-      track.hidden = pair.display !== "track";
-      const bands = pair.display === "track" ? intervals : intervals.filter(({ state }) => state !== "closed");
-      const segment = ({ state, from, to }) => {
+      const isTrack = pair.display === "track";
+      const timeline = get(isTrack ? ".track" : ".bands");
+      const segments = isTrack ? intervals : intervals.filter(({ state }) => state !== "closed");
+      timeline.setAttribute("aria-label", pair.label);
+      timeline.hidden = !segments.length;
+      timeline.replaceChildren(...segments.map(({ state, from, to }) => {
         const node = span("", state);
         node.style.left = `${100 * timePosition(from, start, end)}%`;
         node.style.width = `${100 * (to - from) / (end - start)}%`;
+        const exact = to - from < 60000;
+        const first = time(from, exact);
+        const last = time(to, exact);
+        const range = first === last ? first : `${first}–${last}`;
+        node.title = `${label(`state.${state}`)} · ${range}`;
+        node.setAttribute("role", "img");
+        node.setAttribute("aria-label", node.title);
         return node;
-      };
-      (track.hidden ? get(".bands") : track).replaceChildren(...bands.map(segment));
-      get("ul").replaceChildren(...pair.states.map((state) => {
-        const row = document.createElement("li");
-        const swatch = span("", state);
-        swatch.setAttribute("aria-hidden", "true");
-        const ranges = intervals.filter((entry) => entry.state === state).map(({ from, to }) => {
-          const exact = to - from < 60000;
-          const first = time(from, exact);
-          const last = time(to, exact);
-          return first === last ? first : `${first}–${last}`;
-        });
-        row.append(swatch, span(label(`state.${state}`)), span(ranges.join(" · ")));
-        return row;
       }));
-      get(".events").hidden = false;
     };
 
     let sequence = 0;
@@ -213,7 +199,7 @@ class RamkaAirTrend extends HTMLElement {
       get("svg").setAttribute("hidden", "");
       get(".ticks").hidden = true;
       get(".bands").replaceChildren();
-      get(".track").hidden = get(".events").hidden = get(".time").hidden = true;
+      get(".bands").hidden = get(".track").hidden = get(".time").hidden = true;
       const end = Date.now();
       const start = end - EVENT_RANGES[range];
       try {

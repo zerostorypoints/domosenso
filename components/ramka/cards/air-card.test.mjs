@@ -137,12 +137,14 @@ test("a lone tile takes both rows (a room with one reading, 0.19.0)", () => {
   const one = { tiles: [{ name: "CO₂", entity: "sensor.co2", unit: "ppm", levels: [[800], [1200], [null]] }] };
   const card = makeCard({ states: { "sensor.co2": sensor("755") }, config: one });
   assert.deepEqual([...card.shadowRoot.querySelectorAll(".tile")].map((e) => e.className), ["tile single"]);
+  assert.ok(card.shadowRoot.querySelector("button.tile.single"));
+  assert.equal(card.shadowRoot.querySelector("ha-icon"), null);
   const two = { tiles: [...one.tiles, { name: "PM2.5", entity: "sensor.pm", levels: [[15], [35], [null]] }] };
   const pair = makeCard({ states: { "sensor.co2": sensor("755"), "sensor.pm": sensor("3") }, config: two });
   assert.deepEqual([...pair.shadowRoot.querySelectorAll(".tile")].map((e) => e.className), ["tile", "tile"]);
 });
 
-test("only a configured air reading opens details and loads aligned history for 4 h and 24 h", async () => {
+test("every reading opens its chart, and only paired readings show a layers icon", async () => {
   const card = makeCard({
     lang: "en",
     states: { "sensor.co2": sensor("900"), "sensor.voc": sensor("105") },
@@ -165,9 +167,23 @@ test("only a configured air reading opens details and loads aligned history for 
       });
     },
   };
-  assert.equal(card.shadowRoot.querySelector('[data-i="1"]').tagName, "DIV");
+  const unpaired = card.shadowRoot.querySelector('button[data-i="1"]');
   const trigger = card.shadowRoot.querySelector('button[data-i="0"]');
   assert.ok(trigger, "the paired CO₂ tile is a keyboard-accessible button");
+  assert.equal(trigger.querySelector("ha-icon")?.getAttribute("icon"), "mdi:layers-outline");
+  assert.equal(trigger.getAttribute("aria-description"), "Patio window");
+  assert.ok(unpaired, "a reading without events still opens its own chart");
+  assert.equal(unpaired.querySelector("ha-icon"), null);
+  unpaired.click();
+  await new Promise(setImmediate);
+  const unpairedDialog = document.body.querySelector("ramka-air-trend").shadowRoot;
+  try {
+    assert.equal(unpairedDialog.querySelector("[data-reading='sensor.voc']").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(calls.pop().entity_ids, ["sensor.voc"]);
+    assert.equal(unpairedDialog.querySelector(".track").hidden, true);
+  } finally {
+    unpairedDialog.querySelector(".close").click();
+  }
   trigger.dispatchEvent(new window.PointerEvent("pointerdown", { clientX: 10, clientY: 10 }));
   trigger.dispatchEvent(new window.MouseEvent("click", { detail: 1, clientX: 110, clientY: 10 }));
   const unwanted = document.body.querySelector("ramka-air-trend");
@@ -195,7 +211,6 @@ test("only a configured air reading opens details and loads aligned history for 
     assert.deepEqual(calls[2].entity_ids, ["sensor.voc"]);
     assert.equal(Date.parse(calls[2].end_time) - Date.parse(calls[2].start_time), 24 * 3600000);
     assert.equal(readingButtons[1].getAttribute("aria-pressed"), "true");
-    assert.equal(dialog.querySelector(".events").hidden, true);
     assert.equal(dialog.querySelector(".bands").childElementCount, 0);
     assert.equal(dialog.querySelectorAll(".chart svg:not([hidden])").length, 1);
     readingButtons[0].click();
@@ -249,8 +264,13 @@ test("the printing track keeps pause and missing status distinct when the stage 
     await new Promise(setImmediate);
     assert.ok(modal.hasAttribute("data-own-swipe"));
     assert.equal(root.querySelector(".close").textContent, "Zamknij");
-    assert.deepEqual([...root.querySelectorAll(".track [data-state]")].map((node) => node.dataset.state),
+    const segments = [...root.querySelectorAll(".track [data-state]")];
+    assert.deepEqual(segments.map((node) => node.dataset.state),
       ["preparing", "printing", "paused", "gap", "idle"]);
+    assert.equal(root.querySelector(".events"), null, "the timeline replaces the text list under the chart");
+    assert.equal(root.querySelector(".track").getAttribute("aria-label"), "Printer");
+    assert.match(segments[2].title, /^Pauza · \d{2}:\d{2}–\d{2}:\d{2}$/);
+    assert.equal(segments[2].getAttribute("aria-label"), segments[2].title);
     assert.equal(root.querySelector(".line").getAttribute("d"), "M0 100 L26.7 100");
     assert.equal(root.querySelectorAll(".bands [data-state]").length, 0);
   } finally {

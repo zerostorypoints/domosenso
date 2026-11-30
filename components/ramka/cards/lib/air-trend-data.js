@@ -24,7 +24,7 @@ export function eventsOf(config, measurement) {
   });
   if (!rules.length) return null;
   const sources = [...new Set(rules.flatMap(({ conditions }) => conditions.map(([id]) => id)))];
-  return { label: pair.label, display: pair.display, states, rules, sources };
+  return { label: pair.label, display: pair.display, rules, sources };
 }
 
 export async function airHistory(hass, measurement, pair, start, end) {

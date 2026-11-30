@@ -115,11 +115,10 @@ class AirCard extends HTMLElement {
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     const tileMarkup = (tile, index, extra) => {
       const paired = this._pairs.get(tile.entity);
-      const tag = paired ? "button" : "div";
-      return `<${tag} class="tile${extra}" data-i="${index}"${paired ? ' type="button" aria-haspopup="dialog" data-own-tap' : ""}>
+      return `<button class="tile${extra}" data-i="${index}" type="button" aria-haspopup="dialog" data-own-tap>
         <span class="name"></span><span class="value"></span><span class="label"></span>
-        ${paired ? '<ha-icon icon="mdi:chart-line" aria-hidden="true"></ha-icon>' : ""}
-      </${tag}>`;
+        ${paired ? '<ha-icon icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : ""}
+      </button>`;
     };
     root.innerHTML = `
       <style>
@@ -152,6 +151,11 @@ class AirCard extends HTMLElement {
       </ha-card>`;
     for (const trigger of root.querySelectorAll("button.tile")) {
       const tile = trigger.dataset.i === "score" ? score : tiles[Number(trigger.dataset.i)];
+      const pair = this._pairs.get(tile.entity);
+      if (pair) {
+        trigger.setAttribute("aria-description", pair.label);
+        trigger.querySelector("ha-icon").title = pair.label;
+      }
       let press;
       trigger.addEventListener("pointerdown", ({ clientX, clientY }) => { press = { clientX, clientY }; });
       trigger.addEventListener("click", (event) => {

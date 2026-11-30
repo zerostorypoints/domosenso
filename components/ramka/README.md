@@ -162,14 +162,14 @@ input, render and review the normal deployment plan; never hand-edit the generat
 
 ## Air reading history with events
 
-Add `trend_events` to the Ramka inputs to open details from matching Air tiles. The format is
-the same as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
-exact reading entity and use `bands` for a contact or `track` for process stages. The Air tile
-opens the available readings for that room together with one chart. Tap a reading to
-change the chart while keeping the 4 h or 24 h range. The line and any event marks share the same
-time axis. Closing
-the chart reveals the current view of the ambient rotation. The chart closes after 45 seconds
-without interaction.
+Tap any Air tile to chart its reading alongside the available readings for that room. Tiles with
+an event overlay show a layers icon. Add `trend_events` to the Ramka inputs using the same
+format as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
+exact reading entity and use `bands` for a contact or `track` for process stages. Tap a reading
+to change the chart while keeping the 4 h or 24 h range. The line and event marks share the same
+time axis. Hover over a mark to see its state and time interval. Screen readers can read the
+same details from the marked segments. Closing the chart reveals the current view of the ambient
+rotation. The chart closes after 45 seconds without interaction.
 
 Home Assistant Recorder must keep the measurement and the event sources named in the rules.
 Each Ramka reads history from its own Home Assistant. Missing states appear as gaps, including
