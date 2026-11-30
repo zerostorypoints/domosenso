@@ -25,6 +25,7 @@ esp32:
       CONFIG_PM_ENABLE: y
       CONFIG_FREERTOS_USE_TICKLESS_IDLE: y
       CONFIG_PM_LIGHT_SLEEP_CALLBACKS: y
+      CONFIG_PM_PROFILING: y  # DIAGNOSTIC (prototype only): esp_pm_dump_locks in the log
 
 psram:  # 8 MB octal PSRAM inside the ESP32-S3R8
   mode: octal

@@ -746,7 +746,9 @@ void KnobUI::wake_wifi_() {
 // Runs in the idle task right after each light sleep, interrupts off (so only IRAM code: the pins
 // are read from the register): notes the wake lines that are low and wakes the main loop, which
 // would otherwise sleep on to its next pass. A timer or Wi-Fi wake finds every line high.
+static std::atomic<uint32_t> s_diag_exits{0};  // DIAGNOSTIC: every exit callback, also with no sleep
 static IRAM_ATTR esp_err_t on_light_sleep_exit(int64_t sleep_time_us, void *arg) {
+  s_diag_exits.fetch_add(1, std::memory_order_relaxed);
   if (sleep_time_us <= 0)
     return ESP_OK;  // the sleep was refused: no wake to read
   s_diag_sleeps.fetch_add(1, std::memory_order_relaxed);
@@ -875,10 +877,25 @@ void KnobUI::check_light_sleep_wake_() {
   if (now - this->diag_ms_ >= 10000) {  // DIAGNOSTIC (prototype only)
     this->diag_ms_ = now;
     char buf[96];
-    snprintf(buf, sizeof(buf), "sleeps=%u gpio=%u low=%u lines=%d%d%d", (unsigned) s_diag_sleeps.load(),
+    snprintf(buf, sizeof(buf), "exits=%u sleeps=%u gpio=%u low=%u lines=%d%d%d", (unsigned) s_diag_exits.load(),
+             (unsigned) s_diag_sleeps.load(),
              (unsigned) s_diag_gpio.load(), (unsigned) s_diag_low.load(), gpio_get_level(GPIO_NUM_1),
              gpio_get_level(GPIO_NUM_2), gpio_get_level(GPIO_NUM_7));
     this->emit_("", "", "diag", buf, 0);
+#ifdef CONFIG_PM_PROFILING
+    // Who holds a power-management lock, and the time spent in each mode (light sleep among them).
+    static char dump[2048];
+    FILE *f = fmemopen(dump, sizeof(dump) - 1, "w");
+    if (f != nullptr) {
+      esp_pm_dump_locks(f);
+      const long n = ftell(f);
+      fclose(f);
+      dump[n < 0 ? 0 : n] = 0;
+      char *save = nullptr;
+      for (char *line = strtok_r(dump, "\n", &save); line != nullptr; line = strtok_r(nullptr, "\n", &save))
+        ESP_LOGI(TAG, "pm: %s", line);
+    }
+#endif
   }
   if (pins == 0)
     return;
