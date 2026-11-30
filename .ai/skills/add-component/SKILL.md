@@ -1,11 +1,11 @@
 ---
 name: add-component
-description: Add one catalog component to a home that is already on Domosenso and take it all the way to working - the Home Assistant integrations it needs (built in or from HACS on a Container install), the containers next to Home Assistant (an MQTT broker, a bridge, a connector), the ESPHome device files and secrets, the firmware a board needs, then render, plan, deploy with the owner's yes and verify. Use after onboarding, when a home wants a next component such as bermuda-presence, awnings, plants, climate-air, lights, the ramka or the knob.
+description: Use when a home already on Domosenso adds a catalog component or a device to an installed component, including a new sensor, control, player, or room binding that may change Ramka or Pocket.
 ---
 
 # add-component
 
-One component into one home (SPEC-015), in the order of "What runs where" in
+One component or device into one home (SPEC-015), in the order of "What runs where" in
 `<catalog>/docs/getting-started.md`: inside Home Assistant, next to it on the Docker host, on the
 owner's computer, on the devices. Work from the home repository; its `AGENTS.md` names the catalog,
 the targets and the token file. Talk to the owner in their language.
@@ -25,20 +25,41 @@ the targets and the token file. Talk to the owner in their language.
 
 - `domosenso recommend --from-ha production --have <their devices>`: the component `fits`, or
   `missing ... needs <kind>` (hardware to get first: stop there and say what).
-- At the tag they will add (`git -C <catalog> show <id>/<version>:components/<id>/component.yaml`):
+- At the locked tag or the tag they will add
+  (`git -C <catalog> show <id>/<version>:components/<id>/component.yaml`):
   `devices`, `integrations` (`source`: `core`, `hacs`, `firmware`; `setup`), `inputs`,
   `artifacts.services` and `artifacts.esphome`, `consumes` (another component this one reads: add
   that one first), `tested`. Then the component's `README.md` and `UPGRADE.md` at that tag.
 - `domosenso discover --from-ha production --domain <each integration>`: which are discovered,
   configured, failing or absent.
-- Their snapshot (`domosenso snapshot production --out .domosenso/snap/before-<id>.json`): none of
-  the ids under `provides` may exist already; if one does, stop and explain (`adopt` or `update`
-  may be the path, not `add`).
+- Their snapshot (`domosenso snapshot production --out .domosenso/snap/before-<id>.json`):
+  for a new component, check whether ids under `provides` already exist and whether `adopt` or
+  `update` is the right path.
+- For a device in an installed component, read the home inputs and
+  overrides, deployed dashboards, and live page selectors to identify existing room bindings
+  and view order.
 
-Tell them, in one short list, everything this component will need from them (integrations to add,
-containers, boards to flash, secrets), before the first write.
+**Trace the device to a view before the first write.** Match the model in `devices/`, find its kind
+in `kinds/` and its category in `categories/`, then read the owning component's feature and the
+consuming components' inputs and templates. Confirm the actual device, HA area and enabled entities.
+If the component is already installed, use its locked release and existing inputs. The device
+may add a reading, page, control or status, or may belong only in Home Assistant. For both Ramka
+and Pocket, say what will appear, in which room or view, and where it will sit in any existing
+rotation. Note missing prerequisites or unsupported views. Check which HA and client serve each
+installation in scope, including a standalone tablet.
+
+Give the owner that expected display change alongside the prerequisites (integrations, containers,
+firmware, secrets). Preserve existing reading sources and page order unless the request changes
+them. For example, with `climate-air` and an air-quality sensor in a room without an air page, add
+the room at the end of Ramka's air rotation and include its supported readings in Pocket. Keep the
+other rooms' readings and positions.
 
 ## 2. Add and fill the inputs
+
+For a new device in an installed component, edit the instance inputs and render the affected
+components at their locked releases. Check the shared home inputs and any explicit Ramka or Pocket
+override that takes precedence. Use the existing room binding when adding a reading to an existing
+page. For a new component, start with the catalog add command.
 
 ```bash
 domosenso add <id>@<version>
@@ -214,8 +235,15 @@ write, name all three and that the board's vendor firmware is replaced as a whol
 
 ## 6. Render, plan, apply, verify
 
+Before production approval, inspect the rendered Ramka and Pocket changes against the deployed
+baseline. Check that each relevant page binds the intended HA entities, displays the expected
+readings or controls, and keeps the previous order and navigation unless agreed otherwise. For a
+new page, check both its place in the rendered list and the selector or swipe range that reaches
+it. Use the home's staging instance when available. Include the expected visible result and the
+evidence in the deployment plan, and explain any gap between the requested and supported screens.
+
 ```bash
-domosenso render <id>
+domosenso render                      # all locked components, including consumers of shared inputs
 domosenso status                      # no unclassified line; the manual lines are what is still open
 domosenso deploy production --plan    # (staging first if the home has one)
 ```
@@ -228,9 +256,12 @@ domosenso deploy production --apply --confirm <hash>
 domosenso verify production --baseline .domosenso/snap/before-<id>.json
 ```
 
-Then check what the component provides, read-only: each entity of `provides` exists and has a
-state, a container's state comes through (the bridge's first frame, the broker's clients). A
-component with cards on the Ramka: press its reload button (`input_button.<prefix>_reload`).
+Then check what the component provides, read-only: each applicable entity of `provides` exists and
+has a state, and container state comes through (the bridge's first frame, the broker's clients).
+For Ramka, use the reload button (`input_button.<prefix>_reload`) as needed. Verify the planned
+views and navigation on the actual Ramka and Pocket clients. If the home also has a standalone
+tablet, check its own HA, entity bindings and Frame Pilot separately. Record any gap with the
+affected client, cause and next step. Deployment approval applies to the named target.
 Commit the home with what was done and what is still open (a board not flashed yet, a login not
 made).
 
