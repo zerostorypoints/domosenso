@@ -182,6 +182,7 @@ class KnobUI : public Component
  public:
   void set_backlight(light::LightState *backlight) { this->backlight_ = backlight; }
   void set_battery(sensor::Sensor *battery) { this->battery_ = battery; }
+  void set_ring(light::LightState *ring) { this->led_ring_ = ring; }
   void set_fonts(font::Font *small, font::Font *medium, font::Font *large, font::Font *icons) {
     this->font_small_ = small->get_lv_font();
     this->font_medium_ = medium->get_lv_font();
@@ -282,6 +283,9 @@ class KnobUI : public Component
   bool cpu_held_{false};
   bool light_sleep_{false};       // the wake pins are set for a GPIO wake (enter/leave_light_sleep_)
   uint32_t loop_interval_before_{16};
+  light::LightState *led_ring_{nullptr};  // its RMT channel is off during a light sleep
+  bool ring_disabled_{false};
+  void set_ring_rmt_(bool on);
   uint32_t diag_ms_{0};  // DIAGNOSTIC (prototype only): the last `diag` event
   uint32_t wifi_ps_check_ms_{0};
   bool panel_asleep_{false};   // the display sent to sleep with the screen off (on_panel)

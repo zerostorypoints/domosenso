@@ -22,6 +22,10 @@
 #include "esp_attr.h"
 #include "esp_sleep.h"
 #include "esp_pm.h"
+#ifdef KNOB_UI_RMT_RING
+#include "driver/rmt_tx.h"
+#include "esphome/components/esp32_rmt_led_strip/led_strip.h"
+#endif
 #include "hal/gpio_ll.h"
 #include "esphome/core/application.h"
 
@@ -743,6 +747,38 @@ void KnobUI::wake_wifi_() {
 
 // --- power management (amendment 22) --------------------------------------------------------------
 
+#ifdef KNOB_UI_RMT_RING
+// The ring's RMT channel is a protected member of a final class: read through the explicit-
+// instantiation rule (access checks do not apply to the names in an explicit instantiation).
+namespace {
+using RingOutput = esphome::esp32_rmt_led_strip::ESP32RMTLEDStripLightOutput;
+rmt_channel_handle_t RingOutput::*ring_channel_member();
+template<rmt_channel_handle_t RingOutput::*M> struct RingChannelAccess {
+  friend rmt_channel_handle_t RingOutput::*ring_channel_member() { return M; }
+};
+template struct RingChannelAccess<&RingOutput::channel_>;
+}  // namespace
+#endif
+
+// The ring's driver holds a no-light-sleep lock while its channel is enabled: off for a light
+// sleep (after its last frame), on again before the next write.
+void KnobUI::set_ring_rmt_(bool on) {
+#ifdef KNOB_UI_RMT_RING
+  if (this->led_ring_ == nullptr || on != this->ring_disabled_)
+    return;
+  auto *out = static_cast<RingOutput *>(this->led_ring_->get_output());
+  rmt_channel_handle_t ch = out->*ring_channel_member();
+  if (ch == nullptr)
+    return;
+  if (on) {
+    this->ring_disabled_ = rmt_enable(ch) != ESP_OK;
+  } else {
+    rmt_tx_wait_all_done(ch, 100);
+    this->ring_disabled_ = rmt_disable(ch) == ESP_OK;
+  }
+#endif
+}
+
 // Runs in the idle task right after each light sleep, interrupts off (so only IRAM code: the pins
 // are read from the register): notes the wake lines that are low and wakes the main loop, which
 // would otherwise sleep on to its next pass. A timer or Wi-Fi wake finds every line high.
@@ -846,6 +882,7 @@ void KnobUI::enter_light_sleep_() {
   esp_sleep_enable_gpio_wakeup();
   this->loop_interval_before_ = esphome::App.get_loop_interval();
   esphome::App.set_loop_interval(LIGHT_SLEEP_LOOP_MS);
+  this->set_ring_rmt_(false);
   this->light_sleep_ = true;
   ESP_LOGD(TAG, "light sleep: on (a turn or a touch wakes the knob)");
 }
@@ -854,6 +891,7 @@ void KnobUI::leave_light_sleep_() {
   if (!this->light_sleep_)
     return;
   this->light_sleep_ = false;
+  this->set_ring_rmt_(true);
   esphome::App.set_loop_interval(this->loop_interval_before_);
   for (gpio_num_t pin : WAKE_PINS) {
     gpio_wakeup_disable(pin);  // it also resets the pin's interrupt type: set it again
