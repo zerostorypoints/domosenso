@@ -41,6 +41,8 @@ has what was measured.
 - **The charger's state is not readable.** Its status line drives only the board's own LED. The
   battery rail reads 4.39-4.41 V on USB and 4.06 V on the battery (one unit, 2026-11-28), so the
   firmware takes a rail above 4.25 V as "on USB"; there is no "full" state.
+  [Battery sensing mods](guition-jc3636k718c-battery-mods.md) describes two changes, not yet
+  built, that would make it readable: the charger's STAT to GPIO44, and a MAX17048 fuel gauge.
 - **The backlight wants no gamma.** With ESPHome's default `gamma_correct` of 2.8 a low level is a
   duty too small to see; the firmware sets 1.0 and maps its levels onto the visible range (the
   lowest visible duty is still provisional).
