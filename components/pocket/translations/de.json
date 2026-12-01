@@ -147,7 +147,9 @@
         },
         "choose": "{count} Sensoren hier: den Hauptsensor wählen",
         "no_candidates": "Kein Sensor dieser Art in diesem Bereich",
-        "missing": "nicht mehr in diesem Bereich",
+        "this_area": "Dieser Bereich",
+        "rest_of_home": "Übriges Zuhause",
+        "missing": "nicht mehr verfügbar",
         "save_error": "Die Bereichseinstellung konnte nicht gespeichert werden",
         "source": {
           "pocket": "In Pocket gewählt",

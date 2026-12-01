@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
+## 0.3.1 (2026-12-01): Room sensors first in area settings
+
+- The manual main-sensor picker lists eligible sensors from the selected room first, followed by
+  eligible sensors from the rest of the home. Saved selections and automatic room-based selection
+  keep working. No input changes are needed.
+
 ## 0.3.0 (2026-11-30): Recorder events on measurement trends
 
 - A Pocket dashboard can pair a measurement with Recorder states from other entities on the same
