@@ -165,6 +165,7 @@ class AirCard extends HTMLElement {
         if (dragged) return;
         openAirTrend({
           hass: this._hass, lang: this._config.lang, title: this._config.title,
+          modeEntity: this._config.mode_entity,
           tile, readings: [...(score ? [score] : []), ...tiles],
           pairs: this._pairs, trigger, t,
         });

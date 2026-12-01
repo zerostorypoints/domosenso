@@ -162,6 +162,8 @@
         "period": "Zakres",
         "hours": "{hours} h",
         "measurements": "Pomiary",
+        "range": "{name}, odczyty od {min} do {max}",
+        "range_with_gaps": "{name}, odczyty od {min} do {max}, z lukami",
         "loading": "Wczytywanie…",
         "empty": "Brak pomiarów w tym okresie",
         "error": "Nie udało się wczytać historii",

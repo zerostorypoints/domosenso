@@ -4213,13 +4213,15 @@ def ramka_screens(dashboard) -> dict[str, list]:
 
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
-    layer contained instead of switched by show_when."""
+    layer contained instead of switched by show_when, and no live screen mode for air details."""
     text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(VIEWPORT, f"{height}px")
     section = json.loads(text)
     for card in section["cards"]:
         if card.get("type") == "custom:photo-frame-card":
             del card["show_when"]
             card["contained"] = True
+        if card.get("type") == "custom:air-card":
+            assert card.pop("mode_entity") == "input_select.ramka_mode"
     return section
 
 

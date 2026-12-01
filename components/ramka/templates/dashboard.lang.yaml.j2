@@ -571,8 +571,11 @@ views:
         cards:
           - type: custom:air-card
             height: calc([[ vh ]] - 272px)
-            [%- if inputs.trend_events | default([]) %]
             lang: [[ lang ]]
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            [%- endif %]
+            [%- if inputs.trend_events | default([]) %]
             trend_events: [[ inputs.trend_events | yaml ]]
             [%- endif %]
             [%- if air_many %]

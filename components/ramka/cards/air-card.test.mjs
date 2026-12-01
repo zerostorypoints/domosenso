@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import "./testing/dom-env.mjs";
 import { shadowText } from "./testing/dom-env.mjs";
 import "./air-card.js";
+import { airPlot } from "./lib/air-trend-data.js";
 
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 
@@ -271,10 +272,48 @@ test("the printing track keeps pause and missing status distinct when the stage 
     assert.equal(root.querySelector(".track").getAttribute("aria-label"), "Printer");
     assert.match(segments[2].title, /^Pauza · \d{2}:\d{2}–\d{2}:\d{2}$/);
     assert.equal(segments[2].getAttribute("aria-label"), segments[2].title);
+    assert.equal(segments[2].tagName, "BUTTON");
+    segments[2].click();
+    assert.equal(root.querySelector(".event-detail").textContent, `Printer · ${segments[2].title}`);
+    assert.equal(root.querySelector(".event-detail").hidden, false);
+    assert.match(root.querySelector("svg").getAttribute("aria-label"), /3/);
     assert.equal(root.querySelector(".line").getAttribute("d"), "M0 100 L26.7 100");
     assert.equal(root.querySelectorAll(".bands [data-state]").length, 0);
   } finally {
     root.querySelector(".close").click();
+  }
+});
+
+test("a Recorder reading changes at its timestamp and remains flat until the next reading", () => {
+  assert.match(airPlot([{ t: 0, v: 2 }, { t: 300, v: 50 }], 0, 400).path,
+    /^M0 [\d.]+ H480 V[\d.]+ L640 [\d.]+$/);
+});
+
+test("air details close when the local Ramka enters controls", async () => {
+  const mode = "input_select.ramka_mode";
+  const card = makeCard({ states: { "sensor.co2": sensor("840") }, config: { ...live, mode_entity: mode } });
+  let publish;
+  let unsubscribed = false;
+  card.hass = {
+    ...card._hass,
+    callWS: async () => ({}),
+    connection: { subscribeMessage(callback, message) {
+      assert.deepEqual(message, { type: "subscribe_entities", entity_ids: [mode] });
+      publish = callback;
+      return Promise.resolve(() => { unsubscribed = true; });
+    } },
+  };
+  card.shadowRoot.querySelector("button.tile").click();
+  try {
+    assert.equal(typeof publish, "function");
+    publish({ a: { [mode]: { s: "ambient" } } });
+    assert.ok(document.body.querySelector("ramka-air-trend"));
+    publish({ c: { [mode]: { "+": { s: "controls" } } } });
+    await new Promise(setImmediate);
+    assert.equal(document.body.querySelector("ramka-air-trend"), null);
+    assert.equal(unsubscribed, true);
+  } finally {
+    document.body.querySelector("ramka-air-trend")?.shadowRoot.querySelector(".close").click();
   }
 });
 

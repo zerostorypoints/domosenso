@@ -162,6 +162,8 @@
         "period": "Period",
         "hours": "{hours} h",
         "measurements": "Measurements",
+        "range": "{name}, recorded from {min} to {max}",
+        "range_with_gaps": "{name}, recorded from {min} to {max}, with gaps",
         "loading": "Loading…",
         "empty": "No readings for this period",
         "error": "Could not load the history",

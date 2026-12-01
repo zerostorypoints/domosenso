@@ -2,6 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.26.0 (2026-12-01): air reading charts with events
+
+Tap an Air tile to chart that reading over 4 or 24 hours. The other available
+room readings are selectable in the same view. A layers icon identifies a tile
+with an event overlay. Use the optional `trend_events` input to put a contact's
+open periods or a device's stages on the measurement's time axis.
+
+Use the normal Ramka update. Existing inputs still work. For an overlay,
+copy the applicable Pocket pair into the Ramka inputs and make sure the local
+Home Assistant Recorder keeps both the reading and the event sources.
+See [Air reading history with events](README.md#air-reading-history-with-events).
+
 ## 0.25.0
 
 The optional HiFiSync music pages use the current HiFiSync equipment and room

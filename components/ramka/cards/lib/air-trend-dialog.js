@@ -11,7 +11,7 @@ const MARKUP = `
       color: var(--primary-text-color, #eee); background: var(--card-background-color, #242424);
       font: 16px var(--paper-font-body1_-_font-family, system-ui); }
     dialog::backdrop { background-color: var(--primary-background-color, #151515); }
-    .body { padding: clamp(12px, 2vw, 24px); }
+    .body { position: relative; padding: clamp(12px, 2vw, 24px); }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h2 { margin: 0; font-size: clamp(20px, 3vw, 32px); }
     button { min-height: 44px; min-width: 44px; padding: 0 13px; border: 1px solid var(--divider-color, #777);
@@ -34,13 +34,20 @@ const MARKUP = `
     .ticks { position: absolute; inset: -.55em calc(100% + 7px) -.55em auto; display: flex; flex-direction: column;
       justify-content: space-between; font-size: 13px; text-align: right; }
     .bands { position: absolute; inset: 0; }
-    .bands span, .track span { position: absolute; inset-block: 0; }
+    button.segment { position: absolute; inset-block: 0; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; }
+    .bands [data-state="closed"] { background: transparent; }
+    .segment:focus-visible { outline-offset: -2px; }
     .track { margin-top: 12px; height: 16px; position: relative; overflow: hidden; border-radius: 5px; }
     .time { position: relative; min-height: 1.3em; margin-top: 5px; font-size: 13px; }
+    .time.spans-days { min-height: 2.5em; }
     .time span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
     .time span:first-child { transform: none; }
     .time span:last-child { transform: translateX(-100%); }
-    [data-state="open"] { background: rgb(30 187 126 / .28); border-top: 2px solid #1ebb7e; }
+    .time small { display: block; }
+    .event-detail { position: absolute; z-index: 2; inset-inline: 24px; inset-block-end: 54px; width: fit-content;
+      padding: 5px 8px; border: 1px solid var(--divider-color, #777); border-radius: 5px; font-size: 13px;
+      background: var(--card-background-color, #242424); pointer-events: none; }
+    .bands [data-state="open"] { background: rgb(30 187 126 / .28); border-top: 2px solid #1ebb7e; }
     [data-state="closed"], [data-state="idle"] { background: var(--secondary-background-color, #555); }
     [data-state="preparing"] { background: #2398c3; }
     [data-state="printing"] { background: #efa617; }
@@ -55,7 +62,7 @@ const MARKUP = `
       <div class="period" role="group"></div>
       <div class="chart">
         <div class="bands" role="group" hidden></div><div class="ticks" aria-hidden="true" hidden></div>
-        <svg viewBox="0 0 ${PLOT_WIDTH} ${PLOT_HEIGHT}" preserveAspectRatio="none" aria-hidden="true" hidden>
+        <svg viewBox="0 0 ${PLOT_WIDTH} ${PLOT_HEIGHT}" preserveAspectRatio="none" role="img" hidden>
           <path class="grid" vector-effect="non-scaling-stroke"></path>
           <path class="line" vector-effect="non-scaling-stroke"></path>
         </svg>
@@ -63,24 +70,25 @@ const MARKUP = `
       </div>
       <div class="track" role="group" hidden></div>
       <div class="time" hidden></div>
+      <output class="event-detail" hidden></output>
     </div>
   </dialog>`;
 
-function span(text, state) {
+function span(text) {
   const node = document.createElement("span");
-  if (text) node.textContent = text;
-  if (state) node.dataset.state = state;
+  node.textContent = text;
   return node;
 }
 
 class RamkaAirTrend extends HTMLElement {
   disconnectedCallback() {
     clearTimeout(this._idleTimer);
+    this._modeSubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     window.removeEventListener("location-changed", this._closeForNavigation);
     window.removeEventListener("popstate", this._closeForNavigation);
   }
 
-  open({ hass, lang, tile, title, readings, pairs, trigger, t }) {
+  open({ hass, lang, tile, title, modeEntity, readings, pairs, trigger, t }) {
     this.toggleAttribute("data-own-tap", true);
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
@@ -95,8 +103,14 @@ class RamkaAirTrend extends HTMLElement {
     const dialog = get("dialog");
     const locale = lang ? { language: lang } : hass;
     const label = (key, vars) => t(locale, `card.air.trend.${key}`, vars);
-    const time = (timestamp, exact = false) => formatDate(locale, new Date(timestamp),
-      { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(exact && { second: "2-digit" }) });
+    const timeZone = hass.locale?.time_zone === "server" ? hass.config?.time_zone : undefined;
+    const offset = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "shortOffset" });
+    const date = (timestamp) => formatDate(locale, new Date(timestamp), { day: "numeric", month: "short", timeZone });
+    const time = (timestamp, exact = false, showOffset = false) => formatDate(locale, new Date(timestamp), {
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone,
+      ...(exact && { second: "2-digit" }), ...(showOffset && { timeZoneName: "shortOffset" }),
+    });
+    const zoneAt = (timestamp) => offset.formatToParts(timestamp).find(({ type }) => type === "timeZoneName")?.value;
     const close = (restoreFocus = true) => {
       if (dialog.open) dialog.close?.();
       this.remove();
@@ -115,7 +129,8 @@ class RamkaAirTrend extends HTMLElement {
     get(".period").setAttribute("aria-label", label("period"));
     get(".readings").setAttribute("aria-label", label("measurements"));
 
-    const draw = ({ points, intervals }, start, end, pair) => {
+    const eventDetail = get(".event-detail");
+    const draw = ({ points, intervals }, start, end, reading, pair) => {
       const plot = airPlot(points, start, end);
       const svg = get("svg");
       const ticks = get(".ticks");
@@ -123,35 +138,59 @@ class RamkaAirTrend extends HTMLElement {
       ticks.hidden = !plot;
       if (plot) {
         const format = new Intl.NumberFormat(language(locale), { maximumFractionDigits: plot.ceiling - plot.floor < 4 ? 1 : 0 });
+        const value = (n) => [format.format(n), reading.unit].filter(Boolean).join(" ");
+        svg.setAttribute("aria-label", label(plot.hasGaps ? "range_with_gaps" : "range", {
+          name: reading.name, min: value(plot.min), max: value(plot.max),
+        }));
         get(".line").setAttribute("d", plot.path);
         get(".grid").setAttribute("d", TICKS.map((f) => `M0 ${f * PLOT_HEIGHT}H${PLOT_WIDTH} M${f * PLOT_WIDTH} 0V${PLOT_HEIGHT}`).join(" "));
         ticks.replaceChildren(...TICKS.map((f) => span(format.format(plot.ceiling - f * (plot.ceiling - plot.floor)))));
       }
       get(".chart-message").hidden = Boolean(plot);
       get(".chart-message").textContent = plot ? "" : label("empty");
-      get(".time").replaceChildren(...TICKS.map((f) => {
-        const node = span(time(start + f * (end - start)));
+      const times = get(".time");
+      const spansDays = date(start) !== date(end);
+      times.classList.toggle("spans-days", spansDays);
+      times.replaceChildren(...TICKS.map((f) => {
+        const timestamp = start + f * (end - start);
+        const node = span(time(timestamp));
+        if (spansDays && (f === 0 || f === 1)) {
+          const day = document.createElement("small");
+          day.textContent = date(timestamp);
+          node.append(day);
+        }
         node.style.left = `${f * 100}%`;
         return node;
       }));
-      get(".time").hidden = false;
+      times.hidden = false;
       if (!pair) return;
       const isTrack = pair.display === "track";
       const timeline = get(isTrack ? ".track" : ".bands");
-      const segments = isTrack ? intervals : intervals.filter(({ state }) => state !== "closed");
       timeline.setAttribute("aria-label", pair.label);
-      timeline.hidden = !segments.length;
-      timeline.replaceChildren(...segments.map(({ state, from, to }) => {
-        const node = span("", state);
+      timeline.hidden = !intervals.length;
+      timeline.replaceChildren(...intervals.map(({ state, from, to }) => {
+        const node = document.createElement("button");
+        node.type = "button";
+        node.className = "segment";
+        node.dataset.state = state;
         node.style.left = `${100 * timePosition(from, start, end)}%`;
         node.style.width = `${100 * (to - from) / (end - start)}%`;
         const exact = to - from < 60000;
-        const first = time(from, exact);
-        const last = time(to, exact);
+        const crossesDay = date(from) !== date(to);
+        const changesZone = zoneAt(from) !== zoneAt(to);
+        const stamp = (at) => [crossesDay && date(at), time(at, exact, changesZone)].filter(Boolean).join(" ");
+        const first = stamp(from);
+        const last = stamp(to);
         const range = first === last ? first : `${first}–${last}`;
         node.title = `${label(`state.${state}`)} · ${range}`;
-        node.setAttribute("role", "img");
         node.setAttribute("aria-label", node.title);
+        const describe = () => {
+          eventDetail.textContent = `${pair.label} · ${node.title}`;
+          eventDetail.hidden = false;
+        };
+        node.addEventListener("focus", describe);
+        node.addEventListener("click", describe);
+        node.addEventListener("blur", () => { eventDetail.hidden = true; });
         return node;
       }));
     };
@@ -200,11 +239,12 @@ class RamkaAirTrend extends HTMLElement {
       get(".ticks").hidden = true;
       get(".bands").replaceChildren();
       get(".bands").hidden = get(".track").hidden = get(".time").hidden = true;
+      eventDetail.hidden = true;
       const end = Date.now();
       const start = end - EVENT_RANGES[range];
       try {
         const history = await airHistory(hass, reading.entity, pair, start, end);
-        if (this.isConnected && request === sequence) draw(history, start, end, pair);
+        if (this.isConnected && request === sequence) draw(history, start, end, reading, pair);
       } catch {
         if (this.isConnected && request === sequence) get(".chart-message").textContent = label("error");
       }
@@ -218,6 +258,17 @@ class RamkaAirTrend extends HTMLElement {
     document.body.append(this);
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
+    if (modeEntity && hass.connection?.subscribeMessage) {
+      const subscription = hass.connection.subscribeMessage(({ a, c, r }) => {
+        const state = a?.[modeEntity]?.s ?? c?.[modeEntity]?.["+"]?.s;
+        if ((state != null && state !== "ambient") || r?.includes(modeEntity)) close(false);
+      }, { type: "subscribe_entities", entity_ids: [modeEntity] });
+      if (this.isConnected) {
+        this._modeSubscription = subscription;
+        subscription.catch(() => {});
+      } else subscription.then((unsubscribe) => unsubscribe()).catch(() => {});
+    }
+    if (!this.isConnected) return;
     renewIdle();
     load("4h");
   }

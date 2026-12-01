@@ -140,8 +140,10 @@ export const timePosition = (t, start, end) => Math.min(1, Math.max(0, (t - star
 export function airPlot(points, start, end) {
   let min = Infinity;
   let max = -Infinity;
+  let hasGaps = false;
   for (const { t, v } of points) {
-    if (v == null || t > end) continue;
+    if (t > end) continue;
+    if (v == null) { hasGaps = true; continue; }
     min = Math.min(min, v);
     max = Math.max(max, v);
   }
@@ -162,8 +164,8 @@ export function airPlot(points, start, end) {
     }
     const previous = y;
     y = round(PLOT_HEIGHT * (ceiling - point.v) / (ceiling - floor));
-    path += `${previous == null ? "M" : "L"}${x(point.t)} ${y} `;
+    path += previous == null ? `M${x(point.t)} ${y} ` : `H${x(point.t)} V${y} `;
   }
   if (y != null && series.at(-1).t < end) path += `L${PLOT_WIDTH} ${y}`;
-  return { path: path.trim(), floor, ceiling };
+  return { path: path.trim(), floor, ceiling, min, max, hasGaps };
 }

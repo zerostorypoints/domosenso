@@ -167,9 +167,9 @@ an event overlay show a layers icon. Add `trend_events` to the Ramka inputs usin
 format as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
 exact reading entity and use `bands` for a contact or `track` for process stages. Tap a reading
 to change the chart while keeping the 4 h or 24 h range. The line and event marks share the same
-time axis. Hover over a mark to see its state and time interval. Screen readers can read the
-same details from the marked segments. Closing the chart reveals the current view of the ambient
-rotation. The chart closes after 45 seconds without interaction.
+time axis. Tap or focus a segment to see its state and time interval. The chart closes after
+45 seconds without interaction or when the Ramka leaves ambient mode. Closing the chart reveals
+the current view of the ambient rotation.
 
 Home Assistant Recorder must keep the measurement and the event sources named in the rules.
 Each Ramka reads history from its own Home Assistant. Missing states appear as gaps, including
