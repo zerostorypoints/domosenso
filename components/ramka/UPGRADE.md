@@ -8,6 +8,9 @@ Tap an Air tile to chart that reading over 4 or 24 hours. The other available
 room readings are selectable in the same view. A layers icon identifies a tile
 with an event overlay. Use the optional `trend_events` input to put a contact's
 open periods or a device's stages on the measurement's time axis.
+Vertical swipe gestures in Controls switch views without scrolling the dashboard.
+When Controls extend below the viewport, briefly hold a finger before dragging
+to scroll to them.
 
 Use the normal Ramka update. Existing inputs still work. For an overlay,
 copy the applicable Pocket pair into the Ramka inputs and make sure the local

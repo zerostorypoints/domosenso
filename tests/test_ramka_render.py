@@ -4544,11 +4544,13 @@ def test_floorplan_helper_and_rules(tmp_path):
     [corner] = [n for n in walk(dash) if n.get("type") == "custom:corner-taps-card"]
     first, second = corner["swipe"][0], corner["swipe"][1]
     assert first["conditions"][0]["states"] == ["controls"]
+    assert first["prevent_vertical_scroll"] is True
     for side in ("left", "right"):
         assert first[side] == "script.ramka_controls_plan_toggle"
     for key in ("up", "down"):
         assert first[key] == second[key]
-    assert "left" not in second and second["conditions"][0]["states"] == ["controls", "calendar"]
+    assert "left" not in second and second["conditions"][0]["states"] == ["calendar"]
+    assert "prevent_vertical_scroll" not in second
 
     [plan] = [s for s in sections(dash) if any(c.get("type") == "custom:floorplan-card" for c in s["cards"])]
     assert plan["cards"][0]["edit"] is False and "plan" not in plan["cards"][0]

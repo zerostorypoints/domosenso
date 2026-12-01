@@ -26,6 +26,7 @@
 //         - entity: input_select.ramka_mode   # anywhere; a list of rules, the first whose
 //           states: [controls]              # conditions all hold wins (one rule may also be
 //                                           # given on its own)
+//       prevent_vertical_scroll: true       # keep the page still during a vertical swipe
 //       up: script.ramka_swipe_up   # ... finger moved up: this script
 //       down: script.ramka_swipe_down   # ... finger moved down: this one (each is optional)
 //     - conditions: [{entity: input_select.ramka_mode, states: [ambient]}]
@@ -136,15 +137,17 @@ class CornerTapsCard extends HTMLElement {
     if (page.installed) return;
     page.installed = true;
     page.base = window.location.pathname.split("/").slice(0, 2).join("/");
-    const onBoard = () => window.location.pathname.startsWith(page.base);
+    const onBoard = () => window.location.pathname.split("/").slice(0, 2).join("/") === page.base;
     const live = (fn) => (ev) => { if (page.card && onBoard()) fn(page.card, ev); };
     const c = this._config;
     if (c.tap) document.addEventListener("click", live((card, ev) => card._onTap(ev)), true);
     if (c.swipe) {
       for (const [type, fn] of [
         ["touchstart", (card, ev) => card._onTouchStart(ev)], ["touchend", (card, ev) => card._onTouchEnd(ev)],
+        ["touchcancel", (card) => { card._swipeStart = null; }],
         ["pointerdown", (card, ev) => card._onPointerDown(ev)], ["pointerup", (card, ev) => card._onPointerUp(ev)],
       ]) document.addEventListener(type, live(fn), { capture: true, passive: true });
+      document.addEventListener("touchmove", live((card, ev) => card._onTouchMove(ev)), { capture: true, passive: false });
     }
     for (const side of ["left", "right"]) {
       if (!c[side]) continue;
@@ -258,12 +261,20 @@ class CornerTapsCard extends HTMLElement {
   // makes the pointer pair that follows it ignored.
   _swipeBegin(x, y, event) {
     const path = event.composedPath?.() || [];
+    const scroller = document.scrollingElement;
+    const nestedScroll = event.type === "touchstart" && this._swipeRule()?.prevent_vertical_scroll
+      && path.some(node => node !== scroller && node.scrollHeight > node.clientHeight
+        && /^(auto|scroll)$/.test(getComputedStyle(node).overflowY));
     this._swipeStart = { x, y, t: Date.now(),
-      // The HiFiSync music overlay, and an element that scrolls on its own (data-own-swipe: the
-      // weather warnings list): a drag on them is no swipe.
-      overlay: path.some(node => node.hasAttribute?.('data-ramka-hifisync') || node.hasAttribute?.('data-own-swipe')),
+      // Overlays and cards with their own gestures keep the entire interaction.
+      overlay: nestedScroll || path.some(node => node.matches?.('ha-dialog, dialog, [role="dialog"], [data-ramka-hifisync], [data-own-swipe]')),
       interactive: path.some(node => node.matches?.('button,input,select,textarea,label,a[href],[role="button"],[data-own-gesture],[data-own-tap]')),
     };
+  }
+
+  _swipeRule() {
+    const rules = Array.isArray(this._config.swipe) ? this._config.swipe : [this._config.swipe];
+    return rules.find((rule) => this._holds(rule));
   }
 
   _swipeEnd(x, y) {
@@ -280,14 +291,39 @@ class CornerTapsCard extends HTMLElement {
       this._swiped = Date.now();
       return;
     }
-    const rules = Array.isArray(this._config.swipe) ? this._config.swipe : [this._config.swipe];
-    const rule = rules.find((r) => this._holds(r));
+    const rule = this._swipeRule();
     if (rule && this._runWhen(rule, rule[dir])) this._swiped = Date.now();
   }
 
   _onTouchStart(ev) {
+    if (ev.touches?.length > 1) {
+      this._swipeStart = null;
+      return;
+    }
     const t = ev.changedTouches && ev.changedTouches[0];
     if (t) this._swipeBegin(t.clientX, t.clientY, ev);
+  }
+
+  _onTouchMove(ev) {
+    const start = this._swipeStart;
+    const touch = ev.changedTouches?.[0];
+    if (!ev.cancelable || !start || start.overlay || !touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dy) < 6 || Math.abs(dy) < 1.5 * Math.abs(dx)) return;
+    const rule = this._swipeRule();
+    if (!rule?.prevent_vertical_scroll || !rule[dy < 0 ? "up" : "down"]) return;
+    if (!start.verticalSwipe) {
+      // A brief hold before dragging gives the gesture to the browser on an overflowing page.
+      // For a swipe, decide before native panning begins and keep that decision until release.
+      const scroller = document.scrollingElement;
+      if (Date.now() - start.t >= 300 && scroller?.scrollHeight > scroller?.clientHeight) {
+        this._swipeStart = null;
+        return;
+      }
+      start.verticalSwipe = true;
+    }
+    ev.preventDefault();
   }
 
   _onTouchEnd(ev) {

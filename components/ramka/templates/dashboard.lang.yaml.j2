@@ -235,20 +235,20 @@ views:
             # left and right step through the views of the page on screen, the plant pages or the
             # photos of the series (SPEC-026). While paused, both keep the pause.
             swipe:
-              [%- if inputs.floorplan | default(false) %]
-              # floorplan (SPEC-028): on the controls, left and right switch between the controls
-              # and the plan; the calendar keeps the plain rule below.
               - conditions:
                   - entity: input_select.[[ p ]]_mode
                     states: [controls]
+                prevent_vertical_scroll: true
                 up: script.[[ p ]]_swipe_up
                 down: script.[[ p ]]_swipe_down
+                [%- if inputs.floorplan | default(false) %]
+                # Left and right switch between the controls and the plan (SPEC-028).
                 left: script.[[ p ]]_controls_plan_toggle
                 right: script.[[ p ]]_controls_plan_toggle
-              [%- endif %]
+                [%- endif %]
               - conditions:
                   - entity: input_select.[[ p ]]_mode
-                    states: [controls, calendar]
+                    states: [calendar]
                 up: script.[[ p ]]_swipe_up
                 down: script.[[ p ]]_swipe_down
               [%- if mp %]
