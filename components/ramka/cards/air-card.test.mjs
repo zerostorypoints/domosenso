@@ -322,6 +322,37 @@ test("air details close when the local Ramka enters controls", async () => {
   }
 });
 
+test("Ramka holds the room that opened the chart and releases it on close", async () => {
+  const card = makeCard({
+    states: { "sensor.co2": sensor("840") },
+    config: {
+      ...live,
+      rotation_hold: { start: "script.ramka_air_trend_open", timer: "timer.ramka_air_trend", room: 2 },
+    },
+  });
+  const services = [];
+  card.hass = {
+    ...card._hass,
+    callWS: async () => ({}),
+    callService: async (...args) => { services.push(args); },
+  };
+  document.body.append(card);
+  const trigger = card.shadowRoot.querySelector("button.tile");
+  trigger.click();
+  const modal = document.body.querySelector("ramka-air-trend");
+  try {
+    await new Promise(setImmediate);
+    assert.deepEqual(services, [["script", "ramka_air_trend_open", { room: 2 }]]);
+    modal.shadowRoot.querySelector(".close").click();
+    await new Promise(setImmediate);
+    assert.deepEqual(services.at(-1), ["timer", "cancel", { entity_id: "timer.ramka_air_trend" }]);
+    assert.equal(card.shadowRoot.activeElement, trigger);
+  } finally {
+    modal.shadowRoot.querySelector(".close").click();
+    card.remove();
+  }
+});
+
 test("air details return to the ambient page after 45 seconds without interaction", async (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   const card = makeCard({

@@ -3,15 +3,23 @@ import { airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePositio
 
 const TICKS = [0, .25, .5, .75, 1];
 const IDLE_MS = 45_000;
+const HOLD_REFRESH_MS = 15_000;
+// A close followed by a new chart must release the previous hold before starting another.
+let rotationRequests = Promise.resolve();
+
+function queueRotationRequest(request) {
+  rotationRequests = rotationRequests.then(request).catch(() => {});
+}
 
 const MARKUP = `
   <style>
-    dialog { box-sizing: border-box; width: min(840px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
-      padding: 0; border: 1px solid var(--divider-color, #777); border-radius: 18px;
+    dialog { position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100%;
+      max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overscroll-behavior: contain;
       color: var(--primary-text-color, #eee); background: var(--card-background-color, #242424);
       font: 16px var(--paper-font-body1_-_font-family, system-ui); }
     dialog::backdrop { background-color: var(--primary-background-color, #151515); }
-    .body { padding: clamp(12px, 2vw, 24px); }
+    .body { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100%; padding: clamp(12px, 2vw, 24px); }
+    .body > :not(.chart) { flex: none; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h2 { margin: 0; font-size: clamp(20px, 3vw, 32px); }
     button { min-height: 44px; min-width: 44px; padding: 0 13px; border: 1px solid var(--divider-color, #777);
@@ -23,9 +31,9 @@ const MARKUP = `
     .reading-name { font-size: 13px; color: var(--secondary-text-color, inherit); }
     .reading-value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .period { display: flex; gap: 8px; margin: 10px 0 14px; }
-    .chart, .track, .time { margin-inline-start: 42px; }
-    .chart { height: clamp(115px, 27dvh, 220px); position: relative; }
-    .chart svg { display: block; position: relative; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .chart, .track, .time { margin-inline-start: 52px; }
+    .chart { flex: 1; min-height: 115px; position: relative; }
+    .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
     .chart svg[hidden] { display: none; }
     .chart-message { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; pointer-events: none; }
     .chart-message[hidden], [hidden].track, [hidden].ticks, [hidden].time { display: none; }
@@ -88,12 +96,13 @@ function span(text) {
 class RamkaAirTrend extends HTMLElement {
   disconnectedCallback() {
     clearTimeout(this._idleTimer);
+    this._releaseRotation?.();
     this._modeSubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     window.removeEventListener("location-changed", this._closeForNavigation);
     window.removeEventListener("popstate", this._closeForNavigation);
   }
 
-  open({ hass, lang, tile, title, modeEntity, readings, pairs, trigger, t }) {
+  open({ hass, lang, tile, title, modeEntity, rotationHold, readings, pairs, trigger, t }) {
     this.toggleAttribute("data-own-tap", true);
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
@@ -121,16 +130,27 @@ class RamkaAirTrend extends HTMLElement {
       this.remove();
       if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
+    const renewRotation = () => {
+      if (!rotationHold || !hass.callService) return;
+      const now = Date.now();
+      if (this._holdRenewedAt != null && now - this._holdRenewedAt < HOLD_REFRESH_MS) return;
+      const { start, timer, room } = rotationHold;
+      if (this._holdRenewedAt == null) {
+        this._releaseRotation = () => queueRotationRequest(() => hass.callService("timer", "cancel", { entity_id: timer }));
+      }
+      queueRotationRequest(() => hass.callService("script", start.slice("script.".length), room == null ? {} : { room }));
+      this._holdRenewedAt = now;
+    };
     const renewIdle = () => {
       if (!this.isConnected) return;
       clearTimeout(this._idleTimer);
       this._idleTimer = setTimeout(close, IDLE_MS);
+      renewRotation();
     };
     for (const type of ["click", "pointerdown", "keydown"]) dialog.addEventListener(type, renewIdle);
     get(".close").textContent = label("close");
     get(".close").addEventListener("click", () => close());
     dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
-    dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });
     get(".period").setAttribute("aria-label", label("period"));
     get(".readings").setAttribute("aria-label", label("measurements"));
 

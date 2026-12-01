@@ -4213,7 +4213,7 @@ def ramka_screens(dashboard) -> dict[str, list]:
 
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
-    layer contained instead of switched by show_when, and no live screen mode for air details."""
+    layer contained instead of switched by show_when, and no live rotation for air details."""
     text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(VIEWPORT, f"{height}px")
     section = json.loads(text)
     for card in section["cards"]:
@@ -4222,6 +4222,7 @@ def framed(section, height=720):
             card["contained"] = True
         if card.get("type") == "custom:air-card":
             assert card.pop("mode_entity") == "input_select.ramka_mode"
+            assert card.pop("rotation_hold")["timer"] == "timer.ramka_air_trend"
     return section
 
 
@@ -4411,6 +4412,27 @@ def test_a_pause_holds_the_loop_and_its_page(demo):
     # The page goes back to the first only while not paused: the controls give back the page as it was.
     [rest] = [a for a in stop["actions"] if "if" in a]
     assert rest["if"] == [PAUSED_OFF] and rest["then"][0]["target"]["entity_id"] == "input_select.ramka_ambient"
+
+
+def test_air_trend_holds_the_exact_room_until_the_timer_is_released(tmp_path):
+    out = render(tmp_path, two_air_rooms())
+    package = out["package.yaml"]
+    timer_id = "timer.ramka_air_trend"
+    cards = [card for card in walk(out["dashboard.en.yaml"]) if card.get("type") == "custom:air-card"]
+    assert [card["rotation_hold"] for card in cards] == [
+        {"start": "script.ramka_air_trend_open", "timer": timer_id, "room": room} for room in range(2)
+    ]
+    sequence = package["script"]["ramka_air_trend_open"]["sequence"]
+    actions = [step.get("action") for step in sequence if "action" in step]
+    assert actions == ["timer.start", "script.turn_off", "input_select.select_option", "input_number.set_value"]
+    assert sequence[-1]["target"]["entity_id"] == "input_number.ramka_air_page"
+    assert package["timer"]["ramka_air_trend"]["duration"] == "00:01:05"
+    idle = {"condition": "state", "entity_id": timer_id, "state": "idle"}
+    loop = package["script"]["ramka_ambient_loop"]["sequence"][0]["repeat"]
+    assert idle in loop["while"]
+    for suffix in ("ambient_start", "ambient_watchdog"):
+        assert idle in automation(package, suffix)["conditions"]
+    assert {"trigger": "state", "entity_id": timer_id, "to": "idle"} in automation(package, "ambient_start")["triggers"]
 
 
 def test_the_screen_off_and_swipe_up_end_a_pause(demo):

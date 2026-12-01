@@ -320,6 +320,8 @@ provides:                       # <prefix> from inputs
     - {id: "shell_command.<prefix>_discover", stability: stable, note: "in every home: shell/domosenso_discover.py, JSON on stdout (SPEC-023)"}
     - {id: "script.<prefix>_about_refresh", stability: stable, note: "runs shell_command.<prefix>_discover, fires <prefix>_discovery, updates the HACS update entities it names (SPEC-023)"}
     - {id: "timer.<prefix>_controls", stability: stable}
+    - {id: "timer.<prefix>_air_trend", stability: stable, note: "with an Air page; the chart's temporary rotation hold, separate from the manual pause"}
+    - {id: "script.<prefix>_air_trend_open", stability: stable, note: "with an Air page; holds its turn, with room as the zero-based Air page for a multi-room dashboard"}
     - {id: "input_button.<prefix>_reload", stability: stable, note: "pressing it reloads the tablet's page"}
     - {id: "input_text.<prefix>_photo", stability: stable, note: "with photo_dir"}
     - {id: "sensor.<prefix>_photo_albums", stability: stable, note: "with photo_dir; attributes available and chosen (lists of folder paths: every folder with photos at some depth, SPEC-057) and all (every album, the ticks kept; absent: none chosen is all), set by event <prefix>_photo_albums; state: how many chosen (SPEC-021 amendments 1, 2)"}
