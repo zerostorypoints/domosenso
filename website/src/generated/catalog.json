@@ -1101,9 +1101,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.25.0",
-      "sourceTag": "ramka/0.25.0",
-      "sourceCommit": "5dfc3a2256ef1420cacfffd0d3fd639b1bba60d7",
+      "version": "0.26.0",
+      "sourceTag": "ramka/0.26.0",
+      "sourceCommit": "820f272d60936c47f96bd05ed892d3d89447e16d",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1298,6 +1298,11 @@
           "required": false
         },
         {
+          "name": "trend_events",
+          "type": "list[object]",
+          "required": false
+        },
+        {
           "name": "pressure",
           "type": "entity_id",
           "required": false
@@ -1443,8 +1448,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/5dfc3a2256ef1420cacfffd0d3fd639b1bba60d7/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/5dfc3a2256ef1420cacfffd0d3fd639b1bba60d7/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/820f272d60936c47f96bd05ed892d3d89447e16d/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/820f272d60936c47f96bd05ed892d3d89447e16d/components/ramka/UPGRADE.md"
     },
     {
       "id": "timers",
