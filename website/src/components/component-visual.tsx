@@ -4,6 +4,7 @@ import type {CSSProperties} from 'react';
 export function ComponentVisual({id,level=55,index=0}:{id:string;level?:number;index?:number}) {
  return <div className={`component-visual visual-${id}`} style={{'--level':`${level}%`,'--strength':level/100} as CSSProperties} aria-hidden="true">
   {id==='ramka'?<div className={`visual-tablet ${index===3?'sleeping':''}`}><div className="tablet-top"><i/><span>DOMOSENSO</span><span>09:41</span></div><div className="tablet-body"><strong>{['21.4°','Controls','♫',''][index]??'21.4°'}</strong><div className="tablet-tiles"><i/><i/><i/></div></div><span className="tablet-dot"/></div>:
+   id==='pocket'&&index>0?<div className="pocket-trend-visual" style={{backgroundPosition:index===1?'left top':'right top'}}/>:
    id==='plants'?<div className="plant-drawing"><div className="leaf leaf-a"/><div className="leaf leaf-b"/><div className="leaf leaf-c"/><div className="plant-stem"/><div className="plant-pot"><span style={{height:`${level}%`}}/></div><div className="plant-probe"/></div>:
    id==='awnings'?<div className="awning-house"><div className="awning-fabric" style={{height:`${25+level*.65}px`}}/><div className="house-window"/><span className="signal-dot"/></div>:
    id==='lights'?<div className="light-room"><div className="light-cone"/><div className="light-wire"/><div className="light-shade"/><div className="room-table"/></div>:
