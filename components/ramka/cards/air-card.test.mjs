@@ -182,6 +182,7 @@ test("every reading opens its chart, and only paired readings show a layers icon
     assert.equal(unpairedDialog.querySelector("[data-reading='sensor.voc']").getAttribute("aria-pressed"), "true");
     assert.deepEqual(calls.pop().entity_ids, ["sensor.voc"]);
     assert.equal(unpairedDialog.querySelector(".track").hidden, true);
+    assert.equal(unpairedDialog.querySelector(".track-key")?.hidden ?? true, true);
   } finally {
     unpairedDialog.querySelector(".close").click();
   }
@@ -231,7 +232,7 @@ test("the printing track keeps pause and missing status distinct when the stage 
   const stage = "sensor.printer_stage";
   const card = makeCard({
     lang: "en",
-    states: { [measurement]: sensor("3") },
+    states: { [measurement]: sensor("3"), [status]: sensor("finish"), [stage]: sensor("idle") },
     config: {
       lang: "pl",
       tiles: [{ name: "PM2.5", entity: measurement }],
@@ -243,8 +244,14 @@ test("the printing track keeps pause and missing status distinct when the stage 
       ] }],
     },
   });
+  let publish;
   card.hass = {
     ...card._hass,
+    connection: { subscribeMessage(callback, { entity_ids }) {
+      assert.deepEqual(entity_ids, [status, stage]);
+      publish = callback;
+      return Promise.resolve(() => {});
+    } },
     callWS({ start_time, entity_ids }) {
       const start = Date.parse(start_time) / 1000;
       assert.deepEqual(entity_ids, [measurement, status, stage]);
@@ -265,6 +272,13 @@ test("the printing track keeps pause and missing status distinct when the stage 
     await new Promise(setImmediate);
     assert.ok(modal.hasAttribute("data-own-swipe"));
     assert.equal(root.querySelector(".close").textContent, "Zamknij");
+    const key = root.querySelector(".track-key");
+    assert.ok(key && !key.hidden, "a state track identifies its source above the plot");
+    assert.equal(key.querySelector(".track-name").textContent, "Printer");
+    assert.equal(key.querySelector(".track-state").textContent, "Bez zadania");
+    assert.equal(typeof publish, "function");
+    publish({ c: { [status]: { "+": { s: "running" } }, [stage]: { "+": { s: "printing" } } } });
+    assert.equal(key.querySelector(".track-state").textContent, "Druk");
     const segments = [...root.querySelectorAll(".track [data-state]")];
     assert.deepEqual(segments.map((node) => node.dataset.state),
       ["preparing", "printing", "paused", "gap", "idle"]);

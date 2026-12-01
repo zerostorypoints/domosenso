@@ -1,5 +1,5 @@
 import { formatDate, language } from "./i18n.js";
-import { airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
+import { airEventState, airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
 
 const TICKS = [0, .25, .5, .75, 1];
 const IDLE_MS = 45_000;
@@ -30,7 +30,14 @@ const MARKUP = `
     .readings button { display: grid; gap: 3px; padding: 7px 9px; text-align: start; min-width: 0; }
     .reading-name { font-size: 13px; color: var(--secondary-text-color, inherit); }
     .reading-value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .period { display: flex; gap: 8px; margin: 10px 0 14px; }
+    .plot-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+      margin: 10px 0 14px; }
+    .period, .track-key { display: flex; gap: 8px; align-items: center; }
+    .track-key { flex-wrap: wrap; }
+    .track-key[hidden] { display: none; }
+    .track-name { font-weight: 600; }
+    .track-state { color: var(--secondary-text-color, inherit); }
+    .track-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--divider-color, #777); }
     .chart, .track, .time { margin-inline-start: 52px; }
     .chart { flex: 1; min-height: 115px; position: relative; }
     .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -70,7 +77,12 @@ const MARKUP = `
     <div class="body">
       <header><h2 id="air-trend-title"></h2><button class="close" type="button" autofocus></button></header>
       <div class="readings" role="group"></div>
-      <div class="period" role="group"></div>
+      <div class="plot-toolbar">
+        <div class="period" role="group"></div>
+        <div class="track-key" hidden>
+          <span class="track-name"></span><span class="track-swatch" aria-hidden="true"></span><span class="track-state"></span>
+        </div>
+      </div>
       <div class="chart">
         <div class="bands" role="group" hidden></div><div class="ticks" aria-hidden="true" hidden></div>
         <svg viewBox="0 0 ${PLOT_WIDTH} ${PLOT_HEIGHT}" preserveAspectRatio="none" role="img" hidden>
@@ -97,7 +109,7 @@ class RamkaAirTrend extends HTMLElement {
   disconnectedCallback() {
     clearTimeout(this._idleTimer);
     this._releaseRotation?.();
-    this._modeSubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
+    this._entitySubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     window.removeEventListener("location-changed", this._closeForNavigation);
     window.removeEventListener("popstate", this._closeForNavigation);
   }
@@ -158,6 +170,20 @@ class RamkaAirTrend extends HTMLElement {
     const previousEvent = get(".previous");
     const nextEvent = get(".next");
     const eventText = get(".event-detail output");
+    const trackKey = get(".track-key");
+    const trackName = get(".track-name");
+    const trackSwatch = get(".track-swatch");
+    const trackState = get(".track-state");
+    const trackSources = [...new Set([...pairs.values()].flatMap((pair) => pair?.display === "track" ? pair.sources : []))];
+    const trackStates = new Map(trackSources.map((id) => [id, hass.states[id]?.state]));
+    const updateTrackKey = (pair) => {
+      trackKey.hidden = pair?.display !== "track";
+      if (trackKey.hidden) return;
+      const state = airEventState(pair, (id) => trackStates.get(id));
+      trackName.textContent = pair.label;
+      trackSwatch.dataset.state = state;
+      trackState.textContent = label(`state.${state}`);
+    };
     let eventLabels = [];
     let eventIndex = 0;
     const showEvent = (index) => {
@@ -271,6 +297,7 @@ class RamkaAirTrend extends HTMLElement {
       const pair = pairs.get(reading.entity);
       const request = ++sequence;
       get("h2").textContent = [reading.name, reading.unit, title].filter(Boolean).join(" · ");
+      updateTrackKey(pair);
       for (const button of readingButtons) button.setAttribute("aria-pressed", String(button.dataset.reading === reading.entity));
       for (const button of buttons) button.setAttribute("aria-pressed", String(`${button.dataset.hours}h` === range));
       get(".chart-message").hidden = false;
@@ -299,13 +326,23 @@ class RamkaAirTrend extends HTMLElement {
     document.body.append(this);
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
-    if (modeEntity && hass.connection?.subscribeMessage) {
+    const entityIds = [...new Set(modeEntity ? [modeEntity, ...trackSources] : trackSources)];
+    if (entityIds.length && hass.connection?.subscribeMessage) {
       const subscription = hass.connection.subscribeMessage(({ a, c, r }) => {
         const state = a?.[modeEntity]?.s ?? c?.[modeEntity]?.["+"]?.s;
-        if ((state != null && state !== "ambient") || r?.includes(modeEntity)) close(false);
-      }, { type: "subscribe_entities", entity_ids: [modeEntity] });
+        if (modeEntity && ((state != null && state !== "ambient") || r?.includes(modeEntity))) {
+          close(false);
+          return;
+        }
+        for (const id of trackSources) {
+          const current = a?.[id]?.s ?? c?.[id]?.["+"]?.s;
+          if (current != null) trackStates.set(id, current);
+          else if (r?.includes(id)) trackStates.delete(id);
+        }
+        updateTrackKey(pairs.get(selected.entity));
+      }, { type: "subscribe_entities", entity_ids: entityIds });
       if (this.isConnected) {
-        this._modeSubscription = subscription;
+        this._entitySubscription = subscription;
         subscription.catch(() => {});
       } else subscription.then((unsubscribe) => unsubscribe()).catch(() => {});
     }
