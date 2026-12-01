@@ -104,6 +104,14 @@ def rest_stub():
     seen: list[dict] = []
 
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append({"path": self.path, "auth": self.headers.get("Authorization"),
+                         "type": self.headers.get("Content-Type"),
+                         "body": json.loads(self.rfile.read(int(self.headers["Content-Length"])))})
+            self.send_response({"/api/ok": 200, "/api/gateway": 504}.get(self.path, 403))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_GET(self):
             seen.append({"path": self.path, "auth": self.headers.get("Authorization"),
                          "agent": self.headers.get("User-Agent")})
@@ -241,6 +249,32 @@ def test_rest_get_error_status_raises():
                 await ha.rest_get("/api/boom")
 
         with pytest.raises(DomosensoError, match=r"/api/boom.*500"):
+            asyncio.run(go())
+
+
+def test_rest_post_sends_authenticated_json_and_checks_status():
+    with rest_stub() as (url, seen):
+        async def go():
+            async with HA(url, TOKEN) as ha:
+                await ha.rest_post("/api/ok", {}, timeout=5)
+                with pytest.raises(DomosensoError, match=r"POST /api/denied: HTTP 403"):
+                    await ha.rest_post("/api/denied", {"option": False})
+
+        asyncio.run(go())
+
+    assert seen == [
+        {"path": "/api/ok", "auth": f"Bearer {TOKEN}", "type": "application/json", "body": {}},
+        {"path": "/api/denied", "auth": f"Bearer {TOKEN}", "type": "application/json", "body": {"option": False}},
+    ]
+
+
+def test_rest_post_reports_gateway_timeout_as_an_ambiguous_result():
+    with rest_stub() as (url, _):
+        async def go():
+            async with HA(url, TOKEN) as ha:
+                await ha.rest_post("/api/gateway", {})
+
+        with pytest.raises(ha_api.HATransportError, match=r"POST /api/gateway: HTTP 504"):
             asyncio.run(go())
 
 

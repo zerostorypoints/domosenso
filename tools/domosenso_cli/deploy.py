@@ -38,6 +38,7 @@ from domosenso_cli.home_inputs import stale_consumers
 from domosenso_cli import dev_render, inventory, resources
 from domosenso_cli.build import file_sha, sha256
 from domosenso_cli.errors import DomosensoError
+from domosenso_cli.ha_api import HATransportError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.lock import Lock
 from domosenso_cli.stamps import parse as parse_stamp
@@ -57,6 +58,8 @@ CONFIGURATION = "configuration.yaml"  # carried when the repository has one; nev
 NO_RESTART_PREFIXES = ("www/", "dashboards/")
 CHECK_CONFIG = ["python3", "-m", "homeassistant", "--script", "check_config", "-c", "/config", "--json"]
 CHECK_CONFIG_TIMEOUT_S = 600
+CORE_STATUS = ["s6-svstat", "-o", "pid,updownsince", "/run/service/home-assistant"]
+CORE_STATUS_TIMEOUT_S = 15
 RESTART_TIMEOUT_S = 120
 API_WAIT_S = 180
 API_POLL_S = 2
@@ -459,20 +462,94 @@ async def _restore_resources(ha, backup: Backup) -> None:
             await ha.call("lovelace/resources/delete", resource_id=item["id"])
 
 
-async def wait_for_api(ha) -> None:
+async def _core_readiness(ha) -> str | None:
+    config = await ha.rest_get("/api/config")
+    if not isinstance(config, dict):
+        return "invalid /api/config response"
+    if config.get("recovery_mode"):
+        return "recovery mode"
+    state = config.get("state")
+    return None if state == "RUNNING" else f"state {state or 'unknown'}"
+
+
+async def wait_for_api(ha, *, core_ready: bool = False) -> None:
     deadline = time.monotonic() + API_WAIT_S
     last = "no answer"
     while True:
         try:
-            status = await ha.http_status("/api/")
-            if status == 200:
+            if core_ready:
+                last = await _core_readiness(ha)
+            else:
+                status = await ha.http_status("/api/")
+                last = None if status == 200 else f"HTTP {status}"
+            if last is None:
                 return
-            last = f"HTTP {status}"
         except DomosensoError as e:  # refused while Home Assistant starts
             last = str(e)
         if time.monotonic() >= deadline:
-            raise DomosensoError(f"Home Assistant did not answer /api/ within {API_WAIT_S:g} s ({last})")
+            wanted = "reach RUNNING" if core_ready else "answer /api/"
+            raise DomosensoError(f"Home Assistant did not {wanted} within {API_WAIT_S:g} s ({last})")
         await asyncio.sleep(API_POLL_S)
+
+
+async def _core_instance(io: TargetIO) -> tuple[str, str] | None:
+    rc, out = await asyncio.to_thread(io.exec, CORE_STATUS, timeout_s=CORE_STATUS_TIMEOUT_S)
+    statuses = re.findall(r"(?m)^(-1|[0-9]+)[ \t]+(@[0-9a-f]{24})[ \t\r]*$", out)
+    if rc or len(statuses) != 1:
+        raise DomosensoError(f"cannot read Home Assistant Core process from s6-svstat (exit {rc})")
+    pid, started = statuses[0]
+    return (pid, started) if int(pid) > 0 else None
+
+
+async def _supervised_core(io: TargetIO, *, allow_direct: bool = False) -> tuple[str, str] | None:
+    try:
+        instance = await _core_instance(io)
+    except DomosensoError:
+        if allow_direct:
+            # The rootless home-staging runner launches Core directly and has no supervisor.
+            rc, out = await asyncio.to_thread(io.exec, ["cat", "/proc/1/cmdline"], timeout_s=CORE_STATUS_TIMEOUT_S)
+            if rc == 0 and out.split("\0")[:6] == ["python", "-m", "homeassistant", "-c", "/config", "--skip-pip"]:
+                return None
+        raise
+    if instance is None:
+        raise DomosensoError("there is no running Home Assistant Core process to restart")
+    return instance
+
+
+async def _wait_for_new_core(io: TargetIO, previous: tuple[str, str]) -> None:
+    # The old Core can still answer HTTP after accepting the action. Check the process first.
+    deadline = time.monotonic() + API_WAIT_S
+    while True:
+        try:
+            current = await _core_instance(io)
+            if current is not None and current != previous:
+                return
+            last = "previous Home Assistant Core process is still running" if current else "Core is stopped"
+        except DomosensoError as e:
+            last = str(e)
+        if time.monotonic() >= deadline:
+            raise DomosensoError(f"Home Assistant did not start a new Core process within {API_WAIT_S:g} s ({last})")
+        await asyncio.sleep(API_POLL_S)
+
+
+async def _restart_core(ha, io: TargetIO) -> None:
+    previous = await _core_instance(io)
+    if previous is None:
+        raise DomosensoError("there is no running Home Assistant Core process to restart")
+    transport_error = None
+    try:
+        await ha.rest_post("/api/services/homeassistant/restart", {}, timeout=CHECK_CONFIG_TIMEOUT_S)
+    except HATransportError as error:
+        # Home Assistant can accept the action and close the connection before the reply arrives.
+        # Verify the outcome without sending the action a second time.
+        transport_error = error
+    try:
+        await _wait_for_new_core(io, previous)
+        await wait_for_api(ha, core_ready=True)
+    except DomosensoError as error:
+        if transport_error is not None:
+            raise DomosensoError(f"{transport_error}; {error}") from error
+        raise
 
 
 def _new_id() -> str:
@@ -512,6 +589,9 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     writes = {**contents, RECORD: json.dumps(record, indent=2, sort_keys=True).encode()}
     deletes = plan.remove + removed_orphans
     restart = plan.restart or needs_restart(removed_orphans)
+    configured_target = home.targets.get(target)
+    allow_direct = target != PRODUCTION and configured_target is not None and configured_target.kind == "local-docker"
+    restart_core = restart and await _supervised_core(io, allow_direct=allow_direct) is not None
     # What is there now, not what the plan saw: a file that appeared since is backed up too.
     # The target's calls run in a thread, so the websocket keeps answering Home Assistant meanwhile.
     there = await asyncio.to_thread(io.hashes, sorted(set(writes) | set(deletes)))
@@ -585,8 +665,11 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     if restart:
         rep.line("restart", target)
         try:
-            await asyncio.to_thread(io.restart, RESTART_TIMEOUT_S)
-            await wait_for_api(ha)
+            if restart_core:
+                await _restart_core(ha, io)
+            else:
+                await asyncio.to_thread(io.restart, RESTART_TIMEOUT_S)
+                await wait_for_api(ha, core_ready=True)
         except DomosensoError as e:
             raise DomosensoError(f"{e}; the files are deployed: domosenso rollback {target} {deploy_id}") from e
     return deploy_id

@@ -25,6 +25,7 @@ COMMIT = "a" * 40
 CARD = "/local/domosenso/ramka/0.1.1/cards/agenda-card.js"
 BLUEPRINT_LINE = "ERROR:homeassistant.components.automation:Blueprint 'x' generated invalid automation with inputs {}"
 CLEAN = json.dumps({"total_errors": 0, "total_warnings": 0, "errors": {}, "warnings": {}}, indent=2)
+RESTART_ACTION = "POST /api/services/homeassistant/restart"
 
 
 class Resources:
@@ -47,13 +48,15 @@ class Resources:
     def _delete(self, f):
         self.items = [i for i in self.items if i["id"] != f["resource_id"]]
 
-    def ha(self, **http) -> FakeHA:
+    def ha(self) -> FakeHA:
         return FakeHA({
             "lovelace/resources": lambda f: [dict(i) for i in self.items],
             "lovelace/resources/update": self._update,
             "lovelace/resources/create": self._create,
             "lovelace/resources/delete": self._delete,
-        }, **http)
+            RESTART_ACTION: None,
+            "/api/config": {"state": "RUNNING", "recovery_mode": False},
+        })
 
     def urls(self) -> dict[str, str]:
         return {i["id"]: i["url"] for i in self.items}
@@ -509,7 +512,8 @@ def test_remove_orphans_flag(tmp_path):
 # --- apply ------------------------------------------------------------------------------------
 
 
-def test_apply_writes_backup_record_and_restarts(tmp_path):
+def test_apply_writes_backup_and_waits_for_core_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(deploy, "API_POLL_S", 0)
     home = Home(tmp_path)
     home.managed("packages/ramka.yaml", "a: 2\n")
     home.lock.components["ramka"].resources = [CARD]
@@ -517,6 +521,12 @@ def test_apply_writes_backup_record_and_restarts(tmp_path):
     on_target(target, "packages/ramka.yaml", "a: 1\n")
     store = Resources([{"id": "r1", "url": "/local/agenda-card.js?v=6", "type": "module"}])
     ha = store.ha()
+    ready = iter([
+        {"state": "STARTING", "recovery_mode": False},
+        {"state": "RUNNING", "recovery_mode": True},
+        {"state": "RUNNING", "recovery_mode": False},
+    ])
+    ha.responses["/api/config"] = lambda _: next(ready)
 
     plan = plan_for(home, target, store.items)
     deploy_id = run_apply(home, target, ha, plan)
@@ -532,11 +542,16 @@ def test_apply_writes_backup_record_and_restarts(tmp_path):
             {"id": "r1", "url": "/local/agenda-card.js?v=6", "type": "module"}]
         files = tarfile.open(fileobj=io.BytesIO((directory / "files.tar").read_bytes()))
         assert files.extractfile("packages/ramka.yaml").read() == b"a: 1\n"
-    assert target.execs == [deploy.CHECK_CONFIG]
-    assert target.exec_timeouts == [deploy.CHECK_CONFIG_TIMEOUT_S]
+    assert target.execs == [deploy.CORE_STATUS, deploy.CHECK_CONFIG, deploy.CORE_STATUS, deploy.CORE_STATUS]
+    assert target.exec_timeouts[1] == deploy.CHECK_CONFIG_TIMEOUT_S
     assert store.urls() == {"r1": CARD}
-    assert target.restarts == 1
-    assert ("http_status", {"path": "/api/"}) in ha.calls
+    assert target.restarts == 0
+    assert ha.calls[-4:] == [
+        (RESTART_ACTION, {}),
+        ("/api/config", {}),
+        ("/api/config", {}),
+        ("/api/config", {}),
+    ]
 
 
 def test_check_config_errors_restore(tmp_path, fakes, capsys):
@@ -564,7 +579,12 @@ def test_check_config_exit_code_alone_fails(tmp_path):
     home = Home(tmp_path)
     home.write("packages/mine.yaml", "b: 1\n")
     target = FakeTarget(home.target_dir, check_output=CLEAN)
-    target.exec = lambda argv, timeout_s=0: (1, CLEAN)
+    original_exec = target.exec
+
+    def exec_with_failed_check(argv, timeout_s=None):
+        return (1, CLEAN) if argv == deploy.CHECK_CONFIG else original_exec(argv, timeout_s)
+
+    target.exec = exec_with_failed_check
     with pytest.raises(DomosensoError, match=r"check_config: 0 errors \(exit 1\)"):
         run_apply(home, target, Resources([]).ha(), plan_for(home, target))
     assert target_files(home.target_dir) == {}
@@ -586,14 +606,21 @@ def test_copy_failure_restores_backup(tmp_path):
     with pytest.raises(DomosensoError, match="copy failed.*interrupted.*restored"):
         run_apply(home, target, Resources([]).ha(), plan_for(home, target))
     assert target_files(home.target_dir) == before
-    assert target.execs == [] and target.restarts == 0
+    assert target.execs == [deploy.CORE_STATUS] and target.restarts == 0
 
 
 def test_restore_failure_says_where_the_backup_is(tmp_path):
     home = Home(tmp_path)
     home.write("packages/new.yaml", "n: 1\n")
     target = FakeTarget(home.target_dir, check_output=CLEAN)
-    target.exec = lambda argv, timeout_s=0: (_ for _ in ()).throw(DomosensoError("exec timed out"))
+    original_exec = target.exec
+
+    def exec_with_failed_check(argv, timeout_s=None):
+        if argv == deploy.CHECK_CONFIG:
+            raise DomosensoError("exec timed out")
+        return original_exec(argv, timeout_s)
+
+    target.exec = exec_with_failed_check
     target.delete = lambda paths: (_ for _ in ()).throw(DomosensoError("ssh died"))
     with pytest.raises(DomosensoError,
                        match=r"restore failed.*ssh died.*domosenso rollback staging \d{8}T\d{6}Z.*predeploy-"):
@@ -648,10 +675,111 @@ def test_api_that_never_answers_fails_after_the_wait(tmp_path, monkeypatch):
     home = Home(tmp_path)
     home.write("packages/mine.yaml", "b: 1\n")
     target = FakeTarget(home.target_dir, check_output=CLEAN)
-    ha = Resources([]).ha(http_statuses={"/api/": 502})
-    with pytest.raises(DomosensoError, match=r"did not answer /api/.*HTTP 502.*rollback staging \d{8}T\d{6}Z"):
+    ha = Resources([]).ha()
+
+    def unavailable(_):
+        raise DomosensoError("GET /api/config: HTTP 502")
+
+    ha.responses["/api/config"] = unavailable
+    with pytest.raises(DomosensoError, match=r"did not reach RUNNING.*HTTP 502.*rollback staging \d{8}T\d{6}Z"):
         run_apply(home, target, ha, plan_for(home, target))
     assert record(home.target_dir) is not None  # the files are deployed: the record says so, rollback can work
+    assert target.restarts == 0
+
+
+def test_restart_requires_a_new_core_process_even_when_the_api_answers(tmp_path, monkeypatch):
+    monkeypatch.setattr(deploy, "API_WAIT_S", 0.05)
+    monkeypatch.setattr(deploy, "API_POLL_S", 0.01)
+    home = Home(tmp_path)
+    home.write("packages/mine.yaml", "b: 1\n")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    target.core_status = "123 @400000000000000a00000000\n"
+    ha = Resources([]).ha()
+
+    with pytest.raises(DomosensoError, match=r"previous Home Assistant Core process.*rollback staging"):
+        run_apply(home, target, ha, plan_for(home, target))
+
+    assert (RESTART_ACTION, {}) in ha.calls
+    assert ("/api/config", {}) not in ha.calls
+    assert target.restarts == 0
+
+
+def test_rejected_core_restart_fails_without_stopping_the_container(tmp_path):
+    home = Home(tmp_path)
+    home.write("packages/mine.yaml", "b: 1\n")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    ha = Resources([]).ha()
+
+    def reject(_):
+        raise DomosensoError("POST /api/services/homeassistant/restart: HTTP 403")
+
+    ha.responses[RESTART_ACTION] = reject
+    with pytest.raises(DomosensoError, match=r"HTTP 403.*rollback staging"):
+        run_apply(home, target, ha, plan_for(home, target))
+    assert target.restarts == 0
+
+
+def test_lost_restart_response_is_verified_without_sending_the_action_again(tmp_path, monkeypatch):
+    from domosenso_cli.ha_api import HATransportError
+
+    home = Home(tmp_path)
+    home.write("packages/mine.yaml", "b: 1\n")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    ha = Resources([]).ha()
+    real_exec = target.exec
+
+    def with_diagnostic(argv, timeout_s=None):
+        rc, out = real_exec(argv, timeout_s)
+        return rc, "SSH diagnostic\n" + out if argv == deploy.CORE_STATUS else out
+
+    def disconnect(_):
+        raise HATransportError("connection lost after sending the request")
+
+    monkeypatch.setattr(target, "exec", with_diagnostic)
+    ha.responses[RESTART_ACTION] = disconnect
+    deploy_id = run_apply(home, target, ha, plan_for(home, target))
+
+    assert record(home.target_dir)["deploy_id"] == deploy_id
+    assert ha.calls.count((RESTART_ACTION, {})) == 1
+    assert ("/api/config", {}) in ha.calls
+    assert target.restarts == 0
+
+
+@pytest.mark.parametrize("kind", ["local-docker", "ssh-docker"])
+def test_only_local_direct_core_uses_container_restart(tmp_path, fakes, capsys, monkeypatch, kind):
+    home = Home(tmp_path)
+    home.write("packages/mine.yaml", "b: 1\n")
+    home.declare(targets=("staging",))
+    if kind == "ssh-docker":
+        declaration_path = home.root / "domosenso.yaml"
+        declaration = yaml.safe_load(declaration_path.read_text())
+        declaration["targets"]["staging"].update(kind=kind, host="fixture.example", config="/config")
+        declaration_path.write_text(yaml.safe_dump(declaration))
+
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    ha = Resources([]).ha()
+    real_exec = target.exec
+
+    def direct_core(argv, timeout_s=None):
+        if argv == deploy.CORE_STATUS:
+            return 1, "s6-supervise not running"
+        if argv == ["cat", "/proc/1/cmdline"]:
+            return 0, "\0".join(["python", "-m", "homeassistant", "-c", "/config", "--skip-pip", ""])
+        return real_exec(argv, timeout_s)
+
+    monkeypatch.setattr(target, "exec", direct_core)
+    fakes.update(target=target, ha=ha)
+    result = cli(home, "deploy", "staging", "--apply")
+
+    assert (RESTART_ACTION, {}) not in ha.calls
+    if kind == "local-docker":
+        assert result == 0
+        assert target.restarts == 1
+        assert ("/api/config", {}) in ha.calls
+    else:
+        assert result == 1
+        assert "cannot read Home Assistant Core process" in capsys.readouterr().out
+        assert target.files_put == target.restarts == 0
 
 
 def test_production_needs_confirmation(tmp_path, fakes, capsys, monkeypatch):
@@ -695,7 +823,9 @@ def test_production_confirm_with_the_plan_hash(tmp_path, fakes, capsys):
 # --- rollback ---------------------------------------------------------------------------------
 
 
-def test_rollback_round_trip(tmp_path, fakes, capsys):
+def test_rollback_round_trip(tmp_path, fakes, capsys, monkeypatch):
+    monkeypatch.setattr(deploy, "API_WAIT_S", 0.05)
+    monkeypatch.setattr(deploy, "API_POLL_S", 0.01)
     home = Home(tmp_path)
     home.managed("packages/ramka.yaml", "a: 2\n")
     home.managed("www/domosenso/ramka/0.1.1/cards/agenda-card.js", "card")
@@ -718,11 +848,13 @@ def test_rollback_round_trip(tmp_path, fakes, capsys):
     assert store.urls() != start_urls
     capsys.readouterr()
 
+    fakes["ha"].responses["/api/config"] = {"state": "STARTING"}
     assert cli(home, "rollback", "staging") == 0
     assert target_files(home.target_dir) == start_files
     assert sorted(store.urls().values()) == sorted(start_urls.values())
     assert store.urls()["r1"] == start_urls["r1"]  # updated back in place, under its id
-    assert target.restarts == 2
+    assert target.restarts == 1  # rollback can recover even when the Core restart action is unavailable
+    assert ("http_status", {"path": "/api/"}) in fakes["ha"].calls
 
 
 def test_rollback_restores_the_previous_record(tmp_path):
@@ -971,7 +1103,8 @@ def test_noop_deploy_writes_nothing(tmp_path, fakes, capsys):
     out = capsys.readouterr().out.splitlines()
     assert out[-2:] == ["nothing to deploy", "ok"]
     assert target_files(home.target_dir) == files and target.files_put == puts
-    assert target.execs == execs and target.restarts == 1
+    assert target.execs == execs and target.restarts == 0
+    assert fakes["ha"].calls.count((RESTART_ACTION, {})) == 1
     assert sorted((home.target_dir / ".domosenso").iterdir()) == backups
 
 

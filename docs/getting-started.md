@@ -40,8 +40,9 @@ The rest of this page is what the skill does, step by step, for reference.
 
 ## What you need
 
-- A Home Assistant Container you can reach over SSH with `docker` (a Synology NAS works), a
-  long-lived access token from your HA profile, saved in a file outside any repository.
+- A Home Assistant Container you can reach over SSH with `docker` (a Synology NAS works). For
+  deployments, create a long-lived access token from a Home Assistant administrator profile and
+  save it in a file outside any repository.
 - On your computer: `git`, [`uv`](https://docs.astral.sh/uv/), `ssh` and your coding agent.
   Docker is needed on the Home Assistant host; local Docker is needed for framework checks,
   not for the normal onboarding path.
