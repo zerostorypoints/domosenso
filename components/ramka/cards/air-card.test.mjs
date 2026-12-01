@@ -274,8 +274,13 @@ test("the printing track keeps pause and missing status distinct when the stage 
     assert.equal(segments[2].getAttribute("aria-label"), segments[2].title);
     assert.equal(segments[2].tagName, "BUTTON");
     segments[2].click();
-    assert.equal(root.querySelector(".event-detail").textContent, `Printer · ${segments[2].title}`);
+    const detail = root.querySelector(".event-detail");
+    assert.equal(detail.querySelector("output").textContent, `Printer · ${segments[2].title}`);
     assert.equal(root.querySelector(".event-detail").hidden, false);
+    detail.querySelector(".previous").click();
+    assert.equal(detail.querySelector("output").textContent, `Printer · ${segments[1].title}`);
+    detail.querySelector(".next").click();
+    assert.equal(detail.querySelector("output").textContent, `Printer · ${segments[2].title}`);
     assert.match(root.querySelector("svg").getAttribute("aria-label"), /3/);
     assert.equal(root.querySelector(".line").getAttribute("d"), "M0 100 L26.7 100");
     assert.equal(root.querySelectorAll(".bands [data-state]").length, 0);

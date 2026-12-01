@@ -162,6 +162,8 @@
         "period": "Zeitraum",
         "hours": "{hours} h",
         "measurements": "Messwerte",
+        "previous_event": "Vorheriges Ereignis",
+        "next_event": "Nächstes Ereignis",
         "range": "{name}, gemessen von {min} bis {max}",
         "range_with_gaps": "{name}, gemessen von {min} bis {max}, mit Lücken",
         "loading": "Wird geladen…",

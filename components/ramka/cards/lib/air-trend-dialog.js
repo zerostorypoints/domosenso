@@ -27,7 +27,7 @@ const MARKUP = `
     .chart { height: clamp(115px, 27dvh, 220px); position: relative; }
     .chart svg { display: block; position: relative; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
     .chart svg[hidden] { display: none; }
-    .chart-message { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; }
+    .chart-message { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; pointer-events: none; }
     .chart-message[hidden], [hidden].track, [hidden].ticks, [hidden].time { display: none; }
     .grid { stroke: var(--divider-color, #777); fill: none; opacity: .68; }
     .line { stroke: var(--primary-color, #42b9e5); stroke-width: 3; stroke-linecap: round; fill: none; }
@@ -44,9 +44,12 @@ const MARKUP = `
     .time span:first-child { transform: none; }
     .time span:last-child { transform: translateX(-100%); }
     .time small { display: block; }
-    .event-detail { position: absolute; z-index: 2; inset-inline: 24px; inset-block-end: 54px; width: fit-content;
-      padding: 5px 8px; border: 1px solid var(--divider-color, #777); border-radius: 5px; font-size: 13px;
-      background: var(--card-background-color, #242424); pointer-events: none; }
+    .event-detail { position: absolute; z-index: 2; inset-inline-start: 24px; inset-inline-end: 24px; inset-block-end: 54px;
+      width: fit-content; max-width: calc(100% - 48px); box-sizing: border-box; padding: 4px;
+      border: 1px solid var(--divider-color, #777); border-radius: 8px; font-size: 13px;
+      background: var(--card-background-color, #242424); }
+    .event-detail:not([hidden]) { display: flex; gap: 8px; align-items: center; }
+    .event-detail button { font-size: 18px; }
     .bands [data-state="open"] { background: rgb(30 187 126 / .28); border-top: 2px solid #1ebb7e; }
     [data-state="closed"], [data-state="idle"] { background: var(--secondary-background-color, #555); }
     [data-state="preparing"] { background: #2398c3; }
@@ -70,7 +73,9 @@ const MARKUP = `
       </div>
       <div class="track" role="group" hidden></div>
       <div class="time" hidden></div>
-      <output class="event-detail" hidden></output>
+      <div class="event-detail" hidden>
+        <button class="previous" type="button">‹</button><output></output><button class="next" type="button">›</button>
+      </div>
     </div>
   </dialog>`;
 
@@ -130,6 +135,23 @@ class RamkaAirTrend extends HTMLElement {
     get(".readings").setAttribute("aria-label", label("measurements"));
 
     const eventDetail = get(".event-detail");
+    const previousEvent = get(".previous");
+    const nextEvent = get(".next");
+    const eventText = get(".event-detail output");
+    let eventLabels = [];
+    let eventIndex = 0;
+    const showEvent = (index) => {
+      if (!eventLabels[index]) return;
+      eventIndex = index;
+      eventText.textContent = eventLabels[index];
+      previousEvent.disabled = index === 0;
+      nextEvent.disabled = index === eventLabels.length - 1;
+      eventDetail.hidden = false;
+    };
+    previousEvent.setAttribute("aria-label", label("previous_event"));
+    nextEvent.setAttribute("aria-label", label("next_event"));
+    previousEvent.addEventListener("click", () => showEvent(eventIndex - 1));
+    nextEvent.addEventListener("click", () => showEvent(eventIndex + 1));
     const draw = ({ points, intervals }, start, end, reading, pair) => {
       const plot = airPlot(points, start, end);
       const svg = get("svg");
@@ -168,7 +190,8 @@ class RamkaAirTrend extends HTMLElement {
       const timeline = get(isTrack ? ".track" : ".bands");
       timeline.setAttribute("aria-label", pair.label);
       timeline.hidden = !intervals.length;
-      timeline.replaceChildren(...intervals.map(({ state, from, to }) => {
+      eventLabels = [];
+      timeline.replaceChildren(...intervals.map(({ state, from, to }, index) => {
         const node = document.createElement("button");
         node.type = "button";
         node.className = "segment";
@@ -184,13 +207,10 @@ class RamkaAirTrend extends HTMLElement {
         const range = first === last ? first : `${first}–${last}`;
         node.title = `${label(`state.${state}`)} · ${range}`;
         node.setAttribute("aria-label", node.title);
-        const describe = () => {
-          eventDetail.textContent = `${pair.label} · ${node.title}`;
-          eventDetail.hidden = false;
-        };
+        eventLabels.push(`${pair.label} · ${node.title}`);
+        const describe = () => showEvent(index);
         node.addEventListener("focus", describe);
         node.addEventListener("click", describe);
-        node.addEventListener("blur", () => { eventDetail.hidden = true; });
         return node;
       }));
     };
@@ -240,6 +260,7 @@ class RamkaAirTrend extends HTMLElement {
       get(".bands").replaceChildren();
       get(".bands").hidden = get(".track").hidden = get(".time").hidden = true;
       eventDetail.hidden = true;
+      eventLabels = [];
       const end = Date.now();
       const start = end - EVENT_RANGES[range];
       try {
