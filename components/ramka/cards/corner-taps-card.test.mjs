@@ -30,6 +30,7 @@ const fire = (type, props = {}) => {
   const ev = new window.Event(type, { bubbles: true, cancelable: true });
   Object.assign(ev, props);
   document.dispatchEvent(ev);
+  return ev;
 };
 const swipe = (dy, dx = 0) => {
   fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
@@ -115,8 +116,96 @@ test("a vertical swipe runs the rule's up or down script; short or horizontal on
   assert.deepEqual(calls, []);
 });
 
+test("controls stop page scroll before a vertical swipe reaches the navigation threshold", () => {
+  const controls = { entity: MODE, states: ["controls"], prevent_vertical_scroll: true,
+    up: "script.ramka_up", down: "script.ramka_down" };
+  const calendar = { entity: MODE, states: ["calendar"], up: "script.ramka_up" };
+  const { card, calls, hass } = makeCard({ swipe: [controls, calendar] }, "controls");
+  const move = (x, y) => fire("touchmove", { changedTouches: [{ clientX: x, clientY: y }] });
+  fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
+  assert.equal(move(300, 398).defaultPrevented, false, "tap jitter is ignored");
+  assert.equal(move(313, 398).defaultPrevented, false, "horizontal motion keeps its native behavior");
+  assert.equal(move(302, 388).defaultPrevented, true);
+  assert.deepEqual(calls, [], "only releasing a complete swipe navigates");
+  fire("touchend", { changedTouches: [{ clientX: 300, clientY: 280 }] });
+  assert.deepEqual(calls, [["script", "ramka_up", {}]]);
+  fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
+  assert.equal(move(300, 414).defaultPrevented, true);
+  card.hass = { ...hass, states: { [MODE]: { state: "calendar" } } };
+  fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
+  assert.equal(move(300, 388).defaultPrevented, false, "other views can still scroll");
+});
+
+test("a dashboard with a similar URL keeps its normal scroll", () => {
+  const original = window.location.href;
+  try {
+    window.history.replaceState(null, "", "/dashboard-ramka/ramka");
+    makeCard({ swipe: { entity: MODE, states: ["controls"], prevent_vertical_scroll: true,
+      up: "script.ramka_up" } }, "controls");
+    window.history.replaceState(null, "", "/dashboard-ramka-other/home");
+    fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
+    const motion = fire("touchmove", { changedTouches: [{ clientX: 300, clientY: 388 }] });
+    assert.equal(motion.defaultPrevented, false);
+  } finally {
+    window.history.replaceState(null, "", original);
+  }
+});
+
+test("holding before a drag scrolls overflowing controls without leaving the view", (t) => {
+  mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const scroller = { scrollHeight: 900, clientHeight: 720 };
+  t.mock.getter(document, "scrollingElement", () => scroller);
+  const { calls } = makeCard({ swipe: { entity: MODE, states: ["controls"],
+    prevent_vertical_scroll: true, up: "script.ramka_up" } }, "controls");
+
+  fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
+  mock.timers.tick(350);
+  const move = fire("touchmove", { changedTouches: [{ clientX: 300, clientY: 390 }] });
+  assert.equal(move.defaultPrevented, false);
+  fire("touchend", { changedTouches: [{ clientX: 300, clientY: 280 }] });
+  assert.deepEqual(calls, []);
+
+  fire("touchstart", { changedTouches: [{ clientX: 300, clientY: 400 }] });
+  const flick = fire("touchmove", { changedTouches: [{ clientX: 300, clientY: 390 }] });
+  assert.equal(flick.defaultPrevented, true);
+  mock.timers.tick(350);
+  const continued = fire("touchmove", { changedTouches: [{ clientX: 300, clientY: 330 }] });
+  assert.equal(continued.defaultPrevented, true);
+  fire("touchend", { changedTouches: [{ clientX: 300, clientY: 280 }] });
+  assert.deepEqual(calls, [["script", "ramka_up", {}]]);
+});
+
+test("unmarked nested panes keep their own vertical touch scrolling", (t) => {
+  const { calls } = makeCard({ swipe: { entity: MODE, states: ["controls"],
+    prevent_vertical_scroll: true, up: "script.ramka_up" } }, "controls");
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = '<section style="overflow-y: auto"><p>Details</p></section>';
+  const scroller = root.querySelector("section");
+  t.mock.getter(scroller, "clientHeight", () => 200);
+  t.mock.getter(scroller, "scrollHeight", () => 500);
+  const at = (type, y, x = 300, cancelable = true) => {
+    const ev = new window.Event(type, { bubbles: true, composed: true, cancelable });
+    ev.changedTouches = [{ clientX: x, clientY: y }];
+    scroller.querySelector("p").dispatchEvent(ev);
+    return ev;
+  };
+  at("touchstart", 400);
+  assert.equal(at("touchmove", 385).defaultPrevented, false);
+  at("touchend", 260);
+  assert.deepEqual(calls, []);
+
+  at("touchstart", 400);
+  assert.equal(at("touchmove", 385, 315).defaultPrevented, false, "a diagonal start can scroll");
+  at("touchmove", 290, 305, false);
+  at("touchend", 260, 305, false);
+  assert.deepEqual(calls, [], "the pane can keep scrolling after the browser takes over");
+});
+
 test("a drag that starts on an element scrolling on its own (data-own-swipe) is no swipe", () => {
-  const rule = { conditions: [{ entity: MODE, states: ["controls"] }], up: "script.ramka_up" };
+  const rule = { conditions: [{ entity: MODE, states: ["controls"] }],
+    prevent_vertical_scroll: true, up: "script.ramka_up" };
   const { calls } = makeCard({ swipe: rule }, "controls");
   const host = document.createElement("div");
   host.setAttribute("data-own-swipe", "");
@@ -128,8 +217,10 @@ test("a drag that starts on an element scrolling on its own (data-own-swipe) is 
     const ev = new window.Event(type, { bubbles: true, composed: true, cancelable: true });
     ev.changedTouches = [{ clientX: 300, clientY: y }];
     li.dispatchEvent(ev);
+    return ev;
   };
   at("touchstart", 400);
+  assert.equal(at("touchmove", 385).defaultPrevented, false);
   at("touchend", 260);
   assert.deepEqual(calls, []);
   swipe(-120);
