@@ -11,8 +11,8 @@ from domosenso_cli.targets import COMMAND_TIMEOUT_S, LocalFiles
 class FakeHA:
     """Stands in for `domosenso_cli.ha_api.HA`.
 
-    `responses` maps a websocket type (`"lovelace/resources"`) or a REST path (starts with `/`,
-    `"/api/states"`) to a result, or to a callable `(fields) -> result` for a stateful fake. A key
+    `responses` maps a websocket type (`"lovelace/resources"`), GET path (`"/api/states"`), or
+    `"POST <path>"` to a result or callable `(fields) -> result` for a stateful fake. A key
     that is not there fails like a rejected call. `calls` records `(type or path, fields)`;
     `http_statuses` gives `http_status` answers per path (default 200); each probe is recorded as
     `("http_status", {"path": path})`.
@@ -42,6 +42,9 @@ class FakeHA:
     async def rest_get(self, path: str) -> Any:
         return self._answer(path, {})
 
+    async def rest_post(self, path: str, data: dict, *, timeout: float | None = None) -> None:
+        self._answer(f"POST {path}", data)
+
     async def http_status(self, path: str) -> int:
         self.calls.append(("http_status", {"path": path}))
         return self.http_statuses.get(path, 200)
@@ -70,6 +73,7 @@ class FakeTarget(LocalFiles):
         super().__init__(root)
         self.check_output = check_output
         self.fail_put_after = fail_put_after
+        self.core_status: str | None = None  # optionally pin the process across reads
         self.files_put = 0
         self.restarts = 0
         self.execs: list[list[str]] = []
@@ -86,6 +90,8 @@ class FakeTarget(LocalFiles):
     def exec(self, argv: list[str], timeout_s: float | None = None) -> tuple[int, str]:
         self.execs.append(list(argv))
         self.exec_timeouts.append(timeout_s or COMMAND_TIMEOUT_S)
+        if argv == ["s6-svstat", "-o", "pid,updownsince", "/run/service/home-assistant"]:
+            return 0, self.core_status or f"{100 + len(self.execs)} @400000000000000a00000000\n"
         return 0, self.check_output if "check_config" in argv else ""
 
     def restart(self, timeout_s: int = 120) -> None:
