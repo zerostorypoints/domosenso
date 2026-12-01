@@ -38,6 +38,12 @@ What a home that runs 0.1.0 has to know:
 9. **Light sleep (amendment 22):** with the screen off and the knob off the charger, the processor
    light-sleeps; a turn or a touch wakes it. Nothing to do but flash the new firmware (`ui.yaml`
    gives `knob_ui` the new `ring:`, the LED ring it switches off for a light sleep).
+10. **Low battery (amendment 23):** Battery low at 25 % (20 before, clears above 35 %), the
+    power-down at 15 % (10 before): an automation that notifies on Battery low fires earlier. Low
+    reached while asleep switches Wi-Fi on for 2 minutes to report it. Low and off the charger,
+    Wi-Fi transmits at 15 dBm at most. A charger is seen within 10 s by the rail's jump; after a
+    boot at 4.0 V or more the percentage waits 10 minutes. The CPU runs at 160 MHz awake (240
+    before). A new diagnostic entity, **Last reset**.
 
 ## 0.1.0: first release
 

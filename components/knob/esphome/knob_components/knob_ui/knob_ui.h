@@ -208,6 +208,7 @@ class KnobUI : public Component
   bool battery_on_charger() const { return this->charging_; }
   bool battery_probably_full() const { return this->probably_full_; }
   bool battery_low() const { return this->low_; }
+  static const char *reset_reason();
   // Deep sleep when empty (ui.yaml). early_boot, from an on_boot before any pin is set up: the
   // pins held in the last sleep are released, and a wake from the empty sleep is noted (Wi-Fi
   // then does not start until the battery is read). prepare_deep_sleep, right before
@@ -361,6 +362,11 @@ class KnobUI : public Component
   size_t rail_count_{0};
   uint32_t rail_history_ms_{0};
   bool rising_{false};  // the rail's trend says a charger is in
+  bool jump_charger_{false};  // rising_ came from a jump of the rail (amendment 23)
+  int8_t jump_dir_{0};        // the direction of the jump being counted: 1 up, -1 down
+  uint8_t jump_count_{0};
+  uint32_t low_report_until_ms_{0};  // Wi-Fi kept on to report low (LOW_REPORT_MS); 0: none
+  int8_t default_tx_qdbm_{80};       // ESPHome's transmit power, restored when low clears
   bool charging_{false}, low_{false};  // charging_: on the charger (USB or a rising rail)
   int percent_{-1};          // the trusted percentage (on_battery_); -1: none yet
   bool probably_full_{false};  // on the charger PROBABLY_FULL_MS without a break

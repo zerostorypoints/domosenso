@@ -21,6 +21,7 @@
 #include "driver/rtc_io.h"
 #include "esp_attr.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_pm.h"
 #ifdef KNOB_UI_RMT_RING
 #include "driver/rmt_tx.h"
@@ -97,7 +98,28 @@ static constexpr size_t RISE_WINDOW = 4;  // history points (30 s apart): 2 minu
 static constexpr uint32_t LOAD_QUIET_MS = 5 * 60000;
 // Low latches at LOW_PERCENT and clears only when charging is seen or the estimate exceeds
 // LOW_CLEAR_PERCENT (a few percent are ~10 mV of rail, which the load alone moves).
-static constexpr int LOW_PERCENT = 20, LOW_CLEAR_PERCENT = 30, EMPTY_PERCENT = 10;
+// Amendment 23: empty at 15 % (10 before). At about 14 % on the rail at rest a wake (the screen,
+// Wi-Fi's reconnect) reset the knob on 2026-12-01 before the power-down came; low comes earlier
+// with it, so there is still a day's standby between the two.
+static constexpr int LOW_PERCENT = 25, LOW_CLEAR_PERCENT = 35, EMPTY_PERCENT = 15;
+// Low and off the charger: Wi-Fi transmits at most LOW_TX_QDBM (quarter dBm: 15 dBm; ESPHome's
+// default is 20), which lowers the radio's current peaks on a weak cell. The default comes back on
+// the charger or when low clears.
+static constexpr int8_t LOW_TX_QDBM = 60;
+// Low reached while Wi-Fi is off (asleep): Wi-Fi comes on for this long so Home Assistant learns
+// it (Battery low, the percentage), then goes off again; the screen stays off.
+static constexpr uint32_t LOW_REPORT_MS = 120000;
+// A charger plugged in or pulled out moves the rail at once by far more than any load change
+// (2026-12-01: 3.58 V -> 4.05 V in one reading with a flat cell): a reading at least JUMP_V above
+// (below) the average, JUMP_READINGS in a row, is the charger coming (going).
+static constexpr float JUMP_V = 0.15f;
+static constexpr uint8_t JUMP_READINGS = 2;
+static constexpr float CHARGER_MIN_V = 3.95f;
+// After a boot with the rail at BOOT_AMBIGUOUS_V or more, the rail cannot tell a full cell on
+// battery from a flat one on a charger (4.05-4.11 V on 2026-12-01): no percentage is sampled until
+// the trend had BOOT_TREND_MS to show a charger.
+static constexpr float BOOT_AMBIGUOUS_V = 4.0f;
+static constexpr uint32_t BOOT_TREND_MS = 10 * 60000;
 static constexpr uint32_t EMPTY_AFTER_MS = 30000;  // at or below EMPTY_PERCENT this long: the message
 static constexpr uint32_t EMPTY_SHOW_MS = 10000;   // the message this long, then the power-down
 // The trusted percentage (percent_: shown, published, and what low and empty use). The rail
@@ -145,14 +167,15 @@ static constexpr uint32_t EMPTY_AGAIN_WAIT_MS = 15000;
 static const gpio_num_t SLEEP_LOW_PINS[] = {GPIO_NUM_21};
 static const gpio_num_t SLEEP_HIGH_PINS[] = {GPIO_NUM_8, GPIO_NUM_17};
 static const gpio_num_t WAKE_PINS[] = {GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_7};
-// Light sleep (amendment 22). The CPU runs between 80 and 240 MHz (the APB stays at 80 MHz, so the
-// backlight's LEDC, the ring's RMT, I2C and the display's SPI keep their clocks): 240 while the
-// screen is active, 80 while dimmed. With the screen off and the knob off the charger it light-
+// Light sleep (amendment 22). The CPU runs between 80 and 160 MHz (the APB stays at 80 MHz, so the
+// backlight's LEDC, the ring's RMT, I2C and the display's SPI keep their clocks): 160 while the
+// screen is active (amendment 23: 240 before; two thirds of the power for a screen that redraws
+// little), 80 while dimmed. With the screen off and the knob off the charger it light-
 // sleeps between beacons and loop passes; the main loop then runs every LIGHT_SLEEP_LOOP_MS
 // (sockets and the API still wake it at once). A turn or a touch wakes it by GPIO: while asleep
 // the wake pins' interrupts are off (a level interrupt would fire for the whole pulse) and a
 // light-sleep exit callback notes which line woke it; the loop then gives the wake turn as a step.
-static constexpr int PM_MAX_MHZ = 240;
+static constexpr int PM_MAX_MHZ = 160;
 static constexpr int PM_MIN_MHZ = 80;
 static constexpr uint32_t LIGHT_SLEEP_LOOP_MS = 500;
 static constexpr uint32_t SHIELD_AFTER_WAKE_MS = 400;
@@ -340,6 +363,29 @@ void KnobUI::setup() {
   this->apply_backlight_();
 }
 
+// Why the chip last started (amendment 23), for the Last reset entity: a brown-out (the supply
+// dipped, e.g. a weak cell under a radio peak) tells apart from a power-on, a watchdog or a crash.
+const char *KnobUI::reset_reason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_EXT: return "external pin";
+    case ESP_RST_SW: return "software restart";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT: return "interrupt watchdog";
+    case ESP_RST_TASK_WDT: return "task watchdog";
+    case ESP_RST_WDT: return "other watchdog";
+    case ESP_RST_DEEPSLEEP: return "deep sleep wake";
+    case ESP_RST_BROWNOUT: return "brown-out";
+    case ESP_RST_SDIO: return "SDIO";
+    case ESP_RST_USB: return "USB";
+    case ESP_RST_JTAG: return "JTAG";
+    case ESP_RST_EFUSE: return "eFuse error";
+    case ESP_RST_PWR_GLITCH: return "power glitch";
+    case ESP_RST_CPU_LOCKUP: return "CPU lockup";
+    default: return "unknown";
+  }
+}
+
 void KnobUI::early_boot() {
   for (gpio_num_t pin : SLEEP_LOW_PINS)
     gpio_hold_dis(pin);
@@ -421,6 +467,37 @@ void KnobUI::on_battery_(float v) {
       }
     }
   }
+  // The charger plugged in or pulled out: a jump of the rail (JUMP_V), seen at once.
+  // A charger's rail is at CHARGER_MIN_V or more even with a flat cell: a jump up that ends below
+  // it is a load change, and a charger seen by a jump ends when the rail drops below it. Not in
+  // the first WAKE_SETTLE_MS after boot (the backlight's and display's start-up sag recovers).
+  if (this->jump_charger_ && v < CHARGER_MIN_V) {
+    ESP_LOGI(TAG, "the rail fell to %.2f V: the charger went", v);
+    this->rising_ = this->jump_charger_ = false;
+    this->battery_arc_until_ms_ = now + BATTERY_ARC_MS;
+  }
+  if (!std::isnan(this->rail_avg_) && !this->on_usb_ && now >= WAKE_SETTLE_MS) {
+    const float d = v - this->rail_avg_;
+    const int dir = d >= JUMP_V && v >= CHARGER_MIN_V ? 1 : d <= -JUMP_V ? -1 : 0;
+    if (dir != 0 && dir == this->jump_dir_) {
+      if (++this->jump_count_ >= JUMP_READINGS) {
+        const bool in = dir > 0;
+        if (in != this->rising_)
+          ESP_LOGI(TAG, "the rail jumped %+.2f V: the charger %s", d, in ? "came" : "went");
+        this->rising_ = in;
+        this->jump_charger_ = in;
+        if (!in)
+          this->battery_arc_until_ms_ = now + BATTERY_ARC_MS;
+        this->rail_avg_ = v;  // the new level at once, not the average's 25 s
+        this->rail_count_ = 0;  // the trend starts again from it
+        this->jump_count_ = 0;
+        this->jump_dir_ = 0;
+      }
+    } else {
+      this->jump_dir_ = dir;
+      this->jump_count_ = dir != 0 ? 1 : 0;
+    }
+  }
   this->rail_avg_ = std::isnan(this->rail_avg_) ? v : this->rail_avg_ + RAIL_EMA * (v - this->rail_avg_);
   if (this->rail_count_ == 0 || now - this->rail_history_ms_ >= RAIL_HISTORY_MS) {
     this->rail_history_ms_ = now;
@@ -434,6 +511,7 @@ void KnobUI::on_battery_(float v) {
     const bool fall_quiet = now - this->load_change_ms_ >= LOAD_QUIET_MS + RISE_WINDOW * RAIL_HISTORY_MS;
     if (n > RISE_WINDOW && fall_quiet && h[n - 1] - h[n - 1 - RISE_WINDOW] <= -RISE_V) {
       this->rising_ = false;
+      this->jump_charger_ = false;
     } else if (n > 2 * RISE_WINDOW) {
       const bool quiet = now - this->load_change_ms_ >= LOAD_QUIET_MS + 2 * RISE_WINDOW * RAIL_HISTORY_MS;
       const float recent = h[n - 1] - h[n - 1 - RISE_WINDOW];
@@ -441,8 +519,10 @@ void KnobUI::on_battery_(float v) {
       if (quiet && recent >= RISE_V && older >= RISE_V)
         this->rising_ = true;
     }
-    if (n == RAIL_HISTORY && this->rail_history_[n - 1] - this->rail_history_[0] < STEADY_V)
-      this->rising_ = false;  // ten minutes without a rise: not charging
+    // Ten minutes without a rise: not charging. Not after a jump in: a flat cell's rail on the
+    // charger rises too slowly for it; the jump out or the fall above ends that one.
+    if (n == RAIL_HISTORY && !this->jump_charger_ && this->rail_history_[n - 1] - this->rail_history_[0] < STEADY_V)
+      this->rising_ = false;
   }
   const int before = this->percent_;
   const bool was_charger = this->charging_, was_full = this->probably_full_, was_low = this->low_;
@@ -462,6 +542,7 @@ void KnobUI::on_battery_(float v) {
       this->on_usb_ = false;
       this->usb_count_ = 0;
       this->rising_ = false;  // the rise was USB's
+      this->jump_charger_ = false;
       this->battery_arc_until_ms_ = now + BATTERY_ARC_MS;
     }
   }
@@ -496,7 +577,9 @@ void KnobUI::on_battery_(float v) {
     // The one load state (dimmed or off, no traffic): a sample of the mean of its readings.
     const bool quiet = this->screen_ != Screen::ACTIVE && now - this->load_change_ms_ >= SAMPLE_QUIET_MS &&
                        now - this->traffic_ms_ >= SAMPLE_QUIET_MS;
-    if (settling || !quiet) {
+    // Just booted on a high rail: maybe a flat cell on a charger; the trend decides first.
+    const bool ambiguous = this->percent_ < 0 && now < BOOT_TREND_MS && this->rail_avg_ >= BOOT_AMBIGUOUS_V;
+    if (settling || !quiet || ambiguous) {
       this->sample_count_ = 0;  // the stretch ends; the value holds
     } else {
       this->samples_[this->sample_count_ % SAMPLE_WINDOW] = v;
@@ -526,6 +609,12 @@ void KnobUI::on_battery_(float v) {
     this->low_ = false;
   else if (this->percent_ >= 0 && this->percent_ <= LOW_PERCENT)
     this->low_ = true;
+  if (this->low_ && !was_low && this->wifi_off_ && !this->after_empty_) {
+    // Asleep with Wi-Fi off: Home Assistant would learn it only at the next touch.
+    ESP_LOGI(TAG, "battery low with Wi-Fi off: Wi-Fi on for %u s to report it", (unsigned) (LOW_REPORT_MS / 1000));
+    this->low_report_until_ms_ = (now + LOW_REPORT_MS) | 1;
+    this->wake_wifi_();
+  }
   if (this->charging_ != was_charger || this->probably_full_ != was_full || this->low_ != was_low)
     ESP_LOGI(TAG, "battery %d %% (rail %.2f V)%s%s%s", this->percent_, this->rail_avg_,
              this->charging_ ? ", on the charger" : "", this->probably_full_ ? ", probably full" : "",
@@ -540,6 +629,7 @@ void KnobUI::dump_config() {
   ESP_LOGCONFIG(TAG, "  Model limit: %u bytes (warn above %u)", (unsigned) MAX_MODEL_BYTES,
                 (unsigned) MODEL_WARN_BYTES);
   ESP_LOGCONFIG(TAG, "  Last app: %s '%s'", APP_NAMES[this->last_.app], this->last_.area);
+  ESP_LOGCONFIG(TAG, "  Last reset: %s", reset_reason());
   if (this->pm_ok_)
     ESP_LOGCONFIG(TAG, "  Power management: %d-%d MHz, light sleep with the screen off (now: %s, %s)", PM_MIN_MHZ,
                   PM_MAX_MHZ, this->cpu_held_ ? "fast" : "slow", this->light_sleep_ ? "light sleep" : "awake");
@@ -716,7 +806,10 @@ void KnobUI::check_wifi_() {
   // since the knob left the charger, never on it, never during an OTA. A reconnect that takes
   // long keeps trying (ESPHome's own retries).
   const uint32_t off_ms = this->wifi_off_after_min_ * 60000;
-  if (this->wifi_off_after_min_ > 0 && !this->ota_active_ && !charger && idle > off_ms &&
+  const bool reporting = this->low_report_until_ms_ != 0 && (int32_t) (now - this->low_report_until_ms_) < 0;
+  if (!reporting)
+    this->low_report_until_ms_ = 0;
+  if (this->wifi_off_after_min_ > 0 && !this->ota_active_ && !charger && !reporting && idle > off_ms &&
       now - this->charger_ms_ > off_ms) {
     ESP_LOGI(TAG, "Wi-Fi off after %u min without a touch or turn; any input turns it on",
              (unsigned) this->wifi_off_after_min_);
@@ -2248,6 +2341,16 @@ void KnobUI::apply_wifi_power_save_() {
   if (this->wifi_off_ || wifi::global_wifi_component == nullptr || !wifi::global_wifi_component->is_connected())
     return;
   const bool charger = this->on_usb_ || this->charging_;
+  // Low and off the charger: a lower transmit power (LOW_TX_QDBM), else the one ESPHome set.
+  int8_t tx = 0;
+  if (esp_wifi_get_max_tx_power(&tx) == ESP_OK) {
+    const bool low_tx = this->low_ && !charger;
+    if (!low_tx && tx != LOW_TX_QDBM)
+      this->default_tx_qdbm_ = tx;
+    const int8_t want_tx = low_tx ? std::min<int8_t>(LOW_TX_QDBM, this->default_tx_qdbm_) : this->default_tx_qdbm_;
+    if (want_tx > 0 && tx != want_tx && esp_wifi_set_max_tx_power(want_tx) == ESP_OK)
+      ESP_LOGI(TAG, "Wi-Fi transmit power: %.1f dBm%s", want_tx / 4.0f, low_tx ? " (battery low)" : "");
+  }
   const wifi_ps_type_t want = this->screen_ == Screen::ACTIVE || charger ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM;
   wifi_ps_type_t now;
   if (esp_wifi_get_ps(&now) == ESP_OK && now == want)
