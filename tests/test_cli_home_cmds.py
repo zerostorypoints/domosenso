@@ -622,7 +622,9 @@ class _Resources:
             next(i for i in self.items if i["id"] == f["resource_id"]).update(url=f["url"], type=f["res_type"])
 
         return FakeHA({"lovelace/resources": lambda f: [dict(i) for i in self.items],
-                       "lovelace/resources/create": create, "lovelace/resources/update": update})
+                       "lovelace/resources/create": create, "lovelace/resources/update": update,
+                       "POST /api/services/homeassistant/restart": None,
+                       "/api/config": {"state": "RUNNING", "recovery_mode": False}})
 
 
 def deploy_plan(home: Path, target_dir: Path, existing: list[dict] | None = None):
