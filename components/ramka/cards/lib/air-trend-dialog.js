@@ -7,8 +7,8 @@ const HOLD_REFRESH_MS = 15_000;
 // A close followed by a new chart must release the previous hold before starting another.
 let rotationRequests = Promise.resolve();
 
-function queueRotationRequest(request) {
-  rotationRequests = rotationRequests.then(request).catch(() => {});
+function queueRotationRequest(request, onError = () => {}) {
+  rotationRequests = rotationRequests.then(request).catch(onError);
 }
 
 const MARKUP = `
@@ -109,6 +109,7 @@ class RamkaAirTrend extends HTMLElement {
   disconnectedCallback() {
     clearTimeout(this._idleTimer);
     this._releaseRotation?.();
+    this._releaseConnection?.();
     this._entitySubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     window.removeEventListener("location-changed", this._closeForNavigation);
     window.removeEventListener("popstate", this._closeForNavigation);
@@ -150,7 +151,8 @@ class RamkaAirTrend extends HTMLElement {
       if (this._holdRenewedAt == null) {
         this._releaseRotation = () => queueRotationRequest(() => hass.callService("timer", "cancel", { entity_id: timer }));
       }
-      queueRotationRequest(() => hass.callService("script", start.slice("script.".length), room == null ? {} : { room }));
+      queueRotationRequest(() => hass.callService("script", start.slice("script.".length), room == null ? {} : { room }),
+        () => close(false));
       this._holdRenewedAt = now;
     };
     const renewIdle = () => {
@@ -326,18 +328,27 @@ class RamkaAirTrend extends HTMLElement {
     document.body.append(this);
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
-    const entityIds = [...new Set(modeEntity ? [modeEntity, ...trackSources] : trackSources)];
-    if (entityIds.length && hass.connection?.subscribeMessage) {
-      const subscription = hass.connection.subscribeMessage(({ a, c, r }) => {
-        const state = a?.[modeEntity]?.s ?? c?.[modeEntity]?.["+"]?.s;
-        if (modeEntity && ((state != null && state !== "ambient") || r?.includes(modeEntity))) {
+    const music = rotationHold?.music;
+    const entityIds = [...new Set([modeEntity, music, ...trackSources].filter(Boolean))];
+    const connection = hass.connection;
+    if (entityIds.length && connection?.subscribeMessage) {
+      const closeOnDisconnect = () => close(false);
+      connection.addEventListener?.("disconnected", closeOnDisconnect);
+      this._releaseConnection = () => connection.removeEventListener?.("disconnected", closeOnDisconnect);
+      const subscription = connection.subscribeMessage(({ a, c, r }) => {
+        const stateOf = (id) => a?.[id]?.s ?? c?.[id]?.["+"]?.s;
+        const removed = (id) => r?.includes(id);
+        const mode = stateOf(modeEntity);
+        const musicState = stateOf(music);
+        if ((modeEntity && ((mode != null && mode !== "ambient") || removed(modeEntity))) ||
+            (music && ((musicState != null && musicState !== "off") || removed(music)))) {
           close(false);
           return;
         }
         for (const id of trackSources) {
-          const current = a?.[id]?.s ?? c?.[id]?.["+"]?.s;
+          const current = stateOf(id);
           if (current != null) trackStates.set(id, current);
-          else if (r?.includes(id)) trackStates.delete(id);
+          else if (removed(id)) trackStates.delete(id);
         }
         updateTrackKey(pairs.get(selected.entity));
       }, { type: "subscribe_entities", entity_ids: entityIds });

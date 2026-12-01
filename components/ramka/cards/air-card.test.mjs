@@ -367,6 +367,91 @@ test("Ramka holds the room that opened the chart and releases it on close", asyn
   }
 });
 
+test("a chart closes when music takes over or HA disconnects", async () => {
+  const timer = "timer.ramka_air_trend";
+  const music = "binary_sensor.ramka_music_view";
+  for (const interruption of ["music", "disconnect"]) {
+    const card = makeCard({
+      states: { "sensor.co2": sensor("840") },
+      config: {
+        ...live,
+        rotation_hold: { start: "script.ramka_air_trend_open", timer, music },
+      },
+    });
+    let publish;
+    let disconnect;
+    card.hass = { ...card._hass, callWS: async () => ({}), callService: async () => {},
+      connection: {
+        subscribeMessage(callback, { entity_ids }) {
+          assert.deepEqual(entity_ids, [music]);
+          publish = callback;
+          return Promise.resolve(() => {});
+        },
+        addEventListener(name, callback) { if (name === "disconnected") disconnect = callback; },
+        removeEventListener(name) { if (name === "disconnected") disconnect = null; },
+      },
+    };
+    card.shadowRoot.querySelector("button.tile").click();
+    const modal = document.body.querySelector("ramka-air-trend");
+    try {
+      publish({ a: { [music]: { s: "off" } } });
+      assert.ok(modal.isConnected);
+      if (interruption === "music") publish({ c: { [music]: { "+": { s: "on" } } } });
+      if (interruption === "disconnect") disconnect?.();
+      assert.equal(modal.isConnected, false, interruption);
+      assert.equal(disconnect, null);
+    } finally {
+      modal.shadowRoot.querySelector(".close").click();
+      await new Promise(setImmediate);
+    }
+  }
+});
+
+test("a reopened air trend starts its hold after the previous chart cancels", async () => {
+  const timer = "timer.ramka_air_trend";
+  const card = makeCard({ states: { "sensor.co2": sensor("840") }, config: {
+    ...live, rotation_hold: { start: "script.ramka_air_trend_open", timer },
+  } });
+  let finishCancel;
+  const calls = [];
+  card.hass = { ...card._hass, callWS: async () => ({}), callService: async (_domain, service) => {
+    calls.push(service);
+    if (service === "cancel" && !finishCancel) await new Promise((resolve) => { finishCancel = resolve; });
+  } };
+  const tile = card.shadowRoot.querySelector("button.tile");
+  const modal = () => document.body.querySelector("ramka-air-trend");
+  tile.click();
+  modal().shadowRoot.querySelector(".close").click();
+  tile.click();
+  const reopened = modal();
+  try {
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, ["ramka_air_trend_open", "cancel"]);
+    finishCancel();
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, ["ramka_air_trend_open", "cancel", "ramka_air_trend_open"]);
+    assert.ok(reopened.isConnected);
+  } finally {
+    finishCancel?.();
+    reopened.shadowRoot.querySelector(".close").click();
+  }
+});
+
+test("a chart does not keep the room covered when Home Assistant rejects its hold", async () => {
+  const card = makeCard({ states: { "sensor.co2": sensor("840") }, config: {
+    ...live, rotation_hold: { start: "script.ramka_air_trend_open", timer: "timer.ramka_air_trend" },
+  } });
+  card.hass = { ...card._hass, callWS: async () => ({}), callService: async () => { throw new Error("connection lost"); } };
+  card.shadowRoot.querySelector("button.tile").click();
+  const modal = document.body.querySelector("ramka-air-trend");
+  try {
+    await new Promise(setImmediate);
+    assert.equal(modal.isConnected, false);
+  } finally {
+    modal.shadowRoot.querySelector(".close").click();
+  }
+});
+
 test("air details return to the ambient page after 45 seconds without interaction", async (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   const card = makeCard({

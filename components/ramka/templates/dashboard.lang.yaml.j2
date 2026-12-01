@@ -577,6 +577,7 @@ views:
             rotation_hold:
               start: script.[[ p ]]_air_trend_open
               timer: timer.[[ p ]]_air_trend
+              music: binary_sensor.[[ p ]]_music_view
               [%- if air_many %]
               room: [[ loop.index0 ]]
               [%- endif %]

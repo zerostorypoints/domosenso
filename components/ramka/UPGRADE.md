@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.26.1 (2026-12-01): full-screen air trends
+
+Air details fill the screen. The rotation holds the room while the chart is open and
+resumes there after closing. A manual pause is kept. An event track shows its configured
+name and the current status from Home Assistant, independently of the selected history range.
+
+Apply the regular Ramka update and restart Home Assistant to load the new rotation helper.
+Existing air readings and event rules carry over.
+
 ## 0.26.0 (2026-12-01): air reading charts with events
 
 Tap an Air tile to chart that reading over 4 or 24 hours. The other available

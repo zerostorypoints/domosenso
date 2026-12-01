@@ -4420,7 +4420,8 @@ def test_air_trend_holds_the_exact_room_until_the_timer_is_released(tmp_path):
     timer_id = "timer.ramka_air_trend"
     cards = [card for card in walk(out["dashboard.en.yaml"]) if card.get("type") == "custom:air-card"]
     assert [card["rotation_hold"] for card in cards] == [
-        {"start": "script.ramka_air_trend_open", "timer": timer_id, "room": room} for room in range(2)
+        {"start": "script.ramka_air_trend_open", "timer": timer_id, "music": "binary_sensor.ramka_music_view",
+         "room": room} for room in range(2)
     ]
     sequence = package["script"]["ramka_air_trend_open"]["sequence"]
     actions = [step.get("action") for step in sequence if "action" in step]
