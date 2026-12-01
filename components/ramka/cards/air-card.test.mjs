@@ -182,6 +182,7 @@ test("every reading opens its chart, and only paired readings show a layers icon
     assert.equal(unpairedDialog.querySelector("[data-reading='sensor.voc']").getAttribute("aria-pressed"), "true");
     assert.deepEqual(calls.pop().entity_ids, ["sensor.voc"]);
     assert.equal(unpairedDialog.querySelector(".track").hidden, true);
+    assert.equal(unpairedDialog.querySelector(".track-key")?.hidden ?? true, true);
   } finally {
     unpairedDialog.querySelector(".close").click();
   }
@@ -231,7 +232,7 @@ test("the printing track keeps pause and missing status distinct when the stage 
   const stage = "sensor.printer_stage";
   const card = makeCard({
     lang: "en",
-    states: { [measurement]: sensor("3") },
+    states: { [measurement]: sensor("3"), [status]: sensor("finish"), [stage]: sensor("idle") },
     config: {
       lang: "pl",
       tiles: [{ name: "PM2.5", entity: measurement }],
@@ -243,8 +244,14 @@ test("the printing track keeps pause and missing status distinct when the stage 
       ] }],
     },
   });
+  let publish;
   card.hass = {
     ...card._hass,
+    connection: { subscribeMessage(callback, { entity_ids }) {
+      assert.deepEqual(entity_ids, [status, stage]);
+      publish = callback;
+      return Promise.resolve(() => {});
+    } },
     callWS({ start_time, entity_ids }) {
       const start = Date.parse(start_time) / 1000;
       assert.deepEqual(entity_ids, [measurement, status, stage]);
@@ -265,6 +272,13 @@ test("the printing track keeps pause and missing status distinct when the stage 
     await new Promise(setImmediate);
     assert.ok(modal.hasAttribute("data-own-swipe"));
     assert.equal(root.querySelector(".close").textContent, "Zamknij");
+    const key = root.querySelector(".track-key");
+    assert.ok(key && !key.hidden, "a state track identifies its source above the plot");
+    assert.equal(key.querySelector(".track-name").textContent, "Printer");
+    assert.equal(key.querySelector(".track-state").textContent, "Bez zadania");
+    assert.equal(typeof publish, "function");
+    publish({ c: { [status]: { "+": { s: "running" } }, [stage]: { "+": { s: "printing" } } } });
+    assert.equal(key.querySelector(".track-state").textContent, "Druk");
     const segments = [...root.querySelectorAll(".track [data-state]")];
     assert.deepEqual(segments.map((node) => node.dataset.state),
       ["preparing", "printing", "paused", "gap", "idle"]);
@@ -319,6 +333,122 @@ test("air details close when the local Ramka enters controls", async () => {
     assert.equal(unsubscribed, true);
   } finally {
     document.body.querySelector("ramka-air-trend")?.shadowRoot.querySelector(".close").click();
+  }
+});
+
+test("Ramka holds the room that opened the chart and releases it on close", async () => {
+  const card = makeCard({
+    states: { "sensor.co2": sensor("840") },
+    config: {
+      ...live,
+      rotation_hold: { start: "script.ramka_air_trend_open", timer: "timer.ramka_air_trend", room: 2 },
+    },
+  });
+  const services = [];
+  card.hass = {
+    ...card._hass,
+    callWS: async () => ({}),
+    callService: async (...args) => { services.push(args); },
+  };
+  document.body.append(card);
+  const trigger = card.shadowRoot.querySelector("button.tile");
+  trigger.click();
+  const modal = document.body.querySelector("ramka-air-trend");
+  try {
+    await new Promise(setImmediate);
+    assert.deepEqual(services, [["script", "ramka_air_trend_open", { room: 2 }]]);
+    modal.shadowRoot.querySelector(".close").click();
+    await new Promise(setImmediate);
+    assert.deepEqual(services.at(-1), ["timer", "cancel", { entity_id: "timer.ramka_air_trend" }]);
+    assert.equal(card.shadowRoot.activeElement, trigger);
+  } finally {
+    modal.shadowRoot.querySelector(".close").click();
+    card.remove();
+  }
+});
+
+test("a chart closes when music takes over or HA disconnects", async () => {
+  const timer = "timer.ramka_air_trend";
+  const music = "binary_sensor.ramka_music_view";
+  for (const interruption of ["music", "disconnect"]) {
+    const card = makeCard({
+      states: { "sensor.co2": sensor("840") },
+      config: {
+        ...live,
+        rotation_hold: { start: "script.ramka_air_trend_open", timer, music },
+      },
+    });
+    let publish;
+    let disconnect;
+    card.hass = { ...card._hass, callWS: async () => ({}), callService: async () => {},
+      connection: {
+        subscribeMessage(callback, { entity_ids }) {
+          assert.deepEqual(entity_ids, [music]);
+          publish = callback;
+          return Promise.resolve(() => {});
+        },
+        addEventListener(name, callback) { if (name === "disconnected") disconnect = callback; },
+        removeEventListener(name) { if (name === "disconnected") disconnect = null; },
+      },
+    };
+    card.shadowRoot.querySelector("button.tile").click();
+    const modal = document.body.querySelector("ramka-air-trend");
+    try {
+      publish({ a: { [music]: { s: "off" } } });
+      assert.ok(modal.isConnected);
+      if (interruption === "music") publish({ c: { [music]: { "+": { s: "on" } } } });
+      if (interruption === "disconnect") disconnect?.();
+      assert.equal(modal.isConnected, false, interruption);
+      assert.equal(disconnect, null);
+    } finally {
+      modal.shadowRoot.querySelector(".close").click();
+      await new Promise(setImmediate);
+    }
+  }
+});
+
+test("a reopened air trend starts its hold after the previous chart cancels", async () => {
+  const timer = "timer.ramka_air_trend";
+  const card = makeCard({ states: { "sensor.co2": sensor("840") }, config: {
+    ...live, rotation_hold: { start: "script.ramka_air_trend_open", timer },
+  } });
+  let finishCancel;
+  const calls = [];
+  card.hass = { ...card._hass, callWS: async () => ({}), callService: async (_domain, service) => {
+    calls.push(service);
+    if (service === "cancel" && !finishCancel) await new Promise((resolve) => { finishCancel = resolve; });
+  } };
+  const tile = card.shadowRoot.querySelector("button.tile");
+  const modal = () => document.body.querySelector("ramka-air-trend");
+  tile.click();
+  modal().shadowRoot.querySelector(".close").click();
+  tile.click();
+  const reopened = modal();
+  try {
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, ["ramka_air_trend_open", "cancel"]);
+    finishCancel();
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, ["ramka_air_trend_open", "cancel", "ramka_air_trend_open"]);
+    assert.ok(reopened.isConnected);
+  } finally {
+    finishCancel?.();
+    reopened.shadowRoot.querySelector(".close").click();
+  }
+});
+
+test("a chart does not keep the room covered when Home Assistant rejects its hold", async () => {
+  const card = makeCard({ states: { "sensor.co2": sensor("840") }, config: {
+    ...live, rotation_hold: { start: "script.ramka_air_trend_open", timer: "timer.ramka_air_trend" },
+  } });
+  card.hass = { ...card._hass, callWS: async () => ({}), callService: async () => { throw new Error("connection lost"); } };
+  card.shadowRoot.querySelector("button.tile").click();
+  const modal = document.body.querySelector("ramka-air-trend");
+  try {
+    await new Promise(setImmediate);
+    assert.equal(modal.isConnected, false);
+  } finally {
+    modal.shadowRoot.querySelector(".close").click();
   }
 });
 

@@ -1,17 +1,25 @@
 import { formatDate, language } from "./i18n.js";
-import { airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
+import { airEventState, airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
 
 const TICKS = [0, .25, .5, .75, 1];
 const IDLE_MS = 45_000;
+const HOLD_REFRESH_MS = 15_000;
+// A close followed by a new chart must release the previous hold before starting another.
+let rotationRequests = Promise.resolve();
+
+function queueRotationRequest(request, onError = () => {}) {
+  rotationRequests = rotationRequests.then(request).catch(onError);
+}
 
 const MARKUP = `
   <style>
-    dialog { box-sizing: border-box; width: min(840px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
-      padding: 0; border: 1px solid var(--divider-color, #777); border-radius: 18px;
+    dialog { position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100%;
+      max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overscroll-behavior: contain;
       color: var(--primary-text-color, #eee); background: var(--card-background-color, #242424);
       font: 16px var(--paper-font-body1_-_font-family, system-ui); }
     dialog::backdrop { background-color: var(--primary-background-color, #151515); }
-    .body { padding: clamp(12px, 2vw, 24px); }
+    .body { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100%; padding: clamp(12px, 2vw, 24px); }
+    .body > :not(.chart) { flex: none; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h2 { margin: 0; font-size: clamp(20px, 3vw, 32px); }
     button { min-height: 44px; min-width: 44px; padding: 0 13px; border: 1px solid var(--divider-color, #777);
@@ -22,10 +30,17 @@ const MARKUP = `
     .readings button { display: grid; gap: 3px; padding: 7px 9px; text-align: start; min-width: 0; }
     .reading-name { font-size: 13px; color: var(--secondary-text-color, inherit); }
     .reading-value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .period { display: flex; gap: 8px; margin: 10px 0 14px; }
-    .chart, .track, .time { margin-inline-start: 42px; }
-    .chart { height: clamp(115px, 27dvh, 220px); position: relative; }
-    .chart svg { display: block; position: relative; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .plot-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+      margin: 10px 0 14px; }
+    .period, .track-key { display: flex; gap: 8px; align-items: center; }
+    .track-key { flex-wrap: wrap; }
+    .track-key[hidden] { display: none; }
+    .track-name { font-weight: 600; }
+    .track-state { color: var(--secondary-text-color, inherit); }
+    .track-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--divider-color, #777); }
+    .chart, .track, .time { margin-inline-start: 52px; }
+    .chart { flex: 1; min-height: 115px; position: relative; }
+    .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
     .chart svg[hidden] { display: none; }
     .chart-message { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; pointer-events: none; }
     .chart-message[hidden], [hidden].track, [hidden].ticks, [hidden].time { display: none; }
@@ -62,7 +77,12 @@ const MARKUP = `
     <div class="body">
       <header><h2 id="air-trend-title"></h2><button class="close" type="button" autofocus></button></header>
       <div class="readings" role="group"></div>
-      <div class="period" role="group"></div>
+      <div class="plot-toolbar">
+        <div class="period" role="group"></div>
+        <div class="track-key" hidden>
+          <span class="track-name"></span><span class="track-swatch" aria-hidden="true"></span><span class="track-state"></span>
+        </div>
+      </div>
       <div class="chart">
         <div class="bands" role="group" hidden></div><div class="ticks" aria-hidden="true" hidden></div>
         <svg viewBox="0 0 ${PLOT_WIDTH} ${PLOT_HEIGHT}" preserveAspectRatio="none" role="img" hidden>
@@ -88,12 +108,14 @@ function span(text) {
 class RamkaAirTrend extends HTMLElement {
   disconnectedCallback() {
     clearTimeout(this._idleTimer);
-    this._modeSubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
+    this._releaseRotation?.();
+    this._releaseConnection?.();
+    this._entitySubscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     window.removeEventListener("location-changed", this._closeForNavigation);
     window.removeEventListener("popstate", this._closeForNavigation);
   }
 
-  open({ hass, lang, tile, title, modeEntity, readings, pairs, trigger, t }) {
+  open({ hass, lang, tile, title, modeEntity, rotationHold, readings, pairs, trigger, t }) {
     this.toggleAttribute("data-own-tap", true);
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
@@ -121,16 +143,28 @@ class RamkaAirTrend extends HTMLElement {
       this.remove();
       if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
+    const renewRotation = () => {
+      if (!rotationHold || !hass.callService) return;
+      const now = Date.now();
+      if (this._holdRenewedAt != null && now - this._holdRenewedAt < HOLD_REFRESH_MS) return;
+      const { start, timer, room } = rotationHold;
+      if (this._holdRenewedAt == null) {
+        this._releaseRotation = () => queueRotationRequest(() => hass.callService("timer", "cancel", { entity_id: timer }));
+      }
+      queueRotationRequest(() => hass.callService("script", start.slice("script.".length), room == null ? {} : { room }),
+        () => close(false));
+      this._holdRenewedAt = now;
+    };
     const renewIdle = () => {
       if (!this.isConnected) return;
       clearTimeout(this._idleTimer);
       this._idleTimer = setTimeout(close, IDLE_MS);
+      renewRotation();
     };
     for (const type of ["click", "pointerdown", "keydown"]) dialog.addEventListener(type, renewIdle);
     get(".close").textContent = label("close");
     get(".close").addEventListener("click", () => close());
     dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
-    dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });
     get(".period").setAttribute("aria-label", label("period"));
     get(".readings").setAttribute("aria-label", label("measurements"));
 
@@ -138,6 +172,20 @@ class RamkaAirTrend extends HTMLElement {
     const previousEvent = get(".previous");
     const nextEvent = get(".next");
     const eventText = get(".event-detail output");
+    const trackKey = get(".track-key");
+    const trackName = get(".track-name");
+    const trackSwatch = get(".track-swatch");
+    const trackState = get(".track-state");
+    const trackSources = [...new Set([...pairs.values()].flatMap((pair) => pair?.display === "track" ? pair.sources : []))];
+    const trackStates = new Map(trackSources.map((id) => [id, hass.states[id]?.state]));
+    const updateTrackKey = (pair) => {
+      trackKey.hidden = pair?.display !== "track";
+      if (trackKey.hidden) return;
+      const state = airEventState(pair, (id) => trackStates.get(id));
+      trackName.textContent = pair.label;
+      trackSwatch.dataset.state = state;
+      trackState.textContent = label(`state.${state}`);
+    };
     let eventLabels = [];
     let eventIndex = 0;
     const showEvent = (index) => {
@@ -251,6 +299,7 @@ class RamkaAirTrend extends HTMLElement {
       const pair = pairs.get(reading.entity);
       const request = ++sequence;
       get("h2").textContent = [reading.name, reading.unit, title].filter(Boolean).join(" · ");
+      updateTrackKey(pair);
       for (const button of readingButtons) button.setAttribute("aria-pressed", String(button.dataset.reading === reading.entity));
       for (const button of buttons) button.setAttribute("aria-pressed", String(`${button.dataset.hours}h` === range));
       get(".chart-message").hidden = false;
@@ -279,13 +328,32 @@ class RamkaAirTrend extends HTMLElement {
     document.body.append(this);
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
-    if (modeEntity && hass.connection?.subscribeMessage) {
-      const subscription = hass.connection.subscribeMessage(({ a, c, r }) => {
-        const state = a?.[modeEntity]?.s ?? c?.[modeEntity]?.["+"]?.s;
-        if ((state != null && state !== "ambient") || r?.includes(modeEntity)) close(false);
-      }, { type: "subscribe_entities", entity_ids: [modeEntity] });
+    const music = rotationHold?.music;
+    const entityIds = [...new Set([modeEntity, music, ...trackSources].filter(Boolean))];
+    const connection = hass.connection;
+    if (entityIds.length && connection?.subscribeMessage) {
+      const closeOnDisconnect = () => close(false);
+      connection.addEventListener?.("disconnected", closeOnDisconnect);
+      this._releaseConnection = () => connection.removeEventListener?.("disconnected", closeOnDisconnect);
+      const subscription = connection.subscribeMessage(({ a, c, r }) => {
+        const stateOf = (id) => a?.[id]?.s ?? c?.[id]?.["+"]?.s;
+        const removed = (id) => r?.includes(id);
+        const mode = stateOf(modeEntity);
+        const musicState = stateOf(music);
+        if ((modeEntity && ((mode != null && mode !== "ambient") || removed(modeEntity))) ||
+            (music && ((musicState != null && musicState !== "off") || removed(music)))) {
+          close(false);
+          return;
+        }
+        for (const id of trackSources) {
+          const current = stateOf(id);
+          if (current != null) trackStates.set(id, current);
+          else if (removed(id)) trackStates.delete(id);
+        }
+        updateTrackKey(pairs.get(selected.entity));
+      }, { type: "subscribe_entities", entity_ids: entityIds });
       if (this.isConnected) {
-        this._modeSubscription = subscription;
+        this._entitySubscription = subscription;
         subscription.catch(() => {});
       } else subscription.then((unsubscribe) => unsubscribe()).catch(() => {});
     }

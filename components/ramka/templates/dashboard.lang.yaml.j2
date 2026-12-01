@@ -574,6 +574,13 @@ views:
             lang: [[ lang ]]
             [%- if not preview %]
             mode_entity: input_select.[[ p ]]_mode
+            rotation_hold:
+              start: script.[[ p ]]_air_trend_open
+              timer: timer.[[ p ]]_air_trend
+              music: binary_sensor.[[ p ]]_music_view
+              [%- if air_many %]
+              room: [[ loop.index0 ]]
+              [%- endif %]
             [%- endif %]
             [%- if inputs.trend_events | default([]) %]
             trend_events: [[ inputs.trend_events | yaml ]]

@@ -27,6 +27,14 @@ export function eventsOf(config, measurement) {
   return { label: pair.label, display: pair.display, rules, sources };
 }
 
+export function airEventState(pair, stateOf) {
+  const rule = pair.rules.find(({ conditions }) => conditions.every(([id, values]) => {
+    const state = stateOf(id);
+    return state !== "unknown" && state !== "unavailable" && values.includes(state);
+  }));
+  return rule?.state ?? "gap";
+}
+
 export async function airHistory(hass, measurement, pair, start, end) {
   const rows = await historyRowsOf(hass, [measurement, ...(pair?.sources ?? [])], start, end);
   const points = numericPoints(rows[measurement]);
@@ -41,11 +49,10 @@ export async function airHistory(hass, measurement, pair, start, end) {
   while (from < end) {
     while (changes[i]?.t <= from) {
       const { id, s } = changes[i++];
-      latest.set(id, s === "unavailable" || s === "unknown" ? null : s);
+      latest.set(id, s);
     }
     const to = changes[i]?.t ?? end;
-    const rule = pair.rules.find(({ conditions }) => conditions.every(([id, values]) => values.includes(latest.get(id))));
-    const state = rule?.state ?? "gap";
+    const state = airEventState(pair, (id) => latest.get(id));
     const previous = intervals.at(-1);
     if (previous?.state === state) previous.to = to;
     else intervals.push({ state, from, to });
