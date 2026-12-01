@@ -11,7 +11,7 @@ const MARKUP = `
       color: var(--primary-text-color, #eee); background: var(--card-background-color, #242424);
       font: 16px var(--paper-font-body1_-_font-family, system-ui); }
     dialog::backdrop { background-color: var(--primary-background-color, #151515); }
-    .body { position: relative; padding: clamp(12px, 2vw, 24px); }
+    .body { padding: clamp(12px, 2vw, 24px); }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h2 { margin: 0; font-size: clamp(20px, 3vw, 32px); }
     button { min-height: 44px; min-width: 44px; padding: 0 13px; border: 1px solid var(--divider-color, #777);
@@ -44,8 +44,8 @@ const MARKUP = `
     .time span:first-child { transform: none; }
     .time span:last-child { transform: translateX(-100%); }
     .time small { display: block; }
-    .event-detail { position: absolute; z-index: 2; inset-inline-start: 24px; inset-inline-end: 24px; inset-block-end: 54px;
-      width: fit-content; max-width: calc(100% - 48px); box-sizing: border-box; padding: 4px;
+    .event-detail { position: absolute; z-index: 2; inset-inline-start: 8px; inset-block-end: 8px;
+      width: fit-content; max-width: calc(100% - 16px); box-sizing: border-box; padding: 4px;
       border: 1px solid var(--divider-color, #777); border-radius: 8px; font-size: 13px;
       background: var(--card-background-color, #242424); }
     .event-detail:not([hidden]) { display: flex; gap: 8px; align-items: center; }
@@ -70,12 +70,12 @@ const MARKUP = `
           <path class="line" vector-effect="non-scaling-stroke"></path>
         </svg>
         <p class="chart-message" role="status"></p>
+        <div class="event-detail" hidden>
+          <button class="previous" type="button">‹</button><output></output><button class="next" type="button">›</button>
+        </div>
       </div>
       <div class="track" role="group" hidden></div>
       <div class="time" hidden></div>
-      <div class="event-detail" hidden>
-        <button class="previous" type="button">‹</button><output></output><button class="next" type="button">›</button>
-      </div>
     </div>
   </dialog>`;
 
