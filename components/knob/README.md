@@ -317,10 +317,11 @@ the subpages and swipes work meanwhile.
 - **Light sleep while the screen is off** (amendment 22). Off the charger, with the screen off,
   the processor light-sleeps between Wi-Fi beacons; the knob stays connected and Home Assistant
   can still reach it, with a delay of up to one beacon interval. A turn or a touch wakes it (a
-  turn that wakes it is also a step). The CPU runs at 240 MHz while the screen is active or on the
+  turn that wakes it is also a step). The CPU runs at 160 MHz while the screen is active or on the
   charger, at 80 MHz while dimmed. The LED ring is switched off while the knob sleeps (it was dark
   then already): its driver would otherwise keep the chip awake. The config log says
-  `Power management: 80-240 MHz, light sleep with the screen off`.
+  `Power management: 80-160 MHz, light sleep with the screen off`, and `Last reset:` why the
+  chip last started.
 - **The screen event.** The knob tells Home Assistant when its screen goes off and comes back
   (`screen`, `off` / `on`); while it is off, Sound's once-a-second pushes wait.
 - Any touch or turn switches Wi-Fi on. The knob shows "Connecting…" until Home Assistant is back
@@ -364,14 +365,26 @@ Home Assistant gets four entities from the firmware (and the raw `Battery voltag
     in a row (10 s). The first reading at boot decides alone.
   - The rail rising: at least 20 mV in each of two 2-minute windows, with no screen or Wi-Fi change
     from 5 minutes before them (a charger with a flat cell, below 4.20 V).
+  - The rail jumping (amendment 23): a reading at least 0.15 V above the average, at 3.95 V or
+    more, on two readings in a row is the charger plugged in, seen within 10 s (a flat cell: 3.58 V
+    to 4.05 V at once). A jump down, or the rail below 3.95 V, is it pulled out. A charger seen by
+    a jump stays until then (a flat cell's rail rises too slowly for the ten-minute steady rule).
+  - **After a boot with the rail at 4.0 V or more** no percentage is sampled for 10 minutes: a full
+    cell on battery and a flat one on a charger read alike, and the trend needs that long.
   - **Blind spot:** a just-charged cell can stay at 4.19 V or more on battery for a while after
     unplugging (inference). Until it sags below, the knob still reads as on the charger, and a boot
     in that state reads as USB. A near-full cell on USB can read just above 4.20 V, so the margin
     is about 20 mV.
 - **Probably full:** on the charger 3 hours without a break (an estimate for a cell of up to about
   1000 mAh at the charger's ~0.45 A; inference). Off when the knob leaves the charger.
-- **Battery low:** at 20 %, until the charger is seen or the percentage exceeds 30 %. Notify a phone
-  from it.
+- **Battery low:** at 25 %, until the charger is seen or the percentage exceeds 35 %. Notify a phone
+  from it. Low reached while Wi-Fi is off (the knob asleep) switches Wi-Fi on for 2 minutes so
+  Home Assistant learns it at once; the screen stays off.
+- **Last reset** (diagnostic): why the chip last started, read at boot: `power on`, `brown-out` (the
+  supply dipped, e.g. a weak cell under a radio peak), `deep sleep wake`, `software restart`
+  (an OTA), `crash`, a watchdog.
+- **Low and off the charger** Wi-Fi transmits at 15 dBm at most (ESPHome's default is 20), which
+  lowers the radio's current peaks on a weak cell; the default comes back on the charger.
 
 **The percentage is sampled in one load state.** The knob takes a sample only while the screen is
 dimmed or off and the radio quiet: no event sent, no push received, no screen or Wi-Fi change for
@@ -384,12 +397,12 @@ least 15 s). Between samples it holds.
   for 10 minutes while the cell's surface charge settles. The next sample then replaces it. It may
   go up only after a real charge (on USB for 30 minutes or more, or the rail at 4.15 V while
   rising); otherwise it can only go down.
-- Near empty (a loaded reading at 10 % or less) it falls at once, so the power-down also comes
+- Near empty (a loaded reading at 15 % or less) it falls at once, so the power-down also comes
   during a long session. Low and the power-down use this same percentage.
 
 ### The power-down when empty
 
-- At 10 % or less for 30 s, off the charger, the knob shows "Connect the charger" for 10 s. Turns
+- At 15 % or less for 30 s, off the charger, the knob shows "Connect the charger" for 10 s. Turns
   and touches do nothing meanwhile.
 - Then it turns the ring and the backlight off, sends the display to sleep (DISPOFF, SLPIN), puts
   the haptic driver in standby and holds its outputs: the backlight low, the display's and the
@@ -398,7 +411,7 @@ least 15 s). Between samples it holds.
   it sleeps.
 - A turn (GPIO1, GPIO2) or a touch (the touch interrupt, GPIO7) wakes it. A wake line already low is
   left out of that sleep.
-- Woken and still at 10 % or less, it shows the message without starting Wi-Fi and watches the rail
+- Woken and still at 15 % or less, it shows the message without starting Wi-Fi and watches the rail
   for 90 s. USB, or the rail rising, starts it as usual and counts as on the charger. (Rising: from
   10 s after the wake, the median of three readings at least 30 mV above its lowest since, four
   readings in a row: a charger on a flat cell.) Otherwise it sleeps again.
