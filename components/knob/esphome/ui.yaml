@@ -140,6 +140,17 @@ binary_sensor:
     device_class: battery
     lambda: 'return id(knob).battery_low();'
 
+# Why the knob last started (SPEC-059 amendment 23): a brown-out is a supply that dipped (a weak
+# cell under a radio peak); read once at boot.
+text_sensor:
+  - platform: template
+    name: Last reset
+    id: knob_last_reset
+    entity_category: diagnostic
+    icon: mdi:restart-alert
+    update_interval: never
+    lambda: 'return std::string(esphome::knob_ui::KnobUI::reset_reason());'
+
 script:
   # Called by hardware.yaml for every detent.
   - id: knob_step
@@ -172,6 +183,7 @@ esphome:
             id: knob_ring
             brightness: 100%  # knob_ui sets each LED's level
             effect: Knob
+        - component.update: knob_last_reset
 
 # Inter (SIL Open Font License 1.1), from Google Fonts at build time. Latin Core carries German and
 # Polish; the large size is for numbers only. The icons: a subset of Material Design Icons (the
