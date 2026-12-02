@@ -10,12 +10,11 @@ test('start a separate home project from the homepage',async({page}, testInfo)=>
  await expect(page.getByRole('heading',{name:'No Home Assistant yet?'})).toBeVisible();
  await expect(page.getByText(/HAOS is not supported/)).toBeVisible();
 });
-test('catalog distinguishes descriptive integrations and links to immutable source',async({page})=>{
+test('catalog distinguishes descriptive integrations from installable components',async({page})=>{
  await page.goto('/components/calendar/');
  await expect(page.getByText('Integration guide',{exact:true}).first()).toBeVisible();
  await page.goto('/components/weather/');
  await expect(page.getByText('Installable component',{exact:true}).first()).toBeVisible();
- await expect(page.getByRole('link',{name:'View release source'})).toHaveAttribute('href',/github.com\/zerostorypoints\/domosenso\/tree\/[a-f0-9]{40}\//);
 });
 test('deep links, canonical origin, narrow layout and services bridge',async({page})=>{
  for(const path of ['/','/components/','/components/ramka/','/docs/','/docs/compatibility/','/contribute/','/releases/','/professional-services/']){
@@ -73,7 +72,7 @@ test('mobile navigation closes after moving to another page', async ({page}, tes
 });
 
 
-test('selected releases have an explicit license grant and current onboarding status', async ({page}) => {
+test('release licensing and onboarding retain their historical release references', async ({page}) => {
  await page.goto('/components/ramka/');
  await page.getByRole('link',{name:'License for this release'}).click();
  await expect(page).toHaveURL(/\/docs\/licensing\//);

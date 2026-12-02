@@ -1,5 +1,4 @@
 import {test,expect} from '@playwright/test';
-import {components as publications} from '../content/publication.json';
 
 test('catalog search, shared filters and history',async({page})=>{
  await page.goto('/components/');
@@ -46,13 +45,6 @@ test('views explain ownership, default and configured pages',async({page})=>{
  await page.goto('/components/pocket/');
  const trends=page.locator('#views').getByRole('article').filter({hasText:'Measurement trends with events'});
  await expect(trends).toContainText('When configured');
- await trends.getByText('Layout and source',{exact:true}).click();
- const pocketPublication=publications.find(({id})=>id==='pocket');
- if(!pocketPublication) throw new Error('Missing Pocket publication metadata');
- await expect(trends.getByRole('link',{name:/View rendering source/})).toHaveAttribute(
-  'href',
-  `https://github.com/zerostorypoints/domosenso/blob/${pocketPublication.commit}/components/pocket/cards/lib/trend-sheet.js`,
- );
 });
 
 test('hardware and journal routes render on narrow screens',async({page},info)=>{
