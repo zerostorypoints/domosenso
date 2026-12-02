@@ -28,6 +28,10 @@ IDLE_CHECK_S = 10
 USER_AGENT = "domosenso"
 
 
+class HATransportError(DomosensoError):
+    """An HTTP request failed without a complete response from Home Assistant."""
+
+
 def ws_url(url: str) -> str:
     """`http(s)://host[:port]` to `ws(s)://host[:port]/api/websocket`."""
     base = url.rstrip("/")
@@ -47,14 +51,14 @@ def _decode(raw: str | bytes, what: str) -> dict:
 
 
 class HA:
-    """Websocket commands (`call`) and REST reads (`rest_get`, `http_status`) for one instance.
+    """Websocket commands and REST requests for one instance.
 
     The websocket connects and authenticates on the first `call`, so a client used only for
     REST never opens one. Sequential use only: one `call` at a time (no `asyncio.gather` on one
     instance), because a call reads the shared socket until its own result arrives.
 
     `timeout` (seconds) bounds the connect, each authentication read, each call's wait for its
-    result and each REST request.
+    result and each REST request. A caller can give `rest_post` a longer timeout.
 
     The host is looked up once, IPv4 first (`resolve`), and every socket goes to that address
     while the URL keeps the name (Host header, TLS).
@@ -186,19 +190,24 @@ class HA:
             await self._drop()
             raise DomosensoError(f"subscription {subscription}: websocket failed: {e}") from e
 
-    def _request(self, path: str) -> tuple[int, bytes]:
-        req = urllib.request.Request(self.url + path, headers={"Authorization": f"Bearer {self._token}", "User-Agent": USER_AGENT})
+    def _request(self, path: str, *, data: dict | None = None, timeout: float | None = None) -> tuple[int, bytes]:
+        headers = {"Authorization": f"Bearer {self._token}", "User-Agent": USER_AGENT}
+        body = None
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(data).encode()
+        req = urllib.request.Request(self.url + path, data=body, headers=headers)
         try:
             try:
                 if self._opener is None:
                     self._opener = resolve.opener(self._host)
-                with self._opener.open(req, timeout=self._timeout) as resp:
+                with self._opener.open(req, timeout=self._timeout if timeout is None else timeout) as resp:
                     return resp.status, resp.read()
             except urllib.error.HTTPError as e:
                 return e.code, e.read()
         except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
             reason = repr(e) if isinstance(e, http.client.HTTPException) else getattr(e, "reason", e)
-            raise DomosensoError(f"GET {path}: {reason}") from e
+            raise HATransportError(f"{req.get_method()} {path}: {reason}") from e
 
     async def rest_get(self, path: str) -> Any:
         status, body = await asyncio.to_thread(self._request, path)
@@ -208,6 +217,13 @@ class HA:
             return json.loads(body)
         except ValueError as e:
             raise DomosensoError(f"GET {path}: response is not JSON: {e}") from e
+
+    async def rest_post(self, path: str, data: dict, *, timeout: float | None = None) -> None:
+        status, _ = await asyncio.to_thread(self._request, path, data=data, timeout=timeout)
+        if status in (502, 504):  # a gateway can lose the response after forwarding the request
+            raise HATransportError(f"POST {path}: HTTP {status}")
+        if not 200 <= status < 300:
+            raise DomosensoError(f"POST {path}: HTTP {status}")
 
     async def http_status(self, path: str) -> int:
         """The status code of a GET; 4xx and 5xx are returned, not raised."""

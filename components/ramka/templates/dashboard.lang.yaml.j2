@@ -145,8 +145,8 @@
 # language [[ lang ]]. Edit the inputs and render again rather than editing this file.
 #
 # The tablet's only dashboard. One view; each section is visible in exactly one state of the
-# helpers from the ramka package, so the tablet shows one thing at a time. No navigation, no
-# more-info on the ambient cards: the frame must never sit in a dialog. kiosk-mode hides header
+# helpers from the ramka package, so the tablet shows one thing at a time. The optional air details
+# close after 45 seconds without interaction. kiosk-mode hides header
 # and sidebar for the tablet's user; ?disable_km on the URL shows them again.
 title: Ramka
 [%- if inputs.kiosk_user is defined %]
@@ -235,20 +235,20 @@ views:
             # left and right step through the views of the page on screen, the plant pages or the
             # photos of the series (SPEC-026). While paused, both keep the pause.
             swipe:
-              [%- if inputs.floorplan | default(false) %]
-              # floorplan (SPEC-028): on the controls, left and right switch between the controls
-              # and the plan; the calendar keeps the plain rule below.
               - conditions:
                   - entity: input_select.[[ p ]]_mode
                     states: [controls]
+                prevent_vertical_scroll: true
                 up: script.[[ p ]]_swipe_up
                 down: script.[[ p ]]_swipe_down
+                [%- if inputs.floorplan | default(false) %]
+                # Left and right switch between the controls and the plan (SPEC-028).
                 left: script.[[ p ]]_controls_plan_toggle
                 right: script.[[ p ]]_controls_plan_toggle
-              [%- endif %]
+                [%- endif %]
               - conditions:
                   - entity: input_select.[[ p ]]_mode
-                    states: [controls, calendar]
+                    states: [calendar]
                 up: script.[[ p ]]_swipe_up
                 down: script.[[ p ]]_swipe_down
               [%- if mp %]
@@ -571,6 +571,20 @@ views:
         cards:
           - type: custom:air-card
             height: calc([[ vh ]] - 272px)
+            lang: [[ lang ]]
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            rotation_hold:
+              start: script.[[ p ]]_air_trend_open
+              timer: timer.[[ p ]]_air_trend
+              music: binary_sensor.[[ p ]]_music_view
+              [%- if air_many %]
+              room: [[ loop.index0 ]]
+              [%- endif %]
+            [%- endif %]
+            [%- if inputs.trend_events | default([]) %]
+            trend_events: [[ inputs.trend_events | yaml ]]
+            [%- endif %]
             [%- if air_many %]
             title: [[ air.label | yaml ]]
             [%- endif %]

@@ -73,7 +73,7 @@ def _ordered(areas: list[dict], floors: list[dict]) -> list[dict]:
     return [a for _, a in sorted(enumerate(areas), key=key)]
 
 
-def _candidates(kind: dict, area_id: str, sensors: list[dict], states: dict) -> list[dict]:
+def _candidates(kind: dict, sensors: list[dict], states: dict) -> list[dict]:
     def cls(reg: dict) -> str | None:
         return (states.get(reg["entity_id"]) or {}).get("attributes", {}).get("device_class")
 
@@ -113,17 +113,24 @@ def report(registry: dict, store: dict | None, home: dict | None, quick_inputs: 
     auto = store.get("auto") or {}
 
     by_area: dict[str, list[dict]] = {}
+    sensors: list[dict] = []
     for reg in registry.get("entities", []):
         if not reg.get("entity_id", "").startswith("sensor.") or not _shown(reg):
             continue
         device = devices.get(reg.get("device_id")) if reg.get("device_id") else None
         if device and device.get("disabled_by"):
             continue
+        sensors.append(reg)
         area = reg.get("area_id") or (device or {}).get("area_id")
         if area:
             by_area.setdefault(area, []).append(reg)
+    home_candidates = {
+        kind["id"]: {candidate["id"]: candidate for candidate in _candidates(kind, sensors, states)}
+        for kind in kinds if kind["pick"] == "device" and not kind.get("ha")
+    }
 
     entities = {e["entity_id"]: e for e in registry.get("entities", []) if e.get("entity_id")}
+    entity_devices = dict.fromkeys(states) | {eid: entry.get("device_id") for eid, entry in entities.items()}
     lit: list[str] = []
     defaults: dict[str, dict] = {}
     lines: list[tuple[str, ...]] = []
@@ -183,9 +190,10 @@ def report(registry: dict, store: dict | None, home: dict | None, quick_inputs: 
         entry = {"area": aid, "name": area.get("name") or aid, "floor": area.get("floor_id"), "type": area_type,
                  "type_source": type_source, "checked": checked, "checked_source": checked_source, "kinds": {}}
         for kind in kinds:
-            candidates = _candidates(kind, aid, by_area.get(aid, []), states)
+            candidates = _candidates(kind, by_area.get(aid, []), states)
             choice, source = _resolve(kind, area, given, stored, aid in picked and kind["id"] in picked[aid], candidates,
-                                      aid in auto and kind["id"] in auto[aid])
+                                      aid in auto and kind["id"] in auto[aid], home_candidates.get(kind["id"], {}),
+                                      entity_devices)
             if choice:
                 lines.append(("main", aid, kind["id"], *choice, f"({source})"))
             elif source is None and len(candidates) > 1:
@@ -260,7 +268,7 @@ def _unclassified(device_id: str, registry: dict, states: dict) -> list[str]:
 
 
 def _resolve(kind: dict, area: dict, given: dict, stored: dict, was_picked: bool, candidates: list[dict],
-             is_auto: bool = False):
+             is_auto: bool, home_candidates: dict, entity_devices: dict):
     """(entities, source) of the area's main sensor of a kind, as Pocket resolves it; ((), source)
     for a choice of None, ((), None) when nothing chose."""
     value = stored.get(kind["id"])
@@ -272,8 +280,20 @@ def _resolve(kind: dict, area: dict, given: dict, stored: dict, was_picked: bool
             return tuple(fields), "home-assistant"
     elif isinstance(value, str) and value:
         found = next((c for c in candidates if c["id"] == value), None)
-        readings = dict(found["readings"]) if found else {}
-        readings.update({k: v for k, v in (stored.get(f"{kind['id']}_readings") or {}).items() if v})
+        if not found and kind["pick"] == "device":
+            if is_auto:
+                return (), "auto"
+            found = home_candidates.get(value)
+        classified = found["readings"] if found else {}
+        readings = dict(classified)
+        defaults = given.get(kind["id"])
+        if found and kind["pick"] == "device" and isinstance(defaults, dict):
+            for key, entity in defaults.items():
+                if entity_devices.get(entity) == found["id"]:
+                    readings.setdefault(key, entity)
+        for key, entity in (stored.get(f"{kind['id']}_readings") or {}).items():
+            if entity and (kind["pick"] != "device" or key not in classified or entity in entity_devices):
+                readings[key] = entity
         return (tuple(readings.values()) or (value,)), "auto" if is_auto else "pocket"
     default = given.get(kind["id"])
     if isinstance(default, dict) and any(default.values()):

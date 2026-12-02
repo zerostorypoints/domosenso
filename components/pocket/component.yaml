@@ -4,7 +4,7 @@
 # Assistant at run time, levels (good / fair / poor) are computed in the card (cards/lib/level.js).
 # How a home uses it: README.md; upgrade notes: UPGRADE.md.
 id: pocket
-version: 0.2.0
+version: 0.3.1
 summary: A phone dashboard for the home's rooms, lights, climate and air
 description_key: meta.description
 photo: null
@@ -28,6 +28,16 @@ inputs:
   title:                        # the dashboard's title
     type: string
     default: Home
+  trend_events:                 # optional Recorder state rules for a reading's trend sheet
+    type: "list[object]"
+    default: []
+    example:
+      - measurement: sensor.dining_co2
+        label: Patio window
+        display: bands
+        rules:
+          - {state: open, when: {binary_sensor.patio_window: ["on"]}}
+          - {state: closed, when: {binary_sensor.patio_window: ["off"]}}
   floorplan:                    # true: the floorplan component's card on each area page (the area's room) and
     type: bool                  # the floor plan view (#/floorplan, a bar item each person may turn on). Needs
     default: false              # the floorplan component added and its plan pushed (SPEC-028)

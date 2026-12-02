@@ -46,7 +46,7 @@ function millis(value, unit) {
 
 // The recorder's rows of some entities, each as {t, s}: when it changed and its state text; one
 // call for all of them.
-async function historyRowsOf(hass, entityIds, start, end) {
+export async function historyRowsOf(hass, entityIds, start, end) {
   const result = await hass.callWS({
     type: "history/history_during_period",
     start_time: new Date(start).toISOString(),
@@ -70,12 +70,16 @@ async function historyRows(hass, entityId, start, end) {
 }
 
 export async function historyPoints(hass, entityId, start, end) {
-  return (await historyRows(hass, entityId, start, end)).map(({ t, s }) => ({ t, v: numeric(s) }));
+  return numericPoints(await historyRows(hass, entityId, start, end));
 }
 
 export async function historyPointsOf(hass, entityIds, start, end) {
   const rows = await historyRowsOf(hass, entityIds, start, end);
-  return Object.fromEntries(Object.entries(rows).map(([id, list]) => [id, list.map(({ t, s }) => ({ t, v: numeric(s) }))]));
+  return Object.fromEntries(Object.entries(rows).map(([id, list]) => [id, numericPoints(list)]));
+}
+
+export function numericPoints(rows) {
+  return rows.map(({ t, s }) => ({ t, v: numeric(s) }));
 }
 
 export const STATE_RANGES = ["24h", "7d"];

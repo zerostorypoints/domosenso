@@ -185,8 +185,12 @@ components:
   `<config>/.domosenso/predeploy-<timestamp>/` on the target and `.domosenso/deploys/<target>/<timestamp>/`
   locally; copy; `check_config` inside the container, counting the `ERROR:` lines as well as the exit
   code (`check_config` exits 0 on a broken automation-blueprint instance); on any error put the old
-  files back and stop before the restart; then resources; then `docker restart -t 120`; then wait for
-  the API. YAML dashboards are parsed with `yaml.safe_load` before the copy (check_config does not
+  files back and stop before the restart. After applying the resources, if a restart is required,
+  call `homeassistant.restart` with the target's administrator token. Verify that the Home Assistant
+  Container image's s6 supervisor started a new Core process, then wait for the API to report
+  `RUNNING` outside recovery mode. This keeps the Docker container running during a planned
+  deployment. The local rootless staging runner launches Core directly, so it still uses a Docker
+  restart. YAML dashboards are parsed with `yaml.safe_load` before the copy (check_config does not
   read them).
 - `deploy production` prints the plan and asks for the word `production` on the terminal; a
   non-interactive run needs `--confirm <plan hash>`, the hash of the current plan; it fails if the plan

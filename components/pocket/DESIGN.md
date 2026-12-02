@@ -113,9 +113,15 @@ it. A tap opens the page. An aspect the home lacks has no tile.
 a 24 h / 7 d / 30 d switch, and Home Assistant's own chart (history-graph for 24 h, statistics-graph
 with mean/min/max for 7 d and 30 d), as the Ramka draws them.
 
+A reading paired with Recorder events uses a shared time axis for 4 h and 24 h. A contact
+adds opening bands behind the line. A process puts its phases on a separate track below the
+line. In either case the legend names the states and shows their intervals. Stripes represent
+periods without a known state.
+
 **It is the sensor's sheet, not the reading's**: when the device measures more than one thing, the
 title is a native drop-down of its measurements (`lib/measurements.js`), the entry point chosen; a
-pick keeps the period. A new reading type gets this for free when it lives on the same device.
+pick keeps the period when both readings offer it. A new reading type gets this for free when it
+lives on the same device.
 
 ### 4.4 Sheets
 

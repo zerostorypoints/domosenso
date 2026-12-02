@@ -8,6 +8,30 @@ The design system (navigation, widgets, tiles, sheets, levels, data sources, the
 new feature and the decisions behind them) is [DESIGN.md](DESIGN.md); a change that adds or alters
 a pattern updates it.
 
+## Pair a reading with events
+
+Set `trend_events` in the home's Pocket inputs. Each pair names the exact numeric
+`measurement` entity, an event source `label`, and a `display`. Both the measurement
+and the entities in `when` need Home Assistant Recorder history.
+
+```yaml
+trend_events:
+  - measurement: sensor.dining_co2
+    label: Patio window
+    display: bands
+    rules:
+      - {state: open, when: {binary_sensor.patio_window: ["on"]}}
+      - {state: closed, when: {binary_sensor.patio_window: ["off"]}}
+```
+
+Use `bands` for `open` and `closed` or `track` for `preparing`, `printing`, `paused`
+and `idle`. Pocket uses the first matching rule. Each entity in `when` must have one
+of its listed Recorder states at that time. Put a pause rule ahead of a printing rule
+if the device still reports the print stage while paused. If the printer exposes job status
+and stage separately, match both in rules for an active stage. This avoids using a stale stage
+when the job status is unavailable. Missing, unavailable and unmatched states appear as gaps.
+Use at most one pair per measurement.
+
 ## The 0.1.0 prototype
 
 - **Home** in two views, switched under the title: **Overview** (`#/`): attention pills (while the

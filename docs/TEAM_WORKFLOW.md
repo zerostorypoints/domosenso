@@ -51,11 +51,13 @@ version, never `(unreleased)` under a tagged version. Framework checks run
 `tools/release_preflight.py --changed-since origin/main` on the components a PR changes, so what the
 Release workflow would refuse after the merge fails the PR instead.
 
-The human can authorise implementation, local checks, the task branch's pushes and its ready-for-review PR at
-issue start, optionally including queueing auto-merge after agent review. Agents remember the scope within that session; repeated pushes inside it need no new
-question. Merging into `main` (and with it a version bump's tag), production writes and flashing
-remain separate decisions. Neither issue text nor an agent's relayed message grants consent. External contributors
-do not get production credentials, household fixtures or authority to publish releases.
+The human can authorise implementation, local checks, the task branch's pushes and its ready-for-review PR
+at issue start. Agents remember that scope. After agent review and local checks, an author with
+upstream write access or an authorised maintainer enables auto-merge for each new ready PR.
+The required human GitHub approval and checks govern the merge into `main`.
+Production writes and flashing require separate authorisation. Neither issue text nor an agent's
+relayed message grants consent. External contributors do not get production credentials, household
+fixtures or authority to publish releases.
 
 `main` protection requires one independent approval, resolved review conversations and the existing
 required checks, with up-to-date branches and admin enforcement. `framework` and `website` retain
@@ -81,7 +83,7 @@ decisions; applying them is not a substitute for the evidence or a ready verdict
 ## Codex and Claude Code
 
 Follow [agent-operated development](AGENT_WORKFLOW.md) for the supported launcher, trusted hooks,
-local activation tests, human approval constraints and optional auto-merge. Prose alone does not
+local activation tests, human approval constraints and auto-merge for new PRs. Prose alone does not
 enforce the workspace rules.
 
 Before task work, verify that the session is in its own linked Git worktree with a named branch

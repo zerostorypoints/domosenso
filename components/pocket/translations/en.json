@@ -147,7 +147,9 @@
         },
         "choose": "{count} sensors here: choose the main one",
         "no_candidates": "No sensor of this kind in this area",
-        "missing": "no longer in this area",
+        "this_area": "This area",
+        "rest_of_home": "Rest of the home",
+        "missing": "no longer available",
         "save_error": "The area setting could not be saved",
         "source": {
           "pocket": "Set in Pocket",
@@ -269,9 +271,19 @@
       "trend": {
         "period": "Period",
         "range": {
+          "4h": "4 h",
           "24h": "24 h",
           "7d": "7 d",
           "30d": "30 d"
+        },
+        "event": {
+          "open": "Open",
+          "closed": "Closed",
+          "preparing": "Preparing",
+          "printing": "Printing",
+          "paused": "Paused",
+          "idle": "No job",
+          "gap": "No signal"
         },
         "loading": "Loading…",
         "empty": "No data for this period",

@@ -147,7 +147,9 @@
         },
         "choose": "{count} Sensoren hier: den Hauptsensor wählen",
         "no_candidates": "Kein Sensor dieser Art in diesem Bereich",
-        "missing": "nicht mehr in diesem Bereich",
+        "this_area": "Dieser Bereich",
+        "rest_of_home": "Übriges Zuhause",
+        "missing": "nicht mehr verfügbar",
         "save_error": "Die Bereichseinstellung konnte nicht gespeichert werden",
         "source": {
           "pocket": "In Pocket gewählt",
@@ -269,9 +271,19 @@
       "trend": {
         "period": "Zeitraum",
         "range": {
+          "4h": "4 h",
           "24h": "24 h",
           "7d": "7 T",
           "30d": "30 T"
+        },
+        "event": {
+          "open": "Offen",
+          "closed": "Geschlossen",
+          "preparing": "Vorbereitung",
+          "printing": "Druck",
+          "paused": "Pause",
+          "idle": "Kein Auftrag",
+          "gap": "Kein Signal"
         },
         "loading": "Wird geladen…",
         "empty": "Keine Daten für diesen Zeitraum",

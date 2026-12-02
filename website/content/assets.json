@@ -16,6 +16,14 @@
     "scope": "fictional"
   },
   {
+    "path": "/previews/pocket-trends.png",
+    "alt": "Illustration of a CO₂ line with window-opening bands and a PM2.5 line above a printer status track, using fictional readings",
+    "kind": "illustration",
+    "credit": "DomoSenso",
+    "license": "Apache-2.0",
+    "scope": "fictional"
+  },
+  {
     "path": "/previews/plants.svg",
     "alt": "Illustration of plant care with fictional readings",
     "kind": "illustration",

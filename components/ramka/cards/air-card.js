@@ -42,6 +42,8 @@
 //     levels: [[{entity: input_number.ramka_air_co2_raised, default: 800}], [{entity: input_number.ramka_air_co2_high, default: 1200}], [null]]
 
 import { createT } from "./lib/i18n.js";
+import { eventsOf } from "./lib/air-trend-data.js";
+import { openAirTrend } from "./lib/air-trend-dialog.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -60,6 +62,9 @@ class AirCard extends HTMLElement {
   setConfig(config) {
     if (!config.tiles || !config.tiles.length) throw new Error("air-card: tiles is required");
     this._config = config;
+    this._built = null;
+    const readings = [...config.tiles, ...(config.score ? [config.score] : [])];
+    this._pairs = new Map(readings.map(({ entity }) => [entity, eventsOf(config.trend_events, entity)]));
   }
 
   getCardSize() {
@@ -108,6 +113,13 @@ class AirCard extends HTMLElement {
     const score = this._scoreShown() ? this._config.score : null;
     const cols = Math.max(1, Math.ceil(tiles.length / 2));
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    const tileMarkup = (tile, index, extra) => {
+      const paired = this._pairs.get(tile.entity);
+      return `<button class="tile${extra}" data-i="${index}" type="button" aria-haspopup="dialog" data-own-tap>
+        <span class="name"></span><span class="value"></span><span class="label"></span>
+        ${paired ? '<ha-icon icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : ""}
+      </button>`;
+    };
     root.innerHTML = `
       <style>
         :host { display: block; height: 100%; }
@@ -118,6 +130,12 @@ class AirCard extends HTMLElement {
         .title { grid-column: 1 / -1; font-size: calc(6 * var(--u)); color: var(--secondary-text-color); }
         .tile { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0;
                 border-radius: calc(2 * var(--u)); background: var(--secondary-background-color); }
+        button.tile { position: relative; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
+                      -webkit-tap-highlight-color: transparent; }
+        button.tile:active { filter: brightness(.94); }
+        button.tile:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -3px; }
+        button.tile ha-icon { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
+          --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
         .score, .single { grid-row: span 2; }
         .name { font-size: calc(6 * var(--u)); color: var(--secondary-text-color); white-space: nowrap; }
         .value { font-size: calc(15 * var(--u)); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -128,9 +146,31 @@ class AirCard extends HTMLElement {
       </style>
       <ha-card>
         ${this._config.title ? `<div class="title"></div>` : ""}
-        ${score ? `<div class="tile score" data-i="score"><div class="name"></div><div class="value"></div><div class="label"></div></div>` : ""}
-        ${tiles.map((_, i) => `<div class="tile${tiles.length === 1 ? " single" : ""}" data-i="${i}"><div class="name"></div><div class="value"></div><div class="label"></div></div>`).join("")}
+        ${score ? tileMarkup(score, "score", " score") : ""}
+        ${tiles.map((tile, i) => tileMarkup(tile, i, tiles.length === 1 ? " single" : "")).join("")}
       </ha-card>`;
+    for (const trigger of root.querySelectorAll("button.tile")) {
+      const tile = trigger.dataset.i === "score" ? score : tiles[Number(trigger.dataset.i)];
+      const pair = this._pairs.get(tile.entity);
+      if (pair) {
+        trigger.setAttribute("aria-description", pair.label);
+        trigger.querySelector("ha-icon").title = pair.label;
+      }
+      let press;
+      trigger.addEventListener("pointerdown", ({ clientX, clientY }) => { press = { clientX, clientY }; });
+      trigger.addEventListener("click", (event) => {
+        // A page swipe can end on the same wide tile and still produce a mouse click.
+        const dragged = event.detail && press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 12;
+        press = null;
+        if (dragged) return;
+        openAirTrend({
+          hass: this._hass, lang: this._config.lang, title: this._config.title,
+          modeEntity: this._config.mode_entity, rotationHold: this._config.rotation_hold,
+          tile, readings: [...(score ? [score] : []), ...tiles],
+          pairs: this._pairs, trigger, t,
+        });
+      });
+    }
     if (this._config.height) this.style.height = this._config.height;
     if (this._config.title) root.querySelector(".title").textContent = this._config.title;
     this._tiles = tiles;

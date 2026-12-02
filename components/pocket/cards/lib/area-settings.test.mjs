@@ -26,8 +26,7 @@ function hassOf(admin = true) {
   };
 }
 
-function ctxOf({ admin = true, store } = {}) {
-  const hass = hassOf(admin);
+function ctxOf({ admin = true, store, hass = hassOf(admin) } = {}) {
   const sets = [];
   const model = homeModel(hass, {}, store);
   const ctx = { hass, lang: "en", t: (k, v) => translate({ locale: { language: "en" } }, k, v), sets, sheets: [], routes: [],
@@ -61,6 +60,99 @@ test("the page: a Type row, then a row per kind; each a drop-down on the right, 
   assert.equal(text(row(el, "air").querySelector("small")), "Found automatically: the only one here");
   assert.equal(el.querySelector(".admin").hidden, true);
   assert.ok([...el.querySelectorAll(".pick")].every((r) => r.tagName === "LABEL"), "a tap on the name opens the drop-down");
+});
+
+test("main sensor options put this room first, using the entity's area before the device's", () => {
+  const hass = hassOf();
+  Object.assign(hass.devices, {
+    hall_sensor: { name: "Hall sensor", area_id: "hall" },
+    split: { name: "Split sensor", area_id: "hall" },
+    disabled: { name: "Disabled sensor", area_id: "living_room", disabled_by: "user" },
+  });
+  const sensors = {
+    "sensor.hall_t": { device_id: "hall_sensor" },
+    "sensor.split_t": { device_id: "split", area_id: "living_room" },
+    "sensor.split_other_t": { device_id: "split" },
+    "sensor.moved_t": { device_id: "a", area_id: "hall" },
+    "sensor.unassigned_t": {},
+    "sensor.hidden_t": { area_id: "hall", hidden_by: "user" },
+    "sensor.disabled_t": { device_id: "disabled", area_id: "hall" },
+    "sensor.diag_t": { area_id: "hall", entity_category: "diagnostic" },
+  };
+  for (const id of Object.keys(sensors)) hass.states[id] = st(20, { device_class: "temperature" });
+  hass.states["sensor.hall_h"] = st(55, { device_class: "humidity" });
+  hass.entities = { ...Object.fromEntries(Object.entries(sensors).map(([id, reg]) => [id, { entity_id: id, ...reg }])),
+    "sensor.hall_h": { entity_id: "sensor.hall_h", area_id: "hall" }, ...hass.entities };
+  hass.areas.living_room.temperature_entity_id = "sensor.hall_t";
+  const ctx = ctxOf({ hass });
+  const select = row(render(ctx, "living_room"), "climate").querySelector("select");
+  assert.deepEqual([...select.querySelectorAll("option")].map((o) => o.value),
+    ["", "split", "a", "b", "hall_sensor", "entity:sensor.unassigned_t"]);
+  assert.deepEqual([...select.querySelectorAll("optgroup")].map((group) => group.label), ["This area", "Rest of the home"]);
+  assert.equal(select.value, "hall_sensor", "the existing Home Assistant assignment stays selected");
+  pick(select, "split");
+  assert.deepEqual(ctx.sets.at(-1), ["living_room", { kind: "climate", choice: "split", readings: { temperature: "sensor.split_t" } }]);
+  pick(select, "entity:sensor.unassigned_t");
+  assert.deepEqual(ctx.sets.at(-1), ["living_room", { kind: "climate", choice: "entity:sensor.unassigned_t",
+    readings: { temperature: "sensor.unassigned_t" } }]);
+});
+
+test("another area's air device is available for a manual pick", () => {
+  const ctx = ctxOf();
+  const el = render(ctx, "hall");
+  const air = row(el, "air").querySelector("select");
+  assert.equal(air.value, "", "the only candidate elsewhere isn't automatically picked");
+  assert.deepEqual([...air.querySelectorAll("option")].map((o) => o.value), ["", "air"]);
+  pick(air, "air");
+  assert.deepEqual(ctx.sets.at(-1), ["hall", { kind: "air", choice: "air", readings: { co2: "sensor.air_co2" } }]);
+});
+
+test("a saved air device from another area keeps its readings", () => {
+  const ctx = ctxOf({ store: { areas: { hall: { air: "air" } } } });
+  const el = render(ctx, "hall");
+  const air = row(el, "air").querySelector("select");
+  assert.equal(air.value, "air");
+  assert.deepEqual(ctx.home.model.rooms.find((r) => r.id === "hall").air, { co2: "sensor.air_co2" });
+  assert.ok(el.querySelector('[data-reading="score"] select'));
+});
+
+test("a saved external air device uses its replacement classified sensor and keeps available overrides", () => {
+  const hass = hassOf();
+  delete hass.entities["sensor.air_co2"];
+  delete hass.states["sensor.air_co2"];
+  hass.entities["sensor.replacement_co2"] = { entity_id: "sensor.replacement_co2", device_id: "air" };
+  hass.states["sensor.replacement_co2"] = st(600, { device_class: "carbon_dioxide" });
+  const store = {
+    areas: { hall: { air: "air", air_readings: { co2: "sensor.air_co2", score: "sensor.air_score" } } },
+  };
+  const hall = ctxOf({ hass, store }).home.model.rooms.find((item) => item.id === "hall");
+  assert.deepEqual(hall.air, { co2: "sensor.replacement_co2", score: "sensor.air_score" });
+});
+
+test("an automatically selected air device stops supplying its old room after a move", () => {
+  const hass = hassOf();
+  hass.devices.air.area_id = "hall";
+  const store = {
+    areas: { living_room: { air: "air" } },
+    picked: { living_room: ["air"] },
+    auto: { living_room: ["air"] },
+  };
+  const ctx = ctxOf({ hass, store });
+  const room = ctx.home.model.rooms.find((item) => item.id === "living_room");
+  assert.ok(room.main.air.missing);
+  assert.deepEqual(room.main.air.readings, {});
+  assert.ok(!ctx.home.model.pending.some((entry) => entry.area === "living_room" && entry.kind === "air"));
+  const el = render(ctx, "living_room");
+  const air = row(el, "air").querySelector("select");
+  const unavailable = [...air.options].find((option) => option.selected);
+  assert.ok(unavailable.disabled);
+  assert.match(text(unavailable), /Air monitor · no longer available/);
+  assert.equal(air.querySelector("optgroup option").value, "air");
+  assert.equal(el.querySelector('[data-reading="score"]'), null);
+  pick(air, "");
+  assert.deepEqual(ctx.sets.at(-1), ["living_room", { kind: "air", choice: null, readings: {} }]);
+  pick(air, "air");
+  assert.deepEqual(ctx.sets.at(-1), ["living_room", { kind: "air", choice: "air", readings: { co2: "sensor.air_co2" } }]);
 });
 
 test("a pick and a type are saved through ctx.home.set, the readings of the chosen device with it", async () => {

@@ -30,7 +30,7 @@ container): [what runs where](docs/getting-started.md#what-runs-where).
   "Installation type: Home Assistant Container". Note its address (for example `http://<nas>:8123`)
   and create a long-lived access token (your profile → Security → Long-lived access tokens). Save the
   token in a file outside any repository (`chmod 600`); the onboarding asks for the address and that
-  file's path, never for the token.
+  file's path, never for the token. Use a token from a Home Assistant administrator for deployments.
 - You don't: `/onboard-home` installs it with you from the home template's `compose.yaml` (tried on a
   local container, not yet on a NAS), or you follow your NAS's own steps. Synology DSM with
   Container Manager is the tested host. QNAP, Unraid or a mini PC with Docker take the same path and

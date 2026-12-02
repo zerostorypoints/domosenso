@@ -10,8 +10,8 @@
 //   - Include in checks: a switch, on for every area until the home switches it off; an area off is in
 //     no pill, no "What was checked", no advice and not in the home's air (SPEC-038 §3.2). Its type
 //     never decides this;
-//   - Main sensors: one row per kind of lib/kinds.json, in its order, of its candidates
-//     (lib/kinds.js candidatesOf: each device or sensor by its name) and None; under a device kind
+//   - Main sensors: one row per kind of lib/kinds.json, with None, the area's candidates, then
+//     eligible devices or sensors from the rest of the home; under a device kind
 //     whose chosen device lacks a reading HA does not classify (an air score or index, §3.4), one row
 //     per such reading, of that device's unclassified measurement sensors.
 // A change shows at once and is saved through ctx.home.set (lib/home-store.js, and for climate Home
@@ -39,10 +39,19 @@ function save(root, change) {
   });
 }
 
-function option(value, text) {
+const UNAVAILABLE_PICK = "unavailable:";
+
+function option(value, text, disabled = false) {
+  if (Array.isArray(text)) {
+    const group = el("optgroup");
+    group.label = value;
+    group.append(...text.map(([id, name]) => option(id, name)));
+    return group;
+  }
   const node = el("option");
   node.value = value;
   node.textContent = text;
+  node.disabled = disabled;
   return node;
 }
 
@@ -67,7 +76,7 @@ function shortName(hass, id, deviceName) {
 function fill(select, options, key, holder) {
   if (holder.key === key) return;
   holder.key = key;
-  select.replaceChildren(...options.map(([value, text]) => option(value, text)));
+  select.replaceChildren(...options.map(([value, text, disabled]) => option(value, text, disabled)));
 }
 
 export function renderAreaSettings(ctx, areaId) {
@@ -100,8 +109,9 @@ export function renderAreaSettings(ctx, areaId) {
     entry.main.row.dataset.kind = kind.id;
     entry.main.select.addEventListener("change", () => {
       const main = roomOf(parts.ctx, parts.area)?.main?.[kind.id];
+      const homeCandidates = parts.ctx.home?.model?.homeCandidates?.[kind.id];
       const choice = entry.main.select.value || null;
-      const candidate = main?.candidates?.find((c) => c.id === choice);
+      const candidate = main?.candidates.find((c) => c.id === choice) ?? homeCandidates?.find((c) => c.id === choice);
       save(root, { kind: kind.id, choice, readings: choice ? { ...(candidate?.readings ?? {}) } : {} });
     });
     entry.host = el("div", "readings");
@@ -151,25 +161,35 @@ export function updateAreaSettings(root, ctx) {
 function drawKind(root, parts, entry, room, ctx, admin) {
   const { kind, main: row } = entry;
   const main = room.main?.[kind.id] ?? { candidates: [], readings: {} };
+  const homeCandidates = ctx.home?.model?.homeCandidates?.[kind.id] ?? [];
+  const localIds = new Set(main.candidates.map((c) => c.id));
+  const otherCandidates = homeCandidates.filter((c) => !localIds.has(c.id));
+  const choiceElsewhere = otherCandidates.some((c) => c.id === main.choice);
+  // A moved automatic choice stays unavailable until the person explicitly selects it elsewhere.
+  const movedAutoChoice = main.source === "auto" && main.missing && choiceElsewhere;
   setText(row.name, ctx.t(`card.pocket.areas.kind.${kind.id}`));
-  const options = [["", ctx.t("card.pocket.areas.none")], ...main.candidates.map((c) => [c.id, c.name])];
-  // A choice that is not a candidate (a sensor the inputs name, a device no longer in the area).
-  if (main.choice && !main.candidates.some((c) => c.id === main.choice)) {
+  const options = [["", ctx.t("card.pocket.areas.none")]];
+  if (main.candidates.length) options.push([ctx.t("card.pocket.areas.this_area"), main.candidates.map((c) => [c.id, c.name])]);
+  if (otherCandidates.length) options.push([ctx.t("card.pocket.areas.rest_of_home"), otherCandidates.map((c) => [c.id, c.name])]);
+  // Keep showing explicit assignments outside the candidate list, including missing devices.
+  if (main.choice && !localIds.has(main.choice) && !choiceElsewhere) {
     options.push([main.choice, main.missing ? `${main.name} · ${ctx.t("card.pocket.areas.missing")}` : main.name ?? main.choice]);
   }
+  if (movedAutoChoice) options.push([UNAVAILABLE_PICK, `${main.name} · ${ctx.t("card.pocket.areas.missing")}`, true]);
   fill(row.select, options, JSON.stringify([ctx.lang, options]), row);
-  const value = main.choice ?? "";
+  const value = movedAutoChoice ? UNAVAILABLE_PICK : main.choice ?? "";
   if (row.select.value !== value) row.select.value = value;
   row.select.disabled = !admin;
-  let src = ctx.t(sourceKey(main.source));
+  let src = movedAutoChoice ? "" : ctx.t(sourceKey(main.source));
   if (!main.choice && main.candidates.length > 1) src = ctx.t("card.pocket.areas.choose", { count: main.candidates.length });
   else if (!main.choice && !main.candidates.length) src = ctx.t("card.pocket.areas.no_candidates");
   setText(row.small, src);
 
   // Readings the chosen device has no device class for (§3.4): what the device lacks by class, not
   // what is still unpicked, so a picked reading keeps its row.
-  const device = main.choice && !main.choice.startsWith("entity:") ? main.choice : null;
-  const byClass = main.candidates.find((c) => c.id === device)?.readings ?? {};
+  const device = !movedAutoChoice && main.choice && !main.choice.startsWith("entity:") ? main.choice : null;
+  const candidate = main.candidates.find((c) => c.id === device) ?? otherCandidates.find((c) => c.id === device);
+  const byClass = candidate?.readings ?? {};
   const missing = kind.pick === "device" && device ? kind.readings.filter((r) => !byClass[r.id]) : [];
   const pickable = device ? unclassifiedOf(ctx.hass, device) : [];
   const shown = missing.length && pickable.length ? missing : [];

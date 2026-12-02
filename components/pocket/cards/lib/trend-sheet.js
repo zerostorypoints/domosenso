@@ -44,6 +44,7 @@
 import { level, numberOf } from "./level.js";
 import { comfortOf } from "./areas.js";
 import { RANGES, STATE_RANGES, seriesOf, statesOf } from "./history.js";
+import { EVENT_RANGES, eventsOf, pairedHistory } from "./trend-events.js";
 import { sensorValue } from "./sensors.js";
 import { haChartConfig, haCharts, mountHaChart } from "./ha-chart.js";
 import { measurementsOf } from "./measurements.js";
@@ -55,6 +56,7 @@ const DEFAULT_RANGE = "24h";
 const W = 320;                 // the chart's drawing units; it stretches to the sheet's width
 const H = 150;
 const PAD = 0.08;              // room over and under the line, a share of the value span
+const TICKS = [0, .25, .5, .75, 1];
 const DIGITS = { temperature: 1, humidity: 0, score: 0, co2: 0, pm2_5: 0, voc: 0, nox: 0 };
 
 const COMFORT = { temperature: ["temp_low", "temp_high"], humidity: ["humidity_low", "humidity_high"] };
@@ -102,6 +104,31 @@ export const TREND_STYLE = `
   .trend .state { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center;
                   font-size: 15px; color: var(--mut); text-align: center; }
   .trend .axis { display: flex; justify-content: space-between; margin-top: 6px; }
+  .trend .event-axis[hidden] { display: none; }
+  .trend .event-axis { position: absolute; inset: -.6em calc(100% + 6px) -.6em auto;
+    display: flex; flex-direction: column; justify-content: space-between; color: var(--mut);
+    font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+  .trend .event-grid { stroke: var(--line); fill: none; }
+  .trend.paired .chart, .trend.paired .event-track, .trend.paired .axis { margin-inline-start: 40px; }
+  .trend .axis .middle { display: contents; }
+  .trend [hidden].event-track, .trend [hidden].events { display: none; }
+  .trend .event-overlay { position: absolute; inset: 0; pointer-events: none; }
+  .trend .event-overlay ~ svg { position: relative; }
+  .trend .event-overlay span, .trend .event-track span { position: absolute; inset-block: 0; }
+  .trend .event-track { position: relative; height: 14px; overflow: hidden; border-radius: 4px; }
+  .trend [data-state="open"] { background: color-mix(in srgb, var(--ok) 25%, transparent); border-top: 2px solid var(--ok); }
+  .trend [data-state="closed"], .trend [data-state="idle"] { background: var(--chip); }
+  .trend [data-state="preparing"] { background: var(--acc); }
+  .trend [data-state="printing"] { background: var(--warn); }
+  .trend [data-state="paused"] { background: light-dark(#7655a7, #b9a1e5); }
+  .trend .event-track [data-state="paused"] { min-width: 2px; z-index: 1; }
+  .trend [data-state="gap"] { background: repeating-linear-gradient(135deg, transparent 0 3px,
+    color-mix(in srgb, var(--mut) 30%, transparent) 3px 4px); }
+  .trend .event-title { margin: 10px 0 5px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .trend .event-legend { display: grid; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; font-size: 12px; }
+  .trend .event-legend li { display: grid; grid-template-columns: 10px auto 1fr; gap: 7px; align-items: baseline; }
+  .trend .event-legend span[data-state] { width: 10px; height: 10px; border-radius: 2px; }
+  .trend .event-times { color: var(--mut); text-align: right; }
   .trend .tl-on { fill: var(--acc); }
   .trend .tl-other { fill: var(--line); }
 `;
@@ -139,7 +166,7 @@ export function readingSpec(ctx, area, reading, entity) {
 
 export function render(ctx, spec) {
   const root = el("div", "trend");
-  build(root, ctx, spec, DEFAULT_RANGE);
+  build(root, ctx, spec);
   return root;
 }
 
@@ -148,23 +175,35 @@ export function render(ctx, spec) {
 function build(root, ctx, spec, range) {
   for (const entry of Object.values(root._trend?.ha?.charts ?? {})) entry.chart.drop();
   const measurements = measurementsOf(ctx, spec);
-  const ranges = spec.timeline ? STATE_RANGES : RANGE_IDS;
+  const events = spec.timeline ? null : eventsOf(ctx.config?.trend_events, spec.entity);
+  const ranges = events ? Object.keys(EVENT_RANGES) : spec.timeline ? STATE_RANGES : RANGE_IDS;
+  root.classList.toggle("paired", Boolean(events));
   root.innerHTML = `<style>${TREND_STYLE}</style>
     <div class="row"><span class="title"></span><label class="pick" hidden><select></select><ha-icon icon="mdi:chevron-down"></ha-icon></label><span class="where"></span></div>
     <div class="row now"><span class="big"></span><span class="note"></span></div>
     <div class="seg" role="group">${ranges.map((id) => `<button type="button" data-range="${id}"></button>`).join("")}</div>
     <div class="chart">
+      ${events ? '<div class="event-overlay" aria-hidden="true"></div><div class="event-axis" aria-hidden="true" hidden></div>' : ""}
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" hidden>
         <rect class="band" x="0" width="${W}" hidden></rect>
+        ${events ? '<path class="event-grid" vector-effect="non-scaling-stroke"></path>' : ""}
         <path class="line" vector-effect="non-scaling-stroke"></path>
         <g class="timeline"></g>
       </svg>
       <p class="state" role="status"></p>
     </div>
-    <div class="axis"><span class="from"></span><span class="to"></span></div>
+    ${events?.display === "track" ? '<div class="event-title" hidden></div><div class="event-track" aria-hidden="true" hidden></div>' : ""}
+    <div class="axis"><span class="from"></span>${events ? '<span class="middle"><span></span><span></span><span></span></span>' : ""}<span class="to"></span></div>
+    ${events ? `<div class="events" hidden>${events.display === "bands" ? '<div class="event-title"></div>' : ""}<ul class="event-legend"></ul></div>` : ""}
     <div class="ha-chart" hidden></div>`;
   const parts = {
-    spec, ctx, range: ranges.includes(range) ? range : DEFAULT_RANGE, data: {}, chartKey: null, measurements,
+    spec, ctx, range: ranges.includes(range) ? range : events ? ranges[0] : DEFAULT_RANGE,
+    data: {}, chartKey: null, measurements, events,
+    eventOverlay: root.querySelector(".event-overlay"), eventTrack: root.querySelector(".event-track"),
+    eventAxis: root.querySelector(".event-axis"), eventGrid: root.querySelector(".event-grid"),
+    middleTicks: [...root.querySelectorAll(".middle > span")],
+    eventPanel: root.querySelector(".events"), eventTitle: root.querySelector(".event-title"),
+    eventLegend: root.querySelector(".event-legend"),
     title: root.querySelector(".title"), where: root.querySelector(".where"),
     pick: root.querySelector(".pick"), select: root.querySelector(".pick select"),
     big: root.querySelector(".big"), note: root.querySelector(".note"),
@@ -181,7 +220,7 @@ function build(root, ctx, spec, range) {
       update(root, parts.ctx);
     });
   }
-  if (haCharts()) {
+  if (!events && haCharts()) {
     parts.ha = { host: root.querySelector(".ha-chart"), charts: {} };
     root.querySelector(".chart").hidden = true;
     root.querySelector(".axis").hidden = true;
@@ -219,12 +258,15 @@ function load(root, parts) {
     return;
   }
   const now = Date.now();
+  const start = now - (parts.events ? EVENT_RANGES[range] : RANGES[range].span);
   parts.data[range] = { status: "loading" };
   const entry = parts.data[range];
-  (parts.spec.timeline ? statesOf : seriesOf)(hass, parts.spec.entity, range, now).then(
-    (points) => Object.assign(entry, digest(parts.spec, points, now - RANGES[range].span, now)),
+  const request = parts.events ? pairedHistory(hass, parts.spec.entity, parts.events, start, now)
+    : (parts.spec.timeline ? statesOf : seriesOf)(hass, parts.spec.entity, range, now).then((points) => ({ points }));
+  request.then(
+    ({ points, intervals }) => Object.assign(entry, digest(parts.spec, points, start, now), { intervals }),
     () => Object.assign(entry, { status: "error" }))
-    .then(() => { if (root.isConnected) update(root, parts.ctx); });
+    .then(() => { if (root.isConnected && root._trend === parts) update(root, parts.ctx); });
 }
 
 export function update(root, ctx) {
@@ -270,6 +312,49 @@ export function update(root, ctx) {
   }
   setText(parts.note, notes.join(" · "));
   drawChart(parts, ctx, data, band);
+  if (parts.events) drawEvents(parts, ctx, data);
+}
+
+function drawEvents(parts, ctx, data) {
+  const intervals = data?.intervals;
+  parts.eventPanel.hidden = !intervals;
+  parts.eventOverlay.hidden = !intervals;
+  if (parts.eventTrack) {
+    parts.eventTrack.hidden = !intervals;
+    parts.eventTitle.hidden = !intervals;
+  }
+  if (!intervals || parts.drawnEvents === data) return;
+  parts.drawnEvents = data;
+  setText(parts.eventTitle, parts.events.label);
+  const target = parts.eventTrack ?? parts.eventOverlay;
+  const bands = intervals.filter(({ state }) => parts.eventTrack || state !== "closed");
+  target.replaceChildren(...bands.map(({ state, from, to }) => {
+    const segment = el("span");
+    segment.dataset.state = state;
+    segment.style.left = `${Number((100 * timeFraction(from, data.start, data.end)).toFixed(4))}%`;
+    segment.style.width = `${Number((100 * (to - from) / (data.end - data.start)).toFixed(4))}%`;
+    return segment;
+  }));
+  const locale = { locale: { language: ctx.lang } };
+  const time = (t, short) => formatDate(locale, new Date(t),
+    { hour: "2-digit", minute: "2-digit", ...(short && { second: "2-digit" }) });
+  parts.eventLegend.replaceChildren(...parts.events.states.map((state) => {
+    const row = el("li");
+    const swatch = el("span");
+    swatch.dataset.state = state;
+    swatch.setAttribute("aria-hidden", "true");
+    const label = el("span");
+    label.textContent = ctx.t(`card.pocket.trend.event.${state}`);
+    const times = el("span", "event-times");
+    times.textContent = intervals.filter((interval) => interval.state === state).map(({ from, to }) => {
+      const short = to - from < 60 * 1000;
+      const start = time(from, short);
+      const end = time(to, short);
+      return start === end ? start : `${start}–${end}`;
+    }).join(" · ");
+    row.append(swatch, label, times);
+    return row;
+  }));
 }
 
 // Home Assistant's chart for the range shown: made once per range, in its own box under the host,
@@ -353,48 +438,70 @@ function drawChart(parts, ctx, data, band) {
   setText(parts.state, message);
   parts.state.hidden = !message;
   showSvg(parts.svg, has);
-  const dateOptions = parts.range === "24h" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" };
+  const timeAvailable = has || !!data?.intervals;
+  const dateOptions = parts.events || parts.range === "24h" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" };
   const locale = { locale: { language: ctx.lang } };
-  setText(parts.from, has ? formatDate(locale, new Date(data.start), dateOptions) : "");
-  setText(parts.to, has ? formatDate(locale, new Date(data.end), dateOptions) : "");
+  const axisTime = (fraction) => timeAvailable
+    ? formatDate(locale, new Date(data.start + (data.end - data.start) * fraction), dateOptions) : "";
+  setText(parts.from, axisTime(0));
+  setText(parts.to, axisTime(1));
+  parts.middleTicks.forEach((node, i) => setText(node, axisTime(TICKS[i + 1])));
+  if (parts.eventAxis) parts.eventAxis.hidden = !has;
   if (!has) return;
   const key = JSON.stringify([parts.range, data.start, band.low, band.high]);
   if (key === parts.chartKey) return;
   parts.chartKey = key;
-  const chart = chartOf(data.points, band, data.start, data.end);
+  const nonnegative = parts.events && ["co2", "pm2_5"].includes(parts.spec.reading);
+  const chart = chartOf(data.points, band, data.start, data.end,
+    { paired: Boolean(parts.events), floor: nonnegative ? 0 : -Infinity });
   setAttr(parts.line, "d", chart.path);
   showSvg(parts.band, !!chart.band);
   if (chart.band) {
     setAttr(parts.band, "y", String(chart.band.y));
     setAttr(parts.band, "height", String(chart.band.height));
   }
+  if (parts.eventAxis) {
+    const [lo, hi] = chart.scale;
+    setAttr(parts.eventGrid, "d", TICKS.map((at) => `M0 ${at * H}H${W} M${at * W} 0V${H}`).join(" "));
+    const digits = hi - lo < 4 ? 1 : 0;
+    parts.eventAxis.replaceChildren(...TICKS.map((at) => {
+      const label = el("span");
+      setText(label, number(ctx, hi - at * (hi - lo), digits, { grouping: false }));
+      return label;
+    }));
+  }
 }
 
 // The line and the band in drawing units: time across, value up; the value axis spans the points
-// and the band's edges, with PAD over and under. An unknown value breaks the line; the last value
-// holds until the end of the period (a state lasts until it changes). More than MAX_POINTS numbers
-// are thinned to the first, lowest, highest and last of each drawing unit across (thin below).
-export function chartOf(points, band, start, end) {
+// and the band's edges, with PAD over and under. An unknown value breaks the line. A paired plot
+// carries the previous state up to that break so even a single reading has a visible duration.
+// The last known state holds through the end of the chart. Longer series are thinned below.
+export function chartOf(points, band, start, end, { paired = false, floor = -Infinity } = {}) {
   const edges = [band?.low, band?.high].filter((v) => v != null);
   const span = spanOf(points);
   let lo = Math.min(span?.min ?? Infinity, ...edges);
   let hi = Math.max(span?.max ?? -Infinity, ...edges);
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * PAD;
-  lo -= pad;
+  lo = Math.max(lo - pad, Math.min(floor, span?.min ?? floor, ...edges));
   hi += pad;
-  const x = (t) => round(Math.min(W, Math.max(0, ((t - start) / (end - start)) * W)));
+  const x = (t) => round(timeFraction(t, start, end) * W);
   const y = (v) => round(H - ((v - lo) / (hi - lo)) * H);
   const sorted = [...points].sort((a, b) => a.t - b.t);
   const last = sorted[sorted.length - 1];
   if (last && last.v != null && last.t < end) sorted.push({ t: end, v: last.v });
   const series = sorted.length > MAX_POINTS ? thin(sorted, start, end) : sorted;
   let path = "";
-  let pen = false;
+  let previousY = null;
   for (const p of series) {
-    if (p.v == null) { pen = false; continue; }
-    path += `${pen ? "L" : "M"}${x(p.t)} ${y(p.v)} `;
-    pen = true;
+    if (p.v == null) {
+      if (paired && previousY != null) path += `L${x(p.t)} ${previousY} `;
+      previousY = null;
+      continue;
+    }
+    const valueY = y(p.v);
+    path += `${previousY == null ? "M" : "L"}${x(p.t)} ${valueY} `;
+    previousY = valueY;
   }
   let shaded = null;
   if (edges.length) {
@@ -402,10 +509,11 @@ export function chartOf(points, band, start, end) {
     const bottom = band.low != null ? y(band.low) : H;
     shaded = { y: top, height: round(Math.max(0, bottom - top)) };
   }
-  return { path: path.trim(), band: shaded };
+  return { path: path.trim(), band: shaded, scale: [lo, hi] };
 }
 
 const round = (n) => Math.round(n * 10) / 10;
+const timeFraction = (t, start, end) => Math.min(1, Math.max(0, (t - start) / (end - start)));
 
 const MAX_POINTS = 2 * W;      // below this the series is drawn as it is
 

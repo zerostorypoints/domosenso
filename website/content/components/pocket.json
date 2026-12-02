@@ -1,0 +1,103 @@
+{
+  "id": "pocket",
+  "version": "0.3.0",
+  "sourceCommit": "6620256b8cba72ff5eb5305d9195664a83cac215",
+  "outcome": "Check your rooms, control lights and see what was happening when a reading changed.",
+  "categories": [
+    "media-display",
+    "climate",
+    "lighting-shading"
+  ],
+  "hardware": "none",
+  "ui": "own",
+  "deviceIds": [],
+  "views": [
+    {
+      "id": "measurement-trends",
+      "title": "Measurement trends with events",
+      "owner": "pocket",
+      "providers": [],
+      "availability": "conditional",
+      "condition": "Use trend_events to pair a measurement with states recorded by Home Assistant. Shade the plot during a window opening or show equipment stages in a separate track on the same time axis.",
+      "preview": "/previews/pocket-trends.png",
+      "previewType": "illustration",
+      "layout": "Phone dashboard. Paired trend sheets offer 4 h and 24 h ranges.",
+      "sourceCommit": "6620256b8cba72ff5eb5305d9195664a83cac215",
+      "evidencePath": "components/pocket/cards/lib/trend-sheet.js"
+    }
+  ],
+  "setup": [
+    "Assign your lights and sensors to Home Assistant areas. Add Pocket 0.3.0 to your home project and render the dashboard in your language.",
+    "Register the rendered file as a YAML dashboard in Home Assistant's configuration.yaml. Deploy it to staging with Domosenso, which registers the Lovelace resource, then open it in the Companion app.",
+    "For event overlays, add a trend_events entry with your measurement, event entities and state rules. Render and deploy it to staging again, then check both ranges using entities with Recorder history."
+  ],
+  "evidencePaths": [
+    "components/pocket/component.yaml",
+    "components/pocket/README.md",
+    "components/pocket/UPGRADE.md"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Rooms",
+        "headline": "Check the house from your phone",
+        "detail": "Pocket groups lights, climate and air readings by Home Assistant area. Open a room for its controls and sensor histories.",
+        "values": [
+          {
+            "label": "Study temperature",
+            "value": "21.4 °C"
+          },
+          {
+            "label": "Study CO₂",
+            "value": "820 ppm"
+          },
+          {
+            "label": "Hall light",
+            "value": "On"
+          }
+        ],
+        "level": 64
+      },
+      {
+        "label": "Window",
+        "headline": "See when the window was open",
+        "detail": "A shaded band marks the fictional patio window's open interval over the CO₂ line. Compare their timing across 4 h or 24 h.",
+        "values": [
+          {
+            "label": "Measurement",
+            "value": "CO₂"
+          },
+          {
+            "label": "Event source",
+            "value": "Patio window"
+          },
+          {
+            "label": "Display",
+            "value": "Shaded bands"
+          }
+        ],
+        "level": 45
+      },
+      {
+        "label": "Equipment",
+        "headline": "Compare a reading with equipment stages",
+        "detail": "A separate track shows the stages of a fictional 3D print beneath the PM2.5 line. Missing event history appears as a gap.",
+        "values": [
+          {
+            "label": "Measurement",
+            "value": "PM2.5"
+          },
+          {
+            "label": "Event source",
+            "value": "Printer status"
+          },
+          {
+            "label": "Display",
+            "value": "State track"
+          }
+        ],
+        "level": 57
+      }
+    ]
+  }
+}

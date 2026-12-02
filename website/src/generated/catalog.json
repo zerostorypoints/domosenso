@@ -1008,10 +1008,102 @@
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d9da47444ed0db3a8f1f9a317234e7bbf6df8664/components/plants/UPGRADE.md"
     },
     {
+      "id": "pocket",
+      "version": "0.3.0",
+      "sourceTag": "pocket/0.3.0",
+      "sourceCommit": "6620256b8cba72ff5eb5305d9195664a83cac215",
+      "summary": "A phone dashboard for the home's rooms, lights, climate and air",
+      "requirements": [],
+      "integrations": [],
+      "optionalRequirements": [],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.9.2"
+      ],
+      "testedEspHome": [],
+      "testedHomes": 0,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "The readings and device states you can see depend on the entities and areas configured in Home Assistant.",
+        "Event overlays need Recorder history for the measurement and every event source. Paired trends cover 4 h or 24 h."
+      ],
+      "inputs": [
+        {
+          "name": "dashboard_paths",
+          "type": "map[lang, string]",
+          "required": false
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "trend_events",
+          "type": "list[object]",
+          "required": false
+        },
+        {
+          "name": "floorplan",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "plants",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "sound",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "quick_actions",
+          "type": "list[string]",
+          "required": false
+        },
+        {
+          "name": "timers",
+          "type": "list[entity_id]",
+          "required": false
+        },
+        {
+          "name": "sound_averages",
+          "type": "{leq_1_min?, leq_15_min?, leq_1_h?: entity_id}",
+          "required": false
+        },
+        {
+          "name": "wifi_survey",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "wifi_ssid",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "wifi_scans",
+          "type": "int",
+          "required": false
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/6620256b8cba72ff5eb5305d9195664a83cac215/components/pocket",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/6620256b8cba72ff5eb5305d9195664a83cac215/components/pocket/UPGRADE.md"
+    },
+    {
       "id": "ramka",
-      "version": "0.25.0",
-      "sourceTag": "ramka/0.25.0",
-      "sourceCommit": "5dfc3a2256ef1420cacfffd0d3fd639b1bba60d7",
+      "version": "0.26.1",
+      "sourceTag": "ramka/0.26.1",
+      "sourceCommit": "12e476fc3fb115ca4caedeab0cfefc4343e7dfb0",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1206,6 +1298,11 @@
           "required": false
         },
         {
+          "name": "trend_events",
+          "type": "list[object]",
+          "required": false
+        },
+        {
           "name": "pressure",
           "type": "entity_id",
           "required": false
@@ -1351,8 +1448,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/5dfc3a2256ef1420cacfffd0d3fd639b1bba60d7/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/5dfc3a2256ef1420cacfffd0d3fd639b1bba60d7/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/12e476fc3fb115ca4caedeab0cfefc4343e7dfb0/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/12e476fc3fb115ca4caedeab0cfefc4343e7dfb0/components/ramka/UPGRADE.md"
     },
     {
       "id": "timers",

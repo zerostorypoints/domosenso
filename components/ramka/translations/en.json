@@ -157,6 +157,28 @@
       "hydroculture": "Hydroculture · water by the gauge"
     },
     "air": {
+      "trend": {
+        "close": "Close",
+        "period": "Period",
+        "hours": "{hours} h",
+        "measurements": "Measurements",
+        "previous_event": "Previous event",
+        "next_event": "Next event",
+        "range": "{name}, recorded from {min} to {max}",
+        "range_with_gaps": "{name}, recorded from {min} to {max}, with gaps",
+        "loading": "Loading…",
+        "empty": "No readings for this period",
+        "error": "Could not load the history",
+        "state": {
+          "open": "Open",
+          "closed": "Closed",
+          "preparing": "Preparing",
+          "printing": "Printing",
+          "paused": "Paused",
+          "idle": "No job",
+          "gap": "No signal"
+        }
+      },
       "level": {
         "good": "Good",
         "fair": "Fair",

@@ -5,7 +5,7 @@
 // inputs' defaults (the card config's rooms and outside), and the only candidate (lib/kinds.js), which
 // an administrator's Pocket records once. Plain ES module: no DOM.
 //
-//   homeModel(hass, config, store, extra?) -> {rooms, thresholds, pending}
+//   homeModel(hass, config, store, extra?) -> {rooms, thresholds, pending, homeCandidates}
 //     rooms: [room] in floor order (floor level, then Home Assistant's order; areas on no floor last):
 //       {id, area, name, floor, icon, type: "inside"|"outside"|"none", typeSource,
 //        checked: boolean, checkedSource (whether the area is in the checks: on unless set off),
@@ -19,6 +19,7 @@
 //     thresholds: the card config's thresholds with `rooms` keyed by HA area id (the inputs key them
 //       by room id)
 //     pending: [{area, kind, choice, readings}] the one-time automatic choices not recorded yet
+//     homeCandidates: {<kind>: candidates} manual choices from anywhere in the home
 //   extra: {areaFields: {<area id>: {temperature_entity_id, humidity_entity_id}}} the area registry's
 //     fields when hass.areas does not carry them (an older frontend)
 //   SOURCES: the sources' keys, in the order of precedence
@@ -143,7 +144,7 @@ function climateOf(hass, areaId, haArea, extra, defaults, stored, picked, candid
   return { source: null, choice: null, readings: {}, candidates };
 }
 
-function deviceKindOf(hass, kind, areaId, defaults, storedArea, picked, candidates, auto) {
+function deviceKindOf(hass, kind, defaults, storedArea, picked, candidates, homeCandidates, auto) {
   const stored = storedArea?.[kind.id];
   const overrides = storedArea?.[`${kind.id}_readings`] ?? {};
   const fromCandidate = (candidate, source) => {
@@ -152,16 +153,22 @@ function deviceKindOf(hass, kind, areaId, defaults, storedArea, picked, candidat
     for (const [reading, entity] of Object.entries(defaults?.[kind.id] ?? {})) {
       if (!readings[reading] && deviceOfEntity(hass, entity) && deviceOfEntity(hass, entity) === candidate.device) readings[reading] = entity;
     }
-    for (const [reading, entity] of Object.entries(overrides)) if (entity) readings[reading] = entity;
+    for (const [reading, entity] of Object.entries(overrides)) {
+      // A saved discovery can outlive the registered entity. Use a classified replacement if available.
+      if (entity && (!candidate.readings[reading] || hass?.entities?.[entity] || hass?.states?.[entity])) {
+        readings[reading] = entity;
+      }
+    }
     return { source, choice: candidate.id, name: candidate.name, readings, candidates };
   };
   // A value recorded by the one-time pick, not changed since, is still "found automatically".
   const source = auto ? "auto" : "pocket";
   if (stored === "none") return { source: "pocket", choice: null, readings: {}, candidates };
   if (typeof stored === "string" && stored) {
-    const candidate = candidates.find((c) => c.id === stored);
+    const candidate = candidates.find((c) => c.id === stored)
+      ?? (auto ? undefined : homeCandidates.find((c) => c.id === stored));
     if (candidate) return fromCandidate(candidate, source);
-    // Chosen once, no longer in the area: kept as the choice, with no readings.
+    // Keep a saved choice visible when it is no longer eligible for its selection mode.
     return { source, choice: stored, name: deviceName(hass, stored), readings: {}, candidates, missing: true };
   }
   const given = defaults?.[kind.id];
@@ -197,6 +204,7 @@ function pick(obj, keys) {
 
 export function homeModel(hass, config, store = EMPTY, extra = {}) {
   const defaults = defaultsByArea(config);
+  const homeCandidates = Object.fromEntries(KINDS.map((kind) => [kind.id, candidatesOf(hass, kind)]));
   const rooms = [];
   const pending = [];
   for (const haArea of orderedAreas(hass, config)) {
@@ -221,7 +229,8 @@ export function homeModel(hass, config, store = EMPTY, extra = {}) {
       const candidates = candidatesOf(hass, kind, id);
       let main;
       if (kind.id === "climate") main = climateOf(hass, id, haArea, extra, given, storedArea.climate, picked.has("climate"), candidates);
-      else if (kind.pick === "device") main = deviceKindOf(hass, kind, id, given, storedArea, picked.has(kind.id), candidates, auto.has(kind.id));
+      else if (kind.pick === "device") main = deviceKindOf(hass, kind, given, storedArea, picked.has(kind.id),
+        candidates, homeCandidates[kind.id], auto.has(kind.id));
       else main = entityKindOf(hass, kind, given, storedArea, picked.has(kind.id), candidates, auto.has(kind.id));
       room.main[kind.id] = main;
       if (main.pending) pending.push({ area: id, kind: kind.id, choice: main.choice, readings: main.readings });
@@ -252,7 +261,7 @@ export function homeModel(hass, config, store = EMPTY, extra = {}) {
   }
   if (fallback && config?.outside && !config.outside.area && config?.thresholds?.outside) rekeyed[OUTSIDE_ID] = config.thresholds.outside;
   thresholds.rooms = rekeyed;
-  return { rooms, thresholds, pending };
+  return { rooms, thresholds, pending, homeCandidates };
 }
 
 // The words for a source (translation keys under card.pocket.areas.source).

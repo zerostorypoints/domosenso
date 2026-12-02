@@ -4213,13 +4213,16 @@ def ramka_screens(dashboard) -> dict[str, list]:
 
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
-    layer contained instead of switched by show_when."""
+    layer contained instead of switched by show_when, and no live rotation for air details."""
     text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(VIEWPORT, f"{height}px")
     section = json.loads(text)
     for card in section["cards"]:
         if card.get("type") == "custom:photo-frame-card":
             del card["show_when"]
             card["contained"] = True
+        if card.get("type") == "custom:air-card":
+            assert card.pop("mode_entity") == "input_select.ramka_mode"
+            assert card.pop("rotation_hold")["timer"] == "timer.ramka_air_trend"
     return section
 
 
@@ -4411,6 +4414,28 @@ def test_a_pause_holds_the_loop_and_its_page(demo):
     assert rest["if"] == [PAUSED_OFF] and rest["then"][0]["target"]["entity_id"] == "input_select.ramka_ambient"
 
 
+def test_air_trend_holds_the_exact_room_until_the_timer_is_released(tmp_path):
+    out = render(tmp_path, two_air_rooms())
+    package = out["package.yaml"]
+    timer_id = "timer.ramka_air_trend"
+    cards = [card for card in walk(out["dashboard.en.yaml"]) if card.get("type") == "custom:air-card"]
+    assert [card["rotation_hold"] for card in cards] == [
+        {"start": "script.ramka_air_trend_open", "timer": timer_id, "music": "binary_sensor.ramka_music_view",
+         "room": room} for room in range(2)
+    ]
+    sequence = package["script"]["ramka_air_trend_open"]["sequence"]
+    actions = [step.get("action") for step in sequence if "action" in step]
+    assert actions == ["timer.start", "script.turn_off", "input_select.select_option", "input_number.set_value"]
+    assert sequence[-1]["target"]["entity_id"] == "input_number.ramka_air_page"
+    assert package["timer"]["ramka_air_trend"]["duration"] == "00:01:05"
+    idle = {"condition": "state", "entity_id": timer_id, "state": "idle"}
+    loop = package["script"]["ramka_ambient_loop"]["sequence"][0]["repeat"]
+    assert idle in loop["while"]
+    for suffix in ("ambient_start", "ambient_watchdog"):
+        assert idle in automation(package, suffix)["conditions"]
+    assert {"trigger": "state", "entity_id": timer_id, "to": "idle"} in automation(package, "ambient_start")["triggers"]
+
+
 def test_the_screen_off_and_swipe_up_end_a_pause(demo):
     package = demo["package.yaml"]
     end = automation(package, "pause_end")
@@ -4542,11 +4567,13 @@ def test_floorplan_helper_and_rules(tmp_path):
     [corner] = [n for n in walk(dash) if n.get("type") == "custom:corner-taps-card"]
     first, second = corner["swipe"][0], corner["swipe"][1]
     assert first["conditions"][0]["states"] == ["controls"]
+    assert first["prevent_vertical_scroll"] is True
     for side in ("left", "right"):
         assert first[side] == "script.ramka_controls_plan_toggle"
     for key in ("up", "down"):
         assert first[key] == second[key]
-    assert "left" not in second and second["conditions"][0]["states"] == ["controls", "calendar"]
+    assert "left" not in second and second["conditions"][0]["states"] == ["calendar"]
+    assert "prevent_vertical_scroll" not in second
 
     [plan] = [s for s in sections(dash) if any(c.get("type") == "custom:floorplan-card" for c in s["cards"])]
     assert plan["cards"][0]["edit"] is False and "plan" not in plan["cards"][0]
