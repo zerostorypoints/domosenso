@@ -147,7 +147,9 @@
         },
         "choose": "Czujniki tutaj: {count}, wybierz główny",
         "no_candidates": "Brak czujnika tego rodzaju w tym obszarze",
-        "missing": "już nie w tym obszarze",
+        "this_area": "Ten obszar",
+        "rest_of_home": "Pozostałe czujniki w domu",
+        "missing": "już niedostępny",
         "save_error": "Nie udało się zapisać ustawienia obszaru",
         "source": {
           "pocket": "Ustawione w Pocket",

@@ -127,6 +127,50 @@ def test_json_lists_a_devices_unclassified_sensors_and_the_auto_source():
     assert "main living_room air sensor.living_room_co2 (auto)" in [" ".join(l) for l in lines]
 
 
+def test_manual_air_device_elsewhere_reports_current_readings_but_automatic_choice_stays_in_its_area():
+    registry = {
+        **REGISTRY,
+        "entities": [*REGISTRY["entities"], {"entity_id": "sensor.living_room_pm25", "device_id": "air"}],
+        "states": [*REGISTRY["states"], _state("sensor.living_room_pm25", "pm25")],
+    }
+    selection = {"air": "air", "air_readings": {"co2": "sensor.living_room_co2"}}
+    store = {
+        "areas": {"office": selection, "bedroom": selection},
+        "picked": {"bedroom": ["air"]},
+        "auto": {"bedroom": ["air"]},
+    }
+    data: list = []
+    lines, fails = report(registry, store, None, None, data)
+    assert fails == 0
+    assert (
+        "main", "office", "air", "sensor.living_room_co2", "sensor.living_room_pm25", "(pocket)",
+    ) in lines
+    assert not any(line[:3] == ("main", "bedroom", "air") for line in lines)
+    office = next(entry for entry in data if entry.get("area") == "office")
+    assert office["kinds"]["air"]["candidates"] == []
+
+
+def test_manual_external_air_device_uses_a_replacement_and_its_configured_score():
+    registry = {
+        **REGISTRY,
+        "entities": [
+            *(entity for entity in REGISTRY["entities"] if entity["entity_id"] != "sensor.living_room_co2"),
+            {"entity_id": "sensor.replacement_co2", "device_id": "air"},
+            {"entity_id": "sensor.air_score", "device_id": "air"},
+        ],
+        "states": [
+            *(state for state in REGISTRY["states"] if state["entity_id"] != "sensor.living_room_co2"),
+            _state("sensor.replacement_co2", "carbon_dioxide"),
+            _state("sensor.air_score"),
+        ],
+    }
+    store = {"areas": {"office": {"air": "air", "air_readings": {"co2": "sensor.living_room_co2"}}}}
+    home = {"rooms": [{"id": "office", "air": {"score": "sensor.air_score"}}]}
+    lines, fails = report(registry, store, home)
+    assert fails == 0
+    assert ("main", "office", "air", "sensor.replacement_co2", "sensor.air_score", "(pocket)") in lines
+
+
 def test_an_outside_without_an_area_and_a_missing_light_are_reported():
     home = {"rooms": [{"id": "office", "lights": "light.gone"}], "outside": {"temperature": "sensor.outside_temperature"}}
     lines, fails = report(REGISTRY, None, home)

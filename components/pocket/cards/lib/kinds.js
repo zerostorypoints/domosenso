@@ -21,6 +21,7 @@
 //       area (their own, else their device's), not hidden, disabled, diagnostic or configuration, of
 //       the kind's device classes; a device kind groups them by device (a sensor with no device is a
 //       candidate of its own, id "entity:<entity id>"). In the order the registry gives them.
+//       Without an areaId, consider eligible sensors anywhere in the home, including unassigned ones.
 //   unclassifiedOf(hass, deviceId) -> [entity id]   a device's measurement sensors with no
 //       device class: what an unclassified reading (an air score, an index) is picked from (§3.4)
 
@@ -32,32 +33,29 @@ import table from "./kinds.json" with { type: "json" };
 
 const shown = (reg) => reg && !reg.hidden && !reg.hidden_by && !reg.disabled_by && !reg.entity_category;
 
-function areaOf(hass, reg) {
-  const device = reg?.device_id ? hass?.devices?.[reg.device_id] : null;
-  if (device?.disabled_by) return null;
-  return reg?.area_id || device?.area_id || null;
-}
-
 const classOf = (hass, id) => hass?.states?.[id]?.attributes?.device_class ?? null;
 
-// The area's shown sensors, in registry order, once per hass.entities object and area.
+// Index shown sensors by their effective Home Assistant area, in registry order.
 const sensorCache = new WeakMap();
 function sensorsIn(hass, areaId) {
   const entities = hass?.entities;
-  if (!entities || !areaId) return [];
-  let byArea = sensorCache.get(entities);
-  if (!byArea || byArea.devices !== hass.devices) {
-    byArea = { devices: hass.devices, map: new Map() };
+  if (!entities) return [];
+  let cache = sensorCache.get(entities);
+  if (!cache || cache.devices !== hass.devices) {
+    cache = { devices: hass.devices, all: [], byArea: new Map() };
     for (const reg of Object.values(entities)) {
       if (!reg?.entity_id?.startsWith("sensor.") || !shown(reg)) continue;
-      const area = areaOf(hass, reg);
+      const device = hass.devices?.[reg.device_id];
+      if (device?.disabled_by) continue;
+      cache.all.push(reg);
+      const area = reg.area_id || device?.area_id;
       if (!area) continue;
-      if (!byArea.map.has(area)) byArea.map.set(area, []);
-      byArea.map.get(area).push(reg);
+      if (!cache.byArea.has(area)) cache.byArea.set(area, []);
+      cache.byArea.get(area).push(reg);
     }
-    sensorCache.set(entities, byArea);
+    sensorCache.set(entities, cache);
   }
-  return byArea.map.get(areaId) ?? [];
+  return areaId === undefined ? cache.all : cache.byArea.get(areaId) ?? [];
 }
 
 function deviceName(hass, deviceId) {
