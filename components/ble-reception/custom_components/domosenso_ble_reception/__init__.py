@@ -6,6 +6,8 @@ import re
 import voluptuous as vol
 from homeassistant.helpers import config_validation as cv, discovery, entity_registry as er
 
+from .history import MAC_ADDRESS
+
 DOMAIN = "domosenso_ble_reception"
 ENTITY_ID = "sensor.floorplan_ble_reception"
 UNIQUE_ID = "floorplan_ble_reception"
@@ -16,6 +18,13 @@ def _selector(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value):
         raise vol.Invalid("Expected one Bermuda selector without spaces")
     return value.casefold()
+
+
+def _watch_selector(value):
+    selector = _selector(value)
+    if not (MAC_ADDRESS.fullmatch(selector) or re.fullmatch(r"device_tracker\.[a-z0-9_]+", selector)):
+        raise vol.Invalid("Use a Bluetooth address or a Private BLE Device tracker")
+    return selector
 
 
 def _label(value):
@@ -33,7 +42,7 @@ def _validate_config(config):
 
 _WATCH = vol.Schema({
     vol.Required("label"): _label,
-    vol.Required("selectors"): vol.All(cv.ensure_list, [_selector], vol.Length(min=1, max=4)),
+    vol.Required("selectors"): vol.All(cv.ensure_list, [_watch_selector], vol.Length(min=1, max=4)),
     vol.Optional("provisional", default=False): cv.boolean,
 })
 CONFIG_SCHEMA = vol.Schema({

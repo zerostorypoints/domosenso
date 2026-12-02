@@ -81,3 +81,26 @@ def test_ignores_foreign_unstamped_and_invalid_data():
     assert snapshot.incomplete == {"living_room", "office"}
     assert snapshot.available == {"first"}
     assert parse_dump([], WATCHES, RECEIVERS) is None
+
+
+def test_missing_watch_marks_only_its_window_even_after_it_returns():
+    history = History(WATCHES, RECEIVERS, now=1200, monotonic=100)
+    latest = {"watch-a": {"adverts": {}}, "watch-b": {"adverts": {}}}
+    for tick in (1200, 1210, 1220, 1230, 1240, 1250):
+        cached = latest if tick != 1220 else {"watch-a": latest["watch-a"]}
+        history.record(parse_dump(cached, WATCHES, RECEIVERS), set(RECEIVERS), now=tick, monotonic=tick-1100)
+    report = history.report(1260)
+    assert report["coverage"]["successful_polls"] == report["coverage"]["expected_polls"]
+    assert not report["devices"][0]["coverage_incomplete"]
+    assert report["devices"][1]["available"] and report["devices"][1]["coverage_incomplete"]
+    assert report["devices"][1]["counts"]["office"] == 0
+
+
+def test_full_receiver_history_requires_overlap_with_its_prior_samples():
+    for previous, expected in [(102, 1), (109, 0)]:
+        history = History(WATCHES, RECEIVERS, now=1200, monotonic=100)
+        snapshot = parse_dump({"watch-a": {"adverts": {"x": advert("receiver-a", previous)}}}, WATCHES, RECEIVERS)
+        history.record(snapshot, set(RECEIVERS), now=1210, monotonic=110)
+        new = parse_dump({"watch-a": {"adverts": {"x": advert("receiver-a", *range(117, 107, -1))}}}, WATCHES, RECEIVERS)
+        history.record(new, set(RECEIVERS), now=1220, monotonic=120)
+        assert history.report(1260)["coverage"]["incomplete_polls"] == expected

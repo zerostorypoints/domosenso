@@ -83,7 +83,7 @@ Floorplan accepts the optional `sensor.floorplan_ble_reception` on the Home Assi
 serving the card. State `ready` publishes one observation with time-zoned ISO `window_start`
 and `window_end`, receiver area IDs in `receivers`, and `devices` with `label`, per-area
 integer `counts`, and optional `provisional`. This shape remains valid for static providers.
-The recorder adds optional per-area `minutes`, device `available`, and `coverage` with
+The recorder adds optional per-area `minutes`, device `available` and `coverage_incomplete`, and `coverage` with
 `expected_polls`, `successful_polls`, `incomplete_polls`, `incomplete_areas`, and
 `offline_receivers`. This interface is additive-only. It carries no device or receiver selectors.
 

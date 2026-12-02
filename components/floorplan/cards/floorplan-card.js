@@ -176,7 +176,7 @@ function receptionReport(state) {
     Object.values(device[mode]).reduce((peak, count) => Math.max(peak, count), hi), 0)]));
   const missing = [coverage?.incomplete_areas, coverage?.offline_receivers]
     .flatMap((areas) => Array.isArray(areas) ? areas.filter((id) => receivers.includes(id)) : []);
-  const incomplete = coverage?.incomplete_polls > 0 || coverage?.successful_polls < coverage?.expected_polls;
+  const incomplete = coverage?.successful_polls < coverage?.expected_polls;
   return { start, end, receivers, series, modes, max, missing, incomplete };
 }
 
@@ -899,7 +899,7 @@ ${STYLE}
     const notes = [period, t(h, "card.floorplan.ble.description")];
     if (selected.provisional === true) notes.push(t(h, "card.floorplan.ble.provisional"));
     if (selected.available === false) notes.push(t(h, "card.floorplan.ble.device_unavailable"));
-    if (report.incomplete || report.missing.length) notes.push(t(h, "card.floorplan.ble.incomplete"));
+    if (report.incomplete || report.missing.length || selected.coverage_incomplete === true) notes.push(t(h, "card.floorplan.ble.incomplete"));
     return `<span class="maps ble-controls">${button}${controls}</span>${metric}<span class="legend">
       <span class="scale ble-scale"></span>${esc(legend)}
       <span class="hatch"></span>${esc(t(h, "card.floorplan.ble.no_receiver"))}</span>
@@ -1343,7 +1343,7 @@ ${STYLE}
     const mode = report && this._bleMode(report);
     const reception = report ? new Map(report.receivers.map((id) => {
       const value = Object.hasOwn(device[mode], id) ? device[mode][id] : 0;
-      const uncertain = device.available === false || report.incomplete || report.missing.includes(id);
+      const uncertain = device.available === false || device.coverage_incomplete === true || report.incomplete || report.missing.includes(id);
       return [id, value === 0 && uncertain ? null : value];
     })) : null;
     this._mapNow = map;

@@ -169,6 +169,24 @@ test("the rolling receiver map defaults to observed minutes and distinguishes in
   assert.equal($(card, "[data-ble-area=living_room]").textContent, "30");
 });
 
+test("the receiver map keeps well-sampled zeroes when another area or watch has gaps", async () => {
+  const hass = hassOf();
+  hass.states["sensor.floorplan_ble_reception"] = { state: "ready", attributes: {
+    window_start: "2026-01-01T00:00:00Z", window_end: "2026-01-02T00:00:00Z",
+    receivers: ["living_room", "kitchen"], devices: [
+      { label: "Alex", counts: {}, minutes: {} },
+      { label: "Sam", counts: {}, minutes: {}, available: true, coverage_incomplete: true },
+    ],
+    coverage: { expected_polls: 10, successful_polls: 10, incomplete_polls: 1, incomplete_areas: ["kitchen"] },
+  } };
+  const card = await make({ plan: planOf() }, hass);
+  click($(card, "[data-action=ble_reception]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "0");
+  assert.equal($(card, "[data-ble-area=kitchen]").textContent, "—");
+  click($(card, "[data-action=ble_device][data-device='1']"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "—");
+});
+
 test("the receiver map ignores unavailable or malformed series and does not appear in a fixed room", async () => {
   const hass = hassOf();
   const source = "sensor.floorplan_ble_reception";

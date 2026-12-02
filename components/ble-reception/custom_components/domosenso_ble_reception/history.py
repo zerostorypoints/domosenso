@@ -5,10 +5,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 import math
+import re
 
 POLL_SECONDS = 10
 HISTORY_LIMIT = 10  # Bermuda's v0.8.7 receiver history length.
 OVERLAP_SECONDS = 120
+MAC_ADDRESS = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
 @dataclass
@@ -18,11 +20,26 @@ class Snapshot:
     samples: set[tuple[str, str, float]]
     available: set[str]
     incomplete: set[str]
-    capped: list[tuple[str, float]]
+    capped: list[tuple[str, str, set[float]]]
 
 
 def _positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def resolve_watches(watches, private_sources):
+    """Resolve rotating addresses per poll and discard ambiguous ownership."""
+    owners = defaultdict(set)
+    for watch, config in watches.items():
+        for selector in config["selectors"]:
+            address = private_sources.get(selector) if selector.startswith("device_tracker.") else selector
+            if isinstance(address, str) and MAC_ADDRESS.fullmatch(address.casefold()):
+                owners[address.casefold()].add(watch)
+    resolved = {watch: {"selectors": []} for watch in watches}
+    for address, matches in owners.items():
+        if len(matches) == 1:
+            resolved[next(iter(matches))]["selectors"].append(address)
+    return resolved
 
 
 def parse_dump(dump, watches, receivers):
@@ -59,7 +76,7 @@ def parse_dump(dump, watches, receivers):
             if len(valid) != len(stamps):
                 snapshot.incomplete.add(area)
             if len(valid) >= HISTORY_LIMIT:
-                snapshot.capped.append((area, min(valid)))
+                snapshot.capped.append((watch, scanner, set(valid)))
             snapshot.samples.update((watch, scanner, stamp) for stamp in valid)
     return snapshot
 
@@ -89,11 +106,9 @@ class History:
         self.offline = set(saved.get("offline", []))
         self.epoch = now - monotonic
         self._floor = monotonic
-        self._last_success = monotonic
         self._seen = {}
         if monotonic >= saved.get("monotonic", 0) and abs(self.epoch - saved.get("epoch", math.inf)) <= 5:
             self._floor = saved["floor"]
-            self._last_success = saved["last_success"]
             self._seen = {key: set(stamps) for key, stamps in saved["seen"].items()}
         self._prune(now, monotonic)
 
@@ -119,7 +134,6 @@ class History:
         if abs(self.epoch - epoch) > 5:
             self.epoch = epoch
             self._floor = monotonic
-            self._last_success = monotonic
             self._seen.clear()
         self._prune(now, monotonic)
         coverage = self._bucket(now)
@@ -130,11 +144,15 @@ class History:
             return
 
         self.available = snapshot.available
+        coverage["watch_gaps"] = sorted(set(coverage.get("watch_gaps", [])) | (self.watches.keys() - self.available))
         slot = int(now % 60) // POLL_SECONDS
         if slot not in coverage["polls"]:
             coverage["polls"].append(slot)
         missing = snapshot.incomplete | self.offline
-        missing.update(area for area, oldest in snapshot.capped if oldest > self._last_success)
+        for watch, scanner, stamps in snapshot.capped:
+            key = f"{watch}/{self._scanner_keys[scanner]}"
+            if min(stamps) > self._floor and stamps.isdisjoint(self._seen.get(key, ())):
+                missing.add(self.receivers[scanner])
         if missing and slot not in coverage["partial"]:
             coverage["partial"].append(slot)
         coverage["missing"] = sorted(set(coverage["missing"]) | missing)
@@ -149,12 +167,11 @@ class History:
             area = self.receivers[scanner]
             counts = self._bucket(now - (monotonic - stamp))["counts"].setdefault(watch, {})
             counts[area] = counts.get(area, 0) + 1
-        self._last_success = monotonic
 
     def checkpoint(self, now, monotonic):
         self._prune(now, monotonic)
         return {"first_at": self.first_at, "epoch": self.epoch, "monotonic": monotonic, "floor": self._floor,
-                "last_success": self._last_success, "seen": {key: sorted(stamps) for key, stamps in self._seen.items()},
+                "seen": {key: sorted(stamps) for key, stamps in self._seen.items()},
                 "minutes": self.minutes, "available": sorted(self.available), "offline": sorted(self.offline)}
 
     def report(self, now):
@@ -162,6 +179,7 @@ class History:
         end = _minute(now)
         start = max(_minute(self.first_at), end - 1440)
         buckets = [bucket for key, bucket in self.minutes.items() if start <= int(key) < end]
+        watch_gaps = {watch for bucket in buckets for watch in bucket.get("watch_gaps", [])}
         totals = defaultdict(lambda: defaultdict(int))
         minutes = defaultdict(lambda: defaultdict(int))
         for bucket in buckets:
@@ -174,7 +192,7 @@ class History:
             "receivers": self.areas,
             "devices": [
                 {"label": config["label"], "provisional": config.get("provisional", False),
-                 "available": watch in self.available,
+                 "available": watch in self.available, "coverage_incomplete": watch in watch_gaps,
                  "counts": {area: totals[watch][area] for area in self.areas},
                  "minutes": {area: minutes[watch][area] for area in self.areas}}
                 for watch, config in self.watches.items()

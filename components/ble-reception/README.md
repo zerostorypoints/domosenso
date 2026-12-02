@@ -10,7 +10,8 @@ describe radio reception, and cannot establish when someone entered or how long 
 1. Enrol and identify each device in Bermuda first. Use timestamped remote Bluetooth receivers.
    Assign their Home Assistant areas in Bermuda and obtain the receiver selectors from Bermuda's
    diagnostics. The selector is usually the Bluetooth MAC. For an enrolled private device,
-   use the resolved key under which Bermuda's diagnostic action returns that device.
+   use its `device_tracker` entity ID. The recorder resolves the current address through
+   Bermuda on every poll. Keep IRKs in Private BLE Device.
 2. Copy the folder [`custom_components/domosenso_ble_reception`](custom_components/domosenso_ble_reception)
    into HA's `config/custom_components/`. Use the same catalog revision as the matching Floorplan
    update. The catalog renderer does not copy custom integrations.
@@ -37,13 +38,14 @@ domosenso_ble_reception:
       selectors: ["02:00:00:00:00:20"]
     watch_b:
       label: Sam
-      selectors: ["sensor.private_ble_device_demo", "02:00:00:00:00:21"]
+      selectors: ["device_tracker.private_ble_device_demo", "02:00:00:00:00:21"]
       provisional: true
 ```
 
 Keep this configuration private. Only configured display labels, area IDs and aggregates are
 published. Reception from all configured receivers in one area is combined. Copies across
-selectors for one watch on the same receiver are keyed by the same sample timestamp.
+selectors for one watch on the same receiver are keyed by the same sample timestamp. An address
+claimed by more than one watch is ignored until that conflict clears.
 The `available` field means Bermuda returned a supported device record in the latest poll.
 
 ## Operation and rollback
