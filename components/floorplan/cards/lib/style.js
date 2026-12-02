@@ -125,6 +125,8 @@ export const STYLE = `
   .marker text.value.main { font-weight: 600; }
   .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .legend .scale { position: relative; width: 90px; height: 8px; border-radius: 4px; }
+  .ble-controls { flex-wrap: wrap; }
+  .legend .ble-scale { background: linear-gradient(90deg, transparent, var(--primary-color)); }
   .legend .mark { position: absolute; top: -2px; width: 2px; height: 12px; margin-left: -1px;
                   background: var(--primary-text-color); }
   .traffic-links { pointer-events: none; }

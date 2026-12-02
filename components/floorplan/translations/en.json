@@ -82,6 +82,14 @@
         "also": "Also senses:",
         "legend": "ring: what else a device senses"
       },
+        "ble": {
+          "title": "BLE reception",
+          "range": "0–{max} received reports",
+          "no_receiver": "No receiver",
+          "period": "{start} to {end}",
+          "description": "Reports by receiver location",
+          "provisional": "Device match unconfirmed"
+        },
       "maps": {
         "temperature": "Temperature",
         "humidity": "Humidity",

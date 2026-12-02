@@ -95,6 +95,7 @@ const SHARED_RING_M = 0.3;      // clients of one point spread on a ring of this
 const READINGS_KEY = "domosenso.floorplan.readings"; // localStorage: true while the Wi-Fi maps show the survey readings
 const RANGES_KEY = "domosenso.floorplan.ranges";   // localStorage: true while the band maps show each access point's range
 const WEIGHTS = ["light", "solid", "heavy"];       // the wall weights of the plan's key (Amendment 3)
+const BLE_RECEPTION = "sensor.floorplan_ble_reception";
 const HOUR_MS = 60 * 60 * 1000;
 const STATS_MS = HOUR_MS / 2;     // the 24-hour figures are fetched again this often while shown
 const FILL_GAP_PX = 8;
@@ -156,6 +157,24 @@ const mm = (v) => Math.round(v * 1000) / 1000;
 // A dBm value as a label writes it: whole, with a true minus.
 const dbmText = (dbm) => { const v = Math.round(dbm); return `${v < 0 ? "\u2212" : ""}${Math.abs(v)}`; };
 
+// The optional HA sensor holds a completed aggregate, without identities or packet timestamps.
+function receptionReport(state) {
+  if (state?.state !== "ready") return null;
+  const { window_start, window_end, devices, receivers } = state.attributes ?? {};
+  const start = Date.parse(window_start);
+  const end = Date.parse(window_end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end
+    || !Array.isArray(receivers) || !receivers.length || !receivers.every((id) => typeof id === "string" && id)
+    || !Array.isArray(devices) || !devices.length) return null;
+  const series = devices.filter((device) => device && typeof device.label === "string" && device.label.trim()
+    && device.counts && typeof device.counts === "object" && !Array.isArray(device.counts)
+    && Object.entries(device.counts).every(([id, count]) => receivers.includes(id) && Number.isSafeInteger(count) && count >= 0));
+  if (!series.length) return null;
+  const max = series.reduce((hi, { counts }) =>
+    Object.values(counts).reduce((peak, count) => Math.max(peak, count), hi), 0);
+  return { start, end, receivers, series, max };
+}
+
 class FloorplanCard extends HTMLElement {
   setConfig(config) {
     this._config = { edit: true, values: true, maps: true, zoom: true, chips: true, tap_tips: true, ...config };
@@ -167,6 +186,10 @@ class FloorplanCard extends HTMLElement {
     this._loaded = null;           // the plan as read: the save guard compares against it
     this._base = null;             // the plan as read, with one empty floor if it had none: Cancel returns here
     this._mode = "view";
+    this._bleOpen = false;
+    this._bleDevice = 0;
+    this._bleSource = undefined;
+    this._bleData = null;
     this._tool = "move";
     this._picks = [];              // split: wall points; join: area ids
     this._selected = null;         // move tool: the room whose area panel is open
@@ -382,9 +405,21 @@ class FloorplanCard extends HTMLElement {
     return ids;
   }
 
+  _bleReport() {
+    if (!this._config.maps || this._config.area || this._mode === "edit") return null;
+    const source = this._hass?.states?.[BLE_RECEPTION];
+    if (source !== this._bleSource) {
+      this._bleSource = source;
+      this._bleData = receptionReport(source);
+    }
+    return this._bleData && this._floor?.rooms.some(({ area_id }) => this._bleData.receivers.includes(area_id))
+      ? this._bleData : null;
+  }
+
   // The layer whose maps the bar offers: the one shown of plants, climate, light and (with `wifi`)
   // radio, outside edit mode.
   _mapLayer() {
+    if (this._bleOpen && this._bleReport()) return null;
     if (!this._config.maps || this._mode === "edit" || this._status !== "ready" || !this._floor) return null;
     let ids;
     if (this._one) ids = [this._chosen];
@@ -811,7 +846,8 @@ ${STYLE}
     if (!editing) {
       let tail = this._config.zoom ? zoom : "";
       if (this._config.edit && h?.user?.is_admin) tail += btn("edit", t(h, "card.floorplan.edit"));
-      const maps = this._mapsHtml();
+      const ble = this._bleReport();
+      const maps = this._bleHtml(ble) + (ble && this._bleOpen ? "" : this._mapsHtml());
       // The wall weights' key wherever the walls are drawn by weight (Wi-Fi on), on every map and on the
       // plain plan; a host that turns the maps off (`maps: false`, a phone's fixed room) drops it with them.
       const key = this._wifiOn && this._config.maps ? this._wallKeyHtml() : "";
@@ -832,6 +868,26 @@ ${STYLE}
     html += btn("save", t(h, this._saving ? "card.floorplan.saving" : "card.floorplan.save"), "",
       `class="primary" ${dirty && !this._saving ? "" : "disabled"}`);
     return html;
+  }
+
+  _bleHtml(report) {
+    if (!report) return "";
+    const h = this._hass;
+    const open = this._bleOpen;
+    const button = `<button class="chip" data-action="ble_reception" aria-pressed="${open}">${esc(t(h, "card.floorplan.ble.title"))}</button>`;
+    if (!open) return button;
+    const selected = report.series[this._bleDevice] ?? report.series[0];
+    const controls = report.series.map((device, i) => `<button class="chip" data-action="ble_device" data-device="${i}"
+      aria-pressed="${device === selected}">${esc(device.label)}</button>`).join("");
+    const date = (ms) => formatDate(h, new Date(ms), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const legend = t(h, "card.floorplan.ble.range", { max: report.max });
+    const period = t(h, "card.floorplan.ble.period", { start: date(report.start), end: date(report.end) });
+    const description = t(h, "card.floorplan.ble.description");
+    const provisional = selected.provisional === true ? ` · ${t(h, "card.floorplan.ble.provisional")}` : "";
+    return `<span class="maps ble-controls">${button}${controls}</span><span class="legend">
+      <span class="scale ble-scale"></span>${esc(legend)}
+      <span class="hatch"></span>${esc(t(h, "card.floorplan.ble.no_receiver"))}</span>
+      <span class="legend">${esc(`${period} · ${description}${provisional}`)}</span>`;
   }
 
   // The shown layer's maps, then now or the last 24 hours (not for the lamps nor the radio maps),
@@ -1020,6 +1076,7 @@ ${STYLE}
 
   // A chip pressed (here or by a host): one layer chosen, or one switched off or on.
   pressLayer(id) {
+    this._bleOpen = false;
     if (this._one) {
       this._chosen = id;
       save(CHOSEN_KEY, this._chosen);
@@ -1265,6 +1322,10 @@ ${STYLE}
     const h = this._hass;
     const names = [];       // where each room's name is, for readings to keep clear of
     const map = this._map();
+    const report = this._bleOpen && this._bleReport();
+    const device = report && (report.series[this._bleDevice] ?? report.series[0]);
+    const reception = report ? new Map(report.receivers.map((id) => [id,
+      Object.hasOwn(device.counts, id) ? device.counts[id] : 0])) : null;
     this._mapNow = map;
     this._syncTick(map);
     this._drawContext(svg, px);
@@ -1276,7 +1337,8 @@ ${STYLE}
       el("polygon", { class: cls.join(" "), "data-kind": "room", "data-area": room.area_id,
         points: room.polygon.map((p) => p.join(",")).join(" ") }, svg);
     }
-    if (map) this._defs(svg, px);
+    if (map || reception) this._defs(svg, px);
+    if (reception) this._drawReception(svg, floor, reception, report.max);
     if (map?.layer === "radio") {
       if (map.cls) (TRAFFIC_MAPS.includes(map.cls) ? this._drawTraffic(svg, floor, map) : this._drawWifi(svg, floor, map));
     } else if (map && map.cls !== "lamps") this._drawHeat(svg, floor, map);
@@ -1327,11 +1389,12 @@ ${STYLE}
     if (editing) drawDims(svg, el, { hass: h, t, floor, px, active });
     for (const p of this._picks.filter(Array.isArray)) el("circle", { class: "pick", cx: p[0], cy: p[1], r: 5 * px }, svg);
     // A room's unplaced devices are one dot with their count; its list opens with a tap (edit mode).
-    const clusters = this._clusters(floor);
+    const clusters = reception ? new Map() : this._clusters(floor);
     const inCluster = new Map([...clusters].flatMap(([area, c]) => c.points.map((p) => [keyOf(p), area])));
     // The registry links of the point dragged, hovered or (in edit mode) tapped. A device inside a
     // cluster has no marker of its own: its links end at the cluster's dot, which is named there.
-    const linked = this._drag?.kind === "point" ? this._drag.key : this._hoverKey ?? (editing ? this._picked : null);
+    const linked = reception ? null : (this._drag?.kind === "point"
+      ? this._drag.key : this._hoverKey ?? (editing ? this._picked : null));
     if (linked && floor.points.some((point) => keyOf(point) === linked)) {
       const at = new Map(floor.points.map((p) => [keyOf(p), p]));
       const spot = (key) => (inCluster.has(key) ? clusters.get(inCluster.get(key)).at : [at.get(key).x, at.get(key).y]);
@@ -1357,7 +1420,7 @@ ${STYLE}
     // reading map also shows every placed point that measures it, whatever its layer.
     const measures = (p) => map && p.placed && (map.layer === "radio" ? this._sourceObs(p).length > 0
       : map.cls !== "lamps" && this._readings(p)[map.cls] && this._value(this._readings(p)[map.cls], map.cls, map.layer) !== undefined);
-    const shown = floor.points.filter((p) => !clustered.has(keyOf(p)) && (this._shown(this._cat(p)) || measures(p)));
+    const shown = reception ? [] : floor.points.filter((p) => !clustered.has(keyOf(p)) && (this._shown(this._cat(p)) || measures(p)));
     const labels = new Map(layoutLabels([
       ...shown.map((p) => ({ key: keyOf(p), at: [p.x, p.y], lines: this._lines(p).map((l) => l.text) })),
       ...[...clusters.values()].map((c) => ({ key: null, at: c.at, lines: [] })),
@@ -1371,6 +1434,10 @@ ${STYLE}
       const text = el("text", { class: `label${label.missing ? " missing" : ""}`, x: fmt(spots[i][0]),
         y: fmt(spots[i][1]), "font-size": size }, nameGroup);
       text.textContent = label.text;
+      const id = floor.rooms[i].area_id;
+      if (reception?.has(id)) {
+        el("tspan", { x: fmt(spots[i][0]), dy: fmt(size * 1.1), "data-ble-area": id }, text).textContent = String(reception.get(id));
+      }
       if (label.missing) el("title", {}, text).textContent = t(h, "card.floorplan.missing_area");
     });
     for (const point of shown) this._drawMarker(svg, point, px, editing, labels.get(keyOf(point)));
@@ -1870,6 +1937,24 @@ ${STYLE}
     el("stop", { offset: 1, "stop-color": "#fdd835", "stop-opacity": 0 }, glow);
   }
 
+  // A receiver's count fills only its registered room. It is a coverage reading, not a position.
+  _drawReception(svg, floor, reception, max) {
+    const layer = el("g", { class: "heat ble-reception" }, svg);
+    for (const { area_id: id, polygon } of floor.rooms) {
+      const points = polygon.map((p) => p.join(",")).join(" ");
+      if (reception.has(id)) {
+        const value = reception.get(id);
+        const alpha = value > 0 ? 0.12 + 0.65 * Math.log1p(value) / Math.log1p(max) : 0;
+        el("polygon", { points, "data-area": id, fill: "var(--primary-color)", "fill-opacity": fmt(alpha) }, layer);
+      } else {
+        el("polygon", { points, "data-area": id, class: "no-sensor" }, layer);
+      }
+    }
+    if (!this._wifiOn) {
+      for (const { polygon } of floor.rooms) el("polygon", { class: "wall", points: polygon.map((p) => p.join(",")).join(" ") }, layer);
+    }
+  }
+
   // The heat of a reading map inside each room, hatched where a room has no such reading. Kept while
   // its samples are the same: a hover redraws the plan, and a few thousand cells are not free.
   _drawHeat(svg, floor, map) {
@@ -2235,7 +2320,7 @@ ${STYLE}
     // An area created from the card arrives in a later hass and must show by name. JSON keeps a
     // name with a newline on that first line.
     const areas = Object.values(this._hass.areas || {}).map((a) => [a.area_id, a.name]).sort();
-    return [JSON.stringify([this._hass.language, areas, liveness, this._plantOwnership]),
+    return [JSON.stringify([this._hass.language, areas, liveness, this._plantOwnership, this._bleReport()]),
       ids.map((id) => this._hass.states?.[id]?.state).join("|") + traffic].join("\n");
   }
 
@@ -2296,6 +2381,11 @@ ${STYLE}
       this._edit(s && applySuggestion(this._doc, s));
     } else if (action === "separate") {
       this._edit(separatePoint(this._doc, this._floorId, this._picked, button.getAttribute("data-device")));
+    } else if (action === "ble_reception") {
+      this._bleOpen = !this._bleOpen;
+      this._unpinTip();
+    } else if (action === "ble_device") {
+      this._bleDevice = Number(button.getAttribute("data-device"));
     } else if (action === "map") {
       this._maps = { ...this._maps, [this._mapLayer()]: button.getAttribute("data-map") };
       save(MAP_KEY, this._maps);

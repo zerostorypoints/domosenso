@@ -451,6 +451,30 @@ rates refresh about every 30 seconds, and a map older than three times that says
 phones that use a private (randomised) address per network do not match a device by registry, link
 them by hand.
 
+## BLE reception map
+
+An installation can supply a completed BLE observation as the optional sensor
+`sensor.floorplan_ble_reception`. When the sensor has state `ready` and valid data for the
+displayed floor, **BLE reception** appears in the Floorplan bar, including the plan opened
+from the Ramka controls. This view uses the same rooms, openings and zoom as the other maps.
+
+| Sensor attribute | Value |
+| --- | --- |
+| `window_start`, `window_end` | ISO 8601 observation bounds including a time zone |
+| `receivers` | Area IDs of receivers included in the observation |
+| `devices` | Entries with a display `label`, a `counts` object mapping receiver area IDs to non-negative integers, and an optional `provisional: true` flag |
+
+For example, a sensor with `receivers: [living_room, office]` and
+`devices: [{label: "Alex", counts: {living_room: 12}}]` shows twelve reports in the living room,
+zero in the office, and hatching in rooms without an included receiver. Fill intensity uses the
+same scale for each device in the observation. The map describes where the receivers were.
+One transmission can be received by multiple receivers.
+
+Expose only display labels and aggregate counts suitable for the dashboard's viewers. Keep
+Bluetooth addresses, keys and individual packet logs outside Home Assistant's sensor attributes.
+The source is opt-in and can be supplied by an instance's template package. Without valid data
+the option is hidden. The floor plan document is independent of the source sensor.
+
 ## After editing in Home Assistant
 
 The repository copy is now behind. Run `domosenso floorplan pull <target>` and commit

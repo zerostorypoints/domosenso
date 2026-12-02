@@ -82,6 +82,14 @@
         "also": "Erfasst auch:",
         "legend": "Ring: was ein Gerät ausserdem erfasst"
       },
+        "ble": {
+          "title": "BLE-Empfang",
+          "range": "0–{max} empfangene Meldungen",
+          "no_receiver": "Kein Empfänger",
+          "period": "{start} bis {end}",
+          "description": "Meldungen nach Standort des Empfängers",
+          "provisional": "Gerät noch nicht eindeutig zugeordnet"
+        },
       "maps": {
         "temperature": "Temperatur",
         "humidity": "Luftfeuchte",

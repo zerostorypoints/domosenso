@@ -82,6 +82,14 @@
         "also": "Wykrywa też:",
         "legend": "pierścień: co jeszcze wykrywa urządzenie"
       },
+        "ble": {
+          "title": "Odbiór BLE",
+          "range": "0–{max} odbiorów",
+          "no_receiver": "Brak odbiornika",
+          "period": "{start} – {end}",
+          "description": "Odbiory według położenia odbiornika",
+          "provisional": "Przypisanie zegarka niepotwierdzone"
+        },
       "maps": {
         "temperature": "Temperatura",
         "humidity": "Wilgotność",
