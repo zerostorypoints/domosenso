@@ -70,6 +70,7 @@ calendars or floor plans. A real home lives in its own repository.
 | [backup](components/backup/component.yaml) | Nightly backups with rolling retention, backup sensors and a stale alert |
 | [remote-access](components/remote-access/component.yaml) | Home Assistant from anywhere through a Cloudflare Tunnel: no open port, a country allow-list |
 | [bermuda-presence](components/bermuda-presence/component.yaml) | Room-level presence of phones and tablets from BLE proxies and Bermuda |
+| [ble-reception](components/ble-reception/component.yaml) | Rolling receiver statistics for selected BLE watches |
 | [calendar](components/calendar/component.yaml) | Calendar events from a CalDAV server |
 | [climate-air](components/climate-air/component.yaml) | Room temperature and humidity (Tapo), air quality (Ruuvi Air) |
 | [gate-remote](components/gate-remote/component.yaml) | A garage door or gate opened by sending its own handset's fixed code from an ESP32 and a CC1101 |

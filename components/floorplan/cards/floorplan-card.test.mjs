@@ -150,6 +150,25 @@ test("the Controls plan offers a receiver map and distinguishes zero reports fro
   assert.ok($(card, "[data-action=map][data-map=temperature]"));
 });
 
+test("the rolling receiver map defaults to observed minutes and distinguishes incomplete zeroes", async () => {
+  const report = { state: "ready", attributes: {
+    window_start: "2026-01-01T00:00:00Z", window_end: "2026-01-02T00:00:00Z",
+    receivers: ["living_room", "kitchen"],
+    devices: [{ label: "Alex", counts: { living_room: 30 }, minutes: { living_room: 4 }, available: false }],
+    coverage: { expected_polls: 30, successful_polls: 20, incomplete_polls: 1, incomplete_areas: ["kitchen"] },
+  } };
+  const hass = hassOf();
+  hass.states["sensor.floorplan_ble_reception"] = report;
+  const card = await make({ plan: planOf() }, hass);
+  click($(card, "[data-action=ble_reception]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "4");
+  assert.equal($(card, "[data-ble-area=kitchen]").textContent, "—");
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.incomplete")));
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.device_unavailable")));
+  click($(card, "[data-action=ble_metric][data-metric=counts]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "30");
+});
+
 test("the receiver map ignores unavailable or malformed series and does not appear in a fixed room", async () => {
   const hass = hassOf();
   const source = "sensor.floorplan_ble_reception";

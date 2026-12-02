@@ -1,0 +1,53 @@
+id: ble-reception
+version: 0.1.0
+summary: History of selected BLE watches by receiver location
+description_key: meta.description
+photo: null
+
+devices:
+  requires:
+    - kind: ble-proxy
+      recommend: [m5stack-atom-lite]
+      feature: timestamped remote receiver
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: bluetooth, source: core}
+  - {name: bermuda, source: hacs, repo: agittins/bermuda, tested: "0.8.7", setup: "Configure devices and area-assigned receivers"}
+  - name: domosenso_ble_reception
+    source: local
+    path: custom_components/domosenso_ble_reception
+    setup: "Copy the bundled HA integration and enable it in the installation's YAML"
+
+inputs:
+  watches:
+    type: "map[slug, {label: string, selectors: list[string], provisional?: bool}]"
+    note: "Private HA integration configuration, entered during manual installation."
+  receivers:
+    type: "map[scanner selector, area_id]"
+    note: "Explicitly mapped timestamped Bluetooth receivers."
+  retention_days:
+    type: int
+    default: 14
+    note: "Local history, with a range of 1 to 30 days."
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates: [templates/assistant-bindings.yaml.j2]
+provides:
+  entities:
+    - {id: sensor.floorplan_ble_reception, stability: additive-only, note: "Rolling receiver counts, observed minutes and collection coverage"}
+consumes:
+  - {integration: bermuda, id: "bermuda.dump_devices"}
+
+tested:
+  ha: ["2026.9.2", "2026.11.3"]
+  homes: 0
+local_only: true

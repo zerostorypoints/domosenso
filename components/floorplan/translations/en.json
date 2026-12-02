@@ -84,7 +84,14 @@
       },
         "ble": {
           "title": "BLE reception",
-          "range": "0–{max} received reports",
+            "range_minutes": "0–{max} minutes with reception",
+          "incomplete": "Incomplete receiver history",
+          "device_unavailable": "Watch unavailable",
+          "metric": {
+            "minutes": "Observed minutes",
+            "counts": "Reports"
+          },
+        "range": "0–{max} received reports",
           "no_receiver": "No receiver",
           "period": "{start} to {end}",
           "description": "Reports by receiver location",

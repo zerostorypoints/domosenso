@@ -84,7 +84,14 @@
       },
         "ble": {
           "title": "BLE-Empfang",
-          "range": "0–{max} empfangene Meldungen",
+            "range_minutes": "0–{max} Minuten mit Empfang",
+          "incomplete": "Lücken im Empfängerverlauf",
+          "device_unavailable": "Uhr nicht verfügbar",
+          "metric": {
+            "minutes": "Minuten mit Empfang",
+            "counts": "Meldungen"
+          },
+        "range": "0–{max} empfangene Meldungen",
           "no_receiver": "Kein Empfänger",
           "period": "{start} bis {end}",
           "description": "Meldungen nach Standort des Empfängers",

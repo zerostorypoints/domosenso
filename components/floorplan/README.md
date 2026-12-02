@@ -470,6 +470,12 @@ zero in the office, and hatching in rooms without an included receiver. Fill int
 same scale for each device in the observation. The map describes where the receivers were.
 One transmission can be received by multiple receivers.
 
+The optional [BLE reception recorder](../ble-reception/README.md) publishes the rolling
+24-hour aggregate. Its `devices[].minutes` counts distinct minutes in which an area heard
+a watch. With that data, the card shows minutes by default and offers a switch to received
+reports. The recorder also reports collection coverage so the card can distinguish an
+incomplete zero from a measured zero.
+
 Expose only display labels and aggregate counts suitable for the dashboard's viewers. Keep
 Bluetooth addresses, keys and individual packet logs outside Home Assistant's sensor attributes.
 The source is opt-in and can be supplied by an instance's template package. Without valid data

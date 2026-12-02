@@ -84,7 +84,14 @@
       },
         "ble": {
           "title": "Odbiór BLE",
-          "range": "0–{max} odbiorów",
+            "range_minutes": "0–{max} minut z odbiorem",
+          "incomplete": "Luki w historii odbioru",
+          "device_unavailable": "Zegarek niedostępny",
+          "metric": {
+            "minutes": "Minuty z odbiorem",
+            "counts": "Odbiory"
+          },
+        "range": "0–{max} odbiorów",
           "no_receiver": "Brak odbiornika",
           "period": "{start} – {end}",
           "description": "Odbiory według położenia odbiornika",

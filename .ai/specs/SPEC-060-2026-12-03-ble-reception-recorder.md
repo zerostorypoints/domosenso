@@ -1,6 +1,6 @@
 # SPEC-060 — BLE reception recorder
 
-Status: draft 2026-12-03
+Status: approved 2026-12-03
 
 Source: a household requested automatically generated watch reception maps after a passive BLE
 observation showed that a central advertisement feed does not provide a scan history per receiver.

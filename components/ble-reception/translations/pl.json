@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Zapisuje odbiór sygnałów Bluetooth z wybranych zegarków według odbiornika i udostępnia bieżące podsumowanie na planie domu.",
+    "assistant": {
+      "explain": {
+        "title": "Odbiór BLE",
+        "description": "Rejestrator pokazuje liczbę odebranych próbek i minut z odbiorem dla wybranych zegarków. Mapa przedstawia odbiór w miejscach montażu odbiorników.",
+        "examples": [
+          "Co pokazuje mapa odbioru BLE?"
+        ]
+      }
+    }
+  }
+}
