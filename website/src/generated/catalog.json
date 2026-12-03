@@ -1101,9 +1101,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.27.0",
-      "sourceTag": "ramka/0.27.0",
-      "sourceCommit": "3fb2b3dad561e56805373ac83d363e4b25c328fb",
+      "version": "0.28.0",
+      "sourceTag": "ramka/0.28.0",
+      "sourceCommit": "86539873fd59210c95a1d87bfeef67b3a0513e6c",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1153,6 +1153,10 @@
         {
           "kind": "mains-meter",
           "feature": "mains"
+        },
+        {
+          "kind": "mains-meter",
+          "feature": "power_meters"
         },
         {
           "kind": "wind-sensor",
@@ -1245,6 +1249,11 @@
         {
           "name": "mains",
           "type": "{power: sensor, voltage: sensor}",
+          "required": false
+        },
+        {
+          "name": "power_meters",
+          "type": "list[{label, power: sensor, voltage?: sensor, room?}]",
           "required": false
         },
         {
@@ -1448,8 +1457,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/3fb2b3dad561e56805373ac83d363e4b25c328fb/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/3fb2b3dad561e56805373ac83d363e4b25c328fb/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/86539873fd59210c95a1d87bfeef67b3a0513e6c/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/86539873fd59210c95a1d87bfeef67b3a0513e6c/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
