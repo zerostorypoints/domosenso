@@ -406,11 +406,18 @@ views:
             grid_options: {columns: 16, rows: 4}
           [%- elif inputs.mains is defined %]
           # Mains draw and voltage behind the player: the two live values large, and the voltage
-          # of the last hour as a smoothed line.
+          # of the last hour as a smoothed line. A tap opens their history (0.29.0).
           - type: custom:mains-card
             power: [[ inputs.mains.power ]]
             voltage: [[ inputs.mains.voltage ]]
             hours: 1
+            lang: [[ lang ]]
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            [%- endif %]
+            [%- if inputs.trend_events | default([]) %]
+            trend_events: [[ inputs.trend_events | yaml ]]
+            [%- endif %]
             grid_options: {columns: 16, rows: 4}
           [%- endif %]
 [%- endif %]
@@ -826,6 +833,21 @@ views:
           - type: custom:status-card
             height: calc([[ vh ]] - 16px)
             columns: [[ inputs.status_columns | default(4) ]]
+            [%- if status.power | default([]) %]
+            # 0.29.0: a power tile opens its 24-hour history on a tap; the rotation holds this page
+            # while the chart is open.
+            lang: [[ lang ]]
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            rotation_hold:
+              start: script.[[ p ]]_status_trend_open
+              timer: timer.[[ p ]]_status_trend
+              music: binary_sensor.[[ p ]]_music_view
+            [%- endif %]
+            [%- if inputs.trend_events | default([]) %]
+            trend_events: [[ inputs.trend_events | yaml ]]
+            [%- endif %]
+            [%- endif %]
             items:
             [%- for cover in covers %]
               - name: [[ cover.status_label | default(cover.label) | yaml ]]
@@ -850,6 +872,7 @@ views:
                 entity: [[ meter.entity ]]
                 icon: [[ meter.icon | default('mdi:flash-outline') ]]
                 decimals: 0
+                history: true
             [%- endfor %]
             [%- for lock in status.locks | default([]) %]
               - name: [[ lock.label | yaml ]]

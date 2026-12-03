@@ -4213,7 +4213,7 @@ def ramka_screens(dashboard) -> dict[str, list]:
 
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
-    layer contained instead of switched by show_when, and no live rotation for air details."""
+    layer contained instead of switched by show_when, and no live rotation for air or status details."""
     text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(VIEWPORT, f"{height}px")
     section = json.loads(text)
     for card in section["cards"]:
@@ -4223,6 +4223,11 @@ def framed(section, height=720):
         if card.get("type") == "custom:air-card":
             assert card.pop("mode_entity") == "input_select.ramka_mode"
             assert card.pop("rotation_hold")["timer"] == "timer.ramka_air_trend"
+        if card.get("type") == "custom:mains-card":
+            assert card.pop("mode_entity") == "input_select.ramka_mode"
+        if card.get("type") == "custom:status-card" and "rotation_hold" in card:
+            assert card.pop("mode_entity") == "input_select.ramka_mode"
+            assert card.pop("rotation_hold")["timer"] == "timer.ramka_status_trend"
     return section
 
 
@@ -5270,7 +5275,7 @@ def test_without_power_meters_the_mains_card_renders_as_before(demo):
     dashboard = demo["dashboard.en.yaml"]
     assert not cards_of(dashboard, "power-card")
     [card] = cards_of(dashboard, "mains-card")
-    assert set(card) == {"type", "power", "voltage", "hours", "grid_options"}
+    assert set(card) == {"type", "power", "voltage", "hours", "lang", "mode_entity", "grid_options"}
 
 
 def test_mains_and_power_meters_together_fail(tmp_path):
@@ -5287,3 +5292,62 @@ def test_a_power_meter_needs_its_power_and_label(tmp_path, meter):
     inputs["power_meters"] = [meter]
     with pytest.raises(Exception, match="power_meters"):
         render(tmp_path, inputs)
+
+
+# 0.29.0: the mains card and the status page's power tiles open their history on a tap.
+def test_mains_card_gets_what_its_history_chart_needs(tmp_path):
+    inputs = demo_inputs()
+    inputs["trend_events"] = [{**PRINTER_TRACK, "measurement": inputs["mains"]["power"]}]
+    for lang in LANGS:
+        out = render(tmp_path / lang, inputs)
+        [card] = cards_of(out[f"dashboard.{lang}.yaml"], "mains-card")
+        assert card["power"] == inputs["mains"]["power"] and card["voltage"] == inputs["mains"]["voltage"]
+        assert card["lang"] == lang
+        assert card["mode_entity"] == f"input_select.{inputs['prefix']}_mode"
+        assert card["trend_events"] == inputs["trend_events"]
+        assert card["grid_options"] == {"columns": 16, "rows": 4}
+
+
+def test_mains_card_without_trend_events_has_no_trend_events(demo):
+    [card] = cards_of(demo["dashboard.en.yaml"], "mains-card")
+    assert set(card) == {"type", "power", "voltage", "hours", "lang", "mode_entity", "grid_options"}
+
+
+def test_status_power_tiles_open_their_history_and_hold_the_status_page(tmp_path):
+    inputs = demo_inputs()
+    inputs["trend_events"] = [{**PRINTER_TRACK, "measurement": inputs["status"]["power"][0]["entity"]}]
+    out = render(tmp_path, inputs)
+    [card] = cards_of(out["dashboard.en.yaml"], "status-card")
+    power = [item for item in card["items"] if item.get("history")]
+    assert [item["entity"] for item in power] == [m["entity"] for m in inputs["status"]["power"]]
+    assert all("history" not in item for item in card["items"] if item not in power)
+    assert card["lang"] == "en"
+    assert card["mode_entity"] == "input_select.ramka_mode"
+    assert card["rotation_hold"] == {"start": "script.ramka_status_trend_open", "timer": "timer.ramka_status_trend",
+                                     "music": "binary_sensor.ramka_music_view"}
+    assert card["trend_events"] == inputs["trend_events"]
+    package = out["package.yaml"]
+    assert package["timer"]["ramka_status_trend"]["duration"] == "00:01:05"
+    sequence = package["script"]["ramka_status_trend_open"]["sequence"]
+    assert {"condition": "state", "entity_id": "input_boolean.ramka_page_status", "state": "on"} in sequence
+    actions = [step.get("action") for step in sequence if "action" in step]
+    assert actions == ["timer.start", "script.turn_off", "input_select.select_option"]
+    assert sequence[-1]["data"] == {"option": "status"}
+    timer_id = "timer.ramka_status_trend"
+    idle = {"condition": "state", "entity_id": timer_id, "state": "idle"}
+    assert idle in package["script"]["ramka_ambient_loop"]["sequence"][0]["repeat"]["while"]
+    for suffix in ("ambient_start", "ambient_watchdog"):
+        assert idle in automation(package, suffix)["conditions"]
+    assert {"trigger": "state", "entity_id": timer_id, "to": "idle"} in automation(package, "ambient_start")["triggers"]
+    assert timer_id in package["recorder"]["exclude"]["entities"]
+    # The preview dashboard shows the page without holding anything.
+    [preview] = cards_of(out["ramka-preview.en.yaml"], "status-card")
+    assert "rotation_hold" not in preview and "mode_entity" not in preview
+
+
+def test_without_status_power_no_status_hold(tmp_path):
+    inputs = demo_inputs()
+    del inputs["status"]["power"]
+    package = render(tmp_path, inputs)["package.yaml"]
+    assert "ramka_status_trend" not in package["timer"]
+    assert "ramka_status_trend_open" not in package["script"]

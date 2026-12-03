@@ -224,6 +224,32 @@ values in the rules are the source sensor's own states; check them in Developer 
 list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
 its history in the chart; the card no longer draws the hour's voltage line next to the values.
 
+## Mains card and status power tiles with history (0.29.0)
+
+The mains card on the now-playing view (`mains`) opens the same chart on a tap: on the voltage when
+the tap lands on the voltage or its line, else on the power, for the last 24 hours; the chart
+switches between the two. The card looks as before. The status page's power tiles (`status.power`)
+open the chart too, with every other `status.power` meter to switch to. While a status tile's chart
+is open the rotation holds the status page (`script.<prefix>_status_trend_open`, ended by
+`timer.<prefix>_status_trend`), as the Air page's chart holds its room. A meter can be in both
+places: as `mains` (or in `power_meters`) with the music, in `status.power` on the status page.
+
+A `trend_events` item whose `measurement` is the mains power or voltage, or a `status.power` entity,
+draws its bands or track under that chart and puts the layers icon on the card or tile:
+
+```yaml
+status:
+  power:
+    - {entity: sensor.desk_plug_power, label: Desk}
+trend_events:
+  - measurement: sensor.desk_plug_power
+    label: 3D printer
+    display: track
+    rules:
+      - {state: printing, when: {sensor.printer_print_status: [printing]}}
+      - {state: idle, when: {sensor.printer_print_status: [idle, finish, failed]}}
+```
+
 ## Music visual
 
 With `music_visual: spectrum` or `level` (0.4.0) the now-playing view draws the room's music in its
