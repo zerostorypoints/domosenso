@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
-## 0.7.0: Household reception (SPEC-062)
+## 0.7.0 (SPEC-062): Household reception
 
 - The BLE layer can show the configured household together with softer colour fills and ranges of
   60 minutes and 24 hours. Select a room to see the underlying counts and proportions.
