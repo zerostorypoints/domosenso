@@ -119,7 +119,11 @@ def matches_generated_tree(root, head, export):
         publish(root, cid)
     export(root)
     command(root, "git", "add", "-A", "--", "website")
-    return command(root, "git", "write-tree") == command(root, "git", "rev-parse", f"{head}^{{tree}}")
+    try:
+        return command(root, "git", "write-tree") == command(root, "git", "rev-parse", f"{head}^{{tree}}")
+    finally:
+        # A main push can inspect several open publications in the same checkout.
+        command(root, "git", "restore", "--source=HEAD", "--staged", "--worktree", "--", "website")
 
 
 def verify_tree(root, base, head, *, export=export_website):
@@ -142,8 +146,41 @@ def verify_tree(root, base, head, *, export=export_website):
     return matches_generated_tree(root, head, export)
 
 
+def publication_action(root, base, head, *, export=export_website):
+    """Check the candidate tree and, for a stale head, verify a prospective clean update."""
+    if command(root, "git", "merge-base", "--all", head, base) == base:
+        return "merge" if verify_tree(root, base, head, export=export) else None
+    try:
+        tree = command(root, "git", "merge-tree", "--write-tree", head, base)
+    except subprocess.CalledProcessError:
+        return None
+    # This temporary Git object lets the normal verifier inspect both the original
+    # publication and the exact result of merging current main into the PR branch.
+    updated = command(root, "git", "-c", "user.name=Website publication verifier",
+                      "-c", "user.email=website-verifier@example.invalid",
+                      "commit-tree", tree, "-p", head, "-p", base, "-m", "Verify main update")
+    return "update" if verify_tree(root, base, updated, export=export) else None
+
+
 def evaluate(root, repository, bot, event):
-    trigger = event["workflow_run"]
+    def api(path, **query):
+        args = [item for key, value in query.items() for item in ("-f", f"{key}={value}")]
+        return json.loads(command(root, "gh", "api", "-X", "GET", f"repos/{repository}/{path}", *args))
+
+    trigger = event.get("workflow_run")
+    if trigger is None:
+        if (event.get("ref") != "refs/heads/main"
+                or (event.get("repository") or {}).get("full_name") != repository):
+            return None
+        # A main push can make a publication stale after its checks already finished.
+        for pr in api("pulls", state="open", base="main", per_page=100):
+            branch, head = pr["head"]["ref"], pr["head"]["sha"]
+            if BRANCH.fullmatch(branch) and SHA.fullmatch(head) and eligible_pull(pr, repository, bot, branch, head):
+                result = evaluate_head(root, repository, bot, branch, head, api)
+                if result is not None:
+                    return result
+        return None
+
     branch, head = trigger.get("head_branch"), trigger.get("head_sha")
     if not (
         trigger.get("event") == "pull_request" and trigger.get("conclusion") == "success"
@@ -152,11 +189,10 @@ def evaluate(root, repository, bot, event):
         and isinstance(head, str) and SHA.fullmatch(head)
     ):
         return None
+    return evaluate_head(root, repository, bot, branch, head, api)
 
-    def api(path, **query):
-        args = [item for key, value in query.items() for item in ("-f", f"{key}={value}")]
-        return json.loads(command(root, "gh", "api", "-X", "GET", f"repos/{repository}/{path}", *args))
 
+def evaluate_head(root, repository, bot, branch, head, api):
     owner = repository.partition("/")[0]
     # Some Actions runs have no pull_requests metadata. The branch must have
     # belonged to exactly one PR, including closed PRs with runs still visible.
@@ -189,9 +225,10 @@ def evaluate(root, repository, bot, event):
     if not green_checks(runs, repository, branch, head):
         return None
     command(root, "git", "fetch", "--no-tags", "origin", f"refs/pull/{number}/head")
-    if command(root, "git", "rev-parse", "FETCH_HEAD") != head or not verify_tree(root, base, head):
+    if command(root, "git", "rev-parse", "FETCH_HEAD") != head:
         return None
-    return {"number": number, "head": head, "base": base}
+    action = publication_action(root, base, head)
+    return {"number": number, "head": head, "base": base, "action": action} if action else None
 
 
 def main():
@@ -207,7 +244,7 @@ def main():
         return 0
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
         out.writelines(f"{name}={value}\n" for name, value in result.items())
-    print(f"Verified generated website publication PR #{result['number']} at {result['head']}.")
+    print(f"Verified generated website publication PR #{result['number']} at {result['head']}: {result['action']}.")
     return 0
 
 

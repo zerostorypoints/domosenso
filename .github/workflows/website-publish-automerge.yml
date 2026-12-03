@@ -1,5 +1,7 @@
 name: Merge generated website publication
 on:
+  push:
+    branches: [main]
   workflow_run:
     workflows: [Framework checks, Framework website]
     types: [completed]
@@ -13,15 +15,17 @@ jobs:
   validate:
     if: >-
       vars.WEBSITE_PUBLISH_APP_ID != '' && vars.WEBSITE_PUBLISH_APP_SLUG != '' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      (github.event_name == 'push' ||
+        (github.event.workflow_run.event == 'pull_request' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       number: ${{ steps.verified.outputs.number }}
       head: ${{ steps.verified.outputs.head }}
       base: ${{ steps.verified.outputs.base }}
+      action: ${{ steps.verified.outputs.action }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,8 +55,8 @@ jobs:
           app-id: ${{ vars.WEBSITE_PUBLISH_APP_ID }}
           private-key: ${{ secrets.WEBSITE_PUBLISH_APP_PRIVATE_KEY }}
           permission-contents: write
-          permission-pull-requests: read
-      - name: Merge the verified head
+          permission-pull-requests: write
+      - name: Update or merge the verified head
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           MERGE_APP_SLUG: ${{ steps.token.outputs.app-slug }}
@@ -60,6 +64,7 @@ jobs:
           PR_NUMBER: ${{ needs.validate.outputs.number }}
           PR_SHA: ${{ needs.validate.outputs.head }}
           BASE_SHA: ${{ needs.validate.outputs.base }}
+          PR_ACTION: ${{ needs.validate.outputs.action }}
         run: |
           set -euo pipefail
           test "$MERGE_APP_SLUG" = "$EXPECTED_APP_SLUG"
@@ -79,6 +84,11 @@ jobs:
             echo "The verified pull request changed or was closed."
             exit 0
           fi
+          if [ "$PR_ACTION" = update ]; then
+            gh api --method PUT "$api/pulls/$PR_NUMBER/update-branch" -f expected_head_sha="$PR_SHA"
+            exit 0
+          fi
+          test "$PR_ACTION" = merge
           # The native required checks still apply to this App. The API rejects a different head SHA.
           gh api --method PUT "$api/pulls/$PR_NUMBER/merge" \
             -f sha="$PR_SHA" -f merge_method=merge --jq '.merged | select(. == true)' | grep -x true
