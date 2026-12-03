@@ -88,6 +88,7 @@
           "incomplete": "Lücken im Empfängerverlauf",
           "device_unavailable": "Uhr nicht verfügbar",
           "metric": {
+            "household": "Haushalt",
             "minutes": "Minuten mit Empfang",
             "counts": "Meldungen",
             "latest": "Meiste Meldungen"
@@ -100,6 +101,14 @@
           "window_leader": "Meiste Meldungen: {rooms} ({count})",
           "window_tie": "Gleichstand vorne: {rooms} (je {count})",
           "window_empty": "Keine Meldungen in dieser Minute",
+          "household": {
+            "hour": "Letzte Stunde",
+            "day": "Letzte 24 Std.",
+            "untracked": "{name} · keine BLE-Quelle",
+            "provisional": "{name} · unbestätigt",
+            "empty": "Keine per BLE zugeordneten Minuten",
+            "share": "{name} {minutes} Min. · {share}%"
+          },
           "window_stale": "Kein aktuelles Empfangsfenster"
         },
       "maps": {

@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## 0.7.0 (SPEC-062): Household reception
+
+- The BLE layer can show the configured household together with softer colour fills and ranges of
+  60 minutes and 24 hours. Select a room to see the underlying counts and proportions.
+- **What a home does:** update and reload Floorplan. Add BLE Reception 0.2.0 or later and forward
+  its optional `household` attribute if the wall tablet runs a separate Home Assistant. The
+  saved plan needs no migration. Older BLE reports still show their receiver diagnostics.
+
 ## 0.6.0: BLE reception (SPEC-060)
 
 - The optional BLE reception map uses the existing room geometry in both the Home Assistant
