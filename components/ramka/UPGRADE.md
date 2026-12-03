@@ -2,6 +2,22 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.27.0 (2026-12-03): the photo folder sensor is a UI entry
+
+The rendered package no longer has the `sensor: - platform: folder` block for `photo_dir`. Home
+Assistant 2026.11 shows the repair "The Folder YAML configuration is being removed" for it (the YAML
+stops working in 2027.5.0) and has already imported it into a Folder config entry; the entity keeps
+its id under that entry. `allowlist_external_dirs` stays required: the entry checks it at every start.
+
+- **A home on Home Assistant 2026.11 or later that ran an earlier Ramka with `photo_dir`**: update and
+  restart. Check that Settings → Devices & services → Folder has an entry for `photo_dir` with the
+  filter `*/*.jp*g` and that its sensor has the id the photo index automation names (the last path
+  component of `photo_dir`, for example `sensor.ramka`). The repair goes away after the restart.
+- **A new home, or one whose Home Assistant has no imported entry**: add the Folder integration in
+  the UI with path = `photo_dir` and filter `*/*.jp*g` ([README](README.md#the-folder-integration-0270)).
+- **Home Assistant 2026.10 or earlier**: nothing to add (it has no Folder entry in the UI). The
+  caption index rebuilds at start and every 15 minutes, no longer at once on a change one level down.
+
 ## 0.26.1 (2026-12-01): full-screen air trends
 
 Air details fill the screen. The rotation holds the room while the chart is open and

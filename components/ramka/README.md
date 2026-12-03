@@ -68,6 +68,22 @@ TCL tablet: [docs/tablet-setup.md](../../docs/tablet-setup.md).
 How the photos page draws a folder and its photos, where the event names and dates come from, and
 who can open the files: [PHOTOS.md](PHOTOS.md).
 
+### The Folder integration (0.27.0)
+
+The rendered package has no `sensor: - platform: folder` since 0.27.0: Home Assistant 2026.11 moved
+the Folder integration to the UI and stops reading its YAML in 2027.5.0. With `photo_dir` set, add it
+once in Home Assistant, Settings → Devices & services → Add integration → Folder:
+
+- **Path to the folder**: the value of `photo_dir`, for example `/config/www/ramka`;
+- **Filter**: `*/*.jp*g`.
+
+`photo_dir` must be in `homeassistant.allowlist_external_dirs` (the entry refuses to load
+otherwise). The sensor is named after the folder's last path component (`sensor.ramka` for
+`/config/www/ramka`), the id the photo index automation listens to; if Home Assistant gives it a
+suffix (`_2`) because the id is taken, rename it back. The sensor only speeds up the caption index
+after a change: without it the index still rebuilds at start and every 15 minutes. Home Assistant
+2026.10 and earlier have no Folder entry in the UI; there the index runs on those two triggers alone.
+
 ## The tablet
 
 - Android with the Home Assistant Companion app, signed in as its own Home Assistant user. Grant

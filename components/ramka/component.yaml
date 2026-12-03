@@ -8,7 +8,7 @@
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
 # from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.26.1
+version: 0.27.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -37,7 +37,7 @@ host:
 integrations:
   - {name: mobile_app, source: core, setup: "the tablet signed in to the Companion app"}
   - {name: template, source: core}
-  - {name: folder, source: core, setup: "photo_dir in homeassistant.allowlist_external_dirs"}
+  - {name: folder, source: core, setup: "Folder integration added in the UI (Home Assistant 2026.11 or later): path = photo_dir, filter */*.jp*g; photo_dir in homeassistant.allowlist_external_dirs"}
   - {name: shell_command, source: core}
   - {name: kiosk-mode, source: hacs, repo: NemesisRE/kiosk-mode, kind: frontend, optional: true}
 
