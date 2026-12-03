@@ -46,7 +46,7 @@
    "page": false
   },
   "roon": {
-   "page": false
+   "page": true
   },
   "timers": {
    "page": true
