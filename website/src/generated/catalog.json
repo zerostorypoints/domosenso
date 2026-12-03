@@ -581,9 +581,9 @@
     },
     {
       "id": "floorplan",
-      "version": "0.5.1",
-      "sourceTag": "floorplan/0.5.1",
-      "sourceCommit": "7709bb25807f8d64ef85268000b73b6a9a4ed8ef",
+      "version": "0.6.0",
+      "sourceTag": "floorplan/0.6.0",
+      "sourceCommit": "3fb2b3dad561e56805373ac83d363e4b25c328fb",
       "summary": "A floor plan of the home with rooms, sensor readings and plants at their positions",
       "requirements": [],
       "integrations": [
@@ -611,8 +611,8 @@
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ],
       "inputs": [],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/7709bb25807f8d64ef85268000b73b6a9a4ed8ef/components/floorplan",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/7709bb25807f8d64ef85268000b73b6a9a4ed8ef/components/floorplan/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/3fb2b3dad561e56805373ac83d363e4b25c328fb/components/floorplan",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/3fb2b3dad561e56805373ac83d363e4b25c328fb/components/floorplan/UPGRADE.md"
     },
     {
       "id": "gate-remote",
@@ -1101,9 +1101,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.26.1",
-      "sourceTag": "ramka/0.26.1",
-      "sourceCommit": "12e476fc3fb115ca4caedeab0cfefc4343e7dfb0",
+      "version": "0.27.0",
+      "sourceTag": "ramka/0.27.0",
+      "sourceCommit": "3fb2b3dad561e56805373ac83d363e4b25c328fb",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1135,7 +1135,7 @@
         {
           "name": "folder",
           "source": "core",
-          "setup": "photo_dir in homeassistant.allowlist_external_dirs"
+          "setup": "Folder integration added in the UI (Home Assistant 2026.11 or later): path = photo_dir, filter */*.jp*g; photo_dir in homeassistant.allowlist_external_dirs"
         },
         {
           "name": "shell_command",
@@ -1448,8 +1448,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/12e476fc3fb115ca4caedeab0cfefc4343e7dfb0/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/12e476fc3fb115ca4caedeab0cfefc4343e7dfb0/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/3fb2b3dad561e56805373ac83d363e4b25c328fb/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/3fb2b3dad561e56805373ac83d363e4b25c328fb/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
