@@ -43,7 +43,7 @@ artifacts:
   templates: [templates/assistant-bindings.yaml.j2]
 provides:
   entities:
-    - {id: sensor.floorplan_ble_reception, stability: additive-only, note: "Rolling receiver counts, observed minutes and collection coverage"}
+    - {id: sensor.floorplan_ble_reception, stability: additive-only, note: "Rolling receiver counts, observed minutes, latest completed minute and collection coverage"}
 consumes:
   - {integration: bermuda, id: "bermuda.dump_devices"}
 

@@ -55,6 +55,29 @@ def test_restart_resumes_and_reboot_drops_stale_cache():
     assert not reboot.checkpoint(1260 + 15 * 86400, 15 * 86400)["minutes"]
 
 
+def test_latest_window_uses_completed_minute_from_existing_checkpoint():
+    history = History(WATCHES, RECEIVERS, now=1200, monotonic=100)
+    both = {"watch-a": {"adverts": {}}, "watch-b": {"adverts": {}}}
+    for tick in range(1200, 1320, 10):
+        devices = both if tick != 1280 else {"watch-a": both["watch-a"]}
+        if tick in (1210, 1270):
+            devices = {**devices, "watch-a": {"adverts": {"a": advert("receiver-a", tick - 1101)}}}
+        history.record(parse_dump(devices, WATCHES, RECEIVERS), set(RECEIVERS),
+                       now=tick, monotonic=tick - 1100)
+    data = json.loads(json.dumps(history.checkpoint(1310, 210)))
+    resumed = History(WATCHES, RECEIVERS, now=1320, monotonic=220, saved=data)
+    first, second = resumed.report(1320)["devices"]
+    assert first["counts"]["living_room"] == 2
+    assert first["latest_window"] == {
+        "start": "1970-01-01T00:21:00+00:00", "end": "1970-01-01T00:22:00+00:00",
+        "counts": {"living_room": 1, "office": 0}, "coverage_incomplete": False,
+    }
+    assert second["latest_window"]["coverage_incomplete"]
+    empty = resumed.report(1380)["devices"][0]["latest_window"]
+    assert empty["counts"] == {"living_room": 0, "office": 0}
+    assert empty["coverage_incomplete"]
+
+
 def test_partial_poll_records_gaps_and_keeps_zero_distinct_from_offline_area():
     history = History(WATCHES, RECEIVERS, now=1200, monotonic=100)
     dump = {"watch-a": {"adverts": {"a": advert("receiver-a", *range(112, 102, -1)),

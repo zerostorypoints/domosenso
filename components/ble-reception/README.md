@@ -53,6 +53,8 @@ The `available` field means Bermuda returned a supported device record in the la
 - The recorder polls the explicitly selected watches every 10 seconds and persists one-minute
   buckets in HA storage. By default it keeps 14 days, with supported retention of 1–30 days.
   The public entity contains the last 24 hours of completed minutes.
+  The latest completed minute is also available on each watch for the Floorplan mode that
+  highlights the areas with the most receptions in that minute.
 - Bermuda's history is capped. A busy receiver can overflow that history between polls. A poll
   gap, invalid samples or unavailable receivers can make the rolling map incomplete. The card
   shows a dash for a zero with insufficient coverage. Counts measure samples Bermuda exposes,

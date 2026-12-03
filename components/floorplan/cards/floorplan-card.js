@@ -157,6 +157,9 @@ const mm = (v) => Math.round(v * 1000) / 1000;
 // A dBm value as a label writes it: whole, with a true minus.
 const dbmText = (dbm) => { const v = Math.round(dbm); return `${v < 0 ? "\u2212" : ""}${Math.abs(v)}`; };
 
+const BLE_WINDOW_FRESH_MS = 120000;
+const freshReceptionWindow = (window) => window && Date.now() < window.end + BLE_WINDOW_FRESH_MS;
+
 // The optional HA sensor holds a completed aggregate, without identities or packet timestamps.
 function receptionReport(state) {
   if (state?.state !== "ready") return null;
@@ -169,11 +172,23 @@ function receptionReport(state) {
   const validCounts = (values) => values && typeof values === "object" && !Array.isArray(values)
     && Object.entries(values).every(([id, count]) => receivers.includes(id) && Number.isSafeInteger(count) && count >= 0);
   const series = devices.filter((device) => device && typeof device.label === "string" && device.label.trim()
-    && validCounts(device.counts));
+    && validCounts(device.counts)).map((device) => {
+    const window = device.latest_window;
+    const from = Date.parse(window?.start);
+    const to = Date.parse(window?.end);
+    if (to !== end || to - from !== 60000 || from < start || !validCounts(window?.counts)
+      || typeof window.coverage_incomplete !== "boolean") return { ...device, latest: null };
+    const heard = Object.entries(window.counts).filter(([, count]) => count > 0);
+    const peak = heard.reduce((max, [, count]) => Math.max(max, count), 0);
+    const leaders = heard.filter(([, count]) => count === peak).map(([id]) => id);
+    const shown = leaders.length === 1 ? heard.filter(([id]) => id === leaders[0]) : heard;
+    return { ...device, latest: { start: from, end: to, shown, leaders, peak, incomplete: window.coverage_incomplete } };
+  });
   if (!series.length) return null;
   const modes = series.every((device) => validCounts(device.minutes)) ? ["minutes", "counts"] : ["counts"];
   const max = Object.fromEntries(modes.map((mode) => [mode, series.reduce((hi, device) =>
     Object.values(device[mode]).reduce((peak, count) => Math.max(peak, count), hi), 0)]));
+  if (series.some((device) => device.latest)) modes.push("latest");
   const missing = [coverage?.incomplete_areas, coverage?.offline_receivers]
     .flatMap((areas) => Array.isArray(areas) ? areas.filter((id) => receivers.includes(id)) : []);
   const incomplete = coverage?.successful_polls < coverage?.expected_polls;
@@ -894,14 +909,29 @@ ${STYLE}
     const metric = report.modes.length > 1 ? `<span class="maps ble-controls">${report.modes.map((name) =>
       `<button class="chip" data-action="ble_metric" data-metric="${name}" aria-pressed="${name === mode}">
       ${esc(t(h, `card.floorplan.ble.metric.${name}`))}</button>`).join("")}</span>` : "";
-    const legend = t(h, mode === "minutes" ? "card.floorplan.ble.range_minutes" : "card.floorplan.ble.range", { max: report.max[mode] });
-    const period = t(h, "card.floorplan.ble.period", { start: date(report.start), end: date(report.end) });
-    const notes = [period, t(h, "card.floorplan.ble.description")];
+    const latest = mode === "latest" ? selected.latest : null;
+    const period = latest ?? report;
+    const notes = mode === "latest" && !latest ? [] : [
+      t(h, "card.floorplan.ble.period", { start: date(period.start), end: date(period.end) }),
+    ];
+    if (mode === "latest") {
+      if (!freshReceptionWindow(latest)) notes.push(t(h, "card.floorplan.ble.window_stale"));
+      else if (!latest.leaders.length) notes.push(t(h, "card.floorplan.ble.window_empty"));
+      else {
+        const rooms = latest.leaders.map((id) => h.areas?.[id]?.name ?? id).join(", ");
+        const key = latest.leaders.length === 1 ? "card.floorplan.ble.window_leader" : "card.floorplan.ble.window_tie";
+        notes.push(t(h, key, { rooms, count: latest.peak }));
+      }
+      if (latest?.incomplete) notes.push(t(h, "card.floorplan.ble.incomplete"));
+    } else {
+      notes.push(t(h, "card.floorplan.ble.description"));
+      if (report.incomplete || report.missing.length || selected.coverage_incomplete === true) notes.push(t(h, "card.floorplan.ble.incomplete"));
+    }
     if (selected.provisional === true) notes.push(t(h, "card.floorplan.ble.provisional"));
     if (selected.available === false) notes.push(t(h, "card.floorplan.ble.device_unavailable"));
-    if (report.incomplete || report.missing.length || selected.coverage_incomplete === true) notes.push(t(h, "card.floorplan.ble.incomplete"));
+    const legend = mode === "latest" ? "" : t(h, mode === "minutes" ? "card.floorplan.ble.range_minutes" : "card.floorplan.ble.range", { max: report.max[mode] });
     return `<span class="maps ble-controls">${button}${controls}</span>${metric}<span class="legend">
-      <span class="scale ble-scale"></span>${esc(legend)}
+      ${legend ? `<span class="scale ble-scale"></span>${esc(legend)}` : ""}
       <span class="hatch"></span>${esc(t(h, "card.floorplan.ble.no_receiver"))}</span>
       <span class="legend">${esc(notes.join(" · "))}</span>`;
   }
@@ -1341,13 +1371,16 @@ ${STYLE}
     const report = this._bleOpen && this._bleReport();
     const device = report && (report.series[this._bleDevice] ?? report.series[0]);
     const mode = report && this._bleMode(report);
+    const latest = mode === "latest" && freshReceptionWindow(device.latest) ? device.latest : null;
+    const windowCounts = new Map(latest?.shown);
     const reception = report ? new Map(report.receivers.map((id) => {
+      if (mode === "latest") return [id, windowCounts.get(id) ?? null];
       const value = Object.hasOwn(device[mode], id) ? device[mode][id] : 0;
       const uncertain = device.available === false || device.coverage_incomplete === true || report.incomplete || report.missing.includes(id);
       return [id, value === 0 && uncertain ? null : value];
     })) : null;
     this._mapNow = map;
-    this._syncTick(map);
+    this._syncTick(map, Boolean(latest));
     this._drawContext(svg, px);
     for (const room of floor.rooms) {
       const cls = ["room"];
@@ -1358,7 +1391,7 @@ ${STYLE}
         points: room.polygon.map((p) => p.join(",")).join(" ") }, svg);
     }
     if (map || reception) this._defs(svg, px);
-    if (reception) this._drawReception(svg, floor, reception, report.max[mode]);
+    if (reception) this._drawReception(svg, floor, reception, latest?.peak ?? report.max[mode]);
     if (map?.layer === "radio") {
       if (map.cls) (TRAFFIC_MAPS.includes(map.cls) ? this._drawTraffic(svg, floor, map) : this._drawWifi(svg, floor, map));
     } else if (map && map.cls !== "lamps") this._drawHeat(svg, floor, map);
@@ -1455,8 +1488,10 @@ ${STYLE}
         y: fmt(spots[i][1]), "font-size": size }, nameGroup);
       text.textContent = label.text;
       const id = floor.rooms[i].area_id;
-      if (reception?.has(id)) {
-        el("tspan", { x: fmt(spots[i][0]), dy: fmt(size * 1.1), "data-ble-area": id }, text).textContent = String(reception.get(id) ?? "—");
+      if (reception?.has(id) && (mode !== "latest" || windowCounts.has(id))) {
+        const leader = latest?.leaders.includes(id);
+        el("tspan", { x: fmt(spots[i][0]), dy: fmt(size * 1.1), "data-ble-area": id,
+          ...(leader ? { "data-ble-leader": "" } : {}) }, text).textContent = String(reception.get(id) ?? "—");
       }
       if (label.missing) el("title", {}, text).textContent = t(h, "card.floorplan.missing_area");
     });
@@ -2081,8 +2116,9 @@ ${STYLE}
 
   // While a traffic map is shown the stamp is checked every `interval_s` of the router, so a router that
   // goes silent shows its banner without any state change.
-  _syncTick(map) {
-    const want = map && TRAFFIC_MAPS.includes(map.cls) ? (trafficRules(wifiRules)[0]?.traffic.freshness?.interval_s ?? 30) * 1000 : 0;
+  _syncTick(map, receptionWindow = false) {
+    const trafficMs = map && TRAFFIC_MAPS.includes(map.cls) ? (trafficRules(wifiRules)[0]?.traffic.freshness?.interval_s ?? 30) * 1000 : 0;
+    const want = receptionWindow ? 1000 : trafficMs;
     if (want === this._tickMs) return;
     clearInterval(this._tickTimer);
     this._tickMs = want;
@@ -2340,7 +2376,11 @@ ${STYLE}
     // An area created from the card arrives in a later hass and must show by name. JSON keeps a
     // name with a newline on that first line.
     const areas = Object.values(this._hass.areas || {}).map((a) => [a.area_id, a.name]).sort();
-    return [JSON.stringify([this._hass.language, areas, liveness, this._plantOwnership, this._bleReport()]),
+    const report = this._bleReport();
+    const watch = report?.series[this._bleDevice] ?? report?.series[0];
+    const windowFresh = this._bleOpen && report && this._bleMode(report) === "latest"
+      && Boolean(freshReceptionWindow(watch.latest));
+    return [JSON.stringify([this._hass.language, areas, liveness, this._plantOwnership, report, windowFresh]),
       ids.map((id) => this._hass.states?.[id]?.state).join("|") + traffic].join("\n");
   }
 

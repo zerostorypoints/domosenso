@@ -77,7 +77,7 @@ importance sensor. Screen commands, radar policy and all existing entity surface
 
 ### Entities a component provides
 
-#### BLE reception (SPEC-060)
+#### BLE reception (SPEC-060 and SPEC-061)
 
 Floorplan accepts the optional `sensor.floorplan_ble_reception` on the Home Assistant instance
 serving the card. State `ready` publishes one observation with time-zoned ISO `window_start`
@@ -86,6 +86,8 @@ integer `counts`, and optional `provisional`. This shape remains valid for stati
 The recorder adds optional per-area `minutes`, device `available` and `coverage_incomplete`, and `coverage` with
 `expected_polls`, `successful_polls`, `incomplete_polls`, `incomplete_areas`, and
 `offline_receivers`. This interface is additive-only. It carries no device or receiver selectors.
+The optional `devices[].latest_window` publishes the last completed minute with time-zoned ISO
+`start` and `end`, per-area nonnegative integer `counts` and boolean `coverage_incomplete`.
 
 
 Each entry in a manifest's `provides.entities` carries its own `stability:` (`frozen`, `stable` or

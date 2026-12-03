@@ -187,6 +187,10 @@ class History:
                 for area, count in areas.items():
                     totals[watch][area] += count
                     minutes[watch][area] += 1
+        latest = self.minutes.get(str(end - 1), {})
+        latest_counts = latest.get("counts", {})
+        latest_incomplete = (len(latest.get("polls", [])) < 60 // POLL_SECONDS
+                             or bool(latest.get("missing")))
         return {
             "window_start": _stamp(start * 60), "window_end": _stamp(end * 60),
             "receivers": self.areas,
@@ -194,7 +198,13 @@ class History:
                 {"label": config["label"], "provisional": config.get("provisional", False),
                  "available": watch in self.available, "coverage_incomplete": watch in watch_gaps,
                  "counts": {area: totals[watch][area] for area in self.areas},
-                 "minutes": {area: minutes[watch][area] for area in self.areas}}
+                 "minutes": {area: minutes[watch][area] for area in self.areas},
+                 "latest_window": {
+                     "start": _stamp((end - 1) * 60),
+                     "end": _stamp(end * 60),
+                     "counts": {area: latest_counts.get(watch, {}).get(area, 0) for area in self.areas},
+                     "coverage_incomplete": latest_incomplete or watch in latest.get("watch_gaps", []),
+                 }}
                 for watch, config in self.watches.items()
             ],
             "coverage": {"expected_polls": (end - start) * (60 // POLL_SECONDS),

@@ -139,6 +139,7 @@ test("the Controls plan offers a receiver map and distinguishes zero reports fro
   assert.ok($(card, ".bar").hasAttribute("data-own-tap"));
   click($(card, control));
   assert.equal($(card, "[data-ble-area=living_room]").textContent, "5");
+  assert.equal($(card, "[data-metric=latest]"), null);
   assert.equal($(card, "[data-ble-area=kitchen]"), null);
   assert.equal($(card, ".ble-reception .no-sensor").getAttribute("data-area"), "kitchen");
   assert.ok(shadowText(card).includes(EN("card.floorplan.ble.description")));
@@ -148,6 +149,46 @@ test("the Controls plan offers a receiver map and distinguishes zero reports fro
   click($(card, control));
   assert.equal($(card, ".ble-reception"), null);
   assert.ok($(card, "[data-action=map][data-map=temperature]"));
+});
+
+test("most receptions displays one leader or all receiving areas on a tie", async () => {
+  const plan = planOf();
+  plan.floors[0].rooms.push({ area_id: "office", polygon: sq(8, 0, 4, 4) });
+  const source = "sensor.floorplan_ble_reception";
+  const end = Math.floor(Date.now() / 60000) * 60000;
+  const iso = (time) => new Date(time).toISOString();
+  const hass = hassOf();
+  const reading = (counts, time = end, incomplete = false) => ({
+    state: "ready", attributes: {
+      window_start: iso(time - 3600000), window_end: iso(time), receivers: ["living_room", "kitchen", "office"],
+      devices: [{ label: "Alex", counts: { living_room: 30 }, latest_window: {
+        start: iso(time - 60000), end: iso(time), counts, coverage_incomplete: incomplete,
+      } }],
+    },
+  });
+  hass.states[source] = reading({ living_room: 5, kitchen: 4, office: 2 });
+  const card = await make({ plan }, hass);
+  const update = (state) => { card.hass = { ...hass, states: { ...hass.states, [source]: state } }; };
+  const areas = () => [...card.shadowRoot.querySelectorAll("[data-ble-area]")].map((node) => node.dataset.bleArea);
+  const leaders = () => [...card.shadowRoot.querySelectorAll("[data-ble-leader]")].map((node) => node.dataset.bleArea);
+
+  click($(card, "[data-action=ble_reception]"));
+  assert.ok($(card, "[data-metric=latest]"));
+  click($(card, "[data-metric=latest]"));
+  assert.deepEqual(areas(), ["living_room"]);
+  assert.deepEqual(leaders(), ["living_room"]);
+
+  update(reading({ living_room: 5, kitchen: 5, office: 2 }, end, true));
+  assert.deepEqual(areas(), ["living_room", "kitchen", "office"]);
+  assert.deepEqual(leaders(), ["living_room", "kitchen"]);
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.incomplete")));
+  update(reading({}));
+  assert.deepEqual(areas(), []);
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.window_empty")));
+  update(reading({ living_room: 5 }, end - 180000));
+  assert.deepEqual(areas(), []);
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.window_stale")));
+  card.remove();
 });
 
 test("the rolling receiver map defaults to observed minutes and distinguishes incomplete zeroes", async () => {
