@@ -1411,6 +1411,9 @@ ${STYLE}
     const device = report && (report.series[this._bleDevice] ?? report.series[0]);
     const mode = report && this._bleMode(report);
     const household = mode === "household" ? report.household.windows[this._bleWindow] : null;
+    // In the Ramka the page normally takes plan taps to return to controls. Household rooms
+    // use those taps for their own detail, including when a redraw retargets the click to the SVG.
+    svg.toggleAttribute("data-own-tap", Boolean(household));
     const householdFresh = freshReceptionWindow(household);
     const latest = mode === "latest" && freshReceptionWindow(device.latest) ? device.latest : null;
     const windowCounts = new Map(latest?.shown);

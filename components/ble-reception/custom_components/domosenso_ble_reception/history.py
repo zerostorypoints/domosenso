@@ -1,6 +1,7 @@
 """Parse Bermuda receiver histories and retain bounded, clock-aware aggregates."""
 
 from collections import defaultdict
+from colorsys import hls_to_rgb
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -10,10 +11,6 @@ import re
 POLL_SECONDS = 10
 HISTORY_LIMIT = 10  # Bermuda's v0.8.7 receiver history length.
 OVERLAP_SECONDS = 120
-HOUSEHOLD_COLOURS = (
-    "#347aca", "#e07151", "#179777", "#9b6acb", "#b98314", "#b84c83", "#16869f", "#657a38",
-    "#876bb2", "#307572", "#c44d59", "#4263ba", "#ad6941", "#577b97", "#a46792", "#886c36",
-)
 MAC_ADDRESS = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
@@ -93,6 +90,15 @@ def _minute(value):
     return int(value // 60)
 
 
+def _person_colour(person):
+    # A roster edit should never change a different person's default colour.
+    digest = sha256(person.encode()).digest()
+    hue = int.from_bytes(digest[:2]) / 65536
+    lightness = 0.44 + 0.10 * digest[2] / 255
+    saturation = 0.58 + 0.16 * digest[3] / 255
+    return "#" + "".join(f"{round(channel * 255):02x}" for channel in hls_to_rgb(hue, lightness, saturation))
+
+
 class History:
     """Keep minute bins and only enough fingerprints to de-duplicate a short overlap."""
 
@@ -120,20 +126,11 @@ class History:
 
     def _roster(self, untracked):
         roster = {**self.watches, **untracked}
-        taken = {entry["colour"].lower() for entry in roster.values() if "colour" in entry}
-        people = {}
-        for person, entry in sorted(roster.items()):
-            colour = entry.get("colour")
-            if colour is None:
-                slot = int.from_bytes(sha256(person.encode()).digest()[:2]) % len(HOUSEHOLD_COLOURS)
-                choices = HOUSEHOLD_COLOURS[slot:] + HOUSEHOLD_COLOURS[:slot]
-                colour = next((item for item in choices if item not in taken), choices[0])
-                taken.add(colour)
-            people[person] = {
-                "id": person, "label": entry["label"], "colour": colour,
-                "tracked": person in self.watches, "provisional": entry.get("provisional", False),
-            }
-        return [people[key] for key in roster]
+        return [
+            {"id": person, "label": entry["label"], "colour": entry.get("colour") or _person_colour(person),
+             "tracked": person in self.watches, "provisional": entry.get("provisional", False)}
+            for person, entry in roster.items()
+        ]
 
     def _household_window(self, start, end, span):
         start = max(start, end - span)
@@ -143,18 +140,19 @@ class History:
         incomplete = end - start < span
         for minute in range(start, end):
             bucket = self.minutes.get(str(minute), {})
-            if len(bucket.get("polls", [])) < 60 // POLL_SECONDS or bucket.get("missing") or bucket.get("watch_gaps"):
+            if (len(bucket.get("polls", [])) < 60 // POLL_SECONDS
+                    or bucket.get("missing") or bucket.get("watch_gaps")
+                    or not self.watches.keys() <= set(bucket.get("watch_roster", []))):
                 incomplete = True
             for watch, counts in bucket.get("counts", {}).items():
                 if watch not in self.watches:
                     continue
-                positive = {area: count for area, count in counts.items() if area in areas and count > 0}
-                peak = max(positive.values(), default=0)
-                leaders = [area for area, count in positive.items() if count == peak]
-                if len(leaders) == 1:
-                    attributed[watch][leaders[0]] += 1
-                elif leaders:
+                peak = max(counts.values(), default=0)
+                leaders = [area for area, count in counts.items() if count == peak and count > 0]
+                if len(leaders) > 1:
                     ties[watch] += 1
+                elif leaders and leaders[0] in areas:
+                    attributed[watch][leaders[0]] += 1
         return {
             "start": _stamp(start * 60), "end": _stamp(end * 60), "coverage_incomplete": incomplete,
             "people": {
@@ -189,6 +187,9 @@ class History:
             self._seen.clear()
         self._prune(now, monotonic)
         coverage = self._bucket(now)
+        # Legacy buckets with polls do not establish which roster those polls used.
+        prior = coverage.get("watch_roster", [] if coverage["polls"] else self.watches)
+        coverage["watch_roster"] = sorted(self.watches.keys() & set(prior))
         self.offline = {area for scanner, area in self.receivers.items() if scanner not in online}
         if snapshot is None:
             self.available.clear()

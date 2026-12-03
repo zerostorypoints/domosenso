@@ -24,7 +24,7 @@ private home.
   `untracked_people` map contains keys distinct from `watches`, each with a display `label` and
   optional `colour`. For example, Alex can have a BLE source and Sam can be in the legend
   without a source. Older configurations work without these fields.
-- Unset colours come from a repeatable palette based on participant IDs. A home can assign
+- Unset colours are derived from each participant ID. A home can assign
   colours in configuration to distinguish its own participants. Existing Home Assistant person
   entities and trackers keep their current configuration.
 
@@ -37,7 +37,8 @@ private home.
   previous attribution into a gap, count one minute twice, or infer that a room was empty.
 - Reuse the checkpoint on upgrade so the two time ranges can show history immediately. When
   collection began within a range, the report starts at the first available minute and exposes
-  the shorter coverage. Flag a short window, a missing minute, or a collection gap as incomplete.
+  the shorter coverage. Flag a short window, a missing minute, a collection gap or an
+  unverified historical roster as incomplete.
   The two windows share the same end boundary as the completed report.
 - Keep the additive-only `sensor.floorplan_ble_reception` surface and add an optional
   `household` object. Its `people` list holds `id`, `label`, `colour`, `tracked` and
@@ -68,7 +69,8 @@ private home.
 ## Ownership, compatibility and rollout
 
 - Shared changes live in the recorder and Floorplan catalog components. No change to the
-  Floorplan document, checkpoint format, tracker entities or existing report fields is required.
+  Floorplan document, tracker entities or existing report fields is required. Minute bins may
+  record their roster as an additive checkpoint field. Previous checkpoints still load.
   A card with an older or static provider retains its existing modes. An older card ignores
   the new field. Document the additive field and upgrades in manifests, compatibility and
   component upgrade notes.

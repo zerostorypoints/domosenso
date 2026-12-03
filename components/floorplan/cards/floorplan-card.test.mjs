@@ -3829,19 +3829,23 @@ test("the household map softly fills one room for all people and switches both c
     devices: [{ label: "Alex", counts: { living_room: 5 } }],
     household: {
       people: [person("alex", "Alex", "#347aca"), person("sam", "Sam", "#cb694f"),
-        person("guest", "Guest", "#9460ba", false)],
+        person("guest", "Guest " + "🎵".repeat(41), "#9460ba", false)],
       windows: { hour: windowOf(60, 20, 10), day: windowOf(1440, 80, 50) },
     },
   } };
-  const card = await make({ plan: planOf(), edit: false }, hass);
+  const plan = planOf();
+  plan.floors[0].rooms.push({area_id: "constructor", polygon: sq(8, 0, 2, 4)});
+  const card = await make({ plan, edit: false }, hass);
   click($(card, "[data-action=ble_reception]"));
   assert.equal($(card, "[data-metric=household]").getAttribute("aria-pressed"), "true");
+  assert.ok($(card, "svg").hasAttribute("data-own-tap"), "Ramka must leave household room taps to Floorplan");
   assert.equal($(card, "[data-window=hour]").getAttribute("aria-pressed"), "true");
   const colors = () => [...card.shadowRoot.querySelectorAll(".ble-household linearGradient stop")]
     .map((item) => item.getAttribute("stop-color"));
   assert.deepEqual(colors(), ["#347aca", "#347aca", "#cb694f", "#cb694f"]);
   assert.match($(card, ".ble-household [data-household-area=living_room]").getAttribute("fill"), /^url\(#/);
   assert.ok($(card, ".ble-household .no-sensor[data-area=kitchen]"));
+  assert.ok($(card, ".ble-household .no-sensor[data-area=constructor]"));
   assert.match($(card, ".household-legend").textContent, /Alex.*Sam.*Guest/s);
   const [x, y] = clientAt(card, 2, 2);
   pointer($(card, "svg"), "pointerdown", x, y);
@@ -3850,6 +3854,7 @@ test("the household map softly fills one room for all people and switches both c
   click($(card, "[data-window=day]"));
   assert.match($(card, ".household-room").textContent, /Alex.*80.*62.*Sam.*50.*38/s);
   click($(card, "[data-metric=counts]"));
+  assert.ok(!$(card, "svg").hasAttribute("data-own-tap"), "per-watch diagnostics keep the host's page tap behaviour");
   assert.equal($(card, "[data-ble-area=living_room]").textContent, "5");
   card.remove();
 });

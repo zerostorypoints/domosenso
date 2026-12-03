@@ -162,3 +162,37 @@ def test_household_ranges_restore_completed_minutes_and_count_each_person_once()
     assert set(daily["people"]) == {"first", "second"}
     assert hourly["coverage_incomplete"] and daily["coverage_incomplete"]
     assert "watch-a" not in json.dumps(household) and "receiver-a" not in json.dumps(household)
+
+
+def test_a_removed_receiver_does_not_make_a_historical_runner_up_win():
+    history = History(WATCHES, {"receiver-c": "office"}, now=1200, monotonic=100)
+    minute = history._bucket(1200)
+    minute["counts"]["first"] = {"living_room": 8, "office": 2}
+    result = history.report(1260)["household"]["windows"]["hour"]["people"]["first"]
+    assert result == {"minutes": {}, "ambiguous_minutes": 0, "no_sample_minutes": 1}
+
+
+def test_adding_a_tracker_leaves_earlier_coverage_unknown():
+    only_first = {"first": WATCHES["first"]}
+    history = History(only_first, RECEIVERS, now=1200, monotonic=100)
+    snapshot = parse_dump({"watch-a": {"adverts": {}}}, only_first, RECEIVERS)
+    for tick in range(1200, 1260, 10):
+        history.record(snapshot, set(RECEIVERS), now=tick, monotonic=tick - 1100)
+    assert not history.report(1260)["household"]["windows"]["hour"]["people"]["first"]["minutes"]
+    # A full rolling hour lets the coverage assertion isolate roster changes from startup.
+    for tick in range(1260, 4800, 10):
+        history.record(snapshot, set(RECEIVERS), now=tick, monotonic=tick - 1100)
+    assert not history.report(4800)["household"]["windows"]["hour"]["coverage_incomplete"]
+    restored = History(WATCHES, RECEIVERS, now=4800, monotonic=3700, saved=history.checkpoint(4800, 3700))
+    newer = restored.report(4800)["household"]["windows"]["hour"]
+    assert newer["coverage_incomplete"]
+    assert newer["people"]["second"]["no_sample_minutes"] == 60
+
+
+def test_default_colours_survive_adding_a_person_to_the_legend():
+    watches = {"taylor": {"label": "Taylor"}}
+    first = History(watches, {}, now=0, monotonic=0).people[0]["colour"]
+    new = History(watches, {}, now=0, monotonic=0,
+                  untracked_people={"avery": {"label": "Avery"}}).people
+    assert new[0]["colour"] == first
+    assert new[1]["colour"] != first

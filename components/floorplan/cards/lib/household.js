@@ -10,7 +10,7 @@ export function householdReport(household, receivers, reportStart, reportEnd) {
   if (!Array.isArray(people) || !people.length || people.length > 16
     || new Set(people.map((person) => person?.id)).size !== people.length
     || !people.every((person) => validId(person?.id) && typeof person.label === "string"
-      && person.label.trim() && person.label.length <= 80 && typeof person.colour === "string" && colour.test(person.colour)
+      && person.label.trim() && [...person.label].length <= 80 && typeof person.colour === "string" && colour.test(person.colour)
       && typeof person.tracked === "boolean" && typeof person.provisional === "boolean")) return null;
   const tracked = people.filter((person) => person.tracked);
   if (!tracked.length) return null;
@@ -24,7 +24,8 @@ export function householdReport(household, receivers, reportStart, reportEnd) {
       || !Number.isInteger(length) || length < 1 || length > span
       || typeof source.coverage_incomplete !== "boolean" || !source.people
       || Object.keys(source.people).length !== tracked.length) return null;
-    const rooms = Object.fromEntries(receivers.map((area) => [area, []]));
+    const rooms = Object.create(null);
+    for (const area of receivers) rooms[area] = [];
     for (const person of tracked) {
       const observation = Object.hasOwn(source.people, person.id) && source.people[person.id];
       const { minutes, ambiguous_minutes, no_sample_minutes } = observation || {};
