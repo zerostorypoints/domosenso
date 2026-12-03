@@ -10,6 +10,10 @@ import re
 POLL_SECONDS = 10
 HISTORY_LIMIT = 10  # Bermuda's v0.8.7 receiver history length.
 OVERLAP_SECONDS = 120
+HOUSEHOLD_COLOURS = (
+    "#347aca", "#e07151", "#179777", "#9b6acb", "#b98314", "#b84c83", "#16869f", "#657a38",
+    "#876bb2", "#307572", "#c44d59", "#4263ba", "#ad6941", "#577b97", "#a46792", "#886c36",
+)
 MAC_ADDRESS = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
@@ -92,9 +96,11 @@ def _minute(value):
 class History:
     """Keep minute bins and only enough fingerprints to de-duplicate a short overlap."""
 
-    def __init__(self, watches, receivers, *, now, monotonic, saved=None, retention_days=14):
+    def __init__(self, watches, receivers, *, now, monotonic, saved=None, retention_days=14,
+                 untracked_people=None):
         saved = saved or {}
         self.watches = watches
+        self.people = self._roster(untracked_people or {})
         self.receivers = receivers
         self.areas = sorted(set(receivers.values()))
         self._scanner_keys = {scanner: sha256(scanner.encode()).hexdigest() for scanner in receivers}
@@ -111,6 +117,52 @@ class History:
             self._floor = saved["floor"]
             self._seen = {key: set(stamps) for key, stamps in saved["seen"].items()}
         self._prune(now, monotonic)
+
+    def _roster(self, untracked):
+        roster = {**self.watches, **untracked}
+        taken = {entry["colour"].lower() for entry in roster.values() if "colour" in entry}
+        people = {}
+        for person, entry in sorted(roster.items()):
+            colour = entry.get("colour")
+            if colour is None:
+                slot = int.from_bytes(sha256(person.encode()).digest()[:2]) % len(HOUSEHOLD_COLOURS)
+                choices = HOUSEHOLD_COLOURS[slot:] + HOUSEHOLD_COLOURS[:slot]
+                colour = next((item for item in choices if item not in taken), choices[0])
+                taken.add(colour)
+            people[person] = {
+                "id": person, "label": entry["label"], "colour": colour,
+                "tracked": person in self.watches, "provisional": entry.get("provisional", False),
+            }
+        return [people[key] for key in roster]
+
+    def _household_window(self, start, end, span):
+        start = max(start, end - span)
+        areas = set(self.areas)
+        attributed = {watch: defaultdict(int) for watch in self.watches}
+        ties = defaultdict(int)
+        incomplete = end - start < span
+        for minute in range(start, end):
+            bucket = self.minutes.get(str(minute), {})
+            if len(bucket.get("polls", [])) < 60 // POLL_SECONDS or bucket.get("missing") or bucket.get("watch_gaps"):
+                incomplete = True
+            for watch, counts in bucket.get("counts", {}).items():
+                if watch not in self.watches:
+                    continue
+                positive = {area: count for area, count in counts.items() if area in areas and count > 0}
+                peak = max(positive.values(), default=0)
+                leaders = [area for area, count in positive.items() if count == peak]
+                if len(leaders) == 1:
+                    attributed[watch][leaders[0]] += 1
+                elif leaders:
+                    ties[watch] += 1
+        return {
+            "start": _stamp(start * 60), "end": _stamp(end * 60), "coverage_incomplete": incomplete,
+            "people": {
+                watch: {"minutes": dict(minutes), "ambiguous_minutes": ties[watch],
+                        "no_sample_minutes": end - start - sum(minutes.values()) - ties[watch]}
+                for watch, minutes in attributed.items()
+            },
+        }
 
     def _prune(self, now, monotonic):
         earliest = _minute(now - self.retention_days * 86400)
@@ -207,6 +259,10 @@ class History:
                  }}
                 for watch, config in self.watches.items()
             ],
+            "household": {"people": self.people, "windows": {
+                "hour": self._household_window(start, end, 60),
+                "day": self._household_window(start, end, 1440),
+            }},
             "coverage": {"expected_polls": (end - start) * (60 // POLL_SECONDS),
                          "successful_polls": sum(len(bucket["polls"]) for bucket in buckets),
                          "incomplete_polls": sum(len(bucket["partial"]) for bucket in buckets),

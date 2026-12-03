@@ -127,3 +127,38 @@ def test_full_receiver_history_requires_overlap_with_its_prior_samples():
         new = parse_dump({"watch-a": {"adverts": {"x": advert("receiver-a", *range(117, 107, -1))}}}, WATCHES, RECEIVERS)
         history.record(new, set(RECEIVERS), now=1220, monotonic=120)
         assert history.report(1260)["coverage"]["incomplete_polls"] == expected
+
+
+def test_household_ranges_restore_completed_minutes_and_count_each_person_once():
+    end = 1800
+    history = History(WATCHES, RECEIVERS, now=60 * (end - 100), monotonic=100)
+    for minute, counts in {
+        end - 61: {"first": {"office": 9}},
+        end - 60: {"first": {"living_room": 7, "office": 2}, "second": {"living_room": 4}},
+        end - 59: {"first": {"living_room": 2, "office": 2}},
+        end - 1: {"first": {"office": 5}, "retired": {"office": 5}},
+        end: {"first": {"living_room": 99}},
+    }.items():
+        history._bucket(60 * minute)["counts"].update(counts)
+    saved = json.loads(json.dumps(history.checkpoint(60 * end, 6100)))
+    watches = {**WATCHES, "first": {**WATCHES["first"], "colour": "#3d71bb"}}
+    restored = History(watches, RECEIVERS, now=60 * end, monotonic=6100, saved=saved,
+                       untracked_people={"guest": {"label": "Guest", "colour": "#a55bd1"}})
+    household = restored.report(60 * end)["household"]
+    people = {person["id"]: person for person in household["people"]}
+    assert people["first"]["colour"] == "#3d71bb"
+    assert people["second"]["provisional"] is True
+    assert people["guest"] == {"id": "guest", "label": "Guest", "colour": "#a55bd1",
+                               "tracked": False, "provisional": False}
+    hourly, daily = [household["windows"][name] for name in ("hour", "day")]
+    assert hourly["start"] == history_module._stamp((end - 60) * 60)
+    assert daily["start"] == history_module._stamp((end - 100) * 60)
+    assert hourly["end"] == daily["end"] == history_module._stamp(end * 60)
+    assert hourly["people"]["first"] == {
+        "minutes": {"living_room": 1, "office": 1}, "ambiguous_minutes": 1, "no_sample_minutes": 57,
+    }
+    assert hourly["people"]["second"]["minutes"] == {"living_room": 1}
+    assert daily["people"]["first"]["minutes"] == {"living_room": 1, "office": 2}
+    assert set(daily["people"]) == {"first", "second"}
+    assert hourly["coverage_incomplete"] and daily["coverage_incomplete"]
+    assert "watch-a" not in json.dumps(household) and "receiver-a" not in json.dumps(household)

@@ -69,7 +69,8 @@ class ReceptionSensor(SensorEntity):
             raise HomeAssistantError("Unsupported BLE reception history format")
         self._collector = History(self._config["watches"], self._config["receivers"],
                                   now=time(), monotonic=monotonic(), saved=saved["data"] if saved else None,
-                                  retention_days=self._config["retention_days"])
+                                  retention_days=self._config["retention_days"],
+                                  untracked_people=self._config["untracked_people"])
         self._publish(time())
         self.async_on_remove(async_track_time_interval(
             self.hass, self._poll, timedelta(seconds=POLL_SECONDS), cancel_on_shutdown=True,

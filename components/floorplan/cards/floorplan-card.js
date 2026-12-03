@@ -49,6 +49,7 @@ import {
 } from "./lib/plan.js";
 import { categoryById, categoryName, colourOf, PLACEABLE } from "./lib/categories.js";
 import { esc, dotHtml } from "./lib/html.js";
+import { HOUSEHOLD_RANGES, householdReport, roomMinutes, roomShares, roomGradient } from "./lib/household.js";
 import { fitView, frame, toPlan, snapCorner, gridOnWall, nearestWall, entityMap, pointEntities, valueText } from "./lib/view.js";
 import { trayHtml } from "./lib/tray.js";
 import { KINDS, STYLES, opensInto, kindOf, widthOf, styleOf, openingState, openingShape, wallSpan, addOpening,
@@ -192,7 +193,9 @@ function receptionReport(state) {
   const missing = [coverage?.incomplete_areas, coverage?.offline_receivers]
     .flatMap((areas) => Array.isArray(areas) ? areas.filter((id) => receivers.includes(id)) : []);
   const incomplete = coverage?.successful_polls < coverage?.expected_polls;
-  return { start, end, receivers, series, modes, max, missing, incomplete };
+  const household = householdReport(state.attributes.household, receivers, start, end);
+  if (household) modes.unshift("household");
+  return { start, end, receivers, series, modes, max, missing, incomplete, household };
 }
 
 class FloorplanCard extends HTMLElement {
@@ -208,7 +211,9 @@ class FloorplanCard extends HTMLElement {
     this._mode = "view";
     this._bleOpen = false;
     this._bleDevice = 0;
-    this._bleMetric = "minutes";
+    this._bleMetric = "household";
+    this._bleWindow = "hour";
+    this._bleRoom = null;
     this._bleSource = undefined;
     this._bleData = null;
     this._tool = "move";
@@ -892,7 +897,8 @@ ${STYLE}
   }
 
   _bleMode(report) {
-    return report.modes.includes(this._bleMetric) ? this._bleMetric : "counts";
+    if (report.modes.includes(this._bleMetric)) return this._bleMetric;
+    return report.modes.includes("minutes") ? "minutes" : "counts";
   }
 
   _bleHtml(report) {
@@ -901,14 +907,17 @@ ${STYLE}
     const open = this._bleOpen;
     const button = `<button class="chip" data-action="ble_reception" aria-pressed="${open}">${esc(t(h, "card.floorplan.ble.title"))}</button>`;
     if (!open) return button;
-    const selected = report.series[this._bleDevice] ?? report.series[0];
-    const controls = report.series.map((device, i) => `<button class="chip" data-action="ble_device" data-device="${i}"
-      aria-pressed="${device === selected}">${esc(device.label)}</button>`).join("");
-    const date = (ms) => formatDate(h, new Date(ms), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     const mode = this._bleMode(report);
     const metric = report.modes.length > 1 ? `<span class="maps ble-controls">${report.modes.map((name) =>
       `<button class="chip" data-action="ble_metric" data-metric="${name}" aria-pressed="${name === mode}">
       ${esc(t(h, `card.floorplan.ble.metric.${name}`))}</button>`).join("")}</span>` : "";
+    const date = (ms) => formatDate(h, new Date(ms), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    if (mode === "household") {
+      return `<span class="maps ble-controls">${button}</span>${metric}${this._householdHtml(report.household, date)}`;
+    }
+    const selected = report.series[this._bleDevice] ?? report.series[0];
+    const controls = report.series.map((device, i) => `<button class="chip" data-action="ble_device" data-device="${i}"
+      aria-pressed="${device === selected}">${esc(device.label)}</button>`).join("");
     const latest = mode === "latest" ? selected.latest : null;
     const period = latest ?? report;
     const notes = mode === "latest" && !latest ? [] : [
@@ -934,6 +943,36 @@ ${STYLE}
       ${legend ? `<span class="scale ble-scale"></span>${esc(legend)}` : ""}
       <span class="hatch"></span>${esc(t(h, "card.floorplan.ble.no_receiver"))}</span>
       <span class="legend">${esc(notes.join(" · "))}</span>`;
+  }
+
+  _householdHtml(household, date) {
+    const h = this._hass;
+    const period = household.windows[this._bleWindow];
+    const fresh = freshReceptionWindow(period);
+    const windowButtons = Object.keys(HOUSEHOLD_RANGES).map((key) =>
+      `<button class="chip" data-action="ble_window" data-window="${key}" aria-pressed="${key === this._bleWindow}">
+      ${esc(t(h, `card.floorplan.ble.household.${key}`))}</button>`).join("");
+    const member = (person, label) => `<span class="household-person"><span
+      class="household-dot${person.tracked ? "" : " untracked"}" style="--member-colour:${person.colour}"></span>${esc(label)}</span>`;
+    const legend = household.people.map((person) => {
+      const key = person.tracked ? (person.provisional ? "provisional" : null) : "untracked";
+      return member(person, key ? t(h, `card.floorplan.ble.household.${key}`, { name: person.label }) : person.label);
+    }).join("");
+    const notes = [fresh
+      ? t(h, "card.floorplan.ble.period", { start: date(period.start), end: date(period.end) })
+      : t(h, "card.floorplan.ble.window_stale")];
+    if (fresh && period.incomplete) notes.push(t(h, "card.floorplan.ble.incomplete"));
+    if (fresh && !period.max) notes.push(t(h, "card.floorplan.ble.household.empty"));
+    const room = fresh && this._drawnFloor().rooms.find(({ area_id }) => area_id === this._bleRoom);
+    const rows = room && period.rooms[room.area_id];
+    const breakDown = !room ? "" : `<span class="legend household-room" aria-live="polite"><strong>
+      ${esc(roomLabel(room, h, this._config.rooms).text)}</strong>
+      ${rows?.length ? roomShares(rows).map((person) => member(person, t(h, "card.floorplan.ble.household.share",
+        { name: person.label, minutes: person.minutes, share: person.share }))).join("")
+        : esc(t(h, rows ? "card.floorplan.ble.household.empty" : "card.floorplan.ble.no_receiver"))}</span>`;
+    return `<span class="maps ble-controls">${windowButtons}</span><span class="legend household-legend">${legend}</span>
+      <span class="legend"><span class="hatch"></span>${esc(t(h, "card.floorplan.ble.no_receiver"))}</span>
+      <span class="legend">${esc(notes.join(" · "))}</span>${breakDown}`;
   }
 
   // The shown layer's maps, then now or the last 24 hours (not for the lamps nor the radio maps),
@@ -1371,16 +1410,18 @@ ${STYLE}
     const report = this._bleOpen && this._bleReport();
     const device = report && (report.series[this._bleDevice] ?? report.series[0]);
     const mode = report && this._bleMode(report);
+    const household = mode === "household" ? report.household.windows[this._bleWindow] : null;
+    const householdFresh = freshReceptionWindow(household);
     const latest = mode === "latest" && freshReceptionWindow(device.latest) ? device.latest : null;
     const windowCounts = new Map(latest?.shown);
-    const reception = report ? new Map(report.receivers.map((id) => {
+    const reception = report && !household ? new Map(report.receivers.map((id) => {
       if (mode === "latest") return [id, windowCounts.get(id) ?? null];
       const value = Object.hasOwn(device[mode], id) ? device[mode][id] : 0;
       const uncertain = device.available === false || device.coverage_incomplete === true || report.incomplete || report.missing.includes(id);
       return [id, value === 0 && uncertain ? null : value];
     })) : null;
     this._mapNow = map;
-    this._syncTick(map, Boolean(latest));
+    this._syncTick(map, Boolean(latest || householdFresh));
     this._drawContext(svg, px);
     for (const room of floor.rooms) {
       const cls = ["room"];
@@ -1390,7 +1431,8 @@ ${STYLE}
       el("polygon", { class: cls.join(" "), "data-kind": "room", "data-area": room.area_id,
         points: room.polygon.map((p) => p.join(",")).join(" ") }, svg);
     }
-    if (map || reception) this._defs(svg, px);
+    if (map || reception || household) this._defs(svg, px);
+    if (household) this._drawHousehold(svg, floor, household, householdFresh);
     if (reception) this._drawReception(svg, floor, reception, latest?.peak ?? report.max[mode]);
     if (map?.layer === "radio") {
       if (map.cls) (TRAFFIC_MAPS.includes(map.cls) ? this._drawTraffic(svg, floor, map) : this._drawWifi(svg, floor, map));
@@ -1442,11 +1484,11 @@ ${STYLE}
     if (editing) drawDims(svg, el, { hass: h, t, floor, px, active });
     for (const p of this._picks.filter(Array.isArray)) el("circle", { class: "pick", cx: p[0], cy: p[1], r: 5 * px }, svg);
     // A room's unplaced devices are one dot with their count; its list opens with a tap (edit mode).
-    const clusters = reception ? new Map() : this._clusters(floor);
+    const clusters = reception || household ? new Map() : this._clusters(floor);
     const inCluster = new Map([...clusters].flatMap(([area, c]) => c.points.map((p) => [keyOf(p), area])));
     // The registry links of the point dragged, hovered or (in edit mode) tapped. A device inside a
     // cluster has no marker of its own: its links end at the cluster's dot, which is named there.
-    const linked = reception ? null : (this._drag?.kind === "point"
+    const linked = reception || household ? null : (this._drag?.kind === "point"
       ? this._drag.key : this._hoverKey ?? (editing ? this._picked : null));
     if (linked && floor.points.some((point) => keyOf(point) === linked)) {
       const at = new Map(floor.points.map((p) => [keyOf(p), p]));
@@ -1473,7 +1515,7 @@ ${STYLE}
     // reading map also shows every placed point that measures it, whatever its layer.
     const measures = (p) => map && p.placed && (map.layer === "radio" ? this._sourceObs(p).length > 0
       : map.cls !== "lamps" && this._readings(p)[map.cls] && this._value(this._readings(p)[map.cls], map.cls, map.layer) !== undefined);
-    const shown = reception ? [] : floor.points.filter((p) => !clustered.has(keyOf(p)) && (this._shown(this._cat(p)) || measures(p)));
+    const shown = reception || household ? [] : floor.points.filter((p) => !clustered.has(keyOf(p)) && (this._shown(this._cat(p)) || measures(p)));
     const labels = new Map(layoutLabels([
       ...shown.map((p) => ({ key: keyOf(p), at: [p.x, p.y], lines: this._lines(p).map((l) => l.text) })),
       ...[...clusters.values()].map((c) => ({ key: null, at: c.at, lines: [] })),
@@ -2010,6 +2052,29 @@ ${STYLE}
     }
   }
 
+  _drawHousehold(svg, floor, window, fresh) {
+    const layer = el("g", { class: "heat ble-household" }, svg);
+    floor.rooms.forEach(({ area_id: id, polygon }, index) => {
+      const points = polygon.map((p) => p.join(",")).join(" ");
+      const rows = fresh && window.rooms[id];
+      if (rows?.length) {
+        const colourId = `fp-household-${index}`;
+        const ramp = el("linearGradient", { id: colourId }, layer);
+        const alpha = 0.45 + 0.55 * Math.sqrt(roomMinutes(rows) / window.max);
+        for (const stop of roomGradient(rows)) {
+          el("stop", { offset: fmt(stop.offset), "stop-color": stop.colour,
+            "stop-opacity": fmt(alpha * (stop.edge ? 0.60 : 0.95)) }, ramp);
+        }
+        el("polygon", { points, fill: `url(#${colourId})`, "data-household-area": id }, layer);
+      } else if (fresh && !rows) {
+        el("polygon", { points, "data-area": id, class: "no-sensor" }, layer);
+      }
+      if (!this._wifiOn || this._bleRoom === id) {
+        el("polygon", { class: this._bleRoom === id ? "household-outline" : "wall", points }, layer);
+      }
+    });
+  }
+
   // The heat of a reading map inside each room, hatched where a room has no such reading. Kept while
   // its samples are the same: a hover redraws the plan, and a few thousand cells are not free.
   _drawHeat(svg, floor, map) {
@@ -2378,8 +2443,9 @@ ${STYLE}
     const areas = Object.values(this._hass.areas || {}).map((a) => [a.area_id, a.name]).sort();
     const report = this._bleReport();
     const watch = report?.series[this._bleDevice] ?? report?.series[0];
-    const windowFresh = this._bleOpen && report && this._bleMode(report) === "latest"
-      && Boolean(freshReceptionWindow(watch.latest));
+    const mode = report && this._bleMode(report);
+    const windowFresh = this._bleOpen && Boolean(freshReceptionWindow(mode === "latest" ? watch.latest
+      : mode === "household" ? report.household.windows[this._bleWindow] : null));
     return [JSON.stringify([this._hass.language, areas, liveness, this._plantOwnership, report, windowFresh]),
       ids.map((id) => this._hass.states?.[id]?.state).join("|") + traffic].join("\n");
   }
@@ -2446,6 +2512,9 @@ ${STYLE}
       this._unpinTip();
     } else if (action === "ble_metric") {
       this._bleMetric = button.getAttribute("data-metric");
+    } else if (action === "ble_window") {
+      const key = button.getAttribute("data-window");
+      if (Object.hasOwn(HOUSEHOLD_RANGES, key)) this._bleWindow = key;
     } else if (action === "ble_device") {
       this._bleDevice = Number(button.getAttribute("data-device"));
     } else if (action === "map") {
@@ -3048,7 +3117,13 @@ ${STYLE}
       const pt = this._at(e);
       const room = this._floor?.rooms.find((r) => pointInPolygon(pt, r.polygon));
       if (room) {
-        this.dispatchEvent(new window.CustomEvent("room-tap", { detail: { area_id: room.area_id }, bubbles: true, composed: true }));
+        const report = this._bleOpen && this._bleReport();
+        if (report && this._bleMode(report) === "household") {
+          this._bleRoom = room.area_id;
+          this._render();
+        } else {
+          this.dispatchEvent(new window.CustomEvent("room-tap", { detail: { area_id: room.area_id }, bubbles: true, composed: true }));
+        }
       }
       return;
     } else if (d.kind === "point") {

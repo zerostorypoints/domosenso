@@ -3811,3 +3811,45 @@ test("a pot created in HA state only can hide its automatic probe marker", async
   card.hass = { ...hass, states: { ...hass.states, [plant]: live } };
   assert.equal(markerOf(card, probe), null);
 });
+
+test("the household map softly fills one room for all people and switches both completed ranges", async () => {
+  const hass = hassOf();
+  const end = Math.floor(Date.now() / 60000) * 60000;
+  const iso = (time) => new Date(time).toISOString();
+  const person = (id, label, colour, tracked = true) => ({ id, label, colour, tracked, provisional: false });
+  const entry = (minutes, span) => ({ minutes: { living_room: minutes }, ambiguous_minutes: 0,
+    no_sample_minutes: span - minutes });
+  const windowOf = (span, a, b) => ({
+    start: iso(end - span * 60000), end: iso(end), coverage_incomplete: true,
+    people: { alex: entry(a, span), sam: entry(b, span) },
+  });
+  const source = "sensor.floorplan_ble_reception";
+  hass.states[source] = { state: "ready", attributes: {
+    window_start: iso(end - 24 * 3600000), window_end: iso(end), receivers: ["living_room"],
+    devices: [{ label: "Alex", counts: { living_room: 5 } }],
+    household: {
+      people: [person("alex", "Alex", "#347aca"), person("sam", "Sam", "#cb694f"),
+        person("guest", "Guest", "#9460ba", false)],
+      windows: { hour: windowOf(60, 20, 10), day: windowOf(1440, 80, 50) },
+    },
+  } };
+  const card = await make({ plan: planOf(), edit: false }, hass);
+  click($(card, "[data-action=ble_reception]"));
+  assert.equal($(card, "[data-metric=household]").getAttribute("aria-pressed"), "true");
+  assert.equal($(card, "[data-window=hour]").getAttribute("aria-pressed"), "true");
+  const colors = () => [...card.shadowRoot.querySelectorAll(".ble-household linearGradient stop")]
+    .map((item) => item.getAttribute("stop-color"));
+  assert.deepEqual(colors(), ["#347aca", "#347aca", "#cb694f", "#cb694f"]);
+  assert.match($(card, ".ble-household [data-household-area=living_room]").getAttribute("fill"), /^url\(#/);
+  assert.ok($(card, ".ble-household .no-sensor[data-area=kitchen]"));
+  assert.match($(card, ".household-legend").textContent, /Alex.*Sam.*Guest/s);
+  const [x, y] = clientAt(card, 2, 2);
+  pointer($(card, "svg"), "pointerdown", x, y);
+  pointer($(card, "svg"), "pointerup", x, y);
+  assert.match($(card, ".household-room").textContent, /Alex.*20.*67.*Sam.*10.*33/s);
+  click($(card, "[data-window=day]"));
+  assert.match($(card, ".household-room").textContent, /Alex.*80.*62.*Sam.*50.*38/s);
+  click($(card, "[data-metric=counts]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "5");
+  card.remove();
+});

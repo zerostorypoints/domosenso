@@ -88,6 +88,7 @@
           "incomplete": "Incomplete receiver history",
           "device_unavailable": "Watch unavailable",
           "metric": {
+            "household": "Household",
             "minutes": "Observed minutes",
             "counts": "Reports",
             "latest": "Most receptions"
@@ -100,6 +101,14 @@
           "window_leader": "Most receptions: {rooms} ({count})",
           "window_tie": "Joint leaders: {rooms} ({count} each)",
           "window_empty": "No receptions in this minute",
+          "household": {
+            "hour": "Last hour",
+            "day": "Last 24 h",
+            "untracked": "{name} · no BLE source",
+            "provisional": "{name} · unconfirmed",
+            "empty": "No minutes attributed by BLE",
+            "share": "{name} {minutes} min · {share}%"
+          },
           "window_stale": "No recent reception window"
         },
       "maps": {

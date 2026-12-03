@@ -126,6 +126,12 @@ export const STYLE = `
   .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .legend .scale { position: relative; width: 90px; height: 8px; border-radius: 4px; }
   .ble-controls { flex-wrap: wrap; }
+  .household-legend, .household-room { flex-wrap: wrap; }
+  .household-person { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .household-dot { width: 9px; height: 9px; flex: none; border: 1px solid var(--member-colour);
+                   background: var(--member-colour); border-radius: 50%; }
+  .household-dot.untracked { background: none; border-style: dashed; }
+  .heat .household-outline { fill: none; stroke: var(--primary-color); stroke-width: 2; vector-effect: non-scaling-stroke; }
   [data-ble-leader] { fill: var(--primary-text-color); font-weight: 700; }
   .legend .ble-scale { background: linear-gradient(90deg, transparent, var(--primary-color)); }
   .legend .mark { position: absolute; top: -2px; width: 2px; height: 12px; margin-left: -1px;
