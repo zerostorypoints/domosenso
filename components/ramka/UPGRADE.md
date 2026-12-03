@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.29.0 (2026-12-03): mains card and status power tiles open their history
+
+The mains card and the status page's power tiles (`status.power`) open the Air page's chart on a
+tap: 24 hours (4 h on a button) of the power, with the voltage or the other status meters to switch
+to. `trend_events` items whose `measurement` is one of those entities draw under the chart
+([README](README.md#mains-card-and-status-power-tiles-with-history-0290)). While a status tile's
+chart is open the rotation holds the status page: with a status page and `status.power`, the package
+adds `timer.<prefix>_status_trend` and `script.<prefix>_status_trend_open` (the Air page's hold, for
+this page). The mains card looks as before; `power_meters` (0.28.0) is unchanged.
+
+- **Every home**: render, deploy, restart Home Assistant (the status page's timer and script are
+  new when the home has `status.power`), reload the tablet. No inputs change.
+
 ## 0.28.0 (2026-12-03): power meters with history charts
 
 New optional input `power_meters` (`list[{label, power, voltage?, room?}]`): the now-playing view
