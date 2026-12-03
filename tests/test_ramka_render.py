@@ -5199,3 +5199,38 @@ def test_music_mode_rows_on_the_music_page(demo, plain):
                                                      "is one more view of it, once per pass.")
     assert translations("de")["ui.settings.music_turn_s"] == "Now-Playing-Dauer"
     assert translations("pl")["ui.settings.music_turn_s"] == "Czas widoku Teraz gra"
+
+
+# ---- 0.27.0: the Folder sensor is the integration's UI entry, not YAML ----------------------
+
+def test_no_yaml_folder_platform(demo, tmp_path):
+    """Home Assistant 2026.11 imports `platform: folder` into a config entry and drops the YAML in
+    2027.5; the package must not render it, with or without photo_dir."""
+    assert demo_inputs().get("photo_dir")
+    for i, inputs in enumerate((demo_inputs(), without_pages("photos"))):
+        for name, text in texts(tmp_path / str(i), inputs).items():
+            assert "platform: folder" not in text, name
+    sensors = demo["package.yaml"].get("sensor") or []
+    assert not [s for s in sensors if isinstance(s, dict) and s.get("platform") == "folder"]
+
+
+@pytest.mark.parametrize("photo_dir, sensor", [("/config/www/ramka", "sensor.ramka"),
+                                               ("/config/www/Family-Photos/", "sensor.family_photos")])
+def test_photo_index_listens_to_the_folder_entrys_sensor(tmp_path, photo_dir, sensor):
+    """The Folder entry names its sensor after the folder's last path component (its device name);
+    the photo index automation triggers on that id, and still on start and every 15 minutes."""
+    inputs = demo_inputs()
+    inputs["photo_dir"] = photo_dir
+    package = render(tmp_path, inputs)["package.yaml"]
+    [automation] = [a for a in package["automation"] if a["id"] == "ramka_photo_index"]
+    triggers = automation["triggers"]
+    assert {"trigger": "state", "entity_id": sensor, "attribute": "number_of_files"} in triggers
+    assert {"trigger": "homeassistant", "event": "start"} in triggers
+    assert {"trigger": "time_pattern", "minutes": "/15"} in triggers
+
+
+def test_manifest_lists_the_folder_integration_as_a_ui_setup():
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    [folder] = [i for i in manifest["integrations"] if i["name"] == "folder"]
+    assert "UI" in folder["setup"] and "*/*.jp*g" in folder["setup"]
+    assert "allowlist_external_dirs" in folder["setup"]

@@ -813,17 +813,10 @@ input_text:
     icon: mdi:image
     max: 255
 [%- endif %]
-[%- if inputs.photo_dir is defined %]
-
-# The photo folder: folders at any depth, the photo's own folder name is the caption. The folder
-# platform names the entity after the last path component ([[ folder_sensor ]]); it only sees one
-# level, so it is a change detector and a size readout, the picking is done by shell/ramka_pick.py.
-# The path must be in homeassistant.allowlist_external_dirs.
-sensor:
-  - platform: folder
-    folder: [[ photo_dir | yaml ]]
-    filter: "*/*.jp*g"
-[%- endif %]
+[# No folder sensor here since 0.27.0: Home Assistant 2026.11 imports a `platform: folder` sensor
+    into a UI config entry and removes the YAML in 2027.5. The home adds the Folder integration in
+    the UI (path photo_dir, filter */*.jp*g; photo_dir in homeassistant.allowlist_external_dirs);
+    its entity is named after the folder's last path component, folder_sensor (UPGRADE.md). #]
 
 shell_command:
   # The settings' About page (SPEC-023): what the home's Domosenso components use, read from Home
@@ -2540,7 +2533,8 @@ automation:
 [%- if inputs.photo_dir is defined %]
 
   # Rebuild the photo index (captions) at start, every 15 minutes (the folder sensor sees only
-  # one level, and photos sit deeper), and when that sensor sees a change anyway.
+  # one level, and photos sit deeper), and when that sensor sees a change anyway. The sensor
+  # ([[ folder_sensor ]]) is the Folder integration's UI entry; without it only the first two run.
   - id: [[ p ]]_photo_index
     alias: [[ named(' photo index') ]]
     description: [[ index_description | yaml ]]

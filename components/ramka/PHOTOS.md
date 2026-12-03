@@ -132,7 +132,8 @@ The index is rebuilt:
 
 - when Home Assistant starts;
 - every 15 minutes;
-- when the folder sensor sees the number of photos one level down change;
+- when the folder sensor sees the number of photos one level down change (the Folder
+  integration's entry, added in the UI; without it the two rebuilds above still run);
 - right away by the picker when a photo it drew is not in the index yet (a folder added since the
   last rebuild), so a new folder has its caption on first show.
 

@@ -3,6 +3,13 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## 2026-12-03: ramka 0.27.0, the Folder sensor moves to the UI
+
+Home Assistant 2026.11 imports the `platform: folder` sensor into a UI config entry and stops reading
+the YAML in 2027.5.0, so the Ramka no longer renders it. A home that set `photo_dir` keeps the imported
+entry; a new home adds the Folder integration in the UI (path = `photo_dir`, filter `*/*.jp*g`). The
+steps: [components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md).
+
 ## Unreleased: awnings 0.5.0, an ESPHome radio node
 
 The awnings' radio node can run ESPHome firmware built from the component's packages instead of
