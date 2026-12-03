@@ -16,6 +16,7 @@ SHA = "a" * 40
 def test_automatic_merge_uses_both_checks_and_protected_environment():
     data = workflow("website-publish-automerge.yml")
     assert set(data["on"]["workflow_run"]["workflows"]) == {"Framework checks", "Framework website"}
+    assert data["on"]["push"]["branches"] == ["main"]
     assert data["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
     validation = data["jobs"]["validate"]
     assert validation["steps"][0]["with"] == {
@@ -202,7 +203,7 @@ def test_release_uses_app_for_publication_prs_only_when_configured():
 
 
 @pytest.mark.parametrize(("case", "expected"), [
-    ("unique", True), ("path-with-ref", True), ("different-associated-pr", False),
+    ("unique", True), ("main-push", True), ("path-with-ref", True), ("different-associated-pr", False),
     ("second-pr-with-same-branch", False), ("changed-target", False),
 ])
 def test_evaluate_cannot_reuse_checks_from_another_pr(monkeypatch, case, expected):
@@ -240,7 +241,38 @@ def test_evaluate_cannot_reuse_checks_from_another_pr(monkeypatch, case, expecte
         return json.dumps(result)
 
     monkeypatch.setattr(verifier, "command", command)
-    monkeypatch.setattr(verifier, "verify_tree", lambda root, base, head: True)
+    monkeypatch.setattr(verifier, "publication_action", lambda root, base, head: "merge")
     event = {"workflow_run": run("website.yml")}
+    if case == "main-push":
+        event = {"ref": "refs/heads/main", "repository": {"full_name": REPOSITORY}}
     result = verifier.evaluate(Path("."), REPOSITORY, BOT, event)
-    assert (result == {"number": 123, "head": SHA, "base": base}) is expected
+    assert (result == {"number": 123, "head": SHA, "base": base, "action": "merge"}) is expected
+
+
+@pytest.mark.parametrize("case", ["clean", "editorial", "conflict"])
+def test_refresh_requires_a_generated_publication_and_a_clean_main_update(repo, case):
+    from website_publish_automerge import publication_action
+
+    git(repo, "switch", "-qc", BRANCH)
+    publish_release.publish(repo, "radio")
+    path = repo / "website/content/components/radio.json"
+    if case == "editorial":
+        data = read(repo, "components/radio.json")
+        data["outcome"] = "written by hand"
+        write(path, data)
+    git(repo, "commit", "-qam", "publication")
+    head = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-q", "main")
+    if case == "conflict":
+        data = read(repo, "publication.json")
+        data["components"][0]["version"] = "1.0.1"
+        write(repo / "website/content/publication.json", data)
+    else:
+        (repo / "README.md").write_text("unrelated main update")
+        git(repo, "add", "README.md")
+    git(repo, "commit", "-qam", "main advanced")
+    base = git(repo, "rev-parse", "HEAD")
+
+    expected = "update" if case == "clean" else None
+    assert publication_action(repo, base, head, export=lambda path: None) == expected
+    assert not git(repo, "status", "--porcelain")
