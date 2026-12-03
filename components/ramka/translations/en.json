@@ -187,7 +187,9 @@
     },
     "mains": {
       "max": "max {value} V",
-      "min": "min {value} V"
+      "min": "min {value} V",
+      "power": "Power",
+      "voltage": "Voltage"
     },
     "power": {
       "voltage": "{name} voltage"

@@ -45,6 +45,10 @@
 [%- if (inputs.status_page | default(true) if page == 'status' else inputs['photo_dir' if page == 'photos' else page] is defined) -%][%- set _ = pages.append(page) -%][%- endif -%]
 [%- endfor -%]
 [%- if not pages -%][[ fail('ramka: status_page: false leaves no ambient page; give climate, air, plants or photo_dir') ]][%- endif -%]
+[#- 0.29.0: the status page's power tiles open a chart; while it is open the rotation holds the page, as
+    the Air page's chart does (timer.<prefix>_status_trend, script.<prefix>_status_trend_open). -#]
+[%- set status_chart = 'status' in pages and ((inputs.status | default({})).power | default([])) | length > 0 -%]
+[%- set trend_timers = (['air_trend'] if 'air' in pages else []) + (['status_trend'] if status_chart else []) -%]
 [#- The now-playing card's music visual (0.4.0): spectrum or level, chosen on the tablet. -#]
 [%- set mp = inputs.media_player | default(none) -%]
 [%- set calendar_input = inputs.calendar | default([]) -%]
@@ -795,6 +799,12 @@ timer:
     name: [[ named(' air trend') ]]
     duration: "00:01:05"
 [%- endif %]
+[%- if status_chart %]
+  # Expires if the dashboard vanishes without closing a status page chart.
+  [[ p ]]_status_trend:
+    name: [[ named(' status trend') ]]
+    duration: "00:01:05"
+[%- endif %]
 
 # Reloads the tablet's page in place after a dashboard or card deploy: corner-taps-card's `reload`
 # option watches it. Not command_webview, which starts a new hidden copy of the Companion app on
@@ -843,9 +853,9 @@ recorder:
   exclude:
     entities:
       - sensor.[[ p ]]_discovery
-[%- if 'air' in pages %]
-      - timer.[[ p ]]_air_trend
-[%- endif %]
+[%- for trend in trend_timers %]
+      - timer.[[ p ]]_[[ trend ]]
+[%- endfor %]
 [%- if inputs.plants is defined %]
       # Turns every plants_page_s while the plants show; nothing reads its history.
       - input_number.[[ p ]]_plants_page
@@ -1346,6 +1356,34 @@ script:
           value: "{{ [0, [room | int(0), [[ air_rooms | length - 1 ]]] | min] | max }}"
 [%- endif %]
 [%- endif %]
+[%- if status_chart %]
+  # A status page chart is open (0.29.0): hold the status page until timer.[[ p ]]_status_trend ends.
+  [[ p ]]_status_trend_open:
+    alias: [[ named(' status trend open') ]]
+    mode: queued
+    sequence:
+      - condition: state
+        entity_id: input_select.[[ p ]]_mode
+        state: ambient
+      - condition: state
+        entity_id: binary_sensor.[[ p ]]_music_view
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_page_status
+        state: "on"
+      - action: timer.start
+        target:
+          entity_id: timer.[[ p ]]_status_trend
+      - action: script.turn_off
+        target:
+          entity_id: script.[[ p ]]_ambient_loop
+      # A page turn may have reached HA between the tile tap and this call.
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ambient
+        data:
+          option: status
+[%- endif %]
 
   # Sideways swipes on the rotation (SPEC-026): finger to the left = the next view of the page on
   # screen, to the right = the previous one, round. Plants: the plant pages; photos: the photos of
@@ -1698,11 +1736,11 @@ script:
             - condition: state
               entity_id: input_boolean.[[ p ]]_paused
               state: "off"
-[%- if 'air' in pages %]
+[%- for trend in trend_timers %]
             - condition: state
-              entity_id: timer.[[ p ]]_air_trend
+              entity_id: timer.[[ p ]]_[[ trend ]]
               state: idle
-[%- endif %]
+[%- endfor %]
           # Five stages, each guarded by the page the frame is on, so a pass picks up wherever
           # the page already is: a swipe (scripts ambient_next/prev) sets the page and restarts
           # this script, and the cycle begins there with that page's full time. Left alone it runs
@@ -2425,11 +2463,11 @@ automation:
       - condition: state
         entity_id: input_boolean.[[ p ]]_paused
         state: "off"
-[%- if 'air' in pages %]
+[%- for trend in trend_timers %]
       - condition: state
-        entity_id: timer.[[ p ]]_air_trend
+        entity_id: timer.[[ p ]]_[[ trend ]]
         state: idle
-[%- endif %]
+[%- endfor %]
     actions:
       - action: logbook.log
         data:
@@ -2580,11 +2618,11 @@ automation:
       - trigger: state
         entity_id: input_boolean.[[ p ]]_paused
         to: "off"
-[%- if 'air' in pages %]
+[%- for trend in trend_timers %]
       - trigger: state
-        entity_id: timer.[[ p ]]_air_trend
+        entity_id: timer.[[ p ]]_[[ trend ]]
         to: idle
-[%- endif %]
+[%- endfor %]
       - trigger: homeassistant
         event: start
     conditions:
@@ -2597,11 +2635,11 @@ automation:
       - condition: state
         entity_id: input_boolean.[[ p ]]_paused
         state: "off"
-[%- if 'air' in pages %]
+[%- for trend in trend_timers %]
       - condition: state
-        entity_id: timer.[[ p ]]_air_trend
+        entity_id: timer.[[ p ]]_[[ trend ]]
         state: idle
-[%- endif %]
+[%- endfor %]
     actions:
       - action: script.turn_on
         target:

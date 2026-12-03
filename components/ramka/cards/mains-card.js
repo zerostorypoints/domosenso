@@ -12,8 +12,18 @@
 //                              # stroke that gets darker the farther it is from it
 //   below: 8                   # V the chart spans under the baseline by default
 //   above: 2                   # V over it by default; either side grows when the data leaves it
+//   lang: en                   # the history chart's language; absent: Home Assistant's
+//   mode_entity: input_select.ramka_mode   # the chart closes when this leaves ambient
+//   trend_events: [...]        # optional, as for air-card
+//
+// A tap opens the Air page's full-screen history chart (lib/air-trend-dialog.js) for the last 24
+// hours: on the voltage when the tap lands on the voltage or its line, else on the power; the chart
+// switches between the two and to 4 hours. An item of `trend_events` whose `measurement` is the
+// power or the voltage draws its bands or process track under that chart and marks the card.
 
 import { createT } from "./lib/i18n.js";
+import { eventsOf } from "./lib/air-trend-data.js";
+import { openAirTrend } from "./lib/air-trend-dialog.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -24,6 +34,7 @@ class MainsCard extends HTMLElement {
   setConfig(config) {
     if (!config.power || !config.voltage) throw new Error("mains-card: power and voltage are required");
     this._config = { hours: 1, smooth: 9, baseline: 230, below: 8, above: 2, ...config };
+    this._pairs = new Map([config.power, config.voltage].map((entity) => [entity, eventsOf(config.trend_events, entity)]));
   }
 
   getCardSize() {
@@ -65,8 +76,13 @@ class MainsCard extends HTMLElement {
         canvas { width: 100%; height: 100%; display: block; }
         .range { position: absolute; left: 0; font-size: 8cqh; color: var(--secondary-text-color); line-height: 1; opacity: 0.6; }
         .max { top: 0; } .min { bottom: 0; }
+        ha-card { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        ha-card:active { filter: brightness(.94); }
+        ha-card:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -3px; }
+        .layers { position: absolute; inset-block-start: 6px; inset-inline-end: 7px;
+                  --mdc-icon-size: clamp(14px, 9cqh, 24px); color: var(--secondary-text-color); }
       </style>
-      <ha-card>
+      <ha-card role="button" tabindex="0" aria-haspopup="dialog" data-own-tap>
         <div class="values">
           <div class="value power"></div>
           <div class="value voltage"></div>
@@ -74,7 +90,46 @@ class MainsCard extends HTMLElement {
         <div class="chart"><canvas></canvas><div class="range max"></div><div class="range min"></div></div>
       </ha-card>`;
     this._q = (sel) => root.querySelector(sel);
+    const card = this._q("ha-card");
+    const pair = this._pairs.get(this._config.power) || this._pairs.get(this._config.voltage);
+    if (pair) {
+      const icon = document.createElement("ha-icon");
+      icon.className = "layers";
+      icon.setAttribute("icon", "mdi:layers-outline");
+      icon.setAttribute("aria-hidden", "true");
+      icon.title = pair.label;
+      card.setAttribute("aria-description", pair.label);
+      card.append(icon);
+    }
+    let press;
+    card.addEventListener("pointerdown", ({ clientX, clientY }) => { press = { clientX, clientY }; });
+    card.addEventListener("click", (event) => {
+      // A swipe can end on the card and still produce a mouse click.
+      const dragged = event.detail && press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 12;
+      press = null;
+      if (dragged) return;
+      const onVoltage = event.composedPath().some((el) => el.classList?.contains("voltage") || el.classList?.contains("chart"));
+      this._open(onVoltage ? this._config.voltage : this._config.power);
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      this._open(this._config.power);
+    });
     if (window.ResizeObserver) new ResizeObserver(() => this._draw()).observe(this);
+  }
+
+  _open(entity) {
+    const locale = this._config.lang ? { language: this._config.lang } : this._hass;
+    const readings = [
+      { name: t(locale, "card.mains.power"), entity: this._config.power, unit: "W", digits: 0 },
+      { name: t(locale, "card.mains.voltage"), entity: this._config.voltage, unit: "V", digits: 0 },
+    ];
+    openAirTrend({
+      hass: this._hass, lang: this._config.lang, modeEntity: this._config.mode_entity,
+      tile: readings.find((reading) => reading.entity === entity), readings,
+      pairs: this._pairs, trigger: this._q("ha-card"), t, period: "24h",
+    });
   }
 
   _num(id) {
