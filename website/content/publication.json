@@ -134,6 +134,17 @@
       ]
     },
     {
+      "id": "roon",
+      "version": "0.1.0",
+      "tag": "roon/0.1.0",
+      "commit": "c84c7d226b792aeb12f1d310c7a409b389fd0b2f",
+      "limitations": [
+        "Roon zones were checked on one ROCK installation. Verification of the volume bridge covered configuration and rendering.",
+        "The bridge forwards individual button presses. Volume level and step size are unavailable, so use the plus and minus buttons for a fixed-output zone.",
+        "The Home Assistant integration does not expose Roon’s audio format or signal-path details."
+      ]
+    },
+    {
       "id": "timers",
       "version": "0.1.0",
       "tag": "timers/0.1.0",

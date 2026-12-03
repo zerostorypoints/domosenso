@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {components as publications} from '../content/publication.json';
 
 test('catalog search, shared filters and history',async({page})=>{
  await page.goto('/components/');
@@ -7,7 +8,7 @@ test('catalog search, shared filters and history',async({page})=>{
  await page.getByLabel('Hardware').selectOption('none');
  await expect(page.getByText('No components match these filters.')).toBeVisible();
  await page.getByRole('button',{name:'Clear filters'}).click();
- await expect(page.locator('.browser-card')).toHaveCount(16);
+ await expect(page.locator('.browser-card')).toHaveCount(publications.length);
  await page.getByLabel('Purpose').selectOption('climate');
  await expect(page).toHaveURL(/purpose=climate/);
  await page.goBack();
@@ -17,7 +18,7 @@ test('catalog search, shared filters and history',async({page})=>{
 test('every component has a resettable illustrative example without device requests',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const requests:string[]=[];page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:4336'))requests.push(r.url());});
- for(const id of ['ramka','plants','climate-air','bermuda-presence','awnings','lights','media','calendar','weather','backup','audio-sensor','gate-remote','timers','knob','pocket']){
+ for(const {id} of publications){
   await page.goto(`/components/${id}/`);
   const demo=page.getByRole('region',{name:'Interactive example'});
   await expect(demo).toContainText('Illustrative demo');
@@ -29,6 +30,25 @@ test('every component has a resettable illustrative example without device reque
   await expect(demo.locator('[data-demo-headline]')).toHaveText(initial!);
  }
  expect(errors).toEqual([]);expect(requests).toEqual([]);
+});
+
+test('Roon catalog page explains the server requirement and the volume bridge',async({page},info)=>{
+ await page.goto('/components/');
+ await page.getByLabel('Search components').fill('Roon');
+ await page.locator('.browser-card').filter({has:page.getByRole('heading',{name:'Roon',exact:true})}).click();
+ await expect(page).toHaveURL(/\/components\/roon\/$/);
+ await expect(page.getByRole('heading',{name:'Roon',level:1})).toBeVisible();
+ await expect(page.locator('#hardware')).not.toContainText('No dedicated device is required.');
+ await expect(page.locator('.requirements').first()).toContainText('Roon Server');
+ await expect(page.locator('#views')).toContainText('No bundled view');
+ const demo=page.getByRole('region',{name:'Interactive example'});
+ await demo.getByRole('button',{name:'Volume bridge',exact:true}).click();
+ await expect(demo).toContainText('Forward a volume press to the amplifier');
+ await expect(demo).toContainText('Volume up');
+ await expect(demo.locator('.record-label')).toHaveText('+');
+ await expect(demo.locator('.record-player')).not.toHaveClass(/record-off/);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.screenshot({path:info.outputPath('roon-volume-bridge.png'),fullPage:true});
 });
 
 test('views explain ownership, default and configured pages',async({page})=>{
@@ -67,7 +87,7 @@ test('hardware and journal routes render on narrow screens',async({page},info)=>
 
 test('no JavaScript retains catalog, views and journal content',async({browser})=>{
  const context=await browser.newContext({javaScriptEnabled:false});const page=await context.newPage();
- await page.goto('http://127.0.0.1:4336/components/');await expect(page.locator('.browser-card')).toHaveCount(16);
+ await page.goto('http://127.0.0.1:4336/components/');await expect(page.locator('.browser-card')).toHaveCount(publications.length);
  await page.goto('http://127.0.0.1:4336/devices/');await expect(page.locator('.hardware-card')).toHaveCount(15);
  await page.goto('http://127.0.0.1:4336/components/ramka/');await expect(page.locator('#views')).toContainText('Home status');
  await page.goto('http://127.0.0.1:4336/journal/');await expect(page.locator('.journal-card')).toHaveCount(12);
@@ -103,7 +123,7 @@ test('catalog sections lead from components to hardware and back from a guide',a
  await page.getByRole('link',{name:'All hardware',exact:true}).first().click();
  await expect(page).toHaveURL(/\/devices\/$/);
  await sections.getByRole('link',{name:/DomoSenso components/}).click();
- await expect(page.locator('.browser-card')).toHaveCount(16);
+ await expect(page.locator('.browser-card')).toHaveCount(publications.length);
 });
 
 test('how-to guides: index, branch table, agent prompt, structured data and drafts kept off production',async({page})=>{
