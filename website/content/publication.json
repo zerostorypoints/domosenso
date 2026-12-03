@@ -58,9 +58,9 @@
     },
     {
       "id": "floorplan",
-      "version": "0.5.1",
-      "tag": "floorplan/0.5.1",
-      "commit": "7709bb25807f8d64ef85268000b73b6a9a4ed8ef",
+      "version": "0.6.0",
+      "tag": "floorplan/0.6.0",
+      "commit": "3fb2b3dad561e56805373ac83d363e4b25c328fb",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -126,9 +126,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.26.1",
-      "tag": "ramka/0.26.1",
-      "commit": "12e476fc3fb115ca4caedeab0cfefc4343e7dfb0",
+      "version": "0.27.0",
+      "tag": "ramka/0.27.0",
+      "commit": "3fb2b3dad561e56805373ac83d363e4b25c328fb",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
