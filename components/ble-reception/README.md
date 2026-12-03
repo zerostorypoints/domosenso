@@ -48,6 +48,16 @@ selectors for one watch on the same receiver are keyed by the same sample timest
 claimed by more than one watch is ignored until that conflict clears.
 The `available` field means Bermuda returned a supported device record in the latest poll.
 
+## Household map
+
+For a stable colour, add a six-digit `colour` to a member's `watches` entry. Add members without
+a BLE source under `untracked_people` with a distinct key, a `label` and optionally a `colour`.
+They appear in the legend without receiving a room assignment. Homes can leave both options
+unset. The report uses existing completed minute bins in overlapping windows of 60 minutes and
+24 hours. The highest unique positive receiver count contributes one minute for a member.
+Equal leaders and minutes without samples remain separate. Early or incomplete history is
+flagged. These counts describe radio evidence and do not measure time in a room.
+
 ## Operation and rollback
 
 - The recorder polls the explicitly selected watches every 10 seconds and persists one-minute

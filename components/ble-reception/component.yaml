@@ -1,5 +1,5 @@
 id: ble-reception
-version: 0.1.0
+version: 0.2.0
 summary: History of selected BLE watches by receiver location
 description_key: meta.description
 photo: null
@@ -24,8 +24,12 @@ integrations:
 
 inputs:
   watches:
-    type: "map[slug, {label: string, selectors: list[string], provisional?: bool}]"
+    type: "map[slug, {label: string, selectors: list[string], provisional?: bool, colour?: hex}]"
     note: "Private HA integration configuration, entered during manual installation."
+  untracked_people:
+    type: "map[slug, {label: string, colour?: hex}]"
+    default: {}
+    note: "Optional legend entries for household members without a BLE tracker."
   receivers:
     type: "map[scanner selector, area_id]"
     note: "Explicitly mapped timestamped Bluetooth receivers."
@@ -43,7 +47,7 @@ artifacts:
   templates: [templates/assistant-bindings.yaml.j2]
 provides:
   entities:
-    - {id: sensor.floorplan_ble_reception, stability: additive-only, note: "Rolling receiver counts, observed minutes, latest completed minute and collection coverage"}
+    - {id: sensor.floorplan_ble_reception, stability: additive-only, note: "Rolling receiver counts, observed minutes, latest completed minute, household ranges and collection coverage"}
 consumes:
   - {integration: bermuda, id: "bermuda.dump_devices"}
 

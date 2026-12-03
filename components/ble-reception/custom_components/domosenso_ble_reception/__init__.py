@@ -33,10 +33,21 @@ def _label(value):
     return value.strip()
 
 
+def _colour(value):
+    if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise vol.Invalid("Use a six-digit hex colour such as #347aca")
+    return value.lower()
+
+
 def _validate_config(config):
     selectors = [item for device in config["watches"].values() for item in device["selectors"]]
     if len(selectors) != len(set(selectors)):
         raise vol.Invalid("Each Bermuda selector must belong to exactly one configured watch")
+    roster = config["untracked_people"]
+    if config["watches"].keys() & roster.keys():
+        raise vol.Invalid("Tracked and untracked participant IDs must be distinct")
+    if len(config["watches"]) + len(roster) > 16:
+        raise vol.Invalid("Use up to 16 people on the household map")
     return config
 
 
@@ -44,10 +55,14 @@ _WATCH = vol.Schema({
     vol.Required("label"): _label,
     vol.Required("selectors"): vol.All(cv.ensure_list, [_watch_selector], vol.Length(min=1, max=4)),
     vol.Optional("provisional", default=False): cv.boolean,
+    vol.Optional("colour"): _colour,
 })
 CONFIG_SCHEMA = vol.Schema({
     vol.Optional(DOMAIN): vol.All(vol.Schema({
         vol.Required("watches"): vol.All({cv.slug: _WATCH}, vol.Length(min=1, max=16)),
+        vol.Optional("untracked_people", default=dict): {
+            cv.slug: {vol.Required("label"): _label, vol.Optional("colour"): _colour},
+        },
         vol.Required("receivers"): vol.All({_selector: cv.slug}, vol.Length(min=1, max=64)),
         vol.Optional("retention_days", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=30)),
     }), _validate_config),
