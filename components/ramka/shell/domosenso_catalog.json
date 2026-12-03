@@ -12,6 +12,9 @@
   "bermuda-presence": {
    "page": true
   },
+  "ble-reception": {
+   "page": false
+  },
   "calendar": {
    "page": true
   },

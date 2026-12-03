@@ -35,6 +35,7 @@ def air_limits():
 
 
 CAPABILITIES = {
+    'ble-reception': set(),
     'plants': {'watering_need', 'status', 'last_watered', 'water_in'},
     'climate-air': {'temperature', 'humidity', 'status', 'air_readings', 'air_assessment'},
     'media': {'now_playing', 'status', 'mains'}, 'lights': {'status'}, 'calendar': {'agenda'},
@@ -164,7 +165,7 @@ def test_all_components_declare_translated_capabilities_and_render_bindings(tmp_
         assert set(bindings) == {'subjects', 'policies'}
         roles = {f['role'] for c in definitions for f in c['required_facts'] + c['optional_facts']}
         assert all(set(subject['fields']) <= roles for subject in bindings['subjects'])
-        assert bindings['subjects'] or cid in {'audio-sensor', 'remote-access', 'floorplan', 'gate-remote', 'knob', 'pocket', 'roon'}
+        assert bindings['subjects'] or cid in {'ble-reception', 'audio-sensor', 'remote-access', 'floorplan', 'gate-remote', 'knob', 'pocket', 'roon'}
         if cid == 'remote-access':
             assert bindings == {'subjects': [], 'policies': []}
 

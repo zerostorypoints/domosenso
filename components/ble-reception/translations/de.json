@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Erfasst Bluetooth-Empfang ausgewählter Uhren je Empfänger und stellt eine laufende Zusammenfassung für den Grundriss bereit.",
+    "assistant": {
+      "explain": {
+        "title": "BLE-Empfang",
+        "description": "Der Verlauf zeigt die empfangenen Meldungen je Empfänger und die Anzahl Minuten mit Empfang. Die Karte zeigt den Empfang am Standort des Empfängers.",
+        "examples": [
+          "Was zeigt die BLE-Empfangskarte?"
+        ]
+      }
+    }
+  }
+}

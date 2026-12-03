@@ -33,7 +33,7 @@ def checks(tmp_path):
     docker.write_text('#!/bin/sh\necho "docker $*" >> "$CHECK_TRACE"\n'
                       'case "$1 $2" in "image inspect") [ -n "$CHECK_IMAGE" ];; *) exit 0;; esac\n')
     docker.chmod(0o755)
-    for name in ('ha-check.sh', 'esphome-check.sh', 'check-ramka-startup.sh'):
+    for name in ('ha-check.sh', 'esphome-check.sh', 'check-ramka-startup.sh', 'ble-reception-check.sh'):
         script = tools / name
         script.write_text(f'#!/bin/sh\necho "{name} $*" >> "$CHECK_TRACE"\n')
         script.chmod(0o755)
@@ -52,6 +52,7 @@ def test_local_runs_fast_checks_and_explicitly_reports_partial(checks):
     assert 'pytest -q' in calls and 'catalog_check.py --strict' in calls
     assert 'ha-check.sh' not in calls and 'esphome-check.sh' not in calls
     assert 'check-ramka-startup.sh' not in calls
+    assert 'ble-reception-check.sh' not in calls
     assert 'dev_home/ci.py' not in calls
     assert result.stdout.rstrip().endswith('partial checks passed (HA/ESPHome not run)')
     assert 'all checks passed' not in result.stdout
@@ -64,6 +65,7 @@ def test_default_keeps_catalog_gate_without_duplicate_demo(checks):
     assert 'dev_home/ci.py' not in calls
     assert 'home-staging-check.py' in calls
     assert 'check-ramka-startup.sh' in calls
+    assert 'ble-reception-check.sh' in calls
     assert 'skip demo acceptance (opt-in: run-demo PR label or explicit local demo command)' in result.stdout
     assert result.stdout.rstrip().endswith('all checks passed')
 

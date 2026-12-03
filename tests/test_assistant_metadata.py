@@ -197,7 +197,7 @@ def test_every_existing_catalog_capability_has_a_canonical_projection_without_op
         artifact = metadata((root, manifest, definitions, bindings))
         assert {x['id'] for x in artifact['definitions']['capabilities']} == {x['id'] for x in definitions['capabilities']}
         total += len(definitions['capabilities'])
-    assert total == 42  # main's 39, pocket.explain (feature/pocket), roon.explain (SPEC-049) and knob.explain (SPEC-059)
+    assert total == 43  # 42 prior capabilities plus ble-reception.explain (SPEC-060)
 
 
 def test_catalog_accepts_only_declared_anchor_phrase_lists(component):

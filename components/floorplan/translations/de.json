@@ -82,6 +82,26 @@
         "also": "Erfasst auch:",
         "legend": "Ring: was ein Gerät ausserdem erfasst"
       },
+        "ble": {
+          "title": "BLE-Empfang",
+            "range_minutes": "0–{max} Minuten mit Empfang",
+          "incomplete": "Lücken im Empfängerverlauf",
+          "device_unavailable": "Uhr nicht verfügbar",
+          "metric": {
+            "minutes": "Minuten mit Empfang",
+            "counts": "Meldungen",
+            "latest": "Meiste Meldungen"
+          },
+        "range": "0–{max} empfangene Meldungen",
+          "no_receiver": "Kein Empfänger",
+          "period": "{start} bis {end}",
+          "description": "Meldungen nach Standort des Empfängers",
+          "provisional": "Gerät noch nicht eindeutig zugeordnet",
+          "window_leader": "Meiste Meldungen: {rooms} ({count})",
+          "window_tie": "Gleichstand vorne: {rooms} (je {count})",
+          "window_empty": "Keine Meldungen in dieser Minute",
+          "window_stale": "Kein aktuelles Empfangsfenster"
+        },
       "maps": {
         "temperature": "Temperatur",
         "humidity": "Luftfeuchte",

@@ -82,6 +82,26 @@
         "also": "Also senses:",
         "legend": "ring: what else a device senses"
       },
+        "ble": {
+          "title": "BLE reception",
+            "range_minutes": "0–{max} minutes with reception",
+          "incomplete": "Incomplete receiver history",
+          "device_unavailable": "Watch unavailable",
+          "metric": {
+            "minutes": "Observed minutes",
+            "counts": "Reports",
+            "latest": "Most receptions"
+          },
+        "range": "0–{max} received reports",
+          "no_receiver": "No receiver",
+          "period": "{start} to {end}",
+          "description": "Reports by receiver location",
+          "provisional": "Device match unconfirmed",
+          "window_leader": "Most receptions: {rooms} ({count})",
+          "window_tie": "Joint leaders: {rooms} ({count} each)",
+          "window_empty": "No receptions in this minute",
+          "window_stale": "No recent reception window"
+        },
       "maps": {
         "temperature": "Temperature",
         "humidity": "Humidity",

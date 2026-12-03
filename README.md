@@ -106,6 +106,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **audio-sensor** — a room sound sensor on an M5Stack Atom EchoS3R (1 tested home), with an ESP32-S3 + IM73D122 assembly and optional OLED in unreleased 0.5.0 (shared FFT hardware acceptance pending): sound level, a third-octave spectrum and a calibrated level in dB SPL, with two dashboard cards; feeds the Ramka's music visual.
 - **climate-air** — temperature and humidity per room (Tapo sensors); CO₂, fine dust, VOC and NOx (Ruuvi Air). Tested in 1 home.
 - **bermuda-presence** — which room each phone, tablet and watch is in, from Bluetooth through ESPHome proxies and Bermuda. Tested in 1 home.
+- **ble-reception** — rolling Bluetooth receiver statistics for selected watches on the floor plan.
 - **plants** — soil moisture, conductivity, light and temperature of houseplants (Mi Flora). Tested in 1 home.
 - **awnings** — Somfy RTS awnings through an ESPSomfy-RTS radio node, with the wind sensor. Tested in 1 home.
 - **gate-remote** — a garage door or gate opened from Home Assistant by sending its own handset's fixed code from an ESP32 and a CC1101 transceiver. Tested in 1 home.

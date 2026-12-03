@@ -2,6 +2,17 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## 0.6.0: BLE reception (SPEC-060)
+
+- The optional BLE reception map uses the existing room geometry in both the Home Assistant
+  Floorplan card and the plan opened from the Ramka controls.
+- With the [BLE reception recorder](../ble-reception/README.md), the map shows observed minutes,
+  received reports and collection coverage. Static reports with counts continue to work.
+- “Most receptions” highlights the room with the most reported samples in the latest completed
+  minute. On a tie it shows all receiving rooms and marks the joint leaders (SPEC-061).
+- **What a home does:** update Floorplan and reload its resource. Configure the optional recorder
+  to enable the rolling map. The floor plan document needs no migration.
+
 ## 0.5.1 (2026-11-27): one marker per pot
 
 - Floorplan resolves a plant's reading templates to the physical probe. A saved

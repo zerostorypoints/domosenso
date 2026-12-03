@@ -1,0 +1,6 @@
+receivers:
+  "02:00:00:00:00:10": hall
+watches:
+  watch_a:
+    label: Alex
+    selectors: ["02:00:00:00:00:20"]

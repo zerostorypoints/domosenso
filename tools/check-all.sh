@@ -89,6 +89,7 @@ step "Home Assistant image" ha_image
 background "home staging runtime" uv run tools/home-staging-check.py
 background "lights presence behaviour" uv run tools/lights-presence-check.py
 background "Ramka startup screen runtime" tools/check-ramka-startup.sh
+background "BLE reception recorder runtime" tools/ble-reception-check.sh
 for manifest in components/*/component.yaml; do
   dir=$(dirname "$manifest"); comp=$(basename "$dir")
   if [ -d "$dir/ha" ] || [ -d "$dir/templates" ] || grep -q '^  ha_instance:' "$manifest"; then

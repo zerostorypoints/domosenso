@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Records timestamped Bluetooth reception for selected watches per receiver and publishes a rolling aggregate for the floor plan.",
+    "assistant": {
+      "explain": {
+        "title": "BLE reception",
+        "description": "The recorder shows how often each receiver heard selected watches and in how many minutes reception occurred. The map measures reception at each receiver.",
+        "examples": [
+          "What does the BLE reception map show?"
+        ]
+      }
+    }
+  }
+}

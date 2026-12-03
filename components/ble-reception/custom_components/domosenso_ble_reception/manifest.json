@@ -1,0 +1,11 @@
+{
+  "domain": "domosenso_ble_reception",
+  "name": "DomoSenso BLE Reception",
+  "version": "0.1.0",
+  "documentation": "https://github.com/zerostorypoints/domosenso/tree/main/components/ble-reception",
+  "codeowners": [],
+  "dependencies": ["bluetooth", "sensor"],
+  "after_dependencies": ["bermuda", "template"],
+  "iot_class": "local_polling",
+  "requirements": []
+}

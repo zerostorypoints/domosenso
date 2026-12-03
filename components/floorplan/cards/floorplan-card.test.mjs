@@ -124,6 +124,129 @@ test("loads the plan from the dashboard when config has none", async () => {
   assert.ok(text.includes("Living room") && text.includes("Kitchen"), text);
 });
 
+test("the Controls plan offers a receiver map and distinguishes zero reports from a missing receiver", async () => {
+  const hass = hassOf({ dashboard: dashboardOf(planOf()), admin: false });
+  const card = await make({ edit: false, layers: ["climate", "plants"], layer_choice: "one" }, hass);
+  const control = "[data-action=ble_reception]";
+  assert.equal($(card, control), null);
+  const state = { state: "ready", attributes: {
+    window_start: "2026-01-01T00:00:00Z", window_end: "2026-01-02T00:00:00Z",
+    receivers: ["living_room"],
+    devices: [{ label: "Alex", counts: { living_room: 5 } }, { label: "Sam", provisional: true, counts: {} }],
+  } };
+  card.hass = { ...hass, states: { ...hass.states, "sensor.floorplan_ble_reception": state } };
+  assert.ok($(card, control));
+  assert.ok($(card, ".bar").hasAttribute("data-own-tap"));
+  click($(card, control));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "5");
+  assert.equal($(card, "[data-metric=latest]"), null);
+  assert.equal($(card, "[data-ble-area=kitchen]"), null);
+  assert.equal($(card, ".ble-reception .no-sensor").getAttribute("data-area"), "kitchen");
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.description")));
+  click($(card, "[data-action=ble_device][data-device='1']"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "0");
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.provisional")));
+  click($(card, control));
+  assert.equal($(card, ".ble-reception"), null);
+  assert.ok($(card, "[data-action=map][data-map=temperature]"));
+});
+
+test("most receptions displays one leader or all receiving areas on a tie", async () => {
+  const plan = planOf();
+  plan.floors[0].rooms.push({ area_id: "office", polygon: sq(8, 0, 4, 4) });
+  const source = "sensor.floorplan_ble_reception";
+  const end = Math.floor(Date.now() / 60000) * 60000;
+  const iso = (time) => new Date(time).toISOString();
+  const hass = hassOf();
+  const reading = (counts, time = end, incomplete = false) => ({
+    state: "ready", attributes: {
+      window_start: iso(time - 3600000), window_end: iso(time), receivers: ["living_room", "kitchen", "office"],
+      devices: [{ label: "Alex", counts: { living_room: 30 }, latest_window: {
+        start: iso(time - 60000), end: iso(time), counts, coverage_incomplete: incomplete,
+      } }],
+    },
+  });
+  hass.states[source] = reading({ living_room: 5, kitchen: 4, office: 2 });
+  const card = await make({ plan }, hass);
+  const update = (state) => { card.hass = { ...hass, states: { ...hass.states, [source]: state } }; };
+  const areas = () => [...card.shadowRoot.querySelectorAll("[data-ble-area]")].map((node) => node.dataset.bleArea);
+  const leaders = () => [...card.shadowRoot.querySelectorAll("[data-ble-leader]")].map((node) => node.dataset.bleArea);
+
+  click($(card, "[data-action=ble_reception]"));
+  assert.ok($(card, "[data-metric=latest]"));
+  click($(card, "[data-metric=latest]"));
+  assert.deepEqual(areas(), ["living_room"]);
+  assert.deepEqual(leaders(), ["living_room"]);
+
+  update(reading({ living_room: 5, kitchen: 5, office: 2 }, end, true));
+  assert.deepEqual(areas(), ["living_room", "kitchen", "office"]);
+  assert.deepEqual(leaders(), ["living_room", "kitchen"]);
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.incomplete")));
+  update(reading({}));
+  assert.deepEqual(areas(), []);
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.window_empty")));
+  update(reading({ living_room: 5 }, end - 180000));
+  assert.deepEqual(areas(), []);
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.window_stale")));
+  card.remove();
+});
+
+test("the rolling receiver map defaults to observed minutes and distinguishes incomplete zeroes", async () => {
+  const report = { state: "ready", attributes: {
+    window_start: "2026-01-01T00:00:00Z", window_end: "2026-01-02T00:00:00Z",
+    receivers: ["living_room", "kitchen"],
+    devices: [{ label: "Alex", counts: { living_room: 30 }, minutes: { living_room: 4 }, available: false }],
+    coverage: { expected_polls: 30, successful_polls: 20, incomplete_polls: 1, incomplete_areas: ["kitchen"] },
+  } };
+  const hass = hassOf();
+  hass.states["sensor.floorplan_ble_reception"] = report;
+  const card = await make({ plan: planOf() }, hass);
+  click($(card, "[data-action=ble_reception]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "4");
+  assert.equal($(card, "[data-ble-area=kitchen]").textContent, "—");
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.incomplete")));
+  assert.ok(shadowText(card).includes(EN("card.floorplan.ble.device_unavailable")));
+  click($(card, "[data-action=ble_metric][data-metric=counts]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "30");
+});
+
+test("the receiver map keeps well-sampled zeroes when another area or watch has gaps", async () => {
+  const hass = hassOf();
+  hass.states["sensor.floorplan_ble_reception"] = { state: "ready", attributes: {
+    window_start: "2026-01-01T00:00:00Z", window_end: "2026-01-02T00:00:00Z",
+    receivers: ["living_room", "kitchen"], devices: [
+      { label: "Alex", counts: {}, minutes: {} },
+      { label: "Sam", counts: {}, minutes: {}, available: true, coverage_incomplete: true },
+    ],
+    coverage: { expected_polls: 10, successful_polls: 10, incomplete_polls: 1, incomplete_areas: ["kitchen"] },
+  } };
+  const card = await make({ plan: planOf() }, hass);
+  click($(card, "[data-action=ble_reception]"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "0");
+  assert.equal($(card, "[data-ble-area=kitchen]").textContent, "—");
+  click($(card, "[data-action=ble_device][data-device='1']"));
+  assert.equal($(card, "[data-ble-area=living_room]").textContent, "—");
+});
+
+test("the receiver map ignores unavailable or malformed series and does not appear in a fixed room", async () => {
+  const hass = hassOf();
+  const source = "sensor.floorplan_ble_reception";
+  const card = await make({ plan: planOf() }, hass);
+  const attributes = { window_start: "2026-01-01T00:00:00Z", window_end: "2026-01-02T00:00:00Z",
+    receivers: ["living_room"], devices: [{ label: "Alex", counts: { living_room: -5 } }] };
+  const withData = (state, attrs = attributes) => ({ ...hass, states: { ...hass.states, [source]: { state, attributes: attrs } } });
+  card.hass = withData("ready");
+  assert.equal($(card, "[data-action=ble_reception]"), null);
+  attributes.devices[0].counts.living_room = 5;
+  card.hass = withData("ready", { ...attributes });
+  assert.ok($(card, "[data-action=ble_reception]"));
+  click($(card, "[data-action=ble_reception]"));
+  card.hass = withData("unavailable");
+  assert.equal($(card, ".ble-reception"), null);
+  const scoped = await make({ plan: planOf(), area: "living_room" }, withData("ready"));
+  assert.equal($(scoped, "[data-action=ble_reception]"), null);
+});
+
 test("a plan in the config is drawn without asking the dashboard", async () => {
   const hass = hassOf();
   const card = await make({ plan: planOf() }, hass);

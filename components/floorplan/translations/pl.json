@@ -82,6 +82,26 @@
         "also": "Wykrywa też:",
         "legend": "pierścień: co jeszcze wykrywa urządzenie"
       },
+        "ble": {
+          "title": "Odbiór BLE",
+            "range_minutes": "0–{max} minut z odbiorem",
+          "incomplete": "Luki w historii odbioru",
+          "device_unavailable": "Zegarek niedostępny",
+          "metric": {
+            "minutes": "Minuty z odbiorem",
+            "counts": "Odbiory",
+            "latest": "Najwięcej odbiorów"
+          },
+        "range": "0–{max} odbiorów",
+          "no_receiver": "Brak odbiornika",
+          "period": "{start} – {end}",
+          "description": "Odbiory według położenia odbiornika",
+          "provisional": "Przypisanie zegarka niepotwierdzone",
+          "window_leader": "Najwięcej odbiorów: {rooms} ({count})",
+          "window_tie": "Remis: {rooms} (po {count})",
+          "window_empty": "Brak odbiorów w tej minucie",
+          "window_stale": "Brak aktualnego okna pomiaru"
+        },
       "maps": {
         "temperature": "Temperatura",
         "humidity": "Wilgotność",
