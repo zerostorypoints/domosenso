@@ -2,6 +2,23 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.28.0 (2026-12-03): power meters with history charts
+
+New optional input `power_meters` (`list[{label, power, voltage?, room?}]`): the now-playing view
+shows every meter's live draw side by side where the mains card was, and a tap opens that meter's
+power history for 24 hours in the Air page's chart (4 h on a button), with the other meters' power
+and voltage to switch to. `trend_events` items whose `measurement` is a meter's `power` draw under
+its chart, for example a 3D printer's stages ([README](README.md#power-meters-with-history-0280)).
+The new card is `cards/power-card.js`, a new Lovelace resource the update installs.
+
+- **A home with `mains`, no change wanted**: nothing to do; the mains card renders as before.
+- **A home with `mains` that adds meters**: move the mains meter into `power_meters` as the first
+  item, with its `voltage`, and delete `mains`. Both set fail the render with
+  `ramka: mains and power_meters both set`. The hour's voltage line next to the values goes; the
+  voltage history is in the chart.
+- **Every home**: render, deploy (the new resource is added), reload the tablet. No helpers or
+  automations change.
+
 ## 0.27.0 (2026-12-03): the photo folder sensor is a UI entry
 
 The rendered package no longer has the `sensor: - platform: folder` block for `photo_dir`. Home

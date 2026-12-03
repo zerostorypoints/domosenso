@@ -115,7 +115,7 @@ class RamkaAirTrend extends HTMLElement {
     window.removeEventListener("popstate", this._closeForNavigation);
   }
 
-  open({ hass, lang, tile, title, modeEntity, rotationHold, readings, pairs, trigger, t }) {
+  open({ hass, lang, tile, title, modeEntity, rotationHold, readings, pairs, trigger, t, period: initial = "4h" }) {
     this.toggleAttribute("data-own-tap", true);
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
@@ -265,7 +265,7 @@ class RamkaAirTrend extends HTMLElement {
 
     let sequence = 0;
     let selected = tile;
-    let period = "4h";
+    let period = Object.hasOwn(EVENT_RANGES, initial) ? initial : "4h";
     const readingButtons = readings.map((reading) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -274,8 +274,10 @@ class RamkaAirTrend extends HTMLElement {
       name.className = "reading-name";
       const digits = reading.digits ?? 0;
       const format = new Intl.NumberFormat(language(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits });
-      const value = format.format(parseFloat(hass.states[reading.entity].state));
-      const readingValue = span([value, reading.unit].filter(Boolean).join(" "));
+      const number = parseFloat(hass.states[reading.entity]?.state);
+      // A meter can be off the network while its history is still worth a look.
+      const readingValue = span(Number.isFinite(number)
+        ? [format.format(number), reading.unit].filter(Boolean).join(" ") : t(locale, "card.common.noValue"));
       readingValue.className = "reading-value";
       button.append(name, readingValue);
       button.addEventListener("click", () => {
@@ -359,7 +361,7 @@ class RamkaAirTrend extends HTMLElement {
     }
     if (!this.isConnected) return;
     renewIdle();
-    load("4h");
+    load(period);
   }
 }
 

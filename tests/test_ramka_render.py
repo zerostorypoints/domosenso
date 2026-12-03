@@ -5234,3 +5234,56 @@ def test_manifest_lists_the_folder_integration_as_a_ui_setup():
     [folder] = [i for i in manifest["integrations"] if i["name"] == "folder"]
     assert "UI" in folder["setup"] and "*/*.jp*g" in folder["setup"]
     assert "allowlist_external_dirs" in folder["setup"]
+
+
+# 0.28.0: power meters side by side where the mains card was, each opening its history on a tap.
+POWER_METERS = [
+    {"label": "Hi-fi", "power": "sensor.hifi_strip_power", "voltage": "sensor.hifi_strip_voltage"},
+    {"label": "Desk", "power": "sensor.desk_power"},
+]
+PRINTER_TRACK = {"measurement": "sensor.desk_power", "label": "3D printer", "display": "track",
+                 "rules": [{"state": "printing", "when": {"sensor.printer_stage": ["printing"]}}]}
+
+
+def test_power_meters_take_the_mains_cards_place_with_their_history(tmp_path):
+    inputs = demo_inputs()
+    del inputs["mains"]
+    inputs["power_meters"] = POWER_METERS
+    inputs["trend_events"] = [PRINTER_TRACK]
+    for lang in LANGS:
+        dashboard = render(tmp_path / lang, inputs)[f"dashboard.{lang}.yaml"]
+        assert not cards_of(dashboard, "mains-card")
+        [card] = cards_of(dashboard, "power-card")
+        assert card["meters"] == [
+            {"name": "Hi-fi", "entity": "sensor.hifi_strip_power", "voltage": "sensor.hifi_strip_voltage"},
+            {"name": "Desk", "entity": "sensor.desk_power"},
+        ]
+        assert card["trend_events"] == [PRINTER_TRACK]
+        assert card["lang"] == lang
+        assert card["mode_entity"] == f"input_select.{inputs['prefix']}_mode"
+        assert card["grid_options"] == {"columns": 16, "rows": 4}
+        [clock] = [c for c in cards_of(dashboard, "clock-weather-card") if "forecast" not in c]
+        assert clock["grid_options"]["columns"] == 20
+
+
+def test_without_power_meters_the_mains_card_renders_as_before(demo):
+    dashboard = demo["dashboard.en.yaml"]
+    assert not cards_of(dashboard, "power-card")
+    [card] = cards_of(dashboard, "mains-card")
+    assert set(card) == {"type", "power", "voltage", "hours", "grid_options"}
+
+
+def test_mains_and_power_meters_together_fail(tmp_path):
+    inputs = demo_inputs()
+    inputs["power_meters"] = POWER_METERS
+    with pytest.raises(Exception, match="mains and power_meters"):
+        render(tmp_path, inputs)
+
+
+@pytest.mark.parametrize("meter", [{"label": "Desk"}, {"power": "sensor.desk_power"}])
+def test_a_power_meter_needs_its_power_and_label(tmp_path, meter):
+    inputs = demo_inputs()
+    del inputs["mains"]
+    inputs["power_meters"] = [meter]
+    with pytest.raises(Exception, match="power_meters"):
+        render(tmp_path, inputs)

@@ -189,6 +189,9 @@
       "max": "max {value} V",
       "min": "min {value} V"
     },
+    "power": {
+      "voltage": "{name} voltage"
+    },
     "now_playing": {
       "quality": {
         "hi_res": "Hi-Res",
