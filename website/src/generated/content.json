@@ -1604,7 +1604,7 @@
       "setup": [
         "Add the built-in Roon integration under Settings → Devices & services in Home Assistant. If discovery does not find the Roon Server, enter its address.",
         "In the Roon app, open Settings → Extensions and enable Home Assistant. Assign the zone devices to their rooms in Home Assistant.",
-        "For a fixed-output zone, choose its Home Assistant volume control in Roon’s Device setup. Add the Roon component and pair the zone’s volume event with the amplifier’s media player in volume_bridges. Render the package and test the buttons in staging."
+        "For a fixed-output zone, choose its Home Assistant volume control in Roon’s Device setup. In volume_bridges, pair the zone’s event with an amplifier media player that supports volume_up and volume_down. Set mute: false if volume_mute is unavailable. Render the package and test the buttons in staging."
       ],
       "evidencePaths": [
         "components/roon/component.yaml",

@@ -45,6 +45,8 @@ test('Roon catalog page explains the server requirement and the volume bridge',a
  await demo.getByRole('button',{name:'Volume bridge',exact:true}).click();
  await expect(demo).toContainText('Forward a volume press to the amplifier');
  await expect(demo).toContainText('Volume up');
+ await expect(demo.locator('.record-label')).toHaveText('+');
+ await expect(demo.locator('.record-player')).not.toHaveClass(/record-off/);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:info.outputPath('roon-volume-bridge.png'),fullPage:true});
 });
