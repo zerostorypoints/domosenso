@@ -26,9 +26,7 @@ devices:
       via: "bermuda-presence, feature radar (presence + detection distance)"
   optional:
     - kind: mains-meter
-      feature: mains            # the player's draw and voltage on the now-playing view
-    - kind: mains-meter
-      feature: power_meters     # 0.28.0: several meters side by side, each with its history on a tap
+      feature: mains            # the player's draw and voltage on the now-playing view; a tap opens their history (0.28.0)
     - kind: wind-sensor
       feature: wind             # the Wind banner
 
@@ -88,14 +86,9 @@ inputs:
   media_quality_sensor: {type: entity_id, default: null}   # now-playing card, bottom right
   media_source_sensor: {type: entity_id, default: null}    # now-playing card, bottom right
   media_details: {type: "list[entity_id]", default: null}  # e.g. bit depth, sample rate
-  mains:                        # the player's mains meter on the now-playing view
+  mains:                        # the player's mains meter on the now-playing view; a tap opens its history (0.28.0)
     type: "{power: sensor, voltage: sensor}"
     default: null
-  power_meters:                 # 0.28.0: power meters side by side where the mains card was (now-playing view); a tap
-    type: "list[{label, power: sensor, voltage?: sensor, room?}]"   # opens a meter's power history (24 h, or 4 h), with
-    default: null               # every meter's power and voltage to switch to; trend_events whose measurement is a
-                                # meter's power draw under its chart. Replaces mains: both set fail the render
-    example: [{label: Hi-fi, power: sensor.hifi_strip_power, voltage: sensor.hifi_strip_voltage}, {label: Desk, power: sensor.desk_plug_power}]
   covers:                       # awnings: a tile and Extend / Stop / Retract per cover, plus "all"
     type: "list[{entity, label, room?, status_label?, icon?}]"   # status_label: the name on the status page
     default: []
@@ -129,7 +122,7 @@ inputs:
     type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
     default: null               # with at least one reading, titled with its label; the switches and limits are shared
     example: [{label: Dining, score: sensor.dining_air_quality_score, co2: sensor.dining_air_carbon_dioxide}, {label: Bedroom, co2: sensor.bedroom_co2}]
-  trend_events:                 # optional Recorder history and state bands/track for an Air tile or a power meter
+  trend_events:                 # optional Recorder history and state bands/track for an Air tile, the mains card or a status power tile
     type: "list[object]"
     default: []
     example:
@@ -151,7 +144,7 @@ inputs:
     type: map
     default: {min_moisture: 15, max_moisture: 60, min_conductivity: 350, max_conductivity: 2000, min_brightness: 500}
   status:                       # the status page: covers, then contacts, lights, power, locks
-    type: "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}]}"
+    type: "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}]}"   # power: a tap opens its history (0.28.0)
     default: {}
   status_columns: {type: int, default: 4}
   status_page:                  # false: no status page; the rotation and the swipes step over it (0.3.0)
@@ -269,7 +262,6 @@ artifacts:
     - cards/line-style-card.js
     - cards/mains-card.js
     - cards/now-playing-card.js
-    - cards/power-card.js       # custom:power-card, the power meters and their history (0.28.0)
     - cards/photo-albums-card.js
     - cards/photo-frame-card.js
     - cards/plants-card.js
@@ -330,6 +322,8 @@ provides:                       # <prefix> from inputs
     - {id: "timer.<prefix>_controls", stability: stable}
     - {id: "timer.<prefix>_air_trend", stability: stable, note: "with an Air page; the chart's temporary rotation hold, separate from the manual pause"}
     - {id: "script.<prefix>_air_trend_open", stability: stable, note: "with an Air page; holds its turn, with room as the zero-based Air page for a multi-room dashboard"}
+    - {id: "timer.<prefix>_status_trend", stability: stable, note: "0.28.0, with a status page and status.power; the status chart's temporary rotation hold"}
+    - {id: "script.<prefix>_status_trend_open", stability: stable, note: "0.28.0, with a status page and status.power; holds the status page while a power tile's chart is open"}
     - {id: "input_button.<prefix>_reload", stability: stable, note: "pressing it reloads the tablet's page"}
     - {id: "input_text.<prefix>_photo", stability: stable, note: "with photo_dir"}
     - {id: "sensor.<prefix>_photo_albums", stability: stable, note: "with photo_dir; attributes available and chosen (lists of folder paths: every folder with photos at some depth, SPEC-057) and all (every album, the ticks kept; absent: none chosen is all), set by event <prefix>_photo_albums; state: how many chosen (SPEC-021 amendments 1, 2)"}

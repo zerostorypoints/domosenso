@@ -192,16 +192,25 @@ Home Assistant Recorder must keep the measurement and the event sources named in
 Each Ramka reads history from its own Home Assistant. Missing states appear as gaps, including
 when a source is recorded only by a separate Home Assistant.
 
-## Power meters with history (0.28.0)
+## Power history on a tap (0.28.0)
 
-`power_meters` lists the home's power meters (smart plugs, a meter on a hi-fi strip or a desk). The
-now-playing view shows each meter's live draw side by side where the mains card was, with its
-voltage underneath when the meter reports one. A meter without a reading keeps its tile with a dash.
+The mains card on the now-playing view (`mains`) opens the Air page's full-screen chart on a tap:
+on the voltage when the tap lands on the voltage or its line, else on the power, for the last 24
+hours; the chart switches between the two. The status page's power tiles (`status.power`) open the
+same chart, with every other `status.power` meter to switch to. The same 4 h and 24 h buttons, the
+45-second idle close and the close on leaving ambient apply (see the Air section above). While a
+status tile's chart is open the rotation holds the status page (`script.<prefix>_status_trend_open`,
+ended by `timer.<prefix>_status_trend`), as the Air page's chart holds its room. A meter can be in
+both places: as `mains` with the music, in `status.power` on the status page.
+
+`trend_events` is the list the Air tiles read: an item whose `measurement` is the mains power or
+voltage, or a `status.power` entity, draws its bands or track under that chart and puts the layers
+icon on the card or tile.
 
 ```yaml
-power_meters:
-  - {label: Hi-fi, power: sensor.hifi_strip_power, voltage: sensor.hifi_strip_voltage}
-  - {label: Desk, power: sensor.desk_plug_power}
+status:
+  power:
+    - {entity: sensor.desk_plug_power, label: Desk}
 trend_events:
   - measurement: sensor.desk_plug_power      # the meter's power entity
     label: 3D printer
@@ -213,16 +222,8 @@ trend_events:
       - {state: idle, when: {sensor.printer_print_status: [idle, finish, failed]}}
 ```
 
-Tap a meter to open the Air page's full-screen chart on its power for the last 24 hours. The same
-4 h and 24 h buttons, the 45-second idle close and the close on leaving ambient apply (see the Air
-section above). Every meter's power, then every meter's voltage, can be picked in the chart.
-`trend_events` is the list the Air tiles read: an item whose `measurement` is a meter's `power`
-draws its bands or track under that meter's chart, and its tile shows the layers icon. The state
-values in the rules are the source sensor's own states; check them in Developer tools → States.
-
-`power_meters` replaces `mains`: with both set, the render fails. To move a home that has `mains`,
-list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
-its history in the chart; the card no longer draws the hour's voltage line next to the values.
+The state values in the rules are the source sensor's own states; check them in Developer tools →
+States.
 
 ## Music visual
 

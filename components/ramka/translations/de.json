@@ -187,10 +187,9 @@
     },
     "mains": {
       "max": "max {value} V",
-      "min": "min {value} V"
-    },
-    "power": {
-      "voltage": "{name} Spannung"
+      "min": "min {value} V",
+      "power": "Leistung",
+      "voltage": "Spannung"
     },
     "now_playing": {
       "quality": {

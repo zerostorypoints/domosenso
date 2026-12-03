@@ -94,3 +94,98 @@ test("the active class follows the default active states", () => {
   const card = makeCard({ lang: "en", states: cover("open"), items: [awning] });
   assert.ok(card.shadowRoot.querySelector(".item").classList.contains("active"));
 });
+
+// 0.28.0: a power tile on the status page opens its history (the Air page's chart) on a tap.
+const meterStates = {
+  "sensor.desk_power": { state: "162.7", attributes: { unit_of_measurement: "W" } },
+  "sensor.media_power": { state: "unavailable", attributes: { unit_of_measurement: "W" } },
+  "cover.awning": { state: "open", attributes: {} },
+  "sensor.printer_stage": { state: "printing", attributes: {} },
+};
+const historyItems = [
+  awning,
+  { name: "Desk", entity: "sensor.desk_power", decimals: 0, history: true },
+  { name: "Media", entity: "sensor.media_power", decimals: 0, history: true },
+];
+
+function historyCard(config = {}) {
+  const card = document.createElement("status-card");
+  card.setConfig({ items: historyItems, lang: "en", ...config });
+  const calls = [];
+  card.hass = {
+    locale: { language: "en" }, states: meterStates,
+    callWS(request) {
+      calls.push(request);
+      const start = Date.parse(request.start_time) / 1000;
+      return Promise.resolve(Object.fromEntries(request.entity_ids.map((id) => [id,
+        id === "sensor.printer_stage" ? [{ s: "printing", lu: start }] : [{ s: "20", lu: start }, { s: "160", lu: start + 900 }]])));
+    },
+    callService: async () => {},
+  };
+  return { card, calls };
+}
+
+const chart = () => document.body.querySelector("ramka-air-trend")?.shadowRoot;
+
+test("only history items are buttons; the others stay plain read-only tiles", () => {
+  const { card } = historyCard();
+  const items = [...card.shadowRoot.querySelectorAll(".item")];
+  assert.deepEqual(items.map((el) => el.tagName), ["DIV", "BUTTON", "BUTTON"]);
+  assert.ok(items[1].hasAttribute("data-own-tap"));
+  assert.equal(items[1].querySelector(".state").textContent, "163 W");
+});
+
+test("a tap on a power tile opens its 24-hour history with the other power tiles to switch to", async () => {
+  const { card, calls } = historyCard({ mode_entity: "input_select.ramka_mode" });
+  card.shadowRoot.querySelectorAll("button.item")[0].click();
+  await new Promise(setImmediate);
+  const root = chart();
+  try {
+    assert.ok(root);
+    assert.deepEqual(calls[0].entity_ids, ["sensor.desk_power"]);
+    assert.equal(Date.parse(calls[0].end_time) - Date.parse(calls[0].start_time), 24 * 3600000);
+    assert.equal(root.querySelector("h2").textContent, "Desk · W");
+    const readings = [...root.querySelectorAll(".readings button")];
+    assert.deepEqual(readings.map((button) => button.dataset.reading), ["sensor.desk_power", "sensor.media_power"]);
+    assert.match(readings[0].textContent, /163 W/);
+    assert.equal(readings[1].querySelector(".reading-value").textContent, "–");
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a power tile's trend events draw under its chart and mark the tile", async () => {
+  const { card, calls } = historyCard({
+    trend_events: [{ measurement: "sensor.desk_power", label: "3D printer", display: "track", rules: [
+      { state: "printing", when: { "sensor.printer_stage": ["printing"] } }] }],
+  });
+  const [desk, media] = card.shadowRoot.querySelectorAll("button.item");
+  assert.equal(desk.querySelector(".layers")?.getAttribute("icon"), "mdi:layers-outline");
+  assert.equal(desk.getAttribute("aria-description"), "3D printer");
+  assert.equal(media.querySelector(".layers"), null);
+  desk.click();
+  await new Promise(setImmediate);
+  const root = chart();
+  try {
+    assert.deepEqual(calls[0].entity_ids, ["sensor.desk_power", "sensor.printer_stage"]);
+    assert.ok(root.querySelector(".track [data-state='printing']"));
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("the chart holds the status page in the rotation and releases it on close", async () => {
+  const { card } = historyCard({
+    rotation_hold: { start: "script.ramka_status_trend_open", timer: "timer.ramka_status_trend", music: "binary_sensor.ramka_music_view" },
+  });
+  const services = [];
+  card.hass = { ...card._hass, callService: async (...call) => { services.push(call); } };
+  card.shadowRoot.querySelector("button.item").click();
+  await new Promise(setImmediate);
+  chart().querySelector(".close").click();
+  await new Promise(setImmediate);
+  assert.deepEqual(services, [
+    ["script", "ramka_status_trend_open", {}],
+    ["timer", "cancel", { entity_id: "timer.ramka_status_trend" }],
+  ]);
+});

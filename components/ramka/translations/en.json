@@ -187,10 +187,9 @@
     },
     "mains": {
       "max": "max {value} V",
-      "min": "min {value} V"
-    },
-    "power": {
-      "voltage": "{name} voltage"
+      "min": "min {value} V",
+      "power": "Power",
+      "voltage": "Voltage"
     },
     "now_playing": {
       "quality": {

@@ -21,8 +21,17 @@
 //       entity: light.living_room
 //       kind: light                              # off: a crossed-out bulb, no text; on: a lit
 //                                                # bulb, the brightness in % and a bar
+//
+// An item with `history: true` (the power meters, 0.28.0) is a button: a tap opens the Air page's
+// full-screen chart (lib/air-trend-dialog.js) on that entity for the last 24 hours, with every other
+// history item to switch to. `trend_events` (the list the Air tiles read) draws a measurement's bands
+// or process track under its chart and marks its tile; `mode_entity` closes the chart when the Ramka
+// leaves ambient; `rotation_hold` keeps the status page on screen while the chart is open, as the
+// Air tiles do (a script that holds it and the timer that ends the hold); `lang` the chart's language.
 
 import { createT } from "./lib/i18n.js";
+import { eventsOf } from "./lib/air-trend-data.js";
+import { openAirTrend } from "./lib/air-trend-dialog.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -42,6 +51,8 @@ class StatusCard extends HTMLElement {
   setConfig(config) {
     if (!config.items || !config.items.length) throw new Error("status-card: items is required");
     this._config = { columns: 4, ...config };
+    this._history = this._config.items.filter((item) => item.history);
+    this._pairs = new Map(this._history.map(({ entity }) => [entity, eventsOf(config.trend_events, entity)]));
   }
 
   getCardSize() {
@@ -84,12 +95,52 @@ class StatusCard extends HTMLElement {
                background: var(--divider-color, rgba(128,128,128,0.35)); overflow: hidden; display: none; }
         .bar > div { height: 100%; width: 0; background: var(--primary-color); border-radius: calc(1 * var(--u)); }
         .item.lit .bar { display: block; }
+        button.item { position: relative; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
+                      -webkit-tap-highlight-color: transparent; }
+        button.item:active { filter: brightness(.94); }
+        button.item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -3px; }
+        .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
+                               --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
       </style>
       <ha-card>
-        ${this._config.items.map(() => `<div class="item"><ha-icon></ha-icon><div class="state"></div><div class="bar"><div></div></div><div class="name"></div></div>`).join("")}
+        ${this._config.items.map((item) => {
+          const inner = `<ha-icon></ha-icon><div class="state"></div><div class="bar"><div></div></div><div class="name"></div>`;
+          if (!item.history) return `<div class="item">${inner}</div>`;
+          const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
+          return `<button class="item" type="button" aria-haspopup="dialog" data-own-tap>${inner}${layers}</button>`;
+        }).join("")}
       </ha-card>`;
     if (this._config.height) this.style.height = this._config.height;
     this._items = Array.from(root.querySelectorAll(".item"));
+    this._items.forEach((el, i) => {
+      const item = this._config.items[i];
+      if (!item.history) return;
+      const pair = this._pairs.get(item.entity);
+      if (pair) {
+        el.setAttribute("aria-description", pair.label);
+        el.querySelector(".layers").title = pair.label;
+      }
+      let press;
+      el.addEventListener("pointerdown", ({ clientX, clientY }) => { press = { clientX, clientY }; });
+      el.addEventListener("click", (event) => {
+        // A page swipe can end on the same tile and still produce a mouse click.
+        const dragged = event.detail && press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 12;
+        press = null;
+        if (!dragged) this._open(item, el);
+      });
+    });
+  }
+
+  _open(item, trigger) {
+    const readings = this._history.map((entry) => ({
+      name: entry.name, entity: entry.entity, digits: entry.decimals ?? 0,
+      unit: this._hass.states[entry.entity]?.attributes?.unit_of_measurement ?? "",
+    }));
+    openAirTrend({
+      hass: this._hass, lang: this._config.lang, modeEntity: this._config.mode_entity,
+      rotationHold: this._config.rotation_hold, tile: readings.find((reading) => reading.entity === item.entity),
+      readings, pairs: this._pairs, trigger, t, period: "24h",
+    });
   }
 
   _update() {
@@ -98,7 +149,7 @@ class StatusCard extends HTMLElement {
       const s = this._hass.states[item.entity];
       const state = s ? s.state : "unavailable";
       el.querySelector(".name").textContent = item.name;
-      const icon = el.querySelector("ha-icon");
+      const icon = el.querySelector("ha-icon:not(.layers)");
       if (item.kind === "light") {
         // A light: crossed-out bulb when off, a lit bulb with the brightness when on.
         const on = state === "on";

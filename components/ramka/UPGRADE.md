@@ -2,22 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.28.0 (2026-12-03): power meters with history charts
+## 0.28.0 (2026-12-03): power history on a tap
 
-New optional input `power_meters` (`list[{label, power, voltage?, room?}]`): the now-playing view
-shows every meter's live draw side by side where the mains card was, and a tap opens that meter's
-power history for 24 hours in the Air page's chart (4 h on a button), with the other meters' power
-and voltage to switch to. `trend_events` items whose `measurement` is a meter's `power` draw under
-its chart, for example a 3D printer's stages ([README](README.md#power-meters-with-history-0280)).
-The new card is `cards/power-card.js`, a new Lovelace resource the update installs.
+The mains card and the status page's power tiles (`status.power`) open the Air page's chart on a
+tap: 24 hours (4 h on a button) of the power, with the voltage or the other status meters to switch
+to. `trend_events` items whose `measurement` is one of those entities draw under the chart, for
+example a 3D printer's stages ([README](README.md#power-history-on-a-tap-0280)). While a status
+tile's chart is open the rotation holds the status page: with a status page and `status.power`, the
+package adds `timer.<prefix>_status_trend` and `script.<prefix>_status_trend_open` (the Air page's
+hold, for this page). The mains card looks as before.
 
-- **A home with `mains`, no change wanted**: nothing to do; the mains card renders as before.
-- **A home with `mains` that adds meters**: move the mains meter into `power_meters` as the first
-  item, with its `voltage`, and delete `mains`. Both set fail the render with
-  `ramka: mains and power_meters both set`. The hour's voltage line next to the values goes; the
-  voltage history is in the chart.
-- **Every home**: render, deploy (the new resource is added), reload the tablet. No helpers or
-  automations change.
+- **Every home**: render, deploy, restart Home Assistant (the status page's timer and script are
+  new when the home has `status.power`), reload the tablet. No inputs change.
 
 ## 0.27.0 (2026-12-03): the photo folder sensor is a UI entry
 
