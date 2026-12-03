@@ -1590,6 +1590,93 @@
       }
     },
     {
+      "id": "roon",
+      "version": "0.1.0",
+      "sourceCommit": "c84c7d226b792aeb12f1d310c7a409b389fd0b2f",
+      "outcome": "See what is playing in your Roon zones from Home Assistant. Use Roon’s volume buttons to control a separate amplifier through Home Assistant.",
+      "categories": [
+        "media-display"
+      ],
+      "hardware": "required",
+      "ui": "none",
+      "deviceIds": [],
+      "views": [],
+      "setup": [
+        "Add the built-in Roon integration under Settings → Devices & services in Home Assistant. If discovery does not find the Roon Server, enter its address.",
+        "In the Roon app, open Settings → Extensions and enable Home Assistant. Assign the zone devices to their rooms in Home Assistant.",
+        "For a fixed-output zone, choose its Home Assistant volume control in Roon’s Device setup. Add the Roon component and pair the zone’s volume event with the amplifier’s media player in volume_bridges. Render the package and test the buttons in staging."
+      ],
+      "evidencePaths": [
+        "components/roon/component.yaml",
+        "components/roon/README.md",
+        "components/roon/UPGRADE.md"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Playing",
+            "headline": "See what is playing in a Roon zone",
+            "detail": "Home Assistant exposes each Roon zone as a media player with the track title, artist and artwork.",
+            "values": [
+              {
+                "label": "Zone",
+                "value": "Living room"
+              },
+              {
+                "label": "Track",
+                "value": "Evening Session"
+              },
+              {
+                "label": "Playback",
+                "value": "Playing"
+              }
+            ],
+            "level": 64
+          },
+          {
+            "label": "Paused",
+            "headline": "Pause playback from Home Assistant",
+            "detail": "Use the zone’s media player to pause or resume playback.",
+            "values": [
+              {
+                "label": "Zone",
+                "value": "Living room"
+              },
+              {
+                "label": "Command",
+                "value": "Pause"
+              },
+              {
+                "label": "Playback",
+                "value": "Paused"
+              }
+            ],
+            "level": 30
+          },
+          {
+            "label": "Volume bridge",
+            "headline": "Forward a volume press to the amplifier",
+            "detail": "In this fixed-output zone, Roon sends the button press to Home Assistant. The bridge calls the amplifier’s volume action.",
+            "values": [
+              {
+                "label": "Zone",
+                "value": "Study"
+              },
+              {
+                "label": "Roon button",
+                "value": "Volume up"
+              },
+              {
+                "label": "Target",
+                "value": "Study amplifier"
+              }
+            ],
+            "level": 48
+          }
+        ]
+      }
+    },
+    {
       "outcome": "Run shared countdown timers on Home Assistant’s own timer helpers.",
       "categories": [
         "utilities"
