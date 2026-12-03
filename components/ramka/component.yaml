@@ -8,7 +8,7 @@
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
 # from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.27.0
+version: 0.28.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -27,6 +27,8 @@ devices:
   optional:
     - kind: mains-meter
       feature: mains            # the player's draw and voltage on the now-playing view
+    - kind: mains-meter
+      feature: power_meters     # 0.28.0: several meters side by side, each with its history on a tap
     - kind: wind-sensor
       feature: wind             # the Wind banner
 
@@ -89,6 +91,11 @@ inputs:
   mains:                        # the player's mains meter on the now-playing view
     type: "{power: sensor, voltage: sensor}"
     default: null
+  power_meters:                 # 0.28.0: power meters side by side where the mains card was (now-playing view); a tap
+    type: "list[{label, power: sensor, voltage?: sensor, room?}]"   # opens a meter's power history (24 h, or 4 h), with
+    default: null               # every meter's power and voltage to switch to; trend_events whose measurement is a
+                                # meter's power draw under its chart. Replaces mains: both set fail the render
+    example: [{label: Hi-fi, power: sensor.hifi_strip_power, voltage: sensor.hifi_strip_voltage}, {label: Desk, power: sensor.desk_plug_power}]
   covers:                       # awnings: a tile and Extend / Stop / Retract per cover, plus "all"
     type: "list[{entity, label, room?, status_label?, icon?}]"   # status_label: the name on the status page
     default: []
@@ -122,7 +129,7 @@ inputs:
     type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
     default: null               # with at least one reading, titled with its label; the switches and limits are shared
     example: [{label: Dining, score: sensor.dining_air_quality_score, co2: sensor.dining_air_carbon_dioxide}, {label: Bedroom, co2: sensor.bedroom_co2}]
-  trend_events:                 # optional Recorder history and state bands/track for an Air tile
+  trend_events:                 # optional Recorder history and state bands/track for an Air tile or a power meter
     type: "list[object]"
     default: []
     example:
@@ -262,6 +269,7 @@ artifacts:
     - cards/line-style-card.js
     - cards/mains-card.js
     - cards/now-playing-card.js
+    - cards/power-card.js       # custom:power-card, the power meters and their history (0.28.0)
     - cards/photo-albums-card.js
     - cards/photo-frame-card.js
     - cards/plants-card.js

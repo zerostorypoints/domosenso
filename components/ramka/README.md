@@ -192,6 +192,38 @@ Home Assistant Recorder must keep the measurement and the event sources named in
 Each Ramka reads history from its own Home Assistant. Missing states appear as gaps, including
 when a source is recorded only by a separate Home Assistant.
 
+## Power meters with history (0.28.0)
+
+`power_meters` lists the home's power meters (smart plugs, a meter on a hi-fi strip or a desk). The
+now-playing view shows each meter's live draw side by side where the mains card was, with its
+voltage underneath when the meter reports one. A meter without a reading keeps its tile with a dash.
+
+```yaml
+power_meters:
+  - {label: Hi-fi, power: sensor.hifi_strip_power, voltage: sensor.hifi_strip_voltage}
+  - {label: Desk, power: sensor.desk_plug_power}
+trend_events:
+  - measurement: sensor.desk_plug_power      # the meter's power entity
+    label: 3D printer
+    display: track
+    rules:
+      - {state: printing, when: {sensor.printer_print_status: [printing]}}
+      - {state: preparing, when: {sensor.printer_print_status: [prepare, heating]}}
+      - {state: paused, when: {sensor.printer_print_status: [pause]}}
+      - {state: idle, when: {sensor.printer_print_status: [idle, finish, failed]}}
+```
+
+Tap a meter to open the Air page's full-screen chart on its power for the last 24 hours. The same
+4 h and 24 h buttons, the 45-second idle close and the close on leaving ambient apply (see the Air
+section above). Every meter's power, then every meter's voltage, can be picked in the chart.
+`trend_events` is the list the Air tiles read: an item whose `measurement` is a meter's `power`
+draws its bands or track under that meter's chart, and its tile shows the layers icon. The state
+values in the rules are the source sensor's own states; check them in Developer tools → States.
+
+`power_meters` replaces `mains`: with both set, the render fails. To move a home that has `mains`,
+list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
+its history in the chart; the card no longer draws the hour's voltage line next to the values.
+
 ## Music visual
 
 With `music_visual: spectrum` or `level` (0.4.0) the now-playing view draws the room's music in its
