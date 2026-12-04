@@ -152,7 +152,7 @@ inputs:
     type: map
     default: {min_moisture: 15, max_moisture: 60, min_conductivity: 350, max_conductivity: 2000, min_brightness: 500}
   status:                       # the status page: covers, then contacts, lights, power, locks
-    type: "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, water?, energy?, running_state?, highlight_person?}}"   # power: a tap opens its history (0.29.0)
+    type: "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?}}"   # power: a tap opens its history (0.29.0)
     default: {}
   status_columns: {type: int, default: 4}
   status_page:                  # false: no status page; the rotation and the swipes step over it (0.3.0)

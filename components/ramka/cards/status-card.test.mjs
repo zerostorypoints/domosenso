@@ -207,6 +207,33 @@ test("a configured dishwasher is an interactive status tile and marks unclaimed 
   assert.match(tile.querySelector(".state").textContent, /Kto rozładował/);
 });
 
+test("the running dishwasher tile shows the live remaining time and drops it when the cycle ends", () => {
+  const entity = "sensor.appliance";
+  const claimable = "binary_sensor.duty";
+  const remaining = "sensor.remaining";
+  const items = [{ name: "Zmywarka", entity, dishwasher: {
+    entity, claimable, cycles: "sensor.duty_cycles", remaining,
+  } }];
+  const states = {
+    [entity]: { state: "in_use" },
+    [claimable]: { state: "off" },
+    [remaining]: { state: "253", attributes: { unit_of_measurement: "min" } },
+  };
+  const card = makeCard({ items, states });
+  assert.equal(stateText(card), "Zmywa · 4 godz. 13 min");
+
+  const update = (changes) => { card.hass = { locale: { language: "pl" }, states: { ...states, ...changes } }; };
+  update({ [remaining]: { ...states[remaining], state: "42" } });
+  assert.equal(stateText(card), "Zmywa · 42 min");
+  for (const invalid of [undefined, "unknown", "unavailable", "", "-1"]) {
+    update({ [remaining]: { ...states[remaining], state: invalid } });
+    assert.equal(stateText(card), "Zmywa");
+  }
+
+  update({ [entity]: { state: "program_ended" }, [claimable]: { state: "on" } });
+  assert.equal(stateText(card), "Kto rozładował?");
+});
+
 test("a tile opens the HA person choices and a successful claim shows cycle detail", async (context) => {
   const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
     highlight_person: "person.alice" };

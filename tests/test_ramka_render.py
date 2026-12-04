@@ -5361,6 +5361,7 @@ def test_dishwasher_tile_gets_an_optional_status_hold(tmp_path):
         "claimable": "binary_sensor.example_claim",
         "cycles": "sensor.example_cycles",
         "program": "sensor.example_program",
+        "remaining": "sensor.example_remaining",
         "highlight_person": "person.example",
     }
     inputs["status"]["dishwasher"] = dishwasher

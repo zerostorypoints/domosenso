@@ -238,12 +238,14 @@ status:
     cycles: sensor.dishwasher_duty_total_cycles
     program: sensor.dishwasher_program
     duration: sensor.dishwasher_elapsed_time
+    remaining: sensor.dishwasher_remaining_time
     water: sensor.dishwasher_water
     energy: sensor.dishwasher_energy
     highlight_person: person.alex
 ```
 
-The telemetry mappings and `phase` are optional. Set `running_state` when the appliance reports
+The telemetry mappings and `phase` are optional. `remaining` is the estimate in minutes shown
+on the tile while the appliance runs. Set `running_state` when the appliance reports
 a running state other than `in_use`. Match Duty's source sensor to the same appliance state
 sensor. The current cycle can be claimed on all supported Duty versions. Historical
 assignment requires the `dishwasher_duty.claim_past_cycle` action from

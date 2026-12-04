@@ -29,7 +29,7 @@
 // leaves ambient; `rotation_hold` keeps the status page on screen while the chart is open, as the
 // Air tiles do (a script that holds it and the timer that ends the hold); `lang` the chart's language.
 
-import { createT } from "./lib/i18n.js";
+import { createT, language } from "./lib/i18n.js";
 import { eventsOf } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
 import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
@@ -47,6 +47,20 @@ function stateLabel(hass, state) {
   const key = `card.status.${state}`;
   const text = t(hass, key);
   return text === key ? state : text;
+}
+
+function remainingTime(reading, locale) {
+  const value = reading?.state?.trim();
+  const minutes = Number(value);
+  const unit = reading?.attributes?.unit_of_measurement;
+  if (!value || !Number.isFinite(minutes) || minutes < 0 || (unit && unit !== "min")) return null;
+
+  const rounded = Math.ceil(minutes);
+  const hours = Math.floor(rounded / 60);
+  const remainder = rounded % 60;
+  const format = (amount, unit) => new Intl.NumberFormat(locale, { style: "unit", unit }).format(amount);
+  if (!hours) return format(remainder, "minute");
+  return remainder ? `${format(hours, "hour")} ${format(remainder, "minute")}` : format(hours, "hour");
 }
 
 class StatusCard extends HTMLElement {
@@ -184,16 +198,21 @@ class StatusCard extends HTMLElement {
       const icon = el.querySelector("ha-icon:not(.layers)");
       if (item.dishwasher) {
         const config = item.dishwasher;
+        const lang = this._config.lang ? { language: this._config.lang } : this._hass;
+        const running = state === (config.running_state || "in_use");
         const live = this._hass.states[config.claimable];
-        const current = live?.state === "on" && !live.attributes?.current_claimers?.length;
+        const current = !running && live?.state === "on" && !live.attributes?.current_claimers?.length;
         const older = this._dishwasherRead &&
           pendingDishwasherCycles(this._hass, config, this._dishwasherRead.cycles).older.length > 0;
-        const key = current ? "who" : older ? "needs_history" :
-          state === (config.running_state || "in_use") ? "running" :
+        const time = running ? remainingTime(this._hass.states[config.remaining], language(lang)) : null;
+        const key = running ? (time ? "running_with_remaining" : "running") :
+          current ? "who" : older ? "needs_history" :
             live?.state === "on" || state === "program_ended" ? "finished" :
               ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
-        el.querySelector(".state").textContent = t(this._config.lang ? { language: this._config.lang } : this._hass,
-          `card.dishwasher.${key}`);
+        el.querySelector(".state").textContent = t(lang, `card.dishwasher.${key}`, { time });
+        if (running && older) el.setAttribute("aria-description", t(lang, "card.dishwasher.needs_history"));
+        else el.removeAttribute("aria-description");
+        el.classList.toggle("active", running);
         el.classList.toggle("needs-action", Boolean(current || older));
         icon.setAttribute("icon", current || older ? "mdi:dishwasher-alert" : "mdi:dishwasher");
         return;
