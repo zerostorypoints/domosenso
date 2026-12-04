@@ -120,7 +120,11 @@
       "phase": "Phase",
       "recorded": "Erfasst",
       "done_by": "Ausgeräumt von {name}",
-      "period": "Ausgeräumt · 30 Tage",
+      "period": "Monatsrennen",
+      "podium": "Monatssiegerpodest",
+      "place": "Platz {rank}",
+      "score": "Ausgeräumt: {count}",
+      "no_month_claims": "Diesen Monat wurde noch kein Ausräumen erfasst",
       "last_recorded": "Zuletzt erfasst",
       "unassigned": "Nicht zugeordnet",
       "no_history_claim": "Aktualisiere Dishwasher Duty für frühere Spülgänge."

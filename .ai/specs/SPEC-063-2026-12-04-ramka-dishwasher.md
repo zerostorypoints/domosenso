@@ -7,7 +7,11 @@ Ramka adds an optional dishwasher tile to the existing Status screen. Tapping it
 finished wash still needs an assignee opens the full-screen view at the person buttons and
 a short cycle summary. A successful claim opens the full cycle detail view. Older unclaimed
 cycles stay in history. If exactly one older cycle needs a claim, the tile can open it directly.
-Statistics show past claims and distinguish the time recorded from the cycle finish.
+Statistics show a monthly race with a three-place podium. One recorded claim counts as
+one unload for each person credited on that cycle, in the calendar month of the
+assignment timestamp in the Home Assistant server time zone. Ties share a rank.
+Each person can still see the date of their last recorded claim.
+A successful assignment briefly celebrates with confetti unless reduced motion is enabled.
 
 ## HA contract
 
@@ -22,7 +26,9 @@ A released Duty version without it still supports the ordinary current claim.
 `status.dishwasher` defaults to absent. When enabled it names the appliance state sensor
 (`entity`), Duty binary sensor (`claimable`) and Duty counter (`cycles`). Optional
 `program`, `phase`, `duration`, `water` and `energy` references are ordinary Home
-Assistant entities. `running_state` defaults to `in_use`. Recorder samples are scoped to the
+Assistant entities. `highlight_person` optionally marks one eligible HA person with a
+heart in the chooser, cycle details and race. It has no effect on points or eligibility.
+`running_state` defaults to `in_use`. Recorder samples are scoped to the
 selected run. A missing measurement is omitted. The existing Status hold timer is also
 available for the dishwasher view. No physical-appliance command is sent.
 

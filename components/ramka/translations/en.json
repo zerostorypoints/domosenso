@@ -120,7 +120,11 @@
       "phase": "Phase",
       "recorded": "Recorded",
       "done_by": "Unloaded by {name}",
-      "period": "Unloads · 30 days",
+      "period": "Monthly race",
+      "podium": "Monthly podium",
+      "place": "Place {rank}",
+      "score": "Unloads: {count}",
+      "no_month_claims": "No unloads recorded this month",
       "last_recorded": "Last recorded",
       "unassigned": "Unassigned",
       "no_history_claim": "Update Dishwasher Duty to assign past cycles."

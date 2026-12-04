@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  dishwasherCycleAction, dishwasherPeople, liveDishwasherMeasurements, pendingDishwasherCycles,
+  dishwasherCycleAction, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
   readDishwasherCycles, readDishwasherEntry, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
@@ -11,6 +11,31 @@ const old = { cycle_id: "old", finished_timestamp: "2026-12-01T15:00:00Z", statu
 const current = { cycle_id: "current", finished_timestamp: "2026-12-02T15:00:00Z", status: "unclaimed", claimers: [] };
 const next = { cycle_id: "next", finished_timestamp: "2026-12-03T15:00:00Z", status: "unclaimed", claimers: [] };
 const services = { dishwasher_duty: { claim: {}, claim_past_cycle: {} } };
+
+test("the monthly race uses HA's local month, keeps previous check-in dates and shares ranks", () => {
+  const people = ["Alex", "Bo", "Cam", "Dani", "Eli"].map((name) => ({ id: name, name }));
+  const claims = (claimed_at, ...claimers) => ({ claimed_at, claimers });
+  const cycles = [
+    claims("2026-10-16T11:00:00Z", "Dani"),
+    claims("2026-10-31T22:59:59Z", "Cam"),
+    claims("2026-10-31T23:00:00Z", "Alex", "Bo", "Bo", "visitor"),
+    claims("2026-11-01T10:00:00Z", "Alex", "Bo", "Cam"),
+    claims("2026-11-02T16:00:00Z", "Alex"),
+    claims("2026-11-04T10:00:00Z", "Dani"),
+    claims("oops", "Eli"),
+  ];
+  const now = new Date("2026-11-03T12:00:00Z");
+  const race = dishwasherMonthlyRace(people, cycles, now, "Europe/Zurich");
+  assert.deepEqual(race.map(({ name, count, rank }) => [name, count, rank]),
+    [["Alex", 3, 1], ["Bo", 2, 2], ["Cam", 1, 3], ["Dani", 0, null], ["Eli", 0, null]]);
+  assert.equal(race[3].last, Date.parse("2026-10-16T11:00:00Z"));
+  assert.equal(race[4].last, null);
+  const tie = dishwasherMonthlyRace(people, cycles.slice(0, 4), now, "Europe/Zurich");
+  assert.deepEqual(tie.map(({ rank }) => rank), [1, 1, 3, null, null]);
+  const newMonth = dishwasherMonthlyRace(people, cycles, new Date("2026-11-30T23:00:00Z"), "Europe/Zurich");
+  assert.ok(newMonth.every(({ rank }) => rank === null));
+});
+
 function liveClaim(state, cycle, claimers = []) {
   return { services, states: {
     [config.claimable]: { state, last_updated: "2026-12-02T15:00:00.001Z", attributes: {

@@ -240,6 +240,7 @@ status:
     duration: sensor.dishwasher_elapsed_time
     water: sensor.dishwasher_water
     energy: sensor.dishwasher_energy
+    highlight_person: person.alex
 ```
 
 The telemetry mappings and `phase` are optional. Set `running_state` when the appliance reports
@@ -248,6 +249,10 @@ sensor. The current cycle can be claimed on all supported Duty versions. Histori
 assignment requires the `dishwasher_duty.claim_past_cycle` action from
 [Dishwasher Duty PR #10](https://github.com/Jo-Highness/dishwasher_duty/pull/10).
 The same rotation hold as the Status power chart keeps the full-screen view open.
+Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
+race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
+The podium shows shared places on a tie. A successful assignment plays a brief celebration
+when the browser allows motion.
 
 ## Mains card and status power tiles with history (0.29.0)
 

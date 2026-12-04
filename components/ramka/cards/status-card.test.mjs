@@ -208,7 +208,8 @@ test("a configured dishwasher is an interactive status tile and marks unclaimed 
 });
 
 test("a tile opens the HA person choices and a successful claim shows cycle detail", async (context) => {
-  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles" };
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
+    highlight_person: "person.alice" };
   const finished = "2026-12-04T09:00:00+00:00";
   const states = {
     "sensor.appliance": { state: "program_ended", attributes: {} },
@@ -241,10 +242,11 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
     },
     async callService(domain, service, data) {
       calls.push({ domain, service, data });
+      if (calls.length === 1) throw new Error("Write rejected");
       states["binary_sensor.duty"] = { state: "off", attributes: {} };
       cycle.status = "claimed";
       cycle.claimers = [data.person];
-      cycle.claimed_at = "2026-12-04T09:01:00+00:00";
+      cycle.claimed_at = new Date().toISOString();
     },
   };
   const card = document.createElement("status-card");
@@ -257,14 +259,25 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   await new Promise(setImmediate);
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
   assert.deepEqual([...root.querySelectorAll(".choices button")].map((choice) => choice.textContent), ["Alice"]);
+  assert.ok(root.querySelector(".choices button.featured .heart[aria-hidden=true]"));
   assert.ok(root.querySelector("[data-cycle-heading]").textContent);
   root.querySelector(".choices button").click();
   await new Promise(setImmediate);
-  assert.deepEqual(calls, [{
+  assert.ok(root.querySelector(".choices"));
+  assert.equal(root.querySelector(".celebration"), null);
+  root.querySelector(".choices button").click();
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], {
     domain: "dishwasher_duty", service: "claim", data: { person: "person.alice", config_entry_id: "entry" },
-  }]);
+  });
   assert.match(root.querySelector(".steps").textContent, /Unloaded by Alice.*Recorded/s);
+  assert.ok(root.querySelector(".steps .heart"));
   assert.equal(root.querySelector(".choices"), null);
+  assert.ok(root.querySelector(".celebration[aria-hidden=true]"));
+  root.querySelectorAll("nav button")[2].click();
+  assert.match(root.querySelector("h3").textContent, /Monthly race/);
+  assert.ok(root.querySelector(".podium [data-rank='1'] .heart"));
 });
 
 test("dishwasher navigation waits for the first Duty response", (context) => {

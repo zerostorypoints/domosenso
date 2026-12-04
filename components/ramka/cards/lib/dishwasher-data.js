@@ -46,6 +46,31 @@ export function dishwasherPeople(hass, entry) {
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name, hass.language));
 }
 
+export function dishwasherMonthlyRace(people, cycles, now, timeZone) {
+  const month = new Intl.DateTimeFormat("en", { month: "numeric", year: "numeric", timeZone });
+  const current = month.format(now);
+  const scores = new Map(people.map((person) => [person.id, { ...person, count: 0, last: null, rank: null }]));
+  for (const cycle of cycles) {
+    const recorded = Date.parse(cycle.claimed_at);
+    if (!Number.isFinite(recorded) || recorded > now) continue;
+    const inMonth = month.format(recorded) === current;
+    for (const id of new Set(cycle.claimers)) {
+      const score = scores.get(id);
+      if (!score) continue;
+      if (inMonth) score.count += 1;
+      if (score.last === null || recorded > score.last) score.last = recorded;
+    }
+  }
+  const standings = [...scores.values()].sort((a, b) => b.count - a.count);
+  standings.forEach((person, index) => {
+    if (person.count > 0) {
+      const previous = standings[index - 1];
+      person.rank = person.count === previous?.count ? previous.rank : index + 1;
+    }
+  });
+  return standings;
+}
+
 export function dishwasherCycleAction(hass, config, cycle) {
   const finished = Date.parse(cycle?.finished_timestamp);
   if (!Number.isFinite(finished) || cycle.status !== "unclaimed" || cycle.claimers?.length) return null;

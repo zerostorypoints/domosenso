@@ -120,7 +120,11 @@
       "phase": "Faza",
       "recorded": "Zapisano",
       "done_by": "Rozładował(a) · {name}",
-      "period": "Rozładunki · 30 dni",
+      "period": "Wyścig miesiąca",
+      "podium": "Podium miesiąca",
+      "place": "Miejsce {rank}",
+      "score": "Rozładunki: {count}",
+      "no_month_claims": "W tym miesiącu nie ma jeszcze wpisów",
       "last_recorded": "Ostatni wpis",
       "unassigned": "Do przypisania",
       "no_history_claim": "Zaktualizuj Dishwasher Duty, aby przypisywać starsze cykle."
