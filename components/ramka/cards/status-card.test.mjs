@@ -332,6 +332,13 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   assert.match(root.querySelector(".history .assigned").textContent, /Alice.*Details/s);
   root.querySelector(".history .assigned").click();
   assert.equal(root.querySelector(".unload-names").textContent, "Alice");
+
+  states[config.entity] = { state: "in_use" };
+  card.hass = hass;
+  await new Promise(setImmediate);
+  const runningTile = card.shadowRoot.querySelector("button.dishwasher");
+  assert.ok(runningTile.classList.contains("needs-action"));
+  assert.equal(runningTile.querySelector("ha-icon").getAttribute("icon"), "mdi:dishwasher");
 });
 
 test("dishwasher navigation waits for the first Duty response", (context) => {

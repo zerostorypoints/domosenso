@@ -213,6 +213,7 @@ class StatusCard extends HTMLElement {
         const current = !running && live?.state === "on" && !live.attributes?.current_claimers?.length;
         const older = this._dishwasherRead &&
           pendingDishwasherCycles(this._hass, config, this._dishwasherRead.cycles).older.length > 0;
+        const needsAction = Boolean(current || older);
         const time = running ? remainingTime(this._hass.states[config.remaining], language(lang)) : null;
         const key = running ? (time ? "running_with_remaining" : "running") :
           current ? "who" : older ? "needs_history" :
@@ -225,8 +226,8 @@ class StatusCard extends HTMLElement {
         if (running && older) el.setAttribute("aria-description", t(lang, "card.dishwasher.needs_history"));
         else el.removeAttribute("aria-description");
         el.classList.toggle("active", running);
-        el.classList.toggle("needs-action", Boolean(current || older));
-        icon.setAttribute("icon", current || older ? "mdi:dishwasher-alert" : "mdi:dishwasher");
+        el.classList.toggle("needs-action", needsAction);
+        icon.setAttribute("icon", needsAction && !running ? "mdi:dishwasher-alert" : "mdi:dishwasher");
         return;
       }
       if (item.kind === "light") {
