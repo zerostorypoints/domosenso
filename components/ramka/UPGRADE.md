@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.30.0 (2026-12-04): the HiFiSync Room page shows who sits on the sofa
+
+The Room page draws one dot per person the music bar sees, at the position HiFiSync gives them in
+the room, and a line under the heading, "2 on the sofa", while at least one person is counted. The
+page reads `sensor.<bar id>_listeners` that the Frame HA integration publishes
+([README](README.md#hifisync-on-the-music-pages)); the card option is
+`hifisync_music.listeners` on `custom:corner-taps-card`. Without it the Room page looks as before.
+
+- **Every home**: render, deploy (a new version directory holds the cards), reload the tablet.
+  No inputs change; the dashboard renders as before until the card option is set.
+- **A home with a music bar**: add `listeners: sensor.<bar id>_listeners` under `hifisync_music` in
+  the card. While the entity has the count but no positions (the pose snapshot expired), the line
+  shows and the dots do not.
+
 ## 0.29.0 (2026-12-03): mains card and status power tiles open their history
 
 The mains card and the status page's power tiles (`status.power`) open the Air page's chart on a

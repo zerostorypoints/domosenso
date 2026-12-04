@@ -8,7 +8,7 @@
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
 # from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.29.0
+version: 0.30.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -398,6 +398,9 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   - {component: audio-sensor, id: light.music_strip}
   - {component: audio-sensor, id: binary_sensor.music_source_strip}
   - {component: audio-sensor, id: script.audio_sensor_music_strip_palette}
+  # HiFiSync Room page (0.30.0): the people on the sofa, drawn as dots with a count line. Owned by
+  # the Frame HA integration (domosenso_frame), set in the card's `hifisync_music.listeners`.
+  - {component: domosenso-frame-ha, id: "sensor.<bar id>_listeners"}
   # With floorplan: the plan on the controls (SPEC-028). The card's resource comes with the component.
   - {component: floorplan, id: "dashboard url path floorplan"}
   - {component: floorplan, element: floorplan-card}

@@ -33,7 +33,8 @@
       "isometric": "Izometria",
       "zoom_in": "Powiększ",
       "zoom_out": "Pomniejsz",
-      "fit": "Dopasuj"
+      "fit": "Dopasuj",
+      "listeners_count": "Na kanapie: {count}"
     },
     "common": {
       "weekday_short": {
