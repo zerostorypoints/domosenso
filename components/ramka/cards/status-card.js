@@ -135,6 +135,15 @@ class StatusCard extends HTMLElement {
         .item.needs-action:not(.active) ha-icon:not(.layers) { color: var(--warning-color, #c88624); }
         .item.needs-action:not(.active) .state { color: var(--primary-text-color); font-weight: 700; }
         .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
+        .item.dishwasher .state:empty { display: none; }
+        @media (prefers-reduced-motion: no-preference) {
+          .item.dishwasher.active ha-icon:not(.layers) { animation: dishwasher-wash 5s ease-in-out infinite; }
+          @keyframes dishwasher-wash {
+            0%, 14%, 100% { transform: none; }
+            5% { transform: translateY(-3px) rotate(-5deg); }
+            9% { transform: translateY(-2px) rotate(5deg); }
+          }
+        }
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
                                --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
       </style>
@@ -209,7 +218,10 @@ class StatusCard extends HTMLElement {
           current ? "who" : older ? "needs_history" :
             live?.state === "on" || state === "program_ended" ? "finished" :
               ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
-        el.querySelector(".state").textContent = t(lang, `card.dishwasher.${key}`, { time });
+        const description = t(lang, `card.dishwasher.${key}`, { time });
+        el.querySelector(".state").textContent = running ? (time ?? "") : description;
+        if (running) el.setAttribute("aria-label", `${item.name} · ${description}`);
+        else el.removeAttribute("aria-label");
         if (running && older) el.setAttribute("aria-description", t(lang, "card.dishwasher.needs_history"));
         else el.removeAttribute("aria-description");
         el.classList.toggle("active", running);

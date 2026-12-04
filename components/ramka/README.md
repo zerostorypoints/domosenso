@@ -245,7 +245,8 @@ status:
 ```
 
 The telemetry mappings and `phase` are optional. `remaining` is the estimate in minutes shown
-on the tile while the appliance runs. Set `running_state` when the appliance reports
+on the tile while the appliance runs. The icon moves briefly every five seconds when the browser
+allows motion. Set `running_state` when the appliance reports
 a running state other than `in_use`. Match Duty's source sensor to the same appliance state
 sensor. The current cycle can be claimed on all supported Duty versions. Historical
 assignment requires the `dishwasher_duty.claim_past_cycle` action from

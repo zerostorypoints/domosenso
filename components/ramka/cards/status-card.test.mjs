@@ -221,19 +221,22 @@ test("the running dishwasher tile shows the live remaining time and drops it whe
   };
   const card = makeCard({ items, states });
   const tile = card.shadowRoot.querySelector("button.dishwasher");
-  assert.equal(stateText(card), "Zmywa · 4 godz. 13 min");
+  assert.equal(stateText(card), "4 godz. 13 min");
+  assert.equal(tile.getAttribute("aria-label"), "Zmywarka · Zmywa · 4 godz. 13 min");
   assert.ok(tile.classList.contains("active"));
 
   const update = (changes) => { card.hass = { locale: { language: "pl" }, states: { ...states, ...changes } }; };
   update({ [remaining]: { ...states[remaining], state: "42" } });
-  assert.equal(stateText(card), "Zmywa · 42 min");
+  assert.equal(stateText(card), "42 min");
   for (const invalid of [undefined, "unknown", "unavailable", "", "-1"]) {
     update({ [remaining]: { ...states[remaining], state: invalid } });
-    assert.equal(stateText(card), "Zmywa");
+    assert.equal(stateText(card), "");
+    assert.equal(tile.getAttribute("aria-label"), "Zmywarka · Zmywa");
   }
 
   update({ [entity]: { state: "program_ended" }, [claimable]: { state: "on" } });
   assert.equal(stateText(card), "Kto rozładował?");
+  assert.equal(tile.hasAttribute("aria-label"), false);
   assert.ok(tile.classList.contains("needs-action"));
   assert.equal(tile.classList.contains("active"), false);
 });
