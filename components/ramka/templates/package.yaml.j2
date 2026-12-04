@@ -47,7 +47,8 @@
 [%- if not pages -%][[ fail('ramka: status_page: false leaves no ambient page; give climate, air, plants or photo_dir') ]][%- endif -%]
 [#- 0.29.0: the status page's power tiles open a chart; while it is open the rotation holds the page, as
     the Air page's chart does (timer.<prefix>_status_trend, script.<prefix>_status_trend_open). -#]
-[%- set status_chart = 'status' in pages and ((inputs.status | default({})).power | default([])) | length > 0 -%]
+[%- set status_config = inputs.status | default({}) -%]
+[%- set status_chart = 'status' in pages and (status_config.power | default([]) or status_config.dishwasher | default(none)) -%]
 [%- set trend_timers = (['air_trend'] if 'air' in pages else []) + (['status_trend'] if status_chart else []) -%]
 [#- The now-playing card's music visual (0.4.0): spectrum or level, chosen on the tablet. -#]
 [%- set mp = inputs.media_player | default(none) -%]

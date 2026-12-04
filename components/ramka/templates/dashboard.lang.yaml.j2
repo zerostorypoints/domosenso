@@ -813,8 +813,7 @@ views:
 [%- if inputs.status_page | default(true) %]
 
       # ---- Status: ambient, music view off, page "status" ------------------------------------
-      # status-card: what the home is doing, read-only, in large type: awnings, doors, lights per
-      # room, power meters and locks.
+      # Status tiles in large type. A power meter or a dishwasher can open a detail view.
       - type: grid
         column_span: 3
         [%- if not preview %]
@@ -833,9 +832,7 @@ views:
           - type: custom:status-card
             height: calc([[ vh ]] - 16px)
             columns: [[ inputs.status_columns | default(4) ]]
-            [%- if status.power | default([]) %]
-            # 0.29.0: a power tile opens its 24-hour history on a tap; the rotation holds this page
-            # while the chart is open.
+            [%- if status.power | default([]) or status.dishwasher | default(none) %]
             lang: [[ lang ]]
             [%- if not preview %]
             mode_entity: input_select.[[ p ]]_mode
@@ -849,6 +846,11 @@ views:
             [%- endif %]
             [%- endif %]
             items:
+            [%- if status.dishwasher | default(none) %]
+              - name: [[ t('card.dishwasher.title') | yaml ]]
+                entity: [[ status.dishwasher.entity | yaml ]]
+                dishwasher: [[ status.dishwasher | yaml ]]
+            [%- endif %]
             [%- for cover in covers %]
               - name: [[ cover.status_label | default(cover.label) | yaml ]]
                 entity: [[ cover.entity ]]

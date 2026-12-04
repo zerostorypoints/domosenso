@@ -1,0 +1,185 @@
+const DUTY = "dishwasher_duty";
+const MINUTE = 60_000;
+const HISTORY_LOOKBACK = 48 * 60 * MINUTE;
+const METRICS = ["program", "duration", "water", "energy", "phase"];
+
+export async function readDishwasherEntry(hass, config) {
+  const entity = await hass.callWS({
+    type: "config/entity_registry/get",
+    entity_id: config.claimable,
+  });
+  if (entity?.platform !== DUTY || !entity.config_entry_id || !entity.device_id) {
+    throw new Error("The claimable entity must belong to a Dishwasher Duty device");
+  }
+  return { id: entity.config_entry_id, deviceId: entity.device_id };
+}
+
+export async function readDishwasherCycles(hass, entry) {
+  if (!entry?.id) throw new Error("A Dishwasher Duty config entry is required");
+  const { response } = await hass.callWS({
+    type: "call_service",
+    domain: DUTY,
+    service: "get_statistics",
+    service_data: { config_entry_id: entry.id },
+    return_response: true,
+  });
+  if (!Array.isArray(response?.timeline)) throw new Error("Dishwasher Duty returned no timeline");
+  return response.timeline
+    .filter((cycle) => cycle?.cycle_id && Number.isFinite(Date.parse(cycle.finished_timestamp)))
+    .sort(newestFirst);
+}
+
+const newestFirst = (a, b) => Date.parse(b.finished_timestamp) - Date.parse(a.finished_timestamp);
+
+export function dishwasherPeople(hass, entry) {
+  if (!entry?.deviceId) return [];
+  const people = new Map();
+  for (const [entityId, entity] of Object.entries(hass?.entities ?? {})) {
+    if (!entityId.startsWith("sensor.") || entity?.platform !== DUTY ||
+        entity.device_id !== entry.deviceId) continue;
+    const id = hass?.states?.[entityId]?.attributes?.person;
+    if (typeof id !== "string" || !/^person\.[a-z0-9_]+$/.test(id)) continue;
+    const name = hass.states[id]?.attributes?.friendly_name || hass.entities[id]?.name ||
+      id.slice("person.".length).replaceAll("_", " ");
+    people.set(id, { id, name });
+  }
+  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name, hass.language));
+}
+
+export function dishwasherCycleAction(hass, config, cycle) {
+  const finished = Date.parse(cycle?.finished_timestamp);
+  if (!Number.isFinite(finished) || cycle.status !== "unclaimed" || cycle.claimers?.length) return null;
+  const claimable = hass?.states?.[config.claimable];
+  const services = hass?.services?.[DUTY];
+
+  if (claimable?.state === "on") {
+    const openTimestamp = claimable.attributes?.claim_open_since;
+    const openSince = Date.parse(openTimestamp);
+    if (!Number.isFinite(openSince) || finished > openSince) return null;
+    if (finished === openSince) {
+      return cycle.finished_timestamp === openTimestamp && services?.claim && !claimable.attributes?.current_claimers?.length &&
+        !isRunning(hass?.states?.[config.entity]?.state, config) ? "claim" : null;
+    }
+  } else {
+    // Statistics can reach the client before the corresponding claimable update.
+    const seen = Date.parse(claimable?.last_updated ?? claimable?.last_changed);
+    if (claimable?.state !== "off" || !Number.isFinite(seen) || finished > seen) return null;
+  }
+
+  return services?.claim_past_cycle && cycle.cycle_id ? "claim_past_cycle" : null;
+}
+
+export function pendingDishwasherCycles(hass, config, statistics) {
+  const timeline = Array.isArray(statistics) ? statistics : statistics?.timeline;
+  const cycles = Array.isArray(timeline) ? timeline : [];
+  const finished = hass?.states?.[config.claimable]?.attributes?.claim_open_since;
+  // The live entity can publish the new window before a statistics refresh reaches the card.
+  const live = cycles.find((cycle) => cycle.finished_timestamp === finished) ??
+    { finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  return {
+    current: dishwasherCycleAction(hass, config, live) === "claim" ? live : null,
+    older: cycles.filter((cycle) => dishwasherCycleAction(hass, config, cycle) === "claim_past_cycle").sort(newestFirst),
+  };
+}
+
+function readableState(value) {
+  const state = typeof value === "string" ? value.trim()
+    : Number.isFinite(value) ? String(value) : "";
+  return state && !["unknown", "unavailable"].includes(state.toLowerCase()) ? state : undefined;
+}
+
+function isRunning(value, config) {
+  return readableState(value)?.toLowerCase() === (config.running_state ?? "in_use").trim().toLowerCase();
+}
+
+function formatReading(state, attributes) {
+  const unit = attributes?.unit_of_measurement;
+  return unit && Number.isFinite(Number(state)) ? `${state} ${unit}` : state;
+}
+
+export function liveDishwasherMeasurements(hass, config, cycle) {
+  const source = hass?.states?.[config.entity]?.state;
+  const claimable = hass?.states?.[config.claimable];
+  if (!cycle?.finished_timestamp || claimable?.state !== "on" ||
+      cycle.finished_timestamp !== claimable.attributes?.claim_open_since ||
+      !readableState(source) || isRunning(source, config)) return {};
+
+  const result = {};
+  for (const key of METRICS) {
+    const entity = hass.states[config[key]];
+    const value = formatReading(readableState(entity?.state), entity?.attributes);
+    if (value !== undefined) result[key] = value;
+  }
+  return result;
+}
+
+function millis(seconds, iso) {
+  return Number.isFinite(seconds) ? Math.floor(seconds * 1000) : Date.parse(iso);
+}
+
+function historyRows(rows, from, to) {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row) => ({
+    time: millis(row.lu ?? row.lc, row.last_updated ?? row.last_changed),
+    changed: millis(row.lc, row.last_changed),
+    state: readableState(row.s ?? row.state),
+    attributes: row.a ?? row.attributes,
+  })).filter(({ time }) => time >= from && time <= to).sort((a, b) => a.time - b.time);
+}
+
+function findRun(rows, config, from, finished) {
+  let started;
+  let lastRun;
+  for (const row of rows) {
+    if (!row.state) continue; // Duty ignores temporary unknown and unavailable states.
+    if (isRunning(row.state, config)) {
+      started ??= Number.isFinite(row.changed) ? row.changed : row.time;
+    } else if (started !== undefined) {
+      lastRun = { started, ended: row.time };
+      started = undefined;
+    }
+  }
+  // Recorder times the sensor transition. Duty timestamps it after processing the event.
+  if (started !== undefined || !lastRun || lastRun.started < from ||
+      lastRun.ended <= lastRun.started || finished - lastRun.ended > MINUTE) return null;
+  return lastRun;
+}
+
+function measurement(rows) {
+  const row = rows.findLast(({ state }) => state !== undefined);
+  return formatReading(row?.state, row?.attributes);
+}
+
+export async function readDishwasherMeasurements(hass, config, cycle) {
+  const finished = Date.parse(cycle?.finished_timestamp);
+  if (!config.entity || !Number.isFinite(finished)) return {};
+  const mappings = METRICS.filter((key) => config[key]);
+  const entityIds = [...new Set([config.entity, ...mappings.map((key) => config[key])])];
+  const from = finished - HISTORY_LOOKBACK;
+  let history;
+  try {
+    history = await hass.callWS({
+      type: "history/history_during_period",
+      entity_ids: entityIds,
+      start_time: new Date(from).toISOString(),
+      end_time: new Date(finished + 1).toISOString(),
+      include_start_time_state: false,
+      significant_changes_only: false,
+      minimal_response: false,
+      no_attributes: false,
+    });
+  } catch {
+    return {};
+  }
+
+  const run = findRun(historyRows(history?.[config.entity], from, finished), config, from, finished);
+  if (!run) return {};
+
+  const result = {};
+  for (const key of mappings) {
+    const value = measurement(historyRows(history?.[config[key]], run.started, finished));
+    if (value !== undefined) result[key] = value;
+  }
+  result.duration ??= `${Math.max(1, Math.round((run.ended - run.started) / MINUTE))} min`;
+  return result;
+}

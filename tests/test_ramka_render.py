@@ -5351,3 +5351,22 @@ def test_without_status_power_no_status_hold(tmp_path):
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_status_trend" not in package["timer"]
     assert "ramka_status_trend_open" not in package["script"]
+
+
+def test_dishwasher_tile_gets_an_optional_status_hold(tmp_path):
+    inputs = demo_inputs()
+    inputs["status"].pop("power")
+    dishwasher = {
+        "entity": "sensor.example_appliance",
+        "claimable": "binary_sensor.example_claim",
+        "cycles": "sensor.example_cycles",
+        "program": "sensor.example_program",
+    }
+    inputs["status"]["dishwasher"] = dishwasher
+    out = render(tmp_path, inputs)
+    [card] = cards_of(out["dashboard.pl.yaml"], "status-card")
+    assert card["items"][0] == {
+        "name": "Zmywarka", "entity": "sensor.example_appliance", "dishwasher": dishwasher,
+    }
+    assert card["rotation_hold"]["start"] == "script.ramka_status_trend_open"
+    assert "ramka_status_trend_open" in out["package.yaml"]["script"]

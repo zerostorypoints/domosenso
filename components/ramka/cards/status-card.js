@@ -32,6 +32,8 @@
 import { createT } from "./lib/i18n.js";
 import { eventsOf } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
+import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
+import { openDishwasher } from "./lib/dishwasher-dialog.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -50,9 +52,15 @@ function stateLabel(hass, state) {
 class StatusCard extends HTMLElement {
   setConfig(config) {
     if (!config.items || !config.items.length) throw new Error("status-card: items is required");
+    const dishwashers = config.items.filter((item) => item.dishwasher);
+    if (dishwashers.length > 1) throw new Error("status-card: at most one dishwasher per card");
     this._config = { columns: 4, ...config };
     this._history = this._config.items.filter((item) => item.history);
     this._pairs = new Map(this._history.map(({ entity }) => [entity, eventsOf(config.trend_events, entity)]));
+    this._dishwasher = dishwashers[0]?.dishwasher;
+    this._dishwasherRead = null;
+    this._dishwasherKey = null;
+    this._dishwasherSequence = 0;
   }
 
   getCardSize() {
@@ -67,6 +75,16 @@ class StatusCard extends HTMLElement {
     this._hass = hass;
     if (!this._built) this._build();
     this._update();
+    this._prefetchDishwasher();
+    if (this._dishwasherDialog && this._config.mode_entity &&
+      (hass.states[this._config.mode_entity]?.state !== "ambient" ||
+        hass.states[this._config.rotation_hold?.music]?.state === "on")) {
+      this._dishwasherDialog.close(false);
+    }
+  }
+
+  disconnectedCallback() {
+    this._dishwasherDialog?.close(false);
   }
 
   _build() {
@@ -99,22 +117,26 @@ class StatusCard extends HTMLElement {
                       -webkit-tap-highlight-color: transparent; }
         button.item:active { filter: brightness(.94); }
         button.item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -3px; }
+        .item.needs-action { box-shadow: inset 0 0 0 2px var(--warning-color, #c88624); }
+        .item.needs-action ha-icon:not(.layers) { color: var(--warning-color, #c88624); }
+        .item.needs-action .state { color: var(--primary-text-color); font-weight: 700; }
+        .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
                                --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
       </style>
       <ha-card>
         ${this._config.items.map((item) => {
           const inner = `<ha-icon></ha-icon><div class="state"></div><div class="bar"><div></div></div><div class="name"></div>`;
-          if (!item.history) return `<div class="item">${inner}</div>`;
+          if (!item.history && !item.dishwasher) return `<div class="item">${inner}</div>`;
           const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
-          return `<button class="item" type="button" aria-haspopup="dialog" data-own-tap>${inner}${layers}</button>`;
+          return `<button class="item${item.dishwasher ? " dishwasher" : ""}" type="button" aria-haspopup="dialog" data-own-tap>${inner}${layers}</button>`;
         }).join("")}
       </ha-card>`;
     if (this._config.height) this.style.height = this._config.height;
     this._items = Array.from(root.querySelectorAll(".item"));
     this._items.forEach((el, i) => {
       const item = this._config.items[i];
-      if (!item.history) return;
+      if (!item.history && !item.dishwasher) return;
       const pair = this._pairs.get(item.entity);
       if (pair) {
         el.setAttribute("aria-description", pair.label);
@@ -132,6 +154,16 @@ class StatusCard extends HTMLElement {
   }
 
   _open(item, trigger) {
+    if (item.dishwasher) {
+      if (this._dishwasherDialog) return;
+      this._dishwasherDialog = openDishwasher({
+        getHass: () => this._hass, config: item.dishwasher, lang: this._config.lang, t, trigger,
+        rotationHold: this._config.rotation_hold,
+        initial: this._dishwasherRead, load: () => this._loadDishwasher(),
+        onClose: () => { this._dishwasherDialog = null; },
+      });
+      return;
+    }
     const readings = this._history.map((entry) => ({
       name: entry.name, entity: entry.entity, digits: entry.decimals ?? 0,
       unit: this._hass.states[entry.entity]?.attributes?.unit_of_measurement ?? "",
@@ -150,6 +182,22 @@ class StatusCard extends HTMLElement {
       const state = s ? s.state : "unavailable";
       el.querySelector(".name").textContent = item.name;
       const icon = el.querySelector("ha-icon:not(.layers)");
+      if (item.dishwasher) {
+        const config = item.dishwasher;
+        const live = this._hass.states[config.claimable];
+        const current = live?.state === "on" && !live.attributes?.current_claimers?.length;
+        const older = this._dishwasherRead &&
+          pendingDishwasherCycles(this._hass, config, this._dishwasherRead.cycles).older.length > 0;
+        const key = current ? "who" : older ? "needs_history" :
+          state === (config.running_state || "in_use") ? "running" :
+            live?.state === "on" || state === "program_ended" ? "finished" :
+              ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
+        el.querySelector(".state").textContent = t(this._config.lang ? { language: this._config.lang } : this._hass,
+          `card.dishwasher.${key}`);
+        el.classList.toggle("needs-action", Boolean(current || older));
+        icon.setAttribute("icon", current || older ? "mdi:dishwasher-alert" : "mdi:dishwasher");
+        return;
+      }
       if (item.kind === "light") {
         // A light: crossed-out bulb when off, a lit bulb with the brightness when on.
         const on = state === "on";
@@ -179,6 +227,31 @@ class StatusCard extends HTMLElement {
       el.classList.toggle("active", active && !numeric);
       el.classList.toggle("numeric", numeric);
     });
+  }
+
+  _prefetchDishwasher() {
+    const config = this._dishwasher;
+    if (!config || !this._hass.callWS || !this._hass.states[config.cycles]) return;
+    const source = this._hass.states[config.cycles];
+    const open = this._hass.states[config.claimable];
+    const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
+    if (key === this._dishwasherKey) return;
+    this._dishwasherKey = key;
+    this._loadDishwasher().catch(() => {
+      if (this._dishwasherKey === key) this._dishwasherKey = null;
+    });
+  }
+
+  async _loadDishwasher() {
+    const sequence = ++this._dishwasherSequence;
+    const entry = this._dishwasherRead?.entry ?? await readDishwasherEntry(this._hass, this._dishwasher);
+    const cycles = await readDishwasherCycles(this._hass, entry);
+    const result = { entry, cycles };
+    if (sequence === this._dishwasherSequence) {
+      this._dishwasherRead = result;
+      this._update();
+    }
+    return result;
   }
 }
 

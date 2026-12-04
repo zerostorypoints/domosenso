@@ -189,3 +189,106 @@ test("the chart holds the status page in the rotation and releases it on close",
     ["timer", "cancel", { entity_id: "timer.ramka_status_trend" }],
   ]);
 });
+
+test("a configured dishwasher is an interactive status tile and marks unclaimed dishes", () => {
+  const card = makeCard({
+    lang: "pl",
+    items: [{ name: "Zmywarka", entity: "sensor.appliance", dishwasher: {
+      entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
+    } }],
+    states: {
+      "sensor.appliance": { state: "program_ended", attributes: {} },
+      "binary_sensor.duty": { state: "on", attributes: { current_claimers: [] } },
+    },
+  });
+  const tile = card.shadowRoot.querySelector(".item");
+  assert.equal(tile.tagName, "BUTTON");
+  assert.ok(tile.hasAttribute("data-own-tap"));
+  assert.match(tile.querySelector(".state").textContent, /Kto rozładował/);
+});
+
+test("a tile opens the HA person choices and a successful claim shows cycle detail", async (context) => {
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles" };
+  const finished = "2026-12-04T09:00:00+00:00";
+  const states = {
+    "sensor.appliance": { state: "program_ended", attributes: {} },
+    "binary_sensor.duty": { state: "on", attributes: { claim_open_since: finished, current_claimers: [] } },
+    "sensor.duty_cycles": { state: "1", attributes: {} },
+    "sensor.credits": { state: "0", attributes: { person: "person.alice" } },
+    "person.alice": { state: "home", attributes: { friendly_name: "Alice" } },
+    "person.other": { state: "home", attributes: { friendly_name: "Other" } },
+  };
+  const entities = {
+    "sensor.credits": { platform: "dishwasher_duty", device_id: "device" },
+  };
+  const cycle = {
+    cycle_id: "cycle", finished_timestamp: finished, status: "unclaimed", claimers: [],
+  };
+  const calls = [];
+  const hass = {
+    locale: { language: "en" },
+    states, entities, services: { dishwasher_duty: { claim: {}, claim_past_cycle: {} } },
+    async callWS(message) {
+      if (message.type === "config/entity_registry/get") {
+        return { platform: "dishwasher_duty", config_entry_id: "entry", device_id: "device" };
+      }
+      if (message.type === "call_service") {
+        const old = { ...cycle, cycle_id: "old", finished_timestamp: "2026-12-03T08:00:00+00:00" };
+        // Until the claim, only the live claimable entity knows about the newest wash.
+        return { response: { timeline: cycle.status === "claimed" ? [old, { ...cycle }] : [old] } };
+      }
+      return {};
+    },
+    async callService(domain, service, data) {
+      calls.push({ domain, service, data });
+      states["binary_sensor.duty"] = { state: "off", attributes: {} };
+      cycle.status = "claimed";
+      cycle.claimers = [data.person];
+      cycle.claimed_at = "2026-12-04T09:01:00+00:00";
+    },
+  };
+  const card = document.createElement("status-card");
+  card.setConfig({ items: [{ name: "Dishwasher", entity: config.entity, dishwasher: config }] });
+  document.body.append(card);
+  context.after(() => card.remove());
+  card.hass = hass;
+  await new Promise(setImmediate);
+  card.shadowRoot.querySelector("button.dishwasher").click();
+  await new Promise(setImmediate);
+  const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  assert.deepEqual([...root.querySelectorAll(".choices button")].map((choice) => choice.textContent), ["Alice"]);
+  assert.ok(root.querySelector("[data-cycle-heading]").textContent);
+  root.querySelector(".choices button").click();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [{
+    domain: "dishwasher_duty", service: "claim", data: { person: "person.alice", config_entry_id: "entry" },
+  }]);
+  assert.match(root.querySelector(".steps").textContent, /Unloaded by Alice.*Recorded/s);
+  assert.equal(root.querySelector(".choices"), null);
+});
+
+test("dishwasher navigation waits for the first Duty response", (context) => {
+  const card = document.createElement("status-card");
+  card.setConfig({ items: [{ name: "Dishwasher", entity: "sensor.appliance", dishwasher: {
+    entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
+  } }] });
+  document.body.append(card);
+  context.after(() => card.remove());
+  card.hass = {
+    states: {},
+    callWS: () => new Promise(() => {}),
+  };
+  card.shadowRoot.querySelector("button.dishwasher").click();
+  const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  const tabs = [...root.querySelectorAll("nav button")];
+  assert.ok(tabs.length > 0 && tabs.every((tab) => tab.disabled));
+});
+
+test("a status card cannot combine dishwasher cycles from two Duty devices", () => {
+  const card = document.createElement("status-card");
+  const items = ["first", "second"].map((id) => ({
+    name: id, entity: `sensor.${id}`,
+    dishwasher: { entity: `sensor.${id}`, claimable: `binary_sensor.${id}`, cycles: `sensor.${id}_cycles` },
+  }));
+  assert.throws(() => card.setConfig({ items }), /one dishwasher/);
+});

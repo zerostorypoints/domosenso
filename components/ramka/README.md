@@ -224,6 +224,31 @@ values in the rules are the source sensor's own states; check them in Developer 
 list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
 its history in the chart; the card no longer draws the hour's voltage line next to the values.
 
+## Dishwasher tile
+
+Enable the optional tile on the Status page with a Dishwasher Duty entry and the appliance
+state sensor. Select eligible Home Assistant persons in Dishwasher Duty. The wall display
+gets the labels from those person entities and sends the selected entity ID to Duty.
+
+```yaml
+status:
+  dishwasher:
+    entity: sensor.dishwasher
+    claimable: binary_sensor.dishwasher_duty_claimable
+    cycles: sensor.dishwasher_duty_total_cycles
+    program: sensor.dishwasher_program
+    duration: sensor.dishwasher_elapsed_time
+    water: sensor.dishwasher_water
+    energy: sensor.dishwasher_energy
+```
+
+The telemetry mappings and `phase` are optional. Set `running_state` when the appliance reports
+a running state other than `in_use`. Match Duty's source sensor to the same appliance state
+sensor. The current cycle can be claimed on all supported Duty versions. Historical
+assignment requires the `dishwasher_duty.claim_past_cycle` action from
+[Dishwasher Duty PR #10](https://github.com/Jo-Highness/dishwasher_duty/pull/10).
+The same rotation hold as the Status power chart keeps the full-screen view open.
+
 ## Mains card and status power tiles with history (0.29.0)
 
 The mains card on the now-playing view (`mains`) opens the same chart on a tap: on the voltage when
