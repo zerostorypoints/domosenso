@@ -123,6 +123,16 @@ matches its look and elements. The one piece both read in 0.1.0 is the listeners
 
 Scale: a 1920x480 frame, split 960 | 960.
 
+Mockups at full 1920x480, with sample data. The left half is the real `now-playing-card`; the right
+half is drawn in HTML in the HiFiSync page's look. The firmware draws the same layout in LVGL.
+
+| | |
+|---|---|
+| Playing, System page | ![Playing, System page](SPEC-063-assets/bar-system.png) |
+| Playing, Room page with listeners | ![Playing, Room page with listeners](SPEC-063-assets/bar-room.png) |
+| Nothing playing, someone on the sofa: dimmed, last played | ![Dimmed, last played](SPEC-063-assets/bar-dimmed.png) |
+| A home without HiFiSync: the player's own readings | ![Without HiFiSync](SPEC-063-assets/bar-plain.png) |
+
 **Left half: now playing.** The `now-playing-card` elements at 960x480, as the card lays them out
 today (the brainstorming mockup ran the real card unchanged at 960x480): cover, title fitted to
 one line, artist, album with the service icon, progress bar with times, volume bar with percent,
