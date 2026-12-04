@@ -71,6 +71,39 @@ export function dishwasherMonthlyRace(people, cycles, now, timeZone) {
   return standings;
 }
 
+export function dishwasherDayFormatter(timeZone) {
+  return new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit", timeZone });
+}
+
+export function dishwasherCalendar(cycles, month, timeZone) {
+  const date = dishwasherDayFormatter(timeZone);
+  const [year, number] = month.split("-").map(Number);
+  const offset = (new Date(Date.UTC(year, number - 1, 1)).getUTCDay() + 6) % 7;
+  const days = Array.from({ length: new Date(Date.UTC(year, number, 0)).getUTCDate() }, (_, index) => ({
+    key: `${month}-${String(index + 1).padStart(2, "0")}`, number: index + 1, cycles: [], scores: new Map(),
+  }));
+  let firstMonth = month;
+  for (const cycle of cycles) {
+    const recorded = Date.parse(cycle.claimed_at);
+    const time = Number.isFinite(recorded) ? recorded : Date.parse(cycle.finished_timestamp);
+    if (!Number.isFinite(time)) continue;
+    const key = date.format(time);
+    const cycleMonth = key.slice(0, 7);
+    if (cycleMonth < firstMonth) firstMonth = cycleMonth;
+    if (cycleMonth !== month) continue;
+    const day = days[Number(key.slice(8)) - 1];
+    day.cycles.push({ cycle, time });
+    if (Number.isFinite(recorded)) {
+      for (const id of new Set(cycle.claimers)) day.scores.set(id, (day.scores.get(id) ?? 0) + 1);
+    }
+  }
+  return { offset, firstMonth, days: days.map(({ key, number: day, cycles: entries, scores }) => {
+    const high = Math.max(0, ...scores.values());
+    return { key, day, cycles: entries.sort((a, b) => b.time - a.time).map(({ cycle }) => cycle),
+      leaders: [...scores].filter(([, count]) => count === high).map(([id]) => id) };
+  }) };
+}
+
 export function dishwasherCycleAction(hass, config, cycle) {
   const finished = Date.parse(cycle?.finished_timestamp);
   if (!Number.isFinite(finished) || cycle.status !== "unclaimed" || cycle.claimers?.length) return null;

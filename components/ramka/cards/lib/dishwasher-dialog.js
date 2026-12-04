@@ -1,6 +1,6 @@
 import { formatDate } from "./i18n.js";
 import {
-  dishwasherCycleAction, dishwasherMonthlyRace, dishwasherPeople, liveDishwasherMeasurements,
+  dishwasherCalendar, dishwasherCycleAction, dishwasherDayFormatter, dishwasherMonthlyRace, dishwasherPeople, liveDishwasherMeasurements,
   pendingDishwasherCycles, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
@@ -51,12 +51,50 @@ const MARKUP = `
     .metrics > div { border-radius: 10px; padding: 10px; background: var(--secondary-background-color, #eef2f7); }
     .metrics dd { font-weight: 700; }
     ul, ol { padding: 0; list-style: none; }
-    .history li, .standings li { padding: 12px 0; border-top: 1px solid var(--divider-color, #ccc); }
-    .history li:first-child { border-top: 0; }
-    .history button { min-height: 52px; }
-    .steps { display: flex; gap: 12px; }
-    .steps li { border-inline-start: 3px solid var(--primary-color, #1769a4); padding-inline-start: 9px; }
-    .steps li + li { margin-inline-start: 12px; }
+    .standings li { padding: 12px 0; border-top: 1px solid var(--divider-color, #ccc); }
+    .history-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+      align-items: start; gap: clamp(14px, 3vw, 30px); min-height: max(0px, calc(100dvh - 220px)); }
+    .history-layout > div { min-width: 0; }
+    .history-month { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+      text-align: center; margin-block-end: 10px; }
+    .history-month button { min-width: 48px; font-size: 26px; line-height: 1; }
+    .history-month h3::first-letter, .history-heading::first-letter { text-transform: uppercase; }
+    .calendar { width: calc(100% + 8px); margin-inline: -4px; table-layout: fixed; border-spacing: 4px; }
+    .calendar th { padding: 0 0 4px; text-transform: capitalize; }
+    .calendar td { padding: 0; }
+    .calendar-day { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px;
+      width: 100%; min-height: clamp(52px, 9.1vh, 69px); border: 1px solid var(--divider-color, #ccc); border-radius: 9px;
+      padding: 5px; background: var(--secondary-background-color, #eef2f7); font-size: 14px; text-align: start; }
+    .calendar-day[aria-current="date"] .day-number { font-weight: 800; text-decoration: underline; }
+    .calendar-day.recorded, .history .assigned { background: var(--thanks-surface); }
+    .calendar-day.pending, .history .pending { border-color: #bf8533; }
+    .calendar-day[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--primary-color, #1769a4); }
+    .day-initials { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px; }
+    .initial { padding: 1px 5px; border-radius: 6px; background: var(--secondary-background-color, #eef2f7);
+      font-size: 13px; font-weight: 750; line-height: 1.4; text-align: center; }
+    .initial.featured { background: #922858; color: #fff; }
+    .day-initials .initial { min-inline-size: 23px; font-size: 15px; }
+    .calendar-legend { margin-block-start: 6px; }
+    .history-detail { display: grid; align-content: start; gap: 10px; }
+    .history { display: grid; gap: 8px; }
+    .history button { width: 100%; min-height: 58px; text-align: start; padding: 8px 12px; }
+    .history .initial { flex: none; inline-size: 34px; block-size: 34px; display: grid; place-items: center; }
+    .history .entry { flex: 1 1 110px; min-width: 0; overflow-wrap: anywhere; }
+    .history .entry strong { font-size: clamp(17px, 2.4vw, 24px); }
+    .history .entry .muted { display: block; margin-block-start: 2px; }
+    .history .entry-action { margin-inline-start: auto; }
+    .history .pending { background: color-mix(in srgb, #bf8533 12%, var(--card-background-color, #fff)); }
+    dialog { --thanks-surface: color-mix(in srgb, #1d9c80 14%, var(--card-background-color, #fff)); }
+    .cycle-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+    .cycle-status strong { font-size: 15px; }
+    .unload-credit { --credit-accent: #1d9c80; align-items: flex-end; gap: 6px 16px; border-radius: 12px;
+      padding: clamp(12px, 2vw, 19px); border-inline-start: 4px solid var(--credit-accent);
+      background: var(--thanks-surface); }
+    .unload-credit > div { min-width: 0; }
+    .unload-label { font-weight: 600; }
+    .unload-names { font-size: clamp(26px, 4vw, 42px); line-height: 1.15; overflow-wrap: anywhere; }
+    .thanks { font-weight: 700; }
+    .credit-aside { display: grid; gap: 2px; }
     .race { display: grid; gap: 13px; }
     .race .month { text-transform: capitalize; }
     .race .score { font-variant-numeric: tabular-nums; }
@@ -87,9 +125,17 @@ const MARKUP = `
       100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(.65); }
     }
     @media (prefers-reduced-motion: reduce) { .celebration { display: none; } }
+    @media (max-width: 700px) {
+      .history-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+      .calendar-day { min-height: 39px; }
+      button.calendar-day { min-height: 48px; }
+    }
     @media (max-width: 520px) {
       .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .podium-person .muted span { display: block; }
+      .calendar-day { flex-direction: column; align-items: flex-start; padding: 4px 2px; }
+      .day-initials { gap: 1px; }
+      .day-initials .initial { min-inline-size: 0; font-size: 12px; padding-inline: 3px; }
     }
   </style>
   <dialog aria-labelledby="dishwasher-title">
@@ -143,6 +189,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, rotationHold
   let lastReading = 0;
   let readings = {};
   let firstScreen = true;
+  let historyMonth;
+  let historyDay;
   let celebration;
   let celebrationTimeout;
 
@@ -251,6 +299,26 @@ export function openDishwasher({ getHass, config, lang, t, trigger, rotationHold
     node.append(heart);
   }
 
+  function personNames(node, ids) {
+    ids.forEach((id, index) => {
+      if (index) node.append(", ");
+      const name = element("strong", nameOf(id));
+      decoratePerson(name, id);
+      node.append(name);
+    });
+  }
+
+  function initialOf(id) {
+    return Array.from(nameOf(id).trim())[0]?.toLocaleUpperCase(lang || getHass().language) ?? "–";
+  }
+
+  function personInitial(id) {
+    const initial = element("span", initialOf(id), "initial");
+    initial.classList.toggle("featured", id === config.highlight_person);
+    initial.setAttribute("aria-hidden", "true");
+    return initial;
+  }
+
   function cycleView(panel) {
     if (!selected) {
       panel.append(element("p", label("no_cycles")));
@@ -284,41 +352,147 @@ export function openDishwasher({ getHass, config, lang, t, trigger, rotationHold
     }
     const heading = element("h3");
     heading.dataset.cycleHeading = "";
-    const steps = element("ol", null, "steps");
-    const finish = element("li");
-    finish.append(element("strong", label("finished")), element("p", date(selected.finished_timestamp), "muted"));
-    steps.append(finish);
+    const summary = element("div", null, "row");
+    const finish = element("div", null, "cycle-status");
+    finish.append(element("strong", label("finished")), element("span", date(selected.finished_timestamp), "muted"));
+    summary.append(heading, finish);
+    panel.append(summary);
     const claimers = selected.claimers ?? [];
     if (claimers.length) {
-      const recorded = element("li");
-      const name = element("strong", label("done_by", {name: claimers.map(nameOf).join(", ")}));
-      if (claimers.includes(config.highlight_person)) decoratePerson(name, config.highlight_person);
-      recorded.append(name);
-      if (selected.claimed_at) recorded.append(element("p", `${label("recorded")} · ${date(selected.claimed_at)}`, "muted"));
-      steps.append(recorded);
+      const credit = element("div", null, "row unload-credit");
+      const people = element("div");
+      const names = element("p", null, "unload-names");
+      personNames(names, claimers);
+      people.append(element("p", label("done_by"), "muted unload-label"), names);
+      const aside = element("div", null, "credit-aside");
+      aside.append(element("strong", label("thanks"), "thanks"));
+      if (selected.claimed_at) aside.append(element("p", `${label("recorded")} · ${date(selected.claimed_at)}`, "muted"));
+      credit.append(people, aside);
+      panel.append(credit);
     }
-    panel.append(heading, steps, element("dl", null, "metrics"));
+    panel.append(element("dl", null, "metrics"));
     if (dishwasherCycleAction(getHass(), config, selected)) {
       panel.append(button(label("who"), () => { choosing = true; render(); }, "primary"));
     }
   }
 
-  function historyView(panel) {
+  function historyList(cycles) {
     const list = element("ul", null, "history");
-    for (const cycle of snapshot.cycles) {
-      const row = element("li", null, "row");
-      const summary = element("div");
-      const claimers = (cycle.claimers ?? []).map(nameOf);
-      summary.append(element("strong", date(cycle.finished_timestamp)),
-        element("p", claimers.join(", ") || label("unassigned"), "muted"));
+    for (const cycle of cycles) {
+      const row = element("li");
+      const claimers = cycle.claimers ?? [];
       const canClaim = Boolean(dishwasherCycleAction(getHass(), config, cycle));
-      row.append(summary, button(label(canClaim ? "assign" : "details"), () => show(cycle, canClaim), canClaim ? "primary" : ""));
+      const action = button(null, () => show(cycle, canClaim), "row");
+      action.classList.toggle("assigned", Boolean(claimers.length));
+      action.classList.toggle("pending", canClaim);
+      const summary = element("span", null, "entry");
+      if (claimers.length) personNames(summary, claimers);
+      else summary.append(element("strong", label("unassigned")));
+      summary.append(element("span", date(cycle.claimed_at || cycle.finished_timestamp), "muted"));
+      if (claimers.length) action.append(personInitial(claimers[0]));
+      action.append(summary, element("span", label(canClaim ? "assign" : "details"), "entry-action muted"));
+      row.append(action);
       list.append(row);
     }
+    return list;
+  }
+
+  function historyView(panel) {
     if (!getHass().services?.dishwasher_duty?.claim_past_cycle) {
       panel.append(element("p", label("no_history_claim"), "muted"));
     }
-    panel.append(list.children.length ? list : element("p", label("no_cycles")));
+    const timeZone = getHass().config?.time_zone;
+    const today = dishwasherDayFormatter(timeZone).format(new Date());
+    const currentMonth = today.slice(0, 7);
+    historyMonth ??= currentMonth;
+    const calendar = dishwasherCalendar(snapshot.cycles, historyMonth, timeZone);
+    const calendarDate = (key, options) => formatDate(lang ? { language: lang } : getHass(),
+      new Date(`${key}T12:00:00Z`), { ...options, timeZone: "UTC" });
+    const active = calendar.days.find((day) => day.key === historyDay) ??
+      calendar.days.findLast((day) => day.cycles.length) ??
+      calendar.days.find((day) => day.key === today) ?? calendar.days[0];
+    historyDay = active.key;
+
+    const layout = element("div", null, "history-layout");
+    const overview = element("div");
+    const monthNav = element("div", null, "history-month");
+    const move = (direction, text, key, disabled) => {
+      const control = button(text, () => {
+        const [year, month] = historyMonth.split("-").map(Number);
+        historyMonth = new Date(Date.UTC(year, month - 1 + direction, 1)).toISOString().slice(0, 7);
+        historyDay = null;
+        render();
+        (main.querySelector(`[data-month="${direction}"]:not(:disabled)`) ??
+          main.querySelector(".history-month button:not(:disabled)"))?.focus({preventScroll: true});
+      });
+      control.setAttribute("aria-label", label(key));
+      control.dataset.month = direction;
+      control.disabled = disabled;
+      return control;
+    };
+    const heading = element("h3", calendarDate(`${historyMonth}-01`, {month: "long", year: "numeric"}));
+    heading.id = "dishwasher-month";
+    monthNav.append(move(-1, "‹", "previous_month", historyMonth <= calendar.firstMonth), heading,
+      move(1, "›", "next_month", historyMonth >= currentMonth));
+    const table = element("table", null, "calendar");
+    table.setAttribute("aria-labelledby", heading.id);
+    const week = table.createTHead().insertRow();
+    for (let index = 0; index < 7; index++) {
+      const key = `2024-01-0${index + 1}`;
+      const day = element("th", calendarDate(key, {weekday: "short"}), "muted");
+      day.scope = "col";
+      week.append(day);
+    }
+    const slots = [...Array(calendar.offset), ...calendar.days];
+    const body = table.createTBody();
+    for (let offset = 0; offset < slots.length; offset += 7) {
+      const row = body.insertRow();
+      for (let column = 0; column < 7; column++) {
+        const cell = row.insertCell();
+        const day = slots[offset + column];
+        if (!day) continue;
+        const tile = day.cycles.length ? button(null, () => {
+          historyDay = day.key;
+          render();
+          main.querySelector(`[data-day="${day.key}"]`)?.focus({preventScroll: true});
+        }, "calendar-day") : element("div", null, "calendar-day muted");
+        const dateLabel = calendarDate(day.key, {weekday: "long", month: "long", day: "numeric"});
+        if (day.cycles.length) {
+          tile.dataset.day = day.key;
+          tile.setAttribute("aria-pressed", String(day === active));
+          tile.setAttribute("aria-label", day.leaders.length ?
+            `${dateLabel} · ${label("day_leaders", { names: day.leaders.map(nameOf).join(", ") })}` : dateLabel);
+        }
+        if (day.key === today) tile.setAttribute("aria-current", "date");
+        tile.classList.toggle("recorded", Boolean(day.leaders.length));
+        tile.classList.toggle("pending", day.cycles.some((cycle) => dishwasherCycleAction(getHass(), config, cycle)));
+        tile.append(element("span", day.day, "day-number"));
+        if (day.leaders.length) {
+          const initials = element("span", null, "day-initials");
+          for (const id of day.leaders.slice(0, 2)) initials.append(personInitial(id));
+          if (day.leaders.length > 2) initials.append(element("span", `+${day.leaders.length - 2}`, "initial"));
+          tile.append(initials);
+        }
+        cell.append(tile);
+      }
+    }
+    overview.append(monthNav, table);
+    if (calendar.days.some((day) => day.leaders.length)) {
+      overview.append(element("p", label("calendar_legend"), "muted calendar-legend"));
+    }
+    const details = element("div", null, "history-detail");
+    const dayTitle = calendarDate(active.key, {weekday: "long", month: "long", day: "numeric"});
+    if (active.cycles.some(({ claimers }) => claimers?.length)) {
+      details.append(element("h3", label("thanks"), "thanks"), element("p", dayTitle, "muted history-heading"));
+    } else {
+      details.append(element("h3", dayTitle, "history-heading"));
+    }
+    details.append(active.cycles.length ? historyList(active.cycles) : element("p", label("no_day_cycles"), "muted"));
+    const older = pendingDishwasherCycles(getHass(), config, snapshot.cycles).older
+      .filter((cycle) => !active.cycles.includes(cycle));
+    if (older.length) details.append(element("h3", label("awaiting_assignment")), historyList(older));
+    layout.append(overview, details);
+    panel.append(layout);
   }
 
   function statsView(panel) {
@@ -359,6 +533,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, rotationHold
       return text;
     };
     if (stats[0].rank) {
+      race.append(element("p", label("thanks_month"), "thanks"));
       for (const rank of [1, 2, 3]) {
         const place = element("li", null, "place");
         place.dataset.rank = rank;

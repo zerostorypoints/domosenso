@@ -253,6 +253,9 @@ Set `highlight_person` to optionally show a heart next to an eligible person. Th
 race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
 The podium shows shared places on a tie. A successful assignment plays a brief celebration
 when the browser allows motion.
+History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
+cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
+appear alongside the calendar, including when they belong to a different month.
 
 ## Mains card and status power tiles with history (0.29.0)
 

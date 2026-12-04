@@ -12,6 +12,12 @@ one unload for each person credited on that cycle, in the calendar month of the
 assignment timestamp in the Home Assistant server time zone. Ties share a rank.
 Each person can still see the date of their last recorded claim.
 A successful assignment briefly celebrates with confetti unless reduced motion is enabled.
+Cycle details thank the person who unloaded and give their name the strongest visual emphasis.
+History combines a browsable monthly calendar and a selected day's cycles. A recorded
+assignment appears on its local recording day, and an unassigned cycle appears on its finish
+day. On each day, initials mark the people with the most recorded unloads, including ties.
+Actionable older cycles remain visible across months. The monthly podium keeps the same
+recording date rule as the calendar.
 
 ## HA contract
 

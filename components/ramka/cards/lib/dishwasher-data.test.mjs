@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  dishwasherCycleAction, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
+  dishwasherCalendar, dishwasherCycleAction, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
   readDishwasherCycles, readDishwasherEntry, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
@@ -11,6 +11,28 @@ const old = { cycle_id: "old", finished_timestamp: "2026-12-01T15:00:00Z", statu
 const current = { cycle_id: "current", finished_timestamp: "2026-12-02T15:00:00Z", status: "unclaimed", claimers: [] };
 const next = { cycle_id: "next", finished_timestamp: "2026-12-03T15:00:00Z", status: "unclaimed", claimers: [] };
 const services = { dishwasher_duty: { claim: {}, claim_past_cycle: {} } };
+
+test("calendar follows the HA recording day, shows daily ties and retains pending washes", () => {
+  const recorded = (cycle_id, claimed_at, ...claimers) => ({
+    cycle_id, claimed_at, claimers, finished_timestamp: "2026-11-22T12:00:00Z",
+  });
+  const pending = { ...old, finished_timestamp: "2026-12-04T09:00:00Z" };
+  const cycles = [
+    pending,
+    recorded("a", "2026-11-30T23:35:00Z", "person.alex", "person.bo", "person.bo"),
+    recorded("b", "2026-12-01T08:35:00Z", "person.cam"),
+    recorded("c", "2026-12-04T08:35:00Z", "person.bo"),
+    recorded("d", "2026-12-04T07:35:00Z", "person.bo", "person.cam"),
+  ];
+  const calendar = dishwasherCalendar(cycles, "2026-12", "Europe/Zurich");
+  assert.equal(calendar.offset, 1);
+  assert.equal(calendar.days.length, 31);
+  assert.deepEqual(calendar.days[0].leaders, ["person.alex", "person.bo", "person.cam"]);
+  assert.deepEqual(calendar.days[3].leaders, ["person.bo"]);
+  assert.deepEqual(calendar.days[3].cycles.map(({ cycle_id }) => cycle_id), ["old", "c", "d"]);
+  assert.deepEqual(calendar.days[2].leaders, []);
+  assert.equal(dishwasherCalendar([], "2024-02", "UTC").days.length, 29);
+});
 
 test("the monthly race uses HA's local month, keeps previous check-in dates and shares ranks", () => {
   const people = ["Alex", "Bo", "Cam", "Dani", "Eli"].map((name) => ({ id: name, name }));

@@ -211,6 +211,8 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
     highlight_person: "person.alice" };
   const finished = "2026-12-04T09:00:00+00:00";
+  const now = new Date();
+  const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 17, 12)).toISOString();
   const states = {
     "sensor.appliance": { state: "program_ended", attributes: {} },
     "binary_sensor.duty": { state: "on", attributes: { claim_open_since: finished, current_claimers: [] } },
@@ -234,7 +236,7 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
         return { platform: "dishwasher_duty", config_entry_id: "entry", device_id: "device" };
       }
       if (message.type === "call_service") {
-        const old = { ...cycle, cycle_id: "old", finished_timestamp: "2026-12-03T08:00:00+00:00" };
+        const old = { cycle_id: "old", finished_timestamp: previousMonth, status: "unclaimed", claimers: [] };
         // Until the claim, only the live claimable entity knows about the newest wash.
         return { response: { timeline: cycle.status === "claimed" ? [old, { ...cycle }] : [old] } };
       }
@@ -243,10 +245,10 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
     async callService(domain, service, data) {
       calls.push({ domain, service, data });
       if (calls.length === 1) throw new Error("Write rejected");
-      states["binary_sensor.duty"] = { state: "off", attributes: {} };
+      states["binary_sensor.duty"] = { state: "off", attributes: {}, last_updated: now.toISOString() };
       cycle.status = "claimed";
       cycle.claimers = [data.person];
-      cycle.claimed_at = new Date().toISOString();
+      cycle.claimed_at = now.toISOString();
     },
   };
   const card = document.createElement("status-card");
@@ -264,6 +266,7 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   root.querySelector(".choices button").click();
   await new Promise(setImmediate);
   assert.ok(root.querySelector(".choices"));
+  assert.equal(root.querySelector(".unload-credit"), null);
   assert.equal(root.querySelector(".celebration"), null);
   root.querySelector(".choices button").click();
   await new Promise(setImmediate);
@@ -271,13 +274,30 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   assert.deepEqual(calls[1], {
     domain: "dishwasher_duty", service: "claim", data: { person: "person.alice", config_entry_id: "entry" },
   });
-  assert.match(root.querySelector(".steps").textContent, /Unloaded by Alice.*Recorded/s);
-  assert.ok(root.querySelector(".steps .heart"));
+  const credit = root.querySelector(".unload-credit");
+  assert.equal(credit.querySelector(".unload-names strong").textContent, "Alice");
+  assert.equal(credit.querySelector(".unload-label").textContent, "Unloaded by");
+  assert.match(credit.textContent, /Recorded/);
+  assert.match(credit.textContent, /Thanks for unloading/);
+  assert.ok(credit.querySelector(".heart"));
+  assert.match(root.querySelector(".cycle-status").textContent, /Finished/);
   assert.equal(root.querySelector(".choices"), null);
   assert.ok(root.querySelector(".celebration[aria-hidden=true]"));
   root.querySelectorAll("nav button")[2].click();
   assert.match(root.querySelector("h3").textContent, /Monthly race/);
   assert.ok(root.querySelector(".podium [data-rank='1'] .heart"));
+  root.querySelectorAll("nav button")[1].click();
+  const day = root.querySelector(".calendar button[aria-pressed=true]");
+  assert.match(day.getAttribute("aria-label"), /Most unloads: Alice/);
+  assert.equal(day.querySelector(".day-initials").textContent, "A");
+  assert.match(root.querySelector(".history .pending").textContent, /Assign/s);
+  root.querySelector(".history-month [data-month='-1']").click();
+  assert.equal(root.querySelector(".history-month [data-month='-1']").disabled, true);
+  assert.match(root.querySelector(".calendar button[aria-pressed=true]").textContent, /17/);
+  root.querySelector(".history-month [data-month='1']").click();
+  assert.match(root.querySelector(".history .assigned").textContent, /Alice.*Details/s);
+  root.querySelector(".history .assigned").click();
+  assert.equal(root.querySelector(".unload-names").textContent, "Alice");
 });
 
 test("dishwasher navigation waits for the first Duty response", (context) => {
