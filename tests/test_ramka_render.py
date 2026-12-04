@@ -4984,6 +4984,20 @@ def test_hifisync_opt_in_only_enriches_the_live_player_gesture_card(tmp_path):
     assert enabled == original
 
 
+def test_hifisync_listeners_input_adds_the_key_only_when_set(tmp_path):
+    base = {**demo_inputs(), "hifisync_music": True}
+    entity = "sensor.living_room_bar_listeners"
+    plain = render(tmp_path / "plain", base)
+    enabled = render(tmp_path / "enabled", {**base, "hifisync_listeners": entity})
+    for lang in LANGS:
+        key = f"dashboard.{lang}.yaml"
+        cards = lambda out: next(n for n in walk(out[key]) if n.get("type") == "custom:corner-taps-card")
+        assert "listeners" not in cards(plain)["hifisync_music"]
+        assert cards(enabled)["hifisync_music"]["listeners"] == entity
+    off = render(tmp_path / "off", {**demo_inputs(), "hifisync_listeners": entity})
+    assert off == render(tmp_path / "off2", demo_inputs())
+
+
 # ---- SPEC-054: Now playing in the rotation --------------------------------------------------------
 
 MUSIC_MODE = "input_select.ramka_music_mode"
