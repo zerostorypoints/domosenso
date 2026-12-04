@@ -132,8 +132,8 @@ class StatusCard extends HTMLElement {
         button.item:active { filter: brightness(.94); }
         button.item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -3px; }
         .item.needs-action { box-shadow: inset 0 0 0 2px var(--warning-color, #c88624); }
-        .item.needs-action ha-icon:not(.layers) { color: var(--warning-color, #c88624); }
-        .item.needs-action .state { color: var(--primary-text-color); font-weight: 700; }
+        .item.needs-action:not(.active) ha-icon:not(.layers) { color: var(--warning-color, #c88624); }
+        .item.needs-action:not(.active) .state { color: var(--primary-text-color); font-weight: 700; }
         .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
                                --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }

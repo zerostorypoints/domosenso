@@ -220,7 +220,9 @@ test("the running dishwasher tile shows the live remaining time and drops it whe
     [remaining]: { state: "253", attributes: { unit_of_measurement: "min" } },
   };
   const card = makeCard({ items, states });
+  const tile = card.shadowRoot.querySelector("button.dishwasher");
   assert.equal(stateText(card), "Zmywa · 4 godz. 13 min");
+  assert.ok(tile.classList.contains("active"));
 
   const update = (changes) => { card.hass = { locale: { language: "pl" }, states: { ...states, ...changes } }; };
   update({ [remaining]: { ...states[remaining], state: "42" } });
@@ -232,6 +234,8 @@ test("the running dishwasher tile shows the live remaining time and drops it whe
 
   update({ [entity]: { state: "program_ended" }, [claimable]: { state: "on" } });
   assert.equal(stateText(card), "Kto rozładował?");
+  assert.ok(tile.classList.contains("needs-action"));
+  assert.equal(tile.classList.contains("active"), false);
 });
 
 test("a tile opens the HA person choices and a successful claim shows cycle detail", async (context) => {
