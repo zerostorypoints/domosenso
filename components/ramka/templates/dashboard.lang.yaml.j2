@@ -836,6 +836,7 @@ views:
             columns: [[ inputs.status_columns | default(4) ]]
             [%- if status.grouped | default(false) %]
             grouped: true
+            square_group: [[ t('ui.status.access') | yaml ]]
             [%- endif %]
             [%- if status.power | default([]) or status.dishwasher | default(none) or status.printer | default(none) %]
             lang: [[ lang ]]

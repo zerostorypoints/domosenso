@@ -122,14 +122,20 @@ class StatusCard extends HTMLElement {
       const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
       return `<button class="item${kind}" type="button" aria-haspopup="dialog" data-own-tap data-item="${i}">${inner}${layers}</button>`;
     };
-    const markup = groups.size ? [...groups.values()].map((items) => {
-      const columns = Math.min(this._config.columns, items.length, items.length === 4 ? 2 : Infinity);
+    const squareGroup = this._config.square_group;
+    const splitColumns = Boolean(squareGroup && groups.has(squareGroup));
+    const sections = [...groups].map(([name, items], index) => {
+      const square = name === squareGroup && splitColumns;
+      const columns = Math.min(this._config.columns, items.length, !square && items.length === 4 ? 2 : Infinity);
       return `
-      <section class="status-group"><div class="group-title"></div>
+      <section class="status-group${square ? " square-group" : ""}" data-group-index="${index}"><div class="group-title"></div>
       <div class="group-items" style="--columns:${columns};--rows:${Math.ceil(items.length / columns)}">${items.map(tile).join("")}</div></section>`;
-    }).join("") :
-      this._config.items.map((_, i) => tile(i)).join("");
-    const layout = groups.size ? "grouped" : this._config.compact ? "compact" : this._config.appliance_tile ? "appliance-tile" : "";
+    });
+    const markup = splitColumns ? [0, 1].slice(0, sections.length).map((column) =>
+      `<div class="status-column">${sections.filter((_, index) => index % 2 === column).join("")}</div>`
+    ).join("") : groups.size ? sections.join("") : this._config.items.map((_, i) => tile(i)).join("");
+    const layout = groups.size ? (splitColumns ? "grouped grouped-columns" : "grouped") :
+      this._config.compact ? "compact" : this._config.appliance_tile ? "appliance-tile" : "";
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
@@ -164,16 +170,29 @@ class StatusCard extends HTMLElement {
         .item.dishwasher .state:empty { display: none; }
         ha-card.compact { padding: 0; }
         ha-card.grouped { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(${Math.max(1, Math.ceil(groups.size / 2))}, minmax(0, 1fr)); }
+        ha-card.grouped-columns { grid-template-rows: minmax(0, 1fr); }
+        .status-column { display: flex; flex-direction: column; gap: 1.5cqh; min-width: 0; min-height: 0; }
+        .status-column:only-child { grid-column: 1 / -1; }
         .status-group { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; gap: calc(.6 * var(--u)); }
+        .status-column > .status-group { flex: 1 1 0; }
         .group-title { font-size: clamp(12px, calc(3.1 * var(--u)), 23px); color: var(--primary-text-color); font-weight: 600; }
         .group-items { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
             grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: calc(.8 * var(--u)); }
+        .status-column > .square-group { flex: none; grid-template-rows: auto auto; }
+        .square-group .group-items { grid-template-columns: repeat(var(--columns), minmax(0, min(100%, 27cqh / var(--rows))));
+            grid-template-rows: repeat(var(--rows), auto); justify-content: center; }
+        .square-group .item { aspect-ratio: 1; }
         .grouped .item { min-height: 0; }
         .grouped .item ha-icon:not(.layers) { --mdc-icon-size: clamp(18px, calc(7 * var(--u)), 37px); }
         .grouped .name { font-size: clamp(11px, calc(3.1 * var(--u)), 19px); white-space: normal; text-align: center; }
         .grouped .state { font-size: clamp(11px, calc(3.6 * var(--u)), 25px); }
         .item.printer .state { white-space: normal; text-align: center; font-size: clamp(13px, calc(4 * var(--u)), 27px); }
         .item.printer .print-time:not([hidden]) { display: block; }
+        .grouped-columns .item:is(.dishwasher, .printer) { gap: clamp(4px, 1cqh, 9px); padding: 5px; }
+        .grouped-columns .item:is(.dishwasher, .printer) ha-icon { --mdc-icon-size: clamp(24px, 6.8cqh, 52px); }
+        .grouped-columns .item:is(.dishwasher, .printer) .name { order: 1; color: var(--primary-text-color); font-weight: 600; }
+        .grouped-columns .item:is(.dishwasher, .printer) .state { order: 2; font-size: clamp(13px, calc(4 * var(--u)), 27px); }
+        .grouped-columns .item:is(.dishwasher, .printer) .bar { order: 3; margin-top: 0; }
         ha-card.appliance-tile { padding: 0; gap: 0; }
         .appliance-tile .item { background: transparent; gap: 6px; padding: 7px; }
         .appliance-tile .item ha-icon { --mdc-icon-size: clamp(26px, 29cqw, 48px); }
@@ -207,8 +226,10 @@ class StatusCard extends HTMLElement {
       </style>
       <ha-card class="${layout}">${markup}</ha-card>`;
     if (this._config.height) this.style.height = this._config.height;
-    const titles = root.querySelectorAll(".group-title");
-    [...groups.keys()].forEach((title, i) => { titles[i].textContent = title ?? ""; });
+    const titles = [...groups.keys()];
+    for (const section of root.querySelectorAll(".status-group")) {
+      section.querySelector(".group-title").textContent = titles[Number(section.dataset.groupIndex)] ?? "";
+    }
     this._items = [];
     for (const element of root.querySelectorAll(".item")) this._items[Number(element.dataset.item)] = element;
     this._items.forEach((el, i) => {

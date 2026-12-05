@@ -5391,6 +5391,7 @@ def test_tiled_controls_and_grouped_status_share_the_appliance_bindings(tmp_path
     result = render(tmp_path, inputs)["dashboard.pl.yaml"]
     status, controls_dishwasher, controls_printer = cards_of(result, "status-card")
     assert status["grouped"] is True
+    assert status["square_group"] == "Dostęp"
     assert status["items"][0]["dishwasher"] == controls_dishwasher["items"][0]["dishwasher"]
     assert status["items"][1]["printer"] == controls_printer["items"][0]["printer"]
     assert all(item.get("group") for item in status["items"])
