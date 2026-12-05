@@ -1,0 +1,139 @@
+# domosenso component music-bar: bench bring-up firmware (SPEC-063, Task 1). The bar's hardware
+# with two test pages instead of the UI. A tap logs its coordinates and switches pages.
+#   page 0  radar top view: targets with x, y and speed, a trail of the last 120 positions and a
+#           map of where people have been (100 mm cells, reset on boot)
+#   page 1  test pattern: colour bars, a 1 px frame and corner marks for the touch check
+#
+# Flash over USB-C, from this folder, with a secrets.yaml holding wifi_ssid and wifi_password:
+#   uvx esphome@2026.11.2 run bringup.yaml --device <serial port>
+# Then over Wi-Fi with --device <node address>. Flashes nothing else and talks to no Home Assistant.
+
+packages:
+  hardware: !include hardware.yaml
+
+esphome:
+  name: music-bar-bringup
+
+globals:
+  - {id: page, type: int, initial_value: '0'}
+  - {id: heat, type: 'std::array<uint16_t, 1800>'}  # x -3000..3000 (60) by y 0..3000 (30)
+  - {id: trail, type: 'std::array<int16_t, 240>'}   # 120 positions, x and y in mm
+  - {id: trail_head, type: int, initial_value: '0'}
+  - {id: trail_len, type: int, initial_value: '0'}
+
+font:
+  - {file: 'gfonts://Roboto Mono', id: f_big, size: 34}
+  - {file: 'gfonts://Roboto Mono', id: f_small, size: 22}
+
+display:
+  - id: !extend panel
+    lambda: |-
+      if (id(page) % 2 == 1) {
+        const Color bars[8] = {Color(255, 255, 255), Color(255, 255, 0), Color(0, 255, 255),
+                               Color(0, 255, 0), Color(255, 0, 255), Color(255, 0, 0),
+                               Color(0, 0, 255), Color(0, 0, 0)};
+        for (int i = 0; i < 8; i++) it.filled_rectangle(i * 240, 0, 240, 480, bars[i]);
+        it.rectangle(0, 0, 1920, 480, Color(128, 128, 128));
+        const int c[4][2] = {{0, 0}, {1919, 0}, {0, 479}, {1919, 479}};
+        for (auto &p : c) it.filled_circle(p[0], p[1], 30, Color(255, 128, 0));
+        return;
+      }
+      // Radar top view. The radar sits at the bottom centre; rings every 0.5 m up to 3 m.
+      it.fill(Color::BLACK);
+      const int ox = 960, oy = 470;
+      const float k = 0.15f;  // px per mm
+      Color grid(60, 60, 70), dim(140, 140, 150);
+      for (int m = 1; m <= 6; m++) {
+        it.circle(ox, oy, (int) (m * 500 * k), grid);
+        it.printf(ox + 6, oy - (int) (m * 500 * k) + 2, id(f_small), dim, "%.1f m", m * 0.5f);
+      }
+      it.line(ox, oy, ox - 780, oy - 450, grid);  // the radar's +-60 degrees
+      it.line(ox, oy, ox + 780, oy - 450, grid);
+      it.filled_circle(ox, oy, 8, Color(200, 200, 200));
+      // The LD2450's positive x is on the left as seen from the room (manual, Fig. 6). The view is
+      // mirrored so that a person facing the screen sees their dot move their way.
+      for (int cy = 0; cy < 30; cy++)
+        for (int cx = 0; cx < 60; cx++) {
+          uint16_t c = id(heat)[cy * 60 + cx];
+          if (!c) continue;
+          int b = 40 + (c > 200 ? 200 : c) * 160 / 200;
+          int px = ox - (int) ((cx * 100 - 3000 + 50) * k), py = oy - (int) ((cy * 100 + 50) * k);
+          it.filled_rectangle(px - 7, py - 7, 15, 15, Color(b / 3, b / 2, b));
+        }
+      for (int j = 0; j < id(trail_len); j++) {
+        int idx = (id(trail_head) - 1 - j + 120) % 120;
+        int g = 255 - j * 2;
+        it.filled_circle(ox - (int) (id(trail)[2 * idx] * k), oy - (int) (id(trail)[2 * idx + 1] * k), 3,
+                         Color(g, g, g));
+      }
+      sensor::Sensor *xs[3] = {id(t1x), id(t2x), id(t3x)};
+      sensor::Sensor *ys[3] = {id(t1y), id(t2y), id(t3y)};
+      sensor::Sensor *vs[3] = {id(t1v), id(t2v), id(t3v)};
+      const Color cols[3] = {Color(255, 120, 60), Color(60, 200, 150), Color(140, 120, 255)};
+      static float sx[3], sy[3];
+      static bool have[3] = {false, false, false};
+      int n = 0;
+      for (int i = 0; i < 3; i++) {
+        float x = xs[i]->state, y = ys[i]->state;
+        bool person = !std::isnan(x) && !std::isnan(y) &&
+                      (xs[i]->get_raw_state() != 0 || ys[i]->get_raw_state() != 0);
+        if (!person) {
+          have[i] = false;
+          it.printf(30, 30 + i * 50, id(f_big), grid, "T%d  -", i + 1);
+          continue;
+        }
+        n++;
+        // A standing person wobbles about +-100 mm (arm, torso, breathing): hold still for small
+        // changes, follow a real step quickly.
+        if (!have[i]) { sx[i] = x; sy[i] = y; have[i] = true; }
+        float d = hypotf(x - sx[i], y - sy[i]);
+        float a = d < 120 ? 0.06f : (d < 300 ? 0.25f : 0.6f);
+        sx[i] += a * (x - sx[i]);
+        sy[i] += a * (y - sy[i]);
+        int px = ox - (int) (sx[i] * k), py = oy - (int) (sy[i] * k);
+        it.filled_circle(px, py, 18, cols[i]);
+        it.printf(px + 24, py - 14, id(f_small), cols[i], "T%d", i + 1);
+        it.printf(30, 30 + i * 50, id(f_big), cols[i], "T%d x%+5.0f y%5.0f v%+4.0f cm/s", i + 1, sx[i],
+                  sy[i], vs[i]->state);
+      }
+      it.printf(30, 200, id(f_big), dim, "targets: %d", n);
+      it.print(30, 420, id(f_small), dim, "tap: test pattern");
+
+touchscreen:
+  - id: !extend touch
+    on_touch:
+      - lambda: |-
+          ESP_LOGI("touch", "x=%d y=%d (raw %d,%d)", touch.x, touch.y, touch.x_raw, touch.y_raw);
+          id(page)++;
+          id(panel).update();
+
+ld2450:  # merged into hardware.yaml's ld2450_radar
+  on_data:
+    - lambda: |-
+        sensor::Sensor *rx[3] = {id(t1x), id(t2x), id(t3x)};
+        sensor::Sensor *ry[3] = {id(t1y), id(t2y), id(t3y)};
+        for (int i = 0; i < 3; i++) {
+          float x = rx[i]->get_raw_state(), y = ry[i]->get_raw_state();
+          if (std::isnan(x) || std::isnan(y) || (x == 0 && y == 0)) continue;  // empty slot
+          int cx = (int) ((x + 3000) / 100), cy = (int) (y / 100);
+          if (cx >= 0 && cx < 60 && cy >= 0 && cy < 30) {
+            uint16_t &c = id(heat)[cy * 60 + cx];
+            if (c < 65000) c++;
+          }
+          int h = id(trail_head);
+          id(trail)[2 * h] = (int16_t) x;
+          id(trail)[2 * h + 1] = (int16_t) y;
+          id(trail_head) = (h + 1) % 120;
+          if (id(trail_len) < 120) id(trail_len)++;
+        }
+
+interval:
+  - interval: 150ms  # a full 1920x480 redraw takes about 90 ms
+    then:
+      - lambda: |-
+          if (id(page) % 2 == 0) id(panel).update();
+
+sensor:
+  - platform: wifi_signal
+    name: rssi
+    update_interval: 60s

@@ -1,0 +1,183 @@
+# domosenso component music-bar: the hardware of the bar (SPEC-063, Task 1). Board
+# ESP32-P4-NANO-WIFI6-DB with an 8.8" 480x1920 MIPI-DSI touch panel, shown as a 1920x480 frame;
+# Wi-Fi through the board's ESP32-C5; an HLK-LD2450 radar on header P2. No UI lives here: the
+# package that includes this file draws on `panel` and reacts to `touch`.
+# Facts and wiring: devices/esp32-p4-nano-wifi6-db.md, devices/spotpear-8.8-dsi-touch-a.md.
+#
+# Ids other files use: display `panel`, touchscreen `touch`, backlight light `backlight` (output
+# `backlight_output`), I2C `bus_a`, radar `ld2450_radar` on `radar_uart`, target sensors
+# `t<n>x`, `t<n>y`, `t<n>v` (n = 1..3; HA entities `sensor.<node>_target_<n>_x|y|speed`, mm and
+# cm/s). An empty target reads x = 0, y = 0: it is not a person.
+#
+# Measured on the bench with ESPHome 2026.11.2 (2026-12-04..06).
+
+esphome:
+  on_boot:
+    # The panel's power and backlight bridge (I2C 0x45) must be switched on before the display
+    # starts: after the I2C bus (priority 1000), before the display (600). Sequence from Waveshare's
+    # esp_lcd_ota7290b driver. The backlight light then sets register 0x96.
+    priority: 700
+    then:
+      - lambda: |-
+          const uint8_t seq[][2] = {{0x95, 0x11}, {0x95, 0x17}, {0x96, 0x00}};
+          for (auto &w : seq) {
+            if (id(bus_a).write(0x45, w, 2) != i2c::ERROR_OK)
+              ESP_LOGW("music_bar", "panel bridge 0x45 did not answer (reg %02X)", w[0]);
+          }
+          delay(100);
+
+esp32:
+  variant: esp32p4
+  engineering_sample: false  # production silicon; the bench unit reads v3.2
+  cpu_frequency: 360MHz
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  speed: 200MHz
+
+esp_ldo:  # MIPI-DSI PHY supply
+  - channel: 3
+    voltage: 2.5V
+
+logger:
+  hardware_uart: UART0  # the USB-C port is a USB-UART bridge on UART0
+  logs:
+    # The radar publishes about 11 frames a second; logging each value over 115200 baud blocks
+    # the loop.
+    sensor: INFO
+
+i2c:
+  - id: bus_a  # J1 (Raspberry Pi DSI pinout): pin 11 SCL, pin 12 SDA. 0x45 bridge, 0x5D touch
+    sda: GPIO7
+    scl: GPIO8
+    frequency: 50kHz
+
+display:
+  - platform: mipi_dsi
+    id: panel
+    model: CUSTOM
+    dimensions:
+      width: 480
+      height: 1920
+    rotation: 90  # 1920x480; the top of the frame is a long edge
+    color_order: rgb
+    lanes: 2
+    pclk_frequency: 75MHz
+    lane_bit_rate: 1300Mbps
+    hsync_pulse_width: 50
+    hsync_back_porch: 50
+    hsync_front_porch: 50
+    vsync_pulse_width: 20
+    vsync_back_porch: 20
+    vsync_front_porch: 20
+    init_sequence:
+      - [0x11]
+      - delay 120ms
+      - [0x29]
+      - delay 20ms
+    update_interval: never
+
+output:
+  - platform: template
+    id: backlight_output
+    type: float
+    write_action:
+      - lambda: |-
+          const uint8_t w[2] = {0x96, (uint8_t) lroundf(state * 255.0f)};
+          id(bus_a).write(0x45, w, 2);
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Backlight
+    output: backlight_output
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_ON
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: bus_a
+    address: 0x5D
+    display: panel
+    # Swap first, then mirror: with these the logged corners match the rotated frame
+    # (0,0 top left, 1919,479 bottom right).
+    transform:
+      swap_xy: true
+      mirror_x: false
+      mirror_y: true
+    calibration:
+      x_min: 0
+      x_max: 1919
+      y_min: 0
+      y_max: 479
+
+# Wi-Fi through the on-board ESP32-C5 over SDIO (board schematic page 3: C5 IO9/10/8/7/14/13 to P4
+# GPIO18/19/14/15/16/17, C5 CHIP_PU to GPIO54). The C5's antenna must be connected (U.FL on the
+# module): without it the bench read -89 dBm, with it -42 dBm.
+esp32_hosted:
+  variant: ESP32C5
+  reset_pin: GPIO54
+  clk_pin: GPIO18
+  cmd_pin: GPIO19
+  d0_pin: GPIO14
+  d1_pin: GPIO15
+  d2_pin: GPIO16
+  d3_pin: GPIO17
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+ota:
+  - platform: esphome
+
+# HLK-LD2450 on header P2: 5V pin 1, GND pin 3, radar TX to GPIO47 (pin 15), radar RX from
+# GPIO48 (pin 16). Mount the module upright (long edge vertical, manual Fig. 6): lying flat it
+# measures the vertical angle and under-reads sideways movement 4-6 times.
+uart:
+  - id: radar_uart
+    tx_pin: GPIO48
+    rx_pin: GPIO47
+    baud_rate: 256000
+    parity: NONE
+    stop_bits: 1
+
+ld2450:
+  id: ld2450_radar
+  uart_id: radar_uart
+
+sensor:
+  - platform: ld2450
+    ld2450_id: ld2450_radar
+    target_count:
+      name: target_count
+    # ESPHome's defaults pass one value a second (throttle_with_priority 1 s). These filters
+    # replace them: every frame, median of 5 then an average, about 0.2 s of lag.
+    target_1:
+      x: &radar_xy
+        name: target_1_x
+        id: t1x
+        filters:
+          - median: {window_size: 5, send_every: 1, send_first_at: 1}
+          - exponential_moving_average: {alpha: 0.4, send_every: 1}
+      y:
+        <<: *radar_xy
+        name: target_1_y
+        id: t1y
+      speed: &radar_speed
+        name: target_1_speed
+        id: t1v
+        filters:
+          - exponential_moving_average: {alpha: 0.5, send_every: 1}
+    target_2:
+      x: {<<: *radar_xy, name: target_2_x, id: t2x}
+      y: {<<: *radar_xy, name: target_2_y, id: t2y}
+      speed: {<<: *radar_speed, name: target_2_speed, id: t2v}
+    target_3:
+      x: {<<: *radar_xy, name: target_3_x, id: t3x}
+      y: {<<: *radar_xy, name: target_3_y, id: t3y}
+      speed: {<<: *radar_speed, name: target_3_speed, id: t3v}
