@@ -3,8 +3,9 @@
 from . import VERSION
 
 
-def heartbeat_payload(screen: str, output: str | None) -> dict:
-    return {"screen": screen, "output": output, "agent": VERSION}
+def heartbeat_payload(screen: str, output: str | None, content: str | None = None) -> dict:
+    """content: the content path the browser shows (SPEC-064 Amendment 1), None for its own page."""
+    return {"screen": screen, "output": output, "content": content, "agent": VERSION}
 
 
 class TapLimiter:

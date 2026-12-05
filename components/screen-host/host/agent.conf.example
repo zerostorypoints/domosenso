@@ -13,3 +13,11 @@ state_file = /var/lib/screen-host/state
 # The touch screen's touch interface, from `ls /dev/input/by-id/` (the one with BTN_TOUCH and
 # ABS_MT_*); empty: no tap reports.
 touch_device =
+# The content list (SPEC-064 Amendment 1): sensor.<prefix>_content_path, the path of the content
+# chosen in input_select.<prefix>_content. Empty: the screen shows KIOSK_URL only.
+content_entity = sensor.screen_host_content_path
+# Where content paths open: the address Chromium knows HA by (empty: ha_url). Use the same host as
+# KIOSK_URL, so the login stays.
+page_base =
+# KIOSK_DEVTOOLS_PORT in kiosk.env.
+devtools_port = 9222
