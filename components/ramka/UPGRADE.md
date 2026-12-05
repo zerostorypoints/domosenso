@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## Unreleased — the Ramka as screen content
+## 0.32.0 — the Ramka as screen content
 
 New `sensor.<prefix>_screen_content` (SPEC-065, the screen content contract v1): the Ramka's dashboard
 (`/<dashboard_path>`) as content a screen can list and show. No input and no setting changes; render
