@@ -1,7 +1,9 @@
 # SPEC-063: music bar, a wide now-playing screen with the HiFiSync system, room and listeners
 
 - **Status:** approved 2026-12-04 by the maintainer, as written. Drafted 2026-12-03 from a
-  brainstorming session with the maintainer.
+  brainstorming session with the maintainer. **Amendment 2026-12-05 (draft, not yet approved):**
+  screen classes as data and a second class, a 12" 1920x720 HDMI screen driven by a browser
+  (section "Screen classes").
 - **Owner's decisions** are marked *(decided)*. Calls made by the author of this spec, open to
   correction, are marked *(author's call)*.
 
@@ -118,6 +120,8 @@ What carries to another screen, and where it lives:
 **Scope in 0.1.0** *(author's call)*: the HA-built model serves screens without a browser (the bar,
 later others). The Ramka's `now-playing-card` keeps its own JS model and is not changed; the bar
 matches its look and elements. The one piece both read in 0.1.0 is the listeners entity.
+Browser screens of the music bar (the 12" class) are added by the amendment in "Screen classes";
+they reuse the Ramka's cards and the same bar runtime, not a second model.
 
 ## Screens
 
@@ -238,6 +242,90 @@ sequence, rotation to 1920x480; LVGL; touch driver for the panel's controller; `
 `esp32_hosted` for the C5; backlight PWM. Factory image for the first USB flash; OTA afterwards.
 Flashing is a human step.
 
+## Screen classes *(amendment 2026-12-05, draft)*
+
+**Rule** *(decided 2026-12-05)*: a further screen is added as **data**: a class descriptor and, for
+a new device, its hardware file. Adding one must not need changes to the model builder, the
+runtime, the panes or the protocol. Code changes are needed only for a new kind of renderer, a new
+kind of transport or a new pane type, and each of those is added beside the existing ones without
+changing them.
+
+What is shared by every class:
+
+1. **Model and values**: built once by `domosenso_frame` (`bar_model.build_model`,
+   `build_values`). They already do not depend on the class or the transport; the one class-bound
+   constant (`CLASS = 'bar-1920x480'` in `bar_model.py`) becomes the descriptor's id.
+2. **Bar runtime**: screen state (on, dim, off), presence, volume guards and input handling, as in
+   0.1.0, for every class. It hands model, values, settings and screen state to a **transport**
+   and receives input from it. Transports: `esphome` (the 0.1.0 API actions and the
+   `esphome.bar_input` event) and `websocket` (below). The guards apply whatever the transport.
+3. **Pane types**, each implemented once per renderer and drawing into any rectangle it is given,
+   not smaller than a minimum size it declares: `now-playing` (left half today), `hifisync` (the
+   System and Room rotation, with listeners), `readings` (the player's own readings, the home
+   without HiFiSync). The runtime picks `hifisync` or `readings` per snapshot, as 0.1.0 does.
+4. **Tokens**: the palettes in "Portability layers" and one type scale.
+
+What varies per class, a descriptor in the component (for example
+`components/music-bar/classes/bar-1920x720.yaml`) *(file layout: author's call)*:
+
+```yaml
+id: bar-1920x720
+size: [1920, 720]          # landscape pixels as shown
+renderer: web              # lvgl | web
+input: touch               # touch | knob | none
+diagonal_in: 12            # with size gives the pixel pitch
+viewing_distance_m: [2, 3]
+panes:
+  - {type: now-playing, rect: [0, 0, 960, 720]}
+  - {type: auto-right, rect: [960, 0, 960, 720]}   # hifisync or readings, chosen by the runtime
+```
+
+**Type scale from distance** *(author's call)*: text sizes are the bar's sizes multiplied by
+`max(1, (d / d_bar) * (pitch_bar / pitch))`, where `d` is the far viewing distance and `pitch` the
+pixel pitch in mm. The bar is the reference: 4 m, 0.113 mm. A descriptor may override the factor.
+The 12" class (0.149 mm, 3 m) gets 1.0: the bar's pixel sizes already give letters about 30 %
+larger, seen from 25 % closer. The extra height of a 960x720 pane goes to the cover and the
+drawings, not to the text. This replaces the "far layout variant" in Later.
+
+**Renderers.**
+
+- `lvgl`: the bar's ESPHome firmware (0.1.0). The descriptor's size, panes and scale become the
+  firmware's substitutions. Another ESP32 panel is a new hardware file plus a descriptor.
+- `web`: a Lovelace view rendered by `domosenso render` from the descriptor. The panes are the
+  Ramka's existing cards: `now-playing-card` for `now-playing`, and the Ramka's HiFiSync music
+  rotation (`cards/lib/hifisync-music.js`, with the listeners on the Room page) for `hifisync`.
+  A small wrapper card places the panes by their rects, applies dim and off as an overlay, and sends
+  taps and volume as bar input (below), so the guards hold on this class too. Each card takes a
+  size from its rect; no card gets a class-specific branch.
+
+**`websocket` transport** *(author's call)*: `domosenso_frame/bar/subscribe {bar}` streams the same
+JSON documents as the ESPHome actions (`model`, `values`, `settings`, `screen`), and
+`domosenso_frame/bar/input {bar, kind, target, value}` carries the same input as
+`esphome.bar_input`. Access follows the integration's existing grants; a browser bar is a bar
+entry with `transport: websocket`, without an ESPHome node.
+
+**The 12" screen** (requested on the PR by a second home, 2026-12-05):
+
+| part | what | notes |
+|---|---|---|
+| panel | 12" 1920x720, landscape, touch, external power | product listing linked in the PR, not yet read; diagonal (12 or 12.3"), touch IC and its connection (USB HID expected) unverified |
+| host | a NUC running Linux, HDMI | Chromium in kiosk mode, signed in as a dedicated HA user, showing the bar view |
+| place | 2-3 m from the sofa | — |
+
+- Approaches for this class: **a Ramka web view in a kiosk browser** *(author's call)*. Rejected:
+  the ESPHome firmware (no ESP32, the panel is HDMI); the Frame app (Android only); LVGL on Linux
+  (would need its own HA client and token on the NUC, the option B rejected for the bar).
+- Presence: the home may have no radar. The runtime takes presence from a configured entity: the
+  listeners sensor, any occupancy `binary_sensor`, or none. With none, the screen dims when nothing
+  plays and goes off after the hold.
+- Off: the overlay blanks the picture. Switching the panel's backlight or HDMI off needs a hook on
+  the NUC (DPMS); which one (an existing browser-control integration or a small agent) is open,
+  for the home to choose, and is not in the component's first web release.
+- Acceptance for the class: the descriptor alone produces the view (no code change between the bar
+  and the 12" class beyond the web renderer and the transport); the four screens of "Screens"
+  render at 1920x720 from recorded data; touch volume obeys the guards; readability check from
+  3 m.
+
 ## Dependencies
 
 - **HiFiSync images for screens without a browser** (side session "HiFiSync: rysunki sprzętu dla
@@ -302,7 +390,7 @@ below eye line), the board and radar in the base, the radar facing the sofa tilt
 
 - Narrow the System page to the gear in the active signal path, once HiFiSync records signal paths
   and can map the amplifier's active input (`media_player` attribute `source`) to components.
-- A "far" layout variant with larger text if the readability test fails and no other place fits.
+- Backlight or HDMI off on browser screens (see "Screen classes").
 - The board's speaker for confirmation sounds.
 
 ## Decisions closed after the first draft
