@@ -24,11 +24,13 @@ checks through forks. A home adopts a released version separately, through its o
    record the decision and reason even when skipping.
 5. **Review.** Open a normal, ready-for-review PR when authorised and complete, with test evidence,
    compatibility notes and applicable screenshots. Do not create a draft PR unless explicitly
-   requested; unfinished work stays on its task branch. An independent agent reviews the current revision and `docere-priv` manually approves.
+   requested; unfinished work stays on its task branch. An independent agent reviews the current
+   revision. For ordinary PRs into `main`, request manual approval from `docere-priv`.
    AI review is additional evidence, not the required human approval. The release App's generated
    website publications follow [SPEC-027](../.ai/specs/SPEC-027-2026-11-01-release-on-merge.md).
-6. **Merge.** Required CI is green, the branch is current, review conversations are resolved and a
-   required code owner `docere-priv` has manually approved. Material new commits invalidate old evidence. Prefer squash for
+6. **Merge.** Required CI is green, the branch is current and review conversations are resolved.
+   Ordinary PRs into `main` require manual approval from code owner `docere-priv`. Material new
+   commits invalidate old evidence. Prefer squash for
    one-issue PRs; an integration PR may preserve its child commits. Delete a merged task branch once
    nothing depends on it. A closed issue does not imply a published version or a deployed home.
 
@@ -72,7 +74,7 @@ verify required-check enforcement; a workflow file does not change branch protec
 | `needs-triage` | Scope, evidence or spec decision is not ready |
 | `ready` | Core accepted the issue as an implementable unit |
 | `in-progress` | A named owner is implementing it |
-| `in-review` | The linked PR is ready for the other maintainer |
+| `in-review` | The linked PR is ready for its assigned reviewer |
 | `blocked` | A named dependency or decision prevents progress |
 
 Use one status at a time. Add the type (`bug`, `enhancement`, `documentation`), area

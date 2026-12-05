@@ -171,15 +171,15 @@ The implementing agent owns its worktree and fixes review findings. A separate r
 its own worktree/branch at the exact revision. It reports findings and evidence but **never submits
 the required human approval**, even if its GitHub CLI is authenticated as a core maintainer.
 
-Piotr or Łukasz makes an explicit acceptance decision after seeing the result; use the short
+Piotr or Łukasz makes the product acceptance decision after seeing the result. Use the short
 [staging guide](STAGING_QUICKSTART.md) to request and inspect a preview. Merely adding a reviewer,
 reviewing your own change locally, a successful demo or green CI never counts as acceptance.
 Agents never auto-approve PRs. For ordinary PRs, auto-merge still waits for the required human
 approval. The [SPEC-027](../.ai/specs/SPEC-027-2026-11-01-release-on-merge.md) release App can
 merge its fully generated website PRs after both required workflows and exact tree verification.
 
-Request review from `docere-priv` on every ordinary ready PR to `main` and verify the request
-on GitHub. `.github/CODEOWNERS` assigns that account to all paths. The `main` ruleset must
+Request review from `docere-priv` on every ordinary ready PR to `main`. In GitHub, verify
+the pending request or their approval of the current revision. `.github/CODEOWNERS` assigns that account to all paths. The `main` ruleset must
 require code-owner approval alongside the existing checks. `docere-priv` reviews and approves
 manually in GitHub. GitHub prevents authors from approving their own PRs, so flag any PR authored
 by `docere-priv` to the maintainers before queuing it. Keep the same human approval rule for
