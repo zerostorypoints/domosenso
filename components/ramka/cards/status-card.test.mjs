@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import "./testing/dom-env.mjs";
 import { shadowText } from "./testing/dom-env.mjs";
 import "./status-card.js";
+import { openDishwasher } from "./lib/dishwasher-dialog.js";
 
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(włączone|wyłączone|otwarte|zamknięte|gra|pauza)\b/i;
 
@@ -389,6 +390,40 @@ test("dishwasher navigation waits for the first Duty response", (context) => {
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
   const tabs = [...root.querySelectorAll("nav button")];
   assert.ok(tabs.length > 0 && tabs.every((tab) => tab.disabled));
+});
+
+test("dishwasher statistics refresh after tab navigation and use the HA calendar date", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-03T12:00:00Z") });
+  const format = Intl.DateTimeFormat;
+  context.mock.method(Intl, "DateTimeFormat", function (locale, options) {
+    return new format(locale, { ...options, timeZone: options?.timeZone ?? "America/Los_Angeles" });
+  });
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  context.after(() => trigger.remove());
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty" };
+  const hass = {
+    locale: { language: "en", time_zone: "local" }, config: { time_zone: "Europe/Zurich" },
+    states: {
+      "person.alice": { attributes: { friendly_name: "Alice" } },
+      "sensor.duty_alice": { attributes: { person: "person.alice" } },
+    },
+    entities: { "sensor.duty_alice": { platform: "dishwasher_duty", device_id: "device" } },
+  };
+  const entry = { deviceId: "device", id: "entry" };
+  let refresh;
+  const dialog = openDishwasher({ getHass: () => hass, config, lang: "en", t: (_, key) => key, trigger,
+    initial: { entry, cycles: [] }, load: () => new Promise((resolve) => { refresh = resolve; }), onClose() {} });
+  context.after(() => dialog.close(false));
+  const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  root.querySelectorAll("nav button")[2].click();
+  assert.equal(root.querySelector(".podium"), null);
+  refresh({ entry, cycles: [{ cycle_id: "cycle", finished_timestamp: "2026-12-31T22:50:00Z",
+    claimed_at: "2026-12-31T23:15:00Z", claimers: ["person.alice"], status: "claimed" }] });
+  await new Promise(setImmediate);
+  const winner = root.querySelector(".podium [data-rank='1']");
+  assert.ok(winner, "The visible statistics should reflect the completed refresh");
+  assert.match(winner.textContent, /1 Jan, 00:15/);
 });
 
 test("a status card cannot combine dishwasher cycles from two Duty devices", () => {

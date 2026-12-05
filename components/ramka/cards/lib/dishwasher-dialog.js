@@ -174,7 +174,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   const nameOf = (id) => getHass().states[id]?.attributes?.friendly_name ?? id;
   const date = (value) => formatDate(lang ? { language: lang } : getHass(), new Date(value), {
     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-    timeZone: getHass().locale?.time_zone === "server" ? getHass().config?.time_zone : undefined,
+    timeZone: getHass().config?.time_zone,
   });
   const calendarDate = (key, options) => formatDate(lang ? { language: lang } : getHass(),
     new Date(`${key}T12:00:00Z`), { ...options, timeZone: "UTC" });
@@ -183,6 +183,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   let selected = null;
   let choosing = false;
   let sending = false;
+  let claimStarted = false;
   let closed = false;
   let idle;
   let lastHold;
@@ -638,6 +639,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       announce(label("changed"));
       return;
     }
+    claimStarted = true;
     sending = true;
     announce();
     render();
@@ -683,9 +685,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   if (initial) showFirst();
   else render();
   load().then((fresh) => {
-    if (closed || !firstScreen) return;
+    if (closed || claimStarted) return;
     snapshot = fresh;
-    showFirst();
+    if (firstScreen) showFirst();
+    else if (page !== "cycle") render();
   }).catch(() => {
     if (closed || snapshot) return;
     main.replaceChildren(element("p", label("load_error"), "panel"));
