@@ -178,12 +178,24 @@ Agents never auto-approve PRs. For ordinary PRs, auto-merge still waits for the 
 approval. The [SPEC-027](../.ai/specs/SPEC-027-2026-11-01-release-on-merge.md) release App can
 merge its fully generated website PRs after both required workflows and exact tree verification.
 
-Request review from `docere-priv` on every ordinary ready PR to `main`. In GitHub, verify
-the pending request or their approval of the current revision. `.github/CODEOWNERS` assigns that account to all paths. The `main` ruleset must
-require code-owner approval alongside the existing checks. `docere-priv` reviews and approves
-manually in GitHub. For a change that `docere-priv` would author, agree on an independent PR
-author with the maintainers before opening it. GitHub prevents self-approval. Keep the same
-human approval rule for external contributors. Do not use another account to submit an approval on a maintainer's behalf.
+### Reviewer routing
+
+For ordinary ready PRs into `main`, choose the reviewer using the GitHub PR author's login.
+Maintainers configure `PR_REVIEWER_PAIRS` as a repository Actions variable containing a JSON
+map of GitHub logins, with one entry in each direction. For example,
+`{"maintainer-one":"maintainer-two","maintainer-two":"maintainer-one"}`.
+
+Read the map with `gh variable get PR_REVIEWER_PAIRS --repo zerostorypoints/domosenso`.
+When opening a PR with `gh`, check the author's login with `gh api user --jq .login` and use
+`gh pr create --reviewer <reviewer>` with the mapped login. For an existing PR, read its author
+with `gh pr view <number> --json author --jq .author.login`. Verify the request in GitHub or
+confirm the reviewer has already reviewed the current revision. For authors outside the map,
+request an eligible maintainer through the ordinary team review process. If GitHub denies access
+to the variable, ask an upstream maintainer to look up the author and route the request.
+This routing also applies when following an earlier implementation plan.
+
+The `main` ruleset requires one independent human approval. Any eligible reviewer can provide
+it. GitHub prevents self-approval. Agents must leave approvals to humans.
 
 ## Auto-merge
 
@@ -192,7 +204,7 @@ PR opens, or when an explicitly requested draft becomes ready. For a fork contri
 write access, an authorised upstream maintainer enables it. Opening a task PR still requires
 task-scoped authorisation. The default applies to newly opened PRs.
 
-After independent agent review and local checks, verify the request to `docere-priv` and run
+After independent agent review and local checks, verify the reviewer request and run
 `gh pr merge <number> --auto --squash --match-head-commit <reviewed-head>`. Use `--merge`
 when an integration PR needs its child history. Verify that GitHub reports auto-merge enabled
 or that it merged the approved revision. If GitHub disables auto-merge after a new push,
