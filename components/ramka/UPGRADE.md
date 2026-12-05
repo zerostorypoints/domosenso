@@ -11,6 +11,20 @@ ends a paused turn, and so does the player stopping). No input and no setting ch
 - **Every home**: render, deploy, reload Home Assistant's templates and scripts (a restart is not
   needed for the new entities, but the templates and automations change). No action.
 
+## 0.30.0 — dishwasher history and tiled Controls
+
+- **Dishwasher**: configure Dishwasher Duty against the Home Assistant appliance-state sensor
+  and its eligible people. Bind the operation state, claimable state and cycle counter under
+  `status.dishwasher`. Optional program, phase and consumption entities fill in cycle details.
+  The appliance tile and its calendar, historical assignments and monthly podium share the
+  integration's saved timeline. Historical assignments require the `claim_past_cycle` service.
+- **Tiled Controls and grouped Status**: set `controls_layout: tiles` and `status.grouped: true`
+  to opt in. `status.printer` adds a printer tile and history. When a dishwasher is configured,
+  its tile opens the same view from Status and tiled Controls.
+- **Existing Dishwasher Duty installations**: keep the integration entry and its saved history
+  across the Ramka update. Deploy the regenerated Ramka package and dashboards together with the
+  versioned frontend resources, then reload the tablet.
+
 ## 0.29.0 (2026-12-03): mains card and status power tiles open their history
 
 The mains card and the status page's power tiles (`status.power`) open the Air page's chart on a

@@ -99,9 +99,11 @@
 [%- endif -%]
 [%- macro twin(label) -%][%- set full = label ~ unreachable -%][[ full | yaml ]][%- endmacro -%]
 [#- The actions' cards, as items of a grid's `cards:` (heading, then a button and its greyed twin each). -#]
-[%- macro action_cards() %]
+[%- macro action_cards(heading=true, rows=2) %]
+          [%- if heading %]
           - type: heading
             heading: [[ t('ui.actions.heading') | yaml ]]
+          [%- endif %]
           [%- for action in actions %]
           [%- set domain = action.entity.split('.')[0] %]
           - type: button
@@ -120,7 +122,7 @@
                 text: [[ question | yaml ]]
               [%- endif %]
             hold_action: {action: none}
-            grid_options: {columns: 6, rows: 2}
+            grid_options: {columns: 6, rows: [[ rows ]]}
             visibility:
               - {condition: state, entity: [[ action.entity ]], state_not: unavailable}
           # The same action greyed out and inert while its entity cannot be reached.
@@ -131,7 +133,7 @@
             color: disabled
             tap_action: {action: none}
             icon_tap_action: {action: none}
-            grid_options: {columns: 6, rows: 2}
+            grid_options: {columns: 6, rows: [[ rows ]]}
             visibility:
               - {condition: state, entity: [[ action.entity ]], state: unavailable}
           [%- endfor %]
@@ -225,6 +227,9 @@ views:
             [%- endif %]
             # One 8 px margin everywhere instead of HA's 32/24 px; the card heights below assume it.
             padding: 8
+            [%- if inputs.controls_layout | default('classic') == 'tiles' %]
+            floating_section: true
+            [%- endif %]
             # A tap anywhere shows the controls (and keeps them up while they are shown).
             tap:
               entity: input_select.[[ p ]]_mode
@@ -272,6 +277,9 @@ views:
                     states: [ambient]
                   - entity: binary_sensor.[[ p ]]_music_view
                     states: ["off"]
+                [%- if inputs.controls_layout | default('classic') == 'tiles' %]
+                prevent_vertical_scroll: true
+                [%- endif %]
                 up: script.[[ p ]]_ambient_next
                 down: script.[[ p ]]_ambient_prev
                 left: script.[[ p ]]_view_next
@@ -813,8 +821,7 @@ views:
 [%- if inputs.status_page | default(true) %]
 
       # ---- Status: ambient, music view off, page "status" ------------------------------------
-      # status-card: what the home is doing, read-only, in large type: awnings, doors, lights per
-      # room, power meters and locks.
+      # Status tiles in large type. A power meter or a dishwasher can open a detail view.
       - type: grid
         column_span: 3
         [%- if not preview %]
@@ -833,9 +840,11 @@ views:
           - type: custom:status-card
             height: calc([[ vh ]] - 16px)
             columns: [[ inputs.status_columns | default(4) ]]
-            [%- if status.power | default([]) %]
-            # 0.29.0: a power tile opens its 24-hour history on a tap; the rotation holds this page
-            # while the chart is open.
+            [%- if status.grouped | default(false) %]
+            grouped: true
+            square_group: [[ t('ui.status.access') | yaml ]]
+            [%- endif %]
+            [%- if status.power | default([]) or status.dishwasher | default(none) or status.printer | default(none) %]
             lang: [[ lang ]]
             [%- if not preview %]
             mode_entity: input_select.[[ p ]]_mode
@@ -849,16 +858,38 @@ views:
             [%- endif %]
             [%- endif %]
             items:
+            [%- if status.dishwasher | default(none) %]
+              - name: [[ t('card.dishwasher.title') | yaml ]]
+                entity: [[ status.dishwasher.entity | yaml ]]
+                dishwasher: [[ status.dishwasher | yaml ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.devices') | yaml ]]
+                [%- endif %]
+            [%- endif %]
+            [%- if status.printer | default(none) %]
+              - name: [[ status.printer.label | default(t('card.printer.title')) | yaml ]]
+                entity: [[ status.printer.entity | yaml ]]
+                printer: [[ status.printer | yaml ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.devices') | yaml ]]
+                [%- endif %]
+            [%- endif %]
             [%- for cover in covers %]
               - name: [[ cover.status_label | default(cover.label) | yaml ]]
                 entity: [[ cover.entity ]]
                 icon: [[ cover.icon | default('mdi:awning-outline') ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.covers.heading') | yaml ]]
+                [%- endif %]
                 states: {open: [[ t('ui.status.awning.open') | yaml ]], closed: [[ t('ui.status.awning.closed') | yaml ]], opening: [[ t('ui.status.awning.opening') | yaml ]], closing: [[ t('ui.status.awning.closing') | yaml ]]}
             [%- endfor %]
             [%- for door in status.contacts | default([]) %]
               - name: [[ door.label | yaml ]]
                 entity: [[ door.entity ]]
                 icon: [[ door.icon | default('mdi:door') ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.access') | yaml ]]
+                [%- endif %]
                 states: {"on": [[ t('ui.status.door.on') | yaml ]], "off": [[ t('ui.status.door.off') | yaml ]]}
                 active: ["on"]
             [%- endfor %]
@@ -866,6 +897,9 @@ views:
               - name: [[ light.label | yaml ]]
                 entity: [[ light.entity ]]
                 kind: light
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.lights.heading') | yaml ]]
+                [%- endif %]
             [%- endfor %]
             [%- for meter in status.power | default([]) %]
               - name: [[ meter.label | yaml ]]
@@ -873,11 +907,17 @@ views:
                 icon: [[ meter.icon | default('mdi:flash-outline') ]]
                 decimals: 0
                 history: true
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.devices') | yaml ]]
+                [%- endif %]
             [%- endfor %]
             [%- for lock in status.locks | default([]) %]
               - name: [[ lock.label | yaml ]]
                 entity: [[ lock.entity ]]
                 icon: [[ lock.icon | default('mdi:lock-outline') ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.access') | yaml ]]
+                [%- endif %]
                 states: {locked: [[ t('ui.status.lock.locked') | yaml ]], unlocked: [[ t('ui.status.lock.unlocked') | yaml ]], unlocking: [[ t('ui.status.lock.unlocking') | yaml ]], locking: [[ t('ui.status.lock.locking') | yaml ]], jammed: [[ t('ui.status.lock.jammed') | yaml ]]}
             [%- endfor %]
             grid_options: {columns: full, rows: auto}
@@ -908,6 +948,9 @@ views:
 [%- endif %]
 [%- endblock %]
 [%- block controls %]
+[%- if inputs.controls_layout | default('classic') == 'tiles' %]
+[% include '_controls-tiles.jinja' %]
+[%- else %]
 
       # ---- Controls: a wave near the tablet, three columns under the hand --------------------
       # Music (the player while it plays or pauses, a single "turn on" tile when it is off), the
@@ -1085,6 +1128,23 @@ views:
               - {condition: state, entity: input_boolean.[[ p ]]_page_calendar, state: "on"}
               - {condition: state, entity: [[ calendars[0] ]], state: [unknown, unavailable]}
           [%- endif %]
+          [%- if status.dishwasher | default(none) %]
+          - type: custom:status-card
+            columns: 1
+            compact: true
+            lang: [[ lang ]]
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            mode_state: controls
+            rotation_hold:
+              start: script.[[ p ]]_status_trend_open
+              timer: timer.[[ p ]]_status_trend
+            [%- endif %]
+            items:
+              - name: [[ t('card.dishwasher.title') | yaml ]]
+                entity: [[ status.dishwasher.entity | yaml ]]
+                dishwasher: [[ status.dishwasher | yaml ]]
+          [%- endif %]
           [%- if mp %]
           - type: button
             name: [[ inputs.media_turn_on_label | default(t('ui.media.turn_on')) | yaml ]]
@@ -1242,6 +1302,7 @@ views:
             columns: 12
             rows: 2
       [%- endif %]
+[%- endif %]
 [%- if inputs.floorplan | default(false) and not preview %]
 
       # ---- Plan: the second view of the controls (SPEC-028). A sideways swipe on the controls

@@ -248,6 +248,67 @@ values in the rules are the source sensor's own states; check them in Developer 
 list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
 its history in the chart; the card no longer draws the hour's voltage line next to the values.
 
+## Dishwasher tile
+
+Enable the optional tile on the Status page with a Dishwasher Duty entry and the appliance
+state sensor. Select eligible Home Assistant persons in Dishwasher Duty. The wall display
+gets the labels from those person entities and sends the selected entity ID to Duty.
+
+```yaml
+status:
+  dishwasher:
+    entity: sensor.dishwasher
+    claimable: binary_sensor.dishwasher_duty_claimable
+    cycles: sensor.dishwasher_duty_total_cycles
+    program: sensor.dishwasher_program
+    duration: sensor.dishwasher_elapsed_time
+    remaining: sensor.dishwasher_remaining_time
+    water: sensor.dishwasher_water
+    energy: sensor.dishwasher_energy
+    highlight_person: person.alex
+```
+
+The telemetry mappings and `phase` are optional. `remaining` is the estimate in minutes shown
+on the tile while the appliance runs. The icon moves briefly every five seconds when the browser
+allows motion. Set `running_state` when the appliance reports
+a running state other than `in_use`. Match Duty's source sensor to the same appliance state
+sensor. The current cycle can be claimed on all supported Duty versions. Historical
+assignment requires the `dishwasher_duty.claim_past_cycle` action from
+[Dishwasher Duty PR #10](https://github.com/Jo-Highness/dishwasher_duty/pull/10).
+The Controls screen also shows a compact dishwasher shortcut below Calendar when present.
+Both shortcuts open the same full-screen view. The existing Status hold keeps the
+view open, and closing it from Controls resumes the normal Controls timeout.
+Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
+race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
+Use the arrows in Statistics to see the podium for an earlier month. The podium shows
+shared places on a tie. A successful assignment plays a brief celebration
+when the browser allows motion.
+History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
+cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
+appear alongside the calendar, including when they belong to a different month.
+
+### Tiled Controls and grouped Status
+
+Set `controls_layout: tiles` to use the Home, Awnings and Lights sections with square device
+buttons. The garage and any other configured action preserve their confirmation settings.
+Light tiles toggle the room. The Home section uses the same appliance bindings as Status.
+Set `status.grouped: true` to show Devices, Awnings, Access and Lights together on Status.
+
+```yaml
+controls_layout: tiles
+status:
+  grouped: true
+  printer:
+    entity: sensor.printer_print_status
+    remaining: sensor.printer_remaining_time
+    progress: sensor.printer_print_progress
+    task: sensor.printer_task_name
+```
+
+The printer tile shows the current state, estimate and progress while a print is active.
+Tap it to open the read-only print history for that Bambu Lab device. With a `task` entity,
+Recorder supplies recent completed or failed jobs when the printer's local file cache is empty.
+
 ## Mains card and status power tiles with history (0.29.0)
 
 The mains card on the now-playing view (`mains`) opens the same chart on a tap: on the voltage when

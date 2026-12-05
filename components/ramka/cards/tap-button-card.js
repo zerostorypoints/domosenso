@@ -92,6 +92,7 @@ class TapButtonCard extends HTMLElement {
     const c = this._config;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     const tall = c.rows >= 2;
+    const iconSize = Number.isFinite(c.icon_size) ? c.icon_size : tall ? 64 : 28;
     this.shadowRoot.innerHTML = `
       <style>
         ha-card {
@@ -105,7 +106,7 @@ class TapButtonCard extends HTMLElement {
         ha-card.disabled { cursor: default; opacity: 0.5; }
         .disabled ha-icon { --mdc-icon-size: ${tall ? 48 : 28}px; }
         .disabled .name { white-space: normal; text-align: center; overflow-wrap: anywhere; font-size: ${tall ? 14 : 15}px; }
-        ha-icon { --mdc-icon-size: ${tall ? 64 : 28}px; color: var(--state-icon-color, var(--primary-color)); }
+        ha-icon { --mdc-icon-size: ${iconSize}px; color: var(--state-icon-color, var(--primary-color)); }
         .name { font-size: ${tall ? 16 : 15}px; font-weight: 500; color: var(--primary-text-color); white-space: nowrap; }
         .name.hint { color: var(--warning-color, #ffa600); }
         .badge {
