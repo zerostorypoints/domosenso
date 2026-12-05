@@ -1,0 +1,6 @@
+# The values the demo home supplies to the screen-host component (its `inputs:` in component.yaml):
+# Alex and Sam's living room bar screen on a small PC, with the test page.
+prefix: living_room_screen
+name: Living room screen
+webhook_id: living-room-screen-0123456789abcdef
+test_page: true

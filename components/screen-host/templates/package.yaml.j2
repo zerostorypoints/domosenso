@@ -1,0 +1,56 @@
+[#
+  screen-host's Home Assistant side (SPEC-064): the helper the PC's agent follows, and what the agent
+  reports. The agent posts {"screen": on|off|unknown, "output", "agent"} every 60 s and after every
+  change, and {"event": "tap"} for a tap while the screen is off, to the webhook below (local only).
+#]
+[%- set prefix = inputs.prefix | default('screen_host') -%]
+[%- set name = inputs.name | default('Screen') -%]
+[%- set tap_name = name ~ ' last tap' -%]
+[%- set alive_name = name ~ ' alive' -%]
+input_boolean:
+  # No initial: HA restores the state across restarts, so a restart at night does not wake the screen.
+  [[ prefix ]]:
+    name: [[ name | yaml ]]
+    icon: mdi:monitor
+
+template:
+  - triggers:
+      - trigger: webhook
+        webhook_id: [[ inputs.webhook_id | yaml ]]
+        local_only: true
+        allowed_methods: [POST]
+    sensor:
+      - name: [[ name | yaml ]]
+        unique_id: [[ prefix ]]_reported
+        default_entity_id: sensor.[[ prefix ]]
+        icon: mdi:monitor-eye
+        state: >-
+          {{ trigger.json.screen if trigger.json is mapping and trigger.json.screen is defined
+             else this.state | default('unknown') }}
+        attributes:
+          output: >-
+            {{ trigger.json.output if trigger.json is mapping and trigger.json.output is defined
+               else this.attributes.output | default(none) }}
+          agent: >-
+            {{ trigger.json.agent if trigger.json is mapping and trigger.json.agent is defined
+               else this.attributes.agent | default(none) }}
+          last_seen: "{{ now().isoformat() }}"
+      - name: [[ tap_name | yaml ]]
+        unique_id: [[ prefix ]]_last_tap
+        default_entity_id: sensor.[[ prefix ]]_last_tap
+        icon: mdi:gesture-tap
+        device_class: timestamp
+        state: >-
+          {% if trigger.json is mapping and trigger.json.event | default('') == 'tap' %}{{ now().isoformat() }}
+          {%- elif this.state is defined and this.state not in ('unknown', 'unavailable') %}{{ this.state }}
+          {%- else %}{{ none }}{% endif %}
+
+  - binary_sensor:
+      # The PC's agent is alive: a report within the last 3 minutes.
+      - name: [[ alive_name | yaml ]]
+        unique_id: [[ prefix ]]_alive
+        default_entity_id: binary_sensor.[[ prefix ]]_alive
+        device_class: connectivity
+        state: >-
+          {% set seen = state_attr('sensor.[[ prefix ]]', 'last_seen') %}
+          {{ seen is not none and (now() - as_datetime(seen)) < timedelta(minutes=3) }}

@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "description": "Ein Touchscreen an einem Linux-PC, der eine App im Vollbild zeigt (eine Seite in Chromium oder eine beliebige App); Home Assistant schaltet den Bildschirm ein und aus, mit Lebenszeichen. Die Geräteschicht für jeden Medienbildschirm oder Bilderrahmen.",
+    "assistant": {
+      "explain": {
+        "title": "Über den Bildschirm-Host",
+        "description": "Der Bildschirm-Host ist ein Touchscreen an einem Linux-PC, der eine App im Vollbild zeigt; Home Assistant schaltet ihn ein und aus und sieht, dass der PC läuft. Die installierten Angaben sagen nicht, was der Bildschirm zeigt.",
+        "examples": [
+          "Was macht der Bildschirm-Host?"
+        ]
+      }
+    }
+  },
+  "test": {
+    "title": "Bildschirmtest",
+    "top_left": "Oben links",
+    "top_right": "Oben rechts",
+    "bottom_left": "Unten links",
+    "bottom_right": "Unten rechts",
+    "hint": "Jede Ecke antippen: die Welle zeigt, wo die Berührung ankam."
+  }
+}

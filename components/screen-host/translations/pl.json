@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "description": "Ekran dotykowy podłączony do komputera z Linuksem, wyświetlający jedną aplikację na pełnym ekranie (stronę w Chromium lub dowolną aplikację); Home Assistant włącza i wyłącza ekran i widzi, że komputer działa. Warstwa urządzenia dla dowolnego ekranu multimediów lub ramki na zdjęcia.",
+    "assistant": {
+      "explain": {
+        "title": "O ekranie z komputerem",
+        "description": "To ekran dotykowy podłączony do komputera z Linuksem, wyświetlający jedną aplikację na pełnym ekranie; Home Assistant włącza go i wyłącza oraz widzi, że komputer działa. Zainstalowane dane nie mówią, co ekran wyświetla.",
+        "examples": [
+          "Do czego służy ekran z komputerem?"
+        ]
+      }
+    }
+  },
+  "test": {
+    "title": "Test ekranu",
+    "top_left": "Lewy górny",
+    "top_right": "Prawy górny",
+    "bottom_left": "Lewy dolny",
+    "bottom_right": "Prawy dolny",
+    "hint": "Dotknij każdego rogu: fala pokazuje, gdzie trafił dotyk."
+  }
+}
