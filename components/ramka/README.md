@@ -151,8 +151,11 @@ input, render and review the normal deployment plan; never hand-edit the generat
 | swipe up / down | the next / previous page; the cycle restarts there |
 | swipe left / right | the next / previous view of the page on screen: plant pages, the photos of the series, round; the page's time restarts. Climate, air and status have one view and ignore it |
 | Exit on the controls (radar toggle's row) | tap: `exit_left`, the Overview with the sidebar; long press: the Ramka with kiosk-mode off (0.13.0; the top corners before) |
-| bottom-right corner | pause: the page and its view stay; a play button shows there, and a tap on it resumes with the page's full time |
+| bottom-right corner | pause: the page stays, its views keep turning; a play button shows there, and a tap on it resumes with the page's full time |
 
+- **A pause holds the page, not its views** (2026-12-05): the photos page goes on showing the series' next
+  photo every `photo_s`, the plants page turns every `plants_page_s`, the air page its rooms every
+  `air_page_s` (`script.<prefix>_paused_views`). Climate, status and the music have one view.
 - **The pause is Home Assistant state**, `input_boolean.<prefix>_paused`, not the browser's: the loop,
   its watchdog and every return to ambient read it. While paused, swipes change the view and keep the
   pause; the controls (a tap, the near zone) come and go and give back the paused page as it was.
@@ -175,6 +178,27 @@ input, render and review the normal deployment plan; never hand-edit the generat
 - **With "Controls on approach" on** (`input_boolean.<prefix>_near_enabled`), a hand within
   `near_cm` brings the controls up, and the corner goes with the rotation: the pause is then reached
   only from beyond `near_cm`, or with approach off (Settings, Controls).
+
+## Screen contract (SPEC-026, amendment of 2026-12-05)
+
+For a remote such as the knob: `sensor.<prefix>_screen` says what the Ramka shows and what it can be
+told to show; `script.<prefix>_screen_show` shows it.
+
+- **State**: an ambient page (`climate`, `air`, `plants`, `photos`, `status`), `music` while the
+  now-playing card shows, else the mode (`off`, `controls`, `calendar`).
+- **Attributes**: `component: ramka`, `screen_contract: 1`, `label` (the Ramka's name), `area`
+  (the radar's area, null if it has none), `screens` (`[{id, label, icon}]`: the pages in the
+  rotation, then `music` while a player plays and "Now playing while music plays" is on), `paused`
+  (the rotation stands still; false while the music holds the screen in takeover, whatever the
+  hidden page's pause), `pausable` (a pause works now: every page, and the music's turn in the
+  rotation music mode; false for the music in takeover and for off, controls, calendar), `views`
+  (true when a sideways step has somewhere to go: several plant pages, the photos, several air
+  rooms; false while the now-playing card shows).
+- **`script.<prefix>_screen_show`** with `screen: <id>`: only while the rotation shows (mode
+  `ambient`); an id not in `screens` does nothing. A page is shown paused (the loop stays still, the
+  music's turn or face is ended; the photos show the series' photo, a new series when it is over); `music` shows the now-playing card (in the rotation music mode,
+  paused on it). `pause`, `resume` and `view_step` are the other half of the contract; the pause
+  also works on the music's turn (SPEC-054 amendment 1).
 
 ## Air reading history with events
 

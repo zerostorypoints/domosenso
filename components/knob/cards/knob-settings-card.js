@@ -24,7 +24,7 @@
 //   - Home: the other rooms, shown or hidden, up / down, their views and player (what each
 //     summary shows);
 //   - Radar: the switch and the presence sensor;
-//   - Screen and steps: the start view (the select entity, with the apps' names: Home Assistant
+//   - Screen and steps: the start view and the screen the Screen app drives (select entities, with names: Home Assistant
 //     cannot translate `app:*` states) and the number entities, found by platform and translation
 //     key in hass.entities (the device's config_entries name this entry); a number row opens Home
 //     Assistant's more-info.
@@ -47,6 +47,7 @@ const GENERIC_ICON = "mdi:gesture-tap";
 // The integration's number entities (number.py SPECS), in the order the card lists them.
 export const NUMBER_KEYS = ["dim_after", "off_after", "wifi_off_after", "dim_level", "active_level", "volume_step", "brightness_step"];
 const START_VIEW_KEY = "start_view";
+const SCREEN_KEY = "screen";
 
 const STYLE = `
   :host { display: block; }
@@ -167,6 +168,10 @@ export function numberEntities(hass, entryId) {
 
 export function startViewEntity(hass, entryId) {
   return knobEntities(hass, entryId, "select", [START_VIEW_KEY])[START_VIEW_KEY];
+}
+
+export function screenEntity(hass, entryId) {
+  return knobEntities(hass, entryId, "select", [SCREEN_KEY])[SCREEN_KEY];
 }
 
 // The room's light as the integration picks it (model.py chosen_light): the area's lights (an
@@ -688,6 +693,7 @@ class KnobSettingsCard extends HTMLElement {
       h("h2", {}, this.t("device")),
       h("p", { class: "hint" }, this.t("device_hint")),
       this._startRow(),
+      this._screenRow(),
       NUMBER_KEYS.map((key) => h("button", { class: "row number", dataset: { key }, disabled: !ids[key],
         onclick: () => this._moreInfo(ids[key]) },
       h("span", { class: "label" }, this.t(`number_${key}`)),
@@ -697,24 +703,49 @@ class KnobSettingsCard extends HTMLElement {
   // The start view: the select entity's options with their names. Home Assistant cannot translate
   // a state with ':' in it (`app:media`), so its own dialog shows the raw value; this row does not.
   _startRow() {
-    const id = startViewEntity(this._hass, this._entry);
+    return this._selectRow(startViewEntity(this._hass, this._entry), "start", "start_view", (o) => this._startName(o));
+  }
+
+  // The screen the Screen app drives: auto, none, or a screen's sensor (its `label`, else its name).
+  _screenRow() {
+    return this._selectRow(screenEntity(this._hass, this._entry), "screen", "screen", (o) => this._screenName(o));
+  }
+
+  // One select entity as a row: `cls` names the row and the select, `key` the label's translation.
+  _selectRow(id, cls, key, name) {
     const state = id ? this._hass?.states?.[id] : null;
-    this._startShown = state ? JSON.stringify([state.state, state.attributes?.options]) : null;
-    const label = h("span", { class: "label" }, this.t("start_view"), h("small", {}, this.t(state ? "start_view_hint" : "number_missing")));
-    if (!state) return h("div", { class: "row start-row" }, label);
+    this[`_${cls}Shown`] = this._selectShown(id);
+    const label = h("span", { class: "label" }, this.t(key), h("small", {}, this.t(state ? `${key}_hint` : "number_missing")));
+    if (!state) return h("div", { class: `row ${cls}-row` }, label);
     const options = [...(state.attributes?.options || [])];
     if (!options.includes(state.state)) options.push(state.state);
-    const select = h("select", { class: "start-view", "aria-label": this.t("start_view"), dataset: { focus: "start-view" },
+    const select = h("select", { class: cls === "start" ? "start-view" : cls, "aria-label": this.t(key), dataset: { focus: `${cls}-select` },
       onchange: (ev) => this._hass.callService("select", "select_option", { entity_id: id, option: ev.target.value }) },
-    options.map((o) => h("option", { value: o }, this._startName(o))));
+    options.map((o) => h("option", { value: o }, name(o))));
     select.value = state.state;
-    return h("label", { class: "row start-row" }, label, select);
+    return h("label", { class: `row ${cls}-row` }, label, select);
+  }
+
+  // What a row shows: the select's state and options, and the screens' labels (they name its options).
+  _selectShown(id) {
+    const state = id ? this._hass?.states?.[id] : null;
+    if (!state) return null;
+    const options = state.attributes?.options;
+    const labels = (options || []).map((o) => this._screenName(o));
+    return JSON.stringify([state.state, options, labels]);
+  }
+
+  _screenName(option) {
+    if (option === "auto") return this.t("screen_auto");
+    if (option === "none") return this.t("screen_none");
+    const attrs = this._hass?.states?.[option]?.attributes;
+    return attrs?.label || attrs?.friendly_name || option;
   }
 
   _startName(option) {
     if (option === "last") return this.t("start_last");
     if (option === "launcher") return this.t("start_launcher");
-    const app = /^app:(shortcuts|media|light|room|home)$/.exec(option);
+    const app = /^app:(shortcuts|media|light|room|screen|home)$/.exec(option);
     return app ? this.t(`app_${app[1]}`) : option;
   }
 
@@ -727,14 +758,13 @@ class KnobSettingsCard extends HTMLElement {
 
   _updateNumbers() {
     if (this._status !== "ready") return;
-    const id = startViewEntity(this._hass, this._entry);
-    const state = id ? this._hass?.states?.[id] : null;
-    const shown = state ? JSON.stringify([state.state, state.attributes?.options]) : null;
-    const startRow = this.shadowRoot.querySelector(".start-row");
-    if (startRow && shown !== this._startShown) {
-      const focused = this.shadowRoot.activeElement?.dataset?.focus === "start-view";
-      const next = this._startRow();
-      startRow.replaceWith(next);
+    for (const [cls, id, build] of [["start", startViewEntity(this._hass, this._entry), () => this._startRow()],
+      ["screen", screenEntity(this._hass, this._entry), () => this._screenRow()]]) {
+      const row = this.shadowRoot.querySelector(`.${cls}-row`);
+      if (!row || this._selectShown(id) === this[`_${cls}Shown`]) continue;
+      const focused = this.shadowRoot.activeElement?.dataset?.focus === `${cls}-select`;
+      const next = build();
+      row.replaceWith(next);
       if (focused) next.querySelector("select")?.focus();
     }
     const ids = numberEntities(this._hass, this._entry);

@@ -44,6 +44,15 @@ What a home that runs 0.1.0 has to know:
     Wi-Fi transmits at 15 dBm at most. A charger is seen within 10 s by the rail's jump; after a
     boot at 4.0 V or more the percentage waits 10 minutes. The CPU runs at 160 MHz awake (240
     before). A new diagnostic entity, **Last reset**.
+11. **Screen app (amendment 24):** a launcher app that drives a screen with the screen contract
+    (the Ramka's `sensor.<prefix>_screen`, SPEC-026): a turn chooses its page (sent after 0.2 s of
+    rest) and pauses there, a tap pauses or resumes, a swipe steps the page's views. Needs the Ramka
+    with the contract and the integration with the Screen app; flash the new firmware. A new
+    select, **Screen** (Automatic, None or a screen), on the settings card; the start view may be
+    `app:screen`. The app sits before Home, so a saved "last" view opens the launcher once.
+12. **Calm launcher (amendment 25):** ring icons white, dimmed grey for Media paused or off and
+    Light off; only the highlighted entry takes its app's colour. Media's preview shows the state and
+    the volume only. Flash the new firmware.
 
 ## 0.1.0: first release
 

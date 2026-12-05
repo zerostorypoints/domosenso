@@ -258,13 +258,25 @@ static const char *const OVERVIEW_VIEW = "overview";
 
 // The apps in App's order: the names the model's `apps` and the start view (`app:<name>`) use,
 // their strings' keys and fallbacks, and their icons (icons.yaml).
-static const char *const APP_NAMES[APP_COUNT] = {"launcher", "shortcuts", "media", "light", "room", "home"};
-static const char *const APP_KEYS[APP_COUNT] = {"", "app_shortcuts", "app_media", "app_light", "app_room", "app_home"};
-static const char *const APP_FALLBACKS[APP_COUNT] = {"", "Shortcuts", "Media", "Light", "Room", "Home"};
-static const char *const APP_ICONS[APP_COUNT] = {"mdi:home", "mdi:lightning-bolt", "mdi:music", "mdi:lightbulb",
-                                                 "mdi:thermometer", "mdi:home"};
+// Screen's name is the screen's own label (the model's `screen.label`), APP_KEYS' only a fallback.
+static const char *const APP_NAMES[APP_COUNT] = {"launcher", "shortcuts", "media", "light", "room", "screen", "home"};
+static const char *const APP_KEYS[APP_COUNT] = {"",         "app_shortcuts", "app_media", "app_light",
+                                                "app_room", "app_screen",    "app_home"};
+static const char *const APP_FALLBACKS[APP_COUNT] = {"", "Shortcuts", "Media", "Light", "Room", "Screen", "Home"};
+static const char *const APP_ICONS[APP_COUNT] = {"mdi:home",        "mdi:lightning-bolt", "mdi:music", "mdi:lightbulb",
+                                                 "mdi:thermometer", "mdi:monitor",        "mdi:home"};
 // The view each app reports in its focus (Home: OVERVIEW_VIEW or "carousel", by subpage).
-static const char *const APP_VIEWS[APP_COUNT] = {"launcher", "shortcuts", "media", "light", "climate", "carousel"};
+static const char *const APP_VIEWS[APP_COUNT] = {"launcher", "shortcuts", "media", "light",
+                                                 "climate",  "screen",    "carousel"};
+// The Screen app: the view its events and values name, and the time after the last detent before
+// the highlighted screen is asked for (one call, never one per detent).
+static const char *const SCREEN_VIEW = "screen";
+static constexpr uint32_t SCREEN_SETTLE_MS = 200;
+// Its screens as dots on the lower rim: SCREEN_DOT px each, SCREEN_DOT_DEG apart, centred on 6
+// o'clock at SCREEN_DOT_R from the centre (inside the rim at 175, below the state line).
+static constexpr int SCREEN_DOT = 12;
+static constexpr int SCREEN_DOT_R = 140;
+static constexpr float SCREEN_DOT_DEG = 11.0f;
 
 // --- helpers ------------------------------------------------------------------------------------
 
@@ -343,8 +355,9 @@ void KnobUI::setup() {
   ota::get_global_ota_callback()->add_global_state_listener(this);  // no Wi-Fi off during an OTA
 #endif
   this->setup_power_management_();
-  // A new key for protocol v2's apps: v1's record (a mode, an area and a view) is not read as one.
-  this->last_pref_ = global_preferences->make_preference<LastView>(fnv1_hash("knob_last_view_3"));
+  // A new key whenever App's numbers move (v1's record was a mode, an area and a view; _4: Screen
+  // before Home), so an old record is not read as another app.
+  this->last_pref_ = global_preferences->make_preference<LastView>(fnv1_hash("knob_last_view_4"));
   if (!this->last_pref_.load(&this->last_)) {
     memset(&this->last_, 0, sizeof(this->last_));
   }
@@ -659,6 +672,10 @@ void KnobUI::loop() {
       t.active = false;
       expired = true;
     }
+  if (this->screen_toggle_.active && now - this->screen_toggle_.since_ms >= TOGGLE_HOLD_MS) {
+    this->screen_toggle_.active = false;
+    expired = true;
+  }
   if (expired) {
     ESP_LOGD(TAG, "toggle not confirmed after %u ms: asking for the values again", (unsigned) TOGGLE_HOLD_MS);
     if (this->online_ && this->model_ok_) {
@@ -674,6 +691,19 @@ void KnobUI::loop() {
   this->check_wifi_();
   this->check_fresh_();
   this->tick_progress_();
+  // The Screen app's choice, once the wheel has settled (SCREEN_SETTLE_MS without a detent).
+  if (this->screen_pick_at_ != 0 && now - this->screen_pick_at_ >= SCREEN_SETTLE_MS)
+    this->send_screen_pick_();
+  // A choice the screen never showed (the Ramka refused it, so no push came): after TOGGLE_HOLD_MS
+  // the highlight goes back to the screen on now.
+  if (!this->screen_sent_.empty() && this->screen_pick_at_ == 0 &&
+      (int32_t) (now - this->screen_sent_ms_) >= (int32_t) TOGGLE_HOLD_MS) {  // sent this loop: not yet
+    ESP_LOGD(TAG, "screen choice %s not shown after %u ms", this->screen_sent_.c_str(), (unsigned) TOGGLE_HOLD_MS);
+    this->screen_sent_.clear();
+    this->screen_pick_ = this->screen_current_();
+    if (this->app_ == App::SCREEN)
+      this->render_();
+  }
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
   if (this->test_duty_ >= 0 && now - this->test_duty_since_ms_ >= TEST_DUTY_MS) {
@@ -1244,6 +1274,19 @@ void KnobUI::set_model(const std::string &json) {
     if (this->shortcuts_.size() < MAX_SHORTCUTS && !str_of(a["id"]).empty())
       this->shortcuts_.push_back(
           Shortcut{str_of(a["id"]), cut_label(str_of(a["label"])), str_of(a["icon"]), a["confirm"] | false});
+  // The Screen app: the screen the integration chose for this knob. Another screen than before
+  // starts without values (its push follows the focus) and without a choice pending.
+  JsonObjectConst screen = root["screen"].as<JsonObjectConst>();
+  const std::string screen_entity = screen.isNull() || this->room_id_.empty() ? "" : str_of(screen["entity"]);
+  if (screen_entity != this->screen_entity_) {
+    this->screen_values_ = ScreenValues{};
+    this->screen_pick_ = -1;
+    this->screen_pick_at_ = 0;
+    this->screen_sent_.clear();
+  }
+  this->screen_entity_ = screen_entity;
+  this->screen_label_ = screen.isNull() ? "" : cut_label(str_of(screen["label"]));
+  this->screen_toggle_.active = false;
   this->home_.clear();
   for (JsonObjectConst e : root["home"].as<JsonArrayConst>()) {
     if (this->home_.size() >= MAX_HOME)
@@ -1266,6 +1309,7 @@ void KnobUI::set_model(const std::string &json) {
                        : app == App::MEDIA   ? !this->media_entity_.empty()
                        : app == App::LIGHT   ? !this->targets_.empty()
                        : app == App::ROOM    ? this->room_climate_
+                       : app == App::SCREEN  ? !this->screen_entity_.empty()
                                              : !this->home_.empty();
       if (has && this->apps_.size() < Launcher::MAX_ENTRIES)
         this->apps_.push_back(app);
@@ -1488,6 +1532,64 @@ void KnobUI::set_values(const std::string &json) {
       this->ov_playing_.clear();
     }
   }
+  // The Screen app's values (view screen, and the launcher's for its preview): the room's own.
+  JsonObjectConst scr = root["screen"].as<JsonObjectConst>();
+  if (!scr.isNull() && area == this->room_id_ && !this->screen_entity_.empty()) {
+    ScreenValues &s = this->screen_values_;
+    // The highlighted screen's id, to find it again in the new list.
+    const std::string picked =
+        this->screen_pick_ >= 0 && this->screen_pick_ < (int) s.screens.size() ? s.screens[this->screen_pick_].id : "";
+    s.known = true;
+    s.state = str_of(scr["state"]);
+    s.views = scr["views"] | false;
+    s.pausable = scr["pausable"] | false;  // an older integration without it: not pausable
+    const bool paused = scr["paused"] | false;
+    s.screens.clear();
+    for (JsonObjectConst e : scr["screens"].as<JsonArrayConst>())
+      if (s.screens.size() < MAX_SCREENS && !str_of(e["id"]).empty())
+        s.screens.push_back(ScreenEntry{str_of(e["id"]), cut_label(str_of(e["label"])), str_of(e["icon"])});
+    // A tap's pause or resume shows until a push confirms it, as Light's tap does.
+    PendingToggle &tg = this->screen_toggle_;
+    bool take = true;
+    if (tg.active) {
+      if (paused == tg.expect_on) {
+        ESP_LOGD(TAG, "pause of the screen confirmed after %u ms", (unsigned) (now - tg.since_ms));
+        tg.active = false;
+      } else if (now - tg.since_ms < TOGGLE_HOLD_MS) {
+        take = false;  // the push predates the tap
+      } else {
+        tg.active = false;
+      }
+    }
+    if (take)
+      s.paused = paused;
+    // The choice sent last, until the screen shows it (or TOGGLE_HOLD_MS): the highlight stays.
+    if (!this->screen_sent_.empty() && (s.state == this->screen_sent_ || now - this->screen_sent_ms_ >= TOGGLE_HOLD_MS))
+      this->screen_sent_.clear();
+    auto index_of = [&](const std::string &id) {
+      for (size_t i = 0; i < s.screens.size(); i++)
+        if (s.screens[i].id == id)
+          return (int) i;
+      return -1;
+    };
+    if (this->screen_pick_at_ != 0) {
+      // A choice pending: the highlight keeps its screen while the list still has it; else it
+      // goes back to the current one and the choice is dropped.
+      const int keep = index_of(picked);
+      if (keep >= 0) {
+        this->screen_pick_ = keep;
+      } else {
+        ESP_LOGD(TAG, "screen choice %s dropped: no longer offered", picked.c_str());
+        this->screen_pick_at_ = 0;
+        this->screen_pick_ = this->screen_current_();
+      }
+    } else if (!this->screen_sent_.empty() && index_of(this->screen_sent_) >= 0) {
+      this->screen_pick_ = index_of(this->screen_sent_);
+    } else {
+      this->screen_sent_.clear();
+      this->screen_pick_ = this->screen_current_();
+    }
+  }
   // Room's Air quality went with its last air reading: back to Climate.
   if (this->app_ == App::ROOM && this->sub_[(int) App::ROOM] >= this->subpages_(App::ROOM)) {
     this->sub_[(int) App::ROOM] = 0;
@@ -1681,7 +1783,11 @@ std::string KnobUI::state_text_(const std::string &state) const {
   return state;
 }
 
-std::string KnobUI::app_name_(App app) const { return this->str_(APP_KEYS[(int) app], APP_FALLBACKS[(int) app]); }
+std::string KnobUI::app_name_(App app) const {
+  if (app == App::SCREEN && !this->screen_label_.empty())
+    return this->screen_label_;  // the screen's own name ("Ramka")
+  return this->str_(APP_KEYS[(int) app], APP_FALLBACKS[(int) app]);
+}
 
 const char *KnobUI::app_icon_(App app) const { return icon_glyph(APP_ICONS[(int) app]); }
 
@@ -1703,6 +1809,8 @@ uint32_t KnobUI::app_color_(App app) const {
       const uint32_t color = level_color(level);
       return color == C_GREY ? C_TEXT : color;
     }
+    case App::SCREEN:
+      return C_SCREEN;
     case App::HOME:
       return C_HOME;
     case App::LAUNCHER:
@@ -1756,6 +1864,61 @@ bool KnobUI::room_has_air_() const {
     if (r.key != "temp" && r.key != "humidity")
       return true;
   return false;
+}
+
+// The Screen app: the screen rotates while its state is one of its screens (off, controls,
+// calendar and unavailable are not); the screen it shows, an index of its screens.
+int KnobUI::screen_current_() const {
+  const ScreenValues &s = this->screen_values_;
+  for (size_t i = 0; i < s.screens.size(); i++)
+    if (s.screens[i].id == s.state)
+      return i;
+  return -1;
+}
+
+bool KnobUI::screen_rotating_() const { return this->screen_values_.known && this->screen_current_() >= 0; }
+
+// The state line: "Rotation" or "Paused" with its glyph; the music in takeover (not paused and not
+// pausable: not a rotation step there) "Music while it plays". The music's turn in rotation
+// (pausable) reads like any page.
+std::string KnobUI::screen_state_line_() const {
+  const ScreenValues &s = this->screen_values_;
+  if (s.state == "music" && !s.paused && !s.pausable)
+    return std::string(icon_glyph("mdi:music")) + " " + this->str_("screen_music_plays", "Music while it plays");
+  return s.paused ? std::string(icon_glyph("mdi:pause")) + " " + this->str_("screen_paused", "Paused")
+                  : std::string(icon_glyph("mdi:play")) + " " + this->str_("screen_running", "Rotation");
+}
+
+// A state outside the rotation: off, its controls, its calendar; anything else (unavailable,
+// unknown, a screen missing from the list) "Unavailable"; "–" before any values.
+std::string KnobUI::screen_message_() const {
+  const std::string &state = this->screen_values_.state;
+  if (!this->screen_values_.known)
+    return "–";
+  if (state == "off" || state == "controls" || state == "calendar") {
+    const std::string key = "screen_" + state;
+    return this->str_(key.c_str(), state.c_str());
+  }
+  return this->str_("unavailable", "Unavailable");
+}
+
+// The highlighted screen, asked for once the wheel settled; nothing when it is the one showing.
+void KnobUI::send_screen_pick_() {
+  this->screen_pick_at_ = 0;
+  const ScreenValues &s = this->screen_values_;
+  if (!this->screen_rotating_() || this->screen_pick_ < 0 || this->screen_pick_ >= (int) s.screens.size())
+    return;
+  const std::string &id = s.screens[this->screen_pick_].id;
+  // Against the choice sent last while no push shows it yet: a quick turn back to the screen the
+  // stale values still call current is a choice to send.
+  if (id == (this->screen_sent_.empty() ? s.state : this->screen_sent_))
+    return;
+  this->check_online_();
+  if (!this->online_)
+    return;  // emit_ would drop it: no choice is held as sent
+  this->emit_(this->room_id_, SCREEN_VIEW, "action", std::string("screen:") + id, 0);
+  this->screen_sent_ = id;
+  this->screen_sent_ms_ = millis();
 }
 
 // Stands on `app` (the launcher when the model lacks it) and, in Home, on the subpage of
@@ -1910,6 +2073,24 @@ void KnobUI::step(int delta) {
     case App::ROOM:
       this->move_sub_(delta);  // no value: the next subpage (Climate, Air quality)
       return;
+    case App::SCREEN: {
+      // The highlight through the screens at once, stopping at the ends; loop() asks for it once
+      // the wheel settles. Off, in its controls or its calendar: nothing; nor before this view's
+      // values arrived (offline, or a list from an earlier visit).
+      const int n = this->screen_values_.screens.size();
+      if (!this->screen_rotating_() || n == 0 || !this->controls_ok_())
+        return;
+      const int from = this->screen_pick_ >= 0 ? this->screen_pick_ : this->screen_current_();
+      const int next = std::max(0, std::min(n - 1, from + delta));
+      if (next == from)
+        return;  // against the end
+      if (next == 0 || next == n - 1)
+        this->haptic_(HAPTIC_END);
+      this->screen_pick_ = next;
+      this->screen_pick_at_ = std::max<uint32_t>(1, millis());  // 0 means none pending
+      this->render_();
+      return;
+    }
   }
 }
 
@@ -2079,6 +2260,10 @@ void KnobUI::on_swipe_(lv_dir_t dir) {
     this->move_home_(delta);
   else if (this->app_ == App::MEDIA || this->app_ == App::LIGHT || this->app_ == App::ROOM)
     this->move_sub_(delta);
+  else if (this->app_ == App::SCREEN && this->screen_rotating_() && this->screen_values_.views && this->controls_ok_())
+    // Screen has one subpage: left and right step the screen's own views (the next photo, plants
+    // page, air room), sent; without views nothing.
+    this->emit_(this->room_id_, SCREEN_VIEW, "swipe", dir == LV_DIR_LEFT ? "left" : "right", 0);
 }
 
 // Controls act only when connected and the view's values have arrived since (fresh): after a
@@ -2162,6 +2347,23 @@ void KnobUI::on_tap_(lv_obj_t *target) {
       l->on = !l->on;
       l->brightness = l->on ? (l->last_on > 0 ? l->last_on : 100) : 0;
       *pending = PendingToggle{true, l->on, millis()};
+      this->render_();
+    }
+  } else if (target == this->screen_cont_) {
+    // Screen: a choice still settling goes at once (and the tap does nothing more); else pause or
+    // resume, shown at once until a push confirms it. Not while the screen does not rotate, nor
+    // on a running screen that cannot be paused (the music in takeover): nothing is sent.
+    PendingToggle &tg = this->screen_toggle_;
+    if (this->screen_pick_at_ != 0) {
+      this->send_screen_pick_();
+    } else if (tg.active && millis() - tg.since_ms < TOGGLE_REPEAT_MS) {
+      ESP_LOGD(TAG, "second tap on the screen within %u ms ignored", (unsigned) TOGGLE_REPEAT_MS);
+    } else if (this->screen_rotating_() && (this->screen_values_.paused || this->screen_values_.pausable) &&
+               this->controls_ok_()) {
+      ScreenValues &s = this->screen_values_;
+      this->emit_(area, SCREEN_VIEW, "tap", "play", 0);
+      s.paused = !s.paused;
+      tg = PendingToggle{true, s.paused, millis()};
       this->render_();
     }
   } else if (target == this->np_cont_) {
@@ -2724,6 +2926,26 @@ void KnobUI::build_() {
     this->k_dots_[i] = d;
   }
 
+  // Screen: the highlighted screen's icon over its name, the state line; the screens as dots on the
+  // lower rim (render_screen_ places them); a tap pauses or resumes, a swipe steps its views.
+  this->screen_cont_ = this->container_(this->scr_, true);
+  this->sc_icon_ = this->label_(this->screen_cont_, this->font_icons_, C_SCREEN, -52, 0);
+  this->sc_label_ = this->label_(this->screen_cont_, this->font_medium_, C_TEXT, -8, 250);
+  this->sc_state_ = this->label_(this->screen_cont_, this->font_small_, C_MUTED, 34, 250);
+  this->sc_message_ = this->label_(this->screen_cont_, this->font_medium_, C_MUTED, 0, 240);
+  lv_label_set_long_mode(this->sc_message_, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_height(this->sc_message_, LV_SIZE_CONTENT);
+  for (size_t i = 0; i < MAX_SCREENS; i++) {
+    lv_obj_t *d = lv_obj_create(this->screen_cont_);
+    lv_obj_remove_style_all(d);
+    lv_obj_set_size(d, SCREEN_DOT, SCREEN_DOT);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(d, 2, 0);
+    lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
+    this->sc_dots_[i] = d;
+  }
+
   this->top_ = this->label_(this->scr_, this->font_small_, C_MUTED, -124, 200);
   for (size_t i = 0; i < MAX_HOME; i++) {
     lv_obj_t *d = lv_obj_create(this->scr_);
@@ -2832,6 +3054,7 @@ void KnobUI::render_() {
   show(this->media_cont_, views && app == App::MEDIA && !now_playing && !sound);
   show(this->light_cont_, views && app == App::LIGHT);
   show(this->climate_cont_, views && app == App::ROOM);
+  show(this->screen_cont_, views && app == App::SCREEN);
   // The value arc only where turning sets a value (under a wheel a turn moves the wheel); the
   // views that show get the thin ring.
   const bool overview = views && app == App::HOME && this->area_() == HOME_ID;
@@ -2884,6 +3107,9 @@ void KnobUI::render_() {
       break;
     case App::ROOM:
       this->render_climate_();
+      break;
+    case App::SCREEN:
+      this->render_screen_();
       break;
     case App::HOME:
       this->render_home_();
@@ -2951,17 +3177,20 @@ void KnobUI::summary_lines_(const Summary &u, bool with_light, size_t title_poin
 // values of `<room>/launcher`).
 void KnobUI::render_launcher_(const std::string &offline) {
   std::vector<LauncherEntry> entries;
+  // A calm ring (iteration 3, SPEC-059 amendment 25): every icon white, the state as brightness
+  // (Media playing and Light on white, else dimmed grey); only the highlighted entry takes its
+  // app's colour (Launcher::render).
   for (App a : this->apps_) {
     const uint32_t color = this->app_color_(a);
-    uint32_t icon = color;
+    uint32_t icon = C_TEXT;
     if (a == App::MEDIA) {
       auto m = this->media_.find(this->room_id_);
-      icon = m != this->media_.end() && m->second.known && m->second.state == "playing" ? color : C_MUTED;
+      icon = m != this->media_.end() && m->second.known && m->second.state == "playing" ? C_TEXT : C_MUTED;
     } else if (a == App::LIGHT) {
       // On while any target (the room's light or a zone) is on.
       const bool any = std::any_of(this->light_.begin(), this->light_.end(),
                                    [](const LightValues &l) { return l.known && l.on; });
-      icon = any ? color : C_MUTED;
+      icon = any ? C_TEXT : C_MUTED;
     }
     entries.push_back(LauncherEntry{this->app_icon_(a), this->app_name_(a), color, icon});
   }
@@ -2977,8 +3206,8 @@ void KnobUI::render_launcher_(const std::string &offline) {
 }
 
 // The highlighted app's preview, the most important row first (the launcher leaves rows out from
-// the end where the ring has no room): Shortcuts its first three; Media the title, the artist, the
-// state and the volume; Light the brightness or "Off" and the scene; Room the temperature and the
+// the end where the ring has no room): Shortcuts its first three; Media the player's state and
+// its volume (no title or artist: Now playing has them); Light the brightness or "Off" and the scene; Room the temperature and the
 // air level; Home the apartment's temperature and air (the `overview` key, which `<room>/launcher`
 // carries as `_home/overview` does; set_values reads it from any view, so an older integration
 // without it leaves the last received).
@@ -2998,17 +3227,11 @@ std::vector<CentreRow> KnobUI::preview_(App app) const {
         break;
       }
       const MediaValues &m = it->second;
-      const bool inactive = player_inactive(m.state);
-      if (!inactive && !m.title.empty())
-        rows.push_back(CentreRow{m.title, true, C_TEXT});
-      if (!inactive && !m.artist.empty())
-        rows.push_back(CentreRow{m.artist, m.title.empty(), m.title.empty() ? C_TEXT : C_MUTED});
-      std::string state = this->state_text_(m.state);
-      if (!inactive && m.volume >= 0) {
+      rows.push_back(CentreRow{this->state_text_(m.state), true, m.state == "playing" ? C_MEDIA : C_MUTED});
+      if (!player_inactive(m.state) && m.volume >= 0) {
         snprintf(buf, sizeof(buf), "%d", m.volume);
-        state += std::string(" · ") + icon_glyph("mdi:volume-high") + " " + buf;
+        rows.push_back(CentreRow{std::string(icon_glyph("mdi:volume-high")) + " " + buf, false, C_MUTED});
       }
-      rows.push_back(CentreRow{state, rows.empty(), m.state == "playing" ? C_MEDIA : C_MUTED});
       break;
     }
     case App::LIGHT: {
@@ -3058,6 +3281,18 @@ std::vector<CentreRow> KnobUI::preview_(App app) const {
         rows.push_back(CentreRow{"–", true, C_MUTED});
       break;
     }
+    case App::SCREEN: {
+      // The screen it shows (its icon and name) and Rotation or Paused; else off, controls,
+      // calendar.
+      if (!this->screen_rotating_()) {
+        rows.push_back(CentreRow{this->screen_message_(), true, C_MUTED});
+        break;
+      }
+      const ScreenEntry &e = this->screen_values_.screens[this->screen_current_()];
+      rows.push_back(CentreRow{std::string(icon_glyph(e.icon)) + " " + e.label, true, C_TEXT});
+      rows.push_back(CentreRow{this->screen_state_line_(), false, this->screen_values_.paused ? C_MUTED : C_SCREEN});
+      break;
+    }
     case App::HOME:
       rows.push_back(CentreRow{this->ov_temp_.empty() ? "–" : this->ov_temp_, true, this->ov_temp_.empty() ? C_MUTED : C_TEXT});
       if (!this->ov_air_.empty())
@@ -3067,6 +3302,48 @@ std::vector<CentreRow> KnobUI::preview_(App app) const {
       break;
   }
   return rows;
+}
+
+// Screen: the highlighted screen (the one showing, or the one a turn picked) large with its name,
+// the state line; the screens as dots on the lower rim, the one showing filled, the highlight
+// outlined. Not rotating: its message alone.
+void KnobUI::render_screen_() {
+  const ScreenValues &s = this->screen_values_;
+  const bool rotating = this->screen_rotating_();
+  show(this->sc_icon_, rotating);
+  show(this->sc_label_, rotating);
+  show(this->sc_state_, rotating);
+  show(this->sc_message_, !rotating);
+  const int n = rotating ? std::min<int>(s.screens.size(), MAX_SCREENS) : 0;
+  const int current = this->screen_current_();
+  const int pick = this->screen_pick_ >= 0 && this->screen_pick_ < n ? this->screen_pick_ : current;
+  for (int i = 0; i < (int) MAX_SCREENS; i++) {
+    lv_obj_t *d = this->sc_dots_[i];
+    if (i >= n || n < 2) {
+      show(d, false);
+      continue;
+    }
+    show(d, true);
+    // Clockwise from left to right along the bottom: the first screen on the left.
+    const float deg = 90.0f + ((n - 1) / 2.0f - i) * SCREEN_DOT_DEG;
+    const float rad = deg * (float) M_PI / 180.0f;
+    lv_obj_align(d, LV_ALIGN_CENTER, (int) lroundf(SCREEN_DOT_R * cosf(rad)), (int) lroundf(SCREEN_DOT_R * sinf(rad)));
+    const bool filled = i == current;
+    const bool outlined = i == pick && pick != current;
+    lv_obj_set_style_bg_color(d, lv_color_hex(filled ? C_SCREEN : outlined ? C_BG : C_GREY), 0);
+    lv_obj_set_style_border_color(d, lv_color_hex(outlined ? C_SCREEN : filled ? C_SCREEN : C_GREY), 0);
+  }
+  if (!rotating) {
+    set_text(this->sc_message_, this->screen_message_());
+    return;
+  }
+  const ScreenEntry &e = s.screens[pick];
+  set_text(this->sc_icon_, icon_glyph(e.icon));
+  set_text(this->sc_label_, e.label);
+  // The highlight differs from the screen showing: its name in the app's colour until it shows.
+  lv_obj_set_style_text_color(this->sc_label_, lv_color_hex(pick != current ? C_SCREEN : C_TEXT), 0);
+  set_text(this->sc_state_, this->screen_state_line_());
+  lv_obj_set_style_text_color(this->sc_state_, lv_color_hex(s.paused ? C_MUTED : C_SCREEN), 0);
 }
 
 // Home: the overview (`_home`), then another room's summary (values `summary` of `<area>/carousel`),

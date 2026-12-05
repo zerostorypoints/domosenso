@@ -276,6 +276,8 @@
     the sideways swipes, as the plant pages are. -#]
 [%- set air_rooms = inputs.air_rooms | default([]) -%]
 [%- set air_many = air_rooms | length > 1 -%]
+[#- The pages with views a pause keeps turning (the plant pages, the series' photos, the air rooms). -#]
+[%- set view_pages = (['air'] if 'air' in pages and air_many else []) + (['plants'] if 'plants' in pages else []) + (['photos'] if 'photos' in pages else []) -%]
 [%- set air_page_s_default = 15 -%]
 [%- if air_many -%][%- set _ = settings.append(('input_number', 'air_page_s', 'air', 'air', air_page_s_default)) -%][%- endif -%]
 [%- set air_colours = {'good': 'green', 'fair': 'amber', 'poor': 'red'} -%]
@@ -908,6 +910,70 @@ template:
             [[ switched_on() ]]{{ ns.on if ns.on else [[ pages[:1] | tojson ]] }}
           all_off: >-
             [[ switched_on() ]]{{ ns.on | count == 0 }}
+      # The screen contract (SPEC-026, amendment of 2026-12-05): what the Ramka shows and what it can be told to
+      # show, for a remote such as the knob. The state is the screen on the wall: an ambient page, or
+      # music while the now-playing card shows, else the tablet's mode (off, controls, calendar).
+      # `screens` is what script.[[ p ]]_screen_show accepts, in rotation order, music last while a
+      # player plays and its view is switched on. Labels are the page names of the settings pages.
+      - name: [[ named(' screen') ]]
+        unique_id: [[ p ]]_screen
+        default_entity_id: sensor.[[ p ]]_screen
+        icon: mdi:tablet-dashboard
+        state: >-
+          {% set mode = states('input_select.[[ p ]]_mode') %}
+          {% if mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
+        attributes:
+          component: ramka
+          screen_contract: 1
+          label: [[ named('') ]]
+          area: >-
+[%- if radar %]
+            {{ area_id('[[ radar.presence ]]') }}
+[%- else %]
+            {{ none }}
+[%- endif %]
+          screens: >-
+            {% set labels = {'climate': 'Climate', 'air': 'Air', 'plants': 'Plants', 'photos': 'Photos', 'status': 'Status'} %}
+            {% set icons = {'climate': 'mdi:thermometer', 'air': 'mdi:air-filter', 'plants': 'mdi:flower', 'photos': 'mdi:image', 'status': 'mdi:information'} %}
+            {% set ns = namespace(l=[]) %}
+            {% for id in [[ live ]] %}{% set ns.l = ns.l + [{'id': id, 'label': labels[id], 'icon': icons[id]}] %}{% endfor %}
+            {% if is_state('binary_sensor.[[ p ]]_media_playing', 'on') and is_state('input_boolean.[[ p ]]_page_music', 'on') %}{% set ns.l = ns.l + [{'id': 'music', 'label': 'Music', 'icon': 'mdi:music'}] %}{% endif %}
+            {{ ns.l | tojson }}
+          # Paused as the knob sees it: not while takeover music is the whole screen (the hidden
+          # page's pause stays, but nothing on the wall is paused).
+          paused: >-
+[%- if mp %]
+            {{ is_state('input_boolean.[[ p ]]_paused', 'on')
+               and (is_state('binary_sensor.[[ p ]]_music_view', 'off') or is_state('input_select.[[ p ]]_music_mode', 'rotation')) }}
+[%- else %]
+            {{ is_state('input_boolean.[[ p ]]_paused', 'on') and is_state('binary_sensor.[[ p ]]_music_view', 'off') }}
+[%- endif %]
+          # Pause means something: the rotation shows, or the music's turn in the music mode rotation
+          # (not the card that is the whole screen in takeover, nor off, controls, calendar).
+          pausable: >-
+[%- if mp %]
+            {{ is_state('input_select.[[ p ]]_mode', 'ambient')
+               and (is_state('binary_sensor.[[ p ]]_music_view', 'off') or is_state('input_select.[[ p ]]_music_mode', 'rotation')) }}
+[%- else %]
+            {{ is_state('input_select.[[ p ]]_mode', 'ambient') and is_state('binary_sensor.[[ p ]]_music_view', 'off') }}
+[%- endif %]
+          # The page on screen has views; never while the music card covers it.
+          views: >-
+            {% set here = states('input_select.[[ p ]]_ambient') %}
+[%- if 'plants' in pages %]
+            [[ plant_pages() ]]
+[%- endif %]
+            {{ is_state('binary_sensor.[[ p ]]_music_view', 'off') and (false
+[%- if 'plants' in pages %]
+               or (here == 'plants' and pages > 1)
+[%- endif %]
+[%- if 'photos' in pages %]
+               or here == 'photos'
+[%- endif %]
+[%- if 'air' in pages and air_many %]
+               or here == 'air'
+[%- endif %]
+               ) }}
 [%- if music_visual %]
 [%- set select = "states('input_select." ~ p ~ "_music_template')" %]
 [%- macro number(entity, default) %]states('[[ entity ]]') | float([[ default ]])[% endmacro %]
@@ -1310,9 +1376,28 @@ script:
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
+      [%- if mp %]
+      # The music view off, or the now-playing card's turn in the music mode rotation (the turn
+      # stops, the card stays; screen_show and the knob pause it the same way). In takeover the
+      # card is the whole screen: nothing to pause.
+      - condition: template
+        value_template: "{{ is_state('binary_sensor.[[ p ]]_music_view', 'off') or is_state('input_select.[[ p ]]_music_mode', 'rotation') }}"
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_music_mode
+            state: rotation
+          - condition: state
+            entity_id: script.[[ p ]]_music_turn
+            state: "on"
+        then:
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_music_turn
+      [%- else %]
       - condition: state
         entity_id: binary_sensor.[[ p ]]_music_view
         state: "off"
+      [%- endif %]
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.[[ p ]]_paused
@@ -1324,6 +1409,121 @@ script:
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.[[ p ]]_paused
+      [%- if mp %]
+      # A paused music turn (its script stopped, the card still shown) goes on as after a turn: the
+      # card's switch goes off and the rotation continues.
+      - if:
+          - condition: state
+            entity_id: input_boolean.[[ p ]]_music_turn
+            state: "on"
+          - condition: state
+            entity_id: script.[[ p ]]_music_turn
+            state: "off"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.[[ p ]]_music_turn
+      [%- endif %]
+  # Show one screen (the screen contract, sensor.[[ p ]]_screen): the page, paused on it, as the
+  # knob asks. Only while the rotation runs, and only a screen in the sensor's list. The page is
+  # chosen and paused before the music goes, so the loop does not start on the music's end.
+  [[ p ]]_screen_show:
+    alias: [[ named(' screen show') ]]
+    icon: mdi:monitor-eye
+    mode: queued
+    max: 3
+    fields:
+      screen:
+        description: An id from the screens attribute of sensor.[[ p ]]_screen.
+        example: air
+    sequence:
+      - condition: state
+        entity_id: input_select.[[ p ]]_mode
+        state: ambient
+      - condition: template
+        value_template: "{{ screen in (state_attr('sensor.[[ p ]]_screen', 'screens') or []) | map(attribute='id') | list }}"
+      - choose:
+          [%- if mp %]
+          - conditions:
+              - condition: template
+                value_template: "{{ screen == 'music' }}"
+            sequence:
+              - if:
+                  - condition: state
+                    entity_id: input_select.[[ p ]]_music_mode
+                    state: rotation
+                then:
+                  - action: script.turn_off
+                    target:
+                      entity_id: script.[[ p ]]_music_turn
+                  # Paused first: ambient_stop then keeps the page, and the card's switch does not
+                  # make it reset the hidden page.
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.[[ p ]]_paused
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.[[ p ]]_music_turn
+                else:
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.[[ p ]]_ambient_music
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.[[ p ]]_paused
+          [%- else %]
+          - conditions:
+              - condition: template
+                value_template: "{{ false }}"
+            sequence:
+              - stop: No music in this home.
+          [%- endif %]
+        default:
+          # Paused before the page changes: a step from the last page to the first would start the
+          # music's turn (automation [[ p ]]_music_turn_start) while the rotation is not paused.
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.[[ p ]]_paused
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.[[ p ]]_ambient
+            data:
+              option: "{{ screen }}"
+          [%- if mp %]
+          - if:
+              - condition: state
+                entity_id: input_select.[[ p ]]_music_mode
+                state: rotation
+            then:
+              - if:
+                  - condition: state
+                    entity_id: input_boolean.[[ p ]]_music_turn
+                    state: "on"
+                then:
+                  - action: script.turn_off
+                    target:
+                      entity_id: script.[[ p ]]_music_turn
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.[[ p ]]_music_turn
+            else:
+              - if:
+                  - condition: state
+                    entity_id: binary_sensor.[[ p ]]_music_view
+                    state: "on"
+                then:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.[[ p ]]_ambient_music
+          [%- endif %]
+[%- if 'photos' in pages %]
+          # As ambient_next paused onto the photos: the series' photo, a new series when it is over.
+          - if:
+              - condition: template
+                value_template: "{{ screen == 'photos' }}"
+            then:
+              - action: script.[[ p ]]_photo_show
+[%- endif %]
 [%- if 'air' in pages %]
   [[ p ]]_air_trend_open:
     alias: [[ named(' air trend open') ]]
@@ -1429,6 +1629,9 @@ script:
       step:
         description: 1 for the next view, -1 for the previous one.
         example: 1
+      ticker:
+        description: True when the pause's own ticker steps, so it is not restarted by its own step.
+        example: false
     sequence:
       - condition: state
         entity_id: input_select.[[ p ]]_mode
@@ -1450,7 +1653,7 @@ script:
                 data:
                   value: >-
                     {% set step = step | int(1) %}[[ air_page_turn('step') ]]
-              # Running: the room starts again with its full time; paused, it stays.
+              # Running: the room starts again with its full time; paused, the pause's ticker goes on from it.
               - if:
                   - condition: state
                     entity_id: input_boolean.[[ p ]]_paused
@@ -1472,7 +1675,7 @@ script:
                 data:
                   value: >-
                     [[ plant_pages() ]]{% set step = step | int(1) %}[[ plant_page_turn('step') ]]
-              # Running: the page starts again with its full time; paused, it stays.
+              # Running: the page starts again with its full time; paused, the pause's ticker goes on from it.
               - if:
                   - condition: state
                     entity_id: input_boolean.[[ p ]]_paused
@@ -1504,7 +1707,7 @@ script:
                     timeout: 5
                     continue_on_timeout: true
               - action: script.[[ p ]]_photo_show
-              # Running: the page starts again with its full time; paused, it stays.
+              # Running: the page starts again with its full time; paused, the pause's ticker goes on from it.
               - if:
                   - condition: state
                     entity_id: input_boolean.[[ p ]]_paused
@@ -1514,6 +1717,18 @@ script:
                     target:
                       entity_id: script.[[ p ]]_ambient_loop
 [%- endif %]
+      # Paused: the views keep turning from this step on (script [[ p ]]_paused_views), a full time
+      # after it, unless this step is the ticker's own.
+      - if:
+          - condition: state
+            entity_id: input_boolean.[[ p ]]_paused
+            state: "on"
+          - condition: template
+            value_template: "{{ not (ticker | default(false)) }}"
+        then:
+          - action: script.turn_on
+            target:
+              entity_id: script.[[ p ]]_paused_views
 [%- endif %]
 [%- if 'photos' in pages %]
   # The series' photo on screen (SPEC-026), a new series first when it is over or empty: the photos
@@ -1571,6 +1786,77 @@ script:
           {{ state_attr('sensor.[[ p ]]_photo_series', 'photos') == picks and state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == 0 }}
         timeout: 5
         continue_on_timeout: true
+[%- endif %]
+[%- if view_pages %]
+[%- set delays = [] %]
+[%- if 'air' in view_pages %][%- set _ = delays.append("'air': states('input_number." ~ p ~ "_air_page_s') | int(" ~ air_page_s_default ~ ")") -%][%- endif %]
+[%- if 'plants' in view_pages %][%- set _ = delays.append("'plants': states('input_number." ~ p ~ "_plants_page_s') | int(" ~ plant_defaults_live.plants_page_s ~ ")") -%][%- endif %]
+[%- if 'photos' in view_pages %][%- set _ = delays.append("'photos': states('input_number." ~ p ~ "_photo_s') | int(" ~ photo_defaults.photo_s ~ ")") -%][%- endif %]
+  # A pause holds the page, not its views (SPEC-026, owner 2026-12-05): while the rotation is paused
+  # on a page with views, they keep turning at the loop's pace: the series' next photo every
+  # photo_s (a new series when it is over), the plant pages every plants_page_s, the air rooms every
+  # air_page_s (not while the air trend chart holds the room). The step is view_step's. Started and
+  # stopped by automation [[ p ]]_paused_views; a step by hand restarts the wait.
+  [[ p ]]_paused_views:
+    alias: [[ named(' paused views') ]]
+    icon: mdi:timer-sand
+    mode: restart
+    sequence:
+      - repeat:
+          while:
+            - condition: state
+              entity_id: input_select.[[ p ]]_mode
+              state: ambient
+            - condition: state
+              entity_id: input_boolean.[[ p ]]_paused
+              state: "on"
+            - condition: state
+              entity_id: binary_sensor.[[ p ]]_music_view
+              state: "off"
+          sequence:
+            - variables:
+                page: "{{ states('input_select.[[ p ]]_ambient') }}"
+            # A page without views is looked at again in 5 s: it may have changed.
+            - delay:
+                seconds: >-
+                  {{ {[[ delays | join(', ') ]]}.get(page, 5) }}
+            - if:
+                - condition: state
+                  entity_id: input_boolean.[[ p ]]_paused
+                  state: "on"
+                - condition: state
+                  entity_id: binary_sensor.[[ p ]]_music_view
+                  state: "off"
+                - condition: template
+                  value_template: "{{ page == states('input_select.[[ p ]]_ambient') and page in [[ view_pages | tojson | replace('"', "'") ]] }}"
+[%- if 'air' in view_pages %]
+                - condition: template
+                  value_template: "{{ page != 'air' or not is_state('timer.[[ p ]]_air_trend', 'active') }}"
+[%- endif %]
+              then:
+                - choose:
+[%- if 'photos' in view_pages %]
+                    # Photos as the loop's photo stage: the next photo of the series with no wrap, so
+                    # photo_show takes a new series when this one is over.
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ page == 'photos' }}"
+                      sequence:
+                        - variables:
+                            index: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) }}"
+                        - event: [[ p ]]_photo_series
+                          event_data:
+                            index: "{{ index + 1 }}"
+                        - wait_template: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) == index + 1 }}"
+                          timeout: 5
+                          continue_on_timeout: true
+                        - action: script.[[ p ]]_photo_show
+[%- endif %]
+                  default:
+                    - action: script.[[ p ]]_view_step
+                      data:
+                        step: 1
+                        ticker: true
 [%- endif %]
 [%- if calendars %]
   # The calendar screen, from the calendar button on the controls. Same hold rules as the
@@ -2783,6 +3069,18 @@ automation:
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.[[ p ]]_music_turn
+      # A paused turn (pause, or the knob's screen_show music) ends with the card: the rotation
+      # goes on. Leaving ambient is pause_end's, not this.
+      - if:
+          - condition: state
+            entity_id: input_boolean.[[ p ]]_paused
+            state: "on"
+          - condition: template
+            value_template: "{{ trigger.entity_id != 'input_select.[[ p ]]_mode' }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.[[ p ]]_paused
 [%- endif %]
 [%- if music_visual %]
   # audio-sensor sends its fast data only while someone can see it: the watching flag is on while
@@ -2842,6 +3140,48 @@ automation:
           entity_id: input_select.[[ p ]]_music_eq
         data:
           option: "[[ eq_none ]]"
+[%- endif %]
+[%- if view_pages %]
+  # script.[[ p ]]_paused_views runs while the rotation is paused with the music view off, and starts
+  # again on a new page (or a new pause); it stops with resume, the screen leaving ambient or the music.
+  - id: [[ p ]]_paused_views
+    alias: [[ named(' paused views') ]]
+    description: "A pause on a page with views: the views keep turning; resume, the music or leaving ambient stop it."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id:
+          - input_boolean.[[ p ]]_paused
+          - input_select.[[ p ]]_ambient
+          - input_select.[[ p ]]_mode
+          - binary_sensor.[[ p ]]_music_view
+[%- if 'air' in view_pages %]
+      # The air trend chart closing gives the room its full time again, as for the loop.
+      - trigger: state
+        entity_id: timer.[[ p ]]_air_trend
+        to: idle
+[%- endif %]
+      - trigger: homeassistant
+        event: start
+    actions:
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_mode
+            state: ambient
+          - condition: state
+            entity_id: input_boolean.[[ p ]]_paused
+            state: "on"
+          - condition: state
+            entity_id: binary_sensor.[[ p ]]_music_view
+            state: "off"
+        then:
+          - action: script.turn_on
+            target:
+              entity_id: script.[[ p ]]_paused_views
+        else:
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_paused_views
 [%- endif %]
   # The screen off ends a pause (SPEC-026): whoever comes next gets the rotation.
   - id: [[ p ]]_pause_end

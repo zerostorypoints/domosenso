@@ -2,6 +2,17 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.31.0 — the screen contract, a pause keeps the views turning
+
+New `sensor.<prefix>_screen` and `script.<prefix>_screen_show` ([README](README.md#screen-contract-spec-026-amendment-of-2026-12-05)),
+and `pause` now also works on the now-playing card's turn in the rotation music mode (`resume`
+ends a paused turn, and so does the player stopping). No input and no setting changes.
+A pause (the corner, or a remote's `screen_show`) now holds the page, not its views: a paused
+photos, plants or air page goes on turning its photos, plant pages or rooms (`script.<prefix>_paused_views`).
+
+- **Every home**: render, deploy, reload Home Assistant's templates and scripts (a restart is not
+  needed for the new entities, but the templates and automations change). No action.
+
 ## 0.30.0 — dishwasher history and tiled Controls
 
 - **Dishwasher**: configure Dishwasher Duty against the Home Assistant appliance-state sensor
