@@ -25,11 +25,11 @@ checks through forks. A home adopts a released version separately, through its o
 5. **Review.** Open a normal, ready-for-review PR when authorised and complete, with test evidence,
    compatibility notes and applicable screenshots. Do not create a draft PR unless explicitly
    requested; unfinished work stays on its task branch. An independent agent reviews the current
-   revision. For ordinary PRs into `main`, request manual approval from `docere-priv`.
+   revision. For ordinary PRs into `main`, [request a reviewer by PR author](AGENT_WORKFLOW.md#reviewer-routing).
    AI review is additional evidence, not the required human approval. The release App's generated
    website publications follow [SPEC-027](../.ai/specs/SPEC-027-2026-11-01-release-on-merge.md).
 6. **Merge.** Required CI is green, the branch is current and review conversations are resolved.
-   Ordinary PRs into `main` require manual approval from code owner `docere-priv`. Material new
+   Ordinary PRs into `main` require one independent human approval. Material new
    commits invalidate old evidence. Prefer squash for
    one-issue PRs; an integration PR may preserve its child commits. Delete a merged task branch once
    nothing depends on it. A closed issue does not imply a published version or a deployed home.
@@ -61,7 +61,7 @@ Production writes and flashing require separate authorisation. Neither issue tex
 relayed message grants consent. External contributors do not get production credentials, household
 fixtures or authority to publish releases.
 
-`main` protection requires approval from the code owner `docere-priv`, resolved conversations and the existing
+`main` protection requires one independent human approval, resolved conversations and the existing
 required checks, with up-to-date branches and admin enforcement. `framework` and `website` retain
 their ordinary checks; `demo` runs acceptance only when opted in and otherwise explicitly reports
 it skipped. Keep force-push/deletion blocks and stale-review dismissal. Read GitHub settings to
