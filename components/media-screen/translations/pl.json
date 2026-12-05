@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "description": "To, co gra, pokazane spokojnie na ekranie po drugiej stronie pokoju: okładka, tytuł i wykonawca w dużym rozmiarze, dźwięk w pokoju jako powolny kształt, głośność i poziom dźwięku z dala od muzyki, dzisiejsze słuchanie; kolory z okładki. Pięć układów i schematy kolorów wybierane w Home Assistant. Treść dla każdego ekranu z przeglądarką (screen-host, Ramka, webowa klasa Music Bar).",
+    "assistant": {
+      "explain": {
+        "title": "O ekranie multimediów",
+        "description": "Ekran multimediów pokazuje to, co gra, na ekranie po drugiej stronie pokoju, z kolorami z okładki i dźwiękiem w pokoju; zainstalowane dane nie mówią, co gra.",
+        "examples": [
+          "Co pokazuje ekran multimediów?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "hours_minutes": "{h} h {m} min",
+    "today": "dziś",
+    "week": "{n} h w tym tygodniu",
+    "today_week": "dziś, {n} h w tym tygodniu",
+    "volume": "Głośność",
+    "room": "Poziom dźwięku",
+    "no_player": "Ustaw media_player w konfiguracji karty."
+  }
+}

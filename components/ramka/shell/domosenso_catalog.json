@@ -36,6 +36,9 @@
   "media": {
    "page": true
   },
+  "media-screen": {
+   "page": false
+  },
   "plants": {
    "page": true
   },
@@ -50,6 +53,9 @@
   },
   "roon": {
    "page": true
+  },
+  "screen-host": {
+   "page": false
   },
   "timers": {
    "page": true

@@ -1,0 +1,67 @@
+[#
+  media-screen's Home Assistant side (SPEC-065): the look chosen from the sofa (layout, background,
+  grain, corner correction) and the content announcement other screens find it by (the screen
+  content contract, version 1).
+#]
+[%- set p = inputs.prefix | default('media_screen') -%]
+[%- set name = inputs.name | default('Media screen') -%]
+[%- set layout_name = name ~ ' layout' -%]
+[%- set style_name = name ~ ' colour scheme' -%]
+[%- set strength_name = name ~ ' cover colour' -%]
+[%- set corner_name = name ~ ' corner correction' -%]
+[%- set grain_name = name ~ ' grain' -%]
+[%- set content_name = name ~ ' screen content' -%]
+[%- set classes = [inputs['class'] | default('bar-1920x720')] -%]
+[%- set path = '/' ~ (inputs.dashboard_url | default('media-screen')) ~ '/0' -%]
+input_select:
+  [[ p ]]_layout:
+    name: [[ layout_name | yaml ]]
+    icon: mdi:view-split-vertical
+    options: [Sleeve, Record, Diary, Passage, Portrait]
+  # From the cover: a dark tint of the cover (strength below); Black; Warm card: a lifted warm dark
+  # that hides a cold backlight glow. The accents stay the cover's in every style.
+  [[ p ]]_background_style:
+    name: [[ style_name | yaml ]]
+    icon: mdi:palette-outline
+    options: [From the cover, Black, Warm card]
+
+input_number:
+  # With "From the cover": how much of the cover's colour the background keeps; 0 is black.
+  [[ p ]]_background:
+    name: [[ strength_name | yaml ]]
+    icon: mdi:circle-half-full
+    min: 0
+    max: 20
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+  # Darkens one corner of the picture against an uneven backlight (0 off).
+  [[ p ]]_corner:
+    name: [[ corner_name | yaml ]]
+    icon: mdi:vector-radius
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+
+input_boolean:
+  # A fine, still grain like a paper sleeve: uneven light shows less on a texture.
+  [[ p ]]_grain:
+    name: [[ grain_name | yaml ]]
+    icon: mdi:texture-box
+
+template:
+  - sensor:
+      # The screen content contract (SPEC-065): a screen lists this content and shows its path.
+      - name: [[ content_name | yaml ]]
+        unique_id: [[ p ]]_screen_content
+        default_entity_id: sensor.[[ p ]]_screen_content
+        icon: mdi:monitor
+        state: [[ name | yaml ]]
+        attributes:
+          screen_content: 1
+          component: media-screen
+          label: [[ name | yaml ]]
+          path: [[ path | yaml ]]
+          classes: '{{ [[ classes | tojson ]] }}'

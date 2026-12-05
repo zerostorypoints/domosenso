@@ -493,6 +493,8 @@ def _report_outside_ha(home: HomeConfig, lock: Lock, catalog, rep: Reporter) -> 
                 rep.line("service", cid, service["name"], *how, "(manual)")
             elif service.get("kind") == "firmware":
                 rep.line("firmware", cid, service["name"], str(service["version"]), "(manual)")
+            elif service.get("kind") == "host":  # SPEC-064: installed on another machine by its script
+                rep.line("host", cid, service["name"], f"services/{service['name']}/{service['install']}", "(manual)")
         wanted.update((artifacts.get("esphome") or {}).get("secrets") or [])
     if wanted:
         present = _secret_keys(home.esphome_dir / "secrets.yaml")

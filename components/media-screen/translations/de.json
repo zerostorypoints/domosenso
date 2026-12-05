@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "description": "Was gerade läuft, ruhig gezeigt auf einem Bildschirm quer durch den Raum: das Cover, Titel und Interpret gross, der Klang des Raums als langsame Form, Lautstärke und Raumpegel getrennt von der Musik, das heutige Hören; Farben aus dem Cover. Fünf Layouts und Farbschemas, gewählt in Home Assistant. Inhalt für jeden Bildschirm mit Browser (screen-host, eine Ramka, die Web-Klasse der Music Bar).",
+    "assistant": {
+      "explain": {
+        "title": "Über den Medienbildschirm",
+        "description": "Der Medienbildschirm zeigt, was gerade läuft, auf einem Bildschirm quer durch den Raum, mit Farben aus dem Cover und dem Klang des Raums; die installierten Angaben sagen nicht, was läuft.",
+        "examples": [
+          "Was zeigt der Medienbildschirm?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "hours_minutes": "{h} h {m} min",
+    "today": "heute",
+    "week": "{n} h diese Woche",
+    "today_week": "heute, {n} h diese Woche",
+    "volume": "Lautstärke",
+    "room": "Raumpegel",
+    "no_player": "media_player in der Kartenkonfiguration angeben."
+  }
+}

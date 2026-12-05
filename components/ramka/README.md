@@ -200,6 +200,13 @@ told to show; `script.<prefix>_screen_show` shows it.
   paused on it). `pause`, `resume` and `view_step` are the other half of the contract; the pause
   also works on the music's turn (SPEC-054 amendment 1).
 
+## Screen content (SPEC-065)
+
+`sensor.<prefix>_screen_content` announces the Ramka's dashboard as content another screen can show
+(state the Ramka's name; attributes `screen_content: 1`, `component: ramka`, `label`, `path`
+`/<dashboard_path>`, `classes` empty: any size). A screen such as screen-host lists it beside the
+media screen.
+
 ## Air reading history with events
 
 Tap any Air tile to chart its reading alongside the available readings for that room. Tiles with

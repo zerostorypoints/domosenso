@@ -1,0 +1,19 @@
+[#
+  The screen's dashboard (SPEC-065): one panel view with the media screen card at its class's size.
+  The home registers it under lovelace: dashboards: with the url of the input dashboard_url; a screen
+  opens /<dashboard_url>/0 (with kiosk-mode, ?kiosk hides the header).
+#]
+[%- set p = inputs.prefix | default('media_screen') -%]
+[%- set name = inputs.name | default('Media screen') -%]
+[%- set opt = ['quality_sensor', 'source_sensor', 'service_sensor', 'spectrum_sensor', 'level_sensor', 'level_offset', 'playing_sensor', 'hours_today', 'hours_week', 'source_logos'] -%]
+[%- set card = {'type': 'custom:media-screen-card', 'media_player': inputs.media_player, 'prefix': p, 'class': inputs['class'] | default('bar-1920x720')} -%]
+[%- for k in opt %][% if inputs.get(k) %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
+kiosk_mode:
+  kiosk: true
+title: [[ name | yaml ]]
+views:
+  - title: [[ name | yaml ]]
+    path: "0"
+    type: panel
+    cards:
+      - [[ card | tojson ]]

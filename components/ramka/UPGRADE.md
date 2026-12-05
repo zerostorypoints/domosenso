@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.32.0 — the Ramka as screen content
+
+New `sensor.<prefix>_screen_content` (SPEC-065, the screen content contract v1): the Ramka's dashboard
+(`/<dashboard_path>`) as content a screen can list and show. No input and no setting changes; render
+and deploy, reload Home Assistant's templates.
+
 ## 0.31.1 — match dishwasher claims to the selected cycle
 
 Ramka sends the cycle ID for a current assignment when Dishwasher Duty advertises the

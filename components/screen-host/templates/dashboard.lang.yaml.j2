@@ -1,0 +1,52 @@
+[#
+  screen-host's test page (SPEC-064), with the input test_page: proves the kiosk, the switch and the
+  touch. A flat grid without square cells, so it fits a 1920x720 bar (square buttons overflow it).
+  The home registers it under lovelace: dashboards: (README.md); the kiosk opens /<url>/0?kiosk.
+#]
+[%- set prefix = inputs.prefix | default('screen_host') -%]
+[%- if inputs.test_page | default(true) %]
+kiosk_mode:
+  kiosk: true
+title: [[ t('test.title') | yaml ]]
+views:
+  - title: [[ t('test.title') | yaml ]]
+    path: "0"
+    type: panel
+    theme: dark
+    cards:
+      - type: grid
+        columns: 4
+        square: false
+        cards:
+[%- for corner in ['top_left', 'clock', 'switch', 'top_right', 'alive', 'reported', 'last_tap', 'hint', 'bottom_left', 'content', 'brightness', 'bottom_right'] %]
+[%- if corner in ['top_left', 'top_right', 'bottom_left', 'bottom_right'] %]
+          - type: button
+            name: [[ t('test.' ~ corner) | yaml ]]
+            icon: mdi:arrow-[[ corner | replace('_', '-') ]]
+            icon_height: 64px
+            tap_action: {action: none}
+            hold_action: {action: none}
+[%- elif corner == 'clock' %]
+          - type: markdown
+            content: >-
+              <h1 style="font-size:72px;margin:8px 0;text-align:center">{{ now().strftime('%H:%M') }}</h1>
+[%- elif corner == 'switch' %]
+          - {type: tile, entity: input_boolean.[[ prefix ]], vertical: true}
+[%- elif corner == 'alive' %]
+          - {type: tile, entity: binary_sensor.[[ prefix ]]_alive, vertical: true}
+[%- elif corner == 'reported' %]
+          - {type: tile, entity: sensor.[[ prefix ]], vertical: true}
+[%- elif corner == 'last_tap' %]
+          - {type: tile, entity: sensor.[[ prefix ]]_last_tap, vertical: true}
+[%- elif corner == 'content' %]
+          - {type: tile, entity: input_select.[[ prefix ]]_content, vertical: true}
+[%- elif corner == 'brightness' %]
+          - {type: tile, entity: input_number.[[ prefix ]]_brightness, vertical: true, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+[%- elif corner == 'hint' %]
+          - type: markdown
+            content: [[ t('test.hint') | yaml ]]
+[%- else %]
+          - {type: markdown, content: "&nbsp;"}
+[%- endif %]
+[%- endfor %]
+[%- endif %]

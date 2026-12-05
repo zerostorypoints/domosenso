@@ -1,0 +1,7 @@
+# Restarts the kiosk so Chromium's updates take effect and memory stays flat.
+[Unit]
+Description=Daily restart of the screen host kiosk
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart screen-host-kiosk.service

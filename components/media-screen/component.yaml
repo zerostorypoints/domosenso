@@ -1,0 +1,79 @@
+# Domosenso component manifest: what is playing, shown calmly on a screen across the room (SPEC-065).
+# Content, not a device: a card in a dashboard any browser screen opens (screen-host, a Ramka tablet,
+# the music bar's web class). The look is chosen in Home Assistant from the sofa; the screen classes
+# (classes/*.yaml, SPEC-063's descriptor) size it. It announces itself to screens through the screen
+# content contract (version 1).
+id: media-screen
+version: 0.2.0
+summary: Now playing for a screen across the room, calm, coloured by the cover, with the room's sound
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []                  # a screen with a browser (screen-host, SPEC-064, is the tested one)
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: input_select, source: core, setup: "none: the package defines the look's helpers"}
+  - {name: template, source: core, setup: "none: the package's content sensor"}
+  - {name: history, source: core, setup: "none: the Diary reads the playing sensor's history of today"}
+  - {name: kiosk-mode, source: hacs, repo: NemesisRE/kiosk-mode, kind: frontend, optional: true}
+
+inputs:
+  prefix: {type: slug, default: media_screen}             # the helpers: input_select.<prefix>_layout, ...
+  name: {type: string, default: Media screen}
+  class: {type: "bar-1920x720 | bar-1920x480", default: bar-1920x720}   # the screen class (classes/*.yaml)
+  dashboard_url: {type: string, default: media-screen}    # the url the home registers the screen dashboard under
+  media_player: {type: entity_id, example: media_player.living_room}
+  quality_sensor: {type: entity_id, default: null, example: sensor.living_room_quality}
+  source_sensor: {type: entity_id, default: null, example: sensor.living_room_source}
+  service_sensor: {type: entity_id, default: null, example: sensor.living_room_service}
+  spectrum_sensor: {type: entity_id, default: null, example: sensor.living_room_audio_sensor_spectrum}
+  level_sensor: {type: entity_id, default: null, example: sensor.living_room_audio_sensor_sound_level}
+  level_offset: {type: entity_id, default: null, example: sensor.living_room_spl_offset}
+  playing_sensor: {type: entity_id, default: null, example: binary_sensor.living_room_playing}
+  hours_today: {type: entity_id, default: null, example: sensor.living_room_listening_today}
+  hours_week: {type: entity_id, default: null, example: sensor.living_room_listening_week}
+  screen_host: {type: slug, default: null, example: living_room_screen}   # a screen-host's prefix: its switch on the settings page
+  # A picture for an app or source without a cover (a TV app): name -> URL, compared without case
+  # against the player's app_name, title and source. The pictures are the home's own files (an app's
+  # logo is its owner's trademark; the catalog ships none).
+  source_logos: {type: "map[string, string]", default: {}, example: {Netflix: /local/media-screen/logos/netflix.png}}
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2                  # -> packages/media_screen.yaml
+    - templates/dashboard.lang.yaml.j2           # -> dashboards/media-screen.<lang>.yaml, the screen
+    - templates/media-screen-settings.lang.yaml.j2   # -> dashboards/media-screen-settings.<lang>.yaml, the phone
+  ha_packages: []
+  # Served as /local/domosenso/media-screen/<version>/: cards/*.js, cards/lib/** and translations/ keep
+  # their paths from this directory (tests and cards/testing/ stay behind).
+  install_path: www/domosenso/media-screen/<version>/
+  dashboard_cards:
+    - cards/media-screen-card.js     # custom:media-screen-card, the whole screen
+  services: []
+
+provides:
+  entities:
+    - {id: "input_select.<prefix>_layout", stability: stable, note: "Sleeve | Record | Diary | Passage | Portrait; options additive-only"}
+    - {id: "input_select.<prefix>_background_style", stability: stable, note: "the colour scheme (named so in HA): From the cover | Black | Warm card; options additive-only"}
+    - {id: "input_number.<prefix>_background", stability: stable, note: "0-20 %: the cover's colour in the background (From the cover); 0 is black; not on the settings page (default 7)"}
+    - {id: "input_number.<prefix>_corner", stability: stable, note: "0-100 %: darkens one corner against an uneven backlight"}
+    - {id: "input_boolean.<prefix>_grain", stability: stable, note: "a still paper grain over the background"}
+    - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1: state the label; attributes screen_content 1, component, label, path, classes"}
+
+consumes: []
+
+tested:
+  ha: ["2026.9.2"]
+  homes: 1                      # a 12.3" 1920x720 bar on a screen-host, as a live prototype (2026-12-05)
+local_only: true

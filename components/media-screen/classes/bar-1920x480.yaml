@@ -1,0 +1,7 @@
+# The music bar's 1920x480 panel read from up to 4 m (SPEC-063), here driven by a browser.
+id: bar-1920x480
+size: [1920, 480]
+renderer: web
+input: touch
+diagonal_in: 8.8
+viewing_distance_m: [3, 4]
