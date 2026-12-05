@@ -104,3 +104,16 @@ test("the music bar's class: artist beside the title, no quiet line", async () =
   assert.equal(q(el, ".root").style.width || getComputedStyle(q(el, ".root")).width, "1920px");
   el.remove();
 });
+
+test("today's ribbon is asked for as soon as Home Assistant is there, not a minute later", async () => {
+  const el = document.createElement("media-screen-card");
+  el.setConfig({ ...CONFIG, playing_sensor: "binary_sensor.playing" });
+  document.body.appendChild(el);   // placed before hass arrives, as Home Assistant does
+  let asked = 0;
+  const h = hass(); h.callApi = async () => { asked++; return [[{ state: "on", last_changed: new Date(Date.now() - 3600e3).toISOString() }]]; };
+  el.hass = h;
+  await wait(50);
+  assert.equal(asked, 1);
+  assert.equal(el._spans.length, 1);
+  el.remove();
+});

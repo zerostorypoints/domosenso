@@ -58,7 +58,12 @@ canvas { position: absolute; pointer-events: none; }
 .text { position: absolute; top: 0; bottom: 0; left: ${g.cover + g.side}px; right: ${g.side}px; display: flex; flex-direction: column; z-index: 3; transition: opacity 1s ease; }
 .title { margin: 0; font-family: Newsreader, Georgia, serif; font-optical-sizing: auto; font-weight: 500; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance; }
 .artist { margin: ${g.gap}px 0 0; font-size: ${g.artist}px; font-weight: 500; line-height: 1.05; color: var(--ink2); }
-.beside .head { display: flex; align-items: baseline; gap: ${g.gap * 2}px; } .beside .artist { margin: 0; }
+/* a low screen: one line, the title shrinking then cut, the artist beside it */
+.beside .head { display: flex; align-items: baseline; gap: ${g.gap * 2}px; min-width: 0; }
+.beside .title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.beside .artist { margin: 0; flex: none; white-space: nowrap; font-size: ${Math.round(g.artist * 0.6)}px; }
+.beside .text { justify-content: flex-start !important; padding-top: ${g.padTop}px; padding-bottom: 0; }
+.beside .levels { flex-direction: row; gap: ${s(48)}px; top: auto !important; bottom: ${g.padBottom}px !important; }
 .source-only .artist { font-size: ${g.quiet}px; color: var(--ink3); }
 .quiet { margin: ${s(30)}px 0 0; font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); display: flex; flex-wrap: wrap; column-gap: ${s(56)}px; row-gap: ${s(14)}px; }
 .quiet span:empty, .no-quiet .quiet { display: none; }
@@ -76,9 +81,9 @@ canvas { position: absolute; pointer-events: none; }
 .times { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; bottom: ${g.padBottom}px; z-index: 3; display: none; justify-content: space-between;
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .diary { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; bottom: ${s(64)}px; z-index: 3; display: none; color: var(--ink3); }
-.diary .nums { display: flex; align-items: baseline; gap: ${s(36)}px; margin-bottom: ${s(26)}px; white-space: nowrap; }
+.diary .nums { display: flex; align-items: baseline; gap: ${s(28)}px; margin-bottom: ${s(26)}px; white-space: nowrap; }
 .diary .big { font-size: ${g.artist}px; font-weight: 500; line-height: 1; color: var(--ink); }
-.diary .small { font-size: ${Math.round(g.quiet * 0.87)}px; font-weight: 500; line-height: 1; }
+.diary .small { font-size: ${Math.round(g.quiet * 0.82)}px; font-weight: 500; line-height: 1; }
 .diary canvas { position: static; display: block; }
 .diary .ticks { display: flex; justify-content: space-between; margin-top: ${s(14)}px; font-size: ${Math.round(g.quiet * 0.73)}px; font-weight: 500; line-height: 1; opacity: 0.85; }
 .idle { position: absolute; inset: 0; display: none; align-items: center; gap: ${s(120)}px; padding: 0 ${s(112)}px; }
@@ -98,12 +103,15 @@ canvas { position: absolute; pointer-events: none; }
 .sleeve .disc, .record .ridge, .diary-l .ridge, .diary-l .disc, .passage .ridge, .passage .disc, .portrait .disc { display: none; }
 /* record: the disc out of the sleeve, the text to its right */
 .record .text { left: ${g.cover + s(430)}px; justify-content: center; }
+.record .quiet { max-width: calc(100% - ${s(360)}px); }   /* wraps before the levels' corner */
 /* diary: the track at the top, today below */
 .diary-l .text { justify-content: flex-start; padding-top: ${s(72)}px; }
 .diary-l .artist { font-size: ${Math.round(g.artist * 0.72)}px; }
 .diary-l .quiet, .diary-l .progress { display: none; }
 .diary-l .diary { display: block; }
 .diary-l .levels, .passage .levels { top: ${g.padTop - s(12)}px; bottom: auto; }
+/* with the levels in the top-right corner the title stops short of them */
+.diary-l .text, .passage .text { right: ${g.side + s(340)}px; }
 /* passage: the time fills the field */
 .passage .text { justify-content: center; padding-bottom: ${s(120)}px; }
 .passage .progress { display: none; }
@@ -136,6 +144,7 @@ class MediaScreenCard extends HTMLElement {
     this._hass = hass;
     if (!this._cfg) return;
     if (!this._built) this._build();
+    if (!this._todayAsked) { this._todayAsked = true; this._loadToday(); }   // the card is often placed before hass arrives
     this._update();
   }
 
@@ -278,10 +287,14 @@ class MediaScreenCard extends HTMLElement {
 
   _fitTitle() {
     const g = this._geo, l = this._look.layout, el = this._el.title;
-    const [max, min, lines] = l === "diary" ? [Math.round(g.title * 0.76), Math.round(g.title * 0.62), 1]
+    const [max, min, lines] = l === "diary" ? [Math.round(g.title * 0.76), Math.round(g.title * 0.62), 2]
       : l === "portrait" ? [Math.round(g.title * 0.62), Math.round(g.title * 0.53), 1]
         : [g.title, Math.round(g.title * 0.74), g.artistBesideTitle ? 1 : 2];
     let size = max; el.style.fontSize = `${size}px`;
+    if (g.artistBesideTitle) {   // one line: shrink to 60 % at most, then the ellipsis cuts it
+      while (size > g.title * 0.6 && el.scrollWidth > el.clientWidth + 1) { size -= 4; el.style.fontSize = `${size}px`; }
+      return;
+    }
     while (size > min && el.scrollHeight > size * 1.02 * lines + 4) { size -= 4; el.style.fontSize = `${size}px`; }
   }
 
