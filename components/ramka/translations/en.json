@@ -97,6 +97,7 @@
     "dishwasher": {
       "title": "Dishwasher",
       "close": "Back to Status",
+      "close_controls": "Back to Controls",
       "cycle": "Cycle",
       "history": "History",
       "stats": "Statistics",

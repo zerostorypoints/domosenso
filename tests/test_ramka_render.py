@@ -5366,9 +5366,15 @@ def test_dishwasher_tile_gets_an_optional_status_hold(tmp_path):
     }
     inputs["status"]["dishwasher"] = dishwasher
     out = render(tmp_path, inputs)
-    [card] = cards_of(out["dashboard.pl.yaml"], "status-card")
-    assert card["items"][0] == {
+    status, controls = cards_of(out["dashboard.pl.yaml"], "status-card")
+    assert status["items"][0] == {
         "name": "Zmywarka", "entity": "sensor.example_appliance", "dishwasher": dishwasher,
     }
-    assert card["rotation_hold"]["start"] == "script.ramka_status_trend_open"
+    assert status["rotation_hold"]["start"] == "script.ramka_status_trend_open"
+    assert controls["compact"] is True
+    assert controls["mode_state"] == "controls"
+    assert controls["items"] == [status["items"][0]]
+    assert controls["rotation_hold"] == {"start": "script.ramka_status_trend_open", "timer": "timer.ramka_status_trend"}
+    assert any(grid.get("visibility", [{}])[0].get("state") == "controls" and controls in grid.get("cards", [])
+               for grid in walk(out["dashboard.pl.yaml"]) if grid.get("type") == "grid")
     assert "ramka_status_trend_open" in out["package.yaml"]["script"]

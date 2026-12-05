@@ -157,7 +157,7 @@ function button(text, click, className) {
   return node;
 }
 
-export function openDishwasher({ getHass, config, lang, t, trigger, rotationHold, initial, load, onClose }) {
+export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel = "close", rotationHold, initial, load, onClose }) {
   const host = document.createElement("div");
   for (const name of ["data-own-tap", "data-own-swipe", "data-ramka-dishwasher"]) host.setAttribute(name, "");
   const theme = getComputedStyle(trigger);
@@ -241,7 +241,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, rotationHold
   get("h2").textContent = label("title");
   get("nav").setAttribute("aria-label", label("title"));
   get("nav").append(...tabs);
-  get(".close").textContent = label("close");
+  get(".close").textContent = label(closeLabel);
   get(".close").addEventListener("click", () => close());
   dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
   for (const event of ["pointerdown", "keydown", "click"]) dialog.addEventListener(event, renew);

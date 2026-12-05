@@ -251,7 +251,9 @@ a running state other than `in_use`. Match Duty's source sensor to the same appl
 sensor. The current cycle can be claimed on all supported Duty versions. Historical
 assignment requires the `dishwasher_duty.claim_past_cycle` action from
 [Dishwasher Duty PR #10](https://github.com/Jo-Highness/dishwasher_duty/pull/10).
-The same rotation hold as the Status power chart keeps the full-screen view open.
+The Controls screen also shows a compact dishwasher shortcut below Calendar when present.
+Both shortcuts open the same full-screen view. The existing Status hold keeps the
+view open, and closing it from Controls resumes the normal Controls timeout.
 Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
 race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
 The podium shows shared places on a tie. A successful assignment plays a brief celebration

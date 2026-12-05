@@ -97,6 +97,7 @@
     "dishwasher": {
       "title": "Zmywarka",
       "close": "Wróć do statusu domu",
+      "close_controls": "Wróć do kontrolek",
       "cycle": "Cykl",
       "history": "Historia",
       "stats": "Statystyki",

@@ -1087,6 +1087,23 @@ views:
               - {condition: state, entity: input_boolean.[[ p ]]_page_calendar, state: "on"}
               - {condition: state, entity: [[ calendars[0] ]], state: [unknown, unavailable]}
           [%- endif %]
+          [%- if status.dishwasher | default(none) %]
+          - type: custom:status-card
+            columns: 1
+            compact: true
+            lang: [[ lang ]]
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            mode_state: controls
+            rotation_hold:
+              start: script.[[ p ]]_status_trend_open
+              timer: timer.[[ p ]]_status_trend
+            [%- endif %]
+            items:
+              - name: [[ t('card.dishwasher.title') | yaml ]]
+                entity: [[ status.dishwasher.entity | yaml ]]
+                dishwasher: [[ status.dishwasher | yaml ]]
+          [%- endif %]
           [%- if mp %]
           - type: button
             name: [[ inputs.media_turn_on_label | default(t('ui.media.turn_on')) | yaml ]]

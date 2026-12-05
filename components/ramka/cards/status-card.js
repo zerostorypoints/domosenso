@@ -82,6 +82,7 @@ class StatusCard extends HTMLElement {
   }
 
   getGridOptions() {
+    if (this._config.compact) return { columns: 12, rows: 1 };
     return { columns: "full", rows: this._config.height ? "auto" : 6 };
   }
 
@@ -91,7 +92,7 @@ class StatusCard extends HTMLElement {
     this._update();
     this._prefetchDishwasher();
     if (this._dishwasherDialog && this._config.mode_entity &&
-      (hass.states[this._config.mode_entity]?.state !== "ambient" ||
+      (hass.states[this._config.mode_entity]?.state !== (this._config.mode_state || "ambient") ||
         hass.states[this._config.rotation_hold?.music]?.state === "on")) {
       this._dishwasherDialog.close(false);
     }
@@ -136,6 +137,15 @@ class StatusCard extends HTMLElement {
         .item.needs-action:not(.active) .state { color: var(--primary-text-color); font-weight: 700; }
         .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
         .item.dishwasher .state:empty { display: none; }
+        ha-card.compact { padding: 0; }
+        .compact button.dishwasher { display: grid; grid-template-columns: 36px minmax(0, 1fr);
+            grid-template-areas: "icon name" "icon state"; grid-template-rows: auto auto;
+            align-content: center; justify-items: start; gap: 1px 12px; padding: 0 10px;
+            border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color));
+            text-align: start; }
+        .compact .dishwasher ha-icon { grid-area: icon; justify-self: center; --mdc-icon-size: 25px; }
+        .compact .dishwasher .name { grid-area: name; font-size: 14px; font-weight: 600; color: var(--primary-text-color); }
+        .compact .dishwasher .state { grid-area: state; text-align: start; font-size: 12px; }
         @media (prefers-reduced-motion: no-preference) {
           .item.dishwasher.active ha-icon:not(.layers) { animation: dishwasher-wash 5s ease-in-out infinite; }
           @keyframes dishwasher-wash {
@@ -147,7 +157,7 @@ class StatusCard extends HTMLElement {
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
                                --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
       </style>
-      <ha-card>
+      <ha-card${this._config.compact ? ' class="compact"' : ""}>
         ${this._config.items.map((item) => {
           const inner = `<ha-icon></ha-icon><div class="state"></div><div class="bar"><div></div></div><div class="name"></div>`;
           if (!item.history && !item.dishwasher) return `<div class="item">${inner}</div>`;
@@ -181,6 +191,7 @@ class StatusCard extends HTMLElement {
       if (this._dishwasherDialog) return;
       this._dishwasherDialog = openDishwasher({
         getHass: () => this._hass, config: item.dishwasher, lang: this._config.lang, t, trigger,
+        closeLabel: this._config.compact ? "close_controls" : "close",
         rotationHold: this._config.rotation_hold,
         initial: this._dishwasherRead, load: () => this._loadDishwasher(),
         onClose: () => { this._dishwasherDialog = null; },

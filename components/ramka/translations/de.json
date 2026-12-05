@@ -97,6 +97,7 @@
     "dishwasher": {
       "title": "Geschirrspüler",
       "close": "Zurück zum Status",
+      "close_controls": "Zurück zur Steuerung",
       "cycle": "Spülgang",
       "history": "Verlauf",
       "stats": "Statistik",
