@@ -58,16 +58,15 @@ test("the scanner flags a planted Polish or German literal and a missing key", (
 });
 
 test("the scanner accepts plain text and keys that exist", () => {
-  assert.deepEqual(scan('const x = t(this._hass, "card.floorplan.name"); // Name'), []);
-  assert.deepEqual(scan("const x = t(hass, `card.floorplan.tool.${tool}`);"), []);
+  assert.deepEqual(scan('const x = t(this._hass, "card.today"); // today'), []);
   assert.deepEqual(scan("const x = t(hass, key);"), []);
 });
 
 test("card sources are found", () => {
-  assert.ok(sources.includes("floorplan-card.js"), sources.join(", "));
+  assert.ok(sources.includes("media-screen-card.js"), sources.join(", "));
   assert.ok(sources.includes("lib/i18n.js"));
-  assert.ok(sources.includes("lib/plan.js"));
-  assert.ok(sources.includes("lib/view.js"));
+  assert.ok(sources.includes("lib/harvest.js"));
+  assert.ok(sources.includes("lib/classes.js"));
   assert.ok(!sources.some((f) => f.includes(".test.")));
 });
 

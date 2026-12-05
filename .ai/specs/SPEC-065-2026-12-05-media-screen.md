@@ -1,6 +1,6 @@
 # SPEC-065: media-screen, a calm now-playing screen for any browser screen, and the screen content contract
 
-Status: draft, 2026-12-05. Source: a maintainer's home designed and ran it as a live prototype on a
+Status: approved 2026-12-05 by the maintainer. Source: a maintainer's home designed and ran it as a live prototype on a
 12.3" 1920×720 bar (screen-host, SPEC-064) on 2026-12-05, judged from the sofa over several rounds
 (layouts, colour, black level, levels apart from the music). Related: SPEC-064 `screen-host` (the
 device a page runs on), SPEC-063 `music-bar` (open PR: screen classes as data, a web renderer for a
