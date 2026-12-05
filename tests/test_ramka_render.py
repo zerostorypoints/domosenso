@@ -5410,7 +5410,7 @@ def test_screen_show_in_takeover_sets_the_page_before_the_music_goes(demo):
     page = flat.index(("input_select.select_option", "input_select.ramka_ambient"))
     paused = flat.index(("input_boolean.turn_on", "input_boolean.ramka_paused"))
     music = flat.index(("input_boolean.turn_off", "input_boolean.ramka_ambient_music"))
-    assert page < music and paused < music
+    assert paused < page < music
     # In rotation the music's turn is stopped, then its switch goes off.
     assert flat.index(("script.turn_off", "script.ramka_music_turn")) < flat.index(("input_boolean.turn_off", "input_boolean.ramka_music_turn"))
     music_branch = choose["choose"][0]
@@ -5442,3 +5442,26 @@ def test_resume_ends_a_paused_music_turn(demo):
 def test_music_turn_end_ends_a_pause(demo):
     end = automation(demo["package.yaml"], "music_turn_end")
     assert action_of(end["actions"], "input_boolean.turn_off", "input_boolean.ramka_paused")
+
+
+def test_screen_show_music_in_rotation_pauses_before_the_turn_switch(demo):
+    [choose] = [s for s in demo["package.yaml"]["script"]["ramka_screen_show"]["sequence"] if "choose" in s]
+    rotation = choose["choose"][0]["sequence"][0]["then"]
+    flat = [(a["action"], a["target"]["entity_id"]) for a in rotation]
+    assert flat.index(("input_boolean.turn_on", "input_boolean.ramka_paused")) < flat.index(("input_boolean.turn_on", "input_boolean.ramka_music_turn"))
+
+
+def test_screen_views_template_parses_in_every_page_set(tmp_path):
+    import jinja2
+    inputs = demo_inputs()
+    inputs.pop("plants")
+    without_plants = render(tmp_path / "a", inputs)["package.yaml"]
+    inputs.pop("photo_dir", None)
+    inputs.pop("air_rooms", None)
+    bare = render(tmp_path / "b", inputs)["package.yaml"]
+    for package in (without_plants, bare):
+        sensor = screen_sensor(package)
+        for template in (sensor["state"], *[v for v in sensor["attributes"].values() if isinstance(v, str)]):
+            jinja2.Environment().parse(template)
+        assert ha(sensor["attributes"]["views"], states={"input_select.ramka_ambient": "plants"}) == "False"
+    assert ha(screen_sensor(without_plants)["attributes"]["views"], states={"input_select.ramka_ambient": "photos"}) == "True"

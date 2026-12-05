@@ -942,7 +942,7 @@ template:
             [[ plant_pages() ]]
             {{ (here == 'plants' and pages > 1)
 [%- else %]
-            {{ (false
+            {{ false
 [%- endif %]
 [%- if 'photos' in pages %]
                or here == 'photos'
@@ -1433,12 +1433,14 @@ script:
                   - action: script.turn_off
                     target:
                       entity_id: script.[[ p ]]_music_turn
-                  - action: input_boolean.turn_on
-                    target:
-                      entity_id: input_boolean.[[ p ]]_music_turn
+                  # Paused first: ambient_stop then keeps the page, and the card's switch does not
+                  # make it reset the hidden page.
                   - action: input_boolean.turn_on
                     target:
                       entity_id: input_boolean.[[ p ]]_paused
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.[[ p ]]_music_turn
                 else:
                   - action: input_boolean.turn_on
                     target:
@@ -1454,14 +1456,16 @@ script:
               - stop: No music in this home.
           [%- endif %]
         default:
+          # Paused before the page changes: a step from the last page to the first would start the
+          # music's turn (automation [[ p ]]_music_turn_start) while the rotation is not paused.
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.[[ p ]]_paused
           - action: input_select.select_option
             target:
               entity_id: input_select.[[ p ]]_ambient
             data:
               option: "{{ screen }}"
-          - action: input_boolean.turn_on
-            target:
-              entity_id: input_boolean.[[ p ]]_paused
           [%- if mp %]
           - if:
               - condition: state
