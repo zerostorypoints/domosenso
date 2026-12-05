@@ -266,7 +266,7 @@ colour. The dots count the app's subpages and hide when there is one.
 - **Screen:** the room's screen (a Ramka with the screen contract), in purple. The screen it shows,
   its icon and name, "▶ Rotation" or "⏸ Paused", and its screens as dots on the lower rim (the
   one showing filled, the highlight outlined). Turn to pick another screen: the knob shows it at
-  once and asks the screen for it half a second after the last detent (one call). Tap to pause or
+  once and asks the screen for it 0.2 s after the last detent (one call). Tap to pause or
   resume the rotation (a tap while a pick is settling sends it at once). The music's turn in a
   rotation pauses like any page. Swipe ← → steps the
   screen's own views (the next photo, plants page or air room) when it has some. While the music
@@ -622,7 +622,7 @@ development mode outside the protocol.
 |---|---|---|
 | `turn` | a turn on Media (any subpage: view `media`) or Light | Light: the target's entity. `value`: the new 0-100, after the knob's own step |
 | `tap` | a Media button, Now playing, a Light tap, a tap on Screen | `play`, `next`, `prev` (view `media`); `toggle:<entity>` (view `light`): that target on or off; `play` (view `screen`): pause or resume, not sent while the screen runs and is not `pausable` |
-| `action` | a shortcut runs, a scene or an input is picked, a screen is picked on Screen | a shortcut's entity id, a scene id, `source:<name>`, or `screen:<id>` (view `screen`, 500 ms after the last detent or at a tap) |
+| `action` | a shortcut runs, a scene or an input is picked, a screen is picked on Screen | a shortcut's entity id, a scene id, `source:<name>`, or `screen:<id>` (view `screen`, 200 ms after the last detent or at a tap) |
 | `swipe` | a swipe ← → on Screen while its values say `views` | `left` or `right` (view `screen`) |
 | `focus` | the knob moves to another view | the new area and view; the integration pushes that view's values |
 | `hello` | the knob connected to Home Assistant | `area` and `view` empty, `target` the protocol version, `"2"` |

@@ -271,7 +271,7 @@ static const char *const APP_VIEWS[APP_COUNT] = {"launcher", "shortcuts", "media
 // The Screen app: the view its events and values name, and the time after the last detent before
 // the highlighted screen is asked for (one call, never one per detent).
 static const char *const SCREEN_VIEW = "screen";
-static constexpr uint32_t SCREEN_SETTLE_MS = 500;
+static constexpr uint32_t SCREEN_SETTLE_MS = 200;
 // Its screens as dots on the lower rim: SCREEN_DOT px each, SCREEN_DOT_DEG apart, centred on 6
 // o'clock at SCREEN_DOT_R from the centre (inside the rim at 175, below the state line).
 static constexpr int SCREEN_DOT = 12;

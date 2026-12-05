@@ -28,7 +28,7 @@
 #   then Air quality when the room has air readings (the verdict, the readings), level colours of
 #   the Ramka, turn or swipe = the other one; Home: the overview, then each other room's
 #   summary, read only (turn or swipe = the next one); Screen: the room's screen (a Ramka): the
-#   screen showing, Rotation / Paused, its screens as dots; turn = pick a screen (asked for 500 ms
+#   screen showing, Rotation / Paused, its screens as dots; turn = pick a screen (asked for 200 ms
 #   after the last detent), tap = pause / resume, swipe left / right = the screen's own views (sent
 #   only when it has some); off, in its controls or calendar: that message, nothing acts;
 # - every app has an icon and a colour (palette.h): the header shows both, the value arc and the

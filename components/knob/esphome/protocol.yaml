@@ -73,7 +73,7 @@ knob_ui:
   # tap is play; target toggle:<entity> on view light: that target on or off; target play on view
   # screen: the screen paused or resumed; not sent while it runs and is not pausable), focus (the new area and view), action (target = a
   # shortcut's entity id, a scene id, "source:<name>", or on view screen screen:<id>: the screen
-  # to show, sent once 500 ms after the last detent or at a tap), swipe (view screen only, target
+  # to show, sent once 200 ms after the last detent or at a tap), swipe (view screen only, target
   # left | right: the screen's next or previous view, only while its values say views), hello
   # (area and view empty, target = the firmware's protocol version, "2"; once on every Home
   # Assistant connection, then 5 s later and every 30 s while there is no model, at most 10 times:
