@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## Unreleased: the screen contract
+## 0.31.0 — the screen contract, a pause keeps the views turning
 
 New `sensor.<prefix>_screen` and `script.<prefix>_screen_show` ([README](README.md#screen-contract-spec-026-amendment-of-2026-12-05)),
 and `pause` now also works on the now-playing card's turn in the rotation music mode (`resume`
