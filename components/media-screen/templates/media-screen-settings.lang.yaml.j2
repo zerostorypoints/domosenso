@@ -1,0 +1,23 @@
+[#
+  The media screen from the sofa (SPEC-065): its look in a phone dashboard. With the input screen_host
+  (a screen-host's prefix) the device's own switch and state join it.
+#]
+[%- set p = inputs.prefix | default('media_screen') -%]
+[%- set name = inputs.name | default('Media screen') -%]
+title: [[ name | yaml ]]
+views:
+  - title: [[ name | yaml ]]
+    path: "0"
+    icon: mdi:monitor
+    cards:
+[%- if inputs.screen_host %]
+      - {type: tile, entity: input_boolean.[[ inputs.screen_host ]]}
+[%- endif %]
+      - {type: tile, entity: input_select.[[ p ]]_layout, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_select.[[ p ]]_background_style, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_number.[[ p ]]_background, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+      - {type: tile, entity: input_boolean.[[ p ]]_grain}
+      - {type: tile, entity: input_number.[[ p ]]_corner, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+[%- if inputs.screen_host %]
+      - {type: tile, entity: binary_sensor.[[ inputs.screen_host ]]_alive}
+[%- endif %]

@@ -36,6 +36,9 @@
   "media": {
    "page": true
   },
+  "media-screen": {
+   "page": false
+  },
   "plants": {
    "page": true
   },

@@ -390,6 +390,13 @@ class MediaScreenCard extends HTMLElement {
   }
 }
 
+// The two faces (Newsreader for titles, Manrope for the rest), loaded once into the page: a font
+// declared in the shadow root does not load, the document's does.
+const FONTS = "https://fonts.googleapis.com/css2?family=Manrope:wght@500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap";
+if (globalThis.document?.head && !document.head.querySelector(`link[href="${FONTS}"]`)) {
+  const link = document.createElement("link"); link.rel = "stylesheet"; link.href = FONTS; document.head.appendChild(link);
+}
+
 if (!customElements.get("media-screen-card")) customElements.define("media-screen-card", MediaScreenCard);
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "media-screen-card")) {
