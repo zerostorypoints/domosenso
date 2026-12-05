@@ -32,3 +32,9 @@ def test_screen_host_adds_its_tiles(tmp_path):
     entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert f"input_boolean.{inputs['screen_host']}" in entities
     assert f"binary_sensor.{inputs['screen_host']}_alive" in entities
+
+
+def test_source_logos_reach_the_card(tmp_path):
+    files = render(tmp_path, {"media_player": "media_player.x", "source_logos": {"Netflix": "/local/logos/netflix.png"}})
+    card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert card["source_logos"] == {"Netflix": "/local/logos/netflix.png"}

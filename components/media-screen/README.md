@@ -13,7 +13,7 @@ sofa. A Ramka tablet or the music bar's web class (SPEC-063) can show it too.
 
 | | |
 |---|---|
-| cover | the left square (the screen's height); without a cover (TV, an app) a light square with a TV symbol |
+| cover | the left square (the screen's height); without a cover (TV, an app) the home's picture for that app or source (`source_logos`, e.g. its logo; the colours come from it as from a cover), else a light square with a TV symbol |
 | text | title (Newsreader), artist (Manrope); a quiet line with quality and service only. A source alone (an app, "Apple TV") is information, not an artist: it takes the quiet size |
 | levels | volume (%) and the room in dB (sound level + offset, smoothed, every 2 s), at the right, apart from the music |
 | progress | a thin line along the bottom edge, when the player reports a duration |
@@ -74,7 +74,9 @@ SPEC-064). The Ramka announces its dashboard the same way.
 ## Inputs
 
 `media_player` is the only required one; every sensor is optional and its part stays away without
-it. `class` picks the screen class, `dashboard_url` the url the home registers the screen dashboard
+it. `source_logos` maps an app or source name (`Netflix`, `Apple TV`) to a picture the home keeps
+under `www/` (a square app icon works best): the catalog ships no logos, they are their owners'
+trademarks. `class` picks the screen class, `dashboard_url` the url the home registers the screen dashboard
 under, `screen_host` a screen-host's prefix whose switch then joins the settings page. The full list
 with examples: `component.yaml`.
 

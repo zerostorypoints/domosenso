@@ -24,7 +24,7 @@ import { geometry } from "./lib/classes.js";
 import { clusters, harvest, toLch } from "./lib/harvest.js";
 import { Spectrum, parseSpectrum, roomLevel } from "./lib/levels.js";
 import { spans, hoursMinutes } from "./lib/today.js";
-import { sourceName } from "./lib/source.js";
+import { logoFor, sourceName } from "./lib/source.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -224,10 +224,11 @@ class MediaScreenCard extends HTMLElement {
 
     const player = this._state(c.media_player) || {}, a = player.attributes || {};
     const music = player.state === "playing" || player.state === "paused";
-    const art = a.entity_picture || "";
     this._playing = player.state === "playing";
     const src = sourceName(this._value(c.source_sensor) || a.source || "");
-    const second = a.media_artist || (art ? "" : src);
+    // No cover: the home's logo for the app or source (an app's name is often the title), else the TV square.
+    const art = a.entity_picture || logoFor(c.source_logos, a.app_name, a.media_title, src) || "";
+    const second = a.media_artist || (a.entity_picture ? "" : src);
     const key = [a.media_title, second, art].join("|");
     if (music && key !== this._track) {
       this._track = key;
