@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "description": "A touch screen on a Linux PC showing one app full screen (a page in Chromium or any app), its power switched by Home Assistant, with a heartbeat. The device layer for any media screen or picture frame.",
+    "assistant": {
+      "explain": {
+        "title": "About the screen host",
+        "description": "The screen host is a touch screen on a Linux PC that shows one app full screen; Home Assistant switches its power and sees that the PC is alive. Installed metadata does not say what the screen shows.",
+        "examples": [
+          "What does the screen host do?"
+        ]
+      }
+    }
+  },
+  "test": {
+    "title": "Screen test",
+    "top_left": "Top left",
+    "top_right": "Top right",
+    "bottom_left": "Bottom left",
+    "bottom_right": "Bottom right",
+    "hint": "Tap each corner: the ripple shows where the touch landed."
+  }
+}

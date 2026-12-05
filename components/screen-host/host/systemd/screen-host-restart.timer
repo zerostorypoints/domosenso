@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily restart of the screen host kiosk at 04:30
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target
