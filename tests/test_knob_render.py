@@ -142,3 +142,15 @@ def test_icons_subset_matches_font():
         assert _points(extra["glyphs"]) == want, text_font
     table = re.findall(r'\{"(mdi:[a-z0-9-]+)", "\\U000([0-9A-F]{5})"\}', ICONS_H.read_text(encoding="utf-8"))
     assert {k: int(v, 16) for k, v in table} == {k: int(str(v), 16) for k, v in icons.items()}
+
+
+PROTOCOL = COMP / "esphome" / "protocol.yaml"
+
+
+def test_protocol_documents_the_screen_app():
+    """The wire's comments name the Screen app's parts: the model's `screen`, the values of
+    `<room>/screen` and the events of view `screen` (an action `screen:<id>`, tap play, swipes)."""
+    text = PROTOCOL.read_text(encoding="utf-8")
+    assert "screen:<id>" in text
+    assert "<room>/screen" in text
+    assert "app:<shortcuts|media|light|room|screen|home>" in text

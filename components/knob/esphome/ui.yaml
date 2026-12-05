@@ -4,11 +4,12 @@
 # A remote for the knob's own room (the device's area): a launcher of apps and one gesture grammar.
 #
 # - the launcher: the apps on a ring, Shortcuts at 12 o'clock, then Media, Light, Room (when the
-#   room has Climate & air), Home clockwise, spread evenly (an app with nothing behind it is not
+#   room has Climate & air), Screen (with a screen of the screen contract), Home clockwise, spread evenly (an app with nothing behind it is not
 #   shown), each its icon and full name, its state the icon's colour (Media while playing, Light
 #   while on, grey otherwise); the centre previews the highlighted app (Shortcuts the first three,
 #   Media title, artist, state and volume, Light the brightness or "Off" and the scene, Room the
-#   temperature and air level, Home the apartment's; "Assign the knob to an area" without one);
+#   temperature and air level, Screen the screen showing and Rotation / Paused, Home the
+#   apartment's; "Assign the knob to an area" without one);
 #   turn = highlight (wraps) and preview, tap on an entry = open it, tap on the centre or elsewhere
 #   = open the highlighted one;
 # - the grammar, the same everywhere: hold (600 ms) = the launcher, closing any overlay; swipe down
@@ -26,7 +27,10 @@
 #   its scene wheel; Room: Climate (temperature and humidity, large, each with its level's dot),
 #   then Air quality when the room has air readings (the verdict, the readings), level colours of
 #   the Ramka, turn or swipe = the other one; Home: the overview, then each other room's
-#   summary, read only (turn or swipe = the next one);
+#   summary, read only (turn or swipe = the next one); Screen: the room's screen (a Ramka): the
+#   screen showing, Rotation / Paused, its screens as dots; turn = pick a screen (asked for 500 ms
+#   after the last detent), tap = pause / resume, swipe left / right = the screen's own views (sent
+#   only when it has some); off, in its controls or calendar: that message, nothing acts;
 # - every app has an icon and a colour (palette.h): the header shows both, the value arc and the
 #   dots take the colour, the dots count the app's subpages;
 # - the wheel (shortcuts, inputs and scenes): a band in the middle, ✓ on the current entry,
@@ -207,6 +211,7 @@ font:
           url: https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf
         glyphs: &mdi_glyphs [
           "\U000F0741", "\U000F140B", "\U000F075A", "\U000F0335", "\U000F050F", "\U000F02DC",
+          "\U000F0379", "\U000F0D43", "\U000F024A", "\U000F02E9", "\U000F02FC",
           "\U000F0502", "\U000F0381", "\U000F0FCE", "\U000F0422", "\U000F0118", "\U000F04C3",
           "\U000F0439", "\U000F057E", "\U000F0581", "\U000F040A", "\U000F03E4", "\U000F04DB",
           "\U000F0425", "\U000F06A5", "\U000F06B5", "\U000F08DD", "\U000F0769", "\U000F1051",

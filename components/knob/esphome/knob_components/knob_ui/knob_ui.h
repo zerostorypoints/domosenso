@@ -30,6 +30,7 @@ static constexpr size_t MAX_HOME = 16;       // Home's subpages: the overview, t
 static constexpr size_t MAX_SHORTCUTS = 24;  // the room's 12, then the apartment's 12
 static constexpr size_t MAX_SCENES = 24;  // the picker scrolls
 static constexpr size_t MAX_SOURCES = 8;
+static constexpr size_t MAX_SCREENS = 8;  // the Screen app's screens (the integration cuts to these)
 static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes; source names arrive whole
 // The largest model the knob takes; a larger one is refused and the previous one kept. The
 // limits above give 3-8 KB for a real home; 32 KiB leaves room. The integration may warn above
@@ -117,6 +118,20 @@ struct ClimateValues {
   std::map<std::string, std::string> levels;  // per reading, when the values carry `levels`
 };
 
+// The Screen app (values `screen` of `<room>/screen` and of the launcher): a screen that offers
+// the screen contract (the catalog's Ramka). `state` is the screen it shows (an id of `screens`
+// while it rotates), else off, controls, calendar or unavailable; `views`: the screen on now has
+// views a swipe steps through.
+struct ScreenEntry {
+  std::string id, label, icon;  // icon: mdi:<name>; empty or outside the subset: the generic glyph
+};
+struct ScreenValues {
+  bool known{false};
+  std::string state;
+  bool paused{false}, views{false};
+  std::vector<ScreenEntry> screens;
+};
+
 // A room's summary (key `summary` of `<room>/launcher` and of a Home room's `<area>/carousel`);
 // NAN: not sent.
 struct Summary {
@@ -147,9 +162,10 @@ struct PendingTurn {
 };
 
 // Where the knob is: the launcher or one of its apps. The ring shows the model's `apps`
-// (Shortcuts, Media, Light, Home) in that order, Room before Home when the room has Climate & air.
-enum class App : uint8_t { LAUNCHER, SHORTCUTS, MEDIA, LIGHT, ROOM, HOME };
-static constexpr size_t APP_COUNT = 6;
+// (Shortcuts, Media, Light, Screen, Home) in that order, Room before Home when the room has
+// Climate & air.
+enum class App : uint8_t { LAUNCHER, SHORTCUTS, MEDIA, LIGHT, ROOM, SCREEN, HOME };
+static constexpr size_t APP_COUNT = 7;
 
 // The last app (and Home's subpage), kept across reboots for the start view "last".
 struct LastView {
@@ -267,6 +283,19 @@ class KnobUI : public Component
   PendingToggle toggles_[MAX_TARGETS];  // per light target (by its index in targets_)
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
+  // The Screen app: the screen the model names (its sensor; empty: no Screen app), its label (the
+  // app's name on the ring), its values (the room's own).
+  std::string screen_entity_, screen_label_;
+  ScreenValues screen_values_;
+  // The highlight a turn moves (an index of screens; -1: none) and the millis of its last detent;
+  // 0: no choice pending. loop() sends the choice SCREEN_SETTLE_MS after the last detent.
+  int screen_pick_{-1};
+  uint32_t screen_pick_at_{0};
+  // The choice sent last, until a push shows it (or TOGGLE_HOLD_MS): the highlight stays on it
+  // rather than jumping back to a screen a push from before the choice still names.
+  std::string screen_sent_;
+  uint32_t screen_sent_ms_{0};
+  PendingToggle screen_toggle_;  // a tap's pause or resume, shown at once (expect_on: paused)
   std::string ov_temp_, ov_air_, ov_playing_;
 
   // -- settings (the integration's defaults, until Home Assistant sends them) --
@@ -432,6 +461,11 @@ class KnobUI : public Component
   lv_obj_t *climate_cont_{nullptr}, *k_verdict_{nullptr}, *k_big_{nullptr}, *k_humidity_{nullptr};
   lv_obj_t *k_big_dot_{nullptr}, *k_humidity_dot_{nullptr};  // Climate: each value's level
   lv_obj_t *k_cells_[AIR_CELLS]{}, *k_dots_[AIR_CELLS]{};
+  // The Screen app: the screen's icon and label, the state line, the screens as dots on the lower
+  // rim; the message (off, controls, calendar) instead when the screen does not rotate.
+  lv_obj_t *screen_cont_{nullptr}, *sc_icon_{nullptr}, *sc_label_{nullptr}, *sc_state_{nullptr},
+      *sc_message_{nullptr};
+  lv_obj_t *sc_dots_[MAX_SCREENS]{};
   lv_obj_t *ring_{nullptr};  // the thin rim of the views that show (Climate & air, the overview)
   lv_obj_t *wheel_cont_{nullptr};  // the Shortcuts app, the input wheel over Media, a target's scenes over Light
   Wheel wheel_;
@@ -459,6 +493,7 @@ class KnobUI : public Component
   std::vector<CentreRow> preview_(App app) const;
   void render_light_();
   void render_climate_();
+  void render_screen_();
   void render_dots_(size_t count, size_t active, uint32_t color);
   void summary_lines_(const Summary &u, bool with_light, size_t title_points, std::string &grey, std::string &level,
                       std::string &line2) const;
@@ -473,6 +508,13 @@ class KnobUI : public Component
   bool app_present_(App app) const;
   size_t subpages_(App app) const;
   bool room_has_air_() const;
+  // The Screen app: the screen rotates (its state one of its screens), the index of the screen it
+  // shows (-1: none), the state line and the message for a state outside the rotation.
+  bool screen_rotating_() const;
+  int screen_current_() const;
+  std::string screen_state_line_() const;
+  std::string screen_message_() const;
+  void send_screen_pick_();
   // Light's current target (its subpage) and its values; nullptr without one.
   const LightTarget *target_() const;
   LightValues *light_values_(size_t index);

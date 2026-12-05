@@ -22,18 +22,24 @@ api:
     - action: knob_set_model
       variables:
         # JSON: v (2), lang, strings, room ({id, label, climate} | null), apps (shortcuts, media,
-        # light, home: the launcher's ring; the knob adds room before home when room.climate, or
-        # keeps it where apps lists it), media ({entity, sources}), sound ({entity, offset, unit}:
+        # light, screen, home: the launcher's ring; the knob adds room before home when
+        # room.climate, or keeps it where apps lists it), media ({entity, sources}), sound ({entity, offset, unit}:
         # the room's audio-sensor board, Media's Sound subpage), light ({targets: [{entity, label,
-        # scenes: [{id, label}], on_scene}]}: the room's light, then its zones, at most 6), shortcuts ([{id, label, icon, confirm}]), home ([{id: _home, label}, {id, label}...])
+        # scenes: [{id, label}], on_scene}]}: the room's light, then its zones, at most 6), shortcuts ([{id, label, icon, confirm}]),
+        # screen ({entity, label}: the screen the Screen app drives, a screen contract's sensor;
+        # label is the app's name on the ring; strings carry screen_<id>, screen_running,
+        # screen_paused, screen_music_plays, screen_off, screen_controls, screen_calendar), home
+        # ([{id: _home, label}, {id, label}...])
         model: string
       then:
         - lambda: 'id(knob).set_model(model);'
     - action: knob_set_values
       variables:
-        # JSON: area, view and the view's keys: <room>/launcher summary, media, light and overview
-        # (the ring's icon colours, the centre's preview of the highlighted app; overview as for
-        # _home, Home's preview); <room>/now_playing and <room>/media media;
+        # JSON: area, view and the view's keys: <room>/launcher summary, media, light, screen and
+        # overview (the ring's icon colours, the centre's preview of the highlighted app; overview
+        # as for _home, Home's preview); <room>/screen screen ({state, paused, views, screens:
+        # [{id, label, icon}]}: state the screen showing, one of screens' ids while it rotates,
+        # else off | controls | calendar | unavailable; at most 8 screens); <room>/now_playing and <room>/media media;
         # <room>/sound sound ({now, min, avg, max, unit, online}); <room>/light light ({targets:
         # [{on, brightness, scene}]}, the model's order; also in launcher); <room>/climate and <room>/air climate; _home/overview overview;
         # <other room>/carousel summary
@@ -43,7 +49,7 @@ api:
     - action: knob_set_settings
       variables:
         # JSON: v, dim_after_s, off_after_s (0 = never), wifi_off_after_min (0 = never), dim_level,
-        # active_level, start_view (last | launcher | app:<shortcuts|media|light|room|home>; an app
+        # active_level, start_view (last | launcher | app:<shortcuts|media|light|room|screen|home>; an app
         # the model lacks opens the launcher, anything else reads as last), volume_step,
         # brightness_step
         settings: string
@@ -59,20 +65,23 @@ knob_ui:
   id: knob
   # {knob, area, view, kind, target, value}: area = the knob's room (Home's pages: `_home` or the
   # other room's id), view = launcher | shortcuts | media | now_playing | sound | light | climate |
-  # air | carousel (`overview` for `_home`); media, now_playing and sound are Media's subpages,
+  # air | screen | carousel (`overview` for `_home`); media, now_playing and sound are Media's subpages,
   # Light's subpages (its targets) all report light. kind turn (value = the absolute 0-100 after
   # the local step; view media from all of Media's subpages; view light with target = the light
   # target's entity), tap (target play | next | prev on view media, also from Now playing, where a
-  # tap is play; target toggle:<entity> on view light: that target on or off), focus (the new area
-  # and view), action (target = a shortcut's entity id, a scene id or "source:<name>"), hello
+  # tap is play; target toggle:<entity> on view light: that target on or off; target play on view
+  # screen: the screen paused or resumed), focus (the new area and view), action (target = a
+  # shortcut's entity id, a scene id, "source:<name>", or on view screen screen:<id>: the screen
+  # to show, sent once 500 ms after the last detent or at a tap), swipe (view screen only, target
+  # left | right: the screen's next or previous view, only while its values say views), hello
   # (area and view empty, target = the firmware's protocol version, "2"; once on every Home
   # Assistant connection, then 5 s later and every 30 s while there is no model, at most 10 times:
   # the integration sends model, settings and values again; HA's ESPHome integration keeps a knob
   # with deep sleep available across a disconnect, so its entities do not show it), screen (area
   # and view empty, target off when the screen goes off, on when it comes back from off, and off
   # again after a hello while it is off: Home Assistant stops Sound's pushes meanwhile; a dim
-  # screen is not off). Swipes and holds (the
-  # launcher) stay on the knob; swipe up sends nothing. Turns are sent at most 5 a second with a
+  # screen is not off). Every other swipe and every hold (the
+  # launcher) stays on the knob; swipe up sends nothing. Turns are sent at most 5 a second with a
   # trailing final value; nothing is sent or queued while offline (knob_ui).
   on_input:
     - homeassistant.event:
