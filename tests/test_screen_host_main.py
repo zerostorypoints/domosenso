@@ -38,7 +38,7 @@ async def _test_apply_off_switches_saves_and_reports(tmp_path):
     await agent.apply("off")
     assert switches == [("DP-2", False)]
     assert load_state(tmp_path / "state") == "off"
-    assert posts[-1] == {"screen": "off", "output": "DP-2", "agent": "0.1.0"}
+    assert posts[-1] == {"screen": "off", "output": "DP-2", "content": None, "brightness": None, "agent": "0.2.0"}
 
 
 def test_failed_switch_reports_unknown_and_keeps_saved_state(tmp_path):
@@ -118,3 +118,142 @@ async def _test_heartbeat_reports_the_real_state(tmp_path):
     await agent.tick()
     assert len(switches) == n          # nothing to correct
     assert posts[-1]["screen"] == "on"
+
+
+# --- SPEC-064 Amendment 1: the content shown in the browser ------------------------------------
+
+HOME = "http://ha/screen-host-test/0?kiosk"
+
+
+class FakeBrowser:
+    def __init__(self, url=HOME, reachable=True):
+        self.url, self.reachable, self.navigations = url, reachable, []
+
+    async def page_url(self):
+        return self.url if self.reachable else None
+
+    async def navigate(self, url):
+        if not self.reachable:
+            return False
+        self.navigations.append(url)
+        self.url = url
+        return True
+
+
+def make_content_agent(tmp_path, browser):
+    cfg = Config(ha_url="http://ha", webhook_id="hook", state_file=tmp_path / "state")
+    posts = []
+    agent = Agent(cfg, set_power=lambda output, on: True, outputs=lambda: {"DP-2": True},
+                  post=lambda payload: posts.append(payload), browser=browser, home=lambda: HOME)
+    return agent, posts
+
+
+def test_a_chosen_content_is_opened_and_reported(tmp_path):
+    async def run():
+        browser = FakeBrowser()
+        agent, posts = make_content_agent(tmp_path, browser)
+        await agent.show("/media-screen/0")
+        await agent.show("/media-screen/0")
+        assert browser.navigations == ["http://ha/media-screen/0"]
+        assert posts[-1]["content"] == "/media-screen/0"
+    asyncio.run(run())
+
+
+def test_page_base_replaces_ha_url(tmp_path):
+    async def run():
+        browser = FakeBrowser()
+        agent, _ = make_content_agent(tmp_path, browser)
+        agent.cfg.page_base = "http://nas.example:8123"
+        await agent.show("/media-screen/0")
+        assert browser.navigations == ["http://nas.example:8123/media-screen/0"]
+    asyncio.run(run())
+
+
+def test_no_content_after_a_content_goes_home_once(tmp_path):
+    async def run():
+        browser = FakeBrowser()
+        agent, posts = make_content_agent(tmp_path, browser)
+        await agent.show("/media-screen/0")
+        await agent.show(None)
+        browser.url = "http://ha/elsewhere"   # a person moved on from the home page
+        await agent.tick()
+        assert browser.navigations == ["http://ha/media-screen/0", HOME]
+        assert posts[-1]["content"] is None
+    asyncio.run(run())
+
+
+def test_no_content_from_the_start_changes_nothing(tmp_path):
+    async def run():
+        browser = FakeBrowser(url="https://example.org/")
+        agent, _ = make_content_agent(tmp_path, browser)
+        await agent.show(None)
+        await agent.tick()
+        assert browser.navigations == []
+    asyncio.run(run())
+
+
+def test_heartbeat_opens_the_content_again_after_a_kiosk_restart(tmp_path):
+    async def run():
+        browser = FakeBrowser()
+        agent, _ = make_content_agent(tmp_path, browser)
+        await agent.show("/dashboard-ramka")
+        browser.url = "http://ha/dashboard-ramka/plants"   # another view: stays
+        await agent.tick()
+        browser.url = HOME                                  # the kiosk restarted on KIOSK_URL
+        await agent.tick()
+        assert browser.navigations == ["http://ha/dashboard-ramka", "http://ha/dashboard-ramka"]
+    asyncio.run(run())
+
+
+def test_no_browser_endpoint_does_not_crash(tmp_path):
+    async def run():
+        browser = FakeBrowser(reachable=False)
+        agent, posts = make_content_agent(tmp_path, browser)
+        await agent.show("/media-screen/0")
+        await agent.tick()
+        assert browser.navigations == [] and posts[-1]["content"] is None
+    asyncio.run(run())
+
+
+# --- SPEC-064 Amendment 1: brightness over DDC/CI ------------------------------------------------
+
+def make_dim_agent(tmp_path, results):
+    cfg = Config(ha_url="http://ha", webhook_id="hook", state_file=tmp_path / "state")
+    posts, writes = [], []
+
+    def set_brightness(level):
+        writes.append(level)
+        return results.pop(0) if results else True
+
+    agent = Agent(cfg, set_power=lambda output, on: True, outputs=lambda: {"DP-2": True},
+                  post=lambda payload: posts.append(payload), set_brightness=set_brightness)
+    return agent, posts, writes
+
+
+def test_brightness_is_written_once_and_reported(tmp_path):
+    async def run():
+        agent, posts, writes = make_dim_agent(tmp_path, [])
+        await agent.dim(30)
+        await agent.dim(30)
+        await agent.tick()
+        assert writes == [30] and posts[-1]["brightness"] == 30
+    asyncio.run(run())
+
+
+def test_a_refused_write_is_tried_again_at_the_heartbeat(tmp_path):
+    async def run():
+        agent, posts, writes = make_dim_agent(tmp_path, [False, True])
+        await agent.dim(55)
+        assert posts[-1]["brightness"] is None
+        await agent.tick()
+        assert writes == [55, 55] and posts[-1]["brightness"] == 55
+    asyncio.run(run())
+
+
+def test_no_level_writes_nothing(tmp_path):
+    async def run():
+        agent, _, writes = make_dim_agent(tmp_path, [])
+        await agent.dim(None)
+        await agent.tick()
+        assert writes == []
+    asyncio.run(run())

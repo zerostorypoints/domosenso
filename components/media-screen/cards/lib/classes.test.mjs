@@ -42,3 +42,8 @@ test('the built-in table matches classes/*.yaml', () => {
     assert.deepEqual(CLASSES[id].viewing_distance_m, JSON.parse(val('viewing_distance_m')));
   }
 });
+
+test('the cover sits in its square with a margin on every side, scaled with the screen', () => {
+  assert.equal(geometry('bar-1920x720').inset, 24);
+  assert.equal(geometry('bar-1920x480').inset, 16);
+});

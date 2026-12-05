@@ -32,3 +32,32 @@ def test_screen_host_adds_its_tiles(tmp_path):
     entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert f"input_boolean.{inputs['screen_host']}" in entities
     assert f"binary_sensor.{inputs['screen_host']}_alive" in entities
+
+
+def test_screen_host_adds_its_content_list(tmp_path):
+    inputs = yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
+    files = render(tmp_path, inputs)
+    entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert f"input_select.{inputs['screen_host']}_content" in entities
+
+
+def test_screen_host_adds_its_brightness(tmp_path):
+    inputs = yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
+    files = render(tmp_path, inputs)
+    entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert f"input_number.{inputs['screen_host']}_brightness" in entities
+
+def test_source_logos_reach_the_card(tmp_path):
+    files = render(tmp_path, {"media_player": "media_player.x", "source_logos": {"Netflix": "/local/logos/netflix.png"}})
+    card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert card["source_logos"] == {"Netflix": "/local/logos/netflix.png"}
+
+
+def test_settings_offer_the_colour_scheme_not_the_cover_strength(tmp_path):
+    files = render(tmp_path, {"media_player": "media_player.x"})
+    entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert "input_select.media_screen_background_style" in entities
+    assert "input_number.media_screen_background" not in entities
+    package = files["package.yaml"]
+    assert package["input_select"]["media_screen_background_style"]["name"] == "Media screen colour scheme"
+    assert "media_screen_background" in package["input_number"]   # kept: an automation may still set it

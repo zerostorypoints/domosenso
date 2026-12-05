@@ -42,9 +42,13 @@ Measured rules from the research (in the design canvas and the prototype's notes
 12.3" bar is 5.6° wide; title ≥ 100 px (136 at best), artist 100 px, quiet line 60 px, nothing
 essential smaller; two or three readable things; one slow, eased motion; no controls at rest.
 
-- **The cover** fills the left square (height × height). Without a cover (TV, an app) the square is
-  a light surface with a TV symbol, and the source name drops to the quiet size: it is information,
-  not an artist.
+- **The cover** fills the left square (height × height), with a margin of 24 px at 720 px on every
+  side (scaled with the class; added 2026-12-05 from the sofa) so the background shows around it. Without a cover (TV, an app) the square
+  shows the home's picture for that app or source (input `source_logos`, name → URL, matched without
+  case against `app_name`, the title and the source; added 2026-12-05 at the maintainer's request:
+  "Netflix has its characteristic red N"), else a light surface with a TV symbol; the source name
+  drops to the quiet size either way: it is information, not an artist. Logos are trademarks: the
+  catalog ships none, the home keeps its own under `www/`.
 - **Text** on the left of the field: title (serif, Newsreader), artist (Manrope), a quiet line with
   quality and service only.
 - **Levels** apart from the music, at the right end of the sound line: volume (%) and the room in
@@ -65,9 +69,22 @@ Layouts (`input_select.<prefix>_layout`):
 Colour (harvested from the cover in the browser, k-means on a 48×48 copy, OKLCH): background the
 dominant hue, dark and quiet; accent the most vivid colour covering ≥ 1 %, lightened to ≥ 4.5:1;
 text off-white tinted by the background, ≥ 7:1 (title, artist) and ≥ 4.5:1 (quiet line).
-Backgrounds (`input_select.<prefix>_background_style`): **From the cover** (strength 0–20 %,
-`input_number.<prefix>_background`), **Black** (black everywhere), **Warm card** (a lifted warm
-dark that hides a cold backlight glow); **Grain** (`input_boolean.<prefix>_grain`, a still paper
+Colour schemes (`input_select.<prefix>_background_style`, named "colour scheme" in HA; the cover
+colour strength is no longer on the settings page), three modes with defined behaviour
+(amended 2026-12-05 at the maintainer's request, judged on the screen):
+
+- **From the cover**: dynamic. Up to five main colours of the cover each get a role: background
+  (the dominant one, dark; strength 0–20 %, `input_number.<prefix>_background`), line (the most
+  vivid one, readable: ridge outline, progress, disc label), fill (a second hue of the cover at least
+  30° from the line's, else the line's: ridge area, Passage fill, Diary ribbon; drawn at 28 %, so it
+  reads as a colour on the dark field, 14 % when it is the line's own), text (off-white
+  towards the background). They change with the track (1.4 s).
+- **Black**: a fixed look, the same for every cover: black, text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`,
+  line and fill `#d0d0d0` (areas at 12 %). The cover (or an app's logo) is the only colour on the screen.
+- **Warm card**: a fixed look too: warm charcoal `#2b2621`, ivory text `#f3ebdd` / `#d8ccb8` /
+  `#a89c88`, amber line and fill `#d9a35b`; lifted, it hides a panel's cold backlight glow.
+
+Then **Grain** (`input_boolean.<prefix>_grain`, a still paper
 texture); **Corner correction** (`input_number.<prefix>_corner`, darkens one corner against a panel's
 uneven backlight; a 12.3" bar's top-left was the case).
 

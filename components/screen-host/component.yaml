@@ -4,7 +4,7 @@
 # agent reports back by webhook. What is shown and when the screen wakes belong to whatever writes
 # the helper (an automation, the music bar's web runtime, SPEC-063).
 id: screen-host
-version: 0.1.0
+version: 0.2.0
 summary: A touch screen on a Linux PC showing one app full screen, its power switched by Home Assistant
 description_key: meta.description
 photo: null
@@ -18,6 +18,10 @@ host:
 
 integrations:
   - {name: input_boolean, source: core, setup: "none: the package defines input_boolean.<prefix>"}
+  - {name: input_select, source: core, setup: "none: the package defines the content list"}
+  - {name: input_number, source: core, setup: "none: the package defines the brightness"}
+  - {name: input_text, source: core, setup: "none: the package keeps the last content choice"}
+  - {name: automation, source: core, setup: "none: the package fills the content list"}
   - {name: template, source: core, setup: "none: the package's webhook-triggered sensors"}
   - {name: webhook, source: core, setup: "none: the trigger in the package, local network only"}
   - {name: websocket_api, source: core, setup: "a human: a non-admin user for the screen and its long-lived token, which the agent uses (README.md, step 6)"}
@@ -60,8 +64,16 @@ provides:
     - {id: "sensor.<prefix>", stability: stable, note: "on | off | unknown, the output as read on the PC; attributes output, agent, last_seen"}
     - {id: "binary_sensor.<prefix>_alive", stability: stable, note: "a report from the PC within 3 minutes (heartbeat every 60 s)"}
     - {id: "sensor.<prefix>_last_tap", stability: additive-only, note: "a tap while the screen is off, on screens that sense touch while off"}
+    # SPEC-064 Amendment 1: the content list (SPEC-065's screen content contract v1).
+    - {id: "input_select.<prefix>_content", stability: stable, note: "None (the PC's KIOSK_URL) or a content's label; options filled from every sensor with screen_content 1"}
+    - {id: "sensor.<prefix>_content_path", stability: stable, note: "the chosen content's path, which the agent opens in the browser; none for None"}
+    - {id: "sensor.<prefix>_contents", stability: additive-only, note: "the number of contents; attribute contents: label, path, component, entity_id"}
+    - {id: "input_text.<prefix>_content_choice", stability: internal, note: "the last choice, restored after a restart"}
+    - {id: "input_number.<prefix>_brightness", stability: stable, note: "the screen's backlight over DDC/CI, 0-100 %; the agent writes it with ddcutil when agent.conf names it"}
 
-consumes: []
+consumes:
+  # SPEC-065's screen content contract v1: any sensor with screen_content 1 (media-screen, the Ramka).
+  - {id: "sensor.*_screen_content", optional: true, note: "attributes screen_content 1, label, path"}
 
 tested:
   ha: ["2026.9.2"]

@@ -34,8 +34,13 @@ On the PC:
 | `sensor.<prefix>` | stable | `on` / `off` / `unknown`: the output as read on the PC; attributes `output`, `agent`, `last_seen` |
 | `binary_sensor.<prefix>_alive` | stable | a report within 3 minutes (heartbeat every 60 s) |
 | `sensor.<prefix>_last_tap` | additive-only | a tap while the screen is off, on screens that sense touch while off |
+| `input_select.<prefix>_content` | stable | what the screen shows: **None** (the PC's own `KIOSK_URL`) or a content's label (below) |
+| `sensor.<prefix>_content_path` | stable | the chosen content's path, `none` for None |
+| `sensor.<prefix>_contents` | additive-only | how many contents; attribute `contents` (`label`, `path`, `component`, `entity_id`) |
+| `input_text.<prefix>_content_choice` | internal | the last choice, selected again after a restart |
+| `input_number.<prefix>_brightness` | stable | the screen's own backlight over DDC/CI, 0–100 % (below) |
 
-The agent posts `{"screen": "on"|"off"|"unknown", "output": "<name>", "agent": "<version>"}` every
+The agent posts `{"screen": "on"|"off"|"unknown", "output": "<name>", "content": "<path>"|null, "brightness": <0-100>|null, "agent": "<version>"}` every
 60 s and after every change, and `{"event": "tap"}` (at most one per 2 s) to the webhook
 `webhook_id` (local network only). It keeps the last state it applied and applies it as soon as
 the kiosk starts, before HA answers, so a restart at night stays dark (a moment of light while cage
@@ -91,7 +96,9 @@ to the screen. The agent does the steps marked **agent** over SSH and stops at e
    `--on`. If the screen stays lit, it does not honour DPMS: stop and report.
 4. **Agent: settings on the PC.** `/etc/screen-host/agent.conf`: `ha_url`, `entity`
    (`input_boolean.<prefix>`), `webhook_id` (the input, exactly), `touch_device` (the `by-id` path
-   from step 1). `/etc/screen-host/kiosk.env`: `KIOSK_URL`, or `KIOSK_APP`. Keep the home's copies
+   from step 1), `content_entity` (`sensor.<prefix>_content_path`) and `page_base` (the HA address
+   in `KIOSK_URL`) for the content list, `brightness_entity` (`input_number.<prefix>_brightness`)
+   when the screen speaks DDC/CI. `/etc/screen-host/kiosk.env`: `KIOSK_URL`, or `KIOSK_APP`. Keep the home's copies
    in `services/screen-host/` in step.
 5. **Agent: Home Assistant.** The inputs (`prefix`, `name`, `webhook_id`, `test_page`), `render`,
    register the test page under `lovelace: dashboards:` (yaml mode, e.g. url `screen-host-test`,
@@ -114,7 +121,30 @@ A new helper starts off, so the screen goes dark until something switches it on.
 
 ## Change what is shown
 
-Edit `/etc/screen-host/kiosk.env` on the PC (`KIOSK_URL`, `KIOSK_CHROMIUM_FLAGS`, or `KIOSK_APP`),
+**From Home Assistant** (0.2.0, SPEC-064 Amendment 1): choose in `input_select.<prefix>_content`.
+Its options are **None** and the label of every *content*: a sensor that follows SPEC-065's screen
+content contract (`screen_content: 1`, `label`, `path`), such as `media-screen`'s
+`sensor.<prefix>_screen_content` or the Ramka's. An automation in the package fills the list when HA
+starts and whenever a content appears or goes; a chosen content that went stays in the list (the
+screen shows its own page meanwhile), so a template reload does not lose the choice.
+
+The agent opens `<page_base><path>` in the running Chromium through its DevTools endpoint on
+`127.0.0.1:9222` (no restart, the login stays), and `KIOSK_URL` again when None is chosen after a
+content. A person tapping to another view of the same dashboard stays there; anything else (a kiosk
+restart, a crash) is corrected at the next heartbeat (60 s). It needs, in `agent.conf`:
+`content_entity = sensor.<prefix>_content_path` and `page_base` (the HA address in `KIOSK_URL`, so
+the browser's login applies; empty: `ha_url`). With `KIOSK_APP` there is no browser and the list
+changes nothing. The DevTools port answers on localhost only; any process on the PC could drive the
+browser through it, so the PC runs nothing else (`KIOSK_DEVTOOLS_PORT=0` in `kiosk.env` turns it off).
+
+**Brightness** (0.2.0): `input_number.<prefix>_brightness` sets the screen's own backlight over
+DDC/CI (`ddcutil setvcp 10`), so a bright panel goes down from the sofa. The agent writes a change at
+once and tries a refused write again at every heartbeat; `sensor.<prefix>` reports the level last
+written (`brightness`). It needs `brightness_entity = input_number.<prefix>_brightness` in
+`agent.conf`; `install.sh` installs `ddcutil` and puts `kiosk` in the group `i2c`. A screen without
+DDC/CI: leave `brightness_entity` empty. Test by hand: `sudo -u kiosk ddcutil getvcp 10`.
+
+**On the PC:** edit `/etc/screen-host/kiosk.env` on the PC (`KIOSK_URL`, `KIOSK_CHROMIUM_FLAGS`, or `KIOSK_APP`),
 then `sudo systemctl restart screen-host-kiosk`. A YAML dashboard in HA shows its changes after
 that restart (Chromium reloads only then).
 

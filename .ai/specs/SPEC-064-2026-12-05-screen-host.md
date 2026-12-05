@@ -134,6 +134,66 @@ Raspberry Pi image, remote management beyond SSH, Wayland compositors other than
    not NUC-specific. A home keeps its own entity ids through `prefix`.
 2. Service kind name `host` (proposed) — or reuse `container` with a flag? A separate kind is
    clearer for `status` and `add`.
-3. Dimming through DDC/CI (`ddcutil`) on screens that support it: untested; later.
+3. ~~Dimming through DDC/CI~~: in Amendment 1 (`input_number.<prefix>_brightness`), tested on the
+   12.3" bar.
 4. SPEC-063's web runtime could write `input_boolean.<prefix>` directly for `off`; to be agreed
    with that spec's author.
+
+## Amendment 1 (2026-12-05): the content list (SPEC-065), screen-host 0.2.0
+
+Approved with SPEC-065 ("screen-host: the option list as above; its agent opens the chosen path in
+the running browser through Chromium's DevTools endpoint on localhost (no restart, no file written),
+and falls back to `KIOSK_URL` when the content goes"). As built:
+
+**Home Assistant side** (the package):
+
+| entity | | |
+|---|---|---|
+| `input_select.<prefix>_content` | stable | **None** plus the label of every content (`sensor.*` with `screen_content: 1` and a `path`), sorted, first label wins on a duplicate |
+| `sensor.<prefix>_content_path` | stable | the chosen content's `path`; `none` for None or a content that went |
+| `sensor.<prefix>_contents` | additive-only | how many contents; attribute `contents`: `label`, `path`, `component`, `entity_id` each |
+| `input_text.<prefix>_content_choice` | internal | the last choice, so a restart keeps it (an `input_select`'s options come back from YAML as None only) |
+
+An automation fills the options on start and whenever `sensor.<prefix>_contents` changes, and
+selects the remembered choice again. A chosen content that is gone stays in the list, so its choice
+is not lost while Home Assistant reloads templates; the screen meanwhile shows its own page. A
+choice made in the list (a person, a script) is remembered. A `screen_content` above 1 is not
+listed (SPEC-065: a screen refuses a version it does not know).
+
+**The PC side:** the kiosk's Chromium listens for DevTools on `127.0.0.1:<KIOSK_DEVTOOLS_PORT>`
+(default 9222, never on the network). The agent follows `sensor.<prefix>_content_path` next to the
+power helper (one `subscribe_entities`, both ids) and:
+
+- a path: opens `<page_base><path>` in the page target (`page_base` in `agent.conf`, default
+  `ha_url`), unless the page is already inside that path (a person tapping to another view of the
+  same dashboard stays there);
+- `none` after a content: opens `KIOSK_URL` (read from `kiosk.env`) once; `none` from the start
+  changes nothing;
+- every heartbeat: opens the chosen path again when the browser shows something else outside it
+  (a kiosk restart, a crash);
+- reports `content` (the path shown, or none) in its heartbeat, as an attribute of `sensor.<prefix>`.
+
+With `KIOSK_APP` (no browser) the endpoint is absent: the agent logs it once an hour and leaves the
+screen alone. Debian's Chromium 156 serves DevTools on the default profile (checked on the tested
+NUC), so the kiosk keeps its login. Any process on the PC can drive the browser through the port;
+the PC runs nothing else by design.
+
+**Brightness** (the maintainer's request, 2026-12-05, from the prototype that ran it): the screen's
+own backlight over DDC/CI, so a bright panel can be turned down from the sofa.
+
+| entity | | |
+|---|---|---|
+| `input_number.<prefix>_brightness` | stable | 0–100 %, step 5; no initial (restored) |
+
+The agent follows it (a third id in the same `subscribe_entities`, when `brightness_entity` is set in
+`agent.conf`) and runs `ddcutil --noverify setvcp 10 <level>` (VCP 0x10, luminance) on a change; a
+failed write is tried again at the next heartbeat, an unchanged level is not written again. The
+heartbeat reports `brightness` (the level last written, or none). `install.sh` installs `ddcutil`
+(Debian's package loads `i2c-dev` and gives the group `i2c` the bus) and adds `kiosk` to `i2c`.
+A screen without DDC/CI keeps its own brightness: leave `brightness_entity` empty (each refused
+write is logged, at every heartbeat).
+Tested on the 12.3" bar through the prototype: VCP 0x10 0–100 changes the backlight.
+
+Tests: the brightness level from the helper's state and the ddcutil call (a fake runner); the
+decision (`browser.target_url`) for every case above; a fake DevTools endpoint (HTTP
+`/json/list` and the page's websocket) for `Page.navigate`; the fake HA with two entities.

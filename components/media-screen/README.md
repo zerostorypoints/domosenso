@@ -2,7 +2,7 @@
 
 What is playing, shown calmly on a screen a few metres away (SPEC-065): the cover on the left, title
 and artist large, the room's sound as a slow shape, volume and room level apart from the music,
-today's listening, all in colours taken from the cover. Five layouts and the background are chosen
+today's listening, all in colours taken from the cover. Five layouts and the colour scheme are chosen
 in Home Assistant, from the sofa.
 
 It is **content**, not a device: a card in a dashboard that any screen with a browser opens. The
@@ -13,7 +13,7 @@ sofa. A Ramka tablet or the music bar's web class (SPEC-063) can show it too.
 
 | | |
 |---|---|
-| cover | the left square (the screen's height); without a cover (TV, an app) a light square with a TV symbol |
+| cover | the left square (the screen's height), the picture with a margin of 24 px at 720 px on every side so the background shows around it; without a cover (TV, an app) the home's picture for that app or source (`source_logos`, e.g. its logo; the colours come from it as from a cover), else a light square with a TV symbol |
 | text | title (Newsreader), artist (Manrope); a quiet line with quality and service only. A source alone (an app, "Apple TV") is information, not an artist: it takes the quiet size |
 | levels | volume (%) and the room in dB (sound level + offset, smoothed, every 2 s), at the right, apart from the music |
 | progress | a thin line along the bottom edge, when the player reports a duration |
@@ -29,9 +29,13 @@ Layouts (`input_select.<prefix>_layout`):
 | Passage | no line: the field fills in the cover's colour over the track's length; elapsed and total time |
 | Portrait | the room's sound as a large shape; the track a caption beneath |
 
-Background (`input_select.<prefix>_background_style`): **From the cover** (a dark tint of the cover,
-strength `input_number.<prefix>_background`, 0 is black), **Black** (black everywhere), **Warm card**
-(a lifted, warm dark: hides a cold backlight glow best). **Grain** (`input_boolean.<prefix>_grain`): a
+Colour scheme (`input_select.<prefix>_background_style`, named "colour scheme" in Home Assistant):
+
+| mode | behaviour |
+|---|---|
+| **From the cover** | follows the music: up to five colours of the cover, each with a role. Background: the dominant one, dark (strength `input_number.<prefix>_background`, 0 is black; not on the settings page, an automation may set it). Line: the most vivid one (ridge outline, progress, disc label). Fill: a second hue of the cover (ridge area, Passage, Diary ribbon). Text: off-white towards the background. A black-and-white cover stays grey |
+| **Black** | a fixed look: black, white and greys (text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`, line `#d0d0d0`); the cover is the only colour on the screen |
+| **Warm card** | a fixed look: warm charcoal `#2b2621`, ivory text, amber line `#d9a35b`; lifted, it hides a cold backlight glow best | **Grain** (`input_boolean.<prefix>_grain`): a
 still paper texture; uneven light shows less on it. **Corner correction**
 (`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
 
@@ -74,7 +78,9 @@ SPEC-064). The Ramka announces its dashboard the same way.
 ## Inputs
 
 `media_player` is the only required one; every sensor is optional and its part stays away without
-it. `class` picks the screen class, `dashboard_url` the url the home registers the screen dashboard
+it. `source_logos` maps an app or source name (`Netflix`, `Apple TV`) to a picture the home keeps
+under `www/` (a square app icon works best): the catalog ships no logos, they are their owners'
+trademarks. `class` picks the screen class, `dashboard_url` the url the home registers the screen dashboard
 under, `screen_host` a screen-host's prefix whose switch then joins the settings page. The full list
 with examples: `component.yaml`.
 
@@ -98,7 +104,7 @@ go-ahead each time.
    `/etc/screen-host/kiosk.env`, `sudo systemctl restart screen-host-kiosk` (or choose it in the
    screen's content list once screen-host offers one). The screen's HA user needs no admin rights;
    the Diary's history read works for any user.
-5. **Human: set the look** from the phone: layout, background, grain, corner correction; the
+5. **Human: set the look** from the phone: layout, colour scheme, grain, corner correction; the
    screen's brightness on screen-host's own controls.
 6. **Agent: check** with the human: a real cover (colours change with the album), a TV or app without
    a cover (TV square, the source small), nothing playing (the clock), each layout, Black really

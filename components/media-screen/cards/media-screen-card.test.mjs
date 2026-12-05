@@ -117,3 +117,28 @@ test("today's ribbon is asked for as soon as Home Assistant is there, not a minu
   assert.equal(el._spans.length, 1);
   el.remove();
 });
+
+test("an app without a cover shows the home's logo for it, the source still small", async () => {
+  const el = await card({ "media_player.living_room": st("playing", { media_title: "Netflix", source: "Naim Uniti Star · TV (Apple TV)", volume_level: 0.3 }) },
+    { source_logos: { Netflix: "/local/media-screen/logos/netflix.png" } });
+  assert.ok(q(el, ".cover").getAttribute("src").endsWith("/local/media-screen/logos/netflix.png"));
+  assert.ok(!root(el).contains("no-art") && root(el).contains("source-only"));
+  assert.equal(q(el, ".title").textContent, "Netflix");
+  assert.equal(q(el, ".artist").textContent, "Apple TV");
+  el.remove();
+});
+
+test("the line and the fill are both set as variables", async () => {
+  const el = await card();
+  const style = q(el, ".root").style;
+  assert.match(style.getPropertyValue("--tint"), /^#[0-9a-f]{6}$/);
+  assert.match(style.getPropertyValue("--fill"), /^#[0-9a-f]{6}$/);
+  el.remove();
+});
+
+test("the cover and the TV square keep a margin from the screen's edges", async () => {
+  const el = await card();
+  const css = el.shadowRoot.querySelector("style").textContent;
+  assert.match(css, /\.cover, \.source \{ position: absolute; left: 24px; top: 24px; width: 672px; height: 672px;/);
+  el.remove();
+});

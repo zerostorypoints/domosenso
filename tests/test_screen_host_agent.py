@@ -138,3 +138,87 @@ def test_missing_touch_device_returns():
 
 async def _test_missing_touch_device_returns():
     await asyncio.wait_for(watch_taps("/dev/input/nope", lambda: None), 2)
+
+
+def test_follows_the_content_path_with_the_helper(make_ha, tmp_path):
+    asyncio.run(_test_follows_the_content_path_with_the_helper(make_ha, tmp_path))
+
+
+async def _test_follows_the_content_path_with_the_helper(make_ha, tmp_path):
+    content = "sensor.screen_host_content_path"
+    try:
+        ha = await make_ha(state="on", others={content: "none"})
+        cfg = config(tmp_path, ha)
+        cfg.content_entity = content
+        applied, shown = [], []
+
+        async def apply(state):
+            applied.append(state)
+
+        async def show(path):
+            shown.append(path)
+
+        async def push():
+            await wait_for(lambda: ha.subscribers)
+            await ha.set_state("/media-screen/0", entity=content)
+            await ha.set_state("off")
+        pusher = asyncio.create_task(push())
+        task = asyncio.create_task(follow(cfg, apply, show))
+        try:
+            await wait_for(lambda: applied == ["on", "off"] and shown == [None, "/media-screen/0"])
+        finally:
+            task.cancel()
+            await asyncio.gather(task, pusher, return_exceptions=True)
+        assert ha.subscribed_ids == ["input_boolean.screen_host", content]
+    finally:
+        await make_ha.stop_all()
+
+
+def test_without_a_content_entity_only_the_helper_is_followed(make_ha, tmp_path):
+    asyncio.run(_test_without_a_content_entity_only_the_helper_is_followed(make_ha, tmp_path))
+
+
+async def _test_without_a_content_entity_only_the_helper_is_followed(make_ha, tmp_path):
+    try:
+        ha = await make_ha(state="on")
+        applied = []
+        await run_until(config(tmp_path, ha), applied, lambda: applied)
+        assert ha.subscribed_ids == ["input_boolean.screen_host"]
+    finally:
+        await make_ha.stop_all()
+
+
+def test_follows_the_brightness_too(make_ha, tmp_path):
+    asyncio.run(_test_follows_the_brightness_too(make_ha, tmp_path))
+
+
+async def _test_follows_the_brightness_too(make_ha, tmp_path):
+    content, bright = "sensor.screen_host_content_path", "input_number.screen_host_brightness"
+    try:
+        ha = await make_ha(state="on", others={content: "none", bright: "40.0"})
+        cfg = config(tmp_path, ha)
+        cfg.content_entity, cfg.brightness_entity = content, bright
+        levels = []
+
+        async def apply(state):
+            pass
+
+        async def show(path):
+            pass
+
+        async def dim(value):
+            levels.append(value)
+
+        async def push():
+            await wait_for(lambda: ha.subscribers)
+            await ha.set_state("25.0", entity=bright)
+        pusher = asyncio.create_task(push())
+        task = asyncio.create_task(follow(cfg, apply, show, dim))
+        try:
+            await wait_for(lambda: levels == [40, 25])
+        finally:
+            task.cancel()
+            await asyncio.gather(task, pusher, return_exceptions=True)
+        assert ha.subscribed_ids == ["input_boolean.screen_host", content, bright]
+    finally:
+        await make_ha.stop_all()

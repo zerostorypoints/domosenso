@@ -24,7 +24,7 @@ import { geometry } from "./lib/classes.js";
 import { clusters, harvest, toLch } from "./lib/harvest.js";
 import { Spectrum, parseSpectrum, roomLevel } from "./lib/levels.js";
 import { spans, hoursMinutes } from "./lib/today.js";
-import { sourceName } from "./lib/source.js";
+import { logoFor, sourceName } from "./lib/source.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -50,7 +50,7 @@ function style(g) {
 canvas { position: absolute; pointer-events: none; }
 .ridge { left: ${g.cover}px; top: 0; }
 .disc { left: ${g.cover - s(390)}px; top: 0; }
-.cover, .source { position: absolute; left: 0; top: 0; width: ${g.cover}px; height: ${g.cover}px; z-index: 2; }
+.cover, .source { position: absolute; left: ${g.inset}px; top: ${g.inset}px; width: ${g.cover - 2 * g.inset}px; height: ${g.cover - 2 * g.inset}px; z-index: 2; }
 .cover { object-fit: cover; transition: opacity 1s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); }
 .source { display: none; align-items: center; justify-content: center; background: var(--surface); color: var(--tint); }
 .source svg { width: ${s(300)}px; height: ${s(300)}px; }
@@ -76,7 +76,7 @@ canvas { position: absolute; pointer-events: none; }
 .progress i, .progress b { position: absolute; top: 0; bottom: 0; left: 0; background: var(--tint); }
 .progress i { right: 0; opacity: 0.14; } .progress b { width: 0; opacity: 0.6; }
 .has-progress .progress { display: block; }
-.fill { position: absolute; left: ${g.cover}px; top: 0; bottom: 0; width: 0; z-index: 1; display: none; background: var(--tint); opacity: 0.11;
+.fill { position: absolute; left: ${g.cover}px; top: 0; bottom: 0; width: 0; z-index: 1; display: none; background: var(--fill); opacity: var(--fill-alpha);
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 120px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 120px), transparent); }
 .times { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; bottom: ${g.padBottom}px; z-index: 3; display: none; justify-content: space-between;
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
@@ -224,10 +224,11 @@ class MediaScreenCard extends HTMLElement {
 
     const player = this._state(c.media_player) || {}, a = player.attributes || {};
     const music = player.state === "playing" || player.state === "paused";
-    const art = a.entity_picture || "";
     this._playing = player.state === "playing";
     const src = sourceName(this._value(c.source_sensor) || a.source || "");
-    const second = a.media_artist || (art ? "" : src);
+    // No cover: the home's logo for the app or source (an app's name is often the title), else the TV square.
+    const art = a.entity_picture || logoFor(c.source_logos, a.app_name, a.media_title, src) || "";
+    const second = a.media_artist || (a.entity_picture ? "" : src);
     const key = [a.media_title, second, art].join("|");
     if (music && key !== this._track) {
       this._track = key;
@@ -310,7 +311,8 @@ class MediaScreenCard extends HTMLElement {
 
   _applyColours() {
     const c = this._colours, s = this._el.root.style;
-    for (const k of ["field", "tint", "ink", "ink2", "ink3", "surface"]) s.setProperty(`--${k}`, c[k]);
+    for (const k of ["field", "tint", "fill", "ink", "ink2", "ink3", "surface"]) s.setProperty(`--${k}`, c[k]);
+    s.setProperty("--fill-alpha", String(c.fillAlpha));
   }
 
   async _loadToday() {
@@ -359,7 +361,7 @@ class MediaScreenCard extends HTMLElement {
     };
     ctx.clearRect(0, 0, w, h);
     path(); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
-    ctx.globalAlpha = l === "portrait" ? 0.16 : 0.12; ctx.fillStyle = this._colours.tint; ctx.fill();
+    ctx.globalAlpha = this._colours.fillAlpha * (l === "portrait" ? 1.3 : 1); ctx.fillStyle = this._colours.fill; ctx.fill();
     path(); ctx.globalAlpha = 0.6; ctx.strokeStyle = this._colours.tint; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
     // the line fades out before the levels, so they sit on calm ground
     const fade = ctx.createLinearGradient(w - 470 * g.width / 1920, 0, w - 250 * g.width / 1920, 0);
@@ -395,7 +397,7 @@ class MediaScreenCard extends HTMLElement {
   _drawRibbon() {
     const ctx = this._el.ribbon, w = ctx.canvas.width, h = ctx.canvas.height, c = this._colours;
     ctx.clearRect(0, 0, w, h);
-    ctx.globalAlpha = 0.1; ctx.fillStyle = c.tint; ctx.beginPath(); ctx.roundRect(0, 0, w, h, 8); ctx.fill();
+    ctx.globalAlpha = c.fillAlpha * 0.8; ctx.fillStyle = c.fill; ctx.beginPath(); ctx.roundRect(0, 0, w, h, 8); ctx.fill();
     ctx.globalAlpha = 0.8;
     for (const [a, b] of this._spans) { const x = w * a / 1440, x2 = Math.max(x + 3, w * b / 1440); ctx.beginPath(); ctx.roundRect(x, 0, x2 - x, h, 6); ctx.fill(); }
     const d = new Date(), nx = w * (d.getHours() * 60 + d.getMinutes()) / 1440;

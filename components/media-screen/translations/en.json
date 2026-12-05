@@ -1,6 +1,6 @@
 {
   "meta": {
-    "description": "What is playing, shown calmly on a screen across the room: the cover, title and artist large, the room's sound as a slow shape, volume and room level apart from the music, today's listening; colours taken from the cover. Five layouts and backgrounds chosen in Home Assistant. Content for any browser screen (screen-host, a Ramka, the music bar's web class).",
+    "description": "What is playing, shown calmly on a screen across the room: the cover, title and artist large, the room's sound as a slow shape, volume and room level apart from the music, today's listening; colours taken from the cover. Five layouts and colour schemes chosen in Home Assistant. Content for any browser screen (screen-host, a Ramka, the music bar's web class).",
     "assistant": {
       "explain": {
         "title": "About the media screen",

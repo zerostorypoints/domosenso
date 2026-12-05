@@ -6,11 +6,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 apt-get install -y --no-install-recommends cage chromium wlr-randr \
-  python3-websockets python3-evdev fonts-noto-core
+  python3-websockets python3-evdev fonts-noto-core ddcutil
 
 if ! id kiosk >/dev/null 2>&1; then
   useradd --create-home --shell /usr/sbin/nologin --groups video,render,input kiosk
 fi
+# The backlight over DDC/CI (ddcutil): Debian's package loads i2c-dev and gives the group i2c the bus.
+usermod -aG i2c kiosk
 
 # No pointer: an invisible cursor theme, and libinput ignores every non-touch mouse.
 python3 blank_cursor.py /usr/share/icons/blank

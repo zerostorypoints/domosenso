@@ -32,7 +32,9 @@ export function geometry(id) {
   const artistBesideTitle = stacked > room;
   const showQuiet = !artistBesideTitle && stacked + 30 * factor + quiet <= room;
   return {
-    width: w, height: h, cover: h, fieldWidth: w - h, factor,
+    // The cover's square is the screen's height; the picture keeps a margin from the screen's edges
+    // (24 px at 720, judged on the real screen 2026-12-05) so the background shows around it.
+    width: w, height: h, cover: h, inset: Math.round(24 * h / 720), fieldWidth: w - h, factor,
     title, artist, quiet, gap,
     side: Math.round(96 * w / 1920), padTop, padBottom,
     showQuiet, artistBesideTitle,
