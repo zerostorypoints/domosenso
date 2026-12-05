@@ -1,6 +1,6 @@
 # SPEC-066 Energy cost of metered devices
 
-Status: draft, 2026-12-06. Source: the owner of the first home asked for the cost of each 3D
+Status: approved 2026-12-06 by the owner (option B, the builder-check calls included). Source: the owner of the first home asked for the cost of each 3D
 print in the Ramka's print list, the cost of each dishwasher run beside the run, and history with
 cost for the power meters, done generically so that any device with a measured energy reading
 can be priced. The method for a device that shares a meter comes from that home's measured load
