@@ -11,6 +11,7 @@
 //   padding: 8                              # px, optional: the sections view's outer padding
 //                                           # and its gaps, all set to this (HA's own are 32 px
 //                                           # at the sides, 24 px top and between rows)
+//   floating_section: true                  # the containing section holds only floating overlays
 //   tap:                                    # optional: a tap anywhere else on the screen
 //     entity: input_select.ramka_mode
 //     states: [ambient, controls]           # ... while this entity is in one of these states
@@ -91,10 +92,19 @@ class CornerTapsCard extends HTMLElement {
       style.id = "ramka-tight";
       style.textContent = `.wrapper { padding: 0 ${px} !important; max-width: none !important; }
         .container { padding: ${px} 0 !important; row-gap: ${px} !important; column-gap: ${px} !important; }
-        .content { row-gap: ${px} !important; column-gap: ${px} !important; }`;
+        .content { row-gap: ${px} !important; column-gap: ${px} !important; }
+        .section.ramka-floating-section { position: absolute; inset: 0 0 auto; height: 0; }`;
       view.shadowRoot.appendChild(style);
     };
     apply();
+  }
+
+  _floatSection() {
+    let node = this;
+    while (node && node.localName !== "hui-section") {
+      node = node.parentElement ?? node.getRootNode().host;
+    }
+    node?.closest(".section")?.classList.add("ramka-floating-section");
   }
 
   getCardSize() {
@@ -394,6 +404,8 @@ class CornerTapsCard extends HTMLElement {
     // Hidden like a conditional card whose condition is false: the sections grid then drops
     // the wrapper entirely instead of keeping an empty row for it (and takes this element out
     // of the page; the listeners live in _install, not here).
+    // With floating siblings, HA still keeps a grid row for their section.
+    if (this._config.floating_section) this._floatSection();
     this.hidden = true;
     this.dispatchEvent(new Event("card-visibility-changed", { bubbles: true, composed: true }));
     this._tighten();

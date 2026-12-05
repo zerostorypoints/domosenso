@@ -316,7 +316,8 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   await new Promise(setImmediate);
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
   assert.deepEqual([...root.querySelectorAll(".choices button")].map((choice) => choice.textContent), ["Alice"]);
-  assert.ok(root.querySelector(".choices button.featured .heart[aria-hidden=true]"));
+  assert.ok(root.querySelector(".choices button.primary .heart[aria-hidden=true]"));
+  assert.equal(root.querySelector(".choices button").className, "primary");
   assert.ok(root.querySelector("[data-cycle-heading]").textContent);
   root.querySelector(".choices button").click();
   await new Promise(setImmediate);
@@ -345,6 +346,7 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   const day = root.querySelector(".calendar button[aria-pressed=true]");
   assert.match(day.getAttribute("aria-label"), /Most unloads: Alice/);
   assert.equal(day.querySelector(".day-initials").textContent, "A");
+  assert.equal(day.querySelector(".initial").className, "initial");
   assert.match(root.querySelector(".history .pending").textContent, /Assign/s);
   root.querySelector(".history-month [data-month='-1']").click();
   assert.equal(root.querySelector(".history-month [data-month='-1']").disabled, true);

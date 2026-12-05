@@ -5392,6 +5392,9 @@ def test_tiled_controls_and_grouped_status_share_the_appliance_bindings(tmp_path
     status, controls_dishwasher, controls_printer = cards_of(result, "status-card")
     assert status["grouped"] is True
     assert status["square_group"] == "Dostęp"
+    [corner] = cards_of(result, "corner-taps-card")
+    assert corner["floating_section"] is True
+    assert corner["swipe"][-1]["prevent_vertical_scroll"] is True
     assert status["items"][0]["dishwasher"] == controls_dishwasher["items"][0]["dishwasher"]
     assert status["items"][1]["printer"] == controls_printer["items"][0]["printer"]
     assert all(item.get("group") for item in status["items"])

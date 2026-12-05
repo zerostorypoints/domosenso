@@ -39,11 +39,9 @@ const MARKUP = `
       padding: clamp(14px, 3vw, 24px); border: 1px solid var(--divider-color, #ccc); border-radius: 18px; }
     .choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .choices button { min-height: 64px; font-size: clamp(17px, 2.5vw, 25px); font-weight: 700; overflow-wrap: anywhere; }
-    .choices button.featured { background: #922858; border-color: #d85c94; }
     .heart { display: inline-block; inline-size: .85em; margin-inline-start: .34em;
-      color: color-mix(in srgb, #e43e87 74%, currentColor); text-align: center; }
+      text-align: center; }
     .heart::before { content: "♥"; }
-    .featured .heart { color: #ffd4e6; }
     .muted { font-size: 15px; color: var(--secondary-text-color, #526074); }
     .notice { margin-block-start: 12px; }
     .brief { padding-block-start: 12px; border-top: 1px solid var(--divider-color, #ccc); }
@@ -72,7 +70,6 @@ const MARKUP = `
     .day-initials { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px; }
     .initial { padding: 1px 5px; border-radius: 6px; background: var(--secondary-background-color, #eef2f7);
       font-size: 13px; font-weight: 750; line-height: 1.4; text-align: center; }
-    .initial.featured { background: #922858; color: #fff; }
     .day-initials .initial { min-inline-size: 23px; font-size: 15px; }
     .calendar-legend { margin-block-start: 6px; }
     .history-detail { display: grid; align-content: start; gap: 10px; }
@@ -314,7 +311,6 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function personInitial(id) {
     const initial = element("span", initialOf(id), "initial");
-    initial.classList.toggle("featured", id === config.highlight_person);
     initial.setAttribute("aria-hidden", "true");
     return initial;
   }
@@ -333,7 +329,6 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       const eligible = dishwasherPeople(getHass(), snapshot.entry);
       for (const person of eligible) {
         const choice = button(person.name, () => claim(person.id), "primary");
-        choice.classList.toggle("featured", person.id === config.highlight_person);
         decoratePerson(choice, person.id);
         choice.disabled = sending;
         choices.append(choice);

@@ -227,6 +227,9 @@ views:
             [%- endif %]
             # One 8 px margin everywhere instead of HA's 32/24 px; the card heights below assume it.
             padding: 8
+            [%- if inputs.controls_layout | default('classic') == 'tiles' %]
+            floating_section: true
+            [%- endif %]
             # A tap anywhere shows the controls (and keeps them up while they are shown).
             tap:
               entity: input_select.[[ p ]]_mode
@@ -274,6 +277,9 @@ views:
                     states: [ambient]
                   - entity: binary_sensor.[[ p ]]_music_view
                     states: ["off"]
+                [%- if inputs.controls_layout | default('classic') == 'tiles' %]
+                prevent_vertical_scroll: true
+                [%- endif %]
                 up: script.[[ p ]]_ambient_next
                 down: script.[[ p ]]_ambient_prev
                 left: script.[[ p ]]_view_next
