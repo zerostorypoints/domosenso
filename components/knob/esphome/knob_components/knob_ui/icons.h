@@ -20,6 +20,12 @@ inline constexpr IconGlyph ICONS[] = {
     {"mdi:lightbulb", "\U000F0335"},
     {"mdi:thermometer", "\U000F050F"},
     {"mdi:home", "\U000F02DC"},
+    {"mdi:monitor", "\U000F0379"},
+    // The Screen app's screens (mdi:thermometer and mdi:music are above).
+    {"mdi:air-filter", "\U000F0D43"},
+    {"mdi:flower", "\U000F024A"},
+    {"mdi:image", "\U000F02E9"},
+    {"mdi:information", "\U000F02FC"},
     {"mdi:television", "\U000F0502"},
     {"mdi:movie", "\U000F0381"},
     {"mdi:movie-open", "\U000F0FCE"},

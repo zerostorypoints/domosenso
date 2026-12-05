@@ -189,7 +189,8 @@ void Launcher::render() {
     lv_obj_set_style_border_color(b, lv_color_hex(e.color), 0);
     lv_obj_set_style_border_opa(b, hi ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     l_text(this->icons_[i], e.icon);
-    lv_obj_set_style_text_color(this->icons_[i], lv_color_hex(e.icon_color), 0);
+    // A calm ring: only the highlighted entry's icon takes its app's colour.
+    lv_obj_set_style_text_color(this->icons_[i], lv_color_hex(hi ? e.color : e.icon_color), 0);
     l_text(this->names_[i], e.name);
     lv_obj_align(this->names_[i], LV_ALIGN_CENTER, 0, NAME_Y);
     lv_obj_set_style_text_color(this->names_[i], lv_color_hex(hi ? C_TEXT : C_MUTED), 0);

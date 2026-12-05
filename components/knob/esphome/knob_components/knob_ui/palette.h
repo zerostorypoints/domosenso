@@ -28,9 +28,12 @@ static constexpr uint32_t C_FAIR = 0xF5C542;
 static constexpr uint32_t C_POOR = 0xFF7A5C;
 
 // The apps' colours (the header, the value arc, the dots, the launcher's icons): Shortcuts the
-// accent, Media and Light their values' colours, Home the text. Room takes its air level's colour
-// (C_GOOD, C_FAIR, C_POOR; C_TEXT without one), so it is not a constant here.
+// accent, Media and Light their values' colours, Home the text, Screen purple (the Ramka's series
+// colour graph-color-5 #b388ff, lib/colours.js "purple": every colour above is taken by an app or a
+// level). Room takes its air level's colour (C_GOOD, C_FAIR, C_POOR; C_TEXT without one), so it is
+// not a constant here.
 static constexpr uint32_t C_SHORTCUTS = C_ACCENT;
+static constexpr uint32_t C_SCREEN = 0xB388FF;
 static constexpr uint32_t C_HOME = C_TEXT;
 
 }  // namespace esphome::knob_ui
