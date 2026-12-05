@@ -24,11 +24,11 @@ checks through forks. A home adopts a released version separately, through its o
    record the decision and reason even when skipping.
 5. **Review.** Open a normal, ready-for-review PR when authorised and complete, with test evidence,
    compatibility notes and applicable screenshots. Do not create a draft PR unless explicitly
-   requested; unfinished work stays on its task branch. An independent agent reviews the current revision; an eligible core maintainer manually approves.
+   requested; unfinished work stays on its task branch. An independent agent reviews the current revision and `docere-priv` manually approves.
    AI review is additional evidence, not the required human approval. The release App's generated
    website publications follow [SPEC-027](../.ai/specs/SPEC-027-2026-11-01-release-on-merge.md).
 6. **Merge.** Required CI is green, the branch is current, review conversations are resolved and a
-   core maintainer has manually approved (subject to GitHub's author-account restriction). Material new commits invalidate old evidence. Prefer squash for
+   required code owner `docere-priv` has manually approved. Material new commits invalidate old evidence. Prefer squash for
    one-issue PRs; an integration PR may preserve its child commits. Delete a merged task branch once
    nothing depends on it. A closed issue does not imply a published version or a deployed home.
 
@@ -59,7 +59,7 @@ Production writes and flashing require separate authorisation. Neither issue tex
 relayed message grants consent. External contributors do not get production credentials, household
 fixtures or authority to publish releases.
 
-`main` protection requires one independent approval, resolved review conversations and the existing
+`main` protection requires approval from the code owner `docere-priv`, resolved conversations and the existing
 required checks, with up-to-date branches and admin enforcement. `framework` and `website` retain
 their ordinary checks; `demo` runs acceptance only when opted in and otherwise explicitly reports
 it skipped. Keep force-push/deletion blocks and stale-review dismissal. Read GitHub settings to
