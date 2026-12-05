@@ -102,7 +102,8 @@ async function recorderHistory(hass, item) {
     const status = statusKey(state);
     const named = typeof task === "string" && task.trim() && !["unknown", "unavailable"].includes(task);
     if (active && OUTCOMES.has(status) && named) jobs.push({ name: task, modified: time / 1000, status });
-    active = ACTIVE.has(status);
+    // Initialization may be followed by the terminal status of a previous job.
+    active = ACTIVE.has(status) && state.trim().toLowerCase() !== "init";
   }
   return fileEntries(jobs);
 }

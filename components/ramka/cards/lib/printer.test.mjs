@@ -154,6 +154,8 @@ test("the Recorder fallback requires a recorded run before a terminal status", a
           { s: "prepare", lu: 1_790_000_006 },
           { s: "pause", lu: 1_790_000_007 },
           { s: "failed", lu: 1_790_000_008 },
+          { s: "init", lu: 1_790_000_009 },
+          { s: "finish", lu: 1_790_000_010 },
         ],
         [task]: [
           { s: "Folio", lu: 1_790_000_002 },
