@@ -5415,7 +5415,7 @@ def test_screen_show_in_takeover_sets_the_page_before_the_music_goes(demo):
     sequence = demo["package.yaml"]["script"]["ramka_screen_show"]["sequence"]
     [choose] = [s for s in sequence if "choose" in s]
     branch = choose["default"]
-    flat = [(a["action"], a["target"]["entity_id"]) for a in walk(branch) if "action" in a]
+    flat = [(a["action"], a["target"]["entity_id"]) for a in walk(branch) if "target" in a]
     page = flat.index(("input_select.select_option", "input_select.ramka_ambient"))
     paused = flat.index(("input_boolean.turn_on", "input_boolean.ramka_paused"))
     music = flat.index(("input_boolean.turn_off", "input_boolean.ramka_ambient_music"))
@@ -5473,4 +5473,50 @@ def test_screen_views_template_parses_in_every_page_set(tmp_path):
         for template in (sensor["state"], *[v for v in sensor["attributes"].values() if isinstance(v, str)]):
             jinja2.Environment().parse(template)
         assert ha(sensor["attributes"]["views"], states={"input_select.ramka_ambient": "plants"}) == "False"
-    assert ha(screen_sensor(without_plants)["attributes"]["views"], states={"input_select.ramka_ambient": "photos"}) == "True"
+    views = screen_sensor(without_plants)["attributes"]["views"]
+    assert ha(views, states={"input_select.ramka_ambient": "photos", "binary_sensor.ramka_music_view": "off"}) == "True"
+
+
+def test_screen_views_are_off_while_the_music_card_shows(demo):
+    """The hidden page's views are not the screen's: the music card covers it."""
+    views = screen_sensor(demo["package.yaml"])["attributes"]["views"]
+    shown = {"input_select.ramka_ambient": "photos", "binary_sensor.ramka_music_view": "off"}
+    assert ha(views, states=shown) == "True"
+    assert ha(views, states={**shown, "binary_sensor.ramka_music_view": "on"}) == "False"
+
+
+def test_screen_paused_is_false_under_takeover_music(demo):
+    """Takeover music is the whole screen: the hidden page's pause is not reported (design: calls
+    made after the builder check), so the knob shows the music and a tap does nothing."""
+    paused = screen_sensor(demo["package.yaml"])["attributes"]["paused"]
+    def reads(on, view, music_mode):
+        return ha(paused, states={"input_boolean.ramka_paused": on, "binary_sensor.ramka_music_view": view,
+                                  "input_select.ramka_music_mode": music_mode})
+    assert reads("on", "on", "takeover") == "False"
+    assert reads("on", "on", "rotation") == "True"
+    assert reads("on", "off", "takeover") == "True"
+    assert reads("off", "off", "takeover") == "False"
+    assert reads("off", "on", "rotation") == "False"
+
+
+def test_screen_paused_without_a_player_follows_the_music_view(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("media_player")
+    package = render(tmp_path, inputs)["package.yaml"]
+    paused = screen_sensor(package)["attributes"]["paused"]
+    assert "music_mode" not in paused
+    assert ha(paused, states={"input_boolean.ramka_paused": "on", "binary_sensor.ramka_music_view": "off"}) == "True"
+    assert ha(paused, states={"input_boolean.ramka_paused": "off", "binary_sensor.ramka_music_view": "off"}) == "False"
+
+
+def test_screen_show_photos_shows_the_series_photo(demo):
+    """As a paused step onto the photos: the series' photo, a new series when it is over, not the
+    last photo of an old series."""
+    [choose] = [s for s in demo["package.yaml"]["script"]["ramka_screen_show"]["sequence"] if "choose" in s]
+    branch = choose["default"]
+    page = branch.index(action_of(branch, "input_select.select_option", "input_select.ramka_ambient")[0])
+    [step] = [i for i, s in enumerate(branch) if any(a.get("action") == "script.ramka_photo_show" for a in walk(s))]
+    assert page < step
+    [cond] = branch[step]["if"]
+    assert ha(cond["value_template"], screen="photos") == "True"
+    assert ha(cond["value_template"], screen="air") == "False"

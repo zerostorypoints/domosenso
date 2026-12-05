@@ -185,12 +185,15 @@ told to show; `script.<prefix>_screen_show` shows it.
   now-playing card shows, else the mode (`off`, `controls`, `calendar`).
 - **Attributes**: `component: ramka`, `screen_contract: 1`, `label` (the Ramka's name), `area`
   (the radar's area, null if it has none), `screens` (`[{id, label, icon}]`: the pages in the
-  rotation, then `music` while a player plays and "Now playing while music plays" is on), `paused`,
-  `views` (true when a sideways step has somewhere to go: several plant pages, the photos, several
-  air rooms).
+  rotation, then `music` while a player plays and "Now playing while music plays" is on), `paused`
+  (the rotation stands still; false while the music holds the screen in takeover, whatever the
+  hidden page's pause), `pausable` (a pause works now: every page, and the music's turn in the
+  rotation music mode; false for the music in takeover and for off, controls, calendar), `views`
+  (true when a sideways step has somewhere to go: several plant pages, the photos, several air
+  rooms; false while the now-playing card shows).
 - **`script.<prefix>_screen_show`** with `screen: <id>`: only while the rotation shows (mode
   `ambient`); an id not in `screens` does nothing. A page is shown paused (the loop stays still, the
-  music's turn or face is ended); `music` shows the now-playing card (in the rotation music mode,
+  music's turn or face is ended; the photos show the series' photo, a new series when it is over); `music` shows the now-playing card (in the rotation music mode,
   paused on it). `pause`, `resume` and `view_step` are the other half of the contract; the pause
   also works on the music's turn (SPEC-054 amendment 1).
 

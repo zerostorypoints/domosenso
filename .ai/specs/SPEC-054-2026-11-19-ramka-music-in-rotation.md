@@ -71,7 +71,8 @@ Several now-playing turns per pass; a turn per page; Pocket (it has no rotation)
 ## Amendment 1 (2026-12-05): pause on the music's turn
 
 In the music mode rotation the card's turn was the one moment `pause` refused. A remote (the knob,
-SPEC-026 amendment: the screen contract) needs to hold it, and a person at the tablet may as well.
+SPEC-026 amendment of 2026-12-05: the screen contract) needs to hold it, and a person at the tablet
+may as well.
 
 - `pause` works while the music view is off **or** the music mode is rotation. In rotation with the
   turn running it stops the turn script (`script.<prefix>_music_turn`); `music_turn` stays on, so
@@ -80,3 +81,6 @@ SPEC-026 amendment: the screen contract) needs to hold it, and a person at the t
   off: the rotation continues as after a turn.
 - `music_turn_end` also turns `paused` off when it was on, unless the trigger is the screen leaving
   ambient (that is `pause_end`'s): the player stopping on a paused turn resumes the rotation.
+- A paused turn and the controls (or the calendar): leaving ambient ends the turn and keeps the
+  pause; back in ambient, the rotation stands paused on the hidden page, not on the card (only the
+  screen off ends a pause).

@@ -91,14 +91,16 @@ what to show, without knowing its entities. The Ramka offers one sensor and one 
   (`off`, `controls`, `calendar`). Attributes: `component: ramka`, `screen_contract: 1`, `label`
   (the Ramka's name), `area` (the area of the radar's presence entity, null without one), `screens`
   (`[{id, label, icon}]`: the live pages in rotation order, then `music` while a player plays and
-  its page switch is on), `paused`, `pausable` (true while the mode is ambient and the screen can be paused: every
+  its page switch is on), `paused` (false while the music shows in takeover: the hidden page's
+  pause is kept, but nothing on the wall is paused), `pausable` (true while the mode is ambient and the screen can be paused: every
   page, and the music in the music mode rotation; false for the music in takeover and for off, controls,
   calendar), `views` (true where a sideways step means something: several
-  plant pages, photos, several air rooms).
+  plant pages, photos, several air rooms; false while the music view shows).
 - `script.<prefix>_screen_show(screen)`: only in `ambient`; an id not in `screens` does nothing. A
   page is chosen and the rotation paused on it, and the music goes (takeover: `ambient_music` off;
   rotation: the music's turn stopped, `music_turn` off) after the page is set, so the loop does not
-  start on the music's end. `music` shows the card: takeover `ambient_music` on and not paused;
+  start on the music's end. `photos` shows the series' photo, a new series when it is over, as a
+  paused swipe onto the photos does. `music` shows the card: takeover `ambient_music` on and not paused;
   rotation the turn stopped, `music_turn` on, paused.
 - **Decision:** `screen_contract` is a plain integer; a remote refuses a higher one it does not know.
 - **Decision:** the labels are the English page names, as the rest of the package (rendered once,

@@ -906,7 +906,7 @@ template:
             [[ switched_on() ]]{{ ns.on if ns.on else [[ pages[:1] | tojson ]] }}
           all_off: >-
             [[ switched_on() ]]{{ ns.on | count == 0 }}
-      # The screen contract (SPEC-026, amendment 4): what the Ramka shows and what it can be told to
+      # The screen contract (SPEC-026, amendment of 2026-12-05): what the Ramka shows and what it can be told to
       # show, for a remote such as the knob. The state is the screen on the wall: an ambient page, or
       # music while the now-playing card shows, else the tablet's mode (off, controls, calendar).
       # `screens` is what script.[[ p ]]_screen_show accepts, in rotation order, music last while a
@@ -935,7 +935,15 @@ template:
             {% for id in [[ live ]] %}{% set ns.l = ns.l + [{'id': id, 'label': labels[id], 'icon': icons[id]}] %}{% endfor %}
             {% if is_state('binary_sensor.[[ p ]]_media_playing', 'on') and is_state('input_boolean.[[ p ]]_page_music', 'on') %}{% set ns.l = ns.l + [{'id': 'music', 'label': 'Music', 'icon': 'mdi:music'}] %}{% endif %}
             {{ ns.l | tojson }}
-          paused: "{{ is_state('input_boolean.[[ p ]]_paused', 'on') }}"
+          # Paused as the knob sees it: not while takeover music is the whole screen (the hidden
+          # page's pause stays, but nothing on the wall is paused).
+          paused: >-
+[%- if mp %]
+            {{ is_state('input_boolean.[[ p ]]_paused', 'on')
+               and (is_state('binary_sensor.[[ p ]]_music_view', 'off') or is_state('input_select.[[ p ]]_music_mode', 'rotation')) }}
+[%- else %]
+            {{ is_state('input_boolean.[[ p ]]_paused', 'on') and is_state('binary_sensor.[[ p ]]_music_view', 'off') }}
+[%- endif %]
           # Pause means something: the rotation shows, or the music's turn in the music mode rotation
           # (not the card that is the whole screen in takeover, nor off, controls, calendar).
           pausable: >-
@@ -945,13 +953,15 @@ template:
 [%- else %]
             {{ is_state('input_select.[[ p ]]_mode', 'ambient') and is_state('binary_sensor.[[ p ]]_music_view', 'off') }}
 [%- endif %]
+          # The page on screen has views; never while the music card covers it.
           views: >-
             {% set here = states('input_select.[[ p ]]_ambient') %}
 [%- if 'plants' in pages %]
             [[ plant_pages() ]]
-            {{ (here == 'plants' and pages > 1)
-[%- else %]
-            {{ false
+[%- endif %]
+            {{ is_state('binary_sensor.[[ p ]]_music_view', 'off') and (false
+[%- if 'plants' in pages %]
+               or (here == 'plants' and pages > 1)
 [%- endif %]
 [%- if 'photos' in pages %]
                or here == 'photos'
@@ -959,7 +969,7 @@ template:
 [%- if 'air' in pages and air_many %]
                or here == 'air'
 [%- endif %]
-               }}
+               ) }}
 [%- if music_visual %]
 [%- set select = "states('input_select." ~ p ~ "_music_template')" %]
 [%- macro number(entity, default) %]states('[[ entity ]]') | float([[ default ]])[% endmacro %]
@@ -1502,6 +1512,14 @@ script:
                     target:
                       entity_id: input_boolean.[[ p ]]_ambient_music
           [%- endif %]
+[%- if 'photos' in pages %]
+          # As ambient_next paused onto the photos: the series' photo, a new series when it is over.
+          - if:
+              - condition: template
+                value_template: "{{ screen == 'photos' }}"
+            then:
+              - action: script.[[ p ]]_photo_show
+[%- endif %]
 [%- if 'air' in pages %]
   [[ p ]]_air_trend_open:
     alias: [[ named(' air trend open') ]]
