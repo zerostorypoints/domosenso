@@ -181,9 +181,9 @@ merge its fully generated website PRs after both required workflows and exact tr
 Request review from `docere-priv` on every ordinary ready PR to `main`. In GitHub, verify
 the pending request or their approval of the current revision. `.github/CODEOWNERS` assigns that account to all paths. The `main` ruleset must
 require code-owner approval alongside the existing checks. `docere-priv` reviews and approves
-manually in GitHub. GitHub prevents authors from approving their own PRs, so flag any PR authored
-by `docere-priv` to the maintainers before queuing it. Keep the same human approval rule for
-external contributors. Do not use another account to submit an approval on a maintainer's behalf.
+manually in GitHub. For a change that `docere-priv` would author, agree on an independent PR
+author with the maintainers before opening it. GitHub prevents self-approval. Keep the same
+human approval rule for external contributors. Do not use another account to submit an approval on a maintainer's behalf.
 
 ## Auto-merge
 
