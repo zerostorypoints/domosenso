@@ -5,9 +5,10 @@
 #
 # - the launcher: the apps on a ring, Shortcuts at 12 o'clock, then Media, Light, Room (when the
 #   room has Climate & air), Screen (with a screen of the screen contract), Home clockwise, spread evenly (an app with nothing behind it is not
-#   shown), each its icon and full name, its state the icon's colour (Media while playing, Light
-#   while on, grey otherwise); the centre previews the highlighted app (Shortcuts the first three,
-#   Media title, artist, state and volume, Light the brightness or "Off" and the scene, Room the
+#   shown), each its icon and full name, every icon white, its state as brightness (Media while
+#   playing, Light while on white, else dimmed grey), only the highlighted entry in its app's
+#   colour; the centre previews the highlighted app (Shortcuts the first three, Media the state and
+#   the volume, Light the brightness or "Off" and the scene, Room the
 #   temperature and air level, Screen the screen showing and Rotation / Paused, Home the
 #   apartment's; "Assign the knob to an area" without one);
 #   turn = highlight (wraps) and preview, tap on an entry = open it, tap on the centre or elsewhere

@@ -3177,20 +3177,20 @@ void KnobUI::summary_lines_(const Summary &u, bool with_light, size_t title_poin
 // values of `<room>/launcher`).
 void KnobUI::render_launcher_(const std::string &offline) {
   std::vector<LauncherEntry> entries;
+  // A calm ring (iteration 3, SPEC-059 amendment 25): every icon white, the state as brightness
+  // (Media playing and Light on white, else dimmed grey); only the highlighted entry takes its
+  // app's colour (Launcher::render).
   for (App a : this->apps_) {
     const uint32_t color = this->app_color_(a);
-    uint32_t icon = color;
+    uint32_t icon = C_TEXT;
     if (a == App::MEDIA) {
       auto m = this->media_.find(this->room_id_);
-      icon = m != this->media_.end() && m->second.known && m->second.state == "playing" ? color : C_MUTED;
+      icon = m != this->media_.end() && m->second.known && m->second.state == "playing" ? C_TEXT : C_MUTED;
     } else if (a == App::LIGHT) {
       // On while any target (the room's light or a zone) is on.
       const bool any = std::any_of(this->light_.begin(), this->light_.end(),
                                    [](const LightValues &l) { return l.known && l.on; });
-      icon = any ? color : C_MUTED;
-    } else if (a == App::SCREEN) {
-      // In colour while the screen rotates on its own (not paused).
-      icon = this->screen_rotating_() && !this->screen_values_.paused ? color : C_MUTED;
+      icon = any ? C_TEXT : C_MUTED;
     }
     entries.push_back(LauncherEntry{this->app_icon_(a), this->app_name_(a), color, icon});
   }
@@ -3206,8 +3206,8 @@ void KnobUI::render_launcher_(const std::string &offline) {
 }
 
 // The highlighted app's preview, the most important row first (the launcher leaves rows out from
-// the end where the ring has no room): Shortcuts its first three; Media the title, the artist, the
-// state and the volume; Light the brightness or "Off" and the scene; Room the temperature and the
+// the end where the ring has no room): Shortcuts its first three; Media the player's state and
+// its volume (no title or artist: Now playing has them); Light the brightness or "Off" and the scene; Room the temperature and the
 // air level; Home the apartment's temperature and air (the `overview` key, which `<room>/launcher`
 // carries as `_home/overview` does; set_values reads it from any view, so an older integration
 // without it leaves the last received).
@@ -3227,17 +3227,11 @@ std::vector<CentreRow> KnobUI::preview_(App app) const {
         break;
       }
       const MediaValues &m = it->second;
-      const bool inactive = player_inactive(m.state);
-      if (!inactive && !m.title.empty())
-        rows.push_back(CentreRow{m.title, true, C_TEXT});
-      if (!inactive && !m.artist.empty())
-        rows.push_back(CentreRow{m.artist, m.title.empty(), m.title.empty() ? C_TEXT : C_MUTED});
-      std::string state = this->state_text_(m.state);
-      if (!inactive && m.volume >= 0) {
+      rows.push_back(CentreRow{this->state_text_(m.state), true, m.state == "playing" ? C_MEDIA : C_MUTED});
+      if (!player_inactive(m.state) && m.volume >= 0) {
         snprintf(buf, sizeof(buf), "%d", m.volume);
-        state += std::string(" · ") + icon_glyph("mdi:volume-high") + " " + buf;
+        rows.push_back(CentreRow{std::string(icon_glyph("mdi:volume-high")) + " " + buf, false, C_MUTED});
       }
-      rows.push_back(CentreRow{state, rows.empty(), m.state == "playing" ? C_MEDIA : C_MUTED});
       break;
     }
     case App::LIGHT: {

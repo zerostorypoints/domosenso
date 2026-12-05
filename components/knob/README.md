@@ -204,17 +204,19 @@ Home. An app with nothing behind it is not drawn, and the rest spread evenly:
 - Room only with the room's Climate & air readings;
 - Screen only with a screen the integration found (a Ramka), named by the screen ("Ramka").
 
-Each entry is its icon and its full name. The icon's colour shows the state: Media's in the Media
-colour while the player plays, grey otherwise; Light's in the Light colour while any of its lights
-is on, grey otherwise; Room's in the colour of the room's air level; Screen's in its colour while
-the screen rotates, grey while it is paused or off; the others in their app's colour.
+Each entry is its icon and its full name. The ring is calm: every icon is white, and the state
+shows as brightness. Media's is white while the player plays and dimmed grey while it is paused or
+off; Light's is white while any of its lights is on and dimmed grey otherwise; the others are white.
+Only the highlighted entry takes its app's colour, its edge and its icon. Inside an app the header
+keeps the app's colour.
 
 **The centre previews the highlighted app.** Turn to move the highlight; the preview follows. Tap
 an entry to open it; a tap on the centre, or anywhere else, opens the highlighted one. The
 previews:
 
 - Shortcuts: the first three, each with its icon;
-- Media: the title, the artist, the state and the volume;
+- Media: the player's state (Playing, Paused, Off) and the volume; the title and the artist stay
+  on Now playing;
 - Light: the room light's brightness or "Off", its scene, and "zones on: 2" when zones are on;
 - Room: the temperature and the air level;
 - Screen: the screen it shows and "Rotation" or "Paused" (or "Screen off", its controls, its
