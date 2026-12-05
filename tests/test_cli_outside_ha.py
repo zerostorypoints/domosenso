@@ -23,6 +23,8 @@ artifacts:
     - {name: tunnel, kind: container, compose: services/tunnel/compose.yaml, image: "example/tunnel:1.2.3"}
     - {name: radio, kind: firmware, repo: example/radio, version: "2.4.6", asset: radio.bin,
        flash: "esptool --port <port> write-flash 0x0 <asset>"}
+    - {name: kiosk, kind: host, root: host/kiosk, install: install.sh,
+       setup: "copy services/kiosk to the PC, run sudo ./install.sh"}
     - services/legacy/compose.yaml
 """
 
@@ -39,6 +41,9 @@ FILES = {
     "services/bridge/bridge.env.example": "HOST=\n",
     "services/tunnel/compose.yaml": "services: {tunnel: {image: example/tunnel:1.2.3}}\n",
     "services/legacy/compose.yaml": "services: {}\n",
+    "host/kiosk/install.sh": "#!/bin/sh\n",
+    "host/kiosk/agent/main.py": "print('agent')\n",
+    "host/kiosk/systemd/kiosk.service": "[Service]\n",
 }
 
 INPUTS = """\
@@ -78,6 +83,16 @@ def test_add_writes_a_device_file_per_item_and_copies_container_services(home, c
     assert not (home / "services/radio").exists()  # firmware is no file of the home
 
 
+def test_add_copies_a_host_service_tree_keeping_its_folders(home, capsys):
+    """SPEC-064: a `host` service's whole tree goes to services/<name>/ with its sub-folders, instance."""
+    code, out = run(home, "add", "nodes@1.0.0", capsys=capsys)
+    assert code == 0, out
+    for path in ("services/kiosk/install.sh", "services/kiosk/agent/main.py", "services/kiosk/systemd/kiosk.service"):
+        assert f"instance {path}" in out
+        assert Lock.load(home).components["nodes"].files[path].layer == "instance"
+    assert (home / "services/kiosk/agent/main.py").read_text() == "print('agent')\n"
+
+
 def test_add_keeps_a_device_file_the_home_already_has(home, capsys):
     write_files(home, {"esphome/node-hall.yaml": "# the home's own\n"})
     code, out = run(home, "add", "nodes@1.0.0", capsys=capsys)
@@ -103,6 +118,7 @@ def test_status_names_services_firmware_and_missing_secrets(home, capsys):
     assert "service nodes bridge build (manual)" in lines
     assert "service nodes tunnel image example/tunnel:1.2.3 (manual)" in lines
     assert "firmware nodes radio 2.4.6 (manual)" in lines
+    assert "host nodes kiosk services/kiosk/install.sh (manual)" in lines
     assert "esphome-secret api_key missing" in lines  # empty counts as missing
     assert not any("wifi_ssid" in line for line in lines)
     assert "net" not in out  # a secret's value is never printed
@@ -141,6 +157,10 @@ def test_device_files_render_the_demo_homes_files():
     ({"name": "a", "kind": "firmware", "repo": "o/r", "version": "1", "asset": "a.bin", "flash": "f"}, True),
     ({"name": "a", "kind": "firmware", "repo": "o/r", "version": "1"}, False),  # no asset, no flash command
     ("services/a/compose.yaml", True),  # a tag from before SPEC-015
+    ({"name": "a", "kind": "host", "root": "host/a", "install": "install.sh"}, True),  # SPEC-064
+    ({"name": "a", "kind": "host", "root": "host/a", "install": "install.sh", "setup": "s"}, True),
+    ({"name": "a", "kind": "host", "root": "host/a"}, False),  # no install script
+    ({"name": "a", "kind": "host", "install": "install.sh"}, False),  # no root
 ])
 def test_service_schema(service, valid):
     from catalog_check import _schema_errors
@@ -192,3 +212,12 @@ def test_audio_board_update_keeps_owner_customized_thin_files(tmp_path, capsys):
     assert code == 0, out
     assert thin.read_text() == customized
     assert 'audio-sensor.yaml@audio-sensor/0.0.1' in (root / 'esphome/audio-sensor-hall.yaml').read_text()
+
+
+def test_catalog_check_wants_a_host_services_root_and_install(tmp_path):
+    """SPEC-064: the root folder and its install script must exist in the component."""
+    from catalog_check import _artifact_paths
+
+    service = {"name": "kiosk", "kind": "host", "root": "host/kiosk", "install": "install.sh"}
+    paths = [rel for _, rel, _ in _artifact_paths({"services": [service]})]
+    assert paths == ["host/kiosk", "host/kiosk/install.sh"]

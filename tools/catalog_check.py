@@ -158,6 +158,10 @@ def _artifact_paths(artifacts: dict) -> list[tuple[str, str, bool]]:
     for item in artifacts.get("services") or []:
         if isinstance(item, str):
             out.append(("artifacts.services", item, False))
+        elif item.get("kind") == "host":  # SPEC-064: the tree and its install script
+            root = item["root"].rstrip("/")
+            out.append((f"artifacts.services.{item['name']}", root, False))
+            out.append((f"artifacts.services.{item['name']}", f"{root}/{item['install']}", False))
         else:
             for rel in service_files(item):
                 out.append((f"artifacts.services.{item['name']}", rel, False))

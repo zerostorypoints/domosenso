@@ -1,0 +1,14 @@
+#!/bin/sh
+# What the kiosk shows; cage runs this as its only app. Settings: /etc/screen-host/kiosk.env.
+#   KIOSK_APP  any Wayland app as a full command line (a player, a slideshow, a native dashboard);
+#              when set, it replaces the browser entirely.
+#   KIOSK_URL  otherwise: the page Chromium shows full screen (any URL, not only Home Assistant).
+if [ -n "${KIOSK_APP:-}" ]; then
+  exec sh -c "$KIOSK_APP"
+fi
+exec /usr/bin/chromium \
+  --kiosk --ozone-platform=wayland --noerrdialogs --disable-session-crashed-bubble \
+  --disable-features=Translate --disable-pinch --overscroll-history-navigation=0 \
+  --password-store=basic --no-first-run --check-for-update-interval=31536000 \
+  ${KIOSK_CHROMIUM_FLAGS:-} \
+  "${KIOSK_URL:-about:blank}"

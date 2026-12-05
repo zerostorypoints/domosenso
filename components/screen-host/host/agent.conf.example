@@ -1,0 +1,15 @@
+# The screen host agent's settings; installed once to /etc/screen-host/agent.conf (the home's own
+# from then on). The token is not here: /etc/screen-host/token (owner kiosk, 0600), written by a
+# human (components/screen-host/README.md, setup step 6).
+[agent]
+# How this PC reaches Home Assistant.
+ha_url = http://homeassistant.local:8123
+# input_boolean.<prefix>: the component's `prefix` input (default screen_host).
+entity = input_boolean.screen_host
+# The component's `webhook_id` input, exactly (packages/screen_host.yaml has it too).
+webhook_id = SET_TO_THE_WEBHOOK_ID_INPUT
+token_file = /etc/screen-host/token
+state_file = /var/lib/screen-host/state
+# The touch screen's touch interface, from `ls /dev/input/by-id/` (the one with BTN_TOUCH and
+# ABS_MT_*); empty: no tap reports.
+touch_device =

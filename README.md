@@ -120,6 +120,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **backup** — nightly full backup, catch-up after a restart, retention and a stale-backup alert. Tested in 1 home.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.
 - **roon** — a Roon Core's zones as media players through the core roon integration, with Roon's volume buttons bridged to an amplifier Roon cannot control. Tested in 1 home; the volume bridge only in checks so far.
+- **screen-host** — a touch screen on a Linux PC showing one app full screen (a page in Chromium or any app), its power switched by Home Assistant, with a heartbeat: the device layer for a media screen or a picture frame. Tested in 1 home as a prototype.
 
 Every component except remote-access and knob runs in one home so far. Yours would be the second.
 

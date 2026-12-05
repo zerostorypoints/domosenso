@@ -54,6 +54,9 @@
   "roon": {
    "page": true
   },
+  "screen-host": {
+   "page": false
+  },
   "timers": {
    "page": true
   },
