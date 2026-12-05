@@ -47,7 +47,9 @@
 [%- if not pages -%][[ fail('ramka: status_page: false leaves no ambient page; give climate, air, plants or photo_dir') ]][%- endif -%]
 [#- 0.29.0: the status page's power tiles open a chart; while it is open the rotation holds the page, as
     the Air page's chart does (timer.<prefix>_status_trend, script.<prefix>_status_trend_open). -#]
-[%- set status_chart = 'status' in pages and ((inputs.status | default({})).power | default([])) | length > 0 -%]
+[%- set status_config = inputs.status | default({}) -%]
+[%- set controls_popup = (status_config.dishwasher | default(none)) or ((inputs.controls_layout | default('classic') == 'tiles') and (status_config.printer | default(none))) -%]
+[%- set status_chart = controls_popup or ('status' in pages and (status_config.power | default([]) or status_config.printer | default(none))) -%]
 [%- set trend_timers = (['air_trend'] if 'air' in pages else []) + (['status_trend'] if status_chart else []) -%]
 [#- The now-playing card's music visual (0.4.0): spectrum or level, chosen on the tablet. -#]
 [%- set mp = inputs.media_player | default(none) -%]
@@ -1357,11 +1359,23 @@ script:
 [%- endif %]
 [%- endif %]
 [%- if status_chart %]
-  # A status page chart is open (0.29.0): hold the status page until timer.[[ p ]]_status_trend ends.
+  # Keep a Status chart or a dishwasher dialog open until timer.[[ p ]]_status_trend ends.
   [[ p ]]_status_trend_open:
     alias: [[ named(' status trend open') ]]
     mode: queued
     sequence:
+[%- if controls_popup %]
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_mode
+            state: controls
+        then:
+          - action: timer.start
+            target:
+              entity_id: timer.[[ p ]]_status_trend
+          - stop: An appliance dialog is open from the controls.
+[%- endif %]
+[%- if 'status' in pages %]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
@@ -1383,6 +1397,7 @@ script:
           entity_id: input_select.[[ p ]]_ambient
         data:
           option: status
+[%- endif %]
 [%- endif %]
 
   # Sideways swipes on the rotation (SPEC-026): finger to the left = the next view of the page on
@@ -2562,12 +2577,47 @@ automation:
         state:
           - controls
           - calendar
+[%- if controls_popup %]
+      - condition: not
+        conditions:
+          - condition: and
+            conditions:
+              - condition: state
+                entity_id: input_select.[[ p ]]_mode
+                state: controls
+              - condition: state
+                entity_id: timer.[[ p ]]_status_trend
+                state: active
+[%- endif %]
     actions:
       - action: input_select.select_option
         target:
           entity_id: input_select.[[ p ]]_mode
         data:
           option: ambient
+[%- if controls_popup %]
+
+  - id: [[ p ]]_controls_dishwasher_closed
+    alias: [[ named(' controls dishwasher closed') ]]
+    triggers:
+      - trigger: state
+        entity_id: timer.[[ p ]]_status_trend
+        from: active
+        to: idle
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_mode
+        state: controls
+      - condition: state
+        entity_id: binary_sensor.[[ p ]]_near
+        state: "off"
+    actions:
+      - action: timer.start
+        target:
+          entity_id: timer.[[ p ]]_controls
+        data:
+          duration: "{{ states('input_number.[[ p ]]_controls_hold_s') | int([[ d.controls_hold_s ]]) }}"
+[%- endif %]
 [%- if inputs.photo_dir is defined %]
 
   # Rebuild the photo index (captions) at start, every 15 minutes (the folder sensor sees only

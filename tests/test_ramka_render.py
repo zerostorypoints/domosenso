@@ -136,7 +136,9 @@ def test_pl_dashboard_has_no_english_ui_labels(demo):
     for key, pl_value in pl.items():
         # ui.settings.* label the settings dashboard (test_settings_dashboard_pages_per_language),
         # ui.preview.* the preview dashboard (test_preview_links_point_at_existing_settings_views).
-        if not key.startswith("ui.") or key.startswith(("ui.settings.", "ui.preview.", "ui.timers.")) or pl_value == en[key]:
+        # The optional tiled controls and grouped Status have a separate render test.
+        optional_layout = {"ui.controls.home", "ui.status.access", "ui.status.devices"}
+        if not key.startswith("ui.") or key.startswith(("ui.settings.", "ui.preview.", "ui.timers.")) or key in optional_layout or pl_value == en[key]:
             continue
         assert any(word(pl_value).search(s) for s in shown), f"{key}: {pl_value!r} not in the pl dashboard"
         assert not any(word(en[key]).search(s) for s in shown), f"{key}: English {en[key]!r} in the pl dashboard"
@@ -5351,3 +5353,54 @@ def test_without_status_power_no_status_hold(tmp_path):
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_status_trend" not in package["timer"]
     assert "ramka_status_trend_open" not in package["script"]
+
+
+def test_dishwasher_tile_gets_an_optional_status_hold(tmp_path):
+    inputs = demo_inputs()
+    inputs["status"].pop("power")
+    dishwasher = {
+        "entity": "sensor.example_appliance",
+        "claimable": "binary_sensor.example_claim",
+        "cycles": "sensor.example_cycles",
+        "program": "sensor.example_program",
+        "remaining": "sensor.example_remaining",
+        "highlight_person": "person.example",
+    }
+    inputs["status"]["dishwasher"] = dishwasher
+    out = render(tmp_path, inputs)
+    status, controls = cards_of(out["dashboard.pl.yaml"], "status-card")
+    assert status["items"][0] == {
+        "name": "Zmywarka", "entity": "sensor.example_appliance", "dishwasher": dishwasher,
+    }
+    assert status["rotation_hold"]["start"] == "script.ramka_status_trend_open"
+    assert controls["compact"] is True
+    assert controls["mode_state"] == "controls"
+    assert controls["items"] == [status["items"][0]]
+    assert controls["rotation_hold"] == {"start": "script.ramka_status_trend_open", "timer": "timer.ramka_status_trend"}
+    assert any(grid.get("visibility", [{}])[0].get("state") == "controls" and controls in grid.get("cards", [])
+               for grid in walk(out["dashboard.pl.yaml"]) if grid.get("type") == "grid")
+    assert "ramka_status_trend_open" in out["package.yaml"]["script"]
+
+
+def test_tiled_controls_and_grouped_status_share_the_appliance_bindings(tmp_path):
+    inputs = demo_inputs()
+    inputs["controls_layout"] = "tiles"
+    inputs["status"]["grouped"] = True
+    inputs["status"]["dishwasher"] = {"entity": "sensor.dishwasher", "claimable": "binary_sensor.duty", "cycles": "sensor.cycles"}
+    inputs["status"]["printer"] = {"entity": "sensor.printer", "remaining": "sensor.printer_time", "progress": "sensor.printer_progress"}
+    result = render(tmp_path, inputs)["dashboard.pl.yaml"]
+    status, controls_dishwasher, controls_printer = cards_of(result, "status-card")
+    assert status["grouped"] is True
+    assert status["square_group"] == "Dostęp"
+    [corner] = cards_of(result, "corner-taps-card")
+    assert corner["floating_section"] is True
+    assert corner["swipe"][-1]["prevent_vertical_scroll"] is True
+    assert status["items"][0]["dishwasher"] == controls_dishwasher["items"][0]["dishwasher"]
+    assert status["items"][1]["printer"] == controls_printer["items"][0]["printer"]
+    assert all(item.get("group") for item in status["items"])
+    assert {item["group"] for item in status["items"]} == {"Urządzenia", "Dostęp", "Markizy", "Światła"}
+    assert controls_dishwasher["mode_state"] == controls_printer["mode_state"] == "controls"
+    headings = [node.get("heading") for node in walk(result) if node.get("type") == "heading"]
+    assert "Dom" in headings
+    assert not any(node.get("type") == "light-brightness" for node in walk(result))
+    assert not any(node.get("name") in {"Wszystkie rozwiń", "Wszystkie zwiń"} for node in walk(result))

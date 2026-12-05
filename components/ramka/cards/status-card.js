@@ -29,9 +29,12 @@
 // leaves ambient; `rotation_hold` keeps the status page on screen while the chart is open, as the
 // Air tiles do (a script that holds it and the timer that ends the hold); `lang` the chart's language.
 
-import { createT } from "./lib/i18n.js";
+import { createT, language } from "./lib/i18n.js";
 import { eventsOf } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
+import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
+import { openDishwasher } from "./lib/dishwasher-dialog.js";
+import { openPrinter, printerStatus } from "./lib/printer.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -47,12 +50,32 @@ function stateLabel(hass, state) {
   return text === key ? state : text;
 }
 
+function remainingTime(reading, locale) {
+  const value = reading?.state?.trim();
+  const minutes = Number(value);
+  const unit = reading?.attributes?.unit_of_measurement;
+  if (!value || !Number.isFinite(minutes) || minutes < 0 || (unit && unit !== "min")) return null;
+
+  const rounded = Math.ceil(minutes);
+  const hours = Math.floor(rounded / 60);
+  const remainder = rounded % 60;
+  const format = (amount, unit) => new Intl.NumberFormat(locale, { style: "unit", unit }).format(amount);
+  if (!hours) return format(remainder, "minute");
+  return remainder ? `${format(hours, "hour")} ${format(remainder, "minute")}` : format(hours, "hour");
+}
+
 class StatusCard extends HTMLElement {
   setConfig(config) {
     if (!config.items || !config.items.length) throw new Error("status-card: items is required");
+    const dishwashers = config.items.filter((item) => item.dishwasher);
+    if (dishwashers.length > 1) throw new Error("status-card: at most one dishwasher per card");
     this._config = { columns: 4, ...config };
     this._history = this._config.items.filter((item) => item.history);
     this._pairs = new Map(this._history.map(({ entity }) => [entity, eventsOf(config.trend_events, entity)]));
+    this._dishwasher = dishwashers[0]?.dishwasher;
+    this._dishwasherRead = null;
+    this._dishwasherKey = null;
+    this._dishwasherSequence = 0;
   }
 
   getCardSize() {
@@ -60,6 +83,7 @@ class StatusCard extends HTMLElement {
   }
 
   getGridOptions() {
+    if (this._config.compact) return { columns: 12, rows: 1 };
     return { columns: "full", rows: this._config.height ? "auto" : 6 };
   }
 
@@ -67,11 +91,51 @@ class StatusCard extends HTMLElement {
     this._hass = hass;
     if (!this._built) this._build();
     this._update();
+    this._prefetchDishwasher();
+    if (this._config.mode_entity &&
+      (hass.states[this._config.mode_entity]?.state !== (this._config.mode_state || "ambient") ||
+        hass.states[this._config.rotation_hold?.music]?.state === "on")) {
+      this._dishwasherDialog?.close(false);
+      this._printerDialog?.close(false);
+    }
+  }
+
+  disconnectedCallback() {
+    this._dishwasherDialog?.close(false);
+    this._printerDialog?.close(false);
   }
 
   _build() {
     this._built = true;
     const rows = Math.ceil(this._config.items.length / this._config.columns);
+    const groups = new Map();
+    if (this._config.grouped) this._config.items.forEach((item, i) => {
+      if (!groups.has(item.group)) groups.set(item.group, []);
+      groups.get(item.group).push(i);
+    });
+    const tile = (i) => {
+      const item = this._config.items[i];
+      const kind = item.dishwasher ? " dishwasher" : item.printer ? " printer" : "";
+      const content = item.printer ? '<span class="print-status"></span><span class="print-time" hidden></span>' : "";
+      const inner = `<ha-icon></ha-icon><div class="state">${content}</div><div class="bar"><div></div></div><div class="name"></div>`;
+      if (!item.history && !kind) return `<div class="item" data-item="${i}">${inner}</div>`;
+      const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
+      return `<button class="item${kind}" type="button" aria-haspopup="dialog" data-own-tap data-item="${i}">${inner}${layers}</button>`;
+    };
+    const squareGroup = this._config.square_group;
+    const splitColumns = Boolean(squareGroup && groups.has(squareGroup));
+    const sections = [...groups].map(([name, items], index) => {
+      const square = name === squareGroup && splitColumns;
+      const columns = Math.min(this._config.columns, items.length, !square && items.length === 4 ? 2 : Infinity);
+      return `
+      <section class="status-group${square ? " square-group" : ""}" data-group-index="${index}"><div class="group-title"></div>
+      <div class="group-items" style="--columns:${columns};--rows:${Math.ceil(items.length / columns)}">${items.map(tile).join("")}</div></section>`;
+    });
+    const markup = splitColumns ? [0, 1].slice(0, sections.length).map((column) =>
+      `<div class="status-column">${sections.filter((_, index) => index % 2 === column).join("")}</div>`
+    ).join("") : groups.size ? sections.join("") : this._config.items.map((_, i) => tile(i)).join("");
+    const layout = groups.size ? (splitColumns ? "grouped grouped-columns" : "grouped") :
+      this._config.compact ? "compact" : this._config.appliance_tile ? "appliance-tile" : "";
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
@@ -99,22 +163,78 @@ class StatusCard extends HTMLElement {
                       -webkit-tap-highlight-color: transparent; }
         button.item:active { filter: brightness(.94); }
         button.item:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -3px; }
+        .item.needs-action { box-shadow: inset 0 0 0 2px var(--warning-color, #c88624); }
+        .item.needs-action:not(.active) ha-icon:not(.layers) { color: var(--warning-color, #c88624); }
+        .item.needs-action:not(.active) .state { color: var(--primary-text-color); font-weight: 700; }
+        .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
+        .item.dishwasher .state:empty { display: none; }
+        ha-card.compact { padding: 0; }
+        ha-card.grouped { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(${Math.max(1, Math.ceil(groups.size / 2))}, minmax(0, 1fr)); }
+        ha-card.grouped-columns { grid-template-rows: minmax(0, 1fr); }
+        .status-column { display: flex; flex-direction: column; gap: 1.5cqh; min-width: 0; min-height: 0; }
+        .status-column:only-child { grid-column: 1 / -1; }
+        .status-group { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; gap: calc(.6 * var(--u)); }
+        .status-column > .status-group { flex: 1 1 0; }
+        .group-title { font-size: clamp(12px, calc(3.1 * var(--u)), 23px); color: var(--primary-text-color); font-weight: 600; }
+        .group-items { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+            grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: calc(.8 * var(--u)); }
+        .status-column > .square-group { flex: none; grid-template-rows: auto auto; }
+        .square-group .group-items { grid-template-columns: repeat(var(--columns), minmax(0, min(100%, 27cqh / var(--rows))));
+            grid-template-rows: repeat(var(--rows), auto); justify-content: center; }
+        .square-group .item { aspect-ratio: 1; }
+        .grouped .item { min-height: 0; }
+        .grouped .item ha-icon:not(.layers) { --mdc-icon-size: clamp(18px, calc(7 * var(--u)), 37px); }
+        .grouped .name { font-size: clamp(11px, calc(3.1 * var(--u)), 19px); white-space: normal; text-align: center; }
+        .grouped .state { font-size: clamp(11px, calc(3.6 * var(--u)), 25px); }
+        .item.printer .state { white-space: normal; text-align: center; font-size: clamp(13px, calc(4 * var(--u)), 27px); }
+        .item.printer .print-time:not([hidden]) { display: block; }
+        .grouped-columns .item:is(.dishwasher, .printer) { gap: clamp(4px, 1cqh, 9px); padding: 5px; }
+        .grouped-columns .item:is(.dishwasher, .printer) ha-icon { --mdc-icon-size: clamp(24px, 6.8cqh, 52px); }
+        .grouped-columns .item:is(.dishwasher, .printer) .name { order: 1; color: var(--primary-text-color); font-weight: 600; }
+        .grouped-columns .item:is(.dishwasher, .printer) .state { order: 2; font-size: clamp(13px, calc(4 * var(--u)), 27px); }
+        .grouped-columns .item:is(.dishwasher, .printer) .bar { order: 3; margin-top: 0; }
+        ha-card.appliance-tile { padding: 0; gap: 0; }
+        .appliance-tile .item { background: transparent; gap: 6px; padding: 7px; }
+        .appliance-tile .item ha-icon { --mdc-icon-size: clamp(26px, 29cqw, 48px); }
+        .appliance-tile .item .name { order: 1; font-size: clamp(14px, 11cqw, 19px); font-weight: 600; color: var(--primary-text-color); white-space: normal; text-align: center; }
+        .appliance-tile .item .state { order: 2; font-size: clamp(12px, 9cqw, 17px); text-overflow: clip; }
+        .appliance-tile .item .bar { order: 3; }
+        .compact button.dishwasher { display: grid; grid-template-columns: 36px minmax(0, 1fr);
+            grid-template-areas: "icon name" "icon state"; grid-template-rows: auto auto;
+            align-content: center; justify-items: start; gap: 1px 12px; padding: 0 10px;
+            border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color));
+            text-align: start; }
+        .compact .dishwasher ha-icon { grid-area: icon; justify-self: center; --mdc-icon-size: 25px; }
+        .compact .dishwasher .name { grid-area: name; font-size: 14px; font-weight: 600; color: var(--primary-text-color); }
+        .compact .dishwasher .state { grid-area: state; text-align: start; font-size: 12px; }
+        @media (prefers-reduced-motion: no-preference) {
+          .item.dishwasher.active ha-icon:not(.layers) { animation: dishwasher-wash 5s ease-in-out infinite; }
+          .item.printer.printing ha-icon { animation: printer-pass 4.8s ease-in-out infinite; }
+          @keyframes dishwasher-wash {
+            0%, 14%, 100% { transform: none; }
+            5% { transform: translateY(-3px) rotate(-5deg); }
+            9% { transform: translateY(-2px) rotate(5deg); }
+          }
+          @keyframes printer-pass {
+            0%, 24%, 100% { transform: none; }
+            8% { transform: translateX(4px); }
+            16% { transform: translateX(-4px); }
+          }
+        }
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
                                --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
       </style>
-      <ha-card>
-        ${this._config.items.map((item) => {
-          const inner = `<ha-icon></ha-icon><div class="state"></div><div class="bar"><div></div></div><div class="name"></div>`;
-          if (!item.history) return `<div class="item">${inner}</div>`;
-          const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
-          return `<button class="item" type="button" aria-haspopup="dialog" data-own-tap>${inner}${layers}</button>`;
-        }).join("")}
-      </ha-card>`;
+      <ha-card class="${layout}">${markup}</ha-card>`;
     if (this._config.height) this.style.height = this._config.height;
-    this._items = Array.from(root.querySelectorAll(".item"));
+    const titles = [...groups.keys()];
+    for (const section of root.querySelectorAll(".status-group")) {
+      section.querySelector(".group-title").textContent = titles[Number(section.dataset.groupIndex)] ?? "";
+    }
+    this._items = [];
+    for (const element of root.querySelectorAll(".item")) this._items[Number(element.dataset.item)] = element;
     this._items.forEach((el, i) => {
       const item = this._config.items[i];
-      if (!item.history) return;
+      if (!item.history && !item.dishwasher && !item.printer) return;
       const pair = this._pairs.get(item.entity);
       if (pair) {
         el.setAttribute("aria-description", pair.label);
@@ -132,6 +252,23 @@ class StatusCard extends HTMLElement {
   }
 
   _open(item, trigger) {
+    if (item.dishwasher) {
+      if (this._dishwasherDialog) return;
+      this._dishwasherDialog = openDishwasher({
+        getHass: () => this._hass, config: item.dishwasher, lang: this._config.lang, t, trigger,
+        closeLabel: this._config.compact || this._config.mode_state === "controls" ? "close_controls" : "close",
+        rotationHold: this._config.rotation_hold,
+        initial: this._dishwasherRead, load: () => this._loadDishwasher(),
+        onClose: () => { this._dishwasherDialog = null; },
+      });
+      return;
+    }
+    if (item.printer) {
+      if (this._printerDialog) return;
+      this._printerDialog = openPrinter({ getHass: () => this._hass, item, lang: this._config.lang, t, trigger,
+        rotationHold: this._config.rotation_hold, onClose: () => { this._printerDialog = null; } });
+      return;
+    }
     const readings = this._history.map((entry) => ({
       name: entry.name, entity: entry.entity, digits: entry.decimals ?? 0,
       unit: this._hass.states[entry.entity]?.attributes?.unit_of_measurement ?? "",
@@ -150,6 +287,52 @@ class StatusCard extends HTMLElement {
       const state = s ? s.state : "unavailable";
       el.querySelector(".name").textContent = item.name;
       const icon = el.querySelector("ha-icon:not(.layers)");
+      if (item.printer) {
+        const lang = this._config.lang ? { language: this._config.lang } : this._hass;
+        const locale = language(lang);
+        const { key, remaining, progress } = printerStatus(this._hass, item);
+        const printing = key === "running";
+        const status = t(lang, `card.printer.${key}`);
+        const percent = progress === null ? "" : new Intl.NumberFormat(locale, { style: "percent" }).format(progress / 100);
+        const description = percent ? t(lang, "card.printer.tile", { status, time: percent }) : status;
+        el.querySelector(".print-status").textContent = printing ? percent : description;
+        const time = el.querySelector(".print-time");
+        time.hidden = !remaining;
+        time.textContent = remaining ?? "";
+        icon.setAttribute("icon", item.icon || "mdi:printer-3d");
+        if (printing) el.setAttribute("aria-label", [item.name, description, remaining].filter(Boolean).join(" · "));
+        else el.removeAttribute("aria-label");
+        el.classList.toggle("active", printing || key === "prepare");
+        el.classList.toggle("printing", printing);
+        el.classList.toggle("lit", progress != null);
+        el.querySelector(".bar > div").style.width = `${progress ?? 0}%`;
+        return;
+      }
+      if (item.dishwasher) {
+        const config = item.dishwasher;
+        const lang = this._config.lang ? { language: this._config.lang } : this._hass;
+        const running = state === (config.running_state || "in_use");
+        const live = this._hass.states[config.claimable];
+        const current = !running && live?.state === "on" && !live.attributes?.current_claimers?.length;
+        const older = this._dishwasherRead &&
+          pendingDishwasherCycles(this._hass, config, this._dishwasherRead.cycles).older.length > 0;
+        const needsAction = Boolean(current || older);
+        const time = running ? remainingTime(this._hass.states[config.remaining], language(lang)) : null;
+        const key = running ? (time ? "running_with_remaining" : "running") :
+          current ? "who" : older ? "needs_history" :
+            live?.state === "on" || state === "program_ended" ? "finished" :
+              ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
+        const description = t(lang, `card.dishwasher.${key}`, { time });
+        el.querySelector(".state").textContent = running ? (time ?? "") : description;
+        if (running) el.setAttribute("aria-label", `${item.name} · ${description}`);
+        else el.removeAttribute("aria-label");
+        if (running && older) el.setAttribute("aria-description", t(lang, "card.dishwasher.needs_history"));
+        else el.removeAttribute("aria-description");
+        el.classList.toggle("active", running);
+        el.classList.toggle("needs-action", needsAction);
+        icon.setAttribute("icon", needsAction && !running ? "mdi:dishwasher-alert" : "mdi:dishwasher");
+        return;
+      }
       if (item.kind === "light") {
         // A light: crossed-out bulb when off, a lit bulb with the brightness when on.
         const on = state === "on";
@@ -179,6 +362,31 @@ class StatusCard extends HTMLElement {
       el.classList.toggle("active", active && !numeric);
       el.classList.toggle("numeric", numeric);
     });
+  }
+
+  _prefetchDishwasher() {
+    const config = this._dishwasher;
+    if (!config || !this._hass.callWS || !this._hass.states[config.cycles]) return;
+    const source = this._hass.states[config.cycles];
+    const open = this._hass.states[config.claimable];
+    const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
+    if (key === this._dishwasherKey) return;
+    this._dishwasherKey = key;
+    this._loadDishwasher().catch(() => {
+      if (this._dishwasherKey === key) this._dishwasherKey = null;
+    });
+  }
+
+  async _loadDishwasher() {
+    const sequence = ++this._dishwasherSequence;
+    const entry = this._dishwasherRead?.entry ?? await readDishwasherEntry(this._hass, this._dishwasher);
+    const cycles = await readDishwasherCycles(this._hass, entry);
+    const result = { entry, cycles };
+    if (sequence === this._dishwasherSequence) {
+      this._dishwasherRead = result;
+      this._update();
+    }
+    return result;
   }
 }
 
