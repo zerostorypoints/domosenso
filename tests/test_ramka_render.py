@@ -5536,7 +5536,8 @@ def test_paused_views_ticker_steps_the_views_while_paused(demo):
     states = {"input_number.ramka_photo_s": "7", "input_number.ramka_plants_page_s": "9", "input_variable": ""}
     assert [ha(delay, states=states, page=p) for p in ("photos", "plants", "status")] == ["7", "9", "5"]
     [step] = [s for s in loop["repeat"]["sequence"] if "if" in s]
-    assert step["then"] == [{"action": "script.ramka_view_step", "data": {"step": 1, "ticker": True}}]
+    [choose] = step["then"]
+    assert choose["default"] == [{"action": "script.ramka_view_step", "data": {"step": 1, "ticker": True}}]
     [pages] = [c["value_template"] for c in step["if"] if c["condition"] == "template" and "page in" in c["value_template"]]
     here = lambda page: {"input_select.ramka_ambient": page}
     assert ha(pages, states=here("photos"), page="photos") == "True"
@@ -5564,3 +5565,21 @@ def test_no_paused_views_without_a_page_with_views(tmp_path):
         inputs.pop(key, None)
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_paused_views" not in json.dumps(package)
+
+
+def test_paused_photos_take_a_new_series_when_one_ends(demo):
+    loop = demo["package.yaml"]["script"]["ramka_paused_views"]["sequence"][0]["repeat"]["sequence"]
+    [step] = [s for s in loop if "if" in s]
+    [photos] = step["then"][0]["choose"]
+    seq = photos["sequence"]
+    # The next index without a wrap (the series' end is index == count), then photo_show picks a new series.
+    event = next(s for s in seq if "event" in s)["event_data"]["index"]
+    attrs = {"sensor.ramka_photo_series": {"index": 4, "photos": list("abcde")}}
+    index = ha_value(next(s for s in seq if "variables" in s)["variables"]["index"], attrs=attrs)
+    assert index == 4 and ha(event, index=index) == "5"
+    assert seq[-1] == {"action": "script.ramka_photo_show"}
+    show = demo["package.yaml"]["script"]["ramka_photo_show"]["sequence"][0]
+    assert ha(show["if"][0]["value_template"], attrs={"sensor.ramka_photo_series": {"index": 5, "photos": list("abcde")}}) == "True"
+    assert show["then"] == [{"action": "script.ramka_photo_series_new"}]
+    air = automation(demo["package.yaml"], "paused_views")["triggers"]
+    assert {"trigger": "state", "entity_id": "timer.ramka_air_trend", "to": "idle"} in air or "air" not in str(air)

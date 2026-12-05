@@ -1819,10 +1819,29 @@ script:
                   value_template: "{{ page != 'air' or not is_state('timer.[[ p ]]_air_trend', 'active') }}"
 [%- endif %]
               then:
-                - action: script.[[ p ]]_view_step
-                  data:
-                    step: 1
-                    ticker: true
+                - choose:
+[%- if 'photos' in view_pages %]
+                    # Photos as the loop's photo stage: the next photo of the series with no wrap, so
+                    # photo_show takes a new series when this one is over.
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ page == 'photos' }}"
+                      sequence:
+                        - variables:
+                            index: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) }}"
+                        - event: [[ p ]]_photo_series
+                          event_data:
+                            index: "{{ index + 1 }}"
+                        - wait_template: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) == index + 1 }}"
+                          timeout: 5
+                          continue_on_timeout: true
+                        - action: script.[[ p ]]_photo_show
+[%- endif %]
+                  default:
+                    - action: script.[[ p ]]_view_step
+                      data:
+                        step: 1
+                        ticker: true
 [%- endif %]
 [%- if calendars %]
   # The calendar screen, from the calendar button on the controls. Same hold rules as the
@@ -3086,6 +3105,12 @@ automation:
           - input_select.[[ p ]]_ambient
           - input_select.[[ p ]]_mode
           - binary_sensor.[[ p ]]_music_view
+[%- if 'air' in view_pages %]
+      # The air trend chart closing gives the room its full time again, as for the loop.
+      - trigger: state
+        entity_id: timer.[[ p ]]_air_trend
+        to: idle
+[%- endif %]
       - trigger: homeassistant
         event: start
     actions:
