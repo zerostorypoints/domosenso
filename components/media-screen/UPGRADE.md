@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 0.2.0 — app logos, the screen-host content list and brightness
+
+New optional input `source_logos` (name → picture URL): an app or source without a cover (a TV app)
+shows the home's picture for it in the cover square, its colours harvested as from a cover; without
+it, the TV square as before. The pictures are the home's own files under `www/` (logos are their
+owners' trademarks; the catalog ships none). With `screen_host` set, the settings page also shows
+that screen's content list and brightness (screen-host 0.2.0). Render and deploy; nothing else
+changes.
+
 ## 0.1.0
 
 First release (SPEC-065). A home that ran a local prototype keeps its helpers' entity ids by setting
