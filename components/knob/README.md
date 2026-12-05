@@ -470,7 +470,7 @@ The **Knob settings** dashboard holds one card, `custom:knob-settings-card`. Its
   their player.
 - **Radar link:** a presence sensor switches the screen on and off. An unavailable sensor never
   switches it off. Off: the screen only dims.
-- **Screen and steps:** the start view, chosen on the card by the apps' names (Home Assistant's own
+- **Screen and steps:** the start view and the screen the Screen app drives (automatic, none, or a found screen by its label), chosen on the card by the apps' names (Home Assistant's own
   dialog shows its raw values, such as `app:media`), and the integration's numbers on the knob's
   device. Each row opens Home Assistant's more-info:
 

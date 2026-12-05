@@ -24,7 +24,7 @@
 //   - Home: the other rooms, shown or hidden, up / down, their views and player (what each
 //     summary shows);
 //   - Radar: the switch and the presence sensor;
-//   - Screen and steps: the start view (the select entity, with the apps' names: Home Assistant
+//   - Screen and steps: the start view and the screen the Screen app drives (select entities, with names: Home Assistant
 //     cannot translate `app:*` states) and the number entities, found by platform and translation
 //     key in hass.entities (the device's config_entries name this entry); a number row opens Home
 //     Assistant's more-info.
