@@ -127,3 +127,11 @@ test("an app without a cover shows the home's logo for it, the source still smal
   assert.equal(q(el, ".artist").textContent, "Apple TV");
   el.remove();
 });
+
+test("the line and the fill are both set as variables", async () => {
+  const el = await card();
+  const style = q(el, ".root").style;
+  assert.match(style.getPropertyValue("--tint"), /^#[0-9a-f]{6}$/);
+  assert.match(style.getPropertyValue("--fill"), /^#[0-9a-f]{6}$/);
+  el.remove();
+});

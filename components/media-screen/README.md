@@ -29,9 +29,13 @@ Layouts (`input_select.<prefix>_layout`):
 | Passage | no line: the field fills in the cover's colour over the track's length; elapsed and total time |
 | Portrait | the room's sound as a large shape; the track a caption beneath |
 
-Background (`input_select.<prefix>_background_style`): **From the cover** (a dark tint of the cover,
-strength `input_number.<prefix>_background`, 0 is black), **Black** (black everywhere), **Warm card**
-(a lifted, warm dark: hides a cold backlight glow best). **Grain** (`input_boolean.<prefix>_grain`): a
+Background (`input_select.<prefix>_background_style`):
+
+| mode | behaviour |
+|---|---|
+| **From the cover** | follows the music: up to five colours of the cover, each with a role. Background: the dominant one, dark (strength `input_number.<prefix>_background`, 0 is black). Line: the most vivid one (ridge outline, progress, disc label). Fill: a second hue of the cover (ridge area, Passage, Diary ribbon). Text: off-white towards the background. A black-and-white cover stays grey |
+| **Black** | a fixed look: black, white and greys (text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`, line `#d0d0d0`); the cover is the only colour on the screen |
+| **Warm card** | a fixed look: warm charcoal `#2b2621`, ivory text, amber line `#d9a35b`; lifted, it hides a cold backlight glow best | **Grain** (`input_boolean.<prefix>_grain`): a
 still paper texture; uneven light shows less on it. **Corner correction**
 (`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
 

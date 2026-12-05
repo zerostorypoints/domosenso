@@ -1,4 +1,4 @@
-// Colours from the cover (SPEC-065): the cover's main colours (k-means in OKLab on a small copy), then
+// Colours from the cover (SPEC-065): the cover's main colours (k-means in OKLab on a small copy, five), then
 // the rules judged on the real screen. Background: the dominant hue, dark and quiet (strength 0-20 %:
 // 0 is black), or black, or a warm lifted card tone that hides a cold backlight glow. Accent: the most
 // vivid colour covering at least 1 %, lightened to 4.5:1. Text: off-white tinted by the background,
@@ -57,7 +57,7 @@ function ensure(L, C, h, bg, min) {
 }
 
 /** The main colours of an image's pixels (RGBA array): [{L, C, h, w}], w the area share. */
-export function clusters(px, k = 6) {
+export function clusters(px, k = 5) {
   const pts = [];
   for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) pts.push(rgbToLab(px[i], px[i + 1], px[i + 2]));
   if (!pts.length) return [];
@@ -77,28 +77,47 @@ export function clusters(px, k = 6) {
   return cs.map((c, j) => ({ ...labToLch(c), w: counts[j] / pts.length })).filter((c) => c.w > 0);
 }
 
-/** The screen's colours for a cover's clusters. style: cover | black | warm; strength 0-20 (cover). */
+// The fixed looks (SPEC-065 amendment of 2026-12-05): the same for every cover, so the cover (or an
+// app's logo) is the only colour on the screen. Black: black, white and greys. Warm: warm charcoal,
+// ivory and amber, lifted against a panel's cold backlight glow.
+const FIXED = {
+  black: { field: '#000000', surface: '#000000', ink: '#f2f2f2', ink2: '#bdbdbd', ink3: '#8a8a8a', tint: '#d0d0d0', fill: '#d0d0d0' },
+  warm: { field: '#2b2621', surface: '#3a332c', ink: '#f3ebdd', ink2: '#d8ccb8', ink3: '#a89c88', tint: '#d9a35b', fill: '#d9a35b' },
+};
+
+const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+
+/**
+ * The screen's colours. style: cover | black | warm; strength 0-20 (cover only).
+ * From the cover, each of the cover's main colours gets a role: field (the dominant one, dark),
+ * tint (the line: ridge, progress, disc label; the most vivid one, readable), fill (areas: the ridge,
+ * the Passage field, the Diary ribbon; a second hue of the cover when it has one, else the line's),
+ * ink (text, off-white towards the field) and surface (the square without a cover).
+ * Black and warm are fixed looks.
+ */
 export function harvest(cols, { style = 'cover', strength = 7 } = {}) {
+  if (FIXED[style]) return { ...FIXED[style] };
   const dom = cols.reduce((a, b) => (b.w > a.w ? b : a));
   let hue = dom.h, fc = Math.min(Math.max(dom.C * 0.5, 0.014), 0.05);
   if (dom.C < 0.006) {
     const tinted = cols.filter((c) => c.w >= 0.05 && c.C >= 0.02).sort((a, b) => b.C - a.C)[0];
     if (tinted) { hue = tinted.h; fc = 0.012; } else fc = 0;
   }
-  let L = strength <= 0 ? 0 : 0.07 + 0.0085 * strength, field;
-  if (style === 'black') { field = '#000000'; fc = 0.006; L = 0; }
-  else if (style === 'warm') {
-    const warm = cols.filter((c) => c.C >= 0.02 && c.h >= 25 && c.h <= 100).sort((a, b) => b.w - a.w)[0];
-    hue = warm ? warm.h : 62; fc = 0.024; L = 0.21; field = hex(L, fc, hue);
-  } else field = L <= 0 ? '#000000' : hex(L, fc, hue);
+  const L = strength <= 0 ? 0 : 0.07 + 0.0085 * strength;
+  const field = L <= 0 ? '#000000' : hex(L, fc, hue);
   const vivid = cols.filter((c) => c.w >= 0.01).sort((a, b) => b.C * Math.sqrt(b.w) - a.C * Math.sqrt(a.w))[0];
-  const tint = vivid && vivid.C >= 0.02
+  const coloured = vivid && vivid.C >= 0.02;
+  const tint = coloured
     ? ensure(0.74, Math.min(Math.max(vivid.C, 0.06), 0.13), vivid.h, field, 4.5)
     : ensure(0.8, 0.008, hue, field, 4.5);
+  // The fill: the largest other coloured part of the cover whose hue is at least 30 degrees away.
+  const second = coloured && cols.filter((c) => c !== vivid && c.w >= 0.03 && c.C >= 0.02 && hueGap(c.h, vivid.h) >= 30)
+    .sort((a, b) => b.w - a.w)[0];
+  const fill = second ? hex(0.7, Math.min(Math.max(second.C, 0.05), 0.12), second.h) : tint;
   const ic = Math.min(fc, 0.014);
   return {
-    field, tint,
+    field, tint, fill,
     ink: ensure(0.96, ic, hue, field, 7), ink2: ensure(0.84, ic, hue, field, 7), ink3: ensure(0.72, ic, hue, field, 4.5),
-    surface: style === 'black' ? '#000000' : hex(L + 0.1, Math.max(fc, 0.012), hue),
+    surface: hex(L + 0.1, Math.max(fc, 0.012), hue),
   };
 }

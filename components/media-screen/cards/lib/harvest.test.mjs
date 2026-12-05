@@ -44,12 +44,48 @@ test('a black-and-white cover stays neutral; a yellow one gives a warm field', (
   assert.ok(y.h > 60 && y.h < 110, y.h);
 });
 
-test('warm card is lifted and warm even for a cold cover', () => {
+test('warm is lifted and warm even for a cold cover', () => {
   const f = toLch(harvest(cols(COVERS.blue), { style: 'warm', strength: 7 }).field);
   assert.ok(f.L > 0.18 && f.h > 25 && f.h < 100, JSON.stringify(f));
 });
 
 test('without a cover the square is lighter than the field', () => {
   const c = harvest(cols([['#4a4a4a', 1]]), { style: 'cover', strength: 7 });
+  assert.ok(toLch(c.surface).L > toLch(c.field).L);
+});
+
+// --- the three modes (SPEC-065 amendment, 2026-12-05): a palette from the cover, or a fixed look ---
+
+const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+
+test('from the cover: the fill is a second colour of the cover, not the line again', () => {
+  const c = harvest(cols(COVERS.yellow), { style: 'cover', strength: 7 });
+  assert.ok(c.fill && c.fill !== c.tint);
+  assert.ok(hueGap(toLch(c.fill).h, toLch(c.tint).h) >= 30, `${c.fill} vs ${c.tint}`);
+});
+
+test('from the cover: a cover of one hue fills with that hue', () => {
+  const c = harvest(cols(COVERS.blue), { style: 'cover', strength: 7 });
+  assert.ok(hueGap(toLch(c.fill).h, toLch(c.tint).h) < 30);
+});
+
+test('from the cover: a black-and-white cover gives grey lines and fill', () => {
+  const c = harvest(cols(COVERS.white), { style: 'cover', strength: 7 });
+  assert.ok(toLch(c.tint).C < 0.02 && toLch(c.fill).C < 0.02, `${c.tint} ${c.fill}`);
+});
+
+test('black is a fixed look: black, white and greys, the same for every cover', () => {
+  const looks = Object.values(COVERS).map((p) => JSON.stringify(harvest(cols(p), { style: 'black', strength: 7 })));
+  assert.equal(new Set(looks).size, 1);
+  const c = harvest(cols(COVERS.red), { style: 'black', strength: 7 });
+  assert.deepEqual(c, { field: '#000000', surface: '#000000', ink: '#f2f2f2', ink2: '#bdbdbd', ink3: '#8a8a8a', tint: '#d0d0d0', fill: '#d0d0d0' });
+});
+
+test('warm is a fixed look too: warm charcoal, ivory, amber, the same for every cover', () => {
+  const looks = Object.values(COVERS).map((p) => JSON.stringify(harvest(cols(p), { style: 'warm', strength: 7 })));
+  assert.equal(new Set(looks).size, 1);
+  const c = harvest(cols(COVERS.blue), { style: 'warm', strength: 7 });
+  assert.equal(c.field, '#2b2621');
+  assert.equal(c.tint, '#d9a35b');
   assert.ok(toLch(c.surface).L > toLch(c.field).L);
 });

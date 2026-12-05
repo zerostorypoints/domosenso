@@ -11,6 +11,11 @@ owners' trademarks; the catalog ships none). With `screen_host` set, the setting
 that screen's content list and brightness (screen-host 0.2.0). Render and deploy; nothing else
 changes.
 
+The background modes have a defined behaviour: **From the cover** uses up to five colours of the
+cover (background, line, a second colour for the filled areas, text); **Black** and **Warm card** are
+fixed looks that no longer take the cover's colour for lines (Black: black, white and greys; Warm
+card: charcoal, ivory, amber). No setting changes.
+
 ## 0.1.0
 
 First release (SPEC-065). A home that ran a local prototype keeps its helpers' entity ids by setting

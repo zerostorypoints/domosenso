@@ -68,9 +68,20 @@ Layouts (`input_select.<prefix>_layout`):
 Colour (harvested from the cover in the browser, k-means on a 48×48 copy, OKLCH): background the
 dominant hue, dark and quiet; accent the most vivid colour covering ≥ 1 %, lightened to ≥ 4.5:1;
 text off-white tinted by the background, ≥ 7:1 (title, artist) and ≥ 4.5:1 (quiet line).
-Backgrounds (`input_select.<prefix>_background_style`): **From the cover** (strength 0–20 %,
-`input_number.<prefix>_background`), **Black** (black everywhere), **Warm card** (a lifted warm
-dark that hides a cold backlight glow); **Grain** (`input_boolean.<prefix>_grain`, a still paper
+Backgrounds (`input_select.<prefix>_background_style`), three modes with defined behaviour
+(amended 2026-12-05 at the maintainer's request, judged on the screen):
+
+- **From the cover**: dynamic. Up to five main colours of the cover each get a role: background
+  (the dominant one, dark; strength 0–20 %, `input_number.<prefix>_background`), line (the most
+  vivid one, readable: ridge outline, progress, disc label), fill (a second hue of the cover at least
+  30° from the line's, else the line's: ridge area, Passage fill, Diary ribbon), text (off-white
+  towards the background). They change with the track (1.4 s).
+- **Black**: a fixed look, the same for every cover: black, text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`,
+  line and fill `#d0d0d0`. The cover (or an app's logo) is the only colour on the screen.
+- **Warm card**: a fixed look too: warm charcoal `#2b2621`, ivory text `#f3ebdd` / `#d8ccb8` /
+  `#a89c88`, amber line and fill `#d9a35b`; lifted, it hides a panel's cold backlight glow.
+
+Then **Grain** (`input_boolean.<prefix>_grain`, a still paper
 texture); **Corner correction** (`input_number.<prefix>_corner`, darkens one corner against a panel's
 uneven backlight; a 12.3" bar's top-left was the case).
 
