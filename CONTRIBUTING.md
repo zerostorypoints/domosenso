@@ -21,10 +21,10 @@ integration as the worked example (skill `new-integration`).
   multi-PR feature may use a temporary integration branch.
 - **Agent-operated development:** agents implement, test and review. The maintainers decide
   product acceptance. Follow [startup and enforcement](docs/AGENT_WORKFLOW.md).
-- **Independent review:** a separate agent reviews. Request `docere-priv` on ordinary PRs to
-  `main` for manual code-owner approval. The author must be eligible for independent review
-  under GitHub's author-account rule. An author with write access or an authorised maintainer
-  queues auto-merge for a ready PR. Keep the branch current and resolve review conversations.
+- **Independent review:** a separate agent reviews. Follow the [reviewer routing](docs/AGENT_WORKFLOW.md#reviewer-routing)
+  for ordinary PRs into `main`. GitHub requires approval from an eligible reviewer other than
+  the author. An author with write access or an authorised maintainer queues auto-merge for a
+  ready PR. Keep the branch current and resolve review conversations.
   Published tags never move.
 - **Working agreement:** [team workflow](docs/TEAM_WORKFLOW.md) covers claims, Codex/Claude handoff,
   staging evidence, version ownership and the separate home deployment decision.
