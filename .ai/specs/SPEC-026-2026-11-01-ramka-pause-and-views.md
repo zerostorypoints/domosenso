@@ -108,3 +108,18 @@ what to show, without knowing its entities. The Ramka offers one sensor and one 
 - `pause` and `resume` take part (SPEC-054 amendment 1): the pause also works on the music's turn.
 - No new setting: the contract has no value a person changes, so the Ramka settings dashboard is
   unchanged.
+
+## Amendment (2026-12-05, owner): a pause holds the page, not its views
+
+Until now a pause held the page and its view. A pause (the corner's, or the knob's `screen_show`) now
+holds the page only: while paused in ambient with the music view off, the photos page shows the
+series' next photo every `photo_s` (a new series when it is over, as the loop does), the plants page
+turns its plant pages every `plants_page_s`, the air page (several rooms) its rooms every
+`air_page_s`, not while the air trend chart holds the room. Climate, status and music have one view.
+
+- **Decision:** `script.<prefix>_paused_views` (mode restart) waits the page's time, then calls
+  `view_step` (step 1, `ticker: true`), so the ticker and a sideways swipe share one step. Automation
+  `<prefix>_paused_views` starts it on a pause, a new page or the start of Home Assistant while the
+  mode is ambient, paused and the music view off, and stops it otherwise (resume, the screen leaving
+  ambient, the music). A sideways swipe while paused steps at once and restarts the wait.
+- Resume and the screen off behave as before. Takes the place of "while paused the view stays".

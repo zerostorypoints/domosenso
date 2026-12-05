@@ -151,8 +151,11 @@ input, render and review the normal deployment plan; never hand-edit the generat
 | swipe up / down | the next / previous page; the cycle restarts there |
 | swipe left / right | the next / previous view of the page on screen: plant pages, the photos of the series, round; the page's time restarts. Climate, air and status have one view and ignore it |
 | Exit on the controls (radar toggle's row) | tap: `exit_left`, the Overview with the sidebar; long press: the Ramka with kiosk-mode off (0.13.0; the top corners before) |
-| bottom-right corner | pause: the page and its view stay; a play button shows there, and a tap on it resumes with the page's full time |
+| bottom-right corner | pause: the page stays, its views keep turning; a play button shows there, and a tap on it resumes with the page's full time |
 
+- **A pause holds the page, not its views** (2026-12-05): the photos page goes on showing the series' next
+  photo every `photo_s`, the plants page turns every `plants_page_s`, the air page its rooms every
+  `air_page_s` (`script.<prefix>_paused_views`). Climate, status and the music have one view.
 - **The pause is Home Assistant state**, `input_boolean.<prefix>_paused`, not the browser's: the loop,
   its watchdog and every return to ambient read it. While paused, swipes change the view and keep the
   pause; the controls (a tap, the near zone) come and go and give back the paused page as it was.

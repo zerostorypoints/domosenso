@@ -5520,3 +5520,47 @@ def test_screen_show_photos_shows_the_series_photo(demo):
     [cond] = branch[step]["if"]
     assert ha(cond["value_template"], screen="photos") == "True"
     assert ha(cond["value_template"], screen="air") == "False"
+
+
+# ---- a pause holds the page, its views keep turning (SPEC-026, 2026-12-05) -------------------------
+
+
+def test_paused_views_ticker_steps_the_views_while_paused(demo):
+    package = demo["package.yaml"]
+    script = package["script"]["ramka_paused_views"]
+    assert script["mode"] == "restart"
+    [loop] = script["sequence"]
+    assert {c["entity_id"]: c["state"] for c in loop["repeat"]["while"]} == {
+        "input_select.ramka_mode": "ambient", "input_boolean.ramka_paused": "on", "binary_sensor.ramka_music_view": "off"}
+    delay = next(s for s in loop["repeat"]["sequence"] if "delay" in s)["delay"]["seconds"]
+    states = {"input_number.ramka_photo_s": "7", "input_number.ramka_plants_page_s": "9", "input_variable": ""}
+    assert [ha(delay, states=states, page=p) for p in ("photos", "plants", "status")] == ["7", "9", "5"]
+    [step] = [s for s in loop["repeat"]["sequence"] if "if" in s]
+    assert step["then"] == [{"action": "script.ramka_view_step", "data": {"step": 1, "ticker": True}}]
+    [pages] = [c["value_template"] for c in step["if"] if c["condition"] == "template" and "page in" in c["value_template"]]
+    here = lambda page: {"input_select.ramka_ambient": page}
+    assert ha(pages, states=here("photos"), page="photos") == "True"
+    assert ha(pages, states=here("status"), page="status") == "False"
+    assert ha(pages, states=here("air"), page="photos") == "False"   # the page changed during the wait
+
+
+def test_paused_views_automation_runs_and_stops_the_ticker(demo):
+    auto = automation(demo["package.yaml"], "paused_views")
+    [state] = [t for t in auto["triggers"] if t["trigger"] == "state"]
+    assert set(state["entity_id"]) == {"input_boolean.ramka_paused", "input_select.ramka_ambient", "input_select.ramka_mode",
+                                       "binary_sensor.ramka_music_view"}
+    [choice] = auto["actions"]
+    assert choice["then"] == [{"action": "script.turn_on", "target": {"entity_id": "script.ramka_paused_views"}}]
+    assert choice["else"] == [{"action": "script.turn_off", "target": {"entity_id": "script.ramka_paused_views"}}]
+    step = demo["package.yaml"]["script"]["ramka_view_step"]
+    assert "ticker" in step["fields"]
+    [restart] = [s for s in step["sequence"] if "if" in s and s["then"][0]["target"]["entity_id"] == "script.ramka_paused_views"]
+    assert ha(restart["if"][1]["value_template"], ticker=True) == "False" and ha(restart["if"][1]["value_template"]) == "True"
+
+
+def test_no_paused_views_without_a_page_with_views(tmp_path):
+    inputs = demo_inputs()
+    for key in ("plants", "photo_dir", "air_rooms"):
+        inputs.pop(key, None)
+    package = render(tmp_path, inputs)["package.yaml"]
+    assert "ramka_paused_views" not in json.dumps(package)
