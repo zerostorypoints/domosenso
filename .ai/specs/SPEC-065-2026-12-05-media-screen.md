@@ -79,8 +79,9 @@ A layout is drawn for a **screen class**, the descriptor SPEC-063 introduces: `i
 bar's panel, 4 m), and draws from them, not from fixed pixels:
 
 - the cover square is the class's height; the text field the rest;
-- text sizes come from a target angle (title 22 arcmin, artist 16, quiet line 10 at the far
-  distance), so the same layout is as readable on every class; where two lines do not fit the
+- text sizes keep the viewing angle of the tested reference (12.3" bar at 3 m: title 136 px,
+  artist 100, quiet line 60), scaled by (far distance / 3 m) × (reference pixel pitch / the
+  class's pitch), SPEC-063's type scale, so the same layout is as readable on every class; where two lines do not fit the
   height (1920×480 at 4 m), the layout drops what it marks optional (the quiet line first, then the
   artist moves beside the title);
 - a class may override the sizes, as SPEC-063 allows.
