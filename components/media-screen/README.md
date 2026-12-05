@@ -2,7 +2,7 @@
 
 What is playing, shown calmly on a screen a few metres away (SPEC-065): the cover on the left, title
 and artist large, the room's sound as a slow shape, volume and room level apart from the music,
-today's listening, all in colours taken from the cover. Five layouts and the background are chosen
+today's listening, all in colours taken from the cover. Five layouts and the colour scheme are chosen
 in Home Assistant, from the sofa.
 
 It is **content**, not a device: a card in a dashboard that any screen with a browser opens. The
@@ -29,11 +29,11 @@ Layouts (`input_select.<prefix>_layout`):
 | Passage | no line: the field fills in the cover's colour over the track's length; elapsed and total time |
 | Portrait | the room's sound as a large shape; the track a caption beneath |
 
-Background (`input_select.<prefix>_background_style`):
+Colour scheme (`input_select.<prefix>_background_style`, named "colour scheme" in Home Assistant):
 
 | mode | behaviour |
 |---|---|
-| **From the cover** | follows the music: up to five colours of the cover, each with a role. Background: the dominant one, dark (strength `input_number.<prefix>_background`, 0 is black). Line: the most vivid one (ridge outline, progress, disc label). Fill: a second hue of the cover (ridge area, Passage, Diary ribbon). Text: off-white towards the background. A black-and-white cover stays grey |
+| **From the cover** | follows the music: up to five colours of the cover, each with a role. Background: the dominant one, dark (strength `input_number.<prefix>_background`, 0 is black; not on the settings page, an automation may set it). Line: the most vivid one (ridge outline, progress, disc label). Fill: a second hue of the cover (ridge area, Passage, Diary ribbon). Text: off-white towards the background. A black-and-white cover stays grey |
 | **Black** | a fixed look: black, white and greys (text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`, line `#d0d0d0`); the cover is the only colour on the screen |
 | **Warm card** | a fixed look: warm charcoal `#2b2621`, ivory text, amber line `#d9a35b`; lifted, it hides a cold backlight glow best | **Grain** (`input_boolean.<prefix>_grain`): a
 still paper texture; uneven light shows less on it. **Corner correction**
@@ -104,7 +104,7 @@ go-ahead each time.
    `/etc/screen-host/kiosk.env`, `sudo systemctl restart screen-host-kiosk` (or choose it in the
    screen's content list once screen-host offers one). The screen's HA user needs no admin rights;
    the Diary's history read works for any user.
-5. **Human: set the look** from the phone: layout, background, grain, corner correction; the
+5. **Human: set the look** from the phone: layout, colour scheme, grain, corner correction; the
    screen's brightness on screen-host's own controls.
 6. **Agent: check** with the human: a real cover (colours change with the album), a TV or app without
    a cover (TV square, the source small), nothing playing (the clock), each layout, Black really

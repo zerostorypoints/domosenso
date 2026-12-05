@@ -69,7 +69,8 @@ Layouts (`input_select.<prefix>_layout`):
 Colour (harvested from the cover in the browser, k-means on a 48×48 copy, OKLCH): background the
 dominant hue, dark and quiet; accent the most vivid colour covering ≥ 1 %, lightened to ≥ 4.5:1;
 text off-white tinted by the background, ≥ 7:1 (title, artist) and ≥ 4.5:1 (quiet line).
-Backgrounds (`input_select.<prefix>_background_style`), three modes with defined behaviour
+Colour schemes (`input_select.<prefix>_background_style`, named "colour scheme" in HA; the cover
+colour strength is no longer on the settings page), three modes with defined behaviour
 (amended 2026-12-05 at the maintainer's request, judged on the screen):
 
 - **From the cover**: dynamic. Up to five main colours of the cover each get a role: background

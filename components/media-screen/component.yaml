@@ -65,8 +65,8 @@ artifacts:
 provides:
   entities:
     - {id: "input_select.<prefix>_layout", stability: stable, note: "Sleeve | Record | Diary | Passage | Portrait; options additive-only"}
-    - {id: "input_select.<prefix>_background_style", stability: stable, note: "From the cover | Black | Warm card; options additive-only"}
-    - {id: "input_number.<prefix>_background", stability: stable, note: "0-20 %: the cover's colour in the background (From the cover); 0 is black"}
+    - {id: "input_select.<prefix>_background_style", stability: stable, note: "the colour scheme (named so in HA): From the cover | Black | Warm card; options additive-only"}
+    - {id: "input_number.<prefix>_background", stability: stable, note: "0-20 %: the cover's colour in the background (From the cover); 0 is black; not on the settings page (default 7)"}
     - {id: "input_number.<prefix>_corner", stability: stable, note: "0-100 %: darkens one corner against an uneven backlight"}
     - {id: "input_boolean.<prefix>_grain", stability: stable, note: "a still paper grain over the background"}
     - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1: state the label; attributes screen_content 1, component, label, path, classes"}

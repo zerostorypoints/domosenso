@@ -14,8 +14,9 @@ changes.
 The background modes have a defined behaviour: **From the cover** uses up to five colours of the
 cover (background, line, a second colour for the filled areas, text); **Black** and **Warm card** are
 fixed looks that no longer take the cover's colour for lines (Black: black, white and greys; Warm
-card: charcoal, ivory, amber). The cover keeps a small margin from the screen's edges. No setting
-changes.
+card: charcoal, ivory, amber). The cover keeps a small margin from the screen's edges. The background
+helper is named "colour scheme" (same entity id and options), and the cover colour strength
+(`input_number.<prefix>_background`) is no longer on the settings page (the helper stays).
 
 ## 0.1.0
 
