@@ -139,6 +139,22 @@
       "unassigned": "Do przypisania",
       "no_history_claim": "Zaktualizuj Dishwasher Duty, aby przypisywać starsze cykle."
     },
+    "printer": {
+      "title": "Drukarka",
+      "history": "Historia wydruków",
+      "close": "Wróć",
+      "loading": "Ładowanie…",
+      "empty": "Brak zapisanych wydruków",
+      "error": "Nie udało się pobrać historii.",
+      "running": "Drukuje",
+      "prepare": "Przygotowanie",
+      "pause": "Wstrzymany",
+      "finish": "Ukończony",
+      "failed": "Błąd",
+      "idle": "Gotowa",
+      "offline": "Niedostępna",
+      "tile": "{status} · {time}"
+    },
     "status": {
       "on": "Włączone",
       "off": "Wyłączone",
@@ -420,6 +436,7 @@
     "near": {
       "toggle": "Kontrolki na podejście"
     },
+    "controls": {"home": "Dom"},
     "covers": {
       "heading": "Markizy",
       "open": "Rozwiń",
@@ -451,6 +468,8 @@
       "index_poor": "zły"
     },
     "status": {
+      "devices": "Urządzenia",
+      "access": "Dostęp",
       "awning": {
         "open": "Rozwinięta",
         "closed": "Zwinięta",

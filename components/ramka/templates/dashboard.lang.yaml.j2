@@ -99,9 +99,11 @@
 [%- endif -%]
 [%- macro twin(label) -%][%- set full = label ~ unreachable -%][[ full | yaml ]][%- endmacro -%]
 [#- The actions' cards, as items of a grid's `cards:` (heading, then a button and its greyed twin each). -#]
-[%- macro action_cards() %]
+[%- macro action_cards(heading=true, rows=2) %]
+          [%- if heading %]
           - type: heading
             heading: [[ t('ui.actions.heading') | yaml ]]
+          [%- endif %]
           [%- for action in actions %]
           [%- set domain = action.entity.split('.')[0] %]
           - type: button
@@ -120,7 +122,7 @@
                 text: [[ question | yaml ]]
               [%- endif %]
             hold_action: {action: none}
-            grid_options: {columns: 6, rows: 2}
+            grid_options: {columns: 6, rows: [[ rows ]]}
             visibility:
               - {condition: state, entity: [[ action.entity ]], state_not: unavailable}
           # The same action greyed out and inert while its entity cannot be reached.
@@ -131,7 +133,7 @@
             color: disabled
             tap_action: {action: none}
             icon_tap_action: {action: none}
-            grid_options: {columns: 6, rows: 2}
+            grid_options: {columns: 6, rows: [[ rows ]]}
             visibility:
               - {condition: state, entity: [[ action.entity ]], state: unavailable}
           [%- endfor %]
@@ -832,7 +834,10 @@ views:
           - type: custom:status-card
             height: calc([[ vh ]] - 16px)
             columns: [[ inputs.status_columns | default(4) ]]
-            [%- if status.power | default([]) or status.dishwasher | default(none) %]
+            [%- if status.grouped | default(false) %]
+            grouped: true
+            [%- endif %]
+            [%- if status.power | default([]) or status.dishwasher | default(none) or status.printer | default(none) %]
             lang: [[ lang ]]
             [%- if not preview %]
             mode_entity: input_select.[[ p ]]_mode
@@ -850,17 +855,34 @@ views:
               - name: [[ t('card.dishwasher.title') | yaml ]]
                 entity: [[ status.dishwasher.entity | yaml ]]
                 dishwasher: [[ status.dishwasher | yaml ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.devices') | yaml ]]
+                [%- endif %]
+            [%- endif %]
+            [%- if status.printer | default(none) %]
+              - name: [[ status.printer.label | default(t('card.printer.title')) | yaml ]]
+                entity: [[ status.printer.entity | yaml ]]
+                printer: [[ status.printer | yaml ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.devices') | yaml ]]
+                [%- endif %]
             [%- endif %]
             [%- for cover in covers %]
               - name: [[ cover.status_label | default(cover.label) | yaml ]]
                 entity: [[ cover.entity ]]
                 icon: [[ cover.icon | default('mdi:awning-outline') ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.covers.heading') | yaml ]]
+                [%- endif %]
                 states: {open: [[ t('ui.status.awning.open') | yaml ]], closed: [[ t('ui.status.awning.closed') | yaml ]], opening: [[ t('ui.status.awning.opening') | yaml ]], closing: [[ t('ui.status.awning.closing') | yaml ]]}
             [%- endfor %]
             [%- for door in status.contacts | default([]) %]
               - name: [[ door.label | yaml ]]
                 entity: [[ door.entity ]]
                 icon: [[ door.icon | default('mdi:door') ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.access') | yaml ]]
+                [%- endif %]
                 states: {"on": [[ t('ui.status.door.on') | yaml ]], "off": [[ t('ui.status.door.off') | yaml ]]}
                 active: ["on"]
             [%- endfor %]
@@ -868,6 +890,9 @@ views:
               - name: [[ light.label | yaml ]]
                 entity: [[ light.entity ]]
                 kind: light
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.lights.heading') | yaml ]]
+                [%- endif %]
             [%- endfor %]
             [%- for meter in status.power | default([]) %]
               - name: [[ meter.label | yaml ]]
@@ -875,11 +900,17 @@ views:
                 icon: [[ meter.icon | default('mdi:flash-outline') ]]
                 decimals: 0
                 history: true
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.devices') | yaml ]]
+                [%- endif %]
             [%- endfor %]
             [%- for lock in status.locks | default([]) %]
               - name: [[ lock.label | yaml ]]
                 entity: [[ lock.entity ]]
                 icon: [[ lock.icon | default('mdi:lock-outline') ]]
+                [%- if status.grouped | default(false) %]
+                group: [[ t('ui.status.access') | yaml ]]
+                [%- endif %]
                 states: {locked: [[ t('ui.status.lock.locked') | yaml ]], unlocked: [[ t('ui.status.lock.unlocked') | yaml ]], unlocking: [[ t('ui.status.lock.unlocking') | yaml ]], locking: [[ t('ui.status.lock.locking') | yaml ]], jammed: [[ t('ui.status.lock.jammed') | yaml ]]}
             [%- endfor %]
             grid_options: {columns: full, rows: auto}
@@ -910,6 +941,9 @@ views:
 [%- endif %]
 [%- endblock %]
 [%- block controls %]
+[%- if inputs.controls_layout | default('classic') == 'tiles' %]
+[% include '_controls-tiles.jinja' %]
+[%- else %]
 
       # ---- Controls: a wave near the tablet, three columns under the hand --------------------
       # Music (the player while it plays or pauses, a single "turn on" tile when it is off), the
@@ -1261,6 +1295,7 @@ views:
             columns: 12
             rows: 2
       [%- endif %]
+[%- endif %]
 [%- if inputs.floorplan | default(false) and not preview %]
 
       # ---- Plan: the second view of the controls (SPEC-028). A sideways swipe on the controls

@@ -1,0 +1,196 @@
+
+      # Shared controls row above the three sections.
+      - type: grid
+        column_span: 3
+        [%- if not preview %]
+        visibility: &controls_tiles
+          - {condition: state, entity: input_select.[[ p ]]_mode, state: controls}
+          [%- if inputs.floorplan | default(false) %]
+          - {condition: state, entity: input_boolean.[[ p ]]_controls_plan, state: "off"}
+          [%- endif %]
+        [%- endif %]
+        cards:
+          - type: tile
+            entity: input_boolean.[[ p ]]_near_enabled
+            name: [[ t('ui.near.toggle') | yaml ]]
+            icon: mdi:hand-wave
+            tap_action: {action: toggle}
+            icon_tap_action: {action: toggle}
+            grid_options: {columns: 18, rows: 1}
+          [%- if calendars %]
+          - type: tile
+            entity: [[ calendars[0] ]]
+            name: [[ t('ui.calendar.button') | yaml ]]
+            icon: mdi:calendar-month
+            hide_state: true
+            tap_action: &tiled_calendar
+              action: perform-action
+              perform_action: script.[[ p ]]_show_calendar
+            icon_tap_action: *tiled_calendar
+            grid_options: {columns: 10, rows: 1}
+            visibility:
+              - {condition: state, entity: input_boolean.[[ p ]]_page_calendar, state: "on"}
+          [%- endif %]
+          - type: custom:tap-button-card
+            name: [[ t('ui.exit.button') | yaml ]]
+            icon: mdi:exit-to-app
+            taps: 1
+            navigate: [[ inputs.exit_left | default('/lovelace/0') | yaml ]]
+            hold_navigate: [[ exit_right | yaml ]]
+            columns: 8
+            rows: 1
+      - type: grid
+        [%- if not preview %]
+        visibility: *controls_tiles
+        [%- endif %]
+        cards:
+          - type: heading
+            heading: [[ t('ui.controls.home') | yaml ]]
+          [%- for kind, default_name in [('dishwasher', t('card.dishwasher.title')), ('printer', t('card.printer.title'))] %]
+          [%- set appliance = status[kind] | default(none) %]
+          [%- if appliance %]
+          - type: custom:status-card
+            columns: 1
+            height: "100%"
+            appliance_tile: true
+            lang: [[ lang ]]
+            mode_state: controls
+            [%- if not preview %]
+            mode_entity: input_select.[[ p ]]_mode
+            rotation_hold:
+              start: script.[[ p ]]_status_trend_open
+              timer: timer.[[ p ]]_status_trend
+            [%- endif %]
+            grid_options: {columns: 6, rows: 3}
+            items:
+              - name: [[ appliance.label | default(default_name) | yaml ]]
+                entity: [[ appliance.entity | yaml ]]
+                [[ kind ]]: [[ appliance | yaml ]]
+          [%- endif %]
+          [%- endfor %]
+          [%- if mp %]
+          - type: button
+            entity: [[ mp ]]
+            name: [[ media_label | yaml ]]
+            icon: [[ inputs.media_icon | default('mdi:speaker') ]]
+            icon_height: 28px
+            show_state: true
+            tap_action:
+              action: perform-action
+              perform_action: media_player.turn_on
+              target: {entity_id: [[ mp ]]}
+            hold_action: {action: more-info}
+            grid_options: {columns: 6, rows: 3}
+            visibility:
+              - {condition: state, entity: [[ mp ]], state: "off"}
+          - type: button
+            entity: [[ mp ]]
+            name: [[ media_label | yaml ]]
+            icon: [[ inputs.media_icon | default('mdi:speaker') ]]
+            icon_height: 28px
+            show_state: true
+            tap_action: {action: more-info}
+            grid_options: {columns: 6, rows: 3}
+            visibility:
+              - {condition: state, entity: [[ mp ]], state_not: "off"}
+          [%- endif %]
+          [%- if actions %]
+[[ action_cards(false, 3) ]]
+          [%- endif %]
+          [%- for timer in timers %]
+          - type: tile
+            entity: [[ timer.entity | yaml ]]
+            name: [[ timer.label | yaml ]]
+            tap_action: {action: more-info}
+            icon: mdi:timer-outline
+          [%- endfor %]
+      [%- if covers %]
+      - type: grid
+        [%- if not preview %]
+        visibility: *controls_tiles
+        [%- endif %]
+        cards:
+          - type: heading
+            heading: [[ t('ui.covers.heading') | yaml ]]
+          [%- for cover in covers %]
+          - type: tile
+            entity: [[ cover.entity ]]
+            name: [[ cover.label | yaml ]]
+            tap_action: {action: none}
+            icon_tap_action: {action: none}
+            grid_options: {columns: 12, rows: 1}
+          [%- for key, icon, action in [('open', 'mdi:arrow-expand-horizontal', 'open_cover'), ('stop', 'mdi:stop', 'stop_cover'), ('close', 'mdi:arrow-collapse-horizontal', 'close_cover')] %]
+          [%- if key == 'stop' %]
+          - type: button
+            name: [[ t('ui.covers.stop') | yaml ]]
+            show_icon: false
+            tap_action:
+              action: perform-action
+              perform_action: cover.stop_cover
+              target: {entity_id: [[ cover.entity ]]}
+            grid_options: {columns: 2, rows: 1}
+            visibility:
+              - {condition: state, entity: [[ cover.entity ]], state_not: [unknown, unavailable]}
+          [%- else %]
+          - type: custom:tap-button-card
+            name: [[ t('ui.covers.' ~ key) | yaml ]]
+            icon: [[ icon ]]
+            icon_size: 30
+            taps: 1
+            action: cover.[[ action ]]
+            target: {entity_id: [[ cover.entity ]]}
+            columns: 5
+            rows: 2
+            visibility:
+              - {condition: state, entity: [[ cover.entity ]], state_not: [unknown, unavailable]}
+          [%- endif %]
+          [%- endfor %]
+          [%- endfor %]
+      [%- endif %]
+      [%- if lights %]
+      - type: grid
+        [%- if not preview %]
+        visibility: *controls_tiles
+        [%- endif %]
+        cards:
+          - type: heading
+            heading: [[ t('ui.lights.heading') | yaml ]]
+          [%- for light in lights %]
+          - type: button
+            entity: [[ light.entity ]]
+            name: [[ light.label | yaml ]]
+            icon: mdi:lightbulb-outline
+            icon_height: 24px
+            state_color: true
+            tap_action: {action: toggle}
+            hold_action: {action: none}
+            grid_options: {columns: 4, rows: 2}
+            visibility:
+              - {condition: state, entity: [[ light.entity ]], state_not: [unknown, unavailable]}
+          - type: button
+            entity: [[ light.entity ]]
+            name: [[ twin(light.label) ]]
+            icon: mdi:lightbulb-off-outline
+            icon_height: 24px
+            color: disabled
+            tap_action: {action: none}
+            hold_action: {action: none}
+            grid_options: {columns: 4, rows: 2}
+            visibility:
+              - {condition: state, entity: [[ light.entity ]], state: [unknown, unavailable]}
+          [%- endfor %]
+          - type: custom:tap-button-card
+            name: [[ t('ui.lights.all_off') | yaml ]]
+            icon: mdi:lightbulb-group-off-outline
+            taps: 1
+            [%- if inputs.lights_all_off is defined %]
+            action: scene.turn_on
+            target: {entity_id: [[ inputs.lights_all_off ]]}
+            [%- else %]
+            action: light.turn_off
+            target:
+              entity_id: [[ lights | map(attribute='entity') | list | yaml ]]
+            [%- endif %]
+            columns: 12
+            rows: 1
+      [%- endif %]

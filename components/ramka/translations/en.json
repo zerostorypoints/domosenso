@@ -139,6 +139,22 @@
       "unassigned": "Unassigned",
       "no_history_claim": "Update Dishwasher Duty to assign past cycles."
     },
+    "printer": {
+      "title": "Printer",
+      "history": "Print history",
+      "close": "Back",
+      "loading": "Loading…",
+      "empty": "No recorded prints",
+      "error": "Could not load print history.",
+      "running": "Printing",
+      "prepare": "Preparing",
+      "pause": "Paused",
+      "finish": "Finished",
+      "failed": "Failed",
+      "idle": "Ready",
+      "offline": "Offline",
+      "tile": "{status} · {time}"
+    },
     "status": {
       "on": "On",
       "off": "Off",
@@ -420,6 +436,7 @@
     "near": {
       "toggle": "Controls on approach"
     },
+    "controls": {"home": "Home"},
     "covers": {
       "heading": "Awnings",
       "open": "Extend",
@@ -451,6 +468,8 @@
       "index_poor": "poor"
     },
     "status": {
+      "devices": "Devices",
+      "access": "Access",
       "awning": {
         "open": "Extended",
         "closed": "Retracted",

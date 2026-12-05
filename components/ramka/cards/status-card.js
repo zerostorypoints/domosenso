@@ -34,6 +34,7 @@ import { eventsOf } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
 import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
 import { openDishwasher } from "./lib/dishwasher-dialog.js";
+import { openPrinter, printerStatus } from "./lib/printer.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -91,20 +92,44 @@ class StatusCard extends HTMLElement {
     if (!this._built) this._build();
     this._update();
     this._prefetchDishwasher();
-    if (this._dishwasherDialog && this._config.mode_entity &&
+    if (this._config.mode_entity &&
       (hass.states[this._config.mode_entity]?.state !== (this._config.mode_state || "ambient") ||
         hass.states[this._config.rotation_hold?.music]?.state === "on")) {
-      this._dishwasherDialog.close(false);
+      this._dishwasherDialog?.close(false);
+      this._printerDialog?.close(false);
     }
   }
 
   disconnectedCallback() {
     this._dishwasherDialog?.close(false);
+    this._printerDialog?.close(false);
   }
 
   _build() {
     this._built = true;
     const rows = Math.ceil(this._config.items.length / this._config.columns);
+    const groups = new Map();
+    if (this._config.grouped) this._config.items.forEach((item, i) => {
+      if (!groups.has(item.group)) groups.set(item.group, []);
+      groups.get(item.group).push(i);
+    });
+    const tile = (i) => {
+      const item = this._config.items[i];
+      const kind = item.dishwasher ? " dishwasher" : item.printer ? " printer" : "";
+      const content = item.printer ? '<span class="print-status"></span><span class="print-time" hidden></span>' : "";
+      const inner = `<ha-icon></ha-icon><div class="state">${content}</div><div class="bar"><div></div></div><div class="name"></div>`;
+      if (!item.history && !kind) return `<div class="item" data-item="${i}">${inner}</div>`;
+      const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
+      return `<button class="item${kind}" type="button" aria-haspopup="dialog" data-own-tap data-item="${i}">${inner}${layers}</button>`;
+    };
+    const markup = groups.size ? [...groups.values()].map((items) => {
+      const columns = Math.min(this._config.columns, items.length, items.length === 4 ? 2 : Infinity);
+      return `
+      <section class="status-group"><div class="group-title"></div>
+      <div class="group-items" style="--columns:${columns};--rows:${Math.ceil(items.length / columns)}">${items.map(tile).join("")}</div></section>`;
+    }).join("") :
+      this._config.items.map((_, i) => tile(i)).join("");
+    const layout = groups.size ? "grouped" : this._config.compact ? "compact" : this._config.appliance_tile ? "appliance-tile" : "";
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
@@ -138,6 +163,23 @@ class StatusCard extends HTMLElement {
         .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
         .item.dishwasher .state:empty { display: none; }
         ha-card.compact { padding: 0; }
+        ha-card.grouped { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(${Math.max(1, Math.ceil(groups.size / 2))}, minmax(0, 1fr)); }
+        .status-group { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; gap: calc(.6 * var(--u)); }
+        .group-title { font-size: clamp(12px, calc(3.1 * var(--u)), 23px); color: var(--primary-text-color); font-weight: 600; }
+        .group-items { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+            grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: calc(.8 * var(--u)); }
+        .grouped .item { min-height: 0; }
+        .grouped .item ha-icon:not(.layers) { --mdc-icon-size: clamp(18px, calc(7 * var(--u)), 37px); }
+        .grouped .name { font-size: clamp(11px, calc(3.1 * var(--u)), 19px); white-space: normal; text-align: center; }
+        .grouped .state { font-size: clamp(11px, calc(3.6 * var(--u)), 25px); }
+        .item.printer .state { white-space: normal; text-align: center; font-size: clamp(13px, calc(4 * var(--u)), 27px); }
+        .item.printer .print-time:not([hidden]) { display: block; }
+        ha-card.appliance-tile { padding: 0; gap: 0; }
+        .appliance-tile .item { background: transparent; gap: 6px; padding: 7px; }
+        .appliance-tile .item ha-icon { --mdc-icon-size: clamp(26px, 29cqw, 48px); }
+        .appliance-tile .item .name { order: 1; font-size: clamp(14px, 11cqw, 19px); font-weight: 600; color: var(--primary-text-color); white-space: normal; text-align: center; }
+        .appliance-tile .item .state { order: 2; font-size: clamp(12px, 9cqw, 17px); text-overflow: clip; }
+        .appliance-tile .item .bar { order: 3; }
         .compact button.dishwasher { display: grid; grid-template-columns: 36px minmax(0, 1fr);
             grid-template-areas: "icon name" "icon state"; grid-template-rows: auto auto;
             align-content: center; justify-items: start; gap: 1px 12px; padding: 0 10px;
@@ -157,19 +199,15 @@ class StatusCard extends HTMLElement {
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
                                --mdc-icon-size: clamp(14px, 2.8cqh, 24px); color: var(--secondary-text-color); }
       </style>
-      <ha-card${this._config.compact ? ' class="compact"' : ""}>
-        ${this._config.items.map((item) => {
-          const inner = `<ha-icon></ha-icon><div class="state"></div><div class="bar"><div></div></div><div class="name"></div>`;
-          if (!item.history && !item.dishwasher) return `<div class="item">${inner}</div>`;
-          const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
-          return `<button class="item${item.dishwasher ? " dishwasher" : ""}" type="button" aria-haspopup="dialog" data-own-tap>${inner}${layers}</button>`;
-        }).join("")}
-      </ha-card>`;
+      <ha-card class="${layout}">${markup}</ha-card>`;
     if (this._config.height) this.style.height = this._config.height;
-    this._items = Array.from(root.querySelectorAll(".item"));
+    const titles = root.querySelectorAll(".group-title");
+    [...groups.keys()].forEach((title, i) => { titles[i].textContent = title ?? ""; });
+    this._items = [];
+    for (const element of root.querySelectorAll(".item")) this._items[Number(element.dataset.item)] = element;
     this._items.forEach((el, i) => {
       const item = this._config.items[i];
-      if (!item.history && !item.dishwasher) return;
+      if (!item.history && !item.dishwasher && !item.printer) return;
       const pair = this._pairs.get(item.entity);
       if (pair) {
         el.setAttribute("aria-description", pair.label);
@@ -191,11 +229,17 @@ class StatusCard extends HTMLElement {
       if (this._dishwasherDialog) return;
       this._dishwasherDialog = openDishwasher({
         getHass: () => this._hass, config: item.dishwasher, lang: this._config.lang, t, trigger,
-        closeLabel: this._config.compact ? "close_controls" : "close",
+        closeLabel: this._config.compact || this._config.mode_state === "controls" ? "close_controls" : "close",
         rotationHold: this._config.rotation_hold,
         initial: this._dishwasherRead, load: () => this._loadDishwasher(),
         onClose: () => { this._dishwasherDialog = null; },
       });
+      return;
+    }
+    if (item.printer) {
+      if (this._printerDialog) return;
+      this._printerDialog = openPrinter({ getHass: () => this._hass, item, lang: this._config.lang, t, trigger,
+        rotationHold: this._config.rotation_hold, onClose: () => { this._printerDialog = null; } });
       return;
     }
     const readings = this._history.map((entry) => ({
@@ -216,6 +260,22 @@ class StatusCard extends HTMLElement {
       const state = s ? s.state : "unavailable";
       el.querySelector(".name").textContent = item.name;
       const icon = el.querySelector("ha-icon:not(.layers)");
+      if (item.printer) {
+        const lang = this._config.lang ? { language: this._config.lang } : this._hass;
+        const locale = language(lang);
+        const { key, remaining, progress } = printerStatus(this._hass, item, locale);
+        const status = t(lang, `card.printer.${key}`);
+        const percent = progress === null ? "" : new Intl.NumberFormat(locale, { style: "percent" }).format(progress / 100);
+        el.querySelector(".print-status").textContent = percent ? t(lang, "card.printer.tile", { status, time: percent }) : status;
+        const time = el.querySelector(".print-time");
+        time.hidden = !remaining;
+        time.textContent = remaining ?? "";
+        icon.setAttribute("icon", item.icon || "mdi:printer-3d");
+        el.classList.toggle("active", key === "running" || key === "prepare");
+        el.classList.toggle("lit", progress != null);
+        el.querySelector(".bar > div").style.width = `${progress ?? 0}%`;
+        return;
+      }
       if (item.dishwasher) {
         const config = item.dishwasher;
         const lang = this._config.lang ? { language: this._config.lang } : this._hass;

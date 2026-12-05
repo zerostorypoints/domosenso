@@ -48,8 +48,8 @@
 [#- 0.29.0: the status page's power tiles open a chart; while it is open the rotation holds the page, as
     the Air page's chart does (timer.<prefix>_status_trend, script.<prefix>_status_trend_open). -#]
 [%- set status_config = inputs.status | default({}) -%]
-[%- set dishwasher = status_config.dishwasher | default(none) -%]
-[%- set status_chart = dishwasher or ('status' in pages and status_config.power | default([])) -%]
+[%- set controls_popup = (status_config.dishwasher | default(none)) or ((inputs.controls_layout | default('classic') == 'tiles') and (status_config.printer | default(none))) -%]
+[%- set status_chart = controls_popup or ('status' in pages and (status_config.power | default([]) or status_config.printer | default(none))) -%]
 [%- set trend_timers = (['air_trend'] if 'air' in pages else []) + (['status_trend'] if status_chart else []) -%]
 [#- The now-playing card's music visual (0.4.0): spectrum or level, chosen on the tablet. -#]
 [%- set mp = inputs.media_player | default(none) -%]
@@ -1364,7 +1364,7 @@ script:
     alias: [[ named(' status trend open') ]]
     mode: queued
     sequence:
-[%- if dishwasher %]
+[%- if controls_popup %]
       - if:
           - condition: state
             entity_id: input_select.[[ p ]]_mode
@@ -1373,7 +1373,7 @@ script:
           - action: timer.start
             target:
               entity_id: timer.[[ p ]]_status_trend
-          - stop: The dishwasher dialog is open from the controls.
+          - stop: An appliance dialog is open from the controls.
 [%- endif %]
 [%- if 'status' in pages %]
       - condition: state
@@ -2577,7 +2577,7 @@ automation:
         state:
           - controls
           - calendar
-[%- if dishwasher %]
+[%- if controls_popup %]
       - condition: not
         conditions:
           - condition: and
@@ -2595,7 +2595,7 @@ automation:
           entity_id: input_select.[[ p ]]_mode
         data:
           option: ambient
-[%- if dishwasher %]
+[%- if controls_popup %]
 
   - id: [[ p ]]_controls_dishwasher_closed
     alias: [[ named(' controls dishwasher closed') ]]

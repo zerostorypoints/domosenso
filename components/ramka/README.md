@@ -262,6 +262,28 @@ History shows a monthly calendar with daily leaders' initials. Select a day to o
 cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
 appear alongside the calendar, including when they belong to a different month.
 
+### Tiled Controls and grouped Status
+
+Set `controls_layout: tiles` to use the Home, Awnings and Lights sections with square device
+buttons. The garage and any other configured action preserve their confirmation settings.
+Light tiles toggle the room. The Home section uses the same appliance bindings as Status.
+Set `status.grouped: true` to show Devices, Awnings, Access and Lights together on Status.
+
+```yaml
+controls_layout: tiles
+status:
+  grouped: true
+  printer:
+    entity: sensor.printer_print_status
+    remaining: sensor.printer_remaining_time
+    progress: sensor.printer_print_progress
+    task: sensor.printer_task_name
+```
+
+The printer tile shows the current state, estimate and progress while a print is active.
+Tap it to open the read-only print history for that Bambu Lab device. With a `task` entity,
+Recorder supplies recent completed or failed jobs when the printer's local file cache is empty.
+
 ## Mains card and status power tiles with history (0.29.0)
 
 The mains card on the now-playing view (`mains`) opens the same chart on a tap: on the voltage when
