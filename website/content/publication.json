@@ -126,9 +126,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.31.1",
-      "tag": "ramka/0.31.1",
-      "commit": "632ad43747ac84134394c0efa624f40502b277ed",
+      "version": "0.32.0",
+      "tag": "ramka/0.32.0",
+      "commit": "ba54e869bda928250b381343cb2311989eba1bd9",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
