@@ -190,10 +190,16 @@ class StatusCard extends HTMLElement {
         .compact .dishwasher .state { grid-area: state; text-align: start; font-size: 12px; }
         @media (prefers-reduced-motion: no-preference) {
           .item.dishwasher.active ha-icon:not(.layers) { animation: dishwasher-wash 5s ease-in-out infinite; }
+          .item.printer.printing ha-icon { animation: printer-pass 4.8s ease-in-out infinite; }
           @keyframes dishwasher-wash {
             0%, 14%, 100% { transform: none; }
             5% { transform: translateY(-3px) rotate(-5deg); }
             9% { transform: translateY(-2px) rotate(5deg); }
+          }
+          @keyframes printer-pass {
+            0%, 24%, 100% { transform: none; }
+            8% { transform: translateX(4px); }
+            16% { transform: translateX(-4px); }
           }
         }
         .item ha-icon.layers { position: absolute; inset-block-start: 7px; inset-inline-end: 8px;
@@ -263,15 +269,20 @@ class StatusCard extends HTMLElement {
       if (item.printer) {
         const lang = this._config.lang ? { language: this._config.lang } : this._hass;
         const locale = language(lang);
-        const { key, remaining, progress } = printerStatus(this._hass, item, locale);
+        const { key, remaining, progress } = printerStatus(this._hass, item);
+        const printing = key === "running";
         const status = t(lang, `card.printer.${key}`);
         const percent = progress === null ? "" : new Intl.NumberFormat(locale, { style: "percent" }).format(progress / 100);
-        el.querySelector(".print-status").textContent = percent ? t(lang, "card.printer.tile", { status, time: percent }) : status;
+        const description = percent ? t(lang, "card.printer.tile", { status, time: percent }) : status;
+        el.querySelector(".print-status").textContent = printing ? percent : description;
         const time = el.querySelector(".print-time");
         time.hidden = !remaining;
         time.textContent = remaining ?? "";
         icon.setAttribute("icon", item.icon || "mdi:printer-3d");
-        el.classList.toggle("active", key === "running" || key === "prepare");
+        if (printing) el.setAttribute("aria-label", [item.name, description, remaining].filter(Boolean).join(" · "));
+        else el.removeAttribute("aria-label");
+        el.classList.toggle("active", printing || key === "prepare");
+        el.classList.toggle("printing", printing);
         el.classList.toggle("lit", progress != null);
         el.querySelector(".bar > div").style.width = `${progress ?? 0}%`;
         return;

@@ -95,6 +95,27 @@ test("the active class follows the default active states", () => {
   assert.ok(card.shadowRoot.querySelector(".item").classList.contains("active"));
 });
 
+test("a printing tile uses its animation, compact time and percentage, and keeps the state accessible", () => {
+  const entity = "sensor.printer";
+  const items = [{ name: "Printer", entity, printer: { progress: "sensor.progress", remaining: "sensor.remaining" } }];
+  const states = {
+    [entity]: { state: "running" },
+    "sensor.progress": { state: "67" },
+    "sensor.remaining": { state: "77", attributes: { unit_of_measurement: "min" } },
+  };
+  const card = makeCard({ lang: "pl", states, items });
+  const tile = card.shadowRoot.querySelector("button.printer");
+  assert.ok(tile.classList.contains("printing"));
+  assert.equal(tile.querySelector(".print-status").textContent, "67%");
+  assert.equal(tile.querySelector(".print-time").textContent, "1h 17m");
+  assert.match(tile.getAttribute("aria-label"), /Drukuje.*67%.*1h 17m/);
+
+  card.hass = { locale: { language: "pl" }, states: { ...states, [entity]: { state: "pause" } } };
+  assert.ok(!tile.classList.contains("printing"));
+  assert.match(tile.querySelector(".print-status").textContent, /Wstrzymany/);
+  assert.equal(tile.getAttribute("aria-label"), null);
+});
+
 // 0.29.0: a power tile on the status page opens its history (the Air page's chart) on a tap.
 const meterStates = {
   "sensor.desk_power": { state: "162.7", attributes: { unit_of_measurement: "W" } },

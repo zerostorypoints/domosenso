@@ -22,20 +22,20 @@ function numberReading(reading) {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
-function remainingTime(reading, locale) {
+function remainingTime(reading) {
   const value = numberReading(reading);
   const unit = reading?.attributes?.unit_of_measurement || "min";
   if (value === null || !Object.hasOwn(MINUTE_FACTORS, unit)) return null;
 
-  const minutes = Math.ceil(value * MINUTE_FACTORS[unit]);
+  // Home Assistant can represent a whole minute as a fractional hour with rounding noise.
+  const minutes = Math.ceil(value * MINUTE_FACTORS[unit] - 1e-9);
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
-  const format = (amount, unit) => new Intl.NumberFormat(locale, { style: "unit", unit }).format(amount);
-  if (!hours) return format(remainder, "minute");
-  return remainder ? `${format(hours, "hour")} ${format(remainder, "minute")}` : format(hours, "hour");
+  if (!hours) return `${remainder}m`;
+  return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
 }
 
-export function printerStatus(hass, item, locale = language(hass)) {
+export function printerStatus(hass, item) {
   const states = hass?.states;
   const key = statusKey(states?.[item.entity]?.state);
   if (!ACTIVE.has(key)) return { key, remaining: null, progress: null };
@@ -43,7 +43,7 @@ export function printerStatus(hass, item, locale = language(hass)) {
   const progress = numberReading(states?.[item.printer?.progress]);
   return {
     key,
-    remaining: remainingTime(states?.[item.printer?.remaining], locale),
+    remaining: remainingTime(states?.[item.printer?.remaining]),
     progress: progress !== null && progress <= 100 ? progress : null,
   };
 }

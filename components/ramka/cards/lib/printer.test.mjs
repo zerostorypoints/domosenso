@@ -8,13 +8,15 @@ const item = {
   printer: { progress: "sensor.printer_progress", remaining: "sensor.printer_remaining" },
 };
 
-test("a running printer reports localized remaining time and percentage", () => {
+test("a running printer reports compact remaining time and percentage", () => {
   const hass = { states: {
     [item.entity]: { state: "RUNNING" },
-    [item.printer.remaining]: { state: "1.25", attributes: { unit_of_measurement: "h" } },
+    [item.printer.remaining]: { state: "1.36666666666667", attributes: { unit_of_measurement: "h" } },
     [item.printer.progress]: { state: "37", attributes: { unit_of_measurement: "%" } },
   } };
-  assert.deepEqual(printerStatus(hass, item, "pl"), { key: "running", remaining: "1 godz. 15 min", progress: 37 });
+  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: "1h 22m", progress: 37 });
+  hass.states[item.printer.remaining] = { state: "17", attributes: { unit_of_measurement: "min" } };
+  assert.equal(printerStatus(hass, item).remaining, "17m");
 });
 
 test("the tile keeps canonical states and drops stale telemetry from inactive states", () => {
@@ -27,7 +29,7 @@ test("the tile keeps canonical states and drops stale telemetry from inactive st
     ["offline", "offline"], ["unavailable", "offline"], ["unknown", "offline"],
   ]) {
     hass.states[item.entity] = { state };
-    assert.deepEqual(printerStatus(hass, item, "en"), { key, remaining: null, progress: null });
+    assert.deepEqual(printerStatus(hass, item), { key, remaining: null, progress: null });
   }
 });
 
@@ -37,10 +39,10 @@ test("preparing and paused printers report valid zero progress, rejecting bad va
     [item.printer.progress]: { state: "0" },
     [item.printer.remaining]: { state: "", attributes: { unit_of_measurement: "min" } },
   } };
-  assert.deepEqual(printerStatus(hass, item, "en"), { key: "prepare", remaining: null, progress: 0 });
+  assert.deepEqual(printerStatus(hass, item), { key: "prepare", remaining: null, progress: 0 });
   hass.states[item.entity].state = "pause";
   hass.states[item.printer.progress].state = "101";
-  assert.deepEqual(printerStatus(hass, item, "en"), { key: "pause", remaining: null, progress: null });
+  assert.deepEqual(printerStatus(hass, item), { key: "pause", remaining: null, progress: null });
 });
 
 function showHistory(t, hass, printer = {}, rotationHold) {
