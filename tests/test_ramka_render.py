@@ -4451,9 +4451,9 @@ def test_the_screen_off_and_swipe_up_end_a_pause(demo):
     assert {"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_paused"}} in up
     # Pause only while the rotation shows; resume always.
     pause = package["script"]["ramka_pause"]["sequence"]
-    assert [c["entity_id"] for c in pause if c.get("condition")] == ["input_select.ramka_mode", "binary_sensor.ramka_music_view"]
-    assert package["script"]["ramka_resume"]["sequence"] == [
-        {"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_paused"}}]
+    assert [c.get("entity_id") for c in pause if c.get("condition")] == ["input_select.ramka_mode", None]
+    assert package["script"]["ramka_resume"]["sequence"][0] == {
+        "action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_paused"}}
 
 
 def test_leaving_the_ramka_gives_the_music_back(demo):
@@ -5161,7 +5161,7 @@ def test_music_turn_script_and_its_end(demo):
     assert ha(condition["value_template"], states={MUSIC_TURN: "on"}) == "True"
     assert ha(condition["value_template"], states={"script.ramka_music_turn": "on", MUSIC_TURN: "off"}) == "True"
     assert ha(condition["value_template"], states={MUSIC_TURN: "off", "script.ramka_music_turn": "off"}) == "False"
-    assert end["actions"] == [{"action": "script.turn_off", "target": {"entity_id": "script.ramka_music_turn"}},
+    assert end["actions"][:2] == [{"action": "script.turn_off", "target": {"entity_id": "script.ramka_music_turn"}},
                               {"action": "input_boolean.turn_off", "target": {"entity_id": MUSIC_TURN}}]
 
 
@@ -5351,3 +5351,94 @@ def test_without_status_power_no_status_hold(tmp_path):
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_status_trend" not in package["timer"]
     assert "ramka_status_trend_open" not in package["script"]
+
+
+# ---- the screen contract (a remote such as the knob drives the screen) --------------------------
+
+
+def screen_sensor(package):
+    [sensor] = [e for block in package["template"] for e in block.get("sensor", [])
+                if e["default_entity_id"] == "sensor.ramka_screen"]
+    return sensor
+
+
+def test_screen_sensor_lists_live_pages_and_music(demo):
+    sensor = screen_sensor(demo["package.yaml"])
+    assert sensor["unique_id"] == "ramka_screen"
+    assert set(sensor["attributes"]) == {"component", "screen_contract", "label", "area", "screens", "paused", "views"}
+    assert sensor["attributes"]["screen_contract"] == 1
+    screens = sensor["attributes"]["screens"]
+    for ref in ("sensor.ramka_ambient_pages", "binary_sensor.ramka_media_playing", "input_boolean.ramka_page_music"):
+        assert ref in screens
+    assert "input_select.ramka_mode" in sensor["state"] and "input_select.ramka_ambient" in sensor["state"]
+    assert "area_id(" in sensor["attributes"]["area"]
+    live = {"sensor.ramka_ambient_pages": {"pages": ["climate", "plants"]}}
+    listed = ha_value(screens, attrs=live, states={"binary_sensor.ramka_media_playing": "off", "input_boolean.ramka_page_music": "on"})
+    assert listed == [{"id": "climate", "label": "Climate", "icon": "mdi:thermometer"},
+                      {"id": "plants", "label": "Plants", "icon": "mdi:flower"}]
+    playing = ha_value(screens, attrs=live, states={"binary_sensor.ramka_media_playing": "on", "input_boolean.ramka_page_music": "on"})
+    assert playing[-1] == {"id": "music", "label": "Music", "icon": "mdi:music"}
+    muted = ha_value(screens, attrs=live, states={"binary_sensor.ramka_media_playing": "on", "input_boolean.ramka_page_music": "off"})
+    assert [s["id"] for s in muted] == ["climate", "plants"]
+    state = sensor["state"]
+    assert ha(state, states={"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "air",
+                             "binary_sensor.ramka_music_view": "off"}) == "air"
+    assert ha(state, states={"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "air",
+                             "binary_sensor.ramka_music_view": "on"}) == "music"
+    for mode in ("off", "controls", "calendar"):
+        assert ha(state, states={"input_select.ramka_mode": mode, "input_select.ramka_ambient": "air"}) == mode
+
+
+def test_screen_show_needs_ambient_and_a_known_screen(demo):
+    sequence = demo["package.yaml"]["script"]["ramka_screen_show"]["sequence"]
+    assert sequence[0] == {"condition": "state", "entity_id": "input_select.ramka_mode", "state": "ambient"}
+    assert sequence[1]["condition"] == "template"
+    known = {"sensor.ramka_screen": {"screens": [{"id": "air"}, {"id": "music"}]}}
+    assert ha(sequence[1]["value_template"], attrs=known, screen="air") == "True"
+    assert ha(sequence[1]["value_template"], attrs=known, screen="plants") == "False"
+
+
+def action_of(node, action, entity):
+    return [a for a in walk(node) if a.get("action") == action and a.get("target", {}).get("entity_id") == entity]
+
+
+def test_screen_show_in_takeover_sets_the_page_before_the_music_goes(demo):
+    sequence = demo["package.yaml"]["script"]["ramka_screen_show"]["sequence"]
+    [choose] = [s for s in sequence if "choose" in s]
+    branch = choose["default"]
+    flat = [(a["action"], a["target"]["entity_id"]) for a in walk(branch) if "action" in a]
+    page = flat.index(("input_select.select_option", "input_select.ramka_ambient"))
+    paused = flat.index(("input_boolean.turn_on", "input_boolean.ramka_paused"))
+    music = flat.index(("input_boolean.turn_off", "input_boolean.ramka_ambient_music"))
+    assert page < music and paused < music
+    # In rotation the music's turn is stopped, then its switch goes off.
+    assert flat.index(("script.turn_off", "script.ramka_music_turn")) < flat.index(("input_boolean.turn_off", "input_boolean.ramka_music_turn"))
+    music_branch = choose["choose"][0]
+    assert "music" in music_branch["conditions"][0]["value_template"]
+    assert action_of(music_branch, "input_boolean.turn_on", "input_boolean.ramka_ambient_music")
+    assert action_of(music_branch, "input_boolean.turn_on", "input_boolean.ramka_music_turn")
+    assert action_of(music_branch, "script.turn_off", "script.ramka_music_turn")
+
+
+def test_pause_works_on_the_music_turn(demo):
+    pause = demo["package.yaml"]["script"]["ramka_pause"]["sequence"]
+    assert not [c for c in pause if c.get("entity_id") == "binary_sensor.ramka_music_view"]
+    [cond] = [c for c in pause if c.get("condition") == "template"]
+    assert "ramka_music_view" in cond["value_template"] and "rotation" in cond["value_template"]
+    [stop] = action_of(pause, "script.turn_off", "script.ramka_music_turn")
+    assert "rotation" in str(next(s for s in pause if "if" in s)["if"])
+    assert pause.index(next(s for s in pause if "if" in s)) < pause.index(action_of(pause, "input_boolean.turn_on", "input_boolean.ramka_paused")[0])
+    assert not action_of(pause, "input_boolean.turn_off", "input_boolean.ramka_music_turn")
+
+
+def test_resume_ends_a_paused_music_turn(demo):
+    resume = demo["package.yaml"]["script"]["ramka_resume"]["sequence"]
+    assert resume[0] == {"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_paused"}}
+    [step] = [s for s in resume if "if" in s]
+    assert {(c["entity_id"], c["state"]) for c in step["if"]} == {("input_boolean.ramka_music_turn", "on"), ("script.ramka_music_turn", "off")}
+    assert step["then"] == [{"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_music_turn"}}]
+
+
+def test_music_turn_end_ends_a_pause(demo):
+    end = automation(demo["package.yaml"], "music_turn_end")
+    assert action_of(end["actions"], "input_boolean.turn_off", "input_boolean.ramka_paused")

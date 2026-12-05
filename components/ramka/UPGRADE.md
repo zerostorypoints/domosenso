@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## Unreleased: the screen contract
+
+New `sensor.<prefix>_screen` and `script.<prefix>_screen_show` ([README](README.md#screen-contract-spec-026-amendment-of-2026-12-05)),
+and `pause` now also works on the now-playing card's turn in the rotation music mode (`resume`
+ends a paused turn, and so does the player stopping). No input and no setting changes.
+
+- **Every home**: render, deploy, reload Home Assistant's templates and scripts (a restart is not
+  needed for the new entities, but the templates and automations change). No action.
+
 ## 0.29.0 (2026-12-03): mains card and status power tiles open their history
 
 The mains card and the status page's power tiles (`status.power`) open the Air page's chart on a

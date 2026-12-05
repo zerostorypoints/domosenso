@@ -80,3 +80,27 @@ The non-goal "sideways swipes on the controls" is narrowed: with the optional in
 `floorplan: true`, a sideways swipe on the controls switches between the controls and the floor
 plan (SPEC-028). Sideways swipes on the calendar and the music view stay a non-goal, and without
 the input the controls ignore them as before.
+
+## Amendment (2026-12-05): the screen contract
+
+A remote (the knob, SPEC to follow in its own component) must read what the Ramka shows and tell it
+what to show, without knowing its entities. The Ramka offers one sensor and one script.
+
+- `sensor.<prefix>_screen`: the state is the screen on the wall: an ambient page (`climate`, `air`,
+  `plants`, `photos`, `status`), `music` while the now-playing card shows, else the tablet's mode
+  (`off`, `controls`, `calendar`). Attributes: `component: ramka`, `screen_contract: 1`, `label`
+  (the Ramka's name), `area` (the area of the radar's presence entity, null without one), `screens`
+  (`[{id, label, icon}]`: the live pages in rotation order, then `music` while a player plays and
+  its page switch is on), `paused`, `views` (true where a sideways step means something: several
+  plant pages, photos, several air rooms).
+- `script.<prefix>_screen_show(screen)`: only in `ambient`; an id not in `screens` does nothing. A
+  page is chosen and the rotation paused on it, and the music goes (takeover: `ambient_music` off;
+  rotation: the music's turn stopped, `music_turn` off) after the page is set, so the loop does not
+  start on the music's end. `music` shows the card: takeover `ambient_music` on and not paused;
+  rotation the turn stopped, `music_turn` on, paused.
+- **Decision:** `screen_contract` is a plain integer; a remote refuses a higher one it does not know.
+- **Decision:** the labels are the English page names, as the rest of the package (rendered once,
+  lang `en`); a remote shows its own text for the ids it knows and the labels for the rest.
+- `pause` and `resume` take part (SPEC-054 amendment 1): the pause also works on the music's turn.
+- No new setting: the contract has no value a person changes, so the Ramka settings dashboard is
+  unchanged.

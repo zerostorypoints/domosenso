@@ -67,3 +67,16 @@ go-ahead: rotation mode with music on, the card's turn and its length.
 ## Out of scope
 
 Several now-playing turns per pass; a turn per page; Pocket (it has no rotation).
+
+## Amendment 1 (2026-12-05): pause on the music's turn
+
+In the music mode rotation the card's turn was the one moment `pause` refused. A remote (the knob,
+SPEC-026 amendment: the screen contract) needs to hold it, and a person at the tablet may as well.
+
+- `pause` works while the music view is off **or** the music mode is rotation. In rotation with the
+  turn running it stops the turn script (`script.<prefix>_music_turn`); `music_turn` stays on, so
+  the card stays. Takeover is unchanged: the card is the whole screen, nothing to pause.
+- `resume`: `paused` off, then, when `music_turn` is on and the turn script is not running, `music_turn`
+  off: the rotation continues as after a turn.
+- `music_turn_end` also turns `paused` off when it was on, unless the trigger is the screen leaving
+  ambient (that is `pause_end`'s): the player stopping on a paused turn resumes the rotation.
