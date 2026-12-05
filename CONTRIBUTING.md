@@ -78,6 +78,7 @@ calendars or floor plans. A real home lives in its own repository.
 | [knob](components/knob/component.yaml) | A handheld round knob with a touch screen (Guition JC3636K718C): menu, blind volume and brightness, Climate & air, quick actions; content from the domosenso_knob integration ([upgrade notes](components/knob/UPGRADE.md)) |
 | [lights](components/lights/component.yaml) | Philips Hue lights per room |
 | [media](components/media/component.yaml) | A network audio player as a media player (tested: Hegel H400) |
+| [media-screen](components/media-screen/component.yaml) | Now playing for a screen across the room, coloured by the cover, with the room's sound (SPEC-065) |
 | [plants](components/plants/component.yaml) | Houseplant sensors (Xiaomi Mi Flora) |
 | [ramka](components/ramka/component.yaml) | Wall tablet: radar wake-up, ambient pages, music, awnings, lights, calendar ([upgrade notes](components/ramka/UPGRADE.md)) |
 | [timers](components/timers/component.yaml) | Shared core HA countdowns and explicit Frame commands |

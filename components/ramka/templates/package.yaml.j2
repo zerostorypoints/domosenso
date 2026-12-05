@@ -910,6 +910,18 @@ template:
             [[ switched_on() ]]{{ ns.on if ns.on else [[ pages[:1] | tojson ]] }}
           all_off: >-
             [[ switched_on() ]]{{ ns.on | count == 0 }}
+      # The screen content contract (SPEC-065): the Ramka as content a screen can show, its dashboard.
+      - name: [[ named(' screen content') ]]
+        unique_id: [[ p ]]_screen_content
+        default_entity_id: sensor.[[ p ]]_screen_content
+        icon: mdi:tablet-dashboard
+        state: [[ named('') ]]
+        attributes:
+          screen_content: 1
+          component: ramka
+          label: [[ named('') ]]
+          path: /[[ inputs.dashboard_path | default('dashboard-ramka') ]]
+          classes: "{{ [] }}"
       # The screen contract (SPEC-026, amendment of 2026-12-05): what the Ramka shows and what it can be told to
       # show, for a remote such as the knob. The state is the screen on the wall: an ambient page, or
       # music while the now-playing card shows, else the tablet's mode (off, controls, calendar).

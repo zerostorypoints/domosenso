@@ -1,0 +1,12 @@
+# The values the demo home supplies to the media-screen component (its `inputs:` in component.yaml):
+# Alex and Sam's living room screen on a small PC (screen-host), with the room's audio sensor.
+prefix: living_room_media
+name: Living room media
+class: bar-1920x720
+dashboard_url: living-room-media
+media_player: media_player.living_room
+spectrum_sensor: sensor.living_room_audio_sensor_spectrum
+level_sensor: sensor.living_room_audio_sensor_sound_level
+level_offset: sensor.living_room_spl_offset
+playing_sensor: binary_sensor.living_room_playing
+screen_host: living_room_screen
