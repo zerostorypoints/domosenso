@@ -13,7 +13,7 @@ sofa. A Ramka tablet or the music bar's web class (SPEC-063) can show it too.
 
 | | |
 |---|---|
-| cover | the left square (the screen's height), the picture with a margin of 24 px at 720 px on every side so the background shows around it; without a cover (TV, an app) the home's picture for that app or source (`source_logos`, e.g. its logo; the colours come from it as from a cover), else a light square with a TV symbol |
+| cover | the left square (the screen's height), the picture with a margin of 36 px at 720 px on every side so the background shows around it; without a cover (TV, an app) the home's picture for that app or source (`source_logos`, e.g. its logo; the colours come from it as from a cover), else a light square with a TV symbol |
 | text | title (Newsreader), artist (Manrope); a quiet line with quality and service only. A source alone (an app, "Apple TV") is information, not an artist: it takes the quiet size |
 | levels | volume (%) and the room in dB (sound level + offset, smoothed, every 2 s), at the right, apart from the music |
 | progress | a thin line along the bottom edge, when the player reports a duration |
