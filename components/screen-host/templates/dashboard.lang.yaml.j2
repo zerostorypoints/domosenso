@@ -18,7 +18,7 @@ views:
         columns: 4
         square: false
         cards:
-[%- for corner in ['top_left', 'clock', 'switch', 'top_right', 'alive', 'reported', 'last_tap', 'hint', 'bottom_left', 'content', 'blank', 'bottom_right'] %]
+[%- for corner in ['top_left', 'clock', 'switch', 'top_right', 'alive', 'reported', 'last_tap', 'hint', 'bottom_left', 'content', 'brightness', 'bottom_right'] %]
 [%- if corner in ['top_left', 'top_right', 'bottom_left', 'bottom_right'] %]
           - type: button
             name: [[ t('test.' ~ corner) | yaml ]]
@@ -40,6 +40,8 @@ views:
           - {type: tile, entity: sensor.[[ prefix ]]_last_tap, vertical: true}
 [%- elif corner == 'content' %]
           - {type: tile, entity: input_select.[[ prefix ]]_content, vertical: true}
+[%- elif corner == 'brightness' %]
+          - {type: tile, entity: input_number.[[ prefix ]]_brightness, vertical: true, features_position: bottom, features: [{type: numeric-input, style: slider}]}
 [%- elif corner == 'hint' %]
           - type: markdown
             content: [[ t('test.hint') | yaml ]]

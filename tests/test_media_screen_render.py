@@ -39,3 +39,10 @@ def test_screen_host_adds_its_content_list(tmp_path):
     files = render(tmp_path, inputs)
     entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert f"input_select.{inputs['screen_host']}_content" in entities
+
+
+def test_screen_host_adds_its_brightness(tmp_path):
+    inputs = yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
+    files = render(tmp_path, inputs)
+    entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert f"input_number.{inputs['screen_host']}_brightness" in entities

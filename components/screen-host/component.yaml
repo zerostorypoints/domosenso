@@ -19,6 +19,7 @@ host:
 integrations:
   - {name: input_boolean, source: core, setup: "none: the package defines input_boolean.<prefix>"}
   - {name: input_select, source: core, setup: "none: the package defines the content list"}
+  - {name: input_number, source: core, setup: "none: the package defines the brightness"}
   - {name: input_text, source: core, setup: "none: the package keeps the last content choice"}
   - {name: automation, source: core, setup: "none: the package fills the content list"}
   - {name: template, source: core, setup: "none: the package's webhook-triggered sensors"}
@@ -68,6 +69,7 @@ provides:
     - {id: "sensor.<prefix>_content_path", stability: stable, note: "the chosen content's path, which the agent opens in the browser; none for None"}
     - {id: "sensor.<prefix>_contents", stability: additive-only, note: "the number of contents; attribute contents: label, path, component, entity_id"}
     - {id: "input_text.<prefix>_content_choice", stability: internal, note: "the last choice, restored after a restart"}
+    - {id: "input_number.<prefix>_brightness", stability: stable, note: "the screen's backlight over DDC/CI, 0-100 %; the agent writes it with ddcutil when agent.conf names it"}
 
 consumes:
   # SPEC-065's screen content contract v1: any sensor with screen_content 1 (media-screen, the Ramka).

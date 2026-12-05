@@ -134,7 +134,8 @@ Raspberry Pi image, remote management beyond SSH, Wayland compositors other than
    not NUC-specific. A home keeps its own entity ids through `prefix`.
 2. Service kind name `host` (proposed) — or reuse `container` with a flag? A separate kind is
    clearer for `status` and `add`.
-3. Dimming through DDC/CI (`ddcutil`) on screens that support it: untested; later.
+3. ~~Dimming through DDC/CI~~: in Amendment 1 (`input_number.<prefix>_brightness`), tested on the
+   12.3" bar.
 4. SPEC-063's web runtime could write `input_boolean.<prefix>` directly for `off`; to be agreed
    with that spec's author.
 
@@ -177,5 +178,22 @@ screen alone. Debian's Chromium 156 serves DevTools on the default profile (chec
 NUC), so the kiosk keeps its login. Any process on the PC can drive the browser through the port;
 the PC runs nothing else by design.
 
-Tests: the decision (`browser.target_url`) for every case above; a fake DevTools endpoint (HTTP
+**Brightness** (the maintainer's request, 2026-12-05, from the prototype that ran it): the screen's
+own backlight over DDC/CI, so a bright panel can be turned down from the sofa.
+
+| entity | | |
+|---|---|---|
+| `input_number.<prefix>_brightness` | stable | 0–100 %, step 5; no initial (restored) |
+
+The agent follows it (a third id in the same `subscribe_entities`, when `brightness_entity` is set in
+`agent.conf`) and runs `ddcutil --noverify setvcp 10 <level>` (VCP 0x10, luminance) on a change; a
+failed write is tried again at the next heartbeat, an unchanged level is not written again. The
+heartbeat reports `brightness` (the level last written, or none). `install.sh` installs `ddcutil`
+(Debian's package loads `i2c-dev` and gives the group `i2c` the bus) and adds `kiosk` to `i2c`.
+A screen without DDC/CI keeps its own brightness: leave `brightness_entity` empty (each refused
+write is logged, at every heartbeat).
+Tested on the 12.3" bar through the prototype: VCP 0x10 0–100 changes the backlight.
+
+Tests: the brightness level from the helper's state and the ddcutil call (a fake runner); the
+decision (`browser.target_url`) for every case above; a fake DevTools endpoint (HTTP
 `/json/list` and the page's websocket) for `Page.navigate`; the fake HA with two entities.

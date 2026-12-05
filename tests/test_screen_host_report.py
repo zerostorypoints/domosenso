@@ -8,7 +8,7 @@ from screen_agent.report import TapLimiter, heartbeat_payload
 
 
 def test_heartbeat_payload():
-    assert heartbeat_payload("unknown", None) == {"screen": "unknown", "output": None, "content": None, "agent": "0.2.0"}
+    assert heartbeat_payload("unknown", None) == {"screen": "unknown", "output": None, "content": None, "brightness": None, "agent": "0.2.0"}
 
 
 def test_heartbeat_payload_on():
@@ -24,3 +24,8 @@ def test_tap_limiter():
 
 def test_heartbeat_payload_content():
     assert heartbeat_payload("on", "DP-2", "/media-screen/0")["content"] == "/media-screen/0"
+
+
+def test_heartbeat_payload_brightness():
+    assert heartbeat_payload("on", "DP-2", None, 35)["brightness"] == 35
+    assert heartbeat_payload("on", "DP-2")["brightness"] is None

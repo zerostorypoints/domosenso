@@ -12,6 +12,7 @@ from typing import Awaitable, Callable
 
 import websockets
 
+from .brightness import level
 from .browser import content_path
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ class Config:
     touch_device: str = ""
     # SPEC-064 Amendment 1: the content shown in the kiosk's browser. Empty: not followed.
     content_entity: str = ""
+    brightness_entity: str = ""  # input_number.<prefix>_brightness; empty: not followed
     page_base: str = ""          # empty: ha_url
     devtools_port: int = 9222
     kiosk_env: Path = Path("/etc/screen-host/kiosk.env")
@@ -49,6 +51,7 @@ def load_config(path: Path) -> Config:
         state_file=Path(a.get("state_file", "/var/lib/screen-host/state")),
         touch_device=a.get("touch_device", ""),
         content_entity=a.get("content_entity", ""),
+        brightness_entity=a.get("brightness_entity", ""),
         page_base=a.get("page_base", "").rstrip("/"),
         devtools_port=a.getint("devtools_port", 9222),
         kiosk_env=Path(a.get("kiosk_env", "/etc/screen-host/kiosk.env")),
@@ -83,7 +86,8 @@ def _log_auth_problem(cfg: Config, message: str) -> None:
 
 
 async def _session(cfg: Config, token: str, apply: Callable[[str], Awaitable[None]],
-                   show: Callable[[str | None], Awaitable[None]] | None) -> None:
+                   show: Callable[[str | None], Awaitable[None]] | None,
+                   dim: Callable[[int | None], Awaitable[None]] | None = None) -> None:
     async with websockets.connect(_ws_url(cfg.ha_url), max_size=None) as ws:
         await ws.recv()  # auth_required
         await ws.send(json.dumps({"type": "auth", "access_token": token}))
@@ -95,7 +99,9 @@ async def _session(cfg: Config, token: str, apply: Callable[[str], Awaitable[Non
         # subscribe_entities, not subscribe_trigger: HA allows triggers to admins only, and the
         # screen's user is not one. The first event lists the entity ("a"), later ones change it ("c").
         follow_content = bool(cfg.content_entity) and show is not None
-        ids = [cfg.entity] + ([cfg.content_entity] if follow_content else [])
+        follow_dim = bool(cfg.brightness_entity) and dim is not None
+        ids = ([cfg.entity] + ([cfg.content_entity] if follow_content else [])
+               + ([cfg.brightness_entity] if follow_dim else []))
         await ws.send(json.dumps({"id": 1, "type": "subscribe_entities", "entity_ids": ids}))
         async for raw in ws:
             msg = json.loads(raw)
@@ -114,6 +120,8 @@ async def _session(cfg: Config, token: str, apply: Callable[[str], Awaitable[Non
                     log.warning("%s does not exist in HA; keeping the screen as it is", cfg.entity)
                 if follow_content and cfg.content_entity in event["a"]:
                     await show(content_path(event["a"][cfg.content_entity].get("s")))
+                if follow_dim and cfg.brightness_entity in event["a"]:
+                    await dim(level(event["a"][cfg.brightness_entity].get("s")))
             changed = ((event.get("c") or {}).get(cfg.entity) or {}).get("+") or {}
             if changed.get("s") in ("on", "off"):
                 await apply(changed["s"])
@@ -121,12 +129,18 @@ async def _session(cfg: Config, token: str, apply: Callable[[str], Awaitable[Non
                 content = ((event.get("c") or {}).get(cfg.content_entity) or {}).get("+") or {}
                 if "s" in content:
                     await show(content_path(content["s"]))
+            if follow_dim:
+                bright = ((event.get("c") or {}).get(cfg.brightness_entity) or {}).get("+") or {}
+                if "s" in bright:
+                    await dim(level(bright["s"]))
 
 
 async def follow(cfg: Config, apply: Callable[[str], Awaitable[None]],
-                 show: Callable[[str | None], Awaitable[None]] | None = None) -> None:
-    """Applies the entity's state now and on every change, and shows the content path the content
-    entity names (when both are given); reconnects forever."""
+                 show: Callable[[str | None], Awaitable[None]] | None = None,
+                 dim: Callable[[int | None], Awaitable[None]] | None = None) -> None:
+    """Applies the entity's state now and on every change; shows the content path the content entity
+    names, and sets the brightness the brightness entity holds (each when configured and given);
+    reconnects forever."""
     backoff = cfg.backoff_start
     while True:
         token = _read_token(cfg)
@@ -135,7 +149,7 @@ async def follow(cfg: Config, apply: Callable[[str], Awaitable[None]],
             await asyncio.sleep(cfg.auth_retry)
             continue
         try:
-            await _session(cfg, token, apply, show)
+            await _session(cfg, token, apply, show, dim)
             backoff = cfg.backoff_start
         except AuthError as err:
             _log_auth_problem(cfg, f"Home Assistant refused the token: {err}")

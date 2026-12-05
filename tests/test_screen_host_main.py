@@ -38,7 +38,7 @@ async def _test_apply_off_switches_saves_and_reports(tmp_path):
     await agent.apply("off")
     assert switches == [("DP-2", False)]
     assert load_state(tmp_path / "state") == "off"
-    assert posts[-1] == {"screen": "off", "output": "DP-2", "content": None, "agent": "0.2.0"}
+    assert posts[-1] == {"screen": "off", "output": "DP-2", "content": None, "brightness": None, "agent": "0.2.0"}
 
 
 def test_failed_switch_reports_unknown_and_keeps_saved_state(tmp_path):
@@ -212,4 +212,48 @@ def test_no_browser_endpoint_does_not_crash(tmp_path):
         await agent.show("/media-screen/0")
         await agent.tick()
         assert browser.navigations == [] and posts[-1]["content"] is None
+    asyncio.run(run())
+
+
+# --- SPEC-064 Amendment 1: brightness over DDC/CI ------------------------------------------------
+
+def make_dim_agent(tmp_path, results):
+    cfg = Config(ha_url="http://ha", webhook_id="hook", state_file=tmp_path / "state")
+    posts, writes = [], []
+
+    def set_brightness(level):
+        writes.append(level)
+        return results.pop(0) if results else True
+
+    agent = Agent(cfg, set_power=lambda output, on: True, outputs=lambda: {"DP-2": True},
+                  post=lambda payload: posts.append(payload), set_brightness=set_brightness)
+    return agent, posts, writes
+
+
+def test_brightness_is_written_once_and_reported(tmp_path):
+    async def run():
+        agent, posts, writes = make_dim_agent(tmp_path, [])
+        await agent.dim(30)
+        await agent.dim(30)
+        await agent.tick()
+        assert writes == [30] and posts[-1]["brightness"] == 30
+    asyncio.run(run())
+
+
+def test_a_refused_write_is_tried_again_at_the_heartbeat(tmp_path):
+    async def run():
+        agent, posts, writes = make_dim_agent(tmp_path, [False, True])
+        await agent.dim(55)
+        assert posts[-1]["brightness"] is None
+        await agent.tick()
+        assert writes == [55, 55] and posts[-1]["brightness"] == 55
+    asyncio.run(run())
+
+
+def test_no_level_writes_nothing(tmp_path):
+    async def run():
+        agent, _, writes = make_dim_agent(tmp_path, [])
+        await agent.dim(None)
+        await agent.tick()
+        assert writes == []
     asyncio.run(run())

@@ -17,7 +17,8 @@ class Agent:
     def __init__(self, cfg: Config, set_power: Callable[[str | None, bool], bool],
                  outputs: Callable[[], dict[str, bool]], post: Callable[[dict], None],
                  now: Callable[[], float] = time.monotonic, browser=None,
-                 home: Callable[[], str | None] = lambda: None):
+                 home: Callable[[], str | None] = lambda: None,
+                 set_brightness: Callable[[int], bool] | None = None):
         self.cfg, self._set_power, self._outputs, self._post, self._now = cfg, set_power, outputs, post, now
         # SPEC-064 Amendment 1: the browser (screen_agent.browser.Browser) and the kiosk's own page.
         self.browser, self._home = browser, home
@@ -25,6 +26,10 @@ class Agent:
         self.content_shown: str | None = None  # the path the browser shows, as last checked
         self._showing = False                  # a content was opened, so None goes back home
         self._browser_log = 0.0
+        # The backlight over DDC/CI: what HA wants and what was last written.
+        self._set_brightness = set_brightness
+        self.brightness_wanted: int | None = None
+        self.brightness: int | None = None
         self.screen = "unknown"   # what the output really is, as last read
         self.wanted: str | None = None  # what HA (or the saved state) asks for
         self.output: str | None = None
@@ -73,6 +78,20 @@ class Agent:
         self.content_shown = self.content
         self._showing = self.content is not None
 
+    async def dim(self, value: int | None) -> None:
+        """HA's brightness helper changed (a level 0..100, or None when unknown)."""
+        self.brightness_wanted = value
+        await self._dim()
+        await self.heartbeat()
+
+    async def _dim(self) -> None:
+        wanted = self.brightness_wanted
+        if self._set_brightness is None or wanted is None or wanted == self.brightness:
+            return
+        if await asyncio.to_thread(self._set_brightness, wanted):
+            self.brightness = wanted
+            log.info("brightness %s", wanted)
+
     async def tick(self) -> None:
         """Every heartbeat: read the real output and switch it again when it differs from what is
         wanted (a failed switch, a replugged screen that came back on, a restarted compositor)."""
@@ -86,13 +105,14 @@ class Agent:
                 await self._switch()
         if self.content is not None:
             await self._show(changed=False)
+        await self._dim()  # a refused write is tried again
         await self.heartbeat()
 
     async def apply_saved(self) -> None:
         await self.apply(load_state(self.cfg.state_file))
 
     async def heartbeat(self) -> None:
-        await asyncio.to_thread(self._post, heartbeat_payload(self.screen, self.output, self.content_shown))
+        await asyncio.to_thread(self._post, heartbeat_payload(self.screen, self.output, self.content_shown, self.brightness))
 
     def on_tap(self) -> None:
         if self.screen == "off" and self.taps.allow(self._now()):

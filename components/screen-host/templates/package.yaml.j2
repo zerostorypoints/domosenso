@@ -11,6 +11,7 @@
 [%- set contents_name = name ~ ' contents' -%]
 [%- set path_name = name ~ ' content path' -%]
 [%- set choice_name = name ~ ' content choice' -%]
+[%- set brightness_name = name ~ ' brightness' -%]
 [%- set options_alias = name ~ ': content list' -%]
 [%- set remember_alias = name ~ ': remember the content' -%]
 [#
@@ -36,6 +37,18 @@ input_boolean:
   [[ prefix ]]:
     name: [[ name | yaml ]]
     icon: mdi:monitor
+
+input_number:
+  # The screen's own backlight over DDC/CI, in % (Amendment 1): the PC's agent writes it with ddcutil
+  # when agent.conf names this helper. No initial: HA restores it.
+  [[ prefix ]]_brightness:
+    name: [[ brightness_name | yaml ]]
+    icon: mdi:brightness-6
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
 
 input_select:
   # What the screen shows: None (its own page, KIOSK_URL) or a content. The options are filled by
@@ -119,6 +132,9 @@ template:
           content: >-
             {{ trigger.json.content if trigger.json is mapping and trigger.json.content is defined
                else this.attributes.content | default(none) }}
+          brightness: >-
+            {{ trigger.json.brightness if trigger.json is mapping and trigger.json.brightness is defined
+               else this.attributes.brightness | default(none) }}
           last_seen: "{{ now().isoformat() }}"
       - name: [[ tap_name | yaml ]]
         unique_id: [[ prefix ]]_last_tap

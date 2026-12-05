@@ -3,9 +3,11 @@
 from . import VERSION
 
 
-def heartbeat_payload(screen: str, output: str | None, content: str | None = None) -> dict:
-    """content: the content path the browser shows (SPEC-064 Amendment 1), None for its own page."""
-    return {"screen": screen, "output": output, "content": content, "agent": VERSION}
+def heartbeat_payload(screen: str, output: str | None, content: str | None = None,
+                      brightness: int | None = None) -> dict:
+    """content: the content path the browser shows, None for its own page; brightness: the level last
+    written over DDC/CI, None when none was (both SPEC-064 Amendment 1)."""
+    return {"screen": screen, "output": output, "content": content, "brightness": brightness, "agent": VERSION}
 
 
 class TapLimiter:

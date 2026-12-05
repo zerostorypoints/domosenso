@@ -21,3 +21,6 @@ content_entity = sensor.screen_host_content_path
 page_base =
 # KIOSK_DEVTOOLS_PORT in kiosk.env.
 devtools_port = 9222
+# The backlight over DDC/CI (input_number.<prefix>_brightness), written with ddcutil. Empty: the
+# screen keeps its own brightness (a screen without DDC/CI).
+brightness_entity = input_number.screen_host_brightness

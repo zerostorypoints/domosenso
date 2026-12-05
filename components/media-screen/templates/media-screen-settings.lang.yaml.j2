@@ -1,6 +1,6 @@
 [#
   The media screen from the sofa (SPEC-065): its look in a phone dashboard. With the input screen_host
-  (a screen-host's prefix) the device's own switch, content list and state join it.
+  (a screen-host's prefix) the device's own switch, content list, brightness and state join it.
 #]
 [%- set p = inputs.prefix | default('media_screen') -%]
 [%- set name = inputs.name | default('Media screen') -%]
@@ -15,6 +15,7 @@ views:
       - {type: tile, entity: input_boolean.[[ host ]]}
       # What the screen shows (screen-host 0.2.0, SPEC-064 Amendment 1): this content, the Ramka, ...
       - {type: tile, entity: input_select.[[ host ]]_content, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_number.[[ host ]]_brightness, features_position: bottom, features: [{type: numeric-input, style: slider}]}
 [%- endif %]
       - {type: tile, entity: input_select.[[ p ]]_layout, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_background_style, features_position: bottom, features: [{type: select-options}]}
