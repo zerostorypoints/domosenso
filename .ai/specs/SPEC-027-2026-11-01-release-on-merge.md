@@ -125,7 +125,8 @@ for the required checks only, not `demo`; (4) no reviewer is named by the workfl
 3. **The `demo` check.** It is not required by `main` protection, so `release.py` does not wait for
    it. Verified: required checks are `framework` and `website` (2026-11-01). Should a release wait
    for `demo` when the PR carried `run-demo`?
-4. **CODEOWNERS.** None exists; without it the website PR gets no reviewer requested.
+4. **CODEOWNERS at initial rollout.** There was no file at the time. See the
+   [agent workflow](../../docs/AGENT_WORKFLOW.md) for current reviewer policy.
 
 ## Amendment 1 (2026-11-01, found while building)
 
