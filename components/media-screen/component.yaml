@@ -38,6 +38,10 @@ inputs:
   hours_today: {type: entity_id, default: null, example: sensor.living_room_listening_today}
   hours_week: {type: entity_id, default: null, example: sensor.living_room_listening_week}
   screen_host: {type: slug, default: null, example: living_room_screen}   # a screen-host's prefix: its switch on the settings page
+  # A picture for an app or source without a cover (a TV app): name -> URL, compared without case
+  # against the player's app_name, title and source. The pictures are the home's own files (an app's
+  # logo is its owner's trademark; the catalog ships none).
+  source_logos: {type: "map[string, string]", default: {}, example: {Netflix: /local/media-screen/logos/netflix.png}}
 
 assistant:
   version: 1

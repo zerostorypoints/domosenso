@@ -117,3 +117,13 @@ test("today's ribbon is asked for as soon as Home Assistant is there, not a minu
   assert.equal(el._spans.length, 1);
   el.remove();
 });
+
+test("an app without a cover shows the home's logo for it, the source still small", async () => {
+  const el = await card({ "media_player.living_room": st("playing", { media_title: "Netflix", source: "Naim Uniti Star · TV (Apple TV)", volume_level: 0.3 }) },
+    { source_logos: { Netflix: "/local/media-screen/logos/netflix.png" } });
+  assert.ok(q(el, ".cover").getAttribute("src").endsWith("/local/media-screen/logos/netflix.png"));
+  assert.ok(!root(el).contains("no-art") && root(el).contains("source-only"));
+  assert.equal(q(el, ".title").textContent, "Netflix");
+  assert.equal(q(el, ".artist").textContent, "Apple TV");
+  el.remove();
+});

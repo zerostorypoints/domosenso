@@ -42,9 +42,12 @@ Measured rules from the research (in the design canvas and the prototype's notes
 12.3" bar is 5.6° wide; title ≥ 100 px (136 at best), artist 100 px, quiet line 60 px, nothing
 essential smaller; two or three readable things; one slow, eased motion; no controls at rest.
 
-- **The cover** fills the left square (height × height). Without a cover (TV, an app) the square is
-  a light surface with a TV symbol, and the source name drops to the quiet size: it is information,
-  not an artist.
+- **The cover** fills the left square (height × height). Without a cover (TV, an app) the square
+  shows the home's picture for that app or source (input `source_logos`, name → URL, matched without
+  case against `app_name`, the title and the source; added 2026-12-05 at the maintainer's request:
+  "Netflix has its characteristic red N"), else a light surface with a TV symbol; the source name
+  drops to the quiet size either way: it is information, not an artist. Logos are trademarks: the
+  catalog ships none, the home keeps its own under `www/`.
 - **Text** on the left of the field: title (serif, Newsreader), artist (Manrope), a quiet line with
   quality and service only.
 - **Levels** apart from the music, at the right end of the sound line: volume (%) and the room in
