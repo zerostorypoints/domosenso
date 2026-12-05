@@ -50,7 +50,7 @@ function style(g) {
 canvas { position: absolute; pointer-events: none; }
 .ridge { left: ${g.cover}px; top: 0; }
 .disc { left: ${g.cover - s(390)}px; top: 0; }
-.cover, .source { position: absolute; left: 0; top: 0; width: ${g.cover}px; height: ${g.cover}px; z-index: 2; }
+.cover, .source { position: absolute; left: ${g.inset}px; top: ${g.inset}px; width: ${g.cover - 2 * g.inset}px; height: ${g.cover - 2 * g.inset}px; z-index: 2; }
 .cover { object-fit: cover; transition: opacity 1s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); }
 .source { display: none; align-items: center; justify-content: center; background: var(--surface); color: var(--tint); }
 .source svg { width: ${s(300)}px; height: ${s(300)}px; }

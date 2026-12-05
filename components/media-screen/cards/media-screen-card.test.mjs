@@ -135,3 +135,10 @@ test("the line and the fill are both set as variables", async () => {
   assert.match(style.getPropertyValue("--fill"), /^#[0-9a-f]{6}$/);
   el.remove();
 });
+
+test("the cover and the TV square keep a margin from the screen's edges", async () => {
+  const el = await card();
+  const css = el.shadowRoot.querySelector("style").textContent;
+  assert.match(css, /\.cover, \.source \{ position: absolute; left: 24px; top: 24px; width: 672px; height: 672px;/);
+  el.remove();
+});

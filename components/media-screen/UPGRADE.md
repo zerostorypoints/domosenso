@@ -14,7 +14,8 @@ changes.
 The background modes have a defined behaviour: **From the cover** uses up to five colours of the
 cover (background, line, a second colour for the filled areas, text); **Black** and **Warm card** are
 fixed looks that no longer take the cover's colour for lines (Black: black, white and greys; Warm
-card: charcoal, ivory, amber). No setting changes.
+card: charcoal, ivory, amber). The cover keeps a small margin from the screen's edges. No setting
+changes.
 
 ## 0.1.0
 

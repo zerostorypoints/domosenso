@@ -42,7 +42,8 @@ Measured rules from the research (in the design canvas and the prototype's notes
 12.3" bar is 5.6° wide; title ≥ 100 px (136 at best), artist 100 px, quiet line 60 px, nothing
 essential smaller; two or three readable things; one slow, eased motion; no controls at rest.
 
-- **The cover** fills the left square (height × height). Without a cover (TV, an app) the square
+- **The cover** fills the left square (height × height), with a margin of 24 px at 720 px on every
+  side (scaled with the class; added 2026-12-05 from the sofa) so the background shows around it. Without a cover (TV, an app) the square
   shows the home's picture for that app or source (input `source_logos`, name → URL, matched without
   case against `app_name`, the title and the source; added 2026-12-05 at the maintainer's request:
   "Netflix has its characteristic red N"), else a light surface with a TV symbol; the source name
