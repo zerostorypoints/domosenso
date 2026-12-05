@@ -139,6 +139,6 @@ test("the line and the fill are both set as variables", async () => {
 test("the cover and the TV square keep a margin from the screen's edges", async () => {
   const el = await card();
   const css = el.shadowRoot.querySelector("style").textContent;
-  assert.match(css, /\.cover, \.source \{ position: absolute; left: 24px; top: 24px; width: 672px; height: 672px;/);
+  assert.match(css, /\.cover, \.source \{ position: absolute; left: 36px; top: 36px; width: 648px; height: 648px;/);
   el.remove();
 });
