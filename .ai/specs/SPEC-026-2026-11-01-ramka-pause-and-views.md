@@ -91,7 +91,9 @@ what to show, without knowing its entities. The Ramka offers one sensor and one 
   (`off`, `controls`, `calendar`). Attributes: `component: ramka`, `screen_contract: 1`, `label`
   (the Ramka's name), `area` (the area of the radar's presence entity, null without one), `screens`
   (`[{id, label, icon}]`: the live pages in rotation order, then `music` while a player plays and
-  its page switch is on), `paused`, `views` (true where a sideways step means something: several
+  its page switch is on), `paused`, `pausable` (true while the mode is ambient and the screen can be paused: every
+  page, and the music in the music mode rotation; false for the music in takeover and for off, controls,
+  calendar), `views` (true where a sideways step means something: several
   plant pages, photos, several air rooms).
 - `script.<prefix>_screen_show(screen)`: only in `ambient`; an id not in `screens` does nothing. A
   page is chosen and the rotation paused on it, and the music goes (takeover: `ambient_music` off;

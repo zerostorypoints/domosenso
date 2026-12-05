@@ -5365,7 +5365,7 @@ def screen_sensor(package):
 def test_screen_sensor_lists_live_pages_and_music(demo):
     sensor = screen_sensor(demo["package.yaml"])
     assert sensor["unique_id"] == "ramka_screen"
-    assert set(sensor["attributes"]) == {"component", "screen_contract", "label", "area", "screens", "paused", "views"}
+    assert set(sensor["attributes"]) == {"component", "screen_contract", "label", "area", "screens", "paused", "pausable", "views"}
     assert sensor["attributes"]["screen_contract"] == 1
     screens = sensor["attributes"]["screens"]
     for ref in ("sensor.ramka_ambient_pages", "binary_sensor.ramka_media_playing", "input_boolean.ramka_page_music"):
@@ -5380,6 +5380,15 @@ def test_screen_sensor_lists_live_pages_and_music(demo):
     assert playing[-1] == {"id": "music", "label": "Music", "icon": "mdi:music"}
     muted = ha_value(screens, attrs=live, states={"binary_sensor.ramka_media_playing": "on", "input_boolean.ramka_page_music": "off"})
     assert [s["id"] for s in muted] == ["climate", "plants"]
+    pausable = sensor["attributes"]["pausable"]
+    assert "input_select.ramka_music_mode" in pausable
+    def can_pause(mode, view, music_mode="takeover"):
+        return ha(pausable, states={"input_select.ramka_mode": mode, "binary_sensor.ramka_music_view": view,
+                                    "input_select.ramka_music_mode": music_mode})
+    assert can_pause("ambient", "off") == "True"
+    assert can_pause("ambient", "on", "rotation") == "True"
+    assert can_pause("ambient", "on", "takeover") == "False"
+    assert can_pause("controls", "off") == "False" and can_pause("off", "off") == "False"
     state = sensor["state"]
     assert ha(state, states={"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "air",
                              "binary_sensor.ramka_music_view": "off"}) == "air"

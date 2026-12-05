@@ -936,6 +936,15 @@ template:
             {% if is_state('binary_sensor.[[ p ]]_media_playing', 'on') and is_state('input_boolean.[[ p ]]_page_music', 'on') %}{% set ns.l = ns.l + [{'id': 'music', 'label': 'Music', 'icon': 'mdi:music'}] %}{% endif %}
             {{ ns.l | tojson }}
           paused: "{{ is_state('input_boolean.[[ p ]]_paused', 'on') }}"
+          # Pause means something: the rotation shows, or the music's turn in the music mode rotation
+          # (not the card that is the whole screen in takeover, nor off, controls, calendar).
+          pausable: >-
+[%- if mp %]
+            {{ is_state('input_select.[[ p ]]_mode', 'ambient')
+               and (is_state('binary_sensor.[[ p ]]_music_view', 'off') or is_state('input_select.[[ p ]]_music_mode', 'rotation')) }}
+[%- else %]
+            {{ is_state('input_select.[[ p ]]_mode', 'ambient') and is_state('binary_sensor.[[ p ]]_music_view', 'off') }}
+[%- endif %]
           views: >-
             {% set here = states('input_select.[[ p ]]_ambient') %}
 [%- if 'plants' in pages %]
