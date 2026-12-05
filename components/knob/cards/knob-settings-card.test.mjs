@@ -600,8 +600,10 @@ test("renders a Screen row from the screen select", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
   const select = $(card, ".device select.screen");
-  assert.deepEqual([...select.options].map((o) => o.textContent), ["Automatic (this room)", "None", "Lounge Ramka"]);
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["Automatic", "None", "Lounge Ramka"]);
   assert.equal(select.value, "auto");
+  // Automatic is not "this room": with no screen in the knob's room it takes the first.
+  assert.match($(card, ".device .screen-row small").textContent, /Automatic: the screen in this knob's room, else the first\./);
   pick(select, "sensor.lounge_ramka_screen");
   await tick();
   assert.deepEqual(hass.services, [["select", "select_option", { entity_id: "select.sofa_knob_screen", option: "sensor.lounge_ramka_screen" }]]);
@@ -609,14 +611,16 @@ test("renders a Screen row from the screen select", async () => {
   hass.states["select.sofa_knob_screen"] = { state: "sensor.hall_screen", attributes: { options: ["auto", "none", "sensor.hall_screen", "sensor.gone"] } };
   card.hass = { ...hass };
   assert.deepEqual([...$(card, ".device select.screen").options].map((o) => o.textContent),
-    ["Automatic (this room)", "None", "Hall screen", "sensor.gone"]);
+    ["Automatic", "None", "Hall screen", "sensor.gone"]);
   assert.equal($(card, ".device select.screen").value, "sensor.hall_screen");
 });
 
 test("the Screen row is translated", async () => {
-  for (const [lang, auto, none] of [["de", "Automatisch (dieser Raum)", "Keiner"], ["pl", "Automatycznie (ten pokój)", "Brak"]]) {
+  for (const [lang, auto, none, hint] of [["de", "Automatisch", "Keiner", /Automatisch: der Bildschirm im Raum dieses Knopfs, sonst der erste/],
+    ["pl", "Automatycznie", "Brak", /Automatycznie: ekran w pokoju tego pokrętła, a jeśli go nie ma, pierwszy/]]) {
     const card = await mount(hassOf(demo(), { lang }), { entry_id: ENTRY });
     assert.deepEqual([...$(card, ".device select.screen").options].slice(0, 2).map((o) => o.textContent), [auto, none]);
+    assert.match($(card, ".device .screen-row small").textContent, hint);
   }
 });
 
