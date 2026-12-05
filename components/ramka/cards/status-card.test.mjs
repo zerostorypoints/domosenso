@@ -392,6 +392,73 @@ test("dishwasher navigation waits for the first Duty response", (context) => {
   assert.ok(tabs.length > 0 && tabs.every((tab) => tab.disabled));
 });
 
+test("a guarded current dishwasher claim uses the exact cycle selected", async (context) => {
+  const finished = "2026-12-04T09:00:00Z";
+  const cycle = { cycle_id: "chosen", finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  const entry = { deviceId: "device", id: "entry" };
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty" };
+  for (const scenario of ["known", "late", "changed", "missing", "assigned", "legacy closed"]) {
+    await context.test(scenario, async (testContext) => {
+      const calls = [];
+      const hass = {
+        locale: { language: "en" },
+        states: {
+          "sensor.appliance": { state: "program_ended" },
+          "binary_sensor.duty": { state: "on", attributes: { claim_open_since: finished, current_claimers: [] } },
+          "person.alice": { attributes: { friendly_name: "Alice" } },
+          "sensor.duty_alice": { attributes: { person: "person.alice" } },
+        },
+        entities: { "sensor.duty_alice": { platform: "dishwasher_duty", device_id: "device" } },
+        services: { dishwasher_duty: scenario === "legacy closed"
+          ? { claim: {} } : { claim: { fields: { cycle_id: {} } }, claim_past_cycle: {} } },
+        async callService(domain, service, data) { calls.push({ domain, service, data }); },
+      };
+      const trigger = document.createElement("button");
+      document.body.append(trigger);
+      testContext.after(() => trigger.remove());
+      let loads = 0;
+      const dialog = openDishwasher({ getHass: () => hass, config, lang: "en", t: (_, key) => key, trigger,
+        initial: { entry, cycles: scenario === "known" ? [cycle] : [] },
+        async load() {
+          loads++;
+          if (scenario === "changed" && loads === 2) {
+            hass.states[config.claimable].attributes.claim_open_since = "2026-12-04T10:00:00Z";
+          }
+          if (scenario === "assigned" && loads === 2) {
+            hass.states[config.claimable] = { state: "off", attributes: {}, last_updated: "2026-12-04T10:00:00Z" };
+            return { entry, cycles: [{ ...cycle, claimers: ["person.alice"], status: "claimed",
+              claimed_at: "2026-12-04T10:00:00Z" }] };
+          }
+          return { entry, cycles: scenario === "missing" || loads === 1 ? [] : [cycle] };
+        }, onClose() {},
+      });
+      testContext.after(() => dialog.close(false));
+      const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+      if (scenario === "legacy closed") {
+        const copy = { entry, cycles: [] };
+        hass.states[config.claimable] = { state: "off", attributes: {} };
+        dialog.update(copy);
+        assert.equal(root.querySelector(".choices"), null);
+        assert.deepEqual(calls, []);
+        return;
+      }
+      root.querySelector(".choices button").click();
+      await new Promise(setImmediate);
+      if (scenario === "known" || scenario === "late") {
+        assert.deepEqual(calls, [{ domain: "dishwasher_duty", service: "claim",
+          data: { person: "person.alice", config_entry_id: "entry", cycle_id: "chosen" } }]);
+      } else {
+        assert.deepEqual(calls, []);
+        assert.equal(root.querySelector(".notice").textContent, "card.dishwasher.changed");
+        if (scenario === "assigned") {
+          assert.match(root.querySelector(".unload-credit").textContent, /Alice/);
+          assert.equal(root.querySelector(".choices"), null);
+        }
+      }
+    });
+  }
+});
+
 test("dishwasher statistics refresh after tab navigation and use the HA calendar date", async (context) => {
   context.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-03T12:00:00Z") });
   const format = Intl.DateTimeFormat;
@@ -424,6 +491,112 @@ test("dishwasher statistics refresh after tab navigation and use the HA calendar
   const winner = root.querySelector(".podium [data-rank='1']");
   assert.ok(winner, "The visible statistics should reflect the completed refresh");
   assert.match(winner.textContent, /1 Jan, 00:15/);
+});
+
+test("open dishwasher statistics reflect a claim made on another client", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-04T12:00:00Z") });
+  const finished = "2026-12-04T09:00:00Z";
+  const cycle = { cycle_id: "cycle", finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles" };
+  const states = {
+    "sensor.appliance": { state: "program_ended", attributes: {} },
+    "binary_sensor.duty": { state: "on", attributes: { claim_open_since: finished } },
+    "sensor.duty_cycles": { state: "1", attributes: {} },
+    "sensor.credits": { state: "0", attributes: { person: "person.alice" } },
+    "person.alice": { attributes: { friendly_name: "Alice" } },
+  };
+  const card = document.createElement("status-card");
+  card.setConfig({ items: [{ name: "Dishwasher", entity: config.entity, dishwasher: config }] });
+  document.body.append(card);
+  context.after(() => card.remove());
+  const hass = {
+    locale: { language: "en" }, config: { time_zone: "Europe/Zurich" }, states,
+    entities: { "sensor.credits": { platform: "dishwasher_duty", device_id: "device" } },
+    services: { dishwasher_duty: { claim: {}, claim_past_cycle: {} } },
+    async callWS({ type }) {
+      return type === "config/entity_registry/get"
+        ? { platform: "dishwasher_duty", config_entry_id: "entry", device_id: "device" }
+        : { response: { timeline: [{ ...cycle }] } };
+    },
+  };
+  card.hass = hass;
+  await new Promise(setImmediate);
+  card.shadowRoot.querySelector("button.dishwasher").click();
+  await new Promise(setImmediate);
+  const dialog = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  dialog.querySelectorAll("nav button")[1].click();
+  const calendarDay = dialog.querySelector(".calendar-day[data-day='2026-12-04']");
+  calendarDay.focus();
+  states[config.claimable] = { ...states[config.claimable], last_updated: "2026-12-04T09:00:01Z" };
+  card.hass = hass;
+  await new Promise(setImmediate);
+  assert.equal(dialog.activeElement, calendarDay, "An unchanged timeline should retain the original button");
+
+  Object.assign(cycle, { status: "claimed", claimers: ["person.alice"], claimed_at: "2026-12-04T10:00:00Z" });
+  states[config.claimable] = { state: "off", attributes: {}, last_updated: cycle.claimed_at };
+  card.hass = hass;
+  await new Promise(setImmediate);
+  assert.equal(dialog.activeElement?.dataset.day, calendarDay.dataset.day, "A rebuilt day should retain focus");
+  dialog.querySelectorAll("nav button")[2].click();
+  assert.match(dialog.querySelector(".podium [data-rank='1']").textContent, /Alice/);
+});
+
+test("a failed local claim still shows the assignment saved by another client", async (context) => {
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty" };
+  const finished = "2026-12-04T09:00:00Z";
+  const cycle = { cycle_id: "cycle", finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  const entry = { deviceId: "device", id: "entry" };
+  const states = {
+    "sensor.appliance": { state: "program_ended" },
+    "binary_sensor.duty": { state: "on", attributes: { claim_open_since: finished } },
+    "person.alice": { attributes: { friendly_name: "Alice" } },
+    "person.bob": { attributes: { friendly_name: "Bob" } },
+    "sensor.duty_alice": { attributes: { person: "person.alice" } },
+  };
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  context.after(() => trigger.remove());
+  let reject;
+  const hass = { locale: { language: "en" }, states,
+    entities: { "sensor.duty_alice": { platform: "dishwasher_duty", device_id: "device" } },
+    services: { dishwasher_duty: { claim: { fields: { cycle_id: {} } } } },
+    callService: () => new Promise((_, failed) => { reject = failed; }),
+  };
+  const initial = { entry, cycles: [cycle] };
+  const dialog = openDishwasher({ getHass: () => hass, config, lang: "en", t: (_, key) => key, trigger,
+    initial, load: async () => initial, onClose() {} });
+  context.after(() => dialog.close(false));
+  const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  root.querySelector(".choices button").click();
+  states[config.claimable] = { state: "off", attributes: {}, last_updated: "2026-12-04T10:00:00Z" };
+  dialog.update({ entry, cycles: [{
+    ...cycle, status: "claimed", claimers: ["person.bob"], claimed_at: states[config.claimable].last_updated,
+  }] });
+  reject(new Error("Already assigned"));
+  await new Promise(setImmediate);
+  assert.match(root.querySelector(".unload-credit").textContent, /Bob/);
+  assert.equal(root.querySelector(".choices"), null);
+});
+
+test("dishwasher callers never receive a superseded timeline", async () => {
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles" };
+  const card = document.createElement("status-card");
+  card.setConfig({ items: [{ name: "Dishwasher", entity: config.entity, dishwasher: config }] });
+  const queues = [];
+  card.hass = { locale: { language: "en" }, states: {}, async callWS({ type }) {
+    if (type === "config/entity_registry/get") {
+      return { platform: "dishwasher_duty", config_entry_id: "entry", device_id: "device" };
+    }
+    return new Promise((resolve) => { queues.push(resolve); });
+  } };
+  const old = card._loadDishwasher();
+  const recent = card._loadDishwasher();
+  await new Promise(setImmediate);
+  const cycle = { cycle_id: "cycle", finished_timestamp: "2026-12-04T09:00:00Z", status: "claimed" };
+  queues[1]({ response: { timeline: [cycle] } });
+  assert.deepEqual((await recent).cycles, [cycle]);
+  queues[0]({ response: { timeline: [] } });
+  assert.deepEqual((await old).cycles, [cycle]);
 });
 
 test("a status card cannot combine dishwasher cycles from two Duty devices", () => {

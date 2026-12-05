@@ -75,7 +75,7 @@ class StatusCard extends HTMLElement {
     this._dishwasher = dishwashers[0]?.dishwasher;
     this._dishwasherRead = null;
     this._dishwasherKey = null;
-    this._dishwasherSequence = 0;
+    this._dishwasherLoad = null;
   }
 
   getCardSize() {
@@ -372,21 +372,29 @@ class StatusCard extends HTMLElement {
     const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
     if (key === this._dishwasherKey) return;
     this._dishwasherKey = key;
-    this._loadDishwasher().catch(() => {
+    this._loadDishwasher().then((fresh) => {
+      if (this._dishwasherRead === fresh) this._dishwasherDialog?.update(fresh);
+    }).catch(() => {
       if (this._dishwasherKey === key) this._dishwasherKey = null;
     });
   }
 
-  async _loadDishwasher() {
-    const sequence = ++this._dishwasherSequence;
-    const entry = this._dishwasherRead?.entry ?? await readDishwasherEntry(this._hass, this._dishwasher);
-    const cycles = await readDishwasherCycles(this._hass, entry);
-    const result = { entry, cycles };
-    if (sequence === this._dishwasherSequence) {
+  _loadDishwasher() {
+    const snapshot = async () => {
+      const entry = this._dishwasherRead?.entry ?? await readDishwasherEntry(this._hass, this._dishwasher);
+      return { entry, cycles: await readDishwasherCycles(this._hass, entry) };
+    };
+    const load = snapshot().then((result) => {
+      if (this._dishwasherLoad !== load) return this._dishwasherLoad ?? result;
       this._dishwasherRead = result;
       this._update();
-    }
-    return result;
+      return result;
+    }, (error) => {
+      if (this._dishwasherLoad && this._dishwasherLoad !== load) return this._dishwasherLoad;
+      throw error;
+    });
+    this._dishwasherLoad = load;
+    return load;
   }
 }
 

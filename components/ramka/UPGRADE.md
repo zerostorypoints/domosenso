@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.31.1 — match dishwasher claims to the selected cycle
+
+Ramka sends the cycle ID for a current assignment when Dishwasher Duty advertises the
+optional `cycle_id` field. A change to the open cycle can then invalidate a delayed claim.
+The open History and Statistics views refresh when the Duty timeline changes on another
+screen. Deploy the regenerated Ramka files and reload the dashboard.
+
 ## 0.31.0 — the screen contract, a pause keeps the views turning
 
 New `sensor.<prefix>_screen` and `script.<prefix>_screen_show` ([README](README.md#screen-contract-spec-026-amendment-of-2026-12-05)),
