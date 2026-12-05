@@ -694,6 +694,16 @@ void KnobUI::loop() {
   // The Screen app's choice, once the wheel has settled (SCREEN_SETTLE_MS without a detent).
   if (this->screen_pick_at_ != 0 && now - this->screen_pick_at_ >= SCREEN_SETTLE_MS)
     this->send_screen_pick_();
+  // A choice the screen never showed (the Ramka refused it, so no push came): after TOGGLE_HOLD_MS
+  // the highlight goes back to the screen on now.
+  if (!this->screen_sent_.empty() && this->screen_pick_at_ == 0 &&
+      (int32_t) (now - this->screen_sent_ms_) >= (int32_t) TOGGLE_HOLD_MS) {  // sent this loop: not yet
+    ESP_LOGD(TAG, "screen choice %s not shown after %u ms", this->screen_sent_.c_str(), (unsigned) TOGGLE_HOLD_MS);
+    this->screen_sent_.clear();
+    this->screen_pick_ = this->screen_current_();
+    if (this->app_ == App::SCREEN)
+      this->render_();
+  }
   this->send_(this->turn_, this->last_turn_send_ms_, false);
   this->send_(this->focus_, this->last_focus_send_ms_, false);
   if (this->test_duty_ >= 0 && now - this->test_duty_since_ms_ >= TEST_DUTY_MS) {
@@ -1899,7 +1909,9 @@ void KnobUI::send_screen_pick_() {
   if (!this->screen_rotating_() || this->screen_pick_ < 0 || this->screen_pick_ >= (int) s.screens.size())
     return;
   const std::string &id = s.screens[this->screen_pick_].id;
-  if (id == s.state)
+  // Against the choice sent last while no push shows it yet: a quick turn back to the screen the
+  // stale values still call current is a choice to send.
+  if (id == (this->screen_sent_.empty() ? s.state : this->screen_sent_))
     return;
   this->check_online_();
   if (!this->online_)

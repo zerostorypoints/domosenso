@@ -155,3 +155,38 @@ def test_protocol_documents_the_screen_app():
     assert "<room>/screen" in text
     assert "{state, paused, pausable, views" in text
     assert "app:<shortcuts|media|light|room|screen|home>" in text
+
+
+KNOB_UI_CPP = COMP / "esphome" / "knob_components" / "knob_ui" / "knob_ui.cpp"
+
+
+def _function(source: str, signature: str) -> str:
+    """One function's body of knob_ui.cpp, up to the next definition at column 0."""
+    start = source.index(signature)
+    end = source.find("\n}\n", start)
+    return source[start:end]
+
+
+def test_screen_app_compares_a_pick_with_the_choice_sent_last():
+    """A text check (no firmware harness): a turn back to the screen the stale values call current,
+    within the push latency, is sent, since the pick is compared with the choice sent last."""
+    body = _function(KNOB_UI_CPP.read_text(encoding="utf-8"), "void KnobUI::send_screen_pick_()")
+    assert "id == (this->screen_sent_.empty() ? s.state : this->screen_sent_)" in body
+    assert "if (id == s.state)" not in body
+
+
+def test_screen_app_drops_a_choice_the_screen_never_showed():
+    """A text check: a refused screen_show brings no push, so loop() lets the sent choice go after
+    TOGGLE_HOLD_MS (3 s) with no pick pending, and the highlight returns to the current screen."""
+    source = KNOB_UI_CPP.read_text(encoding="utf-8")
+    assert "static constexpr uint32_t TOGGLE_HOLD_MS = 3000;" in source
+    body = _function(source, "void KnobUI::loop()")
+    expiry = re.search(r"if \(!this->screen_sent_\.empty\(\) && this->screen_pick_at_ == 0 &&\s*"
+                       r"\(int32_t\) \(now - this->screen_sent_ms_\) >= \(int32_t\) TOGGLE_HOLD_MS\) \{(.*?)\n  \}",
+                       body, re.S)
+    assert expiry, "loop() expires the sent screen choice"
+    assert "this->screen_sent_.clear();" in expiry.group(1)
+    assert "this->screen_pick_ = this->screen_current_();" in expiry.group(1)
+    assert "this->render_();" in expiry.group(1)
+    # After the settle's send, in the same pass: a choice sent this loop is not expired at once.
+    assert body.index("this->send_screen_pick_();") < body.index(expiry.group(0))
