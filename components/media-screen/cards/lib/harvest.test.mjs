@@ -78,7 +78,7 @@ test('black is a fixed look: black, white and greys, the same for every cover', 
   const looks = Object.values(COVERS).map((p) => JSON.stringify(harvest(cols(p), { style: 'black', strength: 7 })));
   assert.equal(new Set(looks).size, 1);
   const c = harvest(cols(COVERS.red), { style: 'black', strength: 7 });
-  assert.deepEqual(c, { field: '#000000', surface: '#000000', ink: '#f2f2f2', ink2: '#bdbdbd', ink3: '#8a8a8a', tint: '#d0d0d0', fill: '#d0d0d0' });
+  assert.deepEqual(c, { field: '#000000', surface: '#000000', ink: '#f2f2f2', ink2: '#bdbdbd', ink3: '#8a8a8a', tint: '#d0d0d0', fill: '#d0d0d0', fillAlpha: 0.12 });
 });
 
 test('warm is a fixed look too: warm charcoal, ivory, amber, the same for every cover', () => {

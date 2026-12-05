@@ -74,10 +74,11 @@ Backgrounds (`input_select.<prefix>_background_style`), three modes with defined
 - **From the cover**: dynamic. Up to five main colours of the cover each get a role: background
   (the dominant one, dark; strength 0–20 %, `input_number.<prefix>_background`), line (the most
   vivid one, readable: ridge outline, progress, disc label), fill (a second hue of the cover at least
-  30° from the line's, else the line's: ridge area, Passage fill, Diary ribbon), text (off-white
+  30° from the line's, else the line's: ridge area, Passage fill, Diary ribbon; drawn at 28 %, so it
+  reads as a colour on the dark field, 14 % when it is the line's own), text (off-white
   towards the background). They change with the track (1.4 s).
 - **Black**: a fixed look, the same for every cover: black, text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`,
-  line and fill `#d0d0d0`. The cover (or an app's logo) is the only colour on the screen.
+  line and fill `#d0d0d0` (areas at 12 %). The cover (or an app's logo) is the only colour on the screen.
 - **Warm card**: a fixed look too: warm charcoal `#2b2621`, ivory text `#f3ebdd` / `#d8ccb8` /
   `#a89c88`, amber line and fill `#d9a35b`; lifted, it hides a panel's cold backlight glow.
 

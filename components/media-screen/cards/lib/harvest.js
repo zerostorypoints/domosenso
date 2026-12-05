@@ -81,8 +81,8 @@ export function clusters(px, k = 5) {
 // app's logo) is the only colour on the screen. Black: black, white and greys. Warm: warm charcoal,
 // ivory and amber, lifted against a panel's cold backlight glow.
 const FIXED = {
-  black: { field: '#000000', surface: '#000000', ink: '#f2f2f2', ink2: '#bdbdbd', ink3: '#8a8a8a', tint: '#d0d0d0', fill: '#d0d0d0' },
-  warm: { field: '#2b2621', surface: '#3a332c', ink: '#f3ebdd', ink2: '#d8ccb8', ink3: '#a89c88', tint: '#d9a35b', fill: '#d9a35b' },
+  black: { field: '#000000', surface: '#000000', ink: '#f2f2f2', ink2: '#bdbdbd', ink3: '#8a8a8a', tint: '#d0d0d0', fill: '#d0d0d0', fillAlpha: 0.12 },
+  warm: { field: '#2b2621', surface: '#3a332c', ink: '#f3ebdd', ink2: '#d8ccb8', ink3: '#a89c88', tint: '#d9a35b', fill: '#d9a35b', fillAlpha: 0.12 },
 };
 
 const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
@@ -113,10 +113,13 @@ export function harvest(cols, { style = 'cover', strength = 7 } = {}) {
   // The fill: the largest other coloured part of the cover whose hue is at least 30 degrees away.
   const second = coloured && cols.filter((c) => c !== vivid && c.w >= 0.03 && c.C >= 0.02 && hueGap(c.h, vivid.h) >= 30)
     .sort((a, b) => b.w - a.w)[0];
-  const fill = second ? hex(0.7, Math.min(Math.max(second.C, 0.05), 0.12), second.h) : tint;
+  // Areas are drawn at fillAlpha over a dark field: a second hue needs saturation and about 28 % to
+  // read as a colour, not as grey; the line's own colour stays quieter.
+  const fill = second ? hex(0.64, Math.min(Math.max(second.C * 1.4, 0.11), 0.17), second.h) : tint;
+  const fillAlpha = second ? 0.28 : 0.14;
   const ic = Math.min(fc, 0.014);
   return {
-    field, tint, fill,
+    field, tint, fill, fillAlpha,
     ink: ensure(0.96, ic, hue, field, 7), ink2: ensure(0.84, ic, hue, field, 7), ink3: ensure(0.72, ic, hue, field, 4.5),
     surface: hex(L + 0.1, Math.max(fc, 0.012), hue),
   };
