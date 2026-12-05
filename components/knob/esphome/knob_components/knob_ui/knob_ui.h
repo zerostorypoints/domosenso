@@ -120,7 +120,8 @@ struct ClimateValues {
 
 // The Screen app (values `screen` of `<room>/screen` and of the launcher): a screen that offers
 // the screen contract (the catalog's Ramka). `state` is the screen it shows (an id of `screens`
-// while it rotates), else off, controls, calendar or unavailable; `views`: the screen on now has
+// while it rotates), else off, controls, calendar or unavailable; `pausable`: the screen on now can
+// be paused (false while the music holds the screen in takeover); `views`: the screen on now has
 // views a swipe steps through.
 struct ScreenEntry {
   std::string id, label, icon;  // icon: mdi:<name>; empty or outside the subset: the generic glyph
@@ -128,7 +129,7 @@ struct ScreenEntry {
 struct ScreenValues {
   bool known{false};
   std::string state;
-  bool paused{false}, views{false};
+  bool paused{false}, pausable{false}, views{false};
   std::vector<ScreenEntry> screens;
 };
 

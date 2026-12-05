@@ -1532,6 +1532,7 @@ void KnobUI::set_values(const std::string &json) {
     s.known = true;
     s.state = str_of(scr["state"]);
     s.views = scr["views"] | false;
+    s.pausable = scr["pausable"] | false;  // an older integration without it: not pausable
     const bool paused = scr["paused"] | false;
     s.screens.clear();
     for (JsonObjectConst e : scr["screens"].as<JsonArrayConst>())
@@ -1867,18 +1868,19 @@ int KnobUI::screen_current_() const {
 
 bool KnobUI::screen_rotating_() const { return this->screen_values_.known && this->screen_current_() >= 0; }
 
-// The state line: "Rotation" or "Paused" with its glyph; the music in takeover (on, not paused:
-// not a rotation step there, a tap does not pause it) "Music while it plays".
+// The state line: "Rotation" or "Paused" with its glyph; the music in takeover (not paused and not
+// pausable: not a rotation step there) "Music while it plays". The music's turn in rotation
+// (pausable) reads like any page.
 std::string KnobUI::screen_state_line_() const {
   const ScreenValues &s = this->screen_values_;
-  if (s.state == "music" && !s.paused)
+  if (s.state == "music" && !s.paused && !s.pausable)
     return std::string(icon_glyph("mdi:music")) + " " + this->str_("screen_music_plays", "Music while it plays");
   return s.paused ? std::string(icon_glyph("mdi:pause")) + " " + this->str_("screen_paused", "Paused")
                   : std::string(icon_glyph("mdi:play")) + " " + this->str_("screen_running", "Rotation");
 }
 
-// A state outside the rotation: off, its controls, its calendar; anything else (unavailable, no
-// values yet) Home Assistant's word for it.
+// A state outside the rotation: off, its controls, its calendar; anything else (unavailable,
+// unknown, a screen missing from the list) "Unavailable"; "–" before any values.
 std::string KnobUI::screen_message_() const {
   const std::string &state = this->screen_values_.state;
   if (!this->screen_values_.known)
@@ -1887,7 +1889,7 @@ std::string KnobUI::screen_message_() const {
     const std::string key = "screen_" + state;
     return this->str_(key.c_str(), state.c_str());
   }
-  return this->state_text_(state.empty() ? "unavailable" : state);
+  return this->str_("unavailable", "Unavailable");
 }
 
 // The highlighted screen, asked for once the wheel settled; nothing when it is the one showing.
@@ -1899,6 +1901,9 @@ void KnobUI::send_screen_pick_() {
   const std::string &id = s.screens[this->screen_pick_].id;
   if (id == s.state)
     return;
+  this->check_online_();
+  if (!this->online_)
+    return;  // emit_ would drop it: no choice is held as sent
   this->emit_(this->room_id_, SCREEN_VIEW, "action", std::string("screen:") + id, 0);
   this->screen_sent_ = id;
   this->screen_sent_ms_ = millis();
@@ -2334,21 +2339,19 @@ void KnobUI::on_tap_(lv_obj_t *target) {
     }
   } else if (target == this->screen_cont_) {
     // Screen: a choice still settling goes at once (and the tap does nothing more); else pause or
-    // resume, shown at once until a push confirms it. Not while the screen does not rotate.
+    // resume, shown at once until a push confirms it. Not while the screen does not rotate, nor
+    // on a running screen that cannot be paused (the music in takeover): nothing is sent.
     PendingToggle &tg = this->screen_toggle_;
     if (this->screen_pick_at_ != 0) {
       this->send_screen_pick_();
     } else if (tg.active && millis() - tg.since_ms < TOGGLE_REPEAT_MS) {
       ESP_LOGD(TAG, "second tap on the screen within %u ms ignored", (unsigned) TOGGLE_REPEAT_MS);
-    } else if (this->screen_rotating_() && this->controls_ok_()) {
+    } else if (this->screen_rotating_() && (this->screen_values_.paused || this->screen_values_.pausable) &&
+               this->controls_ok_()) {
       ScreenValues &s = this->screen_values_;
       this->emit_(area, SCREEN_VIEW, "tap", "play", 0);
-      // The music in takeover is not paused by a tap (the Ramka's pause does nothing there): no
-      // optimistic change, the push shows what happened.
-      if (!(s.state == "music" && !s.paused)) {
-        s.paused = !s.paused;
-        tg = PendingToggle{true, s.paused, millis()};
-      }
+      s.paused = !s.paused;
+      tg = PendingToggle{true, s.paused, millis()};
       this->render_();
     }
   } else if (target == this->np_cont_) {

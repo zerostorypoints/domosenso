@@ -153,4 +153,5 @@ def test_protocol_documents_the_screen_app():
     text = PROTOCOL.read_text(encoding="utf-8")
     assert "screen:<id>" in text
     assert "<room>/screen" in text
+    assert "{state, paused, pausable, views" in text
     assert "app:<shortcuts|media|light|room|screen|home>" in text

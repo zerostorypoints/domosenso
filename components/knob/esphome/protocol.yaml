@@ -37,9 +37,10 @@ api:
       variables:
         # JSON: area, view and the view's keys: <room>/launcher summary, media, light, screen and
         # overview (the ring's icon colours, the centre's preview of the highlighted app; overview
-        # as for _home, Home's preview); <room>/screen screen ({state, paused, views, screens:
-        # [{id, label, icon}]}: state the screen showing, one of screens' ids while it rotates,
-        # else off | controls | calendar | unavailable; at most 8 screens); <room>/now_playing and <room>/media media;
+        # as for _home, Home's preview); <room>/screen screen ({state, paused, pausable, views,
+        # screens: [{id, label, icon}]}: state the screen showing, one of screens' ids while it
+        # rotates, else off | controls | calendar | unavailable; pausable false while the music
+        # holds the screen in takeover, also when missing; at most 8 screens); <room>/now_playing and <room>/media media;
         # <room>/sound sound ({now, min, avg, max, unit, online}); <room>/light light ({targets:
         # [{on, brightness, scene}]}, the model's order; also in launcher); <room>/climate and <room>/air climate; _home/overview overview;
         # <other room>/carousel summary
@@ -70,7 +71,7 @@ knob_ui:
   # the local step; view media from all of Media's subpages; view light with target = the light
   # target's entity), tap (target play | next | prev on view media, also from Now playing, where a
   # tap is play; target toggle:<entity> on view light: that target on or off; target play on view
-  # screen: the screen paused or resumed), focus (the new area and view), action (target = a
+  # screen: the screen paused or resumed; not sent while it runs and is not pausable), focus (the new area and view), action (target = a
   # shortcut's entity id, a scene id, "source:<name>", or on view screen screen:<id>: the screen
   # to show, sent once 500 ms after the last detent or at a tap), swipe (view screen only, target
   # left | right: the screen's next or previous view, only while its values say views), hello

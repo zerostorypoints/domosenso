@@ -267,9 +267,11 @@ colour. The dots count the app's subpages and hide when there is one.
   its icon and name, "▶ Rotation" or "⏸ Paused", and its screens as dots on the lower rim (the
   one showing filled, the highlight outlined). Turn to pick another screen: the knob shows it at
   once and asks the screen for it half a second after the last detent (one call). Tap to pause or
-  resume the rotation (a tap while a pick is settling sends it at once). Swipe ← → steps the
+  resume the rotation (a tap while a pick is settling sends it at once). The music's turn in a
+  rotation pauses like any page. Swipe ← → steps the
   screen's own views (the next photo, plants page or air room) when it has some. While the music
-  holds the screen ("Music while it plays") a tap does nothing; turning away still works. Off, in
+  holds the screen in takeover ("Music while it plays": not pausable) a tap sends nothing and
+  changes nothing; turning away still works. Off, in
   its controls or its calendar the page says so, and turn, tap and swipe do nothing.
 - **Home:** read only. The apartment's overview (temperature, CO2, air, what plays where), then
   each other room's summary: "22.1° · ● Air fair" and, while something plays, "<title> · ☀ 60 %".
@@ -601,7 +603,7 @@ screens' names (`screen_<id>`). A word the model lacks falls back to English.
 | `<room>/sound` | `sound`: `{now, min, avg, max, unit, online}` (the last 15 minutes) |
 | `<room>/light` | `light`: `{targets: [{on, brightness, scene}]}`, in the model's order |
 | `<room>/climate`, `<room>/air` | `climate`: the readings, their levels and the verdict |
-| `<room>/screen` | `screen`: `{state, paused, views, screens: [{id, label, icon}]}`, at most 8 screens; `state` one of their ids while the screen rotates, else `off`, `controls`, `calendar` or `unavailable` |
+| `<room>/screen` | `screen`: `{state, paused, pausable, views, screens: [{id, label, icon}]}`, at most 8 screens; `state` one of their ids while the screen rotates, else `off`, `controls`, `calendar` or `unavailable`; `pausable` false while the music holds the screen in takeover (missing: false) |
 | `_home/overview` | `overview` |
 | `<other room>/carousel` | `summary`: that room's line on Home (`carousel` is the view's wire name from v1) |
 
@@ -619,7 +621,7 @@ development mode outside the protocol.
 | kind | sent when | target, value |
 |---|---|---|
 | `turn` | a turn on Media (any subpage: view `media`) or Light | Light: the target's entity. `value`: the new 0-100, after the knob's own step |
-| `tap` | a Media button, Now playing, a Light tap, a tap on Screen | `play`, `next`, `prev` (view `media`); `toggle:<entity>` (view `light`): that target on or off; `play` (view `screen`): pause or resume |
+| `tap` | a Media button, Now playing, a Light tap, a tap on Screen | `play`, `next`, `prev` (view `media`); `toggle:<entity>` (view `light`): that target on or off; `play` (view `screen`): pause or resume, not sent while the screen runs and is not `pausable` |
 | `action` | a shortcut runs, a scene or an input is picked, a screen is picked on Screen | a shortcut's entity id, a scene id, `source:<name>`, or `screen:<id>` (view `screen`, 500 ms after the last detent or at a tap) |
 | `swipe` | a swipe ← → on Screen while its values say `views` | `left` or `right` (view `screen`) |
 | `focus` | the knob moves to another view | the new area and view; the integration pushes that view's values |
