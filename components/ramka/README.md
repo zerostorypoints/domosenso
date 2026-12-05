@@ -256,7 +256,8 @@ Both shortcuts open the same full-screen view. The existing Status hold keeps th
 view open, and closing it from Controls resumes the normal Controls timeout.
 Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
 race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
-The podium shows shared places on a tie. A successful assignment plays a brief celebration
+Use the arrows in Statistics to see the podium for an earlier month. The podium shows
+shared places on a tie. A successful assignment plays a brief celebration
 when the browser allows motion.
 History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
 cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also

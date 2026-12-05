@@ -292,8 +292,10 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
       }
       if (message.type === "call_service") {
         const old = { cycle_id: "old", finished_timestamp: previousMonth, status: "unclaimed", claimers: [] };
+        const previousClaim = { cycle_id: "previous", finished_timestamp: previousMonth,
+          claimed_at: previousMonth, status: "claimed", claimers: ["person.alice"] };
         // Until the claim, only the live claimable entity knows about the newest wash.
-        return { response: { timeline: cycle.status === "claimed" ? [old, { ...cycle }] : [old] } };
+        return { response: { timeline: cycle.status === "claimed" ? [old, previousClaim, { ...cycle }] : [old, previousClaim] } };
       }
       return {};
     },
@@ -342,6 +344,14 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   root.querySelectorAll("nav button")[2].click();
   assert.match(root.querySelector("h3").textContent, /Monthly race/);
   assert.ok(root.querySelector(".podium [data-rank='1'] .heart"));
+  const monthLabel = root.querySelector(".stats-month h3").textContent;
+  assert.equal(root.querySelector(".stats-month [data-month='1']").disabled, true);
+  root.querySelector(".stats-month [data-month='-1']").click();
+  assert.notEqual(root.querySelector(".stats-month h3").textContent, monthLabel);
+  assert.ok(root.querySelector(".podium [data-rank='1'] .heart"));
+  assert.equal(root.querySelector(".stats-month [data-month='-1']").disabled, true);
+  root.querySelector(".stats-month [data-month='1']").click();
+  assert.equal(root.querySelector(".stats-month h3").textContent, monthLabel);
   root.querySelectorAll("nav button")[1].click();
   const day = root.querySelector(".calendar button[aria-pressed=true]");
   assert.match(day.getAttribute("aria-label"), /Most unloads: Alice/);

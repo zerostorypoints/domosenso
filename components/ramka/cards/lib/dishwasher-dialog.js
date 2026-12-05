@@ -53,10 +53,11 @@ const MARKUP = `
     .history-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
       align-items: start; gap: clamp(14px, 3vw, 30px); min-height: max(0px, calc(100dvh - 220px)); }
     .history-layout > div { min-width: 0; }
-    .history-month { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
-      text-align: center; margin-block-end: 10px; }
-    .history-month button { min-width: 48px; font-size: 26px; line-height: 1; }
-    .history-month h3::first-letter, .history-heading::first-letter { text-transform: uppercase; }
+    .month-picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+      gap: 8px; text-align: center; }
+    .history-month { margin-block-end: 10px; }
+    .month-picker button { min-width: 48px; font-size: 26px; line-height: 1; }
+    .month-picker h3::first-letter, .history-heading::first-letter { text-transform: uppercase; }
     .calendar { width: calc(100% + 8px); margin-inline: -4px; table-layout: fixed; border-spacing: 4px; }
     .calendar th { padding: 0 0 4px; text-transform: capitalize; }
     .calendar td { padding: 0; }
@@ -93,7 +94,7 @@ const MARKUP = `
     .thanks { font-weight: 700; }
     .credit-aside { display: grid; gap: 2px; }
     .race { display: grid; gap: 13px; }
-    .race .month { text-transform: capitalize; }
+    .race .stats-month { min-inline-size: min(100%, 270px); }
     .race .score { font-variant-numeric: tabular-nums; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
       overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -175,6 +176,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
     timeZone: getHass().locale?.time_zone === "server" ? getHass().config?.time_zone : undefined,
   });
+  const calendarDate = (key, options) => formatDate(lang ? { language: lang } : getHass(),
+    new Date(`${key}T12:00:00Z`), { ...options, timeZone: "UTC" });
   let snapshot = initial;
   let page = "cycle";
   let selected = null;
@@ -188,6 +191,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   let firstScreen = true;
   let historyMonth;
   let historyDay;
+  let statsMonth;
   let celebration;
   let celebrationTimeout;
 
@@ -392,6 +396,32 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     return list;
   }
 
+  function monthPicker(area, month, first, current, change) {
+    const name = `${area}-month`;
+    const picker = element("div", null, `month-picker ${name}`);
+    const heading = element("h3", calendarDate(`${month}-01`, {month: "long", year: "numeric"}));
+    heading.id = `dishwasher-${name}`;
+    picker.setAttribute("role", "group");
+    picker.setAttribute("aria-labelledby", heading.id);
+    const arrow = (direction, text, key, disabled) => {
+      const control = button(text, () => {
+        const [year, number] = month.split("-").map(Number);
+        change(new Date(Date.UTC(year, number - 1 + direction, 1)).toISOString().slice(0, 7));
+        render();
+        const nextPicker = main.querySelector(`.${name}`);
+        (nextPicker?.querySelector(`[data-month="${direction}"]:not(:disabled)`) ??
+          nextPicker?.querySelector("button:not(:disabled)"))?.focus({preventScroll: true});
+      });
+      control.setAttribute("aria-label", label(key));
+      control.dataset.month = direction;
+      control.disabled = disabled;
+      return control;
+    };
+    picker.append(arrow(-1, "‹", "previous_month", month <= first), heading,
+      arrow(1, "›", "next_month", month >= current));
+    return picker;
+  }
+
   function historyView(panel) {
     if (!getHass().services?.dishwasher_duty?.claim_past_cycle) {
       panel.append(element("p", label("no_history_claim"), "muted"));
@@ -401,8 +431,6 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const currentMonth = today.slice(0, 7);
     historyMonth ??= currentMonth;
     const calendar = dishwasherCalendar(snapshot.cycles, historyMonth, timeZone);
-    const calendarDate = (key, options) => formatDate(lang ? { language: lang } : getHass(),
-      new Date(`${key}T12:00:00Z`), { ...options, timeZone: "UTC" });
     const active = calendar.days.find((day) => day.key === historyDay) ??
       calendar.days.findLast((day) => day.cycles.length) ??
       calendar.days.find((day) => day.key === today) ?? calendar.days[0];
@@ -410,27 +438,12 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
     const layout = element("div", null, "history-layout");
     const overview = element("div");
-    const monthNav = element("div", null, "history-month");
-    const move = (direction, text, key, disabled) => {
-      const control = button(text, () => {
-        const [year, month] = historyMonth.split("-").map(Number);
-        historyMonth = new Date(Date.UTC(year, month - 1 + direction, 1)).toISOString().slice(0, 7);
-        historyDay = null;
-        render();
-        (main.querySelector(`[data-month="${direction}"]:not(:disabled)`) ??
-          main.querySelector(".history-month button:not(:disabled)"))?.focus({preventScroll: true});
-      });
-      control.setAttribute("aria-label", label(key));
-      control.dataset.month = direction;
-      control.disabled = disabled;
-      return control;
-    };
-    const heading = element("h3", calendarDate(`${historyMonth}-01`, {month: "long", year: "numeric"}));
-    heading.id = "dishwasher-month";
-    monthNav.append(move(-1, "‹", "previous_month", historyMonth <= calendar.firstMonth), heading,
-      move(1, "›", "next_month", historyMonth >= currentMonth));
+    const monthNav = monthPicker("history", historyMonth, calendar.firstMonth, currentMonth, (month) => {
+      historyMonth = month;
+      historyDay = null;
+    });
     const table = element("table", null, "calendar");
-    table.setAttribute("aria-labelledby", heading.id);
+    table.setAttribute("aria-labelledby", "dishwasher-history-month");
     const week = table.createTHead().insertRow();
     for (let index = 0; index < 7; index++) {
       const key = `2024-01-0${index + 1}`;
@@ -494,9 +507,18 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const eligible = dishwasherPeople(getHass(), snapshot.entry);
     const timeZone = getHass().config?.time_zone;
     const now = new Date();
-    const month = formatDate(lang ? { language: lang } : getHass(), now, { month: "long", year: "numeric", timeZone });
+    const day = dishwasherDayFormatter(timeZone);
+    const currentMonth = day.format(now).slice(0, 7);
+    const firstMonth = snapshot.cycles.reduce((earliest, { claimed_at }) => {
+      const recorded = Date.parse(claimed_at);
+      if (!Number.isFinite(recorded) || recorded > now) return earliest;
+      const month = day.format(recorded).slice(0, 7);
+      return month < earliest ? month : earliest;
+    }, currentMonth);
+    statsMonth ??= currentMonth;
     const title = element("div", null, "row");
-    title.append(element("h3", label("period")), element("strong", month, "month"));
+    title.append(element("h3", label("period")),
+      monthPicker("stats", statsMonth, firstMonth, currentMonth, (month) => { statsMonth = month; }));
     const race = element("div", null, "race");
     race.append(title);
     panel.append(race);
@@ -504,7 +526,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       race.append(element("p", label("no_people"), "muted"));
       return;
     }
-    const stats = dishwasherMonthlyRace(eligible, snapshot.cycles, now, timeZone);
+    const stats = dishwasherMonthlyRace(eligible, snapshot.cycles, now, timeZone, statsMonth);
     const podium = element("ol", null, "podium");
     podium.setAttribute("aria-label", label("podium"));
     const standings = element("ul", null, "standings");

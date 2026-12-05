@@ -46,18 +46,19 @@ export function dishwasherPeople(hass, entry) {
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name, hass.language));
 }
 
-export function dishwasherMonthlyRace(people, cycles, now, timeZone) {
-  const month = new Intl.DateTimeFormat("en", { month: "numeric", year: "numeric", timeZone });
-  const current = month.format(now);
+export function dishwasherMonthlyRace(people, cycles, now, timeZone, month) {
+  const date = dishwasherDayFormatter(timeZone);
+  const selected = month ?? date.format(now).slice(0, 7);
   const scores = new Map(people.map((person) => [person.id, { ...person, count: 0, last: null, rank: null }]));
   for (const cycle of cycles) {
     const recorded = Date.parse(cycle.claimed_at);
     if (!Number.isFinite(recorded) || recorded > now) continue;
-    const inMonth = month.format(recorded) === current;
+    const recordedMonth = date.format(recorded).slice(0, 7);
+    if (recordedMonth > selected) continue;
     for (const id of new Set(cycle.claimers)) {
       const score = scores.get(id);
       if (!score) continue;
-      if (inMonth) score.count += 1;
+      if (recordedMonth === selected) score.count += 1;
       if (score.last === null || recorded > score.last) score.last = recorded;
     }
   }

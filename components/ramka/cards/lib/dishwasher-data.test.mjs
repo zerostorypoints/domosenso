@@ -58,6 +58,19 @@ test("the monthly race uses HA's local month, keeps previous check-in dates and 
   assert.ok(newMonth.every(({ rank }) => rank === null));
 });
 
+test("January can show December's podium without including January activity", () => {
+  const person = { id: "person.alex", name: "Alex" };
+  const claims = ["2026-12-31T22:59:59Z", "2026-12-31T23:00:00Z"].map((claimed_at) => ({
+    claimed_at, claimers: [person.id],
+  }));
+  const now = new Date("2027-01-03T14:00:00Z");
+  const zone = "Europe/Zurich";
+  const [december] = dishwasherMonthlyRace([person], claims, now, zone, "2026-12");
+  assert.deepEqual(december, { ...person, count: 1, rank: 1, last: Date.parse(claims[0].claimed_at) });
+  const [january] = dishwasherMonthlyRace([person], claims, now, zone);
+  assert.deepEqual(january, { ...person, count: 1, rank: 1, last: Date.parse(claims[1].claimed_at) });
+});
+
 function liveClaim(state, cycle, claimers = []) {
   return { services, states: {
     [config.claimable]: { state, last_updated: "2026-12-02T15:00:00.001Z", attributes: {
