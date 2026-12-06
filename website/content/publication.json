@@ -116,9 +116,9 @@
     },
     {
       "id": "pocket",
-      "version": "0.3.1",
-      "tag": "pocket/0.3.1",
-      "commit": "36a9bc54510d73ae3cf94d2290c8641b2f2545da",
+      "version": "0.4.0",
+      "tag": "pocket/0.4.0",
+      "commit": "011905f4f8cf04851a42064690391a28e285edcb",
       "limitations": [
         "The readings and device states you can see depend on the entities and areas configured in Home Assistant.",
         "Event overlays need Recorder history for the measurement and every event source. Paired trends cover 4 h or 24 h."

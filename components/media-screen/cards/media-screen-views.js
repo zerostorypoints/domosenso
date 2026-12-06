@@ -250,7 +250,7 @@ export class SoundView extends View {
     super(deck, "sound");
     this.crest = new Crest(); this.session = new RollingMean(3 * 3600000); this.now = new RollingMean(10000); this.needle = null;
     this.el.innerHTML = `<div class="row">
-      <div class="inst"><div class="codec serif"></div><div class="depth"></div><div class="kbps big"></div><div class="label klabel"></div></div>
+      <div class="inst"><div class="codec serif"></div><div class="depth"></div><div class="genre label"></div><div class="kbps big"></div><div class="label klabel"></div></div>
       <div class="inst"><div class="big crest"></div><canvas class="scale"></canvas><div class="label clabel"></div></div>
       <div class="inst"><div class="big lnow"></div><div class="label llabel"></div><div class="label lsession"></div></div>
     </div><div class="cap"></div>`;
@@ -262,6 +262,7 @@ export class SoundView extends View {
     this.$(".codec").textContent = codecWord(codec) || "–";
     const bits = bitDepth(codec), lossy = isLossy(codec);
     this.$(".depth").textContent = bits ? this.t("card.views.bits", { n: bits }) : codec ? this.t(lossy ? "card.views.lossy" : "card.views.lossless") : "";
+    this.$(".genre").textContent = d.genre ? this.t("card.views.genre", { genre: d.genre }) : "";
     const kbps = Number(d.bitrate);
     this.$(".kbps").innerHTML = kbps > 0 ? `${fmt(kbps)}<small>kbps</small>` : "";
     this.$(".klabel").textContent = kbps > 0 ? this.t("card.views.bitrate_now") : "";

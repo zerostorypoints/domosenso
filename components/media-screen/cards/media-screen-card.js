@@ -75,6 +75,16 @@ canvas { position: absolute; pointer-events: none; }
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
 .levels p.empty { display: none; }
+/* the album's genre (genre_lookup) as a quiet badge in the top-right corner; where the levels hold
+   that corner (Diary, Passage) it sits under them */
+.genre { position: absolute; right: ${g.side}px; top: ${g.padTop - s(30)}px; z-index: 3; display: none; margin: 0;
+  padding: ${s(10)}px ${s(26)}px; border: ${Math.max(2, s(2))}px solid color-mix(in srgb, var(--ink3) 70%, transparent); border-radius: ${s(40)}px;
+  font-size: ${s(38)}px; font-weight: 500; line-height: 1; color: var(--ink2); white-space: nowrap; }
+.has-genre .genre { display: block; }
+.diary-l .genre, .passage .genre { top: ${g.padTop + s(190)}px; }   /* under the levels, which hold the top-right corner there */
+.beside .genre { top: ${s(14)}px; }
+/* the text keeps clear of the badge */
+.has-genre.sleeve .text, .has-genre.record .text, .has-genre.portrait .text { padding-top: ${s(120)}px; }
 .levels svg { width: ${Math.round(g.quiet * 0.77)}px; height: ${Math.round(g.quiet * 0.77)}px; opacity: 0.8; }
 .progress { position: absolute; left: ${g.cover}px; right: 0; bottom: 0; height: ${s(5)}px; z-index: 3; display: none; }
 .progress i, .progress b { position: absolute; top: 0; bottom: 0; left: 0; background: var(--tint); }
@@ -188,6 +198,7 @@ class MediaScreenCard extends HTMLElement {
 <div class="source">${ICON_TV}</div>
 <div class="fill"></div>
 <div class="text"><div class="head"><h1 class="title"></h1><p class="artist"></p></div><p class="quiet"><span class="q1"></span><span class="q3"></span></p></div>
+<p class="genre"></p>
 <div class="levels"><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
 <div class="progress"><i></i><b></b></div>
 <div class="times"><span class="elapsed"></span><span class="total"></span></div>
@@ -202,7 +213,7 @@ class MediaScreenCard extends HTMLElement {
       root: $(".root"), cover: $(".cover"), title: $(".title"), artist: $(".artist"), text: $(".text"),
       q1: $(".q1"), q3: $(".q3"), vol: $(".vol"), db: $(".db"), bar: $(".progress b"), fill: $(".fill"),
       elapsed: $(".elapsed"), total: $(".total"), big: $(".diary .big"), small: $(".diary .small"),
-      clock: $(".clock"), hours: $(".idle .hours"), week: $(".idle .week"), corner: $(".corner"),
+      clock: $(".clock"), genre: $(".genre"), hours: $(".idle .hours"), week: $(".idle .week"), corner: $(".corner"),
       ridge: $(".ridge").getContext("2d"), disc: $(".disc").getContext("2d"), ribbon: $(".ribbon").getContext("2d"),
     };
     this._el.root.classList.toggle("beside", g.artistBesideTitle);
@@ -279,6 +290,12 @@ class MediaScreenCard extends HTMLElement {
     // the line takes height: the title and artist fit again when it appears or goes
     const quiet = `${el.q1.textContent}|${el.q3.textContent}`;
     if (quiet !== this._quiet) { this._quiet = quiet; this._fitTitle(); }
+    // the album's genre, only while the genre sensor names the album that plays
+    const gs = this._state(`sensor.${c.prefix}_genre`);
+    const genre = music && gs && !["unknown", "unavailable", ""].includes(gs.state) && gs.attributes?.album === a.media_album_name ? gs.state : "";
+    el.genre.textContent = genre;
+    const hadGenre = this._genre; this._genre = !!genre;
+    if (hadGenre !== this._genre) { this._classes(); this._fitTitle(); }   // the badge moves the text down
     // the levels, apart from the music
     const vol = a.volume_level;
     el.vol.classList.toggle("empty", vol == null);
@@ -310,7 +327,7 @@ class MediaScreenCard extends HTMLElement {
     const el = this._el, m = this._mode || {}, l = this._look.layout;
     const keep = ["beside", "no-quiet"].filter((k) => el.root.classList.contains(k));
     el.root.className = ["root", l === "diary" ? "diary-l" : l, ...keep,
-      !m.music ? "mode-idle" : "", m.music && !m.art ? "no-art" : "", this._dur > 0 ? "has-progress" : "",
+      !m.music ? "mode-idle" : "", this._genre ? "has-genre" : "", m.music && !m.art ? "no-art" : "", this._dur > 0 ? "has-progress" : "",
       this._sourceOnly ? "source-only" : "", this._value(`input_boolean.${this._cfg.prefix}_grain`) === "on" ? "with-grain" : ""]
       .filter(Boolean).join(" ");
     if (l !== this._lastLayout) { this._lastLayout = l; this._fitTitle(); }

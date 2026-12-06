@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 0.4.0 — the album's genre (SPEC-067)
+
+Additive, off by default. With the input `genre_lookup: musicbrainz` the package looks up the
+playing album's genres on musicbrainz.org (artist and album leave the home; once per album, cached,
+at most about one request a second): `sensor.<prefix>_genre` (the first genre; attributes genres,
+artist, album, release_group, source, cache), a `rest_command` and an automation. Now playing shows
+the genre as a badge in the top-right corner (under the levels in Diary and Passage), the Sound
+view "Jazz, per MusicBrainz", and `sensor.<prefix>_listening` names it (`genre`, `genre_hours`) for
+Pocket. `sensor.<prefix>_genre_hours` counts the hours each genre plays (state: hours with a known
+genre, long-term statistics; attributes: per genre, all time and this week). Set the input, render
+and deploy; without it nothing changes.
+
 ## 0.3.0 — what a phone needs beside the screen (SPEC-068)
 
 Additive. The screen content sensor also carries `prefix` (the helpers' prefix) and `views` (the

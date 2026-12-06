@@ -20,7 +20,7 @@ type Room = {widthM: number; lengthM: number; heightM: number | null; placements
 type View = {
   page: 'system' | 'room'; name: string; parts: Part[]; focus: Part | null;
   rack: string[][]; room: Room | null; plan: boolean; yaw: number; zoom: number;
-  panX: number; panY: number;
+  panX: number; panY: number; listeners?: {xM: number; yM: number}[];
 };
 
 const faces: Face[] = ['front', 'rear', 'side', 'bottom', 'top', 'unknown'];
@@ -143,7 +143,7 @@ function RoomDrawing({view, room}: {view: View; room: Room}) {
   const panX = view.panX * (w * (view.zoom - 1)) / 2;
   const panY = view.panY * (h * (view.zoom - 1)) / 2;
   const box = `${(bounds.minX + bounds.maxX - w) / 2 - panX} ${(bounds.minY + bounds.maxY - h) / 2 - panY} ${w} ${h}`;
-  const world = (point: Placement) => ({x: point.xM * 100, y: (room.lengthM - point.yM) * 100, z: 0});
+  const world = (point: {xM: number; yM: number}) => ({x: point.xM * 100, y: (room.lengthM - point.yM) * 100, z: 0});
   const seat = room.placements.find(point => point.role === 'listening');
   const positions = (view.focus?.members ?? (view.focus ? [view.focus] : []))
     .flatMap(part => part.placement ? [{key: part.key, point: world(part.placement)}] : []);
@@ -178,6 +178,11 @@ function RoomDrawing({view, room}: {view: View; room: Room}) {
         role="button" tabIndex={0} aria-label={part.component?.label ?? point.role}>
         <GenericObject model={model} detail="room" camera={placed} selected={selected(view, part.key)} pxPerCm={1} stand/>
       </g>;
+    })}
+    {(view.listeners ?? []).map((person, index) => {
+      const location = camera.project(world(person));
+      return <circle className="context-listener" key={`listener-${index}`} cx={location.x} cy={location.y}
+        r={Math.max(7, Math.min(16, Math.max(room.widthM, room.lengthM) * 1.6))}/>;
     })}
     {positions.length > 1 && positions.map(({key, point}, index) => {
       const location = camera.project(point);
