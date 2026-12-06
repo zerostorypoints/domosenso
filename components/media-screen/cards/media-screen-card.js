@@ -52,11 +52,11 @@ canvas { position: absolute; pointer-events: none; }
 .ridge { left: ${g.cover}px; top: 0; }
 .disc { left: ${g.cover - s(390)}px; top: 0; }
 .cover, .source { position: absolute; left: var(--inset, ${g.inset}px); top: var(--inset, ${g.inset}px); width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); z-index: 2; }
-.cover { object-fit: cover; transition: opacity 1s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); }
+.cover { object-fit: cover; transition: opacity 0.4s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); }
 .source { display: none; align-items: center; justify-content: center; background: var(--surface); color: var(--tint); }
 .source svg { width: ${s(300)}px; height: ${s(300)}px; }
 .no-art .cover { display: none; } .no-art .source { display: flex; }
-.text { position: absolute; top: 0; bottom: 0; left: ${g.cover + g.side}px; right: ${g.side}px; display: flex; flex-direction: column; z-index: 3; transition: opacity 1s ease; }
+.text { position: absolute; top: 0; bottom: 0; left: ${g.cover + g.side}px; right: ${g.side}px; display: flex; flex-direction: column; z-index: 3; transition: opacity 0.3s ease; }
 .title { margin: 0; font-family: Newsreader, Georgia, serif; font-optical-sizing: auto; font-weight: 500; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance; }
 .artist { margin: ${g.gap}px 0 0; font-size: ${g.artist}px; font-weight: 500; line-height: 1.05; color: var(--ink2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.14em; }   /* room for g, p, y under the clamp */
@@ -257,6 +257,9 @@ class MediaScreenCard extends HTMLElement {
     const key = [a.media_title, second, art].join("|");
     if (music && key !== this._track) {
       this._track = key;
+      // a short change (seen on the screen: the old track lingered while the new one played): the
+      // new cover loads while the old fades out, the new text comes after 0.3 s
+      if (art && globalThis.Image) { this._preload = new Image(); this._preload.crossOrigin = "anonymous"; this._preload.src = art; }
       el.text.style.opacity = 0;
       if (art) el.cover.style.opacity = 0;
       clearTimeout(this._swap);
@@ -269,7 +272,7 @@ class MediaScreenCard extends HTMLElement {
         this._classes();
         this._fitTitle();
         el.text.style.opacity = 1;
-      }, 900);
+      }, 300);
     }
     this._mode = { music, art: !!art };
     // the quiet line under the artist: the quality (the quality sensor, else the codec) and the bitrate

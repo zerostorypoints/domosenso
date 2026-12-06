@@ -424,3 +424,19 @@ test("the strip's switch rows are not styled as the title's round power button",
   assert.equal(el.querySelector(".screen .power"), null);
   assert.ok(el.querySelector(".screen .sw-power .name"));
 });
+
+test("Week: this week's genres from the media screen's genre hours, the largest first; last week's are not shown", async () => {
+  const { renderWeek } = await import("../lib/week-view.js");
+  const now = new Date(2026, 11, 10, 20, 0);   // a Thursday
+  const states = { "sensor.ms_genre_hours": st("12.5", { week_start: "2026-12-07", week: { Jazz: 4.2, Electronic: 6.1, Ambient: 0.02 } }) };
+  const w = listeningWeek({}, { genre_hours: "sensor.ms_genre_hours" }, { states }, now);
+  assert.deepEqual(w.genres.map((g) => g.label), ["Electronic", "Jazz"]);
+  const old = listeningWeek({}, { genre_hours: "sensor.ms_genre_hours" }, { states: { "sensor.ms_genre_hours": st("1", { week_start: "2026-11-30", week: { Rock: 3 } }) } }, now);
+  assert.deepEqual(old.genres, []);
+  const ctx = ctxOf();
+  const week = renderWeek(ctx);
+  week.update(ctx, w);
+  assert.deepEqual(texts(week.el, ".genres .name"), ["Electronic", "Jazz"]);
+  assert.deepEqual(texts(week.el, ".genres .h"), ["6.1 h", "4.2 h"]);
+  assert.equal(text(week.el.querySelector(".genres h4")), "Genres");
+});
