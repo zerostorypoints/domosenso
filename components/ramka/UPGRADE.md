@@ -2,6 +2,27 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.33.0 — energy and cost of metered devices
+
+Additive (SPEC-066). The power and status tiles show the energy and cost of a meter's range, and the
+printer and dishwasher views show the cost of each run. Nothing renders differently until a meter is
+in Energy preferences; no helper, entity or package change. Render, deploy and reload the dashboards.
+
+- **Meters**: add each metered device in Settings → Energy → Individual devices. A power tile
+  gets energy when its power entity is on the same Home Assistant device as one of those meters.
+- **Price**: set `home.energy.price` in the home inputs to an entity whose state is a price per
+  energy unit (unit `<currency>/kWh`, also `Wh`, `MWh`, or a subunit such as `ct`). Without it the
+  grid source's price from Energy preferences is used when it has exactly one; otherwise energy is
+  shown without cost.
+- **Devices on a shared meter**: declare them under `home.energy.loads` (`id`, `label`, `meter`,
+  `activity`, optional `active`, `finished`, `estimate`). The Ramka subtracts the load's idle baseline
+  and shows the run's own energy. A `status.printer` whose entity equals a load's `activity` gets
+  the cost of each print.
+- **Hand-made cost sensors**: once the meter is in Energy preferences and the price is set, remove
+  the home's own cost template sensors, utility meters and the cards that showed them.
+- **Needs**: Recorder must keep the power sensor's history and long-term statistics for the 7 and
+  30 day ranges. A user Home Assistant refuses `energy/get_prefs` (non-admin) sees no energy.
+
 ## 0.32.0 — the Ramka as screen content
 
 New `sensor.<prefix>_screen_content` (SPEC-065, the screen content contract v1): the Ramka's dashboard

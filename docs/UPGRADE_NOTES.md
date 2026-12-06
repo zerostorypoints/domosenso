@@ -3,6 +3,15 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## Unreleased: ramka 0.33.0, energy and cost of metered devices
+
+Additive (SPEC-066): the home inputs gain `energy` (`price`, `loads`), which the Ramka passes to its
+power and status cards. The meters are the ones in Home Assistant's Energy preferences (Individual
+devices); `home.energy.price` points at a tariff entity, `loads` declare devices on a shared meter. A
+home without `energy` sees energy where a meter is in Energy preferences, and no cost. Hand-made cost
+sensors and their cards can then be retired. The steps:
+[components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md).
+
 ## 2026-12-03: ramka 0.27.0, the Folder sensor moves to the UI
 
 Home Assistant 2026.11 imports the `platform: folder` sensor into a UI config entry and stops reading

@@ -11,6 +11,8 @@
      covers   each room's listed covers: {entity, label: its name, else the room's, room}
      status   contacts and locks from the rooms' lists, {entity, label}, beside the Ramka's own status
               keys (a key the Ramka gives wins)
+     energy   the home's `energy` {price, loads} is not merged: the dashboard template passes it unchanged
+              as `energy` to the power and status cards (0.33.0, SPEC-066)
    Colours, the wall's layout and every other input stay the Ramka's own. -#]
 [%- from '_air-policy.jinja' import air_limits -%]
 [%- set merged = dict(inputs) -%]

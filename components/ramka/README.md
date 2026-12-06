@@ -255,6 +255,26 @@ values in the rules are the source sensor's own states; check them in Developer 
 list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
 its history in the chart; the card no longer draws the hour's voltage line next to the values.
 
+## Energy and cost of metered devices (0.33.0, SPEC-066)
+
+The power tiles, the status power tiles, the printer's print list and the dishwasher's cycle list show
+energy and, with a price, its cost. Put each metered device in Home Assistant's Energy preferences
+(Settings → Energy → Individual devices); the tile whose power entity sits on the same device as a
+meter shows the energy and cost of the range it displays. Set the price in the home inputs:
+
+```yaml
+energy:
+  price: sensor.electricity_price      # state: a price per energy unit, e.g. CHF/kWh
+  loads:                               # a device on a shared meter (optional)
+    - {id: printer, label: 3D printer, meter: sensor.desk_plug_energy, activity: sensor.printer_print_status}
+```
+
+Without `price`, the grid source's price in Energy preferences is used when it has exactly one;
+otherwise only the energy is shown. The cards read Home Assistant's websocket API
+(`energy/get_prefs`, `recorder/statistics_during_period`, `history/history_during_period`): Recorder
+must keep the power sensor's history and the meters' long-term statistics for the 7 and 30 day
+ranges, and a non-admin user can be refused `energy/get_prefs`, in which case no energy is shown.
+
 ## Dishwasher tile
 
 Enable the optional tile on the Status page with a Dishwasher Duty entry and the appliance

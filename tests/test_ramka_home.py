@@ -30,7 +30,9 @@ def _texts(out: Path, inputs: dict, **kw) -> dict[str, str]:
 def test_the_ramkas_own_inputs_win_unchanged(tmp_path):
     """The demo's Ramka lists everything itself: the home inputs change nothing it renders."""
     alone = _texts(tmp_path / "alone", _inputs())
-    with_home = _texts(tmp_path / "home", _inputs(), home=_home())
+    home = _home()
+    del home["energy"]  # not an input the Ramka lists itself: it only reaches the cards (SPEC-066)
+    with_home = _texts(tmp_path / "home", _inputs(), home=home)
     assert alone.keys() == with_home.keys()
     for name in alone:
         assert alone[name] == with_home[name], name
@@ -133,3 +135,47 @@ def test_every_home_room_with_air_gets_an_air_page(tmp_path):
     assert set(titles) == {"Living room", "Bedroom"}
     assert titles["Bedroom"] == ["sensor.bedroom_co2"]
     assert living["air"]["co2"] in titles["Living room"]
+
+
+def _cards(node, kind, found=None):
+    found = [] if found is None else found
+    if isinstance(node, dict):
+        if node.get("type") == f"custom:{kind}":
+            found.append(node)
+        for v in node.values():
+            _cards(v, kind, found)
+    elif isinstance(node, list):
+        for v in node:
+            _cards(v, kind, found)
+    return found
+
+
+def test_energy_reaches_status_and_power_cards(tmp_path):
+    """SPEC-066: the home's `energy` (price, loads) reaches every status and power card unchanged."""
+    inputs = _inputs()
+    inputs["power_meters"] = [{"label": "Desk", "power": "sensor.desk_plug_power"}]
+    inputs.pop("mains", None)
+    home = _home()
+    texts = _texts(tmp_path / "out", inputs, home=home)
+    board = yaml.safe_load(texts["dashboard.en.yaml"])
+    status, power = _cards(board, "status-card"), _cards(board, "power-card")
+    assert status and power
+    assert any(c.get("energy") == home["energy"] for c in power)
+    assert all(c["energy"] == home["energy"] for c in power)
+    assert home["energy"]["price"] == "sensor.electricity_price"
+    assert any(c.get("energy") == home["energy"] for c in status)
+    assert all(c["energy"] == home["energy"] for c in status if c.get("lang")), "every status card that can show a cost"
+
+
+def test_no_energy_without_home_inputs(tmp_path):
+    inputs = _inputs()
+    inputs["power_meters"] = [{"label": "Desk", "power": "sensor.desk_plug_power"}]
+    inputs.pop("mains", None)
+    texts = _texts(tmp_path / "out", inputs)
+    board = yaml.safe_load(texts["dashboard.en.yaml"])
+    assert _cards(board, "power-card") and _cards(board, "status-card")
+    assert not [c for k in ("status-card", "power-card") for c in _cards(board, k) if "energy" in c]
+    home = _home()
+    del home["energy"]
+    texts = _texts(tmp_path / "home", inputs, home=home)
+    assert not [c for k in ("status-card", "power-card") for c in _cards(yaml.safe_load(texts["dashboard.en.yaml"]), k) if "energy" in c]
