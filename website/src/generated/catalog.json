@@ -1009,9 +1009,9 @@
     },
     {
       "id": "pocket",
-      "version": "0.3.1",
-      "sourceTag": "pocket/0.3.1",
-      "sourceCommit": "36a9bc54510d73ae3cf94d2290c8641b2f2545da",
+      "version": "0.4.0",
+      "sourceTag": "pocket/0.4.0",
+      "sourceCommit": "011905f4f8cf04851a42064690391a28e285edcb",
       "summary": "A phone dashboard for the home's rooms, lights, climate and air",
       "requirements": [],
       "integrations": [],
@@ -1081,6 +1081,11 @@
           "required": false
         },
         {
+          "name": "translation",
+          "type": "entity_id",
+          "required": false
+        },
+        {
           "name": "wifi_survey",
           "type": "bool",
           "required": false
@@ -1096,8 +1101,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/36a9bc54510d73ae3cf94d2290c8641b2f2545da/components/pocket",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/36a9bc54510d73ae3cf94d2290c8641b2f2545da/components/pocket/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/011905f4f8cf04851a42064690391a28e285edcb/components/pocket",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/011905f4f8cf04851a42064690391a28e285edcb/components/pocket/UPGRADE.md"
     },
     {
       "id": "ramka",
