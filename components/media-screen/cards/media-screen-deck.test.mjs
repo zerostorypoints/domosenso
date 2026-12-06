@@ -136,3 +136,12 @@ test("the listening rows: each source in its own colour, its hours beside it", a
   el.remove();
   assert.deepEqual(rows, [["Spotify", "6 h", "#86b38f"], ["Qobuz", "2 h", "#8fa9d4"]]);
 });
+
+test("sound: the album's genre with its source, only while it names the album that plays", async () => {
+  let el = await deck({ "input_select.ms_view": st("Sound"), "sensor.ms_genre": st("Jazz", { album: "Kind of Blue", source: "MusicBrainz" }) });
+  const shownGenre = q(el, ".sound .genre").textContent; el.remove();
+  el = await deck({ "input_select.ms_view": st("Sound"), "sensor.ms_genre": st("Rock", { album: "Another Album" }) });
+  const stale = q(el, ".sound .genre").textContent; el.remove();
+  assert.equal(shownGenre, "Jazz, per MusicBrainz");
+  assert.equal(stale, "");
+});
