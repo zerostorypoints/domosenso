@@ -14,6 +14,8 @@
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
 // input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
+// A swipe left or right on the touch screen goes to the next or previous view: without rotation it
+// sets input_select.<prefix>_view, so a phone or a knob sees the same choice.
 
 import "./media-screen-card.js";
 import { createT, language } from "./lib/i18n.js";
@@ -22,7 +24,7 @@ import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
-import { VIEWS, availableViews, chooseView } from "./lib/rotation.js";
+import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
 import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView } from "./media-screen-views.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -32,6 +34,8 @@ import pl from "../translations/pl.json" with { type: "json" };
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
 const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", Vinyl: "vinyl" };
+const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
+const SWIPE_PX = 120;
 const COLOURS = ["field", "tint", "fill", "ink", "ink2", "ink3", "surface"];
 const known = (v) => v !== undefined && v !== null && !["unknown", "unavailable", ""].includes(String(v));
 
@@ -74,7 +78,7 @@ class MediaScreenDeck extends HTMLElement {
     const g = this._geo, c = this._cfg;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>:host { display: block; } * { box-sizing: border-box; }
-.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); }
+.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none; }
 .np { position: absolute; inset: 0; transition: opacity 1.2s ease; }
 .np.off { opacity: 0; }
 .over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -92,6 +96,14 @@ ${viewStyle(g)}</style>
     this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), vinyl: new VinylView(this) };
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
+    // a sideways swipe: the next (to the left) or previous view
+    this._root.addEventListener("pointerdown", (e) => { this._down = { x: e.clientX, y: e.clientY }; });
+    this._root.addEventListener("pointerup", (e) => {
+      const d = this._down; this._down = null;
+      if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) this.swipe(dx < 0 ? 1 : -1);
+    });
     this._built = true;
   }
 
@@ -103,6 +115,8 @@ ${viewStyle(g)}</style>
     for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
     s.setProperty("--fill-alpha", String(colours.fillAlpha ?? 0.14));
     this._root.classList.toggle("with-grain", this._value(`input_boolean.${p}_grain`) === "on");
+    const margin = this._num(`input_number.${p}_cover_margin`);
+    if (margin !== null) s.setProperty("--inset", `${Math.round(margin * this._geo.height / 720)}px`);
     const corner = Number.parseFloat(this._value(`input_number.${p}_corner`));
     this._root.querySelector(".corner").style.opacity = Number.isFinite(corner) ? (0.35 * corner / 100).toFixed(3) : 0;
   }
@@ -124,8 +138,8 @@ ${viewStyle(g)}</style>
     const turntable = (c.vinyl_sources || []).some((v) => tr.source.toLowerCase() === String(v).toLowerCase()
       || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
-    this._ctx = { playing: tr.playing && tr.player.state === "playing", lyrics: this._views.lyrics.available, vinyl: side.state !== "off" };
-    if (tr.playing && tr.title && tr.artist) this._views.lyrics.load(tr);
+    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off" };
+    if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
       levelFs: this._num(c.level_sensor), peakFs: this._num(c.peak_sensor),
@@ -137,20 +151,39 @@ ${viewStyle(g)}</style>
     this._refresh();
   }
 
+  _available() {
+    const p = this._cfg.prefix;
+    const enabled = Object.fromEntries(VIEWS.map((v) => [v, this._value(`input_boolean.${p}_view_${v}`) !== "off"]));
+    return availableViews(this._ctx, enabled);
+  }
+
+  /** The next (1) or previous (-1) view. With rotation it moves and restarts the clock; without, it
+   * sets the view helper (shown at once, the helper following). */
+  swipe(dir) {
+    if (!this._built || !this._ctx) return;
+    const p = this._cfg.prefix, next = stepView(this._available(), this._current, dir);
+    this._current = next; this._since = Date.now();
+    if (this._value(`input_boolean.${p}_rotation`) !== "on") {
+      this._held = { view: next, until: Date.now() + 8000 };
+      this._hass?.callService?.("input_select", "select_option", { entity_id: `input_select.${p}_view`, option: OPTION_OF[next] });
+    }
+    this._refresh();
+  }
+
   // Which view shows: the helpers, availability and the rotation clock.
   _refresh() {
     if (!this._built || !this._ctx) return;
     const p = this._cfg.prefix;
-    const enabled = Object.fromEntries(VIEWS.map((v) => [v, this._value(`input_boolean.${p}_view_${v}`) !== "off"]));
-    this._ctx.lyrics = this._views.lyrics.available;
-    const available = availableViews(this._ctx, enabled);
+    const available = this._available();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({
       rotation: this._value(`input_boolean.${p}_rotation`) === "on",
       chosen: VIEW_OPTIONS[this._value(`input_select.${p}_view`)] || "now_playing",
       current: this._current, available, elapsedMs: Date.now() - this._since, periodMs: period,
     });
-    if (next !== this._current) { this._current = next; this._since = Date.now(); }
+    const held = this._held && Date.now() < this._held.until && available.includes(this._held.view) ? this._held.view : null;
+    if (held) this._current = held;
+    else if (next !== this._current) { this._current = next; this._since = Date.now(); }
     this._root.querySelector(".np").classList.toggle("off", this._current !== "now_playing");
     for (const [id, v] of Object.entries(this._views)) v.el.classList.toggle("on", id === this._current);
     this._syncColours();

@@ -7,6 +7,8 @@
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const gam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 
+import { ACCENTS } from './accents.js';
+
 export function rgbToLab(r, g, b) {
   [r, g, b] = [r, g, b].map((v) => lin(v / 255));
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
@@ -93,9 +95,10 @@ const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 3
  * tint (the line: ridge, progress, disc label; the most vivid one, readable), fill (areas: the ridge,
  * the Passage field, the Diary ribbon; a second hue of the cover when it has one, else the line's),
  * ink (text, off-white towards the field) and surface (the square without a cover).
- * Black and warm are fixed looks.
+ * Black and warm are fixed looks; Black takes a calm accent for its lines (accents.js).
  */
-export function harvest(cols, { style = 'cover', strength = 7 } = {}) {
+export function harvest(cols, { style = 'cover', strength = 7, accent } = {}) {
+  if (style === 'black' && ACCENTS[accent]) return { ...FIXED.black, tint: ACCENTS[accent], fill: ACCENTS[accent] };
   if (FIXED[style]) return { ...FIXED[style] };
   const dom = cols.reduce((a, b) => (b.w > a.w ? b : a));
   let hue = dom.h, fc = Math.min(Math.max(dom.C * 0.5, 0.014), 0.05);

@@ -93,16 +93,46 @@ test("listening: this week's hours per source from the statistics, widest first"
   const ws = async () => ({ "sensor.sp": [{ start: monday.getTime(), change: 6 }], "sensor.qb": [{ start: monday.getTime(), change: 2 }], "sensor.room": [] });
   const el = await deck({ "input_select.ms_view": st("Listening") }, ws);
   await wait(50);
-  const spines = [...el.shadowRoot.querySelectorAll(".listening .spine")];
-  assert.equal(spines.length, 2);
-  assert.match(spines[0].textContent, /6 h/);
-  assert.equal(q(el, ".listening .h .v").textContent, "58");
+  const big = q(el, ".listening .hours .h .v").textContent;
   el.remove();
+  assert.equal(big, "58");
 });
 
 test("rotation walks through the available views", async () => {
   const el = await deck({ "input_boolean.ms_rotation": st("on"), "input_number.ms_rotation_s": st("15") });
   el._since -= 16000; el._refresh();
-  assert.deepEqual(shown(el), ["lyrics"].filter(() => el._views.lyrics.available).concat(el._views.lyrics.available ? [] : ["room"]));
+  const got = shown(el);
   el.remove();
+  assert.deepEqual(got, ["lyrics"]);
+});
+
+test("lyrics show while music plays even when none are found, and say so", async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  const el = await deck({ "input_select.ms_view": st("Lyrics"), "media_player.lr": st("playing", { media_title: "Nowhere", media_artist: "Nobody" }) });
+  await wait(450);
+  const got = [shown(el), q(el, ".lyrics .cur").textContent];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [["lyrics"], "No lyrics found for this track"]);
+});
+
+test("a swipe to the left goes to the next view and sets the view helper", async () => {
+  const calls = [];
+  const el = await deck({ "input_select.ms_view": st("Room") });
+  el._hass.callService = async (...a) => calls.push(a);
+  el.swipe(1);
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, ["sound"]);
+  assert.deepEqual(calls, [["input_select", "select_option", { entity_id: "input_select.ms_view", option: "Sound" }]]);
+});
+
+test("the listening rows: each source in its own colour, its hours beside it", async () => {
+  const monday = new Date(); monday.setHours(1, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const ws = async () => ({ "sensor.sp": [{ start: monday.getTime(), change: 6 }], "sensor.qb": [{ start: monday.getTime(), change: 2 }], "sensor.room": [] });
+  const el = await deck({ "input_select.ms_view": st("Listening") }, ws);
+  await wait(50);
+  const rows = [...el.shadowRoot.querySelectorAll(".listening .src")].map((r) => [r.querySelector(".name").textContent, r.querySelector(".hrs").textContent, r.style.getPropertyValue("--c")]);
+  el.remove();
+  assert.deepEqual(rows, [["Spotify", "6 h", "#86b38f"], ["Qobuz", "2 h", "#8fa9d4"]]);
 });

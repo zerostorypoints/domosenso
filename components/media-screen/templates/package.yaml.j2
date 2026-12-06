@@ -16,6 +16,19 @@
 [%- set rotation_s_name = name ~ ' rotation interval' -%]
 [%- set week_name = name ~ ' hearing this week' -%]
 [%- set energy_name = name ~ ' sound energy' -%]
+[%- set accent_name = name ~ ' accent' -%]
+[%- set margin_name = name ~ ' cover margin' -%]
+[%- set lyrics_offset_name = name ~ ' lyrics timing' -%]
+[%- set follow_name = name ~ ' follows presence' -%]
+[%- set away_name = name ~ ' off after' -%]
+[%- set auto_name = name ~ ' automatic brightness' -%]
+[%- set dim_name = name ~ ' brightness in the dark' -%]
+[%- set bright_name = name ~ ' brightness in daylight' -%]
+[%- set host = inputs.get('screen_host') -%]
+[%- set light = inputs.get('light_sensor') -%]
+[%- set off_alias = name ~ ': off when the room is empty' -%]
+[%- set on_alias = name ~ ': on when someone comes' -%]
+[%- set light_alias = name ~ ': brightness by the room light' -%]
 [%- set views = [('now_playing', 'Now playing', 'mdi:music-box-outline'), ('lyrics', 'Lyrics', 'mdi:text-long'), ('room', 'Room', 'mdi:ear-hearing'), ('sound', 'Sound', 'mdi:waveform'), ('listening', 'Listening', 'mdi:chart-bar'), ('vinyl', 'Vinyl', 'mdi:album')] -%]
 [%- set room = inputs.get('room_level_sensor') -%]
 [%- set presence = inputs.get('presence_sensor') -%]
@@ -38,6 +51,12 @@ input_select:
     name: [[ view_name | yaml ]]
     icon: mdi:view-carousel-outline
     options: [Now playing, Lyrics, Room, Sound, Listening, Vinyl]
+  # SPEC-066 amendment (2026-12-06): with Black, one calm colour for the few lines; Grey keeps it
+  # black and white. Warm card keeps its amber.
+  [[ p ]]_accent:
+    name: [[ accent_name | yaml ]]
+    icon: mdi:palette-swatch-variant
+    options: [Grey, Amber, Sage, Dusk blue, Rose, Lilac]
 
 input_number:
   # With "From the cover": how much of the cover's colour the background keeps; 0 is black.
@@ -58,6 +77,54 @@ input_number:
     step: 5
     unit_of_measurement: "%"
     mode: slider
+  # The cover's margin from the screen's edges, px at the 720 px reference (the class's inset when unset).
+  [[ p ]]_cover_margin:
+    name: [[ margin_name | yaml ]]
+    icon: mdi:border-outside
+    min: 0
+    max: 120
+    step: 4
+    unit_of_measurement: px
+    mode: slider
+  # Lyrics earlier (+) or later (-) than the player's position says, for a player that reports late.
+  [[ p ]]_lyrics_offset:
+    name: [[ lyrics_offset_name | yaml ]]
+    icon: mdi:timer-music-outline
+    min: -5
+    max: 5
+    step: 0.25
+    unit_of_measurement: s
+    mode: slider
+[%- if host and presence %]
+  # The screen off when nobody has been in the room this long (minutes).
+  [[ p ]]_presence_off_min:
+    name: [[ away_name | yaml ]]
+    icon: mdi:timer-off-outline
+    min: 1
+    max: 60
+    step: 1
+    unit_of_measurement: min
+    mode: slider
+[%- endif %]
+[%- if host and light %]
+  # The backlight by the room's light: this in the dark, that at 300 lx and more (log scale between).
+  [[ p ]]_brightness_dark:
+    name: [[ dim_name | yaml ]]
+    icon: mdi:brightness-4
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+  [[ p ]]_brightness_day:
+    name: [[ bright_name | yaml ]]
+    icon: mdi:brightness-7
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+[%- endif %]
   # SPEC-066: seconds each view stays in rotation.
   [[ p ]]_rotation_s:
     name: [[ rotation_s_name | yaml ]]
@@ -78,6 +145,17 @@ input_boolean:
   [[ p ]]_rotation:
     name: [[ rotation_name | yaml ]]
     icon: mdi:rotate-right
+[%- if host and presence %]
+  # The screen follows the room's presence, as Ramka does: off when nobody is there, on when someone comes.
+  [[ p ]]_follow_presence:
+    name: [[ follow_name | yaml ]]
+    icon: mdi:motion-sensor
+[%- endif %]
+[%- if host and light %]
+  [[ p ]]_auto_brightness:
+    name: [[ auto_name | yaml ]]
+    icon: mdi:brightness-auto
+[%- endif %]
 [%- for id, label, icon in views %]
 [%- set view_switch = name ~ ' ' ~ (label | lower) %]
   [[ p ]]_view_[[ id ]]:
@@ -134,4 +212,70 @@ utility_meter:
     unique_id: [[ p ]]_hearing_week_energy
     source: sensor.[[ p ]]_sound_dose
     cycle: weekly
+[%- endif %]
+[%- if host and (presence or light) %]
+
+automation:
+[%- if presence %]
+  - id: [[ p ]]_presence_off
+    alias: [[ off_alias | yaml ]]
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: [[ presence | tojson ]]
+        to: "off"
+    actions:
+      - delay:
+          minutes: "{{ states('input_number.[[ p ]]_presence_off_min') | int(10) }}"
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_follow_presence
+        state: "on"
+      - condition: state
+        entity_id: [[ presence | tojson ]]
+        state: "off"
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.[[ host ]]}
+  - id: [[ p ]]_presence_on
+    alias: [[ on_alias | yaml ]]
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: [[ presence | tojson ]]
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_follow_presence
+        state: "on"
+    actions:
+      - action: input_boolean.turn_on
+        target: {entity_id: input_boolean.[[ host ]]}
+[%- endif %]
+[%- if light %]
+  # A step of 5 % or more only: the backlight is written over DDC/CI, which is slow.
+  - id: [[ p ]]_auto_brightness
+    alias: [[ light_alias | yaml ]]
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: [[ light | tojson ]]
+      - trigger: state
+        entity_id: [input_boolean.[[ p ]]_auto_brightness, input_number.[[ p ]]_brightness_dark, input_number.[[ p ]]_brightness_day]
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_auto_brightness
+        state: "on"
+      - condition: template
+        value_template: "{{ states([[ light | tojson ]]) | is_number }}"
+    actions:
+      - variables:
+          lo: "{{ states('input_number.[[ p ]]_brightness_dark') | float(10) }}"
+          hi: "{{ states('input_number.[[ p ]]_brightness_day') | float(70) }}"
+          lux: "{{ [states([[ light | tojson ]]) | float(0), 0] | max }}"
+          target: "{{ ((lo + (hi - lo) * ([log(lux + 1, 10) / log(301, 10), 1] | min)) / 5) | round(0) * 5 }}"
+      - condition: template
+        value_template: "{{ (target - states('input_number.[[ host ]]_brightness') | float(0)) | abs >= 5 }}"
+      - action: input_number.set_value
+        target: {entity_id: input_number.[[ host ]]_brightness}
+        data: {value: "{{ target }}"}
+[%- endif %]
 [%- endif %]

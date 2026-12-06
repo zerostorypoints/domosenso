@@ -3,10 +3,11 @@
 
 export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'vinyl'];
 
-/** The views that are on and have something to show. ctx: {playing, lyrics, vinyl}. */
+/** The views that are on and have something to show. ctx: {playing, vinyl}. Lyrics show while music
+ * plays, also to say that none were found. */
 export function availableViews(ctx, enabled) {
   const has = {
-    now_playing: true, lyrics: ctx.playing && ctx.lyrics, room: true,
+    now_playing: true, lyrics: ctx.playing, room: true,
     sound: ctx.playing, listening: true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
@@ -22,4 +23,15 @@ export function chooseView({ rotation, chosen, current, available, elapsedMs = 0
   }
   if (elapsedMs < periodMs) return current;
   return available[(available.indexOf(current) + 1) % available.length];
+}
+
+/** The view a swipe goes to: dir 1 the next available, -1 the previous, round. */
+export function stepView(available, current, dir) {
+  if (!available.length) return 'now_playing';
+  const at = available.indexOf(current);
+  if (at < 0) {
+    const order = dir > 0 ? VIEWS.slice(VIEWS.indexOf(current) + 1) : VIEWS.slice(0, VIEWS.indexOf(current)).reverse();
+    return order.find((v) => available.includes(v)) ?? available[dir > 0 ? 0 : available.length - 1];
+  }
+  return available[(at + (dir > 0 ? 1 : -1) + available.length) % available.length];
 }

@@ -45,7 +45,11 @@
         "playing": "na gramofonie",
         "ended": "Strona skończona",
         "turn": "Czas odwrócić płytę"
-      }
+      },
+      "lyrics_looking": "Szukam tekstu",
+      "lyrics_none": "Nie znaleziono tekstu tego utworu",
+      "lyrics_instrumental": "Instrumentalny",
+      "other": "Inne"
     }
   }
 }

@@ -102,6 +102,40 @@ the minutes since the side began on a groove spiral (a typical side, 22 min, wal
 the edge to the label); after the end: "Side finished after 21 min". Nothing is identified: the
 record's name stays the listener's.
 
+## Amendment 1 (2026-12-06): after the first evening on the screen
+
+The maintainer's verdict: the views' look is right; Room, Listening and the idle clock suit a quiet
+room; Sound is a detail to look at on demand (Pocket later), rotation stays but is not yet settled.
+Changes:
+
+- **Now playing**: a long artist line (five names) is cut at two lines, and title and artist shrink
+  together until both fit; nothing leaves the top of the screen. The quiet line shows where the
+  music comes from (the service sensor, else the source's name: "Roon"), its quality (the quality
+  sensor, else the codec: "FLAC 24-bit") and the bitrate now ("706 kbps"), each only when known.
+- **Cover margin** from the sofa: `input_number.<prefix>_cover_margin` (px at 720; the class's 36
+  when unset).
+- **Black's accent**: `input_select.<prefix>_accent`: Grey (black and white, as before), Amber,
+  Sage, Dusk blue, Rose, Lilac: muted, 4.5:1 on black, on the same few elements as before (ridge,
+  progress, disc label, ring); the text stays white. Warm card keeps its amber.
+- **Lyrics**: lines wrap (current line up to three, smaller as it grows; the others two) instead of
+  an ellipsis. The view shows whenever music plays and says "Looking for the lyrics", "No lyrics
+  found for this track" or "Instrumental". The line comes 0.25 s early, plus
+  `input_number.<prefix>_lyrics_offset` (−5…+5 s) for a player that reports its position late.
+- **Listening**: one row per source (five at most, the rest "Other"), its name in its own fixed
+  colour, a bar, the hours; large enough for 3 m. Fixed colours for well-known sources, the home's
+  own by `source_colours`.
+- **Swipe**: left or right on the touch screen goes to the next or previous view; without rotation it
+  sets `input_select.<prefix>_view`, so a phone, Pocket or a knob shares the choice (their controls
+  are a later step).
+- **Power and light** (with `screen_host`): `input_boolean.<prefix>_follow_presence` turns the
+  screen off after `<prefix>_presence_off_min` minutes of an empty room and on when someone comes
+  (`presence_sensor`, e.g. the room's radar); `input_boolean.<prefix>_auto_brightness` sets the
+  screen-host's brightness from `light_sensor` on a log scale between
+  `<prefix>_brightness_dark` (0 lx) and `<prefix>_brightness_day` (300 lx), in steps of 5 % (DDC/CI
+  writes are slow). The panel has no light sensor of its own.
+- **Vinyl** shows little that now playing does not; it stays a prototype, a candidate to fold into
+  the Record layout as the side's minutes.
+
 ## Inputs (all optional; a view without its data is not available)
 
 | name | type | example |
@@ -114,6 +148,8 @@ record's name stays the listener's.
 | `source_totals` | map label → entity_id (h, total) | `{Spotify: sensor.…_total}` |
 | `quality_totals` | map label → entity_id (h, total) | `{Hi-res: …, Lossless: …}` |
 | `vinyl_sources` | list of source names | `[Analogue 1]` |
+| `source_colours` | map label → #hex | `{Spotify: "#86b38f"}` |
+| `light_sensor` | entity_id (lx) | the room's light |
 
 ## Research notes for later rounds (asked by the maintainer)
 

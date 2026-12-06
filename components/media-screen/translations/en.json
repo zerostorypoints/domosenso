@@ -45,7 +45,11 @@
         "playing": "on the turntable",
         "ended": "Side finished",
         "turn": "Time to turn it over"
-      }
+      },
+      "lyrics_looking": "Looking for the lyrics",
+      "lyrics_none": "No lyrics found for this track",
+      "lyrics_instrumental": "Instrumental",
+      "other": "Other"
     }
   }
 }

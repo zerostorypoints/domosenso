@@ -139,6 +139,30 @@ test("the line and the fill are both set as variables", async () => {
 test("the cover and the TV square keep a margin from the screen's edges", async () => {
   const el = await card();
   const css = el.shadowRoot.querySelector("style").textContent;
-  assert.match(css, /\.cover, \.source \{ position: absolute; left: 36px; top: 36px; width: 648px; height: 648px;/);
   el.remove();
+  assert.match(css, /\.cover, \.source \{ position: absolute; left: var\(--inset, 36px\); top: var\(--inset, 36px\); width: calc\(720px - 2 \* var\(--inset, 36px\)\);/);
+});
+
+test("the cover's margin comes from its helper, in px at the 720 px reference", async () => {
+  const el = await card({ "input_number.media_screen_cover_margin": st("56") });
+  const inset = q(el, ".root").style.getPropertyValue("--inset");
+  el.remove();
+  assert.equal(inset, "56px");
+});
+
+test("the quiet line: the service, the quality from the codec when no quality sensor says it, the bitrate now", async () => {
+  const el = await card({ "sensor.quality": st(""), "sensor.service": st(""), "sensor.codec": st("Free Lossless Audio Codec (FLAC 24bit)"),
+    "sensor.bitrate": st("1364"), "sensor.source": st("Naim Uniti Star · Roon") },
+  { codec_sensor: "sensor.codec", bitrate_sensor: "sensor.bitrate", source_sensor: "sensor.source" });
+  const line = [...el.shadowRoot.querySelectorAll(".quiet span")].map((x) => x.textContent);
+  el.remove();
+  assert.deepEqual(line, ["Roon", "FLAC 24-bit", "1 364 kbps"]);
+});
+
+test("in Black, the chosen accent colours the line; the text stays white", async () => {
+  const el = await card({ "input_select.media_screen_background_style": st("Black"), "input_select.media_screen_accent": st("Amber") });
+  const s = q(el, ".root").style;
+  const got = [s.getPropertyValue("--tint"), s.getPropertyValue("--ink")];
+  el.remove();
+  assert.deepEqual(got, ["#e0a35e", "#f2f2f2"]);
 });

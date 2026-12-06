@@ -1,12 +1,14 @@
 // The media screen's views beside now playing (SPEC-066, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
-// level), Listening (this week's hours, sources as record spines, quality share) and Vinyl (the side
+// level), Listening (this week's hours per source, each in its own colour, quality share) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
 
 import { RollingMean, levelWord } from "./lib/dose.js";
 import { parseLrc, lineAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
+import { codecWord, bitDepth, isLossy } from "./lib/format.js";
+import { sourceColour } from "./lib/accents.js";
 
 const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/,/g, " ") : "–");
 /** Hours: one decimal below 10, none above; no trailing .0. */
@@ -39,14 +41,17 @@ export function viewStyle(g) {
 .room .share span { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(16)}px; line-height: 1.2; max-width: ${s(260)}px; }
 
 /* lyrics */
-.lyrics .art { position: absolute; left: ${g.inset}px; top: ${g.inset}px; width: ${g.cover - 2 * g.inset}px; height: ${g.cover - 2 * g.inset}px; object-fit: cover; }
+.lyrics .art { position: absolute; left: var(--inset, ${g.inset}px); top: var(--inset, ${g.inset}px); width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px));
+  height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; }
 .lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
   display: flex; flex-direction: column; justify-content: center; }
-.lyrics .prev, .lyrics .next { font-size: ${s(50)}px; line-height: 1.2; color: var(--ink3); min-height: ${s(60)}px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyrics .prev, .lyrics .next { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(53)}px; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lyrics .prev { opacity: 0.55; }
-.lyrics .cur { font-size: ${s(98)}px; line-height: 1.08; margin: ${s(30)}px 0; min-height: ${s(106)}px;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.35s ease; }
+.lyrics .cur { font-size: ${s(92)}px; line-height: 1.08; margin: ${s(28)}px 0; min-height: ${s(100)}px; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
+.lyrics .cur.long { font-size: ${s(74)}px; } .lyrics .cur.longer { font-size: ${s(60)}px; }
+.lyrics .status { font-size: ${s(64)}px; color: var(--ink3); }
 .lyrics .caption { left: ${g.cover + g.side}px; }
 
 /* sound */
@@ -63,22 +68,21 @@ export function viewStyle(g) {
 
 /* listening */
 .listening .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; }
-.listening .h { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
-.listening .h small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
+.listening .hours .h { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.listening .hours .h small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
 .listening .wk { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; }
 .listening .tracks { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
-.listening .shelf { position: absolute; left: ${s(800)}px; right: ${s(96)}px; top: ${s(96)}px; height: ${s(380)}px;
-  display: flex; align-items: flex-end; gap: ${s(10)}px; }
-.listening .spine { position: relative; height: 100%; flex: none; border-radius: ${s(3)}px; background: color-mix(in srgb, var(--fill) 34%, var(--field)); }
-.listening .spine:nth-child(2n) { background: color-mix(in srgb, var(--tint) 30%, var(--field)); }
-.listening .spine span { position: absolute; left: 50%; bottom: ${s(18)}px; transform-origin: 0 50%; transform: rotate(-90deg) translateY(-50%);
-  font-size: ${s(30)}px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
-.listening .spine i { position: absolute; top: ${-s(46)}px; left: 0; font-style: normal; font-size: ${s(30)}px; color: var(--ink3); white-space: nowrap; }
-.listening .quality { position: absolute; left: ${s(800)}px; right: ${s(96)}px; top: ${s(506)}px; }
+.listening .shelf { position: absolute; left: ${s(760)}px; right: ${s(96)}px; top: ${s(84)}px; display: flex; flex-direction: column; gap: ${s(22)}px; }
+.listening .src { display: grid; grid-template-columns: ${s(250)}px 1fr ${s(150)}px; align-items: center; column-gap: ${s(28)}px; font-size: ${s(48)}px; line-height: 1; }
+.listening .src .name { color: var(--c); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.listening .src .bar { height: ${s(30)}px; border-radius: ${s(15)}px; background: color-mix(in srgb, var(--ink3) 14%, transparent); }
+.listening .src .bar b { display: block; height: 100%; min-width: ${s(30)}px; border-radius: ${s(15)}px; background: var(--c); }
+.listening .src .hrs { color: var(--ink2); text-align: right; }
+.listening .quality { position: absolute; left: ${s(760)}px; right: ${s(96)}px; bottom: ${s(70)}px; }
 .listening .qbar { display: flex; height: ${s(12)}px; border-radius: ${s(6)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 25%, transparent); }
 .listening .qbar b { height: 100%; background: var(--ink2); }
 .listening .qbar b:nth-child(2) { background: var(--tint); } .listening .qbar b:nth-child(3) { background: var(--fill); } .listening .qbar b:nth-child(4) { background: var(--ink3); }
-.listening .qtext { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(18)}px; display: flex; flex-wrap: wrap; column-gap: ${s(40)}px; }
+.listening .qtext { font-size: ${s(40)}px; color: var(--ink3); margin-top: ${s(18)}px; display: flex; flex-wrap: wrap; column-gap: ${s(40)}px; }
 
 /* vinyl */
 .vinyl canvas { position: absolute; left: ${s(40)}px; top: 0; }
@@ -167,25 +171,27 @@ export class LyricsView extends View {
     super(deck, "lyrics");
     this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="next serif"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
-    this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2;
+    this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
   }
   /** Asks LRCLIB once per track; `available` says whether there is something to show. */
   async load(track) {
     const key = [track.title, track.artist, track.album, Math.round(track.duration || 0)].join("|");
-    if (key === this.key) return; this.key = key; this.lines = null; this.plain = null; this.shown = -2;
+    if (key === this.key) return; this.key = key; this.lines = null; this.plain = null; this.shown = -2; this.status = "looking";
     if (this.cache.has(key)) return this._use(this.cache.get(key));
     const url = lrclibUrl(track);
-    if (!url || !globalThis.fetch) return;
+    if (!url || !globalThis.fetch) { this.status = "none"; return; }
     let rec = null;
     try { const r = await fetch(url); if (r.ok) rec = await r.json(); } catch (err) { /* offline: no lyrics */ }
     this.cache.set(key, rec);
     if (this.key === key) this._use(rec);
   }
   _use(rec) {
-    if (!rec || rec.instrumental) return;
-    const lines = parseLrc(rec.syncedLyrics);
+    this.shown = -2;
+    if (rec?.instrumental) { this.status = "instrumental"; return; }
+    const lines = parseLrc(rec?.syncedLyrics);
     if (lines.length) this.lines = lines;
-    else if (rec.plainLyrics) this.plain = String(rec.plainLyrics).split(/\r?\n/).filter((l) => l.trim());
+    else if (rec?.plainLyrics) this.plain = String(rec.plainLyrics).split(/\r?\n/).filter((l) => l.trim());
+    this.status = this.lines || this.plain ? "" : "none";
     this.deck._refresh();
   }
   get available() { return !!(this.lines || this.plain); }
@@ -198,7 +204,18 @@ export class LyricsView extends View {
   }
   frame() {
     if (!this.player) return;
-    const pos = positionNow(this.player.attributes, this.player.state, Date.now());
+    if (this.status) {   // looking, none found, instrumental: one quiet line where the lyrics would be
+      if (this.shown === this.status) return; this.shown = this.status;
+      this.$(".prev").textContent = ""; this.$(".next").textContent = "";
+      const cur = this.$(".cur"); cur.className = "cur serif status"; cur.style.opacity = 1;
+      cur.textContent = this.t({ looking: "card.views.lyrics_looking", none: "card.views.lyrics_none", instrumental: "card.views.lyrics_instrumental" }[this.status]);
+      return;
+    }
+    // the line shows a little early: the fade, and a player that reports its position late
+    // (input_number.<prefix>_lyrics_offset, seconds, set from the sofa)
+    const offset = this.deck._num(`input_number.${this.deck._cfg.prefix}_lyrics_offset`) ?? 0;
+    const raw = positionNow(this.player.attributes, this.player.state, Date.now());
+    const pos = raw === null ? null : raw + 0.25 + offset;
     let i = -1, list = null;
     if (this.lines) { list = this.lines.map((l) => l.text); i = pos === null ? -1 : lineAt(this.lines, pos); }
     else if (this.plain) {
@@ -207,14 +224,15 @@ export class LyricsView extends View {
     }
     if (!list || i === this.shown) return;
     this.shown = i;
-    const cur = this.$(".cur");
+    const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");
     cur.style.opacity = 0;
     setTimeout(() => {
       this.$(".prev").textContent = list[i - 1] ?? "";
-      cur.textContent = i < 0 ? "" : (list[i] || "♪");
+      cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
+      cur.textContent = text;
       this.$(".next").textContent = list[i + 1] ?? "";
       cur.style.opacity = 1;
-    }, 300);
+    }, 150);
   }
 }
 
@@ -232,11 +250,8 @@ export class SoundView extends View {
   update(d) {
     const now = Date.now();
     const codec = String(d.codec || "");
-    const name = /flac/i.test(codec) ? "FLAC" : /alac/i.test(codec) ? "ALAC" : /aac/i.test(codec) ? "AAC" : /mp3|mpeg/i.test(codec) ? "MP3"
-      : /wav|pcm/i.test(codec) ? "PCM" : /dsd|dsf|dff/i.test(codec) ? "DSD" : codec.split(/[\s(]/)[0] || "–";
-    this.$(".codec").textContent = name;
-    const bits = (codec.match(/(\d{2})\s*-?\s*bit/i) || [])[1];
-    const lossy = /aac|mp3|mpeg|ogg|vorbis|opus/i.test(codec);
+    this.$(".codec").textContent = codecWord(codec) || "–";
+    const bits = bitDepth(codec), lossy = isLossy(codec);
     this.$(".depth").textContent = bits ? this.t("card.views.bits", { n: bits }) : codec ? this.t(lossy ? "card.views.lossy" : "card.views.lossless") : "";
     const kbps = Number(d.bitrate);
     this.$(".kbps").innerHTML = kbps > 0 ? `${fmt(kbps)}<small>kbps</small>` : "";
@@ -285,14 +300,15 @@ export class ListeningView extends View {
     this.$(".h .v").textContent = hrs(d.hoursWeek);
     this.$(".wk").textContent = this.t("card.views.this_week");
     this.$(".tracks").textContent = Number.isFinite(d.tracksWeek) ? this.t("card.views.tracks", { n: fmt(d.tracksWeek) }) : "";
-    const src = (d.sources || []).filter((x) => x.hours > 0.05).sort((a, b) => b.hours - a.hours);
-    const total = src.reduce((s, x) => s + x.hours, 0), shelf = this.$(".shelf");
-    const width = (shelf.clientWidth || this.s(1024)) - this.s(10) * Math.max(0, src.length - 1);
-    shelf.innerHTML = src.map((x) => {
-      const w = Math.max(this.s(26), Math.round(width * x.hours / (total || 1)));
-      // a narrow spine keeps its colour but not its numbers, so neighbours never collide
-      return `<div class="spine" style="width:${w}px">${w >= this.s(96) ? `<i>${hrs(x.hours)} h</i>` : ""}${w >= this.s(44) ? `<span>${esc(x.label)}</span>` : ""}</div>`;
-    }).join("");
+    // the week's sources, the largest first, five rows at most (the rest summed as "Other"); each
+    // source always in its own colour, its name and hours large enough for the sofa
+    const all = (d.sources || []).filter((x) => x.hours > 0.05).sort((a, b) => b.hours - a.hours);
+    const own = this.deck._cfg.source_colours || {};
+    const coloured = all.map((x, k) => ({ ...x, colour: sourceColour(x.label, k, own) }));
+    const rows = coloured.length > 5 ? [...coloured.slice(0, 4), { label: this.t("card.views.other"), hours: coloured.slice(4).reduce((s, x) => s + x.hours, 0), colour: "var(--ink3)" }] : coloured;
+    const top = Math.max(...rows.map((x) => x.hours), 0.001);
+    this.$(".shelf").innerHTML = rows.map((x) => `<div class="src" style="--c:${x.colour}"><span class="name">${esc(x.label)}</span>
+      <span class="bar"><b style="width:${(100 * x.hours / top).toFixed(1)}%"></b></span><span class="hrs">${hrs(x.hours)} h</span></div>`).join("");
     const q = (d.quality || []).filter((x) => x.hours > 0.05), qt = q.reduce((s, x) => s + x.hours, 0);
     this.$(".qbar").innerHTML = q.map((x) => `<b style="width:${(100 * x.hours / (qt || 1)).toFixed(2)}%"></b>`).join("");
     this.$(".qtext").innerHTML = q.map((x) => `<span>${esc(x.label)} ${fmt(100 * x.hours / (qt || 1))} %</span>`).join("");

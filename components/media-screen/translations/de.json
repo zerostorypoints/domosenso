@@ -45,7 +45,11 @@
         "playing": "auf dem Plattenteller",
         "ended": "Seite zu Ende",
         "turn": "Zeit zum Umdrehen"
-      }
+      },
+      "lyrics_looking": "Suche den Songtext",
+      "lyrics_none": "Kein Songtext zu diesem Titel gefunden",
+      "lyrics_instrumental": "Instrumental",
+      "other": "Andere"
     }
   }
 }
