@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace esphome::knob_ui {
 
@@ -28,12 +29,22 @@ static constexpr uint32_t C_FAIR = 0xF5C542;
 static constexpr uint32_t C_POOR = 0xFF7A5C;
 
 // The apps' colours (the header, the value arc, the dots, the launcher's icons): Shortcuts the
-// accent, Media and Light their values' colours, Home the text, Screen purple (the Ramka's series
-// colour graph-color-5 #b388ff, lib/colours.js "purple": every colour above is taken by an app or a
-// level). Room takes its air level's colour (C_GOOD, C_FAIR, C_POOR; C_TEXT without one), so it is
-// not a constant here.
+// accent, Media and Light their values' colours, Home the text. Room takes its air level's colour
+// (C_GOOD, C_FAIR, C_POOR; C_TEXT without one), so it is not a constant here.
+// Each Screen app takes its screen's `tint` (SPEC-059 amendment 26; the integration chooses it):
+// the Ramka purple (the Ramka's series colour graph-color-5 #b388ff, lib/colours.js "purple": every
+// colour above is taken by an app or a level), the media screen pink (graph-color-6 #ff8ac2, the
+// next series colour), any other teal (graph-color-4 #4fd1b5; light blue sits too close to Media's
+// blue, orange to Light's amber).
 static constexpr uint32_t C_SHORTCUTS = C_ACCENT;
 static constexpr uint32_t C_SCREEN = 0xB388FF;
+static constexpr uint32_t C_SCREEN_PINK = 0xFF8AC2;
+static constexpr uint32_t C_SCREEN_TEAL = 0x4FD1B5;
 static constexpr uint32_t C_HOME = C_TEXT;
+
+// A screen's `tint` as its colour; an unknown one (a newer integration's) purple.
+inline uint32_t screen_tint(const std::string &tint) {
+  return tint == "pink" ? C_SCREEN_PINK : tint == "teal" ? C_SCREEN_TEAL : C_SCREEN;
+}
 
 }  // namespace esphome::knob_ui

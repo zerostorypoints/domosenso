@@ -5,6 +5,8 @@
 
 #include <lvgl.h>
 
+#include "ring_layout.h"
+
 namespace esphome::knob_ui {
 
 // One entry of the launcher's ring: an app's icon and its full name; the app's state is the
@@ -15,6 +17,7 @@ struct LauncherEntry {
   std::string name;     // never cut: the entry is as wide as its name
   uint32_t color;       // the app's colour (palette.h): the highlight's edge and icon
   uint32_t icon_color;  // the icon when not highlighted: white, or dimmed grey while its app is idle (off, not playing)
+  bool cut{false};      // a screen's label (the owner names it): cut with "…" where the ring has no room (ring_layout.h)
 };
 
 // One row of the centre's preview: one line, cut with "…" where the ring leaves less room.
@@ -25,15 +28,16 @@ struct CentreRow {
 };
 
 // The launcher (the sofa remote): the apps on a ring, the first at 12 o'clock and the rest
-// clockwise, spread evenly; the centre previews the highlighted app (iteration 2 change: turning
+// clockwise, spread evenly (on a full ring, touching neighbours moved apart: ring_layout.h); the centre previews the highlighted app (iteration 2 change: turning
 // moves the highlight and the preview). The owner (KnobUI) keeps the highlight (a turn moves it
 // entry by entry, wrapping), what each entry stands for, writes the preview and acts on a tap.
 class Launcher {
  public:
-  static constexpr size_t MAX_ENTRIES = 6;
-  // Kept free at the top edge for the owner's battery mark (centre-relative, the mark's 24 px line
-  // from y -176): no entry's box comes into it.
-  static constexpr int TOP_RESERVE_W = 88, TOP_RESERVE_Y1 = -176, TOP_RESERVE_Y2 = -152;
+  // Five apps and up to three Screen apps (SPEC-059 amendment 26).
+  static constexpr size_t MAX_ENTRIES = 8;
+  // Kept free at the top edge for the owner's battery mark (ring_layout.h): no entry's box comes
+  // into it.
+  static constexpr int TOP_RESERVE_Y1 = ring::TOP_RESERVE_Y1;
   static constexpr size_t PREVIEW_ROWS = 4;
   static constexpr size_t CENTRE_ROWS = PREVIEW_ROWS + 1;  // and the alert
 

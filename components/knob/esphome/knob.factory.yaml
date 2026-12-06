@@ -19,4 +19,4 @@ captive_portal:
 improv_serial:
 
 dashboard_import:
-  package_import_url: github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0
+  package_import_url: github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.2.0

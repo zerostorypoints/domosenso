@@ -7,21 +7,16 @@
 #include "esphome/core/log.h"
 
 #include "palette.h"
+#include "ring_layout.h"
 
 namespace esphome::knob_ui {
 
 static const char *const TAG = "knob.launcher";
 
-// The ring: an entry is its icon over its full name in a box as wide as the name (BOX_PAD around
-// it, at least BOX_MIN_W), BOX_H high. Each entry sits on its own spoke as far out as its box
-// allows: the largest distance <= RING_R at which every corner stays within RIM_R of the centre
-// (the screen is round, 180 px; the thin rim at 175). Far-out entries leave the centre free.
-static constexpr int RING_R = 126;
-static constexpr int RIM_R = 172;
-static constexpr int BOX_H = 60;
-static constexpr int BOX_PAD = 12;    // 6 px either side of the name, 2 of them the highlight's edge
-static constexpr int BOX_MIN_W = 72;  // a finger's width, also for "Light"
-static constexpr int BOX_MAX_W = 160;  // a name longer than any translation: cut beyond this
+// The ring's geometry (the boxes, their spokes, the battery mark's place): ring_layout.h.
+using ring::BOX_H;
+using ring::BOX_MIN_W;
+using ring::BOX_PAD;
 static constexpr int ICON_Y = -12;    // the 32 px icon over the 24 px name, 2 px inside the box
 static constexpr int NAME_Y = 16;
 
@@ -48,24 +43,6 @@ static int text_width(const lv_font_t *font, const std::string &text) {
   lv_point_t size;
   lv_text_get_size(&size, text.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   return size.x;
-}
-
-// The largest distance (<= RING_R) at which a w x h box on the spoke at `angle` keeps its far
-// corners inside RIM_R and stays CENTRE_MARGIN clear of the battery mark's place at the top (the
-// 12 o'clock entry sits ~8 px lower for it).
-static int radius_for(float angle, int w, int h) {
-  for (int r = RING_R; r > 0; r--) {
-    const float cx = r * cosf(angle), cy = r * sinf(angle);
-    const float x = fabsf(cx) + w / 2.0f, y = fabsf(cy) + h / 2.0f;
-    if (x * x + y * y > (float) (RIM_R * RIM_R))
-      continue;
-    const bool reserve = cx - w / 2.0f < Launcher::TOP_RESERVE_W / 2.0f + CENTRE_MARGIN &&
-                         cx + w / 2.0f > -Launcher::TOP_RESERVE_W / 2.0f - CENTRE_MARGIN &&
-                         cy - h / 2.0f < Launcher::TOP_RESERVE_Y2 + CENTRE_MARGIN;
-    if (!reserve)
-      return r;
-  }
-  return 0;
 }
 
 static void l_text(lv_obj_t *label, const std::string &text) {
@@ -159,6 +136,17 @@ void Launcher::set_centre(std::vector<CentreRow> rows, const std::string &messag
 void Launcher::render() {
   const size_t n = this->entries_.size();
   this->rect_count_ = 0;
+  // The boxes' widths and spokes together (ring_layout.h): a full ring moves touching neighbours
+  // apart and, where that is not enough, narrows the screens' labels.
+  std::vector<int> name_ws(n);
+  std::vector<bool> cut(n);
+  for (size_t i = 0; i < n; i++) {
+    name_ws[i] = text_width(this->small_, this->entries_[i].name);
+    cut[i] = this->entries_[i].cut;
+  }
+  const ring::Layout ring_layout = ring::layout(name_ws, cut);
+  const std::vector<int> &widths = ring_layout.widths;
+  const std::vector<float> &angles = ring_layout.angles;
   for (size_t i = 0; i < MAX_ENTRIES; i++) {
     lv_obj_t *b = this->boxes_[i];
     if (i >= n) {
@@ -167,22 +155,19 @@ void Launcher::render() {
     }
     l_show(b, true);
     const LauncherEntry &e = this->entries_[i];
-    const int name_w = text_width(this->small_, e.name);
-    const int w = std::max(BOX_MIN_W, std::min(BOX_MAX_W, name_w + BOX_PAD));
+    const int name_w = name_ws[i], w = widths[i];
     lv_obj_set_width(b, w);
-    if (name_w + BOX_PAD > BOX_MAX_W) {
-      lv_obj_set_size(this->names_[i], BOX_MAX_W - BOX_PAD, lv_font_get_line_height(this->small_));
+    if (name_w + BOX_PAD > w) {
+      lv_obj_set_size(this->names_[i], w - BOX_PAD, lv_font_get_line_height(this->small_));
       lv_label_set_long_mode(this->names_[i], LV_LABEL_LONG_MODE_DOTS);
     } else {
       lv_obj_set_size(this->names_[i], LV_SIZE_CONTENT, LV_SIZE_CONTENT);
       lv_label_set_long_mode(this->names_[i], LV_LABEL_LONG_MODE_WRAP);
     }
     // Clockwise from 12 o'clock, as the knob turns.
-    const float angle = -static_cast<float>(M_PI) / 2 + 2 * static_cast<float>(M_PI) * i / n;
-    const int r = radius_for(angle, w, BOX_H);
-    const int x = (int) lroundf(r * cosf(angle)), y = (int) lroundf(r * sinf(angle));
-    lv_obj_align(b, LV_ALIGN_CENTER, x, y);
-    this->rects_[this->rect_count_++] = Rect{x - w / 2, y - BOX_H / 2, x + w - w / 2, y + BOX_H - BOX_H / 2};
+    const ring::Box box = ring::box_at(angles[i], w);
+    lv_obj_align(b, LV_ALIGN_CENTER, box.x1 + w / 2, box.y1 + BOX_H / 2);  // the spoke's point
+    this->rects_[this->rect_count_++] = Rect{box.x1, box.y1, box.x2, box.y2};
     const bool hi = (int) i == this->pick_;
     // The highlight: a chip edged in the app's colour, the name in the text colour.
     lv_obj_set_style_bg_opa(b, hi ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
