@@ -3,7 +3,7 @@
 // tile opens the Air page's full-screen history chart (lib/air-trend-dialog.js) on that meter's
 // power for the last 24 hours, read from this Home Assistant's Recorder; the chart switches to any
 // other meter's power or voltage and to the 4-hour, 7-day and 30-day ranges (the last two plot
-// hourly means). Above the chart of a meter whose device has a meter in Home Assistant's Energy
+// hourly means). Above the chart of a power reading with a meter in Home Assistant's Energy
 // preferences: the energy of the visible range, and its cost when a price is known (`energy`, the
 // home's energy section, names the price; SPEC-066). `trend_events` is the same list the
 // Air tiles read: an item whose `measurement` is a meter's power entity draws its bands or its

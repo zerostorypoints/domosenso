@@ -70,6 +70,8 @@ function withHistory(card, calls) {
   card.hass = {
     ...card._hass,
     callWS(request) {
+      // A home without Energy preferences: Home Assistant answers "No prefs".
+      if (request.type === "energy/get_prefs") return Promise.reject({ code: "not_found" });
       calls.push(request);
       const start = Date.parse(request.start_time) / 1000;
       return Promise.resolve(Object.fromEntries(request.entity_ids.map((id) => [id,
@@ -354,6 +356,23 @@ test("a two-channel plug's power tile reads the meter whose stat_rate it is", as
   await settle();
   const root = dialogRoot();
   try {
+    const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
+    assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a power entity without a device gets the header through stat_rate", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { consumption: [{ stat_consumption: "sensor.desk_energy", stat_rate: "sensor.desk_power" }] });
+  card._hass.entities = {};
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    assert.ok(root.querySelector(".range-energy:not([hidden])"), "header shown");
     const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
     assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
   } finally {

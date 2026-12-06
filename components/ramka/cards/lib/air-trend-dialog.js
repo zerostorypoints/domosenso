@@ -322,9 +322,8 @@ class RamkaAirTrend extends HTMLElement {
       || reading.unit === "W" || reading.unit === "kW";
     const showEnergy = async (reading, start, end, request) => {
       rangeEnergy?.setAttribute("hidden", "");
-      // Without a device on the power entity Energy preferences stay unread (a power entity
-      // without a device matches only through stat_rate, which this skips).
-      if (!withEnergy || !isPower(reading) || !hass.entities?.[reading.entity]?.device_id) return;
+      // A power entity without a device still matches a meter through its stat_rate.
+      if (!withEnergy || !isPower(reading)) return;
       try {
         // A failed preferences read (null) is no meter here; it is asked again on the next chart.
         energySources ??= readMeters(hass).then(async (meters) => ({ meters, price: meters?.length
