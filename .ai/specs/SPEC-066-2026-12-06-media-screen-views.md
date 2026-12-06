@@ -110,11 +110,12 @@ Changes:
 
 - **Now playing**: a long artist line (five names) is cut at two lines, and title and artist shrink
   together until both fit; nothing leaves the top of the screen. The text is the music alone (title,
-  artist). Everything else sits in one corner, in two groups: the signal above (an icon, where it
-  comes from: the service sensor, else the source's name, "Roon"; its quality: the quality sensor,
-  else the codec, "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known), the room
-  below (volume, room level). Where the corner is at the top (Diary, Passage) the format goes under
-  the source. The sound's ridge fades out before the corner.
+  artist); the right corner keeps the room (volume, level) and its empty space. The signal is the
+  cover's label, like the card beside a painting: one small line (an icon, where it comes from: the
+  service sensor, else the source's name, "Roon"; its quality: the quality sensor, else the codec,
+  "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known) at a fixed height from the
+  bottom, at the cover's left edge, on a soft fade of the background: under the cover with a wide
+  margin, on its lower edge with a narrow one.
 - **Cover margin** from the sofa: `input_number.<prefix>_cover_margin` (px at 720; the class's 36
   when unset).
 - **Black's accent**: `input_select.<prefix>_accent`: Grey (black and white, as before), Amber,

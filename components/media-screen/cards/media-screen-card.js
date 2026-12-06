@@ -75,11 +75,16 @@ canvas { position: absolute; pointer-events: none; }
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
 .levels p.empty { display: none; }
-/* the corner holds what is not the music itself: the signal (where it comes from, its format) above,
-   the room (volume, level) below, a wider gap between the two groups */
-.levels .stream { margin-bottom: ${s(16)}px; gap: ${s(18)}px; }
-.levels .stream .fmt:empty { display: none; }
-.levels .stream .fmt { margin-left: ${s(10)}px; }
+/* the signal (where the music comes from, its format) is the cover's label: at a fixed height from the
+   bottom, at the cover's left edge, on a soft fade of the field. With a wide margin it sits under the
+   cover, with a narrow one on it; the right side keeps only the room (volume, level). */
+.signal { position: absolute; z-index: 3; margin: 0; left: calc(var(--inset, ${g.inset}px) - ${s(30)}px); bottom: ${s(4)}px;
+  padding: ${s(14)}px ${s(30)}px; display: flex; align-items: center; gap: ${s(14)}px; white-space: nowrap;
+  font-size: ${s(34)}px; font-weight: 500; line-height: 1; color: var(--ink2);
+  background: radial-gradient(farthest-side, color-mix(in srgb, var(--field) 82%, transparent) 55%, transparent); }
+.signal svg { width: ${s(28)}px; height: ${s(28)}px; opacity: 0.8; }
+.signal .fmt { margin-left: ${s(8)}px; color: var(--ink3); white-space: pre; }
+.signal .fmt:empty, .signal.empty { display: none; }
 .levels svg { width: ${Math.round(g.quiet * 0.77)}px; height: ${Math.round(g.quiet * 0.77)}px; opacity: 0.8; }
 .progress { position: absolute; left: ${g.cover}px; right: 0; bottom: 0; height: ${s(5)}px; z-index: 3; display: none; }
 .progress i, .progress b { position: absolute; top: 0; bottom: 0; left: 0; background: var(--tint); }
@@ -109,10 +114,10 @@ canvas { position: absolute; pointer-events: none; }
 
 /* sleeve: the text high, the sound in a band below it */
 /* the text ends above the corner's three rows (it reaches up to about 420 px) */
-.sleeve .text { justify-content: flex-end; padding-bottom: ${s(330)}px; }
+.sleeve .text { justify-content: flex-end; padding-bottom: ${s(250)}px; }
 .sleeve .disc, .record .ridge, .diary-l .ridge, .diary-l .disc, .passage .ridge, .passage .disc, .portrait .disc { display: none; }
 /* record: the disc out of the sleeve, the text to its right */
-.record .text { left: ${g.cover + s(430)}px; justify-content: center; padding-bottom: ${s(300)}px; }
+.record .text { left: ${g.cover + s(430)}px; justify-content: center; }
 .record .quiet { max-width: calc(100% - ${s(360)}px); }   /* wraps before the levels' corner */
 /* diary: the track at the top, today below */
 .diary-l .text { justify-content: flex-start; padding-top: ${s(72)}px; }
@@ -121,10 +126,7 @@ canvas { position: absolute; pointer-events: none; }
 .diary-l .diary { display: block; }
 .diary-l .levels, .passage .levels { top: ${g.padTop - s(12)}px; bottom: auto; }
 /* with the levels in the top-right corner the title stops short of them */
-.diary-l .text, .passage .text { right: ${g.side + s(380)}px; }
-/* there the corner is narrow: the format goes under the source, right-aligned */
-.diary-l .levels .stream, .passage .levels .stream { flex-wrap: wrap; justify-content: flex-end; max-width: ${s(380)}px; row-gap: ${s(14)}px; }
-.diary-l .levels .stream .fmt, .passage .levels .stream .fmt { flex-basis: 100%; margin-left: 0; text-align: right; }
+.diary-l .text, .passage .text { right: ${g.side + s(340)}px; }
 /* passage: the time fills the field */
 .passage .text { justify-content: center; padding-bottom: ${s(120)}px; }
 .passage .progress { display: none; }
@@ -196,7 +198,8 @@ class MediaScreenCard extends HTMLElement {
 <div class="source">${ICON_TV}</div>
 <div class="fill"></div>
 <div class="text"><div class="head"><h1 class="title"></h1><p class="artist"></p></div><p class="quiet"><span class="q2"></span><span class="q1"></span><span class="q3"></span></p></div>
-<div class="levels"><p class="stream"><span>${ICON_SOURCE}</span><span class="src"></span><span class="fmt"></span></p><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
+<p class="signal stream"><span>${ICON_SOURCE}</span><span class="src"></span><span class="fmt"></span></p>
+<div class="levels"><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
 <div class="progress"><i></i><b></b></div>
 <div class="times"><span class="elapsed"></span><span class="total"></span></div>
 <div class="diary"><div class="nums"><span class="big"></span><span class="small"></span></div>
@@ -401,7 +404,7 @@ class MediaScreenCard extends HTMLElement {
     ctx.globalAlpha = this._colours.fillAlpha * (l === "portrait" ? 1.3 : 1); ctx.fillStyle = this._colours.fill; ctx.fill();
     path(); ctx.globalAlpha = 0.6; ctx.strokeStyle = this._colours.tint; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
     // the line fades out before the levels, so they sit on calm ground
-    const from = w - 760 * g.width / 1920, to = w - 520 * g.width / 1920;
+    const from = w - 470 * g.width / 1920, to = w - 250 * g.width / 1920;
     const fade = ctx.createLinearGradient(from, 0, to, 0);
     fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(1, "rgba(0,0,0,1)");
     ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = fade; ctx.fillRect(from, 0, w, h);
