@@ -204,11 +204,11 @@ A panel like the 12.3" bar has no presence or light sensor of its own; the room 
 a tablet's light sensor). They belong to the device, not to what it shows, and a person picks them
 in Home Assistant, not in an inputs file: nothing is guessed.
 
-- `input_select.<prefix>_presence`: None, or one of the home's binary sensors with device class
-  presence, occupancy or motion; `input_select.<prefix>_light`: None, or one of its illuminance
+- `input_select.<prefix>_presence`: "No sensor", or one of the home's binary sensors with device class
+  presence, occupancy or motion; `input_select.<prefix>_light`: "No sensor", or one of its illuminance
   sensors. The options are filled at start and every 10 minutes; the choice is kept in
   `input_text.<prefix>_presence_choice` / `_light_choice` across restarts (as the content list does).
-  None by default.
+  "No sensor" by default ("None" would reach an action as no value).
 - `input_boolean.<prefix>_follow_presence`: the switch goes off after
   `input_number.<prefix>_presence_off_min` minutes of the chosen sensor off, on when it turns on.
 - `input_boolean.<prefix>_auto_brightness`: every minute, the brightness helper from the chosen

@@ -105,16 +105,16 @@ input_select:
     icon: mdi:television-guide
     options: ["None"]
   # Amendment 2: the room's sensors, chosen in HA among the home's presence, occupancy and motion
-  # sensors and its illuminance sensors (options filled below). None until a person chooses one:
+  # sensors and its illuminance sensors (options filled below). No sensor until a person chooses one:
   # a panel has no sensor of its own, and a guess would switch the screen by the wrong room.
   [[ prefix ]]_presence:
     name: [[ presence_name | yaml ]]
     icon: mdi:motion-sensor
-    options: ["None"]
+    options: ["No sensor"]
   [[ prefix ]]_light:
     name: [[ light_name | yaml ]]
     icon: mdi:brightness-auto
-    options: ["None"]
+    options: ["No sensor"]
 
 input_text:
   # The last choice: an input_select comes back from a restart with its YAML options (None only),
@@ -145,27 +145,27 @@ automation:
     actions:
       - variables:
           presence: >-
-            {{ ['None'] + (states.binary_sensor | selectattr('attributes.device_class', 'defined')
+            {{ ['No sensor'] + (states.binary_sensor | selectattr('attributes.device_class', 'defined')
                | selectattr('attributes.device_class', 'in', ['presence', 'occupancy', 'motion'])
                | map(attribute='entity_id') | sort | list) }}
           light: >-
-            {{ ['None'] + (states.sensor | selectattr('attributes.device_class', 'defined')
+            {{ ['No sensor'] + (states.sensor | selectattr('attributes.device_class', 'defined')
                | selectattr('attributes.device_class', 'eq', 'illuminance')
                | map(attribute='entity_id') | sort | list) }}
           p_choice: "{{ states('input_text.[[ prefix ]]_presence_choice') }}"
           l_choice: "{{ states('input_text.[[ prefix ]]_light_choice') }}"
       - action: input_select.set_options
         target: {entity_id: input_select.[[ prefix ]]_presence}
-        data: {options: "{{ presence if p_choice in presence or p_choice in ['', 'None', 'unknown'] else presence + [p_choice] }}"}
+        data: {options: "{{ presence if p_choice in presence or p_choice in ['', 'No sensor', 'unknown'] else presence + [p_choice] }}"}
       - action: input_select.set_options
         target: {entity_id: input_select.[[ prefix ]]_light}
-        data: {options: "{{ light if l_choice in light or l_choice in ['', 'None', 'unknown'] else light + [l_choice] }}"}
-      - if: "{{ p_choice not in ['', 'None', 'unknown'] }}"
+        data: {options: "{{ light if l_choice in light or l_choice in ['', 'No sensor', 'unknown'] else light + [l_choice] }}"}
+      - if: "{{ p_choice not in ['', 'No sensor', 'unknown'] }}"
         then:
           - action: input_select.select_option
             target: {entity_id: input_select.[[ prefix ]]_presence}
             data: {option: "{{ p_choice }}"}
-      - if: "{{ l_choice not in ['', 'None', 'unknown'] }}"
+      - if: "{{ l_choice not in ['', 'No sensor', 'unknown'] }}"
         then:
           - action: input_select.select_option
             target: {entity_id: input_select.[[ prefix ]]_light}
@@ -177,6 +177,7 @@ automation:
       - trigger: state
         entity_id: [input_select.[[ prefix ]]_presence, input_select.[[ prefix ]]_light]
     conditions:
+      # "None" would reach the action as no value at all, hence "No sensor"
       - "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
     actions:
       - action: input_text.set_value
