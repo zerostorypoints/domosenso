@@ -5,6 +5,11 @@
 //
 //   node tools/dev_home/phone_audit.mjs --name <demo> [--out <dir>] [--dashboard dashboard-pocket-en/home]
 //        [--routes home:#/,...] [--sizes 360x780,375x667,390x844,412x915,440x956,844x390] [--target 44]
+//        [--lrclib <file>]
+//
+// A route may end with `>` and a CSS selector, clicked after the page opens, for a view that is not a
+// route of its own (Media's views: `lyrics:#/media>.media .seg [data-tab="lyrics"]`). --lrclib answers
+// LRCLIB lookups with a local file, as screenshots.mjs does.
 //
 // Prints one line per finding and ends with `ok` or `FAIL <n> findings`; with --out also writes a
 // screenshot per size and route.
@@ -31,6 +36,7 @@ const { values: o } = parseArgs({ options: {
   routes: { type: "string", default: DEFAULT_ROUTES },
   sizes: { type: "string", default: "360x780,375x667,390x844,412x915,440x956,844x390" },
   target: { type: "string", default: "44" },
+  lrclib: { type: "string" },
 } });
 if (!o.name) throw new Error("--name is required");
 const dev = path.join(root, ".domosenso/dev");
@@ -117,13 +123,22 @@ for (const size of o.sizes.split(",")) {
   const [w, h] = size.split("x").map(Number);
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   await context.addInitScript((t) => localStorage.setItem("hassTokens", JSON.stringify(t)), { ...auth, hassUrl: base, token_type: "Bearer" });
+  if (o.lrclib) {
+    const body = fs.readFileSync(path.resolve(o.lrclib), "utf8");
+    await context.route("https://lrclib.net/api/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body }));
+  }
   const page = await context.newPage();
   let first = true;
-  for (const [name, hash] of o.routes.split(",").map((s) => s.split(/:(.*)/s))) {
+  for (const [name, target_] of o.routes.split(",").map((s) => s.split(/:(.*)/s))) {
+    const [hash, click] = target_.split(/>(.*)/s);
     if (first) await page.goto(`${base}/${o.dashboard}${hash}`, { waitUntil: "networkidle" });
     else await page.evaluate((x) => { location.hash = x; }, hash);
     await page.waitForTimeout(first ? 4000 : 1800);
     first = false;
+    if (click) {
+      await page.locator(click).first().click({ force: true });
+      await page.waitForTimeout(1500);
+    }
     const findings = [...new Set(await page.evaluate(measure, target))];
     for (const f of findings) console.log(`${size} ${name}: ${f}`);
     failures += findings.length;
