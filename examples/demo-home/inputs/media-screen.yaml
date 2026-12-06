@@ -4,7 +4,7 @@ prefix: living_room_media
 name: Living room media
 class: bar-1920x720
 dashboard_url: living-room-media
-media_player: media_player.living_room
+media_player: media_player.living_room_speaker
 spectrum_sensor: sensor.living_room_audio_sensor_spectrum
 level_sensor: sensor.living_room_audio_sensor_sound_level
 level_offset: sensor.living_room_spl_offset
