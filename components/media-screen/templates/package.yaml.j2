@@ -18,7 +18,6 @@
 [%- set energy_name = name ~ ' sound energy' -%]
 [%- set accent_name = name ~ ' accent' -%]
 [%- set margin_name = name ~ ' cover margin' -%]
-[%- set hue_name = name ~ ' cover hue' -%]
 [%- set lyrics_offset_name = name ~ ' lyrics timing' -%]
 [%- set follow_name = name ~ ' follows presence' -%]
 [%- set away_name = name ~ ' off after' -%]
@@ -86,16 +85,6 @@ input_number:
     max: 120
     step: 4
     unit_of_measurement: px
-    mode: slider
-  # Turns the cover's colours (degrees; + towards yellow) for a panel that shows them otherwise than
-  # the source does; the cover alone, the text and the white stay.
-  [[ p ]]_cover_hue:
-    name: [[ hue_name | yaml ]]
-    icon: mdi:palette-advanced
-    min: -30
-    max: 30
-    step: 1
-    unit_of_measurement: "°"
     mode: slider
   # Lyrics earlier (+) or later (-) than the player's position says, for a player that reports late.
   [[ p ]]_lyrics_offset:

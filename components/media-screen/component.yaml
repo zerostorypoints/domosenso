@@ -92,7 +92,6 @@ provides:
     - {id: "sensor.<prefix>_hearing_week", stability: additive-only, note: "SPEC-066 prototype, with room_level_sensor: this week's share of the WHO-ITU H.870 allowance, %"}
     - {id: "input_select.<prefix>_accent", stability: additive-only, note: "SPEC-066 prototype: Black's accent, Grey | Amber | Sage | Dusk blue | Rose | Lilac"}
     - {id: "input_number.<prefix>_cover_margin", stability: additive-only, note: "SPEC-066 prototype: the cover's margin, px at 720"}
-    - {id: "input_number.<prefix>_cover_hue", stability: additive-only, note: "SPEC-066 prototype: the cover's hue correction, degrees, -30..30"}
     - {id: "input_number.<prefix>_lyrics_offset", stability: additive-only, note: "SPEC-066 prototype: lyrics earlier (+) or later (-), s"}
     - {id: "input_boolean.<prefix>_follow_presence", stability: additive-only, note: "SPEC-066 prototype, with screen_host and presence_sensor: the screen off when the room is empty, on when someone comes"}
     - {id: "input_number.<prefix>_presence_off_min", stability: additive-only, note: "SPEC-066 prototype: minutes of an empty room before the screen goes off"}

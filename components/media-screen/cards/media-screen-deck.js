@@ -115,8 +115,6 @@ ${viewStyle(g)}</style>
     for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
     s.setProperty("--fill-alpha", String(colours.fillAlpha ?? 0.14));
     this._root.classList.toggle("with-grain", this._value(`input_boolean.${p}_grain`) === "on");
-    const hue = this._num(`input_number.${p}_cover_hue`);
-    s.setProperty("--cover-filter", hue ? `hue-rotate(${hue}deg)` : "none");
     const margin = this._num(`input_number.${p}_cover_margin`);
     if (margin !== null) s.setProperty("--inset", `${Math.round(margin * this._geo.height / 720)}px`);
     const corner = Number.parseFloat(this._value(`input_number.${p}_corner`));

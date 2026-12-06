@@ -52,9 +52,8 @@ test("music with a cover: title, artist, quality and service, the levels apart",
   const el = await card();
   assert.equal(q(el, ".title").textContent, "So What");
   assert.equal(q(el, ".artist").textContent, "Miles Davis");
-  assert.equal(q(el, ".stream .src").textContent, "Qobuz");
-  assert.equal(q(el, ".stream .fmt").textContent, "24/96");
-  assert.equal(q(el, ".text").textContent, "So WhatMiles Davis");   // the text is the music alone
+  assert.equal(q(el, ".q1").textContent, "24/96");
+  assert.ok(!q(el, ".root").textContent.includes("Qobuz"));   // where it comes from is not shown
   assert.equal(q(el, ".vol .v").textContent, "30 %");
   assert.equal(q(el, ".db .v").textContent, "34 dB");
   assert.ok(root(el).contains("sleeve") && root(el).contains("has-progress"));
@@ -151,13 +150,13 @@ test("the cover's margin comes from its helper, in px at the 720 px reference", 
   assert.equal(inset, "56px");
 });
 
-test("the signal in the corner: the service, the quality from the codec when no quality sensor says it, the bitrate now", async () => {
+test("the quality line under the artist: the quality from the codec when no quality sensor says it, the bitrate now; no source", async () => {
   const el = await card({ "sensor.quality": st(""), "sensor.service": st(""), "sensor.codec": st("Free Lossless Audio Codec (FLAC 24bit)"),
     "sensor.bitrate": st("1364"), "sensor.source": st("Naim Uniti Star · Roon") },
   { codec_sensor: "sensor.codec", bitrate_sensor: "sensor.bitrate", source_sensor: "sensor.source" });
-  const line = [q(el, ".stream .src").textContent, q(el, ".stream .fmt").textContent];
+  const line = [...el.shadowRoot.querySelectorAll(".text .quiet span")].map((x) => x.textContent);
   el.remove();
-  assert.deepEqual(line, ["Roon", "FLAC 24-bit  1 364 kbps"]);
+  assert.deepEqual(line, ["FLAC 24-bit", "1 364 kbps"]);
 });
 
 test("in Black, the chosen accent colours the line; the text stays white", async () => {
@@ -166,13 +165,4 @@ test("in Black, the chosen accent colours the line; the text stays white", async
   const got = [s.getPropertyValue("--tint"), s.getPropertyValue("--ink")];
   el.remove();
   assert.deepEqual(got, ["#e0a35e", "#f2f2f2"]);
-});
-
-test("the signal does not move with the cover's margin; the cover's hue correction turns the cover alone", async () => {
-  const el = await card({ "input_number.media_screen_cover_margin": st("80"), "input_number.media_screen_cover_hue": st("12") });
-  const css = el.shadowRoot.querySelector("style").textContent;
-  const filter = q(el, ".root").style.getPropertyValue("--cover-filter");
-  el.remove();
-  assert.match(css, /\.signal \{ position: absolute; z-index: 3; margin: 0; left: 36px; width: 648px; bottom: 36px;/);
-  assert.equal(filter, "hue-rotate(12deg)");
 });

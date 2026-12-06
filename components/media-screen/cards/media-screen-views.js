@@ -5,7 +5,7 @@
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
 
 import { RollingMean, levelWord } from "./lib/dose.js";
-import { parseLrc, lineAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
+import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
@@ -42,7 +42,7 @@ export function viewStyle(g) {
 
 /* lyrics */
 .lyrics .art { position: absolute; left: var(--inset, ${g.inset}px); top: var(--inset, ${g.inset}px); width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px));
-  height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; filter: var(--cover-filter, none); }
+  height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; }
 .lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
   display: flex; flex-direction: column; justify-content: center; }
 .lyrics .prev, .lyrics .next { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(53)}px; text-wrap: balance;
@@ -52,6 +52,9 @@ export function viewStyle(g) {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
 .lyrics .cur.long { font-size: ${s(74)}px; } .lyrics .cur.longer { font-size: ${s(60)}px; }
 .lyrics .status { font-size: ${s(64)}px; color: var(--ink3); }
+.lyrics .count { display: flex; gap: ${s(18)}px; height: ${s(16)}px; margin-bottom: ${s(10)}px; }
+.lyrics .count i { width: ${s(14)}px; height: ${s(14)}px; border-radius: 50%; background: var(--tint); opacity: 0; transition: opacity 0.3s ease; }
+.lyrics .count i.on { opacity: 0.85; }
 .lyrics .caption { left: ${g.cover + g.side}px; }
 
 /* sound */
@@ -169,8 +172,9 @@ export class RoomView extends View {
 export class LyricsView extends View {
   constructor(deck) {
     super(deck, "lyrics");
-    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="next serif"></div></div><div class="cap"></div>`;
+    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
   }
   /** Asks LRCLIB once per track; `available` says whether there is something to show. */
@@ -207,21 +211,26 @@ export class LyricsView extends View {
     if (this.status) {   // looking, none found, instrumental: one quiet line where the lyrics would be
       if (this.shown === this.status) return; this.shown = this.status;
       this.$(".prev").textContent = ""; this.$(".next").textContent = "";
+      this.$$(".count i").forEach((d) => d.classList.toggle("on", false));
       const cur = this.$(".cur"); cur.className = "cur serif status"; cur.style.opacity = 1;
       cur.textContent = this.t({ looking: "card.views.lyrics_looking", none: "card.views.lyrics_none", instrumental: "card.views.lyrics_instrumental" }[this.status]);
       return;
     }
-    // the line shows a little early: the fade, and a player that reports its position late
-    // (input_number.<prefix>_lyrics_offset, seconds, set from the sofa)
+    // a line shows before it is sung (lyricAt's lead, 0.8 s), after a long gap dots count down to the
+    // next one; input_number.<prefix>_lyrics_offset (s) moves it all for a player that reports late
     const offset = this.deck._num(`input_number.${this.deck._cfg.prefix}_lyrics_offset`) ?? 0;
     const raw = positionNow(this.player.attributes, this.player.state, Date.now());
-    const pos = raw === null ? null : raw + 0.25 + offset;
-    let i = -1, list = null;
-    if (this.lines) { list = this.lines.map((l) => l.text); i = pos === null ? -1 : lineAt(this.lines, pos); }
+    const pos = raw === null ? null : raw + offset;
+    let i = -1, list = null, count = 0;
+    if (this.lines) {
+      list = this.lines.map((l) => l.text);
+      if (pos !== null) ({ i, count } = lyricAt(this.lines, pos));
+    }
     else if (this.plain) {
       list = this.plain; const dur = Number(this.player.attributes?.media_duration);
       i = pos !== null && dur > 0 ? Math.min(list.length - 1, Math.floor((pos / dur) * list.length)) : 0;
     }
+    this.$$(".count i").forEach((d, k) => d.classList.toggle("on", k < count));
     if (!list || i === this.shown) return;
     this.shown = i;
     const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");

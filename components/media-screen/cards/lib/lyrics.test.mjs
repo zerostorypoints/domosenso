@@ -37,3 +37,15 @@ test('the playing position advances from the last update while playing', () => {
   assert.equal(positionNow(attrs, 'paused', at + 5000), 100);
   assert.equal(positionNow({}, 'playing', at), null);
 });
+
+test('a line shows 0.8 s before its stamp; a long gap counts down to the next line', async () => {
+  const { lyricAt } = await import('./lyrics.js');
+  const lines = [{ t: 10, text: 'a' }, { t: 12, text: 'b' }, { t: 30, text: 'c' }];
+  assert.deepEqual(lyricAt(lines, 9.0), { i: -1, count: 1 });      // the intro counts down to the first line too
+  assert.deepEqual(lyricAt(lines, 9.3), { i: 0, count: 0 });      // shown before it is sung
+  assert.deepEqual(lyricAt(lines, 20), { i: 1, count: 0 });       // in the gap, no dots yet
+  assert.deepEqual(lyricAt(lines, 26.5), { i: 1, count: 3 });     // 2.7 s before "c" shows
+  assert.deepEqual(lyricAt(lines, 28.5), { i: 1, count: 1 });
+  assert.deepEqual(lyricAt(lines, 29.3), { i: 2, count: 0 });
+  assert.deepEqual(lyricAt(lines, 10.5), { i: 0, count: 0 });     // a short gap: no dots
+});

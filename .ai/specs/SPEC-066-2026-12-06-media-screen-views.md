@@ -110,22 +110,25 @@ Changes:
 
 - **Now playing**: a long artist line (five names) is cut at two lines, and title and artist shrink
   together until both fit; nothing leaves the top of the screen. The text is the music alone (title,
-  artist); the right corner keeps the room (volume, level) and its empty space. The signal (an icon,
-  where it comes from: the service sensor, else the source's name, "Roon"; its quality: the quality
-  sensor, else the codec, "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known) lies on
-  the cover's lower part: a fixed place from the screen's bottom-left that does not move with the
-  cover's margin, the source left and the format right, on a dark fade rising from the bottom.
+  artist), with one quieter line under the artist (the quiet size, smaller than the artist): the
+  quality (the quality sensor, else the codec, "FLAC 24-bit") and the bitrate now ("706 kbps"), each
+  only when known. Where the music comes from (Roon, Spotify, ...) is not shown: tried in the corner
+  and on the cover, it crowded the screen and was hard to read from the sofa. The right corner keeps
+  the room (volume, level) and its empty space.
 - **Cover margin** from the sofa: `input_number.<prefix>_cover_margin` (px at 720; the class's 36
   when unset).
-- **Cover hue**: `input_number.<prefix>_cover_hue` (−30…+30°) turns the cover's colours alone, for a
-  panel whose saturated colours differ from the source's (the backlight's white is set on the screen).
 - **Black's accent**: `input_select.<prefix>_accent`: Grey (black and white, as before), Amber,
   Sage, Dusk blue, Rose, Lilac: muted, 4.5:1 on black, on the same few elements as before (ridge,
   progress, disc label, ring); the text stays white. Warm card keeps its amber.
 - **Lyrics**: lines wrap (current line up to three, smaller as it grows; the others two) instead of
   an ellipsis. The view shows whenever music plays and says "Looking for the lyrics", "No lyrics
-  found for this track" or "Instrumental". The line comes 0.25 s early, plus
-  `input_number.<prefix>_lyrics_offset` (−5…+5 s) for a player that reports its position late.
+  found for this track" or "Instrumental". Timing: LRC stamps mark when a line's singing begins;
+  the screen follows the player's reported position (not the microphone). As karaoke players do
+  (Youka's lead-in, Power Karaoke's countdown), a line becomes the current one 0.8 s before its
+  stamp and the next line is always visible below it; after a gap of 6 s or more, three dots count
+  down the last 3 s to the next line (the intro too). `input_number.<prefix>_lyrics_offset`
+  (−5…+5 s) moves it all for a player that reports its position late. Word-by-word highlighting
+  needs word stamps (Enhanced LRC), which LRCLIB rarely has: later.
 - **Listening**: one row per source (five at most, the rest "Other"), its name in its own fixed
   colour, a bar, the hours; large enough for 3 m. Fixed colours for well-known sources, the home's
   own by `source_colours`.
