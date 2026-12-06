@@ -198,7 +198,7 @@ Tests: the brightness level from the helper's state and the ddcutil call (a fake
 decision (`browser.target_url`) for every case above; a fake DevTools endpoint (HTTP
 `/json/list` and the page's websocket) for `Page.navigate`; the fake HA with two entities.
 
-## Amendment 2 (2026-12-06): the room's sensors, chosen in Home Assistant
+## Amendment 2 (2026-12-06): the room's sensors, chosen in Home Assistant (screen-host 0.3.0)
 
 A panel like the 12.3" bar has no presence or light sensor of its own; the room has them (a radar,
 a tablet's light sensor). They belong to the device, not to what it shows, and a person picks them

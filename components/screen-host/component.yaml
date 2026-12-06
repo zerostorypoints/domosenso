@@ -4,7 +4,7 @@
 # agent reports back by webhook. What is shown and when the screen wakes belong to whatever writes
 # the helper (an automation, the music bar's web runtime, SPEC-063).
 id: screen-host
-version: 0.2.0
+version: 0.3.0
 summary: A touch screen on a Linux PC showing one app full screen, its power switched by Home Assistant
 description_key: meta.description
 photo: null

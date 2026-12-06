@@ -1,5 +1,17 @@
 # screen-host upgrade notes
 
+## 0.3.0 — the room's sensors, chosen in Home Assistant
+
+New (SPEC-064 Amendment 2): `input_select.<prefix>_presence` and `input_select.<prefix>_light` list
+the home's presence, occupancy and motion sensors and its illuminance sensors; "No sensor" until a
+person picks one. `input_boolean.<prefix>_follow_presence` turns the screen off after
+`input_number.<prefix>_presence_off_min` minutes of an empty room and on when someone comes;
+`input_boolean.<prefix>_auto_brightness` sets `input_number.<prefix>_brightness` from the light
+sensor between `<prefix>_brightness_dark` and `<prefix>_brightness_day`. The dashboard gains a
+settings view (`/<url>/settings`). Render and deploy; nothing changes on the PC. Set the off delay
+and the two brightness levels once after the deploy (new helpers start empty), then pick the
+sensors. A home that wired presence or light by hand for this screen removes that wiring.
+
 ## 0.2.0 — the content list, the brightness
 
 New: `input_select.<prefix>_content`, `sensor.<prefix>_content_path`, `sensor.<prefix>_contents` and
