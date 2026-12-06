@@ -16,6 +16,13 @@ pictures from `examples/demo-home/media/` by relative path, and the Geist font f
 Buttons under the tablet switch pages where an option has more than one. The pull request has
 screenshots and links that open each page straight from GitHub.
 
+**Two picture sets.** v2 and both v3 options have a *Picture* switch under the tablet (or
+`?pic=photo` in the address): **Demo art** uses the demo home's generated ambient pictures, **Home
+photo** uses real photos from a Ramka's album (`photos/`, flamingos in the Camargue). The photos are
+the maintainer's own, published here with their permission and with their EXIF data removed; like the
+maintainer's photos in `.github/readme/`, they are the one exception to the catalog's rule that
+nothing from a real home goes in.
+
 ## The options
 
 | option | idea | files |

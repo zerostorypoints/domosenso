@@ -79,6 +79,10 @@
   .tag.on svg.i { color: var(--tungsten); }
 
   .note { max-width: 760px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  .pics { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; }
+  .pics button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+  .pics button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  .pics button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -99,13 +103,13 @@
 
 <div class="stage-wrap">
   <div class="stage" id="stage">
-    <img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt="Hills at dusk, from the demo home's ambient pictures">
+    <img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt="Hills at dusk, from the demo home's ambient pictures" data-photo="../photos/flamingos-wading.jpg" data-photo-alt="Flamingos wading in the Camargue">
     <div class="layer">
       <div class="left">
         <div class="pill"><svg class="i"><use href="#alert"/></svg><b>Office air is stale</b><span>open a window for 10 min</span></div>
         <div class="clock">21:13</div>
         <div class="meta"><span>Sunday 6 December</span><span class="wx"><svg class="i"><use href="#fog"/></svg><b>−2°</b> fog</span></div>
-        <div class="caption">Dusk, from the ambient album</div>
+        <div class="caption" data-photo="Camargue, April 2022">Dusk, from the ambient album</div>
       </div>
 
       <div class="right">
@@ -143,12 +147,29 @@
     </div>
   </div>
 </div>
+<div class="pics" id="pics"><span>Picture</span>
+  <button data-pic="demo" aria-pressed="true">Demo art</button>
+  <button data-pic="photo" aria-pressed="false">Home photo</button>
+</div>
 <p class="note">Alternative B: the whole screen is the photo and the house sits on it in frosted glass, like a picture frame with a caption.
   Static prototype at 1100 × 720 CSS px with made-up values.</p>
 <script>
   const wrap = document.querySelector(".stage-wrap"), stage = document.getElementById("stage");
   const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
   new ResizeObserver(fit).observe(wrap); fit();
+</script>
+<script>
+  // Demo art or a real home's photo: both picture sets of the same layout (?pic=photo opens the photo).
+  function pic(kind) {
+    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === kind)));
+    document.querySelectorAll("[data-photo]").forEach(el => {
+      const v = el.dataset[kind];
+      if (el.tagName === "IMG") { el.src = v; el.alt = el.dataset[kind + "Alt"]; } else el.textContent = v;
+    });
+  }
+  document.querySelectorAll("[data-photo]").forEach(el => { el.dataset.demo = el.tagName === "IMG" ? el.getAttribute("src") : el.textContent; if (el.tagName === "IMG") el.dataset.demoAlt = el.alt; });
+  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pic(b.dataset.pic); });
+  if (new URLSearchParams(location.search).get("pic") === "photo") pic("photo");
 </script>
 </body>
 </html>

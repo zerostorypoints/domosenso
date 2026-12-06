@@ -134,6 +134,10 @@
   .controls button:focus-visible { outline: 2px solid var(--tungsten); outline-offset: 2px; }
   .note { max-width: 760px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
   @media (prefers-reduced-motion: reduce) { .page { transition: none; } }
+  .pics { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; }
+  .pics button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+  .pics button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  .pics button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -160,12 +164,12 @@
     <section class="page on" id="p-home" aria-label="Home">
       <div class="home">
         <div class="card hero">
-          <img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt="Hills at dusk, from the demo home's ambient pictures">
+          <img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt="Hills at dusk, from the demo home's ambient pictures" data-photo="../photos/flamingos-dusk.jpg" data-photo-alt="Flamingos in the Camargue at dusk">
           <div class="hero-in">
             <div class="clock">21:13</div>
             <div class="date">Sunday 6 December</div>
             <div class="wx"><svg class="i"><use href="#fog"/></svg><b>−2°</b><span>Fog, tomorrow 2°</span></div>
-            <div class="caption">Dusk, from the ambient album</div>
+            <div class="caption" data-photo="Camargue, April 2022">Dusk, from the ambient album</div>
             <div class="glass">
               <div class="chip"><svg class="i"><use href="#alert"/></svg></div>
               <div><b>Office air is stale</b><span>CO₂ is at 1240 ppm. Ten minutes with the window open will clear it.</span></div>
@@ -254,6 +258,10 @@
   <button data-page="home" aria-pressed="true">Home</button>
   <button data-page="music" aria-pressed="false">Now playing</button>
 </div>
+<div class="pics" id="pics"><span>Picture</span>
+  <button data-pic="demo" aria-pressed="true">Demo art</button>
+  <button data-pic="photo" aria-pressed="false">Home photo</button>
+</div>
 <p class="note">Static prototype at the tablet's 1100 × 720 CSS px, with made-up values and an ambient picture of the fictional demo home.
   Nothing here talks to Home Assistant.</p>
 
@@ -267,6 +275,19 @@
   }
   document.getElementById("pages").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.page); });
   if (location.hash === "#music") show("music");
+</script>
+<script>
+  // Demo art or a real home's photo: both picture sets of the same layout (?pic=photo opens the photo).
+  function pic(kind) {
+    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === kind)));
+    document.querySelectorAll("[data-photo]").forEach(el => {
+      const v = el.dataset[kind];
+      if (el.tagName === "IMG") { el.src = v; el.alt = el.dataset[kind + "Alt"]; } else el.textContent = v;
+    });
+  }
+  document.querySelectorAll("[data-photo]").forEach(el => { el.dataset.demo = el.tagName === "IMG" ? el.getAttribute("src") : el.textContent; if (el.tagName === "IMG") el.dataset.demoAlt = el.alt; });
+  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pic(b.dataset.pic); });
+  if (new URLSearchParams(location.search).get("pic") === "photo") pic("photo");
 </script>
 </body>
 </html>
