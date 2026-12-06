@@ -304,11 +304,14 @@ function medianPower(rows, a, b) {
 // Energy and cost of one run of a load on a shared meter (SPEC-066, "Loads on a shared meter").
 // `previous` is the run before it, with the `before` baseline its own runEnergy returned: when
 // the 10 minutes before this run overlap that run's window, its baseline is reused. `now` decides
-// whether the after-baseline (minutes 30-45 after the end) exists yet.
+// whether the after-baseline (minutes 30-45 after the end) exists yet. `next` is the run after
+// it, if any: when it starts before 45 minutes have passed, there is no after-baseline (those
+// minutes belong to the next run).
 // Result {kwh, cost, currency, kind, unpricedKwh, before}; kind net, provisional, gross or
-// estimate. A run older than the fine data (5-minute statistics, power history) gets the load's
-// estimate, or null without one; null also when the statistics cannot be read.
-export async function runEnergy(hass, load, meter, price, run, now = Date.now(), previous = undefined) {
+// estimate. Missing power history only means no baseline (kind gross). A run older than the fine
+// data (no 5-minute statistics covering it: purged) gets the load's estimate, or null without
+// one; null also when the statistics cannot be read.
+export async function runEnergy(hass, load, meter, price, run, now = Date.now(), previous = undefined, next = undefined) {
   const { from, to } = run;
   const hours = (to - from) / HOUR;
   const estimate = load?.estimate;
@@ -321,9 +324,7 @@ export async function runEnergy(hass, load, meter, price, run, now = Date.now(),
     const stats = await statisticRows(hass, meter.stat, Math.floor(from / FIVE_MIN) * FIVE_MIN, to, "5minute", "change");
     buckets = prorate(energyBuckets(stats), from, to, FIVE_MIN);
     if (power) rows = await historyRows(hass, power, from - 10 * MIN, Math.min(now, to + 45 * MIN));
-    const statsCover = stats.length > 0 && stats[0].start <= from;
-    const powerCovers = !power || (rows.length > 0 && rows[0].t <= from);
-    if (!statsCover || !powerCovers) buckets = null;
+    if (!(stats.length > 0 && stats[0].start <= from)) buckets = null;
   } catch {
     return null;
   }
@@ -334,7 +335,8 @@ export async function runEnergy(hass, load, meter, price, run, now = Date.now(),
   }
   const overlaps = previous && previous.before !== undefined && previous.to + 10 * MIN > from;
   const before = overlaps ? previous.before : power ? medianPower(rows, from - 10 * MIN, from) : null;
-  const after = power && now >= to + 45 * MIN ? medianPower(rows, to + 30 * MIN, to + 45 * MIN) : null;
+  const settled = now >= to + 45 * MIN && !(next && next.from < to + 45 * MIN);
+  const after = power && settled ? medianPower(rows, to + 30 * MIN, to + 45 * MIN) : null;
   const grossKwh = buckets.reduce((sum, b) => sum + Math.max(0, b.change), 0);
   const result = runNet({ grossKwh, hours, before, after, estimate });
   // Spread the run energy over the buckets in proportion to their gross energy.

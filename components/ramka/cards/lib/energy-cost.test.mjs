@@ -419,7 +419,32 @@ test("runEnergy older than fine data uses estimate", async () => {
   near(r.cost, 0.145 * 0.3);
   assert.equal(await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 20 * 24 * H), null);
   const noPower = runHass({ buckets: fiveMin(T0, 12, 0.025), power: () => [] });
-  assert.equal(await runEnergy(noPower, LOAD, METER, PRICE, run, T0 + 2 * H), null);
+  assert.equal((await runEnergy(noPower, LOAD, METER, PRICE, run, T0 + 2 * H)).kind, "gross");
+});
+
+test("runEnergy without power history gives gross energy", async () => {
+  const run = { from: T0, to: T0 + H, finished: true };
+  const hass = runHass({ buckets: fiveMin(T0, 12, 0.025), power: () => [] });
+  const r = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 2 * H);
+  assert.equal(r.kind, "gross");
+  near(r.kwh, 0.3);
+  near(r.cost, 0.09);
+  assert.equal(r.before, null);
+});
+
+test("runEnergy takes no after-baseline when the next run starts within 45 minutes", async () => {
+  const run = { from: T0, to: T0 + H, finished: true };
+  const hass = runHass({
+    buckets: fiveMin(T0, 12, 0.025),
+    power: (msg) => [{ s: "40", lu: Date.parse(msg.start_time) / 1000 }, { s: "200", lu: (T0 + H + 20 * MIN) / 1000 }],
+  });
+  const next = { from: T0 + H + 20 * MIN, to: T0 + 2 * H, finished: true };
+  const r = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 3 * H, undefined, next);
+  assert.equal(r.kind, "provisional");
+  near(r.kwh, 0.3 - 0.04);
+  const later = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 3 * H, undefined, { ...next, from: T0 + H + 50 * MIN });
+  assert.equal(later.kind, "net");
+  near(later.kwh, 0.3 - 0.12);
 });
 
 test("runEnergy prorates the end buckets and keeps cost null without a price", async () => {
