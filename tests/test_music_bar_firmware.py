@@ -204,3 +204,104 @@ def test_device_template_requires_bar_id_and_passes_ha_url():
     subs = parse_text(files["music-bar-den.yaml"])["substitutions"]
     assert subs == {"name": "music-bar-den", "friendly_name": "music-bar-den", "bar_id": "den_bar",
                     "ha_url": "https://ha.example.org"}
+
+
+@pytest.mark.parametrize("bar_id", ["Living-Room", "living-room", "1bar", "", "a" * 41, 5])
+def test_device_template_refuses_a_bar_id_domosenso_frame_would_not_take(bar_id):
+    """bar_id is domosenso_frame's `bars:` id (bar_config.SLUG, [a-z][a-z0-9_]{0,39})."""
+    from domosenso_render import RenderError, render_device_files
+
+    comp = REPO / "components" / "music-bar"
+    with pytest.raises(RenderError) as err:
+        render_device_files(comp, {"nodes": [{"name": "music-bar-den", "bar_id": bar_id}]})
+    assert "bar_id must match [a-z][a-z0-9_]{0,39}" in str(err.value)
+    assert render_device_files(comp, {"nodes": [{"name": "music-bar-den", "bar_id": "a" + "0_" * 19 + "b"}]})
+
+
+COVER_KEY_CHECK = r"""
+#include <cstdio>
+#include <string>
+%s
+int main() {
+  const std::string p = "http://ha:8123/api/media_player_proxy/media_player.x";
+  int bad = 0;
+  bad += cover_key(p + "?token=aaa&cache=111") != cover_key(p + "?token=bbb&cache=111");
+  bad += cover_key(p + "?token=aaa&cache=111") == cover_key(p + "?token=aaa&cache=222");
+  bad += cover_key(p + "?a=1&token=z&b=2") != p + "?a=1&b=2";
+  bad += cover_key(p + "?tokenx=1&token=z") != p + "?tokenx=1";
+  bad += cover_key(p + "?token=z") != p;
+  bad += cover_key(p) != p;
+  std::printf("%%d\n", bad);
+  return bad;
+}
+"""
+
+
+def _cover_key_source() -> str:
+    text = (BAR_UI / "now_playing.cpp").read_text(encoding="utf-8")
+    match = re.search(r"// cover-key-begin\n(.*?)// cover-key-end", text, re.S)
+    assert match, "cover_key between the cover-key markers in now_playing.cpp"
+    return match.group(1)
+
+
+def test_cover_key_drops_only_the_token():
+    """HA's entity_picture is /api/media_player_proxy/<entity>?token=…&cache=<image_hash>: the token
+    rotates with the picture unchanged, `cache` changes with the track. The download decision keys
+    on the URL without `token` and keeps `cache`; the log shows only the part before `?`."""
+    source = _cover_key_source()
+    assert 'name != "token"' in source
+    text = (BAR_UI / "now_playing.cpp").read_text(encoding="utf-8")
+    assert "const std::string key = cover_key(url);" in text
+    assert re.search(r'"cover: fetching %s", without_query\(this->cover_key_\)', text)
+
+
+def test_cover_key_on_the_host(tmp_path):
+    import shutil
+    import subprocess
+
+    cxx = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+    if cxx is None:
+        pytest.skip("no host C++ compiler")
+    src = tmp_path / "key.cpp"
+    src.write_text(COVER_KEY_CHECK % _cover_key_source(), encoding="utf-8")
+    subprocess.run([cxx, "-std=c++17", "-o", str(tmp_path / "key"), str(src)], check=True)
+    result = subprocess.run([str(tmp_path / "key")], capture_output=True, text=True)
+    assert result.returncode == 0 and result.stdout.strip() == "0", result.stdout
+
+
+def test_ha_base_url_only_from_home_assistant_clients():
+    """`esphome logs` connects through the same API: only a client_info of Home Assistant sets the
+    cover's base URL (aioesphomeapi's client_info is "Home Assistant <version>" from HA)."""
+    protocol = parse(ESPHOME / "protocol.yaml")
+    (lam,) = protocol["api"]["on_client_connected"]
+    assert lam["lambda"] == "id(bar).client_connected(client_info, client_address);"
+    code = (BAR_UI / "bar_ui.cpp").read_text(encoding="utf-8")
+    assert 'info.rfind("Home Assistant", 0) == 0' in code
+
+
+def test_model_version_must_be_the_integer_one():
+    code = (BAR_UI / "bar_ui.cpp").read_text(encoding="utf-8")
+    assert "v.is<int>() ? v.as<int>() : VERSION_NOT_INTEGER" in code
+    assert "root[\"v\"] | 0;" not in code.split("void BarUI::set_model")[1].split("void BarUI::set_values")[0]
+
+
+def test_radar_sensors_throttled_and_an_emptied_slot_passes():
+    """At most 5 values a second, only real changes; the single NaN of an emptied slot is not
+    swallowed by the median or the 200 ms average."""
+    hw = parse(ESPHOME / "hardware.yaml")
+    (radar,) = [s for s in hw["sensor"] if s["platform"] == "ld2450"]
+    nan_pass = {"lambda": "if (std::isnan(x)) return x; return {};"}
+    for n in (1, 2, 3):
+        target = radar[f"target_{n}"]
+        for axis in ("x", "y"):
+            assert target[axis]["filters"] == [
+                {"or": [nan_pass, {"median": {"window_size": 5, "send_every": 1, "send_first_at": 1}}]},
+                {"exponential_moving_average": {"alpha": 0.4, "send_every": 1}},
+                {"or": [nan_pass, {"throttle_average": "200ms"}]},
+                {"delta": 20},
+            ], (n, axis)
+        assert target["speed"]["filters"] == [
+            {"exponential_moving_average": {"alpha": 0.5, "send_every": 1}},
+            {"or": [nan_pass, {"throttle_average": "200ms"}]},
+            {"delta": 5},
+        ], n

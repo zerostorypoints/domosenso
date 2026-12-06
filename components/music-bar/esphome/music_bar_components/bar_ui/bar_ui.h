@@ -41,9 +41,12 @@ static constexpr int HA_DEFAULT_PORT = 8123;
 // Without Home Assistant this long, a lit screen dims (SPEC-063 "States": last content, the
 // "offline" mark, then dim).
 static constexpr uint32_t OFFLINE_DIM_MS = 60000;
-// While woken by touch on a screen Home Assistant dims, touches keep it lit and send `wake`
-// again at most this often (Home Assistant restarts its wake_s on each).
+// While woken by touch (whatever Home Assistant's mode is meanwhile), each touch keeps the screen
+// lit for wake_s after it and sends `wake` again at most this often (Home Assistant restarts its
+// wake_s on each).
 static constexpr uint32_t WAKE_RESEND_MS = 5000;
+// version_seen_ of a model whose `v` is missing or not an integer.
+static constexpr int VERSION_NOT_INTEGER = -2147483647 - 1;
 
 // bar_set_settings (bar_runtime.settings): the home's values, these defaults until they come
 // (the plan's Global Constraints).
@@ -78,9 +81,10 @@ class BarUI : public Component {
   void set_values(const std::string &json);
   void set_settings(const std::string &json);
   void set_screen(const std::string &mode);
-  // A Home Assistant client connected (api on_client_connected): hello is due. `address` is the
-  // client's IP; without ha_url the cover's HA-relative URL is fetched from it on HA_DEFAULT_PORT.
-  void client_connected(const std::string &address);
+  // An API client connected (api on_client_connected): hello is due. `address` is the client's IP;
+  // without ha_url the cover's HA-relative URL is fetched from it on HA_DEFAULT_PORT, but only when
+  // `info` starts with "Home Assistant" (an `esphome logs` client keeps the base it had).
+  void client_connected(const std::string &info, const std::string &address);
 
   // One event esphome.bar_input {bar, kind, target, value}; only while Home Assistant is
   // connected (nothing is queued offline). Kinds: hello, tap, volume, wake, screen.
@@ -127,7 +131,8 @@ class BarUI : public Component {
   void apply_backlight_();
 
   // -- model, values, settings --
-  int version_seen_{0};  // the `v` of the last model; != PROTOCOL_VERSION: "Update the integration"
+  int version_seen_{0};         // the `v` of the last model (VERSION_NOT_INTEGER: missing or not an integer)
+  bool version_refused_{false};  // that `v` is not the integer PROTOCOL_VERSION: "Update the integration"
   bool model_ok_{false};
   std::map<std::string, std::string> strings_;
   std::string lang_;

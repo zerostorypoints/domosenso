@@ -104,7 +104,7 @@ class NowPlaying {
   std::string base_url_;
   void fetch_cover_();
   std::string cover_url_;   // the newest URL of the cover ("" none), its token included
-  std::string cover_key_;   // that URL without its query: what decides a new download
+  std::string cover_key_;   // that URL without its token: what decides a new download
   bool cover_failed_{false};
   uint32_t cover_failed_ms_{0};
   uint32_t cover_backoff_ms_{30000};

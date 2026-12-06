@@ -13,7 +13,9 @@ firmware build.
 
 State of 0.1.0: the hardware is brought up on one bench unit (picture, touch, Wi-Fi, radar). The UI
 firmware compiles and is checked against the integration's code, but has not run on the unit yet;
-see [Not yet verified on hardware](#not-yet-verified-on-hardware).
+see [Not yet verified on hardware](#not-yet-verified-on-hardware). The component is on the catalog's
+release hold (`.github/release-hold`); the hold comes off after the bench session and the
+`domosenso_frame` 0.7.0 release.
 
 ## What you need
 
@@ -251,11 +253,15 @@ ASA, and moved away while that source is hot.
 
 - A model of at most 32768 bytes; a larger one is refused and the previous one kept, above 24576
   bytes the bar logs a warning. Home Assistant cuts a larger model before sending it.
-- Up to 3 listeners (the LD2450's targets); an empty target reads 0, 0 and is no person.
+- Up to 3 listeners (the LD2450's targets); an empty target reads unknown (the radar's 0, 0) and is
+  no person.
 - Titles in scripts outside Latin (e.g. Japanese) draw without those glyphs.
 - The component and room drawings of HiFiSync are not used yet: the System page is text, the Room
   page is drawn from the room's numbers.
 - One Home Assistant per bar: a second one adopting the node would run every touch twice.
+- "Last played" may show the placeholder cover after a reboot of the bar or a rotation of the media
+  proxy's token while the player is idle: Home Assistant's media proxy serves only the player's
+  current image, not the last track's.
 
 ## Troubleshooting
 

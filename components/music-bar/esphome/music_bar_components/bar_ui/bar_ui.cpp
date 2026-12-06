@@ -154,9 +154,12 @@ void BarUI::build_() {
 void BarUI::render_message_() {
   if (!this->built_)
     return;
-  if (this->version_seen_ != 0 && this->version_seen_ != PROTOCOL_VERSION) {
+  if (this->version_refused_) {
     char buf[96];
-    snprintf(buf, sizeof(buf), "Update the integration (model v%d, bar v%d)", this->version_seen_, PROTOCOL_VERSION);
+    if (this->version_seen_ == VERSION_NOT_INTEGER)
+      snprintf(buf, sizeof(buf), "Update the integration (model v?, bar v%d)", PROTOCOL_VERSION);
+    else
+      snprintf(buf, sizeof(buf), "Update the integration (model v%d, bar v%d)", this->version_seen_, PROTOCOL_VERSION);
     lv_label_set_text(this->message_, buf);
     lv_obj_set_hidden(this->message_, false);
   } else {
@@ -188,10 +191,16 @@ void BarUI::set_model(const std::string &json) {
     ESP_LOGE(TAG, "model is not a JSON object; the previous one stays");
     return;
   }
-  this->version_seen_ = root["v"] | 0;
-  if (this->version_seen_ != PROTOCOL_VERSION) {
-    ESP_LOGE(TAG, "model of protocol v%d, this firmware speaks v%d: update the integration", this->version_seen_,
-             PROTOCOL_VERSION);
+  // Only the integer 1 is protocol v1: a missing `v`, a string ("1"), a float or a bool is refused.
+  JsonVariantConst v = root["v"];
+  this->version_seen_ = v.is<int>() ? v.as<int>() : VERSION_NOT_INTEGER;
+  this->version_refused_ = this->version_seen_ != PROTOCOL_VERSION;
+  if (this->version_refused_) {
+    if (this->version_seen_ == VERSION_NOT_INTEGER)
+      ESP_LOGE(TAG, "model without an integer v, this firmware speaks v%d: update the integration", PROTOCOL_VERSION);
+    else
+      ESP_LOGE(TAG, "model of protocol v%d, this firmware speaks v%d: update the integration", this->version_seen_,
+               PROTOCOL_VERSION);
     this->model_ok_ = false;
     this->render_message_();
     return;
@@ -312,11 +321,12 @@ void BarUI::update_screen_() {
 
 bool BarUI::touch_begin() {
   const ScreenMode before = this->shown_;
-  if (before == ScreenMode::ON && this->screen_ == ScreenMode::ON)
-    return false;  // lit by Home Assistant: the touch acts
-  // Dimmed or dark: wake. Already woken on a screen Home Assistant dims: keep it lit, tell Home
-  // Assistant again now and then.
   const uint32_t now = millis();
+  const bool woken = this->wake_until_ != 0 && (int32_t) (now - this->wake_until_) < 0;
+  if (!woken && before == ScreenMode::ON && this->screen_ == ScreenMode::ON)
+    return false;  // lit by Home Assistant: the touch acts
+  // Dimmed or dark: wake. Already woken (whatever Home Assistant's mode is now): keep it lit for
+  // wake_s after this touch, and tell Home Assistant again at most every WAKE_RESEND_MS.
   if (before != ScreenMode::ON || now - this->wake_sent_ms_ >= WAKE_RESEND_MS) {
     this->wake_sent_ms_ = now;
     this->emit("wake", "", 0);
@@ -375,15 +385,17 @@ void BarUI::check_online_() {
   this->render_message_();
 }
 
-void BarUI::client_connected(const std::string &address) {
-  ESP_LOGD(TAG, "Home Assistant connected from %s: hello in %u ms", address.c_str(), (unsigned) HELLO_DELAY_MS);
+void BarUI::client_connected(const std::string &info, const std::string &address) {
+  ESP_LOGD(TAG, "API client %s connected from %s: hello in %u ms", info.c_str(), address.c_str(),
+           (unsigned) HELLO_DELAY_MS);
   this->hello_pending_ = true;
   this->hello_second_ = true;
   this->hello_at_ms_ = millis() + HELLO_DELAY_MS;
   this->hello_retries_left_ = HELLO_RETRIES;
-  if (this->ha_url_.empty() && !address.empty()) {
+  if (this->ha_url_.empty() && !address.empty() && info.rfind("Home Assistant", 0) == 0) {
     // The API client is Home Assistant; its web server listens on the same address (a container
-    // install's default port). A device file sets ha_url when it does not.
+    // install's default port). A device file sets ha_url when it does not. Other clients
+    // (`esphome logs`, a dashboard) leave the base alone.
     const bool v6 = address.find(':') != std::string::npos;
     char port[8];
     snprintf(port, sizeof(port), "%d", HA_DEFAULT_PORT);

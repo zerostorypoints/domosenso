@@ -31,7 +31,7 @@ integrations:
 # bar_id is required: it must equal the bar's `id` in domosenso_frame's `bars:`.
 inputs:
   nodes:
-    type: "list[{name: slug, bar_id: string, friendly_name?: string, area?: area_name, ha_url?: string}]"
+    type: "list[{name: slug, bar_id: slug, friendly_name?: string, area?: area_name, ha_url?: string}]"   # bar_id: [a-z][a-z0-9_]{0,39}, checked by the device template
     example: [{name: music-bar-living-room, bar_id: living_room_bar, friendly_name: Living room bar, area: Living room}]
 
 assistant:

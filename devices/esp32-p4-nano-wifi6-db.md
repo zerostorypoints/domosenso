@@ -73,7 +73,8 @@ Wired to P2 as above, UART at 256000 baud. Measured:
 
 - About 11.5 frames a second. ESPHome's default filters on the target sensors pass one value a
   second (`throttle_with_priority: 1s`); `hardware.yaml` replaces them with a median of 5 and an
-  average.
+  average, then sends at most 5 values a second (a 200 ms average) and only real changes (20 mm,
+  speed 5 cm/s). An emptied slot (unknown) passes at once.
 - **Mount the module upright**: long (44 mm) edge vertical, antennas facing the room, as in Hi-Link's
   manual (V1.00, section 7, Fig. 6). Lying with the long edge horizontal it measures the vertical
   angle: a 1 m step sideways read 0.15 to 0.27 m. Upright, the same movement read -740 to +755 mm
@@ -82,7 +83,8 @@ Wired to P2 as above, UART at 256000 baud. Measured:
   confirmed on the bench). A screen facing the room mirrors it (`mirror_x`): drawn x = -x.
 - A standing or sitting person wobbles about +-100 mm in x (arm, torso, breathing); distance holds
   within a few centimetres.
-- An empty target slot reads x = 0, y = 0.
+- An empty target slot reads x = 0, y = 0 in the radar's frame; ESPHome 2026.11.2 publishes it as
+  unknown, once.
 
 ## Not yet measured
 

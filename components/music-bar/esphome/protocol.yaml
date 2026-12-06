@@ -10,18 +10,20 @@
 # bar v1)".
 
 api:
-  # Every Home Assistant connection: bar_ui sends `hello` once Home Assistant has subscribed, again
-  # 5 s later, then every 30 s while no model comes (at most 10 times). client_address: without
-  # ha_url, the cover's HA-relative URL is fetched from it.
+  # Every API connection: bar_ui sends `hello` once Home Assistant has subscribed, again 5 s
+  # later, then every 30 s while no model comes (at most 10 times). client_address: without
+  # ha_url, the cover's HA-relative URL is fetched from it, but only when client_info starts with
+  # "Home Assistant" (an `esphome logs` client does not move it).
   on_client_connected:
-    - lambda: 'id(bar).client_connected(client_address);'
+    - lambda: 'id(bar).client_connected(client_info, client_address);'
   actions:
     - action: bar_set_model
       variables:
-        # JSON: v (1), class (bar-1920x480), lang, strings ({key: text}: last_played, system,
-        # room, listeners, unavailable, paused, idle, playing), system ({name, components: [{key,
-        # id, index, label, role, image}]} | null), room ({widthM, lengthM, placements: [{role,
-        # xM, yM, rotationDeg}], image} | null)
+        # JSON: v (1), class (bar-1920x480), lang, strings ({key: text}, for example last_played,
+        # system, room, listeners, listeners_count, paused, idle, playing; the full set is
+        # domosenso_frame's bar_strings.py), system ({name, components: [{key, id, index, label,
+        # role, image}]} | null), room ({widthM, lengthM, placements: [{role, xM, yM,
+        # rotationDeg}], image} | null)
         model: string
       then:
         - lambda: 'id(bar).set_model(model);'

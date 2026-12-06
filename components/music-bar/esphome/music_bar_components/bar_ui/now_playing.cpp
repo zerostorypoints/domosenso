@@ -256,9 +256,37 @@ static std::string state_word(const std::string &state, const std::map<std::stri
   return FALLBACK.at(key);
 }
 
-// A URL without its query: entity_picture's query carries the media proxy's access token, which
-// stays out of the log and rotates without the picture changing.
+// A URL without its query: what the log shows. entity_picture's query carries the media proxy's
+// access token, which stays out of the log.
 static std::string without_query(const std::string &url) { return url.substr(0, url.find('?')); }
+
+// cover-key-begin
+// What decides a new download: the URL without its `token` parameter. HA's entity_picture is
+// /api/media_player_proxy/<entity>?token=…&cache=<image_hash>; the token rotates without the
+// picture changing, `cache` changes with every track. Every other parameter stays, in its order.
+static std::string cover_key(const std::string &url) {
+  const size_t q = url.find('?');
+  if (q == std::string::npos)
+    return url;
+  std::string key = url.substr(0, q);
+  char sep = '?';
+  size_t start = q + 1;
+  while (start <= url.size()) {
+    size_t end = url.find('&', start);
+    if (end == std::string::npos)
+      end = url.size();
+    const std::string param = url.substr(start, end - start);
+    const std::string name = param.substr(0, param.find('='));
+    if (!param.empty() && name != "token") {
+      key += sep;
+      key += param;
+      sep = '&';
+    }
+    start = end + 1;
+  }
+  return key;
+}
+// cover-key-end
 
 // A cover that failed is fetched again after this long, doubling up to COVER_RETRY_MAX_MS.
 static constexpr uint32_t COVER_RETRY_MS = 30000;
@@ -390,7 +418,8 @@ void NowPlaying::set_cover_image(online_image::OnlineImage *image) {
     this->show_cover_(true);
   });
   image->add_on_error_callback([this]() {
-    ESP_LOGW(TAG, "cover %s failed to load: the placeholder shows, again in %u s", this->cover_key_.c_str(),
+    ESP_LOGW(TAG, "cover %s failed to load: the placeholder shows, again in %u s",
+             without_query(this->cover_key_).c_str(),
              (unsigned) (this->cover_backoff_ms_ / 1000));
     this->cover_failed_ = true;
     this->cover_failed_ms_ = millis();
@@ -413,7 +442,7 @@ void NowPlaying::show_cover_(bool image) {
 
 void NowPlaying::request_cover_(const std::string &url) {
   // The same picture under a new token is not fetched again; the newest URL is kept for a retry.
-  const std::string key = without_query(url);
+  const std::string key = cover_key(url);
   this->cover_url_ = url;
   if (key == this->cover_key_)
     return;
@@ -431,7 +460,7 @@ void NowPlaying::request_cover_(const std::string &url) {
 }
 
 void NowPlaying::fetch_cover_() {
-  ESP_LOGD(TAG, "cover: fetching %s", this->cover_key_.c_str());
+  ESP_LOGD(TAG, "cover: fetching %s", without_query(this->cover_key_).c_str());
   this->image_->set_url(this->cover_url_);
   this->image_->update();
 }

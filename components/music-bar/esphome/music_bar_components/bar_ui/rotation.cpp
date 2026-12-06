@@ -664,9 +664,11 @@ void RightHalf::render_room_(const Playlist &playlist) {
     // The overview: the listeners (SPEC-063 "Room page": the count, how many sit in the listening
     // spot, each one's distance from it).
     this->room_->set_focus({});
+    // "N on the sofa" only while someone is counted, as the Ramka's Room page.
     const std::string heading =
-        l.known ? replace_all(this->str_("listeners_count", "{count} on the sofa"), "{count}", std::to_string(l.count))
-                : room;
+        l.known && l.count >= 1
+            ? replace_all(this->str_("listeners_count", "{count} on the sofa"), "{count}", std::to_string(l.count))
+            : room;
     this->copy_(upper_utf8(l.known ? room + " · " + this->str_("listeners", "Listeners") : room), heading, "",
                 ROOM_COPY_W);
     if (l.known && l.in_spot >= 0)

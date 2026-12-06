@@ -14,6 +14,9 @@ with `hello`; the factory image with Improv; the bench firmware `bringup.yaml`.
 A new home follows the README's "Install". Tested with ESPHome 2026.11.2; the catalog's pinned
 2026.9.1 does not build this board's Wi-Fi.
 
+Release hold: `music-bar` is listed in `.github/release-hold`, so no tag is made yet. The hold comes
+off after the bench session and the `domosenso_frame` 0.7.0 release.
+
 ### Integration and firmware pairing
 
 The firmware (this component, flashed from the device file) and `domosenso_frame` (HACS,
