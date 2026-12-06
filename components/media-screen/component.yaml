@@ -91,6 +91,7 @@ provides:
     - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-067 prototype: rotation through the available views"}
     - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-067 prototype: seconds per view, 15-600"}
     - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz, cache"}
+    - {id: "sensor.<prefix>_genre_hours", stability: additive-only, note: "with genre_lookup: hours listened with a known genre (total_increasing); attributes hours (per genre, all time), week (per genre, from Monday), week_start"}
     - {id: "sensor.<prefix>_hearing_week", stability: additive-only, note: "SPEC-067 prototype, with room_level_sensor: this week's share of the WHO-ITU H.870 allowance, %"}
     - {id: "input_select.<prefix>_accent", stability: additive-only, note: "SPEC-067 prototype: Black's accent, Grey | Amber | Sage | Dusk blue | Rose | Lilac"}
     - {id: "input_number.<prefix>_cover_margin", stability: additive-only, note: "SPEC-067 prototype: the cover's margin, px at 720"}

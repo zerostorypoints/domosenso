@@ -179,3 +179,13 @@ test("a record on the turntable: the side's minutes stand where the stream's for
   assert.deepEqual(line, ["12 min into the side", ""]);
   assert.equal(ended, "Side finished after 21 min");
 });
+
+test("the album's genre as a badge, only while the genre sensor names the album that plays", async () => {
+  const player = st("playing", { media_title: "So What", media_artist: "Miles Davis", media_album_name: "Kind of Blue", entity_picture: "/x" });
+  let el = await card({ "media_player.living_room": player, "sensor.media_screen_genre": st("Jazz", { album: "Kind of Blue" }) });
+  const on = [q(el, ".genre").textContent, root(el).contains("has-genre")]; el.remove();
+  el = await card({ "media_player.living_room": player, "sensor.media_screen_genre": st("Rock", { album: "Other" }) });
+  const off = root(el).contains("has-genre"); el.remove();
+  assert.deepEqual(on, ["Jazz", true]);
+  assert.equal(off, false);
+});

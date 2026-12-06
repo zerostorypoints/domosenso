@@ -26,6 +26,7 @@
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
 [%- set genre_alias = name ~ ': genre of the album' -%]
+[%- set genre_hours_name = name ~ ' listening by genre' -%]
 [#- SPEC-068: sensor.<prefix>_listening's attributes, each only when the home has it. #]
 [%- set listening = {} -%]
 [%- for key, src in [('hours_week', 'hours_week'), ('tracks_week', 'tracks_week'), ('room_level', 'room_level_sensor'),
@@ -34,7 +35,7 @@
 [%- endfor -%]
 [%- if room %][% set _ = listening.update({'hearing_week': 'sensor.' ~ p ~ '_hearing_week', 'hearing_dose': 'sensor.' ~ p ~ '_sound_dose'}) %][% endif -%]
 [%- if inputs.get('screen_host') %][% set _ = listening.update({'screen_power': 'input_boolean.' ~ inputs.screen_host}) %][% endif -%]
-[%- if genre_on %][% set _ = listening.update({'genre': 'sensor.' ~ p ~ '_genre'}) %][% endif -%]
+[%- if genre_on %][% set _ = listening.update({'genre': 'sensor.' ~ p ~ '_genre', 'genre_hours': 'sensor.' ~ p ~ '_genre_hours'}) %][% endif -%]
 [%- set listening_maps = {} -%]
 [%- for key, src in [('sources', 'source_totals'), ('quality', 'quality_totals'), ('colours', 'source_colours'), ('logos', 'source_logos')] -%]
 [%- if inputs.get(src) %][% set _ = listening_maps.update({key: inputs[src]}) %][% endif -%]
@@ -153,6 +154,37 @@ template:
             {% set old = (this.attributes.cache or {}) if this is defined and this.attributes is defined else {} %}
             {% set items = (old.items() | list | rejectattr(0, 'eq', trigger.event.data.key) | list)[-119:] %}
             {{ dict(items + [(trigger.event.data.key, trigger.event.data.genres or [])]) }}
+  # Listening by genre: every minute the album's genre plays, a minute more for it. The state is the
+  # hours with a known genre (long-term statistics); the attributes keep the hours per genre, all
+  # time and this week (from Monday), restored across restarts.
+  - trigger:
+      - trigger: time_pattern
+        minutes: "/1"
+    condition:
+      - condition: template
+        value_template: >-
+          {{ is_state('[[ inputs.media_player ]]', 'playing')
+             and states('sensor.[[ p ]]_genre') not in ['unknown', 'unavailable', '']
+             and state_attr('sensor.[[ p ]]_genre', 'album') == state_attr('[[ inputs.media_player ]]', 'media_album_name') }}
+    sensor:
+      - name: [[ genre_hours_name | yaml ]]
+        unique_id: [[ p ]]_genre_hours
+        default_entity_id: sensor.[[ p ]]_genre_hours
+        icon: mdi:tag-music-outline
+        unit_of_measurement: h
+        device_class: duration
+        state_class: total_increasing
+        state: "{{ ((this.state | float(0)) + 1 / 60) | round(3) }}"
+        attributes:
+          hours: >-
+            {% set g = states('sensor.[[ p ]]_genre') %}{% set h = this.attributes.hours or {} %}
+            {{ dict(h.items() | list + [(g, ((h[g] if g in h else 0) + 1 / 60) | round(3))]) }}
+          week_start: "{{ (now().date() - timedelta(days=now().weekday())) | string }}"
+          week: >-
+            {% set g = states('sensor.[[ p ]]_genre') %}
+            {% set monday = (now().date() - timedelta(days=now().weekday())) | string %}
+            {% set w = (this.attributes.week or {}) if this.attributes.week_start == monday else {} %}
+            {{ dict(w.items() | list + [(g, ((w[g] if g in w else 0) + 1 / 60) | round(3))]) }}
 [%- endif %]
   - sensor:
       # The screen content contract (SPEC-065): a screen lists this content and shows its path.
