@@ -458,6 +458,21 @@ test("runEnergy subtracts the before and after baselines", async () => {
   near(provisional.kwh, 0.3 - 0.04);
 });
 
+test("runEnergy prices the first bucket of a run that starts inside it", async () => {
+  // A run starting at 2 minutes past the bucket: the bucket starts before the run, and the price
+  // in force over the run must still price it (fixed, and from history read from the run's start).
+  const run = { from: T0 + 2 * MIN, to: T0 + H, finished: true };
+  const power = clipped([[T0 - H, "40"], [T0 + 2 * MIN, "200"], [T0 + H + 30 * MIN, "60"]]);
+  const fixed = await runEnergy(runHass({ buckets: fiveMin(T0, 12, 0.025), power }), LOAD, METER, PRICE, run, T0 + 2 * H);
+  assert.equal(fixed.unpricedKwh, 0);
+  const history = runHass({ buckets: fiveMin(T0, 12, 0.025), power,
+    priceRows: [{ s: "0.3", lu: (T0 + 2 * MIN) / 1000 }] });
+  const fromHistory = await runEnergy(history, LOAD, METER,
+    { entity: "sensor.tariff", currency: "EUR", factor: 1 }, run, T0 + 2 * H);
+  assert.equal(fromHistory.unpricedKwh, 0);
+  near(fromHistory.cost, fixed.cost);
+});
+
 test("runEnergy overlapping previous run reuses its baseline", async () => {
   const run = { from: T0, to: T0 + H, finished: true };
   const previous = { from: T0 - H, to: T0 - 5 * MIN, finished: true, before: 20 };

@@ -420,10 +420,12 @@ export async function runEnergy(hass, load, meter, price, run, now = Date.now(),
   const before = overlaps ? previous.before : ownBefore;
   const grossKwh = buckets.reduce((sum, b) => sum + Math.max(0, b.change), 0);
   const result = runNet({ grossKwh, hours, before, after, estimate });
-  // Spread the run energy over the buckets in proportion to their gross energy.
+  // Spread the run energy over the buckets in proportion to their gross energy. The first bucket
+  // starts before the run; its share inside the run is priced at the run's start.
   const priced = result.kind !== "gross" && grossKwh <= 0
     ? [{ start: to, change: result.kwh }]
-    : buckets.map((b) => ({ start: b.start, change: result.kind === "gross" ? b.change : (Math.max(0, b.change) * result.kwh) / grossKwh }));
+    : buckets.map((b) => ({ start: Math.max(b.start, from),
+      change: result.kind === "gross" ? b.change : (Math.max(0, b.change) * result.kwh) / grossKwh }));
   const { cost, unpricedKwh } = costOf(priced, steps);
   return { kwh: result.kwh, cost, currency, kind: result.kind, unpricedKwh, before };
 }
