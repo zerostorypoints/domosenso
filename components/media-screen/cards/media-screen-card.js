@@ -60,7 +60,7 @@ canvas { position: absolute; pointer-events: none; }
 .text { position: absolute; top: 0; bottom: 0; left: ${g.cover + g.side}px; right: ${g.side}px; display: flex; flex-direction: column; z-index: 3; transition: opacity 1s ease; }
 .title { margin: 0; font-family: Newsreader, Georgia, serif; font-optical-sizing: auto; font-weight: 500; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance; }
 .artist { margin: ${g.gap}px 0 0; font-size: ${g.artist}px; font-weight: 500; line-height: 1.05; color: var(--ink2);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.14em; }   /* room for g, p, y under the clamp */
 .text { padding-top: ${s(40)}px; }
 /* a low screen: one line, the title shrinking then cut, the artist beside it */
 .beside .head { display: flex; align-items: baseline; gap: ${g.gap * 2}px; min-width: 0; }
