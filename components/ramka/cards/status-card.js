@@ -65,6 +65,23 @@ function remainingTime(reading, locale) {
   return remainder ? `${format(hours, "hour")} ${format(remainder, "minute")}` : format(hours, "hour");
 }
 
+const MINUTES_PER = { min: 1, h: 60, s: 1 / 60 };
+
+// A duration reading in minutes (min, h, s, or no unit), or null when it is not a number.
+function minutesOf(reading) {
+  const value = Number(reading?.state?.trim?.() || NaN);
+  const factor = MINUTES_PER[reading?.attributes?.unit_of_measurement ?? "min"];
+  return Number.isFinite(value) && value >= 0 && factor ? value * factor : null;
+}
+
+// A running cycle's share done, from its elapsed and remaining time; null without both.
+function cycleProgress(hass, config) {
+  const elapsed = minutesOf(hass.states[config.duration]);
+  const remaining = minutesOf(hass.states[config.remaining]);
+  if (elapsed === null || remaining === null || elapsed + remaining <= 0) return null;
+  return Math.round(100 * elapsed / (elapsed + remaining));
+}
+
 class StatusCard extends HTMLElement {
   setConfig(config) {
     if (!config.items || !config.items.length) throw new Error("status-card: items is required");
@@ -331,6 +348,9 @@ class StatusCard extends HTMLElement {
         if (running && older) el.setAttribute("aria-description", t(lang, "card.dishwasher.needs_history"));
         else el.removeAttribute("aria-description");
         el.classList.toggle("active", running);
+        const progress = running ? cycleProgress(this._hass, config) : null;
+        el.classList.toggle("lit", progress !== null);
+        el.querySelector(".bar > div").style.width = `${progress ?? 0}%`;
         el.classList.toggle("needs-action", needsAction);
         icon.setAttribute("icon", needsAction && !running ? "mdi:dishwasher-alert" : "mdi:dishwasher");
         return;

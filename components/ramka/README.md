@@ -309,7 +309,12 @@ status:
 ```
 
 The telemetry mappings and `phase` are optional. `remaining` is the estimate in minutes shown
-on the tile while the appliance runs. The icon moves briefly every five seconds when the browser
+on the tile while the appliance runs; with `duration` (the elapsed time) as well, a bar under it
+fills with the share done, elapsed / (elapsed + remaining). Both read minutes, hours or seconds by
+their unit. The cycle view names the program chosen for the run, also when the appliance has reset
+it (`no_program`, `none`) by the time the cycle ends. A claim of the current cycle sends its
+`cycle_id` whenever the Duty version takes one (a remote Duty entry requires it), asking Home
+Assistant when the browser's list of actions does not say. The icon moves briefly every five seconds when the browser
 allows motion. Set `running_state` when the appliance reports
 a running state other than `in_use`. Match Duty's source sensor to the same appliance state
 sensor. The current cycle can be claimed on all supported Duty versions. Historical
