@@ -30,7 +30,7 @@ Principles, in order when they conflict:
 
 - **Routes in the hash** (`lib/router.js`): `#/`, `#/systems`, `#/areas`, `#/area/<id>`,
   `#/controls[/status]`,
-  `#/climate`, `#/media[/<id>]`, `#/power`, `#/plants`, `#/scenes`, `#/safety`, `#/system`, `#/wifi-survey`, `#/floorplan[/<id>]`,
+  `#/climate`, `#/media[/<id>]` (views Media | Lyrics | Sound | Week, SPEC-068), `#/power`, `#/plants`, `#/scenes`, `#/safety`, `#/system`, `#/wifi-survey`, `#/floorplan[/<id>]`,
   `#/settings[/<panel>]`. Back and deep links work; nothing reloads.
 - **Levels:**
   - Level 0: **Home**, in two views switched under the title: **Overview** (what is happening now and
@@ -72,7 +72,8 @@ Principles, in order when they conflict:
 
 - The title row is the page's first `.top`: the shell puts ☰ (and ‹ when due) into it.
 - Page actions sit at the right of the title row (Media's player and power, Scenes' Choose,
-  the floor plan's Layers).
+  the floor plan's Layers). A page with views may give each view its own actions (Media: the player
+  and power on Media; Translate and Show on screen on Lyrics, Sound and Week).
 - Sections inside a page have a small uppercase heading (12.5–13 px, muted).
 
 ## 4. Components
@@ -211,7 +212,8 @@ feed; Pocket does not translate them.
 ### 4.7 Controls (elements)
 
 - Light tile (`<pocket-light-tile>`): tap toggles, drag sets brightness; a group counts its members.
-- Segmented control: Home's views, Media | Sound, trend periods: switching what a page shows. Not a
+- Segmented control: Home's views, Media | Lyrics | Sound | Week (each view only when the home has
+  its data), trend periods: switching what a page shows. Not a
   drop-down when there are two or three choices; a native `<select>` when the list is long or
   open-ended (measurements).
 - **In Settings, every choice among fixed options is a drop-down row** (the theme, the language, an
@@ -220,7 +222,14 @@ feed; Pocket does not translate them.
   `<select>` (grey, right-aligned, a chevron); tapping the name opens it too (the row is a `label`).
   A long value wraps under the name, whole, never cut. On/off is a switch.
 - Media: transport (64 px play), a 44 px volume strip, mute, power when supported, the input chip
-  beside what plays when the player can select a source.
+  beside what plays when the player can select a source. **The compact player row** (SPEC-068) starts
+  every view of a page but its main one: artwork, title and artist, play-pause (48 px), the volume as a
+  number with − and + (44 px each): the basic controls are never more than a glance away.
+- **Another screen from the phone** (SPEC-068, the media screen): a section "On the screen" with a chip
+  per view that is on, the current one filled (a chip is a choice that shows at once, optimistic, and
+  turns the screen's rotation off: a person's choice wins over the clock), then rows with switches
+  (the screen, Rotation) and "Screen settings ›", a sheet of the screen's helpers as drop-down rows and
+  switches.
 - Risky acts confirm in place (`lib/confirm.js`), never with a dialog: the first tap turns the button
   red and reads "Tap again to …" for 4 s; the second tap acts; otherwise it goes back. Unlock, Close
   all and sounding a siren confirm; locking and stopping a siren act at once (the safe direction).
@@ -275,7 +284,7 @@ The level keys and their boundaries are the shared contract
 ## 7. Gestures
 
 - Vertical page scroll is the page's; sideways swipes are the page's own where it has them (area to
-  area, Media | Sound) and only when clearly sideways.
+  area, Media's views) and only when clearly sideways.
 - A control that drags (volume, brightness, a slider) marks itself `data-drag`; sheets and pages
   leave it alone.
 - The left edge does not open HA's menu here (see §2).
@@ -334,6 +343,7 @@ places filled.
 | an area in the checks | Include in checks (on by default; `lib/areas.js` isJudged) | `domosenso areas` (`unchecked` lines, `--json` checked) | `set-up-areas` 2.1 | Areas → area → Include in checks | the home store; inputs default `checked` |
 | an area's main sensor per kind | `cards/lib/kinds.json` | `domosenso areas` (`main`, `candidates`, `--json` candidates) | `set-up-areas` 2.2, 2.3 | Areas → area → Main sensors | climate: HA's area fields; others: the home store; inputs defaults `climate`, `air` |
 | Quick actions | `cards/lib/quick-actions.json` | `domosenso areas` (`quick` lines, `--json` quick) | `set-up-areas` 2.4 | Quick actions (+ Add) | the person's user data `quick`; home default: Pocket's input `quick_actions` |
+| the lyrics translator (SPEC-068) | Pocket's input `translation: ai_task.*` (none by default) | `domosenso areas` (`translation` line, `--json` translation with every ai_task) | `set-up-areas` 2.5 | Media → Lyrics translation (read-only for non-admins) | the home store `media.translation` (`none` switches the default off); home default: the input |
 
 A page is registered in **one place**, `TABS` in `lib/router.js` (or `SYSTEM`); everything else that
 lists pages is derived from it, and a contract test fails when a derived part is missing. Never keep
@@ -385,6 +395,8 @@ it, or it does not go in.
 | a device's first sensor of a class stands for that reading | `lib/kinds.js` | open |
 | the home's air score is the lowest of the checked areas' | `lib/climate.js` | open |
 | now playing: what plays anywhere, else the first area's player | `lib/media.js` | Media's player pick (Media only) |
+| the listening allowance is the last seven days' (a rolling week), not the calendar week the media screen resets on Monday | `lib/listening.js` allowance | open (SPEC-068 open point) |
+| a song is in the person's language when the translator says so; then no translation is offered for it | `lib/lyrics.js` | the translator |
 | a backup is fair after 8 days, poor after 30 | `lib/system.js` | open |
 | a plant's battery is low under 15 % | `lib/plants.js` | open |
 | while the weather warning is on without an official warning but the level has fallen below strong (its off-delay), the chip says strong wind and the sheet shows the wind line | `lib/weather-warnings.js` | the weather component's thresholds |
@@ -465,6 +477,9 @@ it, or it does not go in.
 | The warning chip stands in for "All good" while the weather warning is on; it opens the forecast sheet (SPEC-056) | the owner's choice: a gale outside is not all good; the forecast says how long it lasts |
 | The chip names the most severe official warning by its level and type ("Orange warning · Thunderstorm +1"), not by its headline; the forecast sheet lists every warning with its headline and until when (SPEC-056 amendment 1) | a headline is long and in the feed's language; the type fits a pill in every language, and the sheet holds the rest |
 | An official warning's colour follows its level (yellow `--warn`, orange `--orange`, red `--bad`); Met.no's strong and gale use fair and poor | the warning services' scale is known to people; Pocket's own levels stay one vocabulary |
+| A chip in Media's "On the screen" sets the screen's view and turns its rotation off (SPEC-068) | a person's choice wins over the clock; rotation is one tap away beside the chips |
+| Media's views are Media, Lyrics, Sound and Week, each only with its data, every one but Media starting with the compact player row (SPEC-068) | richer than the screen across the room, with the basic controls a glance away on every face (the Sonos lesson: hiding them was reverted) |
+| Lyrics are translated whole, by the home's own ai_task, kept per person in Home Assistant, labelled "Machine translation" | line alignment needs the song's context; the home decides whether a local or a cloud model reads the lyrics |
 | A page is registered once (`TABS`); every list of pages is derived, and contract tests check the rest | Safety shipped without its back arrow: the shell kept its own copy of the Systems pages, the router another, the audit a third (review 2026-11-05) |
 
 ## 12. Phones: sizes, platforms and the audit

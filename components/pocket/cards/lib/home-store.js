@@ -15,12 +15,15 @@
 //   markPicked(hass, areaId, kind, choice?) -> Promise<value>   records that the one-time automatic
 //       choice of kind was made for the area (§3.5), with the choice itself for a store kind
 //   Both run one after another (a queue in this page), each on the value stored at its turn.
-//   normalize(value) -> {areas: {}, picked: {}, auto: {}}
+//   saveMedia(hass, patch) -> Promise<value>   merges patch into media (SPEC-068: translation, an
+//       ai_task entity id or "none"; a field set to undefined is removed), admin only, as saveArea
+//   normalize(value) -> {areas: {}, picked: {}, auto: {}, media?: {translation}}
 //
 // Shape: {picked: {<area id>: [kind]} the one-time picks made (never again), auto: {<area id>: [kind]}
 //        those whose value is still the automatic one,
 //        areas: {<area id>: {type?: "inside"|"outside"|"none", checked?: boolean, <kind>?: <device or entity id>|"none",
-//         air_readings?: {<reading>: entity id}}}, picked: {<area id>: [kind]}}
+//         air_readings?: {<reading>: entity id}}}, picked: {<area id>: [kind]},
+//        media: {translation?: <ai_task entity id>|"none"}}
 
 export const KEY = "domosenso-pocket-home";
 // "none": Not assigned, hidden from Pocket's views; no type stored: Inside, the default.
@@ -46,7 +49,9 @@ export function normalize(value) {
     }
     return out;
   };
-  return { areas, picked: lists(v.picked), auto: lists(v.auto) };
+  const out = { areas, picked: lists(v.picked), auto: lists(v.auto) };
+  if (isObject(v.media) && typeof v.media.translation === "string") out.media = { translation: v.media.translation };
+  return out;
 }
 
 export function watchHome(hass, listener) {
@@ -89,6 +94,21 @@ export function saveArea(hass, areaId, patch) {
 
 export function markPicked(hass, areaId, kind, choice) {
   return queued(() => markPickedNow(hass, areaId, kind, choice));
+}
+
+export function saveMedia(hass, patch) {
+  return queued(async () => {
+    if (typeof hass?.callWS !== "function") throw new Error("pocket home store: no connection");
+    const value = await current(hass);
+    const media = { ...(value.media ?? {}) };
+    for (const [key, field] of Object.entries(patch ?? {})) {
+      if (field === undefined) delete media[key];
+      else media[key] = field;
+    }
+    if (Object.keys(media).length) value.media = media;
+    else delete value.media;
+    return write(hass, value);
+  });
 }
 
 async function saveAreaNow(hass, areaId, patch) {

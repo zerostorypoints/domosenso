@@ -49,7 +49,7 @@ import { createT, language } from "./lib/i18n.js";
 import { barTabs, defaultBar, legacyRoute, optionalPages, parseRoute, tabOf } from "./lib/router.js";
 import { areasOf } from "./lib/areas.js";
 import { readSettings, saveSettings, withDefaults } from "./lib/settings.js";
-import { EMPTY, markPicked, saveArea, watchHome } from "./lib/home-store.js";
+import { EMPTY, markPicked, saveArea, saveMedia, watchHome } from "./lib/home-store.js";
 import { homeModel } from "./lib/home-model.js";
 import { kindOf } from "./lib/kinds.js";
 import { setText } from "./lib/page-kit.js";
@@ -63,6 +63,8 @@ import * as layerSheet from "./lib/layer-sheet.js";
 import * as playerSheet from "./lib/player-sheet.js";
 import * as sourceSheet from "./lib/source-sheet.js";
 import * as sceneSheet from "./lib/scene-sheet.js";
+import * as screenSheet from "./lib/screen-strip.js";
+import * as trackSheet from "./lib/track-sheet.js";
 import { powerSheet } from "./pages/power-page.js";
 import { forgetPlan } from "./lib/plan-cache.js";
 import { pages } from "./pages/index.js";
@@ -87,7 +89,7 @@ const TOAST_MS = 3000;
 // render(ctx, spec) -> HTMLElement, update(el, ctx).
 const SHEETS = { trend: trendSheet, checks, air, lights, forecast: forecastSheet, layers: layerSheet,
   players: playerSheet, power: powerSheet, sources: sourceSheet, scenes: sceneSheet, plants: plantsSheet,
-  typed: typedSheet };
+  typed: typedSheet, screen: screenSheet, track: trackSheet };
 
 const STYLE = `
   :host { display: block; }
@@ -457,7 +459,8 @@ class PocketApp extends HTMLElement {
       optimistic: this._optimistic,
       config: this._areasConfig(),
       home: { model: this._model(), admin: this._hass?.user?.is_admin === true, loaded: !!this._home,
-        set: (areaId, change) => this._setArea(areaId, change) },
+        set: (areaId, change) => this._setArea(areaId, change),
+        media: this._home?.media ?? {}, setMedia: (patch) => saveMedia(this._hass, patch) },
       t: (key, vars) => this._t(key, vars),
       navigate: (route, options) => this._navigate(route, options),
       back: (fallback) => this._back(fallback),

@@ -23,6 +23,7 @@
 //                 person's own list; absent until they change it, when Home shows the home's default
 //   mediaPlayer   the media player the Media page shows (an entity id of an area's `media`), the
 //                 picker's last choice; absent until one is picked
+//   lyricsTranslate   Media's Lyrics view shows the translation (SPEC-068); absent until switched
 //
 // A call that fails (an old Home Assistant, a lost connection, a hass without callWS) gives the
 // defaults on load (readSettings rejects instead); on save it rejects and writes nothing.
@@ -53,6 +54,7 @@ export function withDefaults(stored, bar = DEFAULTS.bar) {
   if (!LANGUAGES.includes(value.language)) result.language = DEFAULTS.language;
   if (!VIEWS.includes(value.climateView)) result.climateView = DEFAULTS.climateView;
   if (typeof value.mediaPlayer !== "string") delete result.mediaPlayer;
+  if (typeof value.lyricsTranslate !== "boolean") delete result.lyricsTranslate;
   if (Array.isArray(value.scenes) && value.scenes.every((id) => typeof id === "string")) result.scenes = [...value.scenes];
   else delete result.scenes;
   if (Array.isArray(value.quick) && value.quick.every((id) => typeof id === "string")) result.quick = [...value.quick];

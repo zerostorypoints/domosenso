@@ -177,3 +177,21 @@ def test_an_outside_without_an_area_and_a_missing_light_are_reported():
     text = [" ".join(line) for line in lines]
     assert any(t.startswith("warn inputs outside: no area") for t in text)
     assert "fail inputs light.gone: no such entity" in text and fails == 1
+
+
+def test_spec_068_the_lyrics_translator_its_source_and_candidates():
+    """The translation line only in a home with an ai_task entity, the input or a choice; Pocket's order."""
+    registry = {**REGISTRY, "states": REGISTRY["states"] + [
+        {"entity_id": "ai_task.local", "state": "unknown", "attributes": {"friendly_name": "Local model"}}]}
+    data: list = []
+    lines, _ = report(registry, {}, None, data=data)
+    assert ("translation", "none", "(default)") in lines
+    assert data[-1]["translation"]["candidates"] == [{"id": "ai_task.local", "name": "Local model"}]
+    lines, _ = report(registry, {}, None, translation_input="ai_task.local")
+    assert ("translation", "ai_task.local", "(inputs)") in lines
+    lines, _ = report(registry, {"media": {"translation": "none"}}, None, translation_input="ai_task.local")
+    assert ("translation", "none", "(pocket)") in lines
+    lines, fails = report(REGISTRY, {}, None, translation_input="ai_task.gone")
+    assert ("warn", "translation", "ai_task.gone: no such entity") in lines and fails == 0
+    lines, _ = report(REGISTRY, {}, None)
+    assert not [line for line in lines if line[0] == "translation"]

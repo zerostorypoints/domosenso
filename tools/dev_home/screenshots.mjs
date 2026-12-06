@@ -7,6 +7,7 @@
 //        [--wait <ms before the first screen, default 4000; a card that loads more slowly shows HA's
 //        "Configuration error" placeholder until it is defined>]
 //        [--steps "click=<css>;;hover=<css>;;tap=<css>;;wait=<ms>"] [--touch] [--theme <name>]
+//        [--lrclib <file>]
 //
 // Each route is opened in the same page (hash routes, nothing reloads) and saved as <out>/<name>.png;
 // with --click the element with that text is tapped first (a sheet, a menu). --steps runs before each
@@ -15,7 +16,9 @@
 // (a card's SVG marker: `floorplan-card [data-map="traffic_links"]`). --theme picks the browser's theme
 // (`default` is Home Assistant's own; --dark its dark mode) over the server's default, which the Ramka
 // sets to ramka-dark. Logs in with the demo's own
-// generated tokens (.domosenso/dev/<identity>/auth.json).
+// generated tokens (.domosenso/dev/<identity>/auth.json). --lrclib answers the browser's LRCLIB lookups
+// (Pocket's Lyrics, SPEC-068) with a local file, e.g. tools/dev_home/lrclib-demo.json (the fictional
+// track's lyrics), so a shot never asks lrclib.net about the demo.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +35,7 @@ const { values: o } = parseArgs({ options: {
   width: { type: "string", default: "390" }, height: { type: "string", default: "844" },
   wait: { type: "string", default: "4000" },
   steps: { type: "string" }, touch: { type: "boolean", default: false }, theme: { type: "string" },
+  lrclib: { type: "string" },
 } });
 if (!o.name || !o.out) throw new Error("--name and --out are required");
 
@@ -51,6 +55,10 @@ await context.addInitScript((t) => localStorage.setItem("hassTokens", JSON.strin
   { ...auth, hassUrl: base, token_type: "Bearer" });
 if (o.theme) {
   await context.addInitScript((t) => localStorage.setItem("selectedTheme", JSON.stringify(t)), { theme: o.theme, dark: o.dark });
+}
+if (o.lrclib) {
+  const body = fs.readFileSync(path.resolve(o.lrclib), "utf8");
+  await context.route("https://lrclib.net/api/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body }));
 }
 const page = await context.newPage();
 fs.mkdirSync(o.out, { recursive: true });
