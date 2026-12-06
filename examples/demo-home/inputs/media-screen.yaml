@@ -10,3 +10,19 @@ level_sensor: sensor.living_room_audio_sensor_sound_level
 level_offset: sensor.living_room_spl_offset
 playing_sensor: binary_sensor.living_room_playing
 screen_host: living_room_screen
+# The views beside now playing (SPEC-067) and what Pocket reads beside the screen (SPEC-068).
+room_level_sensor: sensor.living_room_music_level
+codec_sensor: sensor.living_room_codec
+bitrate_sensor: sensor.living_room_bitrate
+hours_week: sensor.living_room_listening_week
+tracks_week: sensor.living_room_tracks_week
+source_totals:
+  Spotify: sensor.living_room_listening_spotify_total
+  Qobuz: sensor.living_room_listening_qobuz_total
+  Vinyl: sensor.living_room_listening_vinyl_total
+  Radio: sensor.living_room_listening_radio_total
+quality_totals:
+  Hi-res: sensor.living_room_listening_hires_total
+  CD: sensor.living_room_listening_cd_total
+  Lossless: sensor.living_room_listening_lossless_total
+  Lossy: sensor.living_room_listening_lossy_total
