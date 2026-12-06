@@ -290,7 +290,8 @@ export class ListeningView extends View {
     const width = (shelf.clientWidth || this.s(1024)) - this.s(10) * Math.max(0, src.length - 1);
     shelf.innerHTML = src.map((x) => {
       const w = Math.max(this.s(26), Math.round(width * x.hours / (total || 1)));
-      return `<div class="spine" style="width:${w}px"><i>${hrs(x.hours)} h</i>${w >= this.s(44) ? `<span>${esc(x.label)}</span>` : ""}</div>`;
+      // a narrow spine keeps its colour but not its numbers, so neighbours never collide
+      return `<div class="spine" style="width:${w}px">${w >= this.s(96) ? `<i>${hrs(x.hours)} h</i>` : ""}${w >= this.s(44) ? `<span>${esc(x.label)}</span>` : ""}</div>`;
     }).join("");
     const q = (d.quality || []).filter((x) => x.hours > 0.05), qt = q.reduce((s, x) => s + x.hours, 0);
     this.$(".qbar").innerHTML = q.map((x) => `<b style="width:${(100 * x.hours / (qt || 1)).toFixed(2)}%"></b>`).join("");
