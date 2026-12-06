@@ -87,6 +87,9 @@ test("the media screen is found by its screen content sensor; its listening sens
   assert.deepEqual(screen.views, ["now_playing", "lyrics", "room", "listening"]);
   assert.equal(screen.listening.hours_week, "sensor.hours_week");
   assert.equal(mediaScreenOf(hassOf(baseStates())), null);
+  // As Home Assistant holds a template sensor's attributes: the contract's 1 as "1"; every view off.
+  const held = hassOf({ ...screenStates(), [`sensor.${P}_screen_content`]: st("x", { screen_content: "1", component: "media-screen", prefix: P, views: [] }) });
+  assert.deepEqual(mediaScreenOf(held).views, ["now_playing"]);
   assert.deepEqual(statisticIds(LISTENING).sort(), ["sensor.hires_total", `sensor.${P}_sound_dose`, "sensor.lossy_total",
     "sensor.room_db", "sensor.spotify_total", "sensor.vinyl_total"]);
   assert.equal(statsStart(new Date(NOW)).getDay(), 1, "last week's Monday");

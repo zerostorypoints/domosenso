@@ -39,9 +39,12 @@ export function mediaScreenOf(hass) {
   const ids = Object.keys(hass?.states ?? {}).filter((id) => id.startsWith("sensor.")).sort();
   for (const id of ids) {
     const a = hass.states[id].attributes ?? {};
-    if (a.component !== "media-screen" || a.screen_content !== 1 || typeof a.prefix !== "string") continue;
+    // A template sensor's attribute is rendered: Home Assistant holds the contract's 1 as "1".
+    if (a.component !== "media-screen" || Number(a.screen_content) !== 1 || typeof a.prefix !== "string") continue;
     const listening = hass.states[`sensor.${a.prefix}_listening`]?.attributes ?? {};
-    const views = Array.isArray(a.views) ? a.views.filter((v) => SCREEN_VIEWS.includes(v)) : SCREEN_VIEWS;
+    // With every view off the screen shows now playing (media-screen lib/rotation.js).
+    const on = Array.isArray(a.views) ? a.views.filter((v) => SCREEN_VIEWS.includes(v)) : SCREEN_VIEWS;
+    const views = on.length ? on : ["now_playing"];
     return { id, prefix: a.prefix, label: a.label || hass.states[id].state, views, listening };
   }
   return null;
