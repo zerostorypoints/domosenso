@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseLrc, lineAt, lrclibUrl, positionNow } from './lyrics.js';
+
+const LRC = `[ar:Someone]
+[00:12.50]First line
+[00:15.00][01:15.00]Chorus
+[00:20.1]Third line
+[00:22.00]
+`;
+
+test('LRC lines sorted by time, repeated timestamps expanded, tags and empty lines kept as pauses', () => {
+  const lines = parseLrc(LRC);
+  assert.deepEqual(lines.map((l) => [l.t, l.text]), [[12.5, 'First line'], [15, 'Chorus'], [20.1, 'Third line'], [22, ''], [75, 'Chorus']]);
+});
+
+test('the line at a position, -1 before the first', () => {
+  const lines = parseLrc(LRC);
+  assert.equal(lineAt(lines, 3), -1);
+  assert.equal(lineAt(lines, 12.5), 0);
+  assert.equal(lineAt(lines, 16), 1);
+  assert.equal(lineAt(lines, 80), 4);
+});
+
+test('the LRCLIB request carries title, artist, album and the rounded duration', () => {
+  const u = new URL(lrclibUrl({ title: 'So What', artist: 'Miles Davis', album: 'Kind of Blue', duration: 561.6 }));
+  assert.equal(u.origin + u.pathname, 'https://lrclib.net/api/get');
+  assert.equal(u.searchParams.get('track_name'), 'So What');
+  assert.equal(u.searchParams.get('duration'), '562');
+  assert.equal(lrclibUrl({ title: '', artist: 'x' }), null);
+});
+
+test('the playing position advances from the last update while playing', () => {
+  const at = Date.parse('2026-12-06T10:00:00Z');
+  const attrs = { media_position: 100, media_position_updated_at: '2026-12-06T10:00:00Z' };
+  assert.equal(positionNow(attrs, 'playing', at + 5000), 105);
+  assert.equal(positionNow(attrs, 'paused', at + 5000), 100);
+  assert.equal(positionNow({}, 'playing', at), null);
+});
