@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Next version — the screen contract (version to be set on release)
+## 0.4.1 — the screen contract
 
 Additive. The screen contract, as the Ramka's (SPEC-026): `sensor.<prefix>_screen` lists the views
 that are on and the chosen one, with `script.<prefix>_screen_show`, `_pause`, `_resume` and
