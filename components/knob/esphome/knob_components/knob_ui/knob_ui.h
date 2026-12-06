@@ -8,6 +8,7 @@
 #include <lvgl.h>
 
 #include "esphome/components/font/font.h"
+#include "esphome/components/json/json_util.h"
 #include "esphome/components/light/addressable_light.h"
 #include "esphome/components/light/light_state.h"
 #include "esphome/components/sensor/sensor.h"
@@ -30,7 +31,8 @@ static constexpr size_t MAX_HOME = 16;       // Home's subpages: the overview, t
 static constexpr size_t MAX_SHORTCUTS = 24;  // the room's 12, then the apartment's 12
 static constexpr size_t MAX_SCENES = 24;  // the picker scrolls
 static constexpr size_t MAX_SOURCES = 8;
-static constexpr size_t MAX_SCREENS = 8;  // the Screen app's screens (the integration cuts to these)
+static constexpr size_t MAX_SCREENS = 8;  // a Screen app's pages (the integration cuts to these)
+static constexpr size_t MAX_SCREEN_APPS = 3;  // Screen apps, one per screen (SPEC-059 amendment 26)
 static constexpr size_t MAX_LABEL = 48;  // characters (code points), not bytes; source names arrive whole
 // The largest model the knob takes; a larger one is refused and the previous one kept. The
 // limits above give 3-8 KB for a real home; 32 KiB leaves room. The integration may warn above
@@ -168,9 +170,10 @@ struct PendingTurn {
 enum class App : uint8_t { LAUNCHER, SHORTCUTS, MEDIA, LIGHT, ROOM, SCREEN, HOME };
 static constexpr size_t APP_COUNT = 7;
 
-// The last app (and Home's subpage), kept across reboots for the start view "last".
+// The last app (and Home's subpage, or which Screen app), kept across reboots for the start view
+// "last".
 struct LastView {
-  char area[64];  // Home's subpage: an id of `home`
+  char area[64];  // Home's subpage: an id of `home`; Screen: the screen's sensor
   uint8_t app;    // App
 };
 
@@ -188,6 +191,24 @@ struct PendingToggle {
 // A second tap on the same target this soon after the first is ignored: Home Assistant toggles on
 // the state it has, so a double tap could end where it began, or opposite to what shows.
 static constexpr uint32_t TOGGLE_REPEAT_MS = 1000;
+
+// One Screen app (SPEC-059 amendment 26): a screen the model's `screens` lists, by its sensor; its
+// label (the app's name on the ring), its colour (the model's `tint`), its values and its own
+// highlight and choice.
+struct ScreenApp {
+  std::string entity, label;
+  uint32_t color{0};
+  ScreenValues values;
+  // The highlight a turn moves (an index of values.screens; -1: none) and the millis of its last
+  // detent; 0: no choice pending. loop() sends the choice SCREEN_SETTLE_MS after the last detent.
+  int pick{-1};
+  uint32_t pick_at{0};
+  // The choice sent last, until a push shows it (or TOGGLE_HOLD_MS): the highlight stays on it
+  // rather than jumping back to a screen a push from before the choice still names.
+  std::string sent;
+  uint32_t sent_ms{0};
+  PendingToggle toggle;  // a tap's pause or resume, shown at once (expect_on: paused)
+};
 enum class Screen : uint8_t { ACTIVE, DIM, OFF };
 
 class KnobUI : public Component
@@ -284,19 +305,11 @@ class KnobUI : public Component
   PendingToggle toggles_[MAX_TARGETS];  // per light target (by its index in targets_)
   std::map<std::string, ClimateValues> climate_;
   std::map<std::string, Summary> summary_;
-  // The Screen app: the screen the model names (its sensor; empty: no Screen app), its label (the
-  // app's name on the ring), its values (the room's own).
-  std::string screen_entity_, screen_label_;
-  ScreenValues screen_values_;
-  // The highlight a turn moves (an index of screens; -1: none) and the millis of its last detent;
-  // 0: no choice pending. loop() sends the choice SCREEN_SETTLE_MS after the last detent.
-  int screen_pick_{-1};
-  uint32_t screen_pick_at_{0};
-  // The choice sent last, until a push shows it (or TOGGLE_HOLD_MS): the highlight stays on it
-  // rather than jumping back to a screen a push from before the choice still names.
-  std::string screen_sent_;
-  uint32_t screen_sent_ms_{0};
-  PendingToggle screen_toggle_;  // a tap's pause or resume, shown at once (expect_on: paused)
+  // The Screen apps, in the model's order (amendment 26), and the one open (or last open): an
+  // index of screen_apps_. apps_ lists App::SCREEN once per screen; app_screen_ says which.
+  std::vector<ScreenApp> screen_apps_;
+  std::vector<uint8_t> app_screen_;  // per apps_ entry: its screen (an index of screen_apps_)
+  size_t screen_idx_{0};
   std::string ov_temp_, ov_air_, ov_playing_;
 
   // -- settings (the integration's defaults, until Home Assistant sends them) --
@@ -491,7 +504,8 @@ class KnobUI : public Component
   float wave_target_() const;
   static void wave_tick_(lv_timer_t *timer);
   static void wave_draw_(lv_event_t *e);
-  std::vector<CentreRow> preview_(App app) const;
+  // `screen`: a Screen app's screen (an index of screen_apps_); -1: the one open.
+  std::vector<CentreRow> preview_(App app, int screen = -1) const;
   void render_light_();
   void render_climate_();
   void render_screen_();
@@ -503,19 +517,28 @@ class KnobUI : public Component
   std::string view_name_() const;
   std::string str_(const char *key, const char *fallback) const;
   std::string state_text_(const std::string &state) const;
-  std::string app_name_(App app) const;
+  std::string app_name_(App app, int screen = -1) const;
   const char *app_icon_(App app) const;
-  uint32_t app_color_(App app) const;
+  uint32_t app_color_(App app, int screen = -1) const;
   bool app_present_(App app) const;
   size_t subpages_(App app) const;
   bool room_has_air_() const;
   // The Screen app: the screen rotates (its state one of its screens), the index of the screen it
   // shows (-1: none), the state line and the message for a state outside the rotation.
-  bool screen_rotating_() const;
-  int screen_current_() const;
-  std::string screen_state_line_() const;
-  std::string screen_message_() const;
-  void send_screen_pick_();
+  bool screen_rotating_(const ScreenApp &a) const;
+  int screen_current_(const ScreenApp &a) const;
+  std::string screen_state_line_(const ScreenApp &a) const;
+  std::string screen_message_(const ScreenApp &a) const;
+  void send_screen_pick_(ScreenApp &a);
+  void take_screen_values_(ScreenApp &app, JsonObjectConst scr, JsonArrayConst pages, uint32_t now);
+  // The Screen app open (nullptr: none, or the model has no such screen).
+  ScreenApp *screen_app_() { return this->screen_idx_ < this->screen_apps_.size() ? &this->screen_apps_[this->screen_idx_] : nullptr; }
+  const ScreenApp *screen_app_() const {
+    return this->screen_idx_ < this->screen_apps_.size() ? &this->screen_apps_[this->screen_idx_] : nullptr;
+  }
+  // The ring's entry `i` (an index of apps_): its app, and opening it (a Screen app: its screen).
+  int entry_of_(App app) const;
+  void enter_entry_(int entry, bool keep_pick);
   // Light's current target (its subpage) and its values; nullptr without one.
   const LightTarget *target_() const;
   LightValues *light_values_(size_t index);

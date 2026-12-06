@@ -3,16 +3,16 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 Each entry carries the integration and firmware pairing of its version.
 
-## Unreleased (protocol v2)
+## 0.2.0: protocol v2, the sofa remote
 
 The sofa remote (SPEC-059 amendment 20): a launcher of apps in place of the menu, one gesture
 grammar, and a battery indicator. The firmware and `domosenso_knob` move to protocol v2
 **together**: a knob on v2 with an integration on v1 (or the other way round) shows "Update the
-integration". The release numbers are the owner's call; until then both read "unreleased".
+integration".
 
 | knob (firmware) | protocol | domosenso_knob |
 |---|---|---|
-| unreleased | v2 | unreleased |
+| 0.2.0 | v2 | 0.2.0 |
 
 What a home that runs 0.1.0 has to know:
 
@@ -53,6 +53,15 @@ What a home that runs 0.1.0 has to know:
 12. **Calm launcher (amendment 25):** ring icons white, dimmed grey for Media paused or off and
     Light off; only the highlighted entry takes its app's colour. Media's preview shows the state and
     the volume only. Flash the new firmware.
+13. **One Screen app per screen (amendment 26):** every screen with the screen contract (the
+    Ramka, the media screen from media-screen 0.4.1) is its own app on the ring, named by the
+    screen, in its own colour (Ramka purple, media screen pink, any other teal), at most 3. The
+    **Screen** select becomes a switch per screen, `switch.<knob>_screen_<prefix>`, on by default;
+    the select's choice is carried over once (None: every screen off; a chosen screen: the others
+    off) and the select is removed. The start view may be `app:screen:<sensor>`; a saved
+    `app:screen` is the first Screen app. Room now sits before the Screen apps. Update the
+    integration first: until the knob is flashed it keeps one Screen app (the first screen); then
+    flash the new firmware. A saved "last" view opens the launcher once.
 
 ## 0.1.0: first release
 
@@ -85,7 +94,7 @@ both on a pair from this table; a mismatch shows "Update the integration" on the
 
 | knob (firmware) | protocol | domosenso_knob |
 |---|---|---|
-| unreleased | v2 | unreleased |
+| 0.2.0 | v2 | 0.2.0 |
 | 0.1.0 | v1 | 0.1.0 |
 
 Within protocol v1, keys are only added: an older firmware ignores what it does not know, and a

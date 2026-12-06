@@ -1,4 +1,4 @@
-# knob-sofa: a knob. Written once by `domosenso add` from knob 0.1.0,
+# knob-sofa: a knob. Written once by `domosenso add` from knob 0.2.0,
 # this home's file from now on; the package is the catalog's at that tag.
 #
 # "Allow the device to perform Home Assistant actions" is not needed after adopting the node: Home
@@ -11,7 +11,7 @@ esphome:
   area: "Living room"
 
 packages:
-  knob: github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0
+  knob: github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.2.0
 
 wifi:
   ssid: !secret wifi_ssid

@@ -24,8 +24,9 @@
 //   - Home: the other rooms, shown or hidden, up / down, their views and player (what each
 //     summary shows);
 //   - Radar: the switch and the presence sensor;
-//   - Screen and steps: the start view and the screen the Screen app drives (select entities, with names: Home Assistant
-//     cannot translate `app:*` states) and the number entities, found by platform and translation
+//   - Screen and steps: the start view (the select entity, with names: Home Assistant cannot
+//     translate `app:*` states), the Screens (a switch entity per screen, SPEC-059 amendment 26,
+//     named by the screen's label, with its app's colour) and the number entities, found by platform and translation
 //     key in hass.entities (the device's config_entries name this entry); a number row opens Home
 //     Assistant's more-info.
 
@@ -47,7 +48,9 @@ const GENERIC_ICON = "mdi:gesture-tap";
 // The integration's number entities (number.py SPECS), in the order the card lists them.
 export const NUMBER_KEYS = ["dim_after", "off_after", "wifi_off_after", "dim_level", "active_level", "volume_step", "brightness_step"];
 const START_VIEW_KEY = "start_view";
-const SCREEN_KEY = "screen";
+const SCREEN_SWITCH_KEY = "screen_app";
+// The Screen apps' colours (the firmware's palette.h; the switch's `tint`).
+export const TINTS = { purple: "#b388ff", pink: "#ff8ac2", teal: "#4fd1b5" };
 
 const STYLE = `
   :host { display: block; }
@@ -65,6 +68,8 @@ const STYLE = `
   .row .label { flex: 1 1 7em; min-width: 0; overflow-wrap: break-word; }
   .row .label small { display: block; font-size: 12.5px; color: var(--mut); }
   .row.sub { padding-left: 14px; }
+  .tint { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; vertical-align: middle;
+    background: var(--mut); }
   .target .on-scene-row { padding-left: 28px; }
   .area { border-top: 1px solid var(--line); }
   .area > .row { border-top: 0; }
@@ -170,8 +175,15 @@ export function startViewEntity(hass, entryId) {
   return knobEntities(hass, entryId, "select", [START_VIEW_KEY])[START_VIEW_KEY];
 }
 
-export function screenEntity(hass, entryId) {
-  return knobEntities(hass, entryId, "select", [SCREEN_KEY])[SCREEN_KEY];
+// The knob's screen switches (one per screen, translation key screen_app), with the more than one
+// entity a key has here: those of this entry's device, else of the only knob.
+export function screenSwitches(hass, entryId) {
+  const all = Object.values(hass?.entities ?? {}).filter((e) => e.platform === DOMAIN
+    && e.translation_key === SCREEN_SWITCH_KEY && String(e.entity_id).startsWith("switch."));
+  const mine = all.filter((e) => hass?.devices?.[e.device_id]?.config_entries?.includes(entryId));
+  const devices = new Set(all.map((e) => e.device_id));
+  const use = mine.length ? mine : devices.size <= 1 ? all : [];
+  return use.map((e) => e.entity_id).sort();
 }
 
 // The room's light as the integration picks it (model.py chosen_light): the area's lights (an
@@ -693,7 +705,7 @@ class KnobSettingsCard extends HTMLElement {
       h("h2", {}, this.t("device")),
       h("p", { class: "hint" }, this.t("device_hint")),
       this._startRow(),
-      this._screenRow(),
+      this._screensRows(),
       NUMBER_KEYS.map((key) => h("button", { class: "row number", dataset: { key }, disabled: !ids[key],
         onclick: () => this._moreInfo(ids[key]) },
       h("span", { class: "label" }, this.t(`number_${key}`)),
@@ -706,9 +718,36 @@ class KnobSettingsCard extends HTMLElement {
     return this._selectRow(startViewEntity(this._hass, this._entry), "start", "start_view", (o) => this._startName(o));
   }
 
-  // The screen the Screen app drives: auto, none, or a screen's sensor (its `label`, else its name).
-  _screenRow() {
-    return this._selectRow(screenEntity(this._hass, this._entry), "screen", "screen", (o) => this._screenName(o));
+  // The Screens: a switch per screen, named by the screen's label, its app's colour while it is on
+  // the ring; a screen gone shows as not found.
+  _screensRows() {
+    const ids = screenSwitches(this._hass, this._entry);
+    this._screensShown = this._screensKey(ids);
+    return h("div", { class: "screens-rows" },
+      h("div", { class: "row screens-head" }, h("span", { class: "label" }, this.t("screens"),
+        h("small", {}, this.t(ids.length ? "screens_hint" : "screens_none")))),
+      ids.map((id) => {
+        const state = this._hass?.states?.[id];
+        const sensor = state?.attributes?.screen;
+        const on = state?.state === "on";
+        const gone = !state || state.state === "unavailable";
+        const tint = TINTS[state?.attributes?.tint];
+        const name = this._screenName(sensor || id);
+        return h("div", { class: "row sub screen-switch", dataset: { entity: id } },
+          h("span", { class: "label" }, h("i", { class: "tint", style: tint ? `background:${tint}` : "" }), name,
+            gone ? h("small", { class: "not-found" }, this.t("screen_gone")) : null),
+          h("button", { class: "switch screen-app", role: "switch", "aria-checked": String(on), "aria-label": name, title: name,
+            dataset: { focus: `screen-${id}` }, disabled: gone,
+            onclick: () => this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: id }) }, h("i")));
+      }));
+  }
+
+  _screensKey(ids) {
+    return JSON.stringify(ids.map((id) => {
+      const state = this._hass?.states?.[id];
+      const sensor = state?.attributes?.screen;
+      return [id, state?.state, state?.attributes?.tint, this._screenName(sensor || id)];
+    }));
   }
 
   // One select entity as a row: `cls` names the row and the select, `key` the label's translation.
@@ -731,20 +770,21 @@ class KnobSettingsCard extends HTMLElement {
     const state = id ? this._hass?.states?.[id] : null;
     if (!state) return null;
     const options = state.attributes?.options;
-    const labels = (options || []).map((o) => this._screenName(o));
+    const labels = (options || []).map((o) => this._startName(o));
     return JSON.stringify([state.state, options, labels]);
   }
 
-  _screenName(option) {
-    if (option === "auto") return this.t("screen_auto");
-    if (option === "none") return this.t("screen_none");
-    const attrs = this._hass?.states?.[option]?.attributes;
-    return attrs?.label || attrs?.friendly_name || option;
+  // A screen by its sensor: its `label`, else its name, else the id.
+  _screenName(sensor) {
+    const attrs = this._hass?.states?.[sensor]?.attributes;
+    return attrs?.label || attrs?.friendly_name || sensor;
   }
 
   _startName(option) {
     if (option === "last") return this.t("start_last");
     if (option === "launcher") return this.t("start_launcher");
+    const screen = /^app:screen:(sensor\..+)$/.exec(option);
+    if (screen) return `${this.t("app_screen")}: ${this._screenName(screen[1])}`;
     const app = /^app:(shortcuts|media|light|room|screen|home)$/.exec(option);
     return app ? this.t(`app_${app[1]}`) : option;
   }
@@ -758,14 +798,20 @@ class KnobSettingsCard extends HTMLElement {
 
   _updateNumbers() {
     if (this._status !== "ready") return;
-    for (const [cls, id, build] of [["start", startViewEntity(this._hass, this._entry), () => this._startRow()],
-      ["screen", screenEntity(this._hass, this._entry), () => this._screenRow()]]) {
+    for (const [cls, id, build] of [["start", startViewEntity(this._hass, this._entry), () => this._startRow()]]) {
       const row = this.shadowRoot.querySelector(`.${cls}-row`);
       if (!row || this._selectShown(id) === this[`_${cls}Shown`]) continue;
       const focused = this.shadowRoot.activeElement?.dataset?.focus === `${cls}-select`;
       const next = build();
       row.replaceWith(next);
       if (focused) next.querySelector("select")?.focus();
+    }
+    const screens = this.shadowRoot.querySelector(".screens-rows");
+    if (screens && this._screensKey(screenSwitches(this._hass, this._entry)) !== this._screensShown) {
+      const focus = this.shadowRoot.activeElement?.dataset?.focus;
+      const next = this._screensRows();
+      screens.replaceWith(next);
+      if (focus) [...next.querySelectorAll("[data-focus]")].find((el) => el.dataset.focus === focus)?.focus();
     }
     const ids = numberEntities(this._hass, this._entry);
     for (const row of this.shadowRoot.querySelectorAll(".number")) {
