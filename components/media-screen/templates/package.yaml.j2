@@ -265,12 +265,12 @@ automation:
         entity_id: input_boolean.[[ p ]]_auto_brightness
         state: "on"
       - condition: template
-        value_template: "{{ states([[ light | tojson ]]) | is_number }}"
+        value_template: "{{ states('[[ light ]]') | is_number }}"
     actions:
       - variables:
           lo: "{{ states('input_number.[[ p ]]_brightness_dark') | float(10) }}"
           hi: "{{ states('input_number.[[ p ]]_brightness_day') | float(70) }}"
-          lux: "{{ [states([[ light | tojson ]]) | float(0), 0] | max }}"
+          lux: "{{ [states('[[ light ]]') | float(0), 0] | max }}"
           target: "{{ ((lo + (hi - lo) * ([log(lux + 1, 10) / log(301, 10), 1] | min)) / 5) | round(0) * 5 }}"
       - condition: template
         value_template: "{{ (target - states('input_number.[[ host ]]_brightness') | float(0)) | abs >= 5 }}"
