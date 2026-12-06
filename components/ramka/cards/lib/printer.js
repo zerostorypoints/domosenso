@@ -201,17 +201,19 @@ async function printEnergy(hass, item, energy, entries, now = Date.now()) {
   return { results: matches.map((index) => index === null ? null : energies[index]) };
 }
 
-// The sum of the runs that have energy; approximate when any part is, cost only when every part has one.
+// The sum of the runs that have energy, cost only when every part has one. It includes other
+// devices when any part does (kind gross), else it is approximate when any part is.
 function energyTotal(results) {
   const shown = results.filter(Boolean);
   if (!shown.length) return null;
+  const gross = shown.some(({ kind }) => kind === "gross");
   const approximate = shown.some(({ kind, unpricedKwh }) => kind === "provisional" || kind === "estimate" || unpricedKwh > 0);
   const priced = shown.every(({ cost }) => typeof cost === "number");
   return {
     kwh: shown.reduce((sum, { kwh }) => sum + kwh, 0),
     cost: priced ? shown.reduce((sum, { cost }) => sum + cost, 0) : null,
     currency: shown[0].currency,
-    kind: approximate ? "estimate" : "net",
+    kind: gross ? "gross" : approximate ? "estimate" : "net",
     unpricedKwh: shown.reduce((sum, { unpricedKwh }) => sum + (unpricedKwh || 0), 0),
   };
 }

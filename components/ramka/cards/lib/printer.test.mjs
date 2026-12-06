@@ -189,7 +189,8 @@ const T0 = Math.floor((Date.now() - 2 * DAY) / (5 * MIN)) * 5 * MIN;
 // Prints are {name, from, to} (to null: still running); the list comes from a history sensor
 // whose entries end `offset` after the runs. The meter gives 0.015 kWh every 5 minutes and the
 // grid price is a fixed 0.30 CHF/kWh, so a 70-minute print is 0.21 kWh and 0.063 CHF.
-function energyHass(prints, { offset = 10 * MIN, prefs, fail } = {}) {
+// `power` (watts) puts a power entity on the meter's device, so runs get a baseline.
+function energyHass(prints, { offset = 10 * MIN, prefs, fail, power } = {}) {
   const sent = [];
   const activity = [{ s: "idle", lu: (T0 - 3 * DAY) / 1000 }];
   const tasks = [];
@@ -204,8 +205,13 @@ function energyHass(prints, { offset = 10 * MIN, prefs, fail } = {}) {
   return {
     sent,
     config: { currency: "CHF" },
-    states: { [HISTORY]: { state: String(files.length), attributes: { files } } },
-    entities: {},
+    states: {
+      [HISTORY]: { state: String(files.length), attributes: { files } },
+      "sensor.desk_power": { state: String(power), attributes: { device_class: "power" } },
+    },
+    entities: power === undefined ? {} : {
+      "sensor.desk_energy": { device_id: "desk" }, "sensor.desk_power": { device_id: "desk" },
+    },
     async callWS(msg) {
       sent.push(msg);
       if (fail && msg.type !== "energy/get_prefs") throw new Error("offline");
@@ -215,6 +221,7 @@ function energyHass(prints, { offset = 10 * MIN, prefs, fail } = {}) {
       };
       if (msg.type === "history/history_during_period") {
         const [entity] = msg.entity_ids;
+        if (entity === "sensor.desk_power") return { [entity]: [{ s: String(power), lu: (T0 - DAY) / 1000 }] };
         return { [entity]: entity === item.entity ? activity : entity === TASK ? tasks : [] };
       }
       if (msg.type === "recorder/statistics_during_period") {
@@ -295,6 +302,25 @@ test("header shows the total of listed runs", async (t) => {
   assert.ok(total, "no total");
   assert.match(total.textContent, /card\.energy\.total/);
   assert.ok(total.textContent.includes("0.42 kWh \u00b7 0.13 CHF"), total.textContent);
+  // Both runs have no baseline, so the total includes the other devices too.
+  assert.ok(total.textContent.endsWith("card.energy.withOthers"), total.textContent);
+  assert.ok(!total.textContent.includes("\u2248"), total.textContent);
+});
+
+test("a total including a provisional run is approximate", async (t) => {
+  // The second print ended 20 minutes ago: its after-baseline does not exist yet.
+  const end = Math.floor((Date.now() - 20 * MIN) / (5 * MIN)) * 5 * MIN;
+  const hass = energyHass([
+    { name: "Folio", from: T0, to: T0 + 70 * MIN },
+    { name: "Pen holder", from: end - 70 * MIN, to: end },
+  ], { power: 0 });
+  const { root } = showEnergy(t, hass);
+  await settleAll();
+  const [recent] = rowsOf(root);
+  assert.ok(recent.querySelector(".energy").textContent.startsWith("\u2248 "), recent.textContent);
+  const amount = root.querySelector("header .total span:last-child").textContent;
+  assert.ok(amount.startsWith("\u2248 "), amount);
+  assert.ok(!amount.includes("card.energy.withOthers"), amount);
 });
 
 test("no energy section leaves the list unchanged", async (t) => {
