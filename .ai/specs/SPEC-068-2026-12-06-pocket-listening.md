@@ -1,6 +1,7 @@
 # SPEC-068: Pocket listening — Media | Lyrics | Sound | Week, and the media screen from the phone
 
-Status: draft 2026-12-06, for the maintainer's review before any build. Direction B of the research
+Status: approved by the maintainer 2026-12-06 (spec and mockup); built in pocket 0.4.0 and media-screen
+0.3.0 (see "As built" at the end). Direction B of the research
 below, chosen by the maintainer, with direction A's screen strip. Builds on Pocket's DESIGN.md,
 SPEC-067 (media-screen views) and SPEC-064 (screen-host). Pictures: the mockup in
 `SPEC-068-assets/` (390 × 844, light and dark, a fictional track).
@@ -130,7 +131,7 @@ rotation off as a chip does. Built in the knob's own pull request, after its cur
 
 | setting | declared | detected by | suggested by | in Settings | stored |
 |---|---|---|---|---|---|
-| the translator | Pocket input `translation: ai_task.*` (none by default) | `domosenso status` lists `ai_task` entities | the set-up skill asks which, if any | Settings → Media → Translation (read-only for non-admins) | the home store |
+| the translator | Pocket input `translation: ai_task.*` (none by default) | `domosenso areas` (its `translation` line; `--json` lists every `ai_task` entity) | the set-up skill asks which, if any | Settings → Media → Translation (read-only for non-admins) | the home store |
 
 The translation's language is the person's Pocket language (no new setting).
 
@@ -144,6 +145,22 @@ source in Home Assistant), a play history timeline (direction C), sheet music (S
 Each view renders with and without its data (happy-dom); the screen strip sets the helper and turns
 rotation off, rolling back on failure; the translation cache and the "already in your language"
 check; the phone audit at every size of DESIGN §12, light and dark; screenshots from the demo home.
+
+## As built (2026-12-06)
+
+- The translator is detected by `domosenso areas`, not `domosenso status`: `areas` is the command that
+  already reads Pocket's home store and its other home settings (DESIGN.md 10.1); `status` reads the lock.
+- `sensor.<prefix>_listening` also names `media_player`, the format sensors (`codec`, `bitrate`,
+  `level`, `peak`), `hearing_dose` (the rolling week's statistics), `colours` (the home's source
+  colours) and `screen_power` (with screen-host): what the format line, the allowance and the strip read.
+- The allowance is the rolling seven days (the open point's proposal) in Pocket; the media screen keeps
+  its Monday reset until its own change.
+- A day's bar does not open a sheet of its own: the seven bars are one target (a day's column is
+  narrower than a finger on a small phone) opening the room level's trend.
+- Genre and the album's DR are shown when a sensor names them (`genre` on the listening sensor, with a
+  `source` attribute); media-screen has none yet (SPEC-067 research round 2).
+- The translation is cached per person (frontend user data), not per home: a non-administrator cannot
+  write the home store.
 
 ## Sources
 

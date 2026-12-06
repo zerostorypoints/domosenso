@@ -1,0 +1,273 @@
+// The media screen from the phone (SPEC-068): Media's "On the screen" strip and the Screen settings
+// sheet (the sheet kind "screen").
+//
+//   renderStrip(ctx) -> {el, update(ctx, screen)}   a chip per view that is on (the media screen's
+//       `views`), the one the screen is set to filled; a row with the screen's switch (with
+//       screen-host), Rotation and "Screen settings ›"
+//   showOnScreen(el, ctx, screen, view)             sets the screen's view: input_select.<prefix>_view
+//       at once (optimistic, rolled back with a toast), and rotation off when it is on: a person's
+//       choice wins over the clock (SPEC-068 decision)
+//   render(ctx, spec) / update(el, ctx)             the sheet: every helper of the screen as a
+//       drop-down row (layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
+//       or a switch (rotation, grain, each view), each only when its helper exists
+//
+// spec = {kind: "screen", prefix, title}
+
+import { SCREEN_VIEWS, helperIds, optionOf, screenViewOf } from "./listening.js";
+import { el, number, operable, setAttr, setText } from "./page-kit.js";
+
+export const STRIP_STYLE = `
+  .media .screen[hidden] { display: none; }
+  .media .screen .sec { font-size: 12.5px; font-weight: 600; margin: 22px 4px 8px; color: var(--mut);
+                        text-transform: uppercase; letter-spacing: .5px; }
+  .media .screen .box { padding: 12px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
+  .media .screen .chips { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 6px; }
+  .media .screen .chip { min-width: 44px; min-height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: 22px;
+                         background: var(--chip); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
+  .media .screen .chip[aria-pressed="true"] { background: var(--acc); color: #fff; font-weight: 600; }
+  .media .screen .chip:disabled { opacity: .5; cursor: default; }
+  ${switchStyle(".media .screen")}
+  .media .screen .more { width: 100%; justify-content: space-between; border: 0; background: none; color: var(--fg);
+                         font: inherit; font-size: 15px; text-align: left; cursor: pointer; padding: 0; --mdc-icon-size: 20px; }
+  .media .screen .more ha-icon { color: var(--mut); }
+`;
+
+// A row with a name on the left and a switch on the right (Settings' look), at least 48 px.
+function switchStyle(scope) {
+  return `
+  ${scope} .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px;
+                  border-top: 1px solid var(--line); font-size: 15px; overflow-wrap: break-word; }
+  ${scope} .row[hidden] { display: none; }
+  ${scope} .row .name { flex: 1; min-width: 0; }
+  ${scope} .row small { display: block; font-size: 12.5px; color: var(--mut); }
+  ${scope} .switch { box-sizing: border-box; flex: 0 0 auto; width: 56px; min-height: 44px; margin: 0; padding: 0 4px;
+                     border: 0; background: none; cursor: pointer; display: flex; align-items: center; }
+  ${scope} .switch i { position: relative; display: block; width: 46px; height: 28px; border-radius: 14px; background: var(--line); }
+  ${scope} .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+                              border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+  ${scope} .switch[aria-checked="true"] i { background: var(--acc); }
+  ${scope} .switch[aria-checked="true"] i::after { left: 21px; }
+  ${scope} .switch:disabled { opacity: .45; cursor: default; }
+  ${scope} button:focus-visible, ${scope} select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }`;
+}
+
+const ERROR = "card.pocket.screen.error";
+
+function send(root, ctx, domain, service, data, expect) {
+  ctx.optimistic?.send(root, ctx.hass, { domain, service, data, errorKey: ERROR, expect });
+}
+
+function toggle(root, ctx, id) {
+  const state = ctx.hass?.states?.[id];
+  if (!operable(state) || ctx.offline) return;
+  const on = state.state === "on";
+  send(root, ctx, "input_boolean", on ? "turn_off" : "turn_on", { entity_id: id }, { [id]: { state: on ? "off" : "on" } });
+}
+
+export function showOnScreen(root, ctx, screen, view) {
+  const ids = helperIds(screen.prefix);
+  const option = optionOf(view);
+  if (!option || ctx.offline || !operable(ctx.hass?.states?.[ids.view])) return;
+  send(root, ctx, "input_select", "select_option", { entity_id: ids.view, option }, { [ids.view]: { state: option } });
+  if (ctx.hass?.states?.[ids.rotation]?.state === "on") {
+    send(root, ctx, "input_boolean", "turn_off", { entity_id: ids.rotation }, { [ids.rotation]: { state: "off" } });
+  }
+}
+
+function switchRow(className) {
+  const row = el("div", `row ${className}`, `<span class="name"></span><button class="switch" type="button" role="switch"><i></i></button>`);
+  return { row, name: row.querySelector(".name"), button: row.querySelector(".switch") };
+}
+
+function setSwitch(ctx, entry, name, state) {
+  setText(entry.name, name);
+  setAttr(entry.button, "aria-label", name);
+  setAttr(entry.button, "aria-checked", String(state?.state === "on"));
+  entry.button.disabled = !operable(state) || !!ctx.offline;
+}
+
+export function renderStrip(ctx) {
+  const root = el("div", "screen", `<div class="sec"></div><div class="box"><div class="chips" role="group"></div></div>`);
+  const box = root.querySelector(".box");
+  const power = switchRow("power");
+  const rotation = switchRow("rotation");
+  const more = el("button", "row more", `<span class="name"></span><ha-icon icon="mdi:chevron-right"></ha-icon>`);
+  more.type = "button";
+  box.append(power.row, rotation.row, more);
+  const parts = { ctx, screen: null, chips: new Map(), power, rotation, more, sec: root.querySelector(".sec"), list: root.querySelector(".chips") };
+
+  power.button.addEventListener("click", () => toggle(root, parts.ctx, parts.screen?.listening?.screen_power));
+  rotation.button.addEventListener("click", () => parts.screen && toggle(root, parts.ctx, helperIds(parts.screen.prefix).rotation));
+  more.addEventListener("click", () => {
+    if (!parts.screen) return;
+    parts.ctx.openSheet?.({ kind: "screen", prefix: parts.screen.prefix, title: parts.ctx.t("card.pocket.screen.settings") });
+  });
+
+  const update = (next, screen) => {
+    parts.ctx = next;
+    parts.screen = screen;
+    root.hidden = !screen;
+    if (!screen) return;
+    const { t, hass } = next;
+    setText(parts.sec, t("card.pocket.screen.title"));
+    setAttr(parts.list, "aria-label", t("card.pocket.screen.title"));
+    const key = screen.views.join(" ");
+    if (parts.key !== key) {
+      parts.key = key;
+      parts.chips.clear();
+      parts.list.replaceChildren(...screen.views.map((view) => {
+        const chip = el("button", "chip");
+        chip.type = "button";
+        chip.addEventListener("click", () => showOnScreen(root, parts.ctx, parts.screen, view));
+        parts.chips.set(view, chip);
+        return chip;
+      }));
+    }
+    const ids = helperIds(screen.prefix);
+    const current = screenViewOf(hass, screen);
+    const settable = operable(hass?.states?.[ids.view]) && !next.offline;
+    for (const [view, chip] of parts.chips) {
+      setText(chip, t(`card.pocket.screen.view.${view}`));
+      setAttr(chip, "aria-pressed", String(view === current));
+      chip.disabled = !settable;
+    }
+    const powerId = screen.listening?.screen_power;
+    power.row.hidden = !powerId || !hass?.states?.[powerId];
+    if (!power.row.hidden) setSwitch(next, power, t("card.pocket.screen.power"), hass.states[powerId]);
+    rotation.row.hidden = !hass?.states?.[ids.rotation];
+    if (!rotation.row.hidden) setSwitch(next, rotation, t("card.pocket.screen.rotation"), hass.states[ids.rotation]);
+    setText(more.querySelector(".name"), t("card.pocket.screen.settings"));
+  };
+  update(ctx, null);
+  return { el: root, update, parts };
+}
+
+// --- The Screen settings sheet --------------------------------------------------------------------
+
+const SHEET_STYLE = `
+  .scr { padding: 0 4px 12px; }
+  .scr .gh { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--mut); }
+  .scr .row select { flex: 0 1 auto; max-width: 55%; min-height: 44px; border: 0; background: none; color: var(--mut);
+                     font: inherit; font-size: 15px; text-align: right; text-align-last: right; cursor: pointer; }
+  .scr .row select:disabled { opacity: .5; }
+  ${switchStyle(".scr")}
+`;
+
+// The drop-down rows: a select's options, or an input_number's steps.
+const PICKS = ["layout", "style", "accent", "margin", "rotationS", "lyricsOffset"];
+const SWITCHES = ["rotation", "grain"];
+
+function stepsOf(attrs) {
+  const min = Number(attrs?.min), max = Number(attrs?.max), step = Number(attrs?.step) || 1;
+  if (![min, max].every(Number.isFinite) || max < min || (max - min) / step > 200) return [];
+  const out = [];
+  for (let k = 0; min + k * step <= max + 1e-9; k++) out.push(Math.round((min + k * step) * 1000) / 1000);
+  return out;
+}
+
+function numberText(ctx, value, unit) {
+  const digits = Number.isInteger(value) ? 0 : 2;
+  return unit ? `${number(ctx, value, digits)} ${unit}` : number(ctx, value, digits);
+}
+
+export function render(ctx, spec) {
+  const root = el("div", "scr");
+  root.innerHTML = `<style>${SHEET_STYLE}</style><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>`;
+  const ids = helperIds(spec.prefix);
+  const parts = { ctx, spec, ids, picks: {}, switches: {}, views: {} };
+  const looks = root.querySelector(".looks");
+  for (const key of PICKS) {
+    const row = el("label", "row pick", `<span class="name"></span><select></select>`);
+    const select = row.querySelector("select");
+    select.addEventListener("change", () => pick(root, key, select.value));
+    parts.picks[key] = { row, select, name: row.querySelector(".name") };
+    looks.append(row);
+    if (key === "rotationS") {
+      for (const sw of SWITCHES) {
+        parts.switches[sw] = switchRow(sw);
+        parts.switches[sw].button.addEventListener("click", () => toggle(root, parts.ctx, ids[sw]));
+        looks.insertBefore(parts.switches[sw].row, row);
+      }
+    }
+  }
+  const views = root.querySelector(".views");
+  for (const view of SCREEN_VIEWS) {
+    parts.views[view] = switchRow(`view-${view}`);
+    parts.views[view].button.addEventListener("click", () => toggle(root, parts.ctx, ids.viewSwitch(view)));
+    views.append(parts.views[view].row);
+  }
+  root._screen = parts;
+  update(root, ctx);
+  return root;
+}
+
+function pick(root, key, value) {
+  const { ctx, ids } = root._screen;
+  const id = ids[key];
+  const domain = id.split(".")[0];
+  if (ctx.offline || !operable(ctx.hass?.states?.[id])) return;
+  if (domain === "input_select") {
+    send(root, ctx, "input_select", "select_option", { entity_id: id, option: value }, { [id]: { state: value } });
+  } else {
+    const n = Number(value);
+    send(root, ctx, "input_number", "set_value", { entity_id: id, value: n }, { [id]: { changed: true } });
+  }
+}
+
+export function update(root, ctx) {
+  const parts = root._screen;
+  parts.ctx = ctx;
+  const { t, hass } = ctx;
+  for (const key of PICKS) {
+    const entry = parts.picks[key];
+    const state = hass?.states?.[parts.ids[key]];
+    entry.row.hidden = !state;
+    if (!state) continue;
+    const label = t(`card.pocket.screen.helper.${key}`);
+    setText(entry.name, label);
+    setAttr(entry.select, "aria-label", label);
+    const isSelect = parts.ids[key].startsWith("input_select.");
+    const options = isSelect ? (state.attributes?.options ?? []).map((o) => [o, optionText(t, o)])
+      : stepsOf(state.attributes).map((v) => [String(v), numberText(ctx, v, state.attributes?.unit_of_measurement)]);
+    const fillKey = options.map(([v, text]) => `${v}=${text}`).join("|");
+    if (entry.key !== fillKey) {
+      entry.key = fillKey;
+      entry.select.replaceChildren(...options.map(([value, text]) => {
+        const option = el("option");
+        option.value = value;
+        option.textContent = text;
+        return option;
+      }));
+    }
+    const value = isSelect ? state.state : String(Math.round(Number(state.state) * 1000) / 1000);
+    if (entry.select.value !== value) entry.select.value = value;
+    entry.select.disabled = !operable(state) || !!ctx.offline;
+  }
+  for (const sw of SWITCHES) {
+    const state = hass?.states?.[parts.ids[sw]];
+    parts.switches[sw].row.hidden = !state;
+    if (state) setSwitch(ctx, parts.switches[sw], t(`card.pocket.screen.helper.${sw}`), state);
+  }
+  let anyView = false;
+  for (const view of SCREEN_VIEWS) {
+    const state = hass?.states?.[parts.ids.viewSwitch(view)];
+    parts.views[view].row.hidden = !state;
+    if (!state) continue;
+    anyView = true;
+    setSwitch(ctx, parts.views[view], t(`card.pocket.screen.view.${view}`), state);
+  }
+  const heading = root.querySelector(".views-h");
+  heading.hidden = !anyView;
+  setText(heading, t("card.pocket.screen.views"));
+}
+
+// An option of the screen's helpers to its translation key: "Now playing" -> now_playing,
+// "From the cover" -> from_the_cover, "Dusk blue" -> dusk_blue.
+// An option the catalog does not know (a home's own) shows as it is.
+function optionText(t, option) {
+  const key = `card.pocket.screen.option.${optionKey(option)}`;
+  const text = t(key);
+  return text === key ? String(option) : text;
+}
+
+const optionKey = (option) => String(option).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");

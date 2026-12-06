@@ -263,6 +263,17 @@
         },
         "quick": {
           "title": "Szybkie akcje"
+        },
+        "media": {
+          "title": "Multimedia",
+          "translation": "Tłumaczenie tekstów",
+          "none": "Brak",
+          "from_inputs": "Domyślne dla domu",
+          "from_store": "Wybrane w Pocket",
+          "off": "Bez tłumacza",
+          "hint": "Zadanie AI w Home Assistant tłumaczy teksty na język Pocket każdej osoby.",
+          "summary_none": "Bez tłumaczenia",
+          "summary": "Tłumaczenie: {name}"
         }
       },
       "sheet": {
@@ -488,9 +499,11 @@
         "level_now": "{value} dB teraz",
         "playing_what": "{name} · {title}",
         "tab": {
-          "label": "Media lub dźwięk",
+          "label": "Widok multimediów",
           "media": "Media",
-          "sound": "Dźwięk"
+          "sound": "Dźwięk",
+          "lyrics": "Tekst",
+          "week": "Tydzień"
         },
         "power_on": "Włącz",
         "power_off": "Wyłącz",
@@ -504,7 +517,9 @@
           "on": "Włączony",
           "standby": "Czuwanie",
           "buffering": "Buforowanie"
-        }
+        },
+        "volume_down": "Ciszej, teraz {value}",
+        "volume_up": "Głośniej, teraz {value}"
       },
       "sound": {
         "averages": "Średnie",
@@ -924,6 +939,103 @@
         "no_room": "Poza pokojami",
         "scans": "Pomiary: {list}",
         "no_input": "Skrót uruchomił się bez żądania Pocket, więc jego odczytu nie da się użyć. Zmierz ponownie stąd."
+      },
+      "screen": {
+        "title": "Na ekranie",
+        "settings": "Ustawienia ekranu",
+        "power": "Ekran",
+        "rotation": "Zmiana widoków",
+        "error": "Ekran multimediów nie zareagował. Spróbuj ponownie.",
+        "show": "Pokaż na ekranie multimediów",
+        "views": "Widoki",
+        "view": {
+          "now_playing": "Teraz gra",
+          "lyrics": "Tekst",
+          "room": "Pokój",
+          "sound": "Dźwięk",
+          "listening": "Słuchanie",
+          "vinyl": "Winyl"
+        },
+        "helper": {
+          "layout": "Układ",
+          "style": "Kolorystyka",
+          "accent": "Akcent",
+          "margin": "Margines okładki",
+          "rotationS": "Czas każdego widoku",
+          "lyricsOffset": "Synchronizacja tekstu",
+          "rotation": "Zmiana widoków",
+          "grain": "Ziarno"
+        },
+        "option": {
+          "sleeve": "Okładka",
+          "record": "Płyta",
+          "diary": "Dziennik",
+          "passage": "Pasaż",
+          "portrait": "Pion",
+          "from_the_cover": "Z okładki",
+          "black": "Czerń",
+          "warm_card": "Ciepły karton",
+          "grey": "Szary",
+          "amber": "Bursztyn",
+          "sage": "Szałwia",
+          "dusk_blue": "Wieczorny błękit",
+          "rose": "Róż",
+          "lilac": "Liliowy"
+        }
+      },
+      "lyrics": {
+        "looking": "Szukam tekstu…",
+        "none": "Brak zsynchronizowanego tekstu tego utworu.",
+        "instrumental": "Utwór instrumentalny",
+        "error": "Nie udało się pobrać tekstu. Spróbuję przy następnym utworze.",
+        "nothing": "Nic nie gra.",
+        "source": "Tekst z LRCLIB",
+        "machine": "Tłumaczenie maszynowe",
+        "translating": "Tłumaczę…",
+        "same": "Już w twoim języku",
+        "translate_error": "Tłumaczenie nie dotarło",
+        "translate": "Pokaż tłumaczenie"
+      },
+      "hearing": {
+        "pct": "{value} %",
+        "share": "{value} % tygodniowego limitu słuchania",
+        "basis": "80 dB przez 40 h tygodniowo (WHO). Szacunek z mikrofonu w pokoju, z ostatnich siedmiu dni.",
+        "used": "Limit na ten tydzień jest wykorzystany: ścisz albo daj uszom odpocząć.",
+        "days": "Udział każdego dnia w limicie",
+        "day": "{day}: {value} %",
+        "peak": "Dzisiejszy szczyt",
+        "evenings": "Wieczory w tym tygodniu",
+        "room_level": "Dźwięk w pokoju"
+      },
+      "week": {
+        "hours": "{value} h",
+        "last": "{value} h w zeszłym tygodniu",
+        "tracks": {
+          "one": "{count} utwór",
+          "few": "{count} utwory",
+          "many": "{count} utworów",
+          "other": "{count} utworu"
+        },
+        "source_hours": "{value} h",
+        "source_label": "{name}: {value} w tym tygodniu, {last} w zeszłym",
+        "quality": "Jakość",
+        "quality_share": "{name} {value} %",
+        "when": "Kiedy słuchasz",
+        "empty": "W tym tygodniu jeszcze nic."
+      },
+      "track": {
+        "title": "Ten utwór",
+        "open": "{line}: o tym utworze",
+        "codec_depth": "{codec} {depth} bit",
+        "bits": "{value} bit",
+        "format": "Format",
+        "depth": "Głębia bitowa",
+        "bitrate": "Przepływność",
+        "crest": "Dynamika teraz",
+        "crest_note": "W pokoju, crest: szczyt minus poziom",
+        "genre": "Gatunek",
+        "per": "według {source}",
+        "none": "Nic nie wiadomo o formacie tego utworu."
       }
     }
   }

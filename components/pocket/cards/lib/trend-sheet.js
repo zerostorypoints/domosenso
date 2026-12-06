@@ -10,7 +10,8 @@
 //   READING_ORDER                     the readings in the Ramka's order
 //   render(ctx, spec) -> HTMLElement,  update(el, ctx)   on the page contract (pages/index.js)
 //
-// spec = {kind: "trend", entity, title, subtitle?, reading?, digits?, timeline?, area?,
+// spec = {kind: "trend", entity, title, subtitle?, reading?, digits?, timeline?, area?, range? (the period
+//         shown first, 24h by default),
 //         band?: {low?, high?},                   helper ids: the shaded comfort band (a missing
 //                                                 side runs to the chart's edge)
 //         level?: {kind: "range", low, high} | {kind: "rising" | "falling", fair, poor}}   helper ids
@@ -166,7 +167,7 @@ export function readingSpec(ctx, area, reading, entity) {
 
 export function render(ctx, spec) {
   const root = el("div", "trend");
-  build(root, ctx, spec);
+  build(root, ctx, spec, spec.range);
   return root;
 }
 

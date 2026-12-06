@@ -19,6 +19,8 @@
 //   - Comfort ranges: per area with comfort helpers (lib/areas.js comfortOf: the rooms, then the
 //     Outside), then the air limits; each value is a button that opens Home Assistant's more-info
 //     of its helper (the hass-more-info event), so HA's own dialog changes it;
+//   - Media (#/settings/media, SPEC-068, lib/media-settings.js): the home's lyrics translator, an
+//     ai_task entity or none; offered only in a home with an ai_task entity or Pocket's input translation;
 //   - About, read-only: the pocket's version, every component the home runs (the attribute
 //     `components` of sensor.domosenso_components, which the domosenso command writes from the
 //     lock), the HA area each pocket area reads (a link to HA's area page for an administrator,
@@ -34,6 +36,7 @@ import { LANGUAGES } from "../lib/settings.js";
 import { reportError } from "../lib/report.js";
 import { setStartHere, startTarget } from "../lib/start.js";
 import { pickRow, renderAreaSettings, updateAreaSettings } from "../lib/area-settings.js";
+import { hasMediaSettings, mediaSummary, renderMediaSettings, updateMediaSettings } from "../lib/media-settings.js";
 import { renderQuickSettings, updateQuickSettings } from "../lib/quick-settings.js";
 import { quickOf } from "../lib/quick.js";
 import { GONE, el, setText, setAttr, number, temperature, percent } from "../lib/page-kit.js";
@@ -238,6 +241,7 @@ export function render(ctx) {
       <button class="row" type="button" data-panel="areas"><span class="label"><span class="name"></span><small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       <button class="row" type="button" data-panel="quick"><span class="label"><span class="name"></span><small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       <button class="row" type="button" data-panel="comfort"><span class="label"><span class="name"></span><small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+      <button class="row" type="button" data-panel="media"><span class="label"><span class="name"></span><small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       <button class="row" type="button" data-panel="about"><span class="label"><span class="name"></span><small></small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>
     </div>
     <div class="group areas"><h3></h3><p class="hint"></p><div class="rows"></div></div>
@@ -343,6 +347,10 @@ export function render(ctx) {
     parts.areaSettings = renderAreaSettings(ctx, item);
     $(".areas").after(parts.areaSettings);
   }
+  if (panel === "media") {
+    parts.mediaSettings = renderMediaSettings(ctx);
+    $(".areas").after(parts.mediaSettings);
+  }
   if (panel === "quick") {
     parts.quickSettings = renderQuickSettings(ctx, { add: item === "add", settings: () => shown(parts),
       save: (patch) => change(root, patch) });
@@ -425,6 +433,12 @@ export function update(root, ctx) {
   setAttr(back, "aria-label", ctx.t(parts.panel === "areas" && parts.item ? "card.pocket.areas.back" : "card.pocket.settings.back"));
   if (parts.areaSettings) updateAreaSettings(parts.areaSettings, ctx);
   if (parts.quickSettings) updateQuickSettings(parts.quickSettings, ctx);
+  if (parts.mediaSettings) updateMediaSettings(parts.mediaSettings, ctx);
+  // Settings → Media (SPEC-068): only in a home with an ai_task entity or the input translation.
+  const mediaRow = $(".menu [data-panel=media]");
+  mediaRow.hidden = !hasMediaSettings(ctx);
+  setText(mediaRow.querySelector(".name"), ctx.t("card.pocket.settings.media.title"));
+  setText(mediaRow.querySelector("small"), mediaSummary(ctx));
   const quickRow = $(".menu [data-panel=quick]");
   const quick = quickOf(settings, ctx.config, ctx.hass);
   setText(quickRow.querySelector(".name"), ctx.t("card.pocket.quick.title"));
