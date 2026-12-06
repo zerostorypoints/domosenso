@@ -71,6 +71,7 @@ artifacts:
   install_path: www/domosenso/media-screen/<version>/
   dashboard_cards:
     - cards/media-screen-card.js     # custom:media-screen-card, the whole screen
+    - cards/media-screen-deck.js     # custom:media-screen-deck, now playing and the views beside it (SPEC-066)
   services: []
 
 provides:
