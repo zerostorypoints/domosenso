@@ -177,7 +177,7 @@ template:
         attributes:
           cache: >-
             {% set old = (this.attributes.cache or {}) if this.attributes is defined else {} %}
-            {% set keys = trigger.event.data.keys or [] %}
+            {% set keys = trigger.event.data['keys'] or [] %}
             {% set items = (old.items() | list | rejectattr(0, 'in', keys) | list)[-(120 - keys | count):] %}
             {% set ns = namespace(l=items) %}{% for k in keys %}{% set ns.l = ns.l + [(k, trigger.event.data.genres or [])] %}{% endfor %}
             {{ dict(ns.l) }}
