@@ -124,8 +124,8 @@ Changes:
   an ellipsis. The view shows whenever music plays and says "Looking for the lyrics", "No lyrics
   found for this track" or "Instrumental". Timing: LRC stamps mark when a line's singing begins;
   the screen follows the player's reported position (not the microphone). As karaoke players do
-  (Youka's lead-in, Power Karaoke's countdown), a line becomes the current one 0.8 s before its
-  stamp and the next line is always visible below it; after a gap of 6 s or more, three dots count
+  (Youka's lead-in, Power Karaoke's countdown), a line becomes the current one 1.2 s before its
+  stamp (0.8 s read late on the screen; a player that reports whole seconds gets half a second more) and the next line is always visible below it; after a gap of 6 s or more, three dots count
   down the last 3 s to the next line (the intro too). `input_number.<prefix>_lyrics_offset`
   (−5…+5 s) moves it all for a player that reports its position late. Word-by-word highlighting
   needs word stamps (Enhanced LRC), which LRCLIB rarely has: later.

@@ -164,7 +164,8 @@ Use at most one pair per measurement.
     `sensor.music_spl_offset`) and, with `sound_averages`, the home's Leq averages (1 min, 15 min,
     1 h), each opening its trend. Media's source line then shows the level now.
   - **Week** (with media-screen's listening totals): this week's hours against last week's, a row per
-    source in the media screen's colours (opening its 30-day trend), the quality shares, and when you
+    source in the media screen's colours (opening its 30-day trend), this week's genres (with
+    media-screen's `genre_lookup`: the hours per genre, five at most), the quality shares, and when you
     listen (the week's hours by hour of day).
   - **On the screen** (with the media-screen component, found by its screen content sensor): a chip per
     view that is on; a tap shows it on the screen and turns rotation off. The screen's switch, Rotation

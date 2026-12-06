@@ -4,7 +4,7 @@
 # (classes/*.yaml, SPEC-063's descriptor) size it. It announces itself to screens through the screen
 # content contract (version 1).
 id: media-screen
-version: 0.4.0
+version: 0.4.1
 summary: Now playing for a screen across the room, calm, coloured by the cover, with the room's sound
 description_key: meta.description
 photo: null
@@ -56,6 +56,9 @@ inputs:
   # The playing album's genres from MusicBrainz (artist and album are sent to musicbrainz.org; once
   # per album, cached): sensor.<prefix>_genre. Off unless the home turns it on.
   genre_lookup: {type: "none | musicbrainz", default: none, example: musicbrainz}
+  # The area the screen contract names (sensor.<prefix>_screen), so a remote in that room picks this
+  # screen automatically; none by default (a remote then picks it only when chosen).
+  screen_area: {type: string, default: null, example: living_room}
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
 
@@ -90,8 +93,14 @@ provides:
     - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, vinyl)"}
     - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-067 prototype: rotation through the available views"}
     - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-067 prototype: seconds per view, 15-600"}
-    - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz, cache"}
+    - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz"}
+    - {id: "sensor.<prefix>_genre_cache", stability: internal, note: "the albums already asked and their genres (attribute cache, the last 120); state the count"}
     - {id: "sensor.<prefix>_genre_hours", stability: additive-only, note: "with genre_lookup: hours listened with a known genre (total_increasing); attributes hours (per genre, all time), week (per genre, from Monday), week_start"}
+    - {id: "sensor.<prefix>_screen", stability: additive-only, note: "the screen contract 1 (SPEC-026 amendment of 2026-12-05): state the chosen view id; attributes component, screen_contract, label, area (screen_area), screens [{id, label, icon}], paused (rotation off), pausable, views (false)"}
+    - {id: "script.<prefix>_screen_show", stability: additive-only, note: "the screen contract: show a view id (rotation off)"}
+    - {id: "script.<prefix>_pause", stability: additive-only, note: "the screen contract: rotation off"}
+    - {id: "script.<prefix>_resume", stability: additive-only, note: "the screen contract: rotation on"}
+    - {id: "script.<prefix>_view_step", stability: additive-only, note: "the screen contract: the next (step 1) or previous (-1) view, rotation off"}
     - {id: "sensor.<prefix>_hearing_week", stability: additive-only, note: "SPEC-067 prototype, with room_level_sensor: this week's share of the WHO-ITU H.870 allowance, %"}
     - {id: "input_select.<prefix>_accent", stability: additive-only, note: "SPEC-067 prototype: Black's accent, Grey | Amber | Sage | Dusk blue | Rose | Lilac"}
     - {id: "input_number.<prefix>_cover_margin", stability: additive-only, note: "SPEC-067 prototype: the cover's margin, px at 720"}

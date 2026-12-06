@@ -1030,7 +1030,8 @@
         "quality": "Quality",
         "quality_share": "{name} {value} %",
         "when": "When you listen",
-        "empty": "No listening this week yet."
+        "empty": "No listening this week yet.",
+        "genres": "Genres"
       },
       "track": {
         "title": "This track",
