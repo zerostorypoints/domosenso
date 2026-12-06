@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   energyLine, formatCost, formatEnergy,
   loadRuns, median, meterForPower, meterRange, parsePriceUnit, priceSteps, prorate, rangeCost, readMeters,
-  readPrice, runEnergy, runNet, statisticsPeriod,
+  readPrice, runEnergy, runNet, runsEnergy, statisticsPeriod,
 } from "./energy-cost.js";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
@@ -446,6 +446,22 @@ test("runEnergy takes no after-baseline when the next run starts within 45 minut
   const later = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 3 * H, undefined, { ...next, from: T0 + H + 50 * MIN });
   assert.equal(later.kind, "net");
   near(later.kwh, 0.3 - 0.12);
+});
+
+test("runsEnergy walks runs in time order with the previous baseline and the next run", async () => {
+  // Power was 40 W until T0, then 200 W: run b's own 10 minutes before would read 200 W.
+  const hass = runHass({
+    buckets: fiveMin(T0, 60, 0.025),
+    power: () => [{ s: "40", lu: (T0 - 10 * MIN) / 1000 }, { s: "200", lu: T0 / 1000 }],
+  });
+  const a = { from: T0, to: T0 + H, finished: true };
+  const b = { from: T0 + H + 5 * MIN, to: T0 + 2 * H, finished: true };
+  const c = { from: T0 + 4 * H, to: T0 + 5 * H, finished: false };
+  const [rc, rb, ra] = await runsEnergy(hass, LOAD, METER, PRICE, [c, b, a], T0 + 5 * H);
+  assert.equal(ra.before, 40);
+  assert.equal(ra.kind, "provisional");
+  assert.equal(rb.before, 40);
+  assert.equal(rc, null);
 });
 
 test("runEnergy prorates the end buckets and keeps cost null without a price", async () => {

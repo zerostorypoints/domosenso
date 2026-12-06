@@ -377,3 +377,20 @@ export async function runEnergy(hass, load, meter, price, run, now = Date.now(),
   const { cost, unpricedKwh } = costOf(priced, steps);
   return { kwh: result.kwh, cost, currency, kind: result.kind, unpricedKwh, before };
 }
+
+// Energy of a load's runs, walked in time order: each run gets the run before it (with the
+// baseline its own result carried) and the run after it. A run still going (finished: false)
+// has no energy yet, null. Results come in the order of `runs`.
+export async function runsEnergy(hass, load, meter, price, runs, now = Date.now()) {
+  const order = runs.map((_, i) => i).sort((a, b) => runs[a].from - runs[b].from);
+  const results = runs.map(() => null);
+  let previous;
+  for (const [k, i] of order.entries()) {
+    const run = runs[i];
+    const next = k + 1 < order.length ? runs[order[k + 1]] : undefined;
+    const result = run.finished === false ? null : await runEnergy(hass, load, meter, price, run, now, previous, next);
+    results[i] = result;
+    previous = result ? { ...run, before: result.before } : undefined;
+  }
+  return results;
+}

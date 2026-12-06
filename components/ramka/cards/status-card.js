@@ -266,7 +266,8 @@ class StatusCard extends HTMLElement {
     if (item.printer) {
       if (this._printerDialog) return;
       this._printerDialog = openPrinter({ getHass: () => this._hass, item, lang: this._config.lang, t, trigger,
-        rotationHold: this._config.rotation_hold, onClose: () => { this._printerDialog = null; } });
+        rotationHold: this._config.rotation_hold, energy: this._config.energy,
+        onClose: () => { this._printerDialog = null; } });
       return;
     }
     const readings = this._history.map((entry) => ({
