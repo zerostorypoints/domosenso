@@ -1,0 +1,33 @@
+# music-bar: upgrade notes
+
+Newest first. Each entry says what changed and what a home that already runs the component has to do.
+Each entry carries the integration and firmware pairing of its version.
+
+## 0.1.0: first release
+
+The first release (SPEC-063): the bar firmware for the ESP32-P4-NANO-WIFI6-DB with the SpotPear
+8.8-DSI-TOUCH-A panel and an HLK-LD2450 radar; the now-playing left half; the HiFiSync System and
+Room pages with the listeners on the right half, or the player's readings without HiFiSync; touch
+for play, skip, volume and page; the screen modes on, dim and off from Home Assistant; protocol v1
+with `hello`; the factory image with Improv; the bench firmware `bringup.yaml`.
+
+A new home follows the README's "Install". Tested with ESPHome 2026.11.2; the catalog's pinned
+2026.9.1 does not build this board's Wi-Fi.
+
+Release hold: `music-bar` is listed in `.github/release-hold`, so no tag is made yet. The hold comes
+off after the bench session and the `domosenso_frame` 0.7.0 release.
+
+### Integration and firmware pairing
+
+The firmware (this component, flashed from the device file) and `domosenso_frame` (HACS,
+https://github.com/zerostorypoints/domosenso-frame-ha) pair by protocol version, not by release
+number. Keep both on a pair from this table; a mismatch shows "Update the integration" on the bar.
+
+| music-bar (firmware) | protocol | domosenso_frame |
+|---|---|---|
+| 0.1.0 | v1 | 0.7.0 |
+
+Within protocol v1, keys are only added: an older firmware ignores what it does not know.
+
+The device file's `bar_id` must equal the `bars:` entry's `id`; Home Assistant ignores events of
+another id.

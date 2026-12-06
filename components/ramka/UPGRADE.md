@@ -2,6 +2,21 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.34.0 (2026-12-06): the HiFiSync Room page shows who sits on the sofa
+
+The Room page draws one dot per person the music bar sees, at the position HiFiSync gives them in
+the room, and a line under the heading, "2 on the sofa", while at least one person is counted. The
+page reads `sensor.<bar id>_listeners` that the Frame HA integration publishes
+([README](README.md#hifisync-on-the-music-pages)); the new optional input `hifisync_listeners`
+names it and the render puts it into the card's `hifisync_music` block. Without it the Room page
+looks as before.
+
+- **Every home**: render, deploy (a new version directory holds the cards), reload the tablet.
+  Nothing changes until the input is set.
+- **A home with a music bar and `hifisync_music: true`**: set `hifisync_listeners:
+  sensor.<bar id>_listeners` in the Ramka inputs and render. While the entity has the count but no
+  positions (the pose snapshot expired), the line shows and the dots do not.
+
 ## 0.33.0 — energy and cost of metered devices
 
 Additive (SPEC-066). The power and status tiles show the energy and cost of a meter's range, and the

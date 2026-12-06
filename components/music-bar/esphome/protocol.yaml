@@ -1,0 +1,74 @@
+# domosenso component music-bar: protocol v1 between the bar and Home Assistant's domosenso_frame
+# integration (SPEC-063, "Protocol"; the integration's bar_runtime.py and README "Music bar" are the
+# other end). Down: four API actions, called by Home Assistant as esphome.<node>_bar_set_<x> ("-"
+# in the node name as "_") with one string variable each. Up: the event esphome.bar_input. The
+# state behind both lives in bar_ui (ui.yaml); this file is the wire.
+#
+# A model of at most 32768 bytes (MAX_MODEL_BYTES; a larger one is refused and the previous one
+# kept, above 24576 bytes the bar logs a warning). Every received model logs its length
+# ("set_model: <n> bytes"). A model of another version shows "Update the integration (model v<n>,
+# bar v1)".
+
+api:
+  # Every API connection: bar_ui sends `hello` once Home Assistant has subscribed, again 5 s
+  # later, then every 30 s while no model comes (at most 10 times). client_address: without
+  # ha_url, the cover's HA-relative URL is fetched from it, but only when client_info starts with
+  # "Home Assistant" (an `esphome logs` client does not move it).
+  on_client_connected:
+    - lambda: 'id(bar).client_connected(client_info, client_address);'
+  actions:
+    - action: bar_set_model
+      variables:
+        # JSON: v (1), class (bar-1920x480), lang, strings ({key: text}, for example last_played,
+        # system, room, listeners, listeners_count, paused, idle, playing; the full set is
+        # domosenso_frame's bar_strings.py), system ({name, components: [{key, id, index, label,
+        # role, image}]} | null), room ({widthM, lengthM, placements: [{role, xM, yM,
+        # rotationDeg}], image} | null)
+        model: string
+      then:
+        - lambda: 'id(bar).set_model(model);'
+    - action: bar_set_values
+      variables:
+        # JSON: player ({state, title, artist, album, service, cover, position, duration,
+        # updated, volume 0-100, quality, source, details: [{label, value, state}]}; null where
+        # the player has none: a radio has no duration, position or cover), readings ({component:
+        # [{label, value, state}]}), listeners ({count, in_spot, people} | null), last_played
+        # ({title, artist, album, cover} | null)
+        values: string
+      then:
+        - lambda: 'id(bar).set_values(values);'
+    - action: bar_set_settings
+      variables:
+        # JSON: v, dim_level, wake_s, off_hold_s, volume_step, max_gesture, ceiling,
+        # component_s, overview_s
+        settings: string
+      then:
+        - lambda: 'id(bar).set_settings(settings);'
+    - action: bar_set_screen
+      variables:
+        mode: string  # on | dim | off
+      then:
+        - lambda: 'id(bar).set_screen(mode);'
+
+bar_ui:
+  id: bar
+  # {bar, kind, target, value}: bar = the bar's id in domosenso_frame's `bars:` (bar_id, else the
+  # node name with "_"); kind hello (target the protocol version "1", once on every Home Assistant
+  # connection, then 5 s later and every 30 s while there is no model, at most 10 times: the
+  # integration sends model, settings, values and the screen mode again), tap (target play |
+  # next | prev | page), volume (value the absolute 0-100 after the bar's guards), wake, screen
+  # (target on | off). Nothing is sent or queued while offline (bar_ui).
+  on_input:
+    - homeassistant.event:
+        event: esphome.bar_input
+        data:
+          bar: !lambda |-
+            std::string id = "${bar_id}";
+            if (id.empty()) {
+              id = App.get_name();
+              std::replace(id.begin(), id.end(), '-', '_');
+            }
+            return id;
+          kind: !lambda 'return kind;'
+          target: !lambda 'return target;'
+          value: !lambda 'return value;'

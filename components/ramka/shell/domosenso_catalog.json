@@ -39,6 +39,9 @@
   "media-screen": {
    "page": false
   },
+  "music-bar": {
+   "page": false
+  },
   "plants": {
    "page": true
   },
@@ -83,6 +86,19 @@
    ],
    "name": "CC1101 radio module",
    "page": true
+  },
+  {
+   "id": "esp32-p4-nano-wifi6-db",
+   "match": [
+    {
+     "integration": "esphome",
+     "manufacturer": "domosenso",
+     "model": "music-bar",
+     "note": "inference"
+    }
+   ],
+   "name": "ESP32-P4-NANO-WIFI6-DB (ESP32-P4 board with ESP32-C5 Wi-Fi)",
+   "page": false
   },
   {
    "id": "esp32-s3-im73d122",

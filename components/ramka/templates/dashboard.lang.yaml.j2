@@ -226,6 +226,9 @@ views:
               player: [[ mp ]]
               mode: input_select.[[ p ]]_mode
               view: binary_sensor.[[ p ]]_music_view
+              [%- if inputs.hifisync_listeners | default(none) %]
+              listeners: [[ inputs.hifisync_listeners ]]
+              [%- endif %]
             [%- endif %]
             # One 8 px margin everywhere instead of HA's 32/24 px; the card heights below assume it.
             padding: 8

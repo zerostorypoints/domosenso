@@ -64,3 +64,52 @@ test('uses the catalog type and renders the approved brand asset', () => {
   assert.equal(element.shadowRoot.querySelector('.role').textContent, 'Przedwzmacniacz gramofonowy');
   assert.equal(element.shadowRoot.querySelector('.medallion svg').getAttribute('viewBox'), '0 0 100 100');
 });
+
+function roomView(locale = 'en') {
+  const window = new Window();
+  const element = window.document.createElement('section');
+  const room = {name: 'Sample room', widthM: 5, lengthM: 6, heightM: 2.5, placements: []};
+  const rendered = [];
+  const view = new HiFiContextView(element, () => ({update: state => rendered.push(state)}), {});
+  const show = extra => view.show({page: 'room', name: room.name, room, rack: [], parts: [], focus: null, locale, ...extra});
+  return {element, rendered, show, line: () => element.shadowRoot.querySelector('.listeners')};
+}
+
+test('room page passes listeners to the drawing and counts them under the heading', () => {
+  const {rendered, show, line} = roomView();
+  const listeners = [{xM: 2.5, yM: 3.1}, {xM: 3, yM: 3.2}];
+  show({listeners, listenerCount: 2});
+  assert.deepEqual(rendered.at(-1).listeners, listeners);
+  assert.equal(line().hidden, false);
+  assert.equal(line().textContent, '2 on the sofa');
+  show({listeners, listenerCount: 2, locale: 'de'});
+  assert.equal(line().textContent, '2 auf dem Sofa');
+  show({listeners, listenerCount: 2, locale: 'pl'});
+  assert.equal(line().textContent, 'Na kanapie: 2');
+});
+
+test('no listeners entity, no dots and no count line', () => {
+  const {rendered, show, line} = roomView();
+  show({});
+  assert.deepEqual(rendered.at(-1).listeners ?? [], []);
+  assert.equal(line().hidden, true);
+  show({listeners: [], listenerCount: null});
+  assert.equal(line().hidden, true);
+  show({listeners: [], listenerCount: 0});
+  assert.equal(line().hidden, true);
+});
+
+test('people attribute absent (snapshot expired) shows the count only', () => {
+  const {rendered, show, line} = roomView();
+  show({listeners: [], listenerCount: 3});
+  assert.deepEqual(rendered.at(-1).listeners, []);
+  assert.equal(line().textContent, '3 on the sofa');
+});
+
+test('the count line belongs to the Room page only', () => {
+  const {element, show, line} = roomView();
+  show({listenerCount: 2});
+  assert.equal(line().hidden, false);
+  show({page: 'system', room: null, listenerCount: 2});
+  assert.equal(line().hidden, true);
+});
