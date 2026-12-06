@@ -332,9 +332,10 @@ automation:
     triggers:
       - trigger: homeassistant
         event: start
-      # every 10 minutes for an album MusicBrainz refused (busy): asked again while it plays
+      # every minute for an album MusicBrainz refused (busy): asked again while it plays, so a
+      # playlist's track (often another album) gets its genre while it lasts
       - trigger: time_pattern
-        minutes: "/10"
+        minutes: "/1"
         id: retry
       - trigger: state
         entity_id: [[ inputs.media_player | tojson ]]
