@@ -46,7 +46,7 @@ Two 2x13 headers, 2.54 mm, pin 1 at the square pad. Odd pins in one row, even in
 
 | P1 pin | signal | used for |
 |---|---|---|
-| 2, 4 | 5 V | 2: panel power (red). The panel's 3-pin plug also covers pin 4 |
+| 2, 4 | 5 V | 2: panel power (red). The panel's plug on pins 2 and 6 also blocks pin 4 |
 | 6 | GND | panel power (black) |
 | 1, 17 | 3V3 | |
 | 3, 5 | GPIO7, GPIO8 | the DSI connector's I2C (SDA, SCL); also on J1 |
