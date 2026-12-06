@@ -207,6 +207,9 @@ class MediaScreenCard extends HTMLElement {
     this._el.root.classList.toggle("beside", g.artistBesideTitle);
     this._el.root.classList.toggle("no-quiet", !g.showQuiet);
     this._el.cover.addEventListener("load", () => this._harvestCover());
+    // the faces load after the first fit and change the text's size: fit again then
+    globalThis.document?.fonts?.ready?.then(() => this._fitTitle());
+    globalThis.document?.fonts?.addEventListener?.("loadingdone", () => this._fitTitle());
     this._applyColours();
     this._built = true;
   }
@@ -264,6 +267,9 @@ class MediaScreenCard extends HTMLElement {
     el.q1.textContent = clean(this._value(c.quality_sensor))
       || (codecWord(codec) ? `${codecWord(codec)}${bits ? ` ${t(hass, "card.views.bits", { n: bits })}` : ""}` : "");
     el.q3.textContent = kbps(this._value(c.bitrate_sensor));
+    // the line takes height: the title and artist fit again when it appears or goes
+    const quiet = `${el.q1.textContent}|${el.q3.textContent}`;
+    if (quiet !== this._quiet) { this._quiet = quiet; this._fitTitle(); }
     // the levels, apart from the music
     const vol = a.volume_level;
     el.vol.classList.toggle("empty", vol == null);
@@ -319,7 +325,7 @@ class MediaScreenCard extends HTMLElement {
     const room = () => box.clientHeight - (css ? Number.parseFloat(css.paddingTop) + Number.parseFloat(css.paddingBottom) : 0);
     const used = () => [...box.children].reduce((h, ch) => h + ch.offsetHeight, 0) + (this._el.q1.parentElement.offsetHeight ? s30(g) : 0);
     if (!box.clientHeight) return;   // not laid out (tests)
-    while (as > base * 0.6 && art.scrollHeight > as * 1.05 * 1 + 4 && used() > room()) { as -= 4; art.style.fontSize = `${as}px`; }
+    while (as > base * 0.6 && art.scrollHeight > as * (1.05 + 0.14) + 4 && used() > room()) { as -= 4; art.style.fontSize = `${as}px`; }
     while (size > g.title * 0.5 && used() > room()) { size -= 4; el.style.fontSize = `${size}px`; }
   }
 
