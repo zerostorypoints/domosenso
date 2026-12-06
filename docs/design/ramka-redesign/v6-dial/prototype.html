@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v6 dial prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; }
+  .stage {
+    --bg: #131418; --disc: #1C1D22; --ring: #26282E; --chip: #2B2D33; --panel: #1A1B20; --line: rgba(255,255,255,.08);
+    --text: #F4F3EF; --muted: #9D9FA7; --faint: #6C6E76;
+    --tungsten: #FFB25B; --alert: #FF6257; --good: #4FD1B5;
+  }
+  .stage[data-mode="day"] {
+    --bg: #E6E8EB; --disc: #FFFFFF; --ring: #D9DCE1; --chip: #EEF0F3; --panel: #F4F5F7; --line: rgba(20,22,30,.09);
+    --text: #1A1B1F; --muted: #646872; --faint: #989BA3;
+    --tungsten: #B8650A; --alert: #D63B2F; --good: #1FA98C;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text);
+           background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6);
+           display: grid; grid-template-columns: 720px 1fr; }
+
+  /* The dial: the domains around a ring, the chosen one turned to the top; the centre holds its one key thing. */
+  .dialbox { position: relative; }
+  #dial { position: absolute; inset: 0; width: 720px; height: 720px; }
+  #orbit { transition: transform .6s cubic-bezier(.2,.7,.2,1); transform-box: view-box; transform-origin: 360px 360px; }
+  .it { cursor: pointer; }
+  .it circle { fill: var(--chip); transition: fill .4s ease; }
+  .it.on circle { fill: var(--tungsten); }
+  .it .ic { transition: transform .6s cubic-bezier(.2,.7,.2,1); transform-box: fill-box; transform-origin: center; color: var(--muted); }
+  .it.on .ic { color: var(--bg); }
+  .it .dot { fill: var(--alert); stroke: none; }
+  .it .ic use { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .itl { font: 15px var(--font); fill: var(--text); }
+  .centre { position: absolute; left: 360px; top: 360px; width: 380px; transform: translate(-50%, -50%); text-align: center; }
+  .centre .k { font-size: 16px; color: var(--muted); }
+  .centre .v { font-size: 108px; font-weight: 200; letter-spacing: -0.045em; line-height: .95; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .centre .v small { font-size: 28px; color: var(--muted); letter-spacing: 0; margin-left: 6px; font-weight: 300; }
+  .centre .s { font-size: 18px; color: var(--muted); margin-top: 10px; line-height: 1.35; }
+  .centre .s.warn { color: var(--alert); }
+  .centre img.round { width: 230px; height: 230px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 12px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+  .hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 14px; color: var(--faint); }
+  .turn { position: absolute; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; border: 0; background: var(--chip); color: var(--text); display: grid; place-items: center; cursor: pointer; }
+  .turn.l { left: 16px; } .turn.r { right: 16px; }
+
+  .panel { background: var(--panel); padding: 30px 28px 26px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .ph { display: flex; align-items: baseline; gap: 12px; }
+  .ph h2 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .ph span { margin-left: auto; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .say { font-size: 17px; line-height: 1.45; color: var(--muted); }
+  .say b { color: var(--text); font-weight: 500; }
+  .say.warn b { color: var(--alert); }
+  .li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 17px; }
+  .li .r { margin-left: auto; font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .li .r.warn { color: var(--alert); } .li .r.on { color: var(--tungsten); }
+  .li .sub { display: block; font-size: 13px; color: var(--muted); }
+  .li img { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; }
+  .acts { margin-top: auto; display: flex; gap: 10px; }
+  .acts button { flex: 1; font: inherit; font-size: 16px; color: var(--text); background: var(--chip); border: 0; border-radius: 14px; padding: 13px 0; cursor: pointer; }
+  .acts button.p { background: var(--text); color: var(--bg); }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; flex-wrap: wrap; justify-content: center; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { #orbit, .it .ic { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <div class="dialbox">
+      <svg id="dial" viewBox="0 0 720 720" aria-label="Turn the ring to choose what the Ramka shows">
+        <circle cx="360" cy="360" r="300" fill="none" stroke="var(--ring)" stroke-width="64"/>
+        <circle cx="360" cy="360" r="238" fill="var(--disc)"/>
+        <g id="gauge"></g>
+        <path d="M352 22 L360 34 L368 22 Z" fill="var(--tungsten)"/>
+        <g id="orbit"></g>
+      </svg>
+      <div class="centre" id="centre"></div>
+      <button class="turn l" id="prev" aria-label="Turn left"><svg class="i"><use href="#l"/></svg></button>
+      <button class="turn r" id="next" aria-label="Turn right"><svg class="i"><use href="#r"/></svg></button>
+      <div class="hint">Turn the ring, or the knob in your hand</div>
+    </div>
+    <aside class="panel" id="panel"></aside>
+  </div>
+</div>
+
+<div class="controls" id="doms"><span>Turn to</span></div>
+<div class="controls" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<p class="foot">Alternative v6, the dial: the domains sit around a ring; turning it (a swipe around the ring, or the catalog's round knob in your hand)
+  brings one to the top. The centre shows that domain's one key thing, the panel its detail and actions. The same model on the tablet and the
+  knob. Demo home content, made-up values. Static prototype at 1100 × 720 CSS px.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+  const ns = "http://www.w3.org/2000/svg";
+  const el = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+  const M = "../../../../examples/demo-home/media";
+
+  // Each domain: its icon, what the centre shows, a gauge (0..1) where one helps, and the panel.
+  const D = [
+    { id: "home", name: "Home", icon: "home",
+      centre: `<div class="k">Sunday 6 December</div><div class="v">21:13</div><div class="s">−0.3°, fog, frost tonight</div><div class="s warn">Office air is stale</div>`,
+      panel: `<div class="ph"><h2>Home</h2><span>locked</span></div>
+        <div class="say warn"><b>Office air is stale.</b> CO₂ is at 1240 ppm; ten minutes with the window open will clear it.</div>
+        <div class="li"><img src="${M}/cover-glass-hours.png" alt=""><div>Slow Tide<span class="sub">The Quiet Meridian, living room</span></div></div>
+        <div class="li">Front door<span class="r">Locked</span></div><div class="li">Living room lights<span class="r on">70 %</span></div>
+        <div class="li">Dishwasher<span class="r on">24 min</span></div>` },
+    { id: "climate", name: "Climate", icon: "thermo", gauge: .55,
+      centre: `<div class="k">Inside on average</div><div class="v">21.7<small>°</small></div><div class="s">Outside −0.3°, frost from 2:00</div>`,
+      panel: `<div class="ph"><h2>Climate</h2><span>this week</span></div>
+        <div class="say">All rooms between <b>21.4°</b> and <b>22.0°</b>, humidity <b>37–42 %</b>: comfortable.</div>
+        <div class="li">Living room<span class="sub" style="margin-left:10px">39 %</span><span class="r">22.0°</span></div>
+        <div class="li">Bedroom<span class="sub" style="margin-left:10px">37 %</span><span class="r">21.8°</span></div>
+        <div class="li">Office<span class="sub" style="margin-left:10px">39 %</span><span class="r">21.4°</span></div>
+        <div class="li">Outside<span class="sub" style="margin-left:10px">90 %</span><span class="r">−0.3°</span></div>
+        <div class="acts"><button>7-day chart</button></div>` },
+    { id: "air", name: "Air", icon: "air", gauge: .74, warn: true,
+      centre: `<div class="k">Whole home</div><div class="v">74</div><div class="s">fair</div><div class="s warn">Office 1240 ppm CO₂</div>`,
+      panel: `<div class="ph"><h2>Air</h2><span>24 h</span></div>
+        <div class="say warn"><b>The office needs fresh air.</b> The door stayed shut all afternoon; it will reach about 1400 ppm by 23:00 if nothing changes.</div>
+        <div class="li">Office<span class="sub" style="margin-left:10px">CO₂ 1240 ppm</span><span class="r warn">58</span></div>
+        <div class="li">Living room<span class="sub" style="margin-left:10px">CO₂ 642 ppm</span><span class="r">86</span></div>
+        <div class="li">Bedroom<span class="sub" style="margin-left:10px">CO₂ 710 ppm</span><span class="r">81</span></div>
+        <div class="acts"><button class="p">Remind me in 10 min</button><button>Chart</button></div>` },
+    { id: "music", name: "Music", icon: "music", gauge: .285,
+      centre: `<img class="round" src="${M}/cover-glass-hours.png" alt="Cover of Glass Hours"><div class="v" style="font-size:40px;font-weight:400">Slow Tide</div><div class="s">The Quiet Meridian, 1:01 of 3:34</div>`,
+      panel: `<div class="ph"><h2>Music</h2><span>living room</span></div>
+        <div class="say">Playing <b>Glass Hours</b> on the living room speaker, 24 bit, 96 kHz. <b>62 dB</b> in the room.</div>
+        <div class="li"><img src="${M}/cover-paper-lanterns.png" alt=""><div>Paper Lanterns<span class="sub">Ines Halloran</span></div><span class="r" style="font-size:15px">next</span></div>
+        <div class="li"><img src="${M}/cover-slow-tide.png" alt=""><div>Low Water<span class="sub">The Quiet Meridian</span></div></div>
+        <div class="acts"><button>Previous</button><button class="p">Pause</button><button>Next</button></div>` },
+    { id: "lights", name: "Lights", icon: "bulb", gauge: .7,
+      centre: `<div class="k">Living room</div><div class="v">70<small>%</small></div><div class="s">the only room lit; fade out at 23:00</div>`,
+      panel: `<div class="ph"><h2>Lights</h2><span>1 of 4 on</span></div>
+        <div class="say">Turn the ring's inner gauge, or the knob, to dim the <b>living room</b>.</div>
+        <div class="li">Living room<span class="r on">70 %</span></div><div class="li">Office<span class="r">off</span></div>
+        <div class="li">Hallway<span class="r">off</span></div><div class="li">Bedroom<span class="r">off</span></div>
+        <div class="acts"><button>All off</button><button>Evening scene</button></div>` },
+    { id: "photos", name: "Photos", icon: "photo",
+      centre: `<img class="round" src="${M}/ambient-sea.jpg" alt="The sea in morning light"><div class="v" style="font-size:34px;font-weight:400">Summer by the sea</div><div class="s">Saturday 12 July 2025, 2 of 5</div>`,
+      panel: `<div class="ph"><h2>Photos</h2><span>coming up</span></div>
+        <div class="li"><img src="${M}/ambient-dusk.jpg" alt=""><div>Evening walks › Hills<span class="sub">12 photos, September 2025</span></div></div>
+        <div class="li"><img src="${M}/ambient-meadow.jpg" alt=""><div>Meadow picnic<span class="sub">8 photos, June 2025</span></div></div>
+        <div class="li"><img src="${M}/ambient-dawn.jpg" alt=""><div>First light<span class="sub">5 photos, March 2025</span></div></div>
+        <div class="acts"><button>Stay here</button><button>Next event</button></div>` },
+    { id: "calendar", name: "Calendar", icon: "cal",
+      centre: `<div class="k">Now, until 22:00</div><div class="v" style="font-size:44px;font-weight:400;line-height:1.1">Dinner with friends</div><div class="s">Next: parents' meeting at school, tomorrow 8:15</div>`,
+      panel: `<div class="ph"><h2>Calendar</h2><span>today and tomorrow</span></div>
+        <div class="li">Dinner with friends<span class="r" style="font-size:16px">18:30 to 22:00</span></div>
+        <div class="li">Parents' meeting at school<span class="r" style="font-size:16px">tomorrow 8:15</span></div>
+        <div class="li">Choir rehearsal<span class="r" style="font-size:16px">tomorrow 19:00</span></div>
+        <div class="li">Sam's birthday<span class="r" style="font-size:16px">Wednesday</span></div>` },
+  ];
+  const N = D.length, STEP = 360 / N;
+  let sel = 0, turns = 0, mode = "night";                          // turns keeps the rotation continuous across the seam
+
+  function build() {
+    const orbit = document.getElementById("orbit"); orbit.replaceChildren();
+    D.forEach((d, i) => {
+      const a = (i * STEP - 90) * Math.PI / 180, x = 360 + 300 * Math.cos(a), y = 360 + 300 * Math.sin(a);
+      const g = el("g", { class: "it", "data-i": i, tabindex: 0, role: "button", "aria-label": d.name });
+      g.append(el("circle", { cx: x, cy: y, r: 27 }));
+      const ic = el("g", { class: "ic" }); ic.append(el("rect", { x: x - 27, y: y - 27, width: 54, height: 54, fill: "none" }), el("use", { href: "#" + d.icon, x: x - 12, y: y - 12, width: 24, height: 24 }));
+      if (d.warn) ic.append(el("circle", { cx: x + 19, cy: y - 19, r: 6, class: "dot" }));     // inside the upright group, so it stays top right
+      g.append(ic);
+      g.addEventListener("click", () => turnTo(i));
+      orbit.append(g);
+    });
+    const doms = document.getElementById("doms");
+    D.forEach((d, i) => { const b = document.createElement("button"); b.textContent = d.name; b.dataset.i = i; b.onclick = () => turnTo(i); doms.append(b); });
+  }
+  function turnTo(i) { let diff = ((i - sel) % N + N) % N; if (diff > N / 2) diff -= N; turns += diff; sel = i; render(); }
+  function render() {
+    stage.dataset.mode = mode;
+    const rot = -turns * STEP;
+    document.getElementById("orbit").style.transform = `rotate(${rot}deg)`;
+    document.querySelectorAll(".it").forEach(g => { g.classList.toggle("on", +g.dataset.i === sel); g.querySelector(".ic").style.transform = `rotate(${-rot}deg)`; });
+    const d = D[sel];
+    document.getElementById("centre").innerHTML = d.centre;
+    document.getElementById("panel").innerHTML = d.panel;
+    const gauge = document.getElementById("gauge"); gauge.replaceChildren();
+    if (d.gauge != null) {                                         // the inner gauge: an arc from the bottom left round to the bottom right
+      const r = 222, a0 = 135, a1 = 135 + 270 * d.gauge, p = a => [360 + r * Math.cos(a * Math.PI / 180), 360 + r * Math.sin(a * Math.PI / 180)];
+      const [x0, y0] = p(a0), [xe, ye] = p(405), [x1, y1] = p(a1);
+      gauge.append(el("path", { d: `M${x0} ${y0} A${r} ${r} 0 1 1 ${xe} ${ye}`, fill: "none", stroke: "var(--line)", "stroke-width": 8, "stroke-linecap": "round" }),
+                   el("path", { d: `M${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`, fill: "none", stroke: d.warn ? "var(--alert)" : "var(--tungsten)", "stroke-width": 8, "stroke-linecap": "round" }));
+    }
+    document.querySelectorAll("#doms button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.i === sel)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  }
+  document.getElementById("prev").onclick = () => turnTo((sel - 1 + N) % N);
+  document.getElementById("next").onclick = () => turnTo((sel + 1) % N);
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { mode = b.dataset.mode; render(); } });
+  build();
+  const q = new URLSearchParams(location.search);
+  const start = D.findIndex(d => d.id === q.get("d")); if (start > 0) { sel = start; turns = start > N / 2 ? start - N : start; }
+  if (q.get("mode") === "day") mode = "day";
+  render();
+</script>
+</body>
+</html>
