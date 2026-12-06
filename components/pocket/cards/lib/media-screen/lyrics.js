@@ -36,13 +36,16 @@ export function positionNow(attrs, state, nowMs) {
   const pos = Number(attrs?.media_position);
   if (!Number.isFinite(pos)) return null;
   if (state !== 'playing') return pos;
+  // A player that reports whole seconds (the Naim does) cut the fraction off: on average the song is
+  // half a second further than it says.
+  const whole = Number.isInteger(pos) ? 0.5 : 0;
   const at = Date.parse(attrs.media_position_updated_at);
-  return Number.isFinite(at) ? pos + Math.max(0, nowMs - at) / 1000 : pos;
+  return (Number.isFinite(at) ? pos + Math.max(0, nowMs - at) / 1000 : pos) + whole;
 }
 
 // Karaoke practice (Youka's lead-in, Power Karaoke's countdown): a line shows before it is sung, so
 // the eye is there when the voice starts; after a long gap a few dots count down to the next line.
-export const LEAD_S = 0.8;      // a line becomes the current one this much before its stamp
+export const LEAD_S = 1.2;      // a line becomes the current one this much before its stamp (seen on the screen: 0.8 s still read late)
 const GAP_S = 6;                // a gap this long gets the countdown
 const COUNT = 3;                // dots, one a second
 

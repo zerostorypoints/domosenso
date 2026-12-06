@@ -234,14 +234,14 @@ export class LyricsView extends View {
     if (!list || i === this.shown) return;
     this.shown = i;
     const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");
-    cur.style.opacity = 0;
-    setTimeout(() => {
-      this.$(".prev").textContent = list[i - 1] ?? "";
-      cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
-      cur.textContent = text;
-      this.$(".next").textContent = list[i + 1] ?? "";
-      cur.style.opacity = 1;
-    }, 150);
+    // the new line at once (no fade-out first: it would read late), then a short fade in
+    this.$(".prev").textContent = list[i - 1] ?? "";
+    cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
+    cur.textContent = text;
+    this.$(".next").textContent = list[i + 1] ?? "";
+    cur.style.transition = "none"; cur.style.opacity = 0.45;
+    void cur.offsetWidth;   // the browser takes 0.45 before the fade starts
+    cur.style.transition = ""; cur.style.opacity = 1;
   }
 }
 

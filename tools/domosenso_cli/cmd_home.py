@@ -192,6 +192,8 @@ def _add_run(args: argparse.Namespace, rep: Reporter) -> int:
             rep.line("instance-kept", output.dest)  # the home's already: kept as it is, and recorded in the lock
         else:
             _write(home.root / output.dest, output.content.decode("utf-8"), output.dest)
+            if output.mode:
+                (home.root / output.dest).chmod(output.mode)   # a host service's script stays executable
             rep.line("instance", output.dest)
     home = HomeConfig.load(args.home)  # now with the component in it
     if dev:
