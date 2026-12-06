@@ -258,7 +258,7 @@ class StatusCard extends HTMLElement {
         getHass: () => this._hass, config: item.dishwasher, lang: this._config.lang, t, trigger,
         closeLabel: this._config.compact || this._config.mode_state === "controls" ? "close_controls" : "close",
         rotationHold: this._config.rotation_hold,
-        initial: this._dishwasherRead, load: () => this._loadDishwasher(),
+        initial: this._dishwasherRead, load: () => this._loadDishwasher(), energy: this._config.energy,
         onClose: () => { this._dishwasherDialog = null; },
       });
       return;

@@ -1,3 +1,5 @@
+import { formatCost, readPrice, readPriceSteps } from "./energy-cost.js";
+
 const DUTY = "dishwasher_duty";
 const MINUTE = 60_000;
 const HISTORY_LOOKBACK = 48 * 60 * MINUTE;
@@ -241,4 +243,32 @@ export async function readDishwasherMeasurements(hass, config, cycle) {
   }
   result.duration ??= `${Math.max(1, Math.round((run.ended - run.started) / MINUTE))} min`;
   return result;
+}
+
+const TO_KWH = { kWh: 1, Wh: 0.001, MWh: 1000 };
+const HOUR = 60 * 60_000;
+
+// Energy readings are "<number> <unit>" (formatReading); a reading without a known unit has no cost.
+function kwhOfReading(reading) {
+  const match = /^\s*([-+]?\d+(?:\.\d+)?)\s+(\S+)\s*$/.exec(String(reading ?? ""));
+  if (!match || !Object.hasOwn(TO_KWH, match[2])) return null;
+  const kwh = Number(match[1]) * TO_KWH[match[2]];
+  return Number.isFinite(kwh) && kwh >= 0 ? kwh : null;
+}
+
+// Cost text of runs (SPEC-066): each run's reported energy times the price in force at its end.
+// `runs` is [{reading, end}] (end in epoch ms); the result is aligned with it, null where there
+// is no price, no readable energy or the price is unknown then. One price read covers all runs.
+export async function dishwasherRunCosts(hass, energyConfig, locale, runs) {
+  const known = runs.map((run) => ({ ...run, kwh: kwhOfReading(run.reading) }));
+  const ends = known.filter(({ kwh, end }) => kwh !== null && Number.isFinite(end)).map(({ end }) => end);
+  if (!ends.length) return runs.map(() => null);
+  const price = await readPrice(hass, energyConfig, hass.config?.currency);
+  const steps = await readPriceSteps(hass, price, Math.min(...ends) - HOUR, Math.max(...ends) + 1);
+  if (!steps) return runs.map(() => null);
+  return known.map(({ kwh, end }) => {
+    if (kwh === null || !Number.isFinite(end)) return null;
+    const step = steps.find(({ from, to }) => end >= from && end < to);
+    return typeof step?.price === "number" ? formatCost(locale, kwh * step.price, price.currency) : null;
+  });
 }

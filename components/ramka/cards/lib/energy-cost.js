@@ -248,7 +248,7 @@ export async function readPrice(hass, energyConfig, haCurrency) {
 
 // Price steps over [start, end): the entity's history, and before the history begins (purged)
 // its hourly mean statistics. Null without a price or when the price cannot be read.
-async function readPriceSteps(hass, price, start, end) {
+export async function readPriceSteps(hass, price, start, end) {
   if (!price) return null;
   if (price.fixed !== undefined) return [{ from: start, to: Infinity, price: price.fixed * price.factor }];
   try {
