@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.35.0 (2026-12-06): dishwasher progress, program name and exact claims
+
+- The running dishwasher tile shows a bar with the share done when its `duration` (elapsed time)
+  and `remaining` readings both report; without either, the tile looks as before.
+- The cycle view names the program chosen for the run. It no longer shows the appliance's idle
+  value (`no_program`, `none`) that some appliances report as soon as the cycle ends, and it finds a
+  program chosen before the start.
+- A claim of the current cycle asks Home Assistant whether the Duty `claim` action takes
+  `cycle_id` when the browser's list of actions does not say, and sends it if so. A wall tablet
+  whose list was out of date sent claims without it, which a remote Duty entry refuses.
+
+**Every home**: render, deploy (a new version directory holds the cards), reload the tablet. No
+input changes.
+
 ## 0.34.0 (2026-12-06): the HiFiSync Room page shows who sits on the sofa
 
 The Room page draws one dot per person the music bar sees, at the position HiFiSync gives them in

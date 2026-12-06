@@ -231,6 +231,33 @@ test("a configured dishwasher is an interactive status tile and marks unclaimed 
   assert.match(tile.querySelector(".state").textContent, /Kto rozładował/);
 });
 
+test("the running dishwasher tile fills a bar from the elapsed and remaining time", () => {
+  const entity = "sensor.appliance";
+  const items = [{ name: "Dishwasher", entity, dishwasher: {
+    entity, claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
+    duration: "sensor.elapsed", remaining: "sensor.remaining",
+  } }];
+  const states = {
+    [entity]: { state: "in_use" },
+    "binary_sensor.duty": { state: "off" },
+    "sensor.elapsed": { state: "0.5", attributes: { unit_of_measurement: "h" } },
+    "sensor.remaining": { state: "90", attributes: { unit_of_measurement: "min" } },
+  };
+  const card = makeCard({ lang: "en", items, states });
+  const tile = card.shadowRoot.querySelector("button.dishwasher");
+  const bar = () => tile.querySelector(".bar > div").style.width;
+  assert.ok(tile.classList.contains("lit"));
+  assert.equal(bar(), "25%");
+
+  const update = (changes) => { card.hass = { locale: { language: "en" }, states: { ...states, ...changes } }; };
+  update({ "sensor.elapsed": { state: "unavailable", attributes: {} } });
+  assert.ok(!tile.classList.contains("lit"));
+  assert.equal(bar(), "0%");
+  update({ [entity]: { state: "program_ended" } });
+  assert.ok(!tile.classList.contains("lit"));
+  assert.equal(bar(), "0%");
+});
+
 test("the running dishwasher tile shows the live remaining time and drops it when the cycle ends", () => {
   const entity = "sensor.appliance";
   const claimable = "binary_sensor.duty";
