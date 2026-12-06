@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v9 cinema prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; }
+  .stage { --bars: #050506; --btext: #EDEBE6; --bmuted: rgba(237,235,230,.58); --bchip: rgba(255,255,255,.1);
+           --glass: rgba(16,17,22,.62); --gtext: #F3F1EC; --gmuted: rgba(243,241,236,.62); --gline: rgba(255,255,255,.1); --gchip: rgba(255,255,255,.09);
+           --tungsten: #FFB25B; --alert: #FF6A5E; }
+  .stage[data-mode="day"] { --bars: #EEECE7; --btext: #1A1B1F; --bmuted: rgba(26,27,31,.56); --bchip: rgba(26,27,31,.08);
+           --glass: rgba(250,250,248,.78); --gtext: #1A1B1F; --gmuted: rgba(26,27,31,.6); --gline: rgba(26,27,31,.1); --gchip: rgba(26,27,31,.06);
+           --tungsten: #B8650A; --alert: #D63B2F; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; overflow: hidden; border-radius: 8px;
+           box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); background: var(--bars); }
+
+  /* The frame: the picture between two bars, like a film. The bars hold the words; the picture holds the light. */
+  .pic { position: absolute; left: 0; right: 0; top: 104px; height: 512px; background-size: cover; background-position: center 55%; transition: filter .5s ease; clip-path: inset(0); }
+  .pic::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 120px rgba(0,0,0,.45); }
+  .stage[data-page]:not([data-page="home"]) .pic { filter: blur(18px) brightness(.7) saturate(1.1); }
+  .bar { position: absolute; left: 0; right: 0; height: 104px; display: flex; align-items: center; padding: 0 40px; gap: 34px; color: var(--btext); }
+  .bar.t { top: 0; } .bar.b { bottom: 0; }
+  .clock { font-size: 64px; font-weight: 200; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .meta { font-size: 16px; color: var(--bmuted); line-height: 1.5; } .meta b { color: var(--btext); font-weight: 400; }
+  .cap { margin-left: auto; text-align: right; font-size: 15px; color: var(--bmuted); line-height: 1.5; }
+  .st { display: flex; gap: 30px; font-size: 15px; color: var(--bmuted); }
+  .st b { display: block; font-size: 22px; font-weight: 300; color: var(--btext); }
+  .st .warn b { color: var(--alert); } .st .on b { color: var(--tungsten); }
+  .tabs { margin-left: auto; display: flex; gap: 6px; }
+  .tabs button { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: var(--bmuted); background: none; border: 0; cursor: pointer; position: relative; }
+  .tabs button[aria-pressed="true"] { background: var(--bchip); color: var(--btext); }
+  .tabs button.warn::after { content: ""; position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); }
+
+  .glassy { background: var(--glass); color: var(--gtext); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); border: 1px solid var(--gline); }
+  .alert { position: absolute; left: 40px; top: 136px; display: flex; gap: 10px; align-items: center; padding: 10px 16px 10px 12px; border-radius: 999px; font-size: 16px; }
+  .alert .i { color: var(--alert); } .alert span { color: var(--gmuted); }
+  .np { position: absolute; right: 40px; bottom: 136px; display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 18px; }
+  .np img { width: 48px; height: 48px; border-radius: 10px; }
+  .np b { display: block; font-size: 16px; font-weight: 500; } .np span { font-size: 13px; color: var(--gmuted); }
+  .stage[data-page]:not([data-page="home"]) .alert, .stage[data-page]:not([data-page="home"]) .np { opacity: 0; pointer-events: none; }
+
+  /* A page opens inside the frame: the picture blurs behind it, the bars stay. */
+  .page { position: absolute; left: 40px; right: 40px; top: 128px; height: 464px; border-radius: 26px; padding: 26px 28px; display: none; }
+  .stage[data-page="climate"] #pg-climate, .stage[data-page="air"] #pg-air, .stage[data-page="music"] #pg-music { display: flex; flex-direction: column; }
+  .page h2 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+  .page .sub { font-size: 15px; color: var(--gmuted); margin-top: 4px; }
+  .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 22px; flex: 1; }
+  .col { border-radius: 18px; background: var(--gchip); padding: 18px; display: flex; flex-direction: column; }
+  .col .n { font-size: 16px; color: var(--gmuted); }
+  .col .v { font-size: 54px; font-weight: 300; letter-spacing: -0.04em; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .col .v.warn { color: var(--alert); }
+  .col .h { font-size: 14px; color: var(--gmuted); }
+  .col svg { width: 100%; height: 70px; margin-top: auto; overflow: visible; }
+  .say { font-size: 17px; line-height: 1.45; color: var(--gmuted); margin-top: 12px; max-width: 640px; }
+  .say b { color: var(--alert); font-weight: 500; }
+  .mus { display: grid; grid-template-columns: 330px 1fr; gap: 30px; align-items: center; flex: 1; }
+  .mus img { width: 330px; height: 330px; border-radius: 22px; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+  .mus .tt { font-size: 46px; font-weight: 500; letter-spacing: -0.03em; }
+  .mus .ta { font-size: 18px; color: var(--gmuted); margin-top: 6px; }
+  .mus .pb { height: 5px; border-radius: 3px; background: var(--gchip); margin-top: 28px; } .mus .pb i { display: block; width: 28.5%; height: 100%; border-radius: 3px; background: var(--gtext); }
+  .mus .pt { display: flex; justify-content: space-between; font-size: 13px; color: var(--gmuted); margin-top: 8px; }
+  .mus .btns { display: flex; gap: 10px; margin-top: 22px; }
+  .mus .btns button { font: inherit; font-size: 16px; color: var(--gtext); background: var(--gchip); border: 0; border-radius: 14px; padding: 12px 20px; }
+  .mus .btns button.p { background: var(--gtext); color: var(--bars); }
+  .mus .q { margin-top: 22px; font-size: 15px; color: var(--gmuted); }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; flex-wrap: wrap; justify-content: center; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .pic { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+</svg>
+
+<div class="stage-wrap"><div class="stage" id="stage">
+  <div class="pic" id="pic" role="img"></div>
+  <div class="bar t"><span class="clock" id="clock">21:13</span><span class="meta"><b>Sunday 6 December</b><br><span id="wx">−0.3°, fog, frost from 2:00</span></span><span class="cap" id="cap"></span></div>
+  <div class="alert glassy"><svg class="i"><use href="#alert"/></svg><b>Office air is stale</b><span>open a window for 10 min</span></div>
+  <div class="np glassy"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian</span></div></div>
+
+  <section class="page glassy" id="pg-climate" aria-label="Climate"><h2>Climate</h2><div class="sub">Inside 21.7° on average, last 24 hours</div>
+    <div class="cols" id="climcols"></div></section>
+  <section class="page glassy" id="pg-air" aria-label="Air"><h2>Air</h2>
+    <div class="say"><b>The office needs fresh air.</b> The door stayed shut all afternoon; ten minutes with the window open brings it under 800 ppm.</div>
+    <div class="cols" id="aircols"></div></section>
+  <section class="page glassy" id="pg-music" aria-label="Music">
+    <div class="mus"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt="Cover of Glass Hours">
+      <div><div class="sub">Living room speaker, 24 bit, 96 kHz</div><div class="tt">Slow Tide</div><div class="ta">The Quiet Meridian, Glass Hours</div>
+        <div class="pb"><i></i></div><div class="pt"><span>1:01</span><span>3:34</span></div>
+        <div class="btns"><button>Previous</button><button class="p">Pause</button><button>Next</button></div>
+        <div class="q">Next: Paper Lanterns, Ines Halloran</div></div></div></section>
+
+  <div class="bar b"><div class="st"><div>Inside<b>21.7°</b></div><div class="warn">Air<b>74</b></div><div class="on">Lights<b>Living room</b></div><div>House<b>Locked</b></div></div>
+    <nav class="tabs" id="tabs"><button data-p="home" aria-label="Home"><svg class="i"><use href="#home"/></svg></button><button data-p="climate" aria-label="Climate"><svg class="i"><use href="#thermo"/></svg></button>
+      <button data-p="air" class="warn" aria-label="Air"><svg class="i"><use href="#air"/></svg></button><button data-p="music" aria-label="Music"><svg class="i"><use href="#music"/></svg></button>
+      <button aria-label="Photos"><svg class="i"><use href="#photo"/></svg></button><button aria-label="Calendar"><svg class="i"><use href="#cal"/></svg></button></nav></div>
+</div></div>
+
+<div class="controls" id="pics"><span>Picture</span><button data-pic="photo" aria-pressed="true">Home photo</button><button data-pic="demo" aria-pressed="false">Demo art</button></div>
+<div class="controls" id="modes"><span>Mode</span><button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<p class="foot">v9, cinema bars: the picture between two bars, like a film. The top bar holds the time and the picture's caption, the bottom bar the home's
+  state and small icon tabs. A tab opens its page inside the frame while the picture blurs behind it and the bars stay. In day mode the bars turn
+  to paper. Built out from sketch 3. Made-up values. Static prototype at 1100 × 720 CSS px.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; }; new ResizeObserver(fit).observe(wrap); fit();
+  const M = "../../../../examples/demo-home/media";
+  const PIC = { photo: { night: ["../photos/flamingos-dusk.jpg", "Provence › Camargue<br>April 2022"], day: ["../photos/flamingos-wading.jpg", "Provence › Camargue<br>April 2022"] },
+                demo: { night: [`${M}/ambient-dusk.jpg`, "Dusk<br>from the ambient album"], day: [`${M}/ambient-meadow.jpg`, "Meadow<br>from the ambient album"] } };
+  const sp = (d, c) => `<svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${c}" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>`;
+  document.getElementById("climcols").innerHTML = [
+    ["Living room", "22.0°", "39 %", "M0 40 C40 36 80 30 120 34 S180 40 200 38"], ["Bedroom", "21.8°", "37 %", "M0 30 C40 36 80 50 120 52 S180 44 200 42"],
+    ["Office", "21.4°", "39 %", "M0 54 C40 50 80 36 120 30 S180 34 200 32"], ["Outside", "−0.3°", "90 %, fog", "M0 14 C40 20 80 40 120 50 S180 56 200 54"]]
+    .map(([n, v, h, d]) => `<div class="col"><span class="n">${n}</span><span class="v">${v}</span><span class="h">${h}</span>${sp(d, "var(--tungsten)")}</div>`).join("");
+  document.getElementById("aircols").innerHTML = [
+    ["Office", "58", "CO₂ 1240 ppm, poor", "M0 64 L50 64 L100 40 L104 52 L200 8", true], ["Living room", "86", "CO₂ 642 ppm, good", "M0 40 C60 38 120 34 200 36"],
+    ["Bedroom", "81", "CO₂ 710 ppm, good", "M0 44 C60 40 120 36 200 34"], ["Whole home", "74", "fair", "M0 30 C60 32 120 40 200 46"]]
+    .map(([n, v, h, d, w]) => `<div class="col"><span class="n">${n}</span><span class="v ${w ? "warn" : ""}">${v}</span><span class="h">${h}</span>${sp(d, w ? "var(--alert)" : "var(--gmuted)")}</div>`).join("");
+  const state = { page: "home", pic: "photo", mode: "night" };
+  function render() {
+    stage.dataset.mode = state.mode; stage.dataset.page = state.page;
+    const [src, cap] = PIC[state.pic][state.mode];
+    document.getElementById("pic").style.backgroundImage = `url("${src}")`; document.getElementById("cap").innerHTML = cap;
+    document.getElementById("clock").textContent = state.mode === "day" ? "13:40" : "21:13";
+    document.getElementById("wx").textContent = state.mode === "day" ? "4°, sunny, frost tonight" : "−0.3°, fog, frost from 2:00";
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === state.page)));
+    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === state.pic)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+  }
+  document.getElementById("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.p) { state.page = b.dataset.p; render(); } });
+  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.pic = b.dataset.pic; render(); } });
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  const q = new URLSearchParams(location.search);
+  if (["climate", "air", "music"].includes(q.get("page"))) state.page = q.get("page");
+  if (q.get("pic") === "demo") state.pic = "demo";
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
+</script>
+</body>
+</html>
