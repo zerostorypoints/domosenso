@@ -1,0 +1,81 @@
+# Ramka redesign: explorations for discussion
+
+Where the Ramka could go visually, as static pages to look at and argue about. Nothing here
+changes the Ramka's cards or a home's dashboard. Each option is one HTML file at the tested
+tablet's 1100 × 720 CSS px (`devices/tcl-9469x.yaml`), with the demo home's content (Alex and
+Sam's rooms, the demo's ambient pictures and album covers) and made-up values.
+
+**The goal:** the Ramka should look premium and modern, like a product chosen for the room, with
+**the right amount** of information: not less than today, but each screen answering a few questions
+at a glance, with the detail one tap deeper.
+
+## How to look at the options
+
+Open a `prototype.html` in a browser from a checkout of this branch (the pages load the demo's
+pictures from `examples/demo-home/media/` by relative path, and the Geist font from Google Fonts).
+Buttons under the tablet switch pages where an option has more than one. The pull request has
+screenshots and links that open each page straight from GitHub.
+
+## The options
+
+| option | idea | files |
+|---|---|---|
+| **v2, photo hero** | A picture takes the left 40 % with the clock, the weather and one plain-language alert on it; Climate, Air, Music and House as cards beside it. A now-playing page with a large cover. | [v2-photo-hero/prototype.html](v2-photo-hero/prototype.html) |
+| **v3, rail** | A narrow menu of small icons on the left, one per Ramka page (home, climate, air, music, photos, plants, calendar; settings at the bottom). The active page gets a chip and the accent; a red dot marks a page that needs attention. A wide letterbox picture on top, four equal cards below. | [v3-rail/prototype.html](v3-rail/prototype.html) |
+| **v3, gallery** | The whole screen is the picture; the clock sits on it bottom left, the alert as a pill top left, and the house in four frosted cards on the right. House states become tags. | [v3-gallery/prototype.html](v3-gallery/prototype.html) |
+| v1, type on light (dropped) | Large serif numbers set directly on a sky-coloured gradient that follows the sun, no cards. Without cards and imagery it read as unfinished rather than premium. Kept for the record. | [v1-cinematic/prototype.html](v1-cinematic/prototype.html) |
+
+v2 and the two v3 options share one system:
+
+- **Surfaces:** a graphite background `#18191C`, cards `#232428` with 22–24 px corners and one soft
+  shadow, chips `#303136`; on a picture, frosted glass instead of cards.
+- **One card anatomy:** icon chip, title, one grey sub-line, then the values or the object, then at
+  most one control.
+- **Colour only for state:** a warm accent `#FFB25B` for what is on or running, coral `#FF6257` for
+  the one thing that needs attention. Everything else is greys and the pictures' own colours.
+- **Type:** Geist; a thin 120–150 px clock is the one typographic flourish. Primary values 24–30 px
+  in lists, 72–84 px for a single verdict (the air score).
+- **Words:** an alert says what is wrong and what to do ("Office air is stale. CO₂ is at 1240 ppm.
+  Ten minutes with the window open will clear it."), not a code or a colour alone.
+- **Imagery:** the picture is the cinematic part. On a real Ramka it would be the home's own photo
+  albums (the photos page already has them) and, while music plays, the album cover.
+
+## Inspirations
+
+| reference | what makes it look premium | what we take | what we leave |
+|---|---|---|---|
+| [Ruud Mens, Home Assistant dashboard](https://github.com/ruudmens/home-assistant-dashboard), with the [write-up on lazyadmin.nl](https://lazyadmin.nl/smart-home/home-assistant-custom-dashboard/) | a large room picture next to square tiles, each tile with a picture of the real object that changes with its state; warm charcoal, one accent, Poppins; built from button-card, layout-card and card-mod | the tile anatomy; pictures that follow state; the icon menu on the left | his layout and gold-on-charcoal theme; AI-generated room renders |
+| [Handj, Smart Home Concept](https://dribbble.com/shots/20757344-Smart-Home-Concept-Design-originality) (the source Ruud credits) | a family of screens next to a physical dial; music as a full-bleed cover; ambient clock screens built on an image; one cyan accent | the ambient clock as a picture, not a widget; the dial (the catalog's knob) as part of the system | the marketing composition |
+| [Victoria Grinevich, Smart Home Dashboard](https://dribbble.com/shots/25248365-Smart-Home-Dashboard) (Dribbble's most popular "smart home panel") | photographed objects fill the tiles; the control is a small glass pill on the photo; numbers in a quiet list beside them | glass controls on a picture; numbers as a list, not a tile each | the pastel energy cards, the app-style sidebar |
+| [LINE & STONE, Smart Home UI: Kitchen Morning](https://dribbble.com/shots/27945694-Smart-Home-UI-Kitchen-Morning-Living-Room-Solar-Energy) | a full-bleed room photo; a short timeline for the day; one plain-language heads-up | the alert written as a sentence that says what happened and what it means | the cream and terracotta palette |
+| [yieldy, Smart Home App](https://dribbble.com/shots/25693779-Smart-Home-App) | a counter-example | | tiles filled with saturated colour and rows of toggles look cheap next to the others |
+
+Browsing pages used: Dribbble searches for [smart home panel](https://dribbble.com/search/smart-home-panel)
+and [smart home tablet](https://dribbble.com/search/smart-home-tablet), and
+[Nixtio's home automation tag](https://dribbble.com/Nixtio/tags/home-automation).
+
+Reading behind the choices:
+
+- [Wall-mounted tablet UI design](https://artofstyleframe.com/blog/wall-mounted-tablet-ui-design/) and
+  [Smart home dashboard UI design](https://artofstyleframe.com/blog/smart-home-dashboard-ui-design/)
+  (one design blog, 2026): design for a one-second glance from about 2 m, status first, no scrolling
+  on the main view, size type by viewing distance (heuristics, not a standard).
+- [Improving frontend design through skills](https://claude.com/resources/articles/improving-frontend-design-through-skills)
+  (Anthropic): why generated interfaces converge on one look, and the plan-then-critique pass used
+  here.
+- [Bubble Card](https://github.com/Clooos/Bubble-Card): the most used card collection for polished
+  Home Assistant dashboards, for comparison with the Ramka's own cards.
+- Agent skills seen while researching: [ha-dashboard-design](https://github.com/tonylofgren/supercharge-smart-home-claude-skills)
+  (bespoke dashboards from button-card, card-mod and layout-card) and
+  [homeassistant-ai/skills](https://github.com/homeassistant-ai/skills) (dashboard mechanics, not
+  visual design).
+
+## Questions for the discussion
+
+1. Which composition: picture beside cards (v2), menu and letterbox (v3 rail), or picture first
+   (v3 gallery)? Or a mix, for example the gallery as the ambient view and v2 when someone walks up?
+2. The icon menu on the left: keep it (pages are findable without swiping) or keep swiping?
+3. The picture: the home's own albums, a calmer set chosen per season or time of day, or both?
+4. The accent: one fixed warm colour, or taken from the current picture or album cover?
+5. Typeface: Geist (used here), another modern sans, or keep the system font?
+6. Light mode: needed for daytime, or is the Ramka dark at all hours?

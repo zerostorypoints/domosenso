@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v2 prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #18191C;        /* graphite: the room behind the cards */
+    --card: #232428;      /* the one card surface */
+    --chip: #303136;      /* icon chips and inset controls */
+    --text: #F4F3EF;
+    --muted: #9D9FA7;
+    --faint: #6C6E76;
+    --tungsten: #FFB25B;  /* the accent: something is on or running */
+    --alert: #FF6257;     /* the only alarm colour */
+    --font: "Geist", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: var(--text); font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 18px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* The tablet: a fixed 1100 × 720 CSS-px stage, scaled to the viewer. */
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0;
+           background: var(--bg); overflow: hidden; border-radius: 8px;
+           box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); }
+  .page { position: absolute; inset: 0; padding: 20px; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
+  .page.on { opacity: 1; pointer-events: auto; }
+
+  /* Home: one photo hero and four equal modules. */
+  .home { display: grid; grid-template-columns: 452px 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; height: 100%; }
+  .card { background: var(--card); border-radius: 24px; padding: 20px 22px; position: relative; overflow: hidden;
+          box-shadow: 0 10px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .chip { width: 44px; height: 44px; border-radius: 14px; background: var(--chip); display: grid; place-items: center; color: var(--text); }
+  .chip.on { color: var(--tungsten); }
+  .title { font-size: 20px; font-weight: 600; line-height: 1.15; }
+  .sub { font-size: 15px; color: var(--muted); margin-top: 2px; }
+
+  .hero { grid-row: 1 / 3; padding: 0; color: #fff; }
+  .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+  .hero::before { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(10,11,14,.66) 0%, rgba(10,11,14,.38) 34%, rgba(10,11,14,0) 52%, rgba(10,11,14,0) 58%, rgba(10,11,14,.72) 100%); }
+  .hero-in { text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+  .hero-in { position: relative; height: 100%; padding: 26px 28px 24px; display: flex; flex-direction: column; }
+  .clock { font-size: 120px; font-weight: 200; letter-spacing: -0.045em; line-height: .9; font-variant-numeric: tabular-nums; }
+  .date { font-size: 21px; margin-top: 10px; color: rgba(255,255,255,.82); }
+  .wx { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  .wx svg.i { width: 28px; height: 28px; stroke-width: 1.5; }
+  .wx b { font-size: 30px; font-weight: 400; letter-spacing: -0.02em; }
+  .wx span { font-size: 18px; color: rgba(255,255,255,.78); margin-left: 4px; }
+  .caption { margin-top: auto; font-size: 14px; color: rgba(255,255,255,.7); margin-bottom: 12px; }
+  .glass { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 20px;
+           background: rgba(22,23,27,.58); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+           border: 1px solid rgba(255,255,255,.08); }
+  .glass .chip { background: rgba(255,98,87,.16); color: var(--alert); }
+  .glass b { display: block; font-size: 20px; font-weight: 600; }
+  .glass span { display: block; font-size: 16px; color: rgba(255,255,255,.75); margin-top: 3px; line-height: 1.35; }
+
+  /* Climate: the rooms as a quiet list. */
+  .rows { margin-top: 14px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
+  .row { display: flex; align-items: baseline; gap: 10px; }
+  .row .n { font-size: 18px; color: var(--text); flex: 1; white-space: nowrap; }
+  .row .h { font-size: 14px; color: var(--faint); width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row .v { font-size: 28px; font-weight: 400; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+  .row.out { border-top: 1px solid rgba(255,255,255,.07); padding-top: 9px; }
+  .row.out .v { color: #9fc4ff; }
+
+  /* Air: one verdict and the room that needs attention. */
+  .score { display: flex; align-items: baseline; gap: 8px; margin-top: 18px; }
+  .score b { font-size: 84px; font-weight: 300; letter-spacing: -0.04em; line-height: .9; }
+  .score span { font-size: 22px; color: var(--muted); }
+  .spark { display: block; width: 100%; height: 56px; margin-top: 14px; }
+  .spark-cap { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); margin-top: 4px; }
+  .air-rows { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  .air-rows .row .v { font-size: 20px; min-width: 0; }
+  .air-rows .row .u { font-size: 14px; color: var(--muted); }
+  .row.warn .n, .row.warn .v { color: var(--alert); }
+
+  /* Music: the cover sets the card's light. */
+  .music { color: #fff; }
+  .music .bgart { position: absolute; inset: -40px; filter: blur(40px) saturate(1.3); opacity: .55; }
+  .music::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,22,30,.25), rgba(20,22,30,.7)); }
+  .music > * { position: relative; z-index: 1; }
+  .art { background: url("../../../../examples/demo-home/media/cover-glass-hours.png") center/cover,  radial-gradient(60% 60% at 35% 35%, #F3B07A, transparent 70%),
+                     radial-gradient(70% 70% at 80% 90%, #34507F, transparent 70%), #1c2440; }
+  .np-top { display: flex; gap: 14px; align-items: center; }
+  .cover { width: 92px; height: 92px; border-radius: 14px; position: relative; overflow: hidden; box-shadow: 0 10px 24px rgba(0,0,0,.4); flex: none; }
+  .cover.no::before { content: ""; position: absolute; left: 50%; top: 60%; width: 38%; height: 38%; transform: translate(-50%, -50%); border-radius: 50%; background: #F7D7A6; }
+  .cover.no::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36%; background: linear-gradient(180deg, #2B3C66, #121a33); }
+  .np-top b { display: block; font-size: 22px; font-weight: 600; }
+  .np-top span { display: block; font-size: 16px; color: rgba(255,255,255,.72); margin-top: 3px; }
+  .prog { margin-top: auto; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+  .prog i { display: block; height: 100%; width: 56%; border-radius: 2px; background: #fff; }
+  .times { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255,255,255,.65); margin-top: 7px; font-variant-numeric: tabular-nums; }
+  .ctl { display: flex; align-items: center; justify-content: center; gap: 26px; margin-top: 10px; }
+  .ctl button { border: 0; background: none; color: #fff; padding: 0; display: grid; place-items: center; }
+  .ctl .play { width: 56px; height: 56px; border-radius: 50%; background: #fff; color: #15161a; }
+  .ctl svg.i { width: 26px; height: 26px; }
+
+  /* House: what is open, locked or running. */
+  .state { margin-top: 14px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
+  .st { display: flex; align-items: center; gap: 12px; font-size: 18px; }
+  .st svg.i { color: var(--muted); }
+  .st .s { margin-left: auto; color: var(--muted); font-size: 16px; white-space: nowrap; }
+  .st.on svg.i, .st.on .s { color: var(--tungsten); }
+
+  /* Now playing, full screen. */
+  .np-page .bgart { position: absolute; inset: -80px; filter: blur(70px) saturate(1.3); opacity: .7; }
+  .np-page::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,15,20,.35), rgba(14,15,20,.75)); }
+  .np-in { position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: 480px 1fr; gap: 48px; align-items: center; padding: 0 28px; }
+  .bigcover { width: 480px; height: 480px; border-radius: 28px; }
+  .np-t { font-size: 64px; font-weight: 500; letter-spacing: -0.035em; line-height: 1; }
+  .np-a { font-size: 26px; color: rgba(255,255,255,.72); margin-top: 10px; }
+  .np-in .prog { margin-top: 44px; height: 5px; }
+  .np-in .times { font-size: 15px; }
+  .np-in .ctl { justify-content: flex-start; gap: 34px; margin-top: 26px; }
+  .np-in .ctl .play { width: 72px; height: 72px; }
+  .np-in .ctl svg.i { width: 32px; height: 32px; }
+  .np-strip { position: absolute; z-index: 1; left: 48px; right: 48px; bottom: 30px; display: flex; gap: 28px; align-items: center;
+              font-size: 18px; color: rgba(255,255,255,.75); }
+  .np-strip b { font-weight: 400; color: #fff; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .np-strip .q { margin-left: auto; font-size: 15px; }
+
+  /* Viewer controls, outside the tablet. */
+  .controls { display: flex; gap: 8px; }
+  .controls button { font: inherit; font-size: 15px; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  .controls button:focus-visible { outline: 2px solid var(--tungsten); outline-offset: 2px; }
+  .note { max-width: 760px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .page { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="fog" viewBox="0 0 24 24"><path d="M7 13a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6"/><path d="M4 17h16M7 20.5h10"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="gate" viewBox="0 0 24 24"><path d="M3 20V6M21 20V6M3 9h18M3 15h18M8 9v6M13 9v6M18 9v6"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+  <symbol id="dish" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14"/><circle cx="12" cy="14.5" r="3.5"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M18 6v12l-9-6Z" fill="currentColor" stroke="none"/><path d="M6 6v12" stroke-width="2.2"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M6 6v12l9-6Z" fill="currentColor" stroke="none"/><path d="M18 6v12" stroke-width="2.2"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+
+    <section class="page on" id="p-home" aria-label="Home">
+      <div class="home">
+        <div class="card hero">
+          <img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt="Hills at dusk, from the demo home's ambient pictures">
+          <div class="hero-in">
+            <div class="clock">21:13</div>
+            <div class="date">Sunday 6 December</div>
+            <div class="wx"><svg class="i"><use href="#fog"/></svg><b>−2°</b><span>Fog, tomorrow 2°</span></div>
+            <div class="caption">Dusk, from the ambient album</div>
+            <div class="glass">
+              <div class="chip"><svg class="i"><use href="#alert"/></svg></div>
+              <div><b>Office air is stale</b><span>CO₂ is at 1240 ppm. Ten minutes with the window open will clear it.</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head"><div class="chip"><svg class="i"><use href="#thermo"/></svg></div>
+            <div><div class="title">Climate</div><div class="sub">Inside 21.7° on average</div></div></div>
+          <div class="rows">
+            <div class="row"><span class="n">Living room</span><span class="h">39 %</span><span class="v">22.0°</span></div>
+            <div class="row"><span class="n">Bedroom</span><span class="h">37 %</span><span class="v">21.8°</span></div>
+            <div class="row"><span class="n">Office</span><span class="h">39 %</span><span class="v">21.4°</span></div>
+            <div class="row out"><span class="n">Outside</span><span class="h">90 %</span><span class="v">−0.3°</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head"><div class="chip"><svg class="i"><use href="#air"/></svg></div>
+            <div><div class="title">Air</div><div class="sub">Whole home</div></div></div>
+          <div class="score"><b>74</b><span>fair</span></div>
+          <svg class="spark" viewBox="0 0 240 56" preserveAspectRatio="none" aria-label="Office CO₂ over the last 24 hours">
+            <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6257" stop-opacity=".35"/><stop offset="1" stop-color="#FF6257" stop-opacity="0"/></linearGradient></defs>
+            <path d="M0 46 C20 44 34 40 50 42 S80 48 98 44 S128 30 146 32 S176 40 192 26 S222 8 240 6 L240 56 L0 56Z" fill="url(#sg)"/>
+            <path d="M0 46 C20 44 34 40 50 42 S80 48 98 44 S128 30 146 32 S176 40 192 26 S222 8 240 6" fill="none" stroke="#FF6257" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="spark-cap"><span>Office, last 24 h</span><span>now</span></div>
+          <div class="air-rows">
+            <div class="row"><span class="n">Living room</span><span class="v">642</span><span class="u">ppm</span></div>
+            <div class="row warn"><span class="n">Office</span><span class="v">1240</span><span class="u">ppm</span></div>
+          </div>
+        </div>
+
+        <div class="card music">
+          <div class="bgart art" aria-hidden="true"></div>
+          <div class="np-top">
+            <div class="cover art" role="img" aria-label="Album cover"></div>
+            <div><b>Slow Tide</b><span>The Quiet Meridian</span></div>
+          </div>
+          <div class="prog"><i></i></div>
+          <div class="times"><span>2:01</span><span>3:37</span></div>
+          <div class="ctl">
+            <button aria-label="Previous"><svg class="i"><use href="#prev"/></svg></button>
+            <button class="play" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button>
+            <button aria-label="Next"><svg class="i"><use href="#next"/></svg></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="head"><div class="chip on"><svg class="i"><use href="#home"/></svg></div>
+            <div><div class="title">House</div><div class="sub">Locked, two things on</div></div></div>
+          <div class="state">
+            <div class="st"><svg class="i"><use href="#lock"/></svg>Front door<span class="s">Locked</span></div>
+            <div class="st"><svg class="i"><use href="#gate"/></svg>Gate<span class="s">Closed</span></div>
+            <div class="st"><svg class="i"><use href="#blinds"/></svg>Blinds<span class="s">All down</span></div>
+            <div class="st on"><svg class="i"><use href="#bulb"/></svg>Living room<span class="s">Lights on</span></div>
+            <div class="st on"><svg class="i"><use href="#dish"/></svg>Dishwasher<span class="s">24 min left</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page np-page" id="p-music" aria-label="Now playing">
+      <div class="bgart art" aria-hidden="true"></div>
+      <div class="np-in">
+        <div class="bigcover cover art" role="img" aria-label="Album cover"></div>
+        <div>
+          <div class="np-t">Slow Tide</div>
+          <div class="np-a">The Quiet Meridian, Glass Hours</div>
+          <div class="prog"><i></i></div>
+          <div class="times"><span>2:01</span><span>3:37</span></div>
+          <div class="ctl">
+            <button aria-label="Previous"><svg class="i"><use href="#prev"/></svg></button>
+            <button class="play" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button>
+            <button aria-label="Next"><svg class="i"><use href="#next"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="np-strip"><b>21:13</b><span>−2°, fog</span><span>Living room 22.0°</span><span class="q">24 bit, 96 kHz</span></div>
+    </section>
+  </div>
+</div>
+
+<div class="controls" id="pages">
+  <button data-page="home" aria-pressed="true">Home</button>
+  <button data-page="music" aria-pressed="false">Now playing</button>
+</div>
+<p class="note">Static prototype at the tablet's 1100 × 720 CSS px, with made-up values and an ambient picture of the fictional demo home.
+  Nothing here talks to Home Assistant.</p>
+
+<script>
+  const wrap = document.querySelector(".stage-wrap"), stage = document.getElementById("stage");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+  function show(page) {
+    document.querySelectorAll("#pages button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.page === page)));
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
+  }
+  document.getElementById("pages").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.page); });
+  if (location.hash === "#music") show("music");
+</script>
+</body>
+</html>

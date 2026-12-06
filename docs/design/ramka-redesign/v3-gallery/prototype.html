@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v3 gallery prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --text: #F7F5F0; --muted: rgba(247,245,240,.72); --faint: rgba(247,245,240,.5);
+    --glass: rgba(18,19,24,.46); --edge: rgba(255,255,255,.12);
+    --tungsten: #FFB25B; --alert: #FF6257;
+    --font: "Geist", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: var(--text); font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 18px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0;
+           overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); background: #222; }
+
+  /* The whole frame is the photo; the house sits on it in glass. */
+  .stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 40% 55%; }
+  .stage::before { content: ""; position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(90deg, rgba(8,9,12,.15) 0%, rgba(8,9,12,0) 35%, rgba(8,9,12,.25) 62%, rgba(8,9,12,.5) 100%),
+                linear-gradient(0deg, rgba(8,9,12,.62) 0%, rgba(8,9,12,0) 42%); }
+  .layer { position: absolute; inset: 0; z-index: 2; padding: 28px; display: grid; grid-template-columns: 1fr 372px; gap: 28px; }
+
+  .left { display: flex; flex-direction: column; text-shadow: 0 1px 14px rgba(0,0,0,.35); }
+  .pill { align-self: flex-start; display: flex; align-items: center; gap: 10px; padding: 10px 16px 10px 12px; border-radius: 999px; text-shadow: none;
+          background: var(--glass); backdrop-filter: blur(20px) saturate(1.2); -webkit-backdrop-filter: blur(20px) saturate(1.2); border: 1px solid var(--edge); font-size: 17px; }
+  .pill svg.i { color: var(--alert); width: 20px; height: 20px; }
+  .pill b { font-weight: 600; }
+  .pill span { color: var(--muted); }
+  .clock { margin-top: auto; font-size: 150px; font-weight: 200; letter-spacing: -0.05em; line-height: .85; font-variant-numeric: tabular-nums; }
+  .meta { display: flex; align-items: center; gap: 18px; margin-top: 16px; font-size: 21px; }
+  .meta .wx { display: flex; align-items: center; gap: 8px; }
+  .meta .wx svg.i { width: 24px; height: 24px; stroke-width: 1.5; }
+  .meta .wx b { font-weight: 400; font-size: 24px; }
+  .caption { margin-top: 10px; font-size: 14px; color: var(--muted); }
+
+  .right { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .g { border-radius: 22px; padding: 16px 18px; background: var(--glass); border: 1px solid var(--edge);
+       backdrop-filter: blur(22px) saturate(1.25); -webkit-backdrop-filter: blur(22px) saturate(1.25); }
+  .gh { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+  .gh svg.i { width: 18px; height: 18px; color: var(--text); }
+  .gh .r { margin-left: auto; }
+
+  .rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-top: 12px; }
+  .room .n { font-size: 14px; color: var(--muted); }
+  .room .v { font-size: 30px; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .room .v small { font-size: 14px; color: var(--faint); margin-left: 6px; letter-spacing: 0; }
+  .room.out .v { color: #b9d4ff; }
+
+  .air { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
+  .air b { font-size: 46px; font-weight: 300; letter-spacing: -0.04em; line-height: 1; }
+  .air .txt { font-size: 15px; color: var(--muted); line-height: 1.35; }
+  .air .txt em { font-style: normal; color: var(--alert); }
+
+  .np { display: flex; align-items: center; gap: 14px; }
+  .art { background: url("../../../../examples/demo-home/media/cover-glass-hours.png") center/cover,  radial-gradient(60% 60% at 35% 35%, #F3B07A, transparent 70%), radial-gradient(70% 70% at 80% 90%, #34507F, transparent 70%), #1c2440; }
+  .cover { width: 60px; height: 60px; border-radius: 12px; position: relative; overflow: hidden; flex: none; }
+  .cover.no::before { content: ""; position: absolute; left: 50%; top: 60%; width: 38%; height: 38%; transform: translate(-50%, -50%); border-radius: 50%; background: #F7D7A6; }
+  .cover.no::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36%; background: linear-gradient(180deg, #2B3C66, #121a33); }
+  .np b { display: block; font-size: 18px; font-weight: 600; }
+  .np span { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .np .prog { height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); margin-top: 9px; width: 150px; }
+  .np .prog i { display: block; height: 100%; width: 56%; background: #fff; border-radius: 2px; }
+  .play { margin-left: auto; width: 46px; height: 46px; border-radius: 50%; background: #fff; color: #15161a; border: 0; display: grid; place-items: center; flex: none; }
+
+  .house { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tag { display: flex; align-items: center; gap: 7px; padding: 7px 12px 7px 9px; border-radius: 999px; background: rgba(255,255,255,.08); font-size: 14px; }
+  .tag svg.i { width: 17px; height: 17px; color: var(--muted); }
+  .tag.on { background: rgba(255,178,91,.16); color: var(--tungsten); }
+  .tag.on svg.i { color: var(--tungsten); }
+
+  .note { max-width: 760px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="fog" viewBox="0 0 24 24"><path d="M7 13a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6"/><path d="M4 17h16M7 20.5h10"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="gate" viewBox="0 0 24 24"><path d="M3 20V6M21 20V6M3 9h18M3 15h18M8 9v6M13 9v6M18 9v6"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+  <symbol id="dish" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14"/><circle cx="12" cy="14.5" r="3.5"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt="Hills at dusk, from the demo home's ambient pictures">
+    <div class="layer">
+      <div class="left">
+        <div class="pill"><svg class="i"><use href="#alert"/></svg><b>Office air is stale</b><span>open a window for 10 min</span></div>
+        <div class="clock">21:13</div>
+        <div class="meta"><span>Sunday 6 December</span><span class="wx"><svg class="i"><use href="#fog"/></svg><b>−2°</b> fog</span></div>
+        <div class="caption">Dusk, from the ambient album</div>
+      </div>
+
+      <div class="right">
+        <div class="g">
+          <div class="gh"><svg class="i"><use href="#thermo"/></svg>Climate<span class="r">inside 21.7°</span></div>
+          <div class="rooms">
+            <div class="room"><div class="n">Living room</div><div class="v">22.0°<small>39 %</small></div></div>
+            <div class="room"><div class="n">Bedroom</div><div class="v">21.8°<small>37 %</small></div></div>
+            <div class="room"><div class="n">Office</div><div class="v">21.4°<small>39 %</small></div></div>
+            <div class="room out"><div class="n">Outside</div><div class="v">−0.3°<small>90 %</small></div></div>
+          </div>
+        </div>
+        <div class="g">
+          <div class="gh"><svg class="i"><use href="#air"/></svg>Air<span class="r">whole home</span></div>
+          <div class="air"><b>74</b><div class="txt">Fair. Living room 642 ppm,<br><em>office 1240 ppm</em></div></div>
+        </div>
+        <div class="g">
+          <div class="np">
+            <div class="cover art" role="img" aria-label="Album cover"></div>
+            <div><b>Slow Tide</b><span>The Quiet Meridian</span><div class="prog"><i></i></div></div>
+            <button class="play" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button>
+          </div>
+        </div>
+        <div class="g">
+          <div class="gh"><svg class="i"><use href="#home"/></svg>House<span class="r">locked</span></div>
+          <div class="house">
+            <span class="tag"><svg class="i"><use href="#lock"/></svg>Door locked</span>
+            <span class="tag"><svg class="i"><use href="#gate"/></svg>Gate closed</span>
+            <span class="tag"><svg class="i"><use href="#blinds"/></svg>Blinds down</span>
+            <span class="tag on"><svg class="i"><use href="#bulb"/></svg>Living room lights</span>
+            <span class="tag on"><svg class="i"><use href="#dish"/></svg>Dishwasher 24 min</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="note">Alternative B: the whole screen is the photo and the house sits on it in frosted glass, like a picture frame with a caption.
+  Static prototype at 1100 × 720 CSS px with made-up values.</p>
+<script>
+  const wrap = document.querySelector(".stage-wrap"), stage = document.getElementById("stage");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+</script>
+</body>
+</html>
