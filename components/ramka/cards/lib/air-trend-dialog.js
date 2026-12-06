@@ -41,7 +41,8 @@ const MARKUP = `
     .track-state { color: var(--secondary-text-color, inherit); }
     .track-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--divider-color, #777); }
     .range-energy { margin: -4px 0 12px; font-variant-numeric: tabular-nums; }
-    .range-energy[hidden] { display: none; }
+    .range-energy[hidden], .range-note[hidden] { display: none; }
+    .range-note { display: block; font-size: 13px; color: var(--secondary-text-color, inherit); }
     .chart, .track, .time { margin-inline-start: 52px; }
     .chart { flex: 1; min-height: 115px; position: relative; }
     .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -321,10 +322,12 @@ class RamkaAirTrend extends HTMLElement {
       || reading.unit === "W" || reading.unit === "kW";
     const showEnergy = async (reading, start, end, request) => {
       rangeEnergy?.setAttribute("hidden", "");
-      // Without a device on the power entity no meter can match; Energy preferences stay unread.
+      // Without a device on the power entity Energy preferences stay unread (a power entity
+      // without a device matches only through stat_rate, which this skips).
       if (!withEnergy || !isPower(reading) || !hass.entities?.[reading.entity]?.device_id) return;
       try {
-        energySources ??= readMeters(hass).then(async (meters) => ({ meters, price: meters.length
+        // A failed preferences read (null) is no meter here; it is asked again on the next chart.
+        energySources ??= readMeters(hass).then(async (meters) => ({ meters, price: meters?.length
           ? await readPrice(hass, options.energy, hass.config?.currency) : null }));
         const { meters, price } = await energySources;
         const meter = meterForPower(hass, meters, reading.entity);
@@ -332,15 +335,26 @@ class RamkaAirTrend extends HTMLElement {
         const result = await meterRange(hass, meter, price, start, end);
         if (!result || !this.isConnected || request !== sequence) return;
         const energy = formatEnergy(locale, result.kwh);
-        const text = typeof result.cost === "number"
-          ? t(locale, "card.energy.range", { energy, cost: `${result.unpricedKwh > 0 ? "\u2248 " : ""}${formatCost(locale, result.cost, result.currency)}` })
+        const cost = formatCost(locale, result.cost, result.currency);
+        if (!energy) return;
+        const text = cost
+          ? t(locale, "card.energy.range", { energy, cost: `${result.unpricedKwh > 0 ? "\u2248 " : ""}${cost}` })
           : t(locale, "card.energy.rangeEnergy", { energy });
         if (!rangeEnergy) {
           rangeEnergy = document.createElement("p");
           rangeEnergy.className = "range-energy";
+          const total = document.createElement("span");
+          total.className = "range-total";
+          const note = document.createElement("span");
+          note.className = "range-note";
+          rangeEnergy.append(total, note);
           get(".chart").before(rangeEnergy);
         }
-        rangeEnergy.textContent = text;
+        rangeEnergy.querySelector(".range-total").textContent = text;
+        // A meter without any price (no home price entity, no single grid price): say so below.
+        const note = rangeEnergy.querySelector(".range-note");
+        note.textContent = price ? "" : t(locale, "card.energy.noPrice");
+        note.hidden = Boolean(price);
         rangeEnergy.hidden = false;
       } catch {
         // No header when the energy cannot be read; the chart stays as it is.

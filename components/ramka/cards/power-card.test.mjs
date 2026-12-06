@@ -189,7 +189,7 @@ test("a drag across a tile does not open the chart", () => {
 });
 
 // A home with Energy preferences: the desk plug's energy meter is on the same device as its power.
-function withEnergy(card, calls, { meterDevice = "desk-plug" } = {}) {
+function withEnergy(card, calls, { meterDevice = "desk-plug", consumption, prefsError } = {}) {
   card.hass = {
     ...card._hass,
     config: { currency: "CHF" },
@@ -202,7 +202,8 @@ function withEnergy(card, calls, { meterDevice = "desk-plug" } = {}) {
       calls.push(request);
       const start = Date.parse(request.start_time ?? 0);
       if (request.type === "energy/get_prefs") {
-        return Promise.resolve({ device_consumption: [{ stat_consumption: "sensor.desk_energy" }] });
+        if (prefsError) return Promise.reject(prefsError);
+        return Promise.resolve({ device_consumption: consumption ?? [{ stat_consumption: "sensor.desk_energy" }] });
       }
       if (request.type === "recorder/statistics_during_period") {
         const [id] = request.statistic_ids;
@@ -279,6 +280,7 @@ test("header shows energy and cost of the visible range", async () => {
     assert.ok(header, "a meter in Energy preferences gives the chart a header");
     assert.equal(header.hidden, false);
     assert.equal(header.textContent, "This range: 1.20 kWh, 0.30 CHF");
+    assert.equal(header.querySelector(".range-note")?.hidden ?? true, true, "a price found, no note");
     const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
     assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
     assert.equal(Date.parse(change.end_time) - Date.parse(change.start_time), 24 * 3600000);
@@ -310,14 +312,15 @@ test("header shows energy alone without a price, and the newest range wins", asy
   const root = dialogRoot();
   try {
     const header = root.querySelector(".range-energy");
-    assert.equal(header.textContent, "This range: 1.20 kWh");
+    assert.equal(header.querySelector(".range-total").textContent, "This range: 1.20 kWh");
+    assert.equal(header.querySelector(".range-note").textContent, "No electricity price set");
     root.querySelector("button[data-hours='4']").click();
     await settle();
     root.querySelector("button[data-days='7']").click();
     await settle();
     release();
     await settle();
-    assert.equal(header.textContent, "This range: 3.50 kWh");
+    assert.equal(header.querySelector(".range-total").textContent, "This range: 3.50 kWh");
   } finally {
     root?.querySelector(".close").click();
   }
@@ -334,6 +337,40 @@ test("power tile without a meter shows no header", async () => {
     assert.equal(root.querySelector(".range-energy"), null);
     assert.ok(root.querySelector(".line").getAttribute("d"));
     assert.ok(!calls.some((c) => c.type === "recorder/statistics_during_period"), "no meter, no meter statistics");
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a two-channel plug's power tile reads the meter whose stat_rate it is", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { consumption: [
+    { stat_consumption: "sensor.other_channel_energy", stat_rate: "sensor.other_channel_power" },
+    { stat_consumption: "sensor.desk_energy", stat_rate: "sensor.desk_power" },
+  ] });
+  card._hass.entities["sensor.other_channel_energy"] = { device_id: "desk-plug" };
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
+    assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a failed Energy preferences read gives no header", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { prefsError: new Error("socket closed") });
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    assert.equal(root.querySelector(".range-energy"), null);
+    assert.ok(root.querySelector(".line").getAttribute("d"));
   } finally {
     root?.querySelector(".close").click();
   }

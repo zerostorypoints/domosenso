@@ -199,8 +199,8 @@ test("readMeters keeps external statistics unlinked", async () => {
   });
   const meters = await readMeters(hass, T0);
   assert.deepEqual(meters, [
-    { stat: "sensor.desk_energy", name: "Desk", entity: "sensor.desk_energy", deviceId: "dev1" },
-    { stat: "tibber:energy", name: "tibber:energy", entity: null, deviceId: null },
+    { stat: "sensor.desk_energy", name: "Desk", entity: "sensor.desk_energy", deviceId: "dev1", rate: null },
+    { stat: "tibber:energy", name: "tibber:energy", entity: null, deviceId: null, rate: null },
   ]);
   await readMeters(hass, T0 + 59_000);
   assert.equal(hass.sent.length, 1, "cached for 60 s");
@@ -208,9 +208,37 @@ test("readMeters keeps external statistics unlinked", async () => {
   assert.equal(hass.sent.length, 2);
 });
 
-test("readMeters returns empty on error", async () => {
-  const hass = fakeHass({ "energy/get_prefs": () => { throw new Error("no energy"); } });
-  assert.deepEqual(await readMeters(hass, T0), []);
+test("readMeters tells a read error (null) from Energy not configured or without devices ([])", async () => {
+  const broken = fakeHass({ "energy/get_prefs": () => { throw new Error("socket closed"); } });
+  assert.equal(await readMeters(broken, T0), null);
+  assert.equal(await readMeters(broken, T0 + 1), null);
+  assert.equal(broken.sent.length, 2, "an error is not cached");
+  const unset = fakeHass({ "energy/get_prefs": () => { throw { code: "not_found", message: "No prefs" }; } });
+  assert.deepEqual(await readMeters(unset, T0), []);
+  const empty = fakeHass({ "energy/get_prefs": () => ({ energy_sources: [], device_consumption: [] }) });
+  assert.deepEqual(await readMeters(empty, T0), []);
+});
+
+test("readMeters carries the device's power statistic (stat_rate)", async () => {
+  const hass = fakeHass({ "energy/get_prefs": () => ({ device_consumption: [
+    { stat_consumption: "sensor.plug_ch1_energy", stat_rate: "sensor.plug_ch1_power" },
+  ] }) }, { entities: { "sensor.plug_ch1_energy": { device_id: "plug" } } });
+  assert.equal((await readMeters(hass, T0))[0].rate, "sensor.plug_ch1_power");
+});
+
+test("meterForPower prefers the meter whose stat_rate is the power entity", () => {
+  const hass = fakeHass({}, {
+    entities: { "sensor.ch1_power": { device_id: "plug" }, "sensor.ch2_power": { device_id: "plug" },
+      "sensor.solo_power": {} },
+  });
+  const meters = [
+    { stat: "sensor.ch1_energy", name: "1", entity: "sensor.ch1_energy", deviceId: "plug", rate: "sensor.ch1_power" },
+    { stat: "sensor.ch2_energy", name: "2", entity: "sensor.ch2_energy", deviceId: "plug", rate: "sensor.ch2_power" },
+    { stat: "sensor.solo_energy", name: "3", entity: "sensor.solo_energy", deviceId: null, rate: "sensor.solo_power" },
+  ];
+  assert.equal(meterForPower(hass, meters, "sensor.ch2_power"), meters[1]);
+  assert.equal(meterForPower(hass, meters, "sensor.solo_power"), meters[2], "no device needed with stat_rate");
+  assert.equal(meterForPower(hass, null, "sensor.ch2_power"), null);
 });
 
 test("meterForPower matches by device", () => {
@@ -246,6 +274,36 @@ test("readPrice falls back to the single grid price", async () => {
   assert.deepEqual(await readPrice(entity, {}, "EUR"), { entity: "sensor.p", currency: "EUR", factor: 1 });
   const costOnly = fakeHass({ "energy/get_prefs": () => grid({ stat_energy_from: "sensor.grid", stat_cost: "sensor.c" }) });
   assert.equal(await readPrice(costOnly, {}, "EUR"), null);
+});
+
+// Since Energy storage minor version 3 (HA 2026.x) a grid source is one import/export pair with the
+// price on the source itself; flow_from is gone.
+const unified = (...sources) => ({ energy_sources: sources.map((s) => ({ type: "grid", stat_energy_to: null, ...s })) });
+
+test("readPrice falls back to the single unified grid import", async () => {
+  const entity = fakeHass(
+    { "energy/get_prefs": () => unified({ stat_energy_from: "sensor.grid", entity_energy_price: "sensor.p", number_energy_price: null }) },
+    { states: { "sensor.p": { state: "0.3", attributes: { unit_of_measurement: "EUR/kWh" } } } },
+  );
+  assert.deepEqual(await readPrice(entity, {}, "EUR"), { entity: "sensor.p", currency: "EUR", factor: 1 });
+  const fixed = fakeHass({ "energy/get_prefs": () => unified(
+    { stat_energy_from: "sensor.grid", entity_energy_price: null, number_energy_price: 0.3 },
+    { stat_energy_from: null, stat_energy_to: "sensor.export", entity_energy_price: null, number_energy_price: null },
+  ) });
+  assert.deepEqual(await readPrice(fixed, {}, "EUR"), { fixed: 0.3, currency: "EUR", factor: 1 }, "an export-only source is no import");
+});
+
+test("readPrice gives null with two unified imports or one of each shape", async () => {
+  const two = fakeHass({ "energy/get_prefs": () => unified(
+    { stat_energy_from: "sensor.high", number_energy_price: 0.3 },
+    { stat_energy_from: "sensor.low", number_energy_price: 0.2 },
+  ) });
+  assert.equal(await readPrice(two, {}, "EUR"), null);
+  const mixed = fakeHass({ "energy/get_prefs": () => ({ energy_sources: [
+    ...grid({ stat_energy_from: "sensor.a", number_energy_price: 0.3 }).energy_sources,
+    ...unified({ stat_energy_from: "sensor.b", number_energy_price: 0.2 }).energy_sources,
+  ] }) });
+  assert.equal(await readPrice(mixed, {}, "EUR"), null);
 });
 
 test("readPrice gives null with two import prices", async () => {
@@ -345,6 +403,14 @@ test("loadRuns cuts runs from the activity history", async () => {
   ]);
 });
 
+// Power as Recorder returns it for a window: the state in force at its start, then the changes inside.
+const clipped = (timeline) => (msg) => {
+  const start = Date.parse(msg.start_time);
+  const end = Date.parse(msg.end_time);
+  const atStart = timeline.filter(([t]) => t <= start).at(-1);
+  return [...(atStart ? [{ s: atStart[1], lu: start / 1000 }] : []),
+    ...timeline.filter(([t]) => t > start && t < end).map(([t, s]) => ({ s, lu: t / 1000 }))];
+};
 // A shared-meter fixture: the meter's 5-minute buckets and the power entity on its device.
 function runHass({ buckets, power, priceRows = [] }) {
   return fakeHass({
@@ -377,10 +443,7 @@ test("runEnergy subtracts the before and after baselines", async () => {
   const run = { from: T0, to: T0 + H, finished: true };
   const hass = runHass({
     buckets: fiveMin(T0, 12, 0.025),
-    power: (msg) => {
-      const start = Date.parse(msg.start_time);
-      return [{ s: "40", lu: start / 1000 }, { s: "200", lu: T0 / 1000 }, { s: "60", lu: (T0 + H + 30 * MIN) / 1000 }];
-    },
+    power: clipped([[T0 - H, "40"], [T0, "200"], [T0 + H + 30 * MIN, "60"]]),
   });
   const r = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 2 * H);
   assert.equal(r.kind, "net");
@@ -400,7 +463,7 @@ test("runEnergy overlapping previous run reuses its baseline", async () => {
   const previous = { from: T0 - H, to: T0 - 5 * MIN, finished: true, before: 20 };
   const hass = runHass({
     buckets: fiveMin(T0, 12, 0.025),
-    power: (msg) => [{ s: "150", lu: Date.parse(msg.start_time) / 1000 }, { s: "20", lu: (T0 + H + 30 * MIN) / 1000 }],
+    power: clipped([[T0 - 2 * H, "150"], [T0 + H + 30 * MIN, "20"]]),
   });
   const r = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 2 * H, previous);
   assert.equal(r.kind, "net");
@@ -437,7 +500,7 @@ test("runEnergy takes no after-baseline when the next run starts within 45 minut
   const run = { from: T0, to: T0 + H, finished: true };
   const hass = runHass({
     buckets: fiveMin(T0, 12, 0.025),
-    power: (msg) => [{ s: "40", lu: Date.parse(msg.start_time) / 1000 }, { s: "200", lu: (T0 + H + 20 * MIN) / 1000 }],
+    power: clipped([[T0 - H, "40"], [T0 + H + 20 * MIN, "200"]]),
   });
   const next = { from: T0 + H + 20 * MIN, to: T0 + 2 * H, finished: true };
   const r = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 3 * H, undefined, next);
@@ -502,4 +565,95 @@ test("energyLine joins energy and cost and marks provisional, estimated, partly 
   assert.ok(!energyLine("en", t, { ...base, kind: "net", unpricedKwh: 0 }).startsWith("≈"));
   assert.equal(energyLine("en", t, { ...base, kind: "gross" }), "0.21 kWh · 0.06 CHF with others");
   assert.equal(energyLine("en", t, { kwh: 0.5, cost: null, currency: null, kind: "net" }), "0.50 kWh");
+});
+
+const windowsOf = (hass, entity) => hass.sent
+  .filter((m) => m.type === "history/history_during_period" && m.entity_ids[0] === entity)
+  .map((m) => [Date.parse(m.start_time), Date.parse(m.end_time)]);
+
+test("runEnergy reads power only in the 10 minutes before and minutes 30-45 after", async () => {
+  const run = { from: T0, to: T0 + H, finished: true };
+  const hass = runHass({
+    buckets: fiveMin(T0, 12, 0.025),
+    power: clipped([[T0 - H, "40"], [T0, "200"], [T0 + H + 30 * MIN, "60"]]),
+  });
+  const r = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 2 * H);
+  assert.equal(r.kind, "net");
+  near(r.kwh, 0.3 - 0.05);
+  assert.deepEqual(windowsOf(hass, "sensor.desk_power"),
+    [[T0 - 10 * MIN, T0], [T0 + H + 30 * MIN, T0 + H + 45 * MIN]]);
+  hass.sent.length = 0;
+  const provisional = await runEnergy(hass, LOAD, METER, PRICE, run, T0 + H + 40 * MIN);
+  assert.equal(provisional.kind, "provisional");
+  assert.deepEqual(windowsOf(hass, "sensor.desk_power"), [[T0 - 10 * MIN, T0]], "no after read before it settles");
+  hass.sent.length = 0;
+  const previous = { from: T0 - H, to: T0 - 5 * MIN, finished: true, before: 20 };
+  await runEnergy(hass, LOAD, METER, PRICE, run, T0 + 2 * H, previous);
+  assert.deepEqual(windowsOf(hass, "sensor.desk_power"), [[T0 + H + 30 * MIN, T0 + H + 45 * MIN]],
+    "a reused baseline needs no before read");
+});
+
+test("runEnergy older than the fine data reads no power history, and no price without an estimate", async () => {
+  const run = { from: T0, to: T0 + H, finished: true };
+  const entityPrice = { entity: "sensor.tariff", currency: "CHF", factor: 1 };
+  const hass = runHass({ buckets: [], power: () => [], priceRows: [{ s: "0.3", lu: T0 / 1000 }] });
+  assert.equal(await runEnergy(hass, LOAD, METER, entityPrice, run, T0 + 20 * 24 * H), null);
+  assert.deepEqual(hass.sent.map((m) => m.type), ["recorder/statistics_during_period"]);
+  hass.sent.length = 0;
+  const estimate = { start_kwh: 0.025, per_hour_kwh: 0.12 };
+  const r = await runEnergy(hass, { ...LOAD, estimate }, METER, entityPrice, run, T0 + 20 * 24 * H);
+  assert.equal(r.kind, "estimate");
+  near(r.cost, 0.145 * 0.3);
+  assert.deepEqual(windowsOf(hass, "sensor.desk_power"), []);
+  assert.deepEqual(windowsOf(hass, "sensor.tariff"), [[T0, T0 + H]]);
+});
+
+test("runEnergy uses the meter's stat_rate as its power entity", async () => {
+  const run = { from: T0, to: T0 + H, finished: true };
+  const hass = runHass({ buckets: fiveMin(T0, 12, 0.025), power: () => [] });
+  hass.entities["sensor.desk_ch2_power"] = { device_id: "dev1" };
+  hass.states["sensor.desk_ch2_power"] = { state: "1", attributes: { device_class: "power" } };
+  await runEnergy(hass, LOAD, { ...METER, rate: "sensor.desk_ch2_power" }, PRICE, run, T0 + 2 * H);
+  const asked = hass.sent.filter((m) => m.type === "history/history_during_period").map((m) => m.entity_ids[0]);
+  assert.deepEqual([...new Set(asked)], ["sensor.desk_ch2_power"]);
+  hass.sent.length = 0;
+  await runEnergy(hass, LOAD, { ...METER, rate: "external:power" }, PRICE, run, T0 + 2 * H);
+  const fallback = hass.sent.filter((m) => m.type === "history/history_during_period").map((m) => m.entity_ids[0]);
+  assert.deepEqual([...new Set(fallback)], ["sensor.desk_power"], "a statistic id that is no entity falls back to the device");
+});
+
+test("runsEnergy computes only the wanted runs and the overlapping runs before them", async () => {
+  const hass = runHass({ buckets: fiveMin(T0 - 24 * H, 600, 0.025), power: clipped([[T0 - 48 * H, "40"]]) });
+  const old = { from: T0 - 20 * H, to: T0 - 19 * H, finished: true };
+  const a = { from: T0, to: T0 + H, finished: true };
+  const b = { from: T0 + H + 5 * MIN, to: T0 + 2 * H, finished: true };
+  const c = { from: T0 + 3 * H, to: T0 + 4 * H, finished: true };
+  const runs = [old, a, b, c];
+  const results = await runsEnergy(hass, LOAD, METER, PRICE, runs, T0 + 6 * H, new Set([2]));
+  assert.equal(results[0], null);
+  assert.equal(results[3], null);
+  assert.ok(results[2], "the wanted run");
+  assert.equal(results[1], null, "a predecessor computed only for its baseline is not returned");
+  const stats = hass.sent.filter((m) => m.type === "recorder/statistics_during_period").map((m) => Date.parse(m.end_time));
+  assert.deepEqual(stats, [a.to, b.to], "b overlaps a, so a is computed first; old and c are not read");
+  assert.equal(results[2].kind, "net", "c starts 1 h after b ends, so b settles");
+  assert.equal(results[2].before, 40);
+});
+
+test("formatEnergy rounds to Wh first and never prints NaN or a negative", () => {
+  assert.equal(formatEnergy("en", 0.0996), "0.10 kWh");
+  assert.equal(formatEnergy("en", 0.0994), "99 Wh");
+  assert.equal(formatEnergy("en", -0.0001), "0 Wh");
+  assert.equal(formatEnergy("en", -2), "0 Wh");
+  assert.equal(formatEnergy("en", NaN), "");
+  assert.equal(formatEnergy("en", Infinity), "");
+  assert.equal(formatEnergy("en", undefined), "");
+});
+
+test("formatCost never prints NaN or -0.00", () => {
+  assert.equal(formatCost("en", NaN, "CHF"), "");
+  assert.equal(formatCost("en", -0.001, "CHF"), "0.00 CHF");
+  assert.equal(energyLine("en", (l, k) => k, { kwh: NaN, cost: NaN, currency: "CHF", kind: "net" }), "");
+  assert.equal(energyLine("en", (l, k) => k, { kwh: 0.5, cost: NaN, currency: "CHF", kind: "net" }), "0.50 kWh");
+  assert.equal(energyLine("en", (l, k) => k, { kwh: NaN, cost: 0.2, currency: "CHF", kind: "net" }), "0.20 CHF");
 });

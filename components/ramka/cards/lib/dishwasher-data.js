@@ -269,6 +269,6 @@ export async function dishwasherRunCosts(hass, energyConfig, locale, runs) {
   return known.map(({ kwh, end }) => {
     if (kwh === null || !Number.isFinite(end)) return null;
     const step = steps.find(({ from, to }) => end >= from && end < to);
-    return typeof step?.price === "number" ? formatCost(locale, kwh * step.price, price.currency) : null;
+    return typeof step?.price === "number" ? (formatCost(locale, kwh * step.price, price.currency) || null) : null;
   });
 }

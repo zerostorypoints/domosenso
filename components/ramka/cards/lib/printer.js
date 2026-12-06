@@ -172,12 +172,15 @@ function matchRuns(entries, runs) {
   });
 }
 
-// Energy of each listed print (SPEC-066): null without a load for this printer, {noMeter} when
-// its meter is not in Energy preferences, else {results} aligned with `entries` (null: none).
+// Energy of each listed print (SPEC-066): null without a load for this printer or when Energy
+// preferences cannot be read, {noMeter} when its meter is not in them (or Energy is not
+// configured), else {results} aligned with `entries` (null: none).
 async function printEnergy(hass, item, energy, entries, now = Date.now()) {
   const load = energy?.loads?.find((entry) => entry.activity === item.entity);
   if (!load) return null;
-  const meter = (await readMeters(hass, now)).find(({ stat }) => stat === load.meter);
+  const meters = await readMeters(hass, now);
+  if (!meters) return null;
+  const meter = meters.find(({ stat }) => stat === load.meter);
   if (!meter) return { noMeter: true };
   // Inference until checked on staging: the cache's wall time is Home Assistant's time zone.
   const timed = entries.map(({ name, date, wallTime }) => ({
@@ -197,7 +200,9 @@ async function printEnergy(hass, item, energy, entries, now = Date.now()) {
   const named = runs.map((run) => ({ ...run, name: taskAt(tasks, run.to) }));
   const matches = matchRuns(timed, named);
   if (matches.every((index) => index === null)) return { results };
-  const energies = await runsEnergy(hass, load, meter, price, runs, now);
+  // Only the matched runs are computed; runsEnergy still sees every run, for their neighbours.
+  const wanted = new Set(matches.filter((index) => index !== null));
+  const energies = await runsEnergy(hass, load, meter, price, runs, now, wanted);
   return { results: matches.map((index) => index === null ? null : energies[index]) };
 }
 
@@ -351,7 +356,8 @@ export function openPrinter({ getHass, item, lang, t, trigger, rotationHold, ene
       return;
     }
     results.forEach((result, i) => {
-      if (!result) return;
+      const text = result ? energyLine(locale(), t, result) : "";
+      if (!text) return;
       let details = rows[i].querySelector(".details");
       if (!details) {
         details = document.createElement("div");
@@ -360,18 +366,19 @@ export function openPrinter({ getHass, item, lang, t, trigger, rotationHold, ene
       }
       const line = document.createElement("span");
       line.className = "energy";
-      line.textContent = energyLine(locale(), t, result);
+      line.textContent = text;
       details.append(line);
     });
     const total = energyTotal(results);
-    if (!total) return;
+    const totalText = total ? energyLine(locale(), t, total) : "";
+    if (!totalText) return;
     const summary = document.createElement("div");
     summary.className = "details total";
     const caption = document.createElement("span");
     caption.className = "status";
     caption.textContent = t(locale(), "card.energy.total");
     const amount = document.createElement("span");
-    amount.textContent = energyLine(locale(), t, total);
+    amount.textContent = totalText;
     summary.append(caption, amount);
     root.querySelector("header").append(summary);
   }

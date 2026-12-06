@@ -190,11 +190,13 @@ const T0 = Math.floor((Date.now() - 2 * DAY) / (5 * MIN)) * 5 * MIN;
 // whose entries end `offset` after the runs. The meter gives 0.015 kWh every 5 minutes and the
 // grid price is a fixed 0.30 CHF/kWh, so a 70-minute print is 0.21 kWh and 0.063 CHF.
 // `power` (watts) puts a power entity on the meter's device, so runs get a baseline.
-function energyHass(prints, { offset = 10 * MIN, prefs, fail, power } = {}) {
+// `unlisted` prints ran (activity and task history) but are not in the history sensor's list.
+// `prefsError` is what energy/get_prefs throws.
+function energyHass(prints, { offset = 10 * MIN, prefs, fail, power, unlisted = [], prefsError } = {}) {
   const sent = [];
   const activity = [{ s: "idle", lu: (T0 - 3 * DAY) / 1000 }];
   const tasks = [];
-  for (const print of prints) {
+  for (const print of [...prints, ...unlisted].sort((a, b) => a.from - b.from)) {
     tasks.push({ s: print.name, lu: (print.from - MIN) / 1000 });
     activity.push({ s: "running", lu: print.from / 1000 });
     if (print.to) activity.push({ s: "finish", lu: print.to / 1000 });
@@ -215,6 +217,7 @@ function energyHass(prints, { offset = 10 * MIN, prefs, fail, power } = {}) {
     async callWS(msg) {
       sent.push(msg);
       if (fail && msg.type !== "energy/get_prefs") throw new Error("offline");
+      if (msg.type === "energy/get_prefs" && prefsError) throw prefsError;
       if (msg.type === "energy/get_prefs") return prefs ?? {
         device_consumption: [{ stat_consumption: "sensor.desk_energy", name: "Desk" }],
         energy_sources: [{ type: "grid", flow_from: [{ number_energy_price: 0.3 }] }],
@@ -353,4 +356,30 @@ test("an energy reading that fails leaves the list without energy", async (t) =>
   assert.equal(rowsOf(root).length, 1);
   assert.equal(root.querySelector(".energy, .total"), null);
   assert.equal(root.querySelector('[role="status"]').hidden, true);
+});
+
+test("a failed Energy preferences read shows no energy and no note; Energy not configured says no meter", async (t) => {
+  const prints = [{ name: "Folio", from: T0, to: T0 + 70 * MIN }];
+  const broken = showEnergy(t, energyHass(prints, { prefsError: new Error("socket closed") }));
+  await settleAll();
+  assert.equal(broken.root.querySelector(".energy, .total, .note"), null);
+  broken.close();
+  const unset = showEnergy(t, energyHass(prints, { prefsError: { code: "not_found", message: "No prefs" } }));
+  await settleAll();
+  assert.equal(unset.root.querySelector(".panel .note")?.textContent, "card.energy.noMeter");
+});
+
+test("runs not in the list are not read", async (t) => {
+  const listed = { name: "Folio", from: T0, to: T0 + 70 * MIN };
+  const unlisted = [
+    { name: "Old", from: T0 - DAY, to: T0 - DAY + 70 * MIN },
+    { name: "Later", from: T0 + 5 * 60 * MIN, to: T0 + 6 * 60 * MIN },
+  ];
+  const hass = energyHass([listed], { unlisted });
+  const { root } = showEnergy(t, hass);
+  await settleAll();
+  assert.ok(root.querySelector("li .energy"), "the listed print has energy");
+  const reads = hass.sent.filter((m) => m.type === "recorder/statistics_during_period")
+    .map((m) => [Date.parse(m.start_time), Date.parse(m.end_time)]);
+  assert.deepEqual(reads, [[listed.from, listed.to]]);
 });
