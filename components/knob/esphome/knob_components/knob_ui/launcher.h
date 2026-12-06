@@ -8,12 +8,13 @@
 namespace esphome::knob_ui {
 
 // One entry of the launcher's ring: an app's icon and its full name; the app's state is the
-// icon's colour (iteration 2: no state text, the owner saw "Shortc… 1" and "♪ The…" cut).
+// icon's brightness (iteration 2: no state text, the owner saw "Shortc… 1" and "♪ The…" cut;
+// iteration 3: white or dimmed grey, the app's colour only on the highlighted entry).
 struct LauncherEntry {
   std::string icon;     // the glyph, UTF-8 (icons.h)
   std::string name;     // never cut: the entry is as wide as its name
-  uint32_t color;       // the app's colour (palette.h): the highlight's edge
-  uint32_t icon_color;  // the icon: the app's colour, or grey while its app is idle (off, not playing)
+  uint32_t color;       // the app's colour (palette.h): the highlight's edge and icon
+  uint32_t icon_color;  // the icon when not highlighted: white, or dimmed grey while its app is idle (off, not playing)
 };
 
 // One row of the centre's preview: one line, cut with "…" where the ring leaves less room.

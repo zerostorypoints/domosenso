@@ -1,0 +1,82 @@
+# Domosenso component manifest: a touch screen on a Linux PC, switched by Home Assistant (SPEC-064).
+# The device layer only: the PC shows one app full screen (Chromium on any page, or any Wayland
+# app) and Home Assistant switches the screen's power through a helper the PC's agent follows; the
+# agent reports back by webhook. What is shown and when the screen wakes belong to whatever writes
+# the helper (an automation, the music bar's web runtime, SPEC-063).
+id: screen-host
+version: 0.2.0
+summary: A touch screen on a Linux PC showing one app full screen, its power switched by Home Assistant
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []                  # a PC with Debian 13 and a screen; tested hardware in README.md
+
+host:
+  installs: [container, haos]   # the HA side; the PC side is the host service below
+  ha_min: "2026.9"
+
+integrations:
+  - {name: input_boolean, source: core, setup: "none: the package defines input_boolean.<prefix>"}
+  - {name: input_select, source: core, setup: "none: the package defines the content list"}
+  - {name: input_number, source: core, setup: "none: the package defines the brightness"}
+  - {name: input_text, source: core, setup: "none: the package keeps the last content choice"}
+  - {name: automation, source: core, setup: "none: the package fills the content list"}
+  - {name: template, source: core, setup: "none: the package's webhook-triggered sensors"}
+  - {name: webhook, source: core, setup: "none: the trigger in the package, local network only"}
+  - {name: websocket_api, source: core, setup: "a human: a non-admin user for the screen and its long-lived token, which the agent uses (README.md, step 6)"}
+
+inputs:
+  prefix:                       # the entity ids: input_boolean.<prefix>, sensor.<prefix>, ...
+    type: slug
+    default: screen_host
+  name:                         # the entities' display name
+    type: string
+    default: Screen
+    example: Living room screen
+  webhook_id:                   # the agent posts here; the same value goes into the PC's agent.conf
+    type: string
+    example: living-room-screen-0123456789abcdef
+  test_page:                    # the test page (clock, the switch, touch corners), 1920x720 or larger
+    type: bool
+    default: true
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2          # -> packages/screen_host.yaml
+    - templates/dashboard.lang.yaml.j2   # -> dashboards/screen-host.<lang>.yaml, with test_page
+  ha_packages: []
+  services:
+    # SPEC-064: the kiosk and the screen agent, installed on the PC by install.sh; `add` copies the
+    # tree to services/screen-host/ (the home's own from then on: agent.conf, kiosk.env).
+    - {name: screen-host, kind: host, root: host, install: install.sh,
+       setup: "copy services/screen-host to the PC, run sudo ./install.sh, then README.md steps 3-8"}
+
+provides:
+  entities:
+    - {id: "input_boolean.<prefix>", stability: frozen, note: "screen power wanted (HA -> PC); no initial, so it survives restarts"}
+    - {id: "sensor.<prefix>", stability: stable, note: "on | off | unknown, the output as read on the PC; attributes output, agent, last_seen"}
+    - {id: "binary_sensor.<prefix>_alive", stability: stable, note: "a report from the PC within 3 minutes (heartbeat every 60 s)"}
+    - {id: "sensor.<prefix>_last_tap", stability: additive-only, note: "a tap while the screen is off, on screens that sense touch while off"}
+    # SPEC-064 Amendment 1: the content list (SPEC-065's screen content contract v1).
+    - {id: "input_select.<prefix>_content", stability: stable, note: "None (the PC's KIOSK_URL) or a content's label; options filled from every sensor with screen_content 1"}
+    - {id: "sensor.<prefix>_content_path", stability: stable, note: "the chosen content's path, which the agent opens in the browser; none for None"}
+    - {id: "sensor.<prefix>_contents", stability: additive-only, note: "the number of contents; attribute contents: label, path, component, entity_id"}
+    - {id: "input_text.<prefix>_content_choice", stability: internal, note: "the last choice, restored after a restart"}
+    - {id: "input_number.<prefix>_brightness", stability: stable, note: "the screen's backlight over DDC/CI, 0-100 %; the agent writes it with ddcutil when agent.conf names it"}
+
+consumes:
+  # SPEC-065's screen content contract v1: any sensor with screen_content 1 (media-screen, the Ramka).
+  - {id: "sensor.*_screen_content", optional: true, note: "attributes screen_content 1, label, path"}
+
+tested:
+  ha: ["2026.9.2"]
+  homes: 1                      # a NUC with a 12.3" 1920x720 USB-C touch bar, as a local prototype before this release
+# Everything stays in the home network: the webhook is local only, the PC talks to HA on the LAN.
+local_only: true

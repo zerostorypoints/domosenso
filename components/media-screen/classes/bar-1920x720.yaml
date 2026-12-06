@@ -1,0 +1,8 @@
+# A 12.3" 1920x720 bar read from up to 3 m (the tested screen, SPEC-064's screen-host); the same
+# descriptor fields as the music bar's classes (SPEC-063).
+id: bar-1920x720
+size: [1920, 720]
+renderer: web
+input: touch
+diagonal_in: 12.3
+viewing_distance_m: [2, 3]

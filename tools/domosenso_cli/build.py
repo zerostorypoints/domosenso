@@ -264,7 +264,14 @@ def plan_outputs(
         for service in artifacts.get("services") or []:
             # A container service's files go to services/<name>/ at the home's root, the home's own
             # from then on (SPEC-015); a plain path is a tag from before SPEC-015 and is left alone.
-            if isinstance(service, dict):
+            if isinstance(service, dict) and service.get("kind") == "host":
+                # SPEC-064: a host service's whole tree, folders kept: it is installed on another machine.
+                root = component_dir / service["root"]
+                for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+                    rel = path.relative_to(component_dir).as_posix()
+                    outputs.append(Output(f"services/{service['name']}/{path.relative_to(root).as_posix()}",
+                                          _read(component_dir, rel), rel, "instance"))
+            elif isinstance(service, dict):
                 for rel in service_files(service):
                     outputs.append(Output(f"services/{service['name']}/{Path(rel).name}",
                                           _read(component_dir, rel), rel, "instance"))

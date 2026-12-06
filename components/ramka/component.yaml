@@ -8,7 +8,7 @@
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
 # from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.30.0
+version: 0.33.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -41,6 +41,7 @@ integrations:
   - {name: template, source: core}
   - {name: folder, source: core, setup: "Folder integration added in the UI (Home Assistant 2026.11 or later): path = photo_dir, filter */*.jp*g; photo_dir in homeassistant.allowlist_external_dirs"}
   - {name: shell_command, source: core}
+  - {name: dishwasher_duty, source: hacs, repo: Jo-Highness/dishwasher_duty, kind: integration, optional: true}
   - {name: kiosk-mode, source: hacs, repo: NemesisRE/kiosk-mode, kind: frontend, optional: true}
 
 # Values the home supplies. Entity ids are the home's; labels are shown as they are (a room name
@@ -150,10 +151,13 @@ inputs:
   plant_defaults:
     type: map
     default: {min_moisture: 15, max_moisture: 60, min_conductivity: 350, max_conductivity: 2000, min_brightness: 500}
-  status:                       # the status page: covers, then contacts, lights, power, locks
-    type: "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}]}"   # power: a tap opens its history (0.29.0)
+  status:                       # power and appliances open their detail view
+    type: "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?}}"
     default: {}
   status_columns: {type: int, default: 4}
+  controls_layout:
+    type: "classic | tiles"
+    default: classic
   status_page:                  # false: no status page; the rotation and the swipes step over it (0.3.0)
     type: bool
     default: true
@@ -337,8 +341,8 @@ provides:                       # <prefix> from inputs
     - {id: "timer.<prefix>_controls", stability: stable}
     - {id: "timer.<prefix>_air_trend", stability: stable, note: "with an Air page; the chart's temporary rotation hold, separate from the manual pause"}
     - {id: "script.<prefix>_air_trend_open", stability: stable, note: "with an Air page; holds its turn, with room as the zero-based Air page for a multi-room dashboard"}
-    - {id: "timer.<prefix>_status_trend", stability: stable, note: "0.29.0, with a status page and status.power; the status chart's temporary rotation hold"}
-    - {id: "script.<prefix>_status_trend_open", stability: stable, note: "0.29.0, with a status page and status.power; holds the status page while a power tile's chart is open"}
+    - {id: "timer.<prefix>_status_trend", stability: stable, note: "0.29.0, with a status page and power or a dishwasher; the temporary rotation hold"}
+    - {id: "script.<prefix>_status_trend_open", stability: stable, note: "with a status page and power or a dishwasher; holds the status page while a status detail view is open"}
     - {id: "input_button.<prefix>_reload", stability: stable, note: "pressing it reloads the tablet's page"}
     - {id: "input_text.<prefix>_photo", stability: stable, note: "with photo_dir"}
     - {id: "sensor.<prefix>_photo_albums", stability: stable, note: "with photo_dir; attributes available and chosen (lists of folder paths: every folder with photos at some depth, SPEC-057) and all (every album, the ticks kept; absent: none chosen is all), set by event <prefix>_photo_albums; state: how many chosen (SPEC-021 amendments 1, 2)"}
@@ -365,12 +369,16 @@ provides:                       # <prefix> from inputs
     - {id: "binary_sensor.<prefix>_{media_playing,music_view,near}", stability: stable}
     - {id: "script.<prefix>_{screen_on,screen_off,show_controls,show_calendar,ambient_next,ambient_prev,swipe_up,swipe_down,ambient_loop}", stability: stable}
     - {id: "script.<prefix>_controls_plan_toggle", stability: stable, note: "with floorplan: toggles input_boolean.<prefix>_controls_plan; the sideways swipes on the controls (SPEC-028)"}
-    - {id: "script.<prefix>_{pause,resume,view_next,view_prev,view_step}", stability: stable, note: "pause only while the rotation shows; view_step's field step (1, -1) steps through the plant pages or the series' photos (SPEC-026, 0.9.0)"}
+    - {id: "script.<prefix>_{pause,resume,view_next,view_prev,view_step}", stability: stable, note: "pause only while the rotation shows (also on the music turn in the rotation music mode; resume ends a paused turn); view_step's field step (1, -1) steps through the plant pages or the series' photos (SPEC-026, 0.9.0)"}
+    - {id: "sensor.<prefix>_screen", stability: stable, note: "the screen contract (SPEC-026, amendment of 2026-12-05): state = the screen on the wall (an ambient page, music, off, controls or calendar); attributes component, screen_contract (1), label, area, screens ([{id, label, icon}], the live pages then music), paused (false while takeover music holds the screen), pausable (pause works now), views (false while the music card shows); a remote such as the knob reads it"}
+    - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1 (SPEC-065): the Ramka as content a screen can show; state the name; attributes screen_content (1), component, label, path (/<dashboard_path>), classes (empty: any size)"}
+    - {id: "script.<prefix>_screen_show", stability: stable, note: "field screen, an id from the sensor's screens; only in ambient; shows that page paused, or the now-playing card for music"}
+    - {id: "script.<prefix>_paused_views", stability: stable, note: "with a page that has views (plants, photos, several air rooms): while paused on it the views keep turning (photo_s, plants_page_s, air_page_s); started and stopped by automation <prefix>_paused_views (SPEC-026, 2026-12-05)"}
     - {id: "shell_command.<prefix>_{index,pick,albums}", stability: stable, note: "with photo_dir; pick takes count and album (SPEC-021 amendment 1)"}
   dashboards:
     - {file: "ramka-settings.<lang>.yaml", stability: stable, note: "the admins' live settings: pages general, climate, air, plants, photos, status, calendar, controls (the near settings, 0.9.0), music, about; each but about starts with a header (what its view shows and when), with preview_dashboard linking to the preview's tab of the same path (general: the first); the colour selects (air_color_{good,fair,poor}, climate_color_neutral) are custom:ramka-colour-select-row rows, each choice with its colour's dot (0.9.0); the Photos page's albums are its second section, the right column next to Basic (0.9.0)"}
     - {file: "ramka-preview.<lang>.yaml", stability: stable, note: "with preview_dashboard (default true): one view per screen the component has, always, paths climate, air, plants, photos, status, calendar, controls, music; a screen the render has is a custom:screen-frame-card with the Ramka dashboard's sections of that screen (a banner over it while its page switch is off), one it left out a note naming the input that adds it; each links to the settings page of the same path"}
-  automations: "<prefix>_{about_discover,presence_on,presence_off,reconcile_after_start,near,near_left,controls_timeout,ambient_watchdog,auto_brightness,photo_index,ambient_start,ambient_stop,pause_end,music_back,music_default,music_turn_start,music_turn_end,settings_seed,theme_mode}, with floorplan also <prefix>_controls_plan_reset, with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync, with alert_notify also <prefix>_{charger_failed,battery_hot}"
+  automations: "<prefix>_{about_discover,presence_on,presence_off,reconcile_after_start,near,near_left,controls_timeout,ambient_watchdog,auto_brightness,photo_index,ambient_start,ambient_stop,pause_end,paused_views,music_back,music_default,music_turn_start,music_turn_end,settings_seed,theme_mode}, with floorplan also <prefix>_controls_plan_reset, with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync, with alert_notify also <prefix>_{charger_failed,battery_hot}"
 
 consumes:                       # with music_visual (0.4.0): audio-sensor's music aliases and its card.
   - {component: plants, id: "sensor.<plant>_reading_status"}

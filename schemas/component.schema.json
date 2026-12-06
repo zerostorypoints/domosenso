@@ -112,7 +112,7 @@
       "required": ["name", "kind"],
       "properties": {
         "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
-        "kind": {"enum": ["container", "firmware"]}
+        "kind": {"enum": ["container", "firmware", "host"]}
       },
       "oneOf": [
         {
@@ -137,6 +137,16 @@
             "setup": {"type": "string"}
           },
           "required": ["repo", "version", "asset", "flash"]
+        },
+        {
+          "description": "SPEC-064: files installed on a separate Linux machine by their own install script; add copies the whole root to services/<name>/, folders kept",
+          "properties": {
+            "kind": {"const": "host"},
+            "root": {"type": "string"},
+            "install": {"type": "string"},
+            "setup": {"type": "string"}
+          },
+          "required": ["root", "install"]
         }
       ]
     },

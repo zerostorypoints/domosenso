@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.30.0 (2026-12-04): the HiFiSync Room page shows who sits on the sofa
+## 0.33.0 (2026-12-06): the HiFiSync Room page shows who sits on the sofa
 
 The Room page draws one dot per person the music bar sees, at the position HiFiSync gives them in
 the room, and a line under the heading, "2 on the sofa", while at least one person is counted. The
@@ -16,6 +16,44 @@ looks as before.
 - **A home with a music bar and `hifisync_music: true`**: set `hifisync_listeners:
   sensor.<bar id>_listeners` in the Ramka inputs and render. While the entity has the count but no
   positions (the pose snapshot expired), the line shows and the dots do not.
+
+## 0.32.0 — the Ramka as screen content
+
+New `sensor.<prefix>_screen_content` (SPEC-065, the screen content contract v1): the Ramka's dashboard
+(`/<dashboard_path>`) as content a screen can list and show. No input and no setting changes; render
+and deploy, reload Home Assistant's templates.
+
+## 0.31.1 — match dishwasher claims to the selected cycle
+
+Ramka sends the cycle ID for a current assignment when Dishwasher Duty advertises the
+optional `cycle_id` field. A change to the open cycle can then invalidate a delayed claim.
+The open History and Statistics views refresh when the Duty timeline changes on another
+screen. Deploy the regenerated Ramka files and reload the dashboard.
+
+## 0.31.0 — the screen contract, a pause keeps the views turning
+
+New `sensor.<prefix>_screen` and `script.<prefix>_screen_show` ([README](README.md#screen-contract-spec-026-amendment-of-2026-12-05)),
+and `pause` now also works on the now-playing card's turn in the rotation music mode (`resume`
+ends a paused turn, and so does the player stopping). No input and no setting changes.
+A pause (the corner, or a remote's `screen_show`) now holds the page, not its views: a paused
+photos, plants or air page goes on turning its photos, plant pages or rooms (`script.<prefix>_paused_views`).
+
+- **Every home**: render, deploy, reload Home Assistant's templates and scripts (a restart is not
+  needed for the new entities, but the templates and automations change). No action.
+
+## 0.30.0 — dishwasher history and tiled Controls
+
+- **Dishwasher**: configure Dishwasher Duty against the Home Assistant appliance-state sensor
+  and its eligible people. Bind the operation state, claimable state and cycle counter under
+  `status.dishwasher`. Optional program, phase and consumption entities fill in cycle details.
+  The appliance tile and its calendar, historical assignments and monthly podium share the
+  integration's saved timeline. Historical assignments require the `claim_past_cycle` service.
+- **Tiled Controls and grouped Status**: set `controls_layout: tiles` and `status.grouped: true`
+  to opt in. `status.printer` adds a printer tile and history. When a dishwasher is configured,
+  its tile opens the same view from Status and tiled Controls.
+- **Existing Dishwasher Duty installations**: keep the integration entry and its saved history
+  across the Ramka update. Deploy the regenerated Ramka package and dashboards together with the
+  versioned frontend resources, then reload the tablet.
 
 ## 0.29.0 (2026-12-03): mains card and status power tiles open their history
 

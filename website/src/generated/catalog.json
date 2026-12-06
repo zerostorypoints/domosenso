@@ -1101,9 +1101,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.29.0",
-      "sourceTag": "ramka/0.29.0",
-      "sourceCommit": "00f43f37f1ef65b2bda449299bfdc4fea1d61558",
+      "version": "0.32.0",
+      "sourceTag": "ramka/0.32.0",
+      "sourceCommit": "ba54e869bda928250b381343cb2311989eba1bd9",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1140,6 +1140,13 @@
         {
           "name": "shell_command",
           "source": "core"
+        },
+        {
+          "name": "dishwasher_duty",
+          "source": "hacs",
+          "repo": "Jo-Highness/dishwasher_duty",
+          "kind": "integration",
+          "optional": true
         },
         {
           "name": "kiosk-mode",
@@ -1328,12 +1335,17 @@
         },
         {
           "name": "status",
-          "type": "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}]}",
+          "type": "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?}}",
           "required": false
         },
         {
           "name": "status_columns",
           "type": "int",
+          "required": false
+        },
+        {
+          "name": "controls_layout",
+          "type": "classic | tiles",
           "required": false
         },
         {
@@ -1457,8 +1469,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/00f43f37f1ef65b2bda449299bfdc4fea1d61558/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/00f43f37f1ef65b2bda449299bfdc4fea1d61558/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/ba54e869bda928250b381343cb2311989eba1bd9/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/ba54e869bda928250b381343cb2311989eba1bd9/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",

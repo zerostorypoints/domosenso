@@ -1,0 +1,180 @@
+[#
+  screen-host's Home Assistant side (SPEC-064): the helper the PC's agent follows, what the agent
+  reports, and the content list (Amendment 1): what the screen shows, chosen in HA. The agent posts {"screen": on|off|unknown, "output", "agent"} every 60 s and after every
+  change, and {"event": "tap"} for a tap while the screen is off, to the webhook below (local only).
+#]
+[%- set prefix = inputs.prefix | default('screen_host') -%]
+[%- set name = inputs.name | default('Screen') -%]
+[%- set tap_name = name ~ ' last tap' -%]
+[%- set alive_name = name ~ ' alive' -%]
+[%- set content_name = name ~ ' content' -%]
+[%- set contents_name = name ~ ' contents' -%]
+[%- set path_name = name ~ ' content path' -%]
+[%- set choice_name = name ~ ' content choice' -%]
+[%- set brightness_name = name ~ ' brightness' -%]
+[%- set options_alias = name ~ ': content list' -%]
+[%- set remember_alias = name ~ ': remember the content' -%]
+[#
+  The content list (SPEC-064 Amendment 1, SPEC-065's screen content contract v1): every sensor with
+  screen_content 1 and a path is a content; the first label wins on a duplicate. Rendered twice
+  (the count and the list), so both always agree.
+#]
+[%- set contents_loop -%]
+{%- set ns = namespace(items=[], labels=[]) -%}
+{%- for s in states.sensor if s.attributes.screen_content is defined
+      and (s.attributes.screen_content | int(0)) == 1
+      and (s.attributes.path | default('') | string).startswith('/') -%}
+  {%- set label = (s.attributes.label | default(s.name)) | string -%}
+  {%- if label not in ns.labels and label != 'None' -%}
+    {%- set ns.labels = ns.labels + [label] -%}
+    {%- set ns.items = ns.items + [{'label': label, 'path': s.attributes.path | string,
+        'component': s.attributes.component | default('') | string, 'entity_id': s.entity_id}] -%}
+  {%- endif -%}
+{%- endfor -%}
+[%- endset -%]
+input_boolean:
+  # No initial: HA restores the state across restarts, so a restart at night does not wake the screen.
+  [[ prefix ]]:
+    name: [[ name | yaml ]]
+    icon: mdi:monitor
+
+input_number:
+  # The screen's own backlight over DDC/CI, in % (Amendment 1): the PC's agent writes it with ddcutil
+  # when agent.conf names this helper. No initial: HA restores it.
+  [[ prefix ]]_brightness:
+    name: [[ brightness_name | yaml ]]
+    icon: mdi:brightness-6
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+
+input_select:
+  # What the screen shows: None (its own page, KIOSK_URL) or a content. The options are filled by
+  # the automation below; the YAML lists None only.
+  [[ prefix ]]_content:
+    name: [[ content_name | yaml ]]
+    icon: mdi:television-guide
+    options: ["None"]
+
+input_text:
+  # The last choice: an input_select comes back from a restart with its YAML options (None only),
+  # so the automation selects this again once the options are filled.
+  [[ prefix ]]_content_choice:
+    name: [[ choice_name | yaml ]]
+    icon: mdi:television-guide
+    max: 255
+
+automation:
+  - id: [[ prefix ]]_content_options
+    alias: [[ options_alias | yaml ]]
+    description: Fills the screen's content list from the content sensors (SPEC-064 Amendment 1).
+    mode: queued
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: sensor.[[ prefix ]]_contents
+        attribute: contents
+    actions:
+      - variables:
+          labels: "{{ (state_attr('sensor.[[ prefix ]]_contents', 'contents') or []) | map(attribute='label') | list }}"
+          choice: "{{ states('input_text.[[ prefix ]]_content_choice') }}"
+          remembered: "{{ choice not in ['', 'unknown', 'unavailable'] }}"
+      # A chosen content that went stays in the list, so the choice survives a template reload.
+      - action: input_select.set_options
+        target: {entity_id: input_select.[[ prefix ]]_content}
+        data:
+          options: "{{ ['None'] + labels + ([choice] if remembered and choice != 'None' and choice not in labels else []) }}"
+      - if: "{{ remembered and states('input_select.[[ prefix ]]_content') != choice }}"
+        then:
+          - action: input_select.select_option
+            target: {entity_id: input_select.[[ prefix ]]_content}
+            data: {option: "{{ choice }}"}
+
+  - id: [[ prefix ]]_content_remember
+    alias: [[ remember_alias | yaml ]]
+    description: Keeps the screen's content choice across restarts (SPEC-064 Amendment 1).
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_select.[[ prefix ]]_content
+        to: ~
+    conditions:
+      - "{{ trigger.from_state is not none and trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: input_text.set_value
+        target: {entity_id: input_text.[[ prefix ]]_content_choice}
+        data: {value: "{{ trigger.to_state.state }}"}
+
+template:
+  - triggers:
+      - trigger: webhook
+        webhook_id: [[ inputs.webhook_id | yaml ]]
+        local_only: true
+        allowed_methods: [POST]
+    sensor:
+      - name: [[ name | yaml ]]
+        unique_id: [[ prefix ]]_reported
+        default_entity_id: sensor.[[ prefix ]]
+        icon: mdi:monitor-eye
+        state: >-
+          {{ trigger.json.screen if trigger.json is mapping and trigger.json.screen is defined
+             else this.state | default('unknown') }}
+        attributes:
+          output: >-
+            {{ trigger.json.output if trigger.json is mapping and trigger.json.output is defined
+               else this.attributes.output | default(none) }}
+          agent: >-
+            {{ trigger.json.agent if trigger.json is mapping and trigger.json.agent is defined
+               else this.attributes.agent | default(none) }}
+          content: >-
+            {{ trigger.json.content if trigger.json is mapping and trigger.json.content is defined
+               else this.attributes.content | default(none) }}
+          brightness: >-
+            {{ trigger.json.brightness if trigger.json is mapping and trigger.json.brightness is defined
+               else this.attributes.brightness | default(none) }}
+          last_seen: "{{ now().isoformat() }}"
+      - name: [[ tap_name | yaml ]]
+        unique_id: [[ prefix ]]_last_tap
+        default_entity_id: sensor.[[ prefix ]]_last_tap
+        icon: mdi:gesture-tap
+        device_class: timestamp
+        state: >-
+          {% if trigger.json is mapping and trigger.json.event | default('') == 'tap' %}{{ now().isoformat() }}
+          {%- elif this.state is defined and this.state not in ('unknown', 'unavailable') %}{{ this.state }}
+          {%- else %}{{ none }}{% endif %}
+
+  - sensor:
+      - name: [[ contents_name | yaml ]]
+        unique_id: [[ prefix ]]_contents
+        default_entity_id: sensor.[[ prefix ]]_contents
+        icon: mdi:format-list-bulleted
+        state: >-
+          [[ contents_loop | indent(10) ]]
+          {{ ns.items | count }}
+        attributes:
+          contents: >-
+            [[ contents_loop | indent(12) ]]
+            {{ ns.items | sort(attribute='label') }}
+      # The chosen content's path, which the PC's agent follows; none for None or a content that went.
+      - name: [[ path_name | yaml ]]
+        unique_id: [[ prefix ]]_content_path
+        default_entity_id: sensor.[[ prefix ]]_content_path
+        icon: mdi:link-variant
+        state: >-
+          {% set choice = states('input_select.[[ prefix ]]_content') %}
+          {% set found = (state_attr('sensor.[[ prefix ]]_contents', 'contents') or [])
+                         | selectattr('label', 'eq', choice) | list %}
+          {{ found[0].path if found else 'none' }}
+
+  - binary_sensor:
+      # The PC's agent is alive: a report within the last 3 minutes.
+      - name: [[ alive_name | yaml ]]
+        unique_id: [[ prefix ]]_alive
+        default_entity_id: binary_sensor.[[ prefix ]]_alive
+        device_class: connectivity
+        state: >-
+          {% set seen = state_attr('sensor.[[ prefix ]]', 'last_seen') %}
+          {{ seen is not none and (now() - as_datetime(seen)) < timedelta(minutes=3) }}

@@ -39,6 +39,18 @@ const swipe = (dy, dx = 0) => {
 
 const TAP = { entity: MODE, states: ["ambient", "controls"], script: "script.ramka_show_controls" };
 
+test("an opted-in section of floating cards is marked outside the card's shadow boundary", () => {
+  const section = document.createElement("div");
+  section.className = "section";
+  const viewSection = document.createElement("hui-section");
+  section.append(viewSection);
+  const root = viewSection.attachShadow({ mode: "open" });
+  const { card } = makeCard({ floating_section: true });
+  root.append(card);
+  document.body.append(section);
+  assert.ok(section.classList.contains("ramka-floating-section"));
+});
+
 test("a corner target exists per configured side, sized by `size`, and the card hides itself", () => {
   const { card } = makeCard({ left: "/lovelace/0", right: "/dashboard-ramka/ramka?disable_km", size: 60 });
   assert.equal(window.__cornerTapsPage.els.length, 2);

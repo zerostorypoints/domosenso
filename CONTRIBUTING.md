@@ -19,12 +19,13 @@ integration as the worked example (skill `new-integration`).
   **External contributors:** fork first (`gh repo fork zerostorypoints/domosenso --clone`), create
   a task branch and open the PR from your fork. Both target `main`; an explicitly coordinated
   multi-PR feature may use a temporary integration branch.
-- **Agent-operated development:** agents implement, test and review; Piotr or Łukasz manually
-  approves the outcome. Follow [startup and enforcement](docs/AGENT_WORKFLOW.md).
-- **Independent review:** a separate agent reviews; a core maintainer approves the current revision
-  manually, subject to GitHub's author-account restriction. Every new ready PR to protected `main`
-  gets auto-merge from an author with write access or an authorised maintainer. Required checks and
-  independent approval still apply. Keep the branch current and resolve review conversations. Published tags never move.
+- **Agent-operated development:** agents implement, test and review. The maintainers decide
+  product acceptance. Follow [startup and enforcement](docs/AGENT_WORKFLOW.md).
+- **Independent review:** a separate agent reviews. Follow the [reviewer routing](docs/AGENT_WORKFLOW.md#reviewer-routing)
+  for ordinary PRs into `main`. GitHub requires approval from an eligible reviewer other than
+  the author. An author with write access or an authorised maintainer queues auto-merge for a
+  ready PR. Keep the branch current and resolve review conversations.
+  Published tags never move.
 - **Working agreement:** [team workflow](docs/TEAM_WORKFLOW.md) covers claims, Codex/Claude handoff,
   staging evidence, version ownership and the separate home deployment decision.
 - **Issues** use the forms on GitHub and follow [docs/ISSUES.md](docs/ISSUES.md): problem, value,
@@ -77,6 +78,7 @@ calendars or floor plans. A real home lives in its own repository.
 | [knob](components/knob/component.yaml) | A handheld round knob with a touch screen (Guition JC3636K718C): menu, blind volume and brightness, Climate & air, quick actions; content from the domosenso_knob integration ([upgrade notes](components/knob/UPGRADE.md)) |
 | [lights](components/lights/component.yaml) | Philips Hue lights per room |
 | [media](components/media/component.yaml) | A network audio player as a media player (tested: Hegel H400) |
+| [media-screen](components/media-screen/component.yaml) | Now playing for a screen across the room, coloured by the cover, with the room's sound (SPEC-065) |
 | [plants](components/plants/component.yaml) | Houseplant sensors (Xiaomi Mi Flora) |
 | [ramka](components/ramka/component.yaml) | Wall tablet: radar wake-up, ambient pages, music, awnings, lights, calendar ([upgrade notes](components/ramka/UPGRADE.md)) |
 | [timers](components/timers/component.yaml) | Shared core HA countdowns and explicit Frame commands |

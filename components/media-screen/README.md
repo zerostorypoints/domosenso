@@ -1,0 +1,119 @@
+# media-screen — now playing for a screen across the room
+
+What is playing, shown calmly on a screen a few metres away (SPEC-065): the cover on the left, title
+and artist large, the room's sound as a slow shape, volume and room level apart from the music,
+today's listening, all in colours taken from the cover. Five layouts and the colour scheme are chosen
+in Home Assistant, from the sofa.
+
+It is **content**, not a device: a card in a dashboard that any screen with a browser opens. The
+tested screen is a 12.3" 1920×720 bar on a [screen-host](../screen-host/README.md) PC, 3 m from the
+sofa. A Ramka tablet or the music bar's web class (SPEC-063) can show it too.
+
+## What it shows
+
+| | |
+|---|---|
+| cover | the left square (the screen's height), the picture with a margin of 24 px at 720 px on every side so the background shows around it; without a cover (TV, an app) the home's picture for that app or source (`source_logos`, e.g. its logo; the colours come from it as from a cover), else a light square with a TV symbol |
+| text | title (Newsreader), artist (Manrope); a quiet line with quality and service only. A source alone (an app, "Apple TV") is information, not an artist: it takes the quiet size |
+| levels | volume (%) and the room in dB (sound level + offset, smoothed, every 2 s), at the right, apart from the music |
+| progress | a thin line along the bottom edge, when the player reports a duration |
+| nothing playing | a clock, today's and this week's listening |
+
+Layouts (`input_select.<prefix>_layout`):
+
+| layout | |
+|---|---|
+| Sleeve | empty space; title and artist high; the room's sound as a ridge in a band below them |
+| Record | the vinyl disc half out of the sleeve, its grooves lit by the 31 bands (bass outside), a sheen turning once in two minutes, the label in the cover's colour |
+| Diary | the track at the top; today's hours large; a 24-hour ribbon of when music played |
+| Passage | no line: the field fills in the cover's colour over the track's length; elapsed and total time |
+| Portrait | the room's sound as a large shape; the track a caption beneath |
+
+Colour scheme (`input_select.<prefix>_background_style`, named "colour scheme" in Home Assistant):
+
+| mode | behaviour |
+|---|---|
+| **From the cover** | follows the music: up to five colours of the cover, each with a role. Background: the dominant one, dark (strength `input_number.<prefix>_background`, 0 is black; not on the settings page, an automation may set it). Line: the most vivid one (ridge outline, progress, disc label). Fill: a second hue of the cover (ridge area, Passage, Diary ribbon). Text: off-white towards the background. A black-and-white cover stays grey |
+| **Black** | a fixed look: black, white and greys (text `#f2f2f2` / `#bdbdbd` / `#8a8a8a`, line `#d0d0d0`); the cover is the only colour on the screen |
+| **Warm card** | a fixed look: warm charcoal `#2b2621`, ivory text, amber line `#d9a35b`; lifted, it hides a cold backlight glow best | **Grain** (`input_boolean.<prefix>_grain`): a
+still paper texture; uneven light shows less on it. **Corner correction**
+(`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
+
+### Why it looks like this
+
+Judged on the real screen from the sofa (2026-12-05) and from research on 10-foot and ambient
+displays: from 3 m a 12.3" bar is only 5.6° wide, so the title is 136 px (at least 100), the artist
+100 px, the quiet line 60 px, and the screen holds two or three readable things. Motion is the
+strongest distractor at the edge of sight: one slow shape, rising in about 0.3 s and falling in about
+2 s, in one colour. A bright rectangle between the speakers is what a listener does not want: dark
+backgrounds, the screen's own brightness turned down (screen-host sets it over DDC/CI).
+
+Colours: the cover's main colours (k-means in OKLab on a 48×48 copy). The background takes the
+dominant hue, dark and quiet; the accent is the most vivid colour covering at least 1 %, lightened to
+4.5:1; text is off-white tinted by the background, at least 7:1 for title and artist and 4.5:1 for the
+quiet line. A black-and-white cover stays neutral; a yellow one turns deep olive.
+
+## Screen classes
+
+A layout is drawn for a screen class (`classes/*.yaml`, the descriptor of SPEC-063): size, diagonal,
+viewing distance. Text keeps its viewing angle: the 12.3" bar at 3 m is the reference (136 / 100 / 60
+px); the music bar's 1920×480 panel at 4 m gets 245 / 180 px, so the quiet line goes and the artist
+moves beside the title. The cover square is always the screen's height.
+
+| class | size | diagonal | distance |
+|---|---|---|---|
+| `bar-1920x720` | 1920 × 720 | 12.3" | 2–3 m (tested) |
+| `bar-1920x480` | 1920 × 480 | 8.8" | 3–4 m (the music bar's panel, in a browser) |
+
+The music bar's own ESP32-P4 draws with LVGL, not a browser: media-screen there is a port, not part of
+this component.
+
+## The screen content contract (version 1)
+
+A content announces itself with `sensor.<prefix>_screen_content`: state its label; attributes
+`screen_content: 1`, `component: media-screen`, `label`, `path` (`/<dashboard_url>/0`), `classes`.
+A screen lists every such sensor and shows the chosen one's path (screen-host: an amendment to
+SPEC-064). The Ramka announces its dashboard the same way.
+
+## Inputs
+
+`media_player` is the only required one; every sensor is optional and its part stays away without
+it. `source_logos` maps an app or source name (`Netflix`, `Apple TV`) to a picture the home keeps
+under `www/` (a square app icon works best): the catalog ships no logos, they are their owners'
+trademarks. `class` picks the screen class, `dashboard_url` the url the home registers the screen dashboard
+under, `screen_host` a screen-host's prefix whose switch then joins the settings page. The full list
+with examples: `component.yaml`.
+
+## Setup, for an AI agent
+
+For a coding agent working in the home's repository, with a human at the screen. The agent does the
+steps marked **agent**; it stops at **human**. Writes to a production Home Assistant need the human's
+go-ahead each time.
+
+1. **Agent: find the entities.** The media player (title, artist, `entity_picture`, position,
+   duration, volume); quality, source and service sensors if the home has them; audio-sensor's
+   spectrum and sound level and its SPL offset; a playing `binary_sensor`; listening hours today and
+   this week (utility meters in h).
+2. **Agent: add and render.** `domosenso add media-screen@<version>`, fill
+   `domosenso/media-screen.inputs.yaml`, `domosenso render media-screen`.
+3. **Agent: register the dashboards** in the home's `configuration.yaml` under `lovelace:
+   dashboards:` (yaml mode): the screen (`dashboards/media-screen.en.yaml`, url = `dashboard_url`,
+   hidden from the sidebar) and the settings (`dashboards/media-screen-settings.en.yaml`, in the
+   sidebar, for the phone). Then `snapshot`, `deploy <target> --plan`, show it, deploy on the go-ahead.
+4. **Agent: show it.** On a screen-host: `KIOSK_URL=http://<ha>/<dashboard_url>/0?kiosk` in
+   `/etc/screen-host/kiosk.env`, `sudo systemctl restart screen-host-kiosk` (or choose it in the
+   screen's content list once screen-host offers one). The screen's HA user needs no admin rights;
+   the Diary's history read works for any user.
+5. **Human: set the look** from the phone: layout, colour scheme, grain, corner correction; the
+   screen's brightness on screen-host's own controls.
+6. **Agent: check** with the human: a real cover (colours change with the album), a TV or app without
+   a cover (TV square, the source small), nothing playing (the clock), each layout, Black really
+   black.
+
+## Limits
+
+- The cover must come from Home Assistant's own origin (`entity_picture` through its media proxy):
+  a picture from another origin cannot be read for its colours, and the screen keeps the last ones.
+- The card loads its two faces from Google Fonts; offline it falls back to the system's.
+- A dark background cannot hide a panel's backlight bleed completely; Warm card and the grain hide it
+  best, the corner correction helps on any background but Black.

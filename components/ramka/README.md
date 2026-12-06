@@ -157,8 +157,11 @@ input, render and review the normal deployment plan; never hand-edit the generat
 | swipe up / down | the next / previous page; the cycle restarts there |
 | swipe left / right | the next / previous view of the page on screen: plant pages, the photos of the series, round; the page's time restarts. Climate, air and status have one view and ignore it |
 | Exit on the controls (radar toggle's row) | tap: `exit_left`, the Overview with the sidebar; long press: the Ramka with kiosk-mode off (0.13.0; the top corners before) |
-| bottom-right corner | pause: the page and its view stay; a play button shows there, and a tap on it resumes with the page's full time |
+| bottom-right corner | pause: the page stays, its views keep turning; a play button shows there, and a tap on it resumes with the page's full time |
 
+- **A pause holds the page, not its views** (2026-12-05): the photos page goes on showing the series' next
+  photo every `photo_s`, the plants page turns every `plants_page_s`, the air page its rooms every
+  `air_page_s` (`script.<prefix>_paused_views`). Climate, status and the music have one view.
 - **The pause is Home Assistant state**, `input_boolean.<prefix>_paused`, not the browser's: the loop,
   its watchdog and every return to ambient read it. While paused, swipes change the view and keep the
   pause; the controls (a tap, the near zone) come and go and give back the paused page as it was.
@@ -181,6 +184,34 @@ input, render and review the normal deployment plan; never hand-edit the generat
 - **With "Controls on approach" on** (`input_boolean.<prefix>_near_enabled`), a hand within
   `near_cm` brings the controls up, and the corner goes with the rotation: the pause is then reached
   only from beyond `near_cm`, or with approach off (Settings, Controls).
+
+## Screen contract (SPEC-026, amendment of 2026-12-05)
+
+For a remote such as the knob: `sensor.<prefix>_screen` says what the Ramka shows and what it can be
+told to show; `script.<prefix>_screen_show` shows it.
+
+- **State**: an ambient page (`climate`, `air`, `plants`, `photos`, `status`), `music` while the
+  now-playing card shows, else the mode (`off`, `controls`, `calendar`).
+- **Attributes**: `component: ramka`, `screen_contract: 1`, `label` (the Ramka's name), `area`
+  (the radar's area, null if it has none), `screens` (`[{id, label, icon}]`: the pages in the
+  rotation, then `music` while a player plays and "Now playing while music plays" is on), `paused`
+  (the rotation stands still; false while the music holds the screen in takeover, whatever the
+  hidden page's pause), `pausable` (a pause works now: every page, and the music's turn in the
+  rotation music mode; false for the music in takeover and for off, controls, calendar), `views`
+  (true when a sideways step has somewhere to go: several plant pages, the photos, several air
+  rooms; false while the now-playing card shows).
+- **`script.<prefix>_screen_show`** with `screen: <id>`: only while the rotation shows (mode
+  `ambient`); an id not in `screens` does nothing. A page is shown paused (the loop stays still, the
+  music's turn or face is ended; the photos show the series' photo, a new series when it is over); `music` shows the now-playing card (in the rotation music mode,
+  paused on it). `pause`, `resume` and `view_step` are the other half of the contract; the pause
+  also works on the music's turn (SPEC-054 amendment 1).
+
+## Screen content (SPEC-065)
+
+`sensor.<prefix>_screen_content` announces the Ramka's dashboard as content another screen can show
+(state the Ramka's name; attributes `screen_content: 1`, `component: ramka`, `label`, `path`
+`/<dashboard_path>`, `classes` empty: any size). A screen such as screen-host lists it beside the
+media screen.
 
 ## Air reading history with events
 
@@ -229,6 +260,67 @@ values in the rules are the source sensor's own states; check them in Developer 
 `power_meters` replaces `mains`: with both set, the render fails. To move a home that has `mains`,
 list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
 its history in the chart; the card no longer draws the hour's voltage line next to the values.
+
+## Dishwasher tile
+
+Enable the optional tile on the Status page with a Dishwasher Duty entry and the appliance
+state sensor. Select eligible Home Assistant persons in Dishwasher Duty. The wall display
+gets the labels from those person entities and sends the selected entity ID to Duty.
+
+```yaml
+status:
+  dishwasher:
+    entity: sensor.dishwasher
+    claimable: binary_sensor.dishwasher_duty_claimable
+    cycles: sensor.dishwasher_duty_total_cycles
+    program: sensor.dishwasher_program
+    duration: sensor.dishwasher_elapsed_time
+    remaining: sensor.dishwasher_remaining_time
+    water: sensor.dishwasher_water
+    energy: sensor.dishwasher_energy
+    highlight_person: person.alex
+```
+
+The telemetry mappings and `phase` are optional. `remaining` is the estimate in minutes shown
+on the tile while the appliance runs. The icon moves briefly every five seconds when the browser
+allows motion. Set `running_state` when the appliance reports
+a running state other than `in_use`. Match Duty's source sensor to the same appliance state
+sensor. The current cycle can be claimed on all supported Duty versions. Historical
+assignment requires the `dishwasher_duty.claim_past_cycle` action from
+[Dishwasher Duty PR #10](https://github.com/Jo-Highness/dishwasher_duty/pull/10).
+The Controls screen also shows a compact dishwasher shortcut below Calendar when present.
+Both shortcuts open the same full-screen view. The existing Status hold keeps the
+view open, and closing it from Controls resumes the normal Controls timeout.
+Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
+race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
+Use the arrows in Statistics to see the podium for an earlier month. The podium shows
+shared places on a tie. A successful assignment plays a brief celebration
+when the browser allows motion.
+History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
+cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
+appear alongside the calendar, including when they belong to a different month.
+
+### Tiled Controls and grouped Status
+
+Set `controls_layout: tiles` to use the Home, Awnings and Lights sections with square device
+buttons. The garage and any other configured action preserve their confirmation settings.
+Light tiles toggle the room. The Home section uses the same appliance bindings as Status.
+Set `status.grouped: true` to show Devices, Awnings, Access and Lights together on Status.
+
+```yaml
+controls_layout: tiles
+status:
+  grouped: true
+  printer:
+    entity: sensor.printer_print_status
+    remaining: sensor.printer_remaining_time
+    progress: sensor.printer_print_progress
+    task: sensor.printer_task_name
+```
+
+The printer tile shows the current state, estimate and progress while a print is active.
+Tap it to open the read-only print history for that Bambu Lab device. With a `task` entity,
+Recorder supplies recent completed or failed jobs when the printer's local file cache is empty.
 
 ## Mains card and status power tiles with history (0.29.0)
 

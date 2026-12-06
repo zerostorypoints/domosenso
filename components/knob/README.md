@@ -3,9 +3,9 @@
 A handheld round controller driven by Home Assistant (SPEC-059): a rotary knob around a 360x360
 round touch screen, a haptic motor and an LED ring, for the sofa table or a stand. It is **a remote
 for one room**: the Home Assistant area its device is in. Turn it for the volume or the brightness
-without looking. Hold it for the launcher of its apps: Shortcuts, Media, Light, Room and Home.
+without looking. Hold it for the launcher of its apps: Shortcuts, Media, Light, Room, Screen and Home.
 
-The firmware is fixed and knows kinds of view: the launcher, the five apps and their subpages, the
+The firmware is fixed and knows kinds of view: the launcher, the six apps and their subpages, the
 wheels. The room's player, lights, zones, scenes, sensors and shortcuts, and the other rooms Home
 shows, arrive from Home Assistant as data. The `domosenso_knob` integration builds them
 (https://github.com/docere-priv/domosenso-knob). A new area needs no firmware build.
@@ -186,8 +186,8 @@ The same everywhere:
 |---|---|
 | hold (600 ms), anywhere | the launcher; it closes any wheel |
 | swipe ↓ | one level up: a wheel → its app, an app → the launcher, the launcher → back to the app it came from (nothing when the launcher was the start view) |
-| swipe ← → | the next / previous subpage of the app; it stops at the ends |
-| turn | the app's value (Media: the volume, Light: the brightness); in Room and Home, the next subpage; in the launcher, Shortcuts and a wheel, the highlight (it wraps) |
+| swipe ← → | the next / previous subpage of the app; it stops at the ends (Screen: the screen's own next / previous view) |
+| turn | the app's value (Media: the volume, Light: the brightness); in Room and Home, the next subpage; in Screen, the screen to show; in the launcher, Shortcuts and a wheel, the highlight (it wraps) |
 | tap | the app's main action, or the highlighted entry |
 | swipe ↑ | nothing, on purpose |
 
@@ -195,27 +195,32 @@ A swipe never acts: a touch that moves more than a tap does is read as a swipe, 
 
 ### The launcher
 
-The apps sit on a ring: Shortcuts at 12 o'clock, then clockwise Media, Light, Room and Home. An app
-with nothing behind it is not drawn, and the rest spread evenly:
+The apps sit on a ring: Shortcuts at 12 o'clock, then clockwise Media, Light, Room, Screen and
+Home. An app with nothing behind it is not drawn, and the rest spread evenly:
 
 - Shortcuts only with a shortcut;
 - Media only with a player in the room;
 - Light only with a light;
-- Room only with the room's Climate & air readings.
+- Room only with the room's Climate & air readings;
+- Screen only with a screen the integration found (a Ramka), named by the screen ("Ramka").
 
-Each entry is its icon and its full name. The icon's colour shows the state: Media's in the Media
-colour while the player plays, grey otherwise; Light's in the Light colour while any of its lights
-is on, grey otherwise; Room's in the colour of the room's air level; the others in their app's
-colour.
+Each entry is its icon and its full name. The ring is calm: every icon is white, and the state
+shows as brightness. Media's is white while the player plays and dimmed grey while it is paused or
+off; Light's is white while any of its lights is on and dimmed grey otherwise; the others are white.
+Only the highlighted entry takes its app's colour, its edge and its icon. Inside an app the header
+keeps the app's colour.
 
 **The centre previews the highlighted app.** Turn to move the highlight; the preview follows. Tap
 an entry to open it; a tap on the centre, or anywhere else, opens the highlighted one. The
 previews:
 
 - Shortcuts: the first three, each with its icon;
-- Media: the title, the artist, the state and the volume;
+- Media: the player's state (Playing, Paused, Off) and the volume; the title and the artist stay
+  on Now playing;
 - Light: the room light's brightness or "Off", its scene, and "zones on: 2" when zones are on;
 - Room: the temperature and the air level;
+- Screen: the screen it shows and "Rotation" or "Paused" (or "Screen off", its controls, its
+  calendar);
 - Home: the apartment's temperature and air.
 
 To reach Shortcuts without looking, hold, then tap the entry at 12 o'clock.
@@ -260,6 +265,16 @@ colour. The dots count the app's subpages and hide when there is one.
   1. **Climate:** the temperature and the humidity, large, each with its level's dot.
   2. **Air quality,** only when the room has air readings: the verdict ("● Good / Fair / Poor") and
      each reading with its dot.
+- **Screen:** the room's screen (a Ramka with the screen contract), in purple. The screen it shows,
+  its icon and name, "▶ Rotation" or "⏸ Paused", and its screens as dots on the lower rim (the
+  one showing filled, the highlight outlined). Turn to pick another screen: the knob shows it at
+  once and asks the screen for it 0.2 s after the last detent (one call). Tap to pause or
+  resume the rotation (a tap while a pick is settling sends it at once). The music's turn in a
+  rotation pauses like any page. Swipe ← → steps the
+  screen's own views (the next photo, plants page or air room) when it has some. While the music
+  holds the screen in takeover ("Music while it plays": not pausable) a tap sends nothing and
+  changes nothing; turning away still works. Off, in
+  its controls or its calendar the page says so, and turn, tap and swipe do nothing.
 - **Home:** read only. The apartment's overview (temperature, CO2, air, what plays where), then
   each other room's summary: "22.1° · ● Air fair" and, while something plays, "<title> · ☀ 60 %".
   Home is the only place other rooms appear.
@@ -457,7 +472,7 @@ The **Knob settings** dashboard holds one card, `custom:knob-settings-card`. Its
   their player.
 - **Radar link:** a presence sensor switches the screen on and off. An unavailable sensor never
   switches it off. Off: the screen only dims.
-- **Screen and steps:** the start view, chosen on the card by the apps' names (Home Assistant's own
+- **Screen and steps:** the start view and the screen the Screen app drives (automatic, none, or a found screen by its label), chosen on the card by the apps' names (Home Assistant's own
   dialog shows its raw values, such as `app:media`), and the integration's numbers on the knob's
   device. Each row opens Home Assistant's more-info:
 
@@ -470,7 +485,7 @@ The **Knob settings** dashboard holds one card, `custom:knob-settings-card`. Its
   | `number.<knob>_active_brightness` | the backlight while in use | 10-100 % | 40 |
   | `number.<knob>_volume_step` | volume per detent | 1-20 % | 1 |
   | `number.<knob>_brightness_step` | brightness per detent | 1-25 % | 5 |
-  | `select.<knob>_start_view` | the screen after a wake: `last` (Last used), `launcher`, or an app (`app:shortcuts`, `app:media`, `app:light`, `app:room`, `app:home`); an unknown value reads as `last`, an app the room lacks opens the launcher | | Last used |
+  | `select.<knob>_start_view` | the screen after a wake: `last` (Last used), `launcher`, or an app (`app:shortcuts`, `app:media`, `app:light`, `app:room`, `app:screen`, `app:home`); an unknown value reads as `last`, an app the room lacks opens the launcher | | Last used |
 
   Home Assistant names them after the device, so a knob in an area may get the area's name in
   front (`number.lounge_knob_dim_after`).
@@ -528,6 +543,7 @@ the last one trailing, and shows the value at once), and the delay of a Light ta
 | "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob, or its release predates `hello` (reload its entry after a reboot). |
 | the launcher shows Home only, "Assign the knob to an area" in the centre | the knob's device has no area: set it on the device page (the settings card links there). |
 | Media, Light or Room is missing from the launcher | the room has no player, no light or no Climate & air readings, or its view is off on the settings card ("This knob's room"). |
+| Screen is missing from the launcher | no screen offers the screen contract (the Ramka's `sensor.<prefix>_screen` with `screen_contract: 1`), it is unavailable, or the settings card's Screen is set to none. |
 | Media has no Sound subpage | the room has no audio-sensor board, or the integration does not find its sound level sensor. |
 | Room has no Air quality subpage | the room's values carry no air reading (score, CO2, PM2.5, VOC, NOx). |
 | a zone is missing from Light | it is not on the settings card's Light zones, Home Assistant no longer has it, or the room already has 6 lights. |
@@ -565,51 +581,56 @@ integration".
 ```
 {v: 2, lang, strings,
  room:  {id, label, climate} | null,          # null: the device has no area
- apps:  ["shortcuts", "media", "light", "home"],   # the ring's order, only those with something behind them
+ apps:  ["shortcuts", "media", "light", "screen", "home"],   # the ring's order, only those with something behind them
  media?:     {entity, sources},
  sound?:     {entity, offset, unit},          # the room's audio-sensor board: Media's Sound subpage
  light?:     {targets: [{entity, label, scenes: [{id, label}], on_scene}]},   # the room's light, then its zones
  shortcuts?: [{id, label, icon, confirm}],     # the room's, then the apartment's
+ screen?:    {entity, label},                  # the screen the Screen app drives; label: its name on the ring
  home:  [{id: "_home", label}, {id, label}, ...]}   # the overview, then the other rooms
 ```
 
 The knob adds Room before Home when `room.climate` is true (or keeps it where `apps` lists it).
 `strings` carries the knob's words in the home's language, such as `no_area`, `connecting`,
-`battery_empty`, `sound_min` and the apps' names. A word the model lacks falls back to English.
+`battery_empty`, `sound_min`, the apps' names, the Screen app's state lines (`screen_running`,
+`screen_paused`, `screen_music_plays`, `screen_off`, `screen_controls`, `screen_calendar`) and its
+screens' names (`screen_<id>`). A word the model lacks falls back to English.
 
 **The values** (`knob_set_values`): `{area, view, ...}`, the view's keys.
 
 | area/view | keys |
 |---|---|
-| `<room>/launcher` | `summary`, `media`, `light`, `overview`: the ring's icon colours and the centre's previews |
+| `<room>/launcher` | `summary`, `media`, `light`, `screen`, `overview`: the ring's icon colours and the centre's previews |
 | `<room>/media`, `<room>/now_playing` | `media`: `{state, title, artist, source, volume}`; `now_playing` adds `position` and `duration` (whole seconds, the position as of the push) when the player has `media_duration` and `media_position`; the knob moves the bar on while playing |
 | `<room>/sound` | `sound`: `{now, min, avg, max, unit, online}` (the last 15 minutes) |
 | `<room>/light` | `light`: `{targets: [{on, brightness, scene}]}`, in the model's order |
 | `<room>/climate`, `<room>/air` | `climate`: the readings, their levels and the verdict |
+| `<room>/screen` | `screen`: `{state, paused, pausable, views, screens: [{id, label, icon}]}`, at most 8 screens; `state` one of their ids while the screen rotates, else `off`, `controls`, `calendar` or `unavailable`; `pausable` false while the music holds the screen in takeover (missing: false) |
 | `_home/overview` | `overview` |
 | `<other room>/carousel` | `summary`: that room's line on Home (`carousel` is the view's wire name from v1) |
 
 **The settings** (`knob_set_settings`): `v`, `dim_after_s`, `off_after_s` (0 = never),
 `wifi_off_after_min` (0 = never), `dim_level`, `active_level`, `start_view` (`last`, `launcher` or
-`app:<shortcuts|media|light|room|home>`), `volume_step`, `brightness_step`.
+`app:<shortcuts|media|light|room|screen|home>`), `volume_step`, `brightness_step`.
 
 **The screen** (`knob_set_screen`): `on`, `dim` or `off` (the radar link). `duty:<per mille>` is a
 development mode outside the protocol.
 
 **The events.** `area` is the knob's room (on Home: `_home` or the other room's id). `view` is
-`launcher`, `shortcuts`, `media`, `now_playing`, `sound`, `light`, `climate`, `air`, `carousel` or
-`overview`. Every light target reports `light`.
+`launcher`, `shortcuts`, `media`, `now_playing`, `sound`, `light`, `climate`, `air`, `screen`,
+`carousel` or `overview`. Every light target reports `light`.
 
 | kind | sent when | target, value |
 |---|---|---|
 | `turn` | a turn on Media (any subpage: view `media`) or Light | Light: the target's entity. `value`: the new 0-100, after the knob's own step |
-| `tap` | a Media button, Now playing, a Light tap | `play`, `next`, `prev` (view `media`); `toggle:<entity>` (view `light`): that target on or off |
-| `action` | a shortcut runs, a scene or an input is picked | a shortcut's entity id, a scene id, or `source:<name>` |
+| `tap` | a Media button, Now playing, a Light tap, a tap on Screen | `play`, `next`, `prev` (view `media`); `toggle:<entity>` (view `light`): that target on or off; `play` (view `screen`): pause or resume, not sent while the screen runs and is not `pausable` |
+| `action` | a shortcut runs, a scene or an input is picked, a screen is picked on Screen | a shortcut's entity id, a scene id, `source:<name>`, or `screen:<id>` (view `screen`, 200 ms after the last detent or at a tap) |
+| `swipe` | a swipe ← → on Screen while its values say `views` | `left` or `right` (view `screen`) |
 | `focus` | the knob moves to another view | the new area and view; the integration pushes that view's values |
 | `hello` | the knob connected to Home Assistant | `area` and `view` empty, `target` the protocol version, `"2"` |
 
 Turns are sent at most 5 a second, with a trailing final value. Nothing is sent or queued while
-offline. Swipes and holds stay on the knob.
+offline. Every other swipe and every hold stay on the knob.
 
 **`hello`.** The knob sends it once on every Home Assistant connection: after a reboot, a
 Wi-Fi-off wake or a dropped connection. The integration answers with the model, the settings and

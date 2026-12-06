@@ -113,12 +113,14 @@ and a manifest that says what it needs and which versions it was tested on.
 - **knob** — a handheld round knob with a touch screen (Guition JC3636K718C): a menu of Rooms, Climate & air, Media and Lights, blind volume and brightness, input and scene wheels and quick actions, its content and settings from Home Assistant through the domosenso_knob integration (HACS). Unreleased 0.1.0; tested on one unit.
 - **lights** — Philips Hue lights per room, from the bridge's rooms. Tested in 1 home.
 - **media** — a network audio player as a media player; tested with a Hegel H400. Tested in 1 home.
+- **media-screen** — what is playing, shown calmly on a screen across the room: the cover, the room's sound as a slow shape, volume and room level apart, today's listening; colours from the cover; five layouts chosen in Home Assistant. Content for any browser screen. Tested in 1 home as a prototype.
 - **calendar** — events from a CalDAV server such as iCloud. Tested in 1 home.
 - **timers** — shared countdown helpers with restore enabled, classic Ramka controls and separate assistant command metadata. Development; no production home acceptance yet.
 - **weather** — current weather and forecast from Met.no. Tested in 1 home.
 - **backup** — nightly full backup, catch-up after a restart, retention and a stale-backup alert. Tested in 1 home.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.
 - **roon** — a Roon Core's zones as media players through the core roon integration, with Roon's volume buttons bridged to an amplifier Roon cannot control. Tested in 1 home; the volume bridge only in checks so far.
+- **screen-host** — a touch screen on a Linux PC showing one app full screen (a page in Chromium or any app), its power switched by Home Assistant, with a heartbeat: the device layer for a media screen or a picture frame. Tested in 1 home as a prototype.
 
 Every component except remote-access and knob runs in one home so far. Yours would be the second.
 

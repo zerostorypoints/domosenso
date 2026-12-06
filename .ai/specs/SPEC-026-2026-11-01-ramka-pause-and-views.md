@@ -80,3 +80,46 @@ The non-goal "sideways swipes on the controls" is narrowed: with the optional in
 `floorplan: true`, a sideways swipe on the controls switches between the controls and the floor
 plan (SPEC-028). Sideways swipes on the calendar and the music view stay a non-goal, and without
 the input the controls ignore them as before.
+
+## Amendment (2026-12-05): the screen contract
+
+A remote (the knob, SPEC to follow in its own component) must read what the Ramka shows and tell it
+what to show, without knowing its entities. The Ramka offers one sensor and one script.
+
+- `sensor.<prefix>_screen`: the state is the screen on the wall: an ambient page (`climate`, `air`,
+  `plants`, `photos`, `status`), `music` while the now-playing card shows, else the tablet's mode
+  (`off`, `controls`, `calendar`). Attributes: `component: ramka`, `screen_contract: 1`, `label`
+  (the Ramka's name), `area` (the area of the radar's presence entity, null without one), `screens`
+  (`[{id, label, icon}]`: the live pages in rotation order, then `music` while a player plays and
+  its page switch is on), `paused` (false while the music shows in takeover: the hidden page's
+  pause is kept, but nothing on the wall is paused), `pausable` (true while the mode is ambient and the screen can be paused: every
+  page, and the music in the music mode rotation; false for the music in takeover and for off, controls,
+  calendar), `views` (true where a sideways step means something: several
+  plant pages, photos, several air rooms; false while the music view shows).
+- `script.<prefix>_screen_show(screen)`: only in `ambient`; an id not in `screens` does nothing. A
+  page is chosen and the rotation paused on it, and the music goes (takeover: `ambient_music` off;
+  rotation: the music's turn stopped, `music_turn` off) after the page is set, so the loop does not
+  start on the music's end. `photos` shows the series' photo, a new series when it is over, as a
+  paused swipe onto the photos does. `music` shows the card: takeover `ambient_music` on and not paused;
+  rotation the turn stopped, `music_turn` on, paused.
+- **Decision:** `screen_contract` is a plain integer; a remote refuses a higher one it does not know.
+- **Decision:** the labels are the English page names, as the rest of the package (rendered once,
+  lang `en`); a remote shows its own text for the ids it knows and the labels for the rest.
+- `pause` and `resume` take part (SPEC-054 amendment 1): the pause also works on the music's turn.
+- No new setting: the contract has no value a person changes, so the Ramka settings dashboard is
+  unchanged.
+
+## Amendment (2026-12-05, owner): a pause holds the page, not its views
+
+Until now a pause held the page and its view. A pause (the corner's, or the knob's `screen_show`) now
+holds the page only: while paused in ambient with the music view off, the photos page shows the
+series' next photo every `photo_s` (a new series when it is over, as the loop does), the plants page
+turns its plant pages every `plants_page_s`, the air page (several rooms) its rooms every
+`air_page_s`, not while the air trend chart holds the room. Climate, status and music have one view.
+
+- **Decision:** `script.<prefix>_paused_views` (mode restart) waits the page's time, then calls
+  `view_step` (step 1, `ticker: true`), so the ticker and a sideways swipe share one step. Automation
+  `<prefix>_paused_views` starts it on a pause, a new page or the start of Home Assistant while the
+  mode is ambient, paused and the music view off, and stops it otherwise (resume, the screen leaving
+  ambient, the music). A sideways swipe while paused steps at once and restarts the wait.
+- Resume and the screen off behave as before. Takes the place of "while paused the view stays".

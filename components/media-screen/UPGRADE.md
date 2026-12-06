@@ -1,0 +1,26 @@
+# media-screen: upgrade notes
+
+Newest first.
+
+## 0.2.0 — app logos, the screen-host content list and brightness
+
+New optional input `source_logos` (name → picture URL): an app or source without a cover (a TV app)
+shows the home's picture for it in the cover square, its colours harvested as from a cover; without
+it, the TV square as before. The pictures are the home's own files under `www/` (logos are their
+owners' trademarks; the catalog ships none). With `screen_host` set, the settings page also shows
+that screen's content list and brightness (screen-host 0.2.0). Render and deploy; nothing else
+changes.
+
+The background modes have a defined behaviour: **From the cover** uses up to five colours of the
+cover (background, line, a second colour for the filled areas, text); **Black** and **Warm card** are
+fixed looks that no longer take the cover's colour for lines (Black: black, white and greys; Warm
+card: charcoal, ivory, amber). The cover keeps a small margin from the screen's edges. The background
+helper is named "colour scheme" (same entity id and options), and the cover colour strength
+(`input_number.<prefix>_background`) is no longer on the settings page (the helper stays).
+
+## 0.1.0
+
+First release (SPEC-065). A home that ran a local prototype keeps its helpers' entity ids by setting
+`prefix` to what it used (the helpers are `input_select.<prefix>_layout`, `_background_style`,
+`input_number.<prefix>_background`, `_corner`, `input_boolean.<prefix>_grain`); remove the local
+package in the same deploy. Register the two dashboards (README, setup step 3).
