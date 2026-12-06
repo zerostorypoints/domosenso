@@ -61,7 +61,7 @@ artifacts:
     - cards/knob-settings-card.js   # custom:knob-settings-card, the per-room settings (settings dashboard)
   services: []
 
-# The settings are domosenso_knob's: five number entities and a select on the knob's device, the
+# The settings are domosenso_knob's: number entities, a select and a switch per screen on the knob's device, the
 # rest in the integration's own store, edited through the settings card (SPEC-059, "Provides"). The
 # firmware's own entities (not listed here): Battery voltage, Battery, On charger, Probably full,
 # Battery low and Last reset.
@@ -74,7 +74,8 @@ provides:
     - {id: "number.<knob>_active_brightness", stability: additive-only, from: domosenso_knob, note: "percent, 10-100, default 40 (translation key active_level)"}
     - {id: "number.<knob>_volume_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-20, default 1"}
     - {id: "number.<knob>_brightness_step", stability: additive-only, from: domosenso_knob, note: "percent per detent, 1-25, default 5"}
-    - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "the screen after a wake: last (default, the last used app), launcher, or app:shortcuts, app:media, app:light, app:room, app:home; an unknown value (a v1 value) reads as last, an app the room lacks opens the launcher"}
+    - {id: "select.<knob>_start_view", stability: additive-only, from: domosenso_knob, note: "the screen after a wake: last (default, the last used app), launcher, or app:shortcuts, app:media, app:light, app:room, app:home, app:screen:<sensor> (one per Screen app; app:screen is the first); an unknown value (a v1 value) reads as last, an app the room lacks opens the launcher"}
+    - {id: "switch.<knob>_screen_<prefix>", stability: additive-only, from: domosenso_knob, note: "one per screen with the screen contract (sensor.<prefix>_screen): its Screen app on the knob's ring, on by default; attributes screen (the sensor), tint (purple, pink or teal while it is on the ring); unavailable while the screen is gone (SPEC-059 amendment 26, replaces the screen select)"}
     - {id: "sensor.knob_home_rooms", stability: additive-only, note: "rendered only with home inputs: state the number of rooms, attribute rooms the home inputs' rooms; the integration reads it when present"}
   dashboards:
     - {file: "knob-settings.<lang>.yaml", stability: additive-only, note: "the admins' knob settings: one panel view with custom:knob-settings-card (the knob's room: views, player, favourite scenes, Light zones and the scene when turning on; shortcuts of the room and the apartment; the other rooms on Home: shown, order, views, player; the radar link; the start view and the number entities as more-info rows), through the integration's admin-only websocket commands domosenso_knob/settings and domosenso_knob/settings/update"}

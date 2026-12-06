@@ -195,14 +195,17 @@ A swipe never acts: a touch that moves more than a tap does is read as a swipe, 
 
 ### The launcher
 
-The apps sit on a ring: Shortcuts at 12 o'clock, then clockwise Media, Light, Room, Screen and
-Home. An app with nothing behind it is not drawn, and the rest spread evenly:
+The apps sit on a ring: Shortcuts at 12 o'clock, then clockwise Media, Light, Room, a Screen app
+per screen and Home. An app with nothing behind it is not drawn, and the rest spread evenly (on a
+full ring, neighbours with long names move apart a little):
 
 - Shortcuts only with a shortcut;
 - Media only with a player in the room;
 - Light only with a light;
 - Room only with the room's Climate & air readings;
-- Screen only with a screen the integration found (a Ramka), named by the screen ("Ramka").
+- a Screen app for each screen the integration found and its switch allows (a Ramka, a media
+  screen; at most 3), each named by its screen ("Ramka") and in its own colour. App names are never
+  cut; a screen's name is cut with "…" only where a full ring has no room for it.
 
 Each entry is its icon and its full name. The ring is calm: every icon is white, and the state
 shows as brightness. Media's is white while the player plays and dimmed grey while it is paused or
@@ -265,7 +268,8 @@ colour. The dots count the app's subpages and hide when there is one.
   1. **Climate:** the temperature and the humidity, large, each with its level's dot.
   2. **Air quality,** only when the room has air readings: the verdict ("● Good / Fair / Poor") and
      each reading with its dot.
-- **Screen:** the room's screen (a Ramka with the screen contract), in purple. The screen it shows,
+- **Screen** (one app per screen with the screen contract: the Ramka in purple, the media screen in
+  pink, any other in teal; each keeps its own highlight and pause): the screen it shows,
   its icon and name, "▶ Rotation" or "⏸ Paused", and its screens as dots on the lower rim (the
   one showing filled, the highlight outlined). Turn to pick another screen: the knob shows it at
   once and asks the screen for it 0.2 s after the last detent (one call). Tap to pause or
@@ -472,7 +476,9 @@ The **Knob settings** dashboard holds one card, `custom:knob-settings-card`. Its
   their player.
 - **Radar link:** a presence sensor switches the screen on and off. An unavailable sensor never
   switches it off. Off: the screen only dims.
-- **Screen and steps:** the start view and the screen the Screen app drives (automatic, none, or a found screen by its label), chosen on the card by the apps' names (Home Assistant's own
+- **Screen and steps:** the start view (each Screen app by its screen's name), the **Screens**
+  (a switch per screen the integration found, on by default, with its app's colour), chosen on
+  the card by the apps' names (Home Assistant's own
   dialog shows its raw values, such as `app:media`), and the integration's numbers on the knob's
   device. Each row opens Home Assistant's more-info:
 
