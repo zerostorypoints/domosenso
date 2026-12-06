@@ -53,6 +53,9 @@ inputs:
   source_totals: {type: "map[string, entity_id]", default: {}, example: {Spotify: sensor.living_room_listening_spotify_total}}
   quality_totals: {type: "map[string, entity_id]", default: {}, example: {Lossless: sensor.living_room_listening_lossless_total}}
   vinyl_sources: {type: "list[string]", default: [], example: [Analogue 1]}
+  # The playing album's genres from MusicBrainz (artist and album are sent to musicbrainz.org; once
+  # per album, cached): sensor.<prefix>_genre. Off unless the home turns it on.
+  genre_lookup: {type: "none | musicbrainz", default: none, example: musicbrainz}
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
 
@@ -87,6 +90,7 @@ provides:
     - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, vinyl)"}
     - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-067 prototype: rotation through the available views"}
     - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-067 prototype: seconds per view, 15-600"}
+    - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz, cache"}
     - {id: "sensor.<prefix>_hearing_week", stability: additive-only, note: "SPEC-067 prototype, with room_level_sensor: this week's share of the WHO-ITU H.870 allowance, %"}
     - {id: "input_select.<prefix>_accent", stability: additive-only, note: "SPEC-067 prototype: Black's accent, Grey | Amber | Sage | Dusk blue | Rose | Lilac"}
     - {id: "input_number.<prefix>_cover_margin", stability: additive-only, note: "SPEC-067 prototype: the cover's margin, px at 720"}

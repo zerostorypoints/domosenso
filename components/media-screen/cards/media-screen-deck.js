@@ -145,6 +145,9 @@ ${viewStyle(g)}</style>
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
       levelFs: this._num(c.level_sensor), peakFs: this._num(c.peak_sensor),
       codec: known(this._value(c.codec_sensor)) ? this._value(c.codec_sensor) : "", bitrate: this._num(c.bitrate_sensor),
+      // the album's genre (genre_lookup), only while it names the album that plays
+      genre: known(this._value(`sensor.${c.prefix}_genre`)) && this._state(`sensor.${c.prefix}_genre`)?.attributes?.album === tr.album
+        ? this._value(`sensor.${c.prefix}_genre`) : "",
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
