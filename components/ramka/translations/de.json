@@ -139,6 +139,14 @@
       "unassigned": "Nicht zugeordnet",
       "no_history_claim": "Aktualisiere Dishwasher Duty für frühere Spülgänge."
     },
+    "energy": {
+      "withOthers": "mit anderen Geräten",
+      "range": "Dieser Zeitraum: {energy}, {cost}",
+      "rangeEnergy": "Dieser Zeitraum: {energy}",
+      "total": "Total",
+      "noMeter": "Kein Energiezähler für dieses Gerät in den Energie-Einstellungen von Home Assistant",
+      "noPrice": "Kein Strompreis festgelegt"
+    },
     "printer": {
       "title": "Drucker",
       "history": "Druckverlauf",
@@ -408,6 +416,9 @@
       "title": "Wetterwarnungen",
       "close": "Schliessen",
       "none": "Keine amtlichen Warnungen in Kraft."
+    },
+    "trend": {
+      "days": "{days} Tage"
     }
   },
   "ui": {
@@ -436,7 +447,9 @@
     "near": {
       "toggle": "Bedienung beim Herantreten"
     },
-    "controls": {"home": "Zuhause"},
+    "controls": {
+      "home": "Zuhause"
+    },
     "covers": {
       "heading": "Markisen",
       "open": "Ausfahren",

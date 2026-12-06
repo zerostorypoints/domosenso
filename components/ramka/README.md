@@ -255,6 +255,33 @@ values in the rules are the source sensor's own states; check them in Developer 
 list that meter first in `power_meters` with its `voltage`, then remove `mains`. The voltage keeps
 its history in the chart; the card no longer draws the hour's voltage line next to the values.
 
+## Energy and cost of metered devices (0.33.0, SPEC-066)
+
+The power tiles, the status power tiles and the printer's print list show energy and, with a price,
+its cost; the dishwasher's cycle detail and claim summary show the cost of a cycle. Put each metered
+device in Home Assistant's Energy preferences (Settings → Energy → Individual devices). A power tile
+uses the meter whose power sensor in those preferences (`stat_rate`) is its power entity, which tells
+the channels of a multi-channel plug apart; without one, the meter on the same device as the power
+entity. It shows the energy and cost of the range it displays. Set the price in the home inputs:
+
+```yaml
+energy:
+  price: sensor.electricity_price      # state: a price per energy unit, e.g. CHF/kWh
+  loads:                               # a device on a shared meter (optional)
+    - {id: printer, label: 3D printer, meter: sensor.desk_plug_energy, activity: sensor.printer_print_status}
+```
+
+A printer in `status.printer` gets the energy and cost of each print when its `entity` equals a
+load's `activity`. Without `price`, the grid source's price in Energy preferences is used when the
+grid has exactly one import (either the older `flow_from` list or the unified grid sources Home
+Assistant 2026.x migrates to); otherwise only the energy is shown, with "No electricity price set"
+under the chart's range. The cards read Home Assistant's websocket API (`energy/get_prefs`,
+`recorder/statistics_during_period`, `history/history_during_period`): Recorder must keep the power
+sensor's history and the meters' long-term statistics for the 7 and 30 day ranges. `energy/get_prefs`
+needs no admin; when Energy was never configured Home Assistant answers `not_found` ("No prefs"),
+which the cards treat as no meter. When the preferences cannot be read at all, no energy is shown
+and no note either.
+
 ## Dishwasher tile
 
 Enable the optional tile on the Status page with a Dishwasher Duty entry and the appliance

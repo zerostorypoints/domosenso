@@ -35,6 +35,21 @@
     },
     "weather": {
       "$ref": "#/$defs/entity"
+    },
+    "energy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "price": {
+          "$ref": "#/$defs/entity"
+        },
+        "loads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/energy_load"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -223,6 +238,71 @@
           }
         }
       ]
+    },
+    "energy_load": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "meter",
+        "activity"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "meter": {
+          "$ref": "#/$defs/entity"
+        },
+        "activity": {
+          "$ref": "#/$defs/entity"
+        },
+        "active": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "finished": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "estimate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "start_kwh",
+            "per_hour_kwh"
+          ],
+          "properties": {
+            "start_kwh": {
+              "type": "number",
+              "minimum": 0
+            },
+            "per_hour_kwh": {
+              "type": "number",
+              "minimum": 0
+            },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
     }
   }
 }
