@@ -139,6 +139,14 @@
       "unassigned": "Do przypisania",
       "no_history_claim": "Zaktualizuj Dishwasher Duty, aby przypisywać starsze cykle."
     },
+    "energy": {
+      "withOthers": "razem z innymi urządzeniami",
+      "unpriced": "{share} bez ceny",
+      "range": "Ten zakres: {energy}, {cost}",
+      "total": "Razem",
+      "noMeter": "Brak licznika energii dla tego urządzenia w ustawieniach Energia Home Assistanta",
+      "noPrice": "Nie ustawiono ceny prądu"
+    },
     "printer": {
       "title": "Drukarka",
       "history": "Historia wydruków",

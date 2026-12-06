@@ -139,6 +139,14 @@
       "unassigned": "Nicht zugeordnet",
       "no_history_claim": "Aktualisiere Dishwasher Duty für frühere Spülgänge."
     },
+    "energy": {
+      "withOthers": "mit anderen Geräten",
+      "unpriced": "{share} ohne Preis",
+      "range": "Dieser Zeitraum: {energy}, {cost}",
+      "total": "Total",
+      "noMeter": "Kein Energiezähler für dieses Gerät in den Energie-Einstellungen von Home Assistant",
+      "noPrice": "Kein Strompreis festgelegt"
+    },
     "printer": {
       "title": "Drucker",
       "history": "Druckverlauf",

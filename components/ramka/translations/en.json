@@ -139,6 +139,14 @@
       "unassigned": "Unassigned",
       "no_history_claim": "Update Dishwasher Duty to assign past cycles."
     },
+    "energy": {
+      "withOthers": "with other devices",
+      "unpriced": "{share} without a price",
+      "range": "This range: {energy}, {cost}",
+      "total": "Total",
+      "noMeter": "No energy meter for this device in Home Assistant's Energy settings",
+      "noPrice": "No electricity price set"
+    },
     "printer": {
       "title": "Printer",
       "history": "Print history",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  energyLine, formatCost, formatEnergy,
   loadRuns, median, meterForPower, meterRange, parsePriceUnit, priceSteps, prorate, rangeCost, readMeters,
   readPrice, runEnergy, runNet, statisticsPeriod,
 } from "./energy-cost.js";
@@ -458,4 +459,31 @@ test("runEnergy prorates the end buckets and keeps cost null without a price", a
   near(r.kwh, 0.03 + 0.05 + 0.03);
   assert.equal(r.cost, null);
   assert.equal(r.currency, null);
+});
+
+test("formatEnergy shows kWh with two decimals and whole Wh below 0.1 kWh", () => {
+  assert.equal(formatEnergy("en", 0.05), "50 Wh");
+  assert.equal(formatEnergy("pl", 0.214), "0,21 kWh");
+  assert.equal(formatEnergy("en", 1.2), "1.20 kWh");
+  assert.equal(formatEnergy({ language: "pl" }, 0.214), "0,21 kWh");
+  assert.equal(formatEnergy({ locale: { language: "en" } }, 0), "0 Wh");
+});
+
+test("formatCost shows two decimals and the currency code as given", () => {
+  assert.equal(formatCost("en", 0.0612, "CHF"), "0.06 CHF");
+  assert.equal(formatCost("de-CH", 0.004, "CHF"), "< 0.01 CHF");
+  assert.equal(formatCost("en", 0, "EUR"), "0.00 EUR");
+  assert.equal(formatCost("pl", 1.5, "PLN"), "1,50 PLN");
+});
+
+test("energyLine joins energy and cost and marks provisional, estimated, partly unpriced and gross", () => {
+  const t = (locale, key) => (key === "card.energy.withOthers" ? "with others" : key);
+  const base = { kwh: 0.214, cost: 0.06, currency: "CHF" };
+  assert.equal(energyLine("en", t, { ...base, kind: "net" }), "0.21 kWh · 0.06 CHF");
+  assert.ok(energyLine("en", t, { ...base, kind: "estimate" }).startsWith("≈ "));
+  assert.ok(energyLine("en", t, { ...base, kind: "provisional" }).startsWith("≈ "));
+  assert.ok(energyLine("en", t, { ...base, kind: "net", unpricedKwh: 0.01 }).startsWith("≈ "));
+  assert.ok(!energyLine("en", t, { ...base, kind: "net", unpricedKwh: 0 }).startsWith("≈"));
+  assert.equal(energyLine("en", t, { ...base, kind: "gross" }), "0.21 kWh · 0.06 CHF with others");
+  assert.equal(energyLine("en", t, { kwh: 0.5, cost: null, currency: null, kind: "net" }), "0.50 kWh");
 });

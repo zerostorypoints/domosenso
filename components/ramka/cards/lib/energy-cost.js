@@ -2,6 +2,37 @@
 // Home Assistant's Energy preferences, statistics and history. No rounding here: callers round
 // only for display, so sums of parts stay consistent. Times are epoch milliseconds.
 
+import { language } from "./i18n.js";
+
+// Number formats follow the card language; a plain tag such as "de-CH" is used as given. SI unit symbols are not text.
+const NUMBER_LOCALES = { en: "en-GB", de: "de-CH", pl: "pl-PL" };
+const KWH = "kWh";
+const WH = "Wh";
+const tagOf = (locale) => typeof locale === "string" ? locale : NUMBER_LOCALES[language(locale)];
+const fixed = (locale, value, digits) => new Intl.NumberFormat(tagOf(locale), {
+  minimumFractionDigits: digits, maximumFractionDigits: digits,
+}).format(value);
+
+// kWh with two decimals; whole Wh below 0.1 kWh.
+export function formatEnergy(locale, kwh) {
+  return kwh < 0.1 ? `${fixed(locale, kwh * 1000, 0)} ${WH}` : `${fixed(locale, kwh, 2)} ${KWH}`;
+}
+
+// Two decimals and the currency code as the price entity gives it; a non-zero cost below 0.005 reads "< 0.01".
+export function formatCost(locale, cost, currency) {
+  const shown = cost > 0 && cost < 0.005 ? `< ${fixed(locale, 0.01, 2)}` : fixed(locale, cost, 2);
+  return `${shown} ${currency}`;
+}
+
+// "0.21 kWh \u00b7 0.06 CHF"; prefixed "\u2248 " when provisional, estimated or partly unpriced.
+export function energyLine(locale, t, { kwh, cost, currency, kind, unpricedKwh }) {
+  const approximate = kind === "provisional" || kind === "estimate" || unpricedKwh > 0;
+  let line = formatEnergy(locale, kwh);
+  if (typeof cost === "number") line += ` \u00b7 ${formatCost(locale, cost, currency)}`;
+  if (kind === "gross") line += ` ${t(locale, "card.energy.withOthers")}`;
+  return approximate ? `\u2248 ${line}` : line;
+}
+
 const ENERGY_FACTOR = { kWh: 1, MWh: 0.001, Wh: 1000 };
 // Subunits of the home currency; the price is divided by 100 to reach the currency.
 const SUBUNITS = new Set(["ct", "c", "Rp.", "Rp", "\u00f6re", "gr"]);
