@@ -190,7 +190,10 @@ def test_demo_states_cover_the_ramka_inputs():
     for room in inputs["climate"]:
         wanted |= {room["temperature"], room["humidity"]}
     for group in inputs["status"].values():
-        wanted |= {x["entity"] for x in group}
+        if isinstance(group, dict):   # a single device (printer, dishwasher): every entity it names
+            wanted |= {v for v in group.values() if isinstance(v, str) and "." in v and " " not in v}
+        else:
+            wanted |= {x["entity"] for x in group}
     slug = inputs["tablet_device"]["sensors"]
     wanted |= {f"sensor.{slug}_{s}" for s in ("light_sensor", "battery_level", "app_importance", "charger_type", "battery_temperature")}
     wanted.add(f"binary_sensor.{slug}_is_charging")
@@ -339,6 +342,11 @@ ENTITY_OWNER = {
     "sensor.dining_tablet_app_importance": "ramka", "sensor.dining_tablet_charger_type": "ramka",
     "sensor.dining_tablet_battery_temperature": "ramka", "binary_sensor.dining_tablet_is_charging": "ramka",
     "media_player.living_room_speaker": "media", "sensor.media_plug_power": "media", "sensor.media_plug_voltage": "media",
+    # media-screen's inputs name these (SPEC-067, SPEC-068): the home's own sensors, no component's
+    **{e: None for e in ["sensor.living_room_music_level", "sensor.living_room_codec", "sensor.living_room_bitrate",
+                                   "sensor.living_room_tracks_week"]},
+    **{f"sensor.living_room_listening_{x}_total": None for x in ["spotify", "qobuz", "vinyl", "radio",
+                                                                         "hires", "cd", "lossless", "lossy"]},
     "cover.awning_living_room": "awnings", "cover.awning_kitchen": "awnings", "binary_sensor.awnings_wind": "awnings",
     **{f"light.{room}": "lights" for room in ["living_room", "dining", "kitchen", "office", "bedroom", "kids_room", "hall"]},
     "scene.all_lights_off": "lights",
@@ -354,6 +362,8 @@ ENTITY_OWNER = {
     "binary_sensor.kitchen_smoke": None, "binary_sensor.bathroom_leak": None, "siren.hall_siren": None,
     "person.alex": None, "person.sam": None,
     "calendar.family": "calendar",
+    "sensor.electricity_price": None, "sensor.office_desk_energy": None, "sensor.printer_print_status": None,
+    "sensor.office_desk_power": None, "sensor.printer_task_name": None, "sensor.printer_remaining_time": None,
 }
 DEVICE_ENTITIES = {
     "hlk-ld2410c": ["binary_sensor.dining_ble_proxy_dining_presence", "sensor.dining_ble_proxy_dining_detection_distance"],

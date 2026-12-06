@@ -55,6 +55,7 @@ function mount(ctx = ctxWith({ routeId: "living_room" })) {
 }
 
 const shown = (el, sel) => !el.querySelector(sel).hidden;
+const tabs = (el) => [...el.querySelectorAll(".seg button")].filter((b) => !b.hidden).map(text);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const strip = (el) => {
   const vol = el.querySelector(".vol");
@@ -80,7 +81,7 @@ test("artwork, title, artist, album, progress, source line of the route's player
   assert.equal(text(el.querySelector(".album")), "How to: Friend, Love, Freefall");
   assert.deepEqual(texts(el, ".prog .times span"), ["2:21", "3:08"], "position + 41 s since its update");
   assert.equal(text(el.querySelector(".src .line")), "Spotify · Naim");
-  assert.ok(el.querySelector(".seg").hidden, "no Sound tab without the config");
+  assert.deepEqual(tabs(el), ["Media", "Lyrics"], "no Sound tab without the config; Lyrics while a track plays");
   assert.ok(!shown(el, ".level"));
 });
 
@@ -239,7 +240,7 @@ test("Sound tab: only with the config; the averages without the meter's element;
   const ctx = ctxWith({ routeId: "living_room", cfg: { ...config, sound: SOUND } });
   const el = mount(ctx);
   assert.ok(!el.querySelector(".seg").hidden);
-  assert.deepEqual(texts(el, ".seg button"), ["Media", "Sound"]);
+  assert.deepEqual(tabs(el), ["Media", "Lyrics", "Sound"]);
   assert.ok(el.querySelector(".sound").hidden, "Media first");
   assert.equal(text(el.querySelector(".level")), "61 dB now");
   el.querySelector(".level").click();

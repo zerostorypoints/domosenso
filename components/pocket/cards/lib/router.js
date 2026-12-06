@@ -51,7 +51,7 @@ export const SYSTEM = { page: "system", route: "#/system", icon: "mdi:server-out
 export const WIFI_SURVEY = { page: "wifi-survey", route: "#/wifi-survey", icon: "mdi:wifi-marker" };
 const SINGLE = new Set([...TABS, SYSTEM, WIFI_SURVEY].map((tab) => tab.page).filter((page) => page !== "home"));
 const HOME = Object.freeze({ page: "home" });
-export const SETTINGS_PANELS = ["areas", "quick", "comfort", "about"];
+export const SETTINGS_PANELS = ["areas", "quick", "comfort", "media", "about"];
 // The panels with pages of their own under them (#/settings/<panel>/<item>): an area's settings, and
 // Quick actions' Add page.
 export const PANEL_ITEMS = Object.freeze({ areas: null, quick: ["add"] });

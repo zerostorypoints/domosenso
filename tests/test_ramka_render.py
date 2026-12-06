@@ -5364,6 +5364,7 @@ def test_status_power_tiles_open_their_history_and_hold_the_status_page(tmp_path
 def test_without_status_power_no_status_hold(tmp_path):
     inputs = demo_inputs()
     del inputs["status"]["power"]
+    del inputs["status"]["printer"]  # a printer's history holds the status page too
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_status_trend" not in package["timer"]
     assert "ramka_status_trend_open" not in package["script"]

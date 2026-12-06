@@ -1,0 +1,233 @@
+// The media screen deck (SPEC-067, prototype): now playing (the unchanged media-screen-card) and the
+// views beside it — Room, Lyrics, Sound, Listening, Vinyl — one at a time, chosen or in rotation from
+// Home Assistant helpers, in the colours of the current colour scheme. Put it alone in a panel view.
+//
+//   type: custom:media-screen-deck
+//   ...every media-screen-card option...
+//   room_level_sensor: sensor.*     # dB at the seat, with statistics (the evenings)
+//   peak_sensor: sensor.*           # the audio-sensor's peak, dBFS like level_sensor (dynamics now)
+//   codec_sensor, bitrate_sensor: sensor.*
+//   tracks_week: sensor.*
+//   source_totals: {label: sensor.*}     # hours, total: this week's change per source
+//   quality_totals: {label: sensor.*}
+//   vinyl_sources: [Analogue 1]          # turntable inputs (the side timer)
+//
+// Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
+// input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
+// A swipe left or right on the touch screen goes to the next or previous view: without rotation it
+// sets input_select.<prefix>_view, so a phone or a knob sees the same choice.
+
+import "./media-screen-card.js";
+import { createT, language } from "./lib/i18n.js";
+import { geometry } from "./lib/classes.js";
+import { harvest, toLch } from "./lib/harvest.js";
+import { roomLevel } from "./lib/levels.js";
+import { logoFor, sourceName } from "./lib/source.js";
+import { SideTimer } from "./lib/vinyl.js";
+import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
+import { weekStart, sumChange, evenings } from "./lib/week.js";
+import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView } from "./media-screen-views.js";
+import en from "../translations/en.json" with { type: "json" };
+import de from "../translations/de.json" with { type: "json" };
+import pl from "../translations/pl.json" with { type: "json" };
+
+const t = createT({ en, de, pl });
+const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", Vinyl: "vinyl" };
+const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
+const SWIPE_PX = 120;
+const COLOURS = ["field", "tint", "fill", "ink", "ink2", "ink3", "surface"];
+const known = (v) => v !== undefined && v !== null && !["unknown", "unavailable", ""].includes(String(v));
+
+class MediaScreenDeck extends HTMLElement {
+  setConfig(config) {
+    if (!config || !config.media_player) throw new Error(t(null, "card.no_player"));
+    this._cfg = { prefix: "media_screen", class: "bar-1920x720", ...config };
+    this._geo = geometry(this._cfg.class);
+    this._built = false; this._current = "now_playing"; this._since = Date.now();
+    this._side = new SideTimer(); this._stats = {}; this._statsAt = 0;
+    if (this.isConnected) this._build();
+  }
+
+  connectedCallback() {
+    if (this._cfg && !this._built) this._build();
+    if (!this._timer) this._timer = setInterval(() => this._refresh(), 1000);
+    if (!this._loop) { this._loop = true; this._last = performance.now(); nextFrame((n) => this._frame(n)); }
+  }
+
+  disconnectedCallback() { clearInterval(this._timer); this._timer = null; this._loop = false; }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._cfg) return;
+    if (!this._built) this._build();
+    this._card.hass = hass;
+    if (Date.now() - this._statsAt > 600000) { this._statsAt = Date.now(); this._loadStats(); }
+    this._update();
+  }
+
+  getCardSize() { return 8; }
+
+  _t(key, vars) { return t(this._hass, key, vars); }
+  _locale() { return { en: "en-GB", de: "de-CH", pl: "pl-PL" }[language(this._hass)]; }
+  _state(id) { return id ? this._hass?.states?.[id] : undefined; }
+  _value(id) { return this._state(id)?.state; }
+  _num(id) { const v = Number.parseFloat(this._value(id)); return Number.isFinite(v) ? v : null; }
+
+  _build() {
+    const g = this._geo, c = this._cfg;
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>:host { display: block; } * { box-sizing: border-box; }
+.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none; }
+.np { position: absolute; inset: 0; transition: opacity 1.2s ease; }
+.np.off { opacity: 0; }
+.over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.grain { position: absolute; inset: 0; display: none; opacity: 0.09; mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>"); }
+.with-grain .grain { display: block; }
+.corner { position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(ellipse ${Math.round(1100 * g.height / 720)}px ${Math.round(820 * g.height / 720)}px at 0 0, #000 0%, rgba(0,0,0,0.55) 35%, rgba(0,0,0,0) 100%); }
+${viewStyle(g)}</style>
+<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
+    this._root = root.querySelector(".deck");
+    this._card = document.createElement("media-screen-card");
+    this._card.setConfig(c);
+    root.querySelector(".np").appendChild(this._card);
+    this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), vinyl: new VinylView(this) };
+    const holder = root.querySelector(".views");
+    for (const v of Object.values(this._views)) holder.appendChild(v.el);
+    // a sideways swipe: the next (to the left) or previous view
+    this._root.addEventListener("pointerdown", (e) => { this._down = { x: e.clientX, y: e.clientY }; });
+    this._root.addEventListener("pointerup", (e) => {
+      const d = this._down; this._down = null;
+      if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) this.swipe(dx < 0 ? 1 : -1);
+    });
+    this._built = true;
+  }
+
+  // The views use the palette the now playing card has harvested from the cover (or the fixed look).
+  _syncColours() {
+    const p = this._cfg.prefix;
+    const colours = this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black" });
+    const s = this._root.style;
+    for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
+    s.setProperty("--fill-alpha", String(colours.fillAlpha ?? 0.14));
+    this._root.classList.toggle("with-grain", this._value(`input_boolean.${p}_grain`) === "on");
+    const margin = this._num(`input_number.${p}_cover_margin`);
+    if (margin !== null) s.setProperty("--inset", `${Math.round(margin * this._geo.height / 720)}px`);
+    const corner = Number.parseFloat(this._value(`input_number.${p}_corner`));
+    this._root.querySelector(".corner").style.opacity = Number.isFinite(corner) ? (0.35 * corner / 100).toFixed(3) : 0;
+  }
+
+  _track() {
+    const c = this._cfg, player = this._state(c.media_player) || {}, a = player.attributes || {};
+    const src = sourceName(this._value(c.source_sensor) || a.source || "");
+    return {
+      player, source: src, playing: player.state === "playing" || player.state === "paused",
+      title: a.media_title || "", artist: a.media_artist || "", album: a.media_album_name || "", duration: a.media_duration,
+      art: a.entity_picture || logoFor(c.source_logos, a.app_name, a.media_title, src) || "",
+    };
+  }
+
+  _update() {
+    if (!this._built) return;
+    const c = this._cfg, tr = this._track(), now = Date.now();
+    const levelDb = roomLevel(this._value(c.level_sensor), this._value(c.level_offset)) ?? this._num(c.room_level_sensor);
+    const turntable = (c.vinyl_sources || []).some((v) => tr.source.toLowerCase() === String(v).toLowerCase()
+      || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
+    const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
+    this._card.side = side;   // now playing shows the side too (in Record, on the disc)
+    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off" };
+    if (tr.playing) this._views.lyrics.load(tr);
+    const d = {
+      player: tr.player, track: tr.playing ? tr : null, levelDb, side,
+      levelFs: this._num(c.level_sensor), peakFs: this._num(c.peak_sensor),
+      codec: known(this._value(c.codec_sensor)) ? this._value(c.codec_sensor) : "", bitrate: this._num(c.bitrate_sensor),
+      weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
+      hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
+    };
+    for (const v of Object.values(this._views)) v.update(d);
+    this._refresh();
+  }
+
+  _available() {
+    const p = this._cfg.prefix;
+    const enabled = Object.fromEntries(VIEWS.map((v) => [v, this._value(`input_boolean.${p}_view_${v}`) !== "off"]));
+    return availableViews(this._ctx, enabled);
+  }
+
+  /** The next (1) or previous (-1) view. With rotation it moves and restarts the clock; without, it
+   * sets the view helper (shown at once, the helper following). */
+  swipe(dir) {
+    if (!this._built || !this._ctx) return;
+    const p = this._cfg.prefix, next = stepView(this._available(), this._current, dir);
+    this._current = next; this._since = Date.now();
+    if (this._value(`input_boolean.${p}_rotation`) !== "on") {
+      this._held = { view: next, until: Date.now() + 8000 };
+      this._hass?.callService?.("input_select", "select_option", { entity_id: `input_select.${p}_view`, option: OPTION_OF[next] });
+    }
+    this._refresh();
+  }
+
+  // Which view shows: the helpers, availability and the rotation clock.
+  _refresh() {
+    if (!this._built || !this._ctx) return;
+    const p = this._cfg.prefix;
+    const available = this._available();
+    const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
+    const next = chooseView({
+      rotation: this._value(`input_boolean.${p}_rotation`) === "on",
+      chosen: VIEW_OPTIONS[this._value(`input_select.${p}_view`)] || "now_playing",
+      current: this._current, available, elapsedMs: Date.now() - this._since, periodMs: period,
+    });
+    const held = this._held && Date.now() < this._held.until && available.includes(this._held.view) ? this._held.view : null;
+    if (held) this._current = held;
+    else if (next !== this._current) { this._current = next; this._since = Date.now(); }
+    this._root.querySelector(".np").classList.toggle("off", this._current !== "now_playing");
+    for (const [id, v] of Object.entries(this._views)) v.el.classList.toggle("on", id === this._current);
+    this._syncColours();
+  }
+
+  _frame(now) {
+    if (!this._loop) return;
+    const dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
+    const v = this._views?.[this._current];
+    if (v) v.frame(dt);
+    nextFrame((n) => this._frame(n));
+  }
+
+  // Long-term statistics (hourly): the evenings and today's peak of the room level, this week's
+  // hours per source and per quality. Allowed to a non-admin user.
+  async _loadStats() {
+    const c = this._cfg, ws = this._hass?.callWS ? (m) => this._hass.callWS(m) : null;
+    if (!ws) return;
+    const now = new Date(), start = new Date(now); start.setDate(start.getDate() - 7); start.setHours(0, 0, 0, 0);
+    const monday = weekStart(now);
+    const src = Object.entries(c.source_totals || {}), qual = Object.entries(c.quality_totals || {});
+    const ids = [c.room_level_sensor, ...src.map(([, id]) => id), ...qual.map(([, id]) => id)].filter(Boolean);
+    if (!ids.length) return;
+    try {
+      const res = await ws({ type: "recorder/statistics_during_period", start_time: start.toISOString(), statistic_ids: ids,
+        period: "hour", types: ["mean", "min", "max", "change"] });
+      const lvl = res?.[c.room_level_sensor] || [];
+      const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
+      const today = lvl.filter((r) => r.start >= midnight.getTime() && Number.isFinite(r.max));
+      const week = (id) => sumChange((res?.[id] || []).filter((r) => r.start >= monday.getTime()));
+      this._stats = {
+        evenings: c.room_level_sensor ? evenings(lvl, now, 7) : [],
+        peakToday: today.length ? Math.max(...today.map((r) => r.max)) : null,
+        sources: src.map(([label, id]) => ({ label, hours: week(id) })),
+        quality: qual.map(([label, id]) => ({ label, hours: week(id) })),
+      };
+      this._update();
+    } catch (err) { /* statistics unavailable: the views show what they have */ }
+  }
+}
+
+if (!customElements.get("media-screen-deck")) customElements.define("media-screen-deck", MediaScreenDeck);
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "media-screen-deck")) {
+  window.customCards.push({ type: "media-screen-deck", name: "Media screen deck", description: "Now playing and the views beside it, chosen or in rotation (SPEC-067)." });
+}

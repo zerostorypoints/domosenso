@@ -1,7 +1,7 @@
 import { formatDate } from "./i18n.js";
 import {
   dishwasherCalendar, dishwasherCycleAction, dishwasherDayFormatter, dishwasherMonthlyRace, dishwasherPeople, liveDishwasherMeasurements,
-  pendingDishwasherCycles, readDishwasherMeasurements,
+  dishwasherRunCosts, pendingDishwasherCycles, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
 const PAGES = ["cycle", "history", "stats"];
@@ -155,7 +155,7 @@ function button(text, click, className) {
   return node;
 }
 
-export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel = "close", rotationHold, initial, load, onClose }) {
+export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel = "close", rotationHold, initial, load, energy, onClose }) {
   const host = document.createElement("div");
   for (const name of ["data-own-tap", "data-own-swipe", "data-ramka-dishwasher"]) host.setAttribute(name, "");
   const theme = getComputedStyle(trigger);
@@ -274,6 +274,19 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     readDishwasherMeasurements(getHass(), config, selected).then((values) => {
       if (closed || request !== lastReading) return;
       readings = { ...readings, ...values };
+      updateMeasurements();
+      addCost(request, cycle);
+    }).catch(() => {});
+  }
+
+  // The cost joins the energy reading once the price is read; it never blocks the dialog.
+  function addCost(request, cycle) {
+    const base = readings.energy;
+    if (!base) return;
+    dishwasherRunCosts(getHass(), energy, lang ? { language: lang } : getHass(),
+      [{ reading: base, end: Date.parse(cycle.finished_timestamp) }]).then(([cost]) => {
+      if (closed || request !== lastReading || !cost || readings.energy !== base) return;
+      readings = { ...readings, energy: `${base} \u00b7 ${cost}` };
       updateMeasurements();
     }).catch(() => {});
   }

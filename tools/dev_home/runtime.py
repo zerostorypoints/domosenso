@@ -192,8 +192,11 @@ class Demo:
         for folder in ['packages', 'dashboards', 'www/ramka', 'custom_components']:
             (self.config / folder).mkdir(parents=True, exist_ok=True)
         inputs = yaml.safe_load((fixture / 'inputs/ramka.yaml').read_text())
+        # The demo home's shared inputs (home.inputs.yaml), as a home's render gives them: the Ramka
+        # lists its own rooms, so they add only the home's energy section (SPEC-066).
+        home = yaml.safe_load((fixture / 'home.inputs.yaml').read_text())
         # All source and input data is from this worktree's fictional catalog fixture.
-        render_component(self.root / 'components/ramka', inputs, self.path / 'rendered', stamp=True)
+        render_component(self.root / 'components/ramka', inputs, self.path / 'rendered', stamp=True, home=home)
         _, resource_urls = install(self.root / 'components/ramka', self.config)
         for source in (self.path / 'rendered').glob('*.yaml'):
             # package.yaml is the package; every <name>.<lang>.yaml is a dashboard.
@@ -201,10 +204,11 @@ class Demo:
             target = self.config / ('dashboards' if dashboard else 'packages') / (source.name if dashboard else 'ramka.yaml')
             shutil.copyfile(source, target)
         # Pocket, the phone view, beside the Ramka: it and the climate-air thresholds it reads take
-        # the demo home's shared inputs (home.inputs.yaml), as a home's render gives them.
-        home = yaml.safe_load((fixture / 'home.inputs.yaml').read_text())
+        # the same home inputs.
         # Pocket's package exists only with its wifi_survey input (the demo's is on).
-        for component, package in [('timers', 'timers.yaml'), ('climate-air', 'climate_air.yaml'), ('pocket', 'pocket.yaml')]:
+        # media-screen (SPEC-068): its helpers and its listening sensor, which Pocket's Media reads.
+        for component, package in [('timers', 'timers.yaml'), ('climate-air', 'climate_air.yaml'), ('pocket', 'pocket.yaml'),
+                                   ('media-screen', 'media_screen.yaml')]:
             rendered = self.path / f'rendered-{component}'
             shutil.rmtree(rendered, ignore_errors=True)
             component_inputs = yaml.safe_load((fixture / f'inputs/{component}.yaml').read_text()) or {}
@@ -243,6 +247,7 @@ http:
 api:
 config:
 history:
+energy:
 recorder:
   purge_keep_days: 2
 logbook:

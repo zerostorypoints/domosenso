@@ -68,6 +68,9 @@ status:
     - {entity: binary_sensor.balcony_door_contact, label: Balcony door}
   power:
     - {entity: sensor.media_plug_power, label: Media power}
+    - {entity: sensor.office_desk_power, label: Office desk}
+  printer: {entity: sensor.printer_print_status, label: 3D printer, remaining: sensor.printer_remaining_time,
+    task: sensor.printer_task_name}
   locks:
     - {entity: lock.front_door, label: Front door}
 

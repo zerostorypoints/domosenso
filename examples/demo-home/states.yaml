@@ -31,6 +31,21 @@ states:
   media_player.living_room_speaker: "off"
   sensor.media_plug_power: 1.4                                # W, standby
   sensor.media_plug_voltage: 231
+  # the media screen's listening (SPEC-067, SPEC-068): media-screen's inputs name these; their hourly
+  # history is fictional statistics the demo integration imports (custom_components/domosenso_demo/listening.py),
+  # which also sets sensor.living_room_listening_week (this week's hours) from it
+  sensor.living_room_music_level: 44                          # dB at the seat
+  sensor.living_room_codec: Free Lossless Audio Codec (FLAC 24bit)
+  sensor.living_room_bitrate: 2117                            # kbps
+  sensor.living_room_tracks_week: 186
+  sensor.living_room_listening_spotify_total: 212.5           # h, a running total per source
+  sensor.living_room_listening_qobuz_total: 140.2
+  sensor.living_room_listening_vinyl_total: 98.7
+  sensor.living_room_listening_radio_total: 61.0
+  sensor.living_room_listening_hires_total: 140.2             # h, a running total per quality
+  sensor.living_room_listening_cd_total: 98.7
+  sensor.living_room_listening_lossless_total: 61.0
+  sensor.living_room_listening_lossy_total: 212.5
 
   # awnings and their wind sensor
   cover.awning_living_room: closed
@@ -94,6 +109,14 @@ states:
   person.alex: home
   person.sam: not_home
 
+  # energy cost (SPEC-066): the price, the office desk's meter and the printer on it
+  sensor.electricity_price: 0.30                              # EUR/kWh
+  sensor.office_desk_energy: 12.4                             # kWh, total increasing
+  sensor.office_desk_power: 46                                # W, the desk with the printer idle
+  sensor.printer_print_status: idle
+  sensor.printer_task_name: phone-stand
+  sensor.printer_remaining_time: 0                            # min
+
   weather.forecast_home: partlycloudy
   calendar.family: "off"
 
@@ -109,6 +132,7 @@ attributes:
   siren.hall_siren: {friendly_name: Hall siren, supported_features: 19}
   person.alex: {friendly_name: Alex}
   person.sam: {friendly_name: Sam}
+  sensor.living_room_music_level: {friendly_name: Living room music level, unit_of_measurement: dB, state_class: measurement}
   media_player.living_room_speaker:
     friendly_name: Living room speaker
     volume_level: 0.25
@@ -129,6 +153,12 @@ attributes:
   plant.monstera: {friendly_name: Monstera, moisture: 38, conductivity: 820, brightness: 1400, temperature: 21.6, problem: none}
   plant.ficus: {friendly_name: Ficus, moisture: 45, conductivity: 640, brightness: 900, temperature: 21.2, problem: none}
   plant.basil: {friendly_name: Basil, moisture: 12, conductivity: 1100, brightness: 2300, temperature: 22.0, problem: moisture low}
+  sensor.electricity_price: {friendly_name: Electricity price, unit_of_measurement: EUR/kWh, state_class: measurement}
+  sensor.office_desk_energy: {friendly_name: Office desk energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
+  sensor.office_desk_power: {friendly_name: Office desk power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.printer_print_status: {friendly_name: Printer print status}
+  sensor.printer_task_name: {friendly_name: Printer task name}
+  sensor.printer_remaining_time: {friendly_name: Printer remaining time, unit_of_measurement: min}
   image.ramka_photo: {friendly_name: Ramka photo, entity_picture: media/ambient-sea.jpg}
   binary_sensor.awnings_wind: {device_class: safety, friendly_name: Awnings wind}
   cover.awning_living_room: {device_class: awning, friendly_name: Awning Living room, current_position: 0}

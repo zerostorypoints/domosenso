@@ -48,3 +48,20 @@ test("normalize keeps what it knows; watchHome gives the value and EMPTY without
   assert.deepEqual(seen[1].areas, { b: { type: "outside" } });
   stop();
 });
+
+test("SPEC-068: the home's translator is kept under media and saved by an administrator's Pocket", async () => {
+  const { normalize, saveMedia } = await import("./home-store.js");
+  assert.deepEqual(normalize({ media: { translation: "ai_task.local", other: 1 } }).media, { translation: "ai_task.local" });
+  assert.equal(normalize({ media: { translation: 3 } }).media, undefined);
+  let stored = { areas: { a: { type: "outside" } } };
+  const hass = { callWS: async (m) => {
+    if (m.type === "frontend/get_system_data") return { value: stored };
+    stored = m.value;
+    return null;
+  } };
+  await saveMedia(hass, { translation: "none" });
+  assert.deepEqual(stored.media, { translation: "none" });
+  assert.equal(stored.areas.a.type, "outside");
+  await saveMedia(hass, { translation: undefined });
+  assert.equal(stored.media, undefined);
+});

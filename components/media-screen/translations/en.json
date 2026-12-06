@@ -18,6 +18,40 @@
     "today_week": "today, {n} h this week",
     "volume": "Volume",
     "room": "Room level",
-    "no_player": "Set media_player in the card's configuration."
+    "no_player": "Set media_player in the card's configuration.",
+    "views": {
+      "level": {
+        "quiet": "Quiet",
+        "comfortable": "Comfortable",
+        "loud": "Loud",
+        "very_loud": "Very loud"
+      },
+      "peak_today": "Today's peak {n} dB",
+      "allowance": "of this week's listening allowance",
+      "evenings": "The last seven evenings, dB",
+      "bits": "{n}-bit",
+      "lossless": "Lossless",
+      "lossy": "Lossy",
+      "bitrate_now": "bitrate now",
+      "dynamics_now": "Dynamics now, crest in the room",
+      "squeezed": "squeezed",
+      "open": "open",
+      "level_now": "room level now",
+      "session_avg": "{n} dB this session",
+      "this_week": "this week",
+      "tracks": "{n} tracks",
+      "side": {
+        "waiting": "Waiting for the needle",
+        "playing": "on the turntable",
+        "ended": "Side finished",
+        "turn": "Time to turn it over"
+      },
+      "lyrics_looking": "Looking for the lyrics",
+      "lyrics_none": "No lyrics found for this track",
+      "lyrics_instrumental": "Instrumental",
+      "other": "Other"
+    },
+    "side_minutes": "{n} min into the side",
+    "side_ended": "Side finished after {n} min"
   }
 }

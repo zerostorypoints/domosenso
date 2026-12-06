@@ -26,3 +26,10 @@ outside:
   temperature: sensor.outside_temperature
   humidity: sensor.outside_humidity
 weather: weather.forecast_home
+energy:
+  price: sensor.electricity_price
+  loads:
+    - id: printer
+      label: 3D printer
+      meter: sensor.office_desk_energy
+      activity: sensor.printer_print_status

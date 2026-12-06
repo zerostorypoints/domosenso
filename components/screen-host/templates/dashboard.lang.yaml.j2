@@ -49,4 +49,21 @@ views:
           - {type: markdown, content: "&nbsp;"}
 [%- endif %]
 [%- endfor %]
+  # Amendment 2: the device's settings, for a phone: power, what it shows, the backlight and the
+  # room's sensors it follows (chosen here, none by default).
+  - title: [[ t('settings.title') | yaml ]]
+    path: settings
+    icon: mdi:cog-outline
+    cards:
+      - {type: tile, entity: input_boolean.[[ prefix ]]}
+      - {type: tile, entity: input_select.[[ prefix ]]_content, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_number.[[ prefix ]]_brightness, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+      - {type: tile, entity: input_select.[[ prefix ]]_presence, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_boolean.[[ prefix ]]_follow_presence}
+      - {type: tile, entity: input_number.[[ prefix ]]_presence_off_min, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+      - {type: tile, entity: input_select.[[ prefix ]]_light, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_boolean.[[ prefix ]]_auto_brightness}
+      - {type: tile, entity: input_number.[[ prefix ]]_brightness_dark, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+      - {type: tile, entity: input_number.[[ prefix ]]_brightness_day, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+      - {type: tile, entity: binary_sensor.[[ prefix ]]_alive}
 [%- endif %]

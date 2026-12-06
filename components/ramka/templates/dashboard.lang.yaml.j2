@@ -63,6 +63,8 @@
 [%- set air_many = air_rooms | length > 1 -%]
 [%- set exit_right = '/' ~ inputs.dashboard_path | default('dashboard-ramka') ~ '/ramka?disable_km' -%]
 [#- 0.28.0: power meters side by side where the mains card was, each opening its history on a tap. -#]
+[#- SPEC-066: the home's energy cost settings (price, loads) go to the cards that show energy. -#]
+[%- set energy = home.energy if (home is defined and home and home.energy is defined and home.energy) else none -%]
 [%- set power_meters = inputs.power_meters | default([]) -%]
 [%- if power_meters and inputs.mains is defined -%][[ fail('ramka: mains and power_meters both set: list the mains meter in power_meters (with its voltage) and drop mains') ]][%- endif -%]
 [%- for meter in power_meters -%]
@@ -413,6 +415,9 @@ views:
             [%- endfor %]
             [%- if inputs.trend_events | default([]) %]
             trend_events: [[ inputs.trend_events | yaml ]]
+            [%- endif %]
+            [%- if energy %]
+            energy: [[ energy | yaml ]]
             [%- endif %]
             grid_options: {columns: 16, rows: 4}
           [%- elif inputs.mains is defined %]
@@ -859,6 +864,9 @@ views:
             [%- if inputs.trend_events | default([]) %]
             trend_events: [[ inputs.trend_events | yaml ]]
             [%- endif %]
+            [%- if energy %]
+            energy: [[ energy | yaml ]]
+            [%- endif %]
             [%- endif %]
             items:
             [%- if status.dishwasher | default(none) %]
@@ -1136,6 +1144,9 @@ views:
             columns: 1
             compact: true
             lang: [[ lang ]]
+            [%- if energy %]
+            energy: [[ energy | yaml ]]
+            [%- endif %]
             [%- if not preview %]
             mode_entity: input_select.[[ p ]]_mode
             mode_state: controls

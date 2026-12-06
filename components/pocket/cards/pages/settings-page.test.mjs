@@ -241,7 +241,8 @@ test("two levels: Settings holds Appearance, the bar and a row per panel; each p
   const top = mount(settingsCtx());
   const shownGroups = (el) => [...el.querySelectorAll(".group")].filter((g) => !g.hidden).map((g) => g.classList[1]);
   assert.deepEqual(shownGroups(top), ["appearance", "device", "bar", "menu"], "the home's values are a step away");
-  assert.deepEqual(texts(top, ".menu .row .name"), ["Areas", "Quick actions", "Comfort ranges", "About"]);
+  assert.deepEqual([...top.querySelectorAll(".menu .row")].filter((r) => !r.hidden).map((r) => text(r.querySelector(".name"))),
+    ["Areas", "Quick actions", "Comfort ranges", "About"], "no Media without a translator to choose");
   assert.equal(text(top.querySelector(".menu [data-panel=comfort] small")), "2 areas · Air limits");
   assert.match(text(top.querySelector(".menu [data-panel=about] small")), /^Pocket /);
   assert.equal(top.querySelector(".back").hidden, true);
@@ -314,4 +315,29 @@ test("Areas: every area a row like the menu's; a row drills down to its own page
   assert.equal(drill.querySelector(".area-settings .type-row select").value, "inside");
   drill.querySelector(".back").click();
   assert.deepEqual(page.routes, ["#/settings/areas"]);
+});
+
+test("SPEC-068: Settings → Media, the home's lyrics translator: None or an ai_task, its source; read-only for a non-admin", async () => {
+  const ctx = settingsCtx({ routeId: "media" });
+  ctx.raw.states["ai_task.local"] = { state: "unknown", attributes: { friendly_name: "Local model" } };
+  ctx.config = { ...ctx.config, translation: "ai_task.local" };
+  const saved = [];
+  ctx.home = { ...(ctx.home ?? {}), admin: true, media: {}, setMedia: (patch) => { saved.push(patch); return Promise.resolve(); } };
+  const el = mount(ctx);
+  const group = el.querySelector(".media-settings");
+  assert.ok(group && !group.hidden);
+  assert.equal(text(el.querySelector(".back")), "Media");
+  const select = group.querySelector("select");
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["None", "Local model"]);
+  assert.equal(select.value, "ai_task.local");
+  assert.equal(text(group.querySelector("small")), "The home's default");
+  select.value = "none";
+  select.dispatchEvent(new Event("change"));
+  assert.deepEqual(saved, [{ translation: "none" }]);
+  const top = mount(settingsCtx());
+  assert.ok(top.querySelector(".menu [data-panel=media]").hidden);
+  ctx.home = { ...ctx.home, admin: false, media: { translation: "none" } };
+  const reader = mount(ctx);
+  assert.ok(reader.querySelector(".media-settings select").disabled);
+  assert.equal(text(reader.querySelector(".media-settings small")), "No translator");
 });
