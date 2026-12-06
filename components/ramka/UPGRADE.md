@@ -12,6 +12,9 @@ Newest first. Each entry says what changed and what a home that already runs the
 - A claim of the current cycle asks Home Assistant whether the Duty `claim` action takes
   `cycle_id` when the browser's list of actions does not say, and sends it if so. A wall tablet
   whose list was out of date sent claims without it, which a remote Duty entry refuses.
+- With `controls_layout: tiles`, the dishwasher and printer tiles among the controls carry the
+  home's `energy` settings (0.33.0, SPEC-066) like the status card does. Their dialogs showed no
+  energy or cost before.
 
 **Every home**: render, deploy (a new version directory holds the cards), reload the tablet. No
 input changes.

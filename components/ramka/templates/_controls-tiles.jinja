@@ -61,6 +61,9 @@
               start: script.[[ p ]]_status_trend_open
               timer: timer.[[ p ]]_status_trend
             [%- endif %]
+            [%- if energy %]
+            energy: [[ energy | yaml ]]
+            [%- endif %]
             grid_options: {columns: 6, rows: 3}
             items:
               - name: [[ appliance.label | default(default_name) | yaml ]]

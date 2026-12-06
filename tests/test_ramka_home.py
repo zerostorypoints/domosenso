@@ -179,3 +179,19 @@ def test_no_energy_without_home_inputs(tmp_path):
     del home["energy"]
     texts = _texts(tmp_path / "home", inputs, home=home)
     assert not [c for k in ("status-card", "power-card") for c in _cards(yaml.safe_load(texts["dashboard.en.yaml"]), k) if "energy" in c]
+
+
+def test_energy_reaches_the_appliance_tiles(tmp_path):
+    """SPEC-066: the dishwasher and printer tiles among the controls open the same dialogs as the
+    status card, so they carry the home's `energy` too; without it their dialogs show no cost."""
+    inputs = _inputs()
+    inputs["controls_layout"] = "tiles"
+    status = inputs.setdefault("status", {})
+    status["dishwasher"] = {"entity": "sensor.dishwasher", "claimable": "binary_sensor.dishwasher_duty_claimable",
+                            "cycles": "sensor.dishwasher_duty_total_cycles", "energy": "sensor.dishwasher_energy"}
+    status["printer"] = {"entity": "sensor.printer_status", "remaining": "sensor.printer_remaining_time"}
+    home = _home()
+    board = yaml.safe_load(_texts(tmp_path / "out", inputs, home=home)["dashboard.en.yaml"])
+    tiles = [c for c in _cards(board, "status-card") if c.get("appliance_tile")]
+    assert {next(iter(k for k in ("dishwasher", "printer") if k in c["items"][0])) for c in tiles} == {"dishwasher", "printer"}
+    assert all(c.get("energy") == home["energy"] for c in tiles)
