@@ -23,7 +23,7 @@ esphome:
   min_version: 2026.9.0
   project:
     name: domosenso.knob
-    version: 0.1.0  # the manifest's version (catalog_check)
+    version: 0.2.0  # the manifest's version (catalog_check)
 
 logger:
 

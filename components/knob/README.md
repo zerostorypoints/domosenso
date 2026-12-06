@@ -10,7 +10,7 @@ wheels. The room's player, lights, zones, scenes, sensors and shortcuts, and the
 shows, arrive from Home Assistant as data. The `domosenso_knob` integration builds them
 (https://github.com/docere-priv/domosenso-knob). A new area needs no firmware build.
 
-Built so far (SPEC-059 amendments 19 and 20, proposed; they replace the design of 0.1.0): the
+In 0.2.0 (SPEC-059 amendments 19 to 26; they replace the design of 0.1.0): the
 launcher with a live preview of the highlighted app, one gesture grammar, Media with Controls, Now
 playing and Sound, Light as the room's light and its zones, Room as Climate and Air quality, the
 shortcuts with their icons, a battery indicator with a clean power-down, protocol v2 with `hello`,
@@ -87,7 +87,7 @@ Keep the 16 MB file somewhere that is backed up, outside any repository.
 
 ### 3. The first flash, over USB: the factory image
 
-From a catalog checkout at the component's tag (`git checkout knob/0.1.0`), in download mode:
+From a catalog checkout at the component's tag (`git checkout knob/0.2.0`), in download mode:
 
 ```bash
 uvx --from esphome==2026.9.1 esphome run components/knob/esphome/knob.factory.yaml --device <port>
@@ -110,7 +110,7 @@ uvx esphome@2026.9.1 run <name>.yaml --device knob-<mac>.local   # or the knob's
 
 Every later firmware goes the same way, over the air, to `<name>.local`. The device file pulls the
 firmware as a remote package at the component's tag
-(`github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0`); a new
+(`github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.2.0`); a new
 component version is a new tag in that line and a new flash.
 
 ### 5. Adopt the knob in ESPHome

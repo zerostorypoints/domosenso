@@ -4,7 +4,7 @@
 # from Home Assistant as data (protocol v2: the knob's own room), built by the domosenso_knob
 # integration. SPEC-059.
 id: knob
-version: 0.1.0
+version: 0.2.0
 summary: A handheld round knob with a touch screen, a remote for its own room - the volume, the lights and their zones, the climate and air and the shortcuts - its content from Home Assistant
 description_key: meta.description
 photo: null
@@ -26,7 +26,7 @@ host:
 # (docs/integrate-a-device.md).
 integrations:
   - {name: esphome, source: core, setup: "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"}
-  - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", tested: "0.1.0", setup: "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v2: the integration release UPGRADE.md pairs with the firmware"}
+  - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", tested: "0.2.0", setup: "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v2: the integration release UPGRADE.md pairs with the firmware"}
 
 # One node per knob; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).
 inputs:

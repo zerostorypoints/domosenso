@@ -3,16 +3,16 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 Each entry carries the integration and firmware pairing of its version.
 
-## Unreleased (protocol v2)
+## 0.2.0: protocol v2, the sofa remote
 
 The sofa remote (SPEC-059 amendment 20): a launcher of apps in place of the menu, one gesture
 grammar, and a battery indicator. The firmware and `domosenso_knob` move to protocol v2
 **together**: a knob on v2 with an integration on v1 (or the other way round) shows "Update the
-integration". The release numbers are the owner's call; until then both read "unreleased".
+integration".
 
 | knob (firmware) | protocol | domosenso_knob |
 |---|---|---|
-| unreleased | v2 | unreleased |
+| 0.2.0 | v2 | 0.2.0 |
 
 What a home that runs 0.1.0 has to know:
 
@@ -94,7 +94,7 @@ both on a pair from this table; a mismatch shows "Update the integration" on the
 
 | knob (firmware) | protocol | domosenso_knob |
 |---|---|---|
-| unreleased | v2 | unreleased |
+| 0.2.0 | v2 | 0.2.0 |
 | 0.1.0 | v1 | 0.1.0 |
 
 Within protocol v1, keys are only added: an older firmware ignores what it does not know, and a

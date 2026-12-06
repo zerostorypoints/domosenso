@@ -9,7 +9,7 @@ import domosenso_render as dr
 REPO = Path(__file__).resolve().parent.parent
 COMP = REPO / "components" / "knob"
 DEMO_INPUTS = REPO / "examples" / "demo-home" / "inputs" / "knob.yaml"
-PACKAGE = "github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.1.0"
+PACKAGE = "github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.2.0"
 
 
 def demo_inputs() -> dict:
