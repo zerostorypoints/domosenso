@@ -40,6 +40,7 @@
   .meta { display: flex; align-items: center; gap: 18px; margin-top: 16px; font-size: 21px; }
   .meta .wx { display: flex; align-items: center; gap: 8px; }
   .meta .wx svg.i { width: 24px; height: 24px; stroke-width: 1.5; }
+  .meta .wx i { font-style: normal; }
   .meta .wx b { font-weight: 400; font-size: 24px; }
   .caption { margin-top: 10px; font-size: 14px; color: var(--muted); }
 
@@ -83,6 +84,18 @@
   .pics button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
   .pics button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
   .pics button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  /* Day mode: white frosted glass and dark type on the cards; the clock stays white on the picture. */
+  .stage[data-mode="day"] { --glass: rgba(255,255,255,.66); --edge: rgba(255,255,255,.7); --text: #17181C; --muted: rgba(23,24,28,.64);
+                            --faint: rgba(23,24,28,.45); --tungsten: #B8650A; --alert: #D63B2F; }
+  .stage[data-mode="day"] .right, .stage[data-mode="day"] .pill { color: var(--text); }
+  .stage[data-mode="day"] .left { color: #fff; }
+  .stage[data-mode="day"] .left .caption { color: rgba(255,255,255,.82); }
+  .stage[data-mode="day"] .room.out .v { color: #2E68C9; }
+  .stage[data-mode="day"] .tag { background: rgba(23,24,28,.06); }
+  .stage[data-mode="day"] .tag.on { background: rgba(184,101,10,.12); }
+  .stage[data-mode="day"] .play { background: #17181C; color: #fff; }
+  .stage[data-mode="day"] .np .prog { background: rgba(23,24,28,.15); }
+  .stage[data-mode="day"] .np .prog i { background: #17181C; }
 </style>
 </head>
 <body>
@@ -108,7 +121,7 @@
       <div class="left">
         <div class="pill"><svg class="i"><use href="#alert"/></svg><b>Office air is stale</b><span>open a window for 10 min</span></div>
         <div class="clock">21:13</div>
-        <div class="meta"><span>Sunday 6 December</span><span class="wx"><svg class="i"><use href="#fog"/></svg><b>−2°</b> fog</span></div>
+        <div class="meta"><span>Sunday 6 December</span><span class="wx"><svg class="i"><use href="#fog"/></svg><b>−2°</b> <i class="wxt">fog</i></span></div>
         <div class="caption" data-photo="Camargue, April 2022">Dusk, from the ambient album</div>
       </div>
 
@@ -151,6 +164,10 @@
   <button data-pic="demo" aria-pressed="true">Demo art</button>
   <button data-pic="photo" aria-pressed="false">Home photo</button>
 </div>
+<div class="pics" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button>
+  <button data-mode="day" aria-pressed="false">Day</button>
+</div>
 <p class="note">Alternative B: the whole screen is the photo and the house sits on it in frosted glass, like a picture frame with a caption.
   Static prototype at 1100 × 720 CSS px with made-up values.</p>
 <script>
@@ -159,17 +176,34 @@
   new ResizeObserver(fit).observe(wrap); fit();
 </script>
 <script>
-  // Demo art or a real home's photo: both picture sets of the same layout (?pic=photo opens the photo).
-  function pic(kind) {
-    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === kind)));
+  // The picture and the mode together: demo art follows the time of day (dusk at night, the meadow by day);
+  // the home photo stays. ?pic=photo and ?mode=day open a given state.
+  const MEADOW = "../../../../examples/demo-home/media/ambient-meadow.jpg";
+  const state = { pic: "demo", mode: "night" };
+  const stageEl = document.getElementById("stage");
+  function render() {
+    stageEl.dataset.mode = state.mode;
+    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === state.pic)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
     document.querySelectorAll("[data-photo]").forEach(el => {
-      const v = el.dataset[kind];
-      if (el.tagName === "IMG") { el.src = v; el.alt = el.dataset[kind + "Alt"]; } else el.textContent = v;
+      if (el.tagName === "IMG") {
+        el.src = state.pic === "photo" ? el.dataset.photo : (state.mode === "day" ? MEADOW : el.dataset.demo);
+        el.alt = state.pic === "photo" ? el.dataset.photoAlt : (state.mode === "day" ? "A green meadow under a bright sun, from the demo home's ambient pictures" : el.dataset.demoAlt);
+      } else {
+        el.textContent = state.pic === "photo" ? el.dataset.photo : (state.mode === "day" ? "Meadow, from the ambient album" : el.dataset.demo);
+      }
     });
+    document.querySelectorAll(".clock, .np-strip b").forEach(el => { el.textContent = state.mode === "day" ? "13:40" : "21:13"; });
+    document.querySelectorAll(".meta .wx b").forEach(el => { el.textContent = state.mode === "day" ? "4°" : "−2°"; });
+    document.querySelectorAll(".wxt").forEach(el => { el.textContent = state.mode === "day" ? "sunny" : "fog"; });
   }
   document.querySelectorAll("[data-photo]").forEach(el => { el.dataset.demo = el.tagName === "IMG" ? el.getAttribute("src") : el.textContent; if (el.tagName === "IMG") el.dataset.demoAlt = el.alt; });
-  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pic(b.dataset.pic); });
-  if (new URLSearchParams(location.search).get("pic") === "photo") pic("photo");
+  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.pic = b.dataset.pic; render(); } });
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  const q = new URLSearchParams(location.search);
+  if (q.get("pic") === "photo") state.pic = "photo";
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
 </script>
 </body>
 </html>

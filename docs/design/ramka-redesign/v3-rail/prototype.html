@@ -110,6 +110,31 @@
   .pics button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
   .pics button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
   .pics button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  /* Day mode: cool stone and white cards; the accent and the alarm darken to stay readable on white. */
+  .stage[data-mode="day"] { --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --text: #1A1B1F; --muted: #646872; --faint: #989BA3;
+                            --tungsten: #B8650A; --alert: #D63B2F; color: var(--text); }
+  .stage[data-mode="day"] .glass { text-shadow: none; }
+  .stage[data-mode="day"] .row.out { border-top-color: rgba(20,22,30,.1); }
+  .stage[data-mode="day"] .card { box-shadow: 0 1px 2px rgba(20,22,30,.06), 0 12px 28px rgba(20,22,30,.08); }
+  .stage[data-mode="day"] .row.out .v { color: #2E68C9; }
+  .stage[data-mode="day"] .glass { background: rgba(255,255,255,.74); border-color: rgba(255,255,255,.7); color: var(--text); }
+  .stage[data-mode="day"] .glass span { color: var(--muted); }
+  .stage[data-mode="day"] .glass .chip { background: rgba(214,59,47,.12); }
+  .stage[data-mode="day"] .music { color: var(--text); background: #fff; }
+  .stage[data-mode="day"] .music .bgart { opacity: .28; }
+  .stage[data-mode="day"] .music::after { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,.78)); }
+  .stage[data-mode="day"] .np-top span, .stage[data-mode="day"] .track span, .stage[data-mode="day"] .times { color: var(--muted); }
+  .stage[data-mode="day"] .prog { background: rgba(20,22,30,.12); }
+  .stage[data-mode="day"] .prog i { background: var(--text); }
+  .stage[data-mode="day"] .ctl button { color: var(--text); }
+  .stage[data-mode="day"] .play, .stage[data-mode="day"] .ctl .play { background: var(--text); color: #fff; }
+  .stage[data-mode="day"] .np-page { background: var(--bg); }
+  .stage[data-mode="day"] .np-page .bgart { opacity: .35; }
+  .stage[data-mode="day"] .np-page::after { background: linear-gradient(90deg, rgba(231,233,236,.2), rgba(231,233,236,.8)); }
+  .stage[data-mode="day"] .np-a, .stage[data-mode="day"] .np-strip { color: var(--muted); }
+  .stage[data-mode="day"] .np-strip b { color: var(--text); }
+  .stage[data-mode="day"] .rail a { color: var(--faint); }
+  .stage[data-mode="day"] .rail a[aria-current] { background: var(--card); color: var(--tungsten); box-shadow: 0 4px 14px rgba(20,22,30,.08); }
 </style>
 </head>
 <body>
@@ -214,6 +239,10 @@
   <button data-pic="demo" aria-pressed="true">Demo art</button>
   <button data-pic="photo" aria-pressed="false">Home photo</button>
 </div>
+<div class="pics" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button>
+  <button data-mode="day" aria-pressed="false">Day</button>
+</div>
 <p class="note">Alternative A: a narrow icon menu on the left (one icon per Ramka page, a red dot where something needs attention) and a wide letterbox photo.
   Static prototype at 1100 × 720 CSS px with made-up values.</p>
 <script>
@@ -222,17 +251,34 @@
   new ResizeObserver(fit).observe(wrap); fit();
 </script>
 <script>
-  // Demo art or a real home's photo: both picture sets of the same layout (?pic=photo opens the photo).
-  function pic(kind) {
-    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === kind)));
+  // The picture and the mode together: demo art follows the time of day (dusk at night, the meadow by day);
+  // the home photo stays. ?pic=photo and ?mode=day open a given state.
+  const MEADOW = "../../../../examples/demo-home/media/ambient-meadow.jpg";
+  const state = { pic: "demo", mode: "night" };
+  const stageEl = document.getElementById("stage");
+  function render() {
+    stageEl.dataset.mode = state.mode;
+    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === state.pic)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
     document.querySelectorAll("[data-photo]").forEach(el => {
-      const v = el.dataset[kind];
-      if (el.tagName === "IMG") { el.src = v; el.alt = el.dataset[kind + "Alt"]; } else el.textContent = v;
+      if (el.tagName === "IMG") {
+        el.src = state.pic === "photo" ? el.dataset.photo : (state.mode === "day" ? MEADOW : el.dataset.demo);
+        el.alt = state.pic === "photo" ? el.dataset.photoAlt : (state.mode === "day" ? "A green meadow under a bright sun, from the demo home's ambient pictures" : el.dataset.demoAlt);
+      } else {
+        el.textContent = state.pic === "photo" ? el.dataset.photo : (state.mode === "day" ? "Meadow, from the ambient album" : el.dataset.demo);
+      }
     });
+    document.querySelectorAll(".clock, .np-strip b").forEach(el => { el.textContent = state.mode === "day" ? "13:40" : "21:13"; });
+    document.querySelectorAll(".wx b, .wx-now").forEach(el => { el.dataset.night ??= el.textContent; el.textContent = state.mode === "day" ? "4°" : el.dataset.night; });
+    document.querySelectorAll(".wx span").forEach(el => { el.dataset.night ??= el.textContent; el.textContent = state.mode === "day" ? "Sunny, tomorrow 2°" : el.dataset.night; });
   }
   document.querySelectorAll("[data-photo]").forEach(el => { el.dataset.demo = el.tagName === "IMG" ? el.getAttribute("src") : el.textContent; if (el.tagName === "IMG") el.dataset.demoAlt = el.alt; });
-  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pic(b.dataset.pic); });
-  if (new URLSearchParams(location.search).get("pic") === "photo") pic("photo");
+  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.pic = b.dataset.pic; render(); } });
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  const q = new URLSearchParams(location.search);
+  if (q.get("pic") === "photo") state.pic = "photo";
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
 </script>
 </body>
 </html>

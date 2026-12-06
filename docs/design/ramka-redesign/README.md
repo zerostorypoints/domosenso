@@ -23,6 +23,14 @@ the maintainer's own, published here with their permission and with their EXIF d
 maintainer's photos in `.github/readme/`, they are the one exception to the catalog's rule that
 nothing from a real home goes in.
 
+**Night and day.** The same three options also have a *Mode* switch (or `?mode=day`). **Night** is
+the graphite set below. **Day** is cool stone `#E7E9EC` with white cards, near-black type
+`#1A1B1F` and a soft two-layer shadow; the accent darkens to `#B8650A` and the alarm to `#D63B2F`
+so both stay readable on white; on a picture, the glass turns white with dark type, and the clock
+stays white on the picture. The demo art follows the time (dusk at night, the meadow by day); the
+home photo stays. A warm cream background was avoided on purpose: it is the default of generated
+designs.
+
 ## The options
 
 | option | idea | files |
@@ -85,4 +93,5 @@ Reading behind the choices:
 3. The picture: the home's own albums, a calmer set chosen per season or time of day, or both?
 4. The accent: one fixed warm colour, or taken from the current picture or album cover?
 5. Typeface: Geist (used here), another modern sans, or keep the system font?
-6. Light mode: needed for daytime, or is the Ramka dark at all hours?
+6. Day mode: switch with the sun (as the Ramka's theme mode does today), with the room's light, or
+   only by hand? And does the day picture follow too?
