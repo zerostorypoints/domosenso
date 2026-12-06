@@ -11,6 +11,14 @@
 [%- set corner_name = name ~ ' corner correction' -%]
 [%- set grain_name = name ~ ' grain' -%]
 [%- set content_name = name ~ ' screen content' -%]
+[%- set view_name = name ~ ' view' -%]
+[%- set rotation_name = name ~ ' rotation' -%]
+[%- set rotation_s_name = name ~ ' rotation interval' -%]
+[%- set week_name = name ~ ' hearing this week' -%]
+[%- set energy_name = name ~ ' sound energy' -%]
+[%- set views = [('now_playing', 'Now playing', 'mdi:music-box-outline'), ('lyrics', 'Lyrics', 'mdi:text-long'), ('room', 'Room', 'mdi:ear-hearing'), ('sound', 'Sound', 'mdi:waveform'), ('listening', 'Listening', 'mdi:chart-bar'), ('vinyl', 'Vinyl', 'mdi:album')] -%]
+[%- set room = inputs.get('room_level_sensor') -%]
+[%- set presence = inputs.get('presence_sensor') -%]
 [%- set classes = [inputs['class'] | default('bar-1920x720')] -%]
 [%- set path = '/' ~ (inputs.dashboard_url | default('media-screen')) ~ '/0' -%]
 input_select:
@@ -24,6 +32,12 @@ input_select:
     name: [[ style_name | yaml ]]
     icon: mdi:palette-outline
     options: [From the cover, Black, Warm card]
+  # SPEC-066 (prototype): the view shown when rotation is off; it falls back to Now playing when the
+  # view has nothing to show (no lyrics, no record on the turntable).
+  [[ p ]]_view:
+    name: [[ view_name | yaml ]]
+    icon: mdi:view-carousel-outline
+    options: [Now playing, Lyrics, Room, Sound, Listening, Vinyl]
 
 input_number:
   # With "From the cover": how much of the cover's colour the background keeps; 0 is black.
@@ -44,12 +58,32 @@ input_number:
     step: 5
     unit_of_measurement: "%"
     mode: slider
+  # SPEC-066: seconds each view stays in rotation.
+  [[ p ]]_rotation_s:
+    name: [[ rotation_s_name | yaml ]]
+    icon: mdi:timer-sync-outline
+    min: 15
+    max: 600
+    step: 15
+    unit_of_measurement: s
+    mode: slider
 
 input_boolean:
   # A fine, still grain like a paper sleeve: uneven light shows less on a texture.
   [[ p ]]_grain:
     name: [[ grain_name | yaml ]]
     icon: mdi:texture-box
+  # SPEC-066: rotation through the views that are on and have something to show. No initial: the
+  # choices survive a restart (a new switch starts off; with every view off, now playing shows).
+  [[ p ]]_rotation:
+    name: [[ rotation_name | yaml ]]
+    icon: mdi:rotate-right
+[%- for id, label, icon in views %]
+[%- set view_switch = name ~ ' ' ~ (label | lower) %]
+  [[ p ]]_view_[[ id ]]:
+    name: [[ view_switch | yaml ]]
+    icon: [[ icon ]]
+[%- endfor %]
 
 template:
   - sensor:
@@ -65,3 +99,39 @@ template:
           label: [[ name | yaml ]]
           path: [[ path | yaml ]]
           classes: '{{ [[ classes | tojson ]] }}'
+[%- if room %]
+      # SPEC-066, room and ears: the sound energy at the seat (Pa2) for the weekly allowance of WHO-ITU
+      # H.870 (80 dB for 40 h = 1.6 Pa2h). An estimate: the room microphone is not A-weighted.
+      - name: [[ energy_name | yaml ]]
+        unique_id: [[ p ]]_sound_energy
+        default_entity_id: sensor.[[ p ]]_sound_energy
+        icon: mdi:ear-hearing
+        unit_of_measurement: "Pa²"
+        state_class: measurement
+        state: >-
+          {% set db = states([[ room | tojson ]]) | float(none) %}
+          {% if db is none[% if presence %] or is_state([[ presence | tojson ]], 'off')[% endif %] %}0{% else %}{{ (4e-10 * 10 ** (db / 10)) | round(12) }}{% endif %}
+      - name: [[ week_name | yaml ]]
+        unique_id: [[ p ]]_hearing_week
+        default_entity_id: sensor.[[ p ]]_hearing_week
+        icon: mdi:ear-hearing
+        unit_of_measurement: "%"
+        state_class: measurement
+        state: "{{ (states('sensor.[[ p ]]_hearing_week_energy') | float(0) / 1.6 * 100) | round(1) }}"
+
+sensor:
+  # The energy summed over time (Pa2h); the weekly meter below resets on Monday.
+  - platform: integration
+    source: sensor.[[ p ]]_sound_energy
+    name: [[ p ]]_sound_dose
+    unique_id: [[ p ]]_sound_dose
+    unit_time: h
+    method: left
+    round: 9
+
+utility_meter:
+  [[ p ]]_hearing_week_energy:
+    unique_id: [[ p ]]_hearing_week_energy
+    source: sensor.[[ p ]]_sound_dose
+    cycle: weekly
+[%- endif %]

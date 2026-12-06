@@ -42,6 +42,17 @@ inputs:
   # against the player's app_name, title and source. The pictures are the home's own files (an app's
   # logo is its owner's trademark; the catalog ships none).
   source_logos: {type: "map[string, string]", default: {}, example: {Netflix: /local/media-screen/logos/netflix.png}}
+  # SPEC-066 (prototype): the views beside now playing. Each is optional; a view without its data
+  # does not show.
+  room_level_sensor: {type: entity_id, default: null, example: sensor.living_room_music_level}   # dB at the seat, with statistics: the evenings and the weekly allowance
+  presence_sensor: {type: entity_id, default: null, example: binary_sensor.living_room_listening}  # when off, no sound energy counts
+  peak_sensor: {type: entity_id, default: null, example: sensor.living_room_audio_sensor_sound_peak}  # dBFS, like level_sensor: dynamics now
+  codec_sensor: {type: entity_id, default: null, example: sensor.living_room_codec}
+  bitrate_sensor: {type: entity_id, default: null, example: sensor.living_room_bitrate}
+  tracks_week: {type: entity_id, default: null, example: sensor.living_room_tracks_weekly}
+  source_totals: {type: "map[string, entity_id]", default: {}, example: {Spotify: sensor.living_room_listening_spotify_total}}
+  quality_totals: {type: "map[string, entity_id]", default: {}, example: {Lossless: sensor.living_room_listening_lossless_total}}
+  vinyl_sources: {type: "list[string]", default: [], example: [Analogue 1]}
 
 assistant:
   version: 1
@@ -69,6 +80,14 @@ provides:
     - {id: "input_number.<prefix>_background", stability: stable, note: "0-20 %: the cover's colour in the background (From the cover); 0 is black; not on the settings page (default 7)"}
     - {id: "input_number.<prefix>_corner", stability: stable, note: "0-100 %: darkens one corner against an uneven backlight"}
     - {id: "input_boolean.<prefix>_grain", stability: stable, note: "a still paper grain over the background"}
+    - {id: "input_select.<prefix>_view", stability: additive-only, note: "SPEC-066 prototype: Now playing | Lyrics | Room | Sound | Listening | Vinyl"}
+    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-066 prototype: each view on or off (now_playing, lyrics, room, sound, listening, vinyl)"}
+    - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-066 prototype: rotation through the available views"}
+    - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-066 prototype: seconds per view, 15-600"}
+    - {id: "sensor.<prefix>_hearing_week", stability: additive-only, note: "SPEC-066 prototype, with room_level_sensor: this week's share of the WHO-ITU H.870 allowance, %"}
+    - {id: "sensor.<prefix>_sound_energy", stability: internal, note: "Pa2 at the seat, for the allowance"}
+    - {id: "sensor.<prefix>_sound_dose", stability: internal, note: "Pa2h, the integration"}
+    - {id: "sensor.<prefix>_hearing_week_energy", stability: internal, note: "Pa2h this week, the weekly meter"}
     - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1: state the label; attributes screen_content 1, component, label, path, classes"}
 
 consumes: []

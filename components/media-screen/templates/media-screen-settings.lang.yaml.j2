@@ -21,6 +21,16 @@ views:
       - {type: tile, entity: input_select.[[ p ]]_background_style, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_boolean.[[ p ]]_grain}
       - {type: tile, entity: input_number.[[ p ]]_corner, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+      # SPEC-066 (prototype): which view shows, each view on or off, and the rotation.
+      - {type: tile, entity: input_select.[[ p ]]_view, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_boolean.[[ p ]]_rotation}
+      - {type: tile, entity: input_number.[[ p ]]_rotation_s, features_position: bottom, features: [{type: numeric-input, style: slider}]}
+[%- for id in ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'vinyl'] %]
+      - {type: tile, entity: input_boolean.[[ p ]]_view_[[ id ]]}
+[%- endfor %]
+[%- if inputs.get('room_level_sensor') %]
+      - {type: tile, entity: sensor.[[ p ]]_hearing_week}
+[%- endif %]
 [%- if host %]
       - {type: tile, entity: binary_sensor.[[ host ]]_alive}
 [%- endif %]

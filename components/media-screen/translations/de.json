@@ -18,6 +18,34 @@
     "today_week": "heute, {n} h diese Woche",
     "volume": "Lautstärke",
     "room": "Raumpegel",
-    "no_player": "media_player in der Kartenkonfiguration angeben."
+    "no_player": "media_player in der Kartenkonfiguration angeben.",
+    "views": {
+      "level": {
+        "quiet": "Leise",
+        "comfortable": "Angenehm",
+        "loud": "Laut",
+        "very_loud": "Sehr laut"
+      },
+      "peak_today": "Heute höchstens {n} dB",
+      "allowance": "des Hörbudgets dieser Woche",
+      "evenings": "Die letzten sieben Abende, dB",
+      "bits": "{n} Bit",
+      "lossless": "Verlustfrei",
+      "lossy": "Verlustbehaftet",
+      "bitrate_now": "Bitrate jetzt",
+      "dynamics_now": "Dynamik jetzt, Crest im Raum",
+      "squeezed": "gepresst",
+      "open": "offen",
+      "level_now": "Raumpegel jetzt",
+      "session_avg": "{n} dB in dieser Sitzung",
+      "this_week": "diese Woche",
+      "tracks": "{n} Titel",
+      "side": {
+        "waiting": "Warten auf die Nadel",
+        "playing": "auf dem Plattenteller",
+        "ended": "Seite zu Ende",
+        "turn": "Zeit zum Umdrehen"
+      }
+    }
   }
 }

@@ -1,0 +1,340 @@
+// The media screen's views beside now playing (SPEC-066, prototype): Room (the level now, the last
+// evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
+// level), Listening (this week's hours, sources as record spines, quality share) and Vinyl (the side
+// timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
+// colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
+
+import { RollingMean, levelWord } from "./lib/dose.js";
+import { parseLrc, lineAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
+import { Crest, CREST_MAX } from "./lib/dynamics.js";
+
+const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/,/g, " ") : "–");
+/** Hours: one decimal below 10, none above; no trailing .0. */
+const hrs = (h) => (Number.isFinite(h) ? fmt(h, h < 10 && Math.round(h * 10) % 10 ? 1 : 0) : "–");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/** The views' shared stylesheet, in the 720 px reference scaled to the class. */
+export function viewStyle(g) {
+  const s = (v) => Math.round(v * g.height / 720);
+  return `
+.view { position: absolute; inset: 0; background: var(--field); color: var(--ink); overflow: hidden;
+  font-family: Manrope, system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 1.2s ease; }
+.view.on { opacity: 1; }
+.serif { font-family: Newsreader, Georgia, serif; font-weight: 400; }
+.caption { position: absolute; left: ${s(96)}px; bottom: ${s(52)}px; right: ${s(96)}px; font-size: ${s(40)}px; color: var(--ink3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caption .serif { color: var(--ink2); margin-right: ${s(28)}px; }
+.quiet { color: var(--ink3); }
+
+/* room */
+.room .now { position: absolute; left: ${s(96)}px; top: ${s(92)}px; }
+.room .db { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.room .db small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
+.room .word { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; }
+.room .peak { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
+.room .evenings { position: absolute; left: ${s(800)}px; top: ${s(110)}px; width: ${s(520)}px; height: ${s(440)}px; }
+.room .ring { position: absolute; right: ${s(96)}px; top: ${s(96)}px; width: ${s(440)}px; height: ${s(440)}px; }
+.room .share { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.room .share b { font-size: ${s(118)}px; font-weight: 500; line-height: 1; }
+.room .share span { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(16)}px; line-height: 1.2; max-width: ${s(260)}px; }
+
+/* lyrics */
+.lyrics .art { position: absolute; left: ${g.inset}px; top: ${g.inset}px; width: ${g.cover - 2 * g.inset}px; height: ${g.cover - 2 * g.inset}px; object-fit: cover; }
+.lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
+  display: flex; flex-direction: column; justify-content: center; }
+.lyrics .prev, .lyrics .next { font-size: ${s(50)}px; line-height: 1.2; color: var(--ink3); min-height: ${s(60)}px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyrics .prev { opacity: 0.55; }
+.lyrics .cur { font-size: ${s(98)}px; line-height: 1.08; margin: ${s(30)}px 0; min-height: ${s(106)}px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.35s ease; }
+.lyrics .caption { left: ${g.cover + g.side}px; }
+
+/* sound */
+.sound .row { position: absolute; left: ${s(96)}px; right: ${s(96)}px; top: ${s(96)}px; bottom: ${s(150)}px; display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr; column-gap: ${s(96)}px; }
+.sound .inst { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; }
+.sound .codec { font-size: ${s(150)}px; line-height: 0.9; }
+.sound .depth { font-size: ${s(58)}px; color: var(--ink2); margin-top: ${s(26)}px; }
+.sound .big { font-size: ${s(96)}px; font-weight: 500; line-height: 1; }
+.sound .big small { font-size: ${s(44)}px; color: var(--ink3); margin-left: ${s(12)}px; font-weight: 500; }
+.sound .label { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(18)}px; }
+.sound .kbps { margin-top: ${s(64)}px; }
+.sound .scale { margin-top: ${s(38)}px; width: 100%; height: ${s(200)}px; }
+
+/* listening */
+.listening .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; }
+.listening .h { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.listening .h small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
+.listening .wk { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; }
+.listening .tracks { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
+.listening .shelf { position: absolute; left: ${s(800)}px; right: ${s(96)}px; top: ${s(96)}px; height: ${s(380)}px;
+  display: flex; align-items: flex-end; gap: ${s(10)}px; }
+.listening .spine { position: relative; height: 100%; flex: none; border-radius: ${s(3)}px; background: var(--fill); }
+.listening .spine:nth-child(2n) { background: var(--tint); }
+.listening .spine span { position: absolute; left: 50%; bottom: ${s(18)}px; transform-origin: 0 50%; transform: rotate(-90deg) translateY(-50%);
+  font-size: ${s(30)}px; font-weight: 600; color: var(--field); white-space: nowrap; }
+.listening .spine i { position: absolute; top: ${-s(46)}px; left: 0; font-style: normal; font-size: ${s(30)}px; color: var(--ink3); white-space: nowrap; }
+.listening .quality { position: absolute; left: ${s(800)}px; right: ${s(96)}px; top: ${s(506)}px; }
+.listening .qbar { display: flex; height: ${s(12)}px; border-radius: ${s(6)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 25%, transparent); }
+.listening .qbar b { height: 100%; background: var(--ink2); }
+.listening .qbar b:nth-child(2) { background: var(--tint); } .listening .qbar b:nth-child(3) { background: var(--fill); } .listening .qbar b:nth-child(4) { background: var(--ink3); }
+.listening .qtext { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(18)}px; display: flex; flex-wrap: wrap; column-gap: ${s(40)}px; }
+
+/* vinyl */
+.vinyl canvas { position: absolute; left: ${s(40)}px; top: 0; }
+.vinyl .side { position: absolute; left: ${s(860)}px; right: ${s(96)}px; top: 0; bottom: ${s(80)}px; display: flex; flex-direction: column; justify-content: center; }
+.vinyl .min { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.vinyl .min small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
+.vinyl .say { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; line-height: 1.1; }
+.vinyl .hint { font-size: ${s(42)}px; color: var(--ink3); margin-top: ${s(26)}px; }
+@media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
+`;
+}
+
+class View {
+  constructor(deck, name) {
+    this.deck = deck; this.name = name; this.g = deck._geo;
+    this.el = document.createElement("div"); this.el.className = `view ${name}`;
+    this.s = (v) => Math.round(v * this.g.height / 720);
+  }
+  t(key, vars) { return this.deck._t(key, vars); }
+  caption(track) {
+    if (!track?.title) return "";
+    return `<div class="caption"><span class="serif">${esc(track.title)}</span>${esc(track.artist || "")}</div>`;
+  }
+  update() {}
+  frame() {}
+}
+
+export class RoomView extends View {
+  constructor(deck) {
+    super(deck, "room");
+    this.mean = new RollingMean(180000);
+    this.el.innerHTML = `<div class="now"><div class="db"><span class="v">–</span><small>dB</small></div><div class="word serif"></div>
+      <div class="peak quiet"></div></div><canvas class="evenings"></canvas>
+      <div class="ring"><canvas></canvas><div class="share"><b></b><span></span></div></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  update(d) {
+    const now = Date.now();
+    this.mean.add(now, d.levelDb);
+    const lvl = this.mean.value(now);
+    this.$(".db .v").textContent = fmt(lvl);
+    const word = levelWord(lvl);
+    this.$(".word").textContent = word ? this.t(`card.views.level.${word}`) : "";
+    this.$(".peak").textContent = Number.isFinite(d.peakToday) ? this.t("card.views.peak_today", { n: fmt(d.peakToday) }) : "";
+    const share = d.weekShare;
+    this.$(".share b").textContent = Number.isFinite(share) ? `${fmt(share)} %` : "–";
+    this.$(".share span").textContent = this.t("card.views.allowance");
+    this.share = share; this.evenings = d.evenings || []; this.dirty = true;
+  }
+  frame() {
+    if (!this.dirty) return; this.dirty = false;
+    const s = this.s, cs = getComputedStyle(this.el);
+    const col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    // the ring: this week's allowance, one thin arc
+    const rc = this.$(".ring canvas"), R = s(440);
+    rc.width = rc.height = R; const r = rc.getContext?.("2d"); if (!r) return; r.clearRect(0, 0, R, R);
+    r.lineCap = "round"; r.lineWidth = s(8); r.strokeStyle = col("--ink3"); r.globalAlpha = 0.22;
+    r.beginPath(); r.arc(R / 2, R / 2, R / 2 - s(12), 0, Math.PI * 2); r.stroke();
+    const f = Math.max(0, Math.min(1, (this.share || 0) / 100));
+    if (f > 0) { r.globalAlpha = 1; r.lineWidth = s(12); r.strokeStyle = col("--tint");
+      r.beginPath(); r.arc(R / 2, R / 2, R / 2 - s(12), -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); r.stroke(); }
+    // the evenings: a low-high line and the mean as a dot, 30-100 dB, with 80 dB marked
+    const ec = this.$(".evenings"), W = s(520), H = s(440), top = s(40), bottom = s(70);
+    ec.width = W; ec.height = H; const e = ec.getContext?.("2d"); if (!e) return; e.clearRect(0, 0, W, H);
+    const y = (db) => top + (H - top - bottom) * (1 - (Math.max(30, Math.min(100, db)) - 30) / 70);
+    e.font = `500 ${s(30)}px Manrope, sans-serif`; e.fillStyle = col("--ink3"); e.textAlign = "left";
+    e.fillText(this.t("card.views.evenings"), 0, s(26));
+    e.setLineDash([s(4), s(8)]); e.strokeStyle = col("--ink3"); e.globalAlpha = 0.5; e.lineWidth = 1;
+    e.beginPath(); e.moveTo(0, y(80)); e.lineTo(W - s(56), y(80)); e.stroke(); e.setLineDash([]);
+    e.globalAlpha = 1; e.textAlign = "right"; e.fillText("80", W, y(80) + s(10));
+    const n = this.evenings.length, step = (W - s(80)) / Math.max(1, n);
+    this.evenings.forEach((ev, i) => {
+      const x = step * (i + 0.5);
+      e.textAlign = "center"; e.fillStyle = col("--ink3");
+      e.fillText(ev.date.toLocaleDateString(this.deck._locale(), { weekday: "short" }).slice(0, 2), x, H - s(14));
+      if (ev.mean === null) { e.globalAlpha = 0.4; e.beginPath(); e.arc(x, H - bottom - s(4), s(3), 0, Math.PI * 2); e.fill(); e.globalAlpha = 1; return; }
+      e.strokeStyle = col("--ink3"); e.lineWidth = s(4); e.lineCap = "round";
+      e.beginPath(); e.moveTo(x, y(ev.min)); e.lineTo(x, y(ev.max)); e.stroke();
+      e.fillStyle = col("--tint"); e.beginPath(); e.arc(x, y(ev.mean), s(12), 0, Math.PI * 2); e.fill();
+    });
+  }
+}
+
+export class LyricsView extends View {
+  constructor(deck) {
+    super(deck, "lyrics");
+    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="next serif"></div></div><div class="cap"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2;
+  }
+  /** Asks LRCLIB once per track; `available` says whether there is something to show. */
+  async load(track) {
+    const key = [track.title, track.artist, track.album, Math.round(track.duration || 0)].join("|");
+    if (key === this.key) return; this.key = key; this.lines = null; this.plain = null; this.shown = -2;
+    if (this.cache.has(key)) return this._use(this.cache.get(key));
+    const url = lrclibUrl(track);
+    if (!url || !globalThis.fetch) return;
+    let rec = null;
+    try { const r = await fetch(url); if (r.ok) rec = await r.json(); } catch (err) { /* offline: no lyrics */ }
+    this.cache.set(key, rec);
+    if (this.key === key) this._use(rec);
+  }
+  _use(rec) {
+    if (!rec || rec.instrumental) return;
+    const lines = parseLrc(rec.syncedLyrics);
+    if (lines.length) this.lines = lines;
+    else if (rec.plainLyrics) this.plain = String(rec.plainLyrics).split(/\r?\n/).filter((l) => l.trim());
+    this.deck._refresh();
+  }
+  get available() { return !!(this.lines || this.plain); }
+  update(d) {
+    this.player = d.player; this.track = d.track;
+    const art = d.track?.art || "";
+    if (art && this.$(".art").getAttribute("src") !== art) this.$(".art").src = art;
+    this.$(".art").style.display = art ? "" : "none";
+    this.$(".cap").innerHTML = this.caption(d.track);
+  }
+  frame() {
+    if (!this.player) return;
+    const pos = positionNow(this.player.attributes, this.player.state, Date.now());
+    let i = -1, list = null;
+    if (this.lines) { list = this.lines.map((l) => l.text); i = pos === null ? -1 : lineAt(this.lines, pos); }
+    else if (this.plain) {
+      list = this.plain; const dur = Number(this.player.attributes?.media_duration);
+      i = pos !== null && dur > 0 ? Math.min(list.length - 1, Math.floor((pos / dur) * list.length)) : 0;
+    }
+    if (!list || i === this.shown) return;
+    this.shown = i;
+    const cur = this.$(".cur");
+    cur.style.opacity = 0;
+    setTimeout(() => {
+      this.$(".prev").textContent = list[i - 1] ?? "";
+      cur.textContent = i < 0 ? "" : (list[i] || "♪");
+      this.$(".next").textContent = list[i + 1] ?? "";
+      cur.style.opacity = 1;
+    }, 300);
+  }
+}
+
+export class SoundView extends View {
+  constructor(deck) {
+    super(deck, "sound");
+    this.crest = new Crest(); this.session = new RollingMean(3 * 3600000); this.now = new RollingMean(10000); this.needle = null;
+    this.el.innerHTML = `<div class="row">
+      <div class="inst"><div class="codec serif"></div><div class="depth"></div><div class="kbps big"></div><div class="label klabel"></div></div>
+      <div class="inst"><div class="big crest"></div><canvas class="scale"></canvas><div class="label clabel"></div></div>
+      <div class="inst"><div class="big lnow"></div><div class="label llabel"></div><div class="label lsession"></div></div>
+    </div><div class="cap"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  update(d) {
+    const now = Date.now();
+    const codec = String(d.codec || "");
+    const name = /flac/i.test(codec) ? "FLAC" : /alac/i.test(codec) ? "ALAC" : /aac/i.test(codec) ? "AAC" : /mp3|mpeg/i.test(codec) ? "MP3"
+      : /wav|pcm/i.test(codec) ? "PCM" : /dsd|dsf|dff/i.test(codec) ? "DSD" : codec.split(/[\s(]/)[0] || "–";
+    this.$(".codec").textContent = name;
+    const bits = (codec.match(/(\d{2})\s*-?\s*bit/i) || [])[1];
+    const lossy = /aac|mp3|mpeg|ogg|vorbis|opus/i.test(codec);
+    this.$(".depth").textContent = bits ? this.t("card.views.bits", { n: bits }) : codec ? this.t(lossy ? "card.views.lossy" : "card.views.lossless") : "";
+    const kbps = Number(d.bitrate);
+    this.$(".kbps").innerHTML = kbps > 0 ? `${fmt(kbps)}<small>kbps</small>` : "";
+    this.$(".klabel").textContent = kbps > 0 ? this.t("card.views.bitrate_now") : "";
+    const c = this.crest.feed(d.levelFs, d.peakFs, now);
+    this.$(".crest").innerHTML = Number.isFinite(c) ? `${fmt(c)}<small>dB</small>` : "–";
+    this.$(".clabel").textContent = this.t("card.views.dynamics_now");
+    this.target = c;
+    this.session.add(now, d.levelDb); this.now.add(now, d.levelDb);
+    const ln = this.now.value(now), ls = this.session.value(now);
+    this.$(".lnow").innerHTML = Number.isFinite(ln) ? `${fmt(ln)}<small>dB</small>` : "–";
+    this.$(".llabel").textContent = this.t("card.views.level_now");
+    this.$(".lsession").textContent = Number.isFinite(ls) ? this.t("card.views.session_avg", { n: fmt(ls) }) : "";
+    this.$(".cap").innerHTML = this.caption(d.track);
+  }
+  frame(dt) {
+    if (!Number.isFinite(this.target)) return;
+    this.needle = this.needle === null ? this.target : this.needle + (this.target - this.needle) * Math.min(1, dt * 1.5);
+    const cv = this.$(".scale"), s = this.s, W = cv.clientWidth || s(760), H = s(200);
+    if (cv.width !== W) cv.width = W; cv.height = H;
+    const x = cv.getContext?.("2d"), cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    if (!x) return;
+    x.clearRect(0, 0, W, H);
+    const px = (v) => s(8) + (W - s(16)) * v / CREST_MAX, base = s(120);
+    x.strokeStyle = col("--ink3"); x.fillStyle = col("--ink3"); x.font = `500 ${s(30)}px Manrope, sans-serif`; x.textAlign = "center";
+    for (let v = 0; v <= CREST_MAX; v++) {
+      const tall = v % 5 === 0; x.lineWidth = tall ? 2 : 1; x.globalAlpha = tall ? 0.9 : 0.45;
+      x.beginPath(); x.moveTo(px(v), base); x.lineTo(px(v), base - (tall ? s(34) : s(16))); x.stroke();
+      if (tall) { x.globalAlpha = 0.9; x.fillText(String(v), px(v), base + s(44)); }
+    }
+    x.globalAlpha = 0.7; x.textAlign = "left"; x.fillText(this.t("card.views.squeezed"), 0, H - s(4));
+    x.textAlign = "right"; x.fillText(this.t("card.views.open"), W, H - s(4));
+    x.globalAlpha = 1; x.strokeStyle = col("--tint"); x.lineWidth = s(6); x.lineCap = "round";
+    x.beginPath(); x.moveTo(px(this.needle), base + s(6)); x.lineTo(px(this.needle), s(6)); x.stroke();
+  }
+}
+
+export class ListeningView extends View {
+  constructor(deck) {
+    super(deck, "listening");
+    this.el.innerHTML = `<div class="hours"><div class="h"><span class="v">–</span><small>h</small></div><div class="wk serif"></div><div class="tracks quiet"></div></div>
+      <div class="shelf"></div><div class="quality"><div class="qbar"></div><div class="qtext"></div></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  update(d) {
+    this.$(".h .v").textContent = hrs(d.hoursWeek);
+    this.$(".wk").textContent = this.t("card.views.this_week");
+    this.$(".tracks").textContent = Number.isFinite(d.tracksWeek) ? this.t("card.views.tracks", { n: fmt(d.tracksWeek) }) : "";
+    const src = (d.sources || []).filter((x) => x.hours > 0.05).sort((a, b) => b.hours - a.hours);
+    const total = src.reduce((s, x) => s + x.hours, 0), shelf = this.$(".shelf");
+    const width = (shelf.clientWidth || this.s(1024)) - this.s(10) * Math.max(0, src.length - 1);
+    shelf.innerHTML = src.map((x) => {
+      const w = Math.max(this.s(26), Math.round(width * x.hours / (total || 1)));
+      return `<div class="spine" style="width:${w}px"><i>${hrs(x.hours)} h</i>${w >= this.s(44) ? `<span>${esc(x.label)}</span>` : ""}</div>`;
+    }).join("");
+    const q = (d.quality || []).filter((x) => x.hours > 0.05), qt = q.reduce((s, x) => s + x.hours, 0);
+    this.$(".qbar").innerHTML = q.map((x) => `<b style="width:${(100 * x.hours / (qt || 1)).toFixed(2)}%"></b>`).join("");
+    this.$(".qtext").innerHTML = q.map((x) => `<span>${esc(x.label)} ${fmt(100 * x.hours / (qt || 1))} %</span>`).join("");
+  }
+}
+
+export class VinylView extends View {
+  constructor(deck) {
+    super(deck, "vinyl");
+    this.el.innerHTML = `<canvas></canvas><div class="side"><div class="min"></div><div class="say serif"></div><div class="hint"></div></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.side = { state: "off" };
+  }
+  update(d) {
+    this.side = d.side || { state: "off" };
+    const st = this.side.state;
+    const m = st === "playing" ? Math.floor(this.side.elapsedS / 60) : st === "ended" ? Math.round((this.side.lengthS || 0) / 60) : null;
+    this.$(".min").innerHTML = m === null ? "" : `${m}<small>min</small>`;
+    this.$(".say").textContent = this.t(`card.views.side.${st === "off" ? "waiting" : st}`);
+    this.$(".hint").textContent = st === "ended" ? this.t("card.views.side.turn") : "";
+    this.dirty = true;
+  }
+  frame() {
+    if (!this.dirty && this.side.state !== "playing") return; this.dirty = false;
+    const s = this.s, H = this.g.height, W = s(780), cv = this.$("canvas");
+    cv.width = W; cv.height = H;
+    const x = cv.getContext?.("2d"), cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    if (!x) return;
+    const cx = s(400), cy = H / 2, R = s(320), label = s(108);
+    x.clearRect(0, 0, W, H);
+    x.strokeStyle = col("--ink3"); x.lineWidth = 1;
+    for (let r = R; r > label + s(16); r -= s(6)) { x.globalAlpha = 0.12 + 0.08 * ((R - r) % s(36) === 0); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke(); }
+    x.globalAlpha = 1; x.fillStyle = col("--fill"); x.beginPath(); x.arc(cx, cy, label, 0, Math.PI * 2); x.fill();
+    x.fillStyle = col("--field"); x.beginPath(); x.arc(cx, cy, s(8), 0, Math.PI * 2); x.fill();
+    // the stylus walks from the edge to the label over a typical side (22 min)
+    const st = this.side.state, f = st === "playing" ? Math.min(1, this.side.elapsedS / 1320) : st === "ended" ? 1 : 0;
+    const r = R - s(10) - f * (R - label - s(30)), ang = -Math.PI / 5;
+    const sx = cx + r * Math.cos(ang), sy = cy + r * Math.sin(ang), px = cx + s(330), py = cy - s(300);
+    x.strokeStyle = col("--tint"); x.globalAlpha = 0.35; x.lineWidth = s(10);
+    x.beginPath(); x.arc(cx, cy, r, ang - 0.25, ang + 0.25); x.stroke();
+    x.globalAlpha = 1; x.lineWidth = s(5); x.lineCap = "round";
+    x.beginPath(); x.moveTo(px, py); x.lineTo(sx, sy); x.stroke();
+    x.fillStyle = col("--tint"); x.beginPath(); x.arc(px, py, s(14), 0, Math.PI * 2); x.fill();
+  }
+}
+
