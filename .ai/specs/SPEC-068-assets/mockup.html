@@ -1,0 +1,102 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Pocket listening mockup</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1c1f24;--mut:#6b7280;--line:#eceef1;--acc:#2f7cf6;--warn:#f59e0b;--ok:#10b981;--chip:#eef1f5}
+[data-theme=dark]{--bg:#0f1115;--card:#191c22;--fg:#eef0f3;--mut:#9aa1ab;--line:#262a31;--acc:#5b9bff;--warn:#fbbf24;--ok:#34d399;--chip:#22262d}
+*{box-sizing:border-box}body{margin:0;background:#888;display:flex;gap:24px;padding:24px;font-family:-apple-system,system-ui,Roboto,sans-serif}
+.ph{width:390px;height:844px;background:var(--bg);color:var(--fg);border-radius:28px;overflow:hidden;position:relative;padding:54px 16px 0}
+.top{display:flex;align-items:center;gap:10px;height:44px}.top h1{font-size:22px;margin:0;flex:1;font-weight:650}
+.ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mut)}
+.ib svg{width:22px;height:22px}
+.pill{height:36px;border-radius:18px;background:var(--chip);display:flex;align-items:center;gap:6px;padding:0 12px;font-size:14px;color:var(--fg)}
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin:10px 0 14px}
+.seg b{flex:1;text-align:center;font-size:14px;font-weight:550;padding:9px 0;border-radius:9px;color:var(--mut)}
+.seg b.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+.art{width:100%;aspect-ratio:1;border-radius:12px;background:linear-gradient(#1d3557,#457b9d 60%,#e9c46a);position:relative;overflow:hidden}
+.art:after{content:"";position:absolute;left:62%;top:52%;width:22%;height:22%;border-radius:50%;background:#f4a261}
+.art:before{content:"";position:absolute;left:0;right:0;bottom:0;height:24%;background:#264653;border-radius:40% 60% 0 0/30% 40% 0 0}
+.t1{font-size:20px;font-weight:650;margin:12px 0 2px}.t2{font-size:16px;color:var(--mut)}
+.fmt{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--mut);margin-top:8px;min-height:44px}
+.fmt i{font-style:normal;color:var(--fg)}
+.prog{height:4px;background:var(--line);border-radius:2px;margin:6px 0 4px}.prog b{display:block;height:100%;width:38%;background:var(--acc);border-radius:2px}
+.times{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.tr{display:flex;align-items:center;justify-content:center;gap:28px;margin:6px 0}
+.play{width:64px;height:64px;border-radius:50%;background:var(--acc);display:grid;place-items:center;color:#fff}
+.vol{display:flex;align-items:center;gap:10px;height:44px}.vol .s{flex:1;height:8px;border-radius:4px;background:var(--line)}.vol .s b{display:block;width:32%;height:100%;background:var(--fg);border-radius:4px}
+h3{font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:16px 2px 8px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{height:44px;border-radius:22px;padding:0 16px;display:flex;align-items:center;background:var(--chip);font-size:15px}
+.chip.on{background:var(--acc);color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:15px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}.row span{color:var(--mut)}
+.sw{width:44px;height:26px;border-radius:13px;background:var(--line);position:relative}.sw:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw.on{background:var(--ok)}.sw.on:after{left:21px}
+.mini{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:8px;margin-bottom:12px}
+.mini .a{width:44px;height:44px;border-radius:8px;background:linear-gradient(#1d3557,#457b9d 60%,#e9c46a)}
+.mini .w{flex:1;min-width:0}.mini .w b{display:block;font-size:15px}.mini .w span{font-size:13px;color:var(--mut)}
+.mini .p{width:48px;height:48px;border-radius:50%;background:var(--chip);display:grid;place-items:center}
+.mini .v{display:flex;align-items:center;gap:2px;font-size:15px;font-variant-numeric:tabular-nums}.mini .v i{width:32px;height:44px;display:grid;place-items:center;font-style:normal;color:var(--mut);font-size:20px}
+.lyr p{margin:0 0 14px;font-size:19px;line-height:1.3;color:var(--mut)}
+.lyr p.cur{color:var(--fg);font-size:26px;font-weight:650}
+.lyr p small{display:block;font-size:15px;color:var(--mut);font-weight:400;margin-top:3px;font-style:italic}
+.lyr p.cur small{color:var(--acc)}
+.note{font-size:12.5px;color:var(--mut);margin:4px 2px}
+.ring{display:flex;align-items:center;gap:16px}
+.days{display:flex;align-items:flex-end;gap:8px;height:90px;margin-top:12px}.days div{flex:1;text-align:center;font-size:12px;color:var(--mut)}
+.days b{display:block;border-radius:5px;background:var(--line);margin-bottom:6px}.days b.f{background:var(--acc)}
+.big{font-size:40px;font-weight:650;font-variant-numeric:tabular-nums}.big small{font-size:16px;color:var(--mut);font-weight:500;margin-left:6px}
+.src{display:grid;grid-template-columns:84px 1fr 48px;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.src .bar{height:12px;border-radius:6px;position:relative}.src .bar b{position:absolute;inset:0;border-radius:6px}
+.src .h{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.qbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0}
+.clock{display:flex;align-items:flex-end;gap:3px;height:60px}.clock b{flex:1;background:var(--acc);border-radius:2px;opacity:.75}
+.bar0{position:absolute;left:0;right:0;bottom:0;height:84px;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;font-size:11px;color:var(--mut)}
+.bar0 div{text-align:center}.bar0 div.on{color:var(--acc)}.bar0 i{display:block;width:24px;height:24px;margin:0 auto 4px;border-radius:7px;background:currentColor;opacity:.35}
+.bar0 div.on i{opacity:1}
+</style></head><body>
+<script>
+const dark = new URLSearchParams(location.search).get("theme") === "dark";
+const I = { menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M9 20h6"/></svg>',
+  tr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5h9M8.5 5v2c0 4-2 7-5 8M6 9c1 2.5 3 4 6 5M13 20l4-9 4 9M14.5 17h5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M6 6h2v12H6zM9.5 12L19 6v12z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M16 6h2v12h-2zM5 6l9.5 6L5 18z"/></svg>' };
+const hdr = (title, act = "") => `<div class="top"><div class="ib">${I.menu}</div><h1>${title}</h1>${act}</div>`;
+const seg = (on) => `<div class="seg">${["Media", "Lyrics", "Sound", "Week"].map((s) => `<b class="${s === on ? "on" : ""}">${s}</b>`).join("")}</div>`;
+const mini = `<div class="mini"><div class="a"></div><div class="w"><b>Harbour Lights</b><span>The Paper Boats</span></div><div class="p">${I.pause}</div><div class="v"><i>−</i>32<i>+</i></div></div>`;
+const bar = (on) => `<div class="bar0">${["Home", "Media", "Climate", "Settings"].map((s) => `<div class="${s === on ? "on" : ""}"><i></i>${s}</div>`).join("")}</div>`;
+const show = `<div class="ib" style="color:var(--acc)" title="Show on screen">${I.screen}</div>`;
+const S = { Spotify: "#86b38f", Qobuz: "#8fa9d4", Vinyl: "#d4948a", Radio: "#cdc38a" };
+const phones = [
+  // Media
+  hdr("Media", '<div class="pill">Living room ▾</div>') + seg("Media") +
+  `<div class="card" style="padding:12px"><div class="art" style="width:150px;float:left;margin-right:14px"></div><div class="t1" style="margin-top:4px">Harbour Lights</div><div class="t2">The Paper Boats</div><div class="t2" style="font-size:14px">Slower Rhymes</div>
+   <div style="clear:both"></div><div class="fmt"><span><i>FLAC 24-bit</i> · 2 117 kbps · Jazz</span><span>›</span></div>
+   <div class="prog"><b></b></div><div class="times"><span>1:34</span><span>4:08</span></div>
+   <div class="tr">${I.prev}<div class="play">${I.pause}</div>${I.next}</div><div class="vol">🔈<div class="s"><b></b></div><span style="font-variant-numeric:tabular-nums">32</span></div></div>
+   <h3>On the screen</h3><div class="card"><div class="chips"><div class="chip on">Now playing</div><div class="chip">Lyrics</div><div class="chip">Room</div><div class="chip">Listening</div><div class="chip">Sound</div></div>
+   <div class="row" style="margin-top:8px"><b style="font-weight:500">Rotation</b><div class="sw"></div></div><div class="row"><b style="font-weight:500">Screen settings</b><span>Sleeve, Black ›</span></div></div>` + bar("Media"),
+  // Lyrics
+  hdr("Media", `<div class="ib" style="color:var(--acc)" title="Translate">${I.tr}</div>${show}`) + seg("Lyrics") + mini +
+  `<div class="lyr" style="padding:4px 4px 0"><p>Morning light across the harbour<small>Poranne światło nad portem</small></p>
+   <p class="cur">Paper boats and borrowed time<small>Papierowe łódki i pożyczony czas</small></p>
+   <p>Every window holds a different weather<small>Każde okno ma inną pogodę</small></p><p>Every street a slower rhyme<small>Każda ulica wolniejszy rym</small></p>
+   <p>Lanterns hum along the water</p></div><div class="note">Machine translation · lyrics from LRCLIB</div>` + bar("Media"),
+  // Sound
+  hdr("Media", show) + seg("Sound") + mini +
+  `<div class="card"><div class="ring"><svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="10"/><circle cx="60" cy="60" r="50" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${0.38 * 314} 314" transform="rotate(-90 60 60)"/><text x="60" y="68" text-anchor="middle" font-size="26" font-weight="650" fill="var(--fg)">38 %</text></svg>
+   <div><b style="font-size:16px">This week's listening allowance</b><div class="note" style="margin:6px 0 0">80 dB for 40 h (WHO). Estimated from the room microphone.</div></div></div>
+   <div class="days">${[[8, "Mo"], [3, "Tu"], [11, "We"], [6, "Th"], [0, "Fr"], [9, "Sa"], [1, "Su"]].map(([h, d], k) => `<div><b class="${k === 6 ? "f" : ""}" style="height:${4 + h * 5}px"></b>${d}</div>`).join("")}</div></div>
+   <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="big">54<small>dB now</small></div><span class="t2">Comfortable</span></div>
+   <div class="row" style="margin-top:6px"><b style="font-weight:500">Today's peak</b><span>76 dB</span></div><div class="row"><b style="font-weight:500">Last 15 min</b><span>58 dB</span></div><div class="row"><b style="font-weight:500">Evenings this week</b><span>›</span></div></div>` + bar("Media"),
+  // Week
+  hdr("Media", show) + seg("Week") + mini +
+  `<div class="card"><div class="big">34 h<small>29 h last week</small></div><div class="note" style="margin:2px 0 10px">286 tracks</div>
+   ${[["Spotify", 14.5, 11], ["Qobuz", 9.2, 10], ["Vinyl", 6.1, 3], ["Radio", 3.4, 5]].map(([n, h, l]) => `<div class="src"><b style="color:${S[n]};font-weight:600">${n}</b><div class="bar"><b style="right:${100 - l / 14.5 * 100}%;background:${S[n]};opacity:.3"></b><b style="right:${100 - h / 14.5 * 100}%;background:${S[n]}"></b></div><span class="h">${h} h</span></div>`).join("")}</div>
+   <div class="card"><b style="font-weight:600">Quality</b><div class="qbar"><b style="width:18%;background:var(--acc)"></b><b style="width:35%;background:var(--ok)"></b><b style="width:32%;background:#8fa9d4"></b><b style="width:15%;background:var(--line)"></b></div>
+   <div class="note">Hi-res 18 % · CD 35 % · Lossless 32 % · Lossy 15 %</div></div>
+   <div class="card"><b style="font-weight:600">When you listen</b><div class="clock" style="margin-top:10px">${Array.from({ length: 24 }, (_, h) => `<b style="height:${4 + [0,0,0,0,0,0,1,4,3,1,1,2,3,2,1,1,2,4,7,10,12,9,5,1][h] * 4.5}px"></b>`).join("")}</div><div class="times" style="margin-top:4px"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` + bar("Media"),
+];
+document.body.innerHTML = phones.map((p) => `<div class="ph" data-theme="${dark ? "dark" : "light"}">${p}</div>`).join("");
+</script></body></html>
