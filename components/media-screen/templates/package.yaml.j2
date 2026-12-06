@@ -23,6 +23,14 @@
 [%- set room = inputs.get('room_level_sensor') -%]
 [%- set presence = inputs.get('presence_sensor') -%]
 [%- set listening_name = name ~ ' listening' -%]
+[%- set screen_name = name ~ ' screen' -%]
+[%- set show_name = name ~ ' screen show' -%]
+[%- set pause_name = name ~ ' pause' -%]
+[%- set resume_name = name ~ ' resume' -%]
+[%- set step_name = name ~ ' view step' -%]
+[#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'vinyl': 'mdi:radio'} -%]
+[%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
 [%- set genre_alias = name ~ ': genre of the album' -%]
@@ -223,6 +231,32 @@ template:
 [%- for key, value in listening_maps.items() %]
           [[ key ]]: '{{ [[ value | tojson ]] }}'
 [%- endfor %]
+      # The screen contract (SPEC-026 amendment of 2026-12-05, as the Ramka offers it): a remote such
+      # as the knob reads the views and tells the screen which to show. The state is the chosen view
+      # (with rotation on, the view the rotation started from: the screen itself picks the next);
+      # `paused` is rotation off. `area` only with the input screen_area, so a remote's automatic
+      # choice of the room's screen is not taken over by default.
+      - name: [[ screen_name | yaml ]]
+        unique_id: [[ p ]]_screen
+        default_entity_id: sensor.[[ p ]]_screen
+        icon: mdi:monitor-dashboard
+        state: >-
+          {% set ids = {[% for id, label, icon in views %]'[[ label ]]': '[[ id ]]'[% if not loop.last %], [% endif %][% endfor %]} %}
+          {{ ids.get(states('input_select.[[ p ]]_view'), 'now_playing') }}
+        attributes:
+          component: media-screen
+          screen_contract: 1
+          label: [[ name | yaml ]]
+          area: [% if screen_area %][[ screen_area | yaml ]][% else %]"{{ none }}"[% endif %]
+          screens: >-
+            {% set ns = namespace(l=[]) %}
+[%- for id, label, icon in views %]
+            {% if not is_state('input_boolean.[[ p ]]_view_[[ id ]]', 'off') %}{% set ns.l = ns.l + [{'id': '[[ id ]]', 'label': '[[ label ]]', 'icon': '[[ contract_icons[id] ]]'}] %}{% endif %}
+[%- endfor %]
+            {{ ns.l | tojson }}
+          paused: "{{ not is_state('input_boolean.[[ p ]]_rotation', 'on') }}"
+          pausable: "{{ true }}"
+          views: "{{ false }}"
 [%- if room %]
       # SPEC-067, room and ears: the sound energy at the seat (Pa2) for the weekly allowance of WHO-ITU
       # H.870 (80 dB for 40 h = 1.6 Pa2h). An estimate: the room microphone is not A-weighted.
@@ -345,3 +379,52 @@ automation:
           genres: "{{ genres }}"
           genre: "{{ (genres + [''])[0] | title }}"
 [%- endif %]
+
+script:
+  # The screen contract's scripts (sensor.[[ p ]]_screen): a remote shows a view (rotation stops on
+  # it), pauses or resumes the rotation. No view of the media screen has views of its own, so
+  # view_step moves to the next or previous view instead.
+  [[ p ]]_screen_show:
+    alias: [[ show_name | yaml ]]
+    icon: mdi:monitor-eye
+    mode: queued
+    max: 3
+    fields:
+      screen:
+        description: An id from the screens attribute of sensor.[[ p ]]_screen.
+        example: lyrics
+    sequence:
+      - variables:
+          labels: {[% for id, label, icon in views %]'[[ id ]]': '[[ label ]]'[% if not loop.last %], [% endif %][% endfor %]}
+      - condition: template
+        value_template: "{{ screen in labels }}"
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.[[ p ]]_rotation}
+      - action: input_select.select_option
+        target: {entity_id: input_select.[[ p ]]_view}
+        data: {option: "{{ labels[screen] }}"}
+  [[ p ]]_pause:
+    alias: [[ pause_name | yaml ]]
+    icon: mdi:pause
+    sequence:
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.[[ p ]]_rotation}
+  [[ p ]]_resume:
+    alias: [[ resume_name | yaml ]]
+    icon: mdi:play
+    sequence:
+      - action: input_boolean.turn_on
+        target: {entity_id: input_boolean.[[ p ]]_rotation}
+  [[ p ]]_view_step:
+    alias: [[ step_name | yaml ]]
+    icon: mdi:arrow-left-right
+    fields:
+      step:
+        description: 1 for the next view, -1 for the previous.
+        example: 1
+    sequence:
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.[[ p ]]_rotation}
+      - action: "input_select.select_{{ 'next' if (step | int(1)) > 0 else 'previous' }}"
+        target: {entity_id: input_select.[[ p ]]_view}
+        data: {cycle: true}
