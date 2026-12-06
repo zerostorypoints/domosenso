@@ -448,10 +448,11 @@ automation:
                 url: "https://musicbrainz.org/ws/2/release-group/{{ found }}?inc=genres&fmt=json"
               response_variable: detail
               continue_on_error: true
+            # MusicBrainz sheds load at random ("busy", its global zone): waits that grow, four tries
             - if: "{{ detail is not defined or detail.status != 200 }}"
               then:
-                - delay: {seconds: 3}
-          until: "{{ (detail is defined and detail.status == 200) or repeat.index >= 2 }}"
+                - delay: {seconds: "{{ 2 * repeat.index }}"}
+          until: "{{ (detail is defined and detail.status == 200) or repeat.index >= 4 }}"
       - if: "{{ detail is not defined or detail.status != 200 }}"
         then:
           - stop: MusicBrainz did not answer (nothing stored, asked again next time)
