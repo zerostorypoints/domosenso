@@ -18,5 +18,8 @@
     "bottom_left": "Lewy dolny",
     "bottom_right": "Prawy dolny",
     "hint": "Dotknij każdego rogu: fala pokazuje, gdzie trafił dotyk."
+  },
+  "settings": {
+    "title": "Ustawienia ekranu"
   }
 }

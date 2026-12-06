@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 0.2.1 — a wider margin around the cover
+
+The cover keeps 36 px from the screen's edges at 720 px (was 24), judged on the real screen. Render
+and deploy; nothing else changes.
+
 ## 0.2.0 — app logos, the screen-host content list and brightness
 
 New optional input `source_logos` (name → picture URL): an app or source without a cover (a TV app)

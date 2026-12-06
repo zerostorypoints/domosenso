@@ -25,6 +25,7 @@ import { clusters, harvest, toLch } from "./lib/harvest.js";
 import { Spectrum, parseSpectrum, roomLevel } from "./lib/levels.js";
 import { spans, hoursMinutes } from "./lib/today.js";
 import { logoFor, sourceName } from "./lib/source.js";
+import { codecWord, bitDepth, kbps } from "./lib/format.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -50,23 +51,26 @@ function style(g) {
 canvas { position: absolute; pointer-events: none; }
 .ridge { left: ${g.cover}px; top: 0; }
 .disc { left: ${g.cover - s(390)}px; top: 0; }
-.cover, .source { position: absolute; left: ${g.inset}px; top: ${g.inset}px; width: ${g.cover - 2 * g.inset}px; height: ${g.cover - 2 * g.inset}px; z-index: 2; }
+.cover, .source { position: absolute; left: var(--inset, ${g.inset}px); top: var(--inset, ${g.inset}px); width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); z-index: 2; }
 .cover { object-fit: cover; transition: opacity 1s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); }
 .source { display: none; align-items: center; justify-content: center; background: var(--surface); color: var(--tint); }
 .source svg { width: ${s(300)}px; height: ${s(300)}px; }
 .no-art .cover { display: none; } .no-art .source { display: flex; }
 .text { position: absolute; top: 0; bottom: 0; left: ${g.cover + g.side}px; right: ${g.side}px; display: flex; flex-direction: column; z-index: 3; transition: opacity 1s ease; }
 .title { margin: 0; font-family: Newsreader, Georgia, serif; font-optical-sizing: auto; font-weight: 500; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance; }
-.artist { margin: ${g.gap}px 0 0; font-size: ${g.artist}px; font-weight: 500; line-height: 1.05; color: var(--ink2); }
+.artist { margin: ${g.gap}px 0 0; font-size: ${g.artist}px; font-weight: 500; line-height: 1.05; color: var(--ink2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.14em; }   /* room for g, p, y under the clamp */
+.text { padding-top: ${s(40)}px; }
 /* a low screen: one line, the title shrinking then cut, the artist beside it */
 .beside .head { display: flex; align-items: baseline; gap: ${g.gap * 2}px; min-width: 0; }
 .beside .title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.beside .artist { margin: 0; flex: none; white-space: nowrap; font-size: ${Math.round(g.artist * 0.6)}px; }
+.beside .artist { display: block; margin: 0; flex: none; white-space: nowrap; font-size: ${Math.round(g.artist * 0.6)}px; }
 .beside .text { justify-content: flex-start !important; padding-top: ${g.padTop}px; padding-bottom: 0; }
 .beside .levels { flex-direction: row; gap: ${s(48)}px; top: auto !important; bottom: ${g.padBottom}px !important; }
 .source-only .artist { font-size: ${g.quiet}px; color: var(--ink3); }
 .quiet { margin: ${s(30)}px 0 0; font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); display: flex; flex-wrap: wrap; column-gap: ${s(56)}px; row-gap: ${s(14)}px; }
 .quiet span:empty, .no-quiet .quiet { display: none; }
+.quiet span { white-space: nowrap; }   /* "FLAC 24-bit" never breaks at its hyphen */
 .levels { position: absolute; right: ${g.side}px; bottom: ${g.padBottom + s(6)}px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: ${s(14)}px;
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
@@ -99,11 +103,11 @@ canvas { position: absolute; pointer-events: none; }
   background: radial-gradient(ellipse ${s(1100)}px ${s(820)}px at 0 0, #000 0%, rgba(0,0,0,0.55) 35%, rgba(0,0,0,0) 100%); }
 
 /* sleeve: the text high, the sound in a band below it */
+/* the text ends above the corner's three rows (it reaches up to about 420 px) */
 .sleeve .text { justify-content: flex-end; padding-bottom: ${s(250)}px; }
 .sleeve .disc, .record .ridge, .diary-l .ridge, .diary-l .disc, .passage .ridge, .passage .disc, .portrait .disc { display: none; }
 /* record: the disc out of the sleeve, the text to its right */
-.record .text { left: ${g.cover + s(430)}px; justify-content: center; }
-.record .quiet { max-width: calc(100% - ${s(360)}px); }   /* wraps before the levels' corner */
+.record .text { left: ${g.cover + s(430)}px; justify-content: center; padding-bottom: ${s(70)}px; }   /* clear of the progress line */
 /* diary: the track at the top, today below */
 .diary-l .text { justify-content: flex-start; padding-top: ${s(72)}px; }
 .diary-l .artist { font-size: ${Math.round(g.artist * 0.72)}px; }
@@ -115,6 +119,7 @@ canvas { position: absolute; pointer-events: none; }
 /* passage: the time fills the field */
 .passage .text { justify-content: center; padding-bottom: ${s(120)}px; }
 .passage .progress { display: none; }
+.passage .quiet { display: none; }   /* the times at the bottom are this layout's quiet line */
 .passage.has-progress .fill { display: block; } .passage.has-progress .times { display: flex; }
 /* portrait: the sound is the picture, the track a caption */
 .portrait .text { justify-content: flex-end; padding-bottom: ${s(66)}px; right: ${s(480)}px; }
@@ -123,6 +128,8 @@ canvas { position: absolute; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .root, .cover, .text { transition: none; } }
 `;
 }
+
+const s30 = (g) => Math.round(30 * g.height / 720);   // the quiet line's top margin
 
 class MediaScreenCard extends HTMLElement {
   setConfig(config) {
@@ -180,7 +187,7 @@ class MediaScreenCard extends HTMLElement {
 <img class="cover" alt="" crossorigin="anonymous">
 <div class="source">${ICON_TV}</div>
 <div class="fill"></div>
-<div class="text"><div class="head"><h1 class="title"></h1><p class="artist"></p></div><p class="quiet"><span class="q1"></span><span class="q2"></span></p></div>
+<div class="text"><div class="head"><h1 class="title"></h1><p class="artist"></p></div><p class="quiet"><span class="q1"></span><span class="q3"></span></p></div>
 <div class="levels"><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
 <div class="progress"><i></i><b></b></div>
 <div class="times"><span class="elapsed"></span><span class="total"></span></div>
@@ -193,7 +200,7 @@ class MediaScreenCard extends HTMLElement {
     const $ = (sel) => root.querySelector(sel);
     this._el = {
       root: $(".root"), cover: $(".cover"), title: $(".title"), artist: $(".artist"), text: $(".text"),
-      q1: $(".q1"), q2: $(".q2"), vol: $(".vol"), db: $(".db"), bar: $(".progress b"), fill: $(".fill"),
+      q1: $(".q1"), q3: $(".q3"), vol: $(".vol"), db: $(".db"), bar: $(".progress b"), fill: $(".fill"),
       elapsed: $(".elapsed"), total: $(".total"), big: $(".diary .big"), small: $(".diary .small"),
       clock: $(".clock"), hours: $(".idle .hours"), week: $(".idle .week"), corner: $(".corner"),
       ridge: $(".ridge").getContext("2d"), disc: $(".disc").getContext("2d"), ribbon: $(".ribbon").getContext("2d"),
@@ -201,6 +208,9 @@ class MediaScreenCard extends HTMLElement {
     this._el.root.classList.toggle("beside", g.artistBesideTitle);
     this._el.root.classList.toggle("no-quiet", !g.showQuiet);
     this._el.cover.addEventListener("load", () => this._harvestCover());
+    // the faces load after the first fit and change the text's size: fit again then
+    globalThis.document?.fonts?.ready?.then(() => this._fitTitle());
+    globalThis.document?.fonts?.addEventListener?.("loadingdone", () => this._fitTitle());
     this._applyColours();
     this._built = true;
   }
@@ -214,11 +224,15 @@ class MediaScreenCard extends HTMLElement {
     const layout = String(this._value(`input_select.${p}_layout`) || "Sleeve").toLowerCase();
     const styleName = STYLES[this._value(`input_select.${p}_background_style`)] || "cover";
     const strength = Number.parseFloat(this._value(`input_number.${p}_background`));
-    const look = { layout: LAYOUTS.includes(layout) ? layout : "sleeve", style: styleName, strength: Number.isFinite(strength) ? strength : 7 };
-    if (look.style !== this._look.style || look.strength !== this._look.strength) {
+    const look = { layout: LAYOUTS.includes(layout) ? layout : "sleeve", style: styleName, strength: Number.isFinite(strength) ? strength : 7,
+      accent: this._value(`input_select.${p}_accent`) };
+    if (look.style !== this._look.style || look.strength !== this._look.strength || look.accent !== this._look.accent) {
       this._look = look; this._colours = harvest(this._cols, look); this._applyColours();
     }
     this._look = look;
+    // the cover's margin from the screen's edges, set from the sofa (px at the 720 px reference)
+    const margin = Number.parseFloat(this._value(`input_number.${p}_cover_margin`));
+    if (Number.isFinite(margin)) el.root.style.setProperty("--inset", `${Math.round(margin * this._geo.height / 720)}px`);
     const corner = Number.parseFloat(this._value(`input_number.${p}_corner`));
     el.corner.style.opacity = Number.isFinite(corner) ? (0.35 * corner / 100).toFixed(3) : 0;
 
@@ -247,8 +261,16 @@ class MediaScreenCard extends HTMLElement {
       }, 900);
     }
     this._mode = { music, art: !!art };
-    el.q1.textContent = String(this._value(c.quality_sensor) || "").replace(/^(unknown|unavailable)$/, "").trim();
-    el.q2.textContent = String(this._value(c.service_sensor) || "").replace(/^(unknown|unavailable)$/, "").trim();
+    // the quiet line under the artist: the quality (the quality sensor, else the codec) and the bitrate
+    // now, each only when known; where the music comes from is not shown
+    const clean = (v) => String(v ?? "").replace(/^(unknown|unavailable)$/, "").trim();
+    const codec = clean(this._value(c.codec_sensor)), bits = bitDepth(codec);
+    el.q1.textContent = clean(this._value(c.quality_sensor))
+      || (codecWord(codec) ? `${codecWord(codec)}${bits ? ` ${t(hass, "card.views.bits", { n: bits })}` : ""}` : "");
+    el.q3.textContent = kbps(this._value(c.bitrate_sensor));
+    // the line takes height: the title and artist fit again when it appears or goes
+    const quiet = `${el.q1.textContent}|${el.q3.textContent}`;
+    if (quiet !== this._quiet) { this._quiet = quiet; this._fitTitle(); }
     // the levels, apart from the music
     const vol = a.volume_level;
     el.vol.classList.toggle("empty", vol == null);
@@ -297,6 +319,15 @@ class MediaScreenCard extends HTMLElement {
       return;
     }
     while (size > min && el.scrollHeight > size * 1.02 * lines + 4) { size -= 4; el.style.fontSize = `${size}px`; }
+    // a long artist line (five names) shrinks first, then the title, until both fit the text's box
+    const art = this._el.artist, box = this._el.text, base = l === "diary" ? Math.round(g.artist * 0.72) : l === "portrait" ? Math.round(g.artist * 0.64) : g.artist;
+    let as = base; art.style.fontSize = "";
+    const css = globalThis.getComputedStyle ? getComputedStyle(box) : null;
+    const room = () => box.clientHeight - (css ? Number.parseFloat(css.paddingTop) + Number.parseFloat(css.paddingBottom) : 0);
+    const used = () => [...box.children].reduce((h, ch) => h + ch.offsetHeight, 0) + (this._el.q1.parentElement.offsetHeight ? s30(g) : 0);
+    if (!box.clientHeight) return;   // not laid out (tests)
+    while (as > base * 0.6 && art.scrollHeight > as * (1.05 + 0.14) + 4 && used() > room()) { as -= 4; art.style.fontSize = `${as}px`; }
+    while (size > g.title * 0.5 && used() > room()) { size -= 4; el.style.fontSize = `${size}px`; }
   }
 
   _harvestCover() {
@@ -364,9 +395,10 @@ class MediaScreenCard extends HTMLElement {
     ctx.globalAlpha = this._colours.fillAlpha * (l === "portrait" ? 1.3 : 1); ctx.fillStyle = this._colours.fill; ctx.fill();
     path(); ctx.globalAlpha = 0.6; ctx.strokeStyle = this._colours.tint; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
     // the line fades out before the levels, so they sit on calm ground
-    const fade = ctx.createLinearGradient(w - 470 * g.width / 1920, 0, w - 250 * g.width / 1920, 0);
+    const from = w - 470 * g.width / 1920, to = w - 250 * g.width / 1920;
+    const fade = ctx.createLinearGradient(from, 0, to, 0);
     fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(1, "rgba(0,0,0,1)");
-    ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = fade; ctx.fillRect(w - 470 * g.width / 1920, 0, w, h);
+    ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = fade; ctx.fillRect(from, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
   }
 

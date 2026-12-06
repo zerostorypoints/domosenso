@@ -18,5 +18,8 @@
     "bottom_left": "Unten links",
     "bottom_right": "Unten rechts",
     "hint": "Jede Ecke antippen: die Welle zeigt, wo die Berührung ankam."
+  },
+  "settings": {
+    "title": "Bildschirm-Einstellungen"
   }
 }

@@ -4,7 +4,7 @@
 # agent reports back by webhook. What is shown and when the screen wakes belong to whatever writes
 # the helper (an automation, the music bar's web runtime, SPEC-063).
 id: screen-host
-version: 0.2.0
+version: 0.3.0
 summary: A touch screen on a Linux PC showing one app full screen, its power switched by Home Assistant
 description_key: meta.description
 photo: null
@@ -69,6 +69,15 @@ provides:
     - {id: "sensor.<prefix>_content_path", stability: stable, note: "the chosen content's path, which the agent opens in the browser; none for None"}
     - {id: "sensor.<prefix>_contents", stability: additive-only, note: "the number of contents; attribute contents: label, path, component, entity_id"}
     - {id: "input_text.<prefix>_content_choice", stability: internal, note: "the last choice, restored after a restart"}
+    - {id: "input_select.<prefix>_presence", stability: additive-only, note: "Amendment 2: the presence, occupancy or motion sensor the screen follows; 'No sensor' by default; options filled from the home's sensors"}
+    - {id: "input_select.<prefix>_light", stability: additive-only, note: "Amendment 2: the illuminance sensor the backlight follows; 'No sensor' by default"}
+    - {id: "input_boolean.<prefix>_follow_presence", stability: additive-only, note: "Amendment 2: off after <prefix>_presence_off_min minutes of an empty room, on when someone comes"}
+    - {id: "input_number.<prefix>_presence_off_min", stability: additive-only, note: "Amendment 2: minutes"}
+    - {id: "input_boolean.<prefix>_auto_brightness", stability: additive-only, note: "Amendment 2: the backlight between <prefix>_brightness_dark (0 lx) and <prefix>_brightness_day (300 lx), log scale, 5 % steps"}
+    - {id: "input_number.<prefix>_brightness_dark", stability: additive-only, note: "Amendment 2: %"}
+    - {id: "input_number.<prefix>_brightness_day", stability: additive-only, note: "Amendment 2: %"}
+    - {id: "input_text.<prefix>_presence_choice", stability: internal, note: "the last presence sensor choice, restored after a restart"}
+    - {id: "input_text.<prefix>_light_choice", stability: internal, note: "the last light sensor choice, restored after a restart"}
     - {id: "input_number.<prefix>_brightness", stability: stable, note: "the screen's backlight over DDC/CI, 0-100 %; the agent writes it with ddcutil when agent.conf names it"}
 
 consumes:

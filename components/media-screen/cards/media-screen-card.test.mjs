@@ -53,7 +53,7 @@ test("music with a cover: title, artist, quality and service, the levels apart",
   assert.equal(q(el, ".title").textContent, "So What");
   assert.equal(q(el, ".artist").textContent, "Miles Davis");
   assert.equal(q(el, ".q1").textContent, "24/96");
-  assert.equal(q(el, ".q2").textContent, "Qobuz");
+  assert.ok(!q(el, ".root").textContent.includes("Qobuz"));   // where it comes from is not shown
   assert.equal(q(el, ".vol .v").textContent, "30 %");
   assert.equal(q(el, ".db .v").textContent, "34 dB");
   assert.ok(root(el).contains("sleeve") && root(el).contains("has-progress"));
@@ -139,6 +139,30 @@ test("the line and the fill are both set as variables", async () => {
 test("the cover and the TV square keep a margin from the screen's edges", async () => {
   const el = await card();
   const css = el.shadowRoot.querySelector("style").textContent;
-  assert.match(css, /\.cover, \.source \{ position: absolute; left: 24px; top: 24px; width: 672px; height: 672px;/);
   el.remove();
+  assert.match(css, /\.cover, \.source \{ position: absolute; left: var\(--inset, 36px\); top: var\(--inset, 36px\); width: calc\(720px - 2 \* var\(--inset, 36px\)\);/);
+});
+
+test("the cover's margin comes from its helper, in px at the 720 px reference", async () => {
+  const el = await card({ "input_number.media_screen_cover_margin": st("56") });
+  const inset = q(el, ".root").style.getPropertyValue("--inset");
+  el.remove();
+  assert.equal(inset, "56px");
+});
+
+test("the quality line under the artist: the quality from the codec when no quality sensor says it, the bitrate now; no source", async () => {
+  const el = await card({ "sensor.quality": st(""), "sensor.service": st(""), "sensor.codec": st("Free Lossless Audio Codec (FLAC 24bit)"),
+    "sensor.bitrate": st("1364"), "sensor.source": st("Naim Uniti Star · Roon") },
+  { codec_sensor: "sensor.codec", bitrate_sensor: "sensor.bitrate", source_sensor: "sensor.source" });
+  const line = [...el.shadowRoot.querySelectorAll(".text .quiet span")].map((x) => x.textContent);
+  el.remove();
+  assert.deepEqual(line, ["FLAC 24-bit", "1 364 kbps"]);
+});
+
+test("in Black, the chosen accent colours the line; the text stays white", async () => {
+  const el = await card({ "input_select.media_screen_background_style": st("Black"), "input_select.media_screen_accent": st("Amber") });
+  const s = q(el, ".root").style;
+  const got = [s.getPropertyValue("--tint"), s.getPropertyValue("--ink")];
+  el.remove();
+  assert.deepEqual(got, ["#e0a35e", "#f2f2f2"]);
 });

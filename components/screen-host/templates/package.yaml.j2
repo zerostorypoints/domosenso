@@ -14,6 +14,20 @@
 [%- set brightness_name = name ~ ' brightness' -%]
 [%- set options_alias = name ~ ': content list' -%]
 [%- set remember_alias = name ~ ': remember the content' -%]
+[%- set presence_name = name ~ ' presence sensor' -%]
+[%- set light_name = name ~ ' light sensor' -%]
+[%- set presence_choice_name = name ~ ' presence sensor choice' -%]
+[%- set light_choice_name = name ~ ' light sensor choice' -%]
+[%- set follow_name = name ~ ' follows presence' -%]
+[%- set away_name = name ~ ' off after' -%]
+[%- set auto_name = name ~ ' automatic brightness' -%]
+[%- set dim_name = name ~ ' brightness in the dark' -%]
+[%- set bright_name = name ~ ' brightness in daylight' -%]
+[%- set sensors_alias = name ~ ': sensor lists' -%]
+[%- set sensors_remember_alias = name ~ ': remember the sensors' -%]
+[%- set off_alias = name ~ ': off when the room is empty' -%]
+[%- set on_alias = name ~ ': on when someone comes' -%]
+[%- set light_alias = name ~ ': brightness by the room light' -%]
 [#
   The content list (SPEC-064 Amendment 1, SPEC-065's screen content contract v1): every sensor with
   screen_content 1 and a path is a content; the first label wins on a duplicate. Rendered twice
@@ -37,6 +51,13 @@ input_boolean:
   [[ prefix ]]:
     name: [[ name | yaml ]]
     icon: mdi:monitor
+  # Amendment 2: the screen follows the presence sensor; the backlight follows the light sensor.
+  [[ prefix ]]_follow_presence:
+    name: [[ follow_name | yaml ]]
+    icon: mdi:motion-sensor
+  [[ prefix ]]_auto_brightness:
+    name: [[ auto_name | yaml ]]
+    icon: mdi:brightness-auto
 
 input_number:
   # The screen's own backlight over DDC/CI, in % (Amendment 1): the PC's agent writes it with ddcutil
@@ -44,6 +65,32 @@ input_number:
   [[ prefix ]]_brightness:
     name: [[ brightness_name | yaml ]]
     icon: mdi:brightness-6
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+  # Amendment 2 (2026-12-06): minutes of an empty room before the screen goes off.
+  [[ prefix ]]_presence_off_min:
+    name: [[ away_name | yaml ]]
+    icon: mdi:timer-off-outline
+    min: 1
+    max: 60
+    step: 1
+    unit_of_measurement: min
+    mode: slider
+  # The backlight by the room's light: this in the dark, that at 300 lx and more (log scale between).
+  [[ prefix ]]_brightness_dark:
+    name: [[ dim_name | yaml ]]
+    icon: mdi:brightness-4
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+  [[ prefix ]]_brightness_day:
+    name: [[ bright_name | yaml ]]
+    icon: mdi:brightness-7
     min: 0
     max: 100
     step: 5
@@ -57,6 +104,17 @@ input_select:
     name: [[ content_name | yaml ]]
     icon: mdi:television-guide
     options: ["None"]
+  # Amendment 2: the room's sensors, chosen in HA among the home's presence, occupancy and motion
+  # sensors and its illuminance sensors (options filled below). No sensor until a person chooses one:
+  # a panel has no sensor of its own, and a guess would switch the screen by the wrong room.
+  [[ prefix ]]_presence:
+    name: [[ presence_name | yaml ]]
+    icon: mdi:motion-sensor
+    options: ["No sensor"]
+  [[ prefix ]]_light:
+    name: [[ light_name | yaml ]]
+    icon: mdi:brightness-auto
+    options: ["No sensor"]
 
 input_text:
   # The last choice: an input_select comes back from a restart with its YAML options (None only),
@@ -65,8 +123,120 @@ input_text:
     name: [[ choice_name | yaml ]]
     icon: mdi:television-guide
     max: 255
+  [[ prefix ]]_presence_choice:
+    name: [[ presence_choice_name | yaml ]]
+    icon: mdi:motion-sensor
+    max: 255
+  [[ prefix ]]_light_choice:
+    name: [[ light_choice_name | yaml ]]
+    icon: mdi:brightness-auto
+    max: 255
 
 automation:
+  # Amendment 2: the sensor lists, at start and every 10 minutes; a choice survives a restart.
+  - id: [[ prefix ]]_sensor_options
+    alias: [[ sensors_alias | yaml ]]
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/10"
+    actions:
+      - variables:
+          presence: >-
+            {{ ['No sensor'] + (states.binary_sensor | selectattr('attributes.device_class', 'defined')
+               | selectattr('attributes.device_class', 'in', ['presence', 'occupancy', 'motion'])
+               | map(attribute='entity_id') | sort | list) }}
+          light: >-
+            {{ ['No sensor'] + (states.sensor | selectattr('attributes.device_class', 'defined')
+               | selectattr('attributes.device_class', 'eq', 'illuminance')
+               | map(attribute='entity_id') | sort | list) }}
+          p_choice: "{{ states('input_text.[[ prefix ]]_presence_choice') }}"
+          l_choice: "{{ states('input_text.[[ prefix ]]_light_choice') }}"
+      - action: input_select.set_options
+        target: {entity_id: input_select.[[ prefix ]]_presence}
+        data: {options: "{{ presence if p_choice in presence or p_choice in ['', 'No sensor', 'unknown'] else presence + [p_choice] }}"}
+      - action: input_select.set_options
+        target: {entity_id: input_select.[[ prefix ]]_light}
+        data: {options: "{{ light if l_choice in light or l_choice in ['', 'No sensor', 'unknown'] else light + [l_choice] }}"}
+      - if: "{{ p_choice not in ['', 'No sensor', 'unknown'] }}"
+        then:
+          - action: input_select.select_option
+            target: {entity_id: input_select.[[ prefix ]]_presence}
+            data: {option: "{{ p_choice }}"}
+      - if: "{{ l_choice not in ['', 'No sensor', 'unknown'] }}"
+        then:
+          - action: input_select.select_option
+            target: {entity_id: input_select.[[ prefix ]]_light}
+            data: {option: "{{ l_choice }}"}
+  - id: [[ prefix ]]_sensor_remember
+    alias: [[ sensors_remember_alias | yaml ]]
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: [input_select.[[ prefix ]]_presence, input_select.[[ prefix ]]_light]
+    conditions:
+      # "None" would reach the action as no value at all, hence "No sensor"
+      - "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: input_text.set_value
+        target: {entity_id: "input_text.{{ trigger.entity_id.split('.')[1] }}_choice"}
+        data: {value: "{{ trigger.to_state.state }}"}
+  # The screen follows the chosen presence sensor: off after the set minutes of an empty room, on
+  # when someone comes; only with the switch below on.
+  - id: [[ prefix ]]_presence_off
+    alias: [[ off_alias | yaml ]]
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: "{{ is_state(states('input_select.[[ prefix ]]_presence'), 'off') }}"
+        for:
+          minutes: "{{ states('input_number.[[ prefix ]]_presence_off_min') | int(10) }}"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ prefix ]]_follow_presence
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.[[ prefix ]]}
+  - id: [[ prefix ]]_presence_on
+    alias: [[ on_alias | yaml ]]
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: "{{ is_state(states('input_select.[[ prefix ]]_presence'), 'on') }}"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ prefix ]]_follow_presence
+        state: "on"
+    actions:
+      - action: input_boolean.turn_on
+        target: {entity_id: input_boolean.[[ prefix ]]}
+  # The backlight by the chosen light sensor, every minute; a step of 5 % or more only (DDC/CI is slow).
+  - id: [[ prefix ]]_auto_brightness
+    alias: [[ light_alias | yaml ]]
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ prefix ]]_auto_brightness
+        state: "on"
+      - condition: template
+        value_template: "{{ states(states('input_select.[[ prefix ]]_light')) | is_number }}"
+    actions:
+      - variables:
+          lo: "{{ states('input_number.[[ prefix ]]_brightness_dark') | float(10) }}"
+          hi: "{{ states('input_number.[[ prefix ]]_brightness_day') | float(70) }}"
+          lux: "{{ [states(states('input_select.[[ prefix ]]_light')) | float(0), 0] | max }}"
+          target: "{{ ((lo + (hi - lo) * ([log(lux + 1, 10) / log(301, 10), 1] | min)) / 5) | round(0) * 5 }}"
+      - condition: template
+        value_template: "{{ (target - states('input_number.[[ prefix ]]_brightness') | float(0)) | abs >= 5 }}"
+      - action: input_number.set_value
+        target: {entity_id: input_number.[[ prefix ]]_brightness}
+        data: {value: "{{ target }}"}
   - id: [[ prefix ]]_content_options
     alias: [[ options_alias | yaml ]]
     description: Fills the screen's content list from the content sensors (SPEC-064 Amendment 1).

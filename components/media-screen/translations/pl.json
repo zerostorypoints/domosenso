@@ -18,6 +18,38 @@
     "today_week": "dziś, {n} h w tym tygodniu",
     "volume": "Głośność",
     "room": "Poziom dźwięku",
-    "no_player": "Ustaw media_player w konfiguracji karty."
+    "no_player": "Ustaw media_player w konfiguracji karty.",
+    "views": {
+      "level": {
+        "quiet": "Cicho",
+        "comfortable": "Komfortowo",
+        "loud": "Głośno",
+        "very_loud": "Bardzo głośno"
+      },
+      "peak_today": "Dziś maksymalnie {n} dB",
+      "allowance": "tygodniowego limitu słuchania",
+      "evenings": "Ostatnie siedem wieczorów, dB",
+      "bits": "{n} bitów",
+      "lossless": "Bezstratnie",
+      "lossy": "Stratnie",
+      "bitrate_now": "przepływność teraz",
+      "dynamics_now": "Dynamika teraz, crest w pokoju",
+      "squeezed": "ściśnięta",
+      "open": "otwarta",
+      "level_now": "poziom w pokoju teraz",
+      "session_avg": "{n} dB w tej sesji",
+      "this_week": "w tym tygodniu",
+      "tracks": "{n} utworów",
+      "side": {
+        "waiting": "Czekam na igłę",
+        "playing": "na gramofonie",
+        "ended": "Strona skończona",
+        "turn": "Czas odwrócić płytę"
+      },
+      "lyrics_looking": "Szukam tekstu",
+      "lyrics_none": "Nie znaleziono tekstu tego utworu",
+      "lyrics_instrumental": "Instrumentalny",
+      "other": "Inne"
+    }
   }
 }
