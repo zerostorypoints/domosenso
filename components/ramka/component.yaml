@@ -8,12 +8,21 @@
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
 # from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.32.0
+version: 0.33.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
 
 uses_home: optional           # lights, climate, outside, air, weather, covers and status contacts/locks fall back to the home inputs (P3)
+# Also read from the home inputs (0.33.0, SPEC-066): `energy: {price, loads}`, passed unchanged to the power and
+# status cards, which show the energy and cost of the metered devices.
+#   price   an entity whose state is a price per energy unit (unit <money>/<energy>, e.g. CHF/kWh); absent: the
+#           grid source's price in Home Assistant's Energy preferences when it has exactly one, else energy without cost
+#   loads   [{id, label, meter, activity, active?, finished?, estimate?}]: a device on a shared meter; `meter`
+#           is a statistic in Energy preferences (Individual devices), `activity` the entity whose states mark
+#           a run (a status.printer entity matches the load with the same `activity`); `estimate`
+#           {start_kwh, per_hour_kwh, tolerance?} is the fallback when no baseline can be formed
+# The meters themselves are not an input: they are the Energy preferences' individual devices.
 
 devices:
   requires:
@@ -374,6 +383,14 @@ provides:                       # <prefix> from inputs
   automations: "<prefix>_{about_discover,presence_on,presence_off,reconcile_after_start,near,near_left,controls_timeout,ambient_watchdog,auto_brightness,photo_index,ambient_start,ambient_stop,pause_end,paused_views,music_back,music_default,music_turn_start,music_turn_end,settings_seed,theme_mode}, with floorplan also <prefix>_controls_plan_reset, with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync, with alert_notify also <prefix>_{charger_failed,battery_hot}"
 
 consumes:                       # with music_visual (0.4.0): audio-sensor's music aliases and its card.
+  # The power and status cards (0.33.0, SPEC-066) call Home Assistant's websocket API, not entities:
+  # `energy/get_prefs` (the Energy preferences' individual devices and grid price; any user may call
+  # it, and Home Assistant answers not_found "No prefs" when Energy was never configured, read as no
+  # meter), `recorder/statistics_during_period` (long-term energy statistics) and
+  # `history/history_during_period` (the price entity and the loads' activity).
+  - {websocket: energy/get_prefs, note: "Energy preferences; the cards show energy only for meters listed there"}
+  - {websocket: recorder/statistics_during_period, note: "energy of a meter over a range"}
+  - {websocket: history/history_during_period, note: "the price entity's and the loads' activity history"}
   - {component: plants, id: "sensor.<plant>_reading_status"}
   - {component: plants, id: "plant.<plant> attributes domosenso_reading_status and domosenso_legacy_moisture_history"}
   - {component: audio-sensor, id: sensor.music_spectrum}       # Ramka cannot read audio-sensor's inputs: without

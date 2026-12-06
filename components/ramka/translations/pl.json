@@ -139,6 +139,14 @@
       "unassigned": "Do przypisania",
       "no_history_claim": "Zaktualizuj Dishwasher Duty, aby przypisywać starsze cykle."
     },
+    "energy": {
+      "withOthers": "razem z innymi urządzeniami",
+      "range": "W tym okresie: {energy}, {cost}",
+      "rangeEnergy": "W tym okresie: {energy}",
+      "total": "Razem",
+      "noMeter": "Brak licznika energii dla tego urządzenia w ustawieniach Energia Home Assistanta",
+      "noPrice": "Nie ustawiono ceny prądu"
+    },
     "printer": {
       "title": "Drukarka",
       "history": "Historia wydruków",
@@ -408,6 +416,9 @@
       "title": "Ostrzeżenia pogodowe",
       "close": "Zamknij",
       "none": "Brak obowiązujących oficjalnych ostrzeżeń."
+    },
+    "trend": {
+      "days": "{days} dni"
     }
   },
   "ui": {
@@ -436,7 +447,9 @@
     "near": {
       "toggle": "Kontrolki na podejście"
     },
-    "controls": {"home": "Dom"},
+    "controls": {
+      "home": "Dom"
+    },
     "covers": {
       "heading": "Markizy",
       "open": "Rozwiń",

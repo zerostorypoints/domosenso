@@ -139,6 +139,14 @@
       "unassigned": "Unassigned",
       "no_history_claim": "Update Dishwasher Duty to assign past cycles."
     },
+    "energy": {
+      "withOthers": "with other devices",
+      "range": "This range: {energy}, {cost}",
+      "rangeEnergy": "This range: {energy}",
+      "total": "Total",
+      "noMeter": "No energy meter for this device in Home Assistant's Energy settings",
+      "noPrice": "No electricity price set"
+    },
     "printer": {
       "title": "Printer",
       "history": "Print history",
@@ -408,6 +416,9 @@
       "title": "Weather warnings",
       "close": "Close",
       "none": "No official warnings in effect."
+    },
+    "trend": {
+      "days": "{days} days"
     }
   },
   "ui": {
@@ -436,7 +447,9 @@
     "near": {
       "toggle": "Controls on approach"
     },
-    "controls": {"home": "Home"},
+    "controls": {
+      "home": "Home"
+    },
     "covers": {
       "heading": "Awnings",
       "open": "Extend",

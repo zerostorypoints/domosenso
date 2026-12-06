@@ -70,6 +70,8 @@ function withHistory(card, calls) {
   card.hass = {
     ...card._hass,
     callWS(request) {
+      // A home without Energy preferences: Home Assistant answers "No prefs".
+      if (request.type === "energy/get_prefs") return Promise.reject({ code: "not_found" });
       calls.push(request);
       const start = Date.parse(request.start_time) / 1000;
       return Promise.resolve(Object.fromEntries(request.entity_ids.map((id) => [id,
@@ -186,4 +188,209 @@ test("a drag across a tile does not open the chart", () => {
   const opened = document.body.querySelector("ramka-air-trend");
   opened?.shadowRoot.querySelector(".close").click();
   assert.equal(opened, null);
+});
+
+// A home with Energy preferences: the desk plug's energy meter is on the same device as its power.
+function withEnergy(card, calls, { meterDevice = "desk-plug", consumption, prefsError } = {}) {
+  card.hass = {
+    ...card._hass,
+    config: { currency: "CHF" },
+    entities: {
+      "sensor.desk_power": { device_id: "desk-plug" },
+      "sensor.desk_energy": { device_id: meterDevice },
+    },
+    states: { ...card._hass.states, "sensor.price": { state: "0.25", attributes: { unit_of_measurement: "CHF/kWh" } } },
+    callWS(request) {
+      calls.push(request);
+      const start = Date.parse(request.start_time ?? 0);
+      if (request.type === "energy/get_prefs") {
+        if (prefsError) return Promise.reject(prefsError);
+        return Promise.resolve({ device_consumption: consumption ?? [{ stat_consumption: "sensor.desk_energy" }] });
+      }
+      if (request.type === "recorder/statistics_during_period") {
+        const [id] = request.statistic_ids;
+        if (request.types[0] === "change") {
+          const kwh = request.period === "hour" ? [2, 1.5] : [1, 0.2];
+          return Promise.resolve({ [id]: kwh.map((change, i) => ({ start: start + i * 3600000, change })) });
+        }
+        return Promise.resolve({ [id]: [{ start, mean: 50 }, { start: start + 3600000, mean: 80 }] });
+      }
+      return Promise.resolve(Object.fromEntries(request.entity_ids.map((id) => [id,
+        id === "sensor.price" ? [{ s: "0.25", lu: start / 1000 }] : [{ s: "40", lu: start / 1000 }]])));
+    },
+  };
+}
+
+const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise(setImmediate); };
+
+test("power chart offers 7 and 30 days", async () => {
+  for (const [lang, labels] of [["en", ["4 h", "24 h", "7 days", "30 days"]], ["de", ["4 h", "24 h", "7 Tage", "30 Tage"]],
+    ["pl", ["4 h", "24 h", "7 dni", "30 dni"]]]) {
+    const card = makeCard({ lang, states });
+    const calls = [];
+    withHistory(card, calls);
+    tiles(card)[1].click();
+    await settle();
+    const root = dialogRoot();
+    try {
+      assert.deepEqual([...root.querySelectorAll(".period button")].map((b) => b.textContent), labels, lang);
+      root.querySelector("button[data-days='30']").click();
+      await settle();
+      assert.equal(root.querySelector("button[data-days='30']").getAttribute("aria-pressed"), "true");
+      assert.equal(root.querySelector("button[data-hours='24']").getAttribute("aria-pressed"), "false");
+      const last = calls.at(-1);
+      assert.equal(last.type, "recorder/statistics_during_period");
+      assert.equal(Date.parse(last.end_time) - Date.parse(last.start_time), 30 * 24 * 3600000);
+    } finally {
+      root?.querySelector(".close").click();
+    }
+  }
+});
+
+test("air chart keeps 4h and 24h only", async () => {
+  const { openAirTrend } = await import("./lib/air-trend-dialog.js");
+  const { t } = await import("./lib/i18n.js").then(async ({ createT }) => ({
+    t: createT({ en: (await import("../translations/en.json", { with: { type: "json" } })).default }),
+  }));
+  const calls = [];
+  const hass = { locale: { language: "en" }, states, callWS: (request) => { calls.push(request); return Promise.resolve({}); } };
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  const reading = { name: "CO2", entity: "sensor.co2", unit: "ppm" };
+  openAirTrend({ hass, tile: reading, readings: [reading], pairs: new Map(), trigger, t });
+  await settle();
+  const root = dialogRoot();
+  try {
+    assert.deepEqual([...root.querySelectorAll(".period button")].map((b) => b.textContent), ["4 h", "24 h"]);
+    assert.equal(root.querySelector(".range-energy"), null);
+    assert.deepEqual(calls.map((c) => c.type), ["history/history_during_period"]);
+  } finally {
+    root?.querySelector(".close").click();
+    trigger.remove();
+  }
+});
+
+test("header shows energy and cost of the visible range", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls);
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    const header = root.querySelector(".range-energy");
+    assert.ok(header, "a meter in Energy preferences gives the chart a header");
+    assert.equal(header.hidden, false);
+    assert.equal(header.textContent, "This range: 1.20 kWh, 0.30 CHF");
+    assert.equal(header.querySelector(".range-note")?.hidden ?? true, true, "a price found, no note");
+    const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
+    assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
+    assert.equal(Date.parse(change.end_time) - Date.parse(change.start_time), 24 * 3600000);
+    root.querySelector("button[data-days='7']").click();
+    await settle();
+    assert.equal(header.textContent, "This range: 3.50 kWh, 0.88 CHF");
+    assert.ok(root.querySelector(".line").getAttribute("d"), "the hourly means are drawn");
+    const ticks = [...root.querySelectorAll(".time span")].map((node) => node.textContent);
+    assert.equal(ticks.length, 5);
+    assert.ok(ticks.every((tick) => !/:/.test(tick)), `a week's ticks are dates: ${ticks}`);
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("header shows energy alone without a price, and the newest range wins", async () => {
+  const card = makeCard({ states, config: {} });
+  const calls = [];
+  withEnergy(card, calls);
+  const answer = card._hass.callWS;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  // The 4-hour meter answer arrives after the 7-day one.
+  card._hass.callWS = (request) => request.type === "recorder/statistics_during_period" && request.types[0] === "change"
+    && Date.parse(request.end_time) - Date.parse(request.start_time) === 4 * 3600000
+    ? held.then(() => answer(request)) : answer(request);
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    const header = root.querySelector(".range-energy");
+    assert.equal(header.querySelector(".range-total").textContent, "This range: 1.20 kWh");
+    assert.equal(header.querySelector(".range-note").textContent, "No electricity price set");
+    root.querySelector("button[data-hours='4']").click();
+    await settle();
+    root.querySelector("button[data-days='7']").click();
+    await settle();
+    release();
+    await settle();
+    assert.equal(header.querySelector(".range-total").textContent, "This range: 3.50 kWh");
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("power tile without a meter shows no header", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { meterDevice: "other-plug" });
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    assert.equal(root.querySelector(".range-energy"), null);
+    assert.ok(root.querySelector(".line").getAttribute("d"));
+    assert.ok(!calls.some((c) => c.type === "recorder/statistics_during_period"), "no meter, no meter statistics");
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a two-channel plug's power tile reads the meter whose stat_rate it is", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { consumption: [
+    { stat_consumption: "sensor.other_channel_energy", stat_rate: "sensor.other_channel_power" },
+    { stat_consumption: "sensor.desk_energy", stat_rate: "sensor.desk_power" },
+  ] });
+  card._hass.entities["sensor.other_channel_energy"] = { device_id: "desk-plug" };
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
+    assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a power entity without a device gets the header through stat_rate", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { consumption: [{ stat_consumption: "sensor.desk_energy", stat_rate: "sensor.desk_power" }] });
+  card._hass.entities = {};
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    assert.ok(root.querySelector(".range-energy:not([hidden])"), "header shown");
+    const change = calls.find((c) => c.type === "recorder/statistics_during_period" && c.types[0] === "change");
+    assert.deepEqual(change.statistic_ids, ["sensor.desk_energy"]);
+  } finally {
+    root?.querySelector(".close").click();
+  }
+});
+
+test("a failed Energy preferences read gives no header", async () => {
+  const card = makeCard({ states, config: { energy: { price: "sensor.price" } } });
+  const calls = [];
+  withEnergy(card, calls, { prefsError: new Error("socket closed") });
+  tiles(card)[1].click();
+  await settle();
+  const root = dialogRoot();
+  try {
+    assert.equal(root.querySelector(".range-energy"), null);
+    assert.ok(root.querySelector(".line").getAttribute("d"));
+  } finally {
+    root?.querySelector(".close").click();
+  }
 });

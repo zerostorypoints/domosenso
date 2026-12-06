@@ -137,6 +137,8 @@ function historyCard(config = {}) {
   card.hass = {
     locale: { language: "en" }, states: meterStates,
     callWS(request) {
+      // A home without Energy preferences: Home Assistant answers "No prefs".
+      if (request.type === "energy/get_prefs") return Promise.reject({ code: "not_found" });
       calls.push(request);
       const start = Date.parse(request.start_time) / 1000;
       return Promise.resolve(Object.fromEntries(request.entity_ids.map((id) => [id,
