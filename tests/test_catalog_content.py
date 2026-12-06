@@ -190,7 +190,10 @@ def test_demo_states_cover_the_ramka_inputs():
     for room in inputs["climate"]:
         wanted |= {room["temperature"], room["humidity"]}
     for group in inputs["status"].values():
-        wanted |= {x["entity"] for x in group}
+        if isinstance(group, dict):   # a single device (printer, dishwasher): every entity it names
+            wanted |= {v for v in group.values() if isinstance(v, str) and "." in v and " " not in v}
+        else:
+            wanted |= {x["entity"] for x in group}
     slug = inputs["tablet_device"]["sensors"]
     wanted |= {f"sensor.{slug}_{s}" for s in ("light_sensor", "battery_level", "app_importance", "charger_type", "battery_temperature")}
     wanted.add(f"binary_sensor.{slug}_is_charging")
@@ -355,6 +358,7 @@ ENTITY_OWNER = {
     "person.alex": None, "person.sam": None,
     "calendar.family": "calendar",
     "sensor.electricity_price": None, "sensor.office_desk_energy": None, "sensor.printer_print_status": None,
+    "sensor.office_desk_power": None, "sensor.printer_task_name": None, "sensor.printer_remaining_time": None,
 }
 DEVICE_ENTITIES = {
     "hlk-ld2410c": ["binary_sensor.dining_ble_proxy_dining_presence", "sensor.dining_ble_proxy_dining_detection_distance"],
