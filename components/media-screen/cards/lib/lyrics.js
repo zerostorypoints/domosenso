@@ -1,4 +1,4 @@
-// Lyrics (SPEC-066): time-synced lines from LRCLIB (lrclib.net, CORS open), matched on title,
+// Lyrics (SPEC-067): time-synced lines from LRCLIB (lrclib.net, CORS open), matched on title,
 // artist, album and duration; the line shown follows the player's position.
 
 const STAMP = /\[(\d+):(\d+(?:\.\d+)?)\]/g;

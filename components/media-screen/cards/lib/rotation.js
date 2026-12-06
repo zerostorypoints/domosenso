@@ -1,4 +1,4 @@
-// Which view shows (SPEC-066): the views in their fixed order, which are available now, and the
+// Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
 export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'vinyl'];

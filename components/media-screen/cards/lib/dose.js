@@ -1,4 +1,4 @@
-// Room and ears (SPEC-066): sound energy and the weekly allowance of WHO-ITU H.870 mode 1 (80 dB for
+// Room and ears (SPEC-067): sound energy and the weekly allowance of WHO-ITU H.870 mode 1 (80 dB for
 // 40 h = 1.6 Pa2h, equal energy: every +3 dB halves the time), and the level now as Apple's Noise
 // app shows it (an energy mean over 3 minutes with one plain word). Estimates: the room microphone
 // is not A-weighted and measures the room, not the ear.

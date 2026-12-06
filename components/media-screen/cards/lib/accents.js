@@ -1,4 +1,4 @@
-// Calm accents for the Black look (SPEC-066 amendment, 2026-12-06): one colour for the few lines
+// Calm accents for the Black look (SPEC-067 amendment, 2026-12-06): one colour for the few lines
 // the screen draws (the sound's ridge, progress, the disc label, the allowance ring), the text
 // staying white. Muted, light enough for 4.5:1 on black, none louder than a record label.
 export const ACCENTS = {

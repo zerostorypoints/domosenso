@@ -1,4 +1,4 @@
-// Week and evening figures from Home Assistant's hourly long-term statistics (SPEC-066).
+// Week and evening figures from Home Assistant's hourly long-term statistics (SPEC-067).
 
 /** Monday 00:00 local time of the week containing `now`. */
 export function weekStart(now) {

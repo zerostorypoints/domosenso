@@ -1,4 +1,4 @@
-// The media screen deck (SPEC-066, prototype): now playing (the unchanged media-screen-card) and the
+// The media screen deck (SPEC-067, prototype): now playing (the unchanged media-screen-card) and the
 // views beside it — Room, Lyrics, Sound, Listening, Vinyl — one at a time, chosen or in rotation from
 // Home Assistant helpers, in the colours of the current colour scheme. Put it alone in a panel view.
 //
@@ -228,5 +228,5 @@ ${viewStyle(g)}</style>
 if (!customElements.get("media-screen-deck")) customElements.define("media-screen-deck", MediaScreenDeck);
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "media-screen-deck")) {
-  window.customCards.push({ type: "media-screen-deck", name: "Media screen deck", description: "Now playing and the views beside it, chosen or in rotation (SPEC-066)." });
+  window.customCards.push({ type: "media-screen-deck", name: "Media screen deck", description: "Now playing and the views beside it, chosen or in rotation (SPEC-067)." });
 }

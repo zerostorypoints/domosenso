@@ -1,4 +1,4 @@
-// Dynamics now (SPEC-066): peak minus level of the room sound (the audio-sensor's two readings, both
+// Dynamics now (SPEC-067): peak minus level of the room sound (the audio-sensor's two readings, both
 // dBFS), eased over about 3 s, within 0-25 dB. An approximation of crest factor / PSR of the
 // stream: not comparable to DR, PLR or R128 loudness range.
 

@@ -1,4 +1,4 @@
-// The vinyl side timer (SPEC-066): with a turntable input selected, the room microphone tells music
+// The vinyl side timer (SPEC-067): with a turntable input selected, the room microphone tells music
 // from silence. The noise floor follows the quietest recent level; a side starts when the level
 // stays 8 dB above it for 3 s and ends when it stays within 4 dB for 15 s, after at least 3 minutes.
 

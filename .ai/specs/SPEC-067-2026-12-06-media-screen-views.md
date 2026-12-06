@@ -1,4 +1,4 @@
-# SPEC-066: media-screen views — room and ears, lyrics, sound, listening, vinyl side, and rotation
+# SPEC-067: media-screen views — room and ears, lyrics, sound, listening, vinyl side, and rotation
 
 Status: draft 2026-12-06, built as a prototype at the maintainer's request ("add new views as
 prototypes; do not touch the current view; deploy on production overnight") to be judged on the

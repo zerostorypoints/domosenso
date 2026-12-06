@@ -1,4 +1,4 @@
-// The media screen's views beside now playing (SPEC-066, prototype): Room (the level now, the last
+// The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
 // level), Listening (this week's hours per source, each in its own colour, quality share) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current

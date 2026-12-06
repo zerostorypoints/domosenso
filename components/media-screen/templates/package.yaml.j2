@@ -35,13 +35,13 @@ input_select:
     name: [[ style_name | yaml ]]
     icon: mdi:palette-outline
     options: [From the cover, Black, Warm card]
-  # SPEC-066 (prototype): the view shown when rotation is off; it falls back to Now playing when the
+  # SPEC-067 (prototype): the view shown when rotation is off; it falls back to Now playing when the
   # view has nothing to show (no lyrics, no record on the turntable).
   [[ p ]]_view:
     name: [[ view_name | yaml ]]
     icon: mdi:view-carousel-outline
     options: [Now playing, Lyrics, Room, Sound, Listening, Vinyl]
-  # SPEC-066 amendment (2026-12-06): with Black, one calm colour for the few lines; Grey keeps it
+  # SPEC-067 amendment (2026-12-06): with Black, one calm colour for the few lines; Grey keeps it
   # black and white. Warm card keeps its amber.
   [[ p ]]_accent:
     name: [[ accent_name | yaml ]]
@@ -85,7 +85,7 @@ input_number:
     step: 0.25
     unit_of_measurement: s
     mode: slider
-  # SPEC-066: seconds each view stays in rotation.
+  # SPEC-067: seconds each view stays in rotation.
   [[ p ]]_rotation_s:
     name: [[ rotation_s_name | yaml ]]
     icon: mdi:timer-sync-outline
@@ -100,7 +100,7 @@ input_boolean:
   [[ p ]]_grain:
     name: [[ grain_name | yaml ]]
     icon: mdi:texture-box
-  # SPEC-066: rotation through the views that are on and have something to show. No initial: the
+  # SPEC-067: rotation through the views that are on and have something to show. No initial: the
   # choices survive a restart (a new switch starts off; with every view off, now playing shows).
   [[ p ]]_rotation:
     name: [[ rotation_name | yaml ]]
@@ -127,7 +127,7 @@ template:
           path: [[ path | yaml ]]
           classes: '{{ [[ classes | tojson ]] }}'
 [%- if room %]
-      # SPEC-066, room and ears: the sound energy at the seat (Pa2) for the weekly allowance of WHO-ITU
+      # SPEC-067, room and ears: the sound energy at the seat (Pa2) for the weekly allowance of WHO-ITU
       # H.870 (80 dB for 40 h = 1.6 Pa2h). An estimate: the room microphone is not A-weighted.
       - name: [[ energy_name | yaml ]]
         unique_id: [[ p ]]_sound_energy

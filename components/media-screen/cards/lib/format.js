@@ -1,4 +1,4 @@
-// The stream's format in words a person knows (SPEC-066): the codec, its bit depth, the bitrate.
+// The stream's format in words a person knows (SPEC-067): the codec, its bit depth, the bitrate.
 
 const known = (v) => v !== undefined && v !== null && !['unknown', 'unavailable', ''].includes(String(v).trim());
 
