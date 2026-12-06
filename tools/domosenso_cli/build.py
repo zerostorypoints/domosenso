@@ -41,6 +41,7 @@ class Output:
     content: bytes
     from_: str  # the source inside the component
     layer: str = "managed"
+    mode: int | None = None  # 0o755 for a script the catalog keeps executable (a host service's install.sh)
 
 
 def sha256(content: bytes) -> str:
@@ -269,8 +270,10 @@ def plan_outputs(
                 root = component_dir / service["root"]
                 for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
                     rel = path.relative_to(component_dir).as_posix()
+                    # the catalog's executable bit goes along: the README runs `sudo ./install.sh`
+                    executable = path.stat().st_mode & 0o111
                     outputs.append(Output(f"services/{service['name']}/{path.relative_to(root).as_posix()}",
-                                          _read(component_dir, rel), rel, "instance"))
+                                          _read(component_dir, rel), rel, "instance", 0o755 if executable else None))
             elif isinstance(service, dict):
                 for rel in service_files(service):
                     outputs.append(Output(f"services/{service['name']}/{Path(rel).name}",
@@ -381,6 +384,8 @@ def write_outputs(
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(output.content)
+                if output.mode:
+                    path.chmod(output.mode)
             except OSError as exc:
                 raise DomosensoError(f"cannot write {output.dest}: {exc.strerror or exc}") from exc
     return [(action, output.dest) for action, output in plan]

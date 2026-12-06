@@ -1,5 +1,6 @@
 """SPEC-015: what `add` writes and `status` says about the parts of a component outside Home Assistant's
 config: ESPHome device files, container services, firmware, ESPHome secrets."""
+import os
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,7 @@ def home(tmp_path, capsys):
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     write_files(repo / "components" / "nodes", {"component.yaml": MANIFEST, **FILES})
+    (repo / "components/nodes/host/kiosk/install.sh").chmod(0o755)   # committed as 100755, as in the catalog
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "nodes 1.0.0")
     git(repo, "tag", "-a", "nodes/1.0.0", "-m", "nodes/1.0.0")
@@ -91,6 +93,14 @@ def test_add_copies_a_host_service_tree_keeping_its_folders(home, capsys):
         assert f"instance {path}" in out
         assert Lock.load(home).components["nodes"].files[path].layer == "instance"
     assert (home / "services/kiosk/agent/main.py").read_text() == "print('agent')\n"
+
+
+def test_add_keeps_a_host_service_scripts_executable(home, capsys):
+    """The catalog's executable bit reaches the home's copy: `sudo ./install.sh` runs as the README says."""
+    code, out = run(home, "add", "nodes@1.0.0", capsys=capsys)
+    assert code == 0, out
+    assert os.access(home / "services/kiosk/install.sh", os.X_OK)
+    assert not os.access(home / "services/kiosk/agent/main.py", os.X_OK)
 
 
 def test_add_keeps_a_device_file_the_home_already_has(home, capsys):
