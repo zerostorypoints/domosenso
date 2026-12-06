@@ -8,7 +8,7 @@
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
 # from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.33.0
+version: 0.34.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -198,6 +198,10 @@ inputs:
   hifisync_music:
     type: bool
     default: false   # optional music pages from a paired and opted-in Frame HA endpoint
+  hifisync_listeners:           # with hifisync_music (0.34.0): the Frame HA integration's listeners sensor of
+    type: entity_id             # the music bar; the Room page draws a dot per person and "N on the sofa"
+    default: null
+    example: "sensor.<bar id>_listeners"
   dashboard_path: {type: string, default: dashboard-ramka}  # the Exit button's long press: this, kiosk-mode off
   dashboard_paths:              # the Ramka dashboard of each language, for the settings page's "Open the
     type: "map[lang, string]"   # Ramka view" (0.4.0); a language not in it takes dashboard_path. Plain
@@ -303,6 +307,9 @@ artifacts:
     - themes/ramka.yaml         #    the series colours the charts and the room tiles share; ramka-dark, ramka-light
 
 provides:                       # <prefix> from inputs
+  # Entities another integration owns, which the Room page reads (hifisync_listeners).
+  upstream:
+    - {id: "sensor.<bar id>_listeners", owner: domosenso-frame-ha}
   entities:
     - {id: "input_select.<prefix>_mode", stability: frozen, options: ["off", ambient, controls, calendar]}
     - {id: "input_select.<prefix>_ambient", stability: frozen, options: [climate, air, plants, photos, status]}

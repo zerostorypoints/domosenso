@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MusicPlaylist, musicIsShowing } from './hifisync-music.js';
+import { MusicPlaylist, musicIsShowing, listenersFrom } from './hifisync-music.js';
 
 const contextSnapshot = {
   system: {
@@ -185,4 +185,24 @@ test('only runs on the original now-playing dashboard state', () => {
   states[cfg.mode].state = 'ambient';
   states[cfg.player].state = 'paused';
   assert.equal(musicIsShowing(cfg, states), false);
+});
+
+test('listenersFrom reads the configured entity: count and people in room metres', () => {
+  const id = 'sensor.living_room_bar_listeners';
+  const states = {[id]: {state: '2', attributes: {in_spot: 1, updated: '2026-12-04T10:00:00+00:00',
+    people: [{x_m: 2.5, y_m: 3.1, distance_to_spot_m: 0.2}, {x_m: 3, y_m: 3.2, distance_to_spot_m: 0.5}]}}};
+  assert.deepEqual(listenersFrom({listeners: id}, states), {
+    count: 2, people: [{xM: 2.5, yM: 3.1}, {xM: 3, yM: 3.2}],
+  });
+  assert.deepEqual(listenersFrom({listeners: id}, {[id]: {state: '3', attributes: {}}}), {count: 3, people: []});
+});
+
+test('listenersFrom gives nothing without an entity, a number or a valid person', () => {
+  const id = 'sensor.living_room_bar_listeners';
+  assert.equal(listenersFrom({}, {}), null);
+  assert.equal(listenersFrom({listeners: id}, {}), null);
+  assert.equal(listenersFrom({listeners: id}, {[id]: {state: 'unavailable', attributes: {}}}), null);
+  assert.equal(listenersFrom({listeners: id}, {[id]: {state: 'unknown', attributes: {}}}), null);
+  const odd = {[id]: {state: '2', attributes: {people: [{x_m: 1, y_m: 2}, {x_m: 'a', y_m: 2}, null]}}};
+  assert.deepEqual(listenersFrom({listeners: id}, odd), {count: 2, people: [{xM: 1, yM: 2}]});
 });

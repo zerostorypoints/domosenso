@@ -1,0 +1,9 @@
+# SPEC-063. A music bar running the catalog's firmware: it sets project domosenso.music-bar, which
+# ESPHome reports as manufacturer domosenso, model music-bar (inference, from ESPHome's device info;
+# no unit runs the bar firmware in a home yet). A board with other firmware is not found.
+id: music-bar-display
+match:
+  - integration: esphome
+    manufacturer: domosenso
+    model: music-bar
+    note: inference

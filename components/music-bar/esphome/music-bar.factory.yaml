@@ -1,0 +1,22 @@
+# domosenso component music-bar: factory image for a bar nobody has configured. It is the bar
+# firmware plus Wi-Fi provisioning over USB (Improv serial, e.g. from web.esphome.io) and a fallback
+# access point. It is what the first USB flash puts on the board (README, "First flash"); after
+# that the home's device file goes over the air.
+#
+# Flashed from the catalog: `uvx --from esphome==2026.11.2 esphome run components/music-bar/esphome/music-bar.factory.yaml --device <port>`.
+
+packages:
+  bar: !include music-bar.yaml
+
+esphome:
+  name_add_mac_suffix: true
+
+wifi:
+  ap:
+
+captive_portal:
+
+improv_serial:
+
+dashboard_import:
+  package_import_url: github://zerostorypoints/domosenso/components/music-bar/esphome/music-bar.yaml@music-bar/0.1.0
