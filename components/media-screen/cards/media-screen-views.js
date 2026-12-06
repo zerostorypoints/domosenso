@@ -59,7 +59,7 @@ export function viewStyle(g) {
 .sound .big small { font-size: ${s(44)}px; color: var(--ink3); margin-left: ${s(12)}px; font-weight: 500; }
 .sound .label { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(18)}px; }
 .sound .kbps { margin-top: ${s(64)}px; }
-.sound .scale { margin-top: ${s(38)}px; width: 100%; height: ${s(200)}px; }
+.sound .scale { margin-top: ${s(38)}px; width: 100%; height: ${s(230)}px; }
 
 /* listening */
 .listening .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; }
@@ -69,10 +69,10 @@ export function viewStyle(g) {
 .listening .tracks { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
 .listening .shelf { position: absolute; left: ${s(800)}px; right: ${s(96)}px; top: ${s(96)}px; height: ${s(380)}px;
   display: flex; align-items: flex-end; gap: ${s(10)}px; }
-.listening .spine { position: relative; height: 100%; flex: none; border-radius: ${s(3)}px; background: var(--fill); }
-.listening .spine:nth-child(2n) { background: var(--tint); }
+.listening .spine { position: relative; height: 100%; flex: none; border-radius: ${s(3)}px; background: color-mix(in srgb, var(--fill) 34%, var(--field)); }
+.listening .spine:nth-child(2n) { background: color-mix(in srgb, var(--tint) 30%, var(--field)); }
 .listening .spine span { position: absolute; left: 50%; bottom: ${s(18)}px; transform-origin: 0 50%; transform: rotate(-90deg) translateY(-50%);
-  font-size: ${s(30)}px; font-weight: 600; color: var(--field); white-space: nowrap; }
+  font-size: ${s(30)}px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
 .listening .spine i { position: absolute; top: ${-s(46)}px; left: 0; font-style: normal; font-size: ${s(30)}px; color: var(--ink3); white-space: nowrap; }
 .listening .quality { position: absolute; left: ${s(800)}px; right: ${s(96)}px; top: ${s(506)}px; }
 .listening .qbar { display: flex; height: ${s(12)}px; border-radius: ${s(6)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 25%, transparent); }
@@ -255,12 +255,12 @@ export class SoundView extends View {
   frame(dt) {
     if (!Number.isFinite(this.target)) return;
     this.needle = this.needle === null ? this.target : this.needle + (this.target - this.needle) * Math.min(1, dt * 1.5);
-    const cv = this.$(".scale"), s = this.s, W = cv.clientWidth || s(760), H = s(200);
+    const cv = this.$(".scale"), s = this.s, W = cv.clientWidth || s(760), H = s(230);
     if (cv.width !== W) cv.width = W; cv.height = H;
     const x = cv.getContext?.("2d"), cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     if (!x) return;
     x.clearRect(0, 0, W, H);
-    const px = (v) => s(8) + (W - s(16)) * v / CREST_MAX, base = s(120);
+    const px = (v) => s(24) + (W - s(48)) * v / CREST_MAX, base = s(120);
     x.strokeStyle = col("--ink3"); x.fillStyle = col("--ink3"); x.font = `500 ${s(30)}px Manrope, sans-serif`; x.textAlign = "center";
     for (let v = 0; v <= CREST_MAX; v++) {
       const tall = v % 5 === 0; x.lineWidth = tall ? 2 : 1; x.globalAlpha = tall ? 0.9 : 0.45;
@@ -323,7 +323,7 @@ export class VinylView extends View {
     const cx = s(400), cy = H / 2, R = s(320), label = s(108);
     x.clearRect(0, 0, W, H);
     x.strokeStyle = col("--ink3"); x.lineWidth = 1;
-    for (let r = R; r > label + s(16); r -= s(6)) { x.globalAlpha = 0.12 + 0.08 * ((R - r) % s(36) === 0); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke(); }
+    for (let r = R; r > label + s(16); r -= s(6)) { x.globalAlpha = 0.2 + 0.12 * ((R - r) % s(36) === 0); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke(); }
     x.globalAlpha = 1; x.fillStyle = col("--fill"); x.beginPath(); x.arc(cx, cy, label, 0, Math.PI * 2); x.fill();
     x.fillStyle = col("--field"); x.beginPath(); x.arc(cx, cy, s(8), 0, Math.PI * 2); x.fill();
     // the stylus walks from the edge to the label over a typical side (22 min)
