@@ -4,7 +4,7 @@
 # (classes/*.yaml, SPEC-063's descriptor) size it. It announces itself to screens through the screen
 # content contract (version 1).
 id: media-screen
-version: 0.2.1
+version: 0.3.0
 summary: Now playing for a screen across the room, calm, coloured by the cover, with the room's sound
 description_key: meta.description
 photo: null
@@ -94,7 +94,8 @@ provides:
     - {id: "sensor.<prefix>_sound_energy", stability: internal, note: "Pa2 at the seat, for the allowance"}
     - {id: "sensor.<prefix>_sound_dose", stability: internal, note: "Pa2h, the integration"}
     - {id: "sensor.<prefix>_hearing_week_energy", stability: internal, note: "Pa2h this week, the weekly meter"}
-    - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1: state the label; attributes screen_content 1, component, label, path, classes"}
+    - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1: state the label; attributes screen_content 1, component, label, path, classes. Beside the contract, media-screen's own (SPEC-068, additive-only): prefix (its helpers) and views (the ids of the views that are on)"}
+    - {id: "sensor.<prefix>_listening", stability: additive-only, note: "SPEC-068: what a phone reads for listening; state this week's hours (hours_week); attributes component, prefix, media_player and, each when set, hours_week, tracks_week, room_level, codec, bitrate, level, peak, hearing_week, hearing_dose, screen_power (entity ids) and sources, quality, colours, logos ({label: entity id, #hex or picture URL})"}
 
 consumes: []
 

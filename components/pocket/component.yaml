@@ -4,7 +4,7 @@
 # Assistant at run time, levels (good / fair / poor) are computed in the card (cards/lib/level.js).
 # How a home uses it: README.md; upgrade notes: UPGRADE.md.
 id: pocket
-version: 0.3.1
+version: 0.4.0
 summary: A phone dashboard for the home's rooms, lights, climate and air
 description_key: meta.description
 photo: null
@@ -63,6 +63,11 @@ inputs:
     default: null               # Read only with `sound`; another key fails the render
     example: {leq_1_min: sensor.room_leq_1_min, leq_15_min: sensor.room_leq_15_min, leq_1_h: sensor.room_leq_1_h}
 
+  translation:                  # SPEC-068: the home's lyrics translator, an ai_task entity (a local model or a
+    type: entity_id             # cloud one, the home's choice) through ai_task.generate_data; Media's Lyrics view
+    default: null               # offers the translation into each person's Pocket language. None by default;
+    example: ai_task.local_model  # Settings → Media changes it (the home store), the skill set-up-areas asks
+
   wifi_survey:                  # true: the Wi-Fi survey page for administrators, measured with the phone (SPEC-045):
     type: bool                  # the System page links it, readings become the floor plan's samples. Needs
     default: false              # `floorplan`; adds packages/pocket.yaml (sensor.domosenso_wifi_reading)
@@ -116,6 +121,20 @@ consumes:
   - {component: audio-sensor, element: room-meter-card}
   # With plants: the Plants page reads every plant.* the plants component sets up, its readings'
   # sensors and its bands (found at run time, the ids are not configured).
+  # With media-screen (SPEC-068): Media's "On the screen" strip, Screen settings, the format line and
+  # the Lyrics, Sound and Week views. Found at run time by the screen content sensor's component.
+  - {component: media-screen, id: "sensor.<prefix>_screen_content"}
+  - {component: media-screen, id: "sensor.<prefix>_listening"}
+  - {component: media-screen, id: "input_select.<prefix>_view"}
+  - {component: media-screen, id: "input_boolean.<prefix>_view_<id>"}
+  - {component: media-screen, id: "input_boolean.<prefix>_rotation"}
+  - {component: media-screen, id: "input_number.<prefix>_rotation_s"}
+  - {component: media-screen, id: "input_select.<prefix>_layout"}
+  - {component: media-screen, id: "input_select.<prefix>_background_style"}
+  - {component: media-screen, id: "input_select.<prefix>_accent"}
+  - {component: media-screen, id: "input_number.<prefix>_cover_margin"}
+  - {component: media-screen, id: "input_number.<prefix>_lyrics_offset"}
+  - {component: media-screen, id: "input_boolean.<prefix>_grain"}
   - {component: plants, id: "plant.<plant>"}
   - {component: plants, id: "sensor.<plant>_{moisture,conductivity,illuminance,temperature,battery}"}
   - {component: plants, id: "sensor.<plant>_illuminance_max_24h"}

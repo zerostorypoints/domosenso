@@ -10,10 +10,17 @@ home: Home Assistant's area, floor, device and entity registries, the states, an
     warn inputs outside: no area (Pocket shows it only with an HA area: set outside.area)
     fail inputs <entity>: no such entity
     quick <item> (<inputs|default>)
+    translation <ai_task entity|none> (<pocket|inputs|default>)
+    warn translation <entity>: no such entity
 
 `quick` lines are the home's default Quick actions on Home (SPEC-038 §3.11): Pocket's input
 quick_actions, else each area with lights and All off; a person's own list lives in their own
 settings and is not read here.
+
+The `translation` line (SPEC-068) is the home's lyrics translator for Pocket's Media → Lyrics: the
+store's choice (Settings → Media; `none` switches the home's default off), else Pocket's input
+`translation`, else none. It is printed only in a home with an ai_task entity, the input or a choice;
+`--json` adds `translation` with every ai_task entity as a candidate.
 
 With `--json` the document's `data` has, per area, every kind's candidates with their device's name,
 manufacturer, model and readings (entity and name), the choice and its source; and `quick`: the
@@ -97,7 +104,7 @@ def _name(states: dict, entities: dict, entity: str) -> str:
 
 
 def report(registry: dict, store: dict | None, home: dict | None, quick_inputs: list | None = None,
-           data: list | None = None) -> tuple[list[tuple[str, ...]], int]:
+           data: list | None = None, translation_input: str | None = None) -> tuple[list[tuple[str, ...]], int]:
     """The lines and how many `fail` lines, from the registries ({areas, floors, devices, entities,
     states}), the home store's value, the home inputs and Pocket's input quick_actions. `data`, when
     given, receives the structured details (per area, then one `quick` entry) for `--json`."""
@@ -229,6 +236,18 @@ def report(registry: dict, store: dict | None, home: dict | None, quick_inputs: 
                 groups[group].append({"id": entity, "name": _name(states, entities, entity), "area": _area_of(reg, devices)})
         data.append({"quick": {"default": defaults_quick, "source": quick_source,
                                "candidates": {g: items for g, items in groups.items() if items}}})
+
+    # SPEC-068: the home's lyrics translator, an ai_task entity (Pocket's precedence: the store, the input).
+    tasks = sorted(e for e in states if e.startswith("ai_task."))
+    chosen = (store.get("media") or {}).get("translation")
+    value, source = (chosen, "pocket") if chosen else (translation_input, "inputs") if translation_input else ("none", "default")
+    if tasks or chosen or translation_input:
+        lines.append(("translation", value, f"({source})"))
+        if value != "none" and value not in states:
+            lines.append(("warn", "translation", f"{value}: no such entity"))
+        if data is not None:
+            data.append({"translation": {"value": value, "source": source,
+                                         "candidates": [{"id": t, "name": _name(states, entities, t)} for t in tasks]}})
     return lines, fails
 
 
@@ -332,8 +351,10 @@ def run(args: argparse.Namespace, rep: Reporter) -> int:
     target = pick_target(home, args.target)
     registry, store = asyncio.run(_read(target))
     entry = home.components.get("pocket")
-    quick_inputs = (load_inputs(entry).get("quick_actions") if entry else None) or []
-    lines, fails = report(registry, store, load_home_inputs(home), quick_inputs, rep.data)
+    pocket_inputs = load_inputs(entry) if entry else {}
+    quick_inputs = pocket_inputs.get("quick_actions") or []
+    lines, fails = report(registry, store, load_home_inputs(home), quick_inputs, rep.data,
+                          translation_input=pocket_inputs.get("translation"))
     for line in lines:
         rep.line(*line)
     return rep.fail(f"{fails} to resolve") if fails else rep.ok()

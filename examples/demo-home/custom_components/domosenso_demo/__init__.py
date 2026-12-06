@@ -6,6 +6,7 @@ from pathlib import Path
 
 import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IMPORT
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import Entity
@@ -113,6 +114,13 @@ async def async_setup(hass, config):
                 elif call.domain == 'lock':
                     runtime['states'][eid] = 'locked' if call.service == 'lock' else 'unlocked'
         publish(hass)
+
+    # SPEC-068: the media screen's fictional listening history, once Home Assistant runs (the recorder's queue).
+    async def listening_history(_event):
+        if 'recorder' in hass.config.components:
+            from .listening import import_listening
+            import_listening(hass)
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, listening_history)
 
     if not hass.config_entries.async_entries(DOMAIN):
         hass.async_create_task(hass.config_entries.flow.async_init(DOMAIN, context={'source': SOURCE_IMPORT}, data={}))

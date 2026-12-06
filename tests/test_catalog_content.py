@@ -342,6 +342,11 @@ ENTITY_OWNER = {
     "sensor.dining_tablet_app_importance": "ramka", "sensor.dining_tablet_charger_type": "ramka",
     "sensor.dining_tablet_battery_temperature": "ramka", "binary_sensor.dining_tablet_is_charging": "ramka",
     "media_player.living_room_speaker": "media", "sensor.media_plug_power": "media", "sensor.media_plug_voltage": "media",
+    # media-screen's inputs name these (SPEC-067, SPEC-068): the home's own sensors, no component's
+    **{e: None for e in ["sensor.living_room_music_level", "sensor.living_room_codec", "sensor.living_room_bitrate",
+                                   "sensor.living_room_tracks_week"]},
+    **{f"sensor.living_room_listening_{x}_total": None for x in ["spotify", "qobuz", "vinyl", "radio",
+                                                                         "hires", "cd", "lossless", "lossy"]},
     "cover.awning_living_room": "awnings", "cover.awning_kitchen": "awnings", "binary_sensor.awnings_wind": "awnings",
     **{f"light.{room}": "lights" for room in ["living_room", "dining", "kitchen", "office", "bedroom", "kids_room", "hall"]},
     "scene.all_lights_off": "lights",

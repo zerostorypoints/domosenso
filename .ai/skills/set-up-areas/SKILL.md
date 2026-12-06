@@ -1,6 +1,6 @@
 ---
 name: set-up-areas
-description: Set up Pocket's home settings from the running Home Assistant (SPEC-038) - each area's type (inside by default, outside, or not assigned to hide one), its main sensors (climate, air quality, light level, sound, pressure) and Home's Quick actions. Read the home with domosenso areas --json, suggest a choice for everything with the reason, let the owner confirm or change it, write the answers as defaults into the home's inputs, and check again. Use during onboarding, when adding Pocket or climate-air, when areas or sensors were added, or when Pocket shows "No areas assigned" or "Main sensor not set".
+description: Set up Pocket's home settings from the running Home Assistant (SPEC-038) - each area's type (inside by default, outside, or not assigned to hide one), its main sensors (climate, air quality, light level, sound, pressure), Home's Quick actions and the lyrics translator. Read the home with domosenso areas --json, suggest a choice for everything with the reason, let the owner confirm or change it, write the answers as defaults into the home's inputs, and check again. Use during onboarding, when adding Pocket or climate-air, when areas or sensors were added, or when Pocket shows "No areas assigned" or "Main sensor not set".
 ---
 
 # set-up-areas
@@ -37,7 +37,7 @@ to name each kind to the owner ("temperature and humidity", "air quality", "ligh
 
 Lines (SPEC-038 §3.8): `area <id> "<name>" floor <f> type <t> (<source>)`, `unchecked <id> (<source>)`,
 `main <id> <kind> <entities> (<source>)`, `candidates <id> <kind> <n>: choose one`, `quick <item>
-(<source>)`, `warn ...`, `fail ...`. In `--json`, each candidate carries its device's name, maker,
+(<source>)`, `translation <entity|none> (<source>)`, `warn ...`, `fail ...`. In `--json`, each candidate carries its device's name, maker,
 model, readings and `unclassified` sensors. A `fail` (an input that
 names an entity HA does not have) is fixed first: show it and ask what the input should name, or remove
 it.
@@ -70,6 +70,10 @@ suggestion and its reason in a few words. Then ask once: "Is this right? Tell me
    area's lights (`areas`), the scenes the household runs often (ask which, from `scenes`; suggest none
    rather than all), then All off. Keep it under eight. Say that each person can change their own list
    in Pocket's Settings → Quick actions.
+5. **Lyrics translation** (`data[].translation`, SPEC-068; only when that entry is there): Pocket's
+   Media → Lyrics can show each song translated into each person's Pocket language by an `ai_task`
+   entity. List the candidates and ask which, if any: a local model keeps the lyrics in the house, a
+   cloud one sends them out; suggest none rather than guess. Say that Settings → Media changes it later.
 
 Skip any setting the owner already chose in Pocket (source `(pocket)`).
 
@@ -92,6 +96,7 @@ and the Quick actions into `domosenso/pocket.inputs.yaml`:
 
 ```yaml
 quick_actions: [area:living_room, scene.evening, all_off]   # the home's default; each person may change theirs
+translation: ai_task.local_model                             # the lyrics translator, only when the owner chose one
 ```
 
 Before writing, tell the owner that a room entry in the home inputs is read by the Ramka and climate-air

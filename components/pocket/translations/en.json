@@ -263,6 +263,17 @@
         },
         "quick": {
           "title": "Quick actions"
+        },
+        "media": {
+          "title": "Media",
+          "translation": "Lyrics translation",
+          "none": "None",
+          "from_inputs": "The home's default",
+          "from_store": "Chosen in Pocket",
+          "off": "No translator",
+          "hint": "An AI task in Home Assistant translates the lyrics into each person's Pocket language.",
+          "summary_none": "No translation",
+          "summary": "Translation: {name}"
         }
       },
       "sheet": {
@@ -488,9 +499,12 @@
         "level_now": "{value} dB now",
         "playing_what": "{name} · {title}",
         "tab": {
-          "label": "Media or sound",
+          "label": "Media view",
           "media": "Media",
-          "sound": "Sound"
+          "sound": "Sound",
+          "lyrics": "Lyrics",
+          "week": "Week",
+          "room": "Room"
         },
         "power_on": "Turn on",
         "power_off": "Turn off",
@@ -504,7 +518,9 @@
           "on": "On",
           "standby": "Standby",
           "buffering": "Buffering"
-        }
+        },
+        "volume_down": "Volume down, now {value}",
+        "volume_up": "Volume up, now {value}"
       },
       "sound": {
         "averages": "Averages",
@@ -924,6 +940,118 @@
         "no_room": "Outside the rooms",
         "scans": "Scans: {list}",
         "no_input": "The Shortcut ran without Pocket's request, so its reading cannot be used. Measure again from here."
+      },
+      "screen": {
+        "title": "On the screen",
+        "settings": "Screen settings",
+        "power": "Screen",
+        "rotation": "Rotation",
+        "error": "The media screen did not follow. Try again.",
+        "show": "Show on the media screen",
+        "views": "Views",
+        "view": {
+          "now_playing": "Now playing",
+          "lyrics": "Lyrics",
+          "room": "Room",
+          "sound": "Sound",
+          "listening": "Listening",
+          "vinyl": "Vinyl"
+        },
+        "helper": {
+          "layout": "Layout",
+          "style": "Colour scheme",
+          "accent": "Accent",
+          "margin": "Cover margin",
+          "rotationS": "Each view in rotation",
+          "lyricsOffset": "Lyrics timing",
+          "rotation": "Rotation",
+          "grain": "Grain"
+        },
+        "option": {
+          "sleeve": "Sleeve",
+          "record": "Record",
+          "diary": "Diary",
+          "passage": "Passage",
+          "portrait": "Portrait",
+          "from_the_cover": "From the cover",
+          "black": "Black",
+          "warm_card": "Warm card",
+          "grey": "Grey",
+          "amber": "Amber",
+          "sage": "Sage",
+          "dusk_blue": "Dusk blue",
+          "rose": "Rose",
+          "lilac": "Lilac"
+        }
+      },
+      "lyrics": {
+        "looking": "Looking for the lyrics…",
+        "none": "No synced lyrics found for this track.",
+        "instrumental": "Instrumental",
+        "error": "The lyrics could not be loaded. They are tried again with the next track.",
+        "nothing": "Nothing is playing.",
+        "source": "Lyrics from LRCLIB",
+        "machine": "Machine translation",
+        "translating": "Translating…",
+        "same": "Already in your language",
+        "translate_error": "The translation did not come through",
+        "translate": "Show the translation"
+      },
+      "hearing": {
+        "pct": "{value} %",
+        "share": "{value} % of this week's listening allowance",
+        "basis": "80 dB for 40 h a week (WHO). Estimated from the room microphone, over the last seven days.",
+        "used": "This week's allowance is used: lower the volume or rest your ears.",
+        "days": "Each day's share of the allowance",
+        "day": "{day}: {value} %",
+        "peak": "Today's peak",
+        "evenings": "Evenings this week",
+        "room_level": "Sound in the room",
+        "db_now": "dB now",
+        "now_label": "{value} dB in the room now: its trend",
+        "word": {
+          "quiet": "Quiet",
+          "comfortable": "Comfortable",
+          "loud": "Loud",
+          "very_loud": "Very loud"
+        }
+      },
+      "week": {
+        "hours": "{value} h",
+        "last": "{value} h last week",
+        "tracks": {
+          "one": "{count} track",
+          "few": "{count} tracks",
+          "many": "{count} tracks",
+          "other": "{count} tracks"
+        },
+        "source_hours": "{value} h",
+        "source_label": "{name}: {value} this week, {last} last week",
+        "quality": "Quality",
+        "quality_share": "{name} {value} %",
+        "when": "When you listen",
+        "empty": "No listening this week yet."
+      },
+      "track": {
+        "title": "This track",
+        "open": "{line}: about this track",
+        "codec_depth": "{codec} {depth}-bit",
+        "bits": "{value}-bit",
+        "format": "Format",
+        "depth": "Bit depth",
+        "bitrate": "Bitrate",
+        "crest": "Dynamics now",
+        "crest_note": "The room, crest: peak minus level",
+        "genre": "Genre",
+        "per": "per {source}",
+        "none": "Nothing is known about this track's format.",
+        "lossy": "Lossy",
+        "lossless": "Lossless",
+        "bitrate_now": "Bitrate now",
+        "crest_now": "Dynamics now, crest in the room",
+        "squeezed": "squeezed",
+        "open_sound": "open",
+        "level_now": "Room level now"
       }
     }
   }

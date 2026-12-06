@@ -22,6 +22,19 @@
 [%- set views = [('now_playing', 'Now playing', 'mdi:music-box-outline'), ('lyrics', 'Lyrics', 'mdi:text-long'), ('room', 'Room', 'mdi:ear-hearing'), ('sound', 'Sound', 'mdi:waveform'), ('listening', 'Listening', 'mdi:chart-bar'), ('vinyl', 'Vinyl', 'mdi:album')] -%]
 [%- set room = inputs.get('room_level_sensor') -%]
 [%- set presence = inputs.get('presence_sensor') -%]
+[%- set listening_name = name ~ ' listening' -%]
+[#- SPEC-068: sensor.<prefix>_listening's attributes, each only when the home has it. #]
+[%- set listening = {} -%]
+[%- for key, src in [('hours_week', 'hours_week'), ('tracks_week', 'tracks_week'), ('room_level', 'room_level_sensor'),
+     ('codec', 'codec_sensor'), ('bitrate', 'bitrate_sensor'), ('level', 'level_sensor'), ('peak', 'peak_sensor')] -%]
+[%- if inputs.get(src) %][% set _ = listening.update({key: inputs[src]}) %][% endif -%]
+[%- endfor -%]
+[%- if room %][% set _ = listening.update({'hearing_week': 'sensor.' ~ p ~ '_hearing_week', 'hearing_dose': 'sensor.' ~ p ~ '_sound_dose'}) %][% endif -%]
+[%- if inputs.get('screen_host') %][% set _ = listening.update({'screen_power': 'input_boolean.' ~ inputs.screen_host}) %][% endif -%]
+[%- set listening_maps = {} -%]
+[%- for key, src in [('sources', 'source_totals'), ('quality', 'quality_totals'), ('colours', 'source_colours'), ('logos', 'source_logos')] -%]
+[%- if inputs.get(src) %][% set _ = listening_maps.update({key: inputs[src]}) %][% endif -%]
+[%- endfor -%]
 [%- set classes = [inputs['class'] | default('bar-1920x720')] -%]
 [%- set path = '/' ~ (inputs.dashboard_url | default('media-screen')) ~ '/0' -%]
 input_select:
@@ -126,6 +139,30 @@ template:
           label: [[ name | yaml ]]
           path: [[ path | yaml ]]
           classes: '{{ [[ classes | tojson ]] }}'
+          # SPEC-068 (additive): the helpers' prefix and the views that are on, for a phone that sets
+          # what the screen shows (Pocket's "On the screen").
+          prefix: [[ p | yaml ]]
+          views: >-
+            {% set ns = namespace(on=[]) %}{% for v in [[ views | map(attribute=0) | list | tojson ]] %}{% if not is_state('input_boolean.[[ p ]]_view_' ~ v, 'off') %}{% set ns.on = ns.on + [v] %}{% endif %}{% endfor %}{{ ns.on }}
+      # SPEC-068: what a phone needs for listening beside the screen (Pocket's Lyrics, Sound and Week):
+      # the entities media-screen reads, named, so the phone keeps no list of its own. The state is
+      # this week's hours when hours_week is set.
+      - name: [[ listening_name | yaml ]]
+        unique_id: [[ p ]]_listening
+        default_entity_id: sensor.[[ p ]]_listening
+        icon: mdi:chart-bar
+        state: >-
+          [% if inputs.get('hours_week') %]{{ states([[ inputs.hours_week | tojson ]]) }}[% else %]unknown[% endif %]
+        attributes:
+          component: media-screen
+          prefix: [[ p | yaml ]]
+          media_player: [[ inputs.media_player | yaml ]]
+[%- for key, value in listening.items() %]
+          [[ key ]]: [[ value | yaml ]]
+[%- endfor %]
+[%- for key, value in listening_maps.items() %]
+          [[ key ]]: '{{ [[ value | tojson ]] }}'
+[%- endfor %]
 [%- if room %]
       # SPEC-067, room and ears: the sound energy at the seat (Pa2) for the weekly allowance of WHO-ITU
       # H.870 (80 dB for 40 h = 1.6 Pa2h). An estimate: the room microphone is not A-weighted.

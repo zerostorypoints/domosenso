@@ -263,6 +263,17 @@
         },
         "quick": {
           "title": "Schnellaktionen"
+        },
+        "media": {
+          "title": "Medien",
+          "translation": "Übersetzung der Songtexte",
+          "none": "Keine",
+          "from_inputs": "Vorgabe des Zuhauses",
+          "from_store": "In Pocket gewählt",
+          "off": "Kein Übersetzer",
+          "hint": "Eine KI-Aufgabe in Home Assistant übersetzt die Songtexte in die Pocket-Sprache jeder Person.",
+          "summary_none": "Keine Übersetzung",
+          "summary": "Übersetzung: {name}"
         }
       },
       "sheet": {
@@ -488,9 +499,12 @@
         "level_now": "{value} dB jetzt",
         "playing_what": "{name} · {title}",
         "tab": {
-          "label": "Medien oder Klang",
+          "label": "Medienansicht",
           "media": "Medien",
-          "sound": "Klang"
+          "sound": "Klang",
+          "lyrics": "Songtext",
+          "week": "Woche",
+          "room": "Raum"
         },
         "power_on": "Einschalten",
         "power_off": "Ausschalten",
@@ -504,7 +518,9 @@
           "on": "An",
           "standby": "Standby",
           "buffering": "Puffert"
-        }
+        },
+        "volume_down": "Leiser, jetzt {value}",
+        "volume_up": "Lauter, jetzt {value}"
       },
       "sound": {
         "averages": "Mittelwerte",
@@ -924,6 +940,118 @@
         "no_room": "Ausserhalb der Räume",
         "scans": "Messungen: {list}",
         "no_input": "Der Kurzbefehl lief ohne die Anfrage von Pocket; seine Messung ist nicht verwendbar. Von hier aus erneut messen."
+      },
+      "screen": {
+        "title": "Auf dem Bildschirm",
+        "settings": "Bildschirm-Einstellungen",
+        "power": "Bildschirm",
+        "rotation": "Wechsel",
+        "error": "Der Medienbildschirm hat nicht reagiert. Bitte nochmals versuchen.",
+        "show": "Auf dem Medienbildschirm zeigen",
+        "views": "Ansichten",
+        "view": {
+          "now_playing": "Jetzt läuft",
+          "lyrics": "Songtext",
+          "room": "Raum",
+          "sound": "Klang",
+          "listening": "Hören",
+          "vinyl": "Vinyl"
+        },
+        "helper": {
+          "layout": "Layout",
+          "style": "Farbschema",
+          "accent": "Akzent",
+          "margin": "Rand um das Cover",
+          "rotationS": "Dauer pro Ansicht",
+          "lyricsOffset": "Songtext-Timing",
+          "rotation": "Wechsel",
+          "grain": "Körnung"
+        },
+        "option": {
+          "sleeve": "Hülle",
+          "record": "Platte",
+          "diary": "Tagebuch",
+          "passage": "Passage",
+          "portrait": "Hochformat",
+          "from_the_cover": "Vom Cover",
+          "black": "Schwarz",
+          "warm_card": "Warmer Karton",
+          "grey": "Grau",
+          "amber": "Bernstein",
+          "sage": "Salbei",
+          "dusk_blue": "Abendblau",
+          "rose": "Rosé",
+          "lilac": "Flieder"
+        }
+      },
+      "lyrics": {
+        "looking": "Songtext wird gesucht …",
+        "none": "Für diesen Titel gibt es keinen synchronisierten Songtext.",
+        "instrumental": "Instrumental",
+        "error": "Der Songtext konnte nicht geladen werden. Beim nächsten Titel wird es erneut versucht.",
+        "nothing": "Es läuft nichts.",
+        "source": "Songtext von LRCLIB",
+        "machine": "Maschinelle Übersetzung",
+        "translating": "Wird übersetzt …",
+        "same": "Bereits in deiner Sprache",
+        "translate_error": "Die Übersetzung ist nicht angekommen",
+        "translate": "Übersetzung zeigen"
+      },
+      "hearing": {
+        "pct": "{value} %",
+        "share": "{value} % des wöchentlichen Hörbudgets",
+        "basis": "80 dB während 40 h pro Woche (WHO). Geschätzt mit dem Raummikrofon, über die letzten sieben Tage.",
+        "used": "Das Hörbudget dieser Woche ist aufgebraucht: leiser stellen oder den Ohren Ruhe gönnen.",
+        "days": "Anteil jedes Tages am Budget",
+        "day": "{day}: {value} %",
+        "peak": "Spitze heute",
+        "evenings": "Abende dieser Woche",
+        "room_level": "Schall im Raum",
+        "db_now": "dB jetzt",
+        "now_label": "{value} dB im Raum jetzt: Verlauf",
+        "word": {
+          "quiet": "Leise",
+          "comfortable": "Angenehm",
+          "loud": "Laut",
+          "very_loud": "Sehr laut"
+        }
+      },
+      "week": {
+        "hours": "{value} h",
+        "last": "{value} h letzte Woche",
+        "tracks": {
+          "one": "{count} Titel",
+          "few": "{count} Titel",
+          "many": "{count} Titel",
+          "other": "{count} Titel"
+        },
+        "source_hours": "{value} h",
+        "source_label": "{name}: {value} diese Woche, {last} letzte Woche",
+        "quality": "Qualität",
+        "quality_share": "{name} {value} %",
+        "when": "Wann du hörst",
+        "empty": "Diese Woche noch nichts gehört."
+      },
+      "track": {
+        "title": "Dieser Titel",
+        "open": "{line}: zu diesem Titel",
+        "codec_depth": "{codec} {depth} Bit",
+        "bits": "{value} Bit",
+        "format": "Format",
+        "depth": "Bittiefe",
+        "bitrate": "Bitrate",
+        "crest": "Dynamik jetzt",
+        "crest_note": "Im Raum, Crest: Spitze minus Pegel",
+        "genre": "Genre",
+        "per": "laut {source}",
+        "none": "Über das Format dieses Titels ist nichts bekannt.",
+        "lossy": "Verlustbehaftet",
+        "lossless": "Verlustfrei",
+        "bitrate_now": "Bitrate jetzt",
+        "crest_now": "Dynamik jetzt, Crest im Raum",
+        "squeezed": "gepresst",
+        "open_sound": "offen",
+        "level_now": "Pegel im Raum jetzt"
       }
     }
   }

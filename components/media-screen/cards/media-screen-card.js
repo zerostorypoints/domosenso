@@ -107,7 +107,7 @@ canvas { position: absolute; pointer-events: none; }
 .sleeve .text { justify-content: flex-end; padding-bottom: ${s(250)}px; }
 .sleeve .disc, .record .ridge, .diary-l .ridge, .diary-l .disc, .passage .ridge, .passage .disc, .portrait .disc { display: none; }
 /* record: the disc out of the sleeve, the text to its right */
-.record .text { left: ${g.cover + s(430)}px; justify-content: center; padding-bottom: ${s(70)}px; }   /* clear of the progress line */
+.record .text { left: ${g.cover + s(430)}px; justify-content: center; padding-bottom: ${s(230)}px; }   /* the text ends above the corner (volume, level) */
 /* diary: the track at the top, today below */
 .diary-l .text { justify-content: flex-start; padding-top: ${s(72)}px; }
 .diary-l .artist { font-size: ${Math.round(g.artist * 0.72)}px; }
@@ -268,6 +268,14 @@ class MediaScreenCard extends HTMLElement {
     el.q1.textContent = clean(this._value(c.quality_sensor))
       || (codecWord(codec) ? `${codecWord(codec)}${bits ? ` ${t(hass, "card.views.bits", { n: bits })}` : ""}` : "");
     el.q3.textContent = kbps(this._value(c.bitrate_sensor));
+    // a record on the turntable (the deck's side timer): the side's minutes stand where the stream's
+    // format would, which a turntable does not have
+    const side = this.side;
+    if (side && side.state === "playing") {
+      el.q1.textContent = t(hass, "card.side_minutes", { n: Math.floor(side.elapsedS / 60) }); el.q3.textContent = "";
+    } else if (side && side.state === "ended") {
+      el.q1.textContent = t(hass, "card.side_ended", { n: Math.round((side.lengthS || 0) / 60) }); el.q3.textContent = "";
+    }
     // the line takes height: the title and artist fit again when it appears or goes
     const quiet = `${el.q1.textContent}|${el.q3.textContent}`;
     if (quiet !== this._quiet) { this._quiet = quiet; this._fitTitle(); }
@@ -420,6 +428,16 @@ class MediaScreenCard extends HTMLElement {
       const sheen = ctx.createConicGradient(this._spin, cx, cy);
       for (const [at, a] of [[0, 0], [0.06, 0.07], [0.12, 0], [0.5, 0], [0.56, 0.05], [0.62, 0]]) sheen.addColorStop(at, `rgba(255,255,255,${a})`);
       ctx.globalAlpha = 1; ctx.fillStyle = sheen; ctx.beginPath(); ctx.arc(cx, cy, R - 10 * sc, 0, Math.PI * 2); ctx.arc(cx, cy, 120 * sc, 0, Math.PI * 2, true); ctx.fill("evenodd");
+    }
+    // on a record, the stylus walks from the edge to the label over a typical side (22 min)
+    const side = this.side;
+    if (side && (side.state === "playing" || side.state === "ended")) {
+      const f = side.state === "ended" ? 1 : Math.min(1, side.elapsedS / 1320);
+      const r = R - 16 * sc - f * (R - 150 * sc), ang = -Math.PI / 4;
+      const sx = cx + r * Math.cos(ang), sy = cy + r * Math.sin(ang), px = cx + 300 * sc, py = cy - 330 * sc;
+      ctx.globalAlpha = 0.85; ctx.strokeStyle = c.ink2; ctx.lineWidth = 4 * sc; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.fillStyle = c.ink2; ctx.beginPath(); ctx.arc(px, py, 12 * sc, 0, Math.PI * 2); ctx.fill();
     }
     // the label in the cover's colour, and the spindle hole
     ctx.globalAlpha = 1; ctx.fillStyle = c.tint; ctx.beginPath(); ctx.arc(cx, cy, 112 * sc, 0, Math.PI * 2); ctx.fill();

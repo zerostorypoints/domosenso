@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
+## 0.4.0 (2026-12-06): Listening, and the media screen from the phone (SPEC-068)
+
+- Media has views: Media | Lyrics | Sound | Week, each only when the home has its data, with a compact
+  player row on every view but Media. Lyrics come from LRCLIB (the phone asks lrclib.net); Sound adds the
+  media screen's listening allowance, today's peak and the evenings; Week shows the media screen's
+  listening totals.
+- With media-screen 0.3.0 or newer, Media shows "On the screen" (the screen's views, rotation, its
+  switch and Screen settings) and the track's format line. Update media-screen first; with an older
+  media-screen these parts stay hidden.
+- New optional input `translation` (an `ai_task` entity): Lyrics offers a machine translation into each
+  person's Pocket language. Settings → Media changes it (administrators). Without it nothing changes.
+- Render and deploy; no other input changes are needed.
+
 ## 0.3.1 (2026-12-01): Room sensors first in area settings
 
 - The manual main-sensor picker lists eligible sensors from the selected room first, followed by

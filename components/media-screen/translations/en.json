@@ -50,6 +50,8 @@
       "lyrics_none": "No lyrics found for this track",
       "lyrics_instrumental": "Instrumental",
       "other": "Other"
-    }
+    },
+    "side_minutes": "{n} min into the side",
+    "side_ended": "Side finished after {n} min"
   }
 }

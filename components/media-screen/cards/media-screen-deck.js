@@ -138,6 +138,7 @@ ${viewStyle(g)}</style>
     const turntable = (c.vinyl_sources || []).some((v) => tr.source.toLowerCase() === String(v).toLowerCase()
       || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
+    this._card.side = side;   // now playing shows the side too (in Record, on the disc)
     this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off" };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {

@@ -126,7 +126,11 @@ a real `WeatherEntity`, daily forecasts and HA's forecast subscription protocol.
 relative-date fictional events. Other upstream sensor/plant/contact values come from the existing
 fixture. Ramka helpers, templates, automations, scripts and cards run unchanged. Tablet wake/sleep
 notifications are recorded intentions; no physical screen action is claimed. There is no radio,
-firmware, hardware, speaker streaming or historical statistics emulation.
+firmware, hardware or speaker streaming emulation. The one history is the media screen's (SPEC-068):
+two weeks of fictional hourly statistics of its listening totals, room level and hearing dose, imported
+at start (`custom_components/domosenso_demo/listening.py`), for Pocket's Week and Sound views. The demo
+also renders media-screen's package (its helpers and `sensor.living_room_media_listening`) without
+registering its screen dashboard.
 
 All eight IDs in `scenes/` are supported: `away`, `evening`, `home`, `morning`, `night`, `rain`,
 `sun`, `wind`. Applying one merges its upstream state/attribute overrides over the existing baseline,
