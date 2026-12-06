@@ -114,7 +114,8 @@ Changes:
   cover's label, like the card beside a painting: one small line (an icon, where it comes from: the
   service sensor, else the source's name, "Roon"; its quality: the quality sensor, else the codec,
   "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known) at a fixed height from the
-  bottom, at the cover's left edge, on a soft fade of the background: under the cover with a wide
+  bottom, as wide as the cover (the source at its left edge, the format at its right), on a soft
+  fade of the background: under the cover with a wide
   margin, on its lower edge with a narrow one.
 - **Cover margin** from the sofa: `input_number.<prefix>_cover_margin` (px at 720; the class's 36
   when unset).

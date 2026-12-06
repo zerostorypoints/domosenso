@@ -76,14 +76,16 @@ canvas { position: absolute; pointer-events: none; }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
 .levels p.empty { display: none; }
 /* the signal (where the music comes from, its format) is the cover's label: at a fixed height from the
-   bottom, at the cover's left edge, on a soft fade of the field. With a wide margin it sits under the
+   bottom, as wide as the cover: the source at its left edge, the format at its right, on a soft fade. With a wide margin it sits under the
    cover, with a narrow one on it; the right side keeps only the room (volume, level). */
 .signal { position: absolute; z-index: 3; margin: 0; left: calc(var(--inset, ${g.inset}px) - ${s(30)}px); bottom: ${s(4)}px;
-  padding: ${s(14)}px ${s(30)}px; display: flex; align-items: center; gap: ${s(14)}px; white-space: nowrap;
+  width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px) + ${s(60)}px);
+  padding: ${s(14)}px ${s(30)}px; display: flex; align-items: center; justify-content: space-between; white-space: nowrap;
   font-size: ${s(34)}px; font-weight: 500; line-height: 1; color: var(--ink2);
   background: radial-gradient(farthest-side, color-mix(in srgb, var(--field) 82%, transparent) 55%, transparent); }
+.signal .who { display: flex; align-items: center; gap: ${s(14)}px; }
 .signal svg { width: ${s(28)}px; height: ${s(28)}px; opacity: 0.8; }
-.signal .fmt { margin-left: ${s(8)}px; color: var(--ink3); white-space: pre; }
+.signal .fmt { color: var(--ink3); white-space: pre; }
 .signal .fmt:empty, .signal.empty { display: none; }
 .levels svg { width: ${Math.round(g.quiet * 0.77)}px; height: ${Math.round(g.quiet * 0.77)}px; opacity: 0.8; }
 .progress { position: absolute; left: ${g.cover}px; right: 0; bottom: 0; height: ${s(5)}px; z-index: 3; display: none; }
@@ -198,7 +200,7 @@ class MediaScreenCard extends HTMLElement {
 <div class="source">${ICON_TV}</div>
 <div class="fill"></div>
 <div class="text"><div class="head"><h1 class="title"></h1><p class="artist"></p></div><p class="quiet"><span class="q2"></span><span class="q1"></span><span class="q3"></span></p></div>
-<p class="signal stream"><span>${ICON_SOURCE}</span><span class="src"></span><span class="fmt"></span></p>
+<p class="signal stream"><span class="who">${ICON_SOURCE}<span class="src"></span></span><span class="fmt"></span></p>
 <div class="levels"><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
 <div class="progress"><i></i><b></b></div>
 <div class="times"><span class="elapsed"></span><span class="total"></span></div>
