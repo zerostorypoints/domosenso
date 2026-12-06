@@ -185,7 +185,15 @@ a second per client with a meaningful User-Agent, and returned "503, global rate
 requests on 2026-12-06. So the lookup belongs in Home Assistant, once per album, cached in a sensor
 both the screen and Pocket read: search the release group by artist and album, then
 `release-group/<id>?inc=genres`, genre names by vote count, with "per MusicBrainz" shown beside
-them; nothing when the match score is low. Planned, not built.
+them; nothing when the match score is below 90. Built: the input `genre_lookup: musicbrainz` (off by
+default: artist and album leave the home) adds `sensor.<prefix>_genre` (the first genre; attributes
+genres, album, release group, a cache of the last 120 albums), a `rest_command` with the
+application's User-Agent and an automation that asks at most twice a second, once per album; the
+Sound view shows "Jazz, per MusicBrainz" and Pocket's format line and track sheet read it.
+Now playing shows the genre as a quiet badge in the top-right corner (under the levels in Diary and
+Passage), without the source, only while the sensor names the album that plays.
+`sensor.<prefix>_genre_hours` counts the minutes each genre plays: its state is the hours with a
+known genre (long-term statistics), its attributes the hours per genre all time and this week.
 
 **Album dynamics.** The Dynamic Range Database (dr.loudness-war.info, ~195,700 albums) has album
 and track DR per release and source (CD, vinyl, download), the best answer to "vinyl or CD": but no
