@@ -16,6 +16,7 @@ SOURCES = {'spotify': 0.42, 'qobuz': 0.27, 'vinyl': 0.19, 'radio': 0.12}
 QUALITY = {'spotify': 'lossy', 'qobuz': 'hires', 'vinyl': 'cd', 'radio': 'lossless'}
 DOSE = 'sensor.living_room_media_sound_dose'     # media-screen's integration of the sound energy (prefix living_room_media)
 LEVEL = 'sensor.living_room_music_level'
+WEEK = 'sensor.living_room_listening_week'          # media-screen's hours_week
 
 
 def _hours_listened(day: int, hour: int) -> float:
@@ -75,3 +76,10 @@ def import_listening(hass) -> None:
     for sid, data in rows.items():
         async_import_statistics(hass, _meta(sid, 'Pa²h' if sid == DOSE else 'h'), data)
     async_import_statistics(hass, _meta(LEVEL, 'dB', mean=True), level)
+    # This week's hours as a weekly utility meter would hold them (its last_period last week's), from the
+    # same history, so the Week view's total agrees with its sources.
+    monday = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=now.weekday())
+    week = sum(h for at, h in _rows(now) if at >= monday)
+    last = sum(h for at, h in _rows(now) if monday - timedelta(days=7) <= at < monday)
+    hass.states.async_set(WEEK, f'{week:.1f}', {'friendly_name': 'Listening this week', 'unit_of_measurement': 'h',
+                                                'last_period': f'{last:.1f}'})
