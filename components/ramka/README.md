@@ -37,7 +37,7 @@ that panel. The HiFiSync connector in that Home Assistant instance supplies
 the read-only system and room data.
 
 With a music bar, set the input `hifisync_listeners` to the `sensor.<bar id>_listeners` entity of the
-Frame HA integration (0.30.0, needs `hifisync_music: true`); the render passes it to the card. The Room page then draws a dot
+Frame HA integration 0.7.0 or newer (needs `hifisync_music: true`); the render passes it to the card. The Room page then draws a dot
 for each person in `people` (room metres, the same frame as the speakers) and the line "N on the sofa"
 when the count is at least one. A count without `people` shows the line only; an unavailable entity
 shows neither.

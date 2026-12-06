@@ -189,8 +189,8 @@ inputs:
   hifisync_music:
     type: bool
     default: false   # optional music pages from a paired and opted-in Frame HA endpoint
-  hifisync_listeners:           # with hifisync_music (0.30.0): the Frame HA integration's listeners sensor of
-    type: string                # the music bar; the Room page draws a dot per person and "N on the sofa"
+  hifisync_listeners:           # with hifisync_music (0.33.0): the Frame HA integration's listeners sensor of
+    type: entity_id             # the music bar; the Room page draws a dot per person and "N on the sofa"
     default: null
     example: "sensor.<bar id>_listeners"
   dashboard_path: {type: string, default: dashboard-ramka}  # the Exit button's long press: this, kiosk-mode off
