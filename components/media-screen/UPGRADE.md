@@ -2,6 +2,15 @@
 
 Newest first.
 
+## Next version — the screen contract (version to be set on release)
+
+Additive. The screen contract, as the Ramka's (SPEC-026): `sensor.<prefix>_screen` lists the views
+that are on and the chosen one, with `script.<prefix>_screen_show`, `_pause`, `_resume` and
+`_view_step`, so a remote (the knob's Screen app) can choose what the screen shows. The optional
+input `screen_area` names its room for a remote's automatic choice; without it a remote drives this
+screen only when chosen on its settings. Render and deploy; the knob needs domosenso-knob with
+"a screen with views of its own".
+
 ## 0.4.0 — the album's genre (SPEC-067)
 
 Additive, off by default. With the input `genre_lookup: musicbrainz` the package looks up the
@@ -13,12 +22,6 @@ view "Jazz, per MusicBrainz", and `sensor.<prefix>_listening` names it (`genre`,
 Pocket. `sensor.<prefix>_genre_hours` counts the hours each genre plays (state: hours with a known
 genre, long-term statistics; attributes: per genre, all time and this week). Set the input, render
 and deploy; without it nothing changes.
-
-Also: the screen contract (as the Ramka's, SPEC-026): `sensor.<prefix>_screen` lists the views that
-are on and the chosen one, with `script.<prefix>_screen_show`, `_pause`, `_resume` and `_view_step`,
-so a remote (the knob's Screen app) can choose what the screen shows. The optional input
-`screen_area` names its room for a remote's automatic choice; without it a remote drives this screen
-only when chosen on its settings.
 
 ## 0.3.0 — what a phone needs beside the screen (SPEC-068)
 
