@@ -110,15 +110,15 @@ Changes:
 
 - **Now playing**: a long artist line (five names) is cut at two lines, and title and artist shrink
   together until both fit; nothing leaves the top of the screen. The text is the music alone (title,
-  artist); the right corner keeps the room (volume, level) and its empty space. The signal is the
-  cover's label, like the card beside a painting: one small line (an icon, where it comes from: the
-  service sensor, else the source's name, "Roon"; its quality: the quality sensor, else the codec,
-  "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known) at a fixed height from the
-  bottom, as wide as the cover (the source at its left edge, the format at its right), on a soft
-  fade of the background: under the cover with a wide
-  margin, on its lower edge with a narrow one.
+  artist); the right corner keeps the room (volume, level) and its empty space. The signal (an icon,
+  where it comes from: the service sensor, else the source's name, "Roon"; its quality: the quality
+  sensor, else the codec, "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known) lies on
+  the cover's lower part: a fixed place from the screen's bottom-left that does not move with the
+  cover's margin, the source left and the format right, on a dark fade rising from the bottom.
 - **Cover margin** from the sofa: `input_number.<prefix>_cover_margin` (px at 720; the class's 36
   when unset).
+- **Cover hue**: `input_number.<prefix>_cover_hue` (−30…+30°) turns the cover's colours alone, for a
+  panel whose saturated colours differ from the source's (the backlight's white is set on the screen).
 - **Black's accent**: `input_select.<prefix>_accent`: Grey (black and white, as before), Amber,
   Sage, Dusk blue, Rose, Lilac: muted, 4.5:1 on black, on the same few elements as before (ridge,
   progress, disc label, ring); the text stays white. Warm card keeps its amber.

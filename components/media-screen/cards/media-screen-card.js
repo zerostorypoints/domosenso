@@ -53,7 +53,7 @@ canvas { position: absolute; pointer-events: none; }
 .ridge { left: ${g.cover}px; top: 0; }
 .disc { left: ${g.cover - s(390)}px; top: 0; }
 .cover, .source { position: absolute; left: var(--inset, ${g.inset}px); top: var(--inset, ${g.inset}px); width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); z-index: 2; }
-.cover { object-fit: cover; transition: opacity 1s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); }
+.cover { object-fit: cover; transition: opacity 1s ease; box-shadow: 18px 0 40px rgba(0,0,0,0.35); filter: var(--cover-filter, none); }
 .source { display: none; align-items: center; justify-content: center; background: var(--surface); color: var(--tint); }
 .source svg { width: ${s(300)}px; height: ${s(300)}px; }
 .no-art .cover { display: none; } .no-art .source { display: flex; }
@@ -75,17 +75,17 @@ canvas { position: absolute; pointer-events: none; }
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
 .levels p.empty { display: none; }
-/* the signal (where the music comes from, its format) is the cover's label: at a fixed height from the
-   bottom, as wide as the cover: the source at its left edge, the format at its right, on a soft fade. With a wide margin it sits under the
+/* the signal (where the music comes from, its format) lies on the cover's lower part: a fixed place
+   from the screen's bottom-left that does not move with the cover's margin, on a dark fade rising
+   from the bottom; the source left, the format right. With a wide margin it sits under the
    cover, with a narrow one on it; the right side keeps only the room (volume, level). */
-.signal { position: absolute; z-index: 3; margin: 0; left: calc(var(--inset, ${g.inset}px) - ${s(30)}px); bottom: ${s(4)}px;
-  width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px) + ${s(60)}px);
-  padding: ${s(14)}px ${s(30)}px; display: flex; align-items: center; justify-content: space-between; white-space: nowrap;
-  font-size: ${s(34)}px; font-weight: 500; line-height: 1; color: var(--ink2);
-  background: radial-gradient(farthest-side, color-mix(in srgb, var(--field) 82%, transparent) 55%, transparent); }
+.signal { position: absolute; z-index: 3; margin: 0; left: ${s(36)}px; width: ${g.cover - s(72)}px; bottom: ${s(36)}px;
+  padding: ${s(90)}px ${s(30)}px ${s(24)}px; display: flex; align-items: flex-end; justify-content: space-between; white-space: nowrap;
+  font-size: ${s(34)}px; font-weight: 500; line-height: 1; color: rgba(255,255,255,0.88); text-shadow: 0 1px ${s(8)}px rgba(0,0,0,0.45);
+  background: linear-gradient(to top, rgba(0,0,0,0.62), rgba(0,0,0,0.3) 55%, rgba(0,0,0,0)); }
 .signal .who { display: flex; align-items: center; gap: ${s(14)}px; }
-.signal svg { width: ${s(28)}px; height: ${s(28)}px; opacity: 0.8; }
-.signal .fmt { color: var(--ink3); white-space: pre; }
+.signal svg { width: ${s(28)}px; height: ${s(28)}px; opacity: 0.85; }
+.signal .fmt { color: rgba(255,255,255,0.72); white-space: pre; }
 .signal .fmt:empty, .signal.empty { display: none; }
 .levels svg { width: ${Math.round(g.quiet * 0.77)}px; height: ${Math.round(g.quiet * 0.77)}px; opacity: 0.8; }
 .progress { position: absolute; left: ${g.cover}px; right: 0; bottom: 0; height: ${s(5)}px; z-index: 3; display: none; }
@@ -243,6 +243,9 @@ class MediaScreenCard extends HTMLElement {
     // the cover's margin from the screen's edges, set from the sofa (px at the 720 px reference)
     const margin = Number.parseFloat(this._value(`input_number.${p}_cover_margin`));
     if (Number.isFinite(margin)) el.root.style.setProperty("--inset", `${Math.round(margin * this._geo.height / 720)}px`);
+    // a hue correction for the cover alone, for a panel whose colours differ from the source's
+    const hue = Number.parseFloat(this._value(`input_number.${p}_cover_hue`));
+    el.root.style.setProperty("--cover-filter", Number.isFinite(hue) && hue !== 0 ? `hue-rotate(${hue}deg)` : "none");
     const corner = Number.parseFloat(this._value(`input_number.${p}_corner`));
     el.corner.style.opacity = Number.isFinite(corner) ? (0.35 * corner / 100).toFixed(3) : 0;
 

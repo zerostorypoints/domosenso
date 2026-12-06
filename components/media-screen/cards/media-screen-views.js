@@ -42,7 +42,7 @@ export function viewStyle(g) {
 
 /* lyrics */
 .lyrics .art { position: absolute; left: var(--inset, ${g.inset}px); top: var(--inset, ${g.inset}px); width: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px));
-  height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; }
+  height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; filter: var(--cover-filter, none); }
 .lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
   display: flex; flex-direction: column; justify-content: center; }
 .lyrics .prev, .lyrics .next { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(53)}px; text-wrap: balance;

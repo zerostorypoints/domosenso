@@ -167,3 +167,12 @@ test("in Black, the chosen accent colours the line; the text stays white", async
   el.remove();
   assert.deepEqual(got, ["#e0a35e", "#f2f2f2"]);
 });
+
+test("the signal does not move with the cover's margin; the cover's hue correction turns the cover alone", async () => {
+  const el = await card({ "input_number.media_screen_cover_margin": st("80"), "input_number.media_screen_cover_hue": st("12") });
+  const css = el.shadowRoot.querySelector("style").textContent;
+  const filter = q(el, ".root").style.getPropertyValue("--cover-filter");
+  el.remove();
+  assert.match(css, /\.signal \{ position: absolute; z-index: 3; margin: 0; left: 36px; width: 648px; bottom: 36px;/);
+  assert.equal(filter, "hue-rotate(12deg)");
+});
