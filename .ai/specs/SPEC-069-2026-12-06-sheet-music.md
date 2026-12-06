@@ -1,6 +1,8 @@
 # SPEC-069: sheet music for the playing track — how far it goes, and the steps
 
-Status: draft 2026-12-06, for the maintainer's decision before any build. The maintainer reads
+Status: draft 2026-12-06. **Decision (maintainer, 2026-12-06): step 0 only, from publicly available
+scores; no capture of the audio and no generated notation for now.** Steps 1–3 stay documented for
+later. The maintainer reads
 notes and calls this "a proper game changer for music lovers"; the question is how far it can go and
 how to cover all, or most, of the music. Builds on SPEC-067 (media-screen views) and SPEC-068
 (Pocket listening). Research of 2026-12-06 (two rounds), sources at the end; inference is marked.
@@ -69,16 +71,13 @@ it would be a copy of the stream (a streaming service's terms may forbid recordi
 - **Rules for the build:** transcriptions stay in the home; nothing is published or put in the
   catalog; no audio is kept.
 
-## Decisions for the maintainer
+## Decisions
 
-1. **Hardware for step 1:** capture the stream on the NUC. Either a USB S/PDIF input fed from the
-   streamer's digital out (covers streaming, the turntable through the streamer, and the Apple TV),
-   or Roon's ALSA loopback (Roon only, "feasible but difficult").
-2. **Start with step 0** (classical, no hardware) while step 1's hardware is chosen, or go straight
-   to step 1.
-3. **Licences of the models:** SheetSage2's weights are CC BY-NC (non-commercial), so they suit a
-   home but not the catalog's code. Basic Pitch (Apache-2.0) and the piano model are open; Demucs
-   is MIT. The catalog would ship the worker and fetch the weights at install.
+- **2026-12-06:** only publicly available scores (step 0). No audio capture on the NUC and no
+  transcription yet; the hardware and model choices below wait until steps 1–3 are taken up.
+- Open for step 1, later: the capture (a USB S/PDIF input fed from the streamer, or Roon's ALSA
+  loopback), and the models' licences (SheetSage2's weights are CC BY-NC; Basic Pitch Apache-2.0;
+  Demucs MIT).
 
 ## Sources
 
