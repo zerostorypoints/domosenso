@@ -108,10 +108,11 @@ canvas { position: absolute; pointer-events: none; }
   background: radial-gradient(ellipse ${s(1100)}px ${s(820)}px at 0 0, #000 0%, rgba(0,0,0,0.55) 35%, rgba(0,0,0,0) 100%); }
 
 /* sleeve: the text high, the sound in a band below it */
-.sleeve .text { justify-content: flex-end; padding-bottom: ${s(250)}px; }
+/* the text ends above the corner's three rows (it reaches up to about 420 px) */
+.sleeve .text { justify-content: flex-end; padding-bottom: ${s(330)}px; }
 .sleeve .disc, .record .ridge, .diary-l .ridge, .diary-l .disc, .passage .ridge, .passage .disc, .portrait .disc { display: none; }
 /* record: the disc out of the sleeve, the text to its right */
-.record .text { left: ${g.cover + s(430)}px; justify-content: center; }
+.record .text { left: ${g.cover + s(430)}px; justify-content: center; padding-bottom: ${s(300)}px; }
 .record .quiet { max-width: calc(100% - ${s(360)}px); }   /* wraps before the levels' corner */
 /* diary: the track at the top, today below */
 .diary-l .text { justify-content: flex-start; padding-top: ${s(72)}px; }
