@@ -113,17 +113,33 @@ def test_settings_defaults_are_the_plans():
 
 
 def test_events_sent_are_the_protocols():
-    """Every event the firmware emits has a protocol v1 kind and, for tap and screen, a known
-    target (domosenso_frame bar_runtime.on_event)."""
-    sent = set()
+    """Every event the firmware emits has a protocol v1 kind, and every string literal in its target
+    is a known target of that kind (domosenso_frame bar_runtime.on_event). Targets may be
+    expressions (a ternary, the version for hello); only their literals are checked."""
+    targets = {"tap": {"play", "next", "prev", "page"}, "screen": {"on", "off"},
+               "volume": {""}, "wake": {""}, "hello": set()}
+    calls = []
     for source in BAR_UI.glob("*.cpp"):
-        sent |= set(re.findall(r'emit\("(\w+)", (?:"(\w*)"|dx < 0 \? "(\w+)" : "(\w+)")',
-                               source.read_text(encoding="utf-8")))
-    pairs = {(kind, target) for kind, *targets in sent for target in [t for t in targets if t] or [""]}
-    kinds = {kind for kind, _ in pairs}
-    assert kinds == {"tap", "volume", "wake", "screen"}  # hello sends the version, not a literal
-    assert {t for k, t in pairs if k == "tap"} == {"play", "next", "prev", "page"}
-    assert {t for k, t in pairs if k == "screen"} == {"on", "off"}
+        text = source.read_text(encoding="utf-8")
+        for match in re.finditer(r"\bemit\(", text):
+            depth, i = 1, match.end()
+            while depth:  # the call's arguments, up to its closing parenthesis
+                depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+            args = text[match.end():i - 1]
+            kind = re.match(r'\s*"(\w+)"', args)
+            if kind is None:
+                continue  # emit's own definition
+            rest = args[kind.end():].rsplit(",", 1)[0]
+            calls.append((kind.group(1), set(re.findall(r'"(\w*)"', rest))))
+    assert calls
+    for kind, literals in calls:
+        assert kind in targets, kind
+        assert literals <= targets[kind], (kind, literals)
+    sent = {kind for kind, _ in calls}
+    assert sent >= {"hello", "tap", "volume", "wake", "screen"}
+    assert set().union(*(lits for k, lits in calls if k == "tap")) == targets["tap"]
+    assert set().union(*(lits for k, lits in calls if k == "screen")) == targets["screen"]
 
 
 def test_volume_events_at_most_five_a_second():

@@ -119,7 +119,6 @@ class BarUI : public Component {
   PlayerValues left_values_() const;
   ScreenMode effective_() const;
   void update_screen_();
-  void wake_();
 
   void build_();
   void render_message_();
