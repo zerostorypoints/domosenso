@@ -77,3 +77,69 @@ def test_glyphs_drawn_are_in_the_fonts():
     for text_font in ("bar_font_album", "bar_font_small"):
         (extra,) = [e for e in fonts[text_font]["extras"] if e["file"] == {"type": "web", "url": MDI_FONT}]
         assert _points(extra["glyphs"]) == drawn - {music}, text_font
+
+
+HIFISYNC_CONTEXT = REPO / "components" / "ramka" / "cards" / "lib" / "hifisync-context.js"
+
+
+def test_hifisync_palette_is_the_ramkas():
+    """The right half's colours are the Ramka's HiFiSync pages' (hifisync-context.js CSS)."""
+    css = HIFISYNC_CONTEXT.read_text(encoding="utf-8")
+    variables = {k: int(v, 16) for k, v in re.findall(r"--([\w-]+):\s*#([0-9a-fA-F]{6})", css)}
+    palette = {k: int(v, 16) for k, v in re.findall(r"constexpr uint32_t (H_\w+) = 0x([0-9A-Fa-f]{6});",
+                                                     (BAR_UI / "palette.h").read_text(encoding="utf-8"))}
+    expected = {
+        "H_INK": variables["ink"], "H_MUTED": variables["muted"], "H_LINE": variables["line"],
+        "H_SCHEMATIC": variables["schematic-line"], "H_SCHEMATIC_SOFT": variables["schematic-line-soft"],
+        "H_FILL": variables["schematic-fill"], "H_ACCENT": variables["schematic-accent"],
+    }
+    for name, css_rule in (("H_EYEBROW", r"\.eyebrow \{ color: #(\w{6})"),
+                           ("H_FLOOR", r"\.context-floor \{ fill: #(\w{6})"),
+                           ("H_WALL", r"\.context-wall \{ fill: #\w{6}; stroke: #(\w{6})")):
+        expected[name] = int(re.search(css_rule, css).group(1), 16)
+    inner, outer = re.search(r"radial-gradient\(ellipse at [^,]+, #(\w{6}), #(\w{6})", css).groups()
+    expected["H_BG_INNER"], expected["H_BG_OUTER"] = int(inner, 16), int(outer, 16)
+    assert palette == expected
+
+
+def test_settings_defaults_are_the_plans():
+    """Until bar_set_settings arrives the bar uses the plan's defaults (Global Constraints)."""
+    header = (BAR_UI / "bar_ui.h").read_text(encoding="utf-8")
+    defaults = {k: int(v) for k, v in re.findall(r"int (\w+)\{(\d+)\};", header)}
+    assert {k: defaults[k] for k in ("dim_level", "wake_s", "off_hold_s", "volume_step", "max_gesture",
+                                     "ceiling", "component_s", "overview_s")} == {
+        "dim_level": 40, "wake_s": 30, "off_hold_s": 120, "volume_step": 1, "max_gesture": 10,
+        "ceiling": 60, "component_s": 3, "overview_s": 4}
+
+
+def test_events_sent_are_the_protocols():
+    """Every event the firmware emits has a protocol v1 kind and, for tap and screen, a known
+    target (domosenso_frame bar_runtime.on_event)."""
+    sent = set()
+    for source in BAR_UI.glob("*.cpp"):
+        sent |= set(re.findall(r'emit\("(\w+)", (?:"(\w*)"|dx < 0 \? "(\w+)" : "(\w+)")',
+                               source.read_text(encoding="utf-8")))
+    pairs = {(kind, target) for kind, *targets in sent for target in [t for t in targets if t] or [""]}
+    kinds = {kind for kind, _ in pairs}
+    assert kinds == {"tap", "volume", "wake", "screen"}  # hello sends the version, not a literal
+    assert {t for k, t in pairs if k == "tap"} == {"play", "next", "prev", "page"}
+    assert {t for k, t in pairs if k == "screen"} == {"on", "off"}
+
+
+def test_volume_events_at_most_five_a_second():
+    source = (BAR_UI / "input.cpp").read_text(encoding="utf-8")
+    interval = int(re.search(r"VOLUME_INTERVAL_MS = (\d+);", source).group(1))
+    assert 1000 / interval <= 5
+
+
+def test_right_half_fonts_and_widgets_are_configured():
+    """bar_ui takes the right half's two fonts, and the LVGL widget types it creates in C++ are
+    compiled in (ESPHome only builds the widget types the YAML names)."""
+    ui = parse(ESPHOME / "ui.yaml")
+    fonts = {f["id"] for f in ui["font"]}
+    assert ui["bar_ui"]["font_label"] in fonts and ui["bar_ui"]["font_serif"] in fonts
+    widgets = {next(iter(w)) for w in ui["lvgl"]["pages"][0]["widgets"]}
+    code = "".join(p.read_text(encoding="utf-8") for p in BAR_UI.glob("*.cpp"))
+    for widget in ("label", "image", "line"):
+        if f"lv_{widget}_create" in code:
+            assert widget in widgets, widget

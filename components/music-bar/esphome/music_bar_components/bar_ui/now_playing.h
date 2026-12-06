@@ -35,6 +35,9 @@ struct PlayerValues {
   int64_t updated_ms{-1};  // `updated` (the moment of `position`) as Unix ms; -1: none or unreadable
   uint32_t received_ms{0};  // millis() when these values arrived
   int volume{-1};  // 0-100; -1: none
+  // values.last_played in the player's place (nothing plays, no track): "Last played" over the
+  // cover, no state word.
+  bool recalled{false};
 };
 
 // Reads a `player` object; also the parts of `last_played` it carries (title, artist, album,
@@ -48,6 +51,10 @@ std::string format_time(int seconds);
 // The card's meta and service glyphs: the MDI icon (UTF-8) for a service or input name, or ""
 // for Qobuz (no MDI icon; the card draws a monogram, the bar a "Q").
 const char *service_icon(const std::string &name, bool &qobuz);
+// A detail's value as the card shows it ("96.0 kHz" -> "96 kHz").
+std::string detail_text(const std::string &value);
+// The quality word (hi_res -> Hi-Res; a model string quality_<state> wins).
+std::string quality_text(const std::string &quality, const std::map<std::string, std::string> &strings);
 
 struct NowPlayingFonts {
   const lv_font_t *title[TITLE_FONTS]{};
@@ -70,8 +77,15 @@ class NowPlaying {
   // The cover URL as the bar fetches it ("" for none).
   std::string cover_url(const std::string &cover) const;
 
-  // For the touch layer (Task 9): the volume bar's rail, the whole half.
+  // For the touch layer: the volume bar's rail, the whole half.
   lv_obj_t *volume_rail() const { return this->vol_rail_; }
+  lv_obj_t *volume_icon() const { return this->vol_icon_; }
+  lv_obj_t *volume_pct() const { return this->vol_pct_; }
+  // The volume drawn now (a local preview included); -1 none.
+  int volume_now() const { return this->volume_shown_ < 0 ? -1 : this->volume_shown_; }
+  // A volume gesture: draw `volume` at once and keep it over the values' volume for `hold_ms`
+  // (the values confirm or correct it afterwards).
+  void preview_volume(int volume, uint32_t hold_ms);
   lv_obj_t *root() const { return this->root_; }
   const PlayerValues &values() const { return this->values_; }
 
@@ -79,6 +93,7 @@ class NowPlaying {
   void fit_title_(const std::string &text);
   void render_progress_();
   void render_meta_();
+  void render_volume_();
   void show_cover_(bool image);
   void request_cover_(const std::string &url);
   int64_t now_ms_() const;  // Unix ms from the bar's clock; -1 while it is not set
@@ -98,6 +113,8 @@ class NowPlaying {
   std::string title_shown_;   // the title drawn last (or the state word in its place)
   bool title_muted_{false};
   int volume_shown_{-2};      // the volume drawn last (-1 none)
+  int volume_local_{-1};      // a gesture's volume, drawn until volume_local_until_
+  uint32_t volume_local_until_{0};
   int vol_rail_w_{0};
   time::RealTimeClock *clock_{nullptr};
   online_image::OnlineImage *image_{nullptr};
@@ -108,6 +125,7 @@ class NowPlaying {
   lv_obj_t *bar_{nullptr}, *fill_{nullptr}, *elapsed_{nullptr}, *total_{nullptr};
   lv_obj_t *vol_icon_{nullptr}, *vol_rail_{nullptr}, *vol_fill_{nullptr}, *vol_pct_{nullptr};
   lv_obj_t *state_{nullptr}, *meta_{nullptr};
+  lv_obj_t *caption_{nullptr};  // "LAST PLAYED" over the cover
 };
 
 }  // namespace esphome::bar_ui

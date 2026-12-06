@@ -3,10 +3,11 @@
 The firmware knows the bar's layout, not the home: Home Assistant's domosenso_frame integration
 sends the model (strings, the HiFiSync system and room), the values (the player, readings,
 listeners, the last played track) and the settings as JSON through the API actions in
-protocol.yaml, which hand them to this component; `set_screen` sets on, dim or off. It draws with
-LVGL on the screen of the `lvgl:` block: the left half is now playing (now_playing.cpp), the right
-half a container for the rotation. Input reaches Home Assistant through `on_input` (protocol.yaml
-fires `esphome.bar_input` from it).
+protocol.yaml, which hand them to this component; `set_screen` sets on, dim or off (a touch wakes
+a dimmed or dark screen for wake_s). It draws with LVGL on the screen of the `lvgl:` block: the
+left half is now playing (now_playing.cpp), the right half the System and Room rotation
+(rotation.cpp, room.cpp). Touch (input.cpp) reaches Home Assistant through `on_input`
+(protocol.yaml fires `esphome.bar_input` from it).
 
 Built in C++ rather than LVGL YAML because the title's size follows its length, the progress moves
 on its own and the right half takes its pages from the model.
@@ -31,6 +32,8 @@ CONF_FONT_ARTIST = "font_artist"
 CONF_FONT_ALBUM = "font_album"
 CONF_FONT_SMALL = "font_small"
 CONF_FONT_GLYPH = "font_glyph"
+CONF_FONT_LABEL = "font_label"
+CONF_FONT_SERIF = "font_serif"
 CONF_ON_INPUT = "on_input"
 
 bar_ui_ns = cg.esphome_ns.namespace("bar_ui")
@@ -69,6 +72,10 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_FONT_SMALL): cv.use_id(font.Font),
         # The cover's placeholder glyph.
         cv.Required(CONF_FONT_GLYPH): cv.use_id(font.Font),
+        # The right half: the eyebrow, the readings' labels and the footer.
+        cv.Required(CONF_FONT_LABEL): cv.use_id(font.Font),
+        # The right half's heading (HiFiSync's serif).
+        cv.Required(CONF_FONT_SERIF): cv.use_id(font.Font),
         # kind, target, value: one call per event of the protocol, only while online.
         cv.Optional(CONF_ON_INPUT): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(InputTrigger)}
@@ -92,6 +99,12 @@ async def to_code(config):
             await cg.get_variable(config[CONF_FONT_ALBUM]),
             await cg.get_variable(config[CONF_FONT_SMALL]),
             await cg.get_variable(config[CONF_FONT_GLYPH]),
+        )
+    )
+    cg.add(
+        var.set_right_fonts(
+            await cg.get_variable(config[CONF_FONT_LABEL]),
+            await cg.get_variable(config[CONF_FONT_SERIF]),
         )
     )
     for conf in config.get(CONF_ON_INPUT, []):

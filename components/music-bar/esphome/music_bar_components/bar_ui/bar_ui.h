@@ -13,7 +13,9 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 
+#include "input.h"
 #include "now_playing.h"
+#include "rotation.h"
 
 namespace esphome::bar_ui {
 
@@ -36,6 +38,12 @@ static constexpr uint32_t HELLO_RETRY_MS = 30000;
 static constexpr uint8_t HELLO_RETRIES = 10;
 // Home Assistant's port when the bar derives its URL from the API connection (no ha_url).
 static constexpr int HA_DEFAULT_PORT = 8123;
+// Without Home Assistant this long, a lit screen dims (SPEC-063 "States": last content, the
+// "offline" mark, then dim).
+static constexpr uint32_t OFFLINE_DIM_MS = 60000;
+// While woken by touch on a screen Home Assistant dims, touches keep it lit and send `wake`
+// again at most this often (Home Assistant restarts its wake_s on each).
+static constexpr uint32_t WAKE_RESEND_MS = 5000;
 
 // bar_set_settings (bar_runtime.settings): the home's values, these defaults until they come
 // (the plan's Global Constraints).
@@ -60,6 +68,7 @@ class BarUI : public Component {
   void set_ha_url(const std::string &url);
   void set_fonts(font::Font *title_xl, font::Font *title_l, font::Font *title_m, font::Font *title_s,
                  font::Font *artist, font::Font *album, font::Font *small, font::Font *glyph);
+  void set_right_fonts(font::Font *label, font::Font *serif);
   void add_on_input_callback(std::function<void(std::string, std::string, int)> &&callback) {
     this->input_callback_.add(std::move(callback));
   }
@@ -77,11 +86,18 @@ class BarUI : public Component {
   // connected (nothing is queued offline). Kinds: hello, tap, volume, wake, screen.
   void emit(const std::string &kind, const std::string &target, int value);
 
-  // For the right half and the input (Task 9).
+  // A touch began (Input): true when it only wakes the screen (dimmed or dark: full brightness
+  // for wake_s and a `wake` event) and must do nothing else.
+  bool touch_begin();
+  // A tap on the right half: `tap/page` and the rotation moves on at once.
+  void page_tap();
+
   bool online() const { return this->online_; }
   bool model_ok() const { return this->model_ok_; }
   const Settings &settings() const { return this->settings_; }
   ScreenMode screen_mode() const { return this->screen_; }
+  // What the screen shows now: Home Assistant's mode, a touch's wake, the offline dim.
+  ScreenMode screen_shown() const { return this->shown_; }
   const std::map<std::string, std::string> &strings() const { return this->strings_; }
   std::string str(const char *key, const char *fallback) const;
   lv_obj_t *left_half() const { return this->left_; }
@@ -95,9 +111,15 @@ class BarUI : public Component {
 
  protected:
   // The right half's share of the model and the values (system, room; readings, listeners,
-  // last_played). Task 8 keeps them for the next task; the right half shows a placeholder.
+  // last_played).
   void model_right_(JsonObjectConst root);
   void values_right_(JsonObjectConst root);
+  void render_right_();
+  // The left half's content: the player, or the last played track while nothing plays.
+  PlayerValues left_values_() const;
+  ScreenMode effective_() const;
+  void update_screen_();
+  void wake_();
 
   void build_();
   void render_message_();
@@ -112,6 +134,10 @@ class BarUI : public Component {
   std::string lang_;
   Settings settings_;
   PlayerValues player_;
+  PlayerValues last_played_;
+  RightModel right_model_;
+  RightValues right_values_;
+  Playlist playlist_;
 
   // -- connection --
   bool online_{false};
@@ -123,12 +149,18 @@ class BarUI : public Component {
   std::string ha_url_;  // from the device file; empty: derived from the API client's address
 
   // -- screen --
-  ScreenMode screen_{ScreenMode::ON};
+  ScreenMode screen_{ScreenMode::ON};  // Home Assistant's (set_screen)
+  ScreenMode shown_{ScreenMode::ON};   // applied: with a touch's wake and the offline dim
+  uint32_t wake_until_{0};             // 0: no wake
+  uint32_t wake_sent_ms_{0};
+  uint32_t offline_since_{0};          // 0: online
+  bool waking_{false};                 // the screen comes back because of a touch
 
   // -- parts --
   light::LightState *backlight_{nullptr};
   online_image::OnlineImage *cover_{nullptr};
   NowPlayingFonts fonts_;
+  RightFonts right_fonts_;
   CallbackManager<void(std::string, std::string, int)> input_callback_;
   uint32_t tick_ms_{0};
 
@@ -138,6 +170,8 @@ class BarUI : public Component {
   lv_obj_t *offline_{nullptr};  // the "Offline" mark, top right
   lv_obj_t *message_{nullptr};  // "Update the integration" over everything
   NowPlaying now_playing_;
+  RightHalf right_view_;
+  Input input_;
 };
 
 class InputTrigger : public Trigger<std::string, std::string, int> {

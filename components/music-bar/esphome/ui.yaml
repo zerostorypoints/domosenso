@@ -8,11 +8,19 @@
 #   duration; it moves on its own from position and updated on Home Assistant's clock), the
 #   player's state between the times while it does not play, the volume with its percent, the meta
 #   line (quality, source, details);
-# - the right half: a container for the System and Room rotation (the next release of this
-#   firmware); empty until then;
+# - the right half, in the HiFiSync pages' look: the System page (an overview, then each component
+#   with its live readings) and the Room page (the room from above with its placements and the
+#   listeners as dots, then the speakers' and subwoofers' measurements), turning as the Ramka's
+#   MusicPlaylist (overview_s, component_s). Without a system in the model: the player's own
+#   readings, large ("HA only");
 # - "Offline" in the top right corner while Home Assistant is not connected, the last content
-#   stays;
-# - set_screen: on = the backlight full, dim = dim_level, off = dark.
+#   stays; after a minute without Home Assistant a lit screen dims;
+# - set_screen: on = the backlight full; dim = dim_level, the Room page with the listeners held,
+#   and the last played track under "Last played" while the player has none; off = dark. A touch
+#   on a dimmed or dark screen lights it for wake_s and sends `wake` (it does nothing else);
+# - touch: tap left = play/pause, swipe left = next/previous, drag on the volume row or tap its
+#   ends = volume (guarded: max_gesture, ceiling; at most 5 events a second, the last value always),
+#   tap right = next page or component.
 
 external_components:
   # bar_ui, beside this file: resolved next to the package, also from github://. Not
@@ -72,6 +80,8 @@ bar_ui:
   font_album: bar_font_album
   font_small: bar_font_small
   font_glyph: bar_font_glyph
+  font_label: bar_font_label
+  font_serif: bar_font_serif
 
 # Inter (SIL Open Font License 1.1), from Google Fonts at build time, as the knob's. Latin Core
 # carries German and Polish. The sizes are now-playing-card's at a card height of 480 px: title
@@ -88,7 +98,7 @@ font:
     size: 100
     bpp: 4
     glyphsets: [GF_Latin_Core]
-    glyphs: &text_extra ["·–…"]
+    glyphs: &text_extra ["·–…°"]
     ignore_missing_glyphs: true  # Inter lacks one combining mark of Latin Core (U+030B)
   - id: bar_font_title_l
     file: *inter_title
@@ -153,6 +163,29 @@ font:
     size: 160
     bpp: 4
     glyphs: ["\U000F075A"]
+  # The right half (the HiFiSync pages' sizes at 480 px): the eyebrow, the readings' labels and the
+  # footer in Inter; the heading in Fraunces (SIL Open Font License 1.1, Google Fonts), the serif of
+  # the Ramka's HiFiSync pages.
+  - id: bar_font_label
+    file:
+      type: gfonts
+      family: Inter
+      weight: 500
+    size: 22
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+  - id: bar_font_serif
+    file:
+      type: gfonts
+      family: Fraunces
+      weight: 400
+    size: 64
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
 
 lvgl:
   displays: [panel]
@@ -170,10 +203,13 @@ lvgl:
       scrollable: false
       widgets:
         # bar_ui builds the frame on this page in C++. The hidden widgets make ESPHome compile the
-        # LVGL parts it uses (label, image with a runtime image).
+        # LVGL parts it uses (label, image with a runtime image, line for the room's drawing).
         - label:
             hidden: true
             text: ""
         - image:
             hidden: true
             src: bar_cover
+        - line:
+            hidden: true
+            points: [{x: 0, y: 0}, {x: 1, y: 1}]

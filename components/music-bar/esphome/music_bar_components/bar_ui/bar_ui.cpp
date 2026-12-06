@@ -53,11 +53,17 @@ void BarUI::set_fonts(font::Font *title_xl, font::Font *title_l, font::Font *tit
   this->fonts_.glyph = glyph->get_lv_font();
 }
 
+void BarUI::set_right_fonts(font::Font *label, font::Font *serif) {
+  this->right_fonts_.label = label->get_lv_font();
+  this->right_fonts_.serif = serif->get_lv_font();
+}
+
 // --- life cycle ---------------------------------------------------------------------------------
 
 void BarUI::setup() {
   if (this->cover_ != nullptr)
     this->now_playing_.set_cover_image(this->cover_);
+  this->offline_since_ = millis() | 1;  // until Home Assistant connects
   this->apply_backlight_();
 }
 
@@ -81,10 +87,15 @@ void BarUI::loop() {
     this->check_online_();
   }
   this->check_hello_();
+  this->input_.loop();
   if (now - this->tick_ms_ >= TICK_MS) {
     this->tick_ms_ = now;
-    if (this->screen_ != ScreenMode::OFF)
+    this->update_screen_();
+    if (this->shown_ != ScreenMode::OFF) {
       this->now_playing_.tick();
+      if (this->playlist_.tick(now))
+        this->render_right_();
+    }
   }
 }
 
@@ -110,6 +121,10 @@ void BarUI::build_() {
     *half = c;
   }
   this->now_playing_.build(this->left_, this->fonts_);
+  this->right_fonts_.role = this->fonts_.small;
+  this->right_fonts_.value = this->fonts_.album;
+  this->right_view_.build(this->right_, this->right_fonts_);
+  this->input_.build(this);
 
   // "Offline" while Home Assistant is not connected: the last content stays (SPEC-063, "States").
   this->offline_ = lv_label_create(scr);
@@ -131,7 +146,8 @@ void BarUI::build_() {
   lv_label_set_text(this->message_, "");
   lv_obj_set_hidden(this->message_, true);
 
-  this->now_playing_.show(this->player_, this->strings_);
+  this->now_playing_.show(this->left_values_(), this->strings_);
+  this->render_right_();
   this->render_message_();
 }
 
@@ -192,7 +208,8 @@ void BarUI::set_model(const std::string &json) {
   this->hello_retries_left_ = 0;
   ESP_LOGD(TAG, "model: lang %s, %u strings", this->lang_.c_str(), (unsigned) this->strings_.size());
   if (this->built_)
-    this->now_playing_.show(this->player_, this->strings_);  // the state words may have changed
+    this->now_playing_.show(this->left_values_(), this->strings_);  // the state words may have changed
+  this->render_right_();
   this->render_message_();
 }
 
@@ -204,10 +221,11 @@ void BarUI::set_values(const std::string &json) {
     return;
   }
   parse_player(root["player"].as<JsonObjectConst>(), this->player_);
+  parse_player(root["last_played"].as<JsonObjectConst>(), this->last_played_);
   ESP_LOGV(TAG, "values: %s '%s'", this->player_.state.c_str(), this->player_.title.c_str());
-  this->values_right_(root);
   if (this->built_)
-    this->now_playing_.show(this->player_, this->strings_);
+    this->now_playing_.show(this->left_values_(), this->strings_);
+  this->values_right_(root);
 }
 
 void BarUI::set_settings(const std::string &json) {
@@ -234,6 +252,7 @@ void BarUI::set_settings(const std::string &json) {
   int_in(root["overview_s"], 1, 60, s.overview_s);
   ESP_LOGI(TAG, "settings: dim %d%%, wake %d s, off hold %d s, volume step %d, max %d, ceiling %d, dwell %d/%d s",
            s.dim_level, s.wake_s, s.off_hold_s, s.volume_step, s.max_gesture, s.ceiling, s.component_s, s.overview_s);
+  this->playlist_.set_dwell(s.overview_s, s.component_s);  // from the next turn on
   this->apply_backlight_();
 }
 
@@ -249,20 +268,82 @@ void BarUI::set_screen(const std::string &mode) {
     ESP_LOGW(TAG, "screen mode '%s' unknown (on, dim, off)", mode.c_str());
     return;
   }
-  this->apply_backlight_();
+  this->update_screen_();
 }
 
-// The backlight for the mode: on full, dim at dim_level, off dark. What the dimmed screen shows
-// (the last played) and a touch's wake are the next task's.
+// What the screen shows: a touch's wake keeps it on for wake_s; without Home Assistant for
+// OFFLINE_DIM_MS a lit screen dims; else Home Assistant's mode.
+ScreenMode BarUI::effective_() const {
+  const uint32_t now = millis();
+  if (this->wake_until_ != 0 && (int32_t) (now - this->wake_until_) < 0)
+    return ScreenMode::ON;
+  if (this->screen_ == ScreenMode::ON && this->offline_since_ != 0 && now - this->offline_since_ >= OFFLINE_DIM_MS)
+    return ScreenMode::DIM;
+  return this->screen_;
+}
+
+// Applies a change of what the screen shows: the backlight, the right half (dimmed: the Room
+// page's overview with the listeners, no rotation), and the `screen` event when the screen goes
+// dark or comes back (Home Assistant stops and resumes the values; a touch's wake tells it with
+// `wake` instead).
+void BarUI::update_screen_() {
+  const uint32_t now = millis();
+  if (this->wake_until_ != 0 && (int32_t) (now - this->wake_until_) >= 0)
+    this->wake_until_ = 0;
+  const ScreenMode mode = this->effective_();
+  if (mode == this->shown_)
+    return;
+  const ScreenMode before = this->shown_;
+  this->shown_ = mode;
+  static const char *const NAMES[] = {"on", "dim", "off"};
+  ESP_LOGI(TAG, "screen %s (Home Assistant: %s%s)", NAMES[(int) mode], NAMES[(int) this->screen_],
+           this->wake_until_ != 0 ? ", woken by touch" : "");
+  this->apply_backlight_();
+  if (mode == ScreenMode::DIM)
+    this->playlist_.hold(now);
+  else if (before == ScreenMode::DIM)
+    this->playlist_.release(now);
+  this->render_right_();
+  if (mode == ScreenMode::OFF)
+    this->emit("screen", "off", 0);
+  else if (before == ScreenMode::OFF && !this->waking_)
+    this->emit("screen", "on", 0);
+}
+
+bool BarUI::touch_begin() {
+  const ScreenMode before = this->shown_;
+  if (before == ScreenMode::ON && this->screen_ == ScreenMode::ON)
+    return false;  // lit by Home Assistant: the touch acts
+  // Dimmed or dark: wake. Already woken on a screen Home Assistant dims: keep it lit, tell Home
+  // Assistant again now and then.
+  const uint32_t now = millis();
+  if (before != ScreenMode::ON || now - this->wake_sent_ms_ >= WAKE_RESEND_MS) {
+    this->wake_sent_ms_ = now;
+    this->emit("wake", "", 0);
+  }
+  this->wake_until_ = (now + (uint32_t) this->settings_.wake_s * 1000) | 1;
+  this->waking_ = before == ScreenMode::OFF;
+  this->update_screen_();
+  this->waking_ = false;
+  return before != ScreenMode::ON;
+}
+
+void BarUI::page_tap() {
+  this->emit("tap", "page", 0);
+  if (this->playlist_.advance(millis()))
+    this->render_right_();
+}
+
+// The backlight for what the screen shows: on full, dim at dim_level, off dark.
 void BarUI::apply_backlight_() {
   if (this->backlight_ == nullptr)
     return;
   auto call = this->backlight_->make_call();
-  if (this->screen_ == ScreenMode::OFF || (this->screen_ == ScreenMode::DIM && this->settings_.dim_level == 0)) {
+  if (this->shown_ == ScreenMode::OFF || (this->shown_ == ScreenMode::DIM && this->settings_.dim_level == 0)) {
     call.set_state(false);
   } else {
     call.set_state(true);
-    call.set_brightness(this->screen_ == ScreenMode::ON ? 1.0f : this->settings_.dim_level / 100.0f);
+    call.set_brightness(this->shown_ == ScreenMode::ON ? 1.0f : this->settings_.dim_level / 100.0f);
   }
   call.set_transition_length(0);
   call.perform();
@@ -287,6 +368,7 @@ void BarUI::check_online_() {
     return;
   this->online_ = online;
   this->last_online_check_ms_ = millis();
+  this->offline_since_ = online ? 0 : millis() | 1;
   ESP_LOGI(TAG, "%s", online ? "online" : "offline: nothing is sent until Home Assistant is back");
   if (online && this->hello_pending_)
     this->hello_at_ms_ = millis() + HELLO_DELAY_MS;  // events reach Home Assistant once it subscribed
@@ -343,11 +425,41 @@ void BarUI::check_hello_() {
   this->emit("hello", std::to_string(PROTOCOL_VERSION), 0);
 }
 
-// --- the right half (Task 9) --------------------------------------------------------------------
+// --- the right half -----------------------------------------------------------------------------
 
-// The model's system and room, the values' readings, listeners and last_played: read by the
-// rotation, the Room page and the dimmed screen. Until then the right half stays empty.
-void BarUI::model_right_(JsonObjectConst root) {}
-void BarUI::values_right_(JsonObjectConst root) {}
+void BarUI::model_right_(JsonObjectConst root) {
+  parse_right_model(root, this->right_model_);
+  this->playlist_.set_dwell(this->settings_.overview_s, this->settings_.component_s);
+  this->playlist_.update(this->right_model_, millis());
+  ESP_LOGD(TAG, "model: system %s (%u parts), room %s", this->right_model_.system ? "yes" : "no",
+           (unsigned) this->right_model_.components.size(), this->right_model_.room.known ? "yes" : "no");
+}
+
+void BarUI::values_right_(JsonObjectConst root) {
+  parse_right_values(root, this->right_values_);
+  this->render_right_();
+}
+
+void BarUI::render_right_() {
+  if (!this->built_)
+    return;
+  const RightContext ctx{&this->right_model_, &this->right_values_, &this->player_, &this->strings_,
+                         this->lang_ == "de" || this->lang_ == "pl", this->model_ok_};
+  this->right_view_.render(this->playlist_, ctx);
+}
+
+PlayerValues BarUI::left_values_() const {
+  // Nothing plays and the player has no track: the last one played, under "Last played" (SPEC-063
+  // "States": the dimmed screen with someone on the sofa).
+  if (this->player_.state != "playing" && this->player_.title.empty() && this->last_played_.known &&
+      !this->last_played_.title.empty()) {
+    PlayerValues p = this->last_played_;
+    p.recalled = true;
+    p.state = "idle";
+    p.volume = this->player_.volume;
+    return p;
+  }
+  return this->player_;
+}
 
 }  // namespace esphome::bar_ui

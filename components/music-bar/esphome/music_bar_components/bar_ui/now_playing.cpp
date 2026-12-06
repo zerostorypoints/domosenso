@@ -11,6 +11,7 @@
 #include "esphome/core/log.h"
 
 #include "palette.h"
+#include "rotation.h"
 
 namespace esphome::bar_ui {
 
@@ -213,7 +214,7 @@ const char *service_icon(const std::string &name, bool &qobuz) {
 }
 
 // The card's detail value: a number rounded to one decimal ("96.0 kHz" -> "96 kHz"), else as sent.
-static std::string detail_text(const std::string &value) {
+std::string detail_text(const std::string &value) {
   char *end = nullptr;
   const float n = strtof(value.c_str(), &end);
   if (end == value.c_str() || !std::isfinite(n))
@@ -229,7 +230,7 @@ static std::string detail_text(const std::string &value) {
 
 // The quality words of now-playing-card (card.now_playing.quality.*, the same in en, de and pl); a
 // model string quality_<state> wins, an unknown state shows as sent.
-static std::string quality_text(const std::string &q, const std::map<std::string, std::string> &strings) {
+std::string quality_text(const std::string &q, const std::map<std::string, std::string> &strings) {
   auto it = strings.find("quality_" + q);
   if (it != strings.end())
     return it->second;
@@ -327,6 +328,20 @@ void NowPlaying::build(lv_obj_t *parent, const NowPlayingFonts &fonts) {
   lv_image_set_inner_align(this->cover_img_, LV_IMAGE_ALIGN_CENTER);
   lv_obj_set_clickable(this->cover_img_, false);
   set_visible(this->cover_img_, false);
+  // "LAST PLAYED" in the cover's corner (the mockup bar-dimmed), on a shade for any cover.
+  this->caption_ = lv_label_create(this->cover_box_);
+  lv_obj_set_style_text_font(this->caption_, fonts.small, 0);
+  lv_obj_set_style_text_color(this->caption_, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_text_letter_space(this->caption_, 2, 0);
+  lv_obj_set_style_bg_color(this->caption_, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(this->caption_, LV_OPA_50, 0);
+  lv_obj_set_style_radius(this->caption_, 6, 0);
+  lv_obj_set_style_pad_hor(this->caption_, 10, 0);
+  lv_obj_set_style_pad_ver(this->caption_, 4, 0);
+  lv_obj_set_pos(this->caption_, 14, 12);
+  lv_label_set_text(this->caption_, "");
+  lv_obj_set_clickable(this->caption_, false);
+  set_visible(this->caption_, false);
 
   // The title: placed per font so that every size ends on the same line (fit_title_).
   this->title_ = make_label(parent, fonts.title[0], C_TEXT, TEXT_X, TITLE_Y, TEXT_W, LV_TEXT_ALIGN_LEFT);
@@ -463,14 +478,13 @@ void NowPlaying::show(const PlayerValues &p, const std::map<std::string, std::st
     album = album.empty() ? mark : album + " · " + mark;
   set_text(this->album_, album);
   // The state between the times while a track is there and does not play.
-  set_text(this->state_, !p.title.empty() && !playing ? state_word(p.state, strings) : "");
-  // The volume; none: an empty rail without a number (the card).
-  if (p.volume != this->volume_shown_) {
-    this->volume_shown_ = p.volume;
-    const int w = p.volume < 0 ? 0 : this->vol_rail_w_ * p.volume / 100;
-    lv_obj_set_width(this->vol_fill_, w > 0 ? std::max(w, VOL_RAIL_H) : 0);  // round from the start
-    set_text(this->vol_pct_, p.volume < 0 ? "" : std::to_string(p.volume) + " %");
+  set_text(this->state_, !p.title.empty() && !playing && !p.recalled ? state_word(p.state, strings) : "");
+  if (p.recalled) {
+    auto it = strings.find("last_played");
+    set_text(this->caption_, upper_utf8(it != strings.end() && !it->second.empty() ? it->second : "Last played"));
   }
+  set_visible(this->caption_, p.recalled);
+  this->render_volume_();
   this->render_meta_();
   const std::string url = this->cover_url(p.cover);
   if (url.empty() && !p.cover.empty() && p.cover != this->unreachable_cover_) {
@@ -481,6 +495,25 @@ void NowPlaying::show(const PlayerValues &p, const std::map<std::string, std::st
   this->request_cover_(url);
   this->shown_second_ = -1;
   this->render_progress_();
+}
+
+// The volume; none: an empty rail without a number (the card). A gesture's local value wins
+// while it is held.
+void NowPlaying::render_volume_() {
+  const bool local = this->volume_local_ >= 0 && (int32_t) (millis() - this->volume_local_until_) < 0;
+  const int volume = local ? this->volume_local_ : this->values_.volume;
+  if (volume == this->volume_shown_)
+    return;
+  this->volume_shown_ = volume;
+  const int w = volume < 0 ? 0 : this->vol_rail_w_ * volume / 100;
+  lv_obj_set_width(this->vol_fill_, w > 0 ? std::max(w, VOL_RAIL_H) : 0);  // round from the start
+  set_text(this->vol_pct_, volume < 0 ? "" : std::to_string(volume) + " %");
+}
+
+void NowPlaying::preview_volume(int volume, uint32_t hold_ms) {
+  this->volume_local_ = std::max(0, std::min(100, volume));
+  this->volume_local_until_ = millis() + hold_ms;
+  this->render_volume_();
 }
 
 void NowPlaying::render_meta_() {
@@ -546,6 +579,10 @@ void NowPlaying::render_progress_() {
 void NowPlaying::tick() {
   if (this->values_.state == "playing")
     this->render_progress_();
+  if (this->volume_local_ >= 0 && (int32_t) (millis() - this->volume_local_until_) >= 0) {
+    this->volume_local_ = -1;  // the hold ended: the values' volume again
+    this->render_volume_();
+  }
   // A cover that failed (HA restarting, a network hiccup) is asked for again after the backoff,
   // with the newest URL the values brought.
   if (this->cover_failed_ && this->image_ != nullptr && !this->cover_url_.empty() &&

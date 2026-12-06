@@ -21,4 +21,21 @@ static constexpr uint32_t C_GOOD = 0x5BE37A;
 static constexpr uint32_t C_FAIR = 0xF5C542;
 static constexpr uint32_t C_POOR = 0xFF7A5C;
 
+// The HiFiSync pages' colours (the right half), from the Ramka's hifisync-context.js (SPEC-063
+// "Portability layers", 2): ink, muted, line, the schematic's lines, fill and accent, the eyebrow,
+// the room's floor and walls, and the background's two ends (a radial gradient there, a horizontal
+// one here: LVGL's software renderer draws linear gradients cheaply).
+static constexpr uint32_t H_INK = 0xF4ECDB;
+static constexpr uint32_t H_MUTED = 0xB6C1CA;
+static constexpr uint32_t H_LINE = 0x455764;
+static constexpr uint32_t H_SCHEMATIC = 0xA6BBC5;
+static constexpr uint32_t H_SCHEMATIC_SOFT = 0x698796;
+static constexpr uint32_t H_FILL = 0x263945;
+static constexpr uint32_t H_ACCENT = 0xEFAD7A;
+static constexpr uint32_t H_EYEBROW = 0xA1BFCD;
+static constexpr uint32_t H_FLOOR = 0x1D2A33;
+static constexpr uint32_t H_WALL = 0x8096A2;
+static constexpr uint32_t H_BG_OUTER = 0x151A20;
+static constexpr uint32_t H_BG_INNER = 0x25333E;
+
 }  // namespace esphome::bar_ui
