@@ -143,6 +143,7 @@
       "withOthers": "razem z innymi urządzeniami",
       "unpriced": "{share} bez ceny",
       "range": "Ten zakres: {energy}, {cost}",
+      "rangeEnergy": "Ten zakres: {energy}",
       "total": "Razem",
       "noMeter": "Brak licznika energii dla tego urządzenia w ustawieniach Energia Home Assistanta",
       "noPrice": "Nie ustawiono ceny prądu"
@@ -416,6 +417,9 @@
       "title": "Ostrzeżenia pogodowe",
       "close": "Zamknij",
       "none": "Brak obowiązujących oficjalnych ostrzeżeń."
+    },
+    "trend": {
+      "days": "{days} dni"
     }
   },
   "ui": {
@@ -444,7 +448,9 @@
     "near": {
       "toggle": "Kontrolki na podejście"
     },
-    "controls": {"home": "Dom"},
+    "controls": {
+      "home": "Dom"
+    },
     "covers": {
       "heading": "Markizy",
       "open": "Rozwiń",

@@ -24,13 +24,14 @@
 //
 // An item with `history: true` (the status power tiles, 0.29.0) is a button: a tap opens the Air page's
 // full-screen chart (lib/air-trend-dialog.js) on that entity for the last 24 hours, with every other
-// history item to switch to. `trend_events` (the list the Air tiles read) draws a measurement's bands
+// history item to switch to, the 4-hour, 7-day and 30-day ranges, and the energy and cost of the
+// visible range where the entity's device has a meter in Energy preferences (`energy`, SPEC-066). `trend_events` (the list the Air tiles read) draws a measurement's bands
 // or process track under its chart and marks its tile; `mode_entity` closes the chart when the Ramka
 // leaves ambient; `rotation_hold` keeps the status page on screen while the chart is open, as the
 // Air tiles do (a script that holds it and the timer that ends the hold); `lang` the chart's language.
 
 import { createT, language } from "./lib/i18n.js";
-import { eventsOf } from "./lib/air-trend-data.js";
+import { eventsOf, POWER_RANGES } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
 import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
 import { openDishwasher } from "./lib/dishwasher-dialog.js";
@@ -277,7 +278,7 @@ class StatusCard extends HTMLElement {
     openAirTrend({
       hass: this._hass, lang: this._config.lang, modeEntity: this._config.mode_entity,
       rotationHold: this._config.rotation_hold, tile: readings.find((reading) => reading.entity === item.entity),
-      readings, pairs: this._pairs, trigger, t, period: "24h",
+      readings, pairs: this._pairs, trigger, t, period: "24h", ranges: POWER_RANGES, energy: this._config.energy,
     });
   }
 

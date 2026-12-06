@@ -2,7 +2,10 @@
 // live draw in large type (and its mains voltage underneath, where the meter has one). A tap on a
 // tile opens the Air page's full-screen history chart (lib/air-trend-dialog.js) on that meter's
 // power for the last 24 hours, read from this Home Assistant's Recorder; the chart switches to any
-// other meter's power or voltage and to the 4-hour range. `trend_events` is the same list the
+// other meter's power or voltage and to the 4-hour, 7-day and 30-day ranges (the last two plot
+// hourly means). Above the chart of a meter whose device has a meter in Home Assistant's Energy
+// preferences: the energy of the visible range, and its cost when a price is known (`energy`, the
+// home's energy section, names the price; SPEC-066). `trend_events` is the same list the
 // Air tiles read: an item whose `measurement` is a meter's power entity draws its bands or its
 // process track (a 3D printer's stages, say) under that meter's chart, and marks its tile.
 //
@@ -16,12 +19,13 @@
 //     - name: Desk
 //       entity: sensor.desk_power
 //   trend_events: [...]                        # optional, as for air-card
+//   energy: {price: sensor.electricity_price}  # optional, the home's energy section
 //
 // A meter whose state is not a number keeps its tile, with the common dash, so the row does not
 // jump while a plug reconnects.
 
 import { createT } from "./lib/i18n.js";
-import { eventsOf } from "./lib/air-trend-data.js";
+import { eventsOf, POWER_RANGES } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -122,7 +126,7 @@ class PowerCard extends HTMLElement {
     openAirTrend({
       hass: this._hass, lang: this._config.lang, modeEntity: this._config.mode_entity,
       tile: readings.find((reading) => reading.entity === meter.entity), readings,
-      pairs: this._pairs, trigger, t, period: "24h",
+      pairs: this._pairs, trigger, t, period: "24h", ranges: POWER_RANGES, energy: this._config.energy,
     });
   }
 

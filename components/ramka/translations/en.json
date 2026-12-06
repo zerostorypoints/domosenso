@@ -143,6 +143,7 @@
       "withOthers": "with other devices",
       "unpriced": "{share} without a price",
       "range": "This range: {energy}, {cost}",
+      "rangeEnergy": "This range: {energy}",
       "total": "Total",
       "noMeter": "No energy meter for this device in Home Assistant's Energy settings",
       "noPrice": "No electricity price set"
@@ -416,6 +417,9 @@
       "title": "Weather warnings",
       "close": "Close",
       "none": "No official warnings in effect."
+    },
+    "trend": {
+      "days": "{days} days"
     }
   },
   "ui": {
@@ -444,7 +448,9 @@
     "near": {
       "toggle": "Controls on approach"
     },
-    "controls": {"home": "Home"},
+    "controls": {
+      "home": "Home"
+    },
     "covers": {
       "heading": "Awnings",
       "open": "Extend",

@@ -1,8 +1,10 @@
 import { formatDate, language } from "./i18n.js";
-import { airEventState, airHistory, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition } from "./air-trend-data.js";
+import { airEventState, airPlot, EVENT_RANGES, PLOT_HEIGHT, PLOT_WIDTH, timePosition, trendHistory } from "./air-trend-data.js";
+import { formatCost, formatEnergy, meterForPower, meterRange, readMeters, readPrice } from "./energy-cost.js";
 
 const TICKS = [0, .25, .5, .75, 1];
 const IDLE_MS = 45_000;
+const DAY_MS = 24 * 3600 * 1000;
 const HOLD_REFRESH_MS = 15_000;
 // A close followed by a new chart must release the previous hold before starting another.
 let rotationRequests = Promise.resolve();
@@ -38,6 +40,8 @@ const MARKUP = `
     .track-name { font-weight: 600; }
     .track-state { color: var(--secondary-text-color, inherit); }
     .track-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--divider-color, #777); }
+    .range-energy { margin: -4px 0 12px; font-variant-numeric: tabular-nums; }
+    .range-energy[hidden] { display: none; }
     .chart, .track, .time { margin-inline-start: 52px; }
     .chart { flex: 1; min-height: 115px; position: relative; }
     .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -115,7 +119,13 @@ class RamkaAirTrend extends HTMLElement {
     window.removeEventListener("popstate", this._closeForNavigation);
   }
 
-  open({ hass, lang, tile, title, modeEntity, rotationHold, readings, pairs, trigger, t, period: initial = "4h" }) {
+  // `ranges` (a power meter's chart, SPEC-066): the range buttons, by default the air ranges.
+  // `energy` (the home's energy section, may be null): passing it, even empty, asks for the
+  // energy and cost of the visible range above the chart when a power reading has a meter.
+  open(options) {
+    const { hass, lang, tile, title, modeEntity, rotationHold, readings, pairs, trigger, t, period: initial = "4h" } = options;
+    const ranges = options.ranges ?? EVENT_RANGES;
+    const withEnergy = Object.hasOwn(options, "energy");
     this.toggleAttribute("data-own-tap", true);
     this.toggleAttribute("data-own-swipe", true);
     const theme = getComputedStyle(trigger);
@@ -219,11 +229,13 @@ class RamkaAirTrend extends HTMLElement {
       get(".chart-message").hidden = Boolean(plot);
       get(".chart-message").textContent = plot ? "" : label("empty");
       const times = get(".time");
-      const spansDays = date(start) !== date(end);
+      // Over several days (the 7- and 30-day power ranges) every tick is a date.
+      const manyDays = end - start > 2 * DAY_MS;
+      const spansDays = !manyDays && date(start) !== date(end);
       times.classList.toggle("spans-days", spansDays);
       times.replaceChildren(...TICKS.map((f) => {
         const timestamp = start + f * (end - start);
-        const node = span(time(timestamp));
+        const node = span(manyDays ? date(timestamp) : time(timestamp));
         if (spansDays && (f === 0 || f === 1)) {
           const day = document.createElement("small");
           day.textContent = date(timestamp);
@@ -265,7 +277,7 @@ class RamkaAirTrend extends HTMLElement {
 
     let sequence = 0;
     let selected = tile;
-    let period = Object.hasOwn(EVENT_RANGES, initial) ? initial : "4h";
+    let period = Object.hasOwn(ranges, initial) ? initial : "4h";
     const readingButtons = readings.map((reading) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -287,14 +299,53 @@ class RamkaAirTrend extends HTMLElement {
       });
       return button;
     });
-    const buttons = Object.keys(EVENT_RANGES).map((range) => {
+    const buttons = Object.keys(ranges).map((range) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.dataset.hours = range.slice(0, -1);
-      button.textContent = label("hours", { hours: button.dataset.hours });
+      const count = range.slice(0, -1);
+      if (range.endsWith("d")) {
+        button.dataset.days = count;
+        button.textContent = t(locale, "card.trend.days", { days: count });
+      } else {
+        button.dataset.hours = count;
+        button.textContent = label("hours", { hours: count });
+      }
       button.addEventListener("click", () => { if (button.getAttribute("aria-pressed") !== "true") load(range); });
-      return button;
+      return [range, button];
     });
+
+    // The meters and the price are read once per chart; the range's energy on every load.
+    let rangeEnergy = null;
+    let energySources = null;
+    const isPower = (reading) => hass.states[reading.entity]?.attributes?.device_class === "power"
+      || reading.unit === "W" || reading.unit === "kW";
+    const showEnergy = async (reading, start, end, request) => {
+      rangeEnergy?.setAttribute("hidden", "");
+      // Without a device on the power entity no meter can match; Energy preferences stay unread.
+      if (!withEnergy || !isPower(reading) || !hass.entities?.[reading.entity]?.device_id) return;
+      try {
+        energySources ??= readMeters(hass).then(async (meters) => ({ meters, price: meters.length
+          ? await readPrice(hass, options.energy, hass.config?.currency) : null }));
+        const { meters, price } = await energySources;
+        const meter = meterForPower(hass, meters, reading.entity);
+        if (!meter) return;
+        const result = await meterRange(hass, meter, price, start, end);
+        if (!result || !this.isConnected || request !== sequence) return;
+        const energy = formatEnergy(locale, result.kwh);
+        const text = typeof result.cost === "number"
+          ? t(locale, "card.energy.range", { energy, cost: `${result.unpricedKwh > 0 ? "\u2248 " : ""}${formatCost(locale, result.cost, result.currency)}` })
+          : t(locale, "card.energy.rangeEnergy", { energy });
+        if (!rangeEnergy) {
+          rangeEnergy = document.createElement("p");
+          rangeEnergy.className = "range-energy";
+          get(".chart").before(rangeEnergy);
+        }
+        rangeEnergy.textContent = text;
+        rangeEnergy.hidden = false;
+      } catch {
+        // No header when the energy cannot be read; the chart stays as it is.
+      }
+    };
     const load = async (range) => {
       period = range;
       const reading = selected;
@@ -303,7 +354,7 @@ class RamkaAirTrend extends HTMLElement {
       get("h2").textContent = [reading.name, reading.unit, title].filter(Boolean).join(" · ");
       updateTrackKey(pair);
       for (const button of readingButtons) button.setAttribute("aria-pressed", String(button.dataset.reading === reading.entity));
-      for (const button of buttons) button.setAttribute("aria-pressed", String(`${button.dataset.hours}h` === range));
+      for (const [key, button] of buttons) button.setAttribute("aria-pressed", String(key === range));
       get(".chart-message").hidden = false;
       get(".chart-message").textContent = label("loading");
       get("svg").setAttribute("hidden", "");
@@ -313,9 +364,10 @@ class RamkaAirTrend extends HTMLElement {
       eventDetail.hidden = true;
       eventLabels = [];
       const end = Date.now();
-      const start = end - EVENT_RANGES[range];
+      const start = end - ranges[range];
+      showEnergy(reading, start, end, request);
       try {
-        const history = await airHistory(hass, reading.entity, pair, start, end);
+        const history = await trendHistory(hass, reading.entity, pair, start, end);
         if (this.isConnected && request === sequence) draw(history, start, end, reading, pair);
       } catch {
         if (this.isConnected && request === sequence) get(".chart-message").textContent = label("error");
@@ -323,7 +375,7 @@ class RamkaAirTrend extends HTMLElement {
     };
 
     get(".readings").append(...readingButtons);
-    get(".period").append(...buttons);
+    get(".period").append(...buttons.map(([, button]) => button));
     this._closeForNavigation = () => close(false);
     window.addEventListener("location-changed", this._closeForNavigation);
     window.addEventListener("popstate", this._closeForNavigation);

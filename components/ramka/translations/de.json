@@ -143,6 +143,7 @@
       "withOthers": "mit anderen Geräten",
       "unpriced": "{share} ohne Preis",
       "range": "Dieser Zeitraum: {energy}, {cost}",
+      "rangeEnergy": "Dieser Zeitraum: {energy}",
       "total": "Total",
       "noMeter": "Kein Energiezähler für dieses Gerät in den Energie-Einstellungen von Home Assistant",
       "noPrice": "Kein Strompreis festgelegt"
@@ -416,6 +417,9 @@
       "title": "Wetterwarnungen",
       "close": "Schliessen",
       "none": "Keine amtlichen Warnungen in Kraft."
+    },
+    "trend": {
+      "days": "{days} Tage"
     }
   },
   "ui": {
@@ -444,7 +448,9 @@
     "near": {
       "toggle": "Bedienung beim Herantreten"
     },
-    "controls": {"home": "Zuhause"},
+    "controls": {
+      "home": "Zuhause"
+    },
     "covers": {
       "heading": "Markisen",
       "open": "Ausfahren",

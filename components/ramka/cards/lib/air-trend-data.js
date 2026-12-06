@@ -8,6 +8,10 @@ const STATES = {
 };
 
 export const EVENT_RANGES = { "4h": 4 * HOUR, "24h": 24 * HOUR };
+// A power meter's chart also looks back a week and a month (SPEC-066); those ranges plot the
+// Recorder's hourly means, which outlive its purged history.
+export const POWER_RANGES = { ...EVENT_RANGES, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR };
+const HISTORY_LIMIT = 24 * HOUR;
 
 export function eventsOf(config, measurement) {
   if (!Array.isArray(config)) return null;
@@ -37,8 +41,43 @@ export function airEventState(pair, stateOf) {
 
 export async function airHistory(hass, measurement, pair, start, end) {
   const rows = await historyRowsOf(hass, [measurement, ...(pair?.sources ?? [])], start, end);
-  const points = numericPoints(rows[measurement]);
-  if (!pair) return { points, intervals: [] };
+  return { points: numericPoints(rows[measurement]), intervals: pair ? eventIntervals(pair, rows, start, end) : [] };
+}
+
+// A range up to 24 hours reads the Recorder's history; a longer one the hourly mean statistics
+// of the measurement, with the event sources' history for its bands or track.
+export async function trendHistory(hass, measurement, pair, start, end) {
+  if (end - start <= HISTORY_LIMIT) return airHistory(hass, measurement, pair, start, end);
+  const [points, rows] = await Promise.all([
+    hourlyMeans(hass, measurement, start, end),
+    pair ? historyRowsOf(hass, pair.sources, start, end) : null,
+  ]);
+  return { points, intervals: pair ? eventIntervals(pair, rows, start, end) : [] };
+}
+
+// Hourly means as chart points; an hour without a mean (no recording) breaks the line.
+async function hourlyMeans(hass, statisticId, start, end) {
+  const result = await hass.callWS({
+    type: "recorder/statistics_during_period",
+    start_time: new Date(start).toISOString(),
+    end_time: new Date(end).toISOString(),
+    statistic_ids: [statisticId],
+    period: "hour",
+    types: ["mean"],
+  });
+  const rows = (Array.isArray(result?.[statisticId]) ? result[statisticId] : [])
+    .map((row) => ({ t: millis(row.start), v: numeric(row.mean) }))
+    .filter((p) => p.t != null).sort((a, b) => a.t - b.t);
+  const points = [];
+  rows.forEach((point, i) => {
+    points.push(point);
+    const next = rows[i + 1]?.t ?? end;
+    if (point.v != null && next > point.t + HOUR) points.push({ t: point.t + HOUR, v: null });
+  });
+  return points;
+}
+
+function eventIntervals(pair, rows, start, end) {
   const changes = pair.sources.flatMap((id) => rows[id]
     .filter(({ t }) => t < end).map(({ t, s }) => ({ id, t, s })))
     .sort((a, b) => a.t - b.t);
@@ -58,7 +97,7 @@ export async function airHistory(hass, measurement, pair, start, end) {
     else intervals.push({ state, from, to });
     from = to;
   }
-  return { points, intervals };
+  return intervals;
 }
 
 const numeric = (state) => {
