@@ -217,6 +217,9 @@ void BarUI::set_settings(const std::string &json) {
     ESP_LOGW(TAG, "settings are not a JSON object");
     return;
   }
+  // Another version is logged but still applied: settings are flat numbers with defaults, each
+  // read only if present and clamped, so a newer or older integration cannot break the screen with
+  // them (unlike the model, whose shape the drawing depends on).
   if ((root["v"] | 0) != PROTOCOL_VERSION)
     ESP_LOGW(TAG, "settings of protocol v%d, this firmware speaks v%d", root["v"] | 0, PROTOCOL_VERSION);
   Settings &s = this->settings_;

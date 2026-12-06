@@ -255,6 +255,14 @@ static std::string state_word(const std::string &state, const std::map<std::stri
   return FALLBACK.at(key);
 }
 
+// A URL without its query: entity_picture's query carries the media proxy's access token, which
+// stays out of the log and rotates without the picture changing.
+static std::string without_query(const std::string &url) { return url.substr(0, url.find('?')); }
+
+// A cover that failed is fetched again after this long, doubling up to COVER_RETRY_MAX_MS.
+static constexpr uint32_t COVER_RETRY_MS = 30000;
+static constexpr uint32_t COVER_RETRY_MAX_MS = 300000;
+
 // --- widgets ------------------------------------------------------------------------------------
 
 static void set_text(lv_obj_t *label, const std::string &text) {
@@ -358,14 +366,19 @@ void NowPlaying::build(lv_obj_t *parent, const NowPlayingFonts &fonts) {
 void NowPlaying::set_cover_image(online_image::OnlineImage *image) {
   this->image_ = image;
   image->add_on_finished_callback([this](bool cached) {
-    if (this->cover_url_.empty())
+    if (this->cover_key_.empty())
       return;  // the cover went away while it downloaded
+    this->cover_failed_ = false;
+    this->cover_backoff_ms_ = COVER_RETRY_MS;
     ESP_LOGD(TAG, "cover %s", cached ? "unchanged" : "loaded");
     lv_image_set_src(this->cover_img_, this->image_->get_lv_image_dsc());
     this->show_cover_(true);
   });
   image->add_on_error_callback([this]() {
-    ESP_LOGW(TAG, "cover failed to load: the placeholder shows");
+    ESP_LOGW(TAG, "cover %s failed to load: the placeholder shows, again in %u s", this->cover_key_.c_str(),
+             (unsigned) (this->cover_backoff_ms_ / 1000));
+    this->cover_failed_ = true;
+    this->cover_failed_ms_ = millis();
     this->show_cover_(false);
   });
 }
@@ -384,9 +397,14 @@ void NowPlaying::show_cover_(bool image) {
 }
 
 void NowPlaying::request_cover_(const std::string &url) {
-  if (url == this->cover_url_)
-    return;
+  // The same picture under a new token is not fetched again; the newest URL is kept for a retry.
+  const std::string key = without_query(url);
   this->cover_url_ = url;
+  if (key == this->cover_key_)
+    return;
+  this->cover_key_ = key;
+  this->cover_failed_ = false;
+  this->cover_backoff_ms_ = COVER_RETRY_MS;
   if (url.empty() || this->image_ == nullptr) {
     this->show_cover_(false);
     if (this->image_ != nullptr)
@@ -394,8 +412,12 @@ void NowPlaying::request_cover_(const std::string &url) {
     return;
   }
   // The previous cover stays until this one arrives (or fails: the placeholder).
-  ESP_LOGD(TAG, "cover: fetching %s", url.c_str());
-  this->image_->set_url(url);
+  this->fetch_cover_();
+}
+
+void NowPlaying::fetch_cover_() {
+  ESP_LOGD(TAG, "cover: fetching %s", this->cover_key_.c_str());
+  this->image_->set_url(this->cover_url_);
   this->image_->update();
 }
 
@@ -453,7 +475,8 @@ void NowPlaying::show(const PlayerValues &p, const std::map<std::string, std::st
   const std::string url = this->cover_url(p.cover);
   if (url.empty() && !p.cover.empty() && p.cover != this->unreachable_cover_) {
     this->unreachable_cover_ = p.cover;  // logged once per cover
-    ESP_LOGW(TAG, "cover %s: not http(s), or relative while the bar knows no Home Assistant URL", p.cover.c_str());
+    ESP_LOGW(TAG, "cover %s: not http(s), or relative while the bar knows no Home Assistant URL",
+             without_query(p.cover).c_str());
   }
   this->request_cover_(url);
   this->shown_second_ = -1;
@@ -523,6 +546,14 @@ void NowPlaying::render_progress_() {
 void NowPlaying::tick() {
   if (this->values_.state == "playing")
     this->render_progress_();
+  // A cover that failed (HA restarting, a network hiccup) is asked for again after the backoff,
+  // with the newest URL the values brought.
+  if (this->cover_failed_ && this->image_ != nullptr && !this->cover_url_.empty() &&
+      millis() - this->cover_failed_ms_ >= this->cover_backoff_ms_) {
+    this->cover_failed_ = false;
+    this->cover_backoff_ms_ = std::min(this->cover_backoff_ms_ * 2, COVER_RETRY_MAX_MS);
+    this->fetch_cover_();
+  }
 }
 
 }  // namespace esphome::bar_ui

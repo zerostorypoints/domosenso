@@ -87,7 +87,12 @@ class NowPlaying {
   PlayerValues values_;
   std::map<std::string, std::string> strings_;
   std::string base_url_;
-  std::string cover_url_;   // the URL asked for last ("" none)
+  void fetch_cover_();
+  std::string cover_url_;   // the newest URL of the cover ("" none), its token included
+  std::string cover_key_;   // that URL without its query: what decides a new download
+  bool cover_failed_{false};
+  uint32_t cover_failed_ms_{0};
+  uint32_t cover_backoff_ms_{30000};
   std::string unreachable_cover_;  // the last cover without a usable URL (logged once)
   int shown_second_{-1};      // the elapsed second drawn last
   std::string title_shown_;   // the title drawn last (or the state word in its place)
