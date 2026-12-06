@@ -332,6 +332,10 @@ automation:
     triggers:
       - trigger: homeassistant
         event: start
+      # every 10 minutes for an album MusicBrainz refused (busy): asked again while it plays
+      - trigger: time_pattern
+        minutes: "/10"
+        id: retry
       - trigger: state
         entity_id: [[ inputs.media_player | tojson ]]
         attribute: media_album_name
@@ -341,6 +345,7 @@ automation:
     conditions:
       - "{{ state_attr('[[ inputs.media_player ]]', 'media_album_name') not in [none, ''] }}"
       - "{{ state_attr('[[ inputs.media_player ]]', 'media_artist') not in [none, ''] }}"
+      - "{{ trigger.id != 'retry' or (is_state('[[ inputs.media_player ]]', 'playing') and state_attr('sensor.[[ p ]]_genre', 'album') != state_attr('[[ inputs.media_player ]]', 'media_album_name')) }}"
     actions:
       # artist and album change together; the first artist of a list names the release
       - delay: {seconds: 2}

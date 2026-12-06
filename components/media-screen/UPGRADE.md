@@ -10,7 +10,8 @@ that are on and the chosen one, with `script.<prefix>_screen_show`, `_pause`, `_
 input `screen_area` names its room for a remote's automatic choice; without it a remote drives this
 screen only when chosen on its settings.
 The genre lookup (0.4.0) is fixed: a compilation (each track another artist) is found by its exact
-title; a refused request (MusicBrainz's 503) is retried and stores nothing; the cache moves to
+title; a refused request (MusicBrainz's 503) is retried, stores nothing and is asked again every 10
+minutes while the album plays; the cache moves to
 `sensor.<prefix>_genre_cache`, whose state is a number, so it survives a restart (the old cache
 attribute of `sensor.<prefix>_genre` goes; albums are asked again once). Render and deploy; the knob needs domosenso-knob with
 "a screen with views of its own".
