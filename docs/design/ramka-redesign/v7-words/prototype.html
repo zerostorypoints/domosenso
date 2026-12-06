@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v7 words prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; }
+  .stage {
+    --text: #F6F4EF; --soft: rgba(246,244,239,.62); --faint: rgba(246,244,239,.42);
+    --tint: rgba(255,255,255,.1); --tint-on: rgba(255,255,255,.18); --scrim: rgba(12,13,18,.55);
+    --sheet: rgba(24,25,30,.82); --chip: rgba(255,255,255,.08); --line: rgba(255,255,255,.1);
+    --tungsten: #FFB25B; --alert: #FF7A6E;
+  }
+  .stage[data-mode="day"] {
+    --text: #17181C; --soft: rgba(23,24,28,.62); --faint: rgba(23,24,28,.45);
+    --tint: rgba(23,24,28,.07); --tint-on: rgba(23,24,28,.13); --scrim: rgba(244,245,247,.7);
+    --sheet: rgba(255,255,255,.86); --chip: rgba(23,24,28,.06); --line: rgba(23,24,28,.1);
+    --tungsten: #B8650A; --alert: #D63B2F;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text);
+           overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); background: #222; }
+  /* The picture is only light here: blurred far enough that the words stay the subject. */
+  .bg { position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(42px) saturate(1.15); transform: scale(1.1); }
+  .stage::after { content: ""; position: absolute; inset: 0; background: var(--scrim); }
+  .layer { position: absolute; inset: 0; z-index: 1; padding: 54px 64px 40px; display: flex; flex-direction: column; transition: transform .5s cubic-bezier(.2,.7,.2,1), opacity .5s ease; }
+  .stage[data-open] .layer { transform: scale(.97); transform-origin: 0 50%; opacity: .28; }
+
+  .greet { font-size: 20px; color: var(--soft); }
+  /* The note: the home right now in a few sentences. Each tinted phrase opens its detail. */
+  .note { margin-top: 18px; font-size: 44px; font-weight: 300; line-height: 1.38; letter-spacing: -0.015em; max-width: 920px; }
+  .note .w { font-weight: 400; cursor: pointer; border-radius: 10px; text-decoration: underline; text-decoration-thickness: 2px;
+             text-underline-offset: 9px; text-decoration-color: var(--faint); box-decoration-break: clone; -webkit-box-decoration-break: clone;
+             transition: background .25s ease, text-decoration-color .25s ease; }
+  .note .w.warn { text-decoration-color: color-mix(in oklab, var(--alert) 60%, transparent); }
+  .note .w.on { text-decoration-color: color-mix(in oklab, var(--tungsten) 55%, transparent); }
+  .note .w:hover, .note .w[aria-expanded="true"] { background: var(--tint); text-decoration-color: currentColor; }
+  .note .w.warn { color: var(--alert); }
+  .note .w.on { color: var(--tungsten); }
+  .note .num { font-variant-numeric: tabular-nums; }
+  .foot-row { margin-top: auto; display: flex; align-items: flex-end; gap: 24px; }
+  .time { font-size: 18px; color: var(--soft); }
+  .time b { display: block; font-size: 64px; font-weight: 200; letter-spacing: -0.04em; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; }
+  .sug { margin-left: auto; display: flex; gap: 10px; }
+  .sug button { font: inherit; font-size: 16px; color: var(--text); background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 11px 18px; cursor: pointer;
+                backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+  /* A phrase's detail slides in from the right; the note steps back. */
+  .sheet { position: absolute; z-index: 2; top: 20px; bottom: 20px; right: 20px; width: 400px; border-radius: 26px; padding: 26px 26px 22px;
+           background: var(--sheet); backdrop-filter: blur(28px) saturate(1.2); -webkit-backdrop-filter: blur(28px) saturate(1.2); border: 1px solid var(--line);
+           transform: translateX(110%); transition: transform .5s cubic-bezier(.2,.7,.2,1); display: flex; flex-direction: column; gap: 14px; }
+  .stage[data-open] .sheet { transform: none; }
+  .sheet h2 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+  .sheet .big { font-size: 64px; font-weight: 300; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .sheet .big small { font-size: 20px; color: var(--soft); margin-left: 6px; letter-spacing: 0; }
+  .sheet .big.warn { color: var(--alert); }
+  .sheet p { margin: 0; font-size: 16px; line-height: 1.45; color: var(--soft); }
+  .sheet .li { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 16px; }
+  .sheet .li .r { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--soft); }
+  .sheet .li .r.warn { color: var(--alert); } .sheet .li .r.on { color: var(--tungsten); }
+  .sheet .li img { width: 44px; height: 44px; border-radius: 9px; }
+  .sheet svg.chart { width: 100%; height: 90px; display: block; overflow: visible; }
+  .sheet .acts { margin-top: auto; display: flex; gap: 10px; }
+  .sheet .acts button { flex: 1; font: inherit; font-size: 16px; color: var(--text); background: var(--chip); border: 0; border-radius: 14px; padding: 13px 0; cursor: pointer; }
+  .sheet .close { position: absolute; right: 16px; top: 16px; width: 40px; height: 40px; border-radius: 12px; background: var(--chip); border: 0; color: var(--text); display: grid; place-items: center; cursor: pointer; }
+  .sheet img.cover { width: 100%; aspect-ratio: 1; max-height: 230px; object-fit: cover; border-radius: 18px; }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; flex-wrap: wrap; justify-content: center; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible, .w:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .layer, .sheet { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <div class="bg" id="bg"></div>
+    <div class="layer">
+      <div class="greet" id="greet">Good evening, Sunday 6 December</div>
+      <div class="note" id="note"></div>
+      <div class="foot-row">
+        <div class="time"><b id="clock">21:13</b></div>
+        <div class="sug" id="sug"></div>
+      </div>
+    </div>
+    <aside class="sheet" id="sheet" role="dialog"></aside>
+  </div>
+</div>
+
+<div class="controls" id="opens"><span>Tap</span></div>
+<div class="controls" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<p class="foot">Alternative v7, words: the screen is a short note about the home right now, in large type over a blurred picture. The tinted
+  phrases are the menu: tapping one opens its detail at the side, and the note steps back. The sentences are written by the home from its states,
+  so they change with it; what is fine is said briefly, what needs attention comes first. Demo home content, made-up values.
+  Static prototype at 1100 × 720 CSS px.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+  const M = "../../../../examples/demo-home/media";
+  const w = (id, text, cls = "") => `<span class="w ${cls}" data-open="${id}" role="button" tabindex="0" aria-expanded="false">${text}</span>`;
+
+  // The note for each time of day: what needs attention first, then what is happening, then what comes next.
+  const NOTE = {
+    night: `${w("air", "The office air is stale", "warn")}; ten minutes with the window open will clear it.
+      ${w("music", "Slow Tide")} is playing in the living room, where ${w("lights", "the lights are at 70 %", "on")}.
+      Outside it is ${w("weather", "<span class='num'>−0.3°</span> and foggy")}, with frost from two.
+      ${w("house", "The door is locked")} and ${w("house", "the dishwasher finishes at 21:37", "on")}.`,
+    day: `${w("air", "The office air is stale", "warn")}; open the window for ten minutes.
+      ${w("weather", "It is <span class='num'>4°</span> and sunny")} until about four, then frost tonight.
+      ${w("music", "Slow Tide")} is playing in the living room.
+      ${w("calendar", "Dinner with friends")} starts at half past six.`,
+  };
+  const SUG = { night: ["Remind me about the window", "Lights off at 23:00"], day: ["Remind me about the window", "Blinds half up"] };
+  const SHEET = {
+    air: `<h2>Office air</h2><div class="big warn">1240<small>ppm CO₂</small></div>
+      <p>Rising since the door shut at 12:30. If nothing changes it reaches about 1400 ppm by 23:00.</p>
+      <svg class="chart" viewBox="0 0 340 90" preserveAspectRatio="none"><line x1="0" x2="340" y1="22" y2="22" stroke="var(--alert)" stroke-dasharray="3 5" opacity=".6"/><path d="M0 80 L70 80 L150 50 L156 66 L300 18" fill="none" stroke="var(--alert)" stroke-width="2.4" vector-effect="non-scaling-stroke"/><path d="M300 18 L340 6" fill="none" stroke="var(--alert)" stroke-width="2" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"/></svg>
+      <div class="li">Office<span class="r warn">58, poor</span></div><div class="li">Living room<span class="r">86, good</span></div><div class="li">Bedroom<span class="r">81, good</span></div>
+      <div class="acts"><button>Remind me in 10 min</button></div>`,
+    music: `<h2>Music</h2><img class="cover" src="${M}/cover-glass-hours.png" alt="Cover of Glass Hours">
+      <p><b style="color:var(--text);font-weight:500">Slow Tide</b>, The Quiet Meridian, 1:01 of 3:34, on the living room speaker.</p>
+      <div class="li"><img src="${M}/cover-paper-lanterns.png" alt="">Paper Lanterns<span class="r">next</span></div>
+      <div class="acts"><button>Previous</button><button>Pause</button><button>Next</button></div>`,
+    lights: `<h2>Lights</h2><div class="big">70<small>% in the living room</small></div><p>The only room lit. They fade out at 23:00.</p>
+      <div class="li">Living room<span class="r on">70 %</span></div><div class="li">Office<span class="r">off</span></div><div class="li">Hallway<span class="r">off</span></div><div class="li">Bedroom<span class="r">off</span></div>
+      <div class="acts"><button>All off</button><button>Dimmer</button></div>`,
+    weather: `<h2>Outside</h2><div class="big">−0.3<small>° fog</small></div><p>Feels like −4°. Frost from 2:00, lowest −3° around 5:00. Tomorrow 2°, cloudy.</p>
+      <div class="li">Humidity<span class="r">90 %</span></div><div class="li">Wind<span class="r">11 km/h</span></div><div class="li">Sunrise<span class="r">7:40</span></div>`,
+    house: `<h2>House</h2><p>Locked, and two things running.</p>
+      <div class="li">Front door<span class="r">locked</span></div><div class="li">Gate<span class="r">closed</span></div><div class="li">Blinds<span class="r">down</span></div>
+      <div class="li">Dishwasher<span class="r on">24 min left</span></div><div class="li">Living room lights<span class="r on">on</span></div>`,
+    calendar: `<h2>Calendar</h2><div class="li">Dinner with friends<span class="r">18:30 to 22:00</span></div>
+      <div class="li">Parents' meeting at school<span class="r">tomorrow 8:15</span></div><div class="li">Choir rehearsal<span class="r">tomorrow 19:00</span></div>`,
+  };
+  const state = { open: null, mode: "night" };
+  function render() {
+    stage.dataset.mode = state.mode;
+    if (state.open) stage.dataset.open = state.open; else delete stage.dataset.open;
+    document.getElementById("bg").style.backgroundImage = `url("${M}/${state.mode === "day" ? "ambient-meadow" : "ambient-dusk"}.jpg")`;
+    document.getElementById("greet").textContent = state.mode === "day" ? "Good afternoon, Sunday 6 December" : "Good evening, Sunday 6 December";
+    document.getElementById("clock").textContent = state.mode === "day" ? "13:40" : "21:13";
+    document.getElementById("note").innerHTML = NOTE[state.mode];
+    document.getElementById("sug").innerHTML = SUG[state.mode].map(t => `<button>${t}</button>`).join("");
+    document.querySelectorAll(".w").forEach(x => { x.setAttribute("aria-expanded", String(x.dataset.open === state.open)); x.onclick = () => { state.open = state.open === x.dataset.open ? null : x.dataset.open; render(); }; });
+    const sh = document.getElementById("sheet");
+    sh.innerHTML = state.open ? SHEET[state.open] + `<button class="close" aria-label="Close"><svg class="i"><use href="#x"/></svg></button>` : "";
+    sh.querySelector(".close")?.addEventListener("click", () => { state.open = null; render(); });
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+    document.querySelectorAll("#opens button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.o === state.open)));
+  }
+  const opens = document.getElementById("opens");
+  ["air", "music", "lights", "weather", "house"].forEach(o => { const b = document.createElement("button"); b.textContent = o[0].toUpperCase() + o.slice(1); b.dataset.o = o; b.onclick = () => { state.open = o; render(); }; opens.append(b); });
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  const q = new URLSearchParams(location.search);
+  if (SHEET[q.get("open")]) state.open = q.get("open");
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
+</script>
+</body>
+</html>
