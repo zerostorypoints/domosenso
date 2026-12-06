@@ -39,6 +39,7 @@ const NO_COVER = [{ ...toLch("#4a4a4a"), w: 1 }];
 
 const ICON_VOLUME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 const ICON_ROOM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 8v8"/><path d="M20 10.5v3"/></svg>';
+const ICON_SOURCE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/></svg>';
 const ICON_TV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="12.5" rx="1.2"/><path d="M8.5 20.5h7"/><path d="M12 17.5v3"/></svg>';
 
 function style(g) {
@@ -69,11 +70,16 @@ canvas { position: absolute; pointer-events: none; }
 .beside .levels { flex-direction: row; gap: ${s(48)}px; top: auto !important; bottom: ${g.padBottom}px !important; }
 .source-only .artist { font-size: ${g.quiet}px; color: var(--ink3); }
 .quiet { margin: ${s(30)}px 0 0; font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); display: flex; flex-wrap: wrap; column-gap: ${s(56)}px; row-gap: ${s(14)}px; }
-.quiet span:empty, .no-quiet .quiet { display: none; }
+.quiet span:empty, .no-quiet .quiet, .quiet:not(.on) { display: none; }
 .levels { position: absolute; right: ${g.side}px; bottom: ${g.padBottom + s(6)}px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: ${s(14)}px;
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
 .levels p.empty { display: none; }
+/* the corner holds what is not the music itself: the signal (where it comes from, its format) above,
+   the room (volume, level) below, a wider gap between the two groups */
+.levels .stream { margin-bottom: ${s(16)}px; gap: ${s(18)}px; }
+.levels .stream .fmt:empty { display: none; }
+.levels .stream .fmt { margin-left: ${s(10)}px; }
 .levels svg { width: ${Math.round(g.quiet * 0.77)}px; height: ${Math.round(g.quiet * 0.77)}px; opacity: 0.8; }
 .progress { position: absolute; left: ${g.cover}px; right: 0; bottom: 0; height: ${s(5)}px; z-index: 3; display: none; }
 .progress i, .progress b { position: absolute; top: 0; bottom: 0; left: 0; background: var(--tint); }
@@ -114,7 +120,10 @@ canvas { position: absolute; pointer-events: none; }
 .diary-l .diary { display: block; }
 .diary-l .levels, .passage .levels { top: ${g.padTop - s(12)}px; bottom: auto; }
 /* with the levels in the top-right corner the title stops short of them */
-.diary-l .text, .passage .text { right: ${g.side + s(340)}px; }
+.diary-l .text, .passage .text { right: ${g.side + s(380)}px; }
+/* there the corner is narrow: the format goes under the source, right-aligned */
+.diary-l .levels .stream, .passage .levels .stream { flex-wrap: wrap; justify-content: flex-end; max-width: ${s(380)}px; row-gap: ${s(14)}px; }
+.diary-l .levels .stream .fmt, .passage .levels .stream .fmt { flex-basis: 100%; margin-left: 0; text-align: right; }
 /* passage: the time fills the field */
 .passage .text { justify-content: center; padding-bottom: ${s(120)}px; }
 .passage .progress { display: none; }
@@ -186,7 +195,7 @@ class MediaScreenCard extends HTMLElement {
 <div class="source">${ICON_TV}</div>
 <div class="fill"></div>
 <div class="text"><div class="head"><h1 class="title"></h1><p class="artist"></p></div><p class="quiet"><span class="q2"></span><span class="q1"></span><span class="q3"></span></p></div>
-<div class="levels"><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
+<div class="levels"><p class="stream"><span>${ICON_SOURCE}</span><span class="src"></span><span class="fmt"></span></p><p class="vol" aria-label=""><span>${ICON_VOLUME}</span><span class="v"></span></p><p class="db" aria-label=""><span>${ICON_ROOM}</span><span class="v"></span></p></div>
 <div class="progress"><i></i><b></b></div>
 <div class="times"><span class="elapsed"></span><span class="total"></span></div>
 <div class="diary"><div class="nums"><span class="big"></span><span class="small"></span></div>
@@ -198,7 +207,7 @@ class MediaScreenCard extends HTMLElement {
     const $ = (sel) => root.querySelector(sel);
     this._el = {
       root: $(".root"), cover: $(".cover"), title: $(".title"), artist: $(".artist"), text: $(".text"),
-      q1: $(".q1"), q2: $(".q2"), q3: $(".q3"), vol: $(".vol"), db: $(".db"), bar: $(".progress b"), fill: $(".fill"),
+      q1: $(".q1"), q2: $(".q2"), q3: $(".q3"), stream: $(".stream"), vol: $(".vol"), db: $(".db"), bar: $(".progress b"), fill: $(".fill"),
       elapsed: $(".elapsed"), total: $(".total"), big: $(".diary .big"), small: $(".diary .small"),
       clock: $(".clock"), hours: $(".idle .hours"), week: $(".idle .week"), corner: $(".corner"),
       ridge: $(".ridge").getContext("2d"), disc: $(".disc").getContext("2d"), ribbon: $(".ribbon").getContext("2d"),
@@ -262,9 +271,11 @@ class MediaScreenCard extends HTMLElement {
     const quality = clean(this._value(c.quality_sensor))
       || (codecWord(codec) ? `${codecWord(codec)}${bits ? ` ${t(hass, "card.views.bits", { n: bits })}` : ""}` : "");
     const service = clean(this._value(c.service_sensor)) || (this._sourceOnly ? "" : src);
-    el.q1.textContent = quality && quality !== service ? quality : "";
-    el.q2.textContent = service;
-    el.q3.textContent = kbps(this._value(c.bitrate_sensor));
+    const format = [quality && quality !== service ? quality : "", kbps(this._value(c.bitrate_sensor))].filter(Boolean).join("  ");
+    el.stream.querySelector(".src").textContent = service;
+    el.stream.querySelector(".fmt").textContent = format;
+    el.stream.classList.toggle("empty", !service && !format);
+    el.stream.setAttribute("aria-label", t(hass, "card.signal"));
     // the levels, apart from the music
     const vol = a.volume_level;
     el.vol.classList.toggle("empty", vol == null);
@@ -389,9 +400,10 @@ class MediaScreenCard extends HTMLElement {
     ctx.globalAlpha = this._colours.fillAlpha * (l === "portrait" ? 1.3 : 1); ctx.fillStyle = this._colours.fill; ctx.fill();
     path(); ctx.globalAlpha = 0.6; ctx.strokeStyle = this._colours.tint; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
     // the line fades out before the levels, so they sit on calm ground
-    const fade = ctx.createLinearGradient(w - 470 * g.width / 1920, 0, w - 250 * g.width / 1920, 0);
+    const from = w - 760 * g.width / 1920, to = w - 520 * g.width / 1920;
+    const fade = ctx.createLinearGradient(from, 0, to, 0);
     fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(1, "rgba(0,0,0,1)");
-    ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = fade; ctx.fillRect(w - 470 * g.width / 1920, 0, w, h);
+    ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = fade; ctx.fillRect(from, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
   }
 

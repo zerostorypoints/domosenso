@@ -109,9 +109,12 @@ room; Sound is a detail to look at on demand (Pocket later), rotation stays but 
 Changes:
 
 - **Now playing**: a long artist line (five names) is cut at two lines, and title and artist shrink
-  together until both fit; nothing leaves the top of the screen. The quiet line shows where the
-  music comes from (the service sensor, else the source's name: "Roon"), its quality (the quality
-  sensor, else the codec: "FLAC 24-bit") and the bitrate now ("706 kbps"), each only when known.
+  together until both fit; nothing leaves the top of the screen. The text is the music alone (title,
+  artist). Everything else sits in one corner, in two groups: the signal above (an icon, where it
+  comes from: the service sensor, else the source's name, "Roon"; its quality: the quality sensor,
+  else the codec, "FLAC 24-bit"; the bitrate now, "706 kbps"; each only when known), the room
+  below (volume, room level). Where the corner is at the top (Diary, Passage) the format goes under
+  the source. The sound's ridge fades out before the corner.
 - **Cover margin** from the sofa: `input_number.<prefix>_cover_margin` (px at 720; the class's 36
   when unset).
 - **Black's accent**: `input_select.<prefix>_accent`: Grey (black and white, as before), Amber,

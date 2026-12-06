@@ -52,8 +52,9 @@ test("music with a cover: title, artist, quality and service, the levels apart",
   const el = await card();
   assert.equal(q(el, ".title").textContent, "So What");
   assert.equal(q(el, ".artist").textContent, "Miles Davis");
-  assert.equal(q(el, ".q1").textContent, "24/96");
-  assert.equal(q(el, ".q2").textContent, "Qobuz");
+  assert.equal(q(el, ".stream .src").textContent, "Qobuz");
+  assert.equal(q(el, ".stream .fmt").textContent, "24/96");
+  assert.equal(q(el, ".text").textContent, "So WhatMiles Davis");   // the text is the music alone
   assert.equal(q(el, ".vol .v").textContent, "30 %");
   assert.equal(q(el, ".db .v").textContent, "34 dB");
   assert.ok(root(el).contains("sleeve") && root(el).contains("has-progress"));
@@ -150,13 +151,13 @@ test("the cover's margin comes from its helper, in px at the 720 px reference", 
   assert.equal(inset, "56px");
 });
 
-test("the quiet line: the service, the quality from the codec when no quality sensor says it, the bitrate now", async () => {
+test("the signal in the corner: the service, the quality from the codec when no quality sensor says it, the bitrate now", async () => {
   const el = await card({ "sensor.quality": st(""), "sensor.service": st(""), "sensor.codec": st("Free Lossless Audio Codec (FLAC 24bit)"),
     "sensor.bitrate": st("1364"), "sensor.source": st("Naim Uniti Star · Roon") },
   { codec_sensor: "sensor.codec", bitrate_sensor: "sensor.bitrate", source_sensor: "sensor.source" });
-  const line = [...el.shadowRoot.querySelectorAll(".quiet span")].map((x) => x.textContent);
+  const line = [q(el, ".stream .src").textContent, q(el, ".stream .fmt").textContent];
   el.remove();
-  assert.deepEqual(line, ["Roon", "FLAC 24-bit", "1 364 kbps"]);
+  assert.deepEqual(line, ["Roon", "FLAC 24-bit  1 364 kbps"]);
 });
 
 test("in Black, the chosen accent colours the line; the text stays white", async () => {

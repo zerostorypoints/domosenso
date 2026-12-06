@@ -50,6 +50,7 @@
       "lyrics_none": "Kein Songtext zu diesem Titel gefunden",
       "lyrics_instrumental": "Instrumental",
       "other": "Andere"
-    }
+    },
+    "signal": "Quelle und Format"
   }
 }

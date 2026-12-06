@@ -50,6 +50,7 @@
       "lyrics_none": "No lyrics found for this track",
       "lyrics_instrumental": "Instrumental",
       "other": "Other"
-    }
+    },
+    "signal": "Source and format"
   }
 }
