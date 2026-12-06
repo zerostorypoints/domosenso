@@ -70,6 +70,7 @@ canvas { position: absolute; pointer-events: none; }
 .source-only .artist { font-size: ${g.quiet}px; color: var(--ink3); }
 .quiet { margin: ${s(30)}px 0 0; font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); display: flex; flex-wrap: wrap; column-gap: ${s(56)}px; row-gap: ${s(14)}px; }
 .quiet span:empty, .no-quiet .quiet { display: none; }
+.quiet span { white-space: nowrap; }   /* "FLAC 24-bit" never breaks at its hyphen */
 .levels { position: absolute; right: ${g.side}px; bottom: ${g.padBottom + s(6)}px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: ${s(14)}px;
   font-size: ${g.quiet}px; font-weight: 500; line-height: 1; color: var(--ink3); }
 .levels p { margin: 0; display: flex; align-items: center; gap: ${s(18)}px; }
@@ -106,8 +107,7 @@ canvas { position: absolute; pointer-events: none; }
 .sleeve .text { justify-content: flex-end; padding-bottom: ${s(250)}px; }
 .sleeve .disc, .record .ridge, .diary-l .ridge, .diary-l .disc, .passage .ridge, .passage .disc, .portrait .disc { display: none; }
 /* record: the disc out of the sleeve, the text to its right */
-.record .text { left: ${g.cover + s(430)}px; justify-content: center; }
-.record .quiet { max-width: calc(100% - ${s(360)}px); }   /* wraps before the levels' corner */
+.record .text { left: ${g.cover + s(430)}px; justify-content: center; padding-bottom: ${s(70)}px; }   /* clear of the progress line */
 /* diary: the track at the top, today below */
 .diary-l .text { justify-content: flex-start; padding-top: ${s(72)}px; }
 .diary-l .artist { font-size: ${Math.round(g.artist * 0.72)}px; }
@@ -119,6 +119,7 @@ canvas { position: absolute; pointer-events: none; }
 /* passage: the time fills the field */
 .passage .text { justify-content: center; padding-bottom: ${s(120)}px; }
 .passage .progress { display: none; }
+.passage .quiet { display: none; }   /* the times at the bottom are this layout's quiet line */
 .passage.has-progress .fill { display: block; } .passage.has-progress .times { display: flex; }
 /* portrait: the sound is the picture, the track a caption */
 .portrait .text { justify-content: flex-end; padding-bottom: ${s(66)}px; right: ${s(480)}px; }
