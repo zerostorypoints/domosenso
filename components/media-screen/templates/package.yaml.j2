@@ -353,8 +353,14 @@ automation:
       - variables:
           artist: "{{ (state_attr('[[ inputs.media_player ]]', 'media_artist') | string).split(' / ')[0].split(', ')[0] | trim }}"
           album: "{{ state_attr('[[ inputs.media_player ]]', 'media_album_name') | string | trim }}"
-          key: "{{ (artist ~ '|' ~ album) | lower }}"
-          akey: "{{ ('|' ~ album) | lower }}"
+          # the album as MusicBrainz names it: without a streaming service's edition suffix,
+          # "Tusk (Deluxe Hi-Res Version; Deluxe Edition)" -> "Tusk", "Rumours - 2004 Remaster" -> "Rumours"
+          title: >-
+            {% set t = album | regex_replace('\\s*[\\(\\[][^\\)\\]]*(deluxe|remaster|edition|version|anniversary|expanded|bonus|hi-res|mono|stereo|mix)[^\\)\\]]*[\\)\\]]', '', ignorecase=True) %}
+            {% set t = t | regex_replace('\\s+-\\s+[^-]*(remaster|edition|version|anniversary|expanded|deluxe|mix)[^-]*$', '', ignorecase=True) | trim %}
+            {{ t if t else album }}
+          key: "{{ (artist ~ '|' ~ title) | lower }}"
+          akey: "{{ ('|' ~ title) | lower }}"
           cache: "{{ state_attr('sensor.[[ p ]]_genre_cache', 'cache') or {} }}"
           hit: "{{ key if key in cache else (akey if akey in cache else '') }}"
       - if: "{{ hit != '' }}"
@@ -369,7 +375,7 @@ automation:
               store: false
           - stop: known album
       - variables:
-          query: "{{ ('releasegroup:\"' ~ album | replace('\"', '') ~ '\" AND artist:\"' ~ artist | replace('\"', '') ~ '\"') | urlencode }}"
+          query: "{{ ('releasegroup:\"' ~ title | replace('\"', '') ~ '\" AND artist:\"' ~ artist | replace('\"', '') ~ '\"') | urlencode }}"
       - repeat:
           sequence:
             - action: rest_command.[[ p ]]_musicbrainz
@@ -396,7 +402,7 @@ automation:
           - delay: {seconds: 1, milliseconds: 100}
           - action: rest_command.[[ p ]]_musicbrainz
             data:
-              url: "https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=5&query={{ ('releasegroup:\"' ~ album | replace('\"', '') ~ '\"') | urlencode }}"
+              url: "https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=5&query={{ ('releasegroup:\"' ~ title | replace('\"', '') ~ '\"') | urlencode }}"
             response_variable: titled
             continue_on_error: true
           - if: "{{ titled is not defined or titled.status != 200 }}"
@@ -406,7 +412,7 @@ automation:
               found: >-
                 {% set rgs = titled.content['release-groups'] if titled.content is mapping else [] %}
                 {% set ns = namespace(id='') %}
-                {% for rg in rgs %}{% if ns.id == '' and (rg.score | default(0) | int) >= 95 and (rg.title | default('') | lower) == (album | lower) %}{% set ns.id = rg.id %}{% endif %}{% endfor %}
+                {% for rg in rgs %}{% if ns.id == '' and (rg.score | default(0) | int) >= 95 and (rg.title | default('') | lower) == (title | lower) %}{% set ns.id = rg.id %}{% endif %}{% endfor %}
                 {{ ns.id }}
               keys: "{{ [key, akey] }}"
       - if: "{{ found == '' }}"
