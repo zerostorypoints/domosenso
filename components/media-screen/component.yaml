@@ -4,7 +4,7 @@
 # (classes/*.yaml, SPEC-063's descriptor) size it. It announces itself to screens through the screen
 # content contract (version 1).
 id: media-screen
-version: 0.3.0
+version: 0.4.0
 summary: Now playing for a screen across the room, calm, coloured by the cover, with the room's sound
 description_key: meta.description
 photo: null
