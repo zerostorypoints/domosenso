@@ -36,6 +36,12 @@ registered player in Ramka and Frame Studio, and enable System and Room for
 that panel. The HiFiSync connector in that Home Assistant instance supplies
 the read-only system and room data.
 
+With a music bar, set the input `hifisync_listeners` to the `sensor.<bar id>_listeners` entity of the
+Frame HA integration 0.7.0 or newer (needs `hifisync_music: true`); the render passes it to the card. The Room page then draws a dot
+for each person in `people` (room metres, the same frame as the speakers) and the line "N on the sofa"
+when the count is at least one. A count without `people` shows the line only; an unavailable entity
+shows neither.
+
 Once the linked data arrives during playback, the display opens the whole
 System for four seconds. It then highlights each component for three seconds,
 keeping the rest of the equipment visible. Speakers and subwoofers of one

@@ -1,0 +1,22 @@
+id: esp32-p4-nano-wifi6-db
+names: {en: "ESP32-P4-NANO-WIFI6-DB (ESP32-P4 board with ESP32-C5 Wi-Fi)", de: "ESP32-P4-NANO-WIFI6-DB (ESP32-P4-Platine mit ESP32-C5-WLAN)", pl: "ESP32-P4-NANO-WIFI6-DB (płytka ESP32-P4 z Wi-Fi na ESP32-C5)"}
+description_key: meta.devices.esp32-p4-nano-wifi6-db.description
+does_key: meta.devices.esp32-p4-nano-wifi6-db.does
+photo: null
+component: music-bar
+tested:
+  homes: 0
+  note: "One bench unit, 2026-12-04 to 2026-12-06, ESPHome 2026.11.2: chip v3.2, the SpotPear 8.8-DSI-TOUCH-A panel, touch, Wi-Fi through the C5 and the LD2450 with the bring-up firmware. The bar's UI firmware is compiled, not yet run on the unit."
+# SPEC-063. Waveshare-style ESP32-P4 NANO board (ESP32-P4NRW32X, 16 MB flash, PSRAM) with an
+# ESP32-C5-MINI-1U for Wi-Fi over SDIO (esp32_hosted) and a 2-lane MIPI-DSI connector. Pins,
+# headers and the panel's power: devices/esp32-p4-nano-wifi6-db.md and
+# devices/spotpear-8.8-dsi-touch-a.md.
+#
+# The board is not a device of its own in Home Assistant: the ESPHome node reports it, and the
+# catalog's firmware sets project domosenso.music-bar, which ESPHome reports as manufacturer
+# domosenso, model music-bar (inference, from ESPHome's device info).
+match:
+  - integration: esphome
+    manufacturer: domosenso
+    model: music-bar
+    note: inference

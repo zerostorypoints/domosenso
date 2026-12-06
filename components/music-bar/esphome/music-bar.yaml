@@ -1,0 +1,50 @@
+# domosenso component music-bar: the fixed firmware of the music bar, a 1920x480 touch screen on an
+# ESP32-P4 that shows what plays and the HiFiSync system and room (SPEC-063). The firmware knows
+# the bar's layout, not the home: Home Assistant's domosenso_frame integration sends the model,
+# the values, the settings and the screen mode over protocol v1 and gets the person's input back
+# as events.
+#
+# hardware.yaml holds the board and its parts, protocol.yaml the API actions and the event,
+# ui.yaml the screen (bar_ui in music_bar_components/).
+#
+# Shared as a remote package; it reads no secret (Wi-Fi, API key and OTA encryption live in the
+# device file).
+#
+# Substitutions a device file may set:
+#   bar_id   the `id` of this bar in domosenso_frame's `bars:` (it tags every event; Home
+#            Assistant ignores events of another id). The device file always sets it. Empty: the
+#            node name with "-" as "_".
+#   ha_url   where the bar fetches an HA-relative cover, e.g. http://homeassistant.local:8123.
+#            Empty: the address Home Assistant connects from, on port 8123.
+
+packages:
+  hardware: !include hardware.yaml
+  protocol: !include protocol.yaml
+  ui: !include ui.yaml
+
+substitutions:
+  name: music-bar
+  friendly_name: Music bar
+  bar_id: ""
+  ha_url: ""
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.11.2  # 2026.9.1 rejects the board's esp32_hosted block (Task 1)
+  project:
+    name: domosenso.music-bar
+    version: 0.1.0  # the manifest's version (catalog_check)
+
+logger:
+
+api:
+  reboot_timeout: 0s  # a bar without Home Assistant keeps its last content and shows "Offline"
+
+# No encryption here: a factory board has no API key yet. The device file adds `encryption:` (bare:
+# it takes the API key); ESPHome merges same-port OTA blocks.
+ota:
+  - platform: esphome
+
+wifi:
+  power_save_mode: none  # touch and volume answer at once; the bar is mains powered

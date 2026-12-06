@@ -46,6 +46,8 @@ const CSS = `
     font-size: clamp(28px, 5vw, 72px); line-height: 1.06; overflow-wrap: anywhere;
   }
   .role { color: var(--muted); font-size: clamp(15px, 2vw, 24px); }
+  .listeners { margin: 8px 0 0; color: var(--schematic-accent); font-size: clamp(15px, 2vw, 24px); }
+  .context-listener { fill: var(--schematic-accent); stroke: #151a20; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
   .measurements { margin: 17px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
   .measurements section + section { margin-top: 13px; }
   .position-title { margin: 0 0 7px; color: var(--schematic-accent); font-size: 13px; font-weight: 600; }
@@ -96,7 +98,7 @@ export class HiFiContextView {
     this.root.innerHTML = `<style>${CSS}</style><main>
       <header><span class="brand"><span class="medallion" aria-hidden="true"></span><strong>HiFiSync</strong></span>
       <span class="stale" hidden></span><span class="page"></span></header>
-      <div class="stage"><div class="copy"><span class="eyebrow"></span><h2></h2><p class="role"></p><div class="measurements" hidden></div></div>
+      <div class="stage"><div class="copy"><span class="eyebrow"></span><h2></h2><p class="role"></p><p class="listeners" hidden></p><div class="measurements" hidden></div></div>
       <div class="picture"><div class="drawing"></div><div class="actions" hidden></div></div></div>
       <footer><span></span><span></span></footer>
     </main>`;
@@ -143,6 +145,10 @@ export class HiFiContextView {
     this.root.querySelector('h2').textContent = focus?.component?.label ?? (focus ? descriptor : name);
     this.root.querySelector('.role').textContent = focus
       ? numbered ? `${descriptor} · ${focus.index + 1}` : descriptor : '';
+    const listeners = this.root.querySelector('.listeners');
+    const people = page === 'room' ? state.listenerCount : null;
+    listeners.hidden = !(people >= 1);
+    listeners.textContent = listeners.hidden ? '' : this.text('listeners_count', {count: people});
     this.root.querySelector('footer span').textContent = focus
       ? this.text('position', {index: index + 1, total: turns.length})
       : this.text(page === 'room' ? 'overview_room' : 'overview_system');

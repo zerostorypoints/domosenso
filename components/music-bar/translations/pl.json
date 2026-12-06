@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "description": "Długi ekran dotykowy 1920x480 przy wieży, dla siedzących na kanapie. Lewa połowa pokazuje, co gra: okładkę, tytuł, wykonawcę i album z serwisem, postęp utworu, głośność i wiersz z jakością. Prawa połowa przełącza się między stroną System z HiFiSync (każde urządzenie z bieżącymi odczytami) a stroną Pokój (rzut pokoju z kolumnami, miejscem odsłuchu i osobami na kanapie, które liczy radar wbudowany w listwę). Dotknięcie włącza lub wstrzymuje odtwarzanie, przesunięcie palcem zmienia utwór, a przeciągnięcie po pasku głośności ustawia głośność do zadanego limitu. Gdy muzyka ucichnie, a ktoś jeszcze siedzi, ekran przygasa; gdy kanapa jest pusta, gaśnie. Treść i ustawienia przychodzą z Home Assistanta, więc nowy zestaw albo nowy pokój nie wymaga nowego oprogramowania.",
+    "devices": {
+      "esp32-p4-nano-wifi6-db": {
+        "description": "Płytka z ESP32-P4, ESP32-C5 do Wi-Fi i złączem MIPI-DSI; tu z obróconym na bok panelem dotykowym 8,8 cala 480x1920 i radarem 24 GHz HLK-LD2450 na listwie pinów.",
+        "does": "Działa na niej oprogramowanie listwy muzycznej: rysuje przysłane przez Home Assistanta strony z odtwarzaną muzyką i z HiFiSync, odsyła dotknięcia, przesunięcia i gesty głośności oraz podaje cele radaru, z których liczeni są słuchacze."
+      }
+    },
+    "assistant": {
+      "explain": {
+        "title": "O listwie muzycznej",
+        "description": "Listwa muzyczna to długi ekran dotykowy przy wieży: po lewej to, co gra, po prawej zestaw i pokój z HiFiSync oraz osoby na kanapie; dotknięcie wstrzymuje lub wznawia odtwarzanie, przesunięcie zmienia utwór. Metadane nie pokazują, co listwa wyświetla teraz.",
+        "examples": [
+          "Do czego służy listwa muzyczna?"
+        ]
+      }
+    }
+  }
+}

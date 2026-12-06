@@ -1,0 +1,27 @@
+# music-bar-living-room: a music bar. Written once by `domosenso add` from music-bar 0.1.0,
+# this home's file from now on; the package is the catalog's at that tag.
+#
+# bar_id must equal this bar's `id` in domosenso_frame's `bars:`: Home Assistant ignores events
+# tagged with another id (the component's README, "Home Assistant side").
+substitutions:
+  name: "music-bar-living-room"
+  friendly_name: "Living room bar"
+  bar_id: "living_room_bar"
+
+esphome:
+  area: "Living room"
+
+packages:
+  bar: github://zerostorypoints/domosenso/components/music-bar/esphome/music-bar.yaml@music-bar/0.1.0
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key

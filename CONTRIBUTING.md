@@ -79,6 +79,7 @@ calendars or floor plans. A real home lives in its own repository.
 | [lights](components/lights/component.yaml) | Philips Hue lights per room |
 | [media](components/media/component.yaml) | A network audio player as a media player (tested: Hegel H400) |
 | [media-screen](components/media-screen/component.yaml) | Now playing for a screen across the room, coloured by the cover, with the room's sound (SPEC-065) |
+| [music-bar](components/music-bar/component.yaml) | A 1920x480 touch bar by the stereo (ESP32-P4 and an 8.8-inch panel): now playing, the HiFiSync system and room, the listeners from its LD2450 radar; content from the domosenso_frame integration ([upgrade notes](components/music-bar/UPGRADE.md)) |
 | [plants](components/plants/component.yaml) | Houseplant sensors (Xiaomi Mi Flora) |
 | [ramka](components/ramka/component.yaml) | Wall tablet: radar wake-up, ambient pages, music, awnings, lights, calendar ([upgrade notes](components/ramka/UPGRADE.md)) |
 | [timers](components/timers/component.yaml) | Shared core HA countdowns and explicit Frame commands |
