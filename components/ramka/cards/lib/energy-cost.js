@@ -1,5 +1,6 @@
-// Pure energy and cost maths (SPEC-066). No Home Assistant access and no rounding here:
-// callers round only for display, so sums of parts stay consistent.
+// Energy and cost of metered devices (SPEC-066): pure maths first, then the readers that fetch
+// Home Assistant's Energy preferences, statistics and history. No rounding here: callers round
+// only for display, so sums of parts stay consistent. Times are epoch milliseconds.
 
 const ENERGY_FACTOR = { kWh: 1, MWh: 0.001, Wh: 1000 };
 // Subunits of the home currency; the price is divided by 100 to reach the currency.
@@ -15,10 +16,17 @@ export function parsePriceUnit(unit, haCurrency) {
   return null;
 }
 
+// A state text or a statistics mean; empty text and non-numbers ("unavailable") are no value.
+const numberOf = (value) => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
 const priceOf = (state, factor) => {
-  if (typeof state !== "string" || state.trim() === "") return null;
-  const value = Number(state);
-  return Number.isFinite(value) ? value * factor : null;
+  const value = numberOf(state);
+  return value === null ? null : value * factor;
 };
 
 // History rows (sorted by time) → intervals in which one price holds; null where it is unknown.
@@ -33,15 +41,19 @@ export function priceSteps(rows, start, factor) {
   return steps;
 }
 
-// Each bucket is priced at the step in force at its start. Counters can step back (meter
+// Each bucket is priced at the step in force at its start; both lists in time order. Counters can step back (meter
 // replaced, reset), so a negative change is ignored rather than refunded.
 export function rangeCost(buckets, steps) {
   let kwh = 0;
   let cost = 0;
   let unpricedKwh = 0;
+  // Both lists are in time order, so one index walks the steps (cheap for 60 days of hours
+  // against a 15-minute tariff).
+  let j = 0;
   for (const bucket of buckets) {
     const change = Math.max(0, bucket.change);
-    const step = steps.find((s) => bucket.start >= s.from && bucket.start < s.to);
+    while (j < steps.length && bucket.start >= steps[j].to) j += 1;
+    const step = j < steps.length && bucket.start >= steps[j].from ? steps[j] : null;
     kwh += change;
     if (step && step.price !== null) cost += change * step.price;
     else unpricedKwh += change;
@@ -60,7 +72,7 @@ export function prorate(buckets, from, to, bucketMs) {
 }
 
 export function median(values) {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  const sorted = values.map(numberOf).filter((v) => v !== null).sort((a, b) => a - b);
   if (!sorted.length) return null;
   const mid = sorted.length >> 1;
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
@@ -84,4 +96,251 @@ export function runNet({ grossKwh, hours, before, after, estimate }) {
     }
   }
   return result;
+}
+
+// --- Home Assistant readers ---
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const FIVE_MIN = 5 * MIN;
+const METERS_TTL = MIN;
+const metersCache = new WeakMap();
+
+// A time Home Assistant gives: seconds (compressed history: lu, lc), milliseconds (statistics)
+// or an ISO string (older answers).
+function millis(value, unit) {
+  if (typeof value === "number") return unit === "s" ? value * 1000 : value;
+  const t = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isNaN(t) ? null : t;
+}
+
+const isoOf = (t) => new Date(t).toISOString();
+
+// Recorder history of entities as {t, s} rows in time order; the first row is the state in force
+// at the start of the window.
+async function historyRows(hass, entityId, start, end) {
+  const result = await hass.callWS({
+    type: "history/history_during_period",
+    start_time: isoOf(start),
+    end_time: isoOf(end),
+    entity_ids: [entityId],
+    minimal_response: true,
+    no_attributes: true,
+    significant_changes_only: false,
+  });
+  const rows = Array.isArray(result?.[entityId]) ? result[entityId] : [];
+  return rows.map((row) => ({
+    t: row.lu != null ? millis(row.lu, "s") : row.lc != null ? millis(row.lc, "s")
+      : millis(row.last_updated ?? row.last_changed),
+    s: row.s ?? row.state,
+  })).filter((row) => row.t !== null).sort((a, b) => a.t - b.t);
+}
+
+async function statisticRows(hass, statisticId, start, end, period, type) {
+  const result = await hass.callWS({
+    type: "recorder/statistics_during_period",
+    start_time: isoOf(start),
+    end_time: isoOf(end),
+    statistic_ids: [statisticId],
+    period,
+    types: [type],
+    ...(type === "change" ? { units: { energy: "kWh" } } : {}),
+  });
+  const rows = Array.isArray(result?.[statisticId]) ? result[statisticId] : [];
+  return rows.map((row) => ({ start: millis(row.start), value: row[type] }))
+    .filter((row) => row.start !== null).sort((a, b) => a.start - b.start);
+}
+
+const energyBuckets = (rows) => rows.map((row) => ({ start: row.start, change: numberOf(row.value) ?? 0 }));
+
+// Statistics resolution for a range: 5-minute up to 2 days, hourly up to 60 days, daily beyond.
+export function statisticsPeriod(start, end) {
+  const length = end - start;
+  if (length <= 2 * DAY) return "5minute";
+  if (length <= 60 * DAY) return "hour";
+  return "day";
+}
+
+// The metered devices of Energy preferences. An external statistic ("tibber:energy") has no
+// entity and no device. Cached per connection for 60 s; any error gives [].
+export async function readMeters(hass, now = Date.now()) {
+  const key = hass?.connection;
+  const cached = key && typeof key === "object" ? metersCache.get(key) : undefined;
+  if (cached && now - cached.at < METERS_TTL) return cached.meters;
+  try {
+    const prefs = await hass.callWS({ type: "energy/get_prefs" });
+    const meters = (prefs?.device_consumption ?? []).filter((d) => d?.stat_consumption).map((d) => {
+      const stat = d.stat_consumption;
+      const entity = stat.includes(":") ? null : stat;
+      const deviceId = (entity && hass.entities?.[entity]?.device_id) || null;
+      const name = d.name || (entity && hass.states?.[entity]?.attributes?.friendly_name) || stat;
+      return { stat, name, entity, deviceId };
+    });
+    if (key && typeof key === "object") metersCache.set(key, { at: now, meters });
+    return meters;
+  } catch {
+    return [];
+  }
+}
+
+// The meter on the same Home Assistant device as a power entity, or null.
+export function meterForPower(hass, meters, powerEntity) {
+  const deviceId = hass?.entities?.[powerEntity]?.device_id;
+  if (!deviceId) return null;
+  return meters.find((meter) => meter.deviceId === deviceId) ?? null;
+}
+
+function entityPrice(hass, entity, haCurrency) {
+  const unit = parsePriceUnit(hass?.states?.[entity]?.attributes?.unit_of_measurement, haCurrency);
+  return unit ? { entity, ...unit } : null;
+}
+
+// The price: the home's `energy.price` entity, else the grid's price when the grid has exactly one
+// import and it carries an entity or a fixed price; otherwise (or on any error) null.
+export async function readPrice(hass, energyConfig, haCurrency) {
+  try {
+    if (energyConfig?.price) return entityPrice(hass, energyConfig.price, haCurrency);
+    const prefs = await hass.callWS({ type: "energy/get_prefs" });
+    const imports = (prefs?.energy_sources ?? []).filter((s) => s?.type === "grid").flatMap((s) => s.flow_from ?? []);
+    if (imports.length !== 1) return null;
+    const [flow] = imports;
+    if (flow.entity_energy_price) return entityPrice(hass, flow.entity_energy_price, haCurrency);
+    if (Number.isFinite(flow.number_energy_price) && haCurrency) {
+      return { fixed: flow.number_energy_price, currency: haCurrency, factor: 1 };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// Price steps over [start, end): the entity's history, and before the history begins (purged)
+// its hourly mean statistics. Null without a price or when the price cannot be read.
+async function readPriceSteps(hass, price, start, end) {
+  if (!price) return null;
+  if (price.fixed !== undefined) return [{ from: start, to: Infinity, price: price.fixed * price.factor }];
+  try {
+    const rows = await historyRows(hass, price.entity, start, end);
+    const firstT = rows.length ? rows[0].t : end;
+    let older = [];
+    if (firstT > start) {
+      const means = await statisticRows(hass, price.entity, start, firstT, "hour", "mean");
+      older = means.filter((row) => row.start < firstT).map((row) => ({ t: row.start, s: row.value }));
+    }
+    return priceSteps([...older, ...rows], start, price.factor);
+  } catch {
+    return null;
+  }
+}
+
+// Cost from priced buckets: null without steps, and null when no energy at all was priced, so a
+// caller never shows such a cost as 0.
+function costOf(buckets, steps) {
+  const r = rangeCost(buckets, steps ?? []);
+  const cost = !steps || (r.kwh > 0 && r.unpricedKwh >= r.kwh) ? null : r.cost;
+  return { kwh: r.kwh, cost, unpricedKwh: r.unpricedKwh };
+}
+
+// Energy and cost of a meter over [start, end) from long-term statistics. Null when the
+// statistics cannot be read; cost null without a price.
+export async function meterRange(hass, meter, price, start, end) {
+  let buckets;
+  try {
+    buckets = energyBuckets(await statisticRows(hass, meter.stat, start, end, statisticsPeriod(start, end), "change"));
+  } catch {
+    return null;
+  }
+  const steps = await readPriceSteps(hass, price, start, end);
+  return { ...costOf(buckets, steps), currency: price?.currency ?? null };
+}
+
+const stateSet = (list, fallback) => new Set((list ?? fallback).map((s) => String(s).trim().toLowerCase()));
+
+// Runs of a load from its activity entity's history: from the first active state to the next
+// finished state (pauses included). A run still going at `end` ends there, finished: false.
+export async function loadRuns(hass, load, start, end) {
+  const active = stateSet(load.active, ["prepare", "running", "pause"]);
+  const finished = stateSet(load.finished, ["finish", "failed"]);
+  let rows;
+  try {
+    rows = await historyRows(hass, load.activity, start, end);
+  } catch {
+    return [];
+  }
+  const runs = [];
+  let from = null;
+  for (const { t, s } of rows) {
+    const state = String(s ?? "").trim().toLowerCase();
+    if (from === null && active.has(state)) from = Math.max(t, start);
+    else if (from !== null && finished.has(state)) {
+      runs.push({ from, to: t, finished: true });
+      from = null;
+    }
+  }
+  if (from !== null) runs.push({ from, to: end, finished: false });
+  return runs;
+}
+
+// The power entity on the meter's device: the first one whose state has device_class power.
+function powerEntityOf(hass, deviceId) {
+  if (!deviceId) return null;
+  return Object.keys(hass.entities ?? {}).find((id) => hass.entities[id]?.device_id === deviceId
+    && hass.states?.[id]?.attributes?.device_class === "power") ?? null;
+}
+
+// Median power over [a, b): the state in force at a and every change inside.
+function medianPower(rows, a, b) {
+  const values = [];
+  let atStart;
+  for (const row of rows) {
+    if (row.t <= a) atStart = row.s;
+    else if (row.t < b) values.push(row.s);
+  }
+  if (atStart !== undefined) values.push(atStart);
+  return median(values);
+}
+
+// Energy and cost of one run of a load on a shared meter (SPEC-066, "Loads on a shared meter").
+// `previous` is the run before it, with the `before` baseline its own runEnergy returned: when
+// the 10 minutes before this run overlap that run's window, its baseline is reused. `now` decides
+// whether the after-baseline (minutes 30-45 after the end) exists yet.
+// Result {kwh, cost, currency, kind, unpricedKwh, before}; kind net, provisional, gross or
+// estimate. A run older than the fine data (5-minute statistics, power history) gets the load's
+// estimate, or null without one; null also when the statistics cannot be read.
+export async function runEnergy(hass, load, meter, price, run, now = Date.now(), previous = undefined) {
+  const { from, to } = run;
+  const hours = (to - from) / HOUR;
+  const estimate = load?.estimate;
+  const currency = price?.currency ?? null;
+  const expected = estimate ? estimate.start_kwh + estimate.per_hour_kwh * hours : null;
+  let buckets;
+  let rows = [];
+  const power = powerEntityOf(hass, meter?.deviceId);
+  try {
+    const stats = await statisticRows(hass, meter.stat, Math.floor(from / FIVE_MIN) * FIVE_MIN, to, "5minute", "change");
+    buckets = prorate(energyBuckets(stats), from, to, FIVE_MIN);
+    if (power) rows = await historyRows(hass, power, from - 10 * MIN, Math.min(now, to + 45 * MIN));
+    const statsCover = stats.length > 0 && stats[0].start <= from;
+    const powerCovers = !power || (rows.length > 0 && rows[0].t <= from);
+    if (!statsCover || !powerCovers) buckets = null;
+  } catch {
+    return null;
+  }
+  const steps = await readPriceSteps(hass, price, from, to);
+  if (!buckets) {
+    if (!(Number.isFinite(expected) && expected > 0)) return null;
+    return { ...costOf([{ start: to, change: expected }], steps), currency, kind: "estimate", before: null };
+  }
+  const overlaps = previous && previous.before !== undefined && previous.to + 10 * MIN > from;
+  const before = overlaps ? previous.before : power ? medianPower(rows, from - 10 * MIN, from) : null;
+  const after = power && now >= to + 45 * MIN ? medianPower(rows, to + 30 * MIN, to + 45 * MIN) : null;
+  const grossKwh = buckets.reduce((sum, b) => sum + Math.max(0, b.change), 0);
+  const result = runNet({ grossKwh, hours, before, after, estimate });
+  // Spread the run energy over the buckets in proportion to their gross energy.
+  const priced = result.kind !== "gross" && grossKwh <= 0
+    ? [{ start: to, change: result.kwh }]
+    : buckets.map((b) => ({ start: b.start, change: result.kind === "gross" ? b.change : (Math.max(0, b.change) * result.kwh) / grossKwh }));
+  const { cost, unpricedKwh } = costOf(priced, steps);
+  return { kwh: result.kwh, cost, currency, kind: result.kind, unpricedKwh, before };
 }
