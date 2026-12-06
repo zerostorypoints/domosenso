@@ -1,0 +1,34 @@
+[# One device file per item of the `nodes` input, written once by `domosenso add` into the home's
+   esphome_dir as <name>.yaml (SPEC-063). The home owns it afterwards. -#]
+# [[ item.name ]]: a music bar. Written once by `domosenso add` from [[ component.id ]] [[ component.version ]],
+# this home's file from now on; the package is the catalog's at that tag.
+#
+# bar_id must equal this bar's `id` in domosenso_frame's `bars:`: Home Assistant ignores events
+# tagged with another id (the component's README, "Home Assistant side").
+substitutions:
+  name: [[ item.name | yaml ]]
+  friendly_name: [[ item.friendly_name | default(item.name) | yaml ]]
+  bar_id: [[ item.bar_id | yaml ]]
+[%- if item.ha_url is defined %]
+  ha_url: [[ item.ha_url | yaml ]]
+[%- endif %]
+[%- if item.area is defined %]
+
+esphome:
+  area: [[ item.area | yaml ]]
+[%- endif %]
+
+packages:
+  bar: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/music-bar.yaml@[[ component.id ]]/[[ component.version ]]
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key

@@ -10,6 +10,9 @@
 # cm/s). An empty target reads x = 0, y = 0: it is not a person.
 #
 # Measured on the bench with ESPHome 2026.11.2 (2026-12-04..06).
+#
+# Reads no secret and holds no network: Wi-Fi credentials, the API key and OTA encryption live in
+# the device file (music-bar.yaml's own, or bringup.yaml's for the bench).
 
 esphome:
   on_boot:
@@ -127,13 +130,6 @@ esp32_hosted:
   d1_pin: GPIO15
   d2_pin: GPIO16
   d3_pin: GPIO17
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-ota:
-  - platform: esphome
 
 # HLK-LD2450 on header P2: 5V pin 1, GND pin 3, radar TX to GPIO47 (pin 15), radar RX from
 # GPIO48 (pin 16). Mount the module upright (long edge vertical, manual Fig. 6): lying flat it

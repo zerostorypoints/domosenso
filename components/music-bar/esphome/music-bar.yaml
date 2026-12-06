@@ -7,9 +7,13 @@
 # hardware.yaml holds the board and its parts, protocol.yaml the API actions and the event,
 # ui.yaml the screen (bar_ui in music_bar_components/).
 #
+# Shared as a remote package; it reads no secret (Wi-Fi, API key and OTA encryption live in the
+# device file).
+#
 # Substitutions a device file may set:
 #   bar_id   the `id` of this bar in domosenso_frame's `bars:` (it tags every event; Home
-#            Assistant ignores events of another id). Empty: the node name with "-" as "_".
+#            Assistant ignores events of another id). The device file always sets it. Empty: the
+#            node name with "-" as "_".
 #   ha_url   where the bar fetches an HA-relative cover, e.g. http://homeassistant.local:8123.
 #            Empty: the address Home Assistant connects from, on port 8123.
 
@@ -36,6 +40,11 @@ logger:
 
 api:
   reboot_timeout: 0s  # a bar without Home Assistant keeps its last content and shows "Offline"
+
+# No encryption here: a factory board has no API key yet. The device file adds `encryption:` (bare:
+# it takes the API key); ESPHome merges same-port OTA blocks.
+ota:
+  - platform: esphome
 
 wifi:
   power_save_mode: none  # touch and volume answer at once; the bar is mains powered

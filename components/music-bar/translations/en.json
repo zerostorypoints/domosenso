@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "description": "A long 1920x480 touch screen by the stereo for the people on the sofa. The left half shows what plays: the cover, the title, the artist and album with the service, the progress, the volume and the quality line. The right half turns through the HiFiSync System page (each component with its live readings) and the Room page (the room from above with the speakers, the listening position and the people on the sofa, counted by the bar's own radar). A tap plays or pauses, a swipe skips, a drag on the volume row sets the volume within a ceiling. The screen dims when the music stops and someone still sits there, and goes off when the sofa is empty. Its content and settings come from Home Assistant, so a new system or room needs no new firmware.",
+    "devices": {
+      "esp32-p4-nano-wifi6-db": {
+        "description": "An ESP32-P4 board with an ESP32-C5 for Wi-Fi and a MIPI-DSI connector, here with an 8.8-inch 480x1920 touch panel turned on its side and an HLK-LD2450 24 GHz radar on its header.",
+        "does": "Runs the music bar's firmware: draws the now-playing and HiFiSync pages Home Assistant sends, reports taps, swipes and volume gestures back, and reports the radar's targets for counting the listeners."
+      }
+    },
+    "assistant": {
+      "explain": {
+        "title": "About the music bar",
+        "description": "The music bar is a long touch screen by the stereo: what plays on the left, the HiFiSync system and room with the people on the sofa on the right; tap to play or pause, swipe to skip, drag for the volume. Installed metadata does not show what the bar shows now.",
+        "examples": [
+          "What does the music bar do?"
+        ]
+      }
+    }
+  }
+}

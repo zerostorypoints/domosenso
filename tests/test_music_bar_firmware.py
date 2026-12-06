@@ -3,6 +3,7 @@ glyphs the fonts must carry. The firmware itself is checked by `esphome config` 
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parent.parent
@@ -12,12 +13,16 @@ KNOB_PALETTE = REPO / "components" / "knob" / "esphome" / "knob_components" / "k
 MDI_FONT = "https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf"
 
 
-def parse(path: Path) -> dict:
-    """A package as plain data: ESPHome tags (`!include`, `!lambda`, `!extend`) read as None."""
+def parse_text(text: str) -> dict:
+    """ESPHome YAML as plain data: its tags (`!include`, `!secret`, `!extend`) read as None."""
     class Loader(yaml.SafeLoader):
         pass
     Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+    return yaml.load(text, Loader=Loader)
+
+
+def parse(path: Path) -> dict:
+    return parse_text(path.read_text(encoding="utf-8"))
 
 
 def test_package_includes_hardware_protocol_and_ui():
@@ -159,3 +164,43 @@ def test_right_half_fonts_and_widgets_are_configured():
     for widget in ("label", "image", "line"):
         if f"lv_{widget}_create" in code:
             assert widget in widgets, widget
+
+
+def test_packages_read_no_secret_and_the_device_file_holds_the_network():
+    """As the knob: a remote package reads no secret; Wi-Fi, the API key and OTA encryption live in
+    the device file. The bench file brings its own network so it still runs alone."""
+    for name in ("music-bar.yaml", "hardware.yaml", "protocol.yaml", "ui.yaml"):
+        assert "!secret" not in (ESPHOME / name).read_text(encoding="utf-8"), name
+    assert "!secret wifi_ssid" in (ESPHOME / "bringup.yaml").read_text(encoding="utf-8")
+    assert parse(ESPHOME / "bringup.yaml")["ota"] == [{"platform": "esphome"}]
+
+
+def test_device_template_renders_the_demo_homes_file():
+    """The device template with the demo home's inputs gives the committed file esphome-check
+    validates, with bar_id set."""
+    from domosenso_render import render_device_files
+
+    comp = REPO / "components" / "music-bar"
+    inputs = yaml.safe_load((REPO / "examples/demo-home/inputs/music-bar.yaml").read_text(encoding="utf-8"))
+    rendered = dict(render_device_files(comp, inputs))
+    committed = {p.name: p.read_text(encoding="utf-8")
+                 for p in (REPO / "examples/demo-home/esphome").glob("music-bar-*.yaml")}
+    assert rendered and rendered == committed
+    for text in rendered.values():
+        subs = parse_text(text)["substitutions"]
+        assert subs["bar_id"] == "living_room_bar" and "ha_url" not in subs
+
+
+def test_device_template_requires_bar_id_and_passes_ha_url():
+    """Home Assistant ignores events of another bar id, so a device file without one is refused."""
+    from domosenso_render import RenderError, render_device_files
+
+    comp = REPO / "components" / "music-bar"
+    with pytest.raises(RenderError) as err:
+        render_device_files(comp, {"nodes": [{"name": "music-bar-den"}]})
+    assert "bar_id" in str(err.value)
+    files = dict(render_device_files(comp, {"nodes": [
+        {"name": "music-bar-den", "bar_id": "den_bar", "ha_url": "https://ha.example.org"}]}))
+    subs = parse_text(files["music-bar-den.yaml"])["substitutions"]
+    assert subs == {"name": "music-bar-den", "friendly_name": "music-bar-den", "bar_id": "den_bar",
+                    "ha_url": "https://ha.example.org"}
