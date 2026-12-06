@@ -18,5 +18,8 @@
     "bottom_left": "Bottom left",
     "bottom_right": "Bottom right",
     "hint": "Tap each corner: the ripple shows where the touch landed."
+  },
+  "settings": {
+    "title": "Screen settings"
   }
 }

@@ -135,12 +135,9 @@ Changes:
 - **Swipe**: left or right on the touch screen goes to the next or previous view; without rotation it
   sets `input_select.<prefix>_view`, so a phone, Pocket or a knob shares the choice (their controls
   are a later step).
-- **Power and light** (with `screen_host`): `input_boolean.<prefix>_follow_presence` turns the
-  screen off after `<prefix>_presence_off_min` minutes of an empty room and on when someone comes
-  (`presence_sensor`, e.g. the room's radar); `input_boolean.<prefix>_auto_brightness` sets the
-  screen-host's brightness from `light_sensor` on a log scale between
-  `<prefix>_brightness_dark` (0 lx) and `<prefix>_brightness_day` (300 lx), in steps of 5 % (DDC/CI
-  writes are slow). The panel has no light sensor of its own.
+- **Power and light** belong to the device: screen-host's Amendment 2 (SPEC-064) lets a person pick
+  the room's presence and light sensors in Home Assistant (none by default) and switches the screen
+  and its backlight by them. The media screen's settings page does not show them.
 - **Vinyl** shows little that now playing does not; it stays a prototype, a candidate to fold into
   the Record layout as the side's minutes.
 
@@ -157,7 +154,6 @@ Changes:
 | `quality_totals` | map label → entity_id (h, total) | `{Hi-res: …, Lossless: …}` |
 | `vinyl_sources` | list of source names | `[Analogue 1]` |
 | `source_colours` | map label → #hex | `{Spotify: "#86b38f"}` |
-| `light_sensor` | entity_id (lx) | the room's light |
 
 ## Research notes for later rounds (asked by the maintainer)
 

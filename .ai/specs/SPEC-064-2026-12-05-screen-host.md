@@ -197,3 +197,25 @@ Tested on the 12.3" bar through the prototype: VCP 0x10 0–100 changes the back
 Tests: the brightness level from the helper's state and the ddcutil call (a fake runner); the
 decision (`browser.target_url`) for every case above; a fake DevTools endpoint (HTTP
 `/json/list` and the page's websocket) for `Page.navigate`; the fake HA with two entities.
+
+## Amendment 2 (2026-12-06): the room's sensors, chosen in Home Assistant
+
+A panel like the 12.3" bar has no presence or light sensor of its own; the room has them (a radar,
+a tablet's light sensor). They belong to the device, not to what it shows, and a person picks them
+in Home Assistant, not in an inputs file: nothing is guessed.
+
+- `input_select.<prefix>_presence`: None, or one of the home's binary sensors with device class
+  presence, occupancy or motion; `input_select.<prefix>_light`: None, or one of its illuminance
+  sensors. The options are filled at start and every 10 minutes; the choice is kept in
+  `input_text.<prefix>_presence_choice` / `_light_choice` across restarts (as the content list does).
+  None by default.
+- `input_boolean.<prefix>_follow_presence`: the switch goes off after
+  `input_number.<prefix>_presence_off_min` minutes of the chosen sensor off, on when it turns on.
+- `input_boolean.<prefix>_auto_brightness`: every minute, the brightness helper from the chosen
+  light sensor on a log scale between `<prefix>_brightness_dark` (0 lx) and `<prefix>_brightness_day`
+  (300 lx and more), only in steps of 5 % (DDC/CI writes are slow).
+- The device's settings: a second view of the screen-host dashboard (`/<url>/settings`), for a
+  phone: power, content, brightness, the two sensors and their switches, alive.
+
+Tests: the package renders and passes `ha-check`; the automations' behaviour is checked on the
+real screen.

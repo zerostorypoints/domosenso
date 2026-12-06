@@ -45,7 +45,7 @@ inputs:
   # SPEC-066 (prototype): the views beside now playing. Each is optional; a view without its data
   # does not show.
   room_level_sensor: {type: entity_id, default: null, example: sensor.living_room_music_level}   # dB at the seat, with statistics: the evenings and the weekly allowance
-  presence_sensor: {type: entity_id, default: null, example: binary_sensor.living_room_presence}  # when off, no sound energy counts; with screen_host, the screen can follow it
+  presence_sensor: {type: entity_id, default: null, example: binary_sensor.living_room_presence}  # when off, no sound energy counts
   peak_sensor: {type: entity_id, default: null, example: sensor.living_room_audio_sensor_sound_peak}  # dBFS, like level_sensor: dynamics now
   codec_sensor: {type: entity_id, default: null, example: sensor.living_room_codec}
   bitrate_sensor: {type: entity_id, default: null, example: sensor.living_room_bitrate}
@@ -55,8 +55,6 @@ inputs:
   vinyl_sources: {type: "list[string]", default: [], example: [Analogue 1]}
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
-  # The room's light (lx): with screen_host, the backlight follows it (automatic brightness).
-  light_sensor: {type: entity_id, default: null, example: sensor.living_room_illuminance}
 
 assistant:
   version: 1
@@ -93,11 +91,6 @@ provides:
     - {id: "input_select.<prefix>_accent", stability: additive-only, note: "SPEC-066 prototype: Black's accent, Grey | Amber | Sage | Dusk blue | Rose | Lilac"}
     - {id: "input_number.<prefix>_cover_margin", stability: additive-only, note: "SPEC-066 prototype: the cover's margin, px at 720"}
     - {id: "input_number.<prefix>_lyrics_offset", stability: additive-only, note: "SPEC-066 prototype: lyrics earlier (+) or later (-), s"}
-    - {id: "input_boolean.<prefix>_follow_presence", stability: additive-only, note: "SPEC-066 prototype, with screen_host and presence_sensor: the screen off when the room is empty, on when someone comes"}
-    - {id: "input_number.<prefix>_presence_off_min", stability: additive-only, note: "SPEC-066 prototype: minutes of an empty room before the screen goes off"}
-    - {id: "input_boolean.<prefix>_auto_brightness", stability: additive-only, note: "SPEC-066 prototype, with screen_host and light_sensor: the backlight by the room light"}
-    - {id: "input_number.<prefix>_brightness_dark", stability: additive-only, note: "SPEC-066 prototype: the backlight in the dark, %"}
-    - {id: "input_number.<prefix>_brightness_day", stability: additive-only, note: "SPEC-066 prototype: the backlight at 300 lx and more, %"}
     - {id: "sensor.<prefix>_sound_energy", stability: internal, note: "Pa2 at the seat, for the allowance"}
     - {id: "sensor.<prefix>_sound_dose", stability: internal, note: "Pa2h, the integration"}
     - {id: "sensor.<prefix>_hearing_week_energy", stability: internal, note: "Pa2h this week, the weekly meter"}

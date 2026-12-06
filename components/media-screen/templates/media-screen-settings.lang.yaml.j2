@@ -17,16 +17,6 @@ views:
       - {type: tile, entity: input_select.[[ host ]]_content, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_number.[[ host ]]_brightness, features_position: bottom, features: [{type: numeric-input, style: slider}]}
 [%- endif %]
-[%- if host and inputs.get('presence_sensor') %]
-      # Off when the room is empty, on when someone comes (the presence sensor, as Ramka's radar does).
-      - {type: tile, entity: input_boolean.[[ p ]]_follow_presence}
-      - {type: tile, entity: input_number.[[ p ]]_presence_off_min, features_position: bottom, features: [{type: numeric-input, style: slider}]}
-[%- endif %]
-[%- if host and inputs.get('light_sensor') %]
-      - {type: tile, entity: input_boolean.[[ p ]]_auto_brightness}
-      - {type: tile, entity: input_number.[[ p ]]_brightness_dark, features_position: bottom, features: [{type: numeric-input, style: slider}]}
-      - {type: tile, entity: input_number.[[ p ]]_brightness_day, features_position: bottom, features: [{type: numeric-input, style: slider}]}
-[%- endif %]
       - {type: tile, entity: input_select.[[ p ]]_layout, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_background_style, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_accent, features_position: bottom, features: [{type: select-options}]}
