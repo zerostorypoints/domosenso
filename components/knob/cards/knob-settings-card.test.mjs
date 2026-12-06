@@ -70,9 +70,12 @@ function hassOf(data = demo(), { entries = [{ entry_id: ENTRY, domain: "domosens
   states[startView] = { state: "last", attributes: { friendly_name: startView,
     options: ["last", "launcher", "app:shortcuts", "app:media", "app:light", "app:room", "app:home"] } };
   entities[startView] = { entity_id: startView, platform: "domosenso_knob", translation_key: "start_view", device_id: "dev-knob" };
-  const screen = "select.sofa_knob_screen";
-  states[screen] = { state: "auto", attributes: { friendly_name: screen, options: ["auto", "none", "sensor.lounge_ramka_screen"] } };
-  entities[screen] = { entity_id: screen, platform: "domosenso_knob", translation_key: "screen", device_id: "dev-knob" };
+  // A switch per screen (amendment 26): the Ramka on the ring (purple), the hall screen switched off.
+  for (const [id, sensor, state, tint] of [["switch.sofa_knob_screen_lounge_ramka", "sensor.lounge_ramka_screen", "on", "purple"],
+    ["switch.sofa_knob_screen_hall", "sensor.hall_screen", "off", null]]) {
+    states[id] = { state, attributes: { friendly_name: id, screen: sensor, tint } };
+    entities[id] = { entity_id: id, platform: "domosenso_knob", translation_key: "screen_app", device_id: "dev-knob" };
+  }
   states["sensor.lounge_ramka_screen"] = { state: "idle", attributes: { label: "Lounge Ramka", friendly_name: "Lounge Ramka screen" } };
   states["sensor.hall_screen"] = { state: "idle", attributes: { friendly_name: "Hall screen" } };
   // The lights, as the entity registry's display entries place them: the lounge's Hue room and its
@@ -596,39 +599,55 @@ test("the start view lists the apps by name and sets the select entity", async (
   assert.match($(card, ".device select.start-view").selectedOptions[0].textContent, /Light/);
 });
 
-test("renders a Screen row from the screen select", async () => {
+const screenRows = (card) => [...card.shadowRoot.querySelectorAll(".device .screen-switch")];
+
+test("renders a switch per screen, named by the screen, with its app's colour", async () => {
   const hass = hassOf();
   const card = await mount(hass, { entry_id: ENTRY });
-  const select = $(card, ".device select.screen");
-  assert.deepEqual([...select.options].map((o) => o.textContent), ["Automatic", "None", "Lounge Ramka"]);
-  assert.equal(select.value, "auto");
-  // Automatic is not "this room": with no screen in the knob's room it takes the first.
-  assert.match($(card, ".device .screen-row small").textContent, /Automatic: the screen in this knob's room, else the first\./);
-  pick(select, "sensor.lounge_ramka_screen");
+  const rows = screenRows(card);
+  // A screen without a label shows its friendly name.
+  assert.deepEqual(rows.map((r) => r.querySelector(".label").textContent), ["Hall screen", "Lounge Ramka"]);
+  assert.deepEqual(rows.map((r) => r.querySelector("button").getAttribute("aria-checked")), ["false", "true"]);
+  assert.match(rows[1].querySelector(".tint").getAttribute("style"), /#b388ff/);
+  assert.equal(rows[0].querySelector(".tint").getAttribute("style"), "");
+  rows[0].querySelector("button").click();
+  rows[1].querySelector("button").click();
   await tick();
-  assert.deepEqual(hass.services, [["select", "select_option", { entity_id: "select.sofa_knob_screen", option: "sensor.lounge_ramka_screen" }]]);
-  // A screen without a label shows its friendly name; one gone from the sensors, its id.
-  hass.states["select.sofa_knob_screen"] = { state: "sensor.hall_screen", attributes: { options: ["auto", "none", "sensor.hall_screen", "sensor.gone"] } };
+  assert.deepEqual(hass.services, [["switch", "turn_on", { entity_id: "switch.sofa_knob_screen_hall" }],
+    ["switch", "turn_off", { entity_id: "switch.sofa_knob_screen_lounge_ramka" }]]);
+  // A switch that changes redraws its row; a screen gone says so and cannot be switched.
+  hass.states["switch.sofa_knob_screen_hall"] = { state: "unavailable", attributes: { screen: "sensor.hall_screen" } };
   card.hass = { ...hass };
-  assert.deepEqual([...$(card, ".device select.screen").options].map((o) => o.textContent),
-    ["Automatic", "None", "Hall screen", "sensor.gone"]);
-  assert.equal($(card, ".device select.screen").value, "sensor.hall_screen");
+  const gone = screenRows(card)[0];
+  assert.match(gone.querySelector(".not-found").textContent, /Not found/);
+  assert.equal(gone.querySelector("button").disabled, true);
 });
 
-test("the Screen row is translated", async () => {
-  for (const [lang, auto, none, hint] of [["de", "Automatisch", "Keiner", /Automatisch: der Bildschirm im Raum dieses Knopfs, sonst der erste/],
-    ["pl", "Automatycznie", "Brak", /Automatycznie: ekran w pokoju tego pokrętła, a jeśli go nie ma, pierwszy/]]) {
+test("without screens the Screens row says so", async () => {
+  const hass = hassOf();
+  for (const id of ["switch.sofa_knob_screen_lounge_ramka", "switch.sofa_knob_screen_hall"]) {
+    delete hass.entities[id];
+    delete hass.states[id];
+  }
+  const card = await mount(hass, { entry_id: ENTRY });
+  assert.equal(screenRows(card).length, 0);
+  assert.match($(card, ".device .screens-head small").textContent, /No screen with the screen contract/);
+});
+
+test("the Screens row is translated", async () => {
+  for (const [lang, head] of [["de", "Bildschirme"], ["pl", "Ekrany"]]) {
     const card = await mount(hassOf(demo(), { lang }), { entry_id: ENTRY });
-    assert.deepEqual([...$(card, ".device select.screen").options].slice(0, 2).map((o) => o.textContent), [auto, none]);
-    assert.match($(card, ".device .screen-row small").textContent, hint);
+    assert.match($(card, ".device .screens-head .label").textContent, new RegExp(`^${head}`));
   }
 });
 
-test("start view lists Screen when offered", async () => {
+test("start view lists each screen by its label", async () => {
   const hass = hassOf();
-  hass.states["select.sofa_knob_start_view"].attributes.options.push("app:screen");
+  hass.states["select.sofa_knob_start_view"].attributes.options.push("app:screen:sensor.lounge_ramka_screen", "app:screen");
   const card = await mount(hass, { entry_id: ENTRY });
-  assert.ok([...$(card, ".device select.start-view").options].some((o) => o.value === "app:screen" && o.textContent === "Screen"));
+  const names = Object.fromEntries([...$(card, ".device select.start-view").options].map((o) => [o.value, o.textContent]));
+  assert.equal(names["app:screen:sensor.lounge_ramka_screen"], "Screen: Lounge Ramka");
+  assert.equal(names["app:screen"], "Screen");
 });
 
 // --- the Light app: the room's zones and the scene a tap "on" activates ---------------------------
