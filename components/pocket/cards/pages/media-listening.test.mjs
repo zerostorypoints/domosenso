@@ -350,7 +350,7 @@ test("Week: this week against last week, sources in the screen's colours, qualit
   assert.equal(text(week.querySelector(".tracks")), "286 tracks");
   assert.deepEqual(texts(week, ".src .name"), ["Spotify", "Vinyl"]);
   assert.deepEqual(texts(week, ".src .h"), ["7 h", "3.5 h"]);
-  assert.equal(week.querySelector(".src .name").style.color, "#86b38f", "Spotify's fixed colour");
+  assert.equal(week.querySelector(".src .bar i.now").style.background, "#86b38f", "Spotify's fixed colour");
   assert.equal(text(week.querySelector(".qtext")), "Hi-res 100 %");
   const bars = [...week.querySelectorAll(".clock i")].map((i) => parseInt(i.style.height, 10));
   assert.equal(bars.length, 24);

@@ -37,9 +37,9 @@ export function formatLine(ctx, info) {
 
 const STYLE = `
   .track { padding: 0 4px 12px; }
+  .track h3 { margin: 4px 0 12px; font-size: 17px; font-weight: 600; }
   .track .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px;
                 border-top: 1px solid var(--line); font-size: 15px; overflow-wrap: break-word; }
-  .track .row:first-child { border-top: 0; }
   .track .row[hidden] { display: none; }
   .track .row span:last-child { color: var(--mut); text-align: right; }
   .track .row small[hidden] { display: none; }
@@ -49,7 +49,7 @@ const STYLE = `
 const ROWS = ["format", "depth", "bitrate", "crest", "genre"];
 
 export function render(ctx, spec) {
-  const root = el("div", "track", `<style>${STYLE}</style>${ROWS.map((r) => `<div class="row ${r}"><span class="name"><span class="n"></span><small hidden></small></span><span class="v"></span></div>`).join("")}<p class="say"></p>`);
+  const root = el("div", "track", `<style>${STYLE}</style><h3></h3>${ROWS.map((r) => `<div class="row ${r}"><span class="name"><span class="n"></span><small hidden></small></span><span class="v"></span></div>`).join("")}<p class="say"></p>`);
   root._track = { ctx, spec };
   update(root, ctx);
   return root;
@@ -59,6 +59,7 @@ export function update(root, ctx) {
   const parts = root._track;
   parts.ctx = ctx;
   const { t, hass } = ctx;
+  setText(root.querySelector("h3"), t("card.pocket.track.title"));
   const screen = mediaScreenOf(hass);
   const info = formatOf(hass, screen?.listening);
   const shown = {

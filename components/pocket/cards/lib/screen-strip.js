@@ -146,6 +146,7 @@ export function renderStrip(ctx) {
 
 const SHEET_STYLE = `
   .scr { padding: 0 4px 12px; }
+  .scr h3 { margin: 4px 0 12px; font-size: 17px; font-weight: 600; }
   .scr .gh { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--mut); }
   .scr .row select { flex: 0 1 auto; max-width: 55%; min-height: 44px; border: 0; background: none; color: var(--mut);
                      font: inherit; font-size: 15px; text-align: right; text-align-last: right; cursor: pointer; }
@@ -172,7 +173,7 @@ function numberText(ctx, value, unit) {
 
 export function render(ctx, spec) {
   const root = el("div", "scr");
-  root.innerHTML = `<style>${SHEET_STYLE}</style><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>`;
+  root.innerHTML = `<style>${SHEET_STYLE}</style><h3></h3><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>`;
   const ids = helperIds(spec.prefix);
   const parts = { ctx, spec, ids, picks: {}, switches: {}, views: {} };
   const looks = root.querySelector(".looks");
@@ -218,6 +219,7 @@ export function update(root, ctx) {
   const parts = root._screen;
   parts.ctx = ctx;
   const { t, hass } = ctx;
+  setText(root.querySelector("h3"), t("card.pocket.screen.settings"));
   for (const key of PICKS) {
     const entry = parts.picks[key];
     const state = hass?.states?.[parts.ids[key]];

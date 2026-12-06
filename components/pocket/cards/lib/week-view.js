@@ -77,7 +77,9 @@ export function renderWeek(ctx) {
         row.type = "button";
         const name = row.querySelector(".name");
         name.textContent = s.label;
-        name.style.color = s.colour;
+        // The screen's tones are made for a dark background: the name takes some of the text's colour,
+        // so it reads in both themes; the bar keeps the tone itself.
+        name.style.color = `color-mix(in srgb, ${s.colour} 60%, var(--fg))`;
         for (const [cls, value] of [["last", s.last], ["now", s.hours]]) {
           const bar = row.querySelector(`i.${cls}`);
           bar.style.width = `${((100 * value) / top).toFixed(1)}%`;

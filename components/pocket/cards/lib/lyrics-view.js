@@ -16,7 +16,11 @@ export const STYLE = `
   .media .lyrics[hidden], .media .lyrics [hidden] { display: none; }
   .media .lyrics { padding: 6px 4px 0; }
   .media .lyrics .say { color: var(--mut); font-size: 15px; margin: 28px 0; text-align: center; }
-  .media .lyrics .lines { display: flex; flex-direction: column; gap: 2px; }
+  /* The lines scroll in their own box, so the title, the views and the player row stay in sight
+     while the song moves on (the page itself does not jump). */
+  .media .lyrics .lines { position: relative; display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+                          overscroll-behavior: contain; min-height: 200px;
+                          max-height: calc(100dvh - var(--kiosk-header-height, var(--header-height, 56px)) - 400px); }
   .media .lyrics .ln { display: block; width: 100%; min-height: 44px; margin: 0; padding: 6px 2px; border: 0; background: none;
                        text-align: left; font: inherit; color: var(--mut); font-size: 19px; line-height: 1.3;
                        overflow-wrap: break-word; cursor: default; transition: color .25s, font-size .25s; }
@@ -72,8 +76,12 @@ export function renderLyrics(ctx, { seek } = {}) {
       row.classList.toggle("now", k === i);
       row.classList.toggle("past", k < i);
     });
-    // Follow the song: the current line to the middle of the screen, without a jump on the first.
-    if (i >= 0 && root.isConnected) parts.rows[i].scrollIntoView?.({ block: "center", behavior: before === -2 ? "auto" : "smooth" });
+    // Follow the song: the current line to the middle of the lines' box, without a slide on the first.
+    if (i >= 0 && root.isConnected) {
+      const row = parts.rows[i];
+      const top = row.offsetTop - (parts.lines.clientHeight - row.offsetHeight) / 2;
+      parts.lines.scrollTo?.({ top: Math.max(0, top), behavior: before === -2 ? "auto" : "smooth" });
+    }
   };
 
   const update = (next, view) => {
