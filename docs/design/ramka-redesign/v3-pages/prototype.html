@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka climate and air pages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #18191C; --card: #232428; --chip: #303136; --line: rgba(255,255,255,.07);
+    --text: #F4F3EF; --muted: #9D9FA7; --faint: #6C6E76;
+    --tungsten: #FFB25B; --alert: #FF6257; --raised: #F2C14E;
+    --s1: #5b8def; --s2: #f5c542; --s3: #4fd1b5; --out: #8fd3ff;
+    --font: "Geist", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text);
+           background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6);
+           display: grid; grid-template-columns: 68px 1fr; }
+  .stage[data-mode="day"] { --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --line: rgba(20,22,30,.08);
+    --text: #1A1B1F; --muted: #646872; --faint: #989BA3; --tungsten: #B8650A; --alert: #D63B2F; --raised: #A87700;
+    --s1: #3b6fd6; --s2: #c99500; --s3: #1fa98c; --out: #4aa3e0; }
+
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 0 18px; }
+  .rail a, .rail button { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--faint);
+                          background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; }
+  .rail svg.i { width: 20px; height: 20px; }
+  .rail [aria-current] { background: var(--chip); color: var(--tungsten); }
+  .stage[data-mode="day"] .rail [aria-current] { background: var(--card); box-shadow: 0 4px 14px rgba(20,22,30,.08); }
+  .rail .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--alert); position: relative; top: -14px; left: 12px; margin-bottom: -6px; }
+  .rail .end { margin-top: auto; }
+
+  .page { display: none; padding: 18px 16px 16px 0; min-height: 0; grid-template-rows: 52px 1fr; gap: 12px; }
+  .page.on { display: grid; }
+  .top { display: flex; align-items: center; gap: 16px; padding: 0 4px; }
+  .top h1 { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
+  .top p { margin: 0; font-size: 17px; color: var(--muted); }
+  .seg { margin-left: auto; display: flex; background: var(--chip); border-radius: 14px; padding: 4px; }
+  .seg button { font: inherit; font-size: 15px; color: var(--muted); background: none; border: 0; padding: 9px 16px; border-radius: 11px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+
+  .body { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.22); min-height: 0; position: relative; }
+  .stage[data-mode="day"] .card { box-shadow: 0 1px 2px rgba(20,22,30,.06), 0 12px 28px rgba(20,22,30,.08); }
+  .ct { display: flex; align-items: baseline; gap: 12px; }
+  .ct b { font-size: 18px; font-weight: 600; }
+  .ct span { font-size: 14px; color: var(--muted); }
+  .legend { margin-left: auto; display: flex; gap: 14px; font-size: 14px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* Charts: lines in the rooms' series colours, three quiet gridlines, labels only where they help. */
+  .chart { flex: 1; display: flex; flex-direction: column; }
+  .chart svg { display: block; width: 100%; flex: 1; min-height: 0; overflow: visible; margin-top: 10px; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart text { fill: var(--faint); font: 13px var(--font); }
+  .chart .ln { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .out { stroke-dasharray: 4 5; stroke-width: 2; }
+
+  /* Climate */
+  .rooms { flex: 1; display: flex; flex-direction: column; padding: 8px 20px; }
+  .rm { flex: 1; display: grid; grid-template-columns: 4px 1fr auto; column-gap: 14px; align-items: center; border-top: 1px solid var(--line); }
+  .rm:first-child { border-top: 0; }
+  .rm .bar { grid-row: 1 / 3; align-self: stretch; margin: 16px 0; border-radius: 2px; }
+  .rm .n { font-size: 17px; align-self: end; }
+  .rm .h { font-size: 14px; color: var(--muted); align-self: start; margin-top: 4px; white-space: nowrap; }
+  .rm .v { grid-row: 1 / 3; grid-column: 3; font-size: 44px; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .rm .v small { font-size: 22px; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 196px; }
+  .big { font-size: 56px; font-weight: 300; letter-spacing: -0.035em; line-height: 1; margin-top: 14px; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 22px; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+  .facts { margin-top: 14px; display: flex; gap: 18px; font-size: 15px; color: var(--muted); }
+  .facts b { color: var(--text); font-weight: 500; }
+  .note { font-size: 15px; color: var(--muted); margin-top: 10px; line-height: 1.35; }
+  .note.warn { color: var(--alert); }
+  .band { position: relative; height: 10px; border-radius: 5px; background: var(--chip); margin: 30px 0 8px; }
+  .band .ok { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: color-mix(in oklab, var(--s3) 35%, transparent); }
+  .band .mk { position: absolute; top: -6px; width: 4px; height: 22px; border-radius: 2px; }
+  .band-l { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); }
+
+  /* Air */
+  .reads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; height: 176px; }
+  .rd { display: flex; flex-direction: column; align-items: flex-start; text-align: left; font: inherit; color: inherit; padding: 16px 18px; cursor: pointer; border: 2px solid transparent; }
+  .rd[aria-pressed="true"] { border-color: var(--text); }
+  .rd .k { font-size: 15px; color: var(--muted); }
+  .rd .v { font-size: 38px; font-weight: 300; letter-spacing: -0.03em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .rd .v small { font-size: 15px; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+  .rd .w { font-size: 14px; color: var(--muted); }
+  .rd.high .v, .rd.high .w { color: var(--alert); }
+  .rd svg { display: block; width: 100%; height: 30px; margin-top: auto; overflow: visible; }
+  .verdict { padding: 20px; }
+  .verdict .big { font-size: 84px; margin-top: 8px; }
+  .verdict .big small { font-size: 24px; }
+  .verdict p { margin: 10px 0 0; font-size: 16px; line-height: 1.4; color: var(--muted); }
+  .verdict p b { color: var(--text); font-weight: 500; }
+  .aroom { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 17px; }
+  .aroom .sc { margin-left: auto; font-size: 26px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .aroom .sub { display: block; font-size: 13px; color: var(--muted); }
+  .aroom.poor .sc, .aroom.poor .sub { color: var(--alert); }
+  .ev { fill: color-mix(in oklab, var(--s1) 22%, transparent); }
+  .ev-l { fill: var(--muted) !important; }
+  .thr { stroke: var(--alert); stroke-dasharray: 3 5; stroke-width: 1.3; opacity: .8; }
+  .thr-l { fill: var(--alert) !important; }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 760px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+  <symbol id="leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <nav class="rail" aria-label="Pages">
+      <a href="../v3-rail/prototype.html" aria-label="Home"><svg class="i"><use href="#home"/></svg></a>
+      <button data-page="climate" aria-label="Climate"><svg class="i"><use href="#thermo"/></svg></button>
+      <button data-page="air" aria-label="Air"><svg class="i"><use href="#air"/></svg></button><span class="dot" aria-label="Air needs attention"></span>
+      <button aria-label="Music"><svg class="i"><use href="#music"/></svg></button>
+      <button aria-label="Photos"><svg class="i"><use href="#photo"/></svg></button>
+      <button aria-label="Plants"><svg class="i"><use href="#leaf"/></svg></button>
+      <button aria-label="Calendar"><svg class="i"><use href="#cal"/></svg></button>
+      <button class="end" aria-label="Settings"><svg class="i"><use href="#cog"/></svg></button>
+    </nav>
+
+    <!-- Climate: the week at a glance, the rooms as the reference list, outside and humidity as context. -->
+    <section class="page" id="p-climate" aria-label="Climate">
+      <div class="top">
+        <h1>Climate</h1><p>Inside 21.7° on average, outside −0.3°</p>
+        <div class="seg" data-range="climate"><button data-r="24" aria-pressed="false">24 h</button><button data-r="168" aria-pressed="true">7 days</button></div>
+      </div>
+      <div class="body">
+        <div class="col">
+          <div class="card chart">
+            <div class="ct"><b>Temperature</b><span class="rlabel">last 7 days</span>
+              <div class="legend"><span><i style="background:var(--s1)"></i>Living room</span><span><i style="background:var(--s2)"></i>Bedroom</span><span><i style="background:var(--s3)"></i>Office</span><span><i style="background:var(--out)"></i>Outside, right scale</span></div></div>
+            <svg id="tchart" role="img" aria-label="Room temperatures over time"></svg>
+          </div>
+          <div class="pair">
+            <div class="card">
+              <div class="ct"><b>Outside</b><span>fog</span></div>
+              <div class="big">−0.3<small>°</small></div>
+              <div class="facts"><span>Feels <b>−4°</b></span><span>Humidity <b>90 %</b></span><span>Wind <b>11 km/h</b></span></div>
+              <div class="note">Frost tonight, lowest −3° around 5:00.</div>
+            </div>
+            <div class="card">
+              <div class="ct"><b>Humidity</b><span>inside</span></div>
+              <div class="big">37–42<small>%</small></div>
+              <div class="band" aria-hidden="true"><div class="ok" style="left:25%;right:25%"></div>
+                <div class="mk" style="left:calc(45% - 2px);background:var(--s1)"></div><div class="mk" style="left:calc(42.5% - 2px);background:var(--s2)"></div><div class="mk" style="left:calc(52.5% - 2px);background:var(--s3)"></div></div>
+              <div class="band-l"><span>20 %</span><span>comfortable 30–50 %</span><span>60 %</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card rooms"><div class="ct" style="padding:12px 0 4px"><b>Rooms</b><span>now, and this week's range</span></div>
+          <div class="rm"><span class="bar" style="background:var(--s1)"></span><span class="n">Living room</span><span class="v">22.0<small>°</small></span><span class="h">39 %, 21.2–22.6°</span></div>
+          <div class="rm"><span class="bar" style="background:var(--s2)"></span><span class="n">Bedroom</span><span class="v">21.8<small>°</small></span><span class="h">37 %, 19.4–22.0°</span></div>
+          <div class="rm"><span class="bar" style="background:var(--s3)"></span><span class="n">Office</span><span class="v">21.4<small>°</small></span><span class="h">39 %, 20.1–23.3°</span></div>
+          <div class="rm"><span class="bar" style="background:var(--out)"></span><span class="n">Outside</span><span class="v">−0.3<small>°</small></span><span class="h">90 %, −4.1 to 6.8°</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Air: the verdict and who needs attention first, the four readings, then the chosen reading's history with events. -->
+    <section class="page" id="p-air" aria-label="Air">
+      <div class="top">
+        <h1>Air</h1><p>Fair. The office needs fresh air.</p>
+        <div class="seg" data-range="air"><button data-r="4" aria-pressed="false">4 h</button><button data-r="24" aria-pressed="true">24 h</button></div>
+      </div>
+      <div class="body">
+        <div class="col">
+          <div class="reads" id="reads">
+            <button class="card rd high" data-k="co2" aria-pressed="true"><span class="k">CO₂, office</span><span class="v">1240<small>ppm</small></span><span class="w">high, open a window</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="co2"></svg></button>
+            <button class="card rd" data-k="pm" aria-pressed="false"><span class="k">PM2.5</span><span class="v">3<small>µg/m³</small></span><span class="w">good</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="pm"></svg></button>
+            <button class="card rd" data-k="voc" aria-pressed="false"><span class="k">VOC index</span><span class="v">96</span><span class="w">good</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="voc"></svg></button>
+            <button class="card rd" data-k="nox" aria-pressed="false"><span class="k">NOx index</span><span class="v">1</span><span class="w">good</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="nox"></svg></button>
+          </div>
+          <div class="card chart">
+            <div class="ct"><b class="atitle">CO₂ in the office</b><span class="rlabel">last 24 hours</span>
+              <div class="legend"><span><i style="background:color-mix(in oklab, var(--s1) 40%, transparent)"></i>Window open</span></div></div>
+            <svg id="achart" role="img" aria-label="The chosen reading over time with window events"></svg>
+          </div>
+        </div>
+        <div class="card verdict">
+          <div class="ct"><b>Whole home</b></div>
+          <div class="big">74<small>fair</small></div>
+          <p><b>The office is at 1240 ppm</b> after the door stayed shut all afternoon. Ten minutes with the window open will bring it under 800.</p>
+          <div style="margin-top:16px">
+            <div class="aroom poor"><span>Office<span class="sub">CO₂ 1240 ppm</span></span><span class="sc">58</span></div>
+            <div class="aroom"><span>Living room<span class="sub">CO₂ 642 ppm</span></span><span class="sc">86</span></div>
+            <div class="aroom"><span>Bedroom<span class="sub">CO₂ 710 ppm</span></span><span class="sc">81</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="controls" id="pages"><span>Page</span>
+  <button data-page="climate" aria-pressed="true">Climate</button><button data-page="air" aria-pressed="false">Air</button></div>
+<div class="controls" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<p class="foot">The Climate and Air pages one tap below the home screen, in the v3 rail shell (the icons on the left switch pages; the house icon goes back to
+  the v3 rail home). Static prototype at 1100 × 720 CSS px with the demo home's rooms and made-up readings.</p>
+
+<script>
+  const stage = document.getElementById("stage");
+  const wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+
+  // Made-up but plausible data: 7 days hourly, the newest point last.
+  const H = 168, now = 21;
+  const wave = (h, base, amp, phase, drift = 0) => base + amp * Math.sin((h - phase) / 24 * 2 * Math.PI) + drift * Math.sin(h / 37);
+  const series = {
+    s1: Array.from({ length: H }, (_, i) => wave(i, 21.9, 0.3, 8, 0.2)),
+    s2: Array.from({ length: H }, (_, i) => wave(i, 20.9, 0.6, 6, 0.25)),
+    s3: Array.from({ length: H }, (_, i) => wave(i, 21.6, 0.7, 10, 0.3)),
+    out: Array.from({ length: H }, (_, i) => wave(i, 1.4, 3.6, 9, 1.6)),
+  };
+  const co2 = Array.from({ length: 24 * 6 }, (_, i) => {           // 10-minute steps, 24 h
+    const h = i / 6;                                                 // h 0 = 21:00 yesterday, h 24 = now
+    if (h < 11) return 470 - 10 * Math.sin(h / 2);                  // empty office overnight
+    if (h < 15.2) return 470 + (h - 11) * 80;                        // fills from 08:00
+    if (h < 15.5) return 806 - (h - 15.2) / 0.3 * 206;               // window open 12:12 to 12:30
+    return 600 + (h - 15.5) * 75;                                    // door shut all afternoon and evening
+  });
+  const sparks = {
+    co2: co2.filter((_, i) => i % 6 === 0),
+    pm: Array.from({ length: 24 }, (_, i) => 3 + 1.2 * Math.sin(i / 3) + (i === 19 ? 4 : 0)),
+    voc: Array.from({ length: 24 }, (_, i) => 100 + 14 * Math.sin(i / 4)),
+    nox: Array.from({ length: 24 }, (_, i) => 1 + (i > 17 && i < 20 ? 2 : 0)),
+  };
+
+  function path(vals, x0, x1, y0, y1, lo, hi) {
+    const pts = vals.map((v, i) => [x0 + (x1 - x0) * i / (vals.length - 1), y1 - (y1 - y0) * (v - lo) / (hi - lo)]);
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {                           // a light Catmull-Rom smoothing
+      const [p0, p1, p2, p3] = [pts[i - 2] || pts[i - 1], pts[i - 1], pts[i], pts[i + 1] || pts[i]];
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  const el = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+
+  function drawClimate(hours) {
+    const svg = document.getElementById("tchart"); svg.replaceChildren();
+    const W = svg.clientWidth, HT = svg.clientHeight; if (!W) return; svg.setAttribute("viewBox", `0 0 ${W} ${HT}`);
+    const X0 = 34, X1 = W - 34, Y0 = 8, Y1 = HT - 26, lo = 18.5, hi = 24, olo = -6, ohi = 10;
+    for (const t of [19, 21, 23]) { const y = Y1 - (Y1 - Y0) * (t - lo) / (hi - lo); svg.append(el("line", { x1: X0, x2: X1, y1: y, y2: y, class: "grid" }), el("text", { x: 0, y: y + 4 }, t + "°")); }
+    for (const t of [-5, 0, 5]) { const y = Y1 - (Y1 - Y0) * (t - olo) / (ohi - olo); svg.append(el("text", { x: X1 + 8, y: y + 4 }, (t < 0 ? "−" + -t : t) + "°")); }
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    if (hours === 168) days.forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * (i + .5) / 7 - 12, y: HT - 2 }, d)));
+    else ["21:00", "03:00", "09:00", "15:00", "now"].forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * i / 4 - (i === 4 ? 22 : 16), y: HT - 2 }, d)));
+    svg.append(el("path", { d: path(series.out.slice(-hours), X0, X1, Y0, Y1, olo, ohi), class: "ln out", stroke: "var(--out)" }));
+    for (const k of ["s2", "s3", "s1"]) svg.append(el("path", { d: path(series[k].slice(-hours), X0, X1, Y0, Y1, lo, hi), class: "ln", stroke: `var(--${k})` }));
+    document.querySelector("#p-climate .rlabel").textContent = hours === 168 ? "last 7 days" : "last 24 hours";
+  }
+
+  const AIR = { co2: ["CO₂ in the office", co2, 400, 1600, [800, "raised"], [1200, "high"]],
+                pm: ["PM2.5 in the living room", sparks.pm.flatMap(v => Array(6).fill(v)), 0, 40, [15, "raised"], [35, "high"]],
+                voc: ["VOC index in the living room", sparks.voc.flatMap(v => Array(6).fill(v)), 0, 300, [150, "raised"], [250, "high"]],
+                nox: ["NOx index in the living room", sparks.nox.flatMap(v => Array(6).fill(v)), 0, 40, [20, "raised"], null] };
+  let airKey = "co2", airHours = 24, climateHours = 168;
+  function drawAir() {
+    const [title, vals, lo, hi, raised, high] = AIR[airKey];
+    const n = airHours * 6, data = vals.slice(-n);
+    const svg = document.getElementById("achart"); svg.replaceChildren();
+    const W = svg.clientWidth, HT = svg.clientHeight; if (!W) return; svg.setAttribute("viewBox", `0 0 ${W} ${HT}`);
+    const X0 = 44, X1 = W - 8, Y0 = 8, Y1 = HT - 26, Y = v => Y1 - (Y1 - Y0) * (v - lo) / (hi - lo);
+    if (airKey === "co2") {                                           // the window-open event, as a band on the same time axis
+      const a = (15.2 - (24 - airHours)) / airHours, b = (15.5 - (24 - airHours)) / airHours;
+      if (b > 0) { const x = X0 + (X1 - X0) * Math.max(a, 0), w = (X1 - X0) * (b - Math.max(a, 0));
+        svg.append(el("rect", { x, y: Y0, width: Math.max(w, 3), height: Y1 - Y0, rx: 4, class: "ev" }), el("text", { x: x + 8, y: Y0 + 16, class: "ev-l" }, "window open 12:12, 18 min")); }
+    }
+    for (const t of [lo + (hi - lo) * .25, lo + (hi - lo) * .5, lo + (hi - lo) * .75].map(Math.round)) svg.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, t));
+    for (const th of [raised, high].filter(Boolean)) svg.append(el("line", { x1: X0, x2: X1, y1: Y(th[0]), y2: Y(th[0]), class: "thr" }), el("text", { x: X0 + 8, y: Y(th[0]) - 6, class: "thr-l" }, th[1]));
+    const labels = airHours === 24 ? ["21:00", "03:00", "09:00", "15:00", "now"] : ["17:00", "18:00", "19:00", "20:00", "now"];
+    labels.forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * i / 4 - (i === 4 ? 22 : 16), y: HT - 2 }, d)));
+    const color = airKey === "co2" ? "var(--alert)" : "var(--s1)";
+    svg.append(el("path", { d: path(data, X0, X1, Y0, Y1, lo, hi), class: "ln", stroke: color }));
+    const last = data[data.length - 1]; svg.append(el("circle", { cx: X1, cy: Y(last), r: 5, fill: color }));
+    document.querySelector("#p-air .atitle").textContent = title;
+    document.querySelector("#p-air .rlabel").textContent = airHours === 24 ? "last 24 hours" : "last 4 hours";
+  }
+  document.querySelectorAll("[data-spark]").forEach(s => {
+    const v = sparks[s.dataset.spark], lo = Math.min(...v), hi = Math.max(...v) || 1;
+    s.append(el("path", { d: path(v, 0, 100, 3, 27, lo, hi === lo ? lo + 1 : hi), fill: "none", stroke: s.dataset.spark === "co2" ? "var(--alert)" : "var(--muted)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" }));
+  });
+
+  const state = { page: "climate", mode: "night" };
+  function render() {
+    stage.dataset.mode = state.mode;
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + state.page));
+    document.querySelectorAll(".rail [data-page]").forEach(b => b.toggleAttribute("aria-current", b.dataset.page === state.page));
+    document.querySelectorAll("#pages button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.page === state.page)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+    drawClimate(climateHours); drawAir();
+  }
+  document.querySelectorAll("[data-page]").forEach(b => b.addEventListener("click", () => { state.page = b.dataset.page; render(); }));
+  document.querySelectorAll("#modes button").forEach(b => b.addEventListener("click", () => { state.mode = b.dataset.mode; render(); }));
+  document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    if (seg.dataset.range === "climate") { climateHours = +b.dataset.r; drawClimate(climateHours); } else { airHours = +b.dataset.r; drawAir(); }
+  }));
+  document.getElementById("reads").addEventListener("click", e => {
+    const b = e.target.closest(".rd"); if (!b) return;
+    airKey = b.dataset.k; document.querySelectorAll(".rd").forEach(x => x.setAttribute("aria-pressed", String(x === b))); drawAir();
+  });
+  const q = new URLSearchParams(location.search);
+  if (q.get("page") === "air") state.page = "air";
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
+</script>
+</body>
+</html>
