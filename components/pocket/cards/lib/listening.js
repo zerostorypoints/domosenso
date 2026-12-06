@@ -12,7 +12,9 @@
 //   allowance(rows, now) -> {days: [{date, share}], share}   the last seven days' share of the weekly
 //       allowance (WHO-ITU H.870, the dose sensor's hourly change), today last; share their sum (a
 //       rolling week, SPEC-068 open point: Apple's and H.870's presentation)
-//   listeningWeek(stats, listening, hass, now) -> {hours, lastWeek, tracks, sources, quality, clock}
+//   listeningWeek(stats, listening, hass, now) -> {hours, lastWeek, tracks, sources, quality, clock, genres}
+//       genres: this week's hours per genre, the largest first ([{label, hours}]), from media-screen's
+//       sensor.<prefix>_genre_hours (attribute week, valid while week_start is this Monday); [] without it
 //   evenings / peakToday                           from the room level's hourly statistics
 
 import { ALLOWANCE } from "./media-screen/dose.js";
@@ -125,7 +127,13 @@ export function listeningWeek(stats, listening = {}, hass, now) {
       if (r.start >= monday && Number.isFinite(r.change)) clock[new Date(r.start).getHours()] += r.change;
     }
   }
+  const gh = typeof listening.genre_hours === "string" ? hass?.states?.[listening.genre_hours]?.attributes : null;
+  const mondayText = (() => { const d = new Date(monday); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  const genres = gh && isObject(gh.week) && gh.week_start === mondayText
+    ? Object.entries(gh.week).map(([label, h]) => ({ label, hours: Number(h) })).filter((g) => g.hours > 0.05).sort((a, b) => b.hours - a.hours)
+    : [];
   return {
+    genres,
     hours: num(hass, listening.hours_week) ?? sum(sources, "hours"),
     lastWeek: Number.isFinite(lastPeriod) ? lastPeriod : sum(sources, "last"),
     tracks: num(hass, listening.tracks_week),

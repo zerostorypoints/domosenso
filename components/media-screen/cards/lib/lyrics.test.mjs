@@ -33,13 +33,15 @@ test('the LRCLIB request carries title, artist, album and the rounded duration',
 test('the playing position advances from the last update while playing', () => {
   const at = Date.parse('2026-12-06T10:00:00Z');
   const attrs = { media_position: 100, media_position_updated_at: '2026-12-06T10:00:00Z' };
-  assert.equal(positionNow(attrs, 'playing', at + 5000), 105);
+  assert.equal(positionNow(attrs, 'playing', at + 5000), 105.5);   // whole seconds: half a second added
   assert.equal(positionNow(attrs, 'paused', at + 5000), 100);
+  assert.equal(positionNow({ ...attrs, media_position: 100.25 }, 'playing', at + 5000), 105.25);   // a fraction is taken as it is
   assert.equal(positionNow({}, 'playing', at), null);
 });
 
 test('a line shows 0.8 s before its stamp; a long gap counts down to the next line', async () => {
-  const { lyricAt } = await import('./lyrics.js');
+  const { lyricAt: at } = await import('./lyrics.js');
+  const lyricAt = (lines, pos) => at(lines, pos, 0.8);
   const lines = [{ t: 10, text: 'a' }, { t: 12, text: 'b' }, { t: 30, text: 'c' }];
   assert.deepEqual(lyricAt(lines, 9.0), { i: -1, count: 1 });      // the intro counts down to the first line too
   assert.deepEqual(lyricAt(lines, 9.3), { i: 0, count: 0 });      // shown before it is sung
@@ -48,4 +50,11 @@ test('a line shows 0.8 s before its stamp; a long gap counts down to the next li
   assert.deepEqual(lyricAt(lines, 28.5), { i: 1, count: 1 });
   assert.deepEqual(lyricAt(lines, 29.3), { i: 2, count: 0 });
   assert.deepEqual(lyricAt(lines, 10.5), { i: 0, count: 0 });     // a short gap: no dots
+});
+
+test('by default a line shows 1.2 s before its stamp', async () => {
+  const { lyricAt, LEAD_S } = await import('./lyrics.js');
+  assert.equal(LEAD_S, 1.2);
+  assert.equal(lyricAt([{ t: 10, text: 'a' }, { t: 20, text: 'b' }], 18.9).i, 1);
+  assert.equal(lyricAt([{ t: 10, text: 'a' }, { t: 20, text: 'b' }], 18.7).i, 0);
 });
