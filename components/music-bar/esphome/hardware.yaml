@@ -152,24 +152,18 @@ sensor:
     target_count:
       name: target_count
     # ESPHome's defaults pass one value a second (throttle_with_priority 1 s). These filters
-    # replace them: a median of 5 frames and an average (about 0.2 s of lag), then at most 5
-    # values a second (the 200 ms average) and only real changes (20 mm, speed 5 cm/s).
-    # A slot that empties is published once, as unknown (NaN; ld2450 skips repeats, so no second
-    # one follows). The median and the 200 ms average would swallow that single NaN and leave the
-    # last position standing, so an `or` with a NaN-only lambda passes it at once; the EMA and
-    # delta pass NaN themselves.
+    # replace them: an average over the frames (about 0.2 s of lag), at most 5 values a second
+    # and only real changes (20 mm, speed 5 cm/s). A slot that empties is published once, as
+    # unknown (NaN; ld2450 skips repeats). Every stage here passes that NaN on: the average
+    # forwards it, throttle_with_priority lets NaN through at once, delta passes a change to NaN.
+    # No median: it drops NaN from its window and would publish the last position again.
     target_1:
       x: &radar_xy
         name: target_1_x
         id: t1x
         filters:
-          - or:
-              - lambda: 'if (std::isnan(x)) return x; return {};'
-              - median: {window_size: 5, send_every: 1, send_first_at: 1}
           - exponential_moving_average: {alpha: 0.4, send_every: 1}
-          - or:
-              - lambda: 'if (std::isnan(x)) return x; return {};'
-              - throttle_average: 200ms
+          - throttle_with_priority: {timeout: 200ms, value: nan}
           - delta: 20
       y:
         <<: *radar_xy
@@ -180,9 +174,7 @@ sensor:
         id: t1v
         filters:
           - exponential_moving_average: {alpha: 0.5, send_every: 1}
-          - or:
-              - lambda: 'if (std::isnan(x)) return x; return {};'
-              - throttle_average: 200ms
+          - throttle_with_priority: {timeout: 200ms, value: nan}
           - delta: 5
     target_2:
       x: {<<: *radar_xy, name: target_2_x, id: t2x}

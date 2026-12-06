@@ -287,21 +287,19 @@ def test_model_version_must_be_the_integer_one():
 
 def test_radar_sensors_throttled_and_an_emptied_slot_passes():
     """At most 5 values a second, only real changes; the single NaN of an emptied slot is not
-    swallowed by the median or the 200 ms average."""
+    swallowed: no median (it drops NaN and repeats the last position), and the throttle lets NaN through."""
     hw = parse(ESPHOME / "hardware.yaml")
     (radar,) = [s for s in hw["sensor"] if s["platform"] == "ld2450"]
-    nan_pass = {"lambda": "if (std::isnan(x)) return x; return {};"}
     for n in (1, 2, 3):
         target = radar[f"target_{n}"]
         for axis in ("x", "y"):
             assert target[axis]["filters"] == [
-                {"or": [nan_pass, {"median": {"window_size": 5, "send_every": 1, "send_first_at": 1}}]},
                 {"exponential_moving_average": {"alpha": 0.4, "send_every": 1}},
-                {"or": [nan_pass, {"throttle_average": "200ms"}]},
+                {"throttle_with_priority": {"timeout": "200ms", "value": "nan"}},
                 {"delta": 20},
             ], (n, axis)
         assert target["speed"]["filters"] == [
             {"exponential_moving_average": {"alpha": 0.5, "send_every": 1}},
-            {"or": [nan_pass, {"throttle_average": "200ms"}]},
+            {"throttle_with_priority": {"timeout": "200ms", "value": "nan"}},
             {"delta": 5},
         ], n
