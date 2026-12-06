@@ -359,10 +359,14 @@ automation:
             {% set t = album | regex_replace('\\s*[\\(\\[][^\\)\\]]*(deluxe|remaster|edition|version|anniversary|expanded|bonus|hi-res|mono|stereo|mix)[^\\)\\]]*[\\)\\]]', '', ignorecase=True) %}
             {% set t = t | regex_replace('\\s+-\\s+[^-]*(remaster|edition|version|anniversary|expanded|deluxe|mix)[^-]*$', '', ignorecase=True) | trim %}
             {{ t if t else album }}
+          # a last try without any bracket at the end ("Graceland (Alben für die Ewigkeit)", a reissue series)
+          short: "{{ title | regex_replace('\\s*[\\(\\[][^\\)\\]]*[\\)\\]]\\s*$', '') | trim }}"
           key: "{{ (artist ~ '|' ~ title) | lower }}"
           akey: "{{ ('|' ~ title) | lower }}"
           cache: "{{ state_attr('sensor.[[ p ]]_genre_cache', 'cache') or {} }}"
-          hit: "{{ key if key in cache else (akey if akey in cache else '') }}"
+          # an album saved without genres is asked again when it plays again (the search improves;
+          # MusicBrainz's genres grow)
+          hit: "{{ key if (cache[key] | default([])) else (akey if (cache[akey] | default([])) else '') }}"
       - if: "{{ hit != '' }}"
         then:
           - event: [[ p ]]_genre
@@ -415,6 +419,22 @@ automation:
                 {% for rg in rgs %}{% if ns.id == '' and (rg.score | default(0) | int) >= 95 and (rg.title | default('') | lower) == (title | lower) %}{% set ns.id = rg.id %}{% endif %}{% endfor %}
                 {{ ns.id }}
               keys: "{{ [key, akey] }}"
+      - if: "{{ found == '' and short != '' and short != title }}"
+        then:
+          - delay: {seconds: 1, milliseconds: 100}
+          - action: rest_command.[[ p ]]_musicbrainz
+            data:
+              url: "https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=3&query={{ ('releasegroup:\"' ~ short | replace('\"', '') ~ '\" AND artist:\"' ~ artist | replace('\"', '') ~ '\"') | urlencode }}"
+            response_variable: shorter
+            continue_on_error: true
+          - if: "{{ shorter is not defined or shorter.status != 200 }}"
+            then:
+              - stop: MusicBrainz did not answer (nothing stored)
+          - variables:
+              found: >-
+                {% set rgs = shorter.content['release-groups'] if shorter.content is mapping else [] %}
+                {{ (rgs | selectattr('score', 'defined') | selectattr('score', 'ge', 90) | map(attribute='id') | list + [''])[0] }}
+              keys: "{{ [key] }}"
       - if: "{{ found == '' }}"
         then:
           - event: [[ p ]]_genre
