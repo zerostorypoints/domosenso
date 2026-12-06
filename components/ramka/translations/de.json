@@ -141,7 +141,6 @@
     },
     "energy": {
       "withOthers": "mit anderen Geräten",
-      "unpriced": "{share} ohne Preis",
       "range": "Dieser Zeitraum: {energy}, {cost}",
       "rangeEnergy": "Dieser Zeitraum: {energy}",
       "total": "Total",

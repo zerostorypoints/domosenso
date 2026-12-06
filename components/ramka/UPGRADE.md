@@ -9,7 +9,8 @@ printer and dishwasher views show the cost of each run. Nothing renders differen
 in Energy preferences; no helper, entity or package change. Render, deploy and reload the dashboards.
 
 - **Meters**: add each metered device in Settings → Energy → Individual devices. A power tile
-  gets energy when its power entity is on the same Home Assistant device as one of those meters.
+  gets energy when its power entity is that meter's power sensor there (`stat_rate`), or else is on
+  the same Home Assistant device as one of those meters.
 - **Price**: set `home.energy.price` in the home inputs to an entity whose state is a price per
   energy unit (unit `<currency>/kWh`, also `Wh`, `MWh`, or a subunit such as `ct`). Without it the
   grid source's price from Energy preferences is used when it has exactly one; otherwise energy is
@@ -21,7 +22,8 @@ in Energy preferences; no helper, entity or package change. Render, deploy and r
 - **Hand-made cost sensors**: once the meter is in Energy preferences and the price is set, remove
   the home's own cost template sensors, utility meters and the cards that showed them.
 - **Needs**: Recorder must keep the power sensor's history and long-term statistics for the 7 and
-  30 day ranges. A user Home Assistant refuses `energy/get_prefs` (non-admin) sees no energy.
+  30 day ranges. `energy/get_prefs` needs no admin; without Energy configured Home Assistant
+  answers "No prefs" and the cards show no energy (the print list says no meter is set).
 
 ## 0.32.0 — the Ramka as screen content
 

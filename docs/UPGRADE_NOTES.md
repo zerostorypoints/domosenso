@@ -3,7 +3,7 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
-## Unreleased: ramka 0.33.0, energy and cost of metered devices
+## 2026-12-06: ramka 0.33.0, energy and cost of metered devices
 
 Additive (SPEC-066): the home inputs gain `energy` (`price`, `loads`), which the Ramka passes to its
 power and status cards. The meters are the ones in Home Assistant's Energy preferences (Individual

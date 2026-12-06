@@ -384,8 +384,9 @@ provides:                       # <prefix> from inputs
 
 consumes:                       # with music_visual (0.4.0): audio-sensor's music aliases and its card.
   # The power and status cards (0.33.0, SPEC-066) call Home Assistant's websocket API, not entities:
-  # `energy/get_prefs` (the Energy preferences' individual devices and grid price; admin only: a user
-  # refused it sees no energy), `recorder/statistics_during_period` (long-term energy statistics) and
+  # `energy/get_prefs` (the Energy preferences' individual devices and grid price; any user may call
+  # it, and Home Assistant answers not_found "No prefs" when Energy was never configured, read as no
+  # meter), `recorder/statistics_during_period` (long-term energy statistics) and
   # `history/history_during_period` (the price entity and the loads' activity).
   - {websocket: energy/get_prefs, note: "Energy preferences; the cards show energy only for meters listed there"}
   - {websocket: recorder/statistics_during_period, note: "energy of a meter over a range"}

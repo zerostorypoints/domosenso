@@ -141,9 +141,8 @@
     },
     "energy": {
       "withOthers": "razem z innymi urządzeniami",
-      "unpriced": "{share} bez ceny",
-      "range": "Ten zakres: {energy}, {cost}",
-      "rangeEnergy": "Ten zakres: {energy}",
+      "range": "W tym okresie: {energy}, {cost}",
+      "rangeEnergy": "W tym okresie: {energy}",
       "total": "Razem",
       "noMeter": "Brak licznika energii dla tego urządzenia w ustawieniach Energia Home Assistanta",
       "noPrice": "Nie ustawiono ceny prądu"
