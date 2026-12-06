@@ -172,6 +172,40 @@ or analysis of the audio (Essentia's Discogs-EffNet, 400 styles, AGPL; needs the
 No source is reliable per track; release-group genre from MusicBrainz with the source named is the
 honest first step.
 
+## Research round 2 (2026-12-06): genre, album dynamics, sheet music
+
+**Vinyl in now playing** (built): with a turntable input, the deck's side timer reaches the card:
+the quiet line says "12 min into the side" / "Side finished after 21 min" (a turntable has no codec
+or bitrate), and Record's disc carries a stylus that walks from the edge to the label over a
+typical side (22 min). The Vinyl view stays (its option is part of the view helper's
+additive-only list) and may go once nobody chooses it.
+
+**Genre per album (MusicBrainz).** MusicBrainz answers a browser (CORS `*`) but asks for one request
+a second per client with a meaningful User-Agent, and returned "503, global rate limit" to most
+requests on 2026-12-06. So the lookup belongs in Home Assistant, once per album, cached in a sensor
+both the screen and Pocket read: search the release group by artist and album, then
+`release-group/<id>?inc=genres`, genre names by vote count, with "per MusicBrainz" shown beside
+them; nothing when the match score is low. Planned, not built.
+
+**Album dynamics.** The Dynamic Range Database (dr.loudness-war.info, ~195,700 albums) has album
+and track DR per release and source (CD, vinyl, download), the best answer to "vinyl or CD": but no
+API, export or stated terms. First step: ask its maintainers whether low-rate, cached lookups are
+acceptable; meanwhile DR measured locally on owned files (simple_dr_meter, the database's log
+format). Roon's "dynamic range" is EBU R128 loudness range, a different scale, and only for local
+files; Spotify's audio features are closed to new apps (2024-11-27); AcousticBrainz (CC0, closed
+2022) is per recording, not per release, so it cannot tell vinyl from CD. Labels: "DR12 measured",
+"DR13 vinyl 1983 / DR10 CD 2017 per DR Database", and the room's crest stays "room, crest", never DR.
+
+**Sheet music.** Step 1, the right score, is realistic for classical: OpenScore Lieder and String
+Quartets (CC0, MuseScore files), PDMX (MusicXML, use its no-licence-conflict subset), IMSLP PDFs as a
+fallback; the work from the title ("Composer: Work – Movement", catalogue numbers) and MusicBrainz
+recording→work→Wikidata P839 (IMSLP id); rendered with Verovio (LGPL, SVG, a 1920×720 page holds one
+or two systems). Jazz lead sheets are copyrighted (only the Weimar Jazz Database's solos are open).
+Step 2, a page by the track's progress, drifts with rubato and repeats; datasets with measure times
+exist for a few recordings (Winterreise, Mazurkas, the Ring, ASAP). Step 3, real following, needs
+the audio stream (Matchmaker, online DTW): third-octave bands from the room microphone carry no
+pitch, so it is out of reach here; they could at most snap the page at silences.
+
 ## Out of scope (this prototype)
 
 Translation, DR database, genre, sheet music, the signal chain (HiFiSync), merging views into

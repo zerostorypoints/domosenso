@@ -50,6 +50,8 @@
       "lyrics_none": "Kein Songtext zu diesem Titel gefunden",
       "lyrics_instrumental": "Instrumental",
       "other": "Andere"
-    }
+    },
+    "side_minutes": "{n} min in die Seite",
+    "side_ended": "Seite nach {n} min zu Ende"
   }
 }

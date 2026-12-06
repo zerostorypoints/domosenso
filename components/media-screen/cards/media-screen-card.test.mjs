@@ -166,3 +166,16 @@ test("in Black, the chosen accent colours the line; the text stays white", async
   el.remove();
   assert.deepEqual(got, ["#e0a35e", "#f2f2f2"]);
 });
+
+test("a record on the turntable: the side's minutes stand where the stream's format would", async () => {
+  const el = await card({}, { codec_sensor: "sensor.codec", bitrate_sensor: "sensor.bitrate" });
+  el.side = { state: "playing", elapsedS: 760 };
+  el.hass = hass({ "sensor.bitrate": st("1411") });
+  const line = [...el.shadowRoot.querySelectorAll(".text .quiet span")].map((x) => x.textContent);
+  el.side = { state: "ended", lengthS: 1260 };
+  el.hass = hass();
+  const ended = el.shadowRoot.querySelector(".q1").textContent;
+  el.remove();
+  assert.deepEqual(line, ["12 min into the side", ""]);
+  assert.equal(ended, "Side finished after 21 min");
+});
