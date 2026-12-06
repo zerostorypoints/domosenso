@@ -93,7 +93,8 @@ provides:
     - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, vinyl)"}
     - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-067 prototype: rotation through the available views"}
     - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-067 prototype: seconds per view, 15-600"}
-    - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz, cache"}
+    - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz"}
+    - {id: "sensor.<prefix>_genre_cache", stability: internal, note: "the albums already asked and their genres (attribute cache, the last 120); state the count"}
     - {id: "sensor.<prefix>_genre_hours", stability: additive-only, note: "with genre_lookup: hours listened with a known genre (total_increasing); attributes hours (per genre, all time), week (per genre, from Monday), week_start"}
     - {id: "sensor.<prefix>_screen", stability: additive-only, note: "the screen contract 1 (SPEC-026 amendment of 2026-12-05): state the chosen view id; attributes component, screen_contract, label, area (screen_area), screens [{id, label, icon}], paused (rotation off), pausable, views (false)"}
     - {id: "script.<prefix>_screen_show", stability: additive-only, note: "the screen contract: show a view id (rotation off)"}

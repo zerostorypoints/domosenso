@@ -35,6 +35,7 @@
 [%- set genre_name = name ~ ' genre' -%]
 [%- set genre_alias = name ~ ': genre of the album' -%]
 [%- set genre_hours_name = name ~ ' listening by genre' -%]
+[%- set genre_cache_name = name ~ ' genre cache' -%]
 [#- SPEC-068: sensor.<prefix>_listening's attributes, each only when the home has it. #]
 [%- set listening = {} -%]
 [%- for key, src in [('hours_week', 'hours_week'), ('tracks_week', 'tracks_week'), ('room_level', 'room_level_sensor'),
@@ -157,11 +158,29 @@ template:
           album: "{{ trigger.event.data.album }}"
           release_group: "{{ trigger.event.data.release_group or '' }}"
           source: MusicBrainz
-          # the last 120 albums (key: artist|album, lower case) and their genres; '' for none found
+  # The albums already asked (the last 120; key: artist|album, or |album for a compilation found by
+  # its title, lower case) and their genres, [] for an album MusicBrainz does not know. Its state is
+  # the count, always a number, so Home Assistant restores the cache after a restart. A failed
+  # request stores nothing, so the album is asked again next time.
+  - trigger:
+      - trigger: event
+        event_type: [[ p ]]_genre
+    condition:
+      - condition: template
+        value_template: "{{ trigger.event.data.store | default(false) }}"
+    sensor:
+      - name: [[ genre_cache_name | yaml ]]
+        unique_id: [[ p ]]_genre_cache
+        default_entity_id: sensor.[[ p ]]_genre_cache
+        icon: mdi:database-outline
+        state: "{{ (this.attributes.cache or {}) | count if this.attributes is defined else 0 }}"
+        attributes:
           cache: >-
-            {% set old = (this.attributes.cache or {}) if this is defined and this.attributes is defined else {} %}
-            {% set items = (old.items() | list | rejectattr(0, 'eq', trigger.event.data.key) | list)[-119:] %}
-            {{ dict(items + [(trigger.event.data.key, trigger.event.data.genres or [])]) }}
+            {% set old = (this.attributes.cache or {}) if this.attributes is defined else {} %}
+            {% set keys = trigger.event.data.keys or [] %}
+            {% set items = (old.items() | list | rejectattr(0, 'in', keys) | list)[-(120 - keys | count):] %}
+            {% set ns = namespace(l=items) %}{% for k in keys %}{% set ns.l = ns.l + [(k, trigger.event.data.genres or [])] %}{% endfor %}
+            {{ dict(ns.l) }}
   # Listening by genre: every minute the album's genre plays, a minute more for it. The state is the
   # hours with a known genre (long-term statistics); the attributes keep the hours per genre, all
   # time and this week (from Monday), restored across restarts.
@@ -311,6 +330,8 @@ automation:
     description: "The playing album's genres from MusicBrainz, once per album (SPEC-067)."
     mode: restart
     triggers:
+      - trigger: homeassistant
+        event: start
       - trigger: state
         entity_id: [[ inputs.media_player | tojson ]]
         attribute: media_album_name
@@ -327,16 +348,19 @@ automation:
           artist: "{{ (state_attr('[[ inputs.media_player ]]', 'media_artist') | string).split(' / ')[0].split(', ')[0] | trim }}"
           album: "{{ state_attr('[[ inputs.media_player ]]', 'media_album_name') | string | trim }}"
           key: "{{ (artist ~ '|' ~ album) | lower }}"
-          cache: "{{ state_attr('sensor.[[ p ]]_genre', 'cache') or {} }}"
-      - if: "{{ key in cache }}"
+          akey: "{{ ('|' ~ album) | lower }}"
+          cache: "{{ state_attr('sensor.[[ p ]]_genre_cache', 'cache') or {} }}"
+          hit: "{{ key if key in cache else (akey if akey in cache else '') }}"
+      - if: "{{ hit != '' }}"
         then:
           - event: [[ p ]]_genre
             event_data:
-              key: "{{ key }}"
+              key: "{{ hit }}"
               artist: "{{ artist }}"
               album: "{{ album }}"
-              genres: "{{ cache[key] }}"
-              genre: "{{ (cache[key] or [''])[0] | title }}"
+              genres: "{{ cache[hit] }}"
+              genre: "{{ (cache[hit] or [''])[0] | title }}"
+              store: false
           - stop: known album
       - variables:
           query: "{{ ('releasegroup:\"' ~ album | replace('\"', '') ~ '\" AND artist:\"' ~ artist | replace('\"', '') ~ '\"') | urlencode }}"
@@ -351,21 +375,54 @@ automation:
               then:
                 - delay: {seconds: 3}
           until: "{{ (search is defined and search.status == 200) or repeat.index >= 2 }}"
+      - if: "{{ search is not defined or search.status != 200 }}"
+        then:
+          - stop: MusicBrainz did not answer (nothing stored, asked again next time)
       - variables:
           found: >-
-            {% set rgs = search.content['release-groups'] if search is defined and search.status == 200 and search.content is mapping else [] %}
+            {% set rgs = search.content['release-groups'] if search.content is mapping else [] %}
             {{ (rgs | selectattr('score', 'defined') | selectattr('score', 'ge', 90) | map(attribute='id') | list + [''])[0] }}
+          keys: "{{ [key] }}"
+      # A compilation names each track's own artist: then the album by its exact title alone, stored
+      # for the whole album.
+      - if: "{{ found == '' }}"
+        then:
+          - delay: {seconds: 1, milliseconds: 100}
+          - action: rest_command.[[ p ]]_musicbrainz
+            data:
+              url: "https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=5&query={{ ('releasegroup:\"' ~ album | replace('\"', '') ~ '\"') | urlencode }}"
+            response_variable: titled
+            continue_on_error: true
+          - if: "{{ titled is not defined or titled.status != 200 }}"
+            then:
+              - stop: MusicBrainz did not answer (nothing stored)
+          - variables:
+              found: >-
+                {% set rgs = titled.content['release-groups'] if titled.content is mapping else [] %}
+                {% set ns = namespace(id='') %}
+                {% for rg in rgs %}{% if ns.id == '' and (rg.score | default(0) | int) >= 95 and (rg.title | default('') | lower) == (album | lower) %}{% set ns.id = rg.id %}{% endif %}{% endfor %}
+                {{ ns.id }}
+              keys: "{{ [key, akey] }}"
       - if: "{{ found == '' }}"
         then:
           - event: [[ p ]]_genre
-            event_data: {key: "{{ key }}", artist: "{{ artist }}", album: "{{ album }}", genres: [], genre: ""}
+            event_data: {key: "{{ key }}", keys: "{{ keys }}", artist: "{{ artist }}", album: "{{ album }}", genres: [], genre: "", store: true}
           - stop: no confident match
-      - delay: {seconds: 1, milliseconds: 100}
-      - action: rest_command.[[ p ]]_musicbrainz
-        data:
-          url: "https://musicbrainz.org/ws/2/release-group/{{ found }}?inc=genres&fmt=json"
-        response_variable: detail
-        continue_on_error: true
+      - repeat:
+          sequence:
+            - delay: {seconds: 1, milliseconds: 100}
+            - action: rest_command.[[ p ]]_musicbrainz
+              data:
+                url: "https://musicbrainz.org/ws/2/release-group/{{ found }}?inc=genres&fmt=json"
+              response_variable: detail
+              continue_on_error: true
+            - if: "{{ detail is not defined or detail.status != 200 }}"
+              then:
+                - delay: {seconds: 3}
+          until: "{{ (detail is defined and detail.status == 200) or repeat.index >= 2 }}"
+      - if: "{{ detail is not defined or detail.status != 200 }}"
+        then:
+          - stop: MusicBrainz did not answer (nothing stored, asked again next time)
       - variables:
           genres: >-
             {% set g = detail.content.genres if detail is defined and detail.status == 200 and detail.content is mapping and detail.content.genres is defined else [] %}
@@ -378,6 +435,8 @@ automation:
           release_group: "{{ found }}"
           genres: "{{ genres }}"
           genre: "{{ (genres + [''])[0] | title }}"
+          keys: "{{ keys }}"
+          store: true
 [%- endif %]
 
 script:

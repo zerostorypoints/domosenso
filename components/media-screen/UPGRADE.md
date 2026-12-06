@@ -8,7 +8,11 @@ Additive. The screen contract, as the Ramka's (SPEC-026): `sensor.<prefix>_scree
 that are on and the chosen one, with `script.<prefix>_screen_show`, `_pause`, `_resume` and
 `_view_step`, so a remote (the knob's Screen app) can choose what the screen shows. The optional
 input `screen_area` names its room for a remote's automatic choice; without it a remote drives this
-screen only when chosen on its settings. Render and deploy; the knob needs domosenso-knob with
+screen only when chosen on its settings.
+The genre lookup (0.4.0) is fixed: a compilation (each track another artist) is found by its exact
+title; a refused request (MusicBrainz's 503) is retried and stores nothing; the cache moves to
+`sensor.<prefix>_genre_cache`, whose state is a number, so it survives a restart (the old cache
+attribute of `sensor.<prefix>_genre` goes; albums are asked again once). Render and deploy; the knob needs domosenso-knob with
 "a screen with views of its own".
 
 ## 0.4.0 — the album's genre (SPEC-067)
