@@ -354,6 +354,7 @@ ENTITY_OWNER = {
     "binary_sensor.kitchen_smoke": None, "binary_sensor.bathroom_leak": None, "siren.hall_siren": None,
     "person.alex": None, "person.sam": None,
     "calendar.family": "calendar",
+    "sensor.electricity_price": None, "sensor.office_desk_energy": None, "sensor.printer_print_status": None,
 }
 DEVICE_ENTITIES = {
     "hlk-ld2410c": ["binary_sensor.dining_ble_proxy_dining_presence", "sensor.dining_ble_proxy_dining_detection_distance"],

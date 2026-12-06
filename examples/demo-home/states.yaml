@@ -94,6 +94,11 @@ states:
   person.alex: home
   person.sam: not_home
 
+  # energy cost (SPEC-066): the price, the office desk's meter and the printer on it
+  sensor.electricity_price: 0.30                              # EUR/kWh
+  sensor.office_desk_energy: 12.4                             # kWh, total increasing
+  sensor.printer_print_status: idle
+
   weather.forecast_home: partlycloudy
   calendar.family: "off"
 
@@ -129,6 +134,9 @@ attributes:
   plant.monstera: {friendly_name: Monstera, moisture: 38, conductivity: 820, brightness: 1400, temperature: 21.6, problem: none}
   plant.ficus: {friendly_name: Ficus, moisture: 45, conductivity: 640, brightness: 900, temperature: 21.2, problem: none}
   plant.basil: {friendly_name: Basil, moisture: 12, conductivity: 1100, brightness: 2300, temperature: 22.0, problem: moisture low}
+  sensor.electricity_price: {friendly_name: Electricity price, unit_of_measurement: EUR/kWh, state_class: measurement}
+  sensor.office_desk_energy: {friendly_name: Office desk energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
+  sensor.printer_print_status: {friendly_name: Printer print status}
   image.ramka_photo: {friendly_name: Ramka photo, entity_picture: media/ambient-sea.jpg}
   binary_sensor.awnings_wind: {device_class: safety, friendly_name: Awnings wind}
   cover.awning_living_room: {device_class: awning, friendly_name: Awning Living room, current_position: 0}

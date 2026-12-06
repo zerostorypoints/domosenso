@@ -78,3 +78,40 @@ def test_room_lights_one_or_several(tmp_path):
     for bad in ([], ["light.a", "light.a"], ["not an entity"]):
         with pytest.raises(DomosensoError):
             _validate(tmp_path, {"lights": bad})
+
+
+def test_energy_section_accepted(tmp_path):
+    load(
+        tmp_path,
+        """rooms:
+  - {id: x, name: X}
+energy:
+  price: sensor.electricity_price
+  loads:
+    - id: printer
+      label: 3D printer
+      meter: sensor.office_desk_energy
+      activity: sensor.printer_print_status
+      active: [prepare, running, pause]
+      finished: [finish, failed]
+      estimate: {start_kwh: 0.025, per_hour_kwh: 0.12, tolerance: 0.4}
+""",
+    )
+
+
+def test_energy_unknown_key_rejected(tmp_path):
+    with pytest.raises(DomosensoError, match="tariff"):
+        load(tmp_path, "rooms:\n  - {id: x, name: X}\nenergy: {tariff: x}\n")
+
+
+def test_energy_load_requires_meter_and_activity(tmp_path):
+    with pytest.raises(DomosensoError, match="meter"):
+        load(
+            tmp_path,
+            "rooms:\n  - {id: x, name: X}\nenergy:\n  loads:\n    - {id: p, label: P, activity: sensor.a}\n",
+        )
+    with pytest.raises(DomosensoError, match="activity"):
+        load(
+            tmp_path,
+            "rooms:\n  - {id: x, name: X}\nenergy:\n  loads:\n    - {id: p, label: P, meter: sensor.m}\n",
+        )
