@@ -693,6 +693,18 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     announce(label(message));
   }
 
+  // A remote Duty entry refuses a claim without its cycle; a Duty version without the field refuses
+  // one with it. The frontend's service list can lag the integration's (seen on a wall tablet), so
+  // when it lacks the field, Home Assistant's own descriptions decide.
+  async function askClaimTakesCycle() {
+    try {
+      const services = await getHass().callWS({ type: "get_services" });
+      return Boolean(services?.dishwasher_duty?.claim?.fields?.cycle_id);
+    } catch {
+      return false;
+    }
+  }
+
   async function claim(person) {
     if (sending || !selected) return;
     firstScreen = false;
@@ -707,9 +719,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     announce();
     render();
     const data = { person, config_entry_id: snapshot.entry.id };
-    const guarded = action === "claim_past_cycle" ||
-      getHass().services?.dishwasher_duty?.claim?.fields?.cycle_id;
     try {
+      const listed = action === "claim_past_cycle" || getHass().services?.dishwasher_duty?.claim?.fields?.cycle_id;
+      const guarded = listed || await askClaimTakesCycle();
+      if (closed) return;
       if (guarded) {
         let cycleId = target.cycle_id;
         if (!cycleId) {
