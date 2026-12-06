@@ -109,6 +109,64 @@
   .thr { stroke: var(--alert); stroke-dasharray: 3 5; stroke-width: 1.3; opacity: .8; }
   .thr-l { fill: var(--alert) !important; }
 
+
+  /* Music: the cover sets the page's light; controls large enough for a thumb from the sofa. */
+  .mus { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .player { padding: 0; overflow: hidden; display: grid; grid-template-rows: 1fr 92px; grid-template-columns: minmax(0, 1fr); }
+  .player .bgart { position: absolute; inset: -60px; background: url("../../../../examples/demo-home/media/cover-glass-hours.png") center/cover; filter: blur(60px) saturate(1.3); opacity: .5; }
+  .player::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20,22,30,.15), rgba(20,22,30,.6)); }
+  .stage[data-mode="day"] .player .bgart { opacity: .3; }
+  .stage[data-mode="day"] .player::after { background: linear-gradient(90deg, rgba(255,255,255,.25), rgba(255,255,255,.8)); }
+  .player > * { position: relative; z-index: 1; }
+  .pl { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: center; padding: 26px 28px 0; min-width: 0; }
+  .pl img { width: 300px; height: 300px; border-radius: 22px; box-shadow: 0 24px 50px rgba(0,0,0,.4); display: block; }
+  .where { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); background: var(--chip); padding: 6px 12px 6px 10px; border-radius: 999px; }
+  .where i { width: 8px; height: 8px; border-radius: 50%; background: var(--tungsten); }
+  .tt { font-size: 46px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; margin-top: 16px; }
+  .ta { font-size: 19px; color: var(--muted); margin-top: 8px; }
+  .pbar { margin-top: 30px; height: 5px; border-radius: 3px; background: color-mix(in oklab, var(--text) 18%, transparent); }
+  .pbar i { display: block; height: 100%; width: 28.5%; border-radius: 3px; background: var(--text); }
+  .ptimes { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .pctl { display: flex; align-items: center; gap: 28px; margin-top: 16px; }
+  .pctl button { background: none; border: 0; padding: 0; color: var(--text); display: grid; place-items: center; cursor: pointer; }
+  .pctl .play { width: 66px; height: 66px; border-radius: 50%; background: var(--text); color: var(--bg); }
+  .pctl svg.i { width: 28px; height: 28px; }
+  .q { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .wave { display: flex; align-items: center; gap: 16px; padding: 0 28px; border-top: 1px solid var(--line); }
+  .wave svg { flex: 1; min-width: 0; width: 100%; height: 50px; }
+  .wave .lvl { font-size: 15px; color: var(--muted); white-space: nowrap; }
+  .wave .lvl b { font-size: 24px; font-weight: 400; color: var(--text); }
+  .next { display: flex; flex-direction: column; }
+  .qi { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .qi img { width: 54px; height: 54px; border-radius: 10px; }
+  .qi b { display: block; font-size: 16px; font-weight: 500; }
+  .qi span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .qi em { margin-left: auto; font-style: normal; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .vol { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+  .vol .ct span { margin-left: auto; }
+  .slider { position: relative; height: 40px; border-radius: 14px; background: var(--chip); margin-top: 10px; overflow: hidden; }
+  .slider i { position: absolute; inset: 0 auto 0 0; width: 25%; background: color-mix(in oklab, var(--tungsten) 55%, transparent); }
+
+  /* Photos: one photo at a time, the event and its date as the caption, what comes next on the side. */
+  .ph { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .frame { padding: 0; overflow: hidden; }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8,9,12,.55), rgba(8,9,12,0) 40%); }
+  .cap { position: absolute; z-index: 1; left: 22px; right: 22px; bottom: 20px; display: flex; align-items: flex-end; gap: 16px; color: #fff; }
+  .cap b { display: block; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .cap span { display: block; font-size: 16px; color: rgba(255,255,255,.8); margin-top: 4px; }
+  .dots { margin-left: auto; display: flex; gap: 6px; align-items: center; padding-bottom: 6px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.4); }
+  .dots i.on { width: 26px; border-radius: 4px; background: #fff; }
+  .side { display: flex; flex-direction: column; }
+  .ev2 { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .ev2 img { width: 64px; height: 48px; border-radius: 9px; object-fit: cover; }
+  .ev2 b { display: block; font-size: 16px; font-weight: 500; }
+  .ev2 span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .acts { margin-top: auto; display: flex; gap: 10px; }
+  .acts button { flex: 1; font: inherit; font-size: 16px; color: var(--text); background: var(--chip); border: 0; border-radius: 14px; padding: 13px 0; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .acts svg.i { width: 18px; height: 18px; }
+
   .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; }
   .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
   .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
@@ -125,6 +183,10 @@
   <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
   <symbol id="leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/></symbol>
   <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M18 6v12l-9-6Z" fill="currentColor" stroke="none"/><path d="M6 6v12" stroke-width="2.2"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M6 6v12l9-6Z" fill="currentColor" stroke="none"/><path d="M18 6v12" stroke-width="2.2"/></symbol>
   <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
 </svg>
 
@@ -134,8 +196,8 @@
       <a href="../v3-rail/prototype.html" aria-label="Home"><svg class="i"><use href="#home"/></svg></a>
       <button data-page="climate" aria-label="Climate"><svg class="i"><use href="#thermo"/></svg></button>
       <button data-page="air" aria-label="Air"><svg class="i"><use href="#air"/></svg></button><span class="dot" aria-label="Air needs attention"></span>
-      <button aria-label="Music"><svg class="i"><use href="#music"/></svg></button>
-      <button aria-label="Photos"><svg class="i"><use href="#photo"/></svg></button>
+      <button data-page="music" aria-label="Music"><svg class="i"><use href="#music"/></svg></button>
+      <button data-page="photos" aria-label="Photos"><svg class="i"><use href="#photo"/></svg></button>
       <button aria-label="Plants"><svg class="i"><use href="#leaf"/></svg></button>
       <button aria-label="Calendar"><svg class="i"><use href="#cal"/></svg></button>
       <button class="end" aria-label="Settings"><svg class="i"><use href="#cog"/></svg></button>
@@ -211,14 +273,73 @@
         </div>
       </div>
     </section>
+
+    <!-- Music: what is playing and where, big controls, the room's sound as a quiet wave, what comes next. -->
+    <section class="page" id="p-music" aria-label="Music">
+      <div class="top"><h1>Music</h1><p>Playing in the living room</p></div>
+      <div class="mus">
+        <div class="card player">
+          <div class="bgart" aria-hidden="true"></div>
+          <div class="pl">
+            <img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt="Cover of Glass Hours">
+            <div>
+              <span class="where"><i></i>Living room speaker</span>
+              <div class="tt">Slow Tide</div>
+              <div class="ta">The Quiet Meridian, Glass Hours</div>
+              <div class="pbar"><i></i></div>
+              <div class="ptimes"><span>1:01</span><span>3:34</span></div>
+              <div class="pctl">
+                <button aria-label="Previous"><svg class="i"><use href="#prev"/></svg></button>
+                <button class="play" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button>
+                <button aria-label="Next"><svg class="i"><use href="#next"/></svg></button>
+                <span class="q">24 bit, 96 kHz</span>
+              </div>
+            </div>
+          </div>
+          <div class="wave"><svg id="wave" viewBox="0 0 600 50" preserveAspectRatio="none" aria-label="The sound in the room"></svg><span class="lvl"><b>62</b> dB in the room</span></div>
+        </div>
+        <div class="card next">
+          <div class="ct"><b>Up next</b><span>2 more</span></div>
+          <div style="margin-top:10px">
+            <div class="qi"><img src="../../../../examples/demo-home/media/cover-paper-lanterns.png" alt=""><div><b>Paper Lanterns</b><span>Ines Halloran</span></div><em>3:07</em></div>
+            <div class="qi"><img src="../../../../examples/demo-home/media/cover-slow-tide.png" alt=""><div><b>Low Water</b><span>The Quiet Meridian</span></div><em>4:02</em></div>
+          </div>
+          <div class="vol"><div class="ct"><b>Volume</b><span>25 %</span></div><div class="slider" role="slider" aria-label="Volume" aria-valuenow="25"><i></i></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Photos: the event as the caption, the turn's photos as dots, the next events on the side. -->
+    <section class="page" id="p-photos" aria-label="Photos">
+      <div class="top"><h1>Photos</h1><p class="ph-sub">Summer by the sea, photo 2 of 5</p></div>
+      <div class="ph">
+        <div class="card frame">
+          <img id="bigphoto" src="../../../../examples/demo-home/media/ambient-sea.jpg" alt="The sea in morning light">
+          <div class="cap"><div><b class="ph-ev">Summer by the sea</b><span class="ph-date">Saturday 12 July 2025</span></div>
+            <div class="dots" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="card side">
+          <div class="ct"><b>Coming up</b><span>next events</span></div>
+          <div style="margin-top:10px">
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt=""><div><b>Evening walks › Hills</b><span>12 photos, September 2025</span></div></div>
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-meadow.jpg" alt=""><div><b>Meadow picnic</b><span>8 photos, June 2025</span></div></div>
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-dawn.jpg" alt=""><div><b>First light</b><span>5 photos, March 2025</span></div></div>
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-night.jpg" alt=""><div><b>Night sky</b><span>21 photos, January 2025</span></div></div>
+          </div>
+          <div class="acts"><button><svg class="i"><use href="#pause"/></svg>Stay here</button><button><svg class="i"><use href="#next"/></svg>Next event</button></div>
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 
 <div class="controls" id="pages"><span>Page</span>
-  <button data-page="climate" aria-pressed="true">Climate</button><button data-page="air" aria-pressed="false">Air</button></div>
+  <button data-page="climate" aria-pressed="true">Climate</button><button data-page="air" aria-pressed="false">Air</button><button data-page="music" aria-pressed="false">Music</button><button data-page="photos" aria-pressed="false">Photos</button></div>
+<div class="controls" id="pics"><span>Photos page picture</span>
+  <button data-pic="demo" aria-pressed="true">Demo art</button><button data-pic="photo" aria-pressed="false">Home photo</button></div>
 <div class="controls" id="modes"><span>Mode</span>
   <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
-<p class="foot">The Climate and Air pages one tap below the home screen, in the v3 rail shell (the icons on the left switch pages; the house icon goes back to
+<p class="foot">The Climate, Air, Music and Photos pages one tap below the home screen, in the v3 rail shell (the icons on the left switch pages; the house icon goes back to
   the v3 rail home). Static prototype at 1100 × 720 CSS px with the demo home's rooms and made-up readings.</p>
 
 <script>
@@ -307,6 +428,21 @@
     s.append(el("path", { d: path(v, 0, 100, 3, 27, lo, hi === lo ? lo + 1 : hi), fill: "none", stroke: s.dataset.spark === "co2" ? "var(--alert)" : "var(--muted)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" }));
   });
 
+
+  // The room's sound as a quiet wave (the audio-sensor's ambient wave, simplified).
+  (function () { const w = document.getElementById("wave"); let d = "M0 25";
+    for (let x = 0; x <= 600; x += 6) { const a = 9 + 7 * Math.sin(x / 47) + 5 * Math.sin(x / 13); d += ` L${x} ${25 - a * Math.sin(x / 9)}`; }
+    w.append(el("path", { d, fill: "none", stroke: "var(--tungsten)", "stroke-width": 2, "stroke-linejoin": "round", opacity: .85 })); })();
+  const PH = { demo: ["../../../../examples/demo-home/media/ambient-sea.jpg", "The sea in morning light", "Summer by the sea", "Saturday 12 July 2025", "Summer by the sea, photo 2 of 5"],
+               photo: ["../photos/flamingos-wading.jpg", "Flamingos wading in the Camargue", "Provence › Camargue", "Saturday 16 April 2022", "Provence › Camargue, photo 2 of 3"] };
+  let picKind = "demo";
+  function renderPic() {
+    const [src, alt, ev, date, sub] = PH[picKind]; const img = document.getElementById("bigphoto"); img.src = src; img.alt = alt;
+    document.querySelector(".ph-ev").textContent = ev; document.querySelector(".ph-date").textContent = date; document.querySelector(".ph-sub").textContent = sub;
+    const dots = document.querySelectorAll(".dots i"); dots.forEach((d, i) => d.style.display = picKind === "photo" && i > 2 ? "none" : "");
+    document.querySelectorAll("#pics button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === picKind)));
+  }
+  document.getElementById("pics").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { picKind = b.dataset.pic; renderPic(); } });
   const state = { page: "climate", mode: "night" };
   function render() {
     stage.dataset.mode = state.mode;
@@ -328,7 +464,9 @@
     airKey = b.dataset.k; document.querySelectorAll(".rd").forEach(x => x.setAttribute("aria-pressed", String(x === b))); drawAir();
   });
   const q = new URLSearchParams(location.search);
-  if (q.get("page") === "air") state.page = "air";
+  if (["air", "music", "photos"].includes(q.get("page"))) state.page = q.get("page");
+  if (q.get("pic") === "photo") picKind = "photo";
+  renderPic();
   if (q.get("mode") === "day") state.mode = "day";
   render();
 </script>
