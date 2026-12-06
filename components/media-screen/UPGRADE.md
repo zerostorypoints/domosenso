@@ -8,7 +8,7 @@ Additive. The screen content sensor also carries `prefix` (the helpers' prefix) 
 ids of the views that are on), and a new `sensor.<prefix>_listening` names, as attributes, the
 entities media-screen reads for its views: the player, this week's hours and tracks, the hours per
 source and per quality, the room level, the format sensors and, with `room_level_sensor`, the
-allowance's sensors; with `screen_host`, the screen's switch. Pocket 0.4.0 reads them for its
+allowance's sensors, the home's app logos (`source_logos`); with `screen_host`, the screen's switch. Pocket 0.4.0 reads them for its
 Lyrics, Sound and Week views and its "On the screen" strip. Render and deploy; nothing else changes.
 
 ## 0.2.1 — a wider margin around the cover

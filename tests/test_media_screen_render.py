@@ -77,7 +77,8 @@ def test_listening_sensor_names_what_the_views_read(tmp_path):
     """SPEC-068: sensor.<prefix>_listening names each entity the home set, and no other."""
     files = render(tmp_path, {"media_player": "media_player.x", "hours_week": "sensor.hours_week",
                               "room_level_sensor": "sensor.room_db", "screen_host": "lr_screen",
-                              "source_totals": {"Spotify": "sensor.spotify_total"}})
+                              "source_totals": {"Spotify": "sensor.spotify_total"},
+                              "source_logos": {"F1 TV": "/local/logos/f1.svg"}})
     sensors = files["package.yaml"]["template"][0]["sensor"]
     listening = next(s for s in sensors if s["unique_id"] == "media_screen_listening")
     a = listening["attributes"]
@@ -86,6 +87,7 @@ def test_listening_sensor_names_what_the_views_read(tmp_path):
     assert a["hearing_week"] == "sensor.media_screen_hearing_week" and a["hearing_dose"] == "sensor.media_screen_sound_dose"
     assert a["screen_power"] == "input_boolean.lr_screen"
     assert a["sources"] == '{{ {"Spotify": "sensor.spotify_total"} }}'
+    assert a["logos"] == '{{ {"F1 TV": "/local/logos/f1.svg"} }}'
     assert "tracks_week" not in a and "quality" not in a and "codec" not in a
     assert "sensor.hours_week" in listening["state"]
 

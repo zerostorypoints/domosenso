@@ -10,7 +10,7 @@ const source = new URL("../../../../media-screen/cards/lib/", import.meta.url);
 
 test("every copy equals media-screen's file", () => {
   const copies = readdirSync(here).filter((f) => f.endsWith(".js"));
-  assert.deepEqual(copies.sort(), ["accents.js", "dose.js", "dynamics.js", "format.js", "lyrics.js", "week.js"]);
+  assert.deepEqual(copies.sort(), ["accents.js", "dose.js", "dynamics.js", "format.js", "lyrics.js", "source.js", "week.js"]);
   for (const file of copies) {
     assert.equal(readFileSync(new URL(file, here), "utf8"), readFileSync(new URL(file, source), "utf8"),
       `lib/media-screen/${file} differs from components/media-screen/cards/lib/${file}: copy it again`);

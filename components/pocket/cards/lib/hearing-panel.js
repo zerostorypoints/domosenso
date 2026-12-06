@@ -4,12 +4,16 @@
 // day), today's highlighted; then today's peak and the last seven evenings (low-high, the mean a dot).
 //
 //   renderHearing(ctx) -> {el, update(ctx, data)}
-//   data = {share, days: [{date, share}], peak, evenings: [{date, mean, min, max}], level (entity)} | null
+//   data = {now (dB), share, days: [{date, share}], peak, evenings: [{date, mean, min, max}], level (entity)} | null
+//
+// It is Media's Room view (the media screen's Room): the level now first, large, with Apple's Noise app's
+// word for it (lib/media-screen/dose.js levelWord), opening the room level's trend.
 //
 // The words stay calm: no warning colour before 100 %; from 100 % the fair colour and one line saying
 // what to do. A day's bar and the evenings open the room level's trend sheet.
 
 import { formatDate } from "./i18n.js";
+import { levelWord } from "./media-screen/dose.js";
 import { el, number, setAttr, setText } from "./page-kit.js";
 
 const R = 26;
@@ -17,6 +21,13 @@ const ROUND = 2 * Math.PI * R;
 
 export const STYLE = `
   .media .hearing[hidden], .media .hearing [hidden] { display: none; }
+  .media .hearing .now[hidden] { display: none; }
+  .media .hearing .now { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px;
+                         width: 100%; margin: 12px 0 0; padding: 14px; border-radius: 18px; background: var(--card);
+                         border: 1px solid var(--line); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+  .media .hearing .now b { font-size: 40px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .media .hearing .now small { font-size: 15px; color: var(--mut); margin-left: 6px; }
+  .media .hearing .now span { font-size: 15px; color: var(--mut); }
   .media .hearing .box { margin-top: 12px; padding: 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
   .media .hearing .head { display: flex; align-items: center; gap: 14px; }
   .media .hearing svg.ring { flex: 0 0 auto; width: 72px; height: 72px; }
@@ -54,6 +65,7 @@ export const STYLE = `
 
 export function renderHearing(ctx) {
   const root = el("div", "hearing", `
+    <button class="now" type="button"><span class="v"><b></b><small></small></span><span class="word"></span></button>
     <div class="box allowance"><div class="head">
       <svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle class="track" cx="36" cy="36" r="${R}"></circle><circle class="arc" cx="36" cy="36" r="${R}"></circle><text x="36" y="36"></text></svg>
       <div class="words"><b></b><small></small></div></div>
@@ -68,6 +80,7 @@ export function renderHearing(ctx) {
     if (id) parts.ctx.openSheet?.({ kind: "trend", entity: id, title: parts.ctx.t("card.pocket.hearing.room_level"), digits: 0 });
   };
   parts.evenings.addEventListener("click", openLevel);
+  root.querySelector(".now").addEventListener("click", openLevel);
   parts.days.addEventListener("click", openLevel);
   parts.openLevel = openLevel;
   setAttr(parts.arc, "stroke-dasharray", `0 ${ROUND}`);
@@ -78,6 +91,15 @@ export function renderHearing(ctx) {
     root.hidden = !data;
     if (!data) return;
     const { t } = next;
+    const nowBox = root.querySelector(".now");
+    nowBox.hidden = !Number.isFinite(data.now);
+    if (Number.isFinite(data.now)) {
+      setText(nowBox.querySelector("b"), number(next, data.now, 0));
+      setText(nowBox.querySelector("small"), t("card.pocket.hearing.db_now"));
+      const word = levelWord(data.now);
+      setText(nowBox.querySelector(".word"), word ? t(`card.pocket.hearing.word.${word}`) : "");
+      setAttr(nowBox, "aria-label", t("card.pocket.hearing.now_label", { value: number(next, data.now, 0) }));
+    }
     const share = Number.isFinite(data.share) ? data.share : null;
     parts.allowance.hidden = share == null;
     const used = share != null && share >= 100;

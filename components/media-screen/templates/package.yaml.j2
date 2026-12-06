@@ -32,7 +32,7 @@
 [%- if room %][% set _ = listening.update({'hearing_week': 'sensor.' ~ p ~ '_hearing_week', 'hearing_dose': 'sensor.' ~ p ~ '_sound_dose'}) %][% endif -%]
 [%- if inputs.get('screen_host') %][% set _ = listening.update({'screen_power': 'input_boolean.' ~ inputs.screen_host}) %][% endif -%]
 [%- set listening_maps = {} -%]
-[%- for key, src in [('sources', 'source_totals'), ('quality', 'quality_totals'), ('colours', 'source_colours')] -%]
+[%- for key, src in [('sources', 'source_totals'), ('quality', 'quality_totals'), ('colours', 'source_colours'), ('logos', 'source_logos')] -%]
 [%- if inputs.get(src) %][% set _ = listening_maps.update({key: inputs[src]}) %][% endif -%]
 [%- endfor -%]
 [%- set classes = [inputs['class'] | default('bar-1920x720')] -%]

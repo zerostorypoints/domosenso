@@ -503,7 +503,8 @@
           "media": "Media",
           "sound": "Dźwięk",
           "lyrics": "Tekst",
-          "week": "Tydzień"
+          "week": "Tydzień",
+          "room": "Pokój"
         },
         "power_on": "Włącz",
         "power_off": "Wyłącz",
@@ -1005,7 +1006,15 @@
         "day": "{day}: {value} %",
         "peak": "Dzisiejszy szczyt",
         "evenings": "Wieczory w tym tygodniu",
-        "room_level": "Dźwięk w pokoju"
+        "room_level": "Dźwięk w pokoju",
+        "db_now": "dB teraz",
+        "now_label": "{value} dB w pokoju teraz: przebieg",
+        "word": {
+          "quiet": "Cicho",
+          "comfortable": "Komfortowo",
+          "loud": "Głośno",
+          "very_loud": "Bardzo głośno"
+        }
       },
       "week": {
         "hours": "{value} h",
@@ -1035,7 +1044,14 @@
         "crest_note": "W pokoju, crest: szczyt minus poziom",
         "genre": "Gatunek",
         "per": "według {source}",
-        "none": "Nic nie wiadomo o formacie tego utworu."
+        "none": "Nic nie wiadomo o formacie tego utworu.",
+        "lossy": "Stratny",
+        "lossless": "Bezstratny",
+        "bitrate_now": "Przepływność teraz",
+        "crest_now": "Dynamika teraz, crest w pokoju",
+        "squeezed": "ściśnięta",
+        "open_sound": "otwarta",
+        "level_now": "Poziom w pokoju teraz"
       }
     }
   }

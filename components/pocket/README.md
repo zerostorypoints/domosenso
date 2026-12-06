@@ -145,29 +145,32 @@ Use at most one pair per measurement.
   Connect) shows idle while the device plays: name the entity that sees it in the area's `media`.
   Home's now playing and an area's player open Media with that area's player. Every control shows
   its new state at once and rolls back with a toast when the player does not follow.
-  - **Views** (SPEC-068): Media | Lyrics | Sound | Week under the title, each only when the home has
+  - **Views** (SPEC-068): Media | Lyrics | Room | Sound | Week under the title (the media screen's views), each only when the home has
     its data, a sideways swipe between them; every view but Media starts with a compact player row
     (artwork, title, play-pause, the volume as a number with − and +).
-  - **Lyrics** (while a track plays): its synced lines from LRCLIB (lrclib.net, asked from the phone),
+  - **Lyrics** (while anything plays; an app without a title and artist, a TV app, has none): its synced lines from LRCLIB (lrclib.net, asked from the phone),
     the current line large, a tap on a line seeks there; not found and instrumental say so. With the
     input `translation` (an `ai_task` entity; Settings → Media changes it) a Translate button in the
     title row shows each line's translation under it in the person's Pocket language, labelled
     "Machine translation": the whole song is sent once to that entity through `ai_task.generate_data`
     and kept per person (frontend user data `domosenso-pocket-lyrics`, the last 30 songs). The home
     decides which model reads the lyrics (a local one keeps them in the house).
-  - **Sound** (with the input `sound`, audio-sensor in the home, or the media screen's allowance): Sound
-    shows audio-sensor's own live meter (`room-meter-card` on `sensor.music_level` and
+  - **Room** (with media-screen's `room_level_sensor`): the room's level now with its word (quiet,
+    comfortable, loud, very loud), this week's listening allowance (WHO-ITU H.870, 80 dB for 40 h; the
+    last seven days, a bar per day), today's peak and the last seven evenings.
+  - **Sound** (with media-screen's format and level sensors, or the input `sound`): the stream as the
+    media screen shows it, format, bitrate now, dynamics now (the room's crest, from squeezed to open;
+    not an album's DR, which Home Assistant has no source for) and the room level now; then audio-sensor's own live meter (`room-meter-card` on `sensor.music_level` and
     `sensor.music_spl_offset`) and, with `sound_averages`, the home's Leq averages (1 min, 15 min,
-    1 h), each opening its trend. Media's source line then shows the level now. With media-screen's
-    `room_level_sensor`: this week's listening allowance (WHO-ITU H.870, 80 dB for 40 h; the last seven
-    days, a bar per day), today's peak and the last seven evenings.
+    1 h), each opening its trend. Media's source line then shows the level now.
   - **Week** (with media-screen's listening totals): this week's hours against last week's, a row per
     source in the media screen's colours (opening its 30-day trend), the quality shares, and when you
     listen (the week's hours by hour of day).
   - **On the screen** (with the media-screen component, found by its screen content sensor): a chip per
     view that is on; a tap shows it on the screen and turns rotation off. The screen's switch, Rotation
     and Screen settings (the screen's look and views) follow. Media's format line under the album
-    ("FLAC 24-bit · 2 117 kbps") opens what is known about the track. Lyrics, Sound and Week each have a
+    ("FLAC 24-bit · 2 117 kbps") opens what is known about the track; a player without a cover shows the
+    media screen's picture for its app (`source_logos`), one that plays without a title its app or source. Lyrics, Sound and Week each have a
     title action that shows them on the screen. Needs media-screen 0.3.0 or newer.
 - **Power** (`#/power`, a bar item each person may turn on in Settings, off by default; needs no
   input): every `sensor` of device class `power`, `apparent_power`, `power_factor`, `energy`,

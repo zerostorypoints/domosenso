@@ -43,7 +43,7 @@ const screenStates = (changes = {}) => ({
   "sensor.hours_week": st("12.5", { last_period: "29" }), "sensor.tracks_week": st("286"),
   [`sensor.${P}_hearing_week`]: st("38.2"),
   "sensor.codec": st("Free Lossless Audio Codec (FLAC 24bit)"), "sensor.bitrate": st("2117"),
-  "sensor.level_fs": st("-24"), "sensor.peak_fs": st("-9"),
+  "sensor.level_fs": st("-24"), "sensor.peak_fs": st("-9"), "sensor.room_db": st("58"),
   ...changes,
 });
 
@@ -96,7 +96,7 @@ test("the media screen is found by its screen content sensor; its listening sens
 });
 
 test("views: each only with its data; without a media screen and a track, Media alone", () => {
-  assert.deepEqual(tabs(mount(ctxWith())), ["Media", "Lyrics", "Sound", "Week"]);
+  assert.deepEqual(tabs(mount(ctxWith())), ["Media", "Lyrics", "Room", "Sound", "Week"]);
   document.body.replaceChildren();
   const idle = mount(ctxWith({ screen: false, changes: { [SPEAKER]: speaker("idle", { media_title: undefined }) } }));
   assert.deepEqual(tabs(idle), ["Media"]);
@@ -129,14 +129,14 @@ test("On the screen: a chip per view that is on, the current one filled; a chip 
   assert.equal(text(el.querySelector(".screen .sec")), "On the screen");
   assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Lyrics", "Room", "Listening"]);
   assert.equal(el.querySelector(".screen .chip[aria-pressed=true]").textContent, "Now playing");
-  assert.equal(el.querySelector(".screen .rotation .switch").getAttribute("aria-checked"), "true");
-  assert.ok(!el.querySelector(".screen .power").hidden);
+  assert.equal(el.querySelector(".screen .sw-rotation .switch").getAttribute("aria-checked"), "true");
+  assert.ok(!el.querySelector(".screen .sw-power").hidden);
   el.querySelectorAll(".screen .chip")[2].click();
   assert.deepEqual(ctx.raw.calls.slice(-2), [
     ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Room" }],
     ["input_boolean", "turn_off", { entity_id: `input_boolean.${P}_rotation` }]]);
   assert.equal(el.querySelector(".screen .chip[aria-pressed=true]").textContent, "Room", "optimistic");
-  assert.equal(el.querySelector(".screen .rotation .switch").getAttribute("aria-checked"), "false");
+  assert.equal(el.querySelector(".screen .sw-rotation .switch").getAttribute("aria-checked"), "false");
 });
 
 test("On the screen: a failed call rolls the chip back with the toast; rotation off is not turned off again", async () => {
@@ -294,7 +294,7 @@ test("translator: Settings → Media's choice over the input; none switches it o
 // Hourly rows as recorder/statistics_during_period gives them (start in ms).
 const rows = (from, hours, f) => Array.from({ length: hours }, (_, k) => ({ start: from + k * HOUR, ...f(k, from + k * HOUR) }));
 
-test("Sound: the rolling week's allowance as a ring with seven days' bars, today's peak, the evenings", async () => {
+test("Room: the level now with its word; the rolling week's allowance as a ring with seven days' bars, today's peak, the evenings", async () => {
   const ctx = ctxWith({ cfg: { ...demo } });
   const start = new Date(NOW); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 6);
   // 0.016 Pa2h an hour from 19 to 23 h each day: 0.08 a day = 5 % of 1.6
@@ -303,12 +303,13 @@ test("Sound: the rolling week's allowance as a ring with seven days' bars, today
   ctx.raw.answer = (m) => (m.type === "recorder/statistics_during_period"
     ? { [`sensor.${P}_sound_dose`]: dose, "sensor.room_db": level } : null);
   const el = mount(ctx);
-  tab(el, "sound");
+  tab(el, "room");
   await settle();
   const ask = ctx.raw.ws.find((m) => m.type === "recorder/statistics_during_period");
   assert.deepEqual(ask.types, ["mean", "min", "max", "change"]);
   const hearing = el.querySelector(".hearing");
   assert.ok(!hearing.hidden);
+  assert.deepEqual([hearing.querySelector(".now b"), hearing.querySelector(".now small"), hearing.querySelector(".now .word")].map(text), ["58", "dB now", "Comfortable"]);
   assert.equal(text(hearing.querySelector(".words b")), "35 % of this week's listening allowance");
   assert.ok(!hearing.classList.contains("used"));
   assert.equal(hearing.querySelectorAll(".day").length, 7);
@@ -319,10 +320,10 @@ test("Sound: the rolling week's allowance as a ring with seven days' bars, today
   assert.equal(allowance([], new Date(NOW)).share, 0);
 });
 
-test("Sound: from 100 % the fair colour and one line; before it, the statistics missing, the sensor's share", () => {
+test("Room: from 100 % the fair colour and one line; before it, the statistics missing, the sensor's share", () => {
   const ctx = ctxWith({ changes: { [`sensor.${P}_hearing_week`]: st("104") } });
   const el = mount(ctx);
-  tab(el, "sound");
+  tab(el, "room");
   const hearing = el.querySelector(".hearing");
   assert.equal(text(hearing.querySelector(".words b")), "104 % of this week's listening allowance");
   assert.ok(hearing.classList.contains("used"));
@@ -375,9 +376,44 @@ test("a sideways swipe moves between the views that are there", () => {
   assert.equal(el.querySelector(".seg [aria-pressed=true]").textContent, "Lyrics");
   swipe(300, 100);
   swipe(300, 100);
+  swipe(300, 100);
   assert.equal(el.querySelector(".seg [aria-pressed=true]").textContent, "Week");
   swipe(300, 100);
   assert.equal(el.querySelector(".seg [aria-pressed=true]").textContent, "Week", "the last one stays");
   swipe(100, 300);
   assert.equal(el.querySelector(".seg [aria-pressed=true]").textContent, "Sound");
+});
+
+test("Sound: the stream as the media screen shows it: format, bitrate now, dynamics now (crest), level now", () => {
+  const ctx = ctxWith();
+  const el = mount(ctx);
+  tab(el, "sound");
+  const stream = el.querySelector(".stream");
+  assert.ok(!stream.hidden);
+  assert.deepEqual(texts(stream, ":scope > div > b"), ["FLAC", "2 117 kbps", "15 dB", "58 dB"]);
+  assert.equal(text(stream.querySelector(".format .sub")), "24-bit");
+  assert.equal(text(stream.querySelector(".crest .k")), "Dynamics now, crest in the room");
+  assert.equal(stream.querySelector(".crest .gauge i").style.width, "60.0%");
+  el.querySelector(".onscreen").click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Sound" }]);
+});
+
+test("a TV app: Lyrics say there are none, the title is the source, the artwork the screen's logo", () => {
+  const tv = st("playing", { friendly_name: "Living room speaker", media_title: "", media_artist: "", source: "Amp · TV (Apple TV)",
+    supported_features: ALL, volume_level: 0.3 });
+  const ctx = ctxWith({ changes: { [SPEAKER]: tv,
+    [`sensor.${P}_listening`]: st("12.5", { ...LISTENING, logos: { "Apple TV": "/local/logos/tv.svg" } }) } });
+  const el = mount(ctx);
+  assert.equal(text(el.querySelector(".player .title")), "Apple TV");
+  assert.equal(el.querySelector(".art img").getAttribute("src"), "/local/logos/tv.svg");
+  assert.ok(tabs(el).includes("Lyrics"));
+  tab(el, "lyrics");
+  assert.equal(text(el.querySelector(".lyrics .say")), "No synced lyrics found for this track.");
+  assert.equal(el.querySelector(".compact img").getAttribute("src"), "/local/logos/tv.svg");
+});
+
+test("the strip's switch rows are not styled as the title's round power button", () => {
+  const el = mount(ctxWith());
+  assert.equal(el.querySelector(".screen .power"), null);
+  assert.ok(el.querySelector(".screen .sw-power .name"));
 });

@@ -503,7 +503,8 @@
           "media": "Medien",
           "sound": "Klang",
           "lyrics": "Songtext",
-          "week": "Woche"
+          "week": "Woche",
+          "room": "Raum"
         },
         "power_on": "Einschalten",
         "power_off": "Ausschalten",
@@ -1005,7 +1006,15 @@
         "day": "{day}: {value} %",
         "peak": "Spitze heute",
         "evenings": "Abende dieser Woche",
-        "room_level": "Schall im Raum"
+        "room_level": "Schall im Raum",
+        "db_now": "dB jetzt",
+        "now_label": "{value} dB im Raum jetzt: Verlauf",
+        "word": {
+          "quiet": "Leise",
+          "comfortable": "Angenehm",
+          "loud": "Laut",
+          "very_loud": "Sehr laut"
+        }
       },
       "week": {
         "hours": "{value} h",
@@ -1035,7 +1044,14 @@
         "crest_note": "Im Raum, Crest: Spitze minus Pegel",
         "genre": "Genre",
         "per": "laut {source}",
-        "none": "Über das Format dieses Titels ist nichts bekannt."
+        "none": "Über das Format dieses Titels ist nichts bekannt.",
+        "lossy": "Verlustbehaftet",
+        "lossless": "Verlustfrei",
+        "bitrate_now": "Bitrate jetzt",
+        "crest_now": "Dynamik jetzt, Crest im Raum",
+        "squeezed": "gepresst",
+        "open_sound": "offen",
+        "level_now": "Pegel im Raum jetzt"
       }
     }
   }

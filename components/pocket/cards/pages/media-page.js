@@ -5,12 +5,15 @@
 //     is remembered per person (settings field mediaPlayer). Which player shows: lib/media.js
 //     chosenPlayer (the pick, the route's area, as Home's now playing opens it, the last choice,
 //     one that plays, the first);
-//   - views under the title (SPEC-068), each only when the home has its data: Media | Lyrics (a
-//     player plays a track) | Sound (the config `sound`, audio-sensor's live meter and averages,
-//     lib/sound-panel.js, and the media screen's allowance, lib/hearing-panel.js) | Week (the media
-//     screen's listening totals, lib/week-view.js); a sideways swipe moves between them; every view but
-//     Media starts with a compact player row (artwork, title, play-pause, the volume as a number
-//     with - and +), so the basic controls are never more than a glance away;
+//   - views under the title (SPEC-068, as the media screen's): Media | Lyrics (while something plays) |
+//     Room (the room's level now, the week's allowance, today's peak, the evenings; lib/hearing-panel.js)
+//     | Sound (the stream: format, bitrate, dynamics, level; lib/track-sound.js, and the config `sound`,
+//     audio-sensor's live meter and averages, lib/sound-panel.js) | Week (the media screen's listening
+//     totals, lib/week-view.js), each only when the home has its data; a sideways swipe moves between
+//     them; every view but Media starts with a compact player row (artwork, title, play-pause, the volume
+//     as a number with - and +), so the basic controls are never more than a glance away; a player
+//     without a cover shows the media screen's picture for its app (source_logos), one that plays
+//     without a title its app or source;
 //   - with a media screen (lib/listening.js mediaScreenOf): Media's "On the screen" strip
 //     (lib/screen-strip.js) and the format line opening the track sheet (lib/track-sheet.js); in
 //     Lyrics, Sound and Week a title action shows that view on the screen (Lyrics, Room, Listening);
@@ -50,14 +53,16 @@ import { formatLine, formatOf } from "../lib/track-sheet.js";
 import { allowance, evenings, helperIds, listeningWeek, loadStats, mediaScreenOf, peakToday, statisticIds } from "../lib/listening.js";
 import { loadLyrics, trackKey, trackOf, translateLyrics } from "../lib/lyrics.js";
 import { positionNow } from "../lib/media-screen/lyrics.js";
+import { logoFor, sourceName } from "../lib/media-screen/source.js";
+import { STYLE as STREAM_STYLE, hasTrackSound, renderTrackSound } from "../lib/track-sound.js";
 import { reportError } from "../lib/report.js";
 import { GONE, operable, el, number, percent, setArt, setAttr, setLine, setText } from "../lib/page-kit.js";
 
 const DIRECTION_PX = 8;   // movement before a gesture on the strip is a drag or a scroll
 const KEY_STEP = 5;       // percent per arrow key
 const TICK_MS = 250;            // the progress and the lyrics' current line
-const TABS = ["media", "lyrics", "sound", "week"];
-const ON_SCREEN = { lyrics: "lyrics", sound: "room", week: "listening" };   // a view's counterpart on the screen
+const TABS = ["media", "lyrics", "room", "sound", "week"];
+const ON_SCREEN = { lyrics: "lyrics", room: "room", sound: "sound", week: "listening" };   // a view's counterpart on the screen
 const VOLUME_STEP = 2;          // percent per - or + of the compact row
 const STATS_MS = 10 * 60000;    // statistics are hourly: read again every ten minutes
 const SWIPE_PX = 60;
@@ -178,6 +183,7 @@ const STYLE = `
   .media button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 ${SOUND_STYLE}
 ${HEARING_STYLE}
+${STREAM_STYLE}
 ${WEEK_STYLE}
 ${LYRICS_STYLE}
 ${STRIP_STYLE}
@@ -283,14 +289,15 @@ export function render(ctx) {
   parts.player.append(parts.strip.el);
   parts.lyricsView = renderLyrics(ctx, { seek: (seconds) => seek(root, seconds) });
   parts.soundView = el("div", "soundview");
+  parts.stream = renderTrackSound(ctx);
+  parts.soundView.append(parts.stream.el);
   if (ctx.config?.sound) {
     parts.sound = renderSound(ctx);
     parts.soundView.append(parts.sound.el);
   }
   parts.hearing = renderHearing(ctx);
-  parts.soundView.append(parts.hearing.el);
   parts.week = renderWeek(ctx);
-  parts.views.append(parts.lyricsView.el, parts.soundView, parts.week.el);
+  parts.views.append(parts.lyricsView.el, parts.hearing.el, parts.soundView, parts.week.el);
   swipeBetweenViews(root, parts);
 
   update(root, ctx);
@@ -316,10 +323,14 @@ export function update(root, ctx) {
   const screen = mediaScreenOf(ctx.hass);
   const listening = screen?.listening ?? {};
   const state = chosen ? ctx.hass?.states?.[chosen.id] : undefined;
-  const track = state && ["playing", "paused"].includes(state.state) ? trackOf(state) : null;
+  const plays = !!state && ["playing", "paused"].includes(state.state);
+  const track = plays ? trackOf(state) : null;
+  // As the media screen: Lyrics while something plays (also to say there are none), Room with the room's
+  // level or the allowance, Sound with the stream's sensors or audio-sensor's meter.
   const has = {
-    media: true, lyrics: !!track,
-    sound: !!parts.sound || !!listening.hearing_week || !!listening.room_level,
+    media: true, lyrics: plays,
+    room: !!listening.hearing_week || !!listening.room_level,
+    sound: !!parts.sound || hasTrackSound(ctx.hass, listening),
     week: !!listening.hours_week || Object.keys(listening.sources ?? {}).length > 0,
   };
   parts.available = TABS.filter((tab) => has[tab]);
@@ -365,16 +376,18 @@ export function update(root, ctx) {
 
   parts.lyricsView.el.hidden = tab !== "lyrics";
   parts.soundView.hidden = tab !== "sound";
+  parts.hearing.el.hidden = tab !== "room";
+  if (tab === "sound") parts.stream.update(ctx, listening);
   parts.week.el.hidden = tab !== "week";
   if (parts.sound) {
     parts.sound.el.hidden = tab !== "sound";
     // The live meter follows Home Assistant only while it shows.
     if (tab === "sound") parts.sound.update(ctx);
   }
-  if (screen && (tab === "sound" || tab === "week")) refreshStats(root, parts, listening);
-  if (tab === "sound") parts.hearing.update(ctx, hearingOf(parts, ctx, listening));
+  if (screen && (tab === "room" || tab === "week")) refreshStats(root, parts, listening);
+  if (tab === "room") parts.hearing.update(ctx, hearingOf(parts, ctx, listening));
   if (tab === "week") parts.week.update(ctx, screen ? listeningWeek(parts.stats, listening, ctx.hass, new Date(parts.now())) : null);
-  if (tab === "lyrics") updateLyrics(root, parts, ctx, { track, state, screen, translator });
+  if (tab === "lyrics") updateLyrics(root, parts, ctx, { track, plays, translator });
   syncTicker(root, parts);
 }
 
@@ -436,7 +449,14 @@ function lyricsFrame(parts, ctx) {
   };
 }
 
-function updateLyrics(root, parts, ctx, { track, translator }) {
+// A player that plays something without a title and artist (a TV app) has no lyrics: said at once.
+const NO_TRACK = { key: "no-track", state: { status: "none", lines: [] } };
+
+function updateLyrics(root, parts, ctx, { track, plays, translator }) {
+  if (!track) {
+    parts.lyricsView.update(ctx, plays ? NO_TRACK : null);
+    return;
+  }
   const key = track ? trackKey(track) : null;
   if (key && parts.lyrics?.key !== key) {
     const entry = { key, state: { status: "looking", lines: [] } };
@@ -489,14 +509,33 @@ function hearingOf(parts, ctx, listening) {
   const dose = listening.hearing_dose && parts.stats?.[listening.hearing_dose];
   const rolling = dose?.length ? allowance(dose, now) : null;
   const weekState = Number.parseFloat(ctx.hass?.states?.[listening.hearing_week]?.state);
+  const db = Number.parseFloat(ctx.hass?.states?.[listening.room_level]?.state);
   const level = listening.room_level && parts.stats?.[listening.room_level];
   return {
+    now: Number.isFinite(db) ? db : null,
     share: rolling ? rolling.share : Number.isFinite(weekState) ? weekState : null,
     days: rolling?.days ?? [],
     peak: level ? peakToday(level, now) : null,
     evenings: level ? evenings(level, now, 7) : [],
     level: listening.room_level,
   };
+}
+
+// The artwork: the player's own, else the home's picture for its app or source (media-screen's
+// source_logos, on its listening sensor: a TV app has no cover), as the media screen shows it.
+function artOf(ctx, state) {
+  const a = state?.attributes ?? {};
+  if (a.entity_picture) return a.entity_picture;
+  const logos = mediaScreenOf(ctx.hass)?.listening?.logos;
+  return logoFor(logos, a.app_name, a.media_title, sourceName(a.source)) || undefined;
+}
+
+// What plays: the title, else, while something plays, its app or source ("TV"), else nothing playing.
+function titleOf(ctx, state) {
+  const a = state?.attributes ?? {};
+  if (a.media_title) return a.media_title;
+  const plays = ["playing", "paused"].includes(state?.state);
+  return (plays && (a.app_name || sourceName(a.source))) || ctx.t("card.pocket.home.nothing_playing");
 }
 
 // --- The compact player row -----------------------------------------------------------------------
@@ -519,8 +558,8 @@ function updateCompact(parts, ctx, chosen) {
   const gone = !state || GONE.has(state.state);
   const a = gone ? {} : state.attributes ?? {};
   const disabled = !operable(state) || !!ctx.offline;
-  setArt(row.querySelector("img"), row.querySelector(".thumb ha-icon"), a.entity_picture);
-  setText(row.querySelector(".ti b"), gone ? ctx.t("card.pocket.format.none") : a.media_title || ctx.t("card.pocket.home.nothing_playing"));
+  setArt(row.querySelector("img"), row.querySelector(".thumb ha-icon"), artOf(ctx, state));
+  setText(row.querySelector(".ti b"), gone ? ctx.t("card.pocket.format.none") : titleOf(ctx, state));
   setText(row.querySelector(".ti small"), a.media_artist || a.media_album_artist || "");
   const play = row.querySelector(".cp");
   const isPlaying = state?.state === "playing";
@@ -728,10 +767,10 @@ function updatePlayer(parts, ctx, chosen) {
   const disabled = !operable(state) || !!ctx.offline;
   parts.player.classList.toggle("muted", gone);
 
-  setArt(parts.img, parts.art.querySelector("ha-icon"), a.entity_picture);
+  setArt(parts.img, parts.art.querySelector("ha-icon"), artOf(ctx, state));
   setAttr(parts.art, "aria-label", ctx.t("card.pocket.media.details", { name: a.friendly_name || chosen.room.name }));
   setText(parts.player.querySelector(".title"),
-    gone ? ctx.t("card.pocket.format.none") : a.media_title || ctx.t("card.pocket.home.nothing_playing"));
+    gone ? ctx.t("card.pocket.format.none") : titleOf(ctx, state));
   setText(parts.player.querySelector(".artist"), a.media_artist || a.media_album_artist || "");
   setText(parts.player.querySelector(".album"), a.media_album_name || "");
   updateProgress(parts, ctx);

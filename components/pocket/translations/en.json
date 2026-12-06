@@ -503,7 +503,8 @@
           "media": "Media",
           "sound": "Sound",
           "lyrics": "Lyrics",
-          "week": "Week"
+          "week": "Week",
+          "room": "Room"
         },
         "power_on": "Turn on",
         "power_off": "Turn off",
@@ -1005,7 +1006,15 @@
         "day": "{day}: {value} %",
         "peak": "Today's peak",
         "evenings": "Evenings this week",
-        "room_level": "Sound in the room"
+        "room_level": "Sound in the room",
+        "db_now": "dB now",
+        "now_label": "{value} dB in the room now: its trend",
+        "word": {
+          "quiet": "Quiet",
+          "comfortable": "Comfortable",
+          "loud": "Loud",
+          "very_loud": "Very loud"
+        }
       },
       "week": {
         "hours": "{value} h",
@@ -1035,7 +1044,14 @@
         "crest_note": "The room, crest: peak minus level",
         "genre": "Genre",
         "per": "per {source}",
-        "none": "Nothing is known about this track's format."
+        "none": "Nothing is known about this track's format.",
+        "lossy": "Lossy",
+        "lossless": "Lossless",
+        "bitrate_now": "Bitrate now",
+        "crest_now": "Dynamics now, crest in the room",
+        "squeezed": "squeezed",
+        "open_sound": "open",
+        "level_now": "Room level now"
       }
     }
   }

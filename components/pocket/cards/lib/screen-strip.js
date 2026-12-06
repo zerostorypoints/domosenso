@@ -89,8 +89,8 @@ function setSwitch(ctx, entry, name, state) {
 export function renderStrip(ctx) {
   const root = el("div", "screen", `<div class="sec"></div><div class="box"><div class="chips" role="group"></div></div>`);
   const box = root.querySelector(".box");
-  const power = switchRow("power");
-  const rotation = switchRow("rotation");
+  const power = switchRow("sw-power");
+  const rotation = switchRow("sw-rotation");
   const more = el("button", "row more", `<span class="name"></span><ha-icon icon="mdi:chevron-right"></ha-icon>`);
   more.type = "button";
   box.append(power.row, rotation.row, more);

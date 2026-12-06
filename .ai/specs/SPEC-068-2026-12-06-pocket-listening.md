@@ -162,6 +162,16 @@ check; the phone audit at every size of DESIGN §12, light and dark; screenshots
 - The translation is cached per person (frontend user data), not per home: a non-administrator cannot
   write the home store.
 
+### Amendment 1 (2026-12-06, the maintainer on the first deploy)
+
+- Media's views follow the media screen's: **Media | Lyrics | Room | Sound | Week**. Room holds the ears
+  (the level now with its word, the allowance, today's peak, the evenings); Sound the stream (format,
+  bitrate now, dynamics now as the room's crest on a squeezed–open bar, level now) above audio-sensor's
+  meter. An album's DR stays out until a source exists (SPEC-067 research); the crest is not DR.
+- Lyrics shows while anything plays, as on the screen (a TV app: "No synced lyrics found").
+- A player without a cover shows the screen's picture for its app (`source_logos`, now `logos` on
+  `sensor.<prefix>_listening`); one that plays without a title shows its app or source.
+
 ## Sources
 
 Roon signal path (help.roonlabs.com/portal/en/kb/articles/faq-what-is-signal-path); Roon displays
