@@ -398,6 +398,13 @@ test("Sound: the stream as the media screen shows it: format, bitrate now, dynam
   assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Sound" }]);
 });
 
+test("Sound: no peak sensor, no dynamics: a dash, not 0 dB", () => {
+  const el = mount(ctxWith({ changes: { "sensor.peak_fs": st("unavailable") } }));
+  tab(el, "sound");
+  assert.equal(text(el.querySelector(".stream .crest b")), "—");
+  assert.equal(el.querySelector(".stream .crest .gauge i").style.width, "0%");
+});
+
 test("a TV app: Lyrics say there are none, the title is the source, the artwork the screen's logo", () => {
   const tv = st("playing", { friendly_name: "Living room speaker", media_title: "", media_artist: "", source: "Amp · TV (Apple TV)",
     supported_features: ALL, volume_level: 0.3 });

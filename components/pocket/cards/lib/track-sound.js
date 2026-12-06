@@ -59,7 +59,10 @@ export function renderTrackSound(ctx) {
     const rate = kbps(value(hass, listening.bitrate));
     setText($(".bitrate b"), rate || dash);
     setText($(".bitrate .sub"), "");
-    const crest = parts.crest.feed(value(hass, listening.level), value(hass, listening.peak), Date.now());
+    // Both readings or none: a missing one must not count as 0 dB (that reads as a squeezed track).
+    const lv = Number.parseFloat(value(hass, listening.level));
+    const pk = Number.parseFloat(value(hass, listening.peak));
+    const crest = Number.isFinite(lv) && Number.isFinite(pk) ? parts.crest.feed(lv, pk, Date.now()) : null;
     setText($(".crest .k"), t("card.pocket.track.crest_now"));
     setText($(".crest b"), Number.isFinite(crest) ? t("card.pocket.sound.db", { value: number(next, crest, 0) }) : dash);
     $(".crest .gauge i").style.width = `${Number.isFinite(crest) ? ((100 * crest) / CREST_MAX).toFixed(1) : 0}%`;
