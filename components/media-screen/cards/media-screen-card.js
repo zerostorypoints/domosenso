@@ -354,8 +354,23 @@ class MediaScreenCard extends HTMLElement {
     const room = () => box.clientHeight - (css ? Number.parseFloat(css.paddingTop) + Number.parseFloat(css.paddingBottom) : 0);
     const used = () => [...box.children].reduce((h, ch) => h + ch.offsetHeight, 0) + (this._el.q1.parentElement.offsetHeight ? s30(g) : 0);
     if (!box.clientHeight) return;   // not laid out (tests)
-    while (as > base * 0.6 && art.scrollHeight > as * (1.05 + 0.14) + 4 && used() > room()) { as -= 4; art.style.fontSize = `${as}px`; }
-    while (size > g.title * 0.5 && used() > room()) { size -= 4; el.style.fontSize = `${size}px`; }
+    // The hierarchy holds whatever fits: the title at least 1.3 times the artist, the artist above the
+    // quality line (seen on the screen: with the genre badge the title shrank below the artist).
+    // When space runs short all three shrink together: artist at most 1/1.3 of the title, the quality
+    // line at most 1/1.25 of the artist.
+    const RATIO = 1.3, QRATIO = 1.25, quietEl = this._el.q1.parentElement;
+    const quietFloor = Math.round(g.quiet * 0.6), artFloor = Math.round(quietFloor * QRATIO), titleFloor = Math.round(artFloor * RATIO);
+    quietEl.style.fontSize = "";
+    const setArtist = (v) => { as = v; art.style.fontSize = `${as}px`; };
+    const keepRatio = () => {
+      if (size < as * RATIO) setArtist(Math.max(artFloor, Math.floor(size / RATIO)));
+      const q = Math.max(quietFloor, Math.min(g.quiet, Math.floor(as / QRATIO)));
+      quietEl.style.fontSize = q < g.quiet ? `${q}px` : "";
+    };
+    keepRatio();
+    // a long artist line (five names) shrinks first, then title and artist together
+    while (as > Math.max(artFloor, base * 0.6) && art.scrollHeight > as * (1.05 + 0.14) + 4 && used() > room()) setArtist(as - 4);
+    while (size > titleFloor && used() > room()) { size -= 4; el.style.fontSize = `${size}px`; keepRatio(); }
   }
 
   _harvestCover() {
