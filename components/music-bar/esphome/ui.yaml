@@ -1,0 +1,215 @@
+# domosenso component music-bar: what the bar shows (SPEC-063, "Screens"). bar_ui
+# (music_bar_components/bar_ui) draws the frame on the LVGL screen below, 1920x480 split 960 | 960:
+#
+# - the left half, now playing: the Ramka's now-playing-card at 960x480. The cover (432x432,
+#   fetched with online_image; a placeholder without one: a radio, line input, a cover that failed),
+#   the title on one line (the largest of four sizes that fits, the smallest ends in "…"), the
+#   artist, the album with the service's icon, the progress with its times (hidden without a
+#   duration; it moves on its own from position and updated on Home Assistant's clock), the
+#   player's state between the times while it does not play, the volume with its percent, the meta
+#   line (quality, source, details);
+# - the right half, in the HiFiSync pages' look: the System page (an overview, then each component
+#   with its live readings) and the Room page (the room from above with its placements and the
+#   listeners as dots, then the speakers' and subwoofers' measurements), turning as the Ramka's
+#   MusicPlaylist (overview_s, component_s). Without a system in the model: the player's own
+#   readings, large ("HA only");
+# - "Offline" in the top right corner while Home Assistant is not connected, the last content
+#   stays; after a minute without Home Assistant a lit screen dims;
+# - set_screen: on = the backlight full; dim = dim_level, the Room page with the listeners held,
+#   and the last played track under "Last played" while the player has none; off = dark. A touch
+#   on a dimmed or dark screen lights it for wake_s and sends `wake` (it does nothing else);
+# - touch: tap left = play/pause, swipe left = next/previous, drag on the volume row or tap its
+#   ends = volume (guarded: max_gesture, ceiling; at most 5 events a second, the last value always),
+#   tap right = next page or component.
+
+external_components:
+  # bar_ui, beside this file: resolved next to the package, also from github://. Not
+  # `components/`: a home's own components/ folder beside its device file would shadow it.
+  - source:
+      type: local
+      path: music_bar_components
+
+# The panel's frame for LVGL. hardware.yaml rotates the display (bringup.yaml draws with it); LVGL
+# refuses a rotated display and rotates itself (PPA accelerated on the P4), so the display and
+# the touch go back to the panel's native 480x1920 here and LVGL turns both by 90 degrees. Native
+# touch = GT911 raw (x 0..479, y 0..1919), the same mapping as hardware.yaml's after the turn
+# (frame x = raw y, frame y = 479 - raw x).
+display:
+  - id: !extend panel
+    rotation: 0
+
+touchscreen:
+  - id: !extend touch
+    transform:
+      swap_xy: false
+      mirror_x: false
+      mirror_y: false
+    calibration:
+      x_min: 0
+      x_max: 479
+      y_min: 0
+      y_max: 1919
+
+# The bar's clock, for the progress (values' `updated` is Home Assistant's time).
+time:
+  - platform: homeassistant
+    id: bar_time
+
+http_request:
+  timeout: 10s
+
+# The cover: bar_ui sets the URL (the player's entity_picture, through Home Assistant's media
+# proxy; an HA-relative one prefixed with ha_url). JPEG or PNG by the response's type, decoded
+# into the cover's box. The URL here is a placeholder: nothing is fetched until bar_ui sets one.
+image:
+  - platform: online_image
+    id: bar_cover
+    url: http://localhost/cover
+    format: AUTO
+    type: RGB565
+    resize: 432x432
+
+bar_ui:
+  id: bar
+  backlight: backlight
+  time_id: bar_time
+  cover: bar_cover
+  ha_url: ${ha_url}
+  font_title: [bar_font_title_xl, bar_font_title_l, bar_font_title_m, bar_font_title_s]
+  font_artist: bar_font_artist
+  font_album: bar_font_album
+  font_small: bar_font_small
+  font_glyph: bar_font_glyph
+  font_label: bar_font_label
+  font_serif: bar_font_serif
+
+# Inter (SIL Open Font License 1.1), from Google Fonts at build time, as the knob's. Latin Core
+# carries German and Polish. The sizes are now-playing-card's at a card height of 480 px: title
+# 21 cqh (100 px) down to 40 %, artist 13 cqh, album and volume 8 cqh, times 6.5 cqh, meta 5.8 cqh.
+# The icons: a subset of Material Design Icons (the webfont, Apache-2.0), pinned by version on a
+# CDN and fetched at build time, the knob's source; the service and input icons of
+# now-playing-card's SERVICE_ICONS and the volume (now_playing.cpp holds the same codepoints).
+font:
+  - id: bar_font_title_xl
+    file: &inter_title
+      type: gfonts
+      family: Inter
+      weight: 600
+    size: 100
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: &text_extra ["·–…°"]
+    ignore_missing_glyphs: true  # Inter lacks one combining mark of Latin Core (U+030B)
+  - id: bar_font_title_l
+    file: *inter_title
+    size: 78
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+  - id: bar_font_title_m
+    file: *inter_title
+    size: 60
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+  - id: bar_font_title_s
+    file: *inter_title
+    size: 44
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+  - id: bar_font_artist
+    file: &inter_text
+      type: gfonts
+      family: Inter
+      weight: 400
+    size: 62
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+  - id: bar_font_album
+    file: *inter_text
+    size: 38
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+    extras:
+      - file: &mdi_font
+          type: web
+          url: https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf
+        glyphs: &mdi_glyphs [
+          "\U000F04C7", "\U000F04C0", "\U000F078D", "\U000F0035", "\U000F101E", "\U000F099A",
+          "\U000F12B8", "\U000F186B", "\U000F186D", "\U000F0553", "\U000F0317", "\U000F00B0",
+          "\U000F0502", "\U000F186C", "\U000F057E"
+          ]
+  - id: bar_font_small
+    file: *inter_text
+    size: 30
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+    extras:
+      - file: *mdi_font
+        glyphs: *mdi_glyphs
+  # The cover's placeholder: mdi:music.
+  - id: bar_font_glyph
+    file: *mdi_font
+    size: 160
+    bpp: 4
+    glyphs: ["\U000F075A"]
+  # The right half (the HiFiSync pages' sizes at 480 px): the eyebrow, the readings' labels and the
+  # footer in Inter; the heading in Fraunces (SIL Open Font License 1.1, Google Fonts), the serif of
+  # the Ramka's HiFiSync pages.
+  - id: bar_font_label
+    file:
+      type: gfonts
+      family: Inter
+      weight: 500
+    size: 22
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+  - id: bar_font_serif
+    file:
+      type: gfonts
+      family: Fraunces
+      weight: 400
+    size: 64
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+    glyphs: *text_extra
+    ignore_missing_glyphs: true
+
+lvgl:
+  displays: [panel]
+  touchscreens:
+    - touchscreen_id: touch
+  rotation: 90  # the panel's 480x1920 as the 1920x480 frame
+  # An eighth of the frame (230 KB): small enough for internal RAM, where LVGL tries first; the
+  # rotation's second buffer of the same size goes to PSRAM.
+  buffer_size: 12%
+  bg_color: 0x000000
+  default_font: bar_font_small
+  pages:
+    - id: bar_page
+      bg_color: 0x000000
+      scrollable: false
+      widgets:
+        # bar_ui builds the frame on this page in C++. The hidden widgets make ESPHome compile the
+        # LVGL parts it uses (label, image with a runtime image, line for the room's drawing).
+        - label:
+            hidden: true
+            text: ""
+        - image:
+            hidden: true
+            src: bar_cover
+        - line:
+            hidden: true
+            points: [{x: 0, y: 0}, {x: 1, y: 1}]

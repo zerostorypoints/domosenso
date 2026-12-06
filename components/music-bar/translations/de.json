@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "description": "Ein langer Touchscreen mit 1920x480 Pixeln neben der Stereoanlage, für alle auf dem Sofa. Die linke Hälfte zeigt, was läuft: Cover, Titel, Interpret und Album mit dem Dienst, Fortschritt, Lautstärke und die Zeile zur Qualität. Die rechte Hälfte wechselt zwischen der HiFiSync-Seite System (jede Komponente mit ihren aktuellen Messwerten) und der Seite Raum (der Raum von oben mit den Lautsprechern, dem Hörplatz und den Personen auf dem Sofa, gezählt vom eigenen Radar der Leiste). Tippen spielt oder pausiert, Wischen springt weiter, Ziehen auf der Lautstärkezeile stellt die Lautstärke bis zu einer Obergrenze ein. Hört die Musik auf und sitzt noch jemand da, wird der Bildschirm gedimmt; ist das Sofa leer, geht er aus. Inhalt und Einstellungen kommen aus Home Assistant, eine neue Anlage oder ein neuer Raum braucht also keine neue Firmware.",
+    "devices": {
+      "esp32-p4-nano-wifi6-db": {
+        "description": "Eine ESP32-P4-Platine mit einem ESP32-C5 für WLAN und einem MIPI-DSI-Anschluss, hier mit einem quer gestellten 8,8-Zoll-Touchpanel mit 480x1920 Pixeln und einem 24-GHz-Radar HLK-LD2450 an der Stiftleiste.",
+        "does": "Führt die Firmware der Musikleiste aus: zeichnet die Seiten zur laufenden Musik und zu HiFiSync, die Home Assistant schickt, meldet Tippen, Wischen und Lautstärkegesten zurück und liefert die Ziele des Radars, aus denen die Zuhörer gezählt werden."
+      }
+    },
+    "assistant": {
+      "explain": {
+        "title": "Über die Musikleiste",
+        "description": "Die Musikleiste ist ein langer Touchscreen neben der Stereoanlage: links, was läuft, rechts HiFiSync-System und Raum mit den Personen auf dem Sofa; Tippen spielt oder pausiert, Wischen springt weiter. Die Metadaten zeigen nicht, was die Leiste gerade anzeigt.",
+        "examples": [
+          "Was macht die Musikleiste?"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# music-bar in the demo home: one bar on the living room floor between the speakers. bar_id is the
+# bar's id in domosenso_frame's `bars:` (the README's "Home Assistant side").
+nodes:
+  - name: music-bar-living-room
+    friendly_name: Living room bar
+    area: Living room
+    bar_id: living_room_bar

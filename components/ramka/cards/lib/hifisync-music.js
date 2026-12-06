@@ -175,6 +175,20 @@ export function musicIsShowing(config, states) {
     && states[config.player]?.state === 'playing';
 }
 
+// The configured listeners entity (`sensor.<bar id>_listeners`): the count of people and, while the
+// bar's pose snapshot is fresh, where they sit in HiFiSync room metres. Nothing when it is not
+// configured, missing or not a number (unavailable, unknown).
+export function listenersFrom(config, states) {
+  const entity = config?.listeners && states?.[config.listeners];
+  if (!entity || entity.state === '' || !Number.isInteger(Number(entity.state)) || Number(entity.state) < 0) return null;
+  const people = Array.isArray(entity.attributes?.people) ? entity.attributes.people : [];
+  return {
+    count: Number(entity.state),
+    people: people.flatMap(person => Number.isFinite(person?.x_m) && Number.isFinite(person?.y_m)
+      ? [{xM: person.x_m, yM: person.y_m}] : []),
+  };
+}
+
 export class RamkaHiFiMusic {
   queue = new MusicPlaylist();
   serial = 0;
@@ -189,6 +203,7 @@ export class RamkaHiFiMusic {
     if (this.hass?.connection !== hass.connection || this.config?.player !== config.player) this.reset();
     this.hass = hass;
     this.config = config;
+    if (this.overlay) this.show();
     if (!this.timer) this.timer = setInterval(() => this.poll(), 150);
     this.poll();
   }
@@ -263,7 +278,8 @@ export class RamkaHiFiMusic {
   showFrame(page, locale) {
     const {stale, snapshot: {system, room, revision}} = this.projection;
     const {parts: turns, drawingParts: parts, focus} = this.queue;
-    const signature = [revision, page, focus?.key, locale, stale];
+    const listeners = listenersFrom(this.config, this.hass.states);
+    const signature = [revision, page, focus?.key, locale, stale, JSON.stringify(listeners)];
     if (this.drawn?.every((value, index) => value === signature[index])) return;
     if (!this.overlay) {
       this.overlay = document.createElement('section');
@@ -280,6 +296,7 @@ export class RamkaHiFiMusic {
       document.body.append(this.overlay);
     }
     this.view.show({page, locale, parts, turns, focus, room, stale, roomKey: this.queue.room,
+      listeners: listeners?.people ?? [], listenerCount: listeners?.count ?? null,
       name: page === SYSTEM ? system.name : room.name, rack: system.rack});
     this.drawn = signature;
   }
