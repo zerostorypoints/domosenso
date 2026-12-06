@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v4 spatial prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; }
+  .stage {
+    --bg: #141519; --room: #212228; --edge: #2c2e35; --panel: #1B1C21; --chip: #2B2D33; --line: rgba(255,255,255,.07);
+    --text: #F4F3EF; --muted: #9D9FA7; --faint: #6C6E76;
+    --tungsten: #FFB25B; --alert: #FF6257; --cool: #6F9BF0; --warm: #F2A35A; --good: #4FD1B5;
+  }
+  .stage[data-mode="day"] {
+    --bg: #E4E6EA; --room: #FFFFFF; --edge: #D3D6DC; --panel: #F3F4F6; --chip: #E9EBEE; --line: rgba(20,22,30,.08);
+    --text: #1A1B1F; --muted: #646872; --faint: #989BA3;
+    --tungsten: #C27410; --alert: #D63B2F; --cool: #3B6FD6; --warm: #D9822B; --good: #1FA98C;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text);
+           background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6);
+           display: grid; grid-template-columns: 1fr 330px; }
+
+  /* The map: the home's own floor plan is the dashboard and the menu. */
+  .map { position: relative; }
+  .map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #plan { transition: transform .7s cubic-bezier(.2,.7,.2,1); transform-origin: 0 0; }
+  .rm-shape { fill: var(--room); stroke: var(--edge); stroke-width: 1.5; transition: fill .5s ease, opacity .5s ease; cursor: pointer; }
+  .rm.alert .rm-shape { stroke: var(--alert); stroke-width: 2.5; }
+  .rm.dim { opacity: .22; }
+  .rm.dim text { display: none; }
+  .rm text { font-family: var(--font); pointer-events: none; }
+  .rm .nm { font-size: 15px; fill: var(--muted); }
+  .rm .val { font-size: 40px; font-weight: 300; fill: var(--text); letter-spacing: -1px; }
+  .rm .sub { font-size: 14px; fill: var(--muted); }
+  .rm .sub.warn { fill: var(--alert); }
+  .rm .sub.on { fill: var(--tungsten); }
+  .glow { pointer-events: none; transition: opacity .5s ease; }
+  .outside { font-size: 15px; fill: var(--muted); font-family: var(--font); }
+  .outside tspan.b { fill: var(--text); font-size: 20px; }
+
+  .lenses { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; border-radius: 18px;
+            background: var(--panel); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .lenses button { font: inherit; font-size: 15px; color: var(--muted); background: none; border: 0; border-radius: 13px; padding: 10px 16px;
+                   display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .lenses svg.i { width: 18px; height: 18px; }
+  .lenses button[aria-pressed="true"] { background: var(--chip); color: var(--text); }
+  .lenses button[aria-pressed="true"] svg.i { color: var(--tungsten); }
+  .back { position: absolute; left: 24px; top: 22px; display: none; align-items: center; gap: 8px; font: inherit; font-size: 15px; color: var(--text);
+          background: var(--panel); border: 0; border-radius: 13px; padding: 10px 14px; cursor: pointer; }
+  .stage[data-room] .back { display: flex; }
+  .key { position: absolute; left: 28px; top: 26px; font-size: 14px; color: var(--muted); display: flex; gap: 14px; align-items: center; }
+  .key i { display: inline-block; width: 36px; height: 8px; border-radius: 4px; vertical-align: 0; margin: 0 6px; }
+  .stage[data-room] .key { display: none; }
+
+  /* The panel: now and next for the whole home, or one room when a room is open. */
+  .panel { background: var(--panel); padding: 30px 26px 24px; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  .clock { font-size: 84px; font-weight: 200; letter-spacing: -0.045em; line-height: .9; font-variant-numeric: tabular-nums; }
+  .date { font-size: 18px; color: var(--muted); margin-top: 8px; }
+  .wx { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--muted); }
+  .wx b { font-size: 22px; font-weight: 400; color: var(--text); }
+  .alert { display: flex; gap: 12px; padding: 14px 16px; border-radius: 18px; background: color-mix(in oklab, var(--alert) 13%, transparent); }
+  .alert svg.i { color: var(--alert); margin-top: 2px; }
+  .alert b { display: block; font-size: 17px; font-weight: 600; }
+  .alert span { display: block; font-size: 15px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+  .row { display: flex; align-items: center; gap: 12px; font-size: 16px; }
+  .row img { width: 48px; height: 48px; border-radius: 10px; }
+  .row b { display: block; font-weight: 500; }
+  .row span { display: block; font-size: 14px; color: var(--muted); }
+  .row .pp { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; background: var(--text); color: var(--bg); border: 0; display: grid; place-items: center; }
+  .facts { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; font-size: 15px; color: var(--muted); }
+  .facts b { display: block; color: var(--text); font-weight: 400; font-size: 18px; }
+  .home-pane { display: contents; }
+  .room-pane { display: none; flex-direction: column; gap: 16px; height: 100%; }
+  .stage[data-room] .home-pane { display: none; }
+  .stage[data-room] .room-pane { display: flex; }
+  .rt { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
+  .big { font-size: 64px; font-weight: 300; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 22px; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .mini { width: 100%; height: 70px; display: block; overflow: visible; }
+  .tog { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--chip); font-size: 16px; }
+  .tog .s { margin-left: auto; color: var(--muted); font-size: 15px; }
+  .tog.on svg.i, .tog.on .s { color: var(--tungsten); }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; flex-wrap: wrap; justify-content: center; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { #plan, .rm-shape, .glow { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="fog" viewBox="0 0 24 24"><path d="M7 13a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6"/><path d="M4 17h16M7 20.5h10"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+  <symbol id="window" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h16"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <div class="map">
+      <svg id="map" viewBox="0 0 770 720" aria-label="The home's floor plan; tap a room to open it">
+        <defs>
+          <radialGradient id="lit"><stop offset="0" stop-color="var(--tungsten)" stop-opacity=".42"/><stop offset="1" stop-color="var(--tungsten)" stop-opacity="0"/></radialGradient>
+        </defs>
+        <g id="plan"></g>
+      </svg>
+      <div class="key" id="key"></div>
+      <button class="back" id="back"><svg class="i"><use href="#back"/></svg>Whole home</button>
+      <nav class="lenses" id="lenses" aria-label="What the plan shows">
+        <button data-lens="home" aria-pressed="true"><svg class="i"><use href="#home"/></svg>Home</button>
+        <button data-lens="climate" aria-pressed="false"><svg class="i"><use href="#thermo"/></svg>Climate</button>
+        <button data-lens="air" aria-pressed="false"><svg class="i"><use href="#air"/></svg>Air</button>
+        <button data-lens="light" aria-pressed="false"><svg class="i"><use href="#bulb"/></svg>Light</button>
+      </nav>
+    </div>
+
+    <aside class="panel">
+      <div class="home-pane">
+        <div><div class="clock">21:13</div><div class="date">Sunday 6 December</div></div>
+        <div class="wx"><svg class="i"><use href="#fog"/></svg><b>−0.3°</b>fog, frost tonight</div>
+        <div class="alert"><svg class="i"><use href="#alert"/></svg><div><b>Office air is stale</b><span>CO₂ 1240 ppm. Ten minutes with the window open will clear it.</span></div></div>
+        <div class="row"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian, living room</span></div><button class="pp" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button></div>
+        <div class="facts"><div>Front door<b>Locked</b></div><div>Blinds<b>All down</b></div><div>Lights<b>Living room</b></div><div>Dishwasher<b>24 min left</b></div></div>
+      </div>
+      <div class="room-pane" id="roomPane"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="controls" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<div class="controls"><span>Try</span>
+  <button data-go="?lens=climate">Climate lens</button><button data-go="?lens=air">Air lens</button><button data-go="?lens=light">Light lens</button><button data-go="?room=office">Open the office</button></div>
+<p class="foot">Alternative v4, spatial: the home's floor plan is the dashboard and the menu. The lenses at the bottom recolour the same plan
+  (instead of pages); tapping a room zooms into it and the side panel becomes that room. The plan is the demo home's <code>floorplan.json</code>
+  (the floorplan component), with made-up values. Static prototype at 1100 × 720 CSS px.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+
+  // The demo home's floor plan (examples/demo-home/floorplan.json), metres.
+  const ROOMS = [
+    { id: "living_room", name: "Living room", poly: [[0,0],[6,0],[6,4],[0,4]], temp: 22.0, hum: 39, score: 86, co2: 642, light: 70, music: true, notes: ["Lights on, 70 %", "Slow Tide playing"] },
+    { id: "office", name: "Office", poly: [[6,0],[10,0],[10,4],[6,4]], temp: 21.4, hum: 39, score: 58, co2: 1240, light: 0, alert: true, notes: ["CO₂ 1240 ppm"] },
+    { id: "hallway", name: "Hallway", poly: [[0,4],[4,4],[4,7],[0,7]], temp: 20.6, hum: 41, light: 0, notes: ["Front door locked"] },
+    { id: "bedroom", name: "Bedroom", poly: [[4,4],[10,4],[10,7],[4,7]], temp: 21.8, hum: 37, score: 81, co2: 710, light: 0, notes: ["Blinds down"] },
+  ];
+  const S = 64, OX = 65, OY = 120, GAP = 2;                         // 64 px a metre, the plan centred above the lenses
+  const ns = "http://www.w3.org/2000/svg";
+  const el = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+  const box = r => { const xs = r.poly.map(p => p[0]), ys = r.poly.map(p => p[1]);
+    return { x: OX + Math.min(...xs) * S + GAP, y: OY + Math.min(...ys) * S + GAP, w: (Math.max(...xs) - Math.min(...xs)) * S - 2 * GAP, h: (Math.max(...ys) - Math.min(...ys)) * S - 2 * GAP }; };
+  const mix = (a, b, t) => `color-mix(in oklab, ${b} ${Math.round(t * 100)}%, ${a})`;
+
+  const state = { lens: "home", room: null, mode: "night" };
+
+  function drawPlan() {
+    const g = document.getElementById("plan"); g.replaceChildren();
+    g.append(el("text", { x: OX, y: OY - 26, class: "outside" }), el("text", { x: OX + 10 * S, y: OY - 26, class: "outside", "text-anchor": "end" }));
+    g.children[0].innerHTML = `Outside <tspan class="b" dx="6">−0.3°</tspan><tspan dx="8">fog</tspan>`;
+    g.children[1].textContent = "north ↑";
+    if (!state.room) {
+      g.append(el("rect", { x: OX - 6, y: OY - 6, width: 10 * S + 12, height: 7 * S + 12, rx: 12, fill: "none", stroke: "var(--muted)", "stroke-width": 3, opacity: .55 }));
+    }
+    for (const r of ROOMS) {
+      const b = box(r), grp = el("g", { class: "rm" + (r.alert && (state.lens === "home" || state.lens === "air") ? " alert" : "") + (state.room && state.room !== r.id ? " dim" : ""), "data-room": r.id, tabindex: 0, role: "button", "aria-label": r.name });
+      let fill = "var(--room)";
+      if (state.lens === "climate") { const t = Math.max(0, Math.min(1, (r.temp - 19.5) / 3)); fill = mix("var(--room)", t > .5 ? "var(--warm)" : "var(--cool)", .12 + Math.abs(t - .5) * .5); }
+      if (state.lens === "air" && r.score != null) fill = r.score < 60 ? mix("var(--room)", "var(--alert)", .26) : r.score < 80 ? mix("var(--room)", "var(--warm)", .18) : mix("var(--room)", "var(--good)", .14);
+      grp.append(el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6, class: "rm-shape", style: `fill:${fill}` }));
+      if (r.light && (state.lens === "home" || state.lens === "light")) {
+        const glow = el("ellipse", { cx: b.x + b.w * .45, cy: b.y + b.h * .55, rx: b.w * .55, ry: b.h * .6, fill: "url(#lit)", class: "glow" }); grp.append(glow);
+      }
+      const x = b.x + 18; let y = b.y + 30;
+      grp.append(el("text", { x, y, class: "nm" }, r.name));
+      let val = "", subs = [];
+      if (state.lens === "home") { val = r.temp.toFixed(1) + "°"; subs = r.notes.map(n => [n, r.alert ? "warn" : (n.startsWith("Lights") || n.includes("playing")) ? "on" : ""]); }
+      if (state.lens === "climate") { val = r.temp.toFixed(1) + "°"; subs = [[r.hum + " % humidity", ""]]; }
+      if (state.lens === "air") { val = r.score != null ? String(r.score) : "–"; subs = r.score != null ? [["CO₂ " + r.co2 + " ppm", r.score < 60 ? "warn" : ""], [r.score < 60 ? "poor, open a window" : r.score < 80 ? "fair" : "good", r.score < 60 ? "warn" : ""]] : [["no air sensor", ""]]; }
+      if (state.lens === "light") { val = r.light ? r.light + " %" : "off"; subs = [[r.light ? "tap to dim or switch off" : "tap to switch on", r.light ? "on" : ""]]; }
+      grp.append(el("text", { x, y: y + 46, class: "val" }, val));
+      subs.forEach((s, i) => grp.append(el("text", { x, y: y + 74 + i * 20, class: "sub " + s[1] }, s[0])));
+      grp.addEventListener("click", () => { state.room = state.room === r.id ? null : r.id; render(); });
+      g.append(grp);
+    }
+    if (!state.room) {
+      const dx = OX + 1.2 * S, dy = OY + 7 * S + 6;                  // the front door, in the hallway's outer wall
+      g.append(el("line", { x1: dx, y1: dy, x2: dx + 0.9 * S, y2: dy, stroke: "var(--bg)", "stroke-width": 8 }),
+               el("path", { d: `M${dx} ${dy} A${0.9 * S} ${0.9 * S} 0 0 0 ${dx + 0.9 * S} ${dy - 0.9 * S}`, fill: "none", stroke: "var(--faint)", "stroke-width": 1.2, "stroke-dasharray": "3 4" }),
+               el("text", { x: dx + 0.45 * S, y: dy + 22, class: "outside", "text-anchor": "middle" }, "front door, locked"));
+    } else { g.querySelectorAll(".outside").forEach(t => t.remove()); }
+    // Zoom: the open room fills the map, the others stay as faint context.
+    if (state.room) { const b = box(ROOMS.find(r => r.id === state.room)); const k = Math.min(2.1, 560 / b.w, 430 / b.h);
+      g.style.transform = `translate(${385 - (b.x + b.w / 2) * k}px, ${330 - (b.y + b.h / 2) * k}px) scale(${k})`; }
+    else g.style.transform = "translate(0,0) scale(1)";
+    const keys = { home: "", climate: `cooler <i style="background:linear-gradient(90deg,var(--cool),var(--room),var(--warm))"></i> warmer`,
+      air: `good <i style="background:linear-gradient(90deg,var(--good),var(--warm),var(--alert))"></i> poor`, light: "lit rooms glow" };
+    document.getElementById("key").innerHTML = keys[state.lens];
+  }
+
+  function roomPane() {
+    const r = ROOMS.find(x => x.id === state.room); const p = document.getElementById("roomPane"); if (!r) return;
+    const co2 = r.co2 ? `<div class="row" style="display:block"><span>CO₂, last 24 h</span><svg class="mini" viewBox="0 0 280 70" preserveAspectRatio="none"><path d="M0 60 C40 60 70 58 100 52 S150 30 170 34 S220 14 280 6" fill="none" stroke="${r.alert ? "var(--alert)" : "var(--muted)"}" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg></div>` : "";
+    p.innerHTML = `<div class="rt">${r.name}</div>
+      <div class="big">${r.temp.toFixed(1)}<small>° ${r.hum} %</small></div>
+      ${r.alert ? `<div class="alert"><svg class="i"><use href="#alert"/></svg><div><b>Air is stale</b><span>CO₂ ${r.co2} ppm. Open the window for ten minutes.</span></div></div>` : ""}
+      ${co2}
+      <div class="tog ${r.light ? "on" : ""}"><svg class="i"><use href="#bulb"/></svg>Lights<span class="s">${r.light ? r.light + " %" : "Off"}</span></div>
+      <div class="tog"><svg class="i"><use href="#blinds"/></svg>Blinds<span class="s">Down</span></div>
+      ${r.alert ? `<div class="tog"><svg class="i"><use href="#window"/></svg>Window<span class="s">Closed</span></div>` : ""}`;
+  }
+
+  function render() {
+    stage.dataset.mode = state.mode;
+    if (state.room) stage.dataset.room = state.room; else delete stage.dataset.room;
+    document.querySelectorAll("#lenses button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lens === state.lens)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+    document.querySelector(".clock").textContent = state.mode === "day" ? "13:40" : "21:13";
+    drawPlan(); roomPane();
+  }
+  document.getElementById("lenses").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.lens = b.dataset.lens; render(); } });
+  document.getElementById("back").addEventListener("click", () => { state.room = null; render(); });
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => {
+    const q = new URLSearchParams(b.dataset.go); state.lens = q.get("lens") || "home"; state.room = q.get("room"); render(); }));
+  const q = new URLSearchParams(location.search);
+  if (["climate", "air", "light"].includes(q.get("lens"))) state.lens = q.get("lens");
+  if (ROOMS.some(r => r.id === q.get("room"))) state.room = q.get("room");
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
+</script>
+</body>
+</html>
