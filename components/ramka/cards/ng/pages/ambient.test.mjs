@@ -85,6 +85,24 @@ test("placement far renders photo, inside, co2, event, playing", () => {
   assert.equal($(app, '[data-widget="inside"]').dataset.go, "climate");
 });
 
+test("far: the event and the playing card share the bottom row; while nothing plays the event takes it all", () => {
+  const playing = st("playing", { media_title: "So What", media_artist: "Miles Davis" });
+  const app = appOf(hassOf({ over: { "media_player.living": playing } }));
+  const card = $(app, '.amb-group[data-group="minis"] [data-widget="playing"]');
+  assert.ok($(app, '.amb-group[data-group="minis"] [data-widget="event"]') && card);
+  const css = $(app, "style[data-ambient]").textContent;
+  assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside" "photo co2 co2" "photo minis minis"/);
+  assert.equal(card.hidden, false);
+  assert.match(card.shadowRoot.textContent, /So What/);
+  for (const idle of [st("idle"), st("off"), st("unavailable")]) {
+    app.hass = { ...app.hass, states: { ...app.hass.states, "media_player.living": idle } };
+    assert.equal(card.hidden, true, idle.state);
+    assert.equal(getComputedStyle(card).display, "none");
+  }
+  app.hass = { ...app.hass, states: { ...app.hass.states, "media_player.living": playing } };
+  assert.equal(card.hidden, false);
+});
+
 test("placement near renders the room's climate, air, playing, photo, rooms", () => {
   const app = appOf(hassOf({ placement: "near" }));
   assert.equal(amb(app).dataset.layout, "near");
@@ -214,7 +232,7 @@ test("orientation change keeps the page", () => {
   assert.equal($(app, ".stage").dataset.ui, "ambient");
   // Portrait: one column, the photo on top.
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-layout="far"\]\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"photo photo" "inside inside" "co2 co2" "event playing"/);
+  assert.match(css, /\[data-layout="far"\]\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"photo photo" "inside inside" "co2 co2" "minis minis"/);
 });
 
 test("a placement change switches the layout", () => {

@@ -6,7 +6,10 @@
 // (media_play or media_pause) and does not open Music; a tap elsewhere on the card does.
 //
 //   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
-//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, now?: () => Date })
+//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, hideIdle?: bool, now?: () => Date })
+//
+// With `hideIdle` (Ambient across the room) the playing card is hidden while nothing plays, rather
+// than saying "Nothing playing"; the event beside it takes the row.
 import { formatDate } from "../../lib/i18n.js";
 import { attach, esc, pictureOf, callService, noCover } from "./base.js";
 import { icon } from "../shell/icons.js";
@@ -109,6 +112,7 @@ export const playing = {
       const cover = on ? pictureOf(ctx, s) : null;
       const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
       const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
+      if (opts.hideIdle) host.hidden = !on;
       const p = near && on ? progress(s) : null;
       const ctl = near && opts.control && on ? (s.value === "playing" ? "pause" : "play") : null;
       // The DOM is rebuilt only when what it shows changes (title, cover, a progress bar or not, the

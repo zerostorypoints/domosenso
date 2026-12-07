@@ -17,5 +17,9 @@ export function eventCard(config, group) {
   return entities.length ? { area: "event", group, widget: "event", opts: { entities } } : null;
 }
 
-export const playingCard = (config, variant) =>
-  config?.media?.player ? { area: "playing", widget: "playing", opts: { player: config.media.player, variant } } : null;
+// group: the cell it shares with a neighbour; hideIdle: the card hides itself while nothing plays,
+// and its neighbour in the group takes the whole cell.
+export const playingCard = (config, variant, { group, hideIdle } = {}) =>
+  config?.media?.player
+    ? { area: "playing", group, widget: "playing", opts: { player: config.media.player, variant, ...(hideIdle ? { hideIdle: true } : {}) } }
+    : null;

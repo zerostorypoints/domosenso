@@ -43,7 +43,7 @@ const CSS = `
 .amb-base > *, .amb-group > * { min-width: 0; min-height: 0; }
 .amb-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
 .amb-step { height: 100%; min-height: 0; }
-.amb-base[hidden], .amb-step[hidden], .rotdots[hidden] { display: none; }
+.amb-base[hidden], .amb-step[hidden], .rotdots[hidden], .amb-group > [hidden] { display: none; }
 .rotdots { position: absolute; z-index: 15; left: 50%; bottom: -12px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
 .rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
 .rotdots i.cur { opacity: 1; background: var(--text); }
