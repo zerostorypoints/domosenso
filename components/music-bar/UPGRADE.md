@@ -13,6 +13,9 @@ with `hello`; the factory image with Improv; the bench firmware `bringup.yaml`.
 
 A new home follows the README's "Install". Tested with ESPHome 2026.11.2; the catalog's pinned
 2026.9.1 does not build this board's Wi-Fi.
+The firmware builds with ESP-IDF 6.1.1 (pinned in `hardware.yaml`); ESPHome 2026.11's default 5.5.6
+lets the display's PPA rotation hang, and the task watchdog resets the bar every few minutes. A bar
+updated over the air from a 5.5.6 build keeps its 5.5.6 bootloader, which boots 6.1.1 firmware.
 
 Release hold: `music-bar` is listed in `.github/release-hold`, so no tag is made yet. The hold comes
 off after the bench session and the `domosenso_frame` 0.7.0 release.

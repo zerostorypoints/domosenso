@@ -34,7 +34,9 @@ release hold (`.github/release-hold`); the hold comes off after the bench sessio
   shows the player's own readings.
 - **ESPHome 2026.11.2** (`uvx esphome@2026.11.2`), a USB-C data cable and a clone of this catalog
   for the first flash. The catalog's pinned ESPHome 2026.9.1 rejects the board's `esp32_hosted`
-  block; the component is tested with 2026.11.2 only.
+  block; the component is tested with 2026.11.2 only. `hardware.yaml` builds it with ESP-IDF 6.1.1,
+  not 2026.11's default 5.5.6: on 5.5.6 the display's PPA rotation can hang and the task watchdog
+  then resets the bar every few minutes (esphome/esphome#23694).
 
 ## Wiring
 
