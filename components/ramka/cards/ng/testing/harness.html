@@ -65,7 +65,8 @@
     const walk = (root, out) => {
       for (const el of root.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();
-        if (r.width > 0 && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
+        // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
+        if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot) walk(el.shadowRoot, out);
       }
     };
