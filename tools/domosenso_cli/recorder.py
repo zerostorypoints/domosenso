@@ -24,7 +24,9 @@ from domosenso_cli.schema import load_validated
 PACKAGE = "packages/domosenso_recorder.yaml"  # under config_dir
 STAMP = "# Rendered by Domosenso from domosenso.yaml (recorder) — do not edit\n"
 KINDS = ("entity_globs", "entities", "domains", "event_types")
-_PLAIN = re.compile(r"^[a-z0-9_.*?\[\]!-]+$")
+# Written unquoted only when it starts with a letter or digit: a leading `*`, `?`, `!`, `[` or `-`
+# means something else to YAML.
+_PLAIN = re.compile(r"^[a-z0-9][a-z0-9_.*?\[\]!-]*$")
 _ENTITY = re.compile(r"^([a-z_]+)\.[a-z0-9_]+$")
 SCALARS = ("purge_keep_days", "commit_interval", "auto_purge", "auto_repack", "db_url", "db_max_retries",
            "db_retry_wait", "keep_days")

@@ -284,3 +284,10 @@ def test_non_string_platform_and_type_keys_are_not_readers(tmp_path):
     home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
     local(home, "packages/odd.yaml", {"x": {"type": ["a", "b"], "platform": {"k": 1}, "entity_id": "sensor.a"}})
     assert recorder.readers(home) == {}
+
+
+@pytest.mark.parametrize("pattern", ["*.move_*", "?x.y", "!a.b", "[ab].c", "-x.y", "sensor.a: b", "sensor.#x"])
+def test_patterns_yaml_would_misread_are_quoted(tmp_path, pattern):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"entity_globs": [pattern]}}})
+    parsed = yaml.safe_load(recorder.content(recorder.load(home)).decode())
+    assert parsed["recorder"]["exclude"]["entity_globs"] == [pattern]
