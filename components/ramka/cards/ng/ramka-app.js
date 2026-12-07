@@ -8,7 +8,7 @@
 // updates only those whose state objects changed. A new size, route or mode updates them all.
 import { makeContext } from "./core/context.js";
 import { createStore } from "./core/store.js";
-import { tokenCss, fontFace } from "./design/tokens.js";
+import { tokenCss, fontFace, lookOf } from "./design/tokens.js";
 import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
@@ -47,11 +47,17 @@ const APP_CSS = `
 .body { position: relative; min-width: 0; min-height: 0; }
 .view { height: 100%; min-height: 0; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.notice { max-width: 640px; margin: 40px auto; padding: 24px 26px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card);
+.notice { max-width: 640px; margin: 40px auto; padding: 24px 26px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card);
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
 ${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}`;
+
+// The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
+// over the card config's optional `look`.
+function pageLook() {
+  try { return new URLSearchParams(globalThis.location?.search ?? "").get("look"); } catch { return null; }
+}
 
 const FONT_BASE = new URL("fonts/", import.meta.url);
 const DEFAULT_SIZE = { w: 1180, h: 820 };
@@ -241,14 +247,16 @@ class RamkaApp extends HTMLElement {
     const shown = this._shown;
     const changed = (ids) => !prev || (ids ?? []).some((id) => id && prev.states?.[id] !== hass.states?.[id]);
 
-    // Tokens: theme, mode, placement and the font.
+    // Tokens: theme, look, mode, placement and the font.
     const theme = s.theme === "light" ? "light" : "dark";
-    const tokens = tokenCss(theme, ui, ctx.placement, s.font || "geist");
+    const look = lookOf(pageLook() ?? this._config.look);
+    const tokens = tokenCss(theme, ui, ctx.placement, s.font || "geist", look);
     if (tokens !== shown.tokens) { this._el.tokens.textContent = tokens; shown.tokens = tokens; loadFont(s.font || "geist"); }
     const st = this._el.stage;
     st.dataset.ui = ui;
     st.dataset.place = ctx.placement;
     st.dataset.theme = theme;
+    st.dataset.look = look;
 
     const modeChanged = ui !== shown.ui || missing !== shown.missing;
     const routeChanged = pageId !== shown.page || (s.route.sub ?? null) !== shown.sub;

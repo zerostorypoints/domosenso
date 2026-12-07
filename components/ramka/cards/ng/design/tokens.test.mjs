@@ -1,25 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOKENS, tokenCss, tokenSheet, fontFace } from "./tokens.js";
+import { TOKENS, LOOKS, LOOK_IDS, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
 
-test("night colours", () => {
+test("night colours (sharp, the default look)", () => {
   const n = TOKENS.night;
-  assert.equal(n["--bg"], "#18191C");
-  assert.equal(n["--card"], "#232428");
-  assert.equal(n["--chip"], "#303136");
-  assert.deepEqual([n["--text"], n["--muted"], n["--faint"]], ["#F4F3EF", "#9D9FA7", "#6C6E76"]);
-  assert.deepEqual([n["--tungsten"], n["--alert"], n["--good"]], ["#FFB25B", "#FF6257", "#6FCF97"]);
-  assert.equal(n["--s1"], "#5b8def");
-  assert.equal(n["--out"], "#8fd3ff");
+  assert.equal(n["--bg"], "#0E0F11");
+  assert.equal(n["--card-bg"], "#1A1B1F");
+  assert.equal(n["--card-edge"], "rgba(255,255,255,.07)");
+  assert.deepEqual([n["--text"], n["--muted"]], ["#F4F3EF", "#B3B5BC"]);
+  assert.deepEqual([n["--tungsten"], n["--alert"]], ["#FFB25B", "#FF6B5F"]);
 });
 
-test("day colours", () => {
+test("day colours (sharp)", () => {
   const d = TOKENS.day;
-  assert.deepEqual([d["--bg"], d["--card"], d["--chip"]], ["#E7E9EC", "#FFFFFF", "#EEF0F3"]);
-  assert.deepEqual([d["--text"], d["--muted"], d["--faint"]], ["#1A1B1F", "#646872", "#7A7D85"]);
-  assert.deepEqual([d["--tungsten"], d["--alert"], d["--good"]], ["#B8650A", "#D63B2F", "#1E9E5A"]);
-  assert.equal(d["--s1"], "#3b6fd6");
+  assert.deepEqual([d["--bg"], d["--card-bg"], d["--card-edge"]], ["#EEF0F2", "#FFFFFF", "rgba(0,0,0,.06)"]);
   assert.deepEqual(Object.keys(d).sort(), Object.keys(TOKENS.night).sort());
+});
+
+test("editorial and warm", () => {
+  const e = LOOKS.editorial;
+  assert.equal(e.night["--bg"], "#101113");
+  assert.match(e.night["--card-bg"], /transparent$/);
+  assert.equal(e.night["--card-edge"], "transparent");
+  assert.ok(e.night["--surface"].startsWith("#"), "sheets and controls keep a surface");
+  assert.equal(e.day["--bg"], "#F4F3EF");
+  const w = LOOKS.warm.night;
+  assert.deepEqual([w["--bg"], w["--card-bg"], w["--card-edge"], w["--text"], w["--muted"]],
+    ["#14110E", "#211C17", "rgba(255,230,200,.08)", "#F3EDE4", "#BDB2A3"]);
+});
+
+// WCAG relative luminance and contrast of two #RRGGBB colours.
+const lum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test("every look and theme: the same keys, coral and amber, muted text readable on its card", () => {
+  const keys = Object.keys(LOOKS.sharp.night).sort();
+  for (const look of LOOK_IDS) {
+    for (const theme of ["night", "day"]) {
+      const set = LOOKS[look][theme];
+      const name = `${look}/${theme}`;
+      assert.deepEqual(Object.keys(set).filter((k) => k !== "--gap").sort(), keys, name);
+      for (const k of ["--alert", "--tungsten", "--muted", "--text", "--bg", "--surface", "--card-tone", "--seg-selected-bg", "--seg-selected-fg", "--chip-chosen-fg"]) {
+        assert.match(set[k], /^#[0-9A-F]{6}$/, `${name} ${k}`);
+      }
+      // The card a note sits on: the card's own colour, or the ground where the card has none.
+      const card = set["--card-bg"].startsWith("#") ? set["--card-bg"] : set["--bg"];
+      for (const [what, under] of [["card", card], ["bg", set["--bg"]], ["surface", set["--surface"]]]) {
+        const r = contrast(set["--muted"], under);
+        assert.ok(r >= 4.5, `${name}: muted on ${what} ${r.toFixed(2)}:1`);
+      }
+      assert.ok(contrast(set["--seg-selected-fg"], set["--seg-selected-bg"]) >= 7, `${name}: the chosen segment`);
+      // The chosen segment is the bright one at night and the dark one by day: always the strong end.
+      assert.ok(contrast(set["--seg-selected-bg"], set["--surface"]) >= 7, `${name}: chosen segment against its card`);
+      const css = tokenCss(theme === "day" ? "light" : "dark", "dashboard", "near", "geist", look);
+      assert.ok(css.includes(`--bg: ${set["--bg"]};`), name);
+      assert.match(css, /--shadow-card: [^;]*inset 0 0 0 1px/);
+    }
+  }
+});
+
+test("look: an unknown or missing value is sharp", () => {
+  assert.equal(lookOf(undefined), "sharp");
+  assert.equal(lookOf("neon"), "sharp");
+  assert.equal(lookOf("warm"), "warm");
+  assert.equal(lookTokens(undefined, "dark")["--bg"], "#0E0F11");
+  assert.equal(lookTokens("editorial", "dark")["--card"], lookTokens("editorial", "dark")["--card-bg"]);
+  assert.match(tokenCss("dark", "dashboard", "near", "geist", "editorial"), /--gap: 22px;[^]*$/);
+  assert.equal([...tokenCss("dark", "dashboard", "near", "geist", "editorial").matchAll(/--gap: (\d+)px/g)].pop()[1], "22");
 });
 
 test("scale", () => {
@@ -38,17 +88,17 @@ test("clock by ui and placement", () => {
 });
 
 test("theme selects the colour set", () => {
-  assert.match(tokenCss("dark", "dashboard", "near"), /--bg:\s*#18191C/);
-  assert.match(tokenCss("light", "dashboard", "near"), /--bg:\s*#E7E9EC/);
-  assert.doesNotMatch(tokenCss("light", "dashboard", "near"), /#18191C/);
+  assert.match(tokenCss("dark", "dashboard", "near"), /--bg:\s*#0E0F11/);
+  assert.match(tokenCss("light", "dashboard", "near"), /--bg:\s*#EEF0F2/);
+  assert.doesNotMatch(tokenCss("light", "dashboard", "near"), /#0E0F11/);
 });
 
 test("card, photo and overlay tokens per theme", () => {
-  for (const set of [TOKENS.night, TOKENS.day]) {
+  for (const set of [lookTokens("sharp", "dark"), lookTokens("sharp", "light")]) {
     for (const k of ["--shadow-card", "--on-photo", "--scrim", "--backdrop", "--shadow-pop"]) assert.ok(set[k], k);
   }
-  assert.match(tokenCss("dark", "dashboard", "near"), /--shadow-card:\s*0 10px 30px/);
-  assert.match(tokenCss("light", "dashboard", "near"), /--shadow-card:\s*0 1px 2px/);
+  assert.match(tokenCss("dark", "dashboard", "near"), /--shadow-card:\s*0 1px 2px rgba\(0,0,0/);
+  assert.match(tokenCss("light", "dashboard", "near"), /--shadow-card:\s*0 1px 2px rgba\(20,22,30/);
 });
 
 test("the font setting picks the stack", () => {

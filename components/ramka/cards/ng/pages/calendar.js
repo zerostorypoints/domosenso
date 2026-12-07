@@ -19,7 +19,7 @@ const PALETTE = ["var(--s1)", "var(--s3)", "var(--s2)", "var(--out)"];
 const CSS = `
 .cal { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: var(--gap); height: 100%; min-height: 0; }
 .cal[data-orient="portrait"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-.cal-card { min-width: 0; min-height: 0; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); color: var(--text); font-family: var(--font); overflow: hidden; }
+.cal-card { min-width: 0; min-height: 0; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card); color: var(--text); font-family: var(--font); overflow: hidden; }
 .cal-today { display: flex; flex-direction: column; padding: 22px 24px; }
 .cal .ct { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .cal .ct b { font-size: var(--t-title); font-weight: 600; white-space: nowrap; }

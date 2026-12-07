@@ -30,7 +30,7 @@ export function createToasts(el) {
 
 export const TOAST_CSS = `
 .toasts { position: absolute; z-index: 15; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 999px; background: var(--card);
+.toast { display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 999px; background: var(--surface);
   box-shadow: var(--shadow-card); font-size: var(--t-body); white-space: nowrap; pointer-events: auto; }
 .toast .chip { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--tungsten); }
 .toast b { font-weight: 500; }

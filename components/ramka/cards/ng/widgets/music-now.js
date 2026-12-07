@@ -9,7 +9,7 @@
 // the card only shows; the cover is larger.
 //
 //   mount(host, ctx, { media, controls?, now?: () => number }) -> {update, onHass, destroy, entities}
-import { attach, esc, callService } from "./base.js";
+import { attach, esc, callService, noCover } from "./base.js";
 import { icon } from "../shell/icons.js";
 import { noSkip } from "./player-panel.js";
 import { nowOf, qualityText, levelEntity, mmss } from "./music-data.js";
@@ -19,11 +19,13 @@ import * as visualStrip from "./music-visual.js";
 const CSS = `
 :host { padding: 0; display: grid; grid-template-rows: minmax(0, 1fr) 92px; grid-template-columns: minmax(0, 1fr); }
 .bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(60px) saturate(1.3); opacity: .5; pointer-events: none; }
-.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--card) 15%, transparent), color-mix(in srgb, var(--card) 62%, transparent)); }
+.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--card-tone) 15%, transparent), color-mix(in srgb, var(--card-tone) 62%, transparent)); }
 .pl, .wave { position: relative; z-index: 1; }
 .pl { display: grid; grid-template-columns: var(--cover) minmax(0, 1fr); gap: 32px; align-items: center; padding: 26px 28px 0; min-width: 0; min-height: 0; --cover: min(300px, 100%); }
 .pl img, .pl .nocover { width: 100%; aspect-ratio: 1; max-height: 100%; border-radius: 22px; object-fit: cover; display: block; box-shadow: var(--shadow-pop); }
-.pl .nocover { background: var(--chip); box-shadow: none; }
+.pl .nocover { box-shadow: none; }
+.pl .nocover svg.i { width: 30%; height: 30%; }
+.pl .nocover span { font-size: var(--t-title); }
 .pl .txt { min-width: 0; }
 .where { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sub); color: var(--muted); background: var(--chip); padding: 6px 12px 6px 10px; border-radius: 999px; max-width: 100%; }
 .where i { width: 8px; height: 8px; border-radius: 50%; background: var(--tungsten); flex: none; }
@@ -82,9 +84,10 @@ export function mount(host, ctx, opts = {}) {
     ctx = c;
     host.dataset.orient = ctx.size?.orientation ?? "landscape";
     const n = nowOf(ctx, media, now());
-    if (n.cover !== shownCover) {
-      shownCover = n.cover;
-      $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : `<div class="nocover"></div>`;
+    const art = n.cover || `none:${n.has ? n.service : ""}`;
+    if (art !== shownCover) {
+      shownCover = art;
+      $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
       $(".bgart").style.backgroundImage = n.cover ? `url("${n.cover.replace(/["\\]/g, "\\$&")}")` : "";
     }
     $(".where span").textContent = n.where;

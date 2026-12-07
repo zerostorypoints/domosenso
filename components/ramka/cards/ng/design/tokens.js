@@ -1,24 +1,138 @@
 // Ramka NG design tokens: the only place a colour or a size is written. Values follow the
 // design system's Colour and Type tables (v12-unified, v13-modes); a theme changes tokens only.
+//
+// A look is a set of tokens for night (theme dark) and day (theme light): `sharp` (near black,
+// cards a clear step lighter with a hairline and a soft top highlight), `editorial` (no card
+// backgrounds on the grid: a deep ground, thin rules and space; sheets and controls keep a
+// surface) and `warm` (tungsten greys for evenings next to lamp light). In every look coral
+// (--alert) is attention and tungsten amber (--tungsten) is on; nothing else is amber.
+//
+// Card tokens: --card-bg is a grid card's background (--card the same, for pages written before
+// the looks), --surface what sheets, toasts and option cards stand on, --card-tone the solid
+// colour a veil over cover art fades to. --card-edge (hairline), --card-highlight (inner top
+// light) and --card-shadow are joined into --shadow-card, a card's whole box-shadow.
+// Charts: --chart-line (stroke width) and --chart-fill-opacity (the fill under a line) keep them
+// calm, the numbers lead. Segments: --seg-track, the chosen option --seg-selected-bg/-fg (the
+// bright one). Chosen chips: --chip-chosen-bg/-fg/-edge, neutral. --art-empty: the tile shown
+// where a player has no artwork.
+
+const SHARP_NIGHT = {
+  "--bg": "#0E0F11", "--card-bg": "#1A1B1F", "--surface": "#1A1B1F", "--card-tone": "#1A1B1F",
+  "--chip": "#26282D", "--line": "rgba(255,255,255,.07)", "--divider": "rgba(255,255,255,.08)",
+  "--text": "#F4F3EF", "--muted": "#B3B5BC", "--faint": "#868991",
+  "--tungsten": "#FFB25B", "--alert": "#FF6B5F", "--raised": "#F2C14E", "--good": "#6FCF97",
+  "--s1": "#6B97F0", "--s2": "#F5C542", "--s3": "#4FD1B5", "--out": "#8FD3FF",
+  "--card-edge": "rgba(255,255,255,.07)", "--card-highlight": "rgba(255,255,255,.05)",
+  "--card-shadow": "0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.30)",
+  "--shadow-pop": "0 30px 80px rgba(0,0,0,.55)", "--shadow-ctl": "0 2px 8px rgba(0,0,0,.30)",
+  "--current": "#26282D", "--shadow-current": "none",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--seg-track": "rgba(255,255,255,.06)", "--seg-selected-bg": "#F4F3EF", "--seg-selected-fg": "#111215",
+  "--chip-chosen-bg": "rgba(255,255,255,.12)", "--chip-chosen-fg": "#F4F3EF", "--chip-chosen-edge": "rgba(255,255,255,.34)",
+  "--art-empty": "linear-gradient(145deg, #2C2E35, #1C1D22)",
+  "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(6,7,9,.55)",
+};
+
+const SHARP_DAY = {
+  "--bg": "#EEF0F2", "--card-bg": "#FFFFFF", "--surface": "#FFFFFF", "--card-tone": "#FFFFFF",
+  "--chip": "#EEF0F3", "--line": "rgba(20,22,30,.08)", "--divider": "rgba(0,0,0,.08)",
+  "--text": "#16171A", "--muted": "#565A63", "--faint": "#71747C",
+  "--tungsten": "#AF5F08", "--alert": "#D2392D", "--raised": "#9C6E00", "--good": "#1A8F51",
+  "--s1": "#3B6FD6", "--s2": "#C99500", "--s3": "#1FA98C", "--out": "#4AA3E0",
+  "--card-edge": "rgba(0,0,0,.06)", "--card-highlight": "rgba(255,255,255,0)",
+  "--card-shadow": "0 1px 2px rgba(20,22,30,.05), 0 8px 22px rgba(20,22,30,.06)",
+  "--shadow-pop": "0 30px 80px rgba(20,22,30,.25)", "--shadow-ctl": "0 2px 8px rgba(20,22,30,.12)",
+  "--current": "#FFFFFF", "--shadow-current": "0 4px 14px rgba(20,22,30,.08)",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--seg-track": "rgba(20,22,30,.06)", "--seg-selected-bg": "#16171A", "--seg-selected-fg": "#FFFFFF",
+  "--chip-chosen-bg": "rgba(22,23,26,.07)", "--chip-chosen-fg": "#16171A", "--chip-chosen-edge": "rgba(22,23,26,.55)",
+  "--art-empty": "linear-gradient(145deg, #E4E7EB, #F3F4F6)",
+  "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(238,240,242,.55)",
+};
+
+// Editorial: the grid's cards have no background, only a thin rule on top.
+const RULE = "linear-gradient(var(--divider), var(--divider)) top / 100% 1px no-repeat transparent";
+
+const EDITORIAL_NIGHT = {
+  "--bg": "#101113", "--card-bg": RULE, "--surface": "#1B1C20", "--card-tone": "#101113",
+  "--chip": "#212227", "--line": "rgba(255,255,255,.07)", "--divider": "rgba(255,255,255,.11)",
+  "--text": "#F4F3EF", "--muted": "#B5B6BC", "--faint": "#85878E",
+  "--tungsten": "#FFB25B", "--alert": "#FF6B5F", "--raised": "#F2C14E", "--good": "#6FCF97",
+  "--s1": "#6B97F0", "--s2": "#F5C542", "--s3": "#4FD1B5", "--out": "#8FD3FF",
+  "--card-edge": "transparent", "--card-highlight": "transparent", "--card-shadow": "0 0 0 transparent",
+  "--shadow-pop": "0 30px 80px rgba(0,0,0,.55)", "--shadow-ctl": "0 2px 8px rgba(0,0,0,.30)",
+  "--current": "#212227", "--shadow-current": "none",
+  "--chart-line": "1.6px", "--chart-fill-opacity": ".08",
+  "--seg-track": "rgba(255,255,255,.07)", "--seg-selected-bg": "#F4F3EF", "--seg-selected-fg": "#101113",
+  "--chip-chosen-bg": "rgba(255,255,255,.10)", "--chip-chosen-fg": "#F4F3EF", "--chip-chosen-edge": "rgba(255,255,255,.40)",
+  "--art-empty": "linear-gradient(145deg, #26272C, #17181B)",
+  "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(8,9,10,.6)",
+  "--gap": "22px",
+};
+
+const EDITORIAL_DAY = {
+  "--bg": "#F4F3EF", "--card-bg": RULE, "--surface": "#FBFAF7", "--card-tone": "#F4F3EF",
+  "--chip": "#E9E7E1", "--line": "rgba(20,20,20,.08)", "--divider": "rgba(20,20,20,.14)",
+  "--text": "#141414", "--muted": "#55565A", "--faint": "#6E6F73",
+  "--tungsten": "#A95B06", "--alert": "#CC3528", "--raised": "#946800", "--good": "#1A8A4E",
+  "--s1": "#3B6FD6", "--s2": "#C99500", "--s3": "#1FA98C", "--out": "#3F95D2",
+  "--card-edge": "transparent", "--card-highlight": "transparent", "--card-shadow": "0 0 0 transparent",
+  "--shadow-pop": "0 30px 80px rgba(20,20,20,.22)", "--shadow-ctl": "0 2px 8px rgba(20,20,20,.10)",
+  "--current": "#FBFAF7", "--shadow-current": "0 4px 14px rgba(20,20,20,.07)",
+  "--chart-line": "1.6px", "--chart-fill-opacity": ".08",
+  "--seg-track": "rgba(20,20,20,.06)", "--seg-selected-bg": "#141414", "--seg-selected-fg": "#F4F3EF",
+  "--chip-chosen-bg": "rgba(20,20,20,.06)", "--chip-chosen-fg": "#141414", "--chip-chosen-edge": "rgba(20,20,20,.55)",
+  "--art-empty": "linear-gradient(145deg, #E6E3DC, #F1EFEA)",
+  "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(244,243,239,.6)",
+  "--gap": "22px",
+};
+
+const WARM_NIGHT = {
+  "--bg": "#14110E", "--card-bg": "#211C17", "--surface": "#211C17", "--card-tone": "#211C17",
+  "--chip": "#2D2720", "--line": "rgba(255,230,200,.07)", "--divider": "rgba(255,230,200,.09)",
+  "--text": "#F3EDE4", "--muted": "#BDB2A3", "--faint": "#8F8577",
+  "--tungsten": "#FFB25B", "--alert": "#FF6A5C", "--raised": "#F2C14E", "--good": "#7BCF96",
+  "--s1": "#7C9CE0", "--s2": "#F0C04A", "--s3": "#5CCBB0", "--out": "#93CDEB",
+  "--card-edge": "rgba(255,230,200,.08)", "--card-highlight": "rgba(255,230,200,.05)",
+  "--card-shadow": "0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.30)",
+  "--shadow-pop": "0 30px 80px rgba(0,0,0,.55)", "--shadow-ctl": "0 2px 8px rgba(0,0,0,.30)",
+  "--current": "#2D2720", "--shadow-current": "none",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--seg-track": "rgba(255,230,200,.07)", "--seg-selected-bg": "#F3EDE4", "--seg-selected-fg": "#1A1612",
+  "--chip-chosen-bg": "rgba(255,230,200,.11)", "--chip-chosen-fg": "#F3EDE4", "--chip-chosen-edge": "rgba(255,230,200,.34)",
+  "--art-empty": "linear-gradient(145deg, #352D25, #221D18)",
+  "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(12,10,8,.55)",
+};
+
+const WARM_DAY = {
+  "--bg": "#F1ECE4", "--card-bg": "#FBF8F3", "--surface": "#FBF8F3", "--card-tone": "#FBF8F3",
+  "--chip": "#EFE9E0", "--line": "rgba(60,40,20,.09)", "--divider": "rgba(60,40,20,.10)",
+  "--text": "#1E1A15", "--muted": "#5E554A", "--faint": "#776D61",
+  "--tungsten": "#A55906", "--alert": "#C8382C", "--raised": "#946800", "--good": "#1F8A4F",
+  "--s1": "#3B6FD6", "--s2": "#C08E00", "--s3": "#1FA98C", "--out": "#4097D0",
+  "--card-edge": "rgba(60,40,20,.08)", "--card-highlight": "rgba(255,255,255,0)",
+  "--card-shadow": "0 1px 2px rgba(60,40,20,.06), 0 8px 22px rgba(60,40,20,.07)",
+  "--shadow-pop": "0 30px 80px rgba(60,40,20,.22)", "--shadow-ctl": "0 2px 8px rgba(60,40,20,.12)",
+  "--current": "#FBF8F3", "--shadow-current": "0 4px 14px rgba(60,40,20,.08)",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--seg-track": "rgba(60,40,20,.07)", "--seg-selected-bg": "#1E1A15", "--seg-selected-fg": "#FBF8F3",
+  "--chip-chosen-bg": "rgba(60,40,20,.07)", "--chip-chosen-fg": "#1E1A15", "--chip-chosen-edge": "rgba(60,40,20,.55)",
+  "--art-empty": "linear-gradient(145deg, #E9E1D5, #F5F0E8)",
+  "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(241,236,228,.55)",
+};
+
+export const LOOK_IDS = ["sharp", "editorial", "warm"];
+export const DEFAULT_LOOK = "sharp";
+
+export const LOOKS = {
+  sharp: { night: SHARP_NIGHT, day: SHARP_DAY },
+  editorial: { night: EDITORIAL_NIGHT, day: EDITORIAL_DAY },
+  warm: { night: WARM_NIGHT, day: WARM_DAY },
+};
+
 export const TOKENS = {
-  night: {
-    "--bg": "#18191C", "--card": "#232428", "--chip": "#303136", "--line": "rgba(255,255,255,.07)",
-    "--text": "#F4F3EF", "--muted": "#9D9FA7", "--faint": "#6C6E76",
-    "--tungsten": "#FFB25B", "--alert": "#FF6257", "--raised": "#F2C14E", "--good": "#6FCF97",
-    "--s1": "#5b8def", "--s2": "#f5c542", "--s3": "#4fd1b5", "--out": "#8fd3ff",
-    "--shadow-card": "0 10px 30px rgba(0,0,0,.22)", "--shadow-pop": "0 30px 80px rgba(0,0,0,.45)",
-    "--shadow-ctl": "0 2px 8px rgba(0,0,0,.18)", "--current": "#303136", "--shadow-current": "none",
-    "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(8,9,12,.5)",
-  },
-  day: {
-    "--bg": "#E7E9EC", "--card": "#FFFFFF", "--chip": "#EEF0F3", "--line": "rgba(20,22,30,.08)",
-    "--text": "#1A1B1F", "--muted": "#646872", "--faint": "#7A7D85",
-    "--tungsten": "#B8650A", "--alert": "#D63B2F", "--raised": "#A87700", "--good": "#1E9E5A",
-    "--s1": "#3b6fd6", "--s2": "#c99500", "--s3": "#1fa98c", "--out": "#4aa3e0",
-    "--shadow-card": "0 1px 2px rgba(20,22,30,.06), 0 12px 28px rgba(20,22,30,.08)", "--shadow-pop": "0 30px 80px rgba(20,22,30,.25)",
-    "--shadow-ctl": "0 2px 8px rgba(20,22,30,.12)", "--current": "#FFFFFF", "--shadow-current": "0 4px 14px rgba(20,22,30,.08)",
-    "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(231,233,236,.55)",
-  },
+  night: SHARP_NIGHT,
+  day: SHARP_DAY,
   scale: {
     "--v-hero": "96px", "--v-l": "64px", "--v-m": "48px", "--v-s": "32px", "--v-xs": "24px",
     "--t-h1": "30px", "--t-title": "18px", "--t-body": "16px", "--t-sub": "14px", "--t-cap": "13px",
@@ -27,6 +141,20 @@ export const TOKENS = {
     "--gap": "14px", "--r-card": "22px", "--r-ctl": "14px",
   },
 };
+
+// The look a value names, or the default for anything else.
+export const lookOf = (v) => (LOOK_IDS.includes(v) ? v : DEFAULT_LOOK);
+
+// One look's colours for a theme, with what is derived from them: --card (= --card-bg) and
+// --shadow-card (the card's shadow, its hairline and its top highlight).
+export function lookTokens(look, theme) {
+  const set = LOOKS[lookOf(look)][theme === "light" ? "day" : "night"];
+  return {
+    ...set,
+    "--card": set["--card-bg"],
+    "--shadow-card": `${set["--card-shadow"]}, inset 0 0 0 1px ${set["--card-edge"]}, inset 0 1px 0 ${set["--card-highlight"]}`,
+  };
+}
 
 const FONT_STACK = {
   geist: '"Geist", system-ui, sans-serif',
@@ -40,14 +168,14 @@ const decls = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v};`).join(" ");
 export const clockSize = (ui, placement) => (ui === "ambient" ? (placement === "far" ? 84 : 64) : 30);
 
 // The font setting picks the stack (geist, system, own); without one the Ramka's own Geist.
-export function tokenCss(theme, ui, placement, font = "geist") {
-  const colours = theme === "light" ? TOKENS.day : TOKENS.night;
-  return `:host { ${decls(colours)} ${decls(TOKENS.scale)} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
+// The look's tokens come after the scale, so a look may change a size (editorial's wider gap).
+export function tokenCss(theme, ui, placement, font = "geist", look = DEFAULT_LOOK) {
+  return `:host { ${decls(TOKENS.scale)} ${decls(lookTokens(look, theme))} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
 }
 
 // A constructable stylesheet where the environment has one; otherwise an object carrying the same text.
-export function tokenSheet(theme, ui, placement, font) {
-  const css = tokenCss(theme, ui, placement, font);
+export function tokenSheet(theme, ui, placement, font, look) {
+  const css = tokenCss(theme, ui, placement, font, look);
   if (typeof CSSStyleSheet === "function" && "replaceSync" in CSSStyleSheet.prototype) {
     try {
       const sheet = new CSSStyleSheet();

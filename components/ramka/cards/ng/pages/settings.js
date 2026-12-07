@@ -18,26 +18,26 @@ const DEVICE_KEY = { light: "ng.settings.controls.device_light", cover: "ng.sett
 
 const CSS = `
 .sets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
-.opt { padding: 18px 20px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); min-width: 0; }
+.opt { padding: 18px 20px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); min-width: 0; }
 .head { display: flex; align-items: center; gap: 14px; }
-.head .chip { width: 40px; height: 40px; border-radius: var(--r-ctl); background: var(--chip); color: var(--tungsten); display: grid; place-items: center; flex: none; }
+.head .chip { width: 40px; height: 40px; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); display: grid; place-items: center; flex: none; }
 .head .title { font-size: var(--t-title); font-weight: 600; }
 .head .sub { font-size: var(--t-sub); color: var(--muted); margin-top: 2px; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.seg { display: flex; background: var(--chip); border-radius: var(--r-ctl); padding: 4px; }
+.seg { display: flex; background: var(--seg-track); border-radius: var(--r-ctl); padding: 4px; }
 .seg.wide { margin-top: 14px; }
 .seg.wide button { flex: 1; }
 .seg button { font: inherit; font-size: var(--t-ctl); color: var(--muted); background: none; border: 0; padding: 9px 16px; border-radius: 11px; cursor: pointer; white-space: nowrap; }
-.seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow-ctl); }
+.seg button[aria-pressed="true"] { background: var(--seg-selected-bg); color: var(--seg-selected-fg); font-weight: 600; box-shadow: var(--shadow-ctl); }
 .seg button:disabled { opacity: .45; cursor: default; }
 .ckl { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
-.ckl button { font: inherit; font-size: var(--t-ctl); color: var(--text); border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--chip); }
-.ckl button.on { background: color-mix(in oklab, var(--tungsten) 16%, var(--chip)); color: var(--tungsten); }
+.ckl button { font: inherit; font-size: var(--t-ctl); color: var(--muted); border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--chip); }
+.ckl button.on { background: var(--chip-chosen-bg); color: var(--chip-chosen-fg); box-shadow: inset 0 0 0 1px var(--chip-chosen-edge); }
 .ckl button.on::before { content: "\\2713"; }
 .warn { margin-top: 10px; font-size: var(--t-sub); color: var(--alert); }
 .fontrow { display: flex; gap: 10px; margin-top: 10px; }
 .fontrow button { flex: 1; border: 2px solid transparent; background: var(--chip); border-radius: var(--r-ctl); padding: 12px 14px; cursor: pointer; text-align: left; color: var(--text); font: inherit; }
-.fontrow button[aria-pressed="true"] { border-color: var(--tungsten); }
+.fontrow button[aria-pressed="true"] { border-color: var(--seg-selected-bg); }
 .fontrow b { display: block; font-size: var(--t-sheet); font-weight: 300; letter-spacing: -0.02em; }
 .fontrow span { font-size: var(--t-cap); color: var(--muted); }
 `;

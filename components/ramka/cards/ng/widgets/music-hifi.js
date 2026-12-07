@@ -10,13 +10,13 @@
 //   mount(host, ctx, { feed, page: "system" | "room", player, still?, step?(dir) })
 import { language } from "../../lib/i18n.js";
 import { HiFiContextView } from "../../lib/hifisync-context.js";
-import { attach, esc, pictureOf } from "./base.js";
+import { attach, esc, pictureOf, noCover } from "./base.js";
 import { positionOf } from "../../lib/now-playing.js";
 
 const CSS = `
 :host { padding: 22px 24px; }
 .bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(60px) saturate(1.3); opacity: .5; pointer-events: none; }
-.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 35%, transparent), color-mix(in srgb, var(--card) 78%, transparent)); }
+.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card-tone) 35%, transparent), color-mix(in srgb, var(--card-tone) 78%, transparent)); }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .ctx { flex: 1; min-height: 0; margin: 10px 0; border-radius: var(--r-ctl); overflow: hidden; background: transparent; }
 .ctx[data-still] { pointer-events: none; }
@@ -25,7 +25,8 @@ const CSS = `
 .empty { margin: auto; font-size: var(--t-body); color: var(--muted); text-align: center; }
 .strip { display: flex; align-items: center; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); min-width: 0; }
 .strip img, .strip .nocover { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex: none; }
-.strip .nocover { background: var(--chip); }
+.strip .nocover span { display: none; }
+.strip .nocover svg.i { width: 22px; height: 22px; }
 .strip div { min-width: 0; }
 .strip b { display: block; font-size: var(--t-body); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip span { display: block; font-size: var(--t-cap); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -83,7 +84,7 @@ export function mount(host, ctx, opts = {}) {
     const has = s.available && (s.value === "playing" || s.value === "paused") && a.media_title;
     const cover = has ? pictureOf(ctx, s) : null;
     const at = has ? positionOf(s.value, a) : null;
-    strip.innerHTML = `${cover ? `<img alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
+    strip.innerHTML = `${cover ? `<img alt="" src="${esc(cover)}">` : noCover(has ? s : null)}`
       + `<div><b>${esc(has ? a.media_title : ctx.t("ng.ambient.not_playing"))}</b><span>${esc(has ? a.media_artist ?? "" : "")}</span></div>`
       + `<div class="pbar"><i style="width:${at ? ((100 * at.pos) / at.dur).toFixed(1) : 0}%"></i></div>`;
     const bg = body.querySelector(".bgart");

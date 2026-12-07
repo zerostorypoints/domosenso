@@ -290,11 +290,22 @@ test("long pill label ellipsizes", () => {
   assert.match(rule(".attn span"), /white-space:\s*nowrap/);
 });
 
+test("the card config's look picks the token set; sharp without one", () => {
+  const sharp = appOf(hassOf());
+  assert.match(sharp.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#0E0F11/);
+  assert.equal(sharp.shadowRoot.querySelector(".stage").dataset.look, "sharp");
+  const warm = appOf(hassOf(), { ...CONFIG, look: "warm" });
+  assert.match(warm.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#14110E/);
+  assert.equal(warm.shadowRoot.querySelector(".stage").dataset.look, "warm");
+  const odd = appOf(hassOf(), { ...CONFIG, look: "neon" });
+  assert.equal(odd.shadowRoot.querySelector(".stage").dataset.look, "sharp");
+});
+
 test("theme, ui and placement and the font set the tokens", () => {
   const hass = hassOf({ over: { "input_select.r_theme": st("light"), "input_select.r_font": st("system") } });
   const app = appOf(hass);
   const tokens = app.shadowRoot.querySelector("style[data-tokens]").textContent;
-  assert.match(tokens, /--bg:\s*#E7E9EC/);
+  assert.match(tokens, /--bg:\s*#EEF0F2/);
   assert.match(tokens, /--t-clock:\s*84px/);
   assert.match(tokens, /--font:\s*system-ui/);
 });
@@ -345,7 +356,7 @@ test("a Settings choice shows at once in the app", () => {
   click($(app, '[data-set="theme"] [data-v="light"]'));
   assert.deepEqual(writes(hass), [["input_select.r_theme", "light"]]);
   assert.equal($(app, '[data-set="theme"] [aria-pressed="true"]').dataset.v, "light");
-  assert.match(app.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#E7E9EC/);
+  assert.match(app.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#EEF0F2/);
 });
 
 test("a detached app fires no refresh: Ambient's rotation stops", () => {

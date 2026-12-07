@@ -45,9 +45,9 @@ export const HEADER_CSS = `
 .wx { display: flex; align-items: center; gap: 8px; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; flex: none; }
 .wx svg.i { width: 20px; height: 20px; }
 .time { font-size: var(--t-clock); font-weight: 300; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
-.seg { display: flex; background: var(--chip); border-radius: var(--r-ctl); padding: 4px; flex: none; }
+.seg { display: flex; background: var(--seg-track); border-radius: var(--r-ctl); padding: 4px; flex: none; }
 .seg button { font: inherit; font-size: var(--t-ctl); color: var(--muted); background: none; border: 0; padding: 9px 16px; border-radius: 11px; cursor: pointer; white-space: nowrap; }
-.seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow-ctl); }
+.seg button[aria-pressed="true"] { background: var(--seg-selected-bg); color: var(--seg-selected-fg); font-weight: 600; box-shadow: var(--shadow-ctl); }
 .cbtn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 18px; background: var(--chip); color: var(--text); padding: 14px 18px;
   font: inherit; font-size: var(--t-title); cursor: pointer; white-space: nowrap; flex: none; }
 .cbtn svg.i { width: 22px; height: 22px; color: var(--tungsten); }

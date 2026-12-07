@@ -179,3 +179,20 @@ test("This device remembers this screen in localStorage and forgets it", () => {
   assert.equal(window.localStorage.getItem(key), null);
   assert.equal(act("forget").disabled, true);
 });
+
+test("the chosen segment is the bright one (--seg-selected-*), chosen chips are neutral, not amber", () => {
+  const { host } = setup();
+  const css = host.querySelector("style").textContent;
+  const rule = (sel) => css.split("\n").find((l) => l.startsWith(sel)) ?? "";
+  assert.match(rule(".seg {"), /background: var\(--seg-track\)/);
+  const chosen = rule('.seg button[aria-pressed="true"]');
+  assert.match(chosen, /background: var\(--seg-selected-bg\)/);
+  assert.match(chosen, /color: var\(--seg-selected-fg\)/);
+  assert.doesNotMatch(chosen, /var\(--card\)/);
+  const chip = rule(".ckl button.on");
+  assert.match(chip, /background: var\(--chip-chosen-bg\)/);
+  assert.match(chip, /color: var\(--chip-chosen-fg\)/);
+  assert.match(chip, /var\(--chip-chosen-edge\)/);
+  assert.doesNotMatch(chip, /--tungsten/);
+  assert.match(rule(".ckl button.on::before"), /2713/);
+});

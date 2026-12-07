@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { demoHass, ctxOf, hostOf, text, NOW, local } from "./testing/demo.mjs";
 import { event, playing } from "./mini-card.js";
+import { cssOf } from "./base.js";
 
 const cal = { entities: ["calendar.family"], now: () => NOW };
 const gone = { state: "unavailable", attributes: {} };
@@ -81,4 +82,25 @@ test("far, paused and playing patch the label without a new cover", () => {
   w.update(ctxOf(demoHass({ "media_player.living": { ...base, state: "paused" } })));
   assert.equal(text(host), "Paused Slow Tide");
   assert.equal(host.shadowRoot.querySelector("img.cover"), cover);
+});
+
+test("near, a player without artwork shows its app's name on a soft tile, never an empty box", () => {
+  const host = hostOf();
+  const netflix = { state: "playing", attributes: { media_title: "Episode 4", app_name: "Netflix" } };
+  const w = playing.mount(host, ctxOf(demoHass({ "media_player.living": netflix })), { player: "media_player.living", variant: "near" });
+  const tile = host.shadowRoot.querySelector(".nocover");
+  assert.ok(tile, "a tile stands where the cover would be");
+  assert.equal(tile.querySelector("span").textContent, "Netflix");
+  assert.ok(tile.querySelector("svg"), "with the music note");
+  assert.equal(host.shadowRoot.querySelector("img"), null);
+  // The tile's background is the look's art token, not the plain chip grey.
+  assert.match(cssOf(host.shadowRoot), /\.nocover \{[^}]*background: var\(--art-empty\)/);
+  // A source (a TV input) names the tile when there is no app.
+  w.update(ctxOf(demoHass({ "media_player.living": { state: "playing", attributes: { media_title: "News", source: "HDMI 1" } } })));
+  assert.equal(host.shadowRoot.querySelector(".nocover span").textContent, "HDMI 1");
+  // Nothing playing: the note alone, still not an empty box.
+  w.update(ctxOf(demoHass({ "media_player.living": { state: "off", attributes: {} } })));
+  assert.ok(host.shadowRoot.querySelector(".nocover svg"));
+  assert.equal(host.shadowRoot.querySelector(".nocover span"), null);
+  w.destroy();
 });

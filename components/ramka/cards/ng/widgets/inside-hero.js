@@ -97,7 +97,7 @@ export function mount(host, ctx, opts = {}) {
       svg.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, `${value(t, 1)}°`));
     }
     const d = path(line, X0, X1, Y0, Y1, lo, hi);
-    svg.append(el("path", { d: `${d} L${X1} ${Y1} L${X0} ${Y1}Z`, fill: fade(svg, "var(--s1)", 0.35) }), el("path", { d, class: "ln", stroke: "var(--s1)" }));
+    svg.append(el("path", { d: `${d} L${X1} ${Y1} L${X0} ${Y1}Z`, fill: fade(svg, "var(--s1)") }), el("path", { d, class: "ln", stroke: "var(--s1)" }));
     if (out.length > 1) {
       const [olo, ohi] = range(out, 0.1, 4);
       svg.append(el("text", { x: 0, y: O0 + 10 }, ctx.t("ng.ambient.outside")),

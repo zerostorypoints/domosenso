@@ -44,7 +44,7 @@ export const SHEET_CSS = `
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .sheet.on { display: grid; }
 .sheet .card { width: min(820px, calc(100% - 48px)); max-height: calc(100% - 48px); overflow: auto; display: flex; flex-direction: column;
-  padding: 24px 26px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-pop); }
+  padding: 24px 26px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-pop); }
 .sh { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .sh b { font-size: var(--t-sheet); font-weight: 600; white-space: nowrap; }
 .sh span { font-size: var(--t-sub); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

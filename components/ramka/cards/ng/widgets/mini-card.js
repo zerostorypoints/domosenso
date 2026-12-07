@@ -8,7 +8,7 @@
 //   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
 //   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, now?: () => Date })
 import { formatDate } from "../../lib/i18n.js";
-import { attach, esc, pictureOf, callService } from "./base.js";
+import { attach, esc, pictureOf, callService, noCover } from "./base.js";
 import { icon } from "../shell/icons.js";
 
 const MINI_CSS = `
@@ -22,12 +22,12 @@ img.cover { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; f
 const MUSIC_CSS = `
 :host { padding: 18px; }
 .bgart { position: absolute; inset: -40px; background: center / cover no-repeat; filter: blur(40px) saturate(1.3); opacity: .55; }
-.veil { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 20%, transparent), color-mix(in srgb, var(--card) 72%, transparent)); }
+.veil { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--card-tone) 20%, transparent), color-mix(in srgb, var(--card-tone) 72%, transparent)); }
 .bgart, .veil { pointer-events: none; }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 img.cover { width: 92px; height: 92px; border-radius: var(--r-ctl); object-fit: cover;
   box-shadow: var(--shadow-card); }
-.nocover { width: 92px; height: 92px; border-radius: var(--r-ctl); background: var(--chip); }
+.nocover { width: 92px; height: 92px; border-radius: var(--r-ctl); }
 .track { margin-top: 12px; min-width: 0; }
 .track b { display: block; font-size: var(--t-amb-pill); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track span { display: block; font-size: var(--t-sub); color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -113,13 +113,14 @@ export const playing = {
       const ctl = near && opts.control && on ? (s.value === "playing" ? "pause" : "play") : null;
       // The DOM is rebuilt only when what it shows changes (title, cover, a progress bar or not, the
       // button); a position or volume change patches the text and the bar, so the cover never flickers.
-      const key = JSON.stringify([title, cover, p == null, ctl]);
+      const source = on && !cover ? s.attrs.app_name || s.attrs.source || "" : "";
+      const key = JSON.stringify([title, cover, source, p == null, ctl]);
       if (key !== drawn) {
         drawn = key;
         body.innerHTML = !near
           ? `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : ""}<div class="mi"><span data-l></span><b>${esc(title)}</b></div>`
           : `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
-            + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
+            + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : noCover(on ? s : null)}`
             + `<div class="track"><b>${esc(title)}</b><span data-l></span></div>`
             + `${p == null && !ctl ? "" : `<div class="hctl">${p == null ? "" : `<div class="prog"><i></i></div>`}`
               + `${ctl ? `<button class="hplay" data-do="${ctl}" aria-label="${esc(ctx.t(`ng.controls.${ctl}`))}">${icon(ctl)}</button>` : ""}</div>`}</div>`;

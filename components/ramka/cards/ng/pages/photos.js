@@ -19,7 +19,7 @@ import { captionOf } from "../widgets/photo-card.js";
 const CSS = `
 .ph { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--gap); height: 100%; min-height: 0; }
 .ph[data-orient="portrait"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-.ph-frame, .ph-side { position: relative; min-width: 0; min-height: 0; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); color: var(--text); overflow: hidden; }
+.ph-frame, .ph-side { position: relative; min-width: 0; min-height: 0; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card); color: var(--text); overflow: hidden; }
 .ph-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
 .ph-frame img.on { opacity: 1; }
 .ph-frame .shade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--scrim), transparent 40%); }

@@ -113,7 +113,7 @@ export function mount(host, ctx, opts = {}) {
     if (od) {
       // The soft fill under one unbroken line; a line with gaps is drawn without it.
       if (od.lastIndexOf("M") === 0) {
-        svg.append(el("path", { d: `${od} L${X(out[out.length - 1][0]).toFixed(1)} ${O1} L${X(out[0][0]).toFixed(1)} ${O1}Z`, fill: "var(--out)", opacity: 0.1, class: "oa" }));
+        svg.append(el("path", { d: `${od} L${X(out[out.length - 1][0]).toFixed(1)} ${O1} L${X(out[0][0]).toFixed(1)} ${O1}Z`, fill: "var(--out)", style: "opacity: var(--chart-fill-opacity)", class: "oa" }));
       }
       svg.append(el("path", { d: od, class: "ln", stroke: "var(--out)", "stroke-width": 2 }));
     }

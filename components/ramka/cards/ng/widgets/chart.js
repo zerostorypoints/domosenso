@@ -35,10 +35,12 @@ export function path(vals, x0, x1, y0, y1, lo, hi) {
 }
 
 let gradients = 0;
-export function fade(svg, color, opacity = 0.32) {
+// The fill under a line: the look's --chart-fill-opacity at the top, nothing at the bottom, so the
+// numbers lead and the chart stays calm.
+export function fade(svg, color) {
   const id = `ng-fade-${++gradients}`;
   const g = el("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 });
-  g.append(el("stop", { offset: 0, "stop-color": color, "stop-opacity": opacity }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0 }));
+  g.append(el("stop", { offset: 0, "stop-color": color, style: "stop-opacity: var(--chart-fill-opacity)" }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0 }));
   const defs = el("defs");
   defs.append(g);
   svg.append(defs);
@@ -66,7 +68,7 @@ export function spark(svg, vals, color, { lo, hi, limit, label } = {}) {
     if (label && H > 70) svg.append(el("text", { x: W, y: Y(limit) - 5, "text-anchor": "end" }, label));
   }
   svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, fill: fade(svg, color) }),
-    el("path", { d, fill: "none", stroke: color, "stroke-width": 2.2, "stroke-linecap": "round" }),
+    el("path", { d, class: "ln", fill: "none", stroke: color }),
     el("circle", { cx: W - 4, cy: Y(vals[vals.length - 1]), r: 4, fill: color }));
   return true;
 }

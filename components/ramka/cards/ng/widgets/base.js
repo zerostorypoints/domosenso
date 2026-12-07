@@ -22,7 +22,7 @@ function sheetOf(css) {
 
 export const CARD_CSS = `
 :host { display: flex; flex-direction: column; position: relative; box-sizing: border-box; min-width: 0; min-height: 0;
-  overflow: hidden; padding: 18px 20px; border-radius: var(--r-card); background: var(--card); color: var(--text);
+  overflow: hidden; padding: 18px 20px; border-radius: var(--r-card); background: var(--card-bg); color: var(--text);
   font-family: var(--font); box-shadow: var(--shadow-card);
   -webkit-tap-highlight-color: transparent; }
 :host([data-go]) { cursor: pointer; }
@@ -35,7 +35,11 @@ export const CARD_CSS = `
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 svg text { fill: var(--faint); font: var(--t-cap) var(--font); }
 svg .grid { stroke: var(--line); stroke-width: 1; }
-.ln { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.ln { fill: none; stroke-width: var(--chart-line); stroke-linejoin: round; stroke-linecap: round; }
+.nocover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; overflow: hidden;
+  background: var(--art-empty); color: var(--muted); text-align: center; }
+.nocover svg.i { width: 30px; height: 30px; stroke-width: 1.5; }
+.nocover span { display: block; max-width: 100%; font-size: var(--t-cap); color: var(--muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab { font-variant-numeric: tabular-nums; }
 `;
 
@@ -66,6 +70,15 @@ export function cssOf(root) {
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+
+// What stands where a player has no artwork (Netflix, a TV input): a soft tile with the music
+// note and the app's or the source's name, never an empty box.
+const NOTE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+export function noCover(s) {
+  const a = s?.attrs ?? {};
+  const name = String(a.app_name || a.source || "").trim();
+  return `<div class="nocover" data-nocover${name ? ` title="${esc(name)}"` : ""}>${NOTE}${name ? `<span>${esc(name)}</span>` : ""}</div>`;
+}
 
 export const CHEVRON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 

@@ -6,7 +6,7 @@
 // now-playing card does. Off or not reachable, the transport and the volume are disabled.
 //
 //   opts: { player, label?, service_sensor?, no_skip?: text | [text], calendar?: bool, now?: () => Date }
-import { attach, esc, header, pictureOf, callService, CONTROL_CSS } from "./base.js";
+import { attach, esc, header, pictureOf, callService, CONTROL_CSS, noCover } from "./base.js";
 import { morph } from "./morph.js";
 import { icon } from "../shell/icons.js";
 import { clock } from "./timers-card.js";
@@ -14,11 +14,11 @@ import { clock } from "./timers-card.js";
 const CSS = `${CONTROL_CSS}
 :host { overflow: hidden; }
 .bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(50px) saturate(1.3); opacity: .4; pointer-events: none; }
-.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 10%, transparent), color-mix(in srgb, var(--card) 65%, transparent)); }
+.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card-tone) 10%, transparent), color-mix(in srgb, var(--card-tone) 65%, transparent)); }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .np { display: flex; gap: 14px; align-items: center; margin-top: 12px; min-width: 0; }
 .np img, .np .nocover { width: 132px; height: 132px; border-radius: 12px; object-fit: cover; flex: none; box-shadow: var(--shadow-card); }
-.np .nocover { background: var(--chip); box-shadow: none; }
+.np .nocover { box-shadow: none; }
 .np div { min-width: 0; }
 .np b { display: block; font-size: var(--t-amb-pill); font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .np span { display: block; font-size: var(--t-sub); color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -84,7 +84,7 @@ export function mount(host, ctx, opts = {}) {
     const cal = opts.calendar ? `<button class="btn" data-go="calendar">${icon("calendar")}${esc(ctx.t("ng.rail.calendar"))}</button>` : "";
     morph(body, `<div class="bgart" aria-hidden="true"${cover ? ` style="background-image:url(&quot;${esc(cover.replace(/["\\]/g, "\\$&"))}&quot;)"` : ""}></div><div class="veil"></div><div class="fg">`
       + header(ctx.t("ng.rail.music"), opts.label ?? "", false)
-      + `<div class="np">${cover ? `<img alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
+      + `<div class="np">${cover ? `<img alt="" src="${esc(cover)}">` : noCover(has ? s : null)}`
       + `<div><b>${esc(title)}</b><span>${esc(has ? a.media_artist ?? "" : "")}</span>${where ? `<em>${esc(where)}</em>` : ""}</div></div>`
       + `<div class="tport${skip ? "" : " one"}">${skip ? b("prev", "prev") : ""}${pp}${skip ? b("next", "next") : ""}</div>`
       + `<div class="volrow">${b("quieter", "minus")}<div class="lv tab">${vol ?? "—"}<small>${esc(ctx.t("ng.controls.volume"))}</small></div>${b("louder", "plus")}</div>`

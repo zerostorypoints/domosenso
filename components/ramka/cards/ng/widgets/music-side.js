@@ -4,14 +4,15 @@
 // when the finger lifts; it is a `role="slider"`, so a swipe that starts on it steps no view.
 //
 //   mount(host, ctx, { media }) -> {update, destroy, entities}
-import { attach, esc, header, callService } from "./base.js";
+import { attach, esc, header, callService, noCover } from "./base.js";
 import { queueOf, drawsOf, metersOf } from "./music-data.js";
 
 const CSS = `
 .qlist { margin-top: 10px; }
 .qi { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
 .qi img, .qi .nocover { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex: none; }
-.qi .nocover { background: var(--chip); }
+.qi .nocover span { display: none; }
+.qi .nocover svg.i { width: 22px; height: 22px; }
 .qi div { min-width: 0; }
 .qi b { display: block; font-size: var(--t-body); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qi span { display: block; font-size: var(--t-cap); color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -43,7 +44,7 @@ export function mount(host, ctx, opts = {}) {
     if (queue?.length) {
       const more = queue.length > UP_NEXT ? ctx.t("ng.music.more", { count: queue.length - UP_NEXT }) : "";
       html += header(ctx.t("ng.music.up_next"), more, false) + `<div class="qlist">`
-        + queue.slice(0, UP_NEXT).map((i) => `<div class="qi">${i.image ? `<img alt="" src="${esc(i.image)}">` : `<div class="nocover"></div>`}`
+        + queue.slice(0, UP_NEXT).map((i) => `<div class="qi">${i.image ? `<img alt="" src="${esc(i.image)}">` : noCover(null)}`
           + `<div><b>${esc(i.title)}</b><span>${esc(i.artist)}</span></div><em>${esc(i.duration)}</em></div>`).join("") + `</div>`;
     }
     html += drawsOf(ctx).map((d) => `<div class="draw"><span>${esc(d.name ? ctx.t("ng.music.draws", { name: d.name }) : ctx.t("ng.music.draws_hifi"))}</span><b>${esc(d.text)}</b></div>`).join("");
