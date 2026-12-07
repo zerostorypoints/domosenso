@@ -875,6 +875,65 @@
       "settings": "Einstellungen",
       "air_attention": "Luft, braucht Aufmerksamkeit"
     },
+    "plants": {
+      "sub_fine": "Allen Pflanzen geht es gut",
+      "sub_water": "{name} braucht Wasser",
+      "sub_one": "{name}: {action}",
+      "sub_many": "{count} Pflanzen brauchen etwas, zuerst {name}",
+      "no_reading": "Kein Messwert",
+      "all_good": "Alles gut",
+      "water_under": "giessen unter {min} %",
+      "moisture_days": "Bodenfeuchte der letzten {count} Tage",
+      "dots": "{count} Pflanzen, Seite {page} von {pages}"
+    },
+    "status": {
+      "since": "seit {time}",
+      "for": "seit {duration}",
+      "lights": "Licht",
+      "lights_on": "{count} an",
+      "lights_off": "Alle aus",
+      "mains": "Netz",
+      "left": "noch {time}",
+      "min_left": "Min. übrig",
+      "ready_at": "fertig um {time}",
+      "dish_history": "Frühere Durchläufe warten auf die Zuordnung",
+      "sub_open": "{name} ist seit {duration} offen",
+      "sub_jammed": "{name} klemmt",
+      "sub_unlocked": "{name} seit {time} entriegelt",
+      "sub_dish_who": "Der Geschirrspüler ist fertig: Wer hat ausgeräumt?",
+      "sub_dish_ready": "Der Geschirrspüler ist um {time} fertig",
+      "sub_printing": "{name} druckt, noch {time}",
+      "sub_fine": "Alles zu, nichts läuft",
+      "now": "jetzt",
+      "power": "Leistung",
+      "voltage": "Spannung, rechte Skala",
+      "ranges": {
+        "4h": "4 h",
+        "24h": "24 h",
+        "7d": "7 Tage",
+        "30d": "30 Tage"
+      },
+      "range_sub": {
+        "4h": "Leistung, letzte 4 Stunden",
+        "24h": "Leistung, letzte 24 Stunden",
+        "7d": "Leistung, letzte 7 Tage",
+        "30d": "Leistung, letzte 30 Tage"
+      },
+      "events": {
+        "open": "offen",
+        "preparing": "Vorbereitung",
+        "printing": "Druck",
+        "paused": "Pause"
+      },
+      "started": "Gestartet",
+      "draws": "Zieht jetzt",
+      "this_run": "Dieser Durchlauf",
+      "rinse_low": "Klarspüler fast leer: vor dem nächsten Durchlauf nachfüllen.",
+      "stage": "Phase",
+      "layer": "Schicht",
+      "time_left": "Restzeit",
+      "job": "Auftrag"
+    },
     "climate": {
       "day": "24 Std.",
       "week": "7 Tage",

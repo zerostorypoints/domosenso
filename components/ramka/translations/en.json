@@ -875,6 +875,65 @@
       "settings": "Settings",
       "air_attention": "Air, needs attention"
     },
+    "plants": {
+      "sub_fine": "Every plant is fine",
+      "sub_water": "{name} needs water",
+      "sub_one": "{name}: {action}",
+      "sub_many": "{count} plants need something, {name} first",
+      "no_reading": "No reading",
+      "all_good": "All good",
+      "water_under": "water under {min} %",
+      "moisture_days": "{count} days of soil moisture",
+      "dots": "{count} plants, page {page} of {pages}"
+    },
+    "status": {
+      "since": "since {time}",
+      "for": "for {duration}",
+      "lights": "Lights",
+      "lights_on": "{count} on",
+      "lights_off": "All off",
+      "mains": "Mains",
+      "left": "{time} left",
+      "min_left": "min left",
+      "ready_at": "ready at {time}",
+      "dish_history": "Past cycles wait for who unloaded",
+      "sub_open": "{name} has been open for {duration}",
+      "sub_jammed": "{name} is jammed",
+      "sub_unlocked": "{name} unlocked since {time}",
+      "sub_dish_who": "The dishwasher has finished: who unloaded it?",
+      "sub_dish_ready": "The dishwasher is ready at {time}",
+      "sub_printing": "{name} printing, {time} left",
+      "sub_fine": "Everything closed, nothing running",
+      "now": "now",
+      "power": "Power",
+      "voltage": "Voltage, right scale",
+      "ranges": {
+        "4h": "4 h",
+        "24h": "24 h",
+        "7d": "7 days",
+        "30d": "30 days"
+      },
+      "range_sub": {
+        "4h": "power, last 4 hours",
+        "24h": "power, last 24 hours",
+        "7d": "power, last 7 days",
+        "30d": "power, last 30 days"
+      },
+      "events": {
+        "open": "open",
+        "preparing": "preparing",
+        "printing": "printing",
+        "paused": "paused"
+      },
+      "started": "Started",
+      "draws": "Draws now",
+      "this_run": "This run",
+      "rinse_low": "Rinse aid is low: refill it before the next run.",
+      "stage": "Stage",
+      "layer": "Layer",
+      "time_left": "Time left",
+      "job": "Job"
+    },
     "climate": {
       "day": "24 h",
       "week": "7 days",

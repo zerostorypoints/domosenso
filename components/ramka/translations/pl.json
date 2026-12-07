@@ -875,6 +875,65 @@
       "settings": "Ustawienia",
       "air_attention": "Powietrze, wymaga uwagi"
     },
+    "plants": {
+      "sub_fine": "Wszystkie rośliny mają się dobrze",
+      "sub_water": "{name} potrzebuje wody",
+      "sub_one": "{name}: {action}",
+      "sub_many": "Roślin, które czegoś potrzebują: {count}, najpierw {name}",
+      "no_reading": "Brak odczytu",
+      "all_good": "Wszystko dobrze",
+      "water_under": "podlać poniżej {min} %",
+      "moisture_days": "Wilgotność gleby, {count} dni",
+      "dots": "Roślin: {count}, strona {page} z {pages}"
+    },
+    "status": {
+      "since": "od {time}",
+      "for": "od {duration}",
+      "lights": "Światła",
+      "lights_on": "włączone: {count}",
+      "lights_off": "Wszystkie wyłączone",
+      "mains": "Sieć",
+      "left": "zostało {time}",
+      "min_left": "min do końca",
+      "ready_at": "gotowe o {time}",
+      "dish_history": "Wcześniejsze cykle czekają na przypisanie",
+      "sub_open": "{name} otwarte od {duration}",
+      "sub_jammed": "{name} zablokowany",
+      "sub_unlocked": "{name} otwarty od {time}",
+      "sub_dish_who": "Zmywarka skończyła: kto ją rozładował?",
+      "sub_dish_ready": "Zmywarka skończy o {time}",
+      "sub_printing": "{name} drukuje, zostało {time}",
+      "sub_fine": "Wszystko zamknięte, nic nie pracuje",
+      "now": "teraz",
+      "power": "Moc",
+      "voltage": "Napięcie, prawa skala",
+      "ranges": {
+        "4h": "4 h",
+        "24h": "24 h",
+        "7d": "7 dni",
+        "30d": "30 dni"
+      },
+      "range_sub": {
+        "4h": "moc, ostatnie 4 godziny",
+        "24h": "moc, ostatnie 24 godziny",
+        "7d": "moc, ostatnie 7 dni",
+        "30d": "moc, ostatnie 30 dni"
+      },
+      "events": {
+        "open": "otwarte",
+        "preparing": "przygotowanie",
+        "printing": "druk",
+        "paused": "pauza"
+      },
+      "started": "Start",
+      "draws": "Pobiera teraz",
+      "this_run": "Ten cykl",
+      "rinse_low": "Mało nabłyszczacza: uzupełnij przed następnym cyklem.",
+      "stage": "Etap",
+      "layer": "Warstwa",
+      "time_left": "Pozostało",
+      "job": "Zadanie"
+    },
     "climate": {
       "day": "24 h",
       "week": "7 dni",
