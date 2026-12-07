@@ -755,6 +755,73 @@ lovelace:
   `tests/test_ramka_render.py::test_every_setting_is_on_a_page_and_reset` fails on a helper that is
   neither a named state helper nor on a page, and on one on a page that the reset does not set.
 
+## Ramka NG (preview)
+
+Ramka NG is a second frontend for the Ramka, next to today's one (SPEC-070). It is a calmer,
+redesigned dashboard on one custom card, `custom:ramka-app`, for a wall tablet or an iPad in the
+hand. Today's Ramka is not changed or retired. The design is in
+`docs/superpowers/specs/2026-12-07-ramka-ng-design.md`. This is a preview: off by default.
+
+### Enabling it
+
+Add the `ng` input. Without it, or with `enabled: false`, the render is byte for byte today's:
+no NG entity, no NG file.
+
+```yaml
+ng:
+  enabled: true
+  screens:
+    - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}
+    - {id: ipad, label: iPad, placement: hand, room: living_room, stand: sensor.ipad_battery_state}
+```
+
+- `id`: a slug (`[a-z0-9_]+`), unique. `label` defaults to the id, title-cased.
+- `placement`: `far` (across the room), `near` (by the sofa) or `hand` (held).
+- `room`: a key of the home's rooms.
+- `tablet`: true on at most one screen, the component's tablet (radar, wake, brightness, screen
+  contract). Only that screen can switch frontends.
+- `stand`: optional sensor; `Charging` or `Full` means the screen sits on its stand.
+
+`catalog_check` and the render refuse an invalid `ng` with a message.
+
+### What it renders
+
+- `dashboards/ramka-ng.<lang>.yaml`: one panel view per screen, path `<screen>`.
+- `dashboards/ramka-start.<lang>.yaml`: one start view per screen, with `custom:ramka-start-card`.
+- A "Ramka NG" page on the settings dashboard: each screen's helpers and a Reset button.
+- Per screen helpers `<prefix>_ng_<screen>_*`: `ui`, `page`, `placement`, `back`, `approach`,
+  `rotate`, `rotation`, `hidden`, `theme`, `font`, a `back` timer, and `frontend` on the tablet
+  screen. A seed automation gives them their first values once; a restart does not reset them.
+- `sensor.<prefix>_attention`: the items now needing a person (air above its limit, a weather
+  warning, the charger alert).
+
+### Switching
+
+1. Once, by hand, set the device's start page in the Companion or Frame app to
+   `/ramka-start-<lang>/<screen>`. Nothing writes this.
+2. Switch with the **Frontend** setting (`classic` or `ng`) on the Settings page or the settings
+   dashboard. The device reloads.
+3. Going back is the same setting.
+
+While the tablet runs NG, today's automations that move the mode to Controls or Calendar and the
+page loops step aside. Presence, wake and brightness keep working for both frontends. The screen
+sensor (`sensor.<prefix>_screen`) reports NG pages.
+
+### What exists in this preview
+
+- Ambient: across the room, near the sofa, and empty, with opt-in rotation.
+- An interim Dashboard Home.
+- Settings.
+- Landscape and portrait.
+
+Not yet: the Controls, Climate, Air, Music, Photos, Plants, Status and Calendar pages. They come in
+later phases (`docs/superpowers/plans/2026-12-07-ramka-ng-roadmap.md`).
+
+### Screenshot check
+
+`node tools/ramka_ng_browser_check.mjs --out <dir>` takes screenshots of the NG screens of the demo
+home.
+
 ## Preview dashboard
 
 The render also writes the "Ramka preview" dashboard (`dashboards/ramka-preview.<lang>.yaml`, one

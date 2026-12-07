@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## Unreleased: Ramka NG preview
+
+- New optional input `ng` adds a second frontend, Ramka NG (SPEC-070), next to today's Ramka. It is
+  off by default and a preview: Ambient, an interim Dashboard Home and Settings only.
+- **Without `ng` nothing changes**: the render is byte for byte today's.
+- To try it: add `ng` (see the README, "Ramka NG (preview)"), render, deploy, set the device's start
+  page once to `/ramka-start-<lang>/<screen>`, then choose `ng` in the Frontend setting. Going back
+  is the same setting.
+
 ## 0.36.0 (2026-12-07): print history by day, live stage on the appliance tiles
 
 - The printer's history dialog fills the screen width. Prints are grouped by the day they ended
