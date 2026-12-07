@@ -215,3 +215,49 @@ def test_home_rule_repeating_component_rule_is_dup(tmp_path):
     lock = Lock()
     managed(home, lock, "packages/tablet.yaml", {"recorder": {"exclude": {"entities": ["sensor.t"]}}})
     assert recorder.check(home, lock, recorder.load(home)) == [("dup", "sensor.t", "r.yaml", "(component ramka)")]
+
+
+# --- render (SPEC-071 A) ---
+
+def _package(home: HomeConfig) -> Path:
+    return home.config_dir / recorder.PACKAGE
+
+
+def test_render_writes_then_same(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"entities": ["sensor.x"]}}})
+    assert recorder.write(home, Lock(), force=False) == [("write", "home-assistant/packages/domosenso_recorder.yaml")]
+    assert recorder.write(home, Lock(), force=False) == [("same", "home-assistant/packages/domosenso_recorder.yaml")]
+    assert _package(home).read_text().startswith(STAMP)
+
+
+def test_render_removes_stamped_file_when_recorder_removed(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
+    recorder.write(home, Lock(), force=False)
+    home = make_home(tmp_path)
+    assert recorder.write(home, Lock(), force=False) == [("remove", "home-assistant/packages/domosenso_recorder.yaml")]
+    assert not _package(home).exists()
+    assert recorder.write(home, Lock(), force=False) == []
+
+
+def test_unstamped_file_is_left_without_recorder(tmp_path):
+    home = make_home(tmp_path)
+    local(home, recorder.PACKAGE, "mine: 1\n")
+    assert recorder.write(home, Lock(), force=False) == []
+    assert _package(home).read_text() == "mine: 1\n"
+
+
+def test_unstamped_file_fails_without_force(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
+    local(home, recorder.PACKAGE, "mine: 1\n")
+    with pytest.raises(DomosensoError, match="not managed"):
+        recorder.write(home, Lock(), force=False)
+    assert recorder.write(home, Lock(), force=True)[-1][0] == "write"
+
+
+def test_render_reports_dups_and_stops_on_a_failed_check(tmp_path):
+    home = make_home(tmp_path, rules=["a.yaml", "b.yaml"], files={
+        "a.yaml": {"exclude": {"entities": ["sensor.x"]}}, "b.yaml": {"exclude": {"entities": ["sensor.x"]}}})
+    assert recorder.write(home, Lock(), force=False)[0] == ("dup", "sensor.x", "b.yaml", "(a.yaml)")
+    home = make_home(tmp_path, rules=["a.yaml"], files={"a.yaml": {"exclude": {"entities": ["sensor.x"]}, "keep": ["sensor.x"]}})
+    with pytest.raises(DomosensoError, match="kept"):
+        recorder.write(home, Lock(), force=False)

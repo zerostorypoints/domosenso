@@ -307,3 +307,50 @@ def check(home: HomeConfig, lock: Lock, policy: Policy) -> list[tuple[str, ...]]
     if read:
         raise DomosensoError(f"recorder: history read but excluded: {'; '.join(read)}")
     return lines
+
+
+def path(home: HomeConfig) -> Path:
+    return home.config_dir / PACKAGE
+
+
+def is_stamped(target: Path) -> bool:
+    try:
+        with target.open(encoding="utf-8") as f:
+            return f.readline() == STAMP
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def expected(home: HomeConfig, lock: Lock) -> bytes | None:
+    """The package as the rule files give it now (after the static checks), None without `recorder:`."""
+    policy = load(home)
+    if policy is None:
+        return None
+    check(home, lock, policy)
+    return content(policy)
+
+
+def write(home: HomeConfig, lock: Lock, force: bool) -> list[tuple[str, ...]]:
+    """Render the package: the `dup` lines, then `write`, `same` or `remove` with its path from the root.
+    Without `recorder:` a stamped package is removed and anything else under that name left alone; with
+    it, a file there without the stamp is refused unless `force`."""
+    target = path(home)
+    dest = target.relative_to(home.root).as_posix()
+    policy = load(home)
+    try:
+        if policy is None:
+            if target.is_file() and is_stamped(target):
+                target.unlink()
+                return [("remove", dest)]
+            return []
+        lines = check(home, lock, policy)
+        wanted = content(policy)
+        if target.is_file() and not is_stamped(target) and not force:
+            raise DomosensoError(f"not managed, differs: {dest}")
+        if target.is_file() and target.read_bytes() == wanted:
+            return [*lines, ("same", dest)]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(wanted)
+    except OSError as exc:
+        raise DomosensoError(f"cannot write {dest}: {exc.strerror or exc}") from exc
+    return [*lines, ("write", dest)]

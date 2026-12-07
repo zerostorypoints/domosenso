@@ -1,6 +1,6 @@
 # SPEC-071: Recorder policy and traffic report
 
-- Status: approved 2026-12-07 (Piotr)
+- Status: approved 2026-12-07
 - Source: a maintainer's home running two Home Assistant instances (a server and a standalone wall
   tablet, SPEC-070's setup) side by side. The server kept high-rate sensors out of its recorder by
   hand; the tablet did not, recorded about 30 radar readings a second and its history lagged by

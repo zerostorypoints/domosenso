@@ -35,7 +35,7 @@ import yaml
 
 from check_config_parse import NO_JSON, summarize
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, resources
+from domosenso_cli import dev_render, inventory, recorder, resources
 from domosenso_cli.build import file_sha, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HATransportError
@@ -187,6 +187,14 @@ def _carried(home: HomeConfig, lock: Lock, dev: dict[str, dict]) -> tuple[dict[s
         sources[inventory.PACKAGE] = listing
         if dev:
             dirty.append(inventory.PACKAGE)
+    # The recorder policy's package (SPEC-071): derived from the rule files, checked like the inventory.
+    policy_file = recorder.path(home)
+    wanted = recorder.expected(home, lock)
+    if wanted is not None or (policy_file.is_file() and recorder.is_stamped(policy_file)):
+        if wanted is None or not policy_file.is_file() or file_sha(policy_file) != sha256(wanted):
+            raise DomosensoError("recorder package out of date: run domosenso render")
+        record[recorder.PACKAGE] = {"sha256": sha256(wanted), "layer": "managed", "component": None}
+        sources[recorder.PACKAGE] = policy_file
     configuration = home.config_dir / CONFIGURATION
     if CONFIGURATION not in record and configuration.is_file() and not _untouchable(home, CONFIGURATION):
         record[CONFIGURATION] = {"sha256": file_sha(configuration), "layer": "instance", "component": None}
