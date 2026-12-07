@@ -291,3 +291,44 @@ def test_patterns_yaml_would_misread_are_quoted(tmp_path, pattern):
     home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"entity_globs": [pattern]}}})
     parsed = yaml.safe_load(recorder.content(recorder.load(home)).decode())
     assert parsed["recorder"]["exclude"]["entity_globs"] == [pattern]
+
+
+# --- final review fixes ---
+
+def test_dev_rendered_component_package_is_managed(tmp_path):
+    """A `--catalog-dev` render's package (in .domosenso/dev-render.json, not the lock) ships its own
+    recorder block: managed, attributed to the component, not a hand-written block."""
+    import json as _json
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"keep": ["sensor.t"]}})
+    local(home, "packages/ramka.yaml", {"recorder": {"exclude": {"entities": ["sensor.t"]}}})
+    dev = home.root / ".domosenso/dev-render.json"
+    dev.parent.mkdir(parents=True)
+    dev.write_text(_json.dumps({"ramka": {"version": "0.2.0", "commit": "abc-dirty", "resources": [],
+                                          "files": {"home-assistant/packages/ramka.yaml": {"sha256": "0" * 64, "layer": "managed"}}}}))
+    rules, _ = recorder.managed_rules(home, Lock())
+    assert [(r.pattern, r.source) for r in rules] == [("sensor.t", "component ramka")]
+    with pytest.raises(DomosensoError, match="component ramka"):  # keep vs the component's exclusion, not "by hand"
+        recorder.check(home, Lock(), recorder.load(home))
+
+
+@pytest.mark.parametrize("pattern", ["on", "yes", "true", "no", "off", "null", "123", "12_3", "1.5", "0x1f", "~"])
+def test_yaml_reserved_words_and_numbers_stay_strings(tmp_path, pattern):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"domains": [pattern]}}})
+    parsed = yaml.safe_load(recorder.content(recorder.load(home)).decode())
+    assert parsed["recorder"]["exclude"]["domains"] == [pattern]
+
+
+SAMPLE_IDS = ["sensor.desk_radar_g1_move_energy", "sensor.desk_radar_g10_move_energy", "sensor.desk_radar_G1_move_energy",
+              "sensor.a.b", "media_player.move", "sensor.move_x", "light.move_one", "sensor.x[1]", "sensor.ab"]
+SAMPLE_GLOBS = ["sensor.*_g?_move_energy", "*.move_*", "sensor.[ab]?", "sensor.[!a]b", "sensor.*", "*"]
+
+
+def test_glob_matching_equals_home_assistants_entity_filter():
+    """homeassistant.helpers.entityfilter compiles each glob with fnmatch.translate and matches with
+    re.match (no IGNORECASE); Home Assistant is not a dependency here, so its algorithm is pinned."""
+    import fnmatch as _fn
+    import re as _re
+    for glob in SAMPLE_GLOBS:
+        ha = _re.compile(_fn.translate(glob))
+        for entity in SAMPLE_IDS:
+            assert bool(match(entity, [Rule("entity_globs", glob, "f")])) == bool(ha.match(entity)), (glob, entity)

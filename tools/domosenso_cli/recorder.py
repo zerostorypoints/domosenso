@@ -133,7 +133,14 @@ def load(home: HomeConfig) -> Policy | None:
 
 
 def _item(value: str) -> str:
-    return value if _PLAIN.match(value) else json.dumps(value)
+    """Unquoted only when YAML reads it back as the same string (not a bool, null, number or alias)."""
+    if _PLAIN.match(value):
+        try:
+            if yaml.safe_load(value) == value:
+                return value
+        except yaml.YAMLError:
+            pass
+    return json.dumps(value)
 
 
 def content(policy: Policy) -> bytes:
@@ -182,10 +189,16 @@ def _config_files(home: HomeConfig):
         yield path
 
 
-def _managed_paths(lock: Lock) -> dict[str, str]:
-    """Managed file (relative to the home root) -> its component."""
-    return {rel: cid for cid, entry in lock.components.items()
-            for rel, record in entry.files.items() if record.layer == "managed"}
+def _managed_paths(lock: Lock, home: HomeConfig | None = None) -> dict[str, str]:
+    """Managed file (relative to the home root) -> its component: the lock's, and with `home` the files a
+    `--catalog-dev` render wrote (`.domosenso/dev-render.json`, SPEC-019 B)."""
+    found = {rel: cid for cid, entry in lock.components.items()
+             for rel, record in entry.files.items() if record.layer == "managed"}
+    if home is not None:
+        from domosenso_cli import dev_render
+        for cid, entry in dev_render.load(home.root).items():
+            found.update({rel: cid for rel, f in entry["files"].items() if f.get("layer", "managed") == "managed"})
+    return found
 
 
 def managed_rules(home: HomeConfig, lock: Lock) -> tuple[list[Rule], dict[str, str]]:
@@ -193,7 +206,7 @@ def managed_rules(home: HomeConfig, lock: Lock) -> tuple[list[Rule], dict[str, s
     `component <id>`; and the recorder scalars they set, scalar -> component."""
     rules: list[Rule] = []
     scalars: dict[str, str] = {}
-    for rel, cid in sorted(_managed_paths(lock).items()):
+    for rel, cid in sorted(_managed_paths(lock, home).items()):
         path = home.root / rel
         if path.suffix != ".yaml" or not path.is_file():
             continue
@@ -282,7 +295,7 @@ def _label(rule: Rule) -> str:
 def check(home: HomeConfig, lock: Lock, policy: Policy) -> list[tuple[str, ...]]:
     """The static checks of SPEC-071 B. Returns the `dup` report lines; raises DomosensoError naming every
     offender of the first failing check."""
-    managed = _managed_paths(lock)
+    managed = _managed_paths(lock, home)
     own_package = (home.config_dir / PACKAGE).relative_to(home.root).as_posix()
     hand = [path.relative_to(home.root).as_posix() for path in _config_files(home)
             if path.relative_to(home.root).as_posix() not in managed
