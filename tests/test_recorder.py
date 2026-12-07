@@ -261,3 +261,19 @@ def test_render_reports_dups_and_stops_on_a_failed_check(tmp_path):
     home = make_home(tmp_path, rules=["a.yaml"], files={"a.yaml": {"exclude": {"entities": ["sensor.x"]}, "keep": ["sensor.x"]}})
     with pytest.raises(DomosensoError, match="kept"):
         recorder.write(home, Lock(), force=False)
+
+
+def test_fixture_home_renders_recorder_package(tmp_path):
+    """The fixture home that tools/check-all's check_config step loads into Home Assistant."""
+    import shutil
+    root = tmp_path / "recorder-home"
+    shutil.copytree(Path(__file__).parent / "fixtures/recorder-home", root)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    from domosenso_cli.lock import Lock as _Lock
+    home = HomeConfig.load(root)
+    assert recorder.write(home, _Lock(), force=False)[-1] == ("write", "home-assistant/packages/domosenso_recorder.yaml")
+    text = (root / "home-assistant/packages/domosenso_recorder.yaml").read_text()
+    assert text.startswith(STAMP)
+    assert yaml.safe_load(text) == {"recorder": {"purge_keep_days": 400, "commit_interval": 5, "exclude": {
+        "entity_globs": ["sensor.*_g?_move_energy", "sensor.*_g?_still_energy", "sensor.*_distance_to_*"],
+        "entities": ["sensor.photo_frame_name"], "domains": ["media_player"]}}}
