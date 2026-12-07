@@ -350,6 +350,7 @@ provides:                       # <prefix> from inputs
     - {id: "input_boolean.<prefix>_ng_<s>_rotate", stability: stable, note: "with ng; opt-in Ambient rotation; first value off (SPEC-070)"}
     - {id: "input_select.<prefix>_ng_<s>_theme", stability: stable, options: [dark, light], note: "with ng; per-screen look; first value dark (SPEC-070)"}
     - {id: "input_select.<prefix>_ng_<s>_font", stability: stable, options: [geist, system, own], note: "with ng; per-screen typeface; first value geist (SPEC-070)"}
+    - {id: "input_select.<prefix>_ng_<s>_look", stability: stable, options: [sharp, editorial, warm], note: "with ng; per-screen look (token set); first value sharp (SPEC-070)"}
     - {id: "input_select.<prefix>_ng_<s>_frontend", stability: stable, options: [classic, ng], note: "with ng; the tablet screen only: which frontend it opens; first value classic (SPEC-070)"}
     - {id: "timer.<prefix>_ng_<s>_back", stability: stable, note: "with ng; the back-to-Ambient timer, duration set from the back select (SPEC-070)"}
     - {id: "script.<prefix>_ng_reset", stability: stable, note: "with ng; field screen (an ng screen id): sets that screen's helpers to the seed's first values, all but the tablet's frontend select (switching frontends is its own choice); an unknown id sets nothing; the settings dashboard's Ramka NG Reset (SPEC-070)"}

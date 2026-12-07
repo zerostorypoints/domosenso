@@ -1012,6 +1012,7 @@
       "weather": "Ostrzeżenie pogodowe",
       "charger": "Ładowarka",
       "many": "Uwagi wymaga: {count}",
+      "alerts": "Alerty: {count}",
       "list_title": "Wymaga uwagi",
       "list_sub": "w kolejności zgłoszenia",
       "warnings_title": "Ostrzeżenia pogodowe",
@@ -1127,9 +1128,12 @@
       },
       "look": {
         "title": "Wygląd",
-        "sub": "Motyw ręcznie, jak dziś; krój pisma jest częścią Ramki",
+        "sub": "Motyw i styl ręcznie; krój pisma jest częścią Ramki",
         "dark": "Ciemny",
         "light": "Jasny",
+        "sharp": "Ostry",
+        "editorial": "Redakcyjny",
+        "warm": "Ciepły",
         "geist": "Geist",
         "system": "Systemowy",
         "own": "Własny domu"
@@ -1172,6 +1176,7 @@
       "hidden": "Urządzenia ukryte w sterowaniu",
       "theme": "Motyw",
       "font": "Krój pisma",
+      "look": "Styl",
       "timer": "Licznik powrotu do Ambient",
       "reset": "Resetuj ten ekran",
       "reset_confirm": "Przywrócić pierwsze wartości ustawień Ramka NG tego ekranu?"

@@ -747,7 +747,7 @@ views:
     ('timer', 'back', 'ng.admin.timer'), ('input_select', 'approach', 'ng.settings.approach.title'),
     ('input_boolean', 'rotate', 'ng.settings.turn.title'), ('input_text', 'rotation', 'ng.admin.rotation'),
     ('input_text', 'hidden', 'ng.admin.hidden'), ('input_select', 'theme', 'ng.admin.theme'),
-    ('input_select', 'font', 'ng.admin.font')] + ([('input_select', 'frontend', 'ng.settings.frontend.title')] if s.tablet else []) %]
+    ('input_select', 'font', 'ng.admin.font'), ('input_select', 'look', 'ng.admin.look')] + ([('input_select', 'frontend', 'ng.settings.frontend.title')] if s.tablet else []) %]
       - type: grid
         cards:
           - type: heading

@@ -1,5 +1,5 @@
 // The Ramka's state lives in Home Assistant helpers (config.helpers: {ui, page, placement, back,
-// approach, rotate, rotation, hidden, theme, font, frontend?}). The store reads them and writes
+// approach, rotate, rotation, hidden, theme, font, look, frontend?}). The store reads them and writes
 // them back by the helper's domain. A write shows at once (optimistic) and its own echo, the
 // helper still holding the old value for a moment, does not undo it; a different new value, an
 // automation's, does.
@@ -56,6 +56,7 @@ export function createStore(config, { now = Date.now } = {}) {
         hidden: list(value(hass, "hidden")),
         theme: value(hass, "theme") ?? "",
         font: value(hass, "font") ?? "",
+        look: value(hass, "look") ?? "",
         frontend: helpers.frontend ? value(hass, "frontend") : null,
         missing,
       };

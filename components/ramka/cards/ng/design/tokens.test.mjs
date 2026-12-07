@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOKENS, LOOKS, LOOK_IDS, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
+import { TOKENS, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
 
 test("night colours (sharp)", () => {
   const n = TOKENS.night;
@@ -62,13 +62,14 @@ test("every look and theme: the same keys, coral and amber, muted text readable 
   }
 });
 
-test("look: an unknown or missing value is editorial", () => {
-  assert.equal(lookOf(undefined), "editorial");
-  assert.equal(lookOf("neon"), "editorial");
+test("look: an unknown or missing value is sharp", () => {
+  assert.equal(DEFAULT_LOOK, "sharp");
+  assert.equal(lookOf(undefined), "sharp");
+  assert.equal(lookOf("neon"), "sharp");
   assert.equal(lookTokens("editorial", "dark")["--r-grid"], "0");
   assert.equal(lookTokens("sharp", "dark")["--r-grid"], undefined);
   assert.equal(lookOf("warm"), "warm");
-  assert.equal(lookTokens(undefined, "dark")["--bg"], LOOKS.editorial.night["--bg"]);
+  assert.equal(lookTokens(undefined, "dark")["--bg"], LOOKS.sharp.night["--bg"]);
   assert.equal(lookTokens("editorial", "dark")["--card"], lookTokens("editorial", "dark")["--card-bg"]);
   assert.match(tokenCss("dark", "dashboard", "near", "geist", "editorial"), /--gap: 22px;[^]*$/);
   assert.equal([...tokenCss("dark", "dashboard", "near", "geist", "editorial").matchAll(/--gap: (\d+)px/g)].pop()[1], "22");
@@ -126,4 +127,11 @@ test("fontFace", () => {
   assert.match(g, /font-weight:\s*100 900/);
   assert.equal(fontFace("system", base), "");
   assert.equal(fontFace("own", base), "");
+});
+
+test("resolveLook: the first value naming a look wins, else sharp", () => {
+  assert.equal(resolveLook("warm", "editorial", "sharp"), "warm");
+  assert.equal(resolveLook(null, "editorial", "warm"), "editorial");
+  assert.equal(resolveLook("neon", "", "warm"), "warm");
+  assert.equal(resolveLook(null, "", undefined), "sharp");
 });

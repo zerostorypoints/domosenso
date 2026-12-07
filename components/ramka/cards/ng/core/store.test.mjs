@@ -4,10 +4,10 @@ import { createStore } from "./store.js";
 
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl", back: "input_select.r_back",
   approach: "input_select.r_ap", rotate: "input_boolean.r_rot", rotation: "input_text.r_rots", hidden: "input_text.r_hid",
-  theme: "input_select.r_theme", font: "input_select.r_font" };
+  theme: "input_select.r_theme", font: "input_select.r_font", look: "input_select.r_look" };
 const base = { "input_select.r_ui": "ng", "input_text.r_page": "home", "input_select.r_pl": "left", "input_select.r_back": "tap",
   "input_select.r_ap": "wake", "input_boolean.r_rot": "on", "input_text.r_rots": "air, plan", "input_text.r_hid": "light.a,light.b",
-  "input_select.r_theme": "dark", "input_select.r_font": "inter" };
+  "input_select.r_theme": "dark", "input_select.r_font": "inter", "input_select.r_look": "warm" };
 const mkHass = (over = {}, drop = []) => {
   const calls = [];
   const states = {};
@@ -24,7 +24,15 @@ test("read maps helpers", () => {
   assert.deepEqual(r.rotation, ["air", "plan"]);
   assert.deepEqual(r.hidden, ["light.a", "light.b"]);
   assert.equal(r.frontend, null);
+  assert.equal(r.look, "warm");
   assert.deepEqual(r.missing, []);
+});
+test("look: the helper's option, empty while it is unknown; written by select_option", () => {
+  const s = createStore({ helpers }); const h = mkHass({ "input_select.r_look": "unknown" });
+  assert.equal(s.read(h).look, "");
+  s.setOption(h, "look", "editorial");
+  assert.equal(s.read(h).look, "editorial");
+  assert.deepEqual(h.calls, [["input_select", "select_option", { entity_id: "input_select.r_look", option: "editorial" }]]);
 });
 test("empty hidden is empty list; missing lists absent helpers", () => {
   const r = createStore({ helpers }).read(mkHass({ "input_text.r_hid": "" }, ["input_select.r_font"]));

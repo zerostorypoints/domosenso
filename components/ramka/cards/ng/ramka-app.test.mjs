@@ -11,7 +11,7 @@ const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageO
 // A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
   back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
-  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font" };
+  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font", look: "input_select.r_look" };
 const CONFIG = { prefix: "r", lang: "en", screen: { id: "wall", label: "Wall", placement: "far", room: "living", tablet: false, stand: null },
   helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: [], reload: "input_button.r_reload" };
 
@@ -24,7 +24,7 @@ function hassOf({ ui = "ambient", page = "home", items = [], over = {}, drop = [
   const states = {
     "input_select.r_ui": st(ui), "input_text.r_page": st(page), "input_select.r_pl": st("far"),
     "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st("off"),
-    "input_text.r_rots": st(""), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"),
+    "input_text.r_rots": st(""), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"), "input_select.r_look": st("unknown"),
     "sensor.r_attention": st(items.length, { items }), "weather.home": st("fog", { temperature: -2.3 }),
     "sensor.unrelated": st("1"), ...over,
   };
@@ -290,18 +290,37 @@ test("long pill label ellipsizes", () => {
   assert.match(rule(".attn span"), /white-space:\s*nowrap/);
 });
 
-test("the card config's look picks the token set; editorial without one", () => {
+test("the card config's look picks the token set; sharp without one", () => {
   const plain = appOf(hassOf());
-  assert.match(plain.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#101113/);
-  assert.equal(plain.shadowRoot.querySelector(".stage").dataset.look, "editorial");
-  const sharp = appOf(hassOf(), { ...CONFIG, look: "sharp" });
-  assert.match(sharp.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#0E0F11/);
-  assert.equal(sharp.shadowRoot.querySelector(".stage").dataset.look, "sharp");
+  assert.match(plain.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#0E0F11/);
+  assert.equal(plain.shadowRoot.querySelector(".stage").dataset.look, "sharp");
+  const editorial = appOf(hassOf(), { ...CONFIG, look: "editorial" });
+  assert.match(editorial.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#101113/);
+  assert.equal(editorial.shadowRoot.querySelector(".stage").dataset.look, "editorial");
   const warm = appOf(hassOf(), { ...CONFIG, look: "warm" });
   assert.match(warm.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#14110E/);
   assert.equal(warm.shadowRoot.querySelector(".stage").dataset.look, "warm");
   const odd = appOf(hassOf(), { ...CONFIG, look: "neon" });
-  assert.equal(odd.shadowRoot.querySelector(".stage").dataset.look, "editorial");
+  assert.equal(odd.shadowRoot.querySelector(".stage").dataset.look, "sharp");
+});
+
+test("the look: ?look= first, then the screen's look helper, then the config's look, then sharp", () => {
+  const lookOn = (app) => app.shadowRoot.querySelector(".stage").dataset.look;
+  const withHelper = (v) => hassOf({ over: { "input_select.r_look": st(v) } });
+  assert.equal(lookOn(appOf(withHelper("warm"), { ...CONFIG, look: "editorial" })), "warm");
+  assert.equal(lookOn(appOf(withHelper("unknown"), { ...CONFIG, look: "editorial" })), "editorial");
+  assert.equal(lookOn(appOf(withHelper("unknown"))), "sharp");
+  const before = window.location.href;
+  try {
+    window.history.replaceState(null, "", "/ramka-ng-en/wall?look=editorial");
+    assert.equal(lookOn(appOf(withHelper("warm"), { ...CONFIG, look: "sharp" })), "editorial");
+    window.history.replaceState(null, "", "/ramka-ng-en/wall?look=neon");
+    assert.equal(lookOn(appOf(withHelper("warm"))), "warm");
+  } finally { window.history.replaceState(null, "", before); }
+  // A new helper value changes the look on the next hass.
+  const app = appOf(withHelper("warm"));
+  app.hass = withHelper("editorial");
+  assert.equal(lookOn(app), "editorial");
 });
 
 test("theme, ui and placement and the font set the tokens", () => {

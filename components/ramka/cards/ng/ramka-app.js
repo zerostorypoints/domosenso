@@ -8,7 +8,7 @@
 // updates only those whose state objects changed. A new size, route or mode updates them all.
 import { makeContext } from "./core/context.js";
 import { createStore } from "./core/store.js";
-import { tokenCss, fontFace, lookOf } from "./design/tokens.js";
+import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
 import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
@@ -54,9 +54,9 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 ${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
-// over the card config's optional `look`.
+// over the screen's look helper, which wins over the card config's optional `look`.
 function pageLook() {
-  try { return new URLSearchParams(globalThis.location?.search ?? "").get("look"); } catch { return null; }
+  try { return new URLSearchParams(globalThis.window?.location?.search ?? "").get("look"); } catch { return null; }
 }
 
 const FONT_BASE = new URL("fonts/", import.meta.url);
@@ -249,7 +249,7 @@ class RamkaApp extends HTMLElement {
 
     // Tokens: theme, look, mode, placement and the font.
     const theme = s.theme === "light" ? "light" : "dark";
-    const look = lookOf(pageLook() ?? this._config.look);
+    const look = resolveLook(pageLook(), s.look, this._config.look);
     const tokens = tokenCss(theme, ui, ctx.placement, s.font || "geist", look);
     if (tokens !== shown.tokens) { this._el.tokens.textContent = tokens; shown.tokens = tokens; loadFont(s.font || "geist"); }
     const st = this._el.stage;

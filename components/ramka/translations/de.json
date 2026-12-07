@@ -1012,6 +1012,7 @@
       "weather": "Wetterwarnung",
       "charger": "Ladegerät",
       "many": "{count} brauchen Aufmerksamkeit",
+      "alerts": "{count} Hinweise",
       "list_title": "Braucht Aufmerksamkeit",
       "list_sub": "in der Reihenfolge ihres Beginns",
       "warnings_title": "Wetterwarnungen",
@@ -1127,9 +1128,12 @@
       },
       "look": {
         "title": "Aussehen",
-        "sub": "Farbschema von Hand, wie heute; die Schrift gehört zur Ramka",
+        "sub": "Farbschema und Stil von Hand; die Schrift gehört zur Ramka",
         "dark": "Dunkel",
         "light": "Hell",
+        "sharp": "Klar",
+        "editorial": "Redaktionell",
+        "warm": "Warm",
         "geist": "Geist",
         "system": "System",
         "own": "Eigene des Hauses"
@@ -1172,6 +1176,7 @@
       "hidden": "In der Steuerung ausgeblendete Geräte",
       "theme": "Design",
       "font": "Schrift",
+      "look": "Stil",
       "timer": "Timer zurück zu Ambient",
       "reset": "Diesen Bildschirm zurücksetzen",
       "reset_confirm": "Die Ramka-NG-Einstellungen dieses Bildschirms auf ihre ersten Werte zurücksetzen?"

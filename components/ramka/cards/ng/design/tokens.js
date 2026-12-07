@@ -123,7 +123,7 @@ const WARM_DAY = {
 };
 
 export const LOOK_IDS = ["sharp", "editorial", "warm"];
-export const DEFAULT_LOOK = "editorial";
+export const DEFAULT_LOOK = "sharp";
 
 export const LOOKS = {
   sharp: { night: SHARP_NIGHT, day: SHARP_DAY },
@@ -145,6 +145,10 @@ export const TOKENS = {
 
 // The look a value names, or the default for anything else.
 export const lookOf = (v) => (LOOK_IDS.includes(v) ? v : DEFAULT_LOOK);
+
+// The look a screen shows: the first that names a look of `?look=` on the page's address (for
+// trying one), the screen's look helper, the card config's `look`; else the default.
+export const resolveLook = (...candidates) => candidates.find((v) => LOOK_IDS.includes(v)) ?? DEFAULT_LOOK;
 
 // One look's colours for a theme, with what is derived from them: --card (= --card-bg) and
 // --shadow-card (the card's shadow, its hairline and its top highlight).

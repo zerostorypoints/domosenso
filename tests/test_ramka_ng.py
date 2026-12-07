@@ -101,7 +101,8 @@ def test_ng_helpers_per_screen(tmp_path):
     for s, tablet in (("wall", True), ("ipad", False)):
         for key, opts in (("ui", ["ambient", "dashboard"]), ("placement", ["far", "near", "hand"]),
                           ("back", ["30", "60", "300", "stand"]), ("approach", ["home", "controls", "stay"]),
-                          ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"])):
+                          ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"]),
+                          ("look", ["sharp", "editorial", "warm"])):
             assert ent("input_select", f"{s}_{key}")["options"] == opts, (s, key)
         assert (ent("input_select", f"{s}_frontend") is not None) is tablet
         if tablet:
@@ -126,6 +127,8 @@ def test_ng_helpers_per_screen(tmp_path):
     assert (f"input_text.{p}_ng_wall_rotation", "overview,climate,air,photos") in values
     # hidden: the inputs' devices left out of this screen's Controls; empty = every device
     assert (f"input_text.{p}_ng_wall_hidden", "") in values and (f"input_text.{p}_ng_ipad_hidden", "") in values
+    # look: the token set, sharp first on every screen
+    assert (f"input_select.{p}_ng_wall_look", "sharp") in values and (f"input_select.{p}_ng_ipad_look", "sharp") in values
 
 
 def test_without_ng_no_helpers(tmp_path):
@@ -506,7 +509,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 # ---- Task 6: the NG and start dashboards, the settings page, the reset script -----------------
 
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
-HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font"}
+HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look"}
 APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
             "media", "calendar", "reload", "classic_path", "start_path", "devices"}
 

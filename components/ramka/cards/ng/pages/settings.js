@@ -9,7 +9,7 @@
 // for the helper until its echo, and the app redraws the page with it.
 import { esc } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
-import { fontStack } from "../design/tokens.js";
+import { fontStack, lookOf } from "../design/tokens.js";
 import { registerPage } from "../shell/pages.js";
 import { readDeviceScreen, writeDeviceScreen } from "../core/device-screen.js";
 
@@ -38,6 +38,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .ckl button.on { background: var(--chip-chosen-bg); color: var(--chip-chosen-fg); box-shadow: inset 0 0 0 1px var(--chip-chosen-edge); }
 .ckl button.on::before { content: "\\2713"; }
 .warn { margin-top: 10px; font-size: var(--t-sub); color: var(--alert); }
+.segrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
+.segrow .seg button { padding-left: 8px; padding-right: 8px; }
 .fontrow { display: flex; gap: 10px; margin-top: 10px; }
 .fontrow button { flex: 1; border: 2px solid transparent; background: var(--chip); border-radius: var(--r-ctl); padding: 12px 14px; cursor: pointer; text-align: left; color: var(--text); font: inherit; }
 .fontrow button[aria-pressed="true"] { border-color: var(--seg-selected-bg); }
@@ -95,6 +97,7 @@ registerPage("settings", {
       const hidden = eff("hidden") ?? [];
       const theme = eff("theme") || "dark";
       const font = eff("font") || "geist";
+      const look = lookOf(eff("look"));
       const devices = ctx.config?.devices ?? [];
       // Two devices of one name (a room's light and its blinds) say what they are.
       const labelOf = (d) => {
@@ -121,7 +124,8 @@ registerPage("settings", {
           + `<div class="ckl">${ROTATION_PAGES.map((p) =>
             `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
-          seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)
+          `<div class="segrow">${seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)}`
+          + `${seg("look", ["sharp", "editorial", "warm"].map((v) => [v, t(`ng.settings.look.${v}`)]), look)}</div>`
           + `<div class="fontrow" data-set="font">${[["geist", "ng.settings.look.geist"], ["system", "ng.settings.look.system"], ["own", "ng.settings.look.own"]].map(([v, k]) =>
             `<button data-v="${v}" aria-pressed="${v === font}"><b style="font-family:${esc(fontStack(v))}">21:13 Aa</b><span>${esc(t(k))}</span></button>`).join("")}</div>`),
       ];

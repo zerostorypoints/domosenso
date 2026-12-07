@@ -90,6 +90,11 @@
     entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_font
   data:
     option: geist
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_look
+  data:
+    option: sharp
 [%- if frontend and ng.tablet %]
 - action: input_select.select_option
   target:
@@ -517,6 +522,13 @@ input_select:
       - geist
       - system
       - own
+  [[ p ]]_ng_[[ ng.id ]]_look:
+    name: [[ named(' ng ' ~ ng.label ~ ' look') ]]
+    icon: mdi:palette-outline
+    options:
+      - sharp
+      - editorial
+      - warm
   [%- if ng.tablet %]
   [[ p ]]_ng_[[ ng.id ]]_frontend:
     name: [[ named(' ng ' ~ ng.label ~ ' frontend') ]]

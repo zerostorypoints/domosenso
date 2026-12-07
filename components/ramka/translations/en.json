@@ -1012,6 +1012,7 @@
       "weather": "Weather warning",
       "charger": "Charger",
       "many": "{count} need attention",
+      "alerts": "{count} alerts",
       "list_title": "Needs attention",
       "list_sub": "in the order it started",
       "warnings_title": "Weather warnings",
@@ -1127,9 +1128,12 @@
       },
       "look": {
         "title": "Look",
-        "sub": "Theme by hand, as today; the typeface ships with the Ramka",
+        "sub": "Theme and look by hand; the typeface ships with the Ramka",
         "dark": "Dark",
         "light": "Light",
+        "sharp": "Sharp",
+        "editorial": "Editorial",
+        "warm": "Warm",
         "geist": "Geist",
         "system": "System",
         "own": "A home's own"
@@ -1172,6 +1176,7 @@
       "hidden": "Devices left out of Controls",
       "theme": "Theme",
       "font": "Typeface",
+      "look": "Look",
       "timer": "Back-to-Ambient timer",
       "reset": "Reset this screen",
       "reset_confirm": "Set this screen's Ramka NG settings back to their first values?"

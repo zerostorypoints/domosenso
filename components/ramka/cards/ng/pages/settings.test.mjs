@@ -9,7 +9,7 @@ import "./settings.js";
 const HELPERS = {
   placement: "input_select.r_ng_wall_placement", back: "input_select.r_ng_wall_back", approach: "input_select.r_ng_wall_approach",
   rotate: "input_boolean.r_ng_wall_rotate", rotation: "input_text.r_ng_wall_rotation", hidden: "input_text.r_ng_wall_hidden",
-  theme: "input_select.r_ng_wall_theme", font: "input_select.r_ng_wall_font", frontend: "input_select.r_ng_wall_frontend",
+  theme: "input_select.r_ng_wall_theme", font: "input_select.r_ng_wall_font", look: "input_select.r_ng_wall_look", frontend: "input_select.r_ng_wall_frontend",
 };
 const DEVICES = [
   { entity: "light.living", label: "Living room" }, { entity: "light.office", label: "Office" },
@@ -21,7 +21,7 @@ const config = (over = {}) => ({
   rooms: [{ id: "living", name: "Living room" }], ...over,
 });
 const baseStates = (over = {}) => {
-  const raw = { placement: "far", back: "60", approach: "home", rotate: "off", rotation: "overview,climate,air,photos", hidden: "", theme: "dark", font: "geist", frontend: "classic", ...over };
+  const raw = { placement: "far", back: "60", approach: "home", rotate: "off", rotation: "overview,climate,air,photos", hidden: "", theme: "dark", font: "geist", look: "sharp", frontend: "classic", ...over };
   return Object.fromEntries(Object.entries(HELPERS).map(([k, id]) => [id, { state: raw[k], attributes: {} }]));
 };
 
@@ -61,18 +61,30 @@ test("each segment shows the helper's value and writes its helper", () => {
   assert.deepEqual(pressed(host, "rotate"), ["off"]);
   assert.deepEqual(pressed(host, "theme"), ["dark"]);
   assert.deepEqual(pressed(host, "font"), ["geist"]);
+  assert.deepEqual(pressed(host, "look"), ["sharp"]);
   click('[data-set="placement"] [data-v="near"]');
   click('[data-set="back"] [data-v="stand"]');
   click('[data-set="approach"] [data-v="controls"]');
   click('[data-set="theme"] [data-v="light"]');
   click('[data-set="font"] [data-v="own"]');
+  click('[data-set="look"] [data-v="warm"]');
   assert.deepEqual(calls, [
     ["input_select", "select_option", { entity_id: HELPERS.placement, option: "near" }],
     ["input_select", "select_option", { entity_id: HELPERS.back, option: "stand" }],
     ["input_select", "select_option", { entity_id: HELPERS.approach, option: "controls" }],
     ["input_select", "select_option", { entity_id: HELPERS.theme, option: "light" }],
     ["input_select", "select_option", { entity_id: HELPERS.font, option: "own" }],
+    ["input_select", "select_option", { entity_id: HELPERS.look, option: "warm" }],
   ]);
+  assert.deepEqual(pressed(host, "look"), ["warm"]);
+});
+
+test("the Look card offers Sharp, Editorial and Warm next to Dark and Light; sharp while the helper is unknown", () => {
+  const { host } = setup({ states: baseStates({ look: "unknown" }) });
+  const row = host.querySelector(".segrow");
+  assert.ok(row?.querySelector('[data-set="theme"]') && row.querySelector('[data-set="look"]'));
+  assert.deepEqual([...row.querySelectorAll('[data-set="look"] button')].map((b) => b.textContent), ["Sharp", "Editorial", "Warm"]);
+  assert.deepEqual(pressed(host, "look"), ["sharp"]);
 });
 
 test("a choice shows at once, before the helper echoes it", () => {
