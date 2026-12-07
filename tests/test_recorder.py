@@ -115,3 +115,103 @@ def test_shared_file_above_the_home_inside_the_repository(tmp_path):
 def test_empty_rule_file_is_no_rules(tmp_path):
     home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": "# only a comment\n"})
     assert recorder.load(home).rules == []
+
+
+# --- static checks (SPEC-071 B) ---
+
+from domosenso_cli.lock import FileRecord, Lock, LockEntry  # noqa: E402
+
+
+def managed(home: HomeConfig, lock: Lock, rel: str, data, cid: str = "ramka") -> None:
+    """A managed file of `cid` under config_dir, as the lock records it."""
+    path = home.config_dir / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(data if isinstance(data, str) else yaml.safe_dump(data))
+    entry = lock.components.setdefault(cid, LockEntry("0.1.0", f"{cid}/0.1.0", "a" * 40))
+    entry.files[path.relative_to(home.root).as_posix()] = FileRecord("x", "templates/x.j2", "managed")
+
+
+def local(home: HomeConfig, rel: str, data) -> None:
+    path = home.config_dir / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(data if isinstance(data, str) else yaml.safe_dump(data))
+
+
+def test_hand_written_recorder_block_fails(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
+    lock = Lock()
+    managed(home, lock, "packages/tablet.yaml", {"recorder": {"exclude": {"entities": ["sensor.t"]}}})
+    assert recorder.check(home, lock, recorder.load(home)) == []
+    local(home, "configuration.yaml", {"recorder": {"purge_keep_days": 10}})
+    with pytest.raises(DomosensoError, match="configuration.yaml"):
+        recorder.check(home, lock, recorder.load(home))
+
+
+def test_managed_scalar_twice_fails(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], recorder_extra={"purge_keep_days": 400}, files={"r.yaml": {}})
+    lock = Lock()
+    managed(home, lock, "packages/audio.yaml", {"recorder": {"purge_keep_days": 30}}, cid="audio-sensor")
+    with pytest.raises(DomosensoError, match="audio-sensor"):
+        recorder.check(home, lock, recorder.load(home))
+
+
+def test_keep_excluded_fails(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={
+        "r.yaml": {"exclude": {"entity_globs": ["sensor.office_*"]}, "keep": ["sensor.office_co2"]}})
+    with pytest.raises(DomosensoError, match=r"sensor\.office_co2.*sensor\.office_\*"):
+        recorder.check(home, Lock(), recorder.load(home))
+
+
+def test_keep_excluded_by_a_component_fails(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"keep": ["sensor.t"]}})
+    lock = Lock()
+    managed(home, lock, "packages/tablet.yaml", {"recorder": {"exclude": {"entities": ["sensor.t"]}}})
+    with pytest.raises(DomosensoError, match="component ramka"):
+        recorder.check(home, lock, recorder.load(home))
+
+
+def test_component_input_excluded_fails_unless_unrecorded_ok(tmp_path):
+    components = {"desk-presence": {"inputs": "domosenso/desk-presence.inputs.yaml"}}
+    files = {"domosenso/desk-presence.inputs.yaml": {"desks": [{"distance": "sensor.desk_radar_detection_distance",
+                                                                 "label": "Desk. one"}]},
+             "r.yaml": {"exclude": {"entity_globs": ["sensor.*_distance"]}}}
+    home = make_home(tmp_path, rules=["r.yaml"], files=files, components=components)
+    with pytest.raises(DomosensoError, match=r"sensor\.desk_radar_detection_distance.*desk-presence"):
+        recorder.check(home, Lock(), recorder.load(home))
+    files["r.yaml"]["unrecorded_ok"] = ["sensor.desk_radar_detection_distance"]
+    home = make_home(tmp_path, rules=["r.yaml"], files=files, components=components)
+    assert recorder.check(home, Lock(), recorder.load(home)) == []
+
+
+def test_history_platform_and_card_readers(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={
+        "r.yaml": {"exclude": {"entity_globs": ["sensor.*_moving_energy", "sensor.*_still_energy"]}}})
+    local(home, "packages/stats.yaml", {"sensor": [{"platform": "statistics", "entity_id": "sensor.a_moving_energy"}]})
+    local(home, "dashboards/system.yaml", {"views": [{"cards": [
+        {"type": "vertical-stack", "cards": [{"type": "history-graph", "entities": [{"entity": "sensor.a_still_energy"}]}]}]}]})
+    with pytest.raises(DomosensoError) as err:
+        recorder.check(home, Lock(), recorder.load(home))
+    message = str(err.value)
+    assert "sensor.a_moving_energy" in message and "packages/stats.yaml" in message
+    assert "sensor.a_still_energy" in message and "dashboards/system.yaml" in message
+
+
+def test_live_readers_do_not_need_history(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"entity_globs": ["sensor.*_energy"]}}})
+    local(home, "dashboards/system.yaml", {"views": [{"cards": [{"type": "entities", "entities": ["sensor.a_energy"]}]}]})
+    assert recorder.check(home, Lock(), recorder.load(home)) == []
+
+
+def test_custom_tags_do_not_crash_the_scan(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
+    local(home, "configuration.yaml", "homeassistant:\n  packages: !include_dir_named packages\n"
+                                     "http:\n  ssl_key: !secret key\nrecorder: !include recorder.yaml\n")
+    with pytest.raises(DomosensoError, match="configuration.yaml"):
+        recorder.check(home, Lock(), recorder.load(home))
+
+
+def test_home_rule_repeating_component_rule_is_dup(tmp_path):
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"entities": ["sensor.t"]}}})
+    lock = Lock()
+    managed(home, lock, "packages/tablet.yaml", {"recorder": {"exclude": {"entities": ["sensor.t"]}}})
+    assert recorder.check(home, lock, recorder.load(home)) == [("dup", "sensor.t", "r.yaml", "(component ramka)")]

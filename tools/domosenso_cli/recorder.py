@@ -18,12 +18,32 @@ import yaml
 
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
+from domosenso_cli.lock import Lock
 from domosenso_cli.schema import load_validated
 
 PACKAGE = "packages/domosenso_recorder.yaml"  # under config_dir
 STAMP = "# Rendered by Domosenso from domosenso.yaml (recorder) — do not edit\n"
 KINDS = ("entity_globs", "entities", "domains", "event_types")
 _PLAIN = re.compile(r"^[a-z0-9_.*?\[\]!-]+$")
+_ENTITY = re.compile(r"^([a-z_]+)\.[a-z0-9_]+$")
+SCALARS = ("purge_keep_days", "commit_interval", "auto_purge", "auto_repack", "db_url", "db_max_retries",
+           "db_retry_wait", "keep_days")
+# The entity domains of Home Assistant's core platforms: a string in a component's inputs that looks
+# like `<one of these>.<object id>` is an entity the component reads.
+ENTITY_DOMAINS = frozenset({
+    "air_quality", "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera",
+    "climate", "conversation", "counter", "cover", "date", "datetime", "device_tracker", "event", "fan",
+    "group", "humidifier", "image", "input_boolean", "input_button", "input_datetime", "input_number",
+    "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
+    "person", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "stt", "sun", "switch",
+    "text", "time", "timer", "todo", "tts", "update", "vacuum", "valve", "wake_word", "water_heater",
+    "weather", "zone",
+})
+# Sensor platforms and cards that draw on recorded history (SPEC-071 B).
+HISTORY_PLATFORMS = frozenset({"statistics", "history_stats", "derivative", "trend", "filter", "utility_meter",
+                               "integration"})
+HISTORY_CARDS = frozenset({"history-graph", "statistics-graph"})
+_SKIP_DIRS = {"www", ".storage", "custom_components", "deps", "tts", "blueprints"}
 
 
 @dataclass(frozen=True)
@@ -133,3 +153,157 @@ def content(policy: Policy) -> bytes:
                 lines.append(f"    {kind}:")
                 lines += [f"      - {_item(r.pattern)}  # {r.source}" for r in rules]
     return ("\n".join(lines) + "\n").encode()
+
+
+class _TolerantLoader(yaml.SafeLoader):
+    """Home Assistant's own tags (`!include`, `!secret`, ...) read as None: a scan, not a load."""
+
+
+_TolerantLoader.add_multi_constructor("!", lambda loader, suffix, node: None)
+
+
+def _read_yaml(path: Path):
+    try:
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_TolerantLoader)  # noqa: S506 - SafeLoader subclass
+    except (yaml.YAMLError, UnicodeDecodeError, OSError):
+        return None
+
+
+def _config_files(home: HomeConfig):
+    """The YAML files under config_dir a scan reads: not www/, .storage, custom integrations."""
+    if not home.config_dir.is_dir():
+        return
+    for path in sorted(home.config_dir.rglob("*.yaml")):
+        rel = path.relative_to(home.config_dir)
+        if rel.parts and rel.parts[0] in _SKIP_DIRS:
+            continue
+        yield path
+
+
+def _managed_paths(lock: Lock) -> dict[str, str]:
+    """Managed file (relative to the home root) -> its component."""
+    return {rel: cid for cid, entry in lock.components.items()
+            for rel, record in entry.files.items() if record.layer == "managed"}
+
+
+def managed_rules(home: HomeConfig, lock: Lock) -> tuple[list[Rule], dict[str, str]]:
+    """The `recorder: exclude:` lists the components' managed packages already ship, each Rule's source
+    `component <id>`; and the recorder scalars they set, scalar -> component."""
+    rules: list[Rule] = []
+    scalars: dict[str, str] = {}
+    for rel, cid in sorted(_managed_paths(lock).items()):
+        path = home.root / rel
+        if path.suffix != ".yaml" or not path.is_file():
+            continue
+        data = _read_yaml(path)
+        block = data.get("recorder") if isinstance(data, dict) else None
+        if not isinstance(block, dict):
+            continue
+        for kind in KINDS:
+            rules += [Rule(kind, pattern, f"component {cid}") for pattern in (block.get("exclude") or {}).get(kind) or []]
+        scalars.update({key: cid for key in SCALARS if key in block})
+    return rules, scalars
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def entity_ids(value) -> set[str]:
+    """Every string in `value` that is an entity id of a core domain."""
+    found = set()
+    for text in _strings(value):
+        m = _ENTITY.match(text)
+        if m and m.group(1) in ENTITY_DOMAINS:
+            found.add(text)
+    return found
+
+
+def _card_entities(card: dict) -> set[str]:
+    found = set()
+    for key in ("entity", "entities"):
+        value = card.get(key)
+        items = value if isinstance(value, list) else [value]
+        for item in items:
+            if isinstance(item, str):
+                found.add(item)
+            elif isinstance(item, dict) and isinstance(item.get("entity"), str):
+                found.add(item["entity"])
+    return found
+
+
+def _history_reads(data) -> set[str]:
+    """Entities a YAML document reads history of: the history sensor platforms, `utility_meter:`
+    entries and history/statistics graph cards, wherever they are nested."""
+    found = set()
+    if isinstance(data, dict):
+        if data.get("platform") in HISTORY_PLATFORMS:
+            found |= {v for k in ("entity_id", "source") for v in [data.get(k)] if isinstance(v, str)}
+        if data.get("type") in HISTORY_CARDS:
+            found |= _card_entities(data)
+        meters = data.get("utility_meter")
+        if isinstance(meters, dict):
+            found |= {m["source"] for m in meters.values() if isinstance(m, dict) and isinstance(m.get("source"), str)}
+        for value in data.values():
+            found |= _history_reads(value)
+    elif isinstance(data, list):
+        for item in data:
+            found |= _history_reads(item)
+    return found
+
+
+def readers(home: HomeConfig) -> dict[str, list[str]]:
+    """Entity id -> who reads its history: `component <id>` for every entity a component's inputs name,
+    the file (relative to the home root) for the history platforms and cards under config_dir."""
+    found: dict[str, list[str]] = {}
+    for cid, entry in sorted(home.components.items()):
+        if entry.inputs.is_file():
+            for entity in entity_ids(_read_yaml(entry.inputs)):
+                found.setdefault(entity, []).append(f"component {cid}")
+    for path in _config_files(home):
+        for entity in sorted(_history_reads(_read_yaml(path))):
+            found.setdefault(entity, []).append(path.relative_to(home.root).as_posix())
+    return found
+
+
+def _label(rule: Rule) -> str:
+    return f"({rule.source})"
+
+
+def check(home: HomeConfig, lock: Lock, policy: Policy) -> list[tuple[str, ...]]:
+    """The static checks of SPEC-071 B. Returns the `dup` report lines; raises DomosensoError naming every
+    offender of the first failing check."""
+    managed = _managed_paths(lock)
+    own_package = (home.config_dir / PACKAGE).relative_to(home.root).as_posix()
+    hand = [path.relative_to(home.root).as_posix() for path in _config_files(home)
+            if path.relative_to(home.root).as_posix() not in managed
+            and path.relative_to(home.root).as_posix() != own_package
+            and isinstance(data := _read_yaml(path), dict) and "recorder" in data]
+    if hand:
+        raise DomosensoError(f"recorder: configured by hand in {', '.join(hand)}: move it into the rule files")
+    component_rules, scalars = managed_rules(home, lock)
+    twice = [f"{key} (component {scalars[key]})" for key in ("purge_keep_days", "commit_interval")
+             if key in scalars and getattr(policy, key) is not None]
+    if twice:
+        raise DomosensoError(f"recorder: set twice: {', '.join(twice)}")
+    lines: list[tuple[str, ...]] = [("dup", repeat.pattern, repeat.source, _label(first)) for repeat, first in policy.dups]
+    by_key = {(r.kind, r.pattern): r for r in component_rules}
+    lines += [("dup", r.pattern, r.source, _label(by_key[(r.kind, r.pattern)]))
+              for r in policy.rules if (r.kind, r.pattern) in by_key]
+    rules = policy.rules + component_rules
+    kept = [f"{entity} by {hit.pattern} {_label(hit)}" for entity, _ in policy.keep for hit in match(entity, rules)[:1]]
+    if kept:
+        raise DomosensoError(f"recorder: kept history excluded: {'; '.join(kept)}")
+    read = [f"{entity} by {hit.pattern} ({', '.join(who)})"
+            for entity, who in sorted(readers(home).items()) if entity not in policy.unrecorded_ok
+            for hit in match(entity, rules)[:1]]
+    if read:
+        raise DomosensoError(f"recorder: history read but excluded: {'; '.join(read)}")
+    return lines
