@@ -14,7 +14,7 @@ const CSS = `
 :host { padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
 .reads { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: var(--gap); height: 100%; min-height: 0; }
 .rd { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-width: 0; min-height: 0; padding: 16px 18px;
-  border: 2px solid transparent; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card);
+  border: 2px solid transparent; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 .rd[aria-pressed="true"] { border-color: var(--text); }
 .rd .k { font-size: var(--t-ctl); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

@@ -21,7 +21,7 @@ const CSS = `
 .ctrl > [data-area="player"] { grid-area: player; }
 .ctrl > [data-area="lights"] { grid-area: lights; }
 .ctrl > .rcol { grid-area: side; display: flex; flex-direction: column; gap: var(--gap); }
-.plan { height: 100%; min-height: 0; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.plan { height: 100%; min-height: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
 .plan > * { flex: 1; min-height: 0; }
 .plan .hosted-empty { flex: none; margin: auto; font-size: var(--t-body); color: var(--muted); }
 .ctrl[hidden], .plan[hidden] { display: none; }

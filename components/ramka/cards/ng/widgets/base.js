@@ -22,7 +22,7 @@ function sheetOf(css) {
 
 export const CARD_CSS = `
 :host { display: flex; flex-direction: column; position: relative; box-sizing: border-box; min-width: 0; min-height: 0;
-  overflow: hidden; padding: 18px 20px; border-radius: var(--r-card); background: var(--card-bg); color: var(--text);
+  overflow: hidden; padding: 18px 20px; border-radius: var(--r-grid); background: var(--card-bg); color: var(--text);
   font-family: var(--font); box-shadow: var(--shadow-card);
   -webkit-tap-highlight-color: transparent; }
 :host([data-go]) { cursor: pointer; }

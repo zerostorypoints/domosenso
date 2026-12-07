@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { TOKENS, LOOKS, LOOK_IDS, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
 
-test("night colours (sharp, the default look)", () => {
+test("night colours (sharp)", () => {
   const n = TOKENS.night;
   assert.equal(n["--bg"], "#0E0F11");
   assert.equal(n["--card-bg"], "#1A1B1F");
@@ -42,7 +42,7 @@ test("every look and theme: the same keys, coral and amber, muted text readable 
     for (const theme of ["night", "day"]) {
       const set = LOOKS[look][theme];
       const name = `${look}/${theme}`;
-      assert.deepEqual(Object.keys(set).filter((k) => k !== "--gap").sort(), keys, name);
+      assert.deepEqual(Object.keys(set).filter((k) => k !== "--gap" && k !== "--r-grid").sort(), keys, name);
       for (const k of ["--alert", "--tungsten", "--muted", "--text", "--bg", "--surface", "--card-tone", "--seg-selected-bg", "--seg-selected-fg", "--chip-chosen-fg"]) {
         assert.match(set[k], /^#[0-9A-F]{6}$/, `${name} ${k}`);
       }
@@ -62,11 +62,13 @@ test("every look and theme: the same keys, coral and amber, muted text readable 
   }
 });
 
-test("look: an unknown or missing value is sharp", () => {
-  assert.equal(lookOf(undefined), "sharp");
-  assert.equal(lookOf("neon"), "sharp");
+test("look: an unknown or missing value is editorial", () => {
+  assert.equal(lookOf(undefined), "editorial");
+  assert.equal(lookOf("neon"), "editorial");
+  assert.equal(lookTokens("editorial", "dark")["--r-grid"], "0");
+  assert.equal(lookTokens("sharp", "dark")["--r-grid"], undefined);
   assert.equal(lookOf("warm"), "warm");
-  assert.equal(lookTokens(undefined, "dark")["--bg"], "#0E0F11");
+  assert.equal(lookTokens(undefined, "dark")["--bg"], LOOKS.editorial.night["--bg"]);
   assert.equal(lookTokens("editorial", "dark")["--card"], lookTokens("editorial", "dark")["--card-bg"]);
   assert.match(tokenCss("dark", "dashboard", "near", "geist", "editorial"), /--gap: 22px;[^]*$/);
   assert.equal([...tokenCss("dark", "dashboard", "near", "geist", "editorial").matchAll(/--gap: (\d+)px/g)].pop()[1], "22");
@@ -81,28 +83,28 @@ test("scale", () => {
 
 const clock = (css) => css.match(/--t-clock:\s*(\d+)px/g).pop().match(/(\d+)/)[1];
 test("clock by ui and placement", () => {
-  assert.equal(clock(tokenCss("dark", "dashboard", "near")), "30");
+  assert.equal(clock(tokenCss("dark", "dashboard", "near", "geist", "sharp")), "30");
   assert.equal(clock(tokenCss("dark", "ambient", "near")), "64");
   assert.equal(clock(tokenCss("dark", "ambient", "far")), "84");
   assert.equal(clock(tokenCss("dark", "dashboard", "far")), "30");
 });
 
 test("theme selects the colour set", () => {
-  assert.match(tokenCss("dark", "dashboard", "near"), /--bg:\s*#0E0F11/);
-  assert.match(tokenCss("light", "dashboard", "near"), /--bg:\s*#EEF0F2/);
-  assert.doesNotMatch(tokenCss("light", "dashboard", "near"), /#0E0F11/);
+  assert.match(tokenCss("dark", "dashboard", "near", "geist", "sharp"), /--bg:\s*#0E0F11/);
+  assert.match(tokenCss("light", "dashboard", "near", "geist", "sharp"), /--bg:\s*#EEF0F2/);
+  assert.doesNotMatch(tokenCss("light", "dashboard", "near", "geist", "sharp"), /#0E0F11/);
 });
 
 test("card, photo and overlay tokens per theme", () => {
   for (const set of [lookTokens("sharp", "dark"), lookTokens("sharp", "light")]) {
     for (const k of ["--shadow-card", "--on-photo", "--scrim", "--backdrop", "--shadow-pop"]) assert.ok(set[k], k);
   }
-  assert.match(tokenCss("dark", "dashboard", "near"), /--shadow-card:\s*0 1px 2px rgba\(0,0,0/);
-  assert.match(tokenCss("light", "dashboard", "near"), /--shadow-card:\s*0 1px 2px rgba\(20,22,30/);
+  assert.match(tokenCss("dark", "dashboard", "near", "geist", "sharp"), /--shadow-card:\s*0 1px 2px rgba\(0,0,0/);
+  assert.match(tokenCss("light", "dashboard", "near", "geist", "sharp"), /--shadow-card:\s*0 1px 2px rgba\(20,22,30/);
 });
 
 test("the font setting picks the stack", () => {
-  assert.match(tokenCss("dark", "dashboard", "near"), /--font:\s*"Geist"/);
+  assert.match(tokenCss("dark", "dashboard", "near", "geist", "sharp"), /--font:\s*"Geist"/);
   assert.match(tokenCss("dark", "dashboard", "near", "geist"), /--font:\s*"Geist"/);
   assert.match(tokenCss("dark", "dashboard", "near", "system"), /--font:\s*system-ui, -apple-system/);
   assert.match(tokenCss("dark", "dashboard", "near", "own"), /--font:\s*var\(--ramka-own-font/);

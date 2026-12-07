@@ -24,7 +24,7 @@ const CSS = `
 .pl { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .pl-grid { flex: 1; display: grid; gap: var(--gap); min-height: 0; }
 .pt { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 18px; border: 0; text-align: left; font: inherit; color: var(--text);
-  border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; --c: var(--good); }
+  border-radius: var(--r-grid); background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; --c: var(--good); }
 .pt.need, .pr.need, .pl-dots i.need { --c: var(--tungsten); }
 .pt.idle, .pr.idle { --c: var(--faint); }
 .ph2 { display: flex; gap: 14px; align-items: center; min-width: 0; }
@@ -46,7 +46,7 @@ svg.ml text.v { font-size: var(--t-amb-pill); }
 .hydro { flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: var(--t-sub); margin-top: 14px; }
 .ft { display: flex; justify-content: space-between; gap: 12px; font-size: var(--t-cap); color: var(--faint); margin-top: 6px; }
 .ft span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pl-list { flex: 1; display: grid; gap: 8px; min-height: 0; padding: 14px 18px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); }
+.pl-list { flex: 1; display: grid; gap: 8px; min-height: 0; padding: 14px 18px; border-radius: var(--r-grid); background: var(--card); box-shadow: var(--shadow-card); }
 .pr, .pr-top { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 18px; align-items: center; min-height: 0; }
 .pr { border: 0; background: none; padding: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; border-top: 1px solid var(--line); }
 .pr-top { font-size: var(--t-cap); color: var(--muted); }

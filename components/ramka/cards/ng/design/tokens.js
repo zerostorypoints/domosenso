@@ -50,7 +50,8 @@ const SHARP_DAY = {
   "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(238,240,242,.55)",
 };
 
-// Editorial: the grid's cards have no background, only a thin rule on top.
+// Editorial: the grid's cards have no background, only a thin rule on top, so they have no radius
+// either (--r-grid: 0) and the rules run edge to edge; sheets, controls and the photo keep --r-card.
 const RULE = "linear-gradient(var(--divider), var(--divider)) top / 100% 1px no-repeat transparent";
 
 const EDITORIAL_NIGHT = {
@@ -67,7 +68,7 @@ const EDITORIAL_NIGHT = {
   "--chip-chosen-bg": "rgba(255,255,255,.10)", "--chip-chosen-fg": "#F4F3EF", "--chip-chosen-edge": "rgba(255,255,255,.40)",
   "--art-empty": "linear-gradient(145deg, #26272C, #17181B)",
   "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(8,9,10,.6)",
-  "--gap": "22px",
+  "--gap": "22px", "--r-grid": "0",
 };
 
 const EDITORIAL_DAY = {
@@ -84,7 +85,7 @@ const EDITORIAL_DAY = {
   "--chip-chosen-bg": "rgba(20,20,20,.06)", "--chip-chosen-fg": "#141414", "--chip-chosen-edge": "rgba(20,20,20,.55)",
   "--art-empty": "linear-gradient(145deg, #E6E3DC, #F1EFEA)",
   "--on-photo": "#FFFFFF", "--scrim": "rgba(0,0,0,.55)", "--backdrop": "rgba(244,243,239,.6)",
-  "--gap": "22px",
+  "--gap": "22px", "--r-grid": "0",
 };
 
 const WARM_NIGHT = {
@@ -122,7 +123,7 @@ const WARM_DAY = {
 };
 
 export const LOOK_IDS = ["sharp", "editorial", "warm"];
-export const DEFAULT_LOOK = "sharp";
+export const DEFAULT_LOOK = "editorial";
 
 export const LOOKS = {
   sharp: { night: SHARP_NIGHT, day: SHARP_DAY },
@@ -138,7 +139,7 @@ export const TOKENS = {
     "--t-h1": "30px", "--t-title": "18px", "--t-body": "16px", "--t-sub": "14px", "--t-cap": "13px",
     "--t-amb-title": "34px", "--t-amb-pill": "20px", "--t-amb-now": "22px",
     "--t-lead": "17px", "--t-ctl": "15px", "--t-rail": "11.5px", "--t-sheet": "24px",
-    "--gap": "14px", "--r-card": "22px", "--r-ctl": "14px",
+    "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
   },
 };
 

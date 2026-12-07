@@ -290,20 +290,23 @@ test("long pill label ellipsizes", () => {
   assert.match(rule(".attn span"), /white-space:\s*nowrap/);
 });
 
-test("the card config's look picks the token set; sharp without one", () => {
-  const sharp = appOf(hassOf());
+test("the card config's look picks the token set; editorial without one", () => {
+  const plain = appOf(hassOf());
+  assert.match(plain.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#101113/);
+  assert.equal(plain.shadowRoot.querySelector(".stage").dataset.look, "editorial");
+  const sharp = appOf(hassOf(), { ...CONFIG, look: "sharp" });
   assert.match(sharp.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#0E0F11/);
   assert.equal(sharp.shadowRoot.querySelector(".stage").dataset.look, "sharp");
   const warm = appOf(hassOf(), { ...CONFIG, look: "warm" });
   assert.match(warm.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#14110E/);
   assert.equal(warm.shadowRoot.querySelector(".stage").dataset.look, "warm");
   const odd = appOf(hassOf(), { ...CONFIG, look: "neon" });
-  assert.equal(odd.shadowRoot.querySelector(".stage").dataset.look, "sharp");
+  assert.equal(odd.shadowRoot.querySelector(".stage").dataset.look, "editorial");
 });
 
 test("theme, ui and placement and the font set the tokens", () => {
   const hass = hassOf({ over: { "input_select.r_theme": st("light"), "input_select.r_font": st("system") } });
-  const app = appOf(hass);
+  const app = appOf(hass, { ...CONFIG, look: "sharp" });
   const tokens = app.shadowRoot.querySelector("style[data-tokens]").textContent;
   assert.match(tokens, /--bg:\s*#EEF0F2/);
   assert.match(tokens, /--t-clock:\s*84px/);
@@ -352,7 +355,7 @@ test("a Settings choice shows at once in the app", () => {
   clearPages();
   registerPage("settings", REAL.settings);
   const hass = hassOf({ ui: "dashboard", page: "settings" });
-  const app = appOf(hass);
+  const app = appOf(hass, { ...CONFIG, look: "sharp" });
   click($(app, '[data-set="theme"] [data-v="light"]'));
   assert.deepEqual(writes(hass), [["input_select.r_theme", "light"]]);
   assert.equal($(app, '[data-set="theme"] [aria-pressed="true"]').dataset.v, "light");

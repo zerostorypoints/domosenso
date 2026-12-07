@@ -37,7 +37,7 @@ const CSS = `
 .st-sec > h2 { margin: 0 4px; font-size: var(--t-title); font-weight: 500; color: var(--muted); }
 .st-grid { display: grid; gap: var(--gap); min-height: 0; min-width: 0; }
 .stile { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 18px; border: 0; text-align: left; font: inherit;
-  color: var(--text); border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; overflow: hidden; }
+  color: var(--text); border-radius: var(--r-grid); background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; overflow: hidden; }
 .stile .head { display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: 24px; }
 .stile .chip { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--chip); color: var(--muted); }
 .stile .chip.on { color: var(--tungsten); background: color-mix(in oklab, var(--tungsten) 16%, var(--chip)); }
