@@ -1106,9 +1106,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.35.0",
-      "sourceTag": "ramka/0.35.0",
-      "sourceCommit": "ab20ea84f4519fdf85a479debaf231f58ef5c22f",
+      "version": "0.36.0",
+      "sourceTag": "ramka/0.36.0",
+      "sourceCommit": "6410d9113d812c2591b5002f87046e0a3c874660",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1340,7 +1340,7 @@
         },
         {
           "name": "status",
-          "type": "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?}}",
+          "type": "{contacts?: list[{entity, label, icon?}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}",
           "required": false
         },
         {
@@ -1479,8 +1479,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/ab20ea84f4519fdf85a479debaf231f58ef5c22f/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/ab20ea84f4519fdf85a479debaf231f58ef5c22f/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/6410d9113d812c2591b5002f87046e0a3c874660/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/6410d9113d812c2591b5002f87046e0a3c874660/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
