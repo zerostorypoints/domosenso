@@ -33,6 +33,10 @@ def without_frontend_condition(package):
     for script in (package.get("script") or {}).values():
         if first(script.get("sequence")):
             script["sequence"] = script["sequence"][1:]
+    # script.<p>_screen_show's NG branch: an `if` on `_frontend` is first, the classic sequence follows.
+    show = (package.get("script") or {}).get("ramka_screen_show")
+    if show and show["sequence"] and "if" in show["sequence"][0] and "_frontend" in str(show["sequence"][0]["if"]):
+        show["sequence"] = show["sequence"][1:]
     for automation in package.get("automation") or []:
         if first(automation.get("conditions")):
             automation["conditions"] = automation["conditions"][1:]
@@ -387,7 +391,7 @@ def test_prefix_names_every_helper(tmp_path):
 
 def template_entities(block):
     """A template block's entity lists: a trigger-based block's `triggers` are not entities."""
-    return [entities for kind, entities in block.items() if kind != "triggers"]
+    return [entities for kind, entities in block.items() if kind not in ("triggers", "variables")]
 
 
 def defined_entities(package) -> set[str]:

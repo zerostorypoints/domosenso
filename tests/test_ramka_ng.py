@@ -261,10 +261,29 @@ def test_classic_package_is_unchanged_under_ng_but_for_the_condition(tmp_path):
         pkg["automation"] = [a for a in pkg["automation"] if "_ng_" not in a["id"]]
         return pkg
 
+    def strip_contract(pkg):
+        # The NG-only sensor, and the screen sensor's state and screens (the NG branches, tested below).
+        blocks = []
+        for block in pkg["template"]:
+            sensors = [dict(x) for x in block.get("sensor", []) if not x["unique_id"].endswith("_attention")]
+            for x in sensors:
+                if x["unique_id"].endswith("_screen"):
+                    x.pop("state")
+                    x["attributes"] = {k: v for k, v in x["attributes"].items() if k != "screens"}
+            if "sensor" in block and not sensors:
+                continue
+            blocks.append({**block, **({"sensor": sensors} if "sensor" in block else {})})
+        pkg["template"] = blocks
+        show = pkg["script"]["ramka_screen_show"]["sequence"]
+        if "if" in show[0]:  # the NG branch
+            pkg["script"]["ramka_screen_show"]["sequence"] = show[1:]
+        return pkg
+
     with_ng = strip_ng(without_frontend_condition(ng_package(tmp_path / "a", demo_inputs())))
     inputs = demo_inputs()
     inputs.pop("ng")
-    assert with_ng == ng_package(tmp_path / "b", inputs)
+    without = ng_package(tmp_path / "b", inputs)
+    assert strip_contract(with_ng) == strip_contract(without)
 
 
 def test_frontend_switch_stops_the_classic_scripts(tmp_path):
@@ -284,3 +303,71 @@ def test_frontend_switch_stops_the_classic_scripts(tmp_path):
     inputs = demo_inputs()
     inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
     assert not [a for a in ng_package(tmp_path / "x", inputs)["automation"] if a["id"] == f"{p}_ng_frontend_switch"]
+
+
+def _template_sensor(pkg, unique_id):
+    return next(x for b in pkg["template"] for x in b.get("sensor", []) if x["unique_id"] == unique_id)
+
+
+def test_attention_sensor_sources(tmp_path):
+    pkg = ng_package(tmp_path, demo_inputs())
+    block = next(b for b in pkg["template"] if any(x["unique_id"].endswith("_attention") for x in b.get("sensor", [])))
+    sensor = next(x for x in block["sensor"] if x["unique_id"].endswith("_attention"))
+    text = yaml.safe_dump(block)
+    # Sources: the CO2 high limit of the air policy, the weather warning, the charger alert's conditions.
+    for source in ("_air_co2_high", "binary_sensor.weather_warning", "_charger_type", "_battery_level"):
+        assert source in text, source
+    # The attribute keys of SPEC-070.
+    assert sensor["attributes"]["items"] == "{{ items }}"
+    items = block["variables"]["active"] + block["variables"]["items"]
+    for key in ("key", "icon", "label_key", "vars", "page", "sheet", "since"):
+        assert key in items, key
+    for key in ("ng.attention.", "air_", "'weather'", "'charger'", "'air'", "'warnings'", "'status'"):
+        assert key in items, key
+    # Without ng the sensor is not rendered.
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    assert "_attention" not in yaml.safe_dump(ng_package(tmp_path / "b", inputs))
+
+
+def test_attention_sensor_is_in_the_contract():
+    comp = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert any(e["id"] == "sensor.<prefix>_attention" and e["stability"] == "stable"
+               for e in comp["provides"]["entities"])
+
+
+def test_screen_contract_follows_ng(tmp_path):
+    pkg = ng_package(tmp_path, demo_inputs())
+    screen = _template_sensor(pkg, "ramka_screen")
+    state, screens = screen["state"], screen["attributes"]["screens"]
+    # The state is the shown screen's id under NG; the classic branch stays as it was.
+    assert "_frontend', 'ng'" in state and "'overview'" in state and "_ng_" in state and "input_select.ramka_mode" in state
+    assert "input_select.ramka_ambient" in state                         # classic branch kept
+    assert "ng:" not in state
+    for page in ("overview", "climate", "air", "photos"):
+        assert f'"id": "{page}"' in screens
+    assert '"icon"' in screens and '"label"' in screens
+    # screen_show: a page id under NG sets _ui dashboard and _page.
+    show = pkg["script"]["ramka_screen_show"]
+    text = yaml.safe_dump(show["sequence"])
+    assert "_frontend" in text and "input_text.set_value" in text and "dashboard" in text
+    # Classic: neither branch without a tablet NG screen.
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    classic = ng_package(tmp_path / "b", inputs)
+    cs = _template_sensor(classic, "ramka_screen")
+    assert "_frontend" not in cs["state"] and "_frontend" not in yaml.safe_dump(classic["script"]["ramka_screen_show"])
+
+
+def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
+    from test_ramka_render import ha
+    state = _template_sensor(ng_package(tmp_path, demo_inputs()), "ramka_screen")["state"]
+    base = {"input_select.ramka_ng_wall_frontend": "ng", "input_select.ramka_mode": "ambient",
+            "input_select.ramka_ambient": "air"}
+    assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "ambient"}) == "overview"
+    assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
+                      "input_text.ramka_ng_wall_page": "climate"}) == "climate"
+    assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard", "input_text.ramka_ng_wall_page": ""}) == "overview"
+    assert ha(state, {**base, "input_select.ramka_mode": "off"}) == "off"
+    # Classic: today's state.
+    assert ha(state, {**base, "input_select.ramka_ng_wall_frontend": "classic"}) == "air"

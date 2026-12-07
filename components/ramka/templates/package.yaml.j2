@@ -90,6 +90,16 @@
 [%- set mp = inputs.media_player | default(none) -%]
 [%- set calendar_input = inputs.calendar | default([]) -%]
 [%- set calendars = ([calendar_input] if calendar_input is string else calendar_input) if calendar_input else [] -%]
+[#- SPEC-070: the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as `{id, label, icon}`: the
+    overview, the ambient pages this home has, the calendar with its input, and the Home and Controls
+    pages the approach automation can open. More pages are added as the NG pages are built. -#]
+[%- set ng_pages = [] -%]
+[%- if ng_tablet -%]
+[%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'climate': ('Climate', 'mdi:thermometer'), 'air': ('Air', 'mdi:air-filter'), 'plants': ('Plants', 'mdi:flower'), 'photos': ('Photos', 'mdi:image'), 'status': ('Status', 'mdi:information'), 'calendar': ('Calendar', 'mdi:calendar'), 'home': ('Home', 'mdi:home'), 'controls': ('Controls', 'mdi:tune')} -%]
+[%- for id in ['overview'] + pages + (['calendar'] if calendars else []) + ['home', 'controls'] -%]
+[%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
+[%- endfor -%]
+[%- endif -%]
 [%- set music_visual = (inputs.music_visual | default(none)) if mp else none -%]
 [%- if music_visual is not none and music_visual not in ['spectrum', 'level'] -%][[ fail("ramka: music_visual must be spectrum or level, not '" ~ music_visual ~ "'") ]][%- endif -%]
 [%- set other_visual = 'level' if music_visual == 'spectrum' else 'spectrum' -%]
@@ -1054,7 +1064,12 @@ template:
         icon: mdi:tablet-dashboard
         state: >-
           {% set mode = states('input_select.[[ p ]]_mode') %}
+[%- if ng_tablet %]
+          {% if is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') %}{% if mode == 'off' %}off{% elif is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_ui', 'dashboard') %}{{ states('input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page') | default('overview', true) }}{% else %}overview{% endif %}
+          {% elif mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
+[%- else %]
           {% if mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
+[%- endif %]
         attributes:
           component: ramka
           screen_contract: 1
@@ -1066,12 +1081,20 @@ template:
             {{ none }}
 [%- endif %]
           screens: >-
+[%- if ng_tablet %]
+            {% if is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') %}
+            {{ [[ ng_pages | tojson ]] | tojson }}
+            {% else %}
+[%- endif %]
             {% set labels = {'climate': 'Climate', 'air': 'Air', 'plants': 'Plants', 'photos': 'Photos', 'status': 'Status'} %}
             {% set icons = {'climate': 'mdi:thermometer', 'air': 'mdi:air-filter', 'plants': 'mdi:flower', 'photos': 'mdi:image', 'status': 'mdi:information'} %}
             {% set ns = namespace(l=[]) %}
             {% for id in [[ live ]] %}{% set ns.l = ns.l + [{'id': id, 'label': labels[id], 'icon': icons[id]}] %}{% endfor %}
             {% if is_state('binary_sensor.[[ p ]]_media_playing', 'on') and is_state('input_boolean.[[ p ]]_page_music', 'on') %}{% set ns.l = ns.l + [{'id': 'music', 'label': 'Music', 'icon': 'mdi:music'}] %}{% endif %}
             {{ ns.l | tojson }}
+[%- if ng_tablet %]
+            {% endif %}
+[%- endif %]
           # Paused as the knob sees it: not while takeover music is the whole screen (the hidden
           # page's pause stays, but nothing on the wall is paused).
           paused: >-
@@ -1302,6 +1325,67 @@ template:
           integrations: "{{ trigger.event.data.integrations | default({}) }}"
           declared_links: "{{ trigger.event.data.declared_links | default([]) }}"
           links: "{{ trigger.event.data.links | default({}) }}"
+[%- if ng_screens %]
+  # Ramka NG (SPEC-070): what needs a person now. The state is the number of items; `items` is in the
+  # order they started. A trigger-based entity, so an item keeps the time it started (`since`) while
+  # the readings change: `started` remembers it for every raw condition, including the charger's wait,
+  # and is the only thing read back from the entity's own last value.
+  # Keys: air_<room> (CO2 above the air policy's high limit, helper input_number.[[ p ]]_air_co2_high),
+  # weather (binary_sensor.weather_warning), charger (no charger or under 20 % for 30 minutes, the
+  # alert of automation [[ p ]]_charger_failed). The label is the card's translation of `label_key`.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id:
+          - binary_sensor.weather_warning
+          - sensor.[[ ts ]]_charger_type
+          - sensor.[[ ts ]]_battery_level
+[%- if air_rooms and inputs.air.co2 is defined %]
+          - input_number.[[ p ]]_air_co2_high
+[%- for room in air_rooms if room.co2 is defined %]
+          - [[ room.co2 ]]
+[%- endfor %]
+[%- endif %]
+    variables:
+      previous: >-
+        {% set o = this.attributes.get('started') if this is defined and this is not none else none %}{{ o if o is mapping else {} }}
+      active: >-
+        {% set ns = namespace(a=[]) %}
+[%- if air_rooms and inputs.air.co2 is defined %]
+        {% set limit = states('input_number.[[ p ]]_air_co2_high') | float([[ air_limits.co2[3] ]]) %}
+[%- for room in air_rooms if room.co2 is defined %]
+[%- set rk = (room.room if room.room is defined and room.room else (room.label | default('home', true))) | lower | replace(' ', '_') | replace('-', '_') %]
+        {% set v = states('[[ room.co2 ]]') | float(0) %}
+        {% if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': '[[ room.label | default('', true) | replace("'", "") ]]', 'co2': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif %}
+[%- endfor %]
+[%- endif %]
+        {% if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif %}
+        {% if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif %}
+        {{ ns.a }}
+      started: >-
+        {% set ns = namespace(d={}) %}
+        {% for a in active %}{% set ns.d = ns.d | combine({a.key: previous.get(a.key, now().isoformat())}) %}{% endfor %}
+        {{ ns.d }}
+      items: >-
+        {% set ns = namespace(l=[]) %}
+        {% for a in active %}{% set since = started[a.key] %}
+        {% if a.delay == 0 or (now() - as_datetime(since)).total_seconds() >= a.delay %}{% set ns.l = ns.l + [{'key': a.key, 'icon': a.icon, 'label_key': a.label_key, 'vars': a.vars, 'page': a.page, 'sheet': a.sheet, 'since': since}] %}{% endif %}
+        {% endfor %}
+        {{ ns.l | sort(attribute='since') }}
+    sensor:
+      - name: [[ named(' attention') ]]
+        unique_id: [[ p ]]_attention
+        default_entity_id: sensor.[[ p ]]_attention
+        icon: mdi:bell-badge
+        state: "{{ items | count }}"
+        attributes:
+          component: ramka
+          items: "{{ items }}"
+          started: "{{ started }}"
+[%- endif %]
 
 # Screen scripts. Each step is one Companion notification command
 # (https://companion.home-assistant.io/docs/notifications/notification-commands). Both scripts
@@ -1570,6 +1654,28 @@ script:
         description: An id from the screens attribute of sensor.[[ p ]]_screen.
         example: air
     sequence:
+[%- if ng_tablet %]
+      # Ramka NG (SPEC-070): while the tablet opens it, a page id of `screens` is shown by the helpers
+      # the card reads: `overview` is the Ambient screen, every other page the Dashboard on it.
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend
+            state: ng
+        then:
+          - condition: template
+            value_template: "{{ screen in (state_attr('sensor.[[ p ]]_screen', 'screens') or []) | map(attribute='id') | list }}"
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page
+            data:
+              value: "{{ screen }}"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_ui
+            data:
+              option: "{{ 'ambient' if screen == 'overview' else 'dashboard' }}"
+          - stop: Shown by Ramka NG.
+[%- endif %]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
