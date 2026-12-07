@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Ein zweites Home Assistant, etwa ein Wandtablet mit eigenem, sendet jede Minute ein Lebenszeichen über MQTT: Version, Startzeit, Laufzeit, freier Speicher, Versionen der Komponenten und offene Probleme. Das Haupt-Home-Assistant meldet sich, wenn das Lebenszeichen ausbleibt oder ein Problem meldet.",
+    "assistant": {
+      "explain": {
+        "title": "Über das Lebenszeichen",
+        "description": "Erklärt, wie ein zweites Home Assistant dem Haupt-Home-Assistant seinen Zustand meldet und wann dieses Alarm gibt; liest das Lebenszeichen selbst nicht.",
+        "examples": [
+          "Was macht das Lebenszeichen?"
+        ]
+      }
+    }
+  }
+}

@@ -110,6 +110,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **plants** — soil moisture, conductivity, light and temperature of houseplants (Mi Flora). Tested in 1 home.
 - **awnings** — Somfy RTS awnings through an ESPSomfy-RTS radio node, with the wind sensor. Tested in 1 home.
 - **gate-remote** — a garage door or gate opened from Home Assistant by sending its own handset's fixed code from an ESP32 and a CC1101 transceiver. Tested in 1 home.
+- **heartbeat** — a second Home Assistant (a wall tablet running its own) reports over MQTT every minute; the main one alerts when it goes silent or reports a problem. New, not yet tested in a home.
 - **knob** — a handheld round knob with a touch screen (Guition JC3636K718C): a menu of Rooms, Climate & air, Media and Lights, blind volume and brightness, input and scene wheels and quick actions, its content and settings from Home Assistant through the domosenso_knob integration (HACS). Unreleased 0.1.0; tested on one unit.
 - **music-bar** — a 1920x480 touch bar by the stereo (ESP32-P4-NANO-WIFI6-DB with an 8.8-inch panel and an LD2450 radar): what plays on the left, the HiFiSync system and room with the people on the sofa on the right; tap, swipe and volume; its content from Home Assistant through the domosenso_frame integration (HACS). Unreleased 0.1.0; hardware brought up on one bench unit.
 - **lights** — Philips Hue lights per room, from the bridge's rooms. Tested in 1 home.

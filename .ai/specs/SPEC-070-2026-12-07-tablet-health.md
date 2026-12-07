@@ -1,6 +1,6 @@
 # SPEC-070: wall tablet health — screen client check (ramka) and HA heartbeat (new component)
 
-Status: approved 2026-12-07 (Piotr, in the session that drafted it)
+Status: approved 2026-12-07 (maintainer, in the drafting session)
 Source: a maintainer's standalone wall tablet ran 31 days without a reboot; memory ran out, the
 Companion app's local push channel died, and every later `script.<prefix>_screen_on` failed with
 "not connected to local push notifications" while the radar kept reporting presence. The screen

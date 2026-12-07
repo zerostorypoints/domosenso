@@ -1,0 +1,13 @@
+# The values the demo home supplies to the heartbeat component (its `inputs:` in component.yaml).
+# The demo plays both roles: its wall tablet would publish, its main Home Assistant would watch.
+# In a real home they are two Home Assistants with one input each.
+publish:
+  topic: home/satellites/dining-tablet/heartbeat
+  checks:
+    - binary_sensor.ramka_screen_client_problem
+watch:
+  - name: dining_tablet
+    topic: home/satellites/dining-tablet/heartbeat
+    notify: notify.mobile_app_alex_phone
+    min_memory_mb: 300
+    max_uptime_days: 21
