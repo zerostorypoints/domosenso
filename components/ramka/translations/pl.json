@@ -984,7 +984,7 @@
       "room_high_for": "wysokie {duration}, otwórz okno",
       "for_hours": {
         "one": "od godziny",
-        "few": "od {count} godzin",
+        "few": "od {count} godziny",
         "many": "od {count} godzin",
         "other": "od {count} godziny"
       },
@@ -1017,7 +1017,10 @@
       "warnings_title": "Ostrzeżenia pogodowe",
       "warnings_sub": "Aktywne: {count}, z serwisu pogodowego",
       "show": "Pokaż {page}",
-      "details": "Szczegóły"
+      "details": "Szczegóły",
+      "plant": "{plant}: podlej",
+      "contact": "{name} otwarte ponad {minutes} min",
+      "dishwasher": "Naczynia gotowe, mało nabłyszczacza"
     },
     "ambient": {
       "controls": "Kontrolki",
@@ -1142,6 +1145,11 @@
         "set": "Otwieraj ten ekran na tym urządzeniu",
         "forget": "Zapomnij",
         "current": "Otwiera ekran {screen}"
+      },
+      "exit": {
+        "title": "Wyjście",
+        "sub": "Dotknij: przegląd. Przytrzymaj: ten pulpit bez trybu kiosku.",
+        "button": "Wyjdź"
       }
     },
     "empty": {

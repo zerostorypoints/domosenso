@@ -402,7 +402,7 @@ def run_attention(block, sensor, states, this, now):
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     env.filters["combine"] = lambda a, *b: {**a, **{k: v for d in b for k, v in d.items()}}
     common = {"states": state, "is_state": lambda e, v: state(e) == v, "now": lambda: now,
-              "as_datetime": _dt.datetime.fromisoformat}
+              "state_attr": lambda e, a: None, "as_datetime": _dt.datetime.fromisoformat}
     variables = {k: env.from_string(v).render(**common).strip() for k, v in (block.get("variables") or {}).items()}
     entity = {**common, **variables, "this": this}
     out = env.from_string(sensor["state"]).render(**entity).strip()
@@ -466,9 +466,9 @@ def test_screen_contract_follows_ng(tmp_path):
     assert "_frontend', 'ng'" in state and "'overview'" in state and "_ng_" in state and "input_select.ramka_mode" in state
     assert "input_select.ramka_ambient" in state                         # classic branch kept
     assert "ng:" not in state
-    # Only the NG pages built so far: overview and settings in this phase (a later phase adds its own).
+    # Every NG page this home's inputs give, in the rail's order (Task 9 of the pages plan).
     ids = re.findall(r'"id": "(\w+)"', screens.split("{% else %}")[0])
-    assert ids == ["overview", "settings"]
+    assert ids == ["overview", "home", "controls", "climate", "air", "music", "photos", "plants", "status", "calendar", "settings"]
     assert '"icon"' in screens and '"label"' in screens
     # screen_show: a page id under NG sets _ui dashboard and _page.
     show = pkg["script"]["ramka_screen_show"]
@@ -490,9 +490,11 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "ambient"}) == "overview"
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
                       "input_text.ramka_ng_wall_page": "settings"}) == "settings"
-    # A Dashboard page not built yet is no id of `screens`: it reads as the overview.
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
-                      "input_text.ramka_ng_wall_page": "climate"}) == "overview"
+                      "input_text.ramka_ng_wall_page": "climate"}) == "climate"
+    # A Dashboard page that is no id of `screens`: it reads as the overview.
+    assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
+                      "input_text.ramka_ng_wall_page": "nowhere"}) == "overview"
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
                       "input_text.ramka_ng_wall_page": "settings/look"}) == "settings"
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard", "input_text.ramka_ng_wall_page": ""}) == "overview"
@@ -944,3 +946,230 @@ def test_ng_cards_list_every_screen_id(tmp_path):
     cards = [v["cards"][0] for v in files["ramka-ng.en.yaml"]["views"]]
     assert [c["screen"]["id"] for c in cards] == ["wall", "ipad"]
     assert all(c["screens"] == ["wall", "ipad"] for c in cards)
+
+
+# ---- Task 9 of the pages plan: backend parity ------------------------------------------------------
+
+def test_ng_screens_follow_the_homes_inputs(tmp_path):
+    from test_ramka_render import ha
+    pkg = ng_package(tmp_path, full_inputs())
+    screens = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
+    listed = json.loads(ha(screens, {"input_select.ramka_ng_wall_frontend": "ng"}))
+    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "music", "photos", "plants",
+                                         "status", "calendar", "settings"]
+    assert all(x["label"] and x["icon"].startswith("mdi:") for x in listed)
+    # A home without the sources: their pages are not listed (as the pages are not registered).
+    inputs = demo_inputs()
+    for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
+                "climate", "outside", "air", "mains", "music_visual", "pressure"):
+        inputs.pop(key, None)
+    inputs["status"] = {}
+    inputs["status_page"] = False
+    inputs["air_rooms"] = []
+    inputs["climate"] = [{"label": "Hall", "temperature": "sensor.hall_temperature"}]
+    pkg = ng_package(tmp_path / "b", inputs)
+    screens = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
+    listed = json.loads(ha(screens, {"input_select.ramka_ng_wall_frontend": "ng"}))
+    assert [x["id"] for x in listed] == ["overview", "home", "climate", "settings"]
+    # Plants discovered by the plants component: listed (the page finds them at run time).
+    inputs["plants"] = "discover"
+    pkg = ng_package(tmp_path / "c", inputs)
+    listed = json.loads(ha(_template_sensor(pkg, "ramka_screen")["attributes"]["screens"],
+                           {"input_select.ramka_ng_wall_frontend": "ng"}))
+    assert "plants" in [x["id"] for x in listed]
+    # Status also with only the mains meter: the page's power tile.
+    inputs["mains"] = {"power": "sensor.mains_power", "voltage": "sensor.mains_voltage"}
+    pkg = ng_package(tmp_path / "d", inputs)
+    listed = json.loads(ha(_template_sensor(pkg, "ramka_screen")["attributes"]["screens"],
+                           {"input_select.ramka_ng_wall_frontend": "ng"}))
+    assert "status" in [x["id"] for x in listed]
+
+
+def test_screen_show_drives_every_ng_page(tmp_path):
+    pkg = ng_package(tmp_path, demo_inputs())
+    seq = pkg["script"]["ramka_screen_show"]["sequence"][0]
+    assert seq["if"][0]["entity_id"] == "input_select.ramka_ng_wall_frontend"
+    then = seq["then"]
+    assert "screens" in then[0]["value_template"]
+    assert then[1]["target"]["entity_id"] == "input_text.ramka_ng_wall_page" and then[1]["data"]["value"] == "{{ screen }}"
+    assert then[2]["target"]["entity_id"] == "input_select.ramka_ng_wall_ui"
+    assert "'ambient' if screen == 'overview' else 'dashboard'" in then[2]["data"]["option"]
+
+
+def attention_inputs() -> dict:
+    inputs = full_inputs()
+    inputs["status"]["contacts"] = [{"entity": "binary_sensor.balcony_door_contact", "label": "Balcony door", "open_limit": 20},
+                                    {"entity": "binary_sensor.window", "label": "Window"}]
+    inputs["status"]["dishwasher"] = {"entity": "sensor.dishwasher_state", "claimable": "binary_sensor.dishes_claimable",
+                                      "cycles": "counter.dishes", "rinse_aid": "binary_sensor.dishwasher_rinse_aid",
+                                      "power": "sensor.dishwasher_power"}
+    return inputs
+
+
+def run_attention_attrs(block, sensor, states, attrs, this, now):
+    """run_attention with state_attr (the plants' readings) as well."""
+    import ast
+    import datetime as _dt
+    import jinja2
+
+    def state(entity_id):
+        return str(states.get(entity_id, "unavailable"))
+
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.filters["combine"] = lambda a, *b: {**a, **{k: v for d in b for k, v in d.items()}}
+    common = {"states": state, "is_state": lambda e, v: state(e) == v, "now": lambda: now,
+              "state_attr": lambda e, a: attrs.get(e, {}).get(a), "as_datetime": _dt.datetime.fromisoformat}
+    variables = {k: env.from_string(v).render(**common).strip() for k, v in (block.get("variables") or {}).items()}
+    entity = {**common, **variables, "this": this}
+    count = env.from_string(sensor["state"]).render(**entity).strip()
+    items = ast.literal_eval(env.from_string(sensor["attributes"]["items"]).render(**entity).strip())
+    started = ast.literal_eval(env.from_string(sensor["attributes"]["started"]).render(**entity).strip())
+    return count, items, started
+
+
+def test_attention_plants_contacts_and_dishwasher(tmp_path):
+    import datetime as _dt
+    from types import SimpleNamespace
+    block, sensor = _attention(ng_package(tmp_path, attention_inputs()))
+    triggers = yaml.safe_dump(block["triggers"])
+    for source in ("plant.monstera", "binary_sensor.balcony_door_contact", "binary_sensor.dishwasher_rinse_aid",
+                   "sensor.dishwasher_state", "binary_sensor.dishes_claimable"):
+        assert source in triggers, source
+    assert "binary_sensor.window" not in triggers                       # no limit, no attention
+    t0 = _dt.datetime(2026, 12, 7, 10, 0, tzinfo=_dt.timezone.utc)
+    fresh = SimpleNamespace(state="unknown", attributes={})
+    quiet = {"binary_sensor.weather_warning": "off", "sensor.dining_tablet_charger_type": "ac",
+             "sensor.dining_tablet_battery_level": "80", "binary_sensor.window": "on"}
+    # The monstera below its 15 % (the defaults), the ficus fine, the basil (min 15 too) dry but hydroculture.
+    attrs = {"plant.monstera": {"moisture": "9", "friendly_name": "Monstera"}, "plant.ficus": {"moisture": "40"},
+             "plant.basil": {"moisture": "3", "domosenso_medium": "hydroculture"}}
+    count, items, _ = run_attention_attrs(block, sensor, quiet, attrs, fresh, t0)
+    assert count == "1" and items[0]["key"] == "plant_monstera"
+    assert items[0]["label_key"] == "ng.attention.plant" and items[0]["page"] == "plants"
+    assert items[0]["vars"] == {"plant": "Monstera", "room": "Living room"}
+    # The balcony door open: an item only after its 20 minutes; the dishwasher done with rinse aid low.
+    states = {**quiet, "binary_sensor.balcony_door_contact": "on", "sensor.dishwasher_state": "program_ended",
+              "binary_sensor.dishwasher_rinse_aid": "on"}
+    count, items, started = run_attention_attrs(block, sensor, states, {}, fresh, t0)
+    assert [i["key"] for i in items] == ["dishwasher"] and "contact_balcony_door_contact" in started
+    assert items[0]["label_key"] == "ng.attention.dishwasher" and items[0]["page"] == "status"
+    this = SimpleNamespace(state=count, attributes={"items": items, "started": started})
+    count, items, started = run_attention_attrs(block, sensor, states, {}, this, t0 + _dt.timedelta(minutes=20))
+    contact = next(i for i in items if i["key"] == "contact_balcony_door_contact")
+    assert contact["vars"] == {"name": "Balcony door", "minutes": 20} and contact["since"] == t0.isoformat()
+    # Running, or rinse aid fine: no dishwasher item.
+    for change in ({"sensor.dishwasher_state": "in_use"}, {"binary_sensor.dishwasher_rinse_aid": "off"}):
+        _, items, _ = run_attention_attrs(block, sensor, {**states, **change}, {}, fresh, t0)
+        assert "dishwasher" not in [i["key"] for i in items], change
+    # Finished by the claimable switch instead of the state.
+    _, items, _ = run_attention_attrs(block, sensor, {**states, "sensor.dishwasher_state": "off",
+                                                      "binary_sensor.dishes_claimable": "on"}, {}, fresh, t0)
+    assert "dishwasher" in [i["key"] for i in items]
+
+
+def test_attention_dishwasher_needs_a_rinse_aid_entity(tmp_path):
+    inputs = attention_inputs()
+    inputs["status"]["dishwasher"].pop("rinse_aid")
+    block, _ = _attention(ng_package(tmp_path, inputs))
+    assert "'dishwasher'" not in yaml.safe_dump(block)
+    assert "dishwasher" not in yaml.safe_dump(block["triggers"])
+
+
+def test_attention_discovered_plants(tmp_path):
+    inputs = attention_inputs()
+    inputs["plants"] = "discover"
+    block, sensor = _attention(ng_package(tmp_path, inputs))
+    assert "states.plant" in sensor["state"] and "domosenso_plant" in sensor["state"]
+
+
+def test_ng_photo_step_script(tmp_path):
+    pkg = ng_package(tmp_path, demo_inputs())
+    script = pkg["script"]["ramka_ng_photo_step"]
+    assert set(script["fields"]) == {"dir"}
+    text = yaml.safe_dump(script["sequence"])
+    # The classic step's work without the classic-only condition: the series index, then the photo.
+    assert "_frontend" not in text and "input_select.ramka_mode" not in text
+    assert "event: ramka_photo_series" in text and "script.ramka_photo_show" in text
+    # Without photos or without ng: no script.
+    inputs = demo_inputs()
+    inputs.pop("photo_dir")
+    assert "ramka_ng_photo_step" not in ng_package(tmp_path / "b", inputs)["script"]
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    assert "ramka_ng_photo_step" not in ng_package(tmp_path / "c", inputs)["script"]
+
+
+def test_ng_photo_step_steps_the_series(tmp_path):
+    from test_ramka_render import ha
+    script = ng_package(tmp_path, demo_inputs())["script"]["ramka_ng_photo_step"]
+    ev = next(a for a in script["sequence"] if isinstance(a, dict) and "if" in a)["then"][0]
+    attrs = {"sensor.ramka_photo_series": {"photos": ["a", "b", "c"], "index": 0}}
+    seq = script["sequence"]
+    variables = next(a["variables"] for a in seq if "variables" in a)
+    photos = ["a", "b", "c"]
+    for d, want in ((1, "1"), (-1, "2")):
+        assert ha(ev["event_data"]["index"], attrs=attrs, photos=photos, index=0, dir=d) == want
+    assert "photos" in variables and "index" in variables
+
+
+def test_photo_step_script_is_in_the_contract():
+    comp = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert any(e["id"] == "script.<prefix>_ng_photo_step" for e in comp["provides"]["entities"])
+
+
+def test_assistant_status_reads_the_ng_helpers_only_with_ng(tmp_path):
+    files = render_all(tmp_path, demo_inputs())
+    fields = files["assistant-bindings.yaml"]["subjects"][0]["fields"]
+    assert fields["ng_ui"] == {"entity": "input_select.ramka_ng_wall_ui"}
+    assert fields["ng_page"] == {"entity": "input_text.ramka_ng_wall_page"}
+    assert fields["frontend"] == {"entity": "input_select.ramka_ng_wall_frontend"}
+    # The capability declares them, each from an entity the component provides.
+    caps = yaml.safe_load((COMP / "assistant.yaml").read_text(encoding="utf-8"))["capabilities"]
+    status = next(c for c in caps if c["id"] == "ramka.status")
+    sources = {f["role"]: f["source"]["id"] for f in status["optional_facts"]}
+    assert sources["ng_ui"] == "input_select.<prefix>_ng_<s>_ui"
+    assert sources["ng_page"] == "input_text.<prefix>_ng_<s>_page"
+    assert sources["frontend"] == "input_select.<prefix>_ng_<s>_frontend"
+    # No tablet screen: the first screen's ui and page, no frontend.
+    inputs = demo_inputs()
+    inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
+    fields = render_all(tmp_path / "b", inputs)["assistant-bindings.yaml"]["subjects"][0]["fields"]
+    assert fields["ng_ui"] == {"entity": "input_select.ramka_ng_ipad_ui"} and "frontend" not in fields
+    # Without ng: none of them (the golden render holds the rest).
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    fields = render_all(tmp_path / "c", inputs)["assistant-bindings.yaml"]["subjects"][0]["fields"]
+    assert not {"ng_ui", "ng_page", "frontend"} & set(fields)
+
+
+def test_preview_has_a_framed_view_per_ng_screen(tmp_path):
+    home = yaml.safe_load(HOME.read_text(encoding="utf-8"))
+    files = render_all(tmp_path, demo_inputs(), home=home)
+    preview, ng = files["ramka-preview.en.yaml"], files["ramka-ng.en.yaml"]
+    views = {v["path"]: v for v in preview["views"]}
+    assert [p for p in views if p.startswith("ng-")] == ["ng-wall", "ng-ipad"]
+    for path, size in (("ng-wall", (1100, 720)), ("ng-ipad", (1180, 820))):
+        view = views[path]
+        assert view["type"] == "panel"
+        frame = view["cards"][0]
+        assert frame["type"] == "custom:screen-frame-card" and (frame["width"], frame["height"]) == size
+        assert frame["link"]["path"] == "/ramka-settings/ng"
+        [section] = frame["sections"]
+        [card] = section["cards"]
+        assert section["column_span"] == 3 and card["type"] == "custom:ramka-app"
+        assert card["grid_options"]["columns"] == "full" and card["grid_options"]["rows"] * 64 - 8 <= size[1] - 16
+        # The screen's own card, less what would make the preview leave its page.
+        screen_id = path[3:]
+        live = next(v["cards"][0] for v in ng["views"] if v["path"] == screen_id)
+        assert _without(card, "grid_options") == _without(live, "reload", "start_path") | (
+            {"helpers": _without(live["helpers"], "frontend")})
+    # The classic views stay as they were.
+    assert [v["path"] for v in preview["views"] if not v["path"].startswith("ng-")] == \
+           ["climate", "air", "plants", "photos", "status", "calendar", "controls", "music"]
+
+
+def test_preview_without_ng_is_unchanged(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    files = render_files(tmp_path, inputs)
+    assert files["ramka-preview.en.yaml"] == golden()["ramka-preview.en.yaml"]

@@ -1,7 +1,9 @@
 // Settings: this screen's own options, each a card of choices that write the screen's helpers
 // through ctx.setOption (core/store.js). Where it hangs, when Ambient comes back, what happens
 // when someone walks up, which devices Controls shows, whether Ambient turns through its screens,
-// the theme and typeface, and (the tablet screen) which frontend the screen opens.
+// the theme and typeface, (the tablet screen) which frontend the screen opens, and the way out of the
+// kiosk: Exit, a tap to exit_left (the Overview, with the sidebar), a long press to this dashboard with
+// kiosk-mode off (?disable_km), as the classic Exit button.
 //
 // A write shows at once: ctx.setOption writes through the store, whose optimistic value stands in
 // for the helper until its echo, and the app redraws the page with it.
@@ -14,11 +16,12 @@ import { readDeviceScreen, writeDeviceScreen } from "../core/device-screen.js";
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
 const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar"];
 const ROTATION_S = 20;
+const HOLD_MS = 600;              // a long press, as the classic Exit button's (tap-button-card)
 const DEVICE_KEY = { light: "ng.settings.controls.device_light", cover: "ng.settings.controls.device_cover", player: "ng.settings.controls.device_player" };
 
 const CSS = `
 .sets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
-.opt { padding: 18px 20px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); min-width: 0; }
+.opt { padding: 18px 20px; border-radius: var(--r-grid); background: var(--surface); box-shadow: var(--shadow-card); min-width: 0; }
 .head { display: flex; align-items: center; gap: 14px; }
 .head .chip { width: 40px; height: 40px; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); display: grid; place-items: center; flex: none; }
 .head .title { font-size: var(--t-title); font-weight: 600; }
@@ -55,6 +58,18 @@ const seg = (set, items, on, { disabled = false, cls = "wide" } = {}) =>
 
 const card = (ic, title, sub, body, attr = "") =>
   `<div class="card opt"${attr}><div class="head"><div class="chip">${icon(ic)}</div><div><div class="title">${esc(title)}</div><div class="sub">${esc(sub)}</div></div></div>${body}</div>`;
+
+// How Exit leaves: a full load inside the WebView, pushState then reload, as tap-button-card does.
+// location.assign would make the Companion app open the system browser, and kiosk-mode reads
+// ?disable_km only on a load. An object, so a test can take the place of `go`.
+export const NAV = {
+  go(path, win = window) {
+    win.history.pushState(null, "", path);
+    win.location.reload();
+  },
+};
+const exitLeft = (cfg) => cfg?.exit_left || "/lovelace/0";
+const withoutKiosk = () => `${window.location.pathname}?disable_km`;
 
 registerPage("settings", {
   title: (ctx) => ctx.t("ng.settings.title"),
@@ -123,12 +138,30 @@ registerPage("settings", {
         cards.push(card("settings", t("ng.settings.frontend.title"), "",
           seg("frontend", [["classic", t("ng.settings.frontend.classic")], ["ng", t("ng.settings.frontend.ng")]], eff("frontend") || "classic")));
       }
+      cards.push(card("x", t("ng.settings.exit.title"), t("ng.settings.exit.sub"),
+        `<div class="seg wide"><button data-exit>${esc(t("ng.settings.exit.button"))}</button></div>`));
       root.innerHTML = cards.join("");
     }
+
+    // Exit's long press: held HOLD_MS goes without kiosk-mode; the click that ends it goes nowhere.
+    let holdTimer = null;
+    let held = false;
+    const onDown = (e) => {
+      if (!e.composedPath?.().some((n) => n?.nodeType === 1 && n.matches?.("[data-exit]"))) return;
+      clearTimeout(holdTimer);
+      held = false;
+      holdTimer = setTimeout(() => { held = true; NAV.go(withoutKiosk()); }, HOLD_MS);
+    };
+    const onUp = () => clearTimeout(holdTimer);
 
     const onClick = (e) => {
       const path = e.composedPath?.() ?? [e.target];
       const hit = (sel) => path.find((n) => n?.nodeType === 1 && n.matches?.(sel));
+      if (hit("[data-exit]")) {
+        if (held) held = false;
+        else NAV.go(exitLeft(ctx.config));
+        return;
+      }
       const act = hit("[data-dev-act]");
       if (act) {
         if (!act.disabled) {
@@ -171,11 +204,19 @@ registerPage("settings", {
       }
     };
     host.addEventListener("click", onClick);
+    host.addEventListener("pointerdown", onDown);
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) host.addEventListener(type, onUp);
     draw();
 
     return {
       update(c) { ctx = c; draw(); },
-      destroy() { host.removeEventListener("click", onClick); host.replaceChildren(); },
+      destroy() {
+        clearTimeout(holdTimer);
+        host.removeEventListener("click", onClick);
+        host.removeEventListener("pointerdown", onDown);
+        for (const type of ["pointerup", "pointercancel", "pointerleave"]) host.removeEventListener(type, onUp);
+        host.replaceChildren();
+      },
       get entities() { return Object.values(ctx.config?.helpers ?? {}); },
     };
   },

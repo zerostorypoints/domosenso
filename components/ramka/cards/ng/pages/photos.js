@@ -6,9 +6,9 @@
 // Today's behaviour is reused: image.<p>_photo shows the photo (cross-fading as the classic
 // photo-frame-card does), input_text.<p>_photo names it, sensor.<p>_photo_series holds the series
 // (`photos`, `index`), the index file gives the event and date, the caption levels helper says how
-// many folders the caption names. A step (a swipe left or right, here and in Ambient's rotation) moves
-// the series' index (event <p>_photo_series) and the photo with it; a series that is over or empty is
-// started by script.<p>_photo_show, as the classic loop does.
+// many folders the caption names. A step (a swipe left or right, here and in Ambient's rotation) runs
+// script.<p>_ng_photo_step, which moves the series' index (event <p>_photo_series) and the photo with
+// it; a series that is over or empty is started by script.<p>_photo_show, as the classic loop does.
 //
 // Registered only with an image source in the card config.
 import { registerPage } from "../shell/pages.js";
@@ -20,6 +20,7 @@ const CSS = `
 .ph { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--gap); height: 100%; min-height: 0; }
 .ph[data-orient="portrait"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 .ph-frame, .ph-side { position: relative; min-width: 0; min-height: 0; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card); color: var(--text); overflow: hidden; }
+.ph-side { border-radius: var(--r-grid); }
 .ph-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
 .ph-frame img.on { opacity: 1; }
 .ph-frame .shade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--scrim), transparent 40%); }
@@ -109,21 +110,13 @@ export function captionFor(ctx) {
 
 const call = (ctx, domain, service, data) => ctx.hass?.callService?.(domain, service, data);
 
-// One step through the series: the index moves (event <p>_photo_series) and the photo with it. An
-// empty series, or one that is over, is started by photo_show.
+// One step through the series (dir 1 or -1): script.<p>_ng_photo_step moves the series' index and
+// the photo with it, and starts a new series in photo_show when it is over or empty, as the classic
+// step does. A script, not the event itself: firing an event is for admins, and the kiosk user is not one.
 export async function stepPhoto(ctx, dir) {
-  const c = cfgOf(ctx);
   const prefix = ctx.config?.prefix;
-  if (!c) return;
-  const { photos, index } = seriesOf(ctx);
-  if (!photos.length || index >= photos.length) {
-    if (prefix) await call(ctx, "script", `${prefix}_photo_show`);
-    return;
-  }
-  const { at } = positionOf(ctx);
-  const next = ((at < 0 ? index : at) + dir + photos.length) % photos.length;
-  if (prefix) { try { await ctx.hass?.callApi?.("POST", `events/${prefix}_photo_series`, { index: next }); } catch (e) { /* the photo still changes below */ } }
-  if (c.path) await call(ctx, "input_text", "set_value", { entity_id: c.path, value: photos[next] });
+  if (!cfgOf(ctx) || !prefix) return;
+  await call(ctx, "script", `${prefix}_ng_photo_step`, { dir: dir < 0 ? -1 : 1 });
 }
 
 // *Next event*: the next album and event as a new series, then its first photo.

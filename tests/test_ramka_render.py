@@ -51,7 +51,17 @@ def render(tmp_path, inputs) -> dict[str, object]:
              for p in sorted(out.glob("*.yaml"))}
     if "package.yaml" in files:
         files["package.yaml"] = without_frontend_condition(files["package.yaml"])
+    for name in [n for n in files if n.startswith("ramka-preview.")]:
+        files[name] = without_ng_previews(files[name])
     return files
+
+
+def without_ng_previews(dashboard):
+    """The preview dashboard without its Ramka NG views (path ng-<screen>, rendered only with `ng`), so
+    the classic tests read the same views with and without `ng`. tests/test_ramka_ng.py checks them."""
+    if not isinstance(dashboard, dict) or not isinstance(dashboard.get("views"), list):
+        return dashboard
+    return {**dashboard, "views": [v for v in dashboard["views"] if not str(v.get("path", "")).startswith("ng-")]}
 
 
 def texts(tmp_path, inputs) -> dict[str, str]:
@@ -469,7 +479,10 @@ def test_room_slugs_do_not_change_the_render(tmp_path):
             item.pop("room")
     ng = lambda name: name.startswith("ramka-ng.")
     with_room, without_room = texts(tmp_path / "with", demo_inputs()), texts(tmp_path / "without", without)
-    assert {k: v for k, v in with_room.items() if not ng(k)} == {k: v for k, v in without_room.items() if not ng(k)}
+    # The preview's NG views hold the same cards as the NG dashboard: compared there, below.
+    classic = lambda files: {k: (without_ng_previews(yaml.safe_load(v)) if k.startswith("ramka-preview.") else v)
+                             for k, v in files.items() if not ng(k)}
+    assert classic(with_room) == classic(without_room)
     for name in filter(ng, with_room):
         a, b = yaml.safe_load(with_room[name]), yaml.safe_load(without_room[name])
         for view_a, view_b in zip(a["views"], b["views"]):

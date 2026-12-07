@@ -984,6 +984,8 @@
       "room_high_for": "high {duration}, open a window",
       "for_hours": {
         "one": "for an hour",
+        "few": "for {count} hours",
+        "many": "for {count} hours",
         "other": "for {count} hours"
       },
       "sub_high": "{room} CO₂ above the {limit} ppm limit",
@@ -1015,7 +1017,10 @@
       "warnings_title": "Weather warnings",
       "warnings_sub": "{count} active, from the weather service",
       "show": "Show {page}",
-      "details": "Details"
+      "details": "Details",
+      "plant": "{plant} needs water",
+      "contact": "{name} open over {minutes} min",
+      "dishwasher": "Dishes done, rinse aid low"
     },
     "ambient": {
       "controls": "Controls",
@@ -1140,6 +1145,11 @@
         "set": "Open this screen on this device",
         "forget": "Forget",
         "current": "Opens the {screen} screen"
+      },
+      "exit": {
+        "title": "Exit",
+        "sub": "Tap: the Overview. Hold: this dashboard without kiosk mode.",
+        "button": "Exit"
       }
     },
     "empty": {

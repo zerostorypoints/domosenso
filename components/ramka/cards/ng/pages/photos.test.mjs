@@ -66,30 +66,38 @@ test("captionFolders names the last folders", () => {
   assert.equal(captionFolders("Trips/Italy/Rome", "1"), "Rome");
 });
 
-test("a step moves the index and the photo, wrapping at both ends", async () => {
+test("a step runs script.<prefix>_ng_photo_step, which the kiosk user may run; no event through the admin API", async () => {
   const log = {};
-  const ctx = ctxOf(hassOf({}, log));
-  await stepPhoto(ctx, 1);
-  assert.deepEqual(log.calls, [["POST", "events/r_photo_series", { index: 2 }], ["input_text", "set_value", { entity_id: "input_text.r_photo", value: SERIES[2] }]]);
+  await stepPhoto(ctxOf(hassOf({}, log)), 1);
+  assert.deepEqual(log.calls, [["script", "r_ng_photo_step", { dir: 1 }]]);
   log.calls.length = 0;
   await stepPhoto(ctxOf(hassOf({ "input_text.r_photo": st(SERIES[0]), "sensor.r_series": st(0, { photos: SERIES, index: 0 }) }, log)), -1);
-  assert.equal(log.calls[1][2].value, SERIES[2]);
+  assert.deepEqual(log.calls, [["script", "r_ng_photo_step", { dir: -1 }]]);
+  assert.equal(log.calls.some((c) => c[0] === "POST"), false);
 });
 
-test("a swipe step through the page's step() reaches the series", async () => {
+test("a swipe step through the page's step() reaches the script", async () => {
   const log = {};
   const host = hostOf();
   const h = PHOTOS.mount(host, ctxOf(hassOf({}, log)), {});
-  PHOTOS.step(1);
+  PHOTOS.step(-1);
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(log.calls[1][2].value, SERIES[2]);
+  assert.deepEqual(log.calls, [["script", "r_ng_photo_step", { dir: -1 }]]);
   h.destroy();
 });
 
-test("an over or empty series is started by photo_show", async () => {
+test("an over or empty series goes to the same script (its photo_show starts a new one)", async () => {
   const log = {};
   await stepPhoto(ctxOf(hassOf({ "sensor.r_series": st(3, { photos: SERIES, index: 3 }) }, log)), 1);
-  assert.deepEqual(log.calls, [["script", "r_photo_show", undefined]]);
+  assert.deepEqual(log.calls, [["script", "r_ng_photo_step", { dir: 1 }]]);
+});
+
+test("no step without the photos config or the prefix", async () => {
+  const log = {};
+  const hass = hassOf({}, log);
+  await stepPhoto(Object.assign(makeContext({ hass, config: { prefix: "r" }, navigate() {}, openSheet() {}, size: { w: 1, h: 1 } }), {}), 1);
+  await stepPhoto(Object.assign(makeContext({ hass, config: { photos: PHOTOS_CFG }, navigate() {}, openSheet() {}, size: { w: 1, h: 1 } }), {}), 1);
+  assert.deepEqual(log.calls, []);
 });
 
 test("Next event starts a new series, then shows its first photo", async () => {

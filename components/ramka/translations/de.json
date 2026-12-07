@@ -984,6 +984,8 @@
       "room_high_for": "hoch {duration}, Fenster öffnen",
       "for_hours": {
         "one": "seit einer Stunde",
+        "few": "seit {count} Stunden",
+        "many": "seit {count} Stunden",
         "other": "seit {count} Stunden"
       },
       "sub_high": "{room}: CO₂ über der Grenze von {limit} ppm",
@@ -1015,7 +1017,10 @@
       "warnings_title": "Wetterwarnungen",
       "warnings_sub": "{count} aktiv, vom Wetterdienst",
       "show": "{page} zeigen",
-      "details": "Details"
+      "details": "Details",
+      "plant": "{plant} braucht Wasser",
+      "contact": "{name} über {minutes} Min. offen",
+      "dishwasher": "Geschirr fertig, Klarspüler fast leer"
     },
     "ambient": {
       "controls": "Bedienung",
@@ -1140,6 +1145,11 @@
         "set": "Diesen Bildschirm auf diesem Gerät öffnen",
         "forget": "Vergessen",
         "current": "Öffnet den Bildschirm {screen}"
+      },
+      "exit": {
+        "title": "Beenden",
+        "sub": "Tippen: die Übersicht. Halten: dieses Dashboard ohne Kioskmodus.",
+        "button": "Beenden"
       }
     },
     "empty": {
@@ -1203,11 +1213,11 @@
       "covers": "Rollos und Markisen",
       "open": "Öffnen",
       "stop": "Stopp",
-      "close": "Schließen",
+      "close": "Schliessen",
       "cover_open": "Offen",
       "cover_closed": "Geschlossen",
       "cover_opening": "Öffnet",
-      "cover_closing": "Schließt",
+      "cover_closing": "Schliesst",
       "cover_position": "{value} % offen",
       "timers": "Timer",
       "timers_running": "{count} läuft",

@@ -154,17 +154,6 @@
 [%- set mp = inputs.media_player | default(none) -%]
 [%- set calendar_input = inputs.calendar | default([]) -%]
 [%- set calendars = ([calendar_input] if calendar_input is string else calendar_input) if calendar_input else [] -%]
-[#- SPEC-070: the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as `{id, label, icon}`: only
-    the pages built so far, in this phase the Ambient `overview` and `settings`; a later phase adds its
-    pages here (additive). The state is one of these ids, so a Dashboard page not listed reads as
-    `overview`. -#]
-[%- set ng_pages = [] -%]
-[%- if ng_tablet -%]
-[%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'settings': ('Settings', 'mdi:cog')} -%]
-[%- for id in ['overview', 'settings'] -%]
-[%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
-[%- endfor -%]
-[%- endif -%]
 [%- set music_visual = (inputs.music_visual | default(none)) if mp else none -%]
 [%- if music_visual is not none and music_visual not in ['spectrum', 'level'] -%][[ fail("ramka: music_visual must be spectrum or level, not '" ~ music_visual ~ "'") ]][%- endif -%]
 [%- set other_visual = 'level' if music_visual == 'spectrum' else 'spectrum' -%]
@@ -386,6 +375,39 @@
     the sideways swipes, as the plant pages are. -#]
 [%- set air_rooms = inputs.air_rooms | default([]) -%]
 [%- set air_many = air_rooms | length > 1 -%]
+[#- SPEC-070 (pages plan, Task 9): the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as
+    `{id, label, icon}`, in the rail's order: every page this home's inputs register, on the same
+    conditions as the pages' `available` (cards/ng/pages/*.js): Ambient's `overview`, Home and Settings
+    always; Controls with a light, cover or player; Climate with a room's temperature; Air with a room's
+    CO2, PM2.5, VOC or NOx; Music with a player; Photos with photo_dir; Plants with a plant (or discover);
+    Status with an item and status_page, or mains or power_meters (the page's power tiles); Calendar with a calendar. The state is one of these ids, so a
+    Dashboard page not listed reads as `overview`. -#]
+[%- set ng_pages = [] -%]
+[%- if ng_tablet -%]
+[%- set ng_status = inputs.status | default({}) or {} -%]
+[%- set ng_has = {
+    'overview': true, 'home': true,
+    'controls': (inputs.lights | default([]) or inputs.covers | default([]) or mp),
+    'climate': (inputs.climate | default([]) or []) | selectattr('temperature', 'defined') | selectattr('temperature') | list | length > 0,
+    'air': air_rooms | selectattr('co2', 'defined') | list | length > 0 or air_rooms | selectattr('pm2_5', 'defined') | list | length > 0
+      or air_rooms | selectattr('voc', 'defined') | list | length > 0 or air_rooms | selectattr('nox', 'defined') | list | length > 0,
+    'music': mp,
+    'photos': inputs.photo_dir is defined and inputs.photo_dir,
+    'plants': inputs.plants is defined and (inputs.plants is string or (inputs.plants | default([]) or []) | selectattr('entity', 'defined') | list | length > 0),
+    'status': inputs.status_page | default(true) and (ng_status.dishwasher | default(none) or ng_status.printer | default(none)
+      or ng_status.contacts | default([]) or ng_status.power | default([]) or ng_status.locks | default([])
+      or inputs.covers | default([]) or inputs.lights | default([]))
+      or (inputs.mains | default({}) or {}).power is defined or inputs.power_meters | default([]),
+    'calendar': calendars | length > 0,
+    'settings': true} -%]
+[%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'home': ('Home', 'mdi:home'),
+    'controls': ('Controls', 'mdi:lightbulb-group'), 'climate': ('Climate', 'mdi:thermometer'), 'air': ('Air', 'mdi:air-filter'),
+    'music': ('Music', 'mdi:music'), 'photos': ('Photos', 'mdi:image'), 'plants': ('Plants', 'mdi:flower'),
+    'status': ('Status', 'mdi:information'), 'calendar': ('Calendar', 'mdi:calendar'), 'settings': ('Settings', 'mdi:cog')} -%]
+[%- for id in ['overview', 'home', 'controls', 'climate', 'air', 'music', 'photos', 'plants', 'status', 'calendar', 'settings'] if ng_has[id] -%]
+[%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
+[%- endfor -%]
+[%- endif -%]
 [#- The pages with views a pause keeps turning (the plant pages, the series' photos, the air rooms). -#]
 [%- set view_pages = (['air'] if 'air' in pages and air_many else []) + (['plants'] if 'plants' in pages else []) + (['photos'] if 'photos' in pages else []) -%]
 [%- set air_page_s_default = 15 -%]
@@ -1397,7 +1419,19 @@ template:
   # and is the only thing read back from the entity's own last value.
   # Keys: air_<room> (CO2 above the air policy's high limit, helper input_number.[[ p ]]_air_co2_high),
   # weather (binary_sensor.weather_warning), charger (no charger or under 20 % for 30 minutes, the
-  # alert of automation [[ p ]]_charger_failed). The label is the card's translation of `label_key`.
+  # alert of automation [[ p ]]_charger_failed), plant_<object id> (a plant's moisture under its
+  # min_moisture, as the Plants page's "water"; hydroculture never), contact_<object id> (a status
+  # contact with open_limit, open that many minutes), dishwasher (finished, its rinse_aid low; only
+  # with a rinse_aid entity). The label is the card's translation of `label_key`.
+[%- set ng_dish = (inputs.status | default({}) or {}).dishwasher | default(none) %]
+[%- set ng_dish = ng_dish if ng_dish and ng_dish.rinse_aid is defined and ng_dish.rinse_aid else none %]
+[%- set ng_contacts = [] %]
+[%- for door in (inputs.status | default({}) or {}).contacts | default([]) if door.open_limit is defined and door.open_limit is not none %]
+[%- if door.open_limit is not number or door.open_limit <= 0 %][[ fail('ramka: status.contacts: open_limit of ' ~ door.entity ~ ' must be a positive number of minutes') ]][% endif %]
+[%- set _ = ng_contacts.append(door) %]
+[%- endfor %]
+[%- set ng_plants = [] if inputs.plants is not defined or inputs.plants is string or not inputs.plants else inputs.plants | selectattr('entity', 'defined') | list %]
+[%- set ng_plant_defaults = inputs.plant_defaults | default({}) or {} %]
   - triggers:
       - trigger: homeassistant
         event: start
@@ -1413,6 +1447,19 @@ template:
 [%- for room in air_rooms if room.co2 is defined %]
           - [[ room.co2 ]]
 [%- endfor %]
+[%- endif %]
+[%- for plant in ng_plants %]
+          - [[ plant.entity ]]
+[%- endfor %]
+[%- for door in ng_contacts %]
+          - [[ door.entity ]]
+[%- endfor %]
+[%- if ng_dish %]
+          - [[ ng_dish.entity ]]
+[%- if ng_dish.claimable is string %]
+          - [[ ng_dish.claimable ]]
+[%- endif %]
+          - [[ ng_dish.rinse_aid ]]
 [%- endif %]
     # Home Assistant renders a trigger-based block's `variables` with the trigger variables only:
     # `this` (the entity's last value, which holds `started`) exists only in the entity's own
@@ -1434,6 +1481,27 @@ template:
 [%- endif %]
 {%- if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif -%}
 {%- if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif -%}
+[%- for plant in ng_plants %]
+[%- set lo = plant.min_moisture | default(ng_plant_defaults.min_moisture | default(15)) %]
+[%- set room = plant.label if plant.label is string else (plant.label[lang] | default(plant.label.values() | first) if plant.label is mapping else '') %]
+[%- if plant.medium | default('soil') != 'hydroculture' %]
+{%- set m = state_attr('[[ plant.entity ]]', 'moisture') | float(none) -%}
+{%- if m is not none and m < [[ lo ]] and state_attr('[[ plant.entity ]]', 'domosenso_medium') != 'hydroculture' %}{% set ns.a = ns.a + [{'key': 'plant_[[ plant.entity.split('.')[1] ]]', 'icon': 'mdi:watering-can', 'label_key': 'ng.attention.plant', 'vars': {'plant': state_attr('[[ plant.entity ]]', 'friendly_name') or [[ ha_string(plant.entity.split('.')[1] | replace('_', ' ')) ]], 'room': [[ ha_string(room or '') ]]}, 'page': 'plants', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[%- endif %]
+[%- endfor %]
+[%- if inputs.plants is defined and inputs.plants is string %]
+{%- for s in states.plant if s.attributes.domosenso_plant is defined and s.attributes.domosenso_medium | default('') != 'hydroculture' -%}
+{%- set b = s.attributes.domosenso_bands if s.attributes.domosenso_bands is mapping else {} -%}
+{%- set m = s.attributes.moisture | default(none) | float(none) -%}
+{%- if m is not none and m < b.get('min_moisture', [[ ng_plant_defaults.min_moisture | default(15) ]]) | float([[ ng_plant_defaults.min_moisture | default(15) ]]) %}{% set ns.a = ns.a + [{'key': 'plant_' ~ s.object_id, 'icon': 'mdi:watering-can', 'label_key': 'ng.attention.plant', 'vars': {'plant': s.name, 'room': s.attributes.domosenso_room | default('')}, 'page': 'plants', 'sheet': none, 'delay': 0}] %}{% endif -%}
+{%- endfor -%}
+[%- endif %]
+[%- for door in ng_contacts %]
+{%- if is_state('[[ door.entity ]]', 'on') or is_state('[[ door.entity ]]', 'open') %}{% set ns.a = ns.a + [{'key': 'contact_[[ door.entity.split('.')[1] ]]', 'icon': 'mdi:door-open', 'label_key': 'ng.attention.contact', 'vars': {'name': [[ ha_string(door.label | default(door.entity, true)) ]], 'minutes': [[ door.open_limit ]]}, 'page': 'status', 'sheet': none, 'delay': [[ door.open_limit * 60 ]]}] %}{% endif -%}
+[%- endfor %]
+[%- if ng_dish %]
+{%- if not is_state('[[ ng_dish.entity ]]', [[ ha_string(ng_dish.running_state | default('in_use', true)) ]]) and (is_state('[[ ng_dish.entity ]]', 'program_ended')[% if ng_dish.claimable is string %] or is_state('[[ ng_dish.claimable ]]', 'on')[% endif %]) and states('[[ ng_dish.rinse_aid ]]') | lower in ['on', 'low', 'empty'] %}{% set ns.a = ns.a + [{'key': 'dishwasher', 'icon': 'mdi:dishwasher-alert', 'label_key': 'ng.attention.dishwasher', 'vars': {}, 'page': 'status', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[%- endif %]
 {%- set active = ns.a -%}
 {%- set ns = namespace(d={}) -%}
 {%- for a in active %}{% set ns.d = ns.d | combine({a.key: previous.get(a.key, stamp)}) %}{% endfor -%}
@@ -2097,6 +2165,38 @@ script:
           {{ state_attr('sensor.[[ p ]]_photo_series', 'photos') == picks and state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == 0 }}
         timeout: 5
         continue_on_timeout: true
+[%- if ng_screens %]
+  # Ramka NG (pages plan, Task 9): one step through the series from the Photos page or a sideways
+  # swipe on it, what the classic photos step does (script [[ p ]]_view_step) without its mode and
+  # frontend conditions: the series' index (event [[ p ]]_photo_series), then the photo; a series
+  # that is over or empty gets a new one in photo_show. A script, so the kiosk user (not an admin,
+  # who may not fire events) can run it. The rotation timing is the card's, not the classic loop's.
+  [[ p ]]_ng_photo_step:
+    alias: [[ named(' ng photo step') ]]
+    icon: mdi:image-move
+    mode: queued
+    max: 3
+    fields:
+      dir:
+        description: 1 for the next photo, -1 for the previous one.
+        example: 1
+    sequence:
+      - variables:
+          photos: "{{ state_attr('sensor.[[ p ]]_photo_series', 'photos') or [] }}"
+          index: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) }}"
+      - if:
+          - condition: template
+            value_template: "{{ index < photos | count }}"
+        then:
+          - event: [[ p ]]_photo_series
+            event_data:
+              index: "{{ (index + (1 if dir | int(1) >= 0 else -1)) % (photos | count) }}"
+          - wait_template: >-
+              {{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == (index + (1 if dir | int(1) >= 0 else -1)) % (photos | count) }}
+            timeout: 5
+            continue_on_timeout: true
+      - action: script.[[ p ]]_photo_show
+[%- endif %]
 [%- endif %]
 [%- if view_pages %]
 [%- set delays = [] %]

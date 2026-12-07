@@ -196,3 +196,57 @@ test("the chosen segment is the bright one (--seg-selected-*), chosen chips are 
   assert.doesNotMatch(chip, /--tungsten/);
   assert.match(rule(".ckl button.on::before"), /2713/);
 });
+
+// ---- Exit from the kiosk (pages plan, Task 9) --------------------------------------------------------
+
+test("an Exit row is the last card: a tap goes to exit_left, a long press to this page without kiosk mode", async (t) => {
+  const { NAV } = await import("./settings.js");
+  const went = [];
+  const go = NAV.go;
+  NAV.go = (path) => went.push(path);
+  t.after(() => { NAV.go = go; });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  window.history.replaceState(null, "", "/ramka-ng-en/wall?x=1");
+  const { host } = setup({ cfg: config({ exit_left: "/lovelace/home" }) });
+  const cards = [...host.querySelectorAll(".opt")];
+  const exit = host.querySelector("[data-exit]");
+  assert.ok(exit && cards.at(-1).contains(exit), "the Exit row is the last card");
+  assert.match(cards.at(-1).textContent, /Exit/);
+  exit.click();
+  assert.deepEqual(went, ["/lovelace/home"]);
+  // A press held 600 ms: this dashboard with ?disable_km; the click that ends it goes nowhere.
+  exit.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  t.mock.timers.tick(599);
+  assert.deepEqual(went, ["/lovelace/home"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(went, ["/lovelace/home", "/ramka-ng-en/wall?disable_km"]);
+  exit.dispatchEvent(new window.Event("pointerup", { bubbles: true }));
+  exit.click();
+  assert.equal(went.length, 2);
+  // A short press is a tap; a press let go early starts no hold.
+  exit.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  t.mock.timers.tick(200);
+  exit.dispatchEvent(new window.Event("pointerup", { bubbles: true }));
+  t.mock.timers.tick(1000);
+  exit.click();
+  assert.deepEqual(went, ["/lovelace/home", "/ramka-ng-en/wall?disable_km", "/lovelace/home"]);
+});
+
+test("without exit_left the Exit row goes to the Overview", async (t) => {
+  const { NAV } = await import("./settings.js");
+  const went = [];
+  const go = NAV.go;
+  NAV.go = (path) => went.push(path);
+  t.after(() => { NAV.go = go; });
+  const { host } = setup();
+  host.querySelector("[data-exit]").click();
+  assert.deepEqual(went, ["/lovelace/0"]);
+});
+
+test("NAV.go loads the path in the page itself: pushState, then reload (kiosk-mode reads ?disable_km on a load)", async () => {
+  const { NAV } = await import("./settings.js");
+  const calls = [];
+  const win = { history: { pushState: (...a) => calls.push(["push", a[2]]) }, location: { reload: () => calls.push(["reload"]) } };
+  NAV.go("/lovelace/0", win);
+  assert.deepEqual(calls, [["push", "/lovelace/0"], ["reload"]]);
+});
