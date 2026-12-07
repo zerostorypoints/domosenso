@@ -863,6 +863,7 @@
       "one_high": "{room}: CO₂ ist hoch, sonst ist alles in Ordnung",
       "one_high_warning": "{room}: CO₂ ist hoch, dazu eine {warning}",
       "warning_fine": "Eine {warning} bis {until}, sonst ist alles in Ordnung",
+      "warning_now": "Eine {warning}, sonst ist alles in Ordnung",
       "warning_wind": "Windwarnung",
       "warning_weather": "Wetterwarnung"
     },

@@ -1,0 +1,237 @@
+import { test, beforeEach, afterEach, mock } from "node:test";
+import assert from "node:assert/strict";
+import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
+import { registerPage, clearPages } from "../shell/pages.js";
+import { AMBIENT, fillAreas } from "./ambient.js";
+import "../ramka-app.js";
+
+const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
+  back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
+  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font" };
+const CONFIG = {
+  prefix: "r", lang: "en", screen: { id: "wall", label: "Wall", placement: "far", room: "living", tablet: false, stand: null },
+  helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: ROOMS, air_limits: LIMITS,
+  photo: { image: "image.r_photo", series: "sensor.r_photo_series", path: "input_text.r_photo" },
+  media: { player: "media_player.living" }, calendar: { entities: ["calendar.family"] }, reload: "input_button.r_reload",
+};
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z" });
+
+function hassOf({ placement = "far", rotate = "off", rotation = "overview,climate,air,photos", over = {} } = {}) {
+  const calls = [];
+  const states = {
+    ...demoStates(),
+    "input_select.r_ui": st("ambient"), "input_text.r_page": st("overview"), "input_select.r_pl": st(placement),
+    "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st(rotate),
+    "input_text.r_rots": st(rotation), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"),
+    "sensor.r_attention": st(0, { items: [] }), ...over,
+  };
+  return {
+    language: "en", states, calls,
+    callService: (d, s, data) => calls.push([d, s, data]),
+    hassUrl: (p) => `http://ha.local${p}`,
+    callWS: () => Promise.resolve({}),
+    connection: { subscribeMessage: () => Promise.resolve(() => {}) },
+  };
+}
+
+// A stub page for rotation: records its mounts and destroys.
+function stubPage(name) {
+  const log = { mounts: 0, destroys: 0 };
+  registerPage(name, {
+    title: () => `${name} title`,
+    sentence: () => `${name} sentence`,
+    mount(host) {
+      log.mounts += 1;
+      const el = document.createElement("div");
+      el.className = `stub-${name}`;
+      host.append(el);
+      return { entities: [], update() {}, destroy() { log.destroys += 1; } };
+    },
+  });
+  return log;
+}
+
+beforeEach(() => {
+  mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: NOW });
+  clearPages();
+  registerPage("ambient", AMBIENT);
+  registerPage("home", { title: () => "Home", sentence: () => "", mount: () => ({ entities: [] }) });
+  document.body.replaceChildren();
+});
+afterEach(() => mock.timers.reset());
+
+function appOf(hass, config = CONFIG) {
+  const app = document.createElement("ramka-app");
+  app.setConfig(config);
+  document.body.append(app);
+  app.hass = hass;
+  return app;
+}
+const $ = (app, s) => app.shadowRoot.querySelector(s);
+const amb = (app) => $(app, ".amb");
+const widgets = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].map((e) => e.dataset.widget);
+const areas = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].map((e) => e.dataset.area);
+const writes = (hass) => hass.calls.map(([, , d]) => [d.entity_id, d.option ?? d.value]);
+
+test("placement far renders photo, inside, co2, event, playing", () => {
+  const app = appOf(hassOf());
+  assert.equal(amb(app).dataset.layout, "far");
+  assert.equal(amb(app).dataset.orient, "landscape");
+  assert.deepEqual(widgets(app), ["photo", "inside", "co2", "event", "playing"]);
+  // The widgets lead to their pages (data-go on each card's host).
+  assert.equal($(app, '[data-widget="inside"]').dataset.go, "climate");
+});
+
+test("placement near renders the room's climate, air, playing, photo, rooms", () => {
+  const app = appOf(hassOf({ placement: "near" }));
+  assert.equal(amb(app).dataset.layout, "near");
+  assert.deepEqual(widgets(app), ["inside", "co2", "playing", "photo", "rooms", "event"]);
+  assert.deepEqual(areas(app), ["climate", "air", "playing", "photo", "rooms", "event"]);
+  // The rooms strip and the event share the strip row.
+  assert.ok($(app, '.amb-group[data-group="strip"] [data-widget="rooms"]'));
+  assert.ok($(app, '.amb-group[data-group="strip"] [data-widget="event"]'));
+  // The room near the sofa: the living room's own value, the other rooms in the strip.
+  assert.doesNotMatch($(app, '[data-widget="rooms"]').shadowRoot.textContent, /Living room/);
+  assert.match($(app, '[data-widget="rooms"]').shadowRoot.textContent, /Office/);
+  const css = $(app, "style[data-ambient]").textContent;
+  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"climate air playing" "climate photo photo" "strip strip strip"/);
+  assert.match(css, /\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"climate climate" "air playing" "photo photo" "strip strip"/);
+});
+
+test("in the hand Ambient is the near layout", () => {
+  const app = appOf(hassOf({ placement: "hand" }));
+  assert.equal(amb(app).dataset.layout, "near");
+});
+
+test("no sensor in the config renders the empty layout", () => {
+  const app = appOf(hassOf(), { ...CONFIG, rooms: [{ id: "hall", name: "Hall", temperature: null, co2: null }], air_limits: null });
+  assert.equal(amb(app).dataset.layout, "empty");
+  assert.deepEqual(widgets(app), ["photo", "outside", "event", "playing"]);
+  assert.equal($(app, ".top p").textContent, "Clock, weather and photos; rooms appear once a sensor is mapped");
+});
+
+test("the header: the date as title, the state sentence", () => {
+  const app = appOf(hassOf());
+  assert.equal($(app, ".top h1").textContent, "Sunday 6 December");
+  assert.equal($(app, ".top p").textContent, "Office CO₂ is high; the rest of the home is fine");
+  app.hass = { ...app.hass, states: { ...app.hass.states, "sensor.office_co2": st("690") } };
+  assert.equal($(app, ".top p").textContent, "Every room is fine");
+});
+
+test("a weather warning joins the sentence", () => {
+  const warn = { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T18:00:00Z" };
+  const app = appOf(hassOf({ over: { "sensor.r_attention": st(1, { items: [warn] }) } }));
+  assert.equal($(app, ".top p").textContent, "Office CO₂ is high, and a wind warning");
+  app.hass = { ...app.hass, states: { ...app.hass.states, "sensor.office_co2": st("690") } };
+  assert.equal($(app, ".top p").textContent, "A wind warning; the home is fine");
+});
+
+test("rotation off shows one screen", () => {
+  const climate = stubPage("climate");
+  const app = appOf(hassOf({ rotation: "overview,climate" }));
+  mock.timers.tick(60000);
+  assert.equal(climate.mounts, 0);
+  assert.equal(amb(app).dataset.step, "overview");
+  assert.ok($(app, ".rotdots").hidden);
+});
+
+test("rotation on with overview,climate steps every 20 s and skips pages not registered yet", () => {
+  const climate = stubPage("climate");
+  const hass = hassOf({ rotate: "on", rotation: "overview,air,climate" });
+  const app = appOf(hass);
+  const base = $(app, ".amb-base");
+  assert.equal(amb(app).dataset.step, "overview");
+  assert.equal($(app, ".rotdots").hidden, false);
+  assert.equal($(app, ".rotdots").children.length, 2);   // air is not registered: overview, climate
+  mock.timers.tick(19999);
+  assert.equal(climate.mounts, 0);
+  mock.timers.tick(1);
+  assert.equal(amb(app).dataset.step, "climate");
+  assert.equal(climate.mounts, 1);
+  assert.ok($(app, ".amb-step .stub-climate"));
+  assert.ok(base.hidden);
+  assert.equal($(app, ".top h1").textContent, "climate title");
+  assert.deepEqual([...$(app, ".rotdots").children].map((i) => i.className), ["", "cur"]);
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "overview");
+  assert.equal(climate.destroys, 1);
+  assert.equal($(app, ".amb-step .stub-climate"), null);
+  assert.equal(base.hidden, false);
+  assert.equal($(app, ".amb-base"), base);               // the overview's cards stay mounted
+  assert.equal($(app, ".top h1").textContent, "Sunday 6 December");
+  // Rotation never writes: the screen's page stays as it is.
+  assert.deepEqual(writes(hass), []);
+});
+
+test("rotation pauses while a sheet is open", () => {
+  stubPage("climate");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
+  app._openSheet("attn");
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "overview");
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "overview");
+  app._closeSheet();
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "climate");
+});
+
+test("turning rotation off goes back to the overview", () => {
+  const climate = stubPage("climate");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "climate");
+  app.hass = { ...app.hass, states: { ...app.hass.states, "input_boolean.r_rot": st("off") } };
+  assert.equal(amb(app).dataset.step, "overview");
+  assert.equal(climate.destroys, 1);
+  assert.ok($(app, ".rotdots").hidden);
+});
+
+test("leaving Ambient stops the rotation", () => {
+  const climate = stubPage("climate");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
+  app.hass = { ...app.hass, states: { ...app.hass.states, "input_select.r_ui": st("dashboard"), "input_text.r_page": st("home") } };
+  mock.timers.tick(60000);
+  assert.equal(climate.mounts, 0);
+});
+
+test("orientation change keeps the page", () => {
+  const hass = hassOf({ placement: "far" });
+  const app = appOf(hass);
+  app.resize(1180, 820);
+  const hosts = [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")];
+  assert.equal(amb(app).dataset.orient, "landscape");
+  app.resize(820, 1180);
+  assert.equal(amb(app).dataset.orient, "portrait");
+  assert.equal(amb(app).dataset.layout, "far");
+  // The same cards, not mounted again; the route and the helpers untouched.
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")], hosts);
+  assert.deepEqual(writes(hass), []);
+  assert.equal(hass.states["input_text.r_page"].state, "overview");
+  assert.equal($(app, ".stage").dataset.ui, "ambient");
+  // Portrait: one column, the photo on top.
+  const css = $(app, "style[data-ambient]").textContent;
+  assert.match(css, /\[data-layout="far"\]\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"photo photo" "inside inside" "co2 co2" "event playing"/);
+});
+
+test("a placement change switches the layout", () => {
+  const app = appOf(hassOf({ placement: "far" }));
+  app.hass = { ...app.hass, states: { ...app.hass.states, "input_select.r_pl": st("near") } };
+  assert.equal(amb(app).dataset.layout, "near");
+  assert.deepEqual(widgets(app), ["inside", "co2", "playing", "photo", "rooms", "event"]);
+});
+
+test("a missing card gives its place to a neighbour", () => {
+  const far = ["photo inside inside", "photo co2 co2", "photo event playing"];
+  assert.deepEqual(fillAreas(far, new Set(["photo", "inside", "event"])), ["photo inside inside", "photo inside inside", "photo event event"]);
+  assert.deepEqual(fillAreas(far, new Set(["inside", "co2", "event", "playing"])), ["inside inside inside", "co2 co2 co2", "event event playing"]);
+  assert.deepEqual(fillAreas(["photo outside", "photo event", "photo playing"], new Set(["photo", "outside"])), ["photo outside", "photo outside", "photo outside"]);
+});
+
+test("far without a media player or calendar: the other cards fill the grid", () => {
+  const app = appOf(hassOf(), { ...CONFIG, media: { player: null }, calendar: { entities: [] } });
+  assert.deepEqual(widgets(app), ["photo", "inside", "co2"]);
+  const css = $(app, "style[data-ambient]").textContent;
+  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside" "photo co2 co2" "photo co2 co2"/);
+});

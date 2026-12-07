@@ -863,6 +863,7 @@
       "one_high": "{room} CO₂ is high; the rest of the home is fine",
       "one_high_warning": "{room} CO₂ is high, and a {warning}",
       "warning_fine": "A {warning} until {until}; the home is fine",
+      "warning_now": "A {warning}; the home is fine",
       "warning_wind": "wind warning",
       "warning_weather": "weather warning"
     },

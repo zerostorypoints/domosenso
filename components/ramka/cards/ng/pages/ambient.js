@@ -1,0 +1,246 @@
+// The Ambient page (`ambient`): what the Ramka shows while nobody uses it. The layout follows the
+// screen: across the room (ambient-far.js), near the sofa or in the hand (ambient-near.js), and
+// with no room sensor in the config (ambient-empty.js); each in landscape and in portrait, which
+// is CSS only, so turning the iPad keeps every card mounted and the route as it was.
+//
+// Rotation is opt-in (the screen's `rotate` helper): on, Ambient turns every 20 s through the
+// `rotation` list in Ambient's chrome, `overview` being the layout above and every other id a
+// registered page (an id whose page is not registered yet is skipped). It never writes a helper,
+// it waits while a sheet is open, and the screen without a sensor does not turn. The header is
+// the date and a sentence of the home's state; on a rotation step, that page's title and sentence.
+import { formatDate } from "../../lib/i18n.js";
+import { registerPage, pageOf, hasPage } from "../shell/pages.js";
+import { attentionItems } from "../shell/pill.js";
+import { limitsOf, co2Level, numberOf, roomName } from "../widgets/base.js";
+import { sensorRooms } from "./ambient-cards.js";
+import { FAR } from "./ambient-far.js";
+import { NEAR } from "./ambient-near.js";
+import { EMPTY } from "./ambient-empty.js";
+
+export const STEP_MS = 20000;
+const LAYOUTS = { far: FAR, near: NEAR, empty: EMPTY };
+const WARNINGS = { "ng.attention.wind": "ng.header.warning_wind", "ng.attention.weather": "ng.header.warning_weather" };
+
+const CSS = `
+.amb { position: relative; height: 100%; min-height: 0; }
+.amb-base { display: grid; gap: var(--gap); height: 100%; min-height: 0; }
+.amb-base > *, .amb-group > * { min-width: 0; min-height: 0; }
+.amb-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
+.amb-step { height: 100%; min-height: 0; }
+.amb-base[hidden], .amb-step[hidden], .rotdots[hidden] { display: none; }
+.rotdots { position: absolute; z-index: 15; left: 50%; bottom: -12px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+.rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
+.rotdots i.cur { opacity: 1; background: var(--text); }
+`;
+
+// The mounted Ambient of each card config: the header reads the step on screen from it.
+const SHOWN = new WeakMap();
+
+export const kindOf = (ctx) =>
+  sensorRooms(ctx.config).length === 0 ? "empty" : ctx.placement === "far" ? "far" : "near";
+
+// The rotation's steps: overview alone while rotation is off; else the list, each id once, with
+// the pages that are not registered left out.
+export function stepsOf(ctx, kind = kindOf(ctx)) {
+  if (kind === "empty" || !ctx.settings?.rotate) return ["overview"];
+  const ids = (ctx.settings.rotation ?? []).filter((id, i, all) =>
+    all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(id))));
+  return ids.length ? ids : ["overview"];
+}
+
+// A grid's areas with the cards it lacks: a missing cell takes the nearest card in its row that
+// sits in that row only, else the cell above, so every area stays a rectangle.
+export function fillAreas(rows, has) {
+  const grid = rows.map((r) => r.trim().split(/\s+/));
+  const rowsOf = new Map();
+  grid.forEach((cells, y) => cells.forEach((a) => { if (!rowsOf.has(a)) rowsOf.set(a, new Set()); rowsOf.get(a).add(y); }));
+  const local = (a) => a != null && has.has(a) && rowsOf.get(a).size === 1;
+  const out = [];
+  grid.forEach((cells, y) => {
+    const row = cells.map((a, x) => {
+      if (has.has(a)) return a;
+      for (let d = 1; d < cells.length; d += 1) {
+        for (const n of [cells[x - d], cells[x + d]]) if (local(n)) return n;
+      }
+      return null;
+    });
+    out.push(row.map((a, x) => a ?? out[y - 1]?.[x] ?? "."));
+  });
+  return out.map((r) => r.join(" "));
+}
+
+function gridCss(layout, has) {
+  const rules = ["landscape", "portrait"].map((o) => {
+    const g = layout.grid[o];
+    const areas = fillAreas(g.areas, has).map((r) => `"${r}"`).join(" ");
+    return `.amb[data-layout="${layout.id}"][data-orient="${o}"] > .amb-base { grid-template-columns: ${g.columns}; grid-template-rows: ${g.rows}; grid-template-areas: ${areas}; }`;
+  });
+  for (const a of has) rules.push(`.amb-base > [data-area="${a}"] { grid-area: ${a}; }`);
+  return `${CSS}\n${rules.join("\n")}`;
+}
+
+// The header's sentence: the rooms above the CO₂ high limit, and a weather warning from attention.
+function stateSentence(ctx) {
+  const config = ctx.config ?? {};
+  const limits = limitsOf(ctx, config.air_limits ?? {});
+  const high = sensorRooms(config)
+    .filter((r) => r.co2 && co2Level(numberOf(ctx.state(r.co2)), limits) === "high")
+    .map(roomName);
+  const warn = attentionItems(ctx).find((i) => WARNINGS[i.label_key]);
+  const warning = warn ? ctx.t(WARNINGS[warn.label_key]) : null;
+  if (high.length) {
+    const room = high.join(", ");
+    return warning ? ctx.t("ng.header.one_high_warning", { room, warning }) : ctx.t("ng.header.one_high", { room });
+  }
+  if (warning) {
+    return warn.vars?.until ? ctx.t("ng.header.warning_fine", { warning, until: warn.vars.until }) : ctx.t("ng.header.warning_now", { warning });
+  }
+  return ctx.t("ng.header.all_fine");
+}
+
+const stepPage = (ctx) => {
+  const id = SHOWN.get(ctx.config)?.step;
+  return id && id !== "overview" ? pageOf(id) : null;
+};
+
+export const AMBIENT = {
+  title(ctx) {
+    const page = stepPage(ctx);
+    if (page) return page.title?.(ctx) ?? "";
+    return formatDate(ctx.hass, new Date(), { weekday: "long", day: "numeric", month: "long" });
+  },
+  sentence(ctx) {
+    const page = stepPage(ctx);
+    if (page) return page.sentence?.(ctx) ?? "";
+    return kindOf(ctx) === "empty" ? ctx.t("ng.ambient.empty") : stateSentence(ctx);
+  },
+
+  mount(host, ctx, { widget }) {
+    const shown = { step: "overview" };
+    SHOWN.set(ctx.config, shown);
+    const style = document.createElement("style");
+    style.dataset.ambient = "";
+    const root = document.createElement("div");
+    root.className = "amb";
+    const base = document.createElement("div");
+    base.className = "amb-base";
+    const stepEl = document.createElement("div");
+    stepEl.className = "amb-step";
+    stepEl.hidden = true;
+    const dots = document.createElement("div");
+    dots.className = "rotdots";
+    dots.hidden = true;
+    root.append(base, stepEl, dots);
+    host.append(style, root);
+
+    let kind = null, cards = [], step = null, due = false;
+    const sensorIds = () => {
+      const config = ctx.config ?? {};
+      return [...sensorRooms(config).map((r) => r.co2), config.air_limits?.raised, config.air_limits?.high].filter(Boolean);
+    };
+    const helperIds = () => ["placement", "rotate", "rotation"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
+
+    // The layout's cards, mounted through the app; the grid follows the cards the config has.
+    function build(c, next) {
+      for (const h of cards) h.destroy();
+      cards = [];
+      base.replaceChildren();
+      const layout = LAYOUTS[next];
+      const list = layout.cards(c.config ?? {});
+      const has = new Set(list.map((card) => card.group ?? card.area));
+      const groups = new Map();
+      for (const card of list) {
+        let parent = base;
+        if (card.group) {
+          if (!groups.has(card.group)) {
+            const g = document.createElement("div");
+            g.className = "amb-group";
+            g.dataset.group = card.group;
+            g.dataset.area = card.group;
+            base.append(g);
+            groups.set(card.group, g);
+          }
+          parent = groups.get(card.group);
+        }
+        const el = document.createElement("div");
+        el.dataset.area = card.area;
+        el.dataset.widget = card.widget;
+        parent.append(el);
+        cards.push(widget(card.widget, el, card.opts));
+      }
+      style.textContent = gridCss(layout, has);
+      root.dataset.layout = next;
+      kind = next;
+    }
+
+    // A rotation step: overview shows the layout; another id mounts that page in its place.
+    function leaveStep() {
+      if (!step) return;
+      for (const h of step.widgets) h.destroy();
+      step.handle.destroy?.();
+      step = null;
+      stepEl.replaceChildren();
+    }
+    function show(id, c) {
+      if (id === shown.step && (id === "overview" || step)) return;
+      leaveStep();
+      shown.step = id;
+      root.dataset.step = id;
+      if (id === "overview") {
+        base.hidden = false;
+        stepEl.hidden = true;
+        return;
+      }
+      const view = document.createElement("div");
+      view.className = "view";
+      stepEl.append(view);
+      const widgets = [];
+      const tracked = (name, el, opts) => { const h = widget(name, el, opts); widgets.push(h); return h; };
+      const handle = pageOf(id).mount(view, c, { widget: tracked }) ?? {};
+      step = { id, handle, widgets };
+      base.hidden = true;
+      stepEl.hidden = false;
+    }
+
+    function update(c) {
+      ctx = c;
+      const next = kindOf(c);
+      if (next !== kind) build(c, next);
+      root.dataset.orient = c.size?.orientation ?? "landscape";
+      const steps = stepsOf(c, next);
+      let id = shown.step;
+      if (due) {
+        due = false;
+        if (!c.sheet && steps.length > 1) id = steps[(steps.indexOf(id) + 1) % steps.length];
+      }
+      if (id !== "overview" && !steps.includes(id)) id = "overview";
+      const same = id === shown.step;
+      show(id, c);
+      if (same) step?.handle.update?.(c);
+      dots.hidden = steps.length < 2;
+      dots.innerHTML = dots.hidden ? "" : steps.map((s) => `<i class="${s === id ? "cur" : ""}"></i>`).join("");
+    }
+
+    // Each turn asks the app for a full render: a fresh ctx (is a sheet open?) and a new header.
+    const timer = setInterval(() => {
+      due = true;
+      if (typeof ctx.refresh === "function") ctx.refresh(); else update(ctx);
+    }, STEP_MS);
+
+    root.dataset.step = "overview";
+    update(ctx);
+    return {
+      update,
+      // The app destroys the widgets it mounted (the layout's and a step's) before this.
+      destroy() {
+        clearInterval(timer);
+        step?.handle.destroy?.();
+        step = null;
+        if (SHOWN.get(ctx.config) === shown) SHOWN.delete(ctx.config);
+      },
+      get entities() { return [...sensorIds(), ...helperIds(), ...(step?.handle.entities ?? [])]; },
+    };
+  },
+};
+
+registerPage("ambient", AMBIENT);

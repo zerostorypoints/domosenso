@@ -17,6 +17,8 @@ import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
 import { attentionItems, pillAction, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
+// The pages register themselves on import.
+import "./pages/ambient.js";
 
 const APP_CSS = `
 :host { display: block; height: var(--ramka-height, 100dvh); }
@@ -145,6 +147,8 @@ class RamkaApp extends HTMLElement {
       setUi: (u) => { this._store.setUi(this._hass, u); this._render(this._hass); },
       setOption: (k, v) => { this._store.setOption(this._hass, k, v); this._render(this._hass); },
       toast: (t) => this.toast(t),
+      // A full render now (a fresh ctx, every page and widget updated, the header drawn): Ambient's rotation turns with it.
+      refresh: () => this._render(this._hass, { force: true }),
     });
   }
 
