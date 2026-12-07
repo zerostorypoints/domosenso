@@ -1,0 +1,85 @@
+// The Air page's rooms: CO₂ in every room with a sensor, in Home's order (the config's `rooms`),
+// never sorted by value, so a place means one thing. Each row a name, its word (how long it has been
+// high, from the hourly means) and the value; a value above the high limit is coral. A tap on a row
+// shows that room's CO₂ in the tiles and the chart. Under the rows the footnote: the limits of the
+// reading on the chart, the latest trend event with what it did, the air quality score.
+//
+//   opts: { src, room: () => id, onSelect(id), rows: () => hourly rows (history.js) or null,
+//           note: () => string, now?: () => Date }
+import { attach, esc, header, value, numberOf } from "./base.js";
+import { limitsFor, levelOf, highSince, entitiesOf } from "./air-data.js";
+import { HOUR } from "./history.js";
+
+const CSS = `
+.ct { flex-wrap: wrap; row-gap: 2px; }
+.ct span[data-note] { white-space: normal; }
+.rows { margin-top: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.aroom { display: flex; align-items: center; gap: 12px; padding: 13px 0; border: 0; border-top: 1px solid var(--line); background: none;
+  color: var(--text); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; width: 100%; -webkit-tap-highlight-color: transparent; }
+.aroom .nm { min-width: 0; }
+.aroom .nm { overflow: hidden; text-overflow: ellipsis; }
+.aroom .sub { display: block; font-size: var(--t-cap); font-weight: 400; color: var(--muted); }
+.aroom .sc { margin-left: auto; font-size: var(--v-xs); font-weight: 300; font-variant-numeric: tabular-nums; flex: none; }
+.aroom[aria-pressed="true"] .nm { font-weight: 600; }
+.aroom.high .sc, .aroom.high .sub { color: var(--alert); }
+.note { margin: 0; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--t-ctl); line-height: 1.45; color: var(--muted); }
+.note:empty { display: none; }
+`;
+
+// "for an hour", "for 3 hours": the plural form of the language, from its own keys.
+export function forHours(ctx, hours) {
+  const cat = new Intl.PluralRules(ctx.lang).select(hours);
+  const key = `ng.air.for_hours.${cat}`;
+  const text = ctx.t(key, { count: hours });
+  return text === key ? ctx.t("ng.air.for_hours.other", { count: hours }) : text;
+}
+
+// Whole hours a room's CO₂ has been above the high limit (0 below an hour or without history).
+export function hoursHigh(rows, entity, high, nowMs) {
+  const since = highSince(rows?.[entity], high);
+  return since == null ? 0 : Math.floor((nowMs - since) / HOUR);
+}
+
+export function roomWord(ctx, level, hours) {
+  if (level === "high") return hours >= 1 ? ctx.t("ng.air.room_high_for", { duration: forHours(ctx, hours) }) : ctx.t("ng.ambient.air_high");
+  return level ? ctx.t(level === "good" ? "ng.ambient.air_good" : "ng.ambient.air_raised") : "";
+}
+
+export function mount(host, ctx, opts = {}) {
+  const body = attach(host, CSS);
+  const src = opts.src;
+  const now = () => opts.now?.() ?? new Date();
+  body.innerHTML = `${header(ctx.t("ng.air.rooms"), ctx.t("ng.air.rooms_sub"), false)}
+    <div class="rows">${src.rooms.map((r) => `<button class="aroom" type="button" data-room="${esc(r.id)}" aria-pressed="false">`
+      + `<span class="nm">${esc(r.name)}<span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><p class="note"></p>`;
+  const rowsEl = [...body.querySelectorAll(".aroom")];
+  body.querySelector(".rows").addEventListener("click", (e) => {
+    const b = e.composedPath().find((n) => n?.dataset?.room != null);
+    if (b) opts.onSelect?.(b.dataset.room);
+  });
+
+  function update(c) {
+    ctx = c;
+    const limits = limitsFor(ctx, src, "co2");
+    const rows = opts.rows?.() ?? null;
+    const room = opts.room?.();
+    // The rows were built once in Home's order; only their contents change.
+    src.rooms.forEach((r, i) => {
+      const el = rowsEl[i];
+      const v = numberOf(ctx.state(r.co2));
+      const level = levelOf(v, limits);
+      el.classList.toggle("high", level === "high");
+      el.setAttribute("aria-pressed", String(r.id === room));
+      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, r.co2, limits.high, now().getTime()) : 0);
+      el.querySelector(".sc").textContent = value(v, 0);
+    });
+    body.querySelector(".note").textContent = opts.note?.() ?? "";
+  }
+
+  update(ctx);
+  return {
+    update,
+    destroy() { body.remove(); },
+    entities: entitiesOf(src),
+  };
+}

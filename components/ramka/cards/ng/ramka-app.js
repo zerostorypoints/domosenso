@@ -22,6 +22,7 @@ import { attachGestures } from "./shell/gestures.js";
 // The pages register themselves on import.
 import "./pages/ambient.js";
 import "./pages/home.js";
+import "./pages/air.js";
 import "./pages/controls.js";
 import "./pages/settings.js";
 

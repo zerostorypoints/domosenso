@@ -1,0 +1,217 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { demoStates, hostOf, NOW, LIMITS } from "../widgets/testing/demo.mjs";
+import { makeContext } from "../core/context.js";
+import { pageOf } from "../shell/pages.js";
+import { clearHistory, MAX_AGE } from "../widgets/history.js";
+import { clearAirSeries } from "../widgets/air-data.js";
+import "./air.js";
+
+const page = pageOf("air");
+const at = (h, m = 0) => new Date(2026, 11, 6, h, m).getTime();
+const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z" });
+const lim = (reading, raised, high) => [{ entity: `input_number.r_air_${reading}_raised`, default: raised }, { entity: `input_number.r_air_${reading}_high`, default: high }];
+const tile = (name, entity, levels, extra = {}) => ({ name, entity, show: `input_boolean.r_air_${name}`, levels: [[levels[0], "fine"], [levels[1], "soon"], [null, "act"]], ...extra });
+
+const POLICY = { co2: [{ entity: LIMITS.raised, default: 800 }, { entity: LIMITS.high, default: 1200 }], pm2_5: lim("pm2_5", 15, 35), voc: lim("voc", 150, 250), nox: lim("nox", 20, 150) };
+const EVENTS = [{ measurement: "sensor.office_co2", label: "Patio window", display: "bands",
+  rules: [{ state: "open", when: { "binary_sensor.patio": ["on"] } }, { state: "closed", when: { "binary_sensor.patio": ["off"] } }] }];
+const ROOMS = [
+  { id: "living", name: "Living room", temperature: "sensor.living_t", co2: "sensor.living_co2" },
+  { id: "bedroom", name: "Bedroom", temperature: "sensor.bed_t", co2: "sensor.bed_co2" },
+  { id: "office", name: "Office", temperature: "sensor.office_t", co2: "sensor.office_co2" },
+  { id: "hallway", name: "Hallway", temperature: "sensor.hall_t", co2: null },
+];
+const CONFIG = {
+  screen: { id: "wall", room: "living" }, rooms: ROOMS, air_limits: LIMITS,
+  air: {
+    rooms: [{ label: null, room: null,
+      score: { name: "Air quality", entity: "sensor.air_score", show: "input_boolean.r_air_score", levels: [] },
+      tiles: [tile("CO₂", "sensor.living_co2", POLICY.co2), tile("PM2.5", "sensor.living_pm", POLICY.pm2_5, { unit: "µg/m³", digits: 1 }),
+        tile("VOC", "sensor.living_voc", POLICY.voc), tile("NOx", "sensor.living_nox", POLICY.nox)] }],
+    policy: POLICY, trend_events: EVENTS,
+  },
+};
+
+const states = (over = {}) => ({ ...demoStates(), "sensor.living_pm": st("3.2"), "sensor.living_voc": st("96"), "sensor.living_nox": st("1"),
+  "sensor.air_score": st("74"), "binary_sensor.patio": st("off"), ...over });
+
+// The Recorder: the office's CO₂ fell while the patio window was open 20:00–20:18; hourly means with
+// only the last hour (20:00) above the 1200 limit. Every call is recorded.
+function hassOf(over = {}, calls = []) {
+  return {
+    language: "en", states: states(over), calls,
+    callWS: (req) => {
+      calls.push(req);
+      if (req.type === "history/history_during_period") {
+        const out = {};
+        for (const id of req.entity_ids) {
+          if (id === "binary_sensor.patio") out[id] = [{ s: "off", lu: at(17) / 1000 }, { s: "on", lu: at(20) / 1000 }, { s: "off", lu: at(20, 18) / 1000 }];
+          else out[id] = [{ s: "700", lu: at(17) / 1000 }, { s: "806", lu: at(19, 50) / 1000 }, { s: "600", lu: at(20, 18) / 1000 }, { s: "1240", lu: at(20, 50) / 1000 }];
+        }
+        return Promise.resolve(out);
+      }
+      return Promise.resolve(Object.fromEntries(req.statistic_ids.map((id) => [id,
+        Array.from({ length: 24 }, (_, i) => ({ start: at(21) - (24 - i) * 3600e3, mean: id === "sensor.office_co2" && i === 23 ? 1250 : 600 }))])));
+    },
+  };
+}
+
+function ctxOf(hass, { config = CONFIG, sub, now = NOW, orientation = "landscape" } = {}) {
+  return Object.assign(makeContext({ hass, config, navigate() {}, openSheet() {}, size: orientation === "landscape" ? { w: 1180, h: 820 } : { w: 820, h: 1180 } }),
+    { route: { page: "air", sub }, now: () => now });
+}
+
+// The page mounted as the app mounts it; the widgets are updated through `refresh` like the app does.
+function mountPage(ctx) {
+  const host = hostOf(600, 200);
+  const widgets = [];
+  const handle = page.mount(host, ctx, { widget: (mod, el, opts) => { const w = mod.mount(el, ctx, opts); widgets.push(w); return w; } });
+  const refresh = (c) => { handle.update(c); for (const w of widgets) w.update(c); };
+  const shadow = (sel) => host.querySelector(sel).shadowRoot;
+  return { host, handle, widgets, refresh, shadow };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const flush = async () => { for (let i = 0; i < 6; i++) await tick(); };
+const txt = (n) => n.textContent.replace(/\s+/g, " ").trim();
+
+beforeEach(() => { clearHistory(); clearAirSeries(); });
+
+test("page not registered without its source: no air reading in the config, no Air page", () => {
+  const hass = hassOf();
+  assert.equal(page.available(ctxOf(hass)), true);
+  assert.equal(page.available(ctxOf(hass, { config: { rooms: ROOMS.map((r) => ({ ...r, co2: null })) } })), false);
+  assert.equal(page.available(ctxOf(hass, { config: { rooms: [] } })), false);
+  assert.equal(page.available(ctxOf(hass, { config: {} })), false);
+  // A home with only a PM2.5 sensor still has the page.
+  const pmOnly = { air: { rooms: [{ tiles: [tile("PM2.5", "sensor.pm", POLICY.pm2_5)] }], policy: { pm2_5: POLICY.pm2_5 } } };
+  assert.equal(page.available(ctxOf(hass, { config: pmOnly })), true);
+});
+
+test("the title and the switch: Air, 4 h / 24 h", () => {
+  const ctx = ctxOf(hassOf());
+  assert.equal(page.title(ctx), "Air");
+  assert.deepEqual(page.switch(ctx), [{ sub: "4h", label: "4 h" }, { sub: "24h", label: "24 h" }]);
+});
+
+test("the sentence names a room above the high limit, then for how long once the hourly means are in", async () => {
+  const hass = hassOf();
+  assert.equal(page.sentence(ctxOf(hass)), "Office CO₂ above the 1200 ppm limit");
+  mountPage(ctxOf(hass));
+  await flush();
+  assert.equal(page.sentence(ctxOf(hass)), "Office CO₂ above the 1200 ppm limit for an hour");
+  assert.equal(page.sentence(ctxOf(hassOf({ "sensor.office_co2": st(700) }))), "Every room under its limits");
+  assert.equal(page.sentence(ctxOf(hassOf({ "sensor.office_co2": st(900) }))), "Office CO₂ above 800 ppm, under the high limit");
+  assert.equal(page.sentence(ctxOf(hassOf({ "sensor.office_co2": st(700), "sensor.living_pm": st(40) }))), "PM2.5 above the 35.0 µg/m³ limit");
+});
+
+test("tiles: CO₂ in the room above its limit, PM2.5, VOC, NOx; the selected one outlined, coral only above high", () => {
+  const { shadow } = mountPage(ctxOf(hassOf()));
+  const tiles = [...shadow(".air-reads").querySelectorAll(".rd")];
+  assert.deepEqual(tiles.map((b) => b.dataset.k), ["co2", "pm2_5", "voc", "nox"]);
+  assert.deepEqual(tiles.map((b) => txt(b.querySelector(".k"))), ["CO₂, Office", "PM2.5", "VOC index", "NOx index"]);
+  assert.match(txt(tiles[0]), /1240/);
+  assert.match(txt(tiles[0]), /high, open a window/);
+  assert.match(txt(tiles[1]), /3\.2/);
+  assert.deepEqual(tiles.map((b) => b.getAttribute("aria-pressed")), ["true", "false", "false", "false"]);
+  assert.deepEqual(tiles.map((b) => b.classList.contains("high")), [true, false, false, false]);
+});
+
+test("a raised CO₂ is named, not coloured", () => {
+  const { shadow } = mountPage(ctxOf(hassOf({ "sensor.office_co2": st(1000) })));
+  const rows = [...shadow(".air-rooms").querySelectorAll(".aroom")];
+  assert.deepEqual(rows.map((r) => r.classList.contains("high")), [false, false, false]);
+  assert.equal(txt(rows[2].querySelector(".sub")), "raised");
+});
+
+test("rooms: CO₂ in Home's order, never sorted, the same rows after values change", () => {
+  const hass = hassOf();
+  const { shadow, refresh } = mountPage(ctxOf(hass));
+  const rows = () => [...shadow(".air-rooms").querySelectorAll(".aroom")];
+  const before = rows();
+  assert.deepEqual(before.map((r) => r.dataset.room), ["living", "bedroom", "office"]);
+  assert.match(txt(shadow(".air-rooms")), /CO₂, in the same order as Home/);
+  refresh(ctxOf(hassOf({ "sensor.living_co2": st(1500), "sensor.office_co2": st(450) })));
+  assert.deepEqual(rows().map((r) => r.dataset.room), ["living", "bedroom", "office"]);
+  assert.ok(rows().every((r, i) => r === before[i]));
+  assert.deepEqual(rows().map((r) => r.classList.contains("high")), [true, false, false]);
+});
+
+test("a tap on a tile charts that reading; a tap on a room charts that room's CO₂", () => {
+  const { shadow } = mountPage(ctxOf(hassOf()));
+  const title = () => txt(shadow(".air-chart").querySelector("[data-title]"));
+  assert.equal(title(), "CO₂, Office");
+  shadow(".air-reads").querySelector('[data-k="voc"]').click();
+  assert.equal(title(), "VOC index");
+  assert.equal(shadow(".air-reads").querySelector('[data-k="voc"]').getAttribute("aria-pressed"), "true");
+  shadow(".air-rooms").querySelector('[data-room="bedroom"]').click();
+  assert.equal(title(), "CO₂, Bedroom");
+  assert.equal(txt(shadow(".air-reads").querySelector('[data-k="co2"] .k')), "CO₂, Bedroom");
+  assert.equal(shadow(".air-rooms").querySelector('[data-room="bedroom"]').getAttribute("aria-pressed"), "true");
+});
+
+test("the chart: limits as dashed lines, the window as a band with its time and length, the footnote", async () => {
+  const { shadow } = mountPage(ctxOf(hassOf()));
+  await flush();
+  const chart = shadow(".air-chart");
+  assert.deepEqual([...chart.querySelectorAll("line[data-limit]")].map((l) => l.dataset.limit), ["raised", "high"]);
+  assert.ok([...chart.querySelectorAll(".thr")].every((l) => l.getAttribute("class").startsWith("thr")));
+  assert.equal(chart.querySelectorAll("rect.ev").length, 1);
+  assert.equal(txt(chart.querySelector("text.ev-l")), "Patio window open 20:00, 18 min");
+  assert.match(txt(chart.querySelector(".legend")), /Patio window open/);
+  assert.equal(txt(chart.querySelector("[data-note]")), "last 4 hours");
+  assert.equal(chart.querySelector("path.ln").getAttribute("stroke"), "var(--alert)");
+  assert.equal(txt(shadow(".air-rooms").querySelector(".note")),
+    "The limits are the Ramka's: raised at 800, high at 1200 ppm. Patio window opened at 20:00: CO₂ fell from 806 to 600 ppm in 18 minutes. Air quality score 74.");
+  assert.equal(txt(shadow(".air-rooms").querySelector('[data-room="office"] .sub')), "high for an hour, open a window");
+});
+
+test("history: fetched at most once per 5 min per series set, never on every hass update", async () => {
+  const calls = [];
+  let now = NOW;
+  const hass = hassOf({}, calls);
+  const { refresh } = mountPage(ctxOf(hass, { now }));
+  await flush();
+  const count = (type) => calls.filter((c) => c.type === type).length;
+  assert.equal(count("history/history_during_period"), 1);
+  assert.equal(count("recorder/statistics_during_period"), 1);
+  for (let i = 0; i < 20; i++) refresh(ctxOf(hassOf({ "sensor.office_co2": st(1240 + i) }, calls), { now: new Date(NOW.getTime() + i * 1000) }));
+  await flush();
+  assert.equal(count("history/history_during_period"), 1);
+  assert.equal(count("recorder/statistics_during_period"), 1);
+  // Another range is another set: one more read, and then none again.
+  refresh(ctxOf(hass, { sub: "24h", now }));
+  refresh(ctxOf(hass, { sub: "24h", now }));
+  await flush();
+  assert.equal(count("history/history_during_period"), 2);
+  // After five minutes the same set is read once more.
+  now = new Date(NOW.getTime() + MAX_AGE + 1000);
+  refresh(ctxOf(hass, { sub: "24h", now }));
+  refresh(ctxOf(hass, { sub: "24h", now }));
+  await flush();
+  assert.equal(count("history/history_during_period"), 3);
+  assert.equal(count("recorder/statistics_during_period"), 2);
+});
+
+test("a reading turned off on the settings page leaves its tile out", () => {
+  const { shadow } = mountPage(ctxOf(hassOf({ "input_boolean.r_air_NOx": st("off") })));
+  assert.deepEqual([...shadow(".air-reads").querySelectorAll(".rd")].map((b) => b.dataset.k), ["co2", "pm2_5", "voc"]);
+});
+
+test("portrait stacks the rooms under the chart", () => {
+  const { host, refresh } = mountPage(ctxOf(hassOf(), { orientation: "portrait" }));
+  assert.equal(host.querySelector(".air").dataset.orient, "portrait");
+  refresh(ctxOf(hassOf()));
+  assert.equal(host.querySelector(".air").dataset.orient, "landscape");
+});
+
+test("the page reads only what it shows and calls no service", () => {
+  const calls = [];
+  const hass = { ...hassOf(), callService: (...a) => calls.push(a) };
+  const { handle, shadow } = mountPage(ctxOf(hass));
+  shadow(".air-reads").querySelector('[data-k="pm2_5"]').click();
+  assert.deepEqual(calls, []);
+  assert.ok(handle.entities.includes("sensor.office_co2"));
+  assert.ok(handle.entities.includes(LIMITS.high));
+  assert.ok(!handle.entities.includes("sensor.hall_t"));
+});

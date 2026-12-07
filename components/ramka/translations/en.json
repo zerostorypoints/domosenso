@@ -858,6 +858,38 @@
       "settings": "Settings",
       "air_attention": "Air, needs attention"
     },
+    "air": {
+      "co2": "CO₂",
+      "pm2_5": "PM2.5",
+      "voc": "VOC index",
+      "nox": "NOx index",
+      "in_room": "{reading}, {room}",
+      "high": "high",
+      "range_4h": "4 h",
+      "range_24h": "24 h",
+      "last_4h": "last 4 hours",
+      "last_24h": "last 24 hours",
+      "chart_label": "{reading} over the last {hours} hours, with its limits and events",
+      "event": "{label} open {time}, {minutes} min",
+      "legend": "{label} open",
+      "limit_raised": "raised {value}",
+      "limit_high": "high {value}",
+      "rooms": "Rooms",
+      "rooms_sub": "CO₂, in the same order as Home",
+      "room_high_for": "high {duration}, open a window",
+      "for_hours": {
+        "one": "for an hour",
+        "other": "for {count} hours"
+      },
+      "sub_high": "{room} CO₂ above the {limit} ppm limit",
+      "sub_high_for": "{room} CO₂ above the {limit} ppm limit {duration}",
+      "sub_reading_high": "{reading} above the {limit} limit",
+      "sub_raised": "{room} CO₂ above {limit} ppm, under the high limit",
+      "sub_fine": "Every room under its limits",
+      "note_limits": "The limits are the Ramka's: raised at {raised}, high at {high}.",
+      "note_event": "{label} opened at {time}: {reading} fell from {from} to {to} in {minutes} minutes.",
+      "note_score": "Air quality score {score}."
+    },
     "header": {
       "all_fine": "Every room is fine",
       "one_high": "{room} CO₂ is high; the rest of the home is fine",

@@ -858,6 +858,38 @@
       "settings": "Einstellungen",
       "air_attention": "Luft, braucht Aufmerksamkeit"
     },
+    "air": {
+      "co2": "CO₂",
+      "pm2_5": "PM2.5",
+      "voc": "VOC-Index",
+      "nox": "NOx-Index",
+      "in_room": "{reading}, {room}",
+      "high": "hoch",
+      "range_4h": "4 h",
+      "range_24h": "24 h",
+      "last_4h": "letzte 4 Stunden",
+      "last_24h": "letzte 24 Stunden",
+      "chart_label": "{reading} in den letzten {hours} Stunden, mit Grenzen und Ereignissen",
+      "event": "{label} offen {time}, {minutes} min",
+      "legend": "{label} offen",
+      "limit_raised": "erhöht {value}",
+      "limit_high": "hoch {value}",
+      "rooms": "Räume",
+      "rooms_sub": "CO₂, in derselben Reihenfolge wie Zuhause",
+      "room_high_for": "hoch {duration}, Fenster öffnen",
+      "for_hours": {
+        "one": "seit einer Stunde",
+        "other": "seit {count} Stunden"
+      },
+      "sub_high": "{room}: CO₂ über der Grenze von {limit} ppm",
+      "sub_high_for": "{room}: CO₂ {duration} über der Grenze von {limit} ppm",
+      "sub_reading_high": "{reading} über der Grenze von {limit}",
+      "sub_raised": "{room}: CO₂ über {limit} ppm, unter der hohen Grenze",
+      "sub_fine": "Jeder Raum unter seinen Grenzen",
+      "note_limits": "Die Grenzen sind die der Ramka: erhöht ab {raised}, hoch ab {high}.",
+      "note_event": "{label} um {time} geöffnet: {reading} fiel in {minutes} Minuten von {from} auf {to}.",
+      "note_score": "Luftqualität {score} von 100."
+    },
     "header": {
       "all_fine": "Alle Räume sind in Ordnung",
       "one_high": "{room}: CO₂ ist hoch, sonst ist alles in Ordnung",
