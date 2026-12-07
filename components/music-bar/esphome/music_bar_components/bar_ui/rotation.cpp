@@ -253,6 +253,13 @@ void Playlist::step_(uint32_t now) {
   this->begin_(-1, now);
 }
 
+void Playlist::extend(uint32_t ms, uint32_t now) {
+  if (ms == 0 || !this->has_deadline_)
+    return;
+  if ((int32_t) (now + ms - this->deadline_) > 0)
+    this->deadline_ = now + ms;
+}
+
 bool Playlist::tick(uint32_t now) {
   if (this->held_ || !this->has_deadline_ || (int32_t) (now - this->deadline_) < 0)
     return false;
@@ -389,6 +396,47 @@ static const char *role_fallback(const std::string &key) {
 
 // Layout of the right half (960x480, the mockups' bar-system/bar-room/bar-plain): the copy column
 // from X0, the room's drawing in RoomView's box on the right, the footer under a rule.
+// heading-scroll-begin
+// Still for HEADING_HOLD_MS, then one line up in HEADING_STEP_MS and still again, until the last
+// two lines show; they stay HEADING_END_MS before the turn may end. Between steps the heading
+// rests on whole lines.
+static constexpr uint32_t HEADING_HOLD_MS = 1500, HEADING_STEP_MS = 450, HEADING_END_MS = 2000;
+
+uint32_t heading_scroll_ms(int lines) {
+  if (lines <= 0)
+    return 0;
+  return HEADING_HOLD_MS + (uint32_t) lines * HEADING_STEP_MS + (uint32_t) (lines - 1) * HEADING_HOLD_MS +
+         HEADING_END_MS;
+}
+
+int heading_scroll_y(uint32_t t, int lines, int line) {
+  if (lines <= 0 || t < HEADING_HOLD_MS)
+    return 0;
+  t -= HEADING_HOLD_MS;
+  const uint32_t period = HEADING_STEP_MS + HEADING_HOLD_MS;
+  const uint32_t step = t / period;
+  if (step >= (uint32_t) lines)
+    return -lines * line;
+  const uint32_t in = t % period;
+  float f = in >= HEADING_STEP_MS ? 1.0f : (float) in / HEADING_STEP_MS;
+  f = f * f * (3 - 2 * f);  // ease in and out
+  return -(int) ((step + f) * line + 0.5f);
+}
+
+std::string single_spaced(const std::string &text) {
+  std::string out;
+  out.reserve(text.size());
+  for (char c : text) {
+    if (c == ' ' && (out.empty() || out.back() == ' '))
+      continue;
+    out += c;
+  }
+  if (!out.empty() && out.back() == ' ')
+    out.pop_back();
+  return out;
+}
+// heading-scroll-end
+
 static constexpr int X0 = 45;
 static constexpr int FULL_W = HALF_W - 2 * X0;  // 870: System and readings (no drawing in 0.1.0)
 static constexpr int ROOM_COPY_W = RoomView::ROOM_BOX_X - X0 - 25;  // 400
@@ -449,8 +497,12 @@ void RightHalf::build(lv_obj_t *parent, const RightFonts &fonts) {
   this->eyebrow_ = label(parent, fonts.label, H_EYEBROW);
   lv_obj_set_style_text_letter_space(this->eyebrow_, 3, 0);
   lv_obj_set_pos(this->eyebrow_, X0, EYEBROW_Y);
-  this->heading_ = label(parent, fonts.serif, H_INK);
-  lv_obj_set_pos(this->heading_, X0, HEADING_Y);
+  this->heading_clip_ = lv_obj_create(parent);
+  lv_obj_remove_style_all(this->heading_clip_);
+  lv_obj_set_scrollable(this->heading_clip_, false);
+  lv_obj_set_clickable(this->heading_clip_, false);
+  lv_obj_set_pos(this->heading_clip_, X0, HEADING_Y);
+  this->heading_ = label(this->heading_clip_, fonts.serif, H_INK);
   this->role_ = label(parent, fonts.role, H_MUTED);
   this->rule_ = box(parent, H_LINE, X0, 0, FULL_W, 1, 0);
   for (size_t i = 0; i < MAX_CELLS; i++) {
@@ -481,8 +533,11 @@ std::string RightHalf::str_(const char *key, const char *fallback) const {
   return fallback;
 }
 
-// The eyebrow, the heading (serif, up to two lines) and the role; the cells start below them.
-void RightHalf::copy_(const std::string &eyebrow, const std::string &heading, const std::string &role, int width) {
+// The eyebrow, the heading (serif, two lines; a longer one scrolls) and the role; the cells start
+// below them.
+void RightHalf::copy_(const std::string &eyebrow_text, const std::string &heading_text, const std::string &role,
+                      int width) {
+  const std::string eyebrow = single_spaced(eyebrow_text), heading = single_spaced(heading_text);
   set_text(this->eyebrow_, eyebrow);
   set_text(this->role_, role);
   const bool role_shown = !role.empty();
@@ -495,8 +550,36 @@ void RightHalf::copy_(const std::string &eyebrow, const std::string &heading, co
   lv_point_t size;
   lv_text_get_size(&size, heading.c_str(), this->fonts_.serif, 0, 0, width, LV_TEXT_FLAG_NONE);
   const int height = std::max(line, std::min((int) size.y, 2 * line));
-  lv_label_set_long_mode(this->heading_, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_size(this->heading_, width, height);
+  lv_anim_delete(this->heading_, nullptr);
+  lv_obj_set_size(this->heading_clip_, width, height);
+  lv_obj_set_pos(this->heading_, 0, 0);
+  this->scroll_lines_ = ((int) size.y - height + line - 1) / line;
+  this->scroll_line_h_ = line;
+  this->scroll_ms_ = heading_scroll_ms(this->scroll_lines_);
+  this->scroll_new_ = this->scroll_ms_ > 0;
+  if (this->scroll_lines_ > 0) {
+    // The whole text wrapped; the clip box shows two lines of it.
+    lv_label_set_long_mode(this->heading_, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_size(this->heading_, width, size.y);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, this->heading_);
+    lv_anim_set_user_data(&a, this);
+    lv_anim_set_values(&a, 0, (int32_t) (this->scroll_ms_ - HEADING_END_MS));
+    lv_anim_set_duration(&a, this->scroll_ms_ - HEADING_END_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_linear);  // the value is the time; the steps are eased
+    // Again from the top once the turn would have ended: the held (dimmed) screen keeps one turn.
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_repeat_delay(&a, HEADING_END_MS + 1000);
+    lv_anim_set_custom_exec_cb(&a, [](lv_anim_t *anim, int32_t t) {
+      auto *self = (RightHalf *) lv_anim_get_user_data(anim);
+      lv_obj_set_y(self->heading_, heading_scroll_y((uint32_t) t, self->scroll_lines_, self->scroll_line_h_));
+    });
+    lv_anim_start(&a);
+  } else {
+    lv_label_set_long_mode(this->heading_, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(this->heading_, width, height);
+  }
   set_text(this->heading_, heading);
   lv_obj_set_width(this->eyebrow_, width);
   int y = HEADING_Y + height + 4;
@@ -603,8 +686,18 @@ void RightHalf::render(const Playlist &playlist, const RightContext &ctx) {
   }
 }
 
-static std::string dwell_text(const Playlist &playlist) {
-  return playlist.rotating() ? std::to_string(playlist.dwell_s()) + " s" : std::string();
+// The turn's dwell, or the time its scrolling heading needs when that is longer.
+static std::string dwell_text(const Playlist &playlist, uint32_t scroll_ms) {
+  if (!playlist.rotating())
+    return std::string();
+  const int s = std::max(playlist.dwell_s(), (int) ((scroll_ms + 999) / 1000));
+  return std::to_string(s) + " s";
+}
+
+uint32_t RightHalf::take_scroll_ms() {
+  const uint32_t ms = this->scroll_new_ ? this->scroll_ms_ : 0;
+  this->scroll_new_ = false;
+  return ms;
 }
 
 static std::string turn_position(const Playlist &playlist, const std::string &of) {
@@ -619,7 +712,7 @@ void RightHalf::render_system_(const Playlist &playlist) {
   if (turn == nullptr) {
     this->copy_(upper_utf8(system), m.system_name.empty() ? system : m.system_name, "", FULL_W);
     this->cells_({}, FULL_W);
-    this->footer_(system + " · " + this->str_("overview_system", "Whole system"), count, 0, dwell_text(playlist));
+    this->footer_(system + " · " + this->str_("overview_system", "Whole system"), count, 0, dwell_text(playlist, this->scroll_ms_));
     return;
   }
   // The role (hifisync-context.js show()): a pair or group of speakers, else the role's word; a
@@ -647,7 +740,7 @@ void RightHalf::render_system_(const Playlist &playlist) {
   }
   this->cells_(cells, FULL_W);
   this->footer_(system + " · " + turn_position(playlist, this->str_("of", "of")), count, playlist.focus() + 1,
-                dwell_text(playlist));
+                dwell_text(playlist, this->scroll_ms_));
 }
 
 void RightHalf::render_room_(const Playlist &playlist) {
@@ -681,7 +774,7 @@ void RightHalf::render_room_(const Playlist &playlist) {
     if (!distances.empty())
       cells.emplace_back(this->str_("from_spot", "From the spot"), distances);
     this->cells_(cells, ROOM_COPY_W);
-    this->footer_(room + " · " + this->str_("plan", "Top view"), count, 0, dwell_text(playlist));
+    this->footer_(room + " · " + this->str_("plan", "Top view"), count, 0, dwell_text(playlist, this->scroll_ms_));
     return;
   }
   // A speaker pair or the subwoofers: the Ramka's measurements, one value per position.
@@ -716,7 +809,7 @@ void RightHalf::render_room_(const Playlist &playlist) {
     cells.emplace_back(this->str_("angle", "Toe-in"), angle);
   this->cells_(cells, ROOM_COPY_W);
   this->footer_(room + " · " + turn_position(playlist, this->str_("of", "of")), count, playlist.focus() + 1,
-                dwell_text(playlist));
+                dwell_text(playlist, this->scroll_ms_));
 }
 
 // "HA only" (no HiFiSync system): the player's own readings, large (mockup bar-plain), then the
