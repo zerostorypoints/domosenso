@@ -35,7 +35,7 @@ import { eventsOf, POWER_RANGES } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
 import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
 import { openDishwasher } from "./lib/dishwasher-dialog.js";
-import { openPrinter, printerStatus } from "./lib/printer.js";
+import { openPrinter, printerStatus, stateWords } from "./lib/printer.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -75,6 +75,19 @@ function minutesOf(reading) {
 }
 
 // A running cycle's share done, from its elapsed and remaining time; null without both.
+// The appliance tiles' lines: the main reading (a percentage is set smaller), the stage or phase and
+// the time. An empty line is hidden, and the whole text with it when every line is empty.
+function liveText(tile, main, stage = null, time = null, number = false) {
+  const lines = [[".print-status", main], [".print-stage", stage], [".print-time", time]];
+  for (const [selector, text] of lines) {
+    const line = tile.querySelector(selector);
+    line.textContent = text ?? "";
+    line.hidden = !text;
+  }
+  tile.querySelector(".print-status").classList.toggle("number", number);
+  tile.querySelector(".state").hidden = lines.every(([, text]) => !text);
+}
+
 function cycleProgress(hass, config) {
   const elapsed = minutesOf(hass.states[config.duration]);
   const remaining = minutesOf(hass.states[config.remaining]);
@@ -134,7 +147,7 @@ class StatusCard extends HTMLElement {
     const tile = (i) => {
       const item = this._config.items[i];
       const kind = item.dishwasher ? " dishwasher" : item.printer ? " printer" : "";
-      const content = item.printer ? '<span class="print-status"></span><span class="print-time" hidden></span>' : "";
+      const content = kind ? '<span class="print-status"></span><span class="print-stage" hidden></span><span class="print-time" hidden></span>' : "";
       const inner = `<ha-icon></ha-icon><div class="state">${content}</div><div class="bar"><div></div></div><div class="name"></div>`;
       if (!item.history && !kind) return `<div class="item" data-item="${i}">${inner}</div>`;
       const layers = this._pairs.get(item.entity) ? '<ha-icon class="layers" icon="mdi:layers-outline" aria-hidden="true"></ha-icon>' : "";
@@ -185,7 +198,13 @@ class StatusCard extends HTMLElement {
         .item.needs-action:not(.active) ha-icon:not(.layers) { color: var(--warning-color, #c88624); }
         .item.needs-action:not(.active) .state { color: var(--primary-text-color); font-weight: 700; }
         .item.dishwasher .state { white-space: normal; text-align: center; font-size: calc(${Math.min(4, 15 / rows)} * var(--u)); }
-        .item.dishwasher .state:empty { display: none; }
+        .item:is(.dishwasher, .printer) .state > span:not([hidden]) { display: block; }
+        .item:is(.dishwasher, .printer) .print-status.number { font-size: .8em; }
+        .item:is(.dishwasher, .printer) :is(.print-stage, .print-time) { font-size: .6em; font-weight: 500; line-height: 1.2;
+            margin-top: .15em; color: var(--primary-text-color); }
+        .item:is(.dishwasher, .printer) .print-time { color: var(--secondary-text-color); }
+        .item.paused ha-icon:not(.layers), .item.paused .print-status { color: var(--warning-color, #c88624); }
+        .item.paused .bar > div { background: var(--warning-color, #c88624); }
         ha-card.compact { padding: 0; }
         ha-card.grouped { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(${Math.max(1, Math.ceil(groups.size / 2))}, minmax(0, 1fr)); }
         ha-card.grouped-columns { grid-template-rows: minmax(0, 1fr); }
@@ -205,7 +224,6 @@ class StatusCard extends HTMLElement {
         .grouped .name { font-size: clamp(11px, calc(3.1 * var(--u)), 19px); white-space: normal; text-align: center; }
         .grouped .state { font-size: clamp(11px, calc(3.6 * var(--u)), 25px); }
         .item.printer .state { white-space: normal; text-align: center; font-size: clamp(13px, calc(4 * var(--u)), 27px); }
-        .item.printer .print-time:not([hidden]) { display: block; }
         .grouped-columns .item:is(.dishwasher, .printer) { gap: clamp(4px, 1cqh, 9px); padding: 5px; }
         .grouped-columns .item:is(.dishwasher, .printer) ha-icon { --mdc-icon-size: clamp(24px, 6.8cqh, 52px); }
         .grouped-columns .item:is(.dishwasher, .printer) .name { order: 1; color: var(--primary-text-color); font-weight: 600; }
@@ -225,6 +243,8 @@ class StatusCard extends HTMLElement {
         .compact .dishwasher ha-icon { grid-area: icon; justify-self: center; --mdc-icon-size: 25px; }
         .compact .dishwasher .name { grid-area: name; font-size: 14px; font-weight: 600; color: var(--primary-text-color); }
         .compact .dishwasher .state { grid-area: state; text-align: start; font-size: 12px; }
+        .compact .dishwasher .state > span:not([hidden]) { display: inline; font-size: inherit; margin: 0; }
+        .compact .dishwasher .state > span:not([hidden]) ~ span:not([hidden])::before { content: " · "; }
         @media (prefers-reduced-motion: no-preference) {
           .item.dishwasher.active ha-icon:not(.layers) { animation: dishwasher-wash 5s ease-in-out infinite; }
           .item.printer.printing ha-icon { animation: printer-pass 4.8s ease-in-out infinite; }
@@ -309,20 +329,20 @@ class StatusCard extends HTMLElement {
       if (item.printer) {
         const lang = this._config.lang ? { language: this._config.lang } : this._hass;
         const locale = language(lang);
-        const { key, remaining, progress } = printerStatus(this._hass, item);
+        const { key, remaining, progress, stage, layer } = printerStatus(this._hass, item);
         const printing = key === "running";
         const status = t(lang, `card.printer.${key}`);
         const percent = progress === null ? "" : new Intl.NumberFormat(locale, { style: "percent" }).format(progress / 100);
         const description = percent ? t(lang, "card.printer.tile", { status, time: percent }) : status;
-        el.querySelector(".print-status").textContent = printing ? percent : description;
-        const time = el.querySelector(".print-time");
-        time.hidden = !remaining;
-        time.textContent = remaining ?? "";
+        const step = stage ?? (layer ? t(lang, "card.printer.layer", { current: layer[0], total: layer[1] }) : null);
+        liveText(el, printing ? percent : status, step, printing ? remaining : [percent, remaining].filter(Boolean).join(" \u00b7 "),
+          printing && Boolean(percent));
         icon.setAttribute("icon", item.icon || "mdi:printer-3d");
-        if (printing) el.setAttribute("aria-label", [item.name, description, remaining].filter(Boolean).join(" · "));
+        if (printing) el.setAttribute("aria-label", [item.name, description, step, remaining].filter(Boolean).join(" \u00b7 "));
         else el.removeAttribute("aria-label");
         el.classList.toggle("active", printing || key === "prepare");
         el.classList.toggle("printing", printing);
+        el.classList.toggle("paused", key === "pause");
         el.classList.toggle("lit", progress != null);
         el.querySelector(".bar > div").style.width = `${progress ?? 0}%`;
         return;
@@ -331,24 +351,32 @@ class StatusCard extends HTMLElement {
         const config = item.dishwasher;
         const lang = this._config.lang ? { language: this._config.lang } : this._hass;
         const running = state === (config.running_state || "in_use");
+        const paused = state === "pause";
         const live = this._hass.states[config.claimable];
         const current = !running && live?.state === "on" && !live.attributes?.current_claimers?.length;
         const older = this._dishwasherRead &&
           pendingDishwasherCycles(this._hass, config, this._dishwasherRead.cycles).older.length > 0;
         const needsAction = Boolean(current || older);
-        const time = running ? remainingTime(this._hass.states[config.remaining], language(lang)) : null;
+        const time = running || paused ? remainingTime(this._hass.states[config.remaining], language(lang)) : null;
         const key = running ? (time ? "running_with_remaining" : "running") :
           current ? "who" : older ? "needs_history" :
             live?.state === "on" || state === "program_ended" ? "finished" :
               ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
         const description = t(lang, `card.dishwasher.${key}`, { time });
-        el.querySelector(".state").textContent = running ? (time ?? "") : description;
+        const progress = running || paused ? cycleProgress(this._hass, config) : null;
+        const percent = progress === null ? "" : new Intl.NumberFormat(language(lang), { style: "percent" }).format(progress / 100);
+        const phaseReading = this._hass.states[config.phase];
+        const phase = running || paused ? (["not_running", "finished"].includes(phaseReading?.state) ? null
+          : stateWords(this._hass, phaseReading)) : null;
+        if (paused) liveText(el, t(lang, "card.dishwasher.paused"), phase, [percent, time].filter(Boolean).join(" \u00b7 "));
+        else if (running) liveText(el, percent, phase, time, Boolean(percent));
+        else liveText(el, description);
         if (running) el.setAttribute("aria-label", `${item.name} · ${description}`);
         else el.removeAttribute("aria-label");
         if (running && older) el.setAttribute("aria-description", t(lang, "card.dishwasher.needs_history"));
         else el.removeAttribute("aria-description");
         el.classList.toggle("active", running);
-        const progress = running ? cycleProgress(this._hass, config) : null;
+        el.classList.toggle("paused", paused);
         el.classList.toggle("lit", progress !== null);
         el.querySelector(".bar > div").style.width = `${progress ?? 0}%`;
         el.classList.toggle("needs-action", needsAction);
