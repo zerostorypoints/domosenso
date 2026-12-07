@@ -871,3 +871,15 @@ The links come from `shell/domosenso_catalog.json`, which ships with the Ramka
   within five minutes. Template entities reload with `template.reload`.
 - After a change to the input_select options, restart Home Assistant rather than reloading them
   (UPGRADE.md, 0.1.0).
+
+## Screen client check (0.37.0, SPEC-070)
+
+The Companion app's local push channel (the WebSocket the app keeps to Home Assistant) carries
+every screen command. When Android kills the app's process under memory pressure the channel
+goes, `notify.mobile_app_*` raises "not connected to local push notifications", and the app's
+sensors may still look fresh. `binary_sensor.<prefix>_screen_client_problem` is set by what
+actually happens to a command: `script.<prefix>_screen_on` and a probe that sends
+`command_update_sensors` (the app refreshes its sensors; nothing shows on the screen). Home
+Assistant cannot restart the app; when it comes back, by itself or by hand, the next probe clears
+the problem and wakes a frame that presence left dark. For a satellite Home Assistant, put the
+problem sensor into the `heartbeat` component's `publish.checks` so the main one hears about it.

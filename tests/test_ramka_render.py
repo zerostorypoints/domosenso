@@ -1126,7 +1126,7 @@ def test_settings_helpers_stable_ids(plain, demo):
                                 re.split(r",\s*(?![^{]*\})", manifest["provides"]["automations"].split(", with")[0])))
     rendered = defined_entities(demo["package.yaml"])
     assert {e for e in rendered if not e.startswith("automation.")} <= provided
-    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} <= automations
+    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_screen_client_failed", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} <= automations
     assert "with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync," in manifest["provides"]["automations"]
     assert "audition" not in json.dumps(manifest["provides"]) and "audition" not in json.dumps(demo["package.yaml"])
 
@@ -4690,7 +4690,7 @@ def test_start_requires_an_explicit_screen_policy_receipt(demo):
     wake = automation(demo["package.yaml"], "reconcile_after_start")["actions"][-1]["choose"][0]
     call = next(n for n in walk(wake) if n.get("action") == "script.ramka_screen_on")
     assert call.get("response_variable") == "screen_policy_result", "a busy single script returns without sending"
-    finish = demo["package.yaml"]["script"]["ramka_screen_on"]["sequence"][-2:]
+    finish = demo["package.yaml"]["script"]["ramka_screen_send"]["sequence"][-2:]
     assert finish[0]["variables"]["screen_policy_response"] == {"sent": True}
     assert finish[1]["response_variable"] == "screen_policy_response"
 
@@ -4727,7 +4727,7 @@ def test_wake_package_default_preserves_companion_condition(tmp_path, demo, targ
     inputs["tablet_wake_package"] = target
     actual = render(tmp_path, inputs)
     assert actual == demo
-    wake = actual["package.yaml"]["script"]["ramka_screen_on"]["sequence"][-3]
+    wake = actual["package.yaml"]["script"]["ramka_screen_send"]["sequence"][-3]
     assert wake["then"][0]["data"]["data"]["package_name"] == "io.homeassistant.companion.android"
     assert wake["if"][0]["conditions"][0]["state"] == ["foreground", "top_sleeping"]
 
@@ -4737,7 +4737,7 @@ def test_wake_package_launches_selected_app_without_companion_importance(tmp_pat
     inputs["tablet_wake_package"] = "com.domosenso.frame"
     actual = render(tmp_path, inputs)
     expected = copy.deepcopy(demo)
-    expected["package.yaml"]["script"]["ramka_screen_on"]["sequence"][-3] = {
+    expected["package.yaml"]["script"]["ramka_screen_send"]["sequence"][-3] = {
         "action": inputs["tablet_device"]["notify"],
         "data": {"message": "command_launch_app", "data": {"package_name": "com.domosenso.frame"}},
     }
@@ -5651,3 +5651,80 @@ def test_tiled_controls_and_grouped_status_share_the_appliance_bindings(tmp_path
     assert "Dom" in headings
     assert not any(node.get("type") == "light-brightness" for node in walk(result))
     assert not any(node.get("name") in {"Wszystkie rozwiń", "Wszystkie zwiń"} for node in walk(result))
+
+
+# ---- 0.37.0: the screen client check (SPEC-070) -------------------------------------------------
+
+
+def test_screen_on_guards_the_send_and_records_the_result(demo):
+    """A lost push channel makes every notify call raise; screen_on records it and raises again."""
+    scripts = demo["package.yaml"]["script"]
+    guard = scripts["ramka_screen_on"]["sequence"]
+    attempt = next(n for n in guard if n.get("continue_on_error") is True)
+    assert attempt["sequence"][0]["action"] == "script.ramka_screen_send"
+    assert attempt["sequence"][1]["variables"]["screen_send_failed"] is False
+    [event] = [n for n in walk(guard) if n.get("event") == "ramka_screen_client"]
+    assert event["event_data"]["source"] == "screen_on"
+    errors = [n for n in walk(guard) if n.get("error") is True]
+    assert errors, "callers (the startup retry) must still see the failure"
+    [receipt] = [n for n in walk(guard) if n.get("response_variable") == "screen_send_result"]
+    assert "stop" in receipt
+    # The send keeps every Companion command and the skip while no tablet is registered.
+    send = scripts["ramka_screen_send"]["sequence"]
+    assert "battery_level is not none" in send[0]["value_template"]
+    assert not any(n.get("action") == "script.ramka_screen_on" for n in walk(send))
+
+
+def test_probe_sends_a_harmless_command_and_records_it(demo):
+    probe = demo["package.yaml"]["script"]["ramka_screen_client_probe"]["sequence"]
+    notify = demo_inputs()["tablet_device"]["notify"]
+    [call] = [n for n in walk(probe) if n.get("action") == notify]
+    assert call["data"] == {"message": "command_update_sensors"}
+    assert probe[-1]["event"] == "ramka_screen_client" and probe[-1]["event_data"]["source"] == "probe"
+    auto = automation(demo["package.yaml"], "screen_client_probe")
+    assert auto["triggers"][0] == {"trigger": "time_pattern", "minutes": "/5"}
+    assert auto["actions"][-1]["action"] == "script.ramka_screen_client_probe"
+
+
+def test_screen_client_problem_sensor_follows_the_event(demo):
+    triggered = [t for t in demo["package.yaml"]["template"] if "triggers" in t and "binary_sensor" in t]
+    [entry] = [t for t in triggered if t["binary_sensor"][0]["unique_id"] == "ramka_screen_client_problem"]
+    assert entry["triggers"] == [{"trigger": "event", "event_type": "ramka_screen_client"}]
+    sensor = entry["binary_sensor"][0]
+    assert sensor["device_class"] == "problem" and sensor["attributes"]["component"] == "ramka"
+
+
+def test_recovery_probes_then_wakes_a_frame_left_dark(demo):
+    recover = automation(demo["package.yaml"], "screen_client_recover")
+    assert "20" in recover["actions"][0]["repeat"]["until"][0]["value_template"], "10 minutes of 30 s probes"
+    back = automation(demo["package.yaml"], "screen_client_back")
+    assert back["triggers"][0]["from"] == "on" and back["triggers"][0]["to"] == "off"
+    assert back["actions"][-1]["action"] == "script.ramka_screen_on"
+
+
+def test_screen_client_alert_only_with_alert_notify(tmp_path, demo):
+    alert = automation(demo["package.yaml"], "screen_client_failed")
+    assert alert["triggers"][0]["for"] == {"minutes": 15}
+    assert alert["actions"][0]["action"] == demo_inputs()["alert_notify"]
+    inputs = demo_inputs()
+    inputs.pop("alert_notify")
+    package = render(tmp_path, inputs)["package.yaml"]
+    assert not [a for a in package["automation"] if a["id"] == "ramka_screen_client_failed"]
+
+
+def test_screen_client_input_sets_the_intervals(tmp_path):
+    inputs = demo_inputs()
+    inputs["screen_client"] = {"probe_minutes": 10, "retry_minutes": 3, "alert_minutes": 30}
+    package = render(tmp_path, inputs)["package.yaml"]
+    assert automation(package, "screen_client_probe")["triggers"][0]["minutes"] == "/10"
+    assert "6" in automation(package, "screen_client_recover")["actions"][0]["repeat"]["until"][0]["value_template"]
+    assert automation(package, "screen_client_failed")["triggers"][0]["for"] == {"minutes": 30}
+    inputs["screen_client"] = {"probe_minutes": 0}
+    with pytest.raises(dr.RenderError, match="screen_client"):
+        render(tmp_path / "bad", inputs)
+
+
+def test_screen_client_automations_are_listed_as_provided():
+    provides = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))["provides"]
+    for name in ("screen_client_probe", "screen_client_recover", "screen_client_back", "screen_client_failed"):
+        assert name in provides["automations"]
