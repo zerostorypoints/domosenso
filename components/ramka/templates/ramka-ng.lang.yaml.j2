@@ -1,0 +1,120 @@
+[#
+  The Ramka NG dashboard (SPEC-070): one panel view per screen of the `ng` input, path the screen's id,
+  each holding one custom:ramka-app card (cards/ng/ramka-app.js) with this config:
+    prefix, lang, screen {id, label, placement, room, tablet, stand}, helpers {ui, page, placement,
+    back, approach, rotate, rotation, hidden, theme, font, frontend (the tablet screen only)},
+    attention, weather, rooms [{id, name, temperature, humidity, co2}] (the climate rooms in the
+    inputs' order, then an air room no climate room has), air_limits {raised, high} (null without a
+    CO2 reading), photo {image, series, path: the photo's "<folder>/<file>" text} (null without photo_dir), media {player}, calendar {entities},
+    reload, classic_path (today's Ramka view in this language).
+  A room's id is the one the attention sensor's air_<id> keys use (_ng.jinja, ng_air_keys).
+  Without `ng.enabled` or without screens it renders empty, and an empty render writes no file.
+  The screens' `room` is checked here against the home's rooms, where they are known (home inputs).
+#]
+[%- from '_home.jinja' import merged as inputs with context -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
+[%- if ng_screens -%]
+[%- from 'music-source.j2' import bad_path -%]
+[%- set p = inputs.prefix -%]
+[#- SPEC-070: `room` is a key of the home's rooms; only a render with home inputs knows them. -#]
+[%- if home is defined and home -%]
+[%- set home_rooms = home.rooms | default([]) | map(attribute='id') | list -%]
+[%- for s in ng_screens if s.room is not none and s.room not in home_rooms -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.room: ' ~ s.room ~ ' is not a room of the home (' ~ (home_rooms | join(', ') or 'none') ~ ')') ]]
+[%- endfor -%]
+[%- endif -%]
+[%- set dashboard_path = inputs.dashboard_path | default('dashboard-ramka') -%]
+[%- set dashboard_paths = inputs.dashboard_paths | default({}) -%]
+[%- if dashboard_paths is not mapping -%][[ fail('ramka: dashboard paths must be plain url paths') ]][%- endif -%]
+[%- for path in [dashboard_path] + (dashboard_paths.values() | list) if bad_path(path) -%][[ fail('ramka: dashboard paths must be plain url paths') ]][%- endfor -%]
+[%- set classic_path = '/' ~ dashboard_paths.get(lang, dashboard_path) ~ '/ramka' -%]
+[%- set calendar_input = inputs.calendar | default([]) -%]
+[%- set calendars = ([calendar_input] if calendar_input is string else calendar_input) if calendar_input else [] -%]
+[%- set air_rooms = inputs.air_rooms | default([]) -%]
+[%- set has_co2 = air_rooms | selectattr('co2', 'defined') | list | length > 0 -%]
+[#- The rooms: each climate room (id its room slug, else its label reduced as the air keys are), its
+    CO2 from the air room with the same id; then each air room with CO2 that no climate room took. -#]
+[%- set co2_by_key = {} -%]
+[%- for room in air_rooms -%][%- if room.co2 is defined -%][%- set _ = co2_by_key.update({ng_air_keys[loop.index0]: room}) -%][%- endif -%][%- endfor -%]
+[%- set rooms = [] -%]
+[%- for c in inputs.climate | default([]) -%]
+[%- set raw = (c.room if c.room is defined and c.room else (c.label | default('room', true))) | string | lower | replace(' ', '_') | replace('-', '_') -%]
+[%- set id = (raw | list | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789_') | join) or 'room' -%]
+[%- if id in rooms | map(attribute='id') | list %][% set id = id ~ '_' ~ loop.index %][% endif -%]
+[%- set air = co2_by_key.get(id) -%]
+[%- set _ = rooms.append({'id': id, 'name': c.label | default(id, true), 'temperature': c.temperature,
+    'humidity': c.humidity | default(none), 'co2': air.co2 if air else none}) -%]
+[%- endfor -%]
+[%- for key, air in co2_by_key.items() if key not in rooms | map(attribute='id') | list -%]
+[%- set _ = rooms.append({'id': key, 'name': air.label | default(none, true), 'temperature': none, 'humidity': none, 'co2': air.co2}) -%]
+[%- endfor -%]
+# Rendered from the Domosenso catalog, component ramka (templates/ramka-ng.lang.yaml.j2),
+# language [[ lang ]]. Edit the inputs and render again rather than editing this file.
+#
+# Ramka NG (SPEC-070): one panel view per screen, each the custom:ramka-app card. A screen opens it
+# at /ramka-ng-[[ lang ]]/<screen id>, or through the start dashboard (ramka-start.[[ lang ]].yaml).
+title: [[ t('ng.admin.ng_title') | yaml ]]
+views:
+[%- for s in ng_screens %]
+[%- set h = 'ng_' ~ s.id ~ '_' %]
+  - title: [[ s.label | yaml ]]
+    path: [[ s.id ]]
+    type: panel
+    cards:
+      - type: custom:ramka-app
+        prefix: [[ p ]]
+        lang: [[ lang ]]
+        screen:
+          id: [[ s.id ]]
+          label: [[ s.label | yaml ]]
+          placement: [[ s.placement ]]
+          room: [[ s.room | yaml if s.room is not none else 'null' ]]
+          tablet: [[ s.tablet | lower ]]
+          stand: [[ s.stand if s.stand is not none else 'null' ]]
+        helpers:
+          ui: input_select.[[ p ]]_[[ h ]]ui
+          page: input_text.[[ p ]]_[[ h ]]page
+          placement: input_select.[[ p ]]_[[ h ]]placement
+          back: input_select.[[ p ]]_[[ h ]]back
+          approach: input_select.[[ p ]]_[[ h ]]approach
+          rotate: input_boolean.[[ p ]]_[[ h ]]rotate
+          rotation: input_text.[[ p ]]_[[ h ]]rotation
+          hidden: input_text.[[ p ]]_[[ h ]]hidden
+          theme: input_select.[[ p ]]_[[ h ]]theme
+          font: input_select.[[ p ]]_[[ h ]]font
+[%- if s.tablet %]
+          frontend: input_select.[[ p ]]_[[ h ]]frontend
+[%- endif %]
+        attention: sensor.[[ p ]]_attention
+        weather: [[ inputs.weather if inputs.weather is defined else 'null' ]]
+        rooms:[% if not rooms %] [][% endif %]
+[%- for r in rooms %]
+          - id: [[ r.id ]]
+            name: [[ r.name | yaml if r.name is not none else 'null' ]]
+            temperature: [[ r.temperature or 'null' ]]
+            humidity: [[ r.humidity or 'null' ]]
+            co2: [[ r.co2 or 'null' ]]
+[%- endfor %]
+[%- if has_co2 %]
+        air_limits:
+          raised: input_number.[[ p ]]_air_co2_raised
+          high: input_number.[[ p ]]_air_co2_high
+[%- else %]
+        air_limits: null
+[%- endif %]
+[%- if inputs.photo_dir is defined %]
+        photo:
+          image: image.[[ p ]]_photo
+          series: sensor.[[ p ]]_photo_series
+          path: input_text.[[ p ]]_photo
+[%- else %]
+        photo: null
+[%- endif %]
+        media:
+          player: [[ inputs.media_player if inputs.media_player is defined and inputs.media_player else 'null' ]]
+        calendar:
+          entities: [[ calendars | list | tojson ]]
+        reload: input_button.[[ p ]]_reload
+        classic_path: [[ classic_path | yaml ]]
+[%- endfor %]
+[% endif -%]

@@ -996,6 +996,22 @@
     },
     "start": {
       "forwarding": "Opening the Ramka"
+    },
+    "admin": {
+      "ng_title": "Ramka NG",
+      "start_title": "Ramka start",
+      "page": "Ramka NG",
+      "header": "The settings of each Ramka NG screen: what it shows, how it returns to Ambient and how it looks. Reset gives a screen its first values back.",
+      "ui": "Shows",
+      "page_id": "Dashboard page",
+      "placement": "Placement",
+      "rotation": "Rotation pages",
+      "hidden": "Devices left out of Controls",
+      "theme": "Theme",
+      "font": "Typeface",
+      "timer": "Back-to-Ambient timer",
+      "reset": "Reset this screen",
+      "reset_confirm": "Set this screen's Ramka NG settings back to their first values?"
     }
   },
   "meta": {

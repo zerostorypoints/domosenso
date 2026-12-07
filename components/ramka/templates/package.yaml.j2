@@ -5,7 +5,7 @@
   Assistant. Inputs: component.yaml `inputs:`.
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
-[%- from '_ng.jinja' import ng_screens, ng_tablet with context -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
 [%- set p = inputs.prefix -%]
 [#- SPEC-070, the `_frontend` condition: the first condition of each classic automation or script that
     moves the tablet past ambient (controls, calendar, the loop, the page steps, the music turn, the
@@ -34,6 +34,69 @@
 [%- endfor -%]
 [%- endfor -%]
 [#- Ramka NG (SPEC-070): an invalid `ng` fails the render; the same rules as tools/catalog_check.py check_ramka_ng. -#]
+[#- A text as a Home Assistant template's string literal: JSON-quoted (quotes, backslashes, control and
+    non-ASCII characters escaped), and {, } and % as \u escapes too, so no label can close the
+    template's own {% %} or {{ }}. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[#- Ramka NG: the first values of one screen's helpers, as actions at column 0 under a leading newline
+    (indent them where they go). The seed gives them once, script.<p>_ng_reset on demand. -#]
+[%- macro ng_first_values(ng) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+  data:
+    option: ambient
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_page
+  data:
+    value: home
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_placement
+  data:
+    option: [[ ng.placement ]]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+  data:
+    option: "[% if ng.placement == 'hand' %]stand[% else %]60[% endif %]"
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_approach
+  data:
+    option: home
+- action: input_boolean.turn_off
+  target:
+    entity_id: input_boolean.[[ p ]]_ng_[[ ng.id ]]_rotate
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_rotation
+  data:
+    value: overview,climate,air,photos
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
+  data:
+    value: ""
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_theme
+  data:
+    option: dark
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_font
+  data:
+    option: geist
+[%- if ng.tablet %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_frontend
+  data:
+    option: classic
+[%- endif %]
+[%- endmacro -%]
 [%- macro ng_slug(text) -%][%- if text is string and text and not (text | list | reject('in', 'abcdefghijklmnopqrstuvwxyz0123456789_') | list) -%]1[%- endif -%][%- endmacro -%]
 [%- if inputs.ng is defined and inputs.ng and inputs.ng.get('enabled') -%]
 [%- set ng_seen = namespace(ids=[], tablets=0) -%]
@@ -90,13 +153,14 @@
 [%- set mp = inputs.media_player | default(none) -%]
 [%- set calendar_input = inputs.calendar | default([]) -%]
 [%- set calendars = ([calendar_input] if calendar_input is string else calendar_input) if calendar_input else [] -%]
-[#- SPEC-070: the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as `{id, label, icon}`: the
-    overview, the ambient pages this home has, the calendar with its input, and the Home and Controls
-    pages the approach automation can open. More pages are added as the NG pages are built. -#]
+[#- SPEC-070: the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as `{id, label, icon}`: only
+    the pages built so far, in this phase the Ambient `overview` and `settings`; a later phase adds its
+    pages here (additive). The state is one of these ids, so a Dashboard page not listed reads as
+    `overview`. -#]
 [%- set ng_pages = [] -%]
 [%- if ng_tablet -%]
-[%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'climate': ('Climate', 'mdi:thermometer'), 'air': ('Air', 'mdi:air-filter'), 'plants': ('Plants', 'mdi:flower'), 'photos': ('Photos', 'mdi:image'), 'status': ('Status', 'mdi:information'), 'calendar': ('Calendar', 'mdi:calendar'), 'home': ('Home', 'mdi:home'), 'controls': ('Controls', 'mdi:tune')} -%]
-[%- for id in ['overview'] + pages + (['calendar'] if calendars else []) + ['home', 'controls'] -%]
+[%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'settings': ('Settings', 'mdi:cog')} -%]
+[%- for id in ['overview', 'settings'] -%]
 [%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
 [%- endfor -%]
 [%- endif -%]
@@ -1065,7 +1129,7 @@ template:
         state: >-
           {% set mode = states('input_select.[[ p ]]_mode') %}
 [%- if ng_tablet %]
-          {% if is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') %}{% if mode == 'off' %}off{% elif is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_ui', 'dashboard') %}{{ states('input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page') | default('overview', true) }}{% else %}overview{% endif %}
+          {% if is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') %}{% if mode == 'off' %}off{% elif is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_ui', 'dashboard') %}{% set page = states('input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page').split('/')[0] %}{{ page if page in [[ ng_pages | map(attribute='id') | list | tojson ]] else 'overview' }}{% else %}overview{% endif %}
           {% elif mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
 [%- else %]
           {% if mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
@@ -1356,11 +1420,11 @@ template:
         {% set ns = namespace(a=[]) %}
 [%- if air_rooms and inputs.air.co2 is defined %]
         {% set limit = states('input_number.[[ p ]]_air_co2_high') | float([[ air_limits.co2[3] ]]) %}
-[%- for room in air_rooms if room.co2 is defined %]
-[%- set rk = (room.room if room.room is defined and room.room else (room.label | default('home', true))) | lower | replace(' ', '_') | replace('-', '_') %]
+[%- for room in air_rooms %][% if room.co2 is defined %]
+[%- set rk = ng_air_keys[loop.index0] %]
         {% set v = states('[[ room.co2 ]]') | float(0) %}
-        {% if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': '[[ room.label | default('', true) | replace("'", "") ]]', 'co2': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif %}
-[%- endfor %]
+        {% if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': [[ ha_string(room.label | default('', true)) ]], 'co2': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif %}
+[%- endif %][% endfor %]
 [%- endif %]
         {% if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif %}
         {% if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif %}
@@ -2720,6 +2784,32 @@ script:
             data:
               option: normal
 [%- endif %]
+[%- if ng_screens %]
+  # Ramka NG (SPEC-070): one screen's helpers back to their first values, the seed's
+  # (automation [[ p ]]_ng_seed); the Reset of that screen on the settings dashboard's Ramka NG page.
+  # An id that is no screen sets nothing.
+  [[ p ]]_ng_reset:
+    alias: [[ named(' NG reset') ]]
+    icon: mdi:restore
+    mode: queued
+    max: 5
+    fields:
+      screen:
+        description: The id of a Ramka NG screen (ng.screens).
+        example: [[ ng_screens[0].id ]]
+        required: true
+        selector:
+          select:
+            options: [[ ng_screens | map(attribute='id') | list | tojson ]]
+    sequence:
+      - choose:
+[%- for ng in ng_screens %]
+          - conditions:
+              - condition: template
+                value_template: "{{ screen == '[[ ng.id ]]' }}"
+            sequence:[[ ng_first_values(ng) | indent(14) ]]
+[%- endfor %]
+[%- endif %]
 
 # One automation per transition; none shares state with another, so no mode: restart races.
 automation:
@@ -3616,62 +3706,7 @@ automation:
         entity_id: input_boolean.[[ p ]]_ng_seeded
         state: "off"
     actions:
-[%- for ng in ng_screens %]
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
-        data:
-          option: ambient
-      - action: input_text.set_value
-        target:
-          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_page
-        data:
-          value: home
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_placement
-        data:
-          option: [[ ng.placement ]]
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
-        data:
-          option: "[% if ng.placement == 'hand' %]stand[% else %]60[% endif %]"
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_approach
-        data:
-          option: home
-      - action: input_boolean.turn_off
-        target:
-          entity_id: input_boolean.[[ p ]]_ng_[[ ng.id ]]_rotate
-      - action: input_text.set_value
-        target:
-          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_rotation
-        data:
-          value: overview,climate,air,photos
-      - action: input_text.set_value
-        target:
-          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
-        data:
-          value: ""
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_theme
-        data:
-          option: dark
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_font
-        data:
-          option: geist
-  [%- if ng.tablet %]
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_frontend
-        data:
-          option: classic
-  [%- endif %]
+[%- for ng in ng_screens %][[ ng_first_values(ng) | indent(6) ]]
 [%- endfor %]
       - action: input_boolean.turn_on
         target:

@@ -996,6 +996,22 @@
     },
     "start": {
       "forwarding": "Otwieranie Ramki"
+    },
+    "admin": {
+      "ng_title": "Ramka NG",
+      "start_title": "Start Ramki",
+      "page": "Ramka NG",
+      "header": "Ustawienia każdego ekranu Ramka NG: co pokazuje, jak wraca do Ambient i jak wygląda. Reset przywraca ekranowi jego pierwsze wartości.",
+      "ui": "Pokazuje",
+      "page_id": "Strona pulpitu",
+      "placement": "Umiejscowienie",
+      "rotation": "Strony rotacji",
+      "hidden": "Urządzenia ukryte w sterowaniu",
+      "theme": "Motyw",
+      "font": "Krój pisma",
+      "timer": "Licznik powrotu do Ambient",
+      "reset": "Resetuj ten ekran",
+      "reset_confirm": "Przywrócić pierwsze wartości ustawień Ramka NG tego ekranu?"
     }
   },
   "meta": {

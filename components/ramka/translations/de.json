@@ -996,6 +996,22 @@
     },
     "start": {
       "forwarding": "Die Ramka wird geöffnet"
+    },
+    "admin": {
+      "ng_title": "Ramka NG",
+      "start_title": "Ramka-Start",
+      "page": "Ramka NG",
+      "header": "Die Einstellungen jedes Ramka-NG-Bildschirms: was er zeigt, wie er zu Ambient zurückkehrt und wie er aussieht. Zurücksetzen gibt einem Bildschirm seine ersten Werte zurück.",
+      "ui": "Zeigt",
+      "page_id": "Dashboard-Seite",
+      "placement": "Platzierung",
+      "rotation": "Seiten der Rotation",
+      "hidden": "In der Steuerung ausgeblendete Geräte",
+      "theme": "Design",
+      "font": "Schrift",
+      "timer": "Timer zurück zu Ambient",
+      "reset": "Diesen Bildschirm zurücksetzen",
+      "reset_confirm": "Die Ramka-NG-Einstellungen dieses Bildschirms auf ihre ersten Werte zurücksetzen?"
     }
   },
   "meta": {

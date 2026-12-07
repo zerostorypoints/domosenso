@@ -1,5 +1,6 @@
 """Ramka NG, the `ng` input: off means today's Ramka byte for byte; invalid screens are refused."""
 import copy
+import re
 from pathlib import Path
 
 import pytest
@@ -344,8 +345,9 @@ def test_screen_contract_follows_ng(tmp_path):
     assert "_frontend', 'ng'" in state and "'overview'" in state and "_ng_" in state and "input_select.ramka_mode" in state
     assert "input_select.ramka_ambient" in state                         # classic branch kept
     assert "ng:" not in state
-    for page in ("overview", "climate", "air", "photos"):
-        assert f'"id": "{page}"' in screens
+    # Only the NG pages built so far: overview and settings in this phase (a later phase adds its own).
+    ids = re.findall(r'"id": "(\w+)"', screens.split("{% else %}")[0])
+    assert ids == ["overview", "settings"]
     assert '"icon"' in screens and '"label"' in screens
     # screen_show: a page id under NG sets _ui dashboard and _page.
     show = pkg["script"]["ramka_screen_show"]
@@ -366,8 +368,239 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
             "input_select.ramka_ambient": "air"}
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "ambient"}) == "overview"
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
-                      "input_text.ramka_ng_wall_page": "climate"}) == "climate"
+                      "input_text.ramka_ng_wall_page": "settings"}) == "settings"
+    # A Dashboard page not built yet is no id of `screens`: it reads as the overview.
+    assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
+                      "input_text.ramka_ng_wall_page": "climate"}) == "overview"
+    assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard",
+                      "input_text.ramka_ng_wall_page": "settings/look"}) == "settings"
     assert ha(state, {**base, "input_select.ramka_ng_wall_ui": "dashboard", "input_text.ramka_ng_wall_page": ""}) == "overview"
     assert ha(state, {**base, "input_select.ramka_mode": "off"}) == "off"
     # Classic: today's state.
     assert ha(state, {**base, "input_select.ramka_ng_wall_frontend": "classic"}) == "air"
+
+
+# ---- Task 6: the NG and start dashboards, the settings page, the reset script -----------------
+
+HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
+HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font"}
+APP_KEYS = {"type", "prefix", "lang", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
+            "media", "calendar", "reload", "classic_path"}
+
+
+def render_all(tmp_path, inputs, home=None) -> dict[str, object]:
+    out = tmp_path / "out"
+    kw = {"home": home} if home is not None else {}
+    dr.render_component(COMP, inputs, out, **kw)
+    return {p.name: yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(out.iterdir()) if p.suffix == ".yaml"}
+
+
+def package_entity_ids(pkg) -> set[str]:
+    """Every entity id the package defines: the helper, script and timer keys, and each default_entity_id."""
+    ids = set()
+    for domain in ("input_select", "input_text", "input_boolean", "input_number", "input_button", "timer", "script"):
+        ids |= {f"{domain}.{k}" for k in (pkg.get(domain) or {})}
+
+    def walk(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("default_entity_id"), str):
+                ids.add(node["default_entity_id"])
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(pkg.get("template"))
+    return ids
+
+
+def entity_ids_in(node) -> set[str]:
+    if isinstance(node, dict):
+        return set().union(*(entity_ids_in(v) for k, v in node.items() if k not in ("type", "classic_path", "lang", "prefix")))
+    if isinstance(node, list):
+        return set().union(*(entity_ids_in(v) for v in node)) if node else set()
+    if isinstance(node, str) and re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", node):
+        return {node}
+    return set()
+
+
+def test_ng_dashboard_views_and_config(tmp_path):
+    inputs = demo_inputs()
+    files = render_all(tmp_path, inputs)
+    pkg, p = files["package.yaml"], inputs["prefix"]
+    defined = package_entity_ids(pkg)
+    inputs_text = yaml.safe_dump(inputs)
+    for lang in ("en", "de", "pl"):
+        dash = files[f"ramka-ng.{lang}.yaml"]
+        assert [v["path"] for v in dash["views"]] == ["wall", "ipad"]
+        for view, sid in zip(dash["views"], ["wall", "ipad"]):
+            assert view["type"] == "panel" and len(view["cards"]) == 1
+            card = view["cards"][0]
+            assert set(card) == APP_KEYS, set(card) ^ APP_KEYS
+            assert card["type"] == "custom:ramka-app" and card["prefix"] == p and card["lang"] == lang
+            assert card["screen"]["id"] == sid and set(card["screen"]) == {"id", "label", "placement", "room", "tablet", "stand"}
+            want = HELPER_KEYS | ({"frontend"} if sid == "wall" else set())
+            assert set(card["helpers"]) == want
+            assert card["helpers"]["ui"] == f"input_select.{p}_ng_{sid}_ui"
+            assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
+            assert card["attention"] == f"sensor.{p}_attention"
+            assert card["weather"] == inputs["weather"]
+            assert card["reload"] == f"input_button.{p}_reload"
+            assert card["classic_path"] == "/dashboard-ramka/ramka"
+            assert card["air_limits"] == {"raised": f"input_number.{p}_air_co2_raised", "high": f"input_number.{p}_air_co2_high"}
+            assert card["photo"] == {"image": f"image.{p}_photo", "series": f"sensor.{p}_photo_series",
+                                     "path": f"input_text.{p}_photo"}
+            assert card["media"] == {"player": inputs["media_player"]}
+            assert card["calendar"] == {"entities": [inputs["calendar"]]}
+            # rooms: the climate rooms in the inputs' order, then an air room without a climate room
+            assert [r["id"] for r in card["rooms"]][:7] == [c["room"] for c in inputs["climate"]]
+            assert all(set(r) == {"id", "name", "temperature", "humidity", "co2"} for r in card["rooms"])
+            for e in entity_ids_in(card):
+                assert e in defined or e in inputs_text, e
+        assert dash["views"][0]["cards"][0]["screen"]["tablet"] is True
+        assert dash["views"][1]["cards"][0]["screen"]["stand"] == "sensor.ipad_battery_state"
+
+
+def test_ng_dashboard_optional_parts_are_null(tmp_path):
+    inputs = demo_inputs()
+    for key in ("photo_dir", "media_player", "air", "calendar", "music_visual", "mains"):
+        inputs.pop(key, None)
+    card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert card["photo"] is None and card["air_limits"] is None
+    assert card["media"] == {"player": None} and card["calendar"] == {"entities": []}
+    assert all(r["co2"] is None for r in card["rooms"])
+
+
+def test_ng_dashboard_rooms_join_climate_and_air(tmp_path):
+    inputs = demo_inputs()
+    inputs["air"] = [{"label": "Dining", "room": "dining", "co2": "sensor.dining_co2"},
+                     {"label": "Loft", "co2": "sensor.loft_co2"}]
+    rooms = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["rooms"]
+    by_id = {r["id"]: r for r in rooms}
+    assert by_id["dining"]["co2"] == "sensor.dining_co2" and by_id["dining"]["temperature"] == "sensor.dining_air_temperature"
+    assert by_id["loft"] == {"id": "loft", "name": "Loft", "temperature": None, "humidity": None, "co2": "sensor.loft_co2"}
+    assert rooms[-1]["id"] == "loft"
+
+
+def test_start_dashboard_targets(tmp_path):
+    inputs = demo_inputs()
+    p = inputs["prefix"]
+    files = render_all(tmp_path, inputs)
+    for lang in ("en", "de", "pl"):
+        dash = files[f"ramka-start.{lang}.yaml"]
+        assert [v["path"] for v in dash["views"]] == ["wall", "ipad"]
+        cards = {v["path"]: v["cards"][0] for v in dash["views"]}
+        assert all(v["type"] == "panel" for v in dash["views"])
+        assert cards["wall"] == {"type": "custom:ramka-start-card", "frontend": f"input_select.{p}_ng_wall_frontend",
+                                 "classic": "/dashboard-ramka/ramka", "ng": f"/ramka-ng-{lang}/wall"}
+        assert cards["ipad"]["frontend"] is None and cards["ipad"]["ng"] == f"/ramka-ng-{lang}/ipad"
+    inputs["dashboard_paths"] = {"de": "dashboard-ramka-de"}
+    files = render_all(tmp_path / "b", inputs)
+    assert files["ramka-start.de.yaml"]["views"][0]["cards"][0]["classic"] == "/dashboard-ramka-de/ramka"
+    assert files["ramka-ng.de.yaml"]["views"][0]["cards"][0]["classic_path"] == "/dashboard-ramka-de/ramka"
+    assert files["ramka-start.en.yaml"]["views"][0]["cards"][0]["classic"] == "/dashboard-ramka/ramka"
+
+
+def test_settings_has_ng_view(tmp_path):
+    inputs = demo_inputs()
+    p = inputs["prefix"]
+    settings = render_all(tmp_path, inputs)["ramka-settings.en.yaml"]
+    view = next(v for v in settings["views"] if v["path"] == "ng")
+    text = yaml.safe_dump(view)
+    assert [v["path"] for v in settings["views"]][-1] == "about"
+    for s in ("wall", "ipad"):
+        for key in HELPER_KEYS:
+            assert f"_ng_{s}_{key}" in text, (s, key)
+        assert f"timer.{p}_ng_{s}_back" in text
+    assert f"input_select.{p}_ng_wall_frontend" in text and f"{p}_ng_ipad_frontend" not in text
+    buttons = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if (node.get("tap_action") or {}).get("perform_action") == f"script.{p}_ng_reset":
+                buttons.append(node["tap_action"])
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(view)
+    assert [b["data"] for b in buttons] == [{"screen": "wall"}, {"screen": "ipad"}]
+    assert all(b.get("confirmation") for b in buttons)
+
+
+def _sets(actions) -> set:
+    return {(a["target"]["entity_id"], a["action"], str(a.get("data", {}).get("option", a.get("data", {}).get("value"))))
+            for a in actions if "target" in a}
+
+
+def test_ng_reset_script_sets_the_seed_values(tmp_path):
+    inputs = demo_inputs()
+    p = inputs["prefix"]
+    pkg = ng_package(tmp_path, inputs)
+    script = pkg["script"][f"{p}_ng_reset"]
+    assert script["fields"]["screen"]["selector"]["select"]["options"] == ["wall", "ipad"]
+    seed = _sets(next(a for a in pkg["automation"] if a["id"] == f"{p}_ng_seed")["actions"])
+    choices = script["sequence"][0]["choose"]
+    assert len(choices) == 2
+    union = set()
+    for choice, s in zip(choices, ("wall", "ipad")):
+        assert choice["conditions"][0]["value_template"] == f"{{{{ screen == '{s}' }}}}"
+        sets = _sets(choice["sequence"])
+        assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
+        union |= sets
+    assert union == {x for x in seed if not x[0].endswith("_ng_seeded")}
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert any(e["id"] == "script.<prefix>_ng_reset" and e["stability"] == "stable" for e in manifest["provides"]["entities"])
+
+
+def test_ng_room_is_checked_against_the_homes_rooms(tmp_path):
+    home = yaml.safe_load(HOME.read_text(encoding="utf-8"))
+    inputs = demo_inputs()
+    files = render_all(tmp_path / "ok", inputs, home=home)
+    assert files["ramka-ng.en.yaml"]["views"][0]["cards"][0]["screen"]["room"] == "living_room"
+    inputs["ng"]["screens"][1]["room"] = "nowhere"
+    with pytest.raises(Exception) as exc:
+        render_all(tmp_path / "bad", inputs, home=home)
+    assert "room" in str(exc.value) and "nowhere" in str(exc.value)
+
+
+def test_ng_templates_render_nothing_without_ng(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    files = render_all(tmp_path, inputs)
+    assert not [n for n in files if n.startswith(("ramka-ng.", "ramka-start."))]
+    assert "ng" not in [v["path"] for v in files["ramka-settings.en.yaml"]["views"]]
+
+
+def test_attention_air_keys_unique_and_labels_escaped(tmp_path):
+    import ast
+    from test_ramka_render import ha
+    inputs = demo_inputs()
+    label = 'Kid\'s "den" {{ x }} {% y %} \\ Küche'
+    inputs["air"] = [{"label": label, "co2": "sensor.a_co2"}, {"label": label, "co2": "sensor.b_co2"},
+                     {"label": "Hall", "room": "hall", "co2": "sensor.c_co2"}]
+    pkg = ng_package(tmp_path, inputs)
+    block = next(b for b in pkg["template"] if any(x["unique_id"].endswith("_attention") for x in b.get("sensor", [])))
+    active = ast.literal_eval(ha(block["variables"]["active"], {
+        "sensor.a_co2": "1500", "sensor.b_co2": "1600", "sensor.c_co2": "1700", "input_number.ramka_air_co2_high": "1200"}))
+    keys = [a["key"] for a in active if a["key"].startswith("air_")]
+    assert len(keys) == len(set(keys)) == 3, keys
+    assert keys[2] == "air_hall"
+    assert [a["vars"]["room"] for a in active[:2]] == [label, label]
+
+
+def _keys(node, prefix="") -> set[str]:
+    if isinstance(node, dict):
+        return set().union(*(_keys(v, f"{prefix}.{k}" if prefix else k) for k, v in node.items())) if node else set()
+    return {prefix}
+
+
+def test_every_ng_key_is_in_every_language():
+    import json
+    trees = {lang: json.loads((COMP / "translations" / f"{lang}.json").read_text(encoding="utf-8"))["ng"]
+             for lang in ("en", "de", "pl")}
+    keys = {lang: _keys(tree) for lang, tree in trees.items()}
+    assert keys["en"], "no ng keys"
+    for lang in ("de", "pl"):
+        assert keys[lang] == keys["en"], (lang, sorted(keys[lang] ^ keys["en"]))

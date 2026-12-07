@@ -6,7 +6,8 @@
 #
 # Instance: `uv run tools/domosenso_render.py components/ramka --inputs <inputs.yaml> --out <dir>`
 # writes package.yaml (once), dashboard.<lang>.yaml and ramka-settings.<lang>.yaml (en, de, pl)
-# from templates/, and ramka-preview.<lang>.yaml (unless preview_dashboard is false). Upgrade notes for an existing home: UPGRADE.md.
+# from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
+# ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
 version: 0.36.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
@@ -273,6 +274,10 @@ artifacts:
     - templates/ramka-settings.lang.yaml.j2   # -> dashboards/ramka-settings.<lang>.yaml, the admins' live settings (0.4.0)
     - templates/ramka-preview.lang.yaml.j2    # -> dashboards/ramka-preview.<lang>.yaml, unless preview_dashboard is false;
                                               #    extends dashboard.lang.yaml.j2 and calls its screen blocks
+    - templates/ramka-ng.lang.yaml.j2         # -> dashboards/ramka-ng.<lang>.yaml, with ng (SPEC-070): a panel view per
+                                              #    screen, custom:ramka-app; empty (no file) without ng
+    - templates/ramka-start.lang.yaml.j2      # -> dashboards/ramka-start.<lang>.yaml, with ng: a screen's start page,
+                                              #    custom:ramka-start-card to classic or NG; empty (no file) without ng
   ha_packages: []
   # Where the cards go in the home's config: www/domosenso/<id>/<version>/, served as
   # /local/domosenso/ramka/<version>/. The cards (cards/*.js), what they import (cards/lib/) and
@@ -340,6 +345,7 @@ provides:                       # <prefix> from inputs
     - {id: "input_select.<prefix>_ng_<s>_font", stability: stable, options: [geist, system, own], note: "with ng; per-screen typeface; first value geist (SPEC-070)"}
     - {id: "input_select.<prefix>_ng_<s>_frontend", stability: stable, options: [classic, ng], note: "with ng; the tablet screen only: which frontend it opens; first value classic (SPEC-070)"}
     - {id: "timer.<prefix>_ng_<s>_back", stability: stable, note: "with ng; the back-to-Ambient timer, duration set from the back select (SPEC-070)"}
+    - {id: "script.<prefix>_ng_reset", stability: stable, note: "with ng; field screen (an ng screen id): sets that screen's helpers to the seed's first values, frontend included on the tablet screen; an unknown id sets nothing; the settings dashboard's Ramka NG Reset (SPEC-070)"}
     - {id: "input_boolean.<prefix>_ng_seeded", stability: stable, note: "with ng; on once <prefix>_ng_seed gave the NG helpers their first values (SPEC-070)"}
     - {id: "input_boolean.<prefix>_near_enabled", stability: stable}
     - {id: "input_boolean.<prefix>_paused", stability: stable, note: "on while the rotation is paused; the screen going off (mode off) ends it (SPEC-026, 0.9.0)"}
@@ -405,7 +411,9 @@ provides:                       # <prefix> from inputs
     - {id: "script.<prefix>_paused_views", stability: stable, note: "with a page that has views (plants, photos, several air rooms): while paused on it the views keep turning (photo_s, plants_page_s, air_page_s); started and stopped by automation <prefix>_paused_views (SPEC-026, 2026-12-05)"}
     - {id: "shell_command.<prefix>_{index,pick,albums}", stability: stable, note: "with photo_dir; pick takes count and album (SPEC-021 amendment 1)"}
   dashboards:
-    - {file: "ramka-settings.<lang>.yaml", stability: stable, note: "the admins' live settings: pages general, climate, air, plants, photos, status, calendar, controls (the near settings, 0.9.0), music, about; each but about starts with a header (what its view shows and when), with preview_dashboard linking to the preview's tab of the same path (general: the first); the colour selects (air_color_{good,fair,poor}, climate_color_neutral) are custom:ramka-colour-select-row rows, each choice with its colour's dot (0.9.0); the Photos page's albums are its second section, the right column next to Basic (0.9.0)"}
+    - {file: "ramka-settings.<lang>.yaml", stability: stable, note: "the admins' live settings: pages general, climate, air, plants, photos, status, calendar, controls (the near settings, 0.9.0), music, with ng the page ng (Ramka NG: per screen its helpers and a Reset calling script.<prefix>_ng_reset, SPEC-070), about; each but about starts with a header (what its view shows and when), with preview_dashboard linking to the preview's tab of the same path (general: the first); the colour selects (air_color_{good,fair,poor}, climate_color_neutral) are custom:ramka-colour-select-row rows, each choice with its colour's dot (0.9.0); the Photos page's albums are its second section, the right column next to Basic (0.9.0)"}
+    - {file: "ramka-ng.<lang>.yaml", stability: stable, note: "with ng (SPEC-070): one panel view per screen, path the screen id, card custom:ramka-app with prefix, lang, screen, helpers, attention, weather, rooms, air_limits, photo {image, series, path}, media, calendar, reload, classic_path; config keys additive"}
+    - {file: "ramka-start.<lang>.yaml", stability: stable, note: "with ng (SPEC-070): one panel view per screen, path the screen id, card custom:ramka-start-card with frontend (the tablet screen's select, else null), classic, ng (/ramka-ng-<lang>/<screen id>)"}
     - {file: "ramka-preview.<lang>.yaml", stability: stable, note: "with preview_dashboard (default true): one view per screen the component has, always, paths climate, air, plants, photos, status, calendar, controls, music; a screen the render has is a custom:screen-frame-card with the Ramka dashboard's sections of that screen (a banner over it while its page switch is off), one it left out a note naming the input that adds it; each links to the settings page of the same path"}
   automations: "<prefix>_{about_discover,presence_on,presence_off,reconcile_after_start,near,near_left,controls_timeout,ambient_watchdog,auto_brightness,photo_index,ambient_start,ambient_stop,pause_end,paused_views,music_back,music_default,music_turn_start,music_turn_end,settings_seed,theme_mode}, with ng also <prefix>_ng_seed and per screen <prefix>_ng_<s>_{back_start,back_done} (the tablet screen also <prefix>_ng_<s>_approach and <prefix>_ng_frontend_switch, a screen with a stand also <prefix>_ng_<s>_stand), with floorplan also <prefix>_controls_plan_reset, with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync, with alert_notify also <prefix>_{charger_failed,battery_hot}"
 

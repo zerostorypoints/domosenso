@@ -114,8 +114,9 @@ def as_list(value):
 
 def test_demo_renders_three_dashboards_package_and_private_assistant_bindings(demo):
     # The preview is on by default (preview_dashboard: true).
-    assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview")
-                                           for lang in LANGS)}
+    # The demo home has `ng` (SPEC-070): also the NG and start dashboards.
+    assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview",
+                                           "ramka-ng", "ramka-start") for lang in LANGS)}
     assert set(demo["assistant-bindings.yaml"]) == {"subjects", "policies"}
     package = demo["package.yaml"]
     for domain in ("input_select", "input_boolean", "input_number", "timer", "input_button", "script", "automation", "template"):
@@ -1867,8 +1868,10 @@ NOT_CONFIGURED = [("climate", "climate"), ("air", "air"), ("plants", "plants"), 
 
 def settings_views(dashboard, subviews=False) -> dict[str, dict]:
     """A dashboard's views by path; the settings pages only, unless `subviews`: a sub-view (the music
-    sensor's, SPEC-025) is no page of its own, no tab, no preview tab, no page Reset of the table."""
-    return {view["path"]: view for view in dashboard["views"] if subviews or not view.get("subview")}
+    sensor's, SPEC-025) is no page of its own, no tab, no preview tab, no page Reset of the table. The
+    Ramka NG page (path ng, with `ng`) is left out: its own rules are tests/test_ramka_ng.py's."""
+    return {view["path"]: view for view in dashboard["views"]
+            if (subviews or not view.get("subview")) and view["path"] != "ng"}
 
 
 def view_cards(view):
@@ -1932,7 +1935,7 @@ def test_settings_dashboard_pages_per_language(demo):
         t = settings_texts(lang)
         assert dashboard["title"] == t["ui.settings.title"]
         assert "kiosk_mode" not in dashboard
-        assert [v["path"] for v in dashboard["views"]] == SETTINGS_PAGES[:-1] + [LIVE_VIEW, SENSOR_VIEW, "about"], lang
+        assert [v["path"] for v in dashboard["views"]] == SETTINGS_PAGES[:-1] + [LIVE_VIEW, SENSOR_VIEW, "ng", "about"], lang
         for view in settings_views(dashboard).values():
             assert view["title"] == t[f"ui.settings.pages.{view['path']}"], (lang, view["path"])
             assert view["type"] == "sections" and "theme" not in view
