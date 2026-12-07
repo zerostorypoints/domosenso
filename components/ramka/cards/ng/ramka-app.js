@@ -26,6 +26,8 @@ import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/controls.js";
 import "./pages/settings.js";
+import "./pages/photos.js";
+import "./pages/calendar.js";
 
 const APP_CSS = `
 :host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }

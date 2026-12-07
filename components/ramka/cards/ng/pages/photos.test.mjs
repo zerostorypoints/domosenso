@@ -1,0 +1,134 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { demoHass, hostOf } from "../widgets/testing/demo.mjs";
+import { makeContext } from "../core/context.js";
+import { clearPages, hasPage, registerPage, pageOf } from "../shell/pages.js";
+import { PHOTOS, captionFolders, stepPhoto, nextEvent, clearIndexes } from "./photos.js";
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes });
+const PHOTOS_CFG = { image: "image.r_photo", series: "sensor.r_series", path: "input_text.r_photo", albums: "sensor.r_albums", index: "/idx.json", caption_levels: "input_select.r_levels" };
+const CONFIG = { prefix: "r", photos: PHOTOS_CFG, helpers: { rotate: "input_boolean.r_rotate" } };
+const SERIES = ["Albums/2025-07-12 Summer by the sea/a.jpg", "Albums/2025-07-12 Summer by the sea/b.jpg", "Albums/2025-07-12 Summer by the sea/c.jpg"];
+
+function hassOf(over = {}, log = {}) {
+  const h = demoHass({
+    "sensor.r_series": st(1, { photos: SERIES, index: 1 }),
+    "input_text.r_photo": st(SERIES[1]),
+    "sensor.r_albums": st("2", { all: false, chosen: ["Holidays", "Family"] }),
+    "input_select.r_levels": st("1"),
+    ...over,
+  });
+  log.calls = [];
+  h.callService = (d, s, data) => { log.calls.push([d, s, data]); return Promise.resolve(); };
+  h.callApi = (m, p, data) => { log.calls.push([m, p, data]); return Promise.resolve(); };
+  return h;
+}
+function ctxOf(hass, extra = {}) {
+  return Object.assign(makeContext({ hass, config: CONFIG, navigate() {}, openSheet() {}, size: { w: 1180, h: 820 } }), { ui: "dashboard", settings: { rotate: true }, ...extra });
+}
+
+beforeEach(() => { clearIndexes(); clearPages(); registerPage("photos", PHOTOS); });
+
+test("registered only with an image source", () => {
+  assert.ok(hasPage("photos", ctxOf(hassOf())));
+  const bare = makeContext({ hass: hassOf(), config: { photos: {} }, navigate() {}, openSheet() {}, size: { w: 1, h: 1 } });
+  assert.equal(hasPage("photos", bare), false);
+  assert.equal(hasPage("photos", makeContext({ hass: hassOf(), config: {}, navigate() {}, openSheet() {}, size: { w: 1, h: 1 } })), false);
+});
+
+test("the page shows the photo, caption, date, position and series dots", () => {
+  const ctx = ctxOf(hassOf());
+  const host = hostOf();
+  const h = PHOTOS.mount(host, ctx, {});
+  assert.equal(host.querySelector("img").getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x");
+  assert.equal(host.querySelector("[data-ev]").textContent, "Summer by the sea");
+  assert.match(host.querySelector("[data-date]").textContent, /Saturday.*12 July 2025/);
+  assert.equal(host.querySelectorAll(".ph-dots i").length, 3);
+  assert.equal(host.querySelector(".ph-dots i.on"), host.querySelectorAll(".ph-dots i")[1]);
+  assert.equal(PHOTOS.sentence(ctx), "Summer by the sea, photo 2 of 3");
+  assert.equal(PHOTOS.views(ctx), 3);
+  assert.match(host.querySelector(".ph-albums").textContent, /Holidays.*Family/);
+  assert.deepEqual(h.entities, ["image.r_photo", "input_text.r_photo", "sensor.r_series", "sensor.r_albums", "input_select.r_levels", "input_boolean.r_rotate"]);
+  h.destroy();
+});
+
+test("no coming-up list, only the two buttons", () => {
+  const host = hostOf();
+  const h = PHOTOS.mount(host, ctxOf(hassOf()), {});
+  assert.deepEqual([...host.querySelectorAll(".ph-acts button")].map((b) => b.dataset.do), ["stay", "next"]);
+  assert.equal(host.textContent.includes("Coming up"), false);
+  h.destroy();
+});
+
+test("captionFolders names the last folders", () => {
+  assert.equal(captionFolders("Trips/Italy/Rome", "2"), "Italy › Rome");
+  assert.equal(captionFolders("Trips/Italy/Rome", "all"), "Trips › Italy › Rome");
+  assert.equal(captionFolders("Trips/Italy/Rome", "1"), "Rome");
+});
+
+test("a step moves the index and the photo, wrapping at both ends", async () => {
+  const log = {};
+  const ctx = ctxOf(hassOf({}, log));
+  await stepPhoto(ctx, 1);
+  assert.deepEqual(log.calls, [["POST", "events/r_photo_series", { index: 2 }], ["input_text", "set_value", { entity_id: "input_text.r_photo", value: SERIES[2] }]]);
+  log.calls.length = 0;
+  await stepPhoto(ctxOf(hassOf({ "input_text.r_photo": st(SERIES[0]), "sensor.r_series": st(0, { photos: SERIES, index: 0 }) }, log)), -1);
+  assert.equal(log.calls[1][2].value, SERIES[2]);
+});
+
+test("a swipe step through the page's step() reaches the series", async () => {
+  const log = {};
+  const host = hostOf();
+  const h = PHOTOS.mount(host, ctxOf(hassOf({}, log)), {});
+  PHOTOS.step(1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(log.calls[1][2].value, SERIES[2]);
+  h.destroy();
+});
+
+test("an over or empty series is started by photo_show", async () => {
+  const log = {};
+  await stepPhoto(ctxOf(hassOf({ "sensor.r_series": st(3, { photos: SERIES, index: 3 }) }, log)), 1);
+  assert.deepEqual(log.calls, [["script", "r_photo_show", undefined]]);
+});
+
+test("Next event starts a new series, then shows its first photo", async () => {
+  const log = {};
+  const host = hostOf();
+  const h = PHOTOS.mount(host, ctxOf(hassOf({}, log)), {});
+  host.querySelector("[data-do=next]").click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(log.calls.map((c) => c[1]), ["r_photo_series_new", "r_photo_show"]);
+  h.destroy();
+});
+
+test("Stay here stops the rotation", () => {
+  const set = [];
+  const host = hostOf();
+  const h = PHOTOS.mount(host, ctxOf(hassOf(), { setOption: (k, v) => set.push([k, v]) }), {});
+  host.querySelector("[data-do=stay]").click();
+  assert.deepEqual(set, [["rotate", false]]);
+  h.destroy();
+});
+
+test("the caption follows the index file and the caption levels", async () => {
+  const hass = hassOf({ "input_select.r_levels": st("2") });
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ photos: [{ path: SERIES[1], event: "Sea", folder: "Albums/Summer", date: "2025-07-12T10:00:00" }] }) });
+  try {
+    const host = hostOf();
+    const h = PHOTOS.mount(host, ctxOf(hass), {});
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(host.querySelector("[data-ev]").textContent, "Albums › Summer");
+    h.destroy();
+  } finally { globalThis.fetch = real; }
+});
+
+test("without an image the page shows a dash", () => {
+  const ctx = ctxOf(hassOf({ "image.r_photo": st("unavailable") }));
+  const host = hostOf();
+  const h = PHOTOS.mount(host, ctx, {});
+  assert.equal(host.querySelector(".ph-empty").hidden, false);
+  h.destroy();
+  assert.ok(pageOf("photos"));
+});

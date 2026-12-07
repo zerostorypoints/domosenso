@@ -844,6 +844,23 @@
     }
   },
   "ng": {
+    "photos": {
+      "sentence": "{event}, photo {n} of {count}",
+      "albums": "Albums",
+      "albums_all": "all albums",
+      "albums_chosen": "chosen for the series",
+      "stay": "Stay here",
+      "next": "Next event"
+    },
+    "calendar": {
+      "now": "now",
+      "todo": "To do",
+      "nothing": "Nothing planned",
+      "sentence_now": "{event} until {time}",
+      "sentence_next": "Next: {event} at {time}",
+      "sentence_allday": "{event}, all day",
+      "sentence_none": "Nothing planned today"
+    },
     "rail": {
       "home": "Home",
       "controls": "Controls",

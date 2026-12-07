@@ -844,6 +844,23 @@
     }
   },
   "ng": {
+    "photos": {
+      "sentence": "{event}, Foto {n} von {count}",
+      "albums": "Alben",
+      "albums_all": "alle Alben",
+      "albums_chosen": "für die Serie gewählt",
+      "stay": "Hier bleiben",
+      "next": "Nächstes Ereignis"
+    },
+    "calendar": {
+      "now": "jetzt",
+      "todo": "Zu erledigen",
+      "nothing": "Nichts geplant",
+      "sentence_now": "{event} bis {time}",
+      "sentence_next": "Als Nächstes: {event} um {time}",
+      "sentence_allday": "{event}, ganztägig",
+      "sentence_none": "Heute nichts geplant"
+    },
     "rail": {
       "home": "Zuhause",
       "controls": "Bedienung",
