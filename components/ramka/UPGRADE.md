@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.37.0 (2026-12-07): a pause holds the view
+
+- A pause (the bottom-right corner, or a remote's `screen_show`) holds the page and the view on
+  screen: the plant pages, the series' photos and the air rooms no longer turn while paused. A
+  sideways swipe still steps to the next or previous view and keeps the pause. Takes back the
+  behaviour of 0.31.0 below.
+- Deprecated: `script.<prefix>_paused_views` stays and does nothing; 0.38.0 removes it. The field
+  `ticker` of `script.<prefix>_view_step` is ignored, also until 0.38.0. Automation
+  `<prefix>_paused_views` is gone.
+
+**Every home**: render, deploy, reload the tablet. Then delete `automation.<prefix>_paused_views`
+under Settings → Entities, where Home Assistant lists it as no longer provided. No input changes.
+
 ## 0.36.0 (2026-12-07): print history by day, live stage on the appliance tiles
 
 - The printer's history dialog fills the screen width. Prints are grouped by the day they ended

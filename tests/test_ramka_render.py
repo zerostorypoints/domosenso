@@ -5539,41 +5539,24 @@ def test_screen_show_photos_shows_the_series_photo(demo):
     assert ha(cond["value_template"], screen="air") == "False"
 
 
-# ---- a pause holds the page, its views keep turning (SPEC-026, 2026-12-05) -------------------------
+# ---- a pause holds the page and its view (SPEC-026, amendment of 2026-12-07) ----------------------
 
 
-def test_paused_views_ticker_steps_the_views_while_paused(demo):
+def test_a_pause_turns_no_views(demo):
     package = demo["package.yaml"]
-    script = package["script"]["ramka_paused_views"]
-    assert script["mode"] == "restart"
-    [loop] = script["sequence"]
-    assert {c["entity_id"]: c["state"] for c in loop["repeat"]["while"]} == {
-        "input_select.ramka_mode": "ambient", "input_boolean.ramka_paused": "on", "binary_sensor.ramka_music_view": "off"}
-    delay = next(s for s in loop["repeat"]["sequence"] if "delay" in s)["delay"]["seconds"]
-    states = {"input_number.ramka_photo_s": "7", "input_number.ramka_plants_page_s": "9", "input_variable": ""}
-    assert [ha(delay, states=states, page=p) for p in ("photos", "plants", "status")] == ["7", "9", "5"]
-    [step] = [s for s in loop["repeat"]["sequence"] if "if" in s]
-    [choose] = step["then"]
-    assert choose["default"] == [{"action": "script.ramka_view_step", "data": {"step": 1, "ticker": True}}]
-    [pages] = [c["value_template"] for c in step["if"] if c["condition"] == "template" and "page in" in c["value_template"]]
-    here = lambda page: {"input_select.ramka_ambient": page}
-    assert ha(pages, states=here("photos"), page="photos") == "True"
-    assert ha(pages, states=here("status"), page="status") == "False"
-    assert ha(pages, states=here("air"), page="photos") == "False"   # the page changed during the wait
+    # Nothing starts a ticker any more: no automation, and view_step does not start one.
+    assert not [a for a in package["automation"] if a["id"] == "ramka_paused_views"]
+    step = package["script"]["ramka_view_step"]
+    assert "script.ramka_paused_views" not in json.dumps(step)
+    # Paused, a step by hand changes the view and does not restart the loop.
+    for turn_on in [s for s in walk(step["sequence"]) if s.get("action") == "script.turn_on"]:
+        assert turn_on["target"]["entity_id"] == "script.ramka_ambient_loop"
+    assert "ticker" in step["fields"]   # accepted, ignored, until 0.38.0
 
 
-def test_paused_views_automation_runs_and_stops_the_ticker(demo):
-    auto = automation(demo["package.yaml"], "paused_views")
-    [state] = [t for t in auto["triggers"] if t["trigger"] == "state"]
-    assert set(state["entity_id"]) == {"input_boolean.ramka_paused", "input_select.ramka_ambient", "input_select.ramka_mode",
-                                       "binary_sensor.ramka_music_view"}
-    [choice] = auto["actions"]
-    assert choice["then"] == [{"action": "script.turn_on", "target": {"entity_id": "script.ramka_paused_views"}}]
-    assert choice["else"] == [{"action": "script.turn_off", "target": {"entity_id": "script.ramka_paused_views"}}]
-    step = demo["package.yaml"]["script"]["ramka_view_step"]
-    assert "ticker" in step["fields"]
-    [restart] = [s for s in step["sequence"] if "if" in s and s["then"][0]["target"]["entity_id"] == "script.ramka_paused_views"]
-    assert ha(restart["if"][1]["value_template"], ticker=True) == "False" and ha(restart["if"][1]["value_template"]) == "True"
+def test_paused_views_is_a_no_op_bridge(demo):
+    script = demo["package.yaml"]["script"]["ramka_paused_views"]
+    assert [list(s) for s in script["sequence"]] == [["stop"]]
 
 
 def test_no_paused_views_without_a_page_with_views(tmp_path):
@@ -5582,24 +5565,6 @@ def test_no_paused_views_without_a_page_with_views(tmp_path):
         inputs.pop(key, None)
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_paused_views" not in json.dumps(package)
-
-
-def test_paused_photos_take_a_new_series_when_one_ends(demo):
-    loop = demo["package.yaml"]["script"]["ramka_paused_views"]["sequence"][0]["repeat"]["sequence"]
-    [step] = [s for s in loop if "if" in s]
-    [photos] = step["then"][0]["choose"]
-    seq = photos["sequence"]
-    # The next index without a wrap (the series' end is index == count), then photo_show picks a new series.
-    event = next(s for s in seq if "event" in s)["event_data"]["index"]
-    attrs = {"sensor.ramka_photo_series": {"index": 4, "photos": list("abcde")}}
-    index = ha_value(next(s for s in seq if "variables" in s)["variables"]["index"], attrs=attrs)
-    assert index == 4 and ha(event, index=index) == "5"
-    assert seq[-1] == {"action": "script.ramka_photo_show"}
-    show = demo["package.yaml"]["script"]["ramka_photo_show"]["sequence"][0]
-    assert ha(show["if"][0]["value_template"], attrs={"sensor.ramka_photo_series": {"index": 5, "photos": list("abcde")}}) == "True"
-    assert show["then"] == [{"action": "script.ramka_photo_series_new"}]
-    air = automation(demo["package.yaml"], "paused_views")["triggers"]
-    assert {"trigger": "state", "entity_id": "timer.ramka_air_trend", "to": "idle"} in air or "air" not in str(air)
 
 
 def test_dishwasher_tile_gets_an_optional_status_hold(tmp_path):
