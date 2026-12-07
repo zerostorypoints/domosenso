@@ -237,3 +237,89 @@ test("far without a media player or calendar: the other cards fill the grid", ()
   const css = $(app, "style[data-ambient]").textContent;
   assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside" "photo co2 co2" "photo co2 co2"/);
 });
+
+// Gestures: pointer events on the stage; happy-dom's PointerEvent has no pointerType here, so it is set by hand.
+function swipe(app, from, to, target = $(app, ".stage"), click = true) {
+  const fire = (type, [x, y]) => {
+    const ev = new (window.PointerEvent ?? window.MouseEvent)(type, { clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true });
+    Object.defineProperty(ev, "pointerId", { value: 1, configurable: true });
+    target.dispatchEvent(ev);
+  };
+  fire("pointerdown", from); fire("pointermove", to); fire("pointerup", to);
+  if (click) target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true, cancelable: true }));
+}
+const UP = [[200, 300], [200, 200]], DOWN = [[200, 200], [200, 300]], LEFT = [[300, 200], [200, 200]], RIGHT = [[200, 200], [300, 200]];
+
+test("swipe up and down move through the rotation list with rotation off, registered pages only", () => {
+  const climate = stubPage("climate");
+  const hass = hassOf({ rotation: "overview,air,climate" });
+  const app = appOf(hass);
+  swipe(app, ...UP);
+  assert.equal(amb(app).dataset.step, "climate");
+  assert.equal(climate.mounts, 1);
+  assert.equal($(app, ".top h1").textContent, "climate title");
+  swipe(app, ...UP);
+  assert.equal(amb(app).dataset.step, "overview");
+  swipe(app, ...DOWN);
+  assert.equal(amb(app).dataset.step, "climate");
+  // A swipe is not a tap and writes nothing: Ambient stays, the helpers stay.
+  assert.equal(app._shown.ui, "ambient");
+  assert.deepEqual(writes(hass), []);
+});
+
+test("a manual swipe restarts the rotation's 20 s", () => {
+  stubPage("climate");
+  stubPage("air");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate,air" }));
+  mock.timers.tick(15000);
+  swipe(app, ...UP);
+  assert.equal(amb(app).dataset.step, "climate");
+  mock.timers.tick(19999);
+  assert.equal(amb(app).dataset.step, "climate");
+  mock.timers.tick(1);
+  assert.equal(amb(app).dataset.step, "air");
+});
+
+test("rotation off: the timer does not turn a screen reached by a swipe", () => {
+  stubPage("climate");
+  const app = appOf(hassOf({ rotation: "overview,climate" }));
+  swipe(app, ...UP);
+  mock.timers.tick(60000);
+  assert.equal(amb(app).dataset.step, "climate");
+});
+
+test("swipe left and right step the views of the screen on show; one view ignores it", () => {
+  const steps = [];
+  registerPage("climate", { title: () => "c", sentence: () => "", views: () => 3, step: (d) => steps.push(d),
+    mount: () => ({ entities: [] }) });
+  const app = appOf(hassOf({ rotation: "overview,climate" }));
+  swipe(app, ...LEFT);                       // the overview has one view
+  assert.deepEqual(steps, []);
+  swipe(app, ...UP);
+  swipe(app, ...LEFT);
+  swipe(app, ...RIGHT);
+  assert.deepEqual(steps, [1, -1]);
+});
+
+test("a tap still opens Home; a swipe never does; a swipe on a button does nothing", () => {
+  stubPage("climate");
+  const hass = hassOf({ rotation: "overview,climate" });
+  const app = appOf(hass);
+  swipe(app, ...UP);
+  assert.deepEqual(writes(hass), []);
+  const tap = $(app, ".stage");
+  tap.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+  assert.deepEqual(writes(hass), [["input_select.r_ui", "dashboard"], ["input_text.r_page", "home"]]);
+});
+
+test("a swipe under a sheet or from a control is ignored", () => {
+  stubPage("climate");
+  const app = appOf(hassOf({ rotation: "overview,climate" }));
+  const btn = document.createElement("button");
+  $(app, ".body").append(btn);
+  swipe(app, ...UP, btn, false);
+  assert.equal(amb(app).dataset.step, "overview");
+  app._openSheet("attn");
+  swipe(app, ...UP);
+  assert.equal(amb(app).dataset.step, "overview");
+});

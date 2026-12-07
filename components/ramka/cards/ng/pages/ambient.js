@@ -3,6 +3,12 @@
 // with no room sensor in the config (ambient-empty.js); each in landscape and in portrait, which
 // is CSS only, so turning the iPad keeps every card mounted and the route as it was.
 //
+// The screens are the `rotation` list (Ambient's chrome), whether rotation is on or off: a swipe up
+// or down (shell/gestures.js, through the app) moves to the next or previous one, and the current
+// screen is `shown.step`, the one state that rotation and swipes both move. A swipe restarts the
+// rotation's 20 s timer. Left and right step the views of the screen on show (a page's `views` and
+// `step`; the overview has one).
+//
 // Rotation is opt-in (the screen's `rotate` helper): on, Ambient turns every 20 s through the
 // `rotation` list in Ambient's chrome, `overview` being the layout above and every other id a
 // registered page (an id whose page is not registered yet is skipped). A list without `overview`
@@ -42,10 +48,10 @@ const SHOWN = new WeakMap();
 export const kindOf = (ctx) =>
   sensorRooms(ctx.config).length === 0 ? "empty" : ctx.placement === "far" ? "far" : "near";
 
-// The rotation's steps: overview alone while rotation is off; else the list, each id once, with
-// the pages that are not registered left out.
+// The screens: the rotation list (rotation on or off), each id once, with the pages that are not
+// registered left out; overview alone when the list is empty and on the screen without a sensor.
 export function stepsOf(ctx, kind = kindOf(ctx)) {
-  if (kind === "empty" || !ctx.settings?.rotate) return ["overview"];
+  if (kind === "empty") return ["overview"];
   const ids = (ctx.settings.rotation ?? []).filter((id, i, all) =>
     all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(id))));
   return ids.length ? ids : ["overview"];
@@ -134,12 +140,23 @@ function stateSentence(ctx) {
   return ctx.t("ng.header.all_fine");
 }
 
+// The mounted Ambient's controls, for the page-level `views` and `step` the app calls.
+let LIVE = null;
+
 const stepPage = (ctx) => {
   const id = SHOWN.get(ctx.config)?.step;
   return id && id !== "overview" ? pageOf(id) : null;
 };
 
 export const AMBIENT = {
+  // The views of the screen on show: its page's, else one.
+  views(ctx) {
+    const page = stepPage(ctx);
+    return page?.views?.(ctx) ?? 1;
+  },
+  step(dir) {
+    LIVE?.stepView(dir);
+  },
   title(ctx) {
     const page = stepPage(ctx);
     if (page) return page.title?.(ctx) ?? "";
@@ -169,7 +186,7 @@ export const AMBIENT = {
     root.append(base, stepEl, dots);
     host.append(style, root);
 
-    let kind = null, cards = [], step = null, due = false;
+    let kind = null, cards = [], step = null, due = false, goto = null, wasRotate = !!ctx.settings?.rotate, timer = null;
     const sensorIds = () => {
       const config = ctx.config ?? {};
       return [...sensorRooms(config).map((r) => r.co2), config.air_limits?.raised, config.air_limits?.high].filter(Boolean);
@@ -219,7 +236,11 @@ export const AMBIENT = {
       root.dataset.orient = c.size?.orientation ?? "landscape";
       const steps = stepsOf(c, next);
       let id = shown.step;
-      if (due) {
+      const rotate = !!c.settings?.rotate;
+      if (wasRotate && !rotate) id = "overview";          // turning rotation off goes back to the overview
+      wasRotate = rotate;
+      if (goto) { id = goto; goto = null; due = false; }
+      else if (due) {
         due = false;
         if (!c.sheet && steps.length > 1) id = steps[(steps.indexOf(id) + 1) % steps.length];
       }
@@ -227,23 +248,47 @@ export const AMBIENT = {
       const same = id === shown.step;
       show(id, c);
       if (same) step?.handle.update?.(c);
-      dots.hidden = steps.length < 2;
+      dots.hidden = steps.length < 2 || !rotate;
       dots.innerHTML = dots.hidden ? "" : steps.map((s) => `<i class="${s === id ? "cur" : ""}"></i>`).join("");
     }
 
     // Each turn asks the app for a full render: a fresh ctx (is a sheet open?) and a new header.
-    const timer = setInterval(() => {
-      due = true;
+    const startTimer = () => {
+      clearInterval(timer);
+      timer = setInterval(() => {
+        if (!ctx.settings?.rotate) return;
+        due = true;
+        if (typeof ctx.refresh === "function") ctx.refresh(); else update(ctx);
+      }, STEP_MS);
+    };
+    startTimer();
+
+    // A manual move (a swipe up or down): to the next or previous screen of the list, the rotation's
+    // 20 s counted from now. From the overview when it is not in the list: the first or the last.
+    function moveScreen(delta) {
+      const steps = stepsOf(ctx);
+      if (steps.length < 2 && steps[0] === shown.step) return;
+      const at = steps.indexOf(shown.step);
+      const n = steps.length;
+      goto = steps[at < 0 ? (delta > 0 ? 0 : n - 1) : (at + delta + n) % n];
+      startTimer();
       if (typeof ctx.refresh === "function") ctx.refresh(); else update(ctx);
-    }, STEP_MS);
+    }
+    function stepView(dir) {
+      if ((pageOf(shown.step)?.views?.(ctx) ?? 1) > 1) pageOf(shown.step).step?.(dir);
+    }
+    const live = { stepView };
+    LIVE = live;
 
     root.dataset.step = "overview";
     update(ctx);
     return {
       update,
+      screen: moveScreen,
       // The app destroys the widgets it mounted (the layout's and a step's) before this.
       destroy() {
         clearInterval(timer);
+        if (LIVE === live) LIVE = null;
         step?.handle.destroy?.();
         step = null;
         if (SHOWN.get(ctx.config) === shown) SHOWN.delete(ctx.config);

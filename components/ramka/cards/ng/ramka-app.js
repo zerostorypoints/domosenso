@@ -17,6 +17,7 @@ import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
 import { attentionItems, pillAction, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
+import { attachGestures } from "./shell/gestures.js";
 // The pages register themselves on import.
 import "./pages/ambient.js";
 import "./pages/home.js";
@@ -27,7 +28,8 @@ const APP_CSS = `
 * { box-sizing: border-box; }
 .stage { position: relative; height: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr); overflow: hidden;
   background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-.stage[data-ui="ambient"] { grid-template-columns: minmax(0, 1fr); cursor: pointer; }
+.stage[data-ui="ambient"] { grid-template-columns: minmax(0, 1fr); cursor: pointer; touch-action: none; }
+.stage[data-ui="dashboard"] .body { touch-action: pan-y; }
 .stage[data-ui="ambient"] .side { display: none; }
 .side { min-height: 0; display: flex; }
 .side .rail { flex: 1; }
@@ -174,6 +176,8 @@ class RamkaApp extends HTMLElement {
     this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet") };
     this._toasts = createToasts($(".toasts"));
     root.addEventListener("click", (e) => this._onClick(e));
+    // One gesture listener per app; the gestures layer swallows the click that ends a swipe.
+    this._detach = attachGestures(root, { onSwipe: (dir) => this._onSwipe(dir) });
   }
 
   _ctx(s, ui) {
@@ -336,6 +340,20 @@ class RamkaApp extends HTMLElement {
       if (t && this._ctxNow) t.textContent = timeText(this._ctxNow, new Date());
       this._startClock();
     }, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
+  }
+
+  // Ambient: up / down move to the next / previous screen of the rotation list, left / right step the
+  // views of the screen on show. Dashboard: left / right step the page's views. A page with one view
+  // ignores a step. A swipe never switches a device (it never clicks) and is ignored under a sheet.
+  _onSwipe(dir) {
+    if (!this._hass || this._shown.missing !== false || this._sheet) return;
+    const ambient = this._shown.ui === "ambient";
+    if (dir === "up" || dir === "down") {
+      if (ambient) this._page?.handle.screen?.(dir === "up" ? 1 : -1);
+      return;
+    }
+    const page = this._shown.page ? pageOf(this._shown.page) : null;
+    if ((page?.views?.(this._ctxNow) ?? 1) > 1) page.step?.(dir === "left" ? 1 : -1);
   }
 
   _onClick(e) {

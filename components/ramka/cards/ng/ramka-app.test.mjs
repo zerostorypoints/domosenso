@@ -427,3 +427,27 @@ test("the host is as high as the screen less the header kiosk-mode leaves", () =
   const css = app.shadowRoot.querySelector("style[data-app]").textContent;
   assert.match(css, /:host \{[^}]*height: var\(--ramka-height, calc\(100dvh - var\(--kiosk-header-height, var\(--header-height, 0px\)\)\)\)/);
 });
+
+test("in the Dashboard a swipe left or right steps the page's views; up and down and one-view pages do nothing", () => {
+  const steps = [];
+  registerPage("home", { title: () => "h", sentence: () => "", views: () => 2, step: (d) => steps.push(d), mount: () => ({ entities: [] }) });
+  const hass = hassOf({ ui: "dashboard", page: "home" });
+  const app = appOf(hass);
+  const stage = $(app, ".stage");
+  const swipe = (from, to) => {
+    for (const [type, [x, y]] of [["pointerdown", from], ["pointerup", to]]) {
+      const ev = new (window.PointerEvent ?? window.MouseEvent)(type, { clientX: x, clientY: y, bubbles: true, composed: true });
+      Object.defineProperty(ev, "pointerId", { value: 1, configurable: true });
+      stage.dispatchEvent(ev);
+    }
+    click(stage);
+  };
+  swipe([300, 200], [200, 200]);
+  swipe([200, 200], [300, 200]);
+  swipe([200, 300], [200, 200]);
+  assert.deepEqual(steps, [1, -1]);
+  assert.deepEqual(writes(hass), []);                     // no tap, no navigation
+  registerPage("home", { title: () => "h", sentence: () => "", mount: () => ({ entities: [] }) });
+  swipe([300, 200], [200, 200]);
+  assert.deepEqual(steps, [1, -1]);
+});
