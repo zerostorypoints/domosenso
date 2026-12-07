@@ -795,12 +795,45 @@ ng:
 - `sensor.<prefix>_attention`: the items now needing a person (air above its limit, a weather
   warning, the charger alert).
 
+### Registering the dashboards
+
+Add both dashboards to `configuration.yaml` by hand, one pair per language the home renders (the
+catalog does not render `configuration.yaml`). The url paths are the ones the start card and the
+reload use, `ramka-ng-<lang>` and `ramka-start-<lang>`, with the language even for `en`. Unlike the
+settings dashboard they are not for admins only: the kiosk user opens them. Until an entry is
+there `domosenso status` prints `missing-dashboard-entry dashboards/ramka-ng.<lang>.yaml` (and
+`ramka-start.<lang>.yaml`), with a suggested entry whose url path you replace with these.
+
+```yaml
+lovelace:
+  dashboards:
+    ramka-ng-en:                     # /ramka-ng-<lang>/<screen>
+      mode: yaml
+      filename: dashboards/ramka-ng.en.yaml
+      title: Ramka NG
+      icon: mdi:tablet-dashboard
+      show_in_sidebar: false
+    ramka-start-en:                  # /ramka-start-<lang>/<screen>, a screen's start page
+      mode: yaml
+      filename: dashboards/ramka-start.en.yaml
+      title: Ramka start
+      icon: mdi:tablet
+      show_in_sidebar: false
+```
+
+Both dashboards carry the same `kiosk_mode` block as today's Ramka when `kiosk_user` is set.
+
 ### Switching
 
 1. Once, by hand, set the device's start page in the Companion or Frame app to
    `/ramka-start-<lang>/<screen>`. Nothing writes this.
 2. Switch with the **Frontend** setting (`classic` or `ng`) on the Settings page or the settings
-   dashboard. The device reloads.
+   dashboard. Automation `<prefix>_ng_frontend_switch` then presses `input_button.<prefix>_reload`;
+   the tablet's page goes to its start page, `/ramka-start-<lang>/<tablet screen>` (today's Ramka
+   through corner-taps-card's `reload_path`, Ramka NG through `ramka-app`'s `start_path`), and
+   reloads there, so the start card opens the frontend the setting now holds. Ramka NG also leaves
+   by itself when it sees the setting leave `ng`. A press of the reload button after a deploy takes
+   the same way. A screen without the setting (every screen but the tablet's) always opens NG.
 3. Going back is the same setting.
 
 While the tablet runs NG, today's automations that move the mode to Controls or Calendar and the

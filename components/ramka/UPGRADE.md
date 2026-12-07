@@ -10,6 +10,16 @@ Newest first. Each entry says what changed and what a home that already runs the
 - To try it: add `ng` (see the README, "Ramka NG (preview)"), render, deploy, set the device's start
   page once to `/ramka-start-<lang>/<screen>`, then choose `ng` in the Frontend setting. Going back
   is the same setting.
+- Register `ramka-ng-<lang>` and `ramka-start-<lang>` under `lovelace: dashboards:` in
+  `configuration.yaml` (mode yaml, `dashboards/ramka-ng.<lang>.yaml` and
+  `dashboards/ramka-start.<lang>.yaml`; the README's "Registering the dashboards" has the entry);
+  `domosenso status` prints `missing-dashboard-entry` until they are there.
+- A frontend switch presses `input_button.<prefix>_reload` (automation `<prefix>_ng_frontend_switch`)
+  and the tablet's page reloads through its start page, `/ramka-start-<lang>/<tablet screen>`: with
+  a tablet screen, today's dashboard's corner-taps card gets `reload_path`, so a reload button press
+  after a deploy also passes through the start page.
+- A screen added to `ng.screens` after the first seed has no values in its helpers yet: press its
+  Reset on the settings dashboard's "Ramka NG" page once to give them their first values.
 
 ## 0.36.0 (2026-12-07): print history by day, live stage on the appliance tiles
 
