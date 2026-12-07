@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.36.0 (2026-12-07): print history by day, with cancelled prints
+
+- The printer's history dialog fills the screen width. Prints are grouped by the day they ended
+  (today, yesterday, then the weekday and date), each day with a 00–24 axis showing when the
+  printer worked and the day's energy and cost.
+- Each row shows the print's time range and duration, and energy and cost in their own columns.
+  The header shows the number of prints and the total energy and cost.
+- A print stopped from the printer, the Bambu Handy app or Home Assistant shows as "Cancelled"
+  instead of "Failed". The card reads the printer's `print_error` entity (code `0300_400C`) from
+  Recorder; without that entity, or when Recorder does not have it, such prints stay "Failed".
+
+**Every home**: render, deploy (a new version directory holds the cards), reload the tablet. No
+input changes.
+
 ## 0.35.0 (2026-12-06): dishwasher progress, program name and exact claims
 
 - The running dishwasher tile shows a bar with the share done when its `duration` (elapsed time)

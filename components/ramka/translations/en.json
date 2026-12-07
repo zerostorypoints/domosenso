@@ -160,6 +160,12 @@
       "pause": "Paused",
       "finish": "Finished",
       "failed": "Failed",
+      "cancelled": "Cancelled",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "prints": "Prints",
+      "energy": "Energy",
+      "cost": "Cost",
       "idle": "Ready",
       "offline": "Offline",
       "tile": "{status} · {time}"

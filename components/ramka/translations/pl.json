@@ -160,6 +160,12 @@
       "pause": "Wstrzymany",
       "finish": "Ukończony",
       "failed": "Błąd",
+      "cancelled": "Przerwany",
+      "today": "Dziś",
+      "yesterday": "Wczoraj",
+      "prints": "Wydruki",
+      "energy": "Energia",
+      "cost": "Koszt",
       "idle": "Gotowa",
       "offline": "Niedostępna",
       "tile": "{status} · {time}"

@@ -353,6 +353,11 @@ status:
 The printer tile shows the current state, estimate and progress while a print is active.
 Tap it to open the read-only print history for that Bambu Lab device. With a `task` entity,
 Recorder supplies recent completed or failed jobs when the printer's local file cache is empty.
+The history fills the screen width and groups prints by the day they ended, newest first. Each day
+has a 00–24 axis with a block per print whose start is known, and one row per print with its time
+range, duration, energy and cost. A job the printer reports as cancelled (Bambu Lab print error
+`0300_400C` on the same device's `print_error` entity, within two minutes of `failed`) shows as
+cancelled, not failed.
 
 ## Mains card and status power tiles with history (0.29.0)
 
