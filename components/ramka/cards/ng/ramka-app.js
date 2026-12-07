@@ -9,7 +9,7 @@
 import { makeContext } from "./core/context.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace } from "./design/tokens.js";
-import { readDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
+import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
@@ -135,7 +135,12 @@ class RamkaApp extends HTMLElement {
     if (this._deviceChecked || !this._config) return;
     this._deviceChecked = true;
     const id = readDeviceScreen(this._config.lang);
-    if (!id || id === this._config.screen?.id || !this._config.start_path || !SCREEN_ID.test(id)) return;
+    if (!id) return;
+    // An id that is no screen of this dashboard (renamed or removed) is forgotten, not followed.
+    if (Array.isArray(this._config.screens) && !this._config.screens.includes(id)) { writeDeviceScreen(this._config.lang, null); return; }
+    // ?screen=here: a desktop previews this screen although another is remembered.
+    if (new URLSearchParams(window.location.search).get("screen") === "here") return;
+    if (id === this._config.screen?.id || !this._config.start_path || !SCREEN_ID.test(id)) return;
     const dash = window.location.pathname.split("/").filter(Boolean)[0];
     if (!dash) return;
     window.history.replaceState(null, "", `/${dash}/${id}`);

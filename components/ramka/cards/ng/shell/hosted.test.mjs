@@ -75,3 +75,12 @@ test("destroyed before the card is ready, nothing is added", async () => {
   await settle();
   assert.equal(host.children.length, 0);
 });
+
+test("a card whose hass setter throws leaves the empty line, not an error", async () => {
+  customElements.define("angry-hass-card", class extends HTMLElement { setConfig() {} set hass(_) { throw new Error("no"); } });
+  const host = document.createElement("div");
+  mountHosted(host, "custom:angry-hass-card", {}, {}, { empty: "none" });
+  await settle(20);
+  assert.equal(host.querySelector("angry-hass-card"), null);
+  assert.equal(host.querySelector(".hosted-empty")?.textContent, "none");
+});

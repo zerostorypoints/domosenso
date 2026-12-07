@@ -483,3 +483,32 @@ test("nothing is opened for this screen's own id, a bad id, a missing start_path
     try { window.history.pushState(null, "", "/ramka-ng-en/wall"); appOf(hassOf(), config); assert.deepEqual(log, [], String(stored)); } finally { restore(); }
   }
 });
+
+test("a remembered id that is no screen of this dashboard is cleared, not followed", () => {
+  const { log, restore, config } = deviceApp("gone", { screens: ["wall", "ipad"] });
+  try {
+    window.history.pushState(null, "", "/ramka-ng-en/wall");
+    appOf(hassOf(), config);
+    assert.deepEqual(log, []);
+    assert.equal(window.localStorage.getItem("ramka-ng-device-screen:en"), null);
+  } finally { restore(); }
+});
+
+test("a remembered id listed in screens is opened", () => {
+  const { log, restore, config } = deviceApp("ipad", { screens: ["wall", "ipad"] });
+  try {
+    window.history.pushState(null, "", "/ramka-ng-en/wall");
+    appOf(hassOf(), config);
+    assert.deepEqual(log[0], ["replace", "/ramka-ng-en/ipad"]);
+  } finally { restore(); }
+});
+
+test("?screen=here keeps the screen in the URL although another is remembered", () => {
+  const { log, restore, config } = deviceApp("ipad", { screens: ["wall", "ipad"] });
+  try {
+    window.history.pushState(null, "", "/ramka-ng-en/wall?screen=here");
+    appOf(hassOf(), config);
+    assert.deepEqual(log, []);
+    assert.equal(window.localStorage.getItem("ramka-ng-device-screen:en"), "ipad", "the memory stays");
+  } finally { restore(); }
+});

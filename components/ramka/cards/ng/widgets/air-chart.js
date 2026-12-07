@@ -53,7 +53,7 @@ export function mount(host, ctx, opts = {}) {
   const now = () => opts.now?.() ?? new Date();
   body.innerHTML = `<div class="ct"><b data-title></b><span data-note></span><div class="legend"></div></div><svg class="ach" role="img"></svg>`;
   const svg = body.querySelector("svg.ach");
-  let data = null, asked = null, reading = null, hours = 4;
+  let data = null, dataKey = null, asked = null, reading = null, hours = 4;
 
   function draw() {
     svg.replaceChildren();
@@ -115,10 +115,14 @@ export function mount(host, ctx, opts = {}) {
     const ask = reading ? airSeries(ctx.hass, reading.entity, opts.src.events, hours, now().getTime()) : null;
     if (ask !== asked) {
       asked = ask;
-      data = null;
+      // The same series asked again (every 5 minutes) keeps drawing what it had until the answer is in;
+      // another reading or range has nothing to show yet.
+      const key = reading ? `${reading.entity}|${hours}` : null;
+      if (key !== dataKey) data = null;
       ask?.then((d) => {
         if (asked !== ask) return;
         data = d;
+        dataKey = key;
         const legend = body.querySelector(".legend");
         legend.innerHTML = d?.pair?.display === "bands" ? `<span><i></i>${esc(ctx.t("ng.air.legend", { label: d.pair.label }))}</span>` : "";
         draw();

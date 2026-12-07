@@ -27,6 +27,8 @@ export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_
       if (dead) return;
       if (helpers?.createCardElement) el = helpers.createCardElement(full);
       else { el = document.createElement(name); el.setConfig?.(full); }
+      // A card whose hass setter throws is as broken as one whose config does: the empty line, no JS error.
+      el.hass = hass;
     } catch {
       showEmpty();
       return;
@@ -36,7 +38,6 @@ export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_
     line?.remove();
     line = null;
     card = el;
-    card.hass = hass;
     host.append(card);
   }
 

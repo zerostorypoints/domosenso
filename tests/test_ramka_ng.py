@@ -505,7 +505,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
 HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font"}
-APP_KEYS = {"type", "prefix", "lang", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
+APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
             "media", "calendar", "reload", "classic_path", "start_path", "devices"}
 
 
@@ -935,3 +935,12 @@ def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
     inputs["media_player"] = "media_player.x"
     card = render_all(tmp_path / "m", inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
     assert card["media"] == {"player": "media_player.x", "label": "Player", "hifisync": {"enabled": False, "listeners": None}}
+
+
+def test_ng_cards_list_every_screen_id(tmp_path):
+    inputs = demo_inputs()
+    inputs["ng"] = screens({"id": "wall", "placement": "far"}, {"id": "ipad", "placement": "hand"})
+    files = render_all(tmp_path, inputs)
+    cards = [v["cards"][0] for v in files["ramka-ng.en.yaml"]["views"]]
+    assert [c["screen"]["id"] for c in cards] == ["wall", "ipad"]
+    assert all(c["screens"] == ["wall", "ipad"] for c in cards)

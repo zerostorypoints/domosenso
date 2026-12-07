@@ -7,6 +7,7 @@
 //
 //   opts: { player, label?, service_sensor?, no_skip?: text | [text], calendar?: bool, now?: () => Date }
 import { attach, esc, header, pictureOf, callService, CONTROL_CSS } from "./base.js";
+import { morph } from "./morph.js";
 import { icon } from "../shell/icons.js";
 import { clock } from "./timers-card.js";
 
@@ -81,15 +82,14 @@ export function mount(host, ctx, opts = {}) {
       ? `<button class="btn" data-do="standby">${icon("power")}${esc(ctx.t("ng.controls.standby"))}</button>`
       : `<button class="btn" data-do="turn_on"${s.available ? "" : " disabled"}>${icon("power")}${esc(ctx.t("ng.controls.turn_on"))}</button>`;
     const cal = opts.calendar ? `<button class="btn" data-go="calendar">${icon("calendar")}${esc(ctx.t("ng.rail.calendar"))}</button>` : "";
-    body.innerHTML = `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
+    morph(body, `<div class="bgart" aria-hidden="true"${cover ? ` style="background-image:url(&quot;${esc(cover.replace(/["\\]/g, "\\$&"))}&quot;)"` : ""}></div><div class="veil"></div><div class="fg">`
       + header(ctx.t("ng.rail.music"), opts.label ?? "", false)
       + `<div class="np">${cover ? `<img alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
       + `<div><b>${esc(title)}</b><span>${esc(has ? a.media_artist ?? "" : "")}</span>${where ? `<em>${esc(where)}</em>` : ""}</div></div>`
       + `<div class="tport${skip ? "" : " one"}">${skip ? b("prev", "prev") : ""}${pp}${skip ? b("next", "next") : ""}</div>`
       + `<div class="volrow">${b("quieter", "minus")}<div class="lv tab">${vol ?? "—"}<small>${esc(ctx.t("ng.controls.volume"))}</small></div>${b("louder", "plus")}</div>`
       + `<div class="vslider" role="slider" aria-label="${esc(ctx.t("ng.controls.volume_label"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${vol ?? 0}"${live ? "" : ' aria-disabled="true"'}><i style="width:${vol ?? 0}%"></i></div>`
-      + `<div class="two${cal ? "" : " one"}">${standby}${cal}</div></div>`;
-    if (cover) body.querySelector(".bgart").style.backgroundImage = `url("${cover.replace(/["\\]/g, "\\$&")}")`;
+      + `<div class="two${cal ? "" : " one"}">${standby}${cal}</div></div>`);
   }
 
   const SERVICES = {

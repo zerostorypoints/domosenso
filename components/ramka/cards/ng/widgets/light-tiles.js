@@ -7,6 +7,7 @@
 //   opts: { items: [{entity, label, kind: "light" | "cover"}], title?, compact?: bool,
 //           all_off?: scene id | true }
 import { attach, esc, header, shownDevices, hiddenHelper, callService, CONTROL_CSS } from "./base.js";
+import { morph } from "./morph.js";
 import { icon } from "../shell/icons.js";
 
 const CSS = `${CONTROL_CSS}
@@ -67,8 +68,8 @@ export function mount(host, ctx, opts = {}) {
       + `<b>${esc(d.label ?? d.entity)}</b><span>${esc(s.word)}</span></button>`).join("");
     const allOff = opts.all_off && lights.length
       ? `<button class="btn alloff" data-alloff>${icon("power")}${esc(ctx.t("ng.controls.all_off"))}</button>` : "";
-    body.innerHTML = header(title, note, false)
-      + (shown.length ? `<div class="ltiles">${tiles}</div>${allOff}` : `<div class="empty">${esc(ctx.t("ng.empty.no_device"))}</div>`);
+    morph(body, header(title, note, false)
+      + (shown.length ? `<div class="ltiles">${tiles}</div>${allOff}` : `<div class="empty">${esc(ctx.t("ng.empty.no_device"))}</div>`));
   }
 
   body.addEventListener("click", (e) => {

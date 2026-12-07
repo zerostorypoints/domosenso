@@ -78,6 +78,8 @@ export const CONTROLS = {
     const plan = document.createElement("div");
     plan.className = "plan";
     plan.hidden = true;
+    // The hosted plan pans and zooms with its own swipes; the header switch is the way back.
+    plan.dataset.ownSwipe = "";
     root.append(sw, plan);
     host.append(style, root);
 

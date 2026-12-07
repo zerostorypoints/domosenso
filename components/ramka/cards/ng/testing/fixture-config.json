@@ -2,6 +2,10 @@
   "type": "custom:ramka-app",
   "prefix": "ramka",
   "lang": "en",
+  "screens": [
+    "wall",
+    "ipad"
+  ],
   "screen": {
     "id": "wall",
     "label": "Living room wall",

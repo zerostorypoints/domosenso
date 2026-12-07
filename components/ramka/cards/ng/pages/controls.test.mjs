@@ -122,6 +122,7 @@ test("the Plan view hosts the floor plan card; not installed, a line says so", a
   assert.deepEqual([...app.shadowRoot.querySelectorAll(".seg button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
     [["Switches", "false"], ["Plan", "true"]]);
   assert.ok($(app, ".ctrl").hidden);
+  assert.ok($(app, ".plan").hasAttribute("data-own-swipe"), "the plan keeps its own swipes");
   await settle();
   assert.equal($(app, ".plan .hosted-empty")?.textContent, "The floor plan card is not installed");
   assert.deepEqual(hass.calls, []);

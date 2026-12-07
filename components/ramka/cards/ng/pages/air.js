@@ -26,10 +26,12 @@ const CSS = `
 .air[data-orient="portrait"] > .air-rooms { min-height: auto; max-height: 46vh; }
 `;
 
+// One key for every config-less ctx (a `?? {}` would be a new object each time and never match).
+const NO_CONFIG = {};
 // The sources of a config, worked out once per config object.
 const SOURCES = new WeakMap();
 export function sourcesOf(config) {
-  const key = config && typeof config === "object" ? config : {};
+  const key = config && typeof config === "object" ? config : NO_CONFIG;
   if (!SOURCES.has(key)) SOURCES.set(key, airSources(key));
   return SOURCES.get(key);
 }
@@ -47,7 +49,7 @@ export function sentence(ctx) {
   const high = levels.filter(([, l]) => l === "high").map(([r]) => r);
   if (high.length) {
     const room = high.map((r) => r.name).join(", ");
-    const hours = high.length === 1 ? hoursHigh(ROWS.get(ctx.config ?? {}), high[0].co2, co2.high, nowOf(ctx).getTime()) : 0;
+    const hours = high.length === 1 ? hoursHigh(ROWS.get(ctx.config ?? NO_CONFIG), high[0].co2, co2.high, nowOf(ctx).getTime()) : 0;
     return hours >= 1
       ? ctx.t("ng.air.sub_high_for", { room, limit: co2.high, duration: forHours(ctx, hours) })
       : ctx.t("ng.air.sub_high", { room, limit: co2.high });
@@ -88,7 +90,7 @@ export const AIR = {
   switch: (ctx) => [{ sub: "24h", label: ctx.t("ng.air.range_24h") }, { sub: "4h", label: ctx.t("ng.air.range_4h") }],
   mount(host, ctx, { widget }) {
     const src = sourcesOf(ctx.config);
-    const config = ctx.config ?? {};
+    const config = ctx.config ?? NO_CONFIG;
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");

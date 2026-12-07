@@ -183,3 +183,38 @@ test("timer durations and clocks", () => {
   assert.equal(timers.clock(252), "4:12");
   assert.equal(timers.clock(3723), "1:02:03");
 });
+
+// ---- A redraw patches, it does not replace: a tap is not lost to a rebuilt button ------------------
+
+test("light tiles: the same button survives a level change", () => {
+  const { ctx } = ctxWith();
+  const host = hostOf();
+  const w = lights.mount(host, ctx, { items: LIGHTS });
+  const btn = host.shadowRoot.querySelector('[data-e="light.living"]');
+  const { ctx: next } = ctxWith({ "light.living": st("on", { brightness: 128 }) });
+  w.update(next);
+  assert.equal(host.shadowRoot.querySelector('[data-e="light.living"]'), btn);
+  assert.equal(btn.querySelector(".lvl").style.width, "50%");
+});
+
+test("cover rows: the same button survives a position change", () => {
+  const { ctx } = ctxWith();
+  const host = hostOf();
+  const w = covers.mount(host, ctx, { covers: [{ entity: "cover.office", label: "Office" }] });
+  const btn = host.shadowRoot.querySelector("[data-do=stop]");
+  w.update(ctxWith({ "cover.office": st("open", { current_position: 70 }) }).ctx);
+  assert.equal(host.shadowRoot.querySelector("[data-do=stop]"), btn);
+  assert.match(text(host), /70/);
+});
+
+test("player panel: the same button survives a position tick and a volume change", () => {
+  const { ctx } = ctxWith();
+  const host = hostOf();
+  const w = player.mount(host, ctx, { player: "media_player.living", now: () => new Date("2026-12-06T20:13:10Z") });
+  const btn = host.shadowRoot.querySelector("[data-do=pause]");
+  const before = text(host);
+  w.update(ctx);
+  w.update(ctxWith({ "media_player.living": st("playing", { media_title: "Slow Tide", volume_level: 0.5, media_position: 70, media_duration: 214, media_position_updated_at: "2026-12-06T20:13:00Z" }) }).ctx);
+  assert.equal(host.shadowRoot.querySelector("[data-do=pause]"), btn);
+  assert.notEqual(text(host), before);
+});

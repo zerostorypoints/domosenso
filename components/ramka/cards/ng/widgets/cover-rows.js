@@ -5,6 +5,7 @@
 //
 //   opts: { covers: [{entity, label, status_label?}] }
 import { attach, esc, header, shownDevices, hiddenHelper, callService, CONTROL_CSS } from "./base.js";
+import { morph } from "./morph.js";
 import { icon } from "../shell/icons.js";
 import { tileState } from "./light-tiles.js";
 
@@ -37,7 +38,7 @@ export function mount(host, ctx, opts = {}) {
       return `<div class="aw"><div class="ah"><b>${esc(d.label ?? d.entity)}</b><span${s.on ? ' class="on"' : ""}>${esc(s.word)}</span></div>`
         + `<div class="ab">${btn("open", awning ? "down" : "up")}${btn("stop", "stop")}${btn("close", awning ? "up" : "down")}</div></div>`;
     }).join("");
-    body.innerHTML = header(ctx.t("ng.controls.covers"), "", false) + rows;
+    morph(body, header(ctx.t("ng.controls.covers"), "", false) + rows);
   }
 
   body.addEventListener("click", (e) => {

@@ -108,3 +108,12 @@ test("touch events swipe; the pointer pair of a touch is ignored; two fingers ar
   touch(btn, "touchstart", 100, 100); touch(btn, "touchend", 100, 20);
   assert.deepEqual(log.swipes, ["up", "right"]);
 });
+
+test("a swipe that starts inside [data-own-swipe] is the region's own", () => {
+  const { el, log } = setup();
+  el.insertAdjacentHTML("beforeend", `<div data-own-swipe><span class="inner">map</span></div>`);
+  drag(el, [100, 100], [40, 100], el.querySelector(".inner"));
+  assert.deepEqual(log.swipes, []);
+  drag(el, [100, 100], [40, 100], el.querySelector(".plain"));
+  assert.deepEqual(log.swipes, ["left"]);
+});

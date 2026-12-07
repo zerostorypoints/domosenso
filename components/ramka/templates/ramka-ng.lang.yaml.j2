@@ -298,6 +298,7 @@ views:
       - type: custom:ramka-app
         prefix: [[ p ]]
         lang: [[ lang ]]
+        screens: [ [[ ng_screens | map(attribute='id') | join(', ') ]] ]
         screen:
           id: [[ s.id ]]
           label: [[ s.label | yaml ]]
