@@ -1161,6 +1161,24 @@
       "confirm_yes": "Yes",
       "confirm_no": "Cancel",
       "confirm": "{label}: are you sure?"
+    },
+    "music": {
+      "now": "Now playing",
+      "system": "System",
+      "room": "Room",
+      "sentence_playing": "Playing on {player}",
+      "sentence_paused": "Paused on {player}",
+      "sentence_idle": "Nothing playing on {player}",
+      "sentence_system": "{title} through the system",
+      "sentence_system_idle": "The system, each part in turn",
+      "sentence_room": "Where the sound meets the sofa",
+      "up_next": "Up next",
+      "more": "{count} more",
+      "draws": "{name} draws",
+      "draws_hifi": "Hi-fi draws",
+      "volume": "Volume",
+      "level": "{level} in the room",
+      "hifi_waiting": "Waiting for HiFiSync to describe the system"
     }
   },
   "meta": {

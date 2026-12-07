@@ -25,6 +25,7 @@ import "./pages/home.js";
 import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/controls.js";
+import "./pages/music.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
 import "./pages/calendar.js";

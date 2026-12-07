@@ -1,0 +1,130 @@
+// Now playing (v13 `.player`): the cover over a blurred copy of it, where it plays, the title, artist
+// and album, the progress with its times (moving between state updates, as the classic card's), the
+// transport and the quality line (quality, details, source: cards/lib/now-playing.js), and under it the
+// strip with the visual (music-visual.js) and the room's level.
+//
+// The transport (Dashboard only, `controls: true`): previous, play or pause, next, one service per
+// deliberate tap; the skip buttons are left out while the service sensor reads the no-skip service
+// (Spotify by default), as in the classic card and the Controls player. In Ambient (`controls: false`)
+// the card only shows; the cover is larger.
+//
+//   mount(host, ctx, { media, controls?, now?: () => number }) -> {update, onHass, destroy, entities}
+import { attach, esc, callService } from "./base.js";
+import { icon } from "../shell/icons.js";
+import { noSkip } from "./player-panel.js";
+import { nowOf, qualityText, levelEntity, mmss } from "./music-data.js";
+import { positionOf } from "../../lib/now-playing.js";
+import * as visualStrip from "./music-visual.js";
+
+const CSS = `
+:host { padding: 0; display: grid; grid-template-rows: minmax(0, 1fr) 92px; grid-template-columns: minmax(0, 1fr); }
+.bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(60px) saturate(1.3); opacity: .5; pointer-events: none; }
+.veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--card) 15%, transparent), color-mix(in srgb, var(--card) 62%, transparent)); }
+.pl, .wave { position: relative; z-index: 1; }
+.pl { display: grid; grid-template-columns: var(--cover) minmax(0, 1fr); gap: 32px; align-items: center; padding: 26px 28px 0; min-width: 0; min-height: 0; --cover: min(300px, 100%); }
+.pl img, .pl .nocover { width: 100%; aspect-ratio: 1; max-height: 100%; border-radius: 22px; object-fit: cover; display: block; box-shadow: var(--shadow-pop); }
+.pl .nocover { background: var(--chip); box-shadow: none; }
+.pl .txt { min-width: 0; }
+.where { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sub); color: var(--muted); background: var(--chip); padding: 6px 12px 6px 10px; border-radius: 999px; max-width: 100%; }
+.where i { width: 8px; height: 8px; border-radius: 50%; background: var(--tungsten); flex: none; }
+.where span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt { font-size: var(--v-m); font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin-top: 16px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ta { font-size: var(--t-lead); color: var(--muted); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pbar { margin-top: 30px; height: 5px; border-radius: 3px; background: color-mix(in oklab, var(--text) 18%, transparent); }
+.pbar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--text); }
+.ptimes { display: flex; justify-content: space-between; font-size: var(--t-cap); color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; min-height: 1em; }
+.pctl { display: flex; align-items: center; gap: 28px; margin-top: 16px; min-width: 0; }
+.pctl button { background: none; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; color: var(--text); font: inherit; -webkit-tap-highlight-color: transparent; }
+.pctl button[disabled] { opacity: .45; cursor: default; }
+.pctl .play { width: 66px; height: 66px; border-radius: 50%; background: var(--text); color: var(--bg); flex: none; }
+.pctl svg.i { width: 28px; height: 28px; }
+.q { margin-left: auto; font-size: var(--t-cap); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pctl.still .q { margin-left: 0; }
+.wave { display: flex; align-items: center; gap: 16px; padding: 0 28px; border-top: 1px solid var(--line); min-width: 0; }
+.wave .strip { flex: 1; min-width: 0; height: 50px; }
+.wave .lvl { font-size: var(--t-body); color: var(--muted); white-space: nowrap; }
+.wave .lvl b { font-size: var(--v-xs); font-weight: 400; color: var(--text); }
+:host([data-variant="ambient"]) .pl { --cover: min(420px, 100%); gap: 40px; }
+:host([data-variant="ambient"]) .tt { font-size: var(--v-l); }
+:host([data-orient="portrait"]) .pl { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; align-content: center; --cover: min(320px, 100%); }
+:host([data-orient="portrait"]) .pl .art { width: var(--cover); }
+:host([data-orient="portrait"]) .pctl { justify-content: center; }
+${visualStrip.VISUAL_CSS}
+`;
+
+export function mount(host, ctx, opts = {}) {
+  const body = attach(host, CSS);
+  const media = opts.media ?? {};
+  const now = () => opts.now?.() ?? Date.now();
+  host.dataset.variant = opts.controls ? "page" : "ambient";
+  body.innerHTML = `<div class="bgart" aria-hidden="true"></div><div class="veil"></div>`
+    + `<div class="pl"><div class="art"></div><div class="txt"><span class="where"><i></i><span></span></span>`
+    + `<div class="tt"></div><div class="ta"></div><div class="pbar"><i></i></div>`
+    + `<div class="ptimes"><span class="pos"></span><span class="dur"></span></div><div class="pctl"></div></div></div>`
+    + `<div class="wave"><div class="strip"></div><span class="lvl"></span></div>`;
+  const $ = (s) => body.querySelector(s);
+  const visual = visualStrip.mount($(".strip"), ctx, { visual: media.visual_options, player: media.player });
+  const level = levelEntity(media);
+  let shownCover, shownCtl;
+  // The transport is redrawn only when it changes: a level update never replaces a button under a finger.
+  const ctl = (html) => { if (html !== shownCtl) { shownCtl = html; $(".pctl").innerHTML = html; } };
+
+  function progress() {
+    const s = ctx.state(media.player);
+    const has = s.available && (s.value === "playing" || s.value === "paused") && s.attrs?.media_title;
+    const at = has ? positionOf(s.value, s.attrs, now()) : null;
+    $(".pbar i").style.width = at ? `${((100 * at.pos) / at.dur).toFixed(2)}%` : "0%";
+    $(".pos").textContent = at ? mmss(at.pos) : "";
+    $(".dur").textContent = at ? mmss(at.dur) : "";
+  }
+
+  function update(c) {
+    ctx = c;
+    host.dataset.orient = ctx.size?.orientation ?? "landscape";
+    const n = nowOf(ctx, media, now());
+    if (n.cover !== shownCover) {
+      shownCover = n.cover;
+      $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : `<div class="nocover"></div>`;
+      $(".bgart").style.backgroundImage = n.cover ? `url("${n.cover.replace(/["\\]/g, "\\$&")}")` : "";
+    }
+    $(".where span").textContent = n.where;
+    $(".where").hidden = !n.where;
+    $(".tt").textContent = !n.available ? "—" : n.has ? n.title : n.live ? ctx.t("ng.ambient.not_playing") : ctx.t("ng.controls.player_off");
+    $(".ta").textContent = [n.artist, n.album].filter(Boolean).join(", ");
+    const q = `<span class="q">${esc(qualityText(n.quality))}</span>`;
+    if (opts.controls) {
+      const skip = !noSkip(ctx, media);
+      const dis = n.live ? "" : " disabled";
+      const b = (what, ic, cls = "") => `<button${cls ? ` class="${cls}"` : ""} data-do="${what}" aria-label="${esc(ctx.t(`ng.controls.${what}`))}"${dis}>${icon(ic)}</button>`;
+      ctl((skip ? b("prev", "prev") : "") + (n.playing ? b("pause", "pause", "play") : b("play", "play", "play"))
+        + (skip ? b("next", "next") : "") + q);
+    } else {
+      $(".pctl").className = "pctl still";
+      ctl(q);
+    }
+    const lv = level ? ctx.state(level) : null;
+    const lvNum = lv?.available && Number.isFinite(Number(lv.value)) ? Math.round(Number(lv.value)) : null;
+    $(".lvl").innerHTML = lvNum == null ? "" : ctx.t("ng.music.level", { level: `<b>${lvNum}</b> ${esc(lv.attrs?.unit_of_measurement ?? "dB")}` });
+    visual.update(ctx);
+    progress();
+  }
+
+  const SERVICES = { prev: "media_player.media_previous_track", next: "media_player.media_next_track",
+    play: "media_player.media_play", pause: "media_player.media_pause" };
+  body.addEventListener("click", (e) => {
+    const el = e.target.closest?.("[data-do]");
+    if (!el) return;
+    e.stopPropagation();
+    if (el.disabled || !opts.controls) return;
+    callService(ctx, SERVICES[el.dataset.do], { entity_id: media.player });
+  });
+
+  const timer = setInterval(progress, 1000);
+  update(ctx);
+  return {
+    update,
+    onHass: (h) => visual.onHass(h),
+    destroy() { clearInterval(timer); visual.destroy(); body.remove(); },
+    entities: [media.player, media.service_sensor, media.quality_sensor, media.source_sensor, ...(media.details ?? []), level, ...visual.entities].filter(Boolean),
+  };
+}
