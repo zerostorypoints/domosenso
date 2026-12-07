@@ -2,6 +2,39 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.37.0 (2026-12-07): screen client check (SPEC-070), a pause holds the view
+
+- `binary_sensor.<prefix>_screen_client_problem` (device class problem) says whether the Companion
+  app accepted the last command sent to it. When its local push channel is gone, every
+  `notify.mobile_app_*` call raises ("not connected to local push notifications") while its sensors
+  keep reporting, so the screen cannot wake and nothing else shows it.
+- `script.<prefix>_screen_on` records the result; its commands moved to
+  `script.<prefix>_screen_send`. A failed send no longer stops the calling automation: only a
+  delivered one answers `sent: true` (the startup retry waits for it, as before). The near
+  movement automation now shows the controls even while the screen cannot wake; the screen wakes
+  on them when the client is back.
+- A probe sends `command_update_sensors` every 5 minutes and two minutes after a start. After a
+  failure it probes every 30 s for 10 minutes. When the client is back and the frame is not `off`,
+  the screen wakes, so a screen left dark by presence lights up on its own.
+- With `alert_notify`: an alert after 15 minutes without the client, and one when it is back.
+- On the wall: while the problem is on, the clock's condition line (the now-playing card and the
+  Climate page) says "Screen won't wake" in the error colour, ahead of a weather
+  warning, and the line below starts with "since 14:38". The screen is dark at that moment, so the line is read by whoever touches the
+  tablet: it says why it did not wake. It needs no NAS or second Home Assistant.
+- New optional input `screen_client: {probe_minutes, retry_minutes, alert_minutes}`.
+- A pause (the bottom-right corner, or a remote's `screen_show`) holds the page and the view on
+  screen: the plant pages, the series' photos and the air rooms no longer turn while paused. A
+  sideways swipe still steps to the next or previous view and keeps the pause. Takes back the
+  behaviour of 0.31.0 below.
+- Deprecated: `script.<prefix>_paused_views` stays and does nothing; 0.38.0 removes it. The field
+  `ticker` of `script.<prefix>_view_step` is ignored, also until 0.38.0. Automation
+  `<prefix>_paused_views` is gone.
+
+**Every home**: render, deploy (a new version directory holds the cards), restart Home Assistant
+(new script, automations and template entity), reload the tablet. No input changes. HA cannot restart the Companion app or Android; a client that does not
+come back still needs a hand on the tablet, and the alert says so. Then delete `automation.<prefix>_paused_views` under Settings → Entities, where
+Home Assistant lists it as no longer provided.
+
 ## 0.36.0 (2026-12-07): print history by day, live stage on the appliance tiles
 
 - The printer's history dialog fills the screen width. Prints are grouped by the day they ended
