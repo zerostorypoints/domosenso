@@ -13,6 +13,7 @@ esphome:
 
 packages:
   bar: github://zerostorypoints/domosenso/components/music-bar/esphome/music-bar.yaml@music-bar/0.1.0
+  radar: github://zerostorypoints/domosenso/components/music-bar/esphome/radar.yaml@music-bar/0.1.0
 
 wifi:
   ssid: !secret wifi_ssid
