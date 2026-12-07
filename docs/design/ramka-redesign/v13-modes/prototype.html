@@ -38,6 +38,8 @@
   .stage[data-device="panel"] { border-radius: 4px; box-shadow: 0 0 0 22px #1c1d21, 0 0 0 24px #2a2b30, 0 30px 80px rgba(0,0,0,.6); }
   /* The way into the dashboard that is always visible in Ambient (a tap anywhere does the same). */
   .cbtn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 18px; background: var(--chip); color: var(--text); padding: 14px 18px; font-size: 18px; cursor: pointer; white-space: nowrap; }
+  /* In Ambient a page's own switch gives way to the Controls entry; in the Dashboard the rail does that job. */
+  .stage:not([data-ui="ambient"]) .cbtn, .stage[data-ui="ambient"] .top .seg { display: none; }
   .cbtn svg.i { width: 22px; height: 22px; color: var(--tungsten); }
   /* A screen without a mapped source says so once, where the content would be, and how to fix it. */
   .emptyc { display: none; flex: 1; flex-direction: column; justify-content: center; gap: 10px; color: var(--muted); font-size: 16px; line-height: 1.45; }
@@ -457,6 +459,7 @@
   .pt svg.ml { flex: 1; min-height: 0; width: 100%; margin-top: 14px; overflow: visible; }
   .pt .ft { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); margin-top: 6px; }
   .pdots { display: flex; gap: 6px; }
+  .rotdots { position: absolute; z-index: 15; left: 50%; bottom: 6px; transform: translateX(-50%); }
   .pdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
   .pdots i.need { background: var(--tungsten); opacity: 1; }
   .pdots i.cur { opacity: 1; background: var(--text); }
@@ -735,10 +738,12 @@
           <div class="seg wide" data-set="approach"><button data-v="home">Open Home</button><button data-v="controls">Open Controls</button><button data-v="stay">Stay in Ambient</button></div></div>
         <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#sliders"/></svg></div><div><div class="title">Controls on this screen</div><div class="sub">Only these appear; opening Controls switches nothing</div></div></div>
           <div class="ckl"><span class="on">6 lights</span><span class="on">Terrace awning</span><span class="on">Office blind</span><span class="on">Speaker</span><span class="on">Kitchen timer</span><span>Front door lock</span><span>Garage door</span></div></div>
-        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#sun"/></svg></div><div><div class="title">Theme</div><div class="sub">Set by hand, as today</div></div></div>
-          <div class="seg wide" data-set="mode"><button data-v="night">Dark</button><button data-v="day">Light</button></div></div>
-        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#cog"/></svg></div><div><div class="title">Typeface</div><div class="sub">Shipped with the Ramka; no request leaves the house</div></div></div>
-          <div class="fontrow" id="fonts"><button data-f="geist"><b style="font-family:Geist;font-size:24px">21:13 Aa</b><span>Geist</span></button><button data-f="system"><b style="font-family:system-ui;font-size:24px">21:13 Aa</b><span>System</span></button><button data-f="serif"><b style="font-family:Georgia,serif;font-size:24px">21:13 Aa</b><span>A home's own</span></button></div></div>
+        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#photo"/></svg></div><div><div class="title">Turn through screens</div><div class="sub" data-rotsub>Off: Ambient stays on one screen</div></div></div>
+          <div class="seg wide" data-set="rot"><button data-v="0">Off</button><button data-v="1">Every 20 s</button></div>
+          <div class="ckl" data-rotlist><span class="on">Overview</span><span class="on">Climate</span><span class="on">Air</span><span class="on">Photos</span><span>Calendar</span></div></div>
+        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#sun"/></svg></div><div><div class="title">Look</div><div class="sub">Theme by hand, as today; the typeface ships with the Ramka</div></div></div>
+          <div class="seg wide" data-set="mode" style="margin-top:12px"><button data-v="night">Dark</button><button data-v="day">Light</button></div>
+          <div class="fontrow" id="fonts" style="margin-top:10px"><button data-f="geist"><b style="font-family:Geist;font-size:20px">21:13 Aa</b><span>Geist</span></button><button data-f="system"><b style="font-family:system-ui;font-size:20px">21:13 Aa</b><span>System</span></button><button data-f="serif"><b style="font-family:Georgia,serif;font-size:20px">21:13 Aa</b><span>A home's own</span></button></div></div>
       </div>
     </section>
 
@@ -1086,6 +1091,7 @@
         <div class="note" style="margin-top:auto">Rinse aid is low: refill it before the next run.</div>
       </div>
     </div>
+    <div class="pdots rotdots" data-rotdots hidden></div>
     <div class="toasts">
       <div class="toast" id="windToast" role="status"><div class="chip"><svg class="i"><use href="#awning"/></svg></div>Awnings rolled in<span>wind 52 km/h</span></div>
       <div class="toast" id="timerToast" role="status"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" stroke="var(--chip)" stroke-width="5"/><circle cx="20" cy="20" r="16" fill="none" stroke="var(--tungsten)" stroke-width="5" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="43" transform="rotate(-90 20 20)"/></svg><b>4:12</b><span>Kitchen</span></div>
@@ -1095,6 +1101,7 @@
 
 <div class="controls" id="devices"><span>Screen</span>
   <button data-device="far">Ramka across the room</button><button data-device="near">Ramka near the sofa</button><button data-device="panel">Wall panel by the terrace door</button><button data-device="ipad">iPad in the hand</button></div>
+<div class="controls" id="rots"><span>Ambient rotation, opt-in</span><button data-rot="0">Off</button><button data-rot="1">On</button></div>
 <div class="controls" id="uis"><span>Mode</span><button data-ui="ambient">Ambient</button><button data-ui="dashboard">Dashboard</button><button data-walk>Someone walks up</button>
   <span style="margin-left:14px">Sources</span><button data-src="all">All mapped</button><button data-src="nosensor">No sensor</button><button data-src="nodevice">No device to control</button></div>
 <div class="controls" id="calm"><span>Office CO₂</span><button data-calm="0">High</button><button data-calm="1">Good</button></div>
@@ -1109,7 +1116,7 @@
   <span style="margin-left:14px">Mode</span><button data-mode="night">Night</button><button data-mode="day">Day</button></div>
 <p class="foot">v13 has two modes of one product. <b>Ambient</b> is read from where you are: no rail, the same header scaled up, cards that never change subject.
   A tap anywhere, or someone walking up, opens the <b>Dashboard</b>: the rail and the pages, the same on the wall, a wall panel and an iPad; it falls back to Ambient after a minute.
-  A tap on a card in Ambient opens that card's page. ?device=far|near|panel|ipad, &amp;ui=ambient|dashboard, &amp;src=nosensor|nodevice, &amp;calm=1, &amp;page=, &amp;sub=, &amp;open=, &amp;over=, &amp;pic=, &amp;mode=, &amp;font=.</p>
+  A tap on a card in Ambient opens that card's page. Turning through screens in Ambient is opt-in (?rot=1&amp;ri=0–3). ?device=far|near|panel|ipad, &amp;ui=ambient|dashboard, &amp;src=nosensor|nodevice, &amp;calm=1, &amp;page=, &amp;sub=, &amp;open=, &amp;over=, &amp;pic=, &amp;mode=, &amp;font=.</p>
 
 <script>
   const stage = document.getElementById("stage");
@@ -1118,7 +1125,7 @@
     const t = document.getElementById("hdr").content.cloneNode(true);
     r.prepend(t.querySelector(".attn"));
     // In Ambient the way into Controls sits where a page's own switch sits: after attention, before weather and time.
-    if (r.hasAttribute("data-amb")) r.insertAdjacentHTML("beforeend", '<button class="cbtn" data-tocontrols><svg class="i"><use href="#sliders"/></svg>Controls</button>');
+    r.insertAdjacentHTML("beforeend", '<button class="cbtn" data-tocontrols><svg class="i"><use href="#sliders"/></svg>Controls</button>');
     r.append(t.querySelector(".now"));
   });
   const wrap = document.querySelector(".stage-wrap");
@@ -1329,7 +1336,8 @@
                photo: ["../photos/flamingos-wading.jpg", "Flamingos wading in the Camargue", "Provence › Camargue", "Saturday 16 April 2022", "Provence › Camargue, photo 2 of 3"] };
   let attn = [];
   const DEVICES = { far: [1100, 720, "far"], near: [1100, 720, "near"], panel: [1280, 800, "near"], ipad: [1180, 820, "hand"] };
-  const state = { device: "far", ui: "ambient", src: "all", back: "60", approach: "home", place: "far", calm: false, font: "geist", page: "home", sub: { controls: "list", music: "now" }, mode: "night", pic: "demo", over: "none", open: null };
+  const ROT = ["base", "climate", "air", "photos"];
+  const state = { rot: false, ri: 0, device: "far", ui: "ambient", src: "all", back: "60", approach: "home", place: "far", calm: false, font: "geist", page: "home", sub: { controls: "list", music: "now" }, mode: "night", pic: "demo", over: "none", open: null };
   function drawAll() { drawClimate(); drawAir(); drawPlan(); drawPower(); drawPlants(); drawHome(); }
   function render() {
     const day = state.mode === "day"; stage.dataset.mode = state.mode;
@@ -1339,7 +1347,16 @@
     stage.dataset.device = state.device; stage.dataset.ui = state.ui; stage.dataset.src = state.src;
     if (state.src === "nosensor" && ["climate", "air", "plants"].includes(state.page)) state.page = "home";
     if (state.src === "nodevice" && state.page === "controls") state.page = "home";
-    const pid = state.ui === "ambient" ? (state.src === "nosensor" ? "aempty" : state.place === "far" ? "afar" : "anear") : state.page;
+    const base = state.src === "nosensor" ? "aempty" : state.place === "far" ? "afar" : "anear";
+    // Rotation is opt-in: off, Ambient is one screen; on, it turns through the chosen pages in Ambient's chrome.
+    const rotOn = state.rot && state.src !== "nosensor";
+    const pid = state.ui === "ambient" ? (rotOn && ROT[state.ri] !== "base" ? ROT[state.ri] : base) : state.page;
+    const rd = document.querySelector("[data-rotdots]"); rd.hidden = !(rotOn && state.ui === "ambient");
+    rd.innerHTML = ROT.map((_, i) => `<i class="${i === state.ri ? "cur" : ""}"></i>`).join("");
+    document.querySelectorAll('[data-set="rot"] button').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === (state.rot ? "1" : "0"))));
+    document.querySelector("[data-rotsub]").textContent = state.rot ? "On: Overview, Climate, Air and Photos in turn" : "Off: Ambient stays on one screen";
+    document.querySelector("[data-rotlist]").style.opacity = state.rot ? "" : .45;
+    document.querySelectorAll("#rots button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rot === (state.rot ? "1" : "0"))));
     document.querySelectorAll("[data-ev]").forEach(e => e.textContent = day ? "Tonight, 18:30 to 22:00" : "Now, until 22:00");
     document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + pid));
     stage.style.setProperty("--font", { geist: '"Geist", system-ui, sans-serif', system: "system-ui, sans-serif", serif: "Georgia, serif" }[state.font]);
@@ -1411,6 +1428,7 @@
     if (state.ui === "ambient" && e.target.closest("#stage")) { state.ui = "dashboard"; state.page = "home"; state.open = null; woke = true;
       if (e.target.closest("[data-tocontrols]")) { state.page = "controls"; render(); return; } }
     if (e.target.closest("[data-ambient]")) { state.ui = "ambient"; state.open = null; render(); return; }
+    const rb = e.target.closest("#rots [data-rot]"); if (rb) { state.rot = rb.dataset.rot === "1"; state.ri = 0; state.ui = "ambient"; render(); return; }
     const dv = e.target.closest("[data-device],[data-ui],[data-walk],[data-src]");
     if (dv && !dv.closest("#stage")) {
       if (dv.dataset.device) { state.device = dv.dataset.device; state.place = DEVICES[state.device][2]; state.ui = state.device === "ipad" ? "dashboard" : "ambient"; state.page = "home"; }
@@ -1424,6 +1442,7 @@
     if (u) {
       if (u.closest('[data-set="place"]')) { state.place = u.dataset.v; state.device = u.dataset.v === "hand" ? "ipad" : u.dataset.v; }
       else if (u.closest('[data-set="back"]')) state.back = u.dataset.v;
+      else if (u.closest('[data-set="rot"]')) { state.rot = u.dataset.v === "1"; state.ri = 0; }
       else if (u.closest('[data-set="approach"]')) state.approach = u.dataset.v;
       else if (u.closest('[data-set="mode"]')) state.mode = u.dataset.v;
       else if (u.dataset.f) state.font = u.dataset.f;
@@ -1452,6 +1471,9 @@
   if (q.get("ui") === "dashboard" || q.get("page")) state.ui = "dashboard";
   if (q.get("ui") === "ambient") state.ui = "ambient";
   if (["nosensor", "nodevice"].includes(q.get("src"))) state.src = q.get("src");
+  if (q.get("rot") === "1") { state.rot = true; state.ri = Math.min(3, +q.get("ri") || 0); }
+  // A slow turn while rotation is on; a test can pin a step with &ri= and the timer then stays off.
+  if (!q.get("ri")) setInterval(() => { if (state.rot && state.ui === "ambient" && !state.open) { state.ri = (state.ri + 1) % ROT.length; render(); } }, 20000);
   if (q.get("calm") === "1") state.calm = true;
   if (["system", "serif"].includes(q.get("font"))) state.font = q.get("font");
   if (q.get("sub") && state.sub[state.page]) state.sub[state.page] = q.get("sub");

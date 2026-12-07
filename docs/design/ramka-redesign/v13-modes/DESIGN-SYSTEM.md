@@ -69,7 +69,7 @@ Ambient                                         Dashboard
 
 | Screen | Ambient | Approach | Dashboard Home |
 |---|---|---|---|
-| Ramka across the room | photo, Inside, Air by room, now on, playing | the presence sensor opens the Dashboard | the room it hangs in, with its switches |
+| Ramka across the room | photo, Inside, Air by room, now on, playing; optionally turning through Climate, Air, Photos | the presence sensor opens the Dashboard | the room it hangs in, with its switches |
 | Ramka near the sofa | the room large, its air and music, the photo, the other rooms | as above | the same |
 | Wall panel by a door | as near the sofa, at the panel's size | often set to open Controls | the same |
 | iPad in the hand | only on its stand | none: it opens when picked up and tapped | the room it follows |
@@ -101,8 +101,11 @@ As in v12's design system, with these additions:
 | Ambient title | 34 / 500 | the date |
 | Ambient pill | 20 / 500 | attention in Ambient |
 
-- Idle Ambient does not rotate pages any more: Ambient is one screen per placement. A home that
-  wants rotation can still choose it in Studio.
+- **Rotation is opt-in, per screen.** Off, Ambient is one screen for its placement. On, it turns
+  through the chosen screens (Overview, Climate, Air, Photos; Calendar if chosen) every 20 s, each
+  in Ambient's chrome: no rail, the larger header, the page's own view switch replaced by the
+  Controls entry, a row of dots at the bottom. The alert pill and the clock stay in their place on
+  every screen it turns through.
 - Motion: entering the Dashboard slides the rail in; going back fades it out. Nothing pulses.
 
 ## Questions still open
@@ -110,6 +113,8 @@ As in v12's design system, with these additions:
 - Should a tap on a reading in Ambient open its history in the Dashboard (this prototype), or show
   it in Ambient without the rail (the review's proposal)?
 - Does the wall panel by a door want Ambient at all, or a dimmed Dashboard?
+- Where does the first implementation live: as an opt-in layout of today's Ramka component, or as a
+  revision of Classic in Frame Studio?
 
 ## Checklist for a new screen
 
