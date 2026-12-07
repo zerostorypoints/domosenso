@@ -8,7 +8,7 @@ import { attachGestures, SWIPE_PX } from "./gestures.js";
 const fire = (el, type, x, y, extra = {}) => {
   const Ctor = window.PointerEvent ?? window.MouseEvent;
   const ev = new Ctor(type, { clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true, ...extra });
-  for (const k of ["pointerType", "pointerId"]) if (!(k in ev) || ev[k] === undefined || ev[k] === "") Object.defineProperty(ev, k, { value: extra[k] ?? (k === "pointerId" ? 1 : "touch"), configurable: true });
+  for (const k of ["pointerType", "pointerId"]) if (!(k in ev) || ev[k] === undefined || ev[k] === "") Object.defineProperty(ev, k, { value: extra[k] ?? (k === "pointerId" ? 1 : "mouse"), configurable: true });
   el.dispatchEvent(ev);
   return ev;
 };
@@ -82,4 +82,29 @@ test("a second finger or a cancel drops the gesture; detach stops listening", ()
   detach();
   drag(el, [100, 100], [100, 20]);
   assert.deepEqual(log.swipes, []);
+});
+
+const touch = (el, type, x, y, n = 1) => {
+  const ev = new window.Event(type, { bubbles: true, composed: true, cancelable: true });
+  const pt = { clientX: x, clientY: y };
+  Object.defineProperty(ev, "touches", { value: type === "touchend" ? [] : Array(n).fill(pt) });
+  Object.defineProperty(ev, "changedTouches", { value: [pt] });
+  el.dispatchEvent(ev);
+};
+
+test("touch events swipe; the pointer pair of a touch is ignored; two fingers are no gesture", () => {
+  const { el, log } = setup();
+  touch(el, "touchstart", 100, 100); touch(el, "touchend", 100, 40);
+  touch(el, "touchstart", 100, 100); touch(el, "touchend", 150, 100);
+  assert.deepEqual(log.swipes, ["up", "right"]);
+  fire(el, "pointerdown", 100, 100, { pointerType: "touch" });
+  fire(el, "pointerup", 100, 20, { pointerType: "touch" });
+  assert.deepEqual(log.swipes, ["up", "right"]);
+  touch(el, "touchstart", 100, 100, 2); touch(el, "touchend", 100, 20);
+  touch(el, "touchstart", 100, 100); touch(el, "touchend", 100, 101);
+  assert.deepEqual(log.swipes, ["up", "right"]);
+  assert.equal(log.taps, 1);
+  const btn = el.querySelector("button");
+  touch(btn, "touchstart", 100, 100); touch(btn, "touchend", 100, 20);
+  assert.deepEqual(log.swipes, ["up", "right"]);
 });
