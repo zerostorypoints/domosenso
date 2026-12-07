@@ -966,7 +966,9 @@
       },
       "controls": {
         "title": "Bedienung auf diesem Bildschirm",
-        "sub": "Nur diese erscheinen; das Öffnen der Bedienung schaltet nichts"
+        "sub": "Nur diese erscheinen; das Öffnen der Bedienung schaltet nichts",
+        "speaker": "Lautsprecher",
+        "too_long": "Zu viele Geräte ausgeblendet, um sie zu speichern; zeige einige wieder an"
       },
       "turn": {
         "title": "Durch die Ansichten wechseln",
@@ -1017,7 +1019,7 @@
     },
     "shell": {
       "pages": "Seiten",
-      "close": "Schließen"
+      "close": "Schliessen"
     }
   },
   "meta": {

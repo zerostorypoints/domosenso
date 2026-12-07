@@ -966,7 +966,9 @@
       },
       "controls": {
         "title": "Controls on this screen",
-        "sub": "Only these appear; opening Controls switches nothing"
+        "sub": "Only these appear; opening Controls switches nothing",
+        "speaker": "Speaker",
+        "too_long": "Too many devices left out to save; show some again"
       },
       "turn": {
         "title": "Turn through screens",

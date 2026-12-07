@@ -1,0 +1,169 @@
+// Settings: this screen's own options, each a card of choices that write the screen's helpers
+// through ctx.setOption (core/store.js). Where it hangs, when Ambient comes back, what happens
+// when someone walks up, which devices Controls shows, whether Ambient turns through its screens,
+// the theme and typeface, and (the tablet screen) which frontend the screen opens.
+//
+// A write shows at once; the page keeps the choice until the helper echoes a different value (or
+// 3 s have passed), because the app only redraws a page when a helper's state changes.
+import { esc } from "../widgets/base.js";
+import { icon } from "../shell/icons.js";
+import { fontStack } from "../design/tokens.js";
+import { registerPage } from "../shell/pages.js";
+
+const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
+const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar"];
+const ROTATION_S = 20;
+const HOLD_MS = 3000;
+
+const CSS = `
+.sets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
+.opt { padding: 18px 20px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); min-width: 0; }
+.head { display: flex; align-items: center; gap: 14px; }
+.head .chip { width: 40px; height: 40px; border-radius: var(--r-ctl); background: var(--chip); color: var(--tungsten); display: grid; place-items: center; flex: none; }
+.head .title { font-size: var(--t-title); font-weight: 600; }
+.head .sub { font-size: var(--t-sub); color: var(--muted); margin-top: 2px; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.seg { display: flex; background: var(--chip); border-radius: var(--r-ctl); padding: 4px; }
+.seg.wide { margin-top: 14px; }
+.seg.wide button { flex: 1; }
+.seg button { font: inherit; font-size: var(--t-ctl); color: var(--muted); background: none; border: 0; padding: 9px 16px; border-radius: 11px; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow-ctl); }
+.seg button:disabled { opacity: .45; cursor: default; }
+.ckl { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.ckl button { font: inherit; font-size: var(--t-ctl); color: var(--text); border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--chip); }
+.ckl button.on { background: color-mix(in oklab, var(--tungsten) 16%, var(--chip)); color: var(--tungsten); }
+.ckl button.on::before { content: "\\2713"; }
+.warn { margin-top: 10px; font-size: var(--t-sub); color: var(--alert); }
+.fontrow { display: flex; gap: 10px; margin-top: 10px; }
+.fontrow button { flex: 1; border: 2px solid transparent; background: var(--chip); border-radius: var(--r-ctl); padding: 12px 14px; cursor: pointer; text-align: left; color: var(--text); font: inherit; }
+.fontrow button[aria-pressed="true"] { border-color: var(--tungsten); }
+.fontrow b { display: block; font-size: var(--t-sheet); font-weight: 300; letter-spacing: -0.02em; }
+.fontrow span { font-size: var(--t-cap); color: var(--muted); }
+`;
+
+const roomName = (cfg) => {
+  const s = cfg?.screen ?? {};
+  const room = s.room && (cfg.rooms ?? []).find((r) => r.id === s.room);
+  return room?.name || s.label || s.id || "";
+};
+
+// [value, label] buttons of one segment; `on` the pressed value.
+const seg = (set, items, on, { disabled = false, cls = "wide" } = {}) =>
+  `<div class="seg ${cls}" data-set="${set}">${items.map(([v, label]) =>
+    `<button data-v="${esc(v)}" aria-pressed="${v === on}"${disabled ? " disabled" : ""}>${esc(label)}</button>`).join("")}</div>`;
+
+const card = (ic, title, sub, body, attr = "") =>
+  `<div class="card opt"${attr}><div class="head"><div class="chip">${icon(ic)}</div><div><div class="title">${esc(title)}</div><div class="sub">${esc(sub)}</div></div></div>${body}</div>`;
+
+registerPage("settings", {
+  title: (ctx) => ctx.t("ng.settings.title"),
+  sentence: (ctx) => ctx.t("ng.settings.sub", { room: roomName(ctx.config) }),
+
+  mount(host, ctx) {
+    host.innerHTML = `<style>${CSS}</style><div class="sets"></div>`;
+    const root = host.querySelector(".sets");
+    const held = {};              // key -> {value, from, at}: a choice shown until its echo
+    let warn = false;
+
+    // The effective value of a setting: our own fresh write while the helper still shows what it did.
+    const eff = (key) => {
+      const h = held[key];
+      const cur = ctx.settings[key];
+      if (h && JSON.stringify(cur) === JSON.stringify(h.from) && Date.now() - h.at < HOLD_MS) return h.value;
+      delete held[key];
+      return cur;
+    };
+    const write = (key, value) => {
+      held[key] = { value, from: ctx.settings[key], at: Date.now() };
+      ctx.setOption(key, value);
+    };
+
+    function draw() {
+      const t = ctx.t;
+      const hand = eff("placement") === "hand";
+      const place = eff("placement");
+      const back = String(eff("back") ?? "");
+      const approach = eff("approach");
+      const rotate = !!eff("rotate");
+      const rotation = eff("rotation") ?? [];
+      const hidden = eff("hidden") ?? [];
+      const theme = eff("theme") || "dark";
+      const font = eff("font") || "geist";
+      const devices = ctx.config?.devices ?? [];
+      const hasFrontend = !!ctx.config?.helpers?.frontend && ctx.settings.frontend != null;
+      const screens = ROTATION_PAGES.filter((p) => rotation.includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
+
+      const cards = [
+        card("home", t("ng.settings.screen.title"), t("ng.settings.screen.sub"),
+          seg("placement", ["far", "near", "hand"].map((v) => [v, t(`ng.settings.screen.${v}`)]), place)),
+        card("ambient", t("ng.settings.back.title"), t(hand ? "ng.settings.back.sub_hand" : "ng.settings.back.sub"),
+          seg("back", [["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ["stand", t("ng.settings.back.stand")]], back)),
+        card("status", t("ng.settings.approach.title"), t(hand ? "ng.settings.approach.sub_hand" : "ng.settings.approach.sub"),
+          seg("approach", ["home", "controls", "stay"].map((v) => [v, t(`ng.settings.approach.${v}`)]), approach, { disabled: hand })),
+        card("controls", t("ng.settings.controls.title"), t("ng.settings.controls.sub"),
+          `<div class="ckl">${devices.map((d) =>
+            `<button data-dev="${esc(d.entity)}" class="${hidden.includes(d.entity) ? "" : "on"}">${esc(d.label || d.entity)}</button>`).join("")}</div>`
+          + (warn ? `<div class="warn" role="alert">${esc(t("ng.settings.controls.too_long"))}</div>` : "")),
+        card("photos", t("ng.settings.turn.title"), rotate ? t("ng.settings.turn.sub_on", { screens: screens.join(", ") }) : t("ng.settings.turn.sub_off"),
+          seg("rotate", [["off", t("ng.settings.turn.off")], ["on", t("ng.settings.turn.every", { seconds: ROTATION_S })]], rotate ? "on" : "off")
+          + `<div class="ckl">${ROTATION_PAGES.map((p) =>
+            `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`),
+        card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
+          seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)
+          + `<div class="fontrow" data-set="font">${[["geist", "ng.settings.look.geist"], ["system", "ng.settings.look.system"], ["own", "ng.settings.look.own"]].map(([v, k]) =>
+            `<button data-v="${v}" aria-pressed="${v === font}"><b style="font-family:${esc(fontStack(v))}">21:13 Aa</b><span>${esc(t(k))}</span></button>`).join("")}</div>`),
+      ];
+      if (hasFrontend) {
+        cards.push(card("settings", t("ng.settings.frontend.title"), "",
+          seg("frontend", [["classic", t("ng.settings.frontend.classic")], ["ng", t("ng.settings.frontend.ng")]], eff("frontend") || "classic")));
+      }
+      root.innerHTML = cards.join("");
+    }
+
+    const onClick = (e) => {
+      const path = e.composedPath?.() ?? [e.target];
+      const hit = (sel) => path.find((n) => n?.nodeType === 1 && n.matches?.(sel));
+      const b = hit("[data-set] button[data-v]");
+      if (b && !b.disabled) {
+        const set = b.closest("[data-set]").dataset.set;
+        const v = b.dataset.v;
+        if (set === "rotate") { if ((v === "on") !== !!eff("rotate")) write("rotate", v === "on"); }
+        else if (v !== String(eff(set) ?? "")) {
+          write(set, v);
+          // The frontend takes effect on the screen's next load: the reload button reloads it.
+          if (set === "frontend" && ctx.config?.reload) ctx.hass.callService("input_button", "press", { entity_id: ctx.config.reload });
+        }
+        warn = false;
+        draw();
+        return;
+      }
+      const dev = hit("[data-dev]");
+      if (dev) {
+        const id = dev.dataset.dev;
+        const hidden = eff("hidden") ?? [];
+        const next = hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id];
+        warn = next.join(",").length > MAX_HIDDEN;
+        if (!warn) write("hidden", next);
+        draw();
+        return;
+      }
+      const rot = hit("[data-rot]");
+      if (rot) {
+        const id = rot.dataset.rot;
+        const on = eff("rotation") ?? [];
+        const next = ROTATION_PAGES.filter((p) => (p === id ? !on.includes(id) : on.includes(p)));
+        write("rotation", next);
+        warn = false;
+        draw();
+      }
+    };
+    host.addEventListener("click", onClick);
+    draw();
+
+    return {
+      update(c) { ctx = c; draw(); },
+      destroy() { host.removeEventListener("click", onClick); host.replaceChildren(); },
+      get entities() { return Object.values(ctx.config?.helpers ?? {}); },
+    };
+  },
+});

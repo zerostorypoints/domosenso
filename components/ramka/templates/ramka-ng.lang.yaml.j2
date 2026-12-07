@@ -6,7 +6,9 @@
     attention, weather, rooms [{id, name, temperature, humidity, co2}] (the climate rooms in the
     inputs' order, then an air room no climate room has), air_limits {raised, high} (null without a
     CO2 reading), photo {image, series, path: the photo's "<folder>/<file>" text} (null without photo_dir), media {player}, calendar {entities},
-    reload, classic_path (today's Ramka view in this language).
+    reload, classic_path (today's Ramka view in this language),
+    devices [{entity, label}] (the inputs' lights, covers and media player: the Settings page's
+    "Controls on this screen" chips; the `hidden` helper lists the ones left out).
   A room's id is the one the attention sensor's air_<id> keys use (_ng.jinja, ng_air_keys).
   Without `ng.enabled` or without screens it renders empty, and an empty render writes no file.
   The screens' `room` is checked here against the home's rooms, where they are known (home inputs).
@@ -54,6 +56,19 @@
 [%- endif -%]
 [%- set _ = rooms.append({'id': key, 'name': found.name or t('ng.rail.home'), 'temperature': none, 'humidity': none, 'co2': air.co2}) -%]
 [%- endfor -%]
+[#- The devices Controls can show: each light and cover of the inputs, then the media player. -#]
+[%- set devices = [] -%]
+[%- for kind in ('lights', 'covers') -%]
+[%- for d in inputs.get(kind) | default([], true) -%]
+[%- set ent = d if d is string else d.entity -%]
+[%- if ent and ent not in devices | map(attribute='entity') | list -%]
+[%- set _ = devices.append({'entity': ent, 'label': (d.label | default(d.name | default(ent, true), true)) if d is not string else ent}) -%]
+[%- endif -%]
+[%- endfor -%]
+[%- endfor -%]
+[%- if inputs.media_player is defined and inputs.media_player -%]
+[%- set _ = devices.append({'entity': inputs.media_player, 'label': t('ng.settings.controls.speaker')}) -%]
+[%- endif -%]
 # Rendered from the Domosenso catalog, component ramka (templates/ramka-ng.lang.yaml.j2),
 # language [[ lang ]]. Edit the inputs and render again rather than editing this file.
 #
@@ -120,6 +135,11 @@ views:
           player: [[ inputs.media_player if inputs.media_player is defined and inputs.media_player else 'null' ]]
         calendar:
           entities: [[ calendars | list | tojson ]]
+        devices:[% if not devices %] [][% endif %]
+[%- for d in devices %]
+          - entity: [[ d.entity ]]
+            label: [[ d.label | yaml ]]
+[%- endfor %]
         reload: input_button.[[ p ]]_reload
         classic_path: [[ classic_path | yaml ]]
 [%- endfor %]

@@ -298,6 +298,8 @@ artifacts:
     - cards/info-select-row.js    # custom:ramka-info-select-row, an entities-card row with an info tooltip (settings page)
     - cards/line-style-card.js
     - cards/mains-card.js
+    - cards/ng/ramka-app.js          # custom:ramka-app, Ramka NG's app shell with its pages and widgets (SPEC-070; the dashboard ramka-ng.<lang>.yaml)
+    - cards/ng/ramka-start-card.js   # custom:ramka-start-card, a screen's start page forwarding to today's Ramka or to Ramka NG (SPEC-070)
     - cards/now-playing-card.js
     - cards/power-card.js       # custom:power-card, the power meters and their history (0.28.0)
     - cards/photo-albums-card.js

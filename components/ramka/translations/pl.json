@@ -966,7 +966,9 @@
       },
       "controls": {
         "title": "Kontrolki na tym ekranie",
-        "sub": "Pojawiają się tylko te; otwarcie Kontrolek niczego nie przełącza"
+        "sub": "Pojawiają się tylko te; otwarcie Kontrolek niczego nie przełącza",
+        "speaker": "Głośnik",
+        "too_long": "Zbyt wiele ukrytych urządzeń, by je zapisać; pokaż kilka z powrotem"
       },
       "turn": {
         "title": "Przełączaj ekrany",

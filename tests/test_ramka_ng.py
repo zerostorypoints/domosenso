@@ -386,7 +386,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
 HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font"}
 APP_KEYS = {"type", "prefix", "lang", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
-            "media", "calendar", "reload", "classic_path"}
+            "media", "calendar", "reload", "classic_path", "devices"}
 
 
 def render_all(tmp_path, inputs, home=None) -> dict[str, object]:
@@ -460,6 +460,22 @@ def test_ng_dashboard_views_and_config(tmp_path):
                 assert e in defined or e in inputs_text, e
         assert dash["views"][0]["cards"][0]["screen"]["tablet"] is True
         assert dash["views"][1]["cards"][0]["screen"]["stand"] == "sensor.ipad_battery_state"
+
+
+def test_ng_dashboard_devices_are_the_inputs_lights_covers_and_player(tmp_path):
+    inputs = demo_inputs()
+    want = [d["entity"] for d in inputs["lights"]] + [d["entity"] for d in inputs["covers"]] + [inputs["media_player"]]
+    for lang in ("en", "de", "pl"):
+        for view in render_all(tmp_path / lang, inputs)[f"ramka-ng.{lang}.yaml"]["views"]:
+            devices = view["cards"][0]["devices"]
+            assert [d["entity"] for d in devices] == want
+            assert all(set(d) == {"entity", "label"} and d["label"] for d in devices)
+            assert devices[0]["label"] == inputs["lights"][0]["label"]
+    # the speaker has a translated label; without lights, covers and a player the list is empty
+    assert render_all(tmp_path / "de2", inputs)["ramka-ng.de.yaml"]["views"][0]["cards"][0]["devices"][-1]["label"] == "Lautsprecher"
+    for key in ("lights", "covers", "media_player"):
+        inputs.pop(key, None)
+    assert render_all(tmp_path / "none", inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["devices"] == []
 
 
 def test_ng_dashboard_optional_parts_are_null(tmp_path):
