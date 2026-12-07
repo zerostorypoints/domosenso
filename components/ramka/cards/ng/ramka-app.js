@@ -15,7 +15,7 @@ import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
-import { attentionItems, pillAction, PILL_CSS } from "./shell/pill.js";
+import { attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 import { attachGestures } from "./shell/gestures.js";
@@ -193,6 +193,7 @@ class RamkaApp extends HTMLElement {
     const size = { w: Math.round(w), h: Math.round(h) };
     if (size.w === this._size.w && size.h === this._size.h) return;
     this._size = size;
+    this._chrome = null;          // the header is drawn and measured again (the pill may now fit, or not)
     this._render(this._hass, { force: true });
   }
 
@@ -297,7 +298,7 @@ class RamkaApp extends HTMLElement {
     const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
     const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
-    if (top !== this._chrome?.top) this._el.top.innerHTML = top;
+    if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
     this._chrome = { rail, top };
   }
 

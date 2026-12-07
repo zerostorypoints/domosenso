@@ -140,6 +140,10 @@ export const TOKENS = {
     "--t-amb-title": "34px", "--t-amb-pill": "20px", "--t-amb-now": "22px",
     "--t-lead": "17px", "--t-ctl": "15px", "--t-rail": "11.5px", "--t-sheet": "24px",
     "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
+    // Header controls: Dashboard height, Ambient height (the Controls entry and the attention pill).
+    "--h-ctl": "44px", "--h-amb-ctl": "56px",
+    // The attention pill's quiet surface: a little coral over the header's background.
+    "--attn-bg": "color-mix(in oklab, var(--alert) 11%, var(--bg))",
   },
 };
 

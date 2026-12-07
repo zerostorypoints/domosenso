@@ -207,7 +207,7 @@ test("an item whose sheet is not registered opens the list", () => {
 test("a pill with two items reads many and opens the list", () => {
   const hass = hassOf({ ui: "dashboard", page: "home", items: [CO2, WIND] });
   const app = appOf(hass);
-  assert.equal($(app, ".attn span").textContent, "2 need attention");
+  assert.equal($(app, ".attn span").textContent, "2 alerts");
   click($(app, ".attn"));
   assert.equal($(app, ".sheet").dataset.sheet, "attn");
   assert.ok($(app, ".sheet").classList.contains("on"));
@@ -280,14 +280,15 @@ test("app shows helpers-missing notice", () => {
   assert.deepEqual(writes(hass), []);
 });
 
-test("long pill label ellipsizes", () => {
+test("a long pill label is never cut: the pill shows its icon and the count", () => {
   const app = appOf(hassOf({ items: [{ ...CO2, vars: { room: "A very long room name ".repeat(6), value: 1240 } }] }));
   const css = app.shadowRoot.querySelector("style[data-app]").textContent;
   const rule = (sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
   assert.match(rule(".attn"), /max-width:/);
-  assert.match(rule(".attn span"), /text-overflow:\s*ellipsis/);
-  assert.match(rule(".attn span"), /overflow:\s*hidden/);
-  assert.match(rule(".attn span"), /white-space:\s*nowrap/);
+  assert.match(rule(".attn .lbl"), /overflow:\s*hidden/);
+  assert.match(rule(".attn .lbl"), /white-space:\s*nowrap/);
+  assert.ok($(app, ".attn").hasAttribute("data-compact"));
+  assert.equal($(app, ".attn .n").textContent, "1");
 });
 
 test("the card config's look picks the token set; sharp without one", () => {

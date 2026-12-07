@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
-import { attentionItems, pillAction, pillHtml } from "./pill.js";
+import { attentionItems, pillAction, pillHtml, pillLabel, markCompact, PILL_CSS, PILL_MAX_CHARS } from "./pill.js";
+import { HEADER_CSS } from "./header.js";
+import { TOKENS } from "../design/tokens.js";
 
 const item = (key, since, more = {}) => ({ key, icon: "mdi:alert", label_key: "ng.attention.wind", vars: {}, page: null, sheet: null, since, ...more });
 const ctxOf = (items, attention = "sensor.r_attention") => makeContext({
@@ -30,4 +32,55 @@ test("the label is escaped", () => {
   const ctx = ctxOf([]);
   const html = pillHtml(ctx, [{ ...item("a", null), label_key: "ng.attention.air", vars: { room: "<b>", value: 1 } }]);
   assert.match(html, /&lt;b&gt; CO₂ 1/);
+});
+
+test("the label: one item its own short label, more '{count} alerts'", () => {
+  const ctx = ctxOf([]);
+  assert.deepEqual(pillLabel(ctx, [item("a", null)]), { text: "Wind warning", count: 1, compact: false });
+  assert.deepEqual(pillLabel(ctx, [item("a", null), item("b", null)]), { text: "2 alerts", count: 2, compact: false });
+  const html = pillHtml(ctx, [item("a", null), item("b", null), item("c", null)]);
+  assert.match(html, /<span class="lbl">3 alerts<\/span><span class="n">3<\/span>/);
+  assert.match(html, /<i class="dot"><\/i>/);
+  assert.doesNotMatch(html, /data-compact/);
+});
+
+test("a label too long to fit whole: icon and count only, never cut mid-word", () => {
+  const ctx = ctxOf([]);
+  const long = { ...item("a", null), label_key: "ng.attention.contact", vars: { name: "The terrace door by the kitchen", minutes: 10 } };
+  const l = pillLabel(ctx, [long]);
+  assert.ok(l.text.length > PILL_MAX_CHARS);
+  assert.equal(l.compact, true);
+  assert.match(pillHtml(ctx, [long]), /data-compact/);
+  const css = (sel) => PILL_CSS.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
+  assert.match(css(".attn[data-compact] .lbl"), /display:\s*none/);
+  assert.match(css(".attn[data-compact] .n"), /display:\s*inline/);
+  assert.doesNotMatch(PILL_CSS, /ellipsis/);
+});
+
+test("markCompact: a label overflowing on screen turns the pill compact", () => {
+  const host = document.createElement("div");
+  host.innerHTML = pillHtml(ctxOf([]), [item("a", null)]);
+  const lbl = host.querySelector(".lbl");
+  Object.defineProperty(lbl, "clientWidth", { value: 80 });
+  Object.defineProperty(lbl, "scrollWidth", { value: 80, configurable: true });
+  markCompact(host);
+  assert.ok(!host.querySelector(".attn").hasAttribute("data-compact"));
+  Object.defineProperty(lbl, "scrollWidth", { value: 140 });
+  markCompact(host);
+  assert.ok(host.querySelector(".attn").hasAttribute("data-compact"));
+});
+
+test("proportions: Ambient's pill is as tall as the Controls entry, body type, an 18 px icon, a quiet coral tint", () => {
+  const rule = (css, sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]="]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
+  const height = (r) => r.match(/(?:^|[;\s])height:\s*([^;]+);/)?.[1].trim();
+  assert.equal(height(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn')), "var(--h-amb-ctl)");
+  assert.equal(height(rule(HEADER_CSS, ".cbtn")), "var(--h-amb-ctl)");
+  assert.equal(height(rule(PILL_CSS, ".attn")), "var(--h-ctl)");
+  assert.match(rule(PILL_CSS, ".attn"), /font-size:\s*var\(--t-body\)/);
+  assert.doesNotMatch(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn'), /font-size/);
+  assert.match(rule(PILL_CSS, ".attn svg.i"), /width:\s*18px;\s*height:\s*18px/);
+  assert.match(rule(PILL_CSS, ".attn"), /background:\s*var\(--attn-bg\)/);
+  const pct = Number(TOKENS.scale["--attn-bg"].match(/var\(--alert\)\s*(\d+)%/)?.[1]);
+  assert.ok(pct >= 10 && pct <= 12, `coral tint ${pct}%`);
+  assert.match(TOKENS.scale["--attn-bg"], /var\(--bg\)/);
 });

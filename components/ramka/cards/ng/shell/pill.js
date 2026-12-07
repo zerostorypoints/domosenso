@@ -1,7 +1,7 @@
 // Attention: one pill, first on the right of the header, on every page. The items come from the
 // attention sensor's `items` attribute ({key, icon, label_key, vars, page, sheet, since}), in the
 // order they started. One item names itself and leads to its page or its sheet; more read
-// "n need attention" and open the list.
+// "n alerts" and open the list.
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
 
@@ -23,19 +23,45 @@ export function pillAction(items) {
   return { sheet: one.sheet || "attn" };
 }
 
-export function pillHtml(ctx, items) {
-  if (!items.length) return "";
-  const one = items.length === 1;
-  const text = one ? labelOf(ctx, items[0]) : ctx.t("ng.attention.many", { count: items.length });
-  return `<button class="attn" data-attn title="${esc(text)}">${one ? mdiIcon(items[0].icon) : icon("alert")}<span>${esc(text)}</span></button>`;
+// A label longer than this is no short name: the pill shows its icon and the count instead.
+export const PILL_MAX_CHARS = 24;
+
+// What the pill says: one item its own short label, more "{count} alerts"; `compact` (icon and
+// count only) when that label is too long, so a label is never cut mid-word. The app also turns a
+// pill compact when its label overflows on screen (markCompact).
+export function pillLabel(ctx, items) {
+  const count = items.length;
+  const text = count === 1 ? labelOf(ctx, items[0]) : ctx.t("ng.attention.alerts", { count });
+  return { text, count, compact: text.length > PILL_MAX_CHARS };
 }
 
-// A pill never pushes the clock off: its label ellipsizes within a maximum width.
+export function pillHtml(ctx, items) {
+  if (!items.length) return "";
+  const { text, count, compact } = pillLabel(ctx, items);
+  const ic = items.length === 1 ? mdiIcon(items[0].icon) : icon("alert");
+  return `<button class="attn" data-attn title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}<i class="dot"></i>`
+    + `<span class="lbl">${esc(text)}</span><span class="n">${count}</span></button>`;
+}
+
+// On screen: a label that does not fit whole turns the pill compact (icon and count).
+export function markCompact(root) {
+  const pill = root?.querySelector?.(".attn");
+  const lbl = pill?.querySelector(".lbl");
+  if (!lbl || pill.hasAttribute("data-compact")) return;
+  if (lbl.scrollWidth > lbl.clientWidth + 1) pill.setAttribute("data-compact", "");
+}
+
+// The pill is as tall as its neighbour (the Controls entry in Ambient, --h-amb-ctl; --h-ctl in the
+// Dashboard), body type, coral text on a quiet coral tint over the header, a coral dot before the text.
 export const PILL_CSS = `
-.attn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-ctl); padding: 10px 14px; cursor: pointer;
-  font: inherit; font-size: var(--t-ctl); font-weight: 500; white-space: nowrap; min-width: 0; max-width: 22em;
-  background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
-.attn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.stage[data-ui="ambient"] .attn { font-size: var(--t-amb-pill); padding: 14px 20px; border-radius: 18px; max-width: 18em; }
-.stage[data-ui="ambient"] .attn svg.i { width: 24px; height: 24px; }
+.attn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-ctl); height: var(--h-ctl); padding: 0 14px; cursor: pointer;
+  font: inherit; font-size: var(--t-body); font-weight: 500; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
+  background: var(--attn-bg); color: var(--alert); }
+.attn svg.i { width: 18px; height: 18px; }
+.attn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--alert); flex: none; }
+.attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; }
+.attn .n { display: none; font-variant-numeric: tabular-nums; }
+.attn[data-compact] .lbl { display: none; }
+.attn[data-compact] .n { display: inline; }
+.stage[data-ui="ambient"] .attn { height: var(--h-amb-ctl); padding: 0 18px; border-radius: 18px; }
 `;
