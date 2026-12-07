@@ -1,11 +1,11 @@
-# Ramka Next: design
+# Ramka NG: design
 
 Date: 2026-12-07. Status: draft for the maintainer's approval. Design source: the v13 prototype and
 its design system on the `design/ramka-redesign` branch (PR #418),
 `docs/design/ramka-redesign/v13-modes/{prototype.html,DESIGN-SYSTEM.md}`, which build on
 `v12-unified/DESIGN-SYSTEM.md`.
 
-"Ramka Next" is a working name (my call); the product name can change before release.
+"Ramka NG" is the working name, chosen by the maintainer.
 
 ## Intent
 
@@ -15,14 +15,14 @@ The redesign (v13) makes it premium, modern and unified: one design system, two 
 from where you are; Dashboard, for a person at the screen), cards that keep their subject, one voice
 for attention, and the same Dashboard on a wall Ramka, a wall panel and an iPad.
 
-Ramka Next is a **second implementation of the Ramka's frontend, next to today's**, inside the same
+Ramka NG is a **second implementation of the Ramka's frontend, next to today's**, inside the same
 component. Today's Ramka is not retired. Each screen chooses which implementation it shows, and can
 switch back. In the maintainer's home the wall Ramka stays mostly passive (Ambient across the room)
 and the iPad is where interaction happens.
 
 ## Goals
 
-1. Every feature of today's Ramka has a place in Ramka Next (parity; nothing is retired). The delta
+1. Every feature of today's Ramka has a place in Ramka NG (parity; nothing is retired). The delta
    is listed under *Parity map*.
 2. v13's design system implemented once, in code: tokens, shell, card anatomy, type scale, colour
    roles, motion rules.
@@ -48,9 +48,9 @@ and the iPad is where interaction happens.
 - A design that drifts: colours, sizes or headers defined per widget instead of by the tokens.
 - Ambient that switches anything, or opening Controls that switches anything.
 - A home that did not opt in sees a new helper, dashboard or behaviour it did not ask for. (My call:
-  the `next/` files are installed and `app.js` is registered in every home, unused until a dashboard
+  the `ng/` files are installed and `app.js` is registered in every home, unused until a dashboard
   places the card; conditional artifacts would be a cross-cutting change to the `domosenso` tool.)
-- Feature loss on a screen that moves to Ramka Next.
+- Feature loss on a screen that moves to Ramka NG.
 
 ## Constraints
 
@@ -85,20 +85,20 @@ and the iPad is where interaction happens.
 component ramka (one package, one prefix)
 ├── today's frontend          dashboard.<lang>.yaml, cards/*.js        unchanged
 ├── shared backend            package.yaml: data sensors, scripts, wake, presence, photos, timers …
-│                             + new: per-screen helpers, attention sensor, Next automations
-└── Ramka Next frontend       ramka-next.<lang>.yaml: one panel view per screen
-                              next/app.js  (custom:ramka-app, the only Lovelace resource it adds)
-                              next/shell/  rail, header, pill, toasts, sheets, gestures, router
-                              next/pages/  ambient-*, home, controls, climate, air, music, photos,
+│                             + new: per-screen helpers, attention sensor, NG automations
+└── Ramka NG frontend       ramka-ng.<lang>.yaml: one panel view per screen
+                              ng/app.js  (custom:ramka-app, the only Lovelace resource it adds)
+                              ng/shell/  rail, header, pill, toasts, sheets, gestures, router
+                              ng/pages/  ambient-*, home, controls, climate, air, music, photos,
                                            plants, status, calendar, settings
-                              next/widgets/ the cards' insides (hero value, room bars, chart, tile …)
-                              next/tokens.css, next/fonts/ (Geist, OFL)
+                              ng/widgets/ the cards' insides (hero value, room bars, chart, tile …)
+                              ng/tokens.css, ng/fonts/ (Geist, OFL)
                               cards/lib/*  reused data logic
 ```
 
 ### The app card
 
-- `custom:ramka-app` on a `panel: true` view, one view per screen: `/ramka-next-<lang>/<screen>`.
+- `custom:ramka-app` on a `panel: true` view, one view per screen: `/ramka-ng-<lang>/<screen>`.
   The card's config is rendered by Jinja from the same inputs today's dashboard uses (entities,
   rooms, covers, lights, air policy, photos, timers …) plus the screen's id. No entity id is typed
   in JS.
@@ -111,7 +111,7 @@ component ramka (one package, one prefix)
   statistics go through the existing `cards/lib` modules (`air-trend-data`, `dishwasher-data`,
   `printer`, `energy-cost`, `weather-warnings`, `hifisync-*`, `climate-widgets`, `i18n`). Charts
   are drawn at real pixel size (design system).
-- No build step: ES modules served from `www/domosenso/ramka/<version>/next/`, imported by
+- No build step: ES modules served from `www/domosenso/ramka/<version>/ng/`, imported by
   `app.js`. Only `app.js` is a Lovelace resource.
 
 ### Screens and their settings
@@ -119,8 +119,8 @@ component ramka (one package, one prefix)
 New input (my call on its shape):
 
 ```yaml
-next:
-  enabled: false                 # off: nothing of Ramka Next is rendered or installed
+ng:
+  enabled: false                 # off: nothing of Ramka NG is rendered or installed
   screens:                       # each gets a view, helpers and a dashboard path
     - id: wall                   # slug
       label: Living room wall
@@ -132,19 +132,19 @@ next:
       stand: sensor.ipad_battery_state   # optional: Charging/Full means "on its stand"
 ```
 
-Per screen `<s>`, helpers created only when `next.enabled` (names under `<prefix>_next_<s>_*`):
+Per screen `<s>`, helpers created only when `ng.enabled` (names under `<prefix>_ng_<s>_*`):
 
 | Helper | Holds |
 |---|---|
-| `input_select.<p>_next_<s>_ui` | `ambient`, `dashboard` (what the screen shows when not off) |
-| `input_text.<p>_next_<s>_page` | the Dashboard page and sub-view (`home`, `controls/plan`, …) |
-| `input_select.<p>_next_<s>_placement` | far, near, hand (seeded from the input) |
-| `input_select.<p>_next_<s>_back` | 30 s, 1 min, 5 min, stand |
-| `input_select.<p>_next_<s>_approach` | home, controls, stay |
-| `input_boolean.<p>_next_<s>_rotate` + `input_text.<p>_next_<s>_rotation` | opt-in rotation and its pages |
-| `input_text.<p>_next_<s>_devices` | the devices chosen for its Controls (ids from the inputs, not entity ids) |
-| `input_select.<p>_next_<s>_theme`, `_font` | per-screen look |
-| `input_select.<p>_next_<s>_frontend` | `classic`, `next`: which implementation this screen opens (the tablet screen only) |
+| `input_select.<p>_ng_<s>_ui` | `ambient`, `dashboard` (what the screen shows when not off) |
+| `input_text.<p>_ng_<s>_page` | the Dashboard page and sub-view (`home`, `controls/plan`, …) |
+| `input_select.<p>_ng_<s>_placement` | far, near, hand (seeded from the input) |
+| `input_select.<p>_ng_<s>_back` | 30 s, 1 min, 5 min, stand |
+| `input_select.<p>_ng_<s>_approach` | home, controls, stay |
+| `input_boolean.<p>_ng_<s>_rotate` + `input_text.<p>_ng_<s>_rotation` | opt-in rotation and its pages |
+| `input_text.<p>_ng_<s>_devices` | the devices chosen for its Controls (ids from the inputs, not entity ids) |
+| `input_select.<p>_ng_<s>_theme`, `_font` | per-screen look |
+| `input_select.<p>_ng_<s>_frontend` | `classic`, `ng`: which implementation this screen opens (the tablet screen only) |
 
 - The card writes `_ui` and `_page` on taps (the kiosk user may change helpers); automations write
   them on approach and on the back-to-Ambient timer. Voice and the assistant read them.
@@ -156,19 +156,19 @@ Per screen `<s>`, helpers created only when `next.enabled` (names under `<prefix
 - Today's `input_select.<p>_mode` (frozen) stays the source of **off vs on** for the tablet:
   presence, the off delay, wake, brightness and charger alerts keep working unchanged and serve
   both frontends.
-- When the tablet screen's `_frontend` is `next`, today's mode automations that move between
-  ambient, controls and calendar are skipped by a condition, and the Next automations act on
-  `_next_<s>_ui` instead; `_mode` only toggles between `off` and `ambient`. When it is `classic`,
-  nothing of Ramka Next acts on the tablet. (Inference to verify in the plan: every automation that
+- When the tablet screen's `_frontend` is `ng`, today's mode automations that move between
+  ambient, controls and calendar are skipped by a condition, and the NG automations act on
+  `_ng_<s>_ui` instead; `_mode` only toggles between `off` and `ambient`. When it is `classic`,
+  nothing of Ramka NG acts on the tablet. (Inference to verify in the plan: every automation that
   writes `_mode` can take that condition without changing its frozen behaviour for `classic`.)
 - **Switching (decided by the maintainer): a start page that forwards.** A small dashboard,
   `/ramka-start-<lang>/<screen>`, holds one card that reads the screen's `_frontend` and navigates
-  to today's Ramka or to `/ramka-next-<lang>/<screen>`. The tablet's start page (Companion or Frame
+  to today's Ramka or to `/ramka-ng-<lang>/<screen>`. The tablet's start page (Companion or Frame
   app) is set to it once, by hand; after that, switching is the `_frontend` select on the screen's
   Settings page or on the Ramka settings dashboard, followed by a reload through `<p>_reload`. Today's
   dashboard is not changed. Every wake goes through the forward (a short redirect). Going back after
   a failure is the same select. The iPad may use the same start page for its screen, or open Ramka
-  Next directly.
+  NG directly.
 - Exit from the kiosk: as today (tap: the Overview; long press: kiosk-mode off), on the rail's
   Settings item.
 
@@ -202,21 +202,21 @@ page (design system: "a page you hold stays").
 
 ### Settings dashboard and preview
 
-- The Ramka settings dashboard gets a **Ramka Next** page: the screens, each with its frontend,
+- The Ramka settings dashboard gets a **Ramka NG** page: the screens, each with its frontend,
   placement, back to Ambient, approach, rotation, devices, theme and font; Reset per screen.
 - Shared settings (air limits, climate widgets, photos, music visual, status …) stay where they
   are and serve both frontends; the retired-looking ones (colour choices, banner modes) keep
-  working for today's frontend and are mapped to tokens or ignored by Ramka Next, said on the page.
-- The preview dashboard gets one view per Next screen at its size (`screen-frame-card`).
+  working for today's frontend and are mapped to tokens or ignored by Ramka NG, said on the page.
+- The preview dashboard gets one view per NG screen at its size (`screen-frame-card`).
 
 ### Decisions made while writing (the maintainer can override)
 
 - **Screen contract follows the tablet.** `sensor.<p>_screen`, `sensor.<p>_screen_content` and
-  `script.<p>_screen_show` describe what the tablet shows: under `next`, their state and `screens`
-  come from Ramka Next's helpers and `screen_show` drives Ramka Next's page. Pocket, media-screen,
-  screen-host and remotes keep working without change. Other Next screens (the iPad) publish no
+  `script.<p>_screen_show` describe what the tablet shows: under `ng`, their state and `screens`
+  come from Ramka NG's helpers and `screen_show` drives Ramka NG's page. Pocket, media-screen,
+  screen-host and remotes keep working without change. Other NG screens (the iPad) publish no
   contract in the first version.
-- **Background loops under `next`.** Classic page loops that only move today's dashboard (ambient
+- **Background loops under `ng`.** Classic page loops that only move today's dashboard (ambient
   rotation, plant and air page steps, the music turn, the pause) are skipped by the same condition.
   The photo series stays one per home: its loop runs while any screen shows photos, and every
   screen and both frontends show the same series.
@@ -231,17 +231,17 @@ page (design system: "a page you hold stays").
 
 - Widgets take `ctx` and plain config; no Lovelace globals beyond `hass`. A thin adapter could
   later register them as Frame Studio widgets.
-- A widget registry in `next/widgets/index.js` makes new visuals a module, not a page rewrite:
+- A widget registry in `ng/widgets/index.js` makes new visuals a module, not a page rewrite:
   the planned photo and illustration widgets (lamps drawn as they are lit, a room picture behind
   Home's lights) plug into Home's and Controls' slots later.
 - Tokens are the only theme surface; a new theme is a token set.
 
-## Parity map (today → Ramka Next)
+## Parity map (today → Ramka NG)
 
 Covered by v13 as designed: controls, floor plan, HiFiSync System/Room, photos, air, plants,
 calendar, timers, weather warnings (pill, sheet, toast).
 
-Designed into Ramka Next beyond the prototype (the builder draws them in the design system's
+Designed into Ramka NG beyond the prototype (the builder draws them in the design system's
 language and screenshots them for review): music takeover and the whole visual system; climate
 custom widgets, threshold colours as neutral steps, pressure; dishwasher Duty claim, history and
 podium; printer history; energy cost; actions with confirm; swipes and the pause; exit from the
@@ -256,7 +256,7 @@ Several pull requests into a feature branch, each tried on the maintainer's home
 before the next (prototype first; the home's production is the test instance and needs the
 maintainer's go-ahead per deploy):
 
-1. **Spec** in `.ai/specs` for the contract changes: the `next` input, new entities and their
+1. **Spec** in `.ai/specs` for the contract changes: the `ng` input, new entities and their
    stability, the `_frontend` condition on today's automations, outputs and resources.
 2. **Foundation:** tokens, fonts, `ramka-app`, shell, router, modes, per-screen helpers and
    automations, attention sensor, toasts, sheets, Settings page, the settings dashboard page,
@@ -267,13 +267,13 @@ maintainer's go-ahead per deploy):
 6. **Parity and polish:** gestures, preview, de/pl, assistant, iPad stand, empty states, the
    browser screenshot check of every page in Night and Day at each screen size, landscape and portrait.
 
-Each page step includes its portrait layout. Each step: node tests per module, the existing no-literals and i18n tests extended to `next/`, a
+Each page step includes its portrait layout. Each step: node tests per module, the existing no-literals and i18n tests extended to `ng/`, a
 headless browser screenshot set for review, `tools/check-all.sh` green. No version bump or release
 without the maintainer.
 
 ## Left to the builder
 
-- The module layout inside `next/`, the router's API, how sheets and toasts are registered.
+- The module layout inside `ng/`, the router's API, how sheets and toasts are registered.
 - How `ctx` is shaped in detail, as long as widgets stay free of Lovelace globals.
 - The attention sensor's template structure.
 - Exact helper option ids and the Jinja that renders the card config.
