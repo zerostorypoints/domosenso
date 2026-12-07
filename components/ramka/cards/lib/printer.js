@@ -46,16 +46,50 @@ function remainingTime(reading) {
   return minutesText(Math.ceil(value * MINUTE_FACTORS[unit] - 1e-9));
 }
 
+// An entity on the status entity's device: the configured one, else the one with this translation
+// key (Bambu Lab's) or entity id suffix, from the frontend's registry.
+function deviceEntity(hass, item, configured, key, suffix) {
+  if (configured) return configured;
+  const entities = hass?.entities ?? {};
+  const device = entities[item.entity]?.device_id;
+  if (!device) return null;
+  const found = Object.values(entities).find((entry) => entry.device_id === device
+    && (entry.translation_key === key || entry.entity_id?.endsWith(suffix)));
+  return found?.entity_id ?? null;
+}
+
+// A live enum reading as Home Assistant words it; null when unknown or not reported.
+export function stateWords(hass, reading) {
+  const value = reading?.state;
+  if (typeof value !== "string" || !value.trim() || ["unknown", "unavailable", "none"].includes(value)) return null;
+  const text = hass.formatEntityState?.(reading);
+  return text && text !== value ? text : value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+function cancelled(hass, item) {
+  const reading = hass?.states?.[deviceEntity(hass, item, null, "print_error", "_print_error")];
+  return reading?.state === "on" && reading.attributes?.code === CANCEL_CODE;
+}
+
+// The tile's reading: status key, remaining time, progress (0-100) and, while active, the printer's
+// stage in Home Assistant's words and the layer as [current, total] (each null when not reported).
 export function printerStatus(hass, item) {
   const states = hass?.states;
-  const key = statusKey(states?.[item.entity]?.state);
-  if (!ACTIVE.has(key)) return { key, remaining: null, progress: null };
+  let key = statusKey(states?.[item.entity]?.state);
+  if (key === "failed" && cancelled(hass, item)) key = "cancelled";
+  if (!ACTIVE.has(key)) return { key, remaining: null, progress: null, stage: null, layer: null };
 
   const progress = numberReading(states?.[item.printer?.progress]);
+  const printer = item.printer ?? {};
+  const stageReading = states?.[deviceEntity(hass, item, printer.stage, "stage", "_current_stage")];
+  const current = numberReading(states?.[deviceEntity(hass, item, printer.layer, "current_layer", "_current_layer")]);
+  const total = numberReading(states?.[deviceEntity(hass, item, printer.layers, "total_layers", "_total_layer_count")]);
   return {
     key,
-    remaining: remainingTime(states?.[item.printer?.remaining]),
+    remaining: remainingTime(states?.[printer.remaining]),
     progress: progress !== null && progress <= 100 ? progress : null,
+    stage: stageReading?.state === "printing" ? null : stateWords(hass, stageReading),
+    layer: current !== null && total ? [current, total] : null,
   };
 }
 

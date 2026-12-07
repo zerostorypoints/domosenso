@@ -14,7 +14,7 @@ test("a running printer reports compact remaining time and percentage", () => {
     [item.printer.remaining]: { state: "1.36666666666667", attributes: { unit_of_measurement: "h" } },
     [item.printer.progress]: { state: "37", attributes: { unit_of_measurement: "%" } },
   } };
-  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: "1h 22m", progress: 37 });
+  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: "1h 22m", progress: 37, stage: null, layer: null });
   hass.states[item.printer.remaining] = { state: "17", attributes: { unit_of_measurement: "min" } };
   assert.equal(printerStatus(hass, item).remaining, "17m");
 });
@@ -29,7 +29,7 @@ test("the tile keeps canonical states and drops stale telemetry from inactive st
     ["offline", "offline"], ["unavailable", "offline"], ["unknown", "offline"],
   ]) {
     hass.states[item.entity] = { state };
-    assert.deepEqual(printerStatus(hass, item), { key, remaining: null, progress: null });
+    assert.deepEqual(printerStatus(hass, item), { key, remaining: null, progress: null, stage: null, layer: null });
   }
 });
 
@@ -39,10 +39,47 @@ test("preparing and paused printers report valid zero progress, rejecting bad va
     [item.printer.progress]: { state: "0" },
     [item.printer.remaining]: { state: "", attributes: { unit_of_measurement: "min" } },
   } };
-  assert.deepEqual(printerStatus(hass, item), { key: "prepare", remaining: null, progress: 0 });
+  assert.deepEqual(printerStatus(hass, item), { key: "prepare", remaining: null, progress: 0, stage: null, layer: null });
   hass.states[item.entity].state = "pause";
   hass.states[item.printer.progress].state = "101";
-  assert.deepEqual(printerStatus(hass, item), { key: "pause", remaining: null, progress: null });
+  assert.deepEqual(printerStatus(hass, item), { key: "pause", remaining: null, progress: null, stage: null, layer: null });
+});
+
+test("the stage, layer and a live cancel come from the printer's device by translation key", () => {
+  const entities = {
+    [item.entity]: { entity_id: item.entity, device_id: "p2s" },
+    "sensor.p2s_stage_x": { entity_id: "sensor.p2s_stage_x", device_id: "p2s", translation_key: "stage" },
+    "sensor.p2s_layer": { entity_id: "sensor.p2s_layer", device_id: "p2s", translation_key: "current_layer" },
+    "sensor.p2s_layers": { entity_id: "sensor.p2s_layers", device_id: "p2s", translation_key: "total_layers" },
+    "binary_sensor.p2s_print_error": { entity_id: "binary_sensor.p2s_print_error", device_id: "p2s" },
+    "sensor.other_current_stage": { entity_id: "sensor.other_current_stage", device_id: "x1c" },
+  };
+  const hass = {
+    entities,
+    formatEntityState: ({ state }) => ({ calibrating_extrusion: "Kalibracja ekstruzji" })[state] ?? state,
+    states: {
+      [item.entity]: { state: "running" },
+      "sensor.p2s_stage_x": { state: "calibrating_extrusion" },
+      "sensor.p2s_layer": { state: "8" },
+      "sensor.p2s_layers": { state: "21" },
+      "sensor.other_current_stage": { state: "paused_user" },
+    },
+  };
+  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: null, progress: null,
+    stage: "Kalibracja ekstruzji", layer: [8, 21] });
+  // While printing the stage says nothing the layer does not; an untranslated stage reads as words.
+  hass.states["sensor.p2s_stage_x"].state = "printing";
+  assert.equal(printerStatus(hass, item).stage, null);
+  hass.states["sensor.p2s_stage_x"].state = "check_quick_release";
+  assert.equal(printerStatus(hass, item).stage, "Check quick release");
+  // A configured entity wins over the device's.
+  hass.states["sensor.mine"] = { state: "calibrating_extrusion" };
+  assert.equal(printerStatus(hass, { ...item, printer: { ...item.printer, stage: "sensor.mine" } }).stage, "Kalibracja ekstruzji");
+
+  hass.states[item.entity].state = "failed";
+  assert.equal(printerStatus(hass, item).key, "failed");
+  hass.states["binary_sensor.p2s_print_error"] = { state: "on", attributes: { code: "0300_400C" } };
+  assert.equal(printerStatus(hass, item).key, "cancelled");
 });
 
 function showHistory(t, hass, printer = {}, rotationHold, energy) {

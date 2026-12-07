@@ -350,7 +350,13 @@ status:
     task: sensor.printer_task_name
 ```
 
-The printer tile shows the current state, estimate and progress while a print is active.
+The printer tile shows the current state, estimate and progress while a print is active. Under the
+percentage it shows the printer's stage in Home Assistant's words ("Calibrating extrusion"), and the
+layer ("Layer 8 of 21") once it prints. The stage and layer entities are found on the status entity's
+device (Bambu Lab translation keys `stage`, `current_layer`, `total_layers`); `stage`, `layer` and
+`layers` name them where that finds none. The dishwasher tile shows the same lines: the share done,
+the programme phase (`phase`) and the remaining time. A paused printer or dishwasher shows its tile in
+the warning colour with the share done and the time on one line.
 Tap it to open the read-only print history for that Bambu Lab device. With a `task` entity,
 Recorder supplies recent completed or failed jobs when the printer's local file cache is empty.
 The history fills the screen width and groups prints by the day they ended, newest first. Each day

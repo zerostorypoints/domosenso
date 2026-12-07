@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.36.0 (2026-12-07): print history by day, with cancelled prints
+## 0.36.0 (2026-12-07): print history by day, live stage on the appliance tiles
 
 - The printer's history dialog fills the screen width. Prints are grouped by the day they ended
   (today, yesterday, then the weekday and date), each day with a 00–24 axis showing when the
@@ -13,8 +13,15 @@ Newest first. Each entry says what changed and what a home that already runs the
   instead of "Failed". The card reads the printer's `print_error` entity (code `0300_400C`) from
   Recorder; without that entity, or when Recorder does not have it, such prints stay "Failed".
 
+- The printer and dishwasher tiles show the share done a little smaller, the live stage under it
+  (the printer's stage, or its layer while it prints; the dishwasher's programme phase) and the
+  remaining time. A paused appliance shows in the warning colour. A print stopped by the user shows
+  as "Cancelled" on the tile as soon as the printer reports it.
+
 **Every home**: render, deploy (a new version directory holds the cards), reload the tablet. No
-input changes.
+input changes: a Bambu Lab printer's stage and layer entities are found on its device. Another
+printer integration can name them with the new optional `status.printer` inputs `stage`, `layer`
+and `layers`.
 
 ## 0.35.0 (2026-12-06): dishwasher progress, program name and exact claims
 
