@@ -23,6 +23,7 @@ import { attachGestures } from "./shell/gestures.js";
 import "./pages/ambient.js";
 import "./pages/home.js";
 import "./pages/air.js";
+import "./pages/climate.js";
 import "./pages/controls.js";
 import "./pages/settings.js";
 
