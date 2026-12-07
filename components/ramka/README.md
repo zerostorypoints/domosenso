@@ -882,3 +882,6 @@ actually happens to a command: `script.<prefix>_screen_on` and a probe that send
 `command_update_sensors` (the app refreshes its sensors; nothing shows on the screen). Home
 Assistant cannot restart the app; when it comes back, by itself or by hand, the next probe clears
 the problem and wakes a frame that presence left dark.
+While it is on, the clock card's condition line says the screen cannot wake and since when, so
+someone who touches a dark tablet learns why. No second Home Assistant is needed for that; a
+home that has one can watch the sensor there as well.

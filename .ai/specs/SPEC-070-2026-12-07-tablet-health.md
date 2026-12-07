@@ -54,6 +54,12 @@ The Companion app is the screen client: every wake, sleep and brightness change 
   reconnects.
 - With `alert_notify` set: `automation.<p>_screen_client_failed` alerts after
   `screen_client.alert_minutes` (default 15) of problem and once on recovery.
+- On the wall (amendment of 2026-12-07, the maintainer's choice of a first channel): the clock
+  card takes `health: binary_sensor.<p>_screen_client_problem`; while it is on, the condition line
+  says the screen cannot wake, in the error colour, ahead of a weather warning; the line below
+  starts with since when.
+  Both clock cards of the Ramka dashboard get it. Translations `card.clock.screen_client{,_since}`.
+  It works without a second Home Assistant; a dark screen shows it once someone touches it.
 - What HA cannot do: restart the Companion app or Android. That stays with the device side
   (HA Server supervision, Frame), tracked outside this spec.
 
