@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createStore } from "./store.js";
+
+const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl", back: "input_select.r_back",
+  approach: "input_select.r_ap", rotate: "input_boolean.r_rot", rotation: "input_text.r_rots", hidden: "input_text.r_hid",
+  theme: "input_select.r_theme", font: "input_select.r_font" };
+const base = { "input_select.r_ui": "ng", "input_text.r_page": "home", "input_select.r_pl": "left", "input_select.r_back": "tap",
+  "input_select.r_ap": "wake", "input_boolean.r_rot": "on", "input_text.r_rots": "air, plan", "input_text.r_hid": "light.a,light.b",
+  "input_select.r_theme": "dark", "input_select.r_font": "inter" };
+const mkHass = (over = {}, drop = []) => {
+  const calls = [];
+  const states = {};
+  for (const [id, v] of Object.entries({ ...base, ...over })) if (!drop.includes(id)) states[id] = { state: v, attributes: {} };
+  return { states, calls, callService: (d, s, data) => calls.push([d, s, data]) };
+};
+const clock = (t = 0) => { const f = () => t; f.set = (v) => { t = v; }; return f; };
+
+test("read maps helpers", () => {
+  const r = createStore({ helpers }).read(mkHass());
+  assert.equal(r.ui, "ng");
+  assert.deepEqual(r.route, { page: "home", sub: null });
+  assert.equal(r.rotate, true);
+  assert.deepEqual(r.rotation, ["air", "plan"]);
+  assert.deepEqual(r.hidden, ["light.a", "light.b"]);
+  assert.equal(r.frontend, null);
+  assert.deepEqual(r.missing, []);
+});
+test("empty hidden is empty list; missing lists absent helpers", () => {
+  const r = createStore({ helpers }).read(mkHass({ "input_text.r_hid": "" }, ["input_select.r_font"]));
+  assert.deepEqual(r.hidden, []);
+  assert.deepEqual(r.missing, ["input_select.r_font"]);
+});
+test("writes pick the service by domain", () => {
+  const s = createStore({ helpers }); const h = mkHass();
+  s.setUi(h, "classic"); s.go(h, "air"); s.setOption(h, "rotate", false); s.setOption(h, "rotate", true);
+  s.setOption(h, "hidden", ["light.a", "light.c"]); s.setOption(h, "theme", "light");
+  assert.deepEqual(h.calls, [
+    ["input_select", "select_option", { entity_id: "input_select.r_ui", option: "classic" }],
+    ["input_text", "set_value", { entity_id: "input_text.r_page", value: "air" }],
+    ["input_boolean", "turn_off", { entity_id: "input_boolean.r_rot" }],
+    ["input_boolean", "turn_on", { entity_id: "input_boolean.r_rot" }],
+    ["input_text", "set_value", { entity_id: "input_text.r_hid", value: "light.a,light.c" }],
+    ["input_select", "select_option", { entity_id: "input_select.r_theme", option: "light" }],
+  ]);
+});
+test("store ignores its own echo", () => {
+  const now = clock(1000);
+  const s = createStore({ helpers }, { now }); const h = mkHass();
+  s.go(h, "air");
+  assert.equal(s.read(h).route.page, "air");            // optimistic
+  now.set(1500);
+  assert.equal(s.read(mkHass({ "input_text.r_page": "home" })).route.page, "air");   // stale echo
+  assert.equal(s.read(mkHass({ "input_text.r_page": "air" })).route.page, "air");    // applied
+  assert.equal(s.read(mkHass({ "input_text.r_page": "home" })).route.page, "home");  // applied, then changed
+});
+test("a different new value (an automation) wins over the pending write", () => {
+  const now = clock(0);
+  const s = createStore({ helpers }, { now });
+  s.go(mkHass(), "air");
+  assert.equal(s.read(mkHass({ "input_text.r_page": "climate" })).route.page, "climate");
+});
+test("the pending write expires after 2 s", () => {
+  const now = clock(0);
+  const s = createStore({ helpers }, { now });
+  s.go(mkHass(), "air");
+  now.set(2500);
+  assert.equal(s.read(mkHass()).route.page, "home");
+});
