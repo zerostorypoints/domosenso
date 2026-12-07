@@ -9,6 +9,7 @@
 import { makeContext } from "./core/context.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace } from "./design/tokens.js";
+import { readDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
@@ -77,6 +78,7 @@ class RamkaApp extends HTMLElement {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
     this._config = config;
+    this._deviceChecked = false;
     this._frontendSeen = undefined;
     this._store = createStore(config);
     this._shown = {};
@@ -87,6 +89,7 @@ class RamkaApp extends HTMLElement {
     const prev = this._hass;
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
+    this._maybeOpenDeviceScreen();
     this._render(prev);
   }
 
@@ -117,6 +120,21 @@ class RamkaApp extends HTMLElement {
     if (this._config.start_path) window.history.pushState(null, "", this._config.start_path);
     window.location.reload();
     return true;
+  }
+
+  // iOS "Add to Home Screen" opens the default dashboard's first view, never this device's own. A
+  // screen remembered on this device (settings, "This device") is opened once per load, in the same
+  // dashboard; only when the config has a start_path (a screen of the NG dashboard exists) and the
+  // id looks like a view path, so a stale id cannot strand the device on a missing view.
+  _maybeOpenDeviceScreen() {
+    if (this._deviceChecked || !this._config) return;
+    this._deviceChecked = true;
+    const id = readDeviceScreen(this._config.lang);
+    if (!id || id === this._config.screen?.id || !this._config.start_path || !SCREEN_ID.test(id)) return;
+    const dash = window.location.pathname.split("/").filter(Boolean)[0];
+    if (!dash) return;
+    window.history.replaceState(null, "", `/${dash}/${id}`);
+    window.dispatchEvent(new window.CustomEvent("location-changed", { detail: { replace: true } }));
   }
   get hass() { return this._hass; }
 

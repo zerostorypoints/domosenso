@@ -996,6 +996,13 @@
         "title": "Interfejs",
         "classic": "Dzisiejsza Ramka",
         "ng": "Ramka NG"
+      },
+      "device": {
+        "title": "To urządzenie",
+        "sub": "Który ekran otwiera ta przeglądarka; zapamiętane tylko na tym urządzeniu",
+        "set": "Otwieraj ten ekran na tym urządzeniu",
+        "forget": "Zapomnij",
+        "current": "Otwiera ekran {screen}"
       }
     },
     "empty": {

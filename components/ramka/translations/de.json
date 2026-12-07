@@ -996,6 +996,13 @@
         "title": "Oberfläche",
         "classic": "Die heutige Ramka",
         "ng": "Ramka NG"
+      },
+      "device": {
+        "title": "Dieses Gerät",
+        "sub": "Welchen Bildschirm dieser Browser öffnet; nur auf diesem Gerät gemerkt",
+        "set": "Diesen Bildschirm auf diesem Gerät öffnen",
+        "forget": "Vergessen",
+        "current": "Öffnet den Bildschirm {screen}"
       }
     },
     "empty": {

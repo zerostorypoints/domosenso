@@ -451,3 +451,35 @@ test("in the Dashboard a swipe left or right steps the page's views; up and down
   swipe([300, 200], [200, 200]);
   assert.deepEqual(steps, [1, -1]);
 });
+
+// ---- This device: the screen remembered in localStorage (settings, "This device") -------------------
+
+function deviceApp(stored, config = {}) {
+  const log = [];
+  const rs = window.history.replaceState;
+  window.history.replaceState = (s, t, path) => log.push(["replace", path]);
+  const onLoc = (e) => log.push(["location-changed", e.detail?.replace]);
+  window.addEventListener("location-changed", onLoc);
+  window.localStorage.removeItem("ramka-ng-device-screen:en");
+  if (stored != null) window.localStorage.setItem("ramka-ng-device-screen:en", stored);
+  const restore = () => { window.history.replaceState = rs; window.removeEventListener("location-changed", onLoc); window.localStorage.removeItem("ramka-ng-device-screen:en"); };
+  return { log, restore, config: { ...CONFIG, start_path: "/ramka-start-en/wall", ...config } };
+}
+
+test("a screen remembered on this device is opened once, in this dashboard", () => {
+  const { log, restore, config } = deviceApp("ipad");
+  try {
+    window.history.pushState(null, "", "/ramka-ng-en/wall");
+    const app = appOf(hassOf(), config);
+    assert.deepEqual(log, [["replace", "/ramka-ng-en/ipad"], ["location-changed", true]]);
+    app.hass = hassOf();
+    assert.equal(log.length, 2, "once per load");
+  } finally { restore(); }
+});
+
+test("nothing is opened for this screen's own id, a bad id, a missing start_path or nothing stored", () => {
+  for (const [stored, over] of [["wall", {}], ["../x", {}], ["ipad", { start_path: undefined }], [null, {}]]) {
+    const { log, restore, config } = deviceApp(stored, over);
+    try { window.history.pushState(null, "", "/ramka-ng-en/wall"); appOf(hassOf(), config); assert.deepEqual(log, [], String(stored)); } finally { restore(); }
+  }
+});

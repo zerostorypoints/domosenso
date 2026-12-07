@@ -9,6 +9,7 @@ import { esc } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { fontStack } from "../design/tokens.js";
 import { registerPage } from "../shell/pages.js";
+import { readDeviceScreen, writeDeviceScreen } from "../core/device-screen.js";
 
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
 const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar"];
@@ -109,6 +110,15 @@ registerPage("settings", {
           + `<div class="fontrow" data-set="font">${[["geist", "ng.settings.look.geist"], ["system", "ng.settings.look.system"], ["own", "ng.settings.look.own"]].map(([v, k]) =>
             `<button data-v="${v}" aria-pressed="${v === font}"><b style="font-family:${esc(fontStack(v))}">21:13 Aa</b><span>${esc(t(k))}</span></button>`).join("")}</div>`),
       ];
+      const lang = ctx.config?.lang || "en";
+      const here = ctx.config?.screen?.id;
+      const mine = readDeviceScreen(lang);
+      if (here) {
+        cards.push(card("home", t("ng.settings.device.title"), mine ? t("ng.settings.device.current", { screen: mine }) : t("ng.settings.device.sub"),
+          `<div class="seg wide" data-device>`
+          + `<button data-dev-act="set" aria-pressed="${mine === here}">${esc(t("ng.settings.device.set"))}</button>`
+          + `<button data-dev-act="forget"${mine ? "" : " disabled"}>${esc(t("ng.settings.device.forget"))}</button></div>`));
+      }
       if (hasFrontend) {
         cards.push(card("settings", t("ng.settings.frontend.title"), "",
           seg("frontend", [["classic", t("ng.settings.frontend.classic")], ["ng", t("ng.settings.frontend.ng")]], eff("frontend") || "classic")));
@@ -119,6 +129,15 @@ registerPage("settings", {
     const onClick = (e) => {
       const path = e.composedPath?.() ?? [e.target];
       const hit = (sel) => path.find((n) => n?.nodeType === 1 && n.matches?.(sel));
+      const act = hit("[data-dev-act]");
+      if (act) {
+        if (!act.disabled) {
+          const lang = ctx.config?.lang || "en";
+          writeDeviceScreen(lang, act.dataset.devAct === "set" ? ctx.config?.screen?.id : null);
+          draw();
+        }
+        return;
+      }
       const b = hit("[data-set] button[data-v]");
       if (b && !b.disabled) {
         const set = b.closest("[data-set]").dataset.set;

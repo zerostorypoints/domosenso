@@ -996,6 +996,13 @@
         "title": "Frontend",
         "classic": "Today's Ramka",
         "ng": "Ramka NG"
+      },
+      "device": {
+        "title": "This device",
+        "sub": "Which screen this browser opens; remembered on this device only",
+        "set": "Open this screen on this device",
+        "forget": "Forget",
+        "current": "Opens the {screen} screen"
       }
     },
     "empty": {

@@ -163,3 +163,19 @@ test("two devices with one label say their kind", () => {
   const { host } = setup({ cfg: config({ devices }) });
   assert.deepEqual([...host.querySelectorAll("[data-dev]")].map((c) => c.textContent.trim()), ["Kitchen light", "Kitchen blinds", "Office"]);
 });
+
+test("This device remembers this screen in localStorage and forgets it", () => {
+  const key = "ramka-ng-device-screen:en";
+  window.localStorage.removeItem(key);
+  const { host, click, refresh } = setup();
+  const act = (a) => host.querySelector(`[data-dev-act="${a}"]`);
+  assert.equal(act("forget").disabled, true);
+  click('[data-dev-act="set"]');
+  assert.equal(window.localStorage.getItem(key), "wall");
+  assert.equal(act("set").getAttribute("aria-pressed"), "true");
+  assert.equal(act("forget").disabled, false);
+  refresh();
+  click('[data-dev-act="forget"]');
+  assert.equal(window.localStorage.getItem(key), null);
+  assert.equal(act("forget").disabled, true);
+});
