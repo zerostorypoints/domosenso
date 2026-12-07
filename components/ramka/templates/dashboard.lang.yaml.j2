@@ -396,6 +396,8 @@ views:
           # forecast card spends its space on the coming days.
           - type: custom:clock-weather-card
             weather: [[ inputs.weather ]]
+            # SPEC-070: a screen that cannot wake, said on the wall.
+            health: binary_sensor.[[ p ]]_screen_client_problem
             grid_options: {columns: [[ clock_columns ]], rows: 4}
           [%- if power_meters %]
           # Every power meter's live draw side by side (its voltage under it, where it has one); a
@@ -462,6 +464,8 @@ views:
         cards:
           - type: custom:clock-weather-card
             weather: [[ inputs.weather ]]
+            # SPEC-070: a screen that cannot wake, said on the wall.
+            health: binary_sensor.[[ p ]]_screen_client_problem
             forecast: 4
             # SPEC-056 amendment 1: the most severe weather warning in the condition line, while the
             # weather banner is on (its setting); the floating banner stays off this page.

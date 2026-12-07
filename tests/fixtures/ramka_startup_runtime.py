@@ -26,8 +26,10 @@ PACKAGE = yaml.safe_load(Path('/fixture/package.yaml').read_text())
 CONTROLLER = next(a for a in PACKAGE['automation'] if a['id'] == 'ramka_reconcile_after_start')
 PRESENCE = CONTROLLER['actions'][-1]['choose'][0]['conditions'][0]['entity_id']
 WAKE = PACKAGE['script']['ramka_screen_on']
-BATTERY = 'sensor.' + re.search(r'states.sensor.([a-z0-9_]+)', WAKE['sequence'][0]['value_template'])[1]
-NOTIFY = next(step['action'] for step in WAKE['sequence'] if step.get('action', '').startswith('notify.'))
+# The commands live in screen_send (SPEC-070); screen_on calls it and records the result.
+SEND = PACKAGE['script']['ramka_screen_send']
+BATTERY = 'sensor.' + re.search(r'states.sensor.([a-z0-9_]+)', SEND['sequence'][0]['value_template'])[1]
+NOTIFY = next(step['action'] for step in SEND['sequence'] if step.get('action', '').startswith('notify.'))
 
 
 def walk(node):
@@ -74,6 +76,15 @@ async def check(mode='ambient', presence='on', failures=2, arrive=False, disappe
             pass
 
         hass.services.async_register(*NOTIFY.split('.', 1), notify)
+        real_send = Script(hass, cv.SCRIPT_SCHEMA(SEND['sequence']), 'screen send fixture',
+                           'script', script_mode=SEND['mode'])
+
+        async def send_service(call):
+            result = await real_send.async_run(context=call.context)
+            return result.service_response if result is not None else None
+
+        hass.services.async_register('script', 'ramka_screen_send', send_service,
+                                     supports_response=SupportsResponse.OPTIONAL)
         real_wake = Script(hass, cv.SCRIPT_SCHEMA(WAKE['sequence']), 'screen fixture',
                            'script', script_mode=WAKE['mode'])
 

@@ -58,6 +58,8 @@
       "nothingToDo": "Nic do zrobienia"
     },
     "clock": {
+      "screen_client": "Ekran się nie wybudza",
+      "screen_client_since": "od {time}",
       "wind": "wiatr {speed} {unit}",
       "wind_judged": "{level}, {speed} km/h",
       "wind_gust": "porywy {gust}",
