@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOKENS, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
+import { TOKENS, FAR_AMBIENT, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
 
 test("night colours (sharp)", () => {
   const n = TOKENS.night;
@@ -134,4 +134,23 @@ test("resolveLook: the first value naming a look wins, else sharp", () => {
   assert.equal(resolveLook(null, "editorial", "warm"), "editorial");
   assert.equal(resolveLook("neon", "", "warm"), "warm");
   assert.equal(resolveLook(null, "", undefined), "sharp");
+});
+
+test("Ambient across the room: larger notes, labels and secondary values; near, hand and the Dashboard unchanged", () => {
+  const px = (css, k) => Number(css.match(new RegExp(`${k}:\\s*([\\d.]+)px;(?![^]*${k}:)`))?.[1]);
+  const base = (k) => parseFloat(TOKENS.scale[k]);
+  const far = tokenCss("dark", "ambient", "far");
+  const ratio = (k) => px(far, k) / base(k);
+  for (const k of ["--t-sub", "--t-cap"]) assert.ok(ratio(k) >= 1.3 && ratio(k) <= 1.4, `${k} ${ratio(k)}`);
+  assert.ok(ratio("--t-body") >= 1.2 && ratio("--t-body") <= 1.3);
+  assert.ok(ratio("--t-title") >= 1.15 && ratio("--t-title") <= 1.25);
+  for (const k of ["--v-s", "--v-xs"]) assert.ok(ratio(k) >= 1.2 && ratio(k) <= 1.3, `${k} ${ratio(k)}`);
+  assert.deepEqual(Object.keys(FAR_AMBIENT).sort(), ["--t-body", "--t-cap", "--t-sub", "--t-title", "--v-s", "--v-xs"]);
+  // the hero values and the header's own sizes stay
+  assert.equal(px(far, "--v-hero"), base("--v-hero"));
+  assert.equal(px(far, "--t-amb-title"), base("--t-amb-title"));
+  for (const [ui, place] of [["ambient", "near"], ["ambient", "hand"], ["dashboard", "far"], ["dashboard", "near"]]) {
+    const css = tokenCss("dark", ui, place);
+    for (const k of Object.keys(FAR_AMBIENT)) assert.equal(px(css, k), base(k), `${ui}/${place} ${k}`);
+  }
 });

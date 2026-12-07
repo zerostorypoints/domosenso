@@ -39,9 +39,10 @@ export function headerHtml(ctx, { page, items, now }) {
 export const HEADER_CSS = `
 .top { display: flex; align-items: center; gap: 16px; padding: 0 4px; min-width: 0; }
 .tl { display: flex; align-items: baseline; gap: 16px; min-width: 0; flex: 1 1 auto; }
-.top h1 { margin: 0; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
+.top h1 { margin: 0; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top p { margin: 0; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 1 auto; min-width: 0; }
+/* The right shrinks only by the pill's label (min-width: auto keeps the clock, the weather and Controls whole); the title gives way first. */
+.right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 1 auto; min-width: auto; }
 .wx { display: flex; align-items: center; gap: 8px; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; flex: none; }
 .wx svg.i { width: 20px; height: 20px; }
 .time { font-size: var(--t-clock); font-weight: 300; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }

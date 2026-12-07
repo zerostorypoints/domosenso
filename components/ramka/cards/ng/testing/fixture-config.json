@@ -25,6 +25,7 @@
     "hidden": "input_text.ramka_ng_wall_hidden",
     "theme": "input_select.ramka_ng_wall_theme",
     "font": "input_select.ramka_ng_wall_font",
+    "look": "input_select.ramka_ng_wall_look",
     "frontend": "input_select.ramka_ng_wall_frontend"
   },
   "attention": "sensor.ramka_attention",

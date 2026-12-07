@@ -147,6 +147,14 @@ export const TOKENS = {
   },
 };
 
+// Ambient across the room is read from a few metres: its notes, labels and secondary values grow
+// (captions and subtitles ~1.35x, body ~1.25x, titles ~1.2x, the small values ~1.25x). Close up
+// (near, hand) and the Dashboard keep the scale above.
+export const FAR_AMBIENT = {
+  "--t-title": "22px", "--t-body": "20px", "--t-sub": "19px", "--t-cap": "17.5px",
+  "--v-s": "40px", "--v-xs": "30px",
+};
+
 // The look a value names, or the default for anything else.
 export const lookOf = (v) => (LOOK_IDS.includes(v) ? v : DEFAULT_LOOK);
 
@@ -177,9 +185,11 @@ const decls = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v};`).join(" ");
 export const clockSize = (ui, placement) => (ui === "ambient" ? (placement === "far" ? 84 : 64) : 30);
 
 // The font setting picks the stack (geist, system, own); without one the Ramka's own Geist.
+// Ambient across the room adds FAR_AMBIENT over the scale.
 // The look's tokens come after the scale, so a look may change a size (editorial's wider gap).
 export function tokenCss(theme, ui, placement, font = "geist", look = DEFAULT_LOOK) {
-  return `:host { ${decls(TOKENS.scale)} ${decls(lookTokens(look, theme))} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
+  const far = ui === "ambient" && placement === "far" ? ` ${decls(FAR_AMBIENT)}` : "";
+  return `:host { ${decls(TOKENS.scale)}${far} ${decls(lookTokens(look, theme))} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
 }
 
 // A constructable stylesheet where the environment has one; otherwise an object carrying the same text.

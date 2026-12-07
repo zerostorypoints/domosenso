@@ -42,6 +42,7 @@
     page: q.get("page") || "home",
     placement: q.get("placement") || "far",
     theme: q.get("theme") === "light" ? "light" : "dark",
+    look: q.get("look") || "",    // the screen's look helper
   };
   const finish = (extra = []) => {
     const problems = [...window.__errors, ...extra];
@@ -50,20 +51,28 @@
   try {
     const config = await (await fetch("./fixture-config.json")).json();
     if (q.get("nosensor") === "1") config.rooms = [];
-    if (q.get("look")) config.look = q.get("look");
     config.screen = { ...config.screen, placement: opts.placement };
     const { makeHass } = await import("./fixture-hass.mjs");
     // The app and its pages: a page registers itself when its module loads.
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
     const app = document.querySelector("ramka-app");
     app.setConfig(config);
-    // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover.
-    const pausePlayer = (h) => { if (q.get("music") !== "paused") return h;
+    // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover;
+    // ?music=idle: nothing plays at all.
+    const music = q.get("music");
+    const pausePlayer = (h) => { if (music !== "paused" && music !== "idle") return h;
       const states = { ...h.states };
-      for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = { ...states[id], state: "paused" };
+      for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = music === "idle" ? { state: "idle", attributes: { friendly_name: states[id].attributes?.friendly_name } } : { ...states[id], state: "paused" };
       for (const id of Object.keys(states)) if (id.startsWith("binary_sensor.") && id.endsWith("_media_playing")) states[id] = { ...states[id], state: "off" };
       return { ...h, states }; };
-    app.hass = pausePlayer(makeHass(config, opts, (h) => { app.hass = pausePlayer(h); }));
+    // ?attn=<n>: n attention items (the first a CO₂ item, then wind warnings), for the pill.
+    const attn = Number(q.get("attn")) || 0;
+    const withAttn = (h) => { if (!attn || !config.attention) return h;
+      const items = Array.from({ length: attn }, (_, i) => i === 0
+        ? { key: "air_home", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Home", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" }
+        : { key: `w${i}`, icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "attn", since: "2026-12-06T20:00:00Z" });
+      return { ...h, states: { ...h.states, [config.attention]: { state: String(attn), attributes: { items } } } }; };
+    app.hass = withAttn(pausePlayer(makeHass(config, opts, (h) => { app.hass = withAttn(pausePlayer(h)); })));
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
     await new Promise((r) => setTimeout(r, 2500));
     const extra = [];

@@ -43,12 +43,14 @@ export function pillHtml(ctx, items) {
     + `<span class="lbl">${esc(text)}</span><span class="n">${count}</span></button>`;
 }
 
-// On screen: a label that does not fit whole turns the pill compact (icon and count).
+// On screen: a label that does not fit whole, or a page title cut short beside it, turns the pill
+// compact (icon and count): the title comes before the pill's words.
 export function markCompact(root) {
   const pill = root?.querySelector?.(".attn");
   const lbl = pill?.querySelector(".lbl");
   if (!lbl || pill.hasAttribute("data-compact")) return;
-  if (lbl.scrollWidth > lbl.clientWidth + 1) pill.setAttribute("data-compact", "");
+  const cut = (el) => !!el && el.scrollWidth > el.clientWidth + 1;
+  if (cut(lbl) || cut(root.querySelector("h1"))) pill.setAttribute("data-compact", "");
 }
 
 // The pill is as tall as its neighbour (the Controls entry in Ambient, --h-amb-ctl; --h-ctl in the
@@ -61,6 +63,7 @@ export const PILL_CSS = `
 .attn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--alert); flex: none; }
 .attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; }
 .attn .n { display: none; font-variant-numeric: tabular-nums; }
+.attn[data-compact] { flex: none; }
 .attn[data-compact] .lbl { display: none; }
 .attn[data-compact] .n { display: inline; }
 .stage[data-ui="ambient"] .attn { height: var(--h-amb-ctl); padding: 0 18px; border-radius: 18px; }

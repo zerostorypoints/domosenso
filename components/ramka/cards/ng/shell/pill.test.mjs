@@ -70,6 +70,16 @@ test("markCompact: a label overflowing on screen turns the pill compact", () => 
   assert.ok(host.querySelector(".attn").hasAttribute("data-compact"));
 });
 
+test("markCompact: a page title cut short beside the pill turns the pill compact", () => {
+  const host = document.createElement("div");
+  host.innerHTML = `<h1>Sunday 6 December</h1>${pillHtml(ctxOf([]), [item("a", null)])}`;
+  const h1 = host.querySelector("h1");
+  Object.defineProperty(h1, "clientWidth", { value: 60 });
+  Object.defineProperty(h1, "scrollWidth", { value: 300 });
+  markCompact(host);
+  assert.ok(host.querySelector(".attn").hasAttribute("data-compact"));
+});
+
 test("proportions: Ambient's pill is as tall as the Controls entry, body type, an 18 px icon, a quiet coral tint", () => {
   const rule = (css, sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]="]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
   const height = (r) => r.match(/(?:^|[;\s])height:\s*([^;]+);/)?.[1].trim();
