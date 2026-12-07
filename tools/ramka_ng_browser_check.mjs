@@ -13,7 +13,7 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -115,7 +115,17 @@ export function serve(root = ROOT) {
 
 function chrome(bin, args, profile) {
   const common = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`, "--virtual-time-budget=6000"];
-  return spawnSync(bin, [...common, ...args], { encoding: "utf8", timeout: 90000, maxBuffer: 64 * 1024 * 1024 });
+  // Asynchronous on purpose: the static server lives in this process, and a synchronous spawn would
+  // block the event loop it needs to answer Chrome's requests.
+  return new Promise((resolve) => {
+    const child = spawn(bin, [...common, ...args]);
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.stderr.on("data", (d) => { stderr += d; });
+    const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
+    child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
+    child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+  });
 }
 
 export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
@@ -130,8 +140,8 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     for (const c of cases) {
       const url = caseUrl(base, c);
       const size = `--window-size=${c.width},${c.height}`;
-      const shot = chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
-      const dom = chrome(bin, ["--dump-dom", size, url], profile);
+      const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
+      const dom = await chrome(bin, ["--dump-dom", size, url], profile);
       const verdict = dom.status === 0 ? parseVerdict(dom.stdout) : { ok: false, message: `chrome exited ${dom.status}: ${(dom.stderr || dom.error?.message || "").slice(-200)}` };
       const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
       const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;
