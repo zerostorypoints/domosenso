@@ -1,9 +1,9 @@
 // The Climate page's Rooms: each room's temperature now, large, with its humidity and this week's
-// range under the name, a bar in its series colour; the outside last, in the outside's colour. The
-// week comes from climate-data.js with the chart's series set (one call shared by both).
+// range under the name, a bar in its series colour. The rooms only: the outside has its own card on
+// the page (outside-detail.js) and its band in the chart. The week comes from climate-data.js with
+// the chart's series set (one call shared by both, so `outside` is passed for its id).
 //
-//   opts: { rooms: [{name, temperature, humidity?, color}], outside?: {temperature?, humidity?},
-//           weather?: weather entity (the outside's value and humidity without a sensor), now?: () => Date }
+//   opts: { rooms: [{name, temperature, humidity?, color}], outside?: {temperature?}, now?: () => Date }
 import { attach, esc, header, value, numberOf } from "./base.js";
 import { weekly, seriesIds, spanOf, rangeText, WEEK } from "./climate-data.js";
 
@@ -26,28 +26,16 @@ const CSS = `
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const rooms = (opts.rooms ?? []).filter((r) => r.temperature);
-  const outside = opts.outside ?? {};
-  const weather = opts.weather ?? null;
-  const hasOutside = !!(outside.temperature || weather);
   const ids = seriesIds(rooms, opts.outside);
   const now = () => opts.now?.() ?? new Date();
   let rows = null, asked = null;
 
   const row = (color, name) => `<div class="rm"><span class="bar" style="background:${esc(color)}"></span><span class="n">${esc(name)}</span><span class="v"></span><span class="h"></span></div>`;
   body.innerHTML = `${header(ctx.t("ng.climate.rooms"), ctx.t("ng.climate.rooms_sub"), false)}<div class="rows">${
-    rooms.map((r) => row(r.color, r.name)).join("")}${hasOutside ? row("var(--out)", ctx.t("ng.climate.outside")) : ""}</div>`;
+    rooms.map((r) => row(r.color, r.name)).join("")}</div>`;
   const items = [...body.querySelectorAll(".rm")];
 
   const sensor = (id) => (id ? numberOf(ctx.state(id)) : null);
-  function outsideNow() {
-    const w = weather ? ctx.state(weather) : null;
-    const attr = (k) => (w?.available && Number.isFinite(Number(w.attrs[k])) ? Number(w.attrs[k]) : null);
-    return {
-      t: outside.temperature ? sensor(outside.temperature) : attr("temperature"),
-      h: outside.humidity ? sensor(outside.humidity) : attr("humidity"),
-    };
-  }
-
   function fill(item, t, h, id) {
     item.querySelector(".v").innerHTML = t == null ? "—" : `${value(t, 1)}<small>°</small>`;
     const span = id && rows ? spanOf(rows[id], now().getTime() - WEEK, t) : null;
@@ -57,10 +45,6 @@ export function mount(host, ctx, opts = {}) {
 
   function draw() {
     rooms.forEach((r, i) => fill(items[i], sensor(r.temperature), sensor(r.humidity), r.temperature));
-    if (hasOutside) {
-      const o = outsideNow();
-      fill(items[rooms.length], o.t, o.h, outside.temperature);
-    }
   }
 
   function update(c) {
@@ -78,6 +62,6 @@ export function mount(host, ctx, opts = {}) {
   return {
     update,
     destroy() { body.remove(); },
-    entities: [...rooms.flatMap((r) => [r.temperature, r.humidity]), outside.temperature, outside.humidity, weather].filter(Boolean),
+    entities: rooms.flatMap((r) => [r.temperature, r.humidity]).filter(Boolean),
   };
 }

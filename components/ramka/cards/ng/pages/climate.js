@@ -85,7 +85,8 @@ export const CLIMATE = {
       if (withOutside) mounted.push(widget(outsideDetail, div("cout", pair), { weather, outside, pressure: climate.pressure }));
       if (withHumidity) mounted.push(widget(humidity, div("chum", pair), { rooms }));
       pair.classList.toggle("one", withOutside !== withHumidity);
-      mounted.push(widget(list, roomsHost, { rooms, outside, weather }));
+      // The rooms only: the outside is the Outside card's (outside passes for the shared week's series).
+      mounted.push(widget(list, roomsHost, { rooms, outside }));
     }
 
     function update(c) {

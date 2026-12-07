@@ -31,25 +31,27 @@ function weekHass(calls) {
   return hass;
 }
 
-test("rooms list: each room now, its humidity and the week's range; the outside last", async () => {
+test("rooms list: each room now, its humidity and the week's range; no Outside row (the page's Outside card has it)", async () => {
   const calls = [];
   const host = hostOf();
   const w = rooms(host, ctxOf(weekHass(calls)), { rooms: ROOMS, outside: { temperature: "sensor.out_t", humidity: "sensor.out_h" }, weather: "weather.home", now: () => NOW });
   assert.match(text(host), /^Rooms now, and this week's range Living room 22.0° 39 % Bedroom 21.8° 45 %/);
   await tick();
   assert.equal(text(host), "Rooms now, and this week's range Living room 22.0° 39 %, 21.2–22.6° Bedroom 21.8° 45 %, 19.4–22.0° "
-    + "Hallway 20.6° 20.1–23.3° Outside −0.3° 90 %, −4.1 to 6.8°");
+    + "Hallway 20.6° 20.1–23.3°");
   assert.deepEqual([...host.shadowRoot.querySelectorAll(".bar")].map((b) => b.getAttribute("style")),
-    ["background:var(--s1)", "background:var(--s2)", "background:var(--s3)", "background:var(--out)"]);
+    ["background:var(--s1)", "background:var(--s2)", "background:var(--s3)"]);
+  assert.deepEqual(w.entities.includes("sensor.out_t") || w.entities.includes("weather.home"), false);
   assert.deepEqual(calls.filter((c) => c.type === "recorder/statistics_during_period")[0].statistic_ids,
     ["sensor.bed_t", "sensor.hall_t", "sensor.living_t", "sensor.out_t"]);
   w.destroy();
 });
 
-test("rooms list without an outside sensor reads the weather service", () => {
+test("rooms list with only the weather service: still no Outside row", () => {
   const host = hostOf();
   rooms(host, ctxOf(demoHass(OVER)), { rooms: ROOMS.slice(0, 1), weather: "weather.home", now: () => NOW });
-  assert.match(text(host), /Outside −1.0° 88 %$/);
+  assert.doesNotMatch(text(host), /Outside/);
+  assert.equal(host.shadowRoot.querySelectorAll(".rm").length, 1);
 });
 
 test("outside: value, condition, feels like, humidity, wind, pressure and the frost sentence", async () => {

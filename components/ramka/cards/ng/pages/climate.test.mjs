@@ -91,14 +91,16 @@ test("the settings page's widgets replace the rooms, and a change rebuilds the c
   const host = hostOf(600, 300);
   const page = CLIMATE.mount(host, ctx, { widget: w.widget });
   const names = () => [...host.querySelector(".crooms").shadowRoot.querySelectorAll(".rm .n")].map((n) => n.textContent);
-  assert.deepEqual(names(), ["Study", "Outside"]);
+  assert.deepEqual(names(), ["Study"]);
   // No room has a humidity: the outside card alone fills the pair.
   assert.ok(host.querySelector(".cpair").classList.contains("one"));
   const hass2 = demoHass({ "sensor.r_climate_rooms": st(1, { rooms: [] }) });
   const ctx2 = ctxOf(hass2);
   w.setCtx(ctx2);
   page.update(ctx2);
-  assert.deepEqual(names(), ["Living room", "Bedroom", "Outside"]);
+  assert.deepEqual(names(), ["Living room", "Bedroom"]);
+  // Outside once: its own card, not a row of the rooms list.
+  assert.equal([...host.querySelectorAll(".cout")].length, 1);
   assert.equal(w.live.size, 4);
 });
 
