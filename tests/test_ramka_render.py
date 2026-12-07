@@ -21,12 +21,33 @@ def demo_inputs() -> dict:
     return yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
 
 
+def without_frontend_condition(package):
+    """The package as the classic frontend runs it: SPEC-070's `_frontend` condition (true under classic,
+    first in the movers' conditions or sequence, rendered only with a tablet NG screen) taken out, so the
+    classic tests read the same structure with and without `ng`. tests/test_ramka_ng.py checks where it is."""
+    if not isinstance(package, dict):
+        return package
+    first = lambda items: (isinstance(items, list) and items and isinstance(items[0], dict)
+                           and items[0].get("condition") == "template"
+                           and "_frontend', 'ng')" in str(items[0].get("value_template")))
+    for script in (package.get("script") or {}).values():
+        if first(script.get("sequence")):
+            script["sequence"] = script["sequence"][1:]
+    for automation in package.get("automation") or []:
+        if first(automation.get("conditions")):
+            automation["conditions"] = automation["conditions"][1:]
+    return package
+
+
 def render(tmp_path, inputs) -> dict[str, object]:
     out = tmp_path / "out"
     dr.render_component(COMP, inputs, out)
     # libyaml: the pure-Python loader takes most of a render test's time on these files.
-    return {p.name: yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
-            for p in sorted(out.glob("*.yaml"))}
+    files = {p.name: yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+             for p in sorted(out.glob("*.yaml"))}
+    if "package.yaml" in files:
+        files["package.yaml"] = without_frontend_condition(files["package.yaml"])
+    return files
 
 
 def texts(tmp_path, inputs) -> dict[str, str]:
@@ -1126,7 +1147,9 @@ def test_settings_helpers_stable_ids(plain, demo):
                                 re.split(r",\s*(?![^{]*\})", manifest["provides"]["automations"].split(", with")[0])))
     rendered = defined_entities(demo["package.yaml"])
     assert {e for e in rendered if not e.startswith("automation.")} <= provided
-    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync", "ramka_ng_seed"} <= automations
+    automations_rendered = {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")}
+    # The NG automations (SPEC-070) are listed after "with ng also" in the manifest.
+    assert automations_rendered - {"ramka_charger_failed", "ramka_battery_hot", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} - {e for e in automations_rendered if e.startswith("ramka_ng_")} <= automations
     assert "with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync," in manifest["provides"]["automations"]
     assert "audition" not in json.dumps(manifest["provides"]) and "audition" not in json.dumps(demo["package.yaml"])
 
@@ -1372,9 +1395,10 @@ def test_fallbacks_equal_the_defaults(tmp_path, demo):
     for text, defaults in cases:
         found = FALLBACK.findall(text)
         assert {e for e, _ in found} >= {f"input_number.ramka_{k}" for k in PRESENCE_NUMBERS}
-        # State helpers (the plant page on screen) are no settings and have no default.
+        # State helpers (the plant page on screen) are no settings and have no default; nor are the NG
+        # screens' helpers (SPEC-070), seeded by their own automation.
         for entity, fallback in found:
-            if entity not in STATE_HELPERS:
+            if entity not in STATE_HELPERS and "_ng_" not in entity:
                 assert float(fallback) == float(defaults[entity]), entity
 
 

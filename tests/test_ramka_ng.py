@@ -152,3 +152,113 @@ def test_ng_helpers_are_in_the_contract():
     ids = [e["id"] for e in manifest["provides"]["entities"]]
     assert any("ng_seeded" in i for i in ids)
     assert any("ng_<s>_ui" in i or "_ng_<screen>" in i or "ng_{" in i for i in ids)
+
+
+# ---- Task 4: the `_frontend` condition and the NG automations ----------------------------------
+
+def _mode_targets(node, p) -> set:
+    """The options a sequence selects on input_select.<p>_mode, however deep."""
+    found = set()
+    if isinstance(node, dict):
+        if node.get("action") == "input_select.select_option" and \
+                (node.get("target") or {}).get("entity_id") == f"input_select.{p}_mode":
+            found.add(str((node.get("data") or {}).get("option")))
+        for v in node.values():
+            found |= _mode_targets(v, p)
+    elif isinstance(node, list):
+        for v in node:
+            found |= _mode_targets(v, p)
+    return found
+
+
+def _first_condition(pkg, kind, key):
+    if kind == "automation":
+        a = next(a for a in pkg["automation"] if a["id"] == key)
+        return (a.get("conditions") or [None])[0]
+    return pkg["script"][key]["sequence"][0]
+
+
+def test_classic_mode_movers_carry_frontend_condition(tmp_path):
+    p = demo_inputs()["prefix"]
+    pkg = ng_package(tmp_path, demo_inputs())
+    want = {"condition": "template", "value_template": f"{{{{ not is_state('input_select.{p}_ng_wall_frontend', 'ng') }}}}"}
+    movers = [("script", k) for k, s in pkg["script"].items() if _mode_targets(s, p) & {"controls", "calendar"}]
+    movers += [("automation", a["id"]) for a in pkg["automation"] if _mode_targets(a.get("actions"), p) & {"controls", "calendar"}]
+    assert ("script", f"{p}_show_controls") in movers and ("script", f"{p}_show_calendar") in movers
+    named = [("script", f"{p}_{k}") for k in ("ambient_loop", "view_step", "paused_views", "music_turn", "pause")]
+    named += [("automation", f"{p}_ambient_watchdog")]
+    for kind, key in movers + named:
+        assert _first_condition(pkg, kind, key) == want, (kind, key)
+    # off vs on stays the classic automations' under NG: presence, the off delay, wake, brightness
+    for key in ("presence_on", "presence_off", "reconcile_after_start", "near", "auto_brightness", "controls_timeout"):
+        assert _first_condition(pkg, "automation", f"{p}_{key}") != want, key
+    for key in ("screen_on", "screen_off", "swipe_up", "swipe_down", "resume"):
+        assert pkg["script"][f"{p}_{key}"]["sequence"][0] != want, key
+
+
+def test_no_frontend_condition_without_a_tablet_screen(tmp_path):
+    inputs = demo_inputs()
+    inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
+    out = tmp_path / "o"
+    dr.render_component(COMP, inputs, out)
+    assert "_frontend" not in (out / "package.yaml").read_text(encoding="utf-8")
+
+
+def test_ng_automations_exist_per_screen(tmp_path):
+    p = demo_inputs()["prefix"]
+    pkg = ng_package(tmp_path, demo_inputs())
+    autos = {a["id"]: a for a in pkg["automation"]}
+    text = lambda node: yaml.safe_dump(node)
+
+    # approach: the tablet screen only (binary_sensor.<p>_near is its radar)
+    appr = autos[f"{p}_ng_wall_approach"]
+    assert appr["triggers"][0]["entity_id"] == f"binary_sensor.{p}_near" and appr["triggers"][0]["to"] == "on"
+    conds = text(appr["conditions"])
+    assert f"input_select.{p}_ng_wall_frontend" in conds and "ng" in conds
+    # `stay` (and an unknown value) moves nothing: only home or controls pass
+    assert f"input_select.{p}_ng_wall_approach" in conds and "home" in conds and "controls" in conds and "stay" not in conds
+    acts = {a["target"]["entity_id"]: a.get("data") for a in appr["actions"] if "target" in a}
+    assert acts[f"input_select.{p}_ng_wall_ui"] == {"option": "dashboard"}
+    assert f"input_select.{p}_ng_wall_approach" in acts[f"input_text.{p}_ng_wall_page"]["value"]
+    assert f"{p}_ng_ipad_approach" not in autos
+
+    for s in ("wall", "ipad"):
+        start = autos[f"{p}_ng_{s}_back_start"]
+        ents = {t["entity_id"]: t for t in start["triggers"]}
+        assert ents[f"input_select.{p}_ng_{s}_ui"]["to"] == "dashboard"
+        assert f"input_text.{p}_ng_{s}_page" in ents
+        assert "stand" in text(start["conditions"])
+        timer = next(a for a in start["actions"] if a["action"] == "timer.start")
+        assert timer["target"]["entity_id"] == f"timer.{p}_ng_{s}_back"
+        assert f"input_select.{p}_ng_{s}_back" in timer["data"]["duration"]
+
+        done = autos[f"{p}_ng_{s}_back_done"]
+        assert done["triggers"][0]["event_type"] == "timer.finished"
+        assert done["triggers"][0]["event_data"] == {"entity_id": f"timer.{p}_ng_{s}_back"}
+        assert done["actions"][-1]["target"]["entity_id"] == f"input_select.{p}_ng_{s}_ui"
+        assert done["actions"][-1]["data"] == {"option": "ambient"}
+
+    stand = autos[f"{p}_ng_ipad_stand"]
+    assert stand["triggers"][0]["entity_id"] == "sensor.ipad_battery_state"
+    body = text(stand["actions"])
+    assert "Charging" in body and "Full" in body and f"input_select.{p}_ng_ipad_ui" in body
+    assert "ambient" in body and "dashboard" in body
+    assert f"{p}_ng_wall_stand" not in autos
+
+
+def test_classic_package_is_unchanged_under_ng_but_for_the_condition(tmp_path):
+    """With a tablet NG screen the package is today's plus the NG entries and the `_frontend` condition:
+    taking those out gives the package rendered without `ng`, so `classic` behaves exactly as before."""
+    from test_ramka_render import without_frontend_condition
+
+    def strip_ng(pkg):
+        for domain, entries in list(pkg.items()):
+            if isinstance(entries, dict):
+                pkg[domain] = {k: v for k, v in entries.items() if "_ng_" not in k}
+        pkg["automation"] = [a for a in pkg["automation"] if "_ng_" not in a["id"]]
+        return pkg
+
+    with_ng = strip_ng(without_frontend_condition(ng_package(tmp_path / "a", demo_inputs())))
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    assert with_ng == ng_package(tmp_path / "b", inputs)

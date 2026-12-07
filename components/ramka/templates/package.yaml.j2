@@ -7,6 +7,14 @@
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- from '_ng.jinja' import ng_screens, ng_tablet with context -%]
 [%- set p = inputs.prefix -%]
+[#- SPEC-070, the `_frontend` condition: the first condition of each classic automation or script that
+    moves the tablet past ambient (controls, calendar, the loop, the page steps, the music turn, the
+    pause), so it does nothing while the tablet screen opens Ramka NG. Placed right after `sequence:` or
+    `conditions:` (both list items at six spaces); renders nothing at all without a tablet NG screen, so
+    a home without `ng` keeps today's file byte for byte. -#]
+[%- macro classic_only() -%][% if ng_tablet %]
+      - condition: template
+        value_template: "{{ not is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') }}"[% endif %][%- endmacro -%]
 [%- set name = inputs.name | default(p | replace('_', ' ') | title) -%]
 [%- set notify = inputs.tablet_device.notify -%]
 [%- set ts = inputs.tablet_device.sensors -%]
@@ -1378,7 +1386,7 @@ script:
     alias: [[ named(' show controls') ]]
     icon: mdi:gesture-tap
     mode: queued
-    sequence:
+    sequence:[[ classic_only() ]]
       - action: input_select.select_option
         target:
           entity_id: input_select.[[ p ]]_mode
@@ -1495,7 +1503,7 @@ script:
     alias: [[ named(' pause') ]]
     icon: mdi:pause
     mode: single
-    sequence:
+    sequence:[[ classic_only() ]]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
@@ -1755,7 +1763,7 @@ script:
       ticker:
         description: True when the pause's own ticker steps, so it is not restarted by its own step.
         example: false
-    sequence:
+    sequence:[[ classic_only() ]]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
@@ -1924,7 +1932,7 @@ script:
     alias: [[ named(' paused views') ]]
     icon: mdi:timer-sand
     mode: restart
-    sequence:
+    sequence:[[ classic_only() ]]
       - repeat:
           while:
             - condition: state
@@ -1989,7 +1997,7 @@ script:
     alias: [[ named(' show calendar') ]]
     icon: mdi:calendar-month
     mode: single
-    sequence:
+    sequence:[[ classic_only() ]]
       - condition: state
         entity_id: input_boolean.[[ p ]]_page_calendar
         state: "on"
@@ -2126,7 +2134,7 @@ script:
     icon: mdi:album
     mode: single
     max_exceeded: silent
-    sequence:
+    sequence:[[ classic_only() ]]
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.[[ p ]]_music_turn
@@ -2146,7 +2154,7 @@ script:
     alias: [[ named(' ambient loop') ]]
     icon: mdi:play-box-multiple
     mode: restart
-    sequence:
+    sequence:[[ classic_only() ]]
       - repeat:
           while:
             - condition: state
@@ -2873,7 +2881,7 @@ automation:
         for: "00:01:00"
       - trigger: time_pattern
         minutes: "/5"
-    conditions:
+    conditions:[[ classic_only() ]]
       - condition: state
         entity_id: script.[[ p ]]_ambient_loop
         state: "off"
@@ -3563,6 +3571,111 @@ automation:
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.[[ p ]]_ng_seeded
+[%- if ng_tablet %]
+[%- set t = ng_tablet.id %]
+  # Ramka NG, the tablet screen: someone right at it (binary_sensor.[[ p ]]_near on for near_s, as for
+  # the classic controls) gets the Dashboard on the page `_approach` names; `stay` leaves the screen as
+  # it is. Only while the tablet opens Ramka NG; under classic the classic near automation serves.
+  - id: [[ p ]]_ng_[[ t ]]_approach
+    alias: [[ named(' NG ' ~ t ~ ' approach') ]]
+    description: "Someone at the tablet while it opens Ramka NG: the Dashboard on the approach page."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.[[ p ]]_near
+        to: "on"
+        for:
+          seconds: "{{ states('input_number.[[ p ]]_near_s') | int([[ d.near_s ]]) }}"
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+        state: ng
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_near_enabled
+        state: "on"
+      - condition: template
+        value_template: "{{ states('input_select.[[ p ]]_ng_[[ t ]]_approach') in ['home', 'controls'] }}"
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.[[ p ]]_ng_[[ t ]]_page
+        data:
+          value: "{{ states('input_select.[[ p ]]_ng_[[ t ]]_approach') }}"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ t ]]_ui
+        data:
+          option: dashboard
+[%- endif %]
+[%- for ng in ng_screens %]
+  # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back
+  # timer with the `_back` seconds; `stand` starts none (the stand decides, automation below).
+  - id: [[ p ]]_ng_[[ ng.id ]]_back_start
+    alias: [[ named(' NG ' ~ ng.id ~ ' back start') ]]
+    description: "The Dashboard shown or its page changed: restart the back-to-Ambient timer, unless back is stand."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        to: dashboard
+      - trigger: state
+        entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_page
+        to: ~
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        state: dashboard
+      - condition: template
+        value_template: "{{ states('input_select.[[ p ]]_ng_[[ ng.id ]]_back') | int(0) > 0 }}"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+            state: stand
+    actions:
+      - action: timer.start
+        target:
+          entity_id: timer.[[ p ]]_ng_[[ ng.id ]]_back
+        data:
+          duration: "{{ states('input_select.[[ p ]]_ng_[[ ng.id ]]_back') | int(60) }}"
+  - id: [[ p ]]_ng_[[ ng.id ]]_back_done
+    alias: [[ named(' NG ' ~ ng.id ~ ' back done') ]]
+    description: "The back-to-Ambient timer finished: the screen shows Ambient again."
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.[[ p ]]_ng_[[ ng.id ]]_back
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        data:
+          option: ambient
+[%- if ng.stand %]
+  # Ramka NG, the stand: [[ ng.stand ]] Charging or Full is the screen on its stand, so Ambient;
+  # lifted off it, the Dashboard. Unknown or unavailable changes nothing.
+  - id: [[ p ]]_ng_[[ ng.id ]]_stand
+    alias: [[ named(' NG ' ~ ng.id ~ ' stand') ]]
+    description: "On the stand (Charging or Full): Ambient; lifted off: the Dashboard."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: [[ ng.stand ]]
+        to: ~
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state is not none and trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        data:
+          option: "{{ 'ambient' if trigger.to_state.state in ['Charging', 'Full'] else 'dashboard' }}"
+[%- endif %]
+[%- endfor %]
 
 [%- endif %]
 
