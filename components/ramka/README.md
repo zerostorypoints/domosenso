@@ -881,5 +881,4 @@ sensors may still look fresh. `binary_sensor.<prefix>_screen_client_problem` is 
 actually happens to a command: `script.<prefix>_screen_on` and a probe that sends
 `command_update_sensors` (the app refreshes its sensors; nothing shows on the screen). Home
 Assistant cannot restart the app; when it comes back, by itself or by hand, the next probe clears
-the problem and wakes a frame that presence left dark. For a satellite Home Assistant, put the
-problem sensor into the `heartbeat` component's `publish.checks` so the main one hears about it.
+the problem and wakes a frame that presence left dark.

@@ -27,9 +27,6 @@
   "gate-remote": {
    "page": true
   },
-  "heartbeat": {
-   "page": false
-  },
   "knob": {
    "page": true
   },

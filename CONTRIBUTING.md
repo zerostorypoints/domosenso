@@ -75,7 +75,6 @@ calendars or floor plans. A real home lives in its own repository.
 | [calendar](components/calendar/component.yaml) | Calendar events from a CalDAV server |
 | [climate-air](components/climate-air/component.yaml) | Room temperature and humidity (Tapo), air quality (Ruuvi Air) |
 | [gate-remote](components/gate-remote/component.yaml) | A garage door or gate opened by sending its own handset's fixed code from an ESP32 and a CC1101 |
-| [heartbeat](components/heartbeat/component.yaml) | A satellite Home Assistant's heartbeat over MQTT, with an alert in the main one when it stops or reports a problem |
 | [knob](components/knob/component.yaml) | A handheld round knob with a touch screen (Guition JC3636K718C): menu, blind volume and brightness, Climate & air, quick actions; content from the domosenso_knob integration ([upgrade notes](components/knob/UPGRADE.md)) |
 | [lights](components/lights/component.yaml) | Philips Hue lights per room |
 | [media](components/media/component.yaml) | A network audio player as a media player (tested: Hegel H400) |
