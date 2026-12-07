@@ -5,6 +5,7 @@
   Assistant. Inputs: component.yaml `inputs:`.
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet with context -%]
 [%- set p = inputs.prefix -%]
 [%- set name = inputs.name | default(p | replace('_', ' ') | title) -%]
 [%- set notify = inputs.tablet_device.notify -%]
@@ -24,6 +25,32 @@
 [%- endif -%]
 [%- endfor -%]
 [%- endfor -%]
+[#- Ramka NG (SPEC-070): an invalid `ng` fails the render; the same rules as tools/catalog_check.py check_ramka_ng. -#]
+[%- macro ng_slug(text) -%][%- if text is string and text and not (text | list | reject('in', 'abcdefghijklmnopqrstuvwxyz0123456789_') | list) -%]1[%- endif -%][%- endmacro -%]
+[%- if inputs.ng is defined and inputs.ng and inputs.ng.get('enabled') -%]
+[%- set ng_seen = namespace(ids=[], tablets=0) -%]
+[%- for s in inputs.ng.screens | default([]) -%]
+[%- if not ng_slug(s.id) -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.id: ' ~ s.id ~ ' is not a slug ([a-z0-9_]+)') ]]
+[%- elif s.id in ng_seen.ids -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.id: duplicate screen id ' ~ s.id) ]]
+[%- endif -%]
+[%- set ng_seen.ids = ng_seen.ids + [s.id] -%]
+[%- if s.placement not in ['far', 'near', 'hand'] -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.placement: ' ~ s.placement ~ ' is not one of far, near, hand') ]]
+[%- endif -%]
+[%- if s.get('tablet') -%][%- set ng_seen.tablets = ng_seen.tablets + 1 -%][%- endif -%]
+[%- if s.get('stand') is not none -%]
+[%- set parts = s.stand.split('.') if s.stand is string else [] -%]
+[%- if parts | length != 2 or not ng_slug(parts[0]) or not ng_slug(parts[1]) -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.stand: ' ~ s.stand ~ ' is not an entity id') ]]
+[%- endif -%]
+[%- endif -%]
+[%- endfor -%]
+[%- if ng_seen.tablets > 1 -%]
+[[ fail('ramka: ng.screens: tablet is true on ' ~ ng_seen.tablets ~ ' screens, at most one allowed') ]]
+[%- endif -%]
+[%- endif -%]
 [%- set radar = inputs.radar -%]
 [#- The photos (photo_dir, the folder sensor, input_text/image photo, shell/ramka_pick.py and
     ramka_index.py, the loop's photo stage) hang together and on nothing else of the Ramka, so they
@@ -343,6 +370,57 @@
 # commands wake, dim and sleep the screen.
 
 input_select:
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_ui:
+    name: [[ named(' ng ' ~ ng.label ~ ' ui') ]]
+    icon: mdi:monitor-dashboard
+    options:
+      - ambient
+      - dashboard
+  [[ p ]]_ng_[[ ng.id ]]_placement:
+    name: [[ named(' ng ' ~ ng.label ~ ' placement') ]]
+    icon: mdi:map-marker
+    options:
+      - far
+      - near
+      - hand
+  [[ p ]]_ng_[[ ng.id ]]_back:
+    name: [[ named(' ng ' ~ ng.label ~ ' back to ambient') ]]
+    icon: mdi:timer-sand
+    options:
+      - "30"
+      - "60"
+      - "300"
+      - stand
+  [[ p ]]_ng_[[ ng.id ]]_approach:
+    name: [[ named(' ng ' ~ ng.label ~ ' approach') ]]
+    icon: mdi:hand-wave
+    options:
+      - home
+      - controls
+      - stay
+  [[ p ]]_ng_[[ ng.id ]]_theme:
+    name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]
+    icon: mdi:theme-light-dark
+    options:
+      - dark
+      - light
+  [[ p ]]_ng_[[ ng.id ]]_font:
+    name: [[ named(' ng ' ~ ng.label ~ ' font') ]]
+    icon: mdi:format-font
+    options:
+      - geist
+      - system
+      - own
+  [%- if ng.tablet %]
+  [[ p ]]_ng_[[ ng.id ]]_frontend:
+    name: [[ named(' ng ' ~ ng.label ~ ' frontend') ]]
+    icon: mdi:application-cog
+    options:
+      - classic
+      - ng
+  [%- endif %]
+[%- endfor %]
   [[ p ]]_mode:
     name: [[ named(' mode') ]]
     icon: mdi:tablet-dashboard
@@ -457,6 +535,17 @@ input_select:
 # zone left, the screen off), sets it back to the music. Read in the music mode takeover only
 # (SPEC-054); in rotation, input_boolean.[[ p ]]_music_turn decides.
 input_boolean:
+[%- if ng_screens %]
+  # Ramka NG: on once the seed automation has given the NG helpers their first values (SPEC-070).
+  [[ p ]]_ng_seeded:
+    name: [[ named(' ng seeded') ]]
+    icon: mdi:sprout
+[%- endif %]
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_rotate:
+    name: [[ named(' ng ' ~ ng.label ~ ' rotate') ]]
+    icon: mdi:rotate-right
+[%- endfor %]
   [[ p ]]_ambient_music:
     name: [[ named(' ambient shows the music') ]]
     icon: mdi:music-note
@@ -793,6 +882,12 @@ homeassistant:
 [%- endif %]
 
 timer:
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_back:
+    name: [[ named(' ng ' ~ ng.label ~ ' back timer') ]]
+    icon: mdi:timer-outline
+    duration: "00:01:00"  # set from the back select by the NG automations
+[%- endfor %]
   [[ p ]]_controls:
     name: [[ named(' controls') ]]
     icon: mdi:timer-outline
@@ -818,9 +913,25 @@ input_button:
     name: [[ named(' reload page') ]]
     icon: mdi:reload
 
-[%- if inputs.photo_dir is defined %]
+[%- if inputs.photo_dir is defined or ng_screens %]
 
 input_text:
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_page:
+    name: [[ named(' ng ' ~ ng.label ~ ' page') ]]
+    icon: mdi:page-layout-body
+    max: 64
+  [[ p ]]_ng_[[ ng.id ]]_rotation:
+    name: [[ named(' ng ' ~ ng.label ~ ' rotation') ]]
+    icon: mdi:view-carousel
+    max: 255
+  [[ p ]]_ng_[[ ng.id ]]_devices:
+    name: [[ named(' ng ' ~ ng.label ~ ' devices') ]]
+    icon: mdi:devices
+    max: 255
+[%- endfor %]
+[%- endif %]
+[%- if inputs.photo_dir is defined %]
   # The photo on screen, "<folder>/<file>" under the photo folder.
   [[ p ]]_photo:
     name: [[ named(' photo') ]]
@@ -3371,6 +3482,88 @@ automation:
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.[[ p ]]_climate_slots_seeded
+[%- endif %]
+
+[%- if ng_screens %]
+[%- set ng_devices = [] %]
+[%- for item in (inputs.lights | default([])) + (inputs.covers | default([])) %][% set _ = ng_devices.append(item.entity) %][% endfor %]
+[%- if inputs.media_player | default(none) %][% set _ = ng_devices.append(inputs.media_player) %][% endif %]
+  # Ramka NG (SPEC-070): the first values of every NG helper, once. The helpers carry no `initial:`
+  # (a restart would undo what a person set), so this gives them their values while
+  # input_boolean.[[ p ]]_ng_seeded is off, then turns it on. The NG reset script sets the same values on demand.
+  - id: [[ p ]]_ng_seed
+    alias: [[ named(' ng seed') ]]
+    description: "Start: give the NG helpers their first values, once; later changes stay."
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_ng_seeded
+        state: "off"
+    actions:
+[%- for ng in ng_screens %]
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        data:
+          option: ambient
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_page
+        data:
+          value: home
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_placement
+        data:
+          option: [[ ng.placement ]]
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+        data:
+          option: "[% if ng.placement == 'hand' %]stand[% else %]60[% endif %]"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_approach
+        data:
+          option: home
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.[[ p ]]_ng_[[ ng.id ]]_rotate
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_rotation
+        data:
+          value: overview,climate,air,photos
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_devices
+        data:
+          value: "[[ ng_devices | join(',') ]]"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_theme
+        data:
+          option: dark
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_font
+        data:
+          option: geist
+  [%- if ng.tablet %]
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_frontend
+        data:
+          option: classic
+  [%- endif %]
+[%- endfor %]
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.[[ p ]]_ng_seeded
+
 [%- endif %]
 
   # The server's default theme follows the theme mode, at start and on every change. Both of the

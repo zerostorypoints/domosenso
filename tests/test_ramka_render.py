@@ -1016,7 +1016,7 @@ def ha_value(template, **kwargs):
 
 def helpers(package) -> dict[str, dict]:
     return {f"{domain}.{key}": value or {} for domain in ("input_boolean", "input_number", "input_select")
-            for key, value in (package.get(domain) or {}).items()}
+            for key, value in (package.get(domain) or {}).items() if "_ng_" not in key}  # Ramka NG helpers: tests/test_ramka_ng.py
 
 
 def reset_script(package):
@@ -1104,7 +1104,7 @@ def plain(tmp_path_factory):
 
 def expand(pattern: str) -> set[str]:
     """`a_{b,c}` -> {a_b, a_c}; <prefix> -> ramka."""
-    pattern = pattern.replace("<prefix>", "ramka")
+    pattern = pattern.replace("<prefix>", "ramka").replace("<s>", "{wall,ipad}")
     match = re.search(r"\{([^{}]*)\}", pattern)
     if not match:
         return {pattern}
@@ -1126,7 +1126,7 @@ def test_settings_helpers_stable_ids(plain, demo):
                                 re.split(r",\s*(?![^{]*\})", manifest["provides"]["automations"].split(", with")[0])))
     rendered = defined_entities(demo["package.yaml"])
     assert {e for e in rendered if not e.startswith("automation.")} <= provided
-    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} <= automations
+    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync", "ramka_ng_seed"} <= automations
     assert "with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync," in manifest["provides"]["automations"]
     assert "audition" not in json.dumps(manifest["provides"]) and "audition" not in json.dumps(demo["package.yaml"])
 

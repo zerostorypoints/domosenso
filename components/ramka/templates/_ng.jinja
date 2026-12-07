@@ -4,7 +4,7 @@
     ng_screens the list of screens, ng_tablet the screen with `tablet: true` (an empty mapping when none). -#]
 [%- set _ng = inputs.ng if inputs.ng is defined and inputs.ng else {} -%]
 [%- set ng_screens = [] -%]
-[%- if _ng.enabled -%]
+[%- if _ng.get('enabled') -%]
 [%- for s in _ng.screens | default([]) -%]
 [%- set _ = ng_screens.append({'id': s.id, 'label': s.get('label') if s.get('label') else (s.id | replace('_', ' ') | title),
       'placement': s.placement, 'room': s.get('room') if s.get('room') else none, 'tablet': s.get('tablet') == true,
