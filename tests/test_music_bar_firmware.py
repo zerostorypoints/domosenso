@@ -54,6 +54,19 @@ def test_limits_and_version():
     assert '"bar-1920x480"' in header
 
 
+
+def test_lvgl_rotation_builds_on_an_esp_idf_with_the_ppa_fix():
+    """LVGL turns the frame by 90 degrees with the P4's PPA, a blocking call. ESP-IDF before 6.1.1
+    (ESPHome 2026.11 builds with 5.5.6) checks its DIG-734 workaround against the unrotated block,
+    so for some flush sizes the PPA never signals done: the loop waits forever and the task watchdog
+    resets the bar every few minutes (esphome/esphome#23694, espressif/esp-idf#19023)."""
+    ui = parse(ESPHOME / "ui.yaml")
+    assert ui["lvgl"]["rotation"] in (90, 270)
+    framework = parse(ESPHOME / "hardware.yaml")["esp32"]["framework"]
+    assert framework["type"] == "esp-idf"
+    version = tuple(int(part) for part in str(framework.get("version", "0")).split("."))
+    assert version >= (6, 1, 1), framework
+
 def _constants(path: Path) -> dict[str, int]:
     return {k: int(v, 16) for k, v in re.findall(r"constexpr uint32_t (C_\w+) = 0x([0-9A-Fa-f]{6});",
                                                  path.read_text(encoding="utf-8"))}
