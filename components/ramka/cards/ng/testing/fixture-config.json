@@ -1,0 +1,147 @@
+{
+  "type": "custom:ramka-app",
+  "prefix": "ramka",
+  "lang": "en",
+  "screen": {
+    "id": "wall",
+    "label": "Living room wall",
+    "placement": "far",
+    "room": "living_room",
+    "tablet": true,
+    "stand": null
+  },
+  "helpers": {
+    "ui": "input_select.ramka_ng_wall_ui",
+    "page": "input_text.ramka_ng_wall_page",
+    "placement": "input_select.ramka_ng_wall_placement",
+    "back": "input_select.ramka_ng_wall_back",
+    "approach": "input_select.ramka_ng_wall_approach",
+    "rotate": "input_boolean.ramka_ng_wall_rotate",
+    "rotation": "input_text.ramka_ng_wall_rotation",
+    "hidden": "input_text.ramka_ng_wall_hidden",
+    "theme": "input_select.ramka_ng_wall_theme",
+    "font": "input_select.ramka_ng_wall_font",
+    "frontend": "input_select.ramka_ng_wall_frontend"
+  },
+  "attention": "sensor.ramka_attention",
+  "weather": "weather.forecast_home",
+  "rooms": [
+    {
+      "id": "living_room",
+      "name": "Living room",
+      "temperature": "sensor.living_room_temperature",
+      "humidity": "sensor.living_room_humidity",
+      "co2": null
+    },
+    {
+      "id": "dining",
+      "name": "Dining",
+      "temperature": "sensor.dining_air_temperature",
+      "humidity": "sensor.dining_air_humidity",
+      "co2": null
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "temperature": "sensor.kitchen_temperature",
+      "humidity": "sensor.kitchen_humidity",
+      "co2": null
+    },
+    {
+      "id": "office",
+      "name": "Office",
+      "temperature": "sensor.office_temperature",
+      "humidity": "sensor.office_humidity",
+      "co2": null
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "temperature": "sensor.bedroom_temperature",
+      "humidity": "sensor.bedroom_humidity",
+      "co2": null
+    },
+    {
+      "id": "kids_room",
+      "name": "Kids' room",
+      "temperature": "sensor.kids_room_temperature",
+      "humidity": "sensor.kids_room_humidity",
+      "co2": null
+    },
+    {
+      "id": "hall",
+      "name": "Hall",
+      "temperature": "sensor.hall_temperature",
+      "humidity": "sensor.hall_humidity",
+      "co2": null
+    },
+    {
+      "id": "home",
+      "name": "Home",
+      "temperature": null,
+      "humidity": null,
+      "co2": "sensor.dining_air_carbon_dioxide"
+    }
+  ],
+  "air_limits": {
+    "raised": "input_number.ramka_air_co2_raised",
+    "high": "input_number.ramka_air_co2_high"
+  },
+  "photo": {
+    "image": "image.ramka_photo",
+    "series": "sensor.ramka_photo_series",
+    "path": "input_text.ramka_photo"
+  },
+  "media": {
+    "player": "media_player.living_room_speaker"
+  },
+  "calendar": {
+    "entities": [
+      "calendar.family"
+    ]
+  },
+  "devices": [
+    {
+      "entity": "light.living_room",
+      "label": "Living room"
+    },
+    {
+      "entity": "light.dining",
+      "label": "Dining"
+    },
+    {
+      "entity": "light.kitchen",
+      "label": "Kitchen"
+    },
+    {
+      "entity": "light.office",
+      "label": "Office"
+    },
+    {
+      "entity": "light.bedroom",
+      "label": "Bedroom"
+    },
+    {
+      "entity": "light.kids_room",
+      "label": "Kids' room"
+    },
+    {
+      "entity": "light.hall",
+      "label": "Hall"
+    },
+    {
+      "entity": "cover.awning_living_room",
+      "label": "Living room"
+    },
+    {
+      "entity": "cover.awning_kitchen",
+      "label": "Kitchen"
+    },
+    {
+      "entity": "media_player.living_room_speaker",
+      "label": "Speaker"
+    }
+  ],
+  "reload": "input_button.ramka_reload",
+  "classic_path": "/dashboard-ramka/ramka"
+}

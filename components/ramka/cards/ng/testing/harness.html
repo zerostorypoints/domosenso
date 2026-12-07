@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>loading</title>
+<!--
+  The browser check's page (tools/ramka_ng_browser_check.mjs): ramka-app with a fake hass.
+  Serve the repository root over http (ES modules) and open
+    components/ramka/cards/ng/testing/harness.html?ui=ambient|dashboard&page=<route>&placement=far|near|hand
+      &theme=dark|light&nosensor=1
+  When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
+  error or a horizontal overflow, so a headless run can read it with --dump-dom.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow-x: hidden; }
+  ramka-app { display: block; width: 100vw; height: 100vh; --ramka-height: 100vh; }
+</style>
+<script>
+  // Before anything loads: collect what goes wrong, and pin the clock so screenshots repeat.
+  window.__errors = [];
+  const note = (m) => window.__errors.push(String(m).slice(0, 300));
+  addEventListener("error", (e) => note(e.message || e.error || "error"));
+  addEventListener("unhandledrejection", (e) => note(e.reason?.stack || e.reason || "rejected promise"));
+  const realError = console.error.bind(console);
+  console.error = (...a) => { note(a.join(" ")); realError(...a); };
+  (() => {
+    const Real = Date, base = new Real(2026, 11, 6, 21, 13, 0).getTime(), t0 = performance.now();
+    const now = () => base + (performance.now() - t0);
+    function Fake(...a) { return a.length ? new Real(...a) : new Real(now()); }
+    Fake.prototype = Real.prototype; Fake.now = now; Fake.parse = Real.parse; Fake.UTC = Real.UTC;
+    window.Date = Fake;
+  })();
+</script>
+</head>
+<body>
+<ramka-app></ramka-app>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  const opts = {
+    ui: q.get("ui") === "dashboard" ? "dashboard" : "ambient",
+    page: q.get("page") || "home",
+    placement: q.get("placement") || "far",
+    theme: q.get("theme") === "light" ? "light" : "dark",
+  };
+  const finish = (extra = []) => {
+    const problems = [...window.__errors, ...extra];
+    document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
+  };
+  try {
+    const config = await (await fetch("./fixture-config.json")).json();
+    if (q.get("nosensor") === "1") config.rooms = [];
+    config.screen = { ...config.screen, placement: opts.placement };
+    const { makeHass } = await import("./fixture-hass.mjs");
+    // The app and its pages: a page registers itself when its module loads.
+    await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
+    const app = document.querySelector("ramka-app");
+    app.setConfig(config);
+    app.hass = makeHass(config, opts, (h) => { app.hass = h; });
+    // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
+    await new Promise((r) => setTimeout(r, 2500));
+    const extra = [];
+    const width = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > width) extra.push(`document scrolls horizontally (${document.documentElement.scrollWidth} > ${width})`);
+    const walk = (root, out) => {
+      for (const el of root.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
+        if (el.shadowRoot) walk(el.shadowRoot, out);
+      }
+    };
+    const over = [];
+    walk(document, over);
+    if (over.length) extra.push(`overflows horizontally: ${over.slice(0, 3).join("; ")}`);
+    finish(extra);
+  } catch (e) {
+    finish([e?.stack || e]);
+  }
+</script>
+</body>
+</html>

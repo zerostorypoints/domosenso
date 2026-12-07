@@ -1,0 +1,106 @@
+// A fake `hass` for the browser check (tools/ramka_ng_browser_check.mjs): a state for every entity
+// the card config names, demo values like the v13 prototype (21.7° inside, -0.3° outside, CO₂ up to
+// 1240, a playing track, a photo from examples/demo-home/media). Fictional values; no network.
+
+export const NOW = new Date(2026, 11, 6, 21, 13);
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z", last_updated: "2026-12-06T20:00:00Z" });
+const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
+
+const TEMPERATURE = ["21.7", "21.2", "20.9", "21.4", "19.8", "20.3", "19.5"];
+const HUMIDITY = ["41", "44", "46", "40", "47", "45", "43"];
+// The photo is served by the harness's own static server, from the repository root.
+export const PHOTO = "/examples/demo-home/media/ambient-sea.jpg";
+
+// Every entity id (domain.object) a config names, in any depth.
+export function entityIds(config) {
+  const ids = new Set();
+  const walk = (v) => {
+    if (typeof v === "string") { if (/^[a-z_]+\.[a-z0-9_]+$/.test(v)) ids.add(v); }
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(config);
+  return [...ids];
+}
+
+// The helpers' values for one run, by key.
+function helperValues(o) {
+  return {
+    ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: "off",
+    rotation: "overview,climate,air,photos", hidden: "", theme: o.theme, font: "geist", frontend: "ramka-ng",
+  };
+}
+
+export function statesFor(config, o) {
+  const states = {};
+  const helperIds = new Map(Object.entries(config.helpers ?? {}).map(([k, id]) => [id, k]));
+  const values = helperValues(o);
+  const rooms = config.rooms ?? [];
+  for (const id of entityIds(config)) {
+    if (helperIds.has(id)) { states[id] = st(values[helperIds.get(id)]); continue; }
+    const [domain] = id.split(".");
+    if (domain === "light") states[id] = st(id.endsWith("living_room") || id.endsWith("dining") ? "on" : "off", { brightness: 180 });
+    else if (domain === "cover") states[id] = st("open", { current_position: 100 });
+    else if (domain === "calendar") states[id] = st("on", { message: "Dinner with friends", start_time: local(new Date(2026, 11, 6, 19)), end_time: local(new Date(2026, 11, 6, 22)), all_day: false });
+    else if (domain === "media_player") states[id] = st("playing", { media_title: "Slow Tide", media_artist: "The Quiet Meridian", media_album_name: "Slow Tide",
+      media_position: 60, media_duration: 240, media_position_updated_at: "2026-12-06T20:13:00Z", volume_level: 0.4 });
+    else if (domain === "weather") states[id] = st("fog", { temperature: -0.3, humidity: 96, temperature_unit: "°C" });
+    else if (domain === "image") states[id] = st("2026-12-06T20:00:00", { entity_picture: PHOTO });
+    else if (id === config.photo?.series) states[id] = st("Summer by the sea");
+    else if (id === config.photo?.path) states[id] = st("Albums/2025-07-12 Summer by the sea/IMG_0001.jpg");
+    else if (id === config.attention) states[id] = st(0, { items: [] });
+    else if (id === config.air_limits?.raised) states[id] = st("800");
+    else if (id === config.air_limits?.high) states[id] = st("1200");
+    else if (domain === "input_button") states[id] = st("unknown");
+    else if (domain === "sensor") {
+      const k = rooms.findIndex((r) => r.temperature === id || r.humidity === id);
+      if (rooms.some((r) => r.temperature === id)) states[id] = st(TEMPERATURE[k % TEMPERATURE.length], { unit_of_measurement: "°C", device_class: "temperature" });
+      else if (rooms.some((r) => r.humidity === id)) states[id] = st(HUMIDITY[k % HUMIDITY.length], { unit_of_measurement: "%", device_class: "humidity" });
+      else if (rooms.some((r) => r.co2 === id)) states[id] = st(["1240", "710", "642"][rooms.filter((r) => r.co2).findIndex((r) => r.co2 === id) % 3], { unit_of_measurement: "ppm", device_class: "carbon_dioxide" });
+      else states[id] = st("0");
+    } else states[id] = st("on");
+  }
+  return states;
+}
+
+// A statistics answer for recorder/statistics_during_period: 24 hourly means around a value.
+function statistics(req, states) {
+  const out = {};
+  for (const id of req.statistic_ids ?? []) {
+    const base = Number(states[id]?.state) || 21;
+    out[id] = Array.from({ length: 24 }, (_, i) => {
+      const mean = base + Math.sin(i / 4) * (base > 300 ? 60 : 0.4);
+      return { start: NOW.getTime() - (24 - i) * 3600e3, end: NOW.getTime() - (23 - i) * 3600e3, mean, min: mean - 0.5, max: mean + 0.5 };
+    });
+  }
+  return out;
+}
+
+// Tomorrow's high and the next hours, for the Outside card.
+function forecast(kind) {
+  if (kind === "daily") {
+    return Array.from({ length: 5 }, (_, i) => ({ datetime: new Date(2026, 11, 6 + i, 12).toISOString(), temperature: 1.5 + i, templow: -2 + i, condition: "cloudy" }));
+  }
+  return Array.from({ length: 24 }, (_, i) => ({ datetime: new Date(NOW.getTime() + i * 3600e3).toISOString(), temperature: -0.3 + Math.sin(i / 5), condition: "fog" }));
+}
+
+// The hass the app gets. A write to a helper changes its state and calls `onChange(hass)`, so the
+// page can hand the app a fresh object (as Home Assistant does).
+export function makeHass(config, o, onChange = () => {}) {
+  const make = (states) => ({
+    language: "en", states,
+    hassUrl: (p) => p,
+    callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states) : {}),
+    connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },
+    callService(domain, service, data) {
+      const id = data?.entity_id;
+      if (!id || !states[id]) return Promise.resolve();
+      const value = service === "turn_on" ? "on" : service === "turn_off" ? "off" : data.value ?? data.option ?? states[id].state;
+      const next = { ...states, [id]: st(value) };
+      onChange(make(next));
+      return Promise.resolve();
+    },
+  });
+  return make(statesFor(config, o));
+}

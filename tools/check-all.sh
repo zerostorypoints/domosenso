@@ -70,6 +70,12 @@ step agents_check uv run tools/agents_check.py
 step pytest uv run pytest -q -n auto
 step "website content" uv run tools/export_website.py --check
 step "npm test" npm test --silent
+# Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
+if [ "$mode" = full ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
+  step "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"
+else
+  echo "skip ramka ng browser check (needs Chrome, not --local)"
+fi
 if git diff --name-only origin/main...HEAD 2>/dev/null | grep -q '^website/'; then
   if [ -n "${CI:-}" ]; then
     echo "skip website build+e2e (CI: covered by the website workflow)"
