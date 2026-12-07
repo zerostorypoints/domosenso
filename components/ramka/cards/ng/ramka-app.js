@@ -35,6 +35,8 @@ import "./pages/calendar.js";
 const APP_CSS = `
 :host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
 * { box-sizing: border-box; }
+/* Every page and widget lives in this shadow root: a [hidden] element stays hidden even where a rule gives it a display. */
+[hidden] { display: none !important; }
 .stage { position: relative; height: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr); overflow: hidden;
   background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 .stage[data-ui="ambient"] { grid-template-columns: minmax(0, 1fr); cursor: pointer; touch-action: none; }

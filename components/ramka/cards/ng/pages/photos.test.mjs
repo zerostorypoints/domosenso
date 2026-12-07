@@ -47,16 +47,37 @@ test("the page shows the photo, caption, date, position and series dots", () => 
   assert.equal(host.querySelector(".ph-dots i.on"), host.querySelectorAll(".ph-dots i")[1]);
   assert.equal(PHOTOS.sentence(ctx), "Summer by the sea, photo 2 of 3");
   assert.equal(PHOTOS.views(ctx), 3);
-  assert.match(host.querySelector(".ph-albums").textContent, /Holidays.*Family/);
-  assert.deepEqual(h.entities, ["image.r_photo", "input_text.r_photo", "sensor.r_series", "sensor.r_albums", "input_select.r_levels", "input_boolean.r_rotate"]);
+  assert.deepEqual(h.entities, ["image.r_photo", "input_text.r_photo", "sensor.r_series", "input_select.r_levels", "input_boolean.r_rotate"]);
   h.destroy();
 });
 
-test("no coming-up list, only the two buttons", () => {
+test("the photo fills the page: no side column, no albums, no coming-up list; two round icon buttons on the photo", () => {
+  for (const size of [{ w: 1180, h: 820 }, { w: 820, h: 1180 }]) {
+    const host = hostOf();
+    const h = PHOTOS.mount(host, ctxOf(hassOf(), { size: { ...size, orientation: size.w > size.h ? "landscape" : "portrait" } }), {});
+    const ph = host.querySelector(".ph");
+    assert.deepEqual([...ph.children].map((e) => (e.tagName === "IMG" ? "img" : e.className)), ["img", "img", "shade", "ph-empty", "ph-cap", "ph-acts"]);
+    assert.equal(host.querySelector(".ph-side, .ph-albums"), null);
+    assert.equal(host.textContent.includes("Holidays") || host.textContent.includes("Coming up"), false);
+    const buttons = [...host.querySelectorAll(".ph-acts button")];
+    assert.deepEqual(buttons.map((b) => b.dataset.do), ["stay", "next"]);
+    assert.deepEqual(buttons.map((b) => b.getAttribute("aria-label")), ["Stay here", "Next event"]);
+    assert.ok(buttons.every((b) => b.textContent.trim() === "" && b.querySelector("svg")));
+    // the caption holds the title, the date and the dots, over the photo bottom left
+    assert.ok(host.querySelector(".ph-cap .ph-dots") && host.querySelector(".ph-cap [data-ev]") && host.querySelector(".ph-cap [data-date]"));
+    h.destroy();
+  }
+});
+
+test("[hidden] wins over a rule's display, so the empty placeholder never covers the photo", () => {
   const host = hostOf();
   const h = PHOTOS.mount(host, ctxOf(hassOf()), {});
-  assert.deepEqual([...host.querySelectorAll(".ph-acts button")].map((b) => b.dataset.do), ["stay", "next"]);
-  assert.equal(host.textContent.includes("Coming up"), false);
+  const css = host.querySelector("style").textContent;
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+  assert.match(css, /\.ph-empty\s*\{[^}]*display:\s*grid/);   // the rule [hidden] has to beat
+  assert.equal(host.querySelector(".ph-empty").hidden, true);
+  assert.equal(getComputedStyle(host.querySelector(".ph-empty")).display, "none");
+  assert.ok(host.querySelector("img.on"));
   h.destroy();
 });
 

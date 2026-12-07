@@ -846,9 +846,6 @@
   "ng": {
     "photos": {
       "sentence": "{event}, zdjęcie {n} z {count}",
-      "albums": "Albumy",
-      "albums_all": "wszystkie albumy",
-      "albums_chosen": "wybrane do serii",
       "stay": "Zostań tu",
       "next": "Następne wydarzenie"
     },
