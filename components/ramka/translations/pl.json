@@ -843,6 +843,117 @@
       "confirm": "na pewno?"
     }
   },
+  "ng": {
+    "rail": {
+      "home": "Dom",
+      "controls": "Kontrolki",
+      "climate": "Klimat",
+      "air": "Powietrze",
+      "music": "Muzyka",
+      "photos": "Zdjęcia",
+      "plants": "Rośliny",
+      "status": "Stan",
+      "calendar": "Kalendarz",
+      "ambient": "Ambient",
+      "settings": "Ustawienia",
+      "air_attention": "Powietrze, wymaga uwagi"
+    },
+    "header": {
+      "all_fine": "W każdym pokoju jest dobrze",
+      "one_high": "{room}: CO₂ jest wysokie, reszta domu w porządku",
+      "one_high_warning": "{room}: CO₂ jest wysokie, a do tego {warning}",
+      "warning_fine": "{warning} do {until}, dom w porządku",
+      "warning_wind": "ostrzeżenie o wietrze",
+      "warning_weather": "ostrzeżenie pogodowe"
+    },
+    "attention": {
+      "air": "{room} CO₂ {value}",
+      "wind": "Ostrzeżenie o wietrze",
+      "weather": "Ostrzeżenie pogodowe",
+      "charger": "Ładowarka",
+      "many": "Uwagi wymaga: {count}",
+      "list_title": "Wymaga uwagi",
+      "list_sub": "w kolejności zgłoszenia",
+      "warnings_title": "Ostrzeżenia pogodowe",
+      "warnings_sub": "Aktywne: {count}, z serwisu pogodowego"
+    },
+    "ambient": {
+      "controls": "Kontrolki",
+      "inside": "W domu",
+      "outside": "Na zewnątrz",
+      "rooms": "Inne pomieszczenia",
+      "playing": "Gra",
+      "now_until": "Teraz, do {time}",
+      "tonight": "Dziś wieczorem, {from} do {to}",
+      "from_weather": "z serwisu pogodowego",
+      "air_pm25": "PM2.5",
+      "air_voc": "Indeks VOC",
+      "air_good": "dobra",
+      "empty": "Zegar, pogoda i zdjęcia; pomieszczenia pojawią się po przypisaniu czujnika"
+    },
+    "settings": {
+      "title": "Ustawienia",
+      "sub": "Ta Ramka, na ścianie: {room}",
+      "screen": {
+        "title": "Ten ekran",
+        "sub": "Zmienia, co pokazuje Ambient, i jego rozmiar; dashboard zostaje taki sam",
+        "far": "Przez cały pokój",
+        "near": "Przy sofie",
+        "hand": "W ręku"
+      },
+      "back": {
+        "title": "Powrót do Ambient",
+        "sub": "Po minucie bez dotyku; trzymana strona zostaje",
+        "sub_hand": "Na podstawce: Ambient podczas ładowania, w ręku dashboard",
+        "s30": "30 s",
+        "s60": "1 min",
+        "s300": "5 min",
+        "stand": "Na podstawce"
+      },
+      "approach": {
+        "title": "Gdy ktoś podchodzi",
+        "sub": "Używa czujnika obecności w pokoju; tylko otwiera, nigdy nie przełącza",
+        "sub_hand": "Nie na urządzeniu przenośnym: otwiera się po podniesieniu i dotknięciu",
+        "home": "Otwórz Dom",
+        "controls": "Otwórz Kontrolki",
+        "stay": "Zostań w Ambient"
+      },
+      "controls": {
+        "title": "Kontrolki na tym ekranie",
+        "sub": "Pojawiają się tylko te; otwarcie Kontrolek niczego nie przełącza"
+      },
+      "turn": {
+        "title": "Przełączaj ekrany",
+        "sub_off": "Wyłączone: Ambient zostaje na jednym ekranie",
+        "sub_on": "Włączone: {screens} po kolei",
+        "off": "Wyłączone",
+        "every": "Co {seconds} s",
+        "overview": "Przegląd"
+      },
+      "look": {
+        "title": "Wygląd",
+        "sub": "Motyw ręcznie, jak dziś; krój pisma jest częścią Ramki",
+        "dark": "Ciemny",
+        "light": "Jasny",
+        "geist": "Geist",
+        "system": "Systemowy",
+        "own": "Własny domu"
+      },
+      "frontend": {
+        "title": "Interfejs",
+        "classic": "Dzisiejsza Ramka",
+        "ng": "Ramka NG"
+      }
+    },
+    "empty": {
+      "no_sensor": "Nie przypisano jeszcze czujnika",
+      "no_device": "Nie wybrano urządzenia dla tego ekranu",
+      "helpers_missing": "Brakuje pomocników Ramki NG: wdróż pakiet, potem przeładuj"
+    },
+    "start": {
+      "forwarding": "Otwieranie Ramki"
+    }
+  },
   "meta": {
     "description": "Tablet na ścianę dla Home Assistant. Radar budzi go, gdy ktoś wchodzi do pokoju; wtedy pokazuje na zmianę klimat, jakość powietrza, rośliny, zdjęcia i stan mieszkania, wyświetla, co gra odtwarzacz, a gdy dłoń zbliży się do ekranu, pokazuje muzykę, markizy i światła.",
     "devices": {

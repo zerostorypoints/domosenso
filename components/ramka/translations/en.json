@@ -843,6 +843,117 @@
       "confirm": "are you sure?"
     }
   },
+  "ng": {
+    "rail": {
+      "home": "Home",
+      "controls": "Controls",
+      "climate": "Climate",
+      "air": "Air",
+      "music": "Music",
+      "photos": "Photos",
+      "plants": "Plants",
+      "status": "Status",
+      "calendar": "Calendar",
+      "ambient": "Ambient",
+      "settings": "Settings",
+      "air_attention": "Air, needs attention"
+    },
+    "header": {
+      "all_fine": "Every room is fine",
+      "one_high": "{room} CO₂ is high; the rest of the home is fine",
+      "one_high_warning": "{room} CO₂ is high, and a {warning}",
+      "warning_fine": "A {warning} until {until}; the home is fine",
+      "warning_wind": "wind warning",
+      "warning_weather": "weather warning"
+    },
+    "attention": {
+      "air": "{room} CO₂ {value}",
+      "wind": "Wind warning",
+      "weather": "Weather warning",
+      "charger": "Charger",
+      "many": "{count} need attention",
+      "list_title": "Needs attention",
+      "list_sub": "in the order it started",
+      "warnings_title": "Weather warnings",
+      "warnings_sub": "{count} active, from the weather service"
+    },
+    "ambient": {
+      "controls": "Controls",
+      "inside": "Inside",
+      "outside": "Outside",
+      "rooms": "Other rooms",
+      "playing": "Playing",
+      "now_until": "Now, until {time}",
+      "tonight": "Tonight, {from} to {to}",
+      "from_weather": "from the weather service",
+      "air_pm25": "PM2.5",
+      "air_voc": "VOC index",
+      "air_good": "good",
+      "empty": "Clock, weather and photos; rooms appear once a sensor is mapped"
+    },
+    "settings": {
+      "title": "Settings",
+      "sub": "This Ramka, on the {room} wall",
+      "screen": {
+        "title": "This screen",
+        "sub": "Changes what Ambient shows and its size; the dashboard stays the same",
+        "far": "Across the room",
+        "near": "Near the sofa",
+        "hand": "In the hand"
+      },
+      "back": {
+        "title": "Back to Ambient",
+        "sub": "After a minute without a touch; a page you hold stays",
+        "sub_hand": "On its stand: Ambient while it charges, the dashboard in the hand",
+        "s30": "30 s",
+        "s60": "1 min",
+        "s300": "5 min",
+        "stand": "On its stand"
+      },
+      "approach": {
+        "title": "When someone walks up",
+        "sub": "Uses the room's presence sensor; only opens, never switches",
+        "sub_hand": "Not on a handheld: it opens when you pick it up and tap",
+        "home": "Open Home",
+        "controls": "Open Controls",
+        "stay": "Stay in Ambient"
+      },
+      "controls": {
+        "title": "Controls on this screen",
+        "sub": "Only these appear; opening Controls switches nothing"
+      },
+      "turn": {
+        "title": "Turn through screens",
+        "sub_off": "Off: Ambient stays on one screen",
+        "sub_on": "On: {screens} in turn",
+        "off": "Off",
+        "every": "Every {seconds} s",
+        "overview": "Overview"
+      },
+      "look": {
+        "title": "Look",
+        "sub": "Theme by hand, as today; the typeface ships with the Ramka",
+        "dark": "Dark",
+        "light": "Light",
+        "geist": "Geist",
+        "system": "System",
+        "own": "A home's own"
+      },
+      "frontend": {
+        "title": "Frontend",
+        "classic": "Today's Ramka",
+        "ng": "Ramka NG"
+      }
+    },
+    "empty": {
+      "no_sensor": "No sensor mapped yet",
+      "no_device": "No device chosen for this screen",
+      "helpers_missing": "Ramka NG helpers are missing: deploy the package, then reload"
+    },
+    "start": {
+      "forwarding": "Opening the Ramka"
+    }
+  },
   "meta": {
     "description": "A wall tablet for Home Assistant. A radar wakes it when someone comes into the room; it then rotates through climate, air quality, plants, photos and the home's status, shows what the media player plays, and brings up music, awnings and lights when a hand comes near the screen.",
     "devices": {

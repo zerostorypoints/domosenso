@@ -843,6 +843,117 @@
       "confirm": "sicher?"
     }
   },
+  "ng": {
+    "rail": {
+      "home": "Zuhause",
+      "controls": "Bedienung",
+      "climate": "Klima",
+      "air": "Luft",
+      "music": "Musik",
+      "photos": "Fotos",
+      "plants": "Pflanzen",
+      "status": "Status",
+      "calendar": "Kalender",
+      "ambient": "Ambient",
+      "settings": "Einstellungen",
+      "air_attention": "Luft, braucht Aufmerksamkeit"
+    },
+    "header": {
+      "all_fine": "Alle Räume sind in Ordnung",
+      "one_high": "{room}: CO₂ ist hoch, sonst ist alles in Ordnung",
+      "one_high_warning": "{room}: CO₂ ist hoch, dazu eine {warning}",
+      "warning_fine": "Eine {warning} bis {until}, sonst ist alles in Ordnung",
+      "warning_wind": "Windwarnung",
+      "warning_weather": "Wetterwarnung"
+    },
+    "attention": {
+      "air": "{room} CO₂ {value}",
+      "wind": "Windwarnung",
+      "weather": "Wetterwarnung",
+      "charger": "Ladegerät",
+      "many": "{count} brauchen Aufmerksamkeit",
+      "list_title": "Braucht Aufmerksamkeit",
+      "list_sub": "in der Reihenfolge ihres Beginns",
+      "warnings_title": "Wetterwarnungen",
+      "warnings_sub": "{count} aktiv, vom Wetterdienst"
+    },
+    "ambient": {
+      "controls": "Bedienung",
+      "inside": "Drinnen",
+      "outside": "Draussen",
+      "rooms": "Andere Räume",
+      "playing": "Läuft",
+      "now_until": "Jetzt, bis {time}",
+      "tonight": "Heute Abend, {from} bis {to}",
+      "from_weather": "vom Wetterdienst",
+      "air_pm25": "PM2.5",
+      "air_voc": "VOC-Index",
+      "air_good": "gut",
+      "empty": "Uhr, Wetter und Fotos; Räume erscheinen, sobald ein Sensor zugeordnet ist"
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "sub": "Diese Ramka, an der Wand: {room}",
+      "screen": {
+        "title": "Dieser Bildschirm",
+        "sub": "Ändert, was Ambient zeigt, und seine Grösse; das Dashboard bleibt gleich",
+        "far": "Quer durch den Raum",
+        "near": "Nahe am Sofa",
+        "hand": "In der Hand"
+      },
+      "back": {
+        "title": "Zurück zu Ambient",
+        "sub": "Nach einer Minute ohne Berührung; eine gehaltene Seite bleibt",
+        "sub_hand": "Im Ständer: Ambient beim Laden, das Dashboard in der Hand",
+        "s30": "30 s",
+        "s60": "1 Min.",
+        "s300": "5 Min.",
+        "stand": "Im Ständer"
+      },
+      "approach": {
+        "title": "Wenn jemand herantritt",
+        "sub": "Nutzt den Präsenzsensor des Raums; öffnet nur, schaltet nie",
+        "sub_hand": "Nicht am Handgerät: öffnet, wenn man es aufnimmt und tippt",
+        "home": "Zuhause öffnen",
+        "controls": "Bedienung öffnen",
+        "stay": "In Ambient bleiben"
+      },
+      "controls": {
+        "title": "Bedienung auf diesem Bildschirm",
+        "sub": "Nur diese erscheinen; das Öffnen der Bedienung schaltet nichts"
+      },
+      "turn": {
+        "title": "Durch die Ansichten wechseln",
+        "sub_off": "Aus: Ambient bleibt auf einer Ansicht",
+        "sub_on": "An: {screens} im Wechsel",
+        "off": "Aus",
+        "every": "Alle {seconds} s",
+        "overview": "Übersicht"
+      },
+      "look": {
+        "title": "Aussehen",
+        "sub": "Farbschema von Hand, wie heute; die Schrift gehört zur Ramka",
+        "dark": "Dunkel",
+        "light": "Hell",
+        "geist": "Geist",
+        "system": "System",
+        "own": "Eigene des Hauses"
+      },
+      "frontend": {
+        "title": "Oberfläche",
+        "classic": "Die heutige Ramka",
+        "ng": "Ramka NG"
+      }
+    },
+    "empty": {
+      "no_sensor": "Noch kein Sensor zugeordnet",
+      "no_device": "Kein Gerät für diesen Bildschirm gewählt",
+      "helpers_missing": "Die Ramka-NG-Helfer fehlen: Paket ausrollen, dann neu laden"
+    },
+    "start": {
+      "forwarding": "Die Ramka wird geöffnet"
+    }
+  },
   "meta": {
     "description": "Ein Wandtablet für Home Assistant. Ein Radar weckt es, sobald jemand den Raum betritt; dann zeigt es abwechselnd Raumklima, Luftqualität, Pflanzen, Fotos und den Zustand der Wohnung, zeigt, was der Player spielt, und blendet Musik, Markisen und Licht ein, wenn sich eine Hand dem Bildschirm nähert.",
     "devices": {

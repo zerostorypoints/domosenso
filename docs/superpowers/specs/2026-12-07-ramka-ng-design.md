@@ -142,7 +142,7 @@ Per screen `<s>`, helpers created only when `ng.enabled` (names under `<prefix>_
 | `input_select.<p>_ng_<s>_back` | 30 s, 1 min, 5 min, stand |
 | `input_select.<p>_ng_<s>_approach` | home, controls, stay |
 | `input_boolean.<p>_ng_<s>_rotate` + `input_text.<p>_ng_<s>_rotation` | opt-in rotation and its pages |
-| `input_text.<p>_ng_<s>_devices` | the devices chosen for its Controls (ids from the inputs, not entity ids) |
+| `input_text.<p>_ng_<s>_hidden` | the devices left out of its Controls (the inputs' entity ids; empty: every device) |
 | `input_select.<p>_ng_<s>_theme`, `_font` | per-screen look |
 | `input_select.<p>_ng_<s>_frontend` | `classic`, `ng`: which implementation this screen opens (the tablet screen only) |
 
