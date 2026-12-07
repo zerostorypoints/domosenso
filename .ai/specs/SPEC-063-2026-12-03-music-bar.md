@@ -160,6 +160,11 @@ the meta line (quality, source, details such as bit depth and sample rate). Valu
   overview 4 s, component 3 s *(author's call: keep the Ramka's constants)*. Without a room in the
   snapshot, only System. Without HiFiSync (a home with HA only), the right half shows the player's
   own readings large (no drawing) *(author's call, from mockup B)*.
+- A heading (the serif line) longer than two lines is not cut: it moves up one line at a time
+  (1.5 s still, 0.45 s per step) until its last two lines show, which stay 2 s; its turn lasts that
+  long when it is longer than the dwell, and the footer shows that time. Runs of spaces in model
+  names show as one. *(Decided 2026-12-07 on the bench: a horizontal marquee cut letters at the
+  edges and left the second line empty.)*
 
 **States.**
 

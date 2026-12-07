@@ -316,3 +316,66 @@ def test_radar_sensors_throttled_and_an_emptied_slot_passes():
             {"throttle_with_priority": {"timeout": "200ms", "value": "nan"}},
             {"delta": 5},
         ], n
+
+
+HEADING_SCROLL_CHECK = r"""
+#include <cstdint>
+#include <cstdio>
+#include <string>
+%s
+int main() {
+  int bad = 0;
+  const int line = 80;
+  bad += heading_scroll_ms(0) != 0 || heading_scroll_y(5000, 0, line) != 0;
+  // Three lines beyond the two shown: 1.5 s still, three steps of 0.45 s with 1.5 s rests between,
+  // then 2 s on the last two lines.
+  bad += heading_scroll_ms(3) != 1500 + 3 * 450 + 2 * 1500 + 2000;
+  bad += heading_scroll_y(0, 3, line) != 0 || heading_scroll_y(1499, 3, line) != 0;
+  const int mid = heading_scroll_y(1500 + 225, 3, line);
+  bad += !(mid < 0 && mid > -line);
+  for (int k = 1; k <= 3; k++) {
+    const uint32_t rest = 1500 + k * 450 + (k - 1) * 1500;  // a step has just ended
+    bad += heading_scroll_y(rest, 3, line) != -k * line;
+    bad += heading_scroll_y(rest + 1400, 3, line) != -k * line;
+  }
+  bad += heading_scroll_y(60000, 3, line) != -3 * line;
+  bad += single_spaced("A system with Sub  T/1,  Amp X ") != "A system with Sub T/1, Amp X";
+  bad += single_spaced("  ") != "" || single_spaced("") != "" || single_spaced("Amp X200") != "Amp X200";
+  std::printf("%%d\n", bad);
+  return bad;
+}
+"""
+
+
+def _heading_scroll_source() -> str:
+    text = (BAR_UI / "rotation.cpp").read_text(encoding="utf-8")
+    match = re.search(r"// heading-scroll-begin\n(.*?)// heading-scroll-end", text, re.S)
+    assert match, "the heading's scroll timing between the heading-scroll markers in rotation.cpp"
+    return match.group(1)
+
+
+def test_long_heading_scrolls_and_its_turn_waits():
+    """A heading longer than two lines is wrapped in full and scrolled inside a two-line clip box,
+    not cut with dots; the turn lasts until it has shown its last line, and the footer says so."""
+    rotation = (BAR_UI / "rotation.cpp").read_text(encoding="utf-8")
+    copy = rotation.split("void RightHalf::copy_")[1].split("void RightHalf::cells_")[0]
+    assert "single_spaced(heading_text)" in copy and "single_spaced(eyebrow_text)" in copy
+    assert "LV_LABEL_LONG_MODE_WRAP" in copy and "heading_scroll_y(" in copy
+    assert "LV_ANIM_REPEAT_INFINITE" in copy  # the held screen shows the heading again
+    assert rotation.count("dwell_text(playlist, this->scroll_ms_)") == 4
+    bar = (BAR_UI / "bar_ui.cpp").read_text(encoding="utf-8")
+    assert "this->playlist_.extend(this->right_view_.take_scroll_ms(), millis());" in bar
+
+
+def test_heading_scroll_on_the_host(tmp_path):
+    import shutil
+    import subprocess
+
+    cxx = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+    if cxx is None:
+        pytest.skip("no host C++ compiler")
+    src = tmp_path / "scroll.cpp"
+    src.write_text(HEADING_SCROLL_CHECK % _heading_scroll_source(), encoding="utf-8")
+    subprocess.run([cxx, "-std=c++17", "-o", str(tmp_path / "scroll"), str(src)], check=True)
+    result = subprocess.run([str(tmp_path / "scroll")], capture_output=True, text=True)
+    assert result.returncode == 0 and result.stdout.strip() == "0", result.stdout

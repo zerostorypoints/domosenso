@@ -196,6 +196,9 @@ model, the settings, the values and the screen mode.
 | right half | tap | next page or component (`tap/page`) |
 | dimmed or dark screen | any touch | wakes the screen for `wake_s` (`wake`), nothing else |
 
+On the right half a heading longer than two lines moves up one line at a time and its page waits
+until the last line has shown; the footer gives that time instead of the usual 3 or 4 s.
+
 A volume gesture moves at most `max_gesture` (10) from where it started and never above `ceiling`
 (60). The bar checks this and Home Assistant checks it again. The bar sends at most 5 volume events
 a second, the last value always.
