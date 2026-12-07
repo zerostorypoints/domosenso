@@ -3,8 +3,8 @@
 // when someone walks up, which devices Controls shows, whether Ambient turns through its screens,
 // the theme and typeface, and (the tablet screen) which frontend the screen opens.
 //
-// A write shows at once; the page keeps the choice until the helper echoes a different value (or
-// 3 s have passed), because the app only redraws a page when a helper's state changes.
+// A write shows at once: ctx.setOption writes through the store, whose optimistic value stands in
+// for the helper until its echo, and the app redraws the page with it.
 import { esc } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { fontStack } from "../design/tokens.js";
@@ -13,7 +13,6 @@ import { registerPage } from "../shell/pages.js";
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
 const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar"];
 const ROTATION_S = 20;
-const HOLD_MS = 3000;
 
 const CSS = `
 .sets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
@@ -62,21 +61,11 @@ registerPage("settings", {
   mount(host, ctx) {
     host.innerHTML = `<style>${CSS}</style><div class="sets"></div>`;
     const root = host.querySelector(".sets");
-    const held = {};              // key -> {value, from, at}: a choice shown until its echo
     let warn = false;
 
-    // The effective value of a setting: our own fresh write while the helper still shows what it did.
-    const eff = (key) => {
-      const h = held[key];
-      const cur = ctx.settings[key];
-      if (h && JSON.stringify(cur) === JSON.stringify(h.from) && Date.now() - h.at < HOLD_MS) return h.value;
-      delete held[key];
-      return cur;
-    };
-    const write = (key, value) => {
-      held[key] = { value, from: ctx.settings[key], at: Date.now() };
-      ctx.setOption(key, value);
-    };
+    // A setting as the store reads it (its optimistic value included).
+    const eff = (key) => ctx.settings[key];
+    const write = (key, value) => ctx.setOption(key, value);
 
     function draw() {
       const t = ctx.t;

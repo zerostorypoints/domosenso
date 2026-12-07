@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import "../testing/dom-env.mjs";
 import "./ramka-start-card.js";
@@ -28,8 +28,8 @@ test("the helper says ng: replaceState to the NG path and a location-changed eve
   assert.deepEqual(log.events, [{ type: "location-changed", detail: { replace: true } }]);
 });
 
-test("classic, any other value and a missing helper go to today's Ramka", () => {
-  for (const states of [{ [CFG.frontend]: { state: "classic", attributes: {} } }, { [CFG.frontend]: { state: "unavailable", attributes: {} } }, {}]) {
+test("classic and any other value go to today's Ramka", () => {
+  for (const states of [{ [CFG.frontend]: { state: "classic", attributes: {} } }, { [CFG.frontend]: { state: "unavailable", attributes: {} } }]) {
     const { log, done } = run(CFG, states);
     done();
     assert.deepEqual(log.paths, ["/dashboard-ramka/ramka"]);
@@ -55,4 +55,31 @@ test("it shows a short line while it forwards, and a config without paths is ref
   done();
   assert.match(card.shadowRoot.textContent, /Opening the Ramka/);
   assert.throws(() => document.createElement("ramka-start-card").setConfig({ frontend: null }), /classic/);
+});
+
+test("a helper not in hass yet is waited for: arriving as ng within 5 s goes to NG", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { card, log, done } = run(CFG, {});
+  try {
+    mock.timers.tick(3000);
+    assert.deepEqual(log.paths, []);
+    card.hass = { language: "en", states: { [CFG.frontend]: { state: "ng", attributes: {} } } };
+    assert.deepEqual(log.paths, ["/ramka-ng-en/wall"]);
+    mock.timers.tick(5000);
+    assert.equal(log.paths.length, 1);
+  } finally { done(); mock.timers.reset(); }
+});
+
+test("a helper still missing after 5 s goes to today's Ramka", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { card, log, done } = run(CFG, {});
+  try {
+    card.hass = { language: "en", states: {} };
+    mock.timers.tick(4999);
+    assert.deepEqual(log.paths, []);
+    mock.timers.tick(1);
+    assert.deepEqual(log.paths, ["/dashboard-ramka/ramka"]);
+    card.hass = { language: "en", states: { [CFG.frontend]: { state: "ng", attributes: {} } } };
+    assert.equal(log.paths.length, 1);
+  } finally { done(); mock.timers.reset(); }
 });

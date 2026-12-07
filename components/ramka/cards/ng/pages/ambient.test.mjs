@@ -59,7 +59,9 @@ beforeEach(() => {
   registerPage("home", { title: () => "Home", sentence: () => "", mount: () => ({ entities: [] }) });
   document.body.replaceChildren();
 });
-afterEach(() => mock.timers.reset());
+// The apps leave the page while the fake timers still run: a detached app clears its timers, and a
+// timer id cleared after the reset could match a timer of the next test.
+afterEach(() => { document.body.replaceChildren(); mock.timers.reset(); });
 
 function appOf(hass, config = CONFIG) {
   const app = document.createElement("ramka-app");

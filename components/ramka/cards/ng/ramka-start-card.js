@@ -7,8 +7,9 @@
 //   classic:  /<dashboard path>/ramka
 //   ng:       /ramka-ng-<lang>/<screen>
 //
-// The select holding `ng` goes to `ng`; anything else, an unavailable select, a missing one or none
-// at all goes to `classic`. It navigates once per load, like Home Assistant's own navigate action
+// The select holding `ng` goes to `ng`; anything else, an unavailable select or none at all goes to
+// `classic`. A select not in hass yet (states still arriving after a reload) is waited for, checked
+// again on each hass, for up to 5 s; then the screen goes to `classic`. It navigates once per load, like Home Assistant's own navigate action
 // (a history entry replaced and `location-changed`), so the back button does not return here.
 import { createT, language } from "../lib/i18n.js";
 import en from "../../translations/en.json" with { type: "json" };
@@ -16,6 +17,7 @@ import de from "../../translations/de.json" with { type: "json" };
 import pl from "../../translations/pl.json" with { type: "json" };
 
 const translate = createT({ en, de, pl });
+export const WAIT_MS = 5000;
 
 class RamkaStartCard extends HTMLElement {
   setConfig(config) {
@@ -31,11 +33,26 @@ class RamkaStartCard extends HTMLElement {
     }
     this.shadowRoot.querySelector("span").textContent = translate(hass, "ng.start.forwarding");
     if (this._went || !this._config) return;
-    this._went = true;
     const { frontend, classic, ng } = this._config;
-    const to = frontend && hass?.states?.[frontend]?.state === "ng" ? ng : classic;
+    const s = frontend ? hass?.states?.[frontend] : null;
+    if (frontend && !s) {
+      this._wait ??= setTimeout(() => this._go(classic), WAIT_MS);
+      return;
+    }
+    this._go(s?.state === "ng" ? ng : classic);
+  }
+
+  _go(to) {
+    if (this._went) return;
+    this._went = true;
+    clearTimeout(this._wait);
     window.history.replaceState(null, "", to);
     window.dispatchEvent(new window.CustomEvent("location-changed", { detail: { replace: true } }));
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._wait);
+    this._wait = undefined;
   }
   get hass() { return this._hass; }
 

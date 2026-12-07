@@ -25,7 +25,8 @@ const baseStates = (over = {}) => {
   return Object.fromEntries(Object.entries(HELPERS).map(([k, id]) => [id, { state: raw[k], attributes: {} }]));
 };
 
-// A mounted page with a hass that records its service calls; update() re-reads like the app does.
+// A mounted page with a hass that records its service calls; update() re-reads like the app does,
+// and a write updates the page with the store's optimistic value, as the app's forced render does.
 function setup({ cfg = config(), states = baseStates() } = {}) {
   const calls = [];
   const hass = { language: "en", states, callService: (d, s, data) => calls.push([d, s, data]) };
@@ -33,11 +34,12 @@ function setup({ cfg = config(), states = baseStates() } = {}) {
   const page = pageOf("settings");
   const ctxFor = () => Object.assign(makeContext({ hass, config: cfg, navigate() {}, openSheet() {}, size: { w: 1180, h: 820 } }), {
     settings: store.read(hass), placement: store.read(hass).placement,
-    setOption: (k, v) => store.setOption(hass, k, v),
+    setOption: (k, v) => { store.setOption(hass, k, v); handle.update(ctxFor()); },
   });
   const host = document.createElement("div");
   document.body.append(host);
-  const handle = page.mount(host, ctxFor(), {});
+  let handle = null;
+  handle = page.mount(host, ctxFor(), {});
   const click = (sel) => { const el = host.querySelector(sel); assert.ok(el, sel); el.click(); };
   const refresh = () => handle.update(ctxFor());
   return { calls, hass, host, handle, click, refresh, ctxFor, page };

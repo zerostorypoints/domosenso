@@ -5,8 +5,11 @@
 //
 // Rotation is opt-in (the screen's `rotate` helper): on, Ambient turns every 20 s through the
 // `rotation` list in Ambient's chrome, `overview` being the layout above and every other id a
-// registered page (an id whose page is not registered yet is skipped). It never writes a helper,
-// it waits while a sheet is open, and the screen without a sensor does not turn. The header is
+// registered page (an id whose page is not registered yet is skipped). A list without `overview`
+// still starts on the overview (the layout above) and leaves it at the first turn, after 20 s, for
+// the list's first page; from then on it turns through the list only and does not come back to it.
+// It never writes a helper, it waits while a sheet is open, and the screen without a sensor does
+// not turn. The header is
 // the date and a sentence of the home's state; on a rotation step, that page's title and sentence.
 import { formatDate } from "../../lib/i18n.js";
 import { registerPage, pageOf, hasPage } from "../shell/pages.js";
@@ -79,6 +82,39 @@ function gridCss(layout, has) {
   return `${CSS}\n${rules.join("\n")}`;
 }
 
+// Mounts a layout's cards into `base` (in their groups) through the app's `widget`, sets the grid
+// into `style` and the layout's id on `root`; returns the widgets' handles. The interim Home
+// (pages/home.js) draws the near-the-sofa layout with it.
+export function buildLayout({ root, base, style }, layout, config, widget) {
+  base.replaceChildren();
+  const list = layout.cards(config);
+  const has = new Set(list.map((card) => card.group ?? card.area));
+  const groups = new Map();
+  const cards = [];
+  for (const card of list) {
+    let parent = base;
+    if (card.group) {
+      if (!groups.has(card.group)) {
+        const g = document.createElement("div");
+        g.className = "amb-group";
+        g.dataset.group = card.group;
+        g.dataset.area = card.group;
+        base.append(g);
+        groups.set(card.group, g);
+      }
+      parent = groups.get(card.group);
+    }
+    const el = document.createElement("div");
+    el.dataset.area = card.area;
+    el.dataset.widget = card.widget;
+    parent.append(el);
+    cards.push(widget(card.widget, el, card.opts));
+  }
+  style.textContent = gridCss(layout, has);
+  root.dataset.layout = layout.id;
+  return cards;
+}
+
 // The header's sentence: the rooms above the CO₂ high limit, and a weather warning from attention.
 function stateSentence(ctx) {
   const config = ctx.config ?? {};
@@ -143,33 +179,7 @@ export const AMBIENT = {
     // The layout's cards, mounted through the app; the grid follows the cards the config has.
     function build(c, next) {
       for (const h of cards) h.destroy();
-      cards = [];
-      base.replaceChildren();
-      const layout = LAYOUTS[next];
-      const list = layout.cards(c.config ?? {});
-      const has = new Set(list.map((card) => card.group ?? card.area));
-      const groups = new Map();
-      for (const card of list) {
-        let parent = base;
-        if (card.group) {
-          if (!groups.has(card.group)) {
-            const g = document.createElement("div");
-            g.className = "amb-group";
-            g.dataset.group = card.group;
-            g.dataset.area = card.group;
-            base.append(g);
-            groups.set(card.group, g);
-          }
-          parent = groups.get(card.group);
-        }
-        const el = document.createElement("div");
-        el.dataset.area = card.area;
-        el.dataset.widget = card.widget;
-        parent.append(el);
-        cards.push(widget(card.widget, el, card.opts));
-      }
-      style.textContent = gridCss(layout, has);
-      root.dataset.layout = next;
+      cards = buildLayout({ root, base, style }, LAYOUTS[next], c.config ?? {}, widget);
       kind = next;
     }
 

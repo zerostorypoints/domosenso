@@ -1,9 +1,12 @@
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import "../testing/dom-env.mjs";
-import { registerPage, clearPages } from "./shell/pages.js";
+import { registerPage, clearPages, pageOf } from "./shell/pages.js";
 import { registerSheet, clearSheets } from "./shell/sheets.js";
 import "./ramka-app.js";
+
+// The pages the app registers on import, kept before the tests clear the registry for their stubs.
+const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
 
 // A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
@@ -308,4 +311,59 @@ test("the clock stops when the card leaves the page", () => {
   const app = appOf(hassOf());
   app.remove();
   assert.equal(app._tick, null);
+});
+
+test("the app registers Ambient, the interim Home and Settings", () => {
+  assert.ok(REAL.ambient && REAL.home && REAL.settings);
+});
+
+test("the interim Home shows the room near the sofa in the Dashboard", () => {
+  clearPages();
+  registerPage("home", REAL.home);
+  registerPage("settings", REAL.settings);
+  const rooms = [{ id: "living", name: "Living room", temperature: "sensor.living_t", co2: "sensor.living_co2" },
+    { id: "office", name: "Office", temperature: "sensor.office_t", co2: "sensor.office_co2" }];
+  const hass = hassOf({ ui: "dashboard", page: "home", over: { "sensor.living_t": st("22.0"), "sensor.living_co2": st("642"),
+    "sensor.office_t": st("21.4"), "sensor.office_co2": st("1240") } });
+  hass.callWS = () => Promise.resolve({});
+  const app = appOf(hass, { ...CONFIG, rooms, screen: { ...CONFIG.screen, placement: "near" } });
+  assert.equal($(app, ".top h1").textContent, "Home");
+  assert.equal($(app, ".top p").textContent, "Living room");
+  const areas = [...app.shadowRoot.querySelectorAll(".body [data-area][data-widget]")].map((e) => e.dataset.widget);
+  assert.deepEqual(areas, ["inside", "co2", "rooms"]);
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".rail button")].map((b) => b.dataset.page), ["home", "settings"]);
+});
+
+test("a Settings choice shows at once in the app", () => {
+  clearPages();
+  registerPage("settings", REAL.settings);
+  const hass = hassOf({ ui: "dashboard", page: "settings" });
+  const app = appOf(hass);
+  click($(app, '[data-set="theme"] [data-v="light"]'));
+  assert.deepEqual(writes(hass), [["input_select.r_theme", "light"]]);
+  assert.equal($(app, '[data-set="theme"] [aria-pressed="true"]').dataset.v, "light");
+  assert.match(app.shadowRoot.querySelector("style[data-tokens]").textContent, /--bg:\s*#E7E9EC/);
+});
+
+test("a detached app fires no refresh: Ambient's rotation stops", () => {
+  mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  try {
+    clearPages();
+    registerPage("ambient", REAL.ambient);
+    const hass = hassOf({ over: { "input_boolean.r_rot": st("on"), "input_text.r_rots": st("overview,air") } });
+    const app = appOf(hass, { ...CONFIG, rooms: [{ id: "living", name: "Living room", temperature: "sensor.t" }] });
+    let renders = 0;
+    const real = app._render.bind(app);
+    app._render = (...a) => { renders += 1; return real(...a); };
+    mock.timers.tick(20000);
+    assert.ok(renders > 0, "the rotation refreshes while attached");
+    app.remove();
+    renders = 0;
+    mock.timers.tick(60000);
+    assert.equal(renders, 0);
+    assert.equal(app.shadowRoot.querySelector(".body").children.length, 0);
+    document.body.append(app);
+    assert.ok(app.shadowRoot.querySelector(".body .amb"), "a reconnected app mounts its page again");
+    app.remove();
+  } finally { mock.timers.reset(); }
 });

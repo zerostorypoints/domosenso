@@ -19,6 +19,8 @@ import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 // The pages register themselves on import.
 import "./pages/ambient.js";
+import "./pages/home.js";
+import "./pages/settings.js";
 
 const APP_CSS = `
 :host { display: block; height: var(--ramka-height, 100dvh); }
@@ -103,11 +105,17 @@ class RamkaApp extends HTMLElement {
     this._render(null);
   }
 
+  // Off the page nothing runs: the page (and Ambient's rotation timer) is unmounted, a sheet closed,
+  // and what was on screen forgotten, so connectedCallback mounts afresh.
   disconnectedCallback() {
     clearTimeout(this._tick);
     this._tick = null;
     this._ro?.disconnect();
     this._ro = null;
+    this._closeSheet(false);
+    this._unmountPage();
+    this._el?.body.replaceChildren();
+    this._shown = {};
   }
 
   // The host's size: every page and widget gets the new ctx.size (orientation follows).
@@ -145,7 +153,8 @@ class RamkaApp extends HTMLElement {
       sheet: this._sheet?.id ?? null,
       go: (r) => this._go(r),
       setUi: (u) => { this._store.setUi(this._hass, u); this._render(this._hass); },
-      setOption: (k, v) => { this._store.setOption(this._hass, k, v); this._render(this._hass); },
+      // A forced render: the page gets the store's optimistic value at once (Settings draws from it).
+      setOption: (k, v) => { this._store.setOption(this._hass, k, v); this._render(this._hass, { force: true }); },
       toast: (t) => this.toast(t),
       // A full render now (a fresh ctx, every page and widget updated, the header drawn): Ambient's rotation turns with it.
       refresh: () => this._render(this._hass, { force: true }),
@@ -153,7 +162,8 @@ class RamkaApp extends HTMLElement {
   }
 
   _render(prev, { force = false } = {}) {
-    if (!this._hass || !this._config || !this.shadowRoot) return;
+    // A detached card mounts nothing (Home Assistant still hands hass to cards of hidden views).
+    if (!this._hass || !this._config || !this.shadowRoot || !this.isConnected) return;
     const hass = this._hass;
     const s = this._store.read(hass);
     const missing = s.missing.length > 0;
