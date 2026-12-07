@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A recorder rule file named by recorder.rules in domosenso.yaml (SPEC-071)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "exclude": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entity_globs": {"$ref": "#/$defs/names"},
+        "entities": {"$ref": "#/$defs/names"},
+        "domains": {"$ref": "#/$defs/names"},
+        "event_types": {"$ref": "#/$defs/names"}
+      }
+    },
+    "keep": {"$ref": "#/$defs/names"},
+    "unrecorded_ok": {"$ref": "#/$defs/names"}
+  },
+  "$defs": {
+    "names": {"type": ["array", "null"], "items": {"type": "string", "minLength": 1}}
+  }
+}

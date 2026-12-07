@@ -32,7 +32,18 @@
     },
     "unmanaged_on_target": {"type": "array", "items": {"type": "string"}},
     "kiosk_users": {"type": "array", "items": {"type": "string"}},
-    "custom_integrations": {"type": "object", "additionalProperties": {"type": "string"}}
+    "custom_integrations": {"type": "object", "additionalProperties": {"type": "string"}},
+    "recorder": {
+      "description": "The recorder policy (SPEC-071): rule files, relative to the home root, merged in order into <config_dir>/packages/domosenso_recorder.yaml",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rules"],
+      "properties": {
+        "purge_keep_days": {"type": "integer", "minimum": 1},
+        "commit_interval": {"type": "integer", "minimum": 0},
+        "rules": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      }
+    }
   },
   "$defs": {
     "relpath": {
