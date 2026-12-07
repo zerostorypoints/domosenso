@@ -155,7 +155,8 @@ async def report(ha, home: HomeConfig | None, lock: Lock | None, seconds: float,
             else:
                 since = (_now() - timedelta(hours=1)).isoformat()
                 history = await _optional(ha, "history/history_during_period", start_time=since, entity_ids=[entity],
-                                           minimal_response=True, no_attributes=True) or {}
+                                           minimal_response=True, no_attributes=True,
+                                           include_start_time_state=False) or {}
                 recorded = bool(history.get(entity))
             entry = registry.get(entity) or {}
             readers = len(static.get(entity, [])) + live

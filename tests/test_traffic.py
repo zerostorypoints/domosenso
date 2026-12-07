@@ -174,3 +174,14 @@ def test_family_status_outside_a_home_without_a_listed_member(tmp_path, capsys, 
 def test_total_line(tmp_path, capsys, ha):
     code, lines = run(capsys, tmp_path)
     assert "total 1.55/s 3 entities" in lines
+
+
+def test_history_rows_exclude_the_start_state(tmp_path, capsys, ha):
+    """An entity excluded after it was once recorded still has an old row: the start state of the window.
+    Only rows written inside the hour count."""
+    def history(fields):
+        rows = [] if not fields.get("include_start_time_state", True) else [{"s": "old"}]
+        return {fields["entity_ids"][0]: rows}
+    ha["responses"] = responses(**{"history/history_during_period": history})
+    code, lines = run(capsys, tmp_path)
+    assert f"entity {GATE} 1.00/s excluded readers=0 limit at source on Desk radar" in lines
