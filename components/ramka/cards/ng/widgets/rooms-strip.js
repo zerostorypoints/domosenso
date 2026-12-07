@@ -11,24 +11,30 @@ const GAP = 26;   // px between the strip's items, as the CSS below
 const CSS = `
 :host { flex-direction: row; align-items: center; gap: ${GAP}px; padding: 12px 20px; white-space: nowrap; }
 .ol { font-size: var(--t-title); font-weight: 600; flex: none; }
-.rm { flex: none; min-width: calc(var(--t-sub) * 5); }
+.rm { flex: none; }   /* never shrinks: a name and its value are shown whole or not at all */
 .rm[hidden], .more[hidden] { display: none; }
 .rm span { display: block; font-size: var(--t-sub); color: var(--muted); }
 .rm b { display: block; font-size: var(--t-amb-pill); font-weight: 500; font-variant-numeric: tabular-nums; }
+.rm b:empty { display: none; }
+.rm b em:first-child { margin-left: 0; }
 .rm b em { font-style: normal; font-weight: 400; font-size: var(--t-sub); color: var(--muted); margin-left: 8px; }
 .rm.high b em { color: var(--alert); }
 .more { flex: none; font-size: var(--t-amb-pill); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .go { margin-left: auto; color: var(--faint); display: grid; flex: none; }
 `;
 
-// How many of the items fit in `room` px: all when they do, else as many as leave place for "+N".
+// How many of the items fit in `room` px (each item's width plus one gap): all when they do, else
+// the most that leave place for the "+N" item; `moreWidth(n)` is that item's width reading "+n".
 export function fitCount(widths, room, moreWidth, gap = GAP) {
-  const sum = (n) => widths.slice(0, n).reduce((s, w) => s + w, 0) + gap * n;
+  const sum = (n) => widths.slice(0, n).reduce((s, w) => s + w + gap, 0);
   if (sum(widths.length) <= room) return widths.length;
   let k = widths.length - 1;
-  while (k > 0 && sum(k) + moreWidth + gap > room) k--;
+  while (k > 0 && sum(k) + moreWidth(widths.length - k) + gap > room) k--;
   return k;
 }
+
+// An element's laid-out width, with its fraction (offsetWidth rounds; a sum of rounded widths drifts).
+const widthOf = (el) => el.getBoundingClientRect?.().width || el.offsetWidth || 0;
 
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
@@ -49,12 +55,16 @@ export function mount(host, ctx, opts = {}) {
     more.hidden = true;
     const inner = host.clientWidth - 40;   // the :host's padding, 20 px each side
     if (!(inner > 0)) return;
-    const fixed = body.querySelector(".ol").offsetWidth + body.querySelector(".go").offsetWidth + GAP;
-    more.textContent = ctx.t("ng.ambient.more_rooms", { count: items.length });
-    more.hidden = false;
-    const moreWidth = more.offsetWidth;
-    more.hidden = true;
-    const k = fitCount(items.map((el) => el.offsetWidth), inner - fixed, moreWidth);
+    // The title, then each shown item and "+N" after a gap, then the chevron after one more.
+    const fixed = widthOf(body.querySelector(".ol")) + widthOf(body.querySelector(".go")) + GAP;
+    const moreWidth = (n) => {
+      more.textContent = ctx.t("ng.ambient.more_rooms", { count: n });
+      more.hidden = false;
+      const w = widthOf(more);
+      more.hidden = true;
+      return w;
+    };
+    const k = fitCount(items.map(widthOf), inner - fixed, moreWidth);
     items.forEach((el, i) => { el.hidden = i >= k; });
     if (k < items.length) {
       more.textContent = ctx.t("ng.ambient.more_rooms", { count: items.length - k });
@@ -62,6 +72,10 @@ export function mount(host, ctx, opts = {}) {
     }
   }
   const stopResize = onResize(host, fit);
+  // Widths change when the typeface arrives without the strip changing size: fit again then.
+  const fonts = typeof document !== "undefined" ? document.fonts : null;
+  fonts?.ready?.then(() => fit());
+  fonts?.addEventListener?.("loadingdone", fit);
 
   function update(c) {
     ctx = c;
@@ -79,7 +93,7 @@ export function mount(host, ctx, opts = {}) {
   update(ctx);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { stopResize(); fonts?.removeEventListener?.("loadingdone", fit); body.remove(); },
     entities: [...rooms.flatMap((r) => [r.temperature, r.co2].filter(Boolean)), ...limitIds],
   };
 }

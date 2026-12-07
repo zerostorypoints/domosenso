@@ -54,3 +54,37 @@ test("rooms that do not fit end in +N, in order, full names", () => {
     delete window.HTMLElement.prototype.offsetWidth;
   }
 });
+
+test("+N counts only the rooms left out of the strip, never the current room", () => {
+  const host = hostOf();
+  const rooms = [
+    { id: "living", name: "Living room", temperature: "sensor.living_t" },
+    ...["Dining", "Kitchen", "Office", "Bedroom", "Kids' room", "Hall"].map((name, i) => ({ id: `r${i}`, name, temperature: "sensor.hall_t" })),
+  ];
+  const widths = { rm: 100, ol: 120, go: 18, more: 30 };
+  Object.defineProperty(window.HTMLElement.prototype, "offsetWidth", { configurable: true, get() { return widths[this.className.split(" ")[0]] ?? 0; } });
+  // 40 padding; 120 + 18 + 26 fixed; three rooms 3 × (100 + 26); "+N" 30 + 26: 598 needed for three.
+  Object.defineProperty(host, "clientWidth", { configurable: true, get: () => 40 + 598 - 1 });
+  try {
+    mount(host, ctxOf(demoHass()), { rooms, room: "living", limits: LIMITS });
+    const shown = [...host.shadowRoot.querySelectorAll(".rm:not([hidden]) span")].map((s) => s.textContent);
+    assert.deepEqual(shown, ["Dining", "Kitchen"]);
+    assert.equal(host.shadowRoot.querySelector(".more").textContent, "+4");
+  } finally {
+    delete window.HTMLElement.prototype.offsetWidth;
+  }
+});
+
+test("the strip fills the width: one pixel more fits the next room", () => {
+  const host = hostOf();
+  const widths = { rm: 100, ol: 120, go: 18, more: 30 };
+  Object.defineProperty(window.HTMLElement.prototype, "offsetWidth", { configurable: true, get() { return widths[this.className.split(" ")[0]] ?? 0; } });
+  Object.defineProperty(host, "clientWidth", { configurable: true, get: () => 40 + 598 });
+  try {
+    mount(host, ctxOf(demoHass()), { rooms: SEVEN, room: "living", limits: LIMITS });
+    assert.equal(host.shadowRoot.querySelectorAll(".rm:not([hidden])").length, 3);
+    assert.equal(host.shadowRoot.querySelector(".more").textContent, "+3");
+  } finally {
+    delete window.HTMLElement.prototype.offsetWidth;
+  }
+});
