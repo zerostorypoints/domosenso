@@ -1,0 +1,60 @@
+// Sheets: one card over the page, on a blurred backdrop, closed by its X or a tap beside it. The
+// attention list ("attn") is built in; other sheets (weather warnings, a device's detail) register:
+//
+//   registerSheet(id, { title(ctx), sub?(ctx), mount(host, ctx) -> {update(ctx), destroy(), entities} })
+//
+// The app mounts a registered sheet like a widget, so it updates only when its entities change.
+import { esc } from "../widgets/base.js";
+import { icon, mdiIcon } from "./icons.js";
+import { attentionItems, labelOf } from "./pill.js";
+
+const SHEETS = new Map();
+export function registerSheet(id, sheet) { SHEETS.set(id, sheet); }
+export const sheetOf = (id) => (id === "attn" ? ATTN : SHEETS.get(id) ?? null);
+export const clearSheets = () => SHEETS.clear();
+
+// The attention list: each item with what leads to it, a page ("Show Air") or its sheet ("Details").
+const ATTN = {
+  title: (ctx) => ctx.t("ng.attention.list_title"),
+  sub: (ctx) => ctx.t("ng.attention.list_sub"),
+  mount(host, ctx) {
+    const draw = (c) => {
+      ctx = c;
+      host.innerHTML = attentionItems(ctx).map((item) => {
+        const action = item.page
+          ? `<button class="btn" data-go="${esc(item.page)}">${esc(ctx.t("ng.attention.show", { page: ctx.t(`ng.rail.${item.page}`) }))}</button>`
+          : item.sheet && SHEETS.has(item.sheet)
+            ? `<button class="btn" data-open="${esc(item.sheet)}">${esc(ctx.t("ng.attention.details"))}</button>` : "";
+        return `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${action}</div>`;
+      }).join("");
+    };
+    draw(ctx);
+    return { update: draw, destroy() { host.replaceChildren(); }, entities: [ctx.config?.attention].filter(Boolean) };
+  },
+};
+
+export function sheetHtml(ctx, sheet) {
+  const sub = sheet.sub?.(ctx) ?? "";
+  return `<div class="card" role="dialog" aria-modal="true"><div class="sh"><b>${esc(sheet.title?.(ctx) ?? "")}</b><span>${esc(sub)}</span>
+    <button class="x" aria-label="${esc(ctx.t("ng.shell.close"))}">${icon("x")}</button></div><div class="sb"></div></div>`;
+}
+
+export const SHEET_CSS = `
+.sheet { position: absolute; inset: 0; z-index: 20; display: none; place-items: center; background: var(--backdrop);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.sheet.on { display: grid; }
+.sheet .card { width: min(820px, calc(100% - 48px)); max-height: calc(100% - 48px); overflow: auto; display: flex; flex-direction: column;
+  padding: 24px 26px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-pop); }
+.sh { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.sh b { font-size: var(--t-sheet); font-weight: 600; white-space: nowrap; }
+.sh span { font-size: var(--t-sub); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sh .x { margin-left: auto; align-self: center; width: 44px; height: 44px; border-radius: var(--r-ctl); border: 0; background: var(--chip); color: var(--text);
+  display: grid; place-items: center; cursor: pointer; flex: none; }
+.sb { margin-top: 14px; min-height: 0; }
+.wl { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.wl:first-child { border-top: 0; }
+.wl b { flex: 1; font-size: var(--t-title); font-weight: 500; min-width: 0; }
+.wl .chip { width: 44px; height: 44px; border-radius: var(--r-ctl); display: grid; place-items: center; flex: none;
+  background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
+.btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap; }
+`;

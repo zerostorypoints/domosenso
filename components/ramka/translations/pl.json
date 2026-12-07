@@ -875,7 +875,9 @@
       "list_title": "Wymaga uwagi",
       "list_sub": "w kolejności zgłoszenia",
       "warnings_title": "Ostrzeżenia pogodowe",
-      "warnings_sub": "Aktywne: {count}, z serwisu pogodowego"
+      "warnings_sub": "Aktywne: {count}, z serwisu pogodowego",
+      "show": "Pokaż {page}",
+      "details": "Szczegóły"
     },
     "ambient": {
       "controls": "Kontrolki",
@@ -1012,6 +1014,10 @@
       "timer": "Licznik powrotu do Ambient",
       "reset": "Resetuj ten ekran",
       "reset_confirm": "Przywrócić pierwsze wartości ustawień Ramka NG tego ekranu?"
+    },
+    "shell": {
+      "pages": "Strony",
+      "close": "Zamknij"
     }
   },
   "meta": {

@@ -43,6 +43,22 @@ test("theme selects the colour set", () => {
   assert.doesNotMatch(tokenCss("light", "dashboard", "near"), /#18191C/);
 });
 
+test("card, photo and overlay tokens per theme", () => {
+  for (const set of [TOKENS.night, TOKENS.day]) {
+    for (const k of ["--shadow-card", "--on-photo", "--scrim", "--backdrop", "--shadow-pop"]) assert.ok(set[k], k);
+  }
+  assert.match(tokenCss("dark", "dashboard", "near"), /--shadow-card:\s*0 10px 30px/);
+  assert.match(tokenCss("light", "dashboard", "near"), /--shadow-card:\s*0 1px 2px/);
+});
+
+test("the font setting picks the stack", () => {
+  assert.match(tokenCss("dark", "dashboard", "near"), /--font:\s*"Geist"/);
+  assert.match(tokenCss("dark", "dashboard", "near", "geist"), /--font:\s*"Geist"/);
+  assert.match(tokenCss("dark", "dashboard", "near", "system"), /--font:\s*system-ui, -apple-system/);
+  assert.match(tokenCss("dark", "dashboard", "near", "own"), /--font:\s*var\(--ramka-own-font/);
+  assert.match(tokenCss("dark", "dashboard", "near", ""), /--font:\s*"Geist"/);
+});
+
 test("tokenSheet carries the same css", () => {
   const sheet = tokenSheet("light", "ambient", "far");
   const text = sheet.cssText ?? [...sheet.cssRules].map((r) => r.cssText).join("");

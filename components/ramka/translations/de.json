@@ -875,7 +875,9 @@
       "list_title": "Braucht Aufmerksamkeit",
       "list_sub": "in der Reihenfolge ihres Beginns",
       "warnings_title": "Wetterwarnungen",
-      "warnings_sub": "{count} aktiv, vom Wetterdienst"
+      "warnings_sub": "{count} aktiv, vom Wetterdienst",
+      "show": "{page} zeigen",
+      "details": "Details"
     },
     "ambient": {
       "controls": "Bedienung",
@@ -1012,6 +1014,10 @@
       "timer": "Timer zurück zu Ambient",
       "reset": "Diesen Bildschirm zurücksetzen",
       "reset_confirm": "Die Ramka-NG-Einstellungen dieses Bildschirms auf ihre ersten Werte zurücksetzen?"
+    },
+    "shell": {
+      "pages": "Seiten",
+      "close": "Schließen"
     }
   },
   "meta": {

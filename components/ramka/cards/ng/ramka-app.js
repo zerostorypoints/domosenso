@@ -1,0 +1,336 @@
+// Ramka NG: the app shell, custom element `ramka-app` (SPEC-070). One card fills a screen's panel
+// view and hosts every page. It owns the two modes, Ambient (no rail, the larger header, a tap
+// anywhere opens the Dashboard) and Dashboard (the rail and the pages), the header, the attention
+// pill, toasts and sheets. Its state lives in the screen's helpers (core/store.js); pages register
+// in shell/pages.js and appear once they exist.
+//
+// Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
+// updates only those whose state objects changed. A new size, route or mode updates them all.
+import { makeContext } from "./core/context.js";
+import { createStore } from "./core/store.js";
+import { tokenCss, fontFace } from "./design/tokens.js";
+import { WIDGETS } from "./widgets/index.js";
+import { esc } from "./widgets/base.js";
+import { pageOf, hasPage } from "./shell/pages.js";
+import { railHtml, RAIL_CSS } from "./shell/rail.js";
+import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
+import { attentionItems, pillAction, PILL_CSS } from "./shell/pill.js";
+import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
+import { createToasts, TOAST_CSS } from "./shell/toasts.js";
+
+const APP_CSS = `
+:host { display: block; height: var(--ramka-height, 100dvh); }
+* { box-sizing: border-box; }
+.stage { position: relative; height: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr); overflow: hidden;
+  background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+.stage[data-ui="ambient"] { grid-template-columns: minmax(0, 1fr); cursor: pointer; }
+.stage[data-ui="ambient"] .side { display: none; }
+.side { min-height: 0; display: flex; }
+.side .rail { flex: 1; }
+.page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: 12px; padding: 18px 16px 16px 2px; min-width: 0; min-height: 0; position: relative; }
+.stage[data-ui="ambient"] .page { padding-left: 16px; grid-template-rows: 88px minmax(0, 1fr); }
+.body { position: relative; min-width: 0; min-height: 0; }
+.view { height: 100%; min-height: 0; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.notice { max-width: 640px; margin: 40px auto; padding: 24px 26px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card);
+  display: flex; flex-direction: column; gap: 10px; }
+.notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
+.notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
+${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}`;
+
+const FONT_BASE = new URL("fonts/", import.meta.url);
+const DEFAULT_SIZE = { w: 1180, h: 820 };
+
+// @font-face does not work inside a shadow root: the face goes into the document once.
+function loadFont(font) {
+  const css = fontFace(font, FONT_BASE);
+  if (!css || typeof document === "undefined" || document.head.querySelector("style[data-ramka-ng-font]")) return;
+  const style = document.createElement("style");
+  style.dataset.ramkaNgFont = "";
+  style.textContent = css;
+  document.head.append(style);
+}
+
+class RamkaApp extends HTMLElement {
+  constructor() {
+    super();
+    this._config = null;
+    this._hass = null;
+    this._store = null;
+    this._size = { ...DEFAULT_SIZE };
+    this._page = null;            // {id, handle}
+    this._widgets = new Set();    // handles mounted through a page
+    this._sheet = null;           // {id, handle}
+    this._shown = {};             // what is on screen: ui, page, sub, missing, tokens
+    this._items = [];
+    this._tick = null;
+    this._ro = null;
+  }
+
+  setConfig(config) {
+    if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
+    this._teardown();
+    this._config = config;
+    this._store = createStore(config);
+    this._shown = {};
+    if (this._hass) this._render(null);
+  }
+
+  set hass(hass) {
+    const prev = this._hass;
+    this._hass = hass;
+    this._render(prev);
+  }
+  get hass() { return this._hass; }
+
+  getCardSize() { return 12; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+
+  connectedCallback() {
+    this._build();
+    const r = this.getBoundingClientRect?.();
+    if (r && r.width > 0 && r.height > 0) this._size = { w: Math.round(r.width), h: Math.round(r.height) };
+    if (typeof ResizeObserver === "function" && !this._ro) {
+      this._ro = new ResizeObserver((entries) => {
+        const box = entries[entries.length - 1]?.contentRect;
+        if (box && box.width > 0 && box.height > 0) this.resize(box.width, box.height);
+      });
+      this._ro.observe(this);
+    }
+    this._startClock();
+    this._render(null);
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._tick);
+    this._tick = null;
+    this._ro?.disconnect();
+    this._ro = null;
+  }
+
+  // The host's size: every page and widget gets the new ctx.size (orientation follows).
+  resize(w, h) {
+    const size = { w: Math.round(w), h: Math.round(h) };
+    if (size.w === this._size.w && size.h === this._size.h) return;
+    this._size = size;
+    this._render(this._hass, { force: true });
+  }
+
+  // A running thing shown bottom right ({key, icon, text, sub, ms} or {key, hide: true}).
+  toast(t) {
+    this._build();
+    this._toasts.show(t);
+  }
+
+  _build() {
+    if (this.shadowRoot) return;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style data-tokens></style><style data-app>${APP_CSS}</style>
+      <div class="stage"><div class="side"></div>
+        <section class="page"><header class="top"></header><div class="body"></div></section>
+        <div class="toasts"></div><div class="sheet"></div></div>`;
+    const $ = (s) => root.querySelector(s);
+    this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet") };
+    this._toasts = createToasts($(".toasts"));
+    root.addEventListener("click", (e) => this._onClick(e));
+  }
+
+  _ctx(s, ui) {
+    const ctx = makeContext({ hass: this._hass, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    return Object.assign(ctx, {
+      route: s.route, ui, settings: s,
+      placement: s.placement || this._config.screen?.placement || "near",
+      sheet: this._sheet?.id ?? null,
+      go: (r) => this._go(r),
+      setUi: (u) => { this._store.setUi(this._hass, u); this._render(this._hass); },
+      setOption: (k, v) => { this._store.setOption(this._hass, k, v); this._render(this._hass); },
+      toast: (t) => this.toast(t),
+    });
+  }
+
+  _render(prev, { force = false } = {}) {
+    if (!this._hass || !this._config || !this.shadowRoot) return;
+    const hass = this._hass;
+    const s = this._store.read(hass);
+    const missing = s.missing.length > 0;
+    const ui = !missing && s.ui === "dashboard" ? "dashboard" : "ambient";
+    const ctx = this._ctx(s, ui);
+    this._ctxNow = ctx;
+    const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
+      : hasPage(s.route.page) ? s.route.page : hasPage("home") ? "home" : null;
+    const shown = this._shown;
+    const changed = (ids) => !prev || (ids ?? []).some((id) => id && prev.states?.[id] !== hass.states?.[id]);
+
+    // Tokens: theme, mode, placement and the font.
+    const theme = s.theme === "light" ? "light" : "dark";
+    const tokens = tokenCss(theme, ui, ctx.placement, s.font || "geist");
+    if (tokens !== shown.tokens) { this._el.tokens.textContent = tokens; shown.tokens = tokens; loadFont(s.font || "geist"); }
+    const st = this._el.stage;
+    st.dataset.ui = ui;
+    st.dataset.place = ctx.placement;
+    st.dataset.theme = theme;
+
+    const modeChanged = ui !== shown.ui || missing !== shown.missing;
+    const routeChanged = pageId !== shown.page || (s.route.sub ?? null) !== shown.sub;
+    if (modeChanged || routeChanged) this._closeSheet(false);
+
+    // The page: a new one is mounted; the same one updates by its entities, or all on a new size or sub.
+    if (missing) {
+      this._unmountPage();
+      if (!shown.missing) {
+        this._el.body.innerHTML = `<div class="notice" role="alert"><b>${esc(ctx.t("ng.empty.helpers_missing"))}</b><span>${esc(s.missing.join(", "))}</span></div>`;
+      }
+    } else if (pageId !== shown.page || shown.missing) {
+      this._unmountPage();
+      this._el.body.replaceChildren();
+      if (pageId) this._mountPage(pageId, ctx);
+    } else if (force || routeChanged) {
+      this._updateAll(ctx);
+    } else {
+      if (this._page && changed(this._page.handle.entities)) this._page.handle.update?.(ctx);
+      for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
+      if (this._sheet && changed(this._sheet.handle.entities)) this._sheet.handle.update?.(ctx);
+    }
+
+    // Header and rail: on a new mode, route or size, or when what they read changed.
+    const own = [this._config.attention, this._config.weather, ...Object.values(this._config.helpers)];
+    if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
+      this._items = missing ? [] : attentionItems(ctx);
+      this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
+    }
+    Object.assign(shown, { ui, missing, page: pageId, sub: s.route.sub ?? null });
+  }
+
+  _drawChrome(ctx, page) {
+    const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
+    this._el.side.innerHTML = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
+    this._el.top.innerHTML = headerHtml(ctx, { page, items: this._items, now: new Date() });
+  }
+
+  _mountPage(id, ctx) {
+    const host = document.createElement("div");
+    host.className = "view";
+    this._el.body.append(host);
+    const widget = (name, el, opts) => this._mountWidget(name, el, opts, ctx);
+    const handle = pageOf(id).mount(host, ctx, { widget }) ?? {};
+    this._page = { id, handle };
+  }
+
+  // A widget mounted for a page: tracked so it updates by its entities, destroyed with the page.
+  _mountWidget(name, el, opts, ctx) {
+    const mod = typeof name === "string" ? WIDGETS[name] : name;
+    if (!mod?.mount) throw new Error(`ramka-app: no widget ${String(name)}`);
+    const inner = mod.mount(el, this._ctxNow ?? ctx, opts);
+    const handle = {
+      get entities() { return inner.entities; },
+      update: (c) => inner.update?.(c),
+      destroy: () => { this._widgets.delete(handle); inner.destroy?.(); },
+    };
+    this._widgets.add(handle);
+    return handle;
+  }
+
+  _unmountPage() {
+    for (const w of [...this._widgets]) w.destroy();
+    this._widgets.clear();
+    this._page?.handle.destroy?.();
+    this._page = null;
+  }
+
+  _updateAll(ctx) {
+    this._page?.handle.update?.(ctx);
+    for (const w of this._widgets) w.update?.(ctx);
+    this._sheet?.handle.update?.(ctx);
+  }
+
+  _teardown() {
+    this._closeSheet(false);
+    this._unmountPage();
+    this._toasts?.clear();
+    if (this._el) { this._el.body.replaceChildren(); this._el.side.replaceChildren(); this._el.top.replaceChildren(); }
+  }
+
+  _go(route) {
+    if (!this._hass) return;
+    this._closeSheet(false);
+    this._store.go(this._hass, route);
+    this._render(this._hass);
+  }
+
+  _openSheet(id) {
+    const sheet = sheetOf(id) ?? sheetOf("attn");
+    const realId = sheetOf(id) ? id : "attn";
+    this._closeSheet(false);
+    const ctx = this._ctxNow;
+    const el = this._el.sheet;
+    el.innerHTML = sheetHtml(ctx, sheet);
+    el.dataset.sheet = realId;
+    el.classList.add("on");
+    const handle = sheet.mount(el.querySelector(".sb"), ctx) ?? {};
+    this._sheet = { id: realId, handle };
+    if (this._ctxNow) this._ctxNow.sheet = realId;
+  }
+
+  _closeSheet(render = true) {
+    if (!this._sheet) return;
+    this._sheet.handle.destroy?.();
+    this._sheet = null;
+    const el = this._el.sheet;
+    el.classList.remove("on");
+    el.replaceChildren();
+    delete el.dataset.sheet;
+    if (this._ctxNow) this._ctxNow.sheet = null;
+    if (render) this._render(this._hass);
+  }
+
+  _startClock() {
+    clearTimeout(this._tick);
+    const now = new Date();
+    this._tick = setTimeout(() => {
+      const t = this.shadowRoot?.querySelector(".time");
+      if (t && this._ctxNow) t.textContent = timeText(this._ctxNow, new Date());
+      this._startClock();
+    }, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
+  }
+
+  _onClick(e) {
+    const hass = this._hass;
+    if (!hass || this._shown.missing || this._shown.missing === undefined) return;
+    const path = e.composedPath().filter((n) => n?.nodeType === 1);
+    const hit = (sel) => path.find((n) => n.matches(sel));
+
+    if (this._shown.ui === "ambient") {
+      // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
+      let target = "home", sheet = null;
+      if (hit("[data-tocontrols]")) target = "controls";
+      else if (hit("[data-attn]")) { const a = pillAction(this._items); if (a?.page) target = a.page; else sheet = a?.sheet ?? null; }
+      else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go)) target = g.dataset.go; }
+      this._store.setUi(hass, "dashboard");
+      this._go(target);
+      if (sheet) this._openSheet(sheet);
+      return;
+    }
+
+    if (path[0] === this._el.sheet || hit(".sheet .x")) { this._closeSheet(); return; }
+    const el = hit("[data-attn], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
+    if (!el) return;
+    if (el.matches("[data-attn]")) {
+      const a = pillAction(this._items);
+      if (a?.page) this._go(a.page); else if (a?.sheet) this._openSheet(a.sheet);
+    } else if (el.matches("[data-ambient]")) {
+      this._closeSheet(false);
+      this._store.setUi(hass, "ambient");
+      this._render(hass);
+    } else if (el.matches(".rail [data-page]")) {
+      this._go(el.dataset.page);
+    } else if (el.matches("[data-sub]")) {
+      this._go({ page: this._shown.page, sub: el.dataset.sub });
+    } else if (el.matches("[data-open]")) {
+      this._openSheet(el.dataset.open);
+    } else if (hasPage(el.dataset.go)) {
+      this._go(el.dataset.go);
+    }
+  }
+}
+
+if (!customElements.get("ramka-app")) customElements.define("ramka-app", RamkaApp);

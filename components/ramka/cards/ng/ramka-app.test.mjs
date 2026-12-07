@@ -1,0 +1,311 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import "../testing/dom-env.mjs";
+import { registerPage, clearPages } from "./shell/pages.js";
+import { registerSheet, clearSheets } from "./shell/sheets.js";
+import "./ramka-app.js";
+
+// A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
+const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
+  back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
+  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font" };
+const CONFIG = { prefix: "r", lang: "en", screen: { id: "wall", label: "Wall", placement: "far", room: "living", tablet: false, stand: null },
+  helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: [], reload: "input_button.r_reload" };
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes });
+const CO2 = { key: "air_office", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Office", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" };
+const WIND = { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T18:00:00Z" };
+
+function hassOf({ ui = "ambient", page = "home", items = [], over = {}, drop = [] } = {}) {
+  const calls = [];
+  const states = {
+    "input_select.r_ui": st(ui), "input_text.r_page": st(page), "input_select.r_pl": st("far"),
+    "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st("off"),
+    "input_text.r_rots": st(""), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"),
+    "sensor.r_attention": st(items.length, { items }), "weather.home": st("fog", { temperature: -2.3 }),
+    "sensor.unrelated": st("1"), ...over,
+  };
+  for (const id of drop) delete states[id];
+  return { language: "en", states, calls, callService: (d, s, data) => calls.push([d, s, data]) };
+}
+// The same hass with one entity's state object replaced, as Home Assistant does on a change.
+const changed = (hass, id, state) => ({ ...hass, states: { ...hass.states, [id]: st(state) } });
+
+const writes = (hass) => hass.calls.map(([, , d]) => [d.entity_id, d.option ?? d.value]);
+
+// A stub page: counts its updates, mounts one spy widget reading sensor.a.
+function stubPage(name, { switch: sw } = {}) {
+  const log = { updates: 0, widgetUpdates: 0, mounts: 0, destroys: 0 };
+  registerPage(name, {
+    title: () => `${name} title`,
+    sentence: () => `${name} sentence`,
+    switch: sw,
+    mount(host, ctx, { widget }) {
+      log.mounts += 1;
+      const w = document.createElement("div");
+      w.className = `stub-${name}`;
+      host.append(w);
+      const card = document.createElement("div");
+      card.dataset.go = "air";
+      card.className = "card";
+      host.append(card);
+      widget({ mount: () => ({ entities: ["sensor.a"], update() { log.widgetUpdates += 1; }, destroy() {} }) }, card, {});
+      return { entities: ["sensor.p"], update() { log.updates += 1; }, destroy() { log.destroys += 1; } };
+    },
+  });
+  return log;
+}
+
+let pages;
+beforeEach(() => {
+  clearPages();
+  clearSheets();
+  document.body.replaceChildren();
+  pages = { ambient: stubPage("ambient"), home: stubPage("home"), air: stubPage("air"), controls: stubPage("controls") };
+});
+
+function appOf(hass, config = CONFIG) {
+  const app = document.createElement("ramka-app");
+  app.setConfig(config);
+  document.body.append(app);
+  app.hass = hass;
+  return app;
+}
+const $ = (app, s) => app.shadowRoot.querySelector(s);
+const right = (app) => [...$(app, ".top .right").children].filter((e) => !e.hidden).map((e) => e.className);
+const click = (el) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+
+test("in Ambient the rail is not rendered and the header is pill, controls, weather, time", () => {
+  const app = appOf(hassOf({ items: [CO2] }));
+  assert.equal($(app, ".rail"), null);
+  assert.equal($(app, ".stage").dataset.ui, "ambient");
+  assert.deepEqual(right(app), ["attn", "cbtn", "wx", "time"]);
+  assert.equal($(app, ".top h1").textContent, "ambient title");
+  assert.ok($(app, ".stub-ambient"));
+});
+
+test("without attention the header has no pill", () => {
+  const app = appOf(hassOf());
+  assert.deepEqual(right(app), ["cbtn", "wx", "time"]);
+});
+
+test("the Controls entry needs a controls page", () => {
+  clearPages();
+  stubPage("ambient");
+  const app = appOf(hassOf());
+  assert.deepEqual(right(app), ["wx", "time"]);
+});
+
+test("in the Dashboard the header is pill, switch, weather, time and the rail lists registered pages", () => {
+  clearPages();
+  stubPage("ambient"); stubPage("home"); stubPage("controls");
+  stubPage("air", { switch: () => [{ sub: "now", label: "Now" }, { sub: "day", label: "Day" }] });
+  const app = appOf(hassOf({ ui: "dashboard", page: "air", items: [CO2] }));
+  assert.deepEqual(right(app), ["attn", "seg", "wx", "time"]);
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".seg button")].map((b) => b.getAttribute("aria-pressed")), ["true", "false"]);
+  const rail = [...app.shadowRoot.querySelectorAll(".rail button")].map((b) => b.dataset.page ?? "ambient");
+  assert.deepEqual(rail, ["home", "controls", "air", "ambient"]);
+  assert.ok($(app, '.rail [data-page="air"]').hasAttribute("aria-current"));
+  assert.ok($(app, '.rail [data-page="air"]').classList.contains("dot"));
+  assert.equal($(app, ".top h1").textContent, "air title");
+  assert.equal($(app, ".top p").textContent, "air sentence");
+});
+
+test("a page without a switch shows none in the Dashboard", () => {
+  const app = appOf(hassOf({ ui: "dashboard", page: "home" }));
+  assert.deepEqual(right(app), ["wx", "time"]);
+});
+
+test("weather and time", () => {
+  const app = appOf(hassOf());
+  assert.equal($(app, ".wx").textContent.trim(), "−2°");
+  assert.match($(app, ".time").textContent, /^\d\d:\d\d$/);
+});
+
+test("a tap anywhere in Ambient opens the Dashboard's Home", () => {
+  const hass = hassOf();
+  const app = appOf(hass);
+  click($(app, ".stub-ambient"));
+  assert.deepEqual(writes(hass), [["input_select.r_ui", "dashboard"], ["input_text.r_page", "home"]]);
+  assert.equal($(app, ".stage").dataset.ui, "dashboard");
+  assert.ok($(app, ".rail"));
+  assert.ok($(app, ".stub-home"));
+});
+
+test("a tap on a card with data-go in Ambient goes to its page", () => {
+  const hass = hassOf();
+  const app = appOf(hass);
+  click($(app, ".body .card"));
+  assert.deepEqual(writes(hass), [["input_select.r_ui", "dashboard"], ["input_text.r_page", "air"]]);
+  assert.ok($(app, ".stub-air"));
+});
+
+test("data-go in the Dashboard goes to its page", () => {
+  const hass = hassOf({ ui: "dashboard", page: "home" });
+  const app = appOf(hass);
+  click($(app, ".body .card"));
+  assert.deepEqual(writes(hass), [["input_text.r_page", "air"]]);
+});
+
+test("the Controls entry goes to controls", () => {
+  const hass = hassOf();
+  const app = appOf(hass);
+  click($(app, ".cbtn"));
+  assert.deepEqual(writes(hass), [["input_select.r_ui", "dashboard"], ["input_text.r_page", "controls"]]);
+});
+
+test("the rail goes to a page; its Ambient item goes back to Ambient", () => {
+  const hass = hassOf({ ui: "dashboard", page: "home" });
+  const app = appOf(hass);
+  click($(app, '.rail [data-page="air"]'));
+  click($(app, ".rail [data-ambient]"));
+  assert.deepEqual(writes(hass), [["input_text.r_page", "air"], ["input_select.r_ui", "ambient"]]);
+  assert.equal($(app, ".rail"), null);
+});
+
+test("the page switch writes page/sub", () => {
+  clearPages();
+  stubPage("home");
+  stubPage("air", { switch: () => [{ sub: "now", label: "Now" }, { sub: "day", label: "Day" }] });
+  const hass = hassOf({ ui: "dashboard", page: "air" });
+  const app = appOf(hass);
+  click(app.shadowRoot.querySelectorAll(".seg button")[1]);
+  assert.deepEqual(writes(hass), [["input_text.r_page", "air/day"]]);
+});
+
+test("a pill with one item names it and goes to its page", () => {
+  const hass = hassOf({ ui: "dashboard", page: "home", items: [CO2] });
+  const app = appOf(hass);
+  assert.equal($(app, ".attn span").textContent, "Office CO₂ 1240");
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), [["input_text.r_page", "air"]]);
+});
+
+test("a pill with one sheet item opens its sheet", () => {
+  registerSheet("warnings", { title: () => "Warnings", mount: (host) => { host.textContent = "warnings body"; return { entities: [], destroy() {} }; } });
+  const hass = hassOf({ ui: "dashboard", page: "home", items: [WIND] });
+  const app = appOf(hass);
+  assert.equal($(app, ".attn span").textContent, "Wind warning");
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), []);
+  assert.equal($(app, ".sheet").dataset.sheet, "warnings");
+  assert.match($(app, ".sheet .sb").textContent, /warnings body/);
+});
+
+test("an item whose sheet is not registered opens the list", () => {
+  const app = appOf(hassOf({ ui: "dashboard", page: "home", items: [WIND] }));
+  click($(app, ".attn"));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+});
+
+test("a pill with two items reads many and opens the list", () => {
+  const hass = hassOf({ ui: "dashboard", page: "home", items: [CO2, WIND] });
+  const app = appOf(hass);
+  assert.equal($(app, ".attn span").textContent, "2 need attention");
+  click($(app, ".attn"));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.ok($(app, ".sheet").classList.contains("on"));
+  // In the order it started: the wind first.
+  const rows = [...app.shadowRoot.querySelectorAll(".sheet .wl b")].map((b) => b.textContent);
+  assert.deepEqual(rows, ["Wind warning", "Office CO₂ 1240"]);
+  click($(app, '.sheet [data-go="air"]'));
+  assert.deepEqual(writes(hass), [["input_text.r_page", "air"]]);
+  assert.ok(!$(app, ".sheet").classList.contains("on"));
+});
+
+test("the sheet closes with its close button", () => {
+  const app = appOf(hassOf({ ui: "dashboard", page: "home", items: [CO2, WIND] }));
+  click($(app, ".attn"));
+  click($(app, ".sheet .x"));
+  assert.ok(!$(app, ".sheet").classList.contains("on"));
+});
+
+test("the pill in Ambient opens the Dashboard and its page", () => {
+  const hass = hassOf({ items: [CO2] });
+  const app = appOf(hass);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), [["input_select.r_ui", "dashboard"], ["input_text.r_page", "air"]]);
+});
+
+test("unchanged entities do not re-render", () => {
+  const hass = hassOf({ ui: "dashboard", page: "home", over: { "sensor.a": st("1"), "sensor.p": st("1") } });
+  const app = appOf(hass);
+  const log = pages.home;
+  assert.equal(log.mounts, 1);
+  app.hass = changed(hass, "sensor.unrelated", "2");
+  assert.equal(log.widgetUpdates, 0);
+  assert.equal(log.updates, 0);
+  assert.equal(log.mounts, 1);
+  app.hass = changed(app.hass, "sensor.a", "2");
+  assert.equal(log.widgetUpdates, 1);
+  assert.equal(log.updates, 0);
+  app.hass = changed(app.hass, "sensor.p", "2");
+  assert.equal(log.updates, 1);
+  assert.equal(log.widgetUpdates, 1);
+});
+
+test("a new size updates every mounted page and widget, with the orientation in ctx", () => {
+  let seen = null;
+  clearPages();
+  registerPage("ambient", { title: () => "", sentence: () => "", mount: (host, ctx) => ({ entities: [], update(c) { seen = c.size; }, destroy() {} }) });
+  const app = appOf(hassOf());
+  app.resize(820, 1180);
+  assert.deepEqual(seen, { w: 820, h: 1180, orientation: "portrait" });
+});
+
+test("a page change destroys the old page and its widgets", () => {
+  const hass = hassOf({ ui: "dashboard", page: "home" });
+  const app = appOf(hass);
+  app.hass = changed(hass, "input_text.r_page", "air");
+  assert.equal(pages.home.destroys, 1);
+  assert.ok($(app, ".stub-air"));
+  assert.equal($(app, ".stub-home"), null);
+});
+
+test("app shows helpers-missing notice", () => {
+  const hass = hassOf({ drop: ["input_select.r_ui", "input_text.r_page"] });
+  const app = appOf(hass);
+  const notice = $(app, ".notice");
+  assert.ok(notice);
+  assert.match(notice.textContent, /Ramka NG helpers are missing: deploy the package, then reload/);
+  assert.match(notice.textContent, /input_select\.r_ui/);
+  assert.equal($(app, ".stub-ambient"), null);
+  click(notice);
+  assert.deepEqual(writes(hass), []);
+});
+
+test("long pill label ellipsizes", () => {
+  const app = appOf(hassOf({ items: [{ ...CO2, vars: { room: "A very long room name ".repeat(6), value: 1240 } }] }));
+  const css = app.shadowRoot.querySelector("style[data-app]").textContent;
+  const rule = (sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
+  assert.match(rule(".attn"), /max-width:/);
+  assert.match(rule(".attn span"), /text-overflow:\s*ellipsis/);
+  assert.match(rule(".attn span"), /overflow:\s*hidden/);
+  assert.match(rule(".attn span"), /white-space:\s*nowrap/);
+});
+
+test("theme, ui and placement and the font set the tokens", () => {
+  const hass = hassOf({ over: { "input_select.r_theme": st("light"), "input_select.r_font": st("system") } });
+  const app = appOf(hass);
+  const tokens = app.shadowRoot.querySelector("style[data-tokens]").textContent;
+  assert.match(tokens, /--bg:\s*#E7E9EC/);
+  assert.match(tokens, /--t-clock:\s*84px/);
+  assert.match(tokens, /--font:\s*system-ui/);
+});
+
+test("toasts show and hide by key", () => {
+  const app = appOf(hassOf());
+  app.toast({ key: "wind", icon: "wind", text: "Awnings rolled in", sub: "wind 52 km/h" });
+  app.toast({ key: "wind", icon: "wind", text: "Awnings rolled in", sub: "wind 60 km/h" });
+  const toasts = app.shadowRoot.querySelectorAll(".toasts .toast");
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0].textContent, /wind 60 km\/h/);
+  app.toast({ key: "wind", hide: true });
+  assert.equal(app.shadowRoot.querySelectorAll(".toasts .toast").length, 0);
+});
+
+test("the clock stops when the card leaves the page", () => {
+  const app = appOf(hassOf());
+  app.remove();
+  assert.equal(app._tick, null);
+});
