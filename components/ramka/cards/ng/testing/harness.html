@@ -57,7 +57,12 @@
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
     const app = document.querySelector("ramka-app");
     app.setConfig(config);
-    app.hass = makeHass(config, opts, (h) => { app.hass = h; });
+    // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover.
+    const pausePlayer = (h) => { if (q.get("music") !== "paused") return h;
+      const states = { ...h.states };
+      for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = { ...states[id], state: "paused" };
+      return { ...h, states }; };
+    app.hass = pausePlayer(makeHass(config, opts, (h) => { app.hass = pausePlayer(h); }));
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
     await new Promise((r) => setTimeout(r, 2500));
     const extra = [];
