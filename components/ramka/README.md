@@ -821,7 +821,9 @@ lovelace:
       show_in_sidebar: false
 ```
 
-Both dashboards carry the same `kiosk_mode` block as today's Ramka when `kiosk_user` is set.
+Both dashboards hide the header and sidebar for every user (`kiosk_mode: {kiosk: true}`), not only
+`kiosk_user`: iOS "Add to Home Screen" drops `?kiosk` from the URL. An admin gets the header back
+with `?disable_km` on the URL (kiosk-mode's own escape). Today's Ramka keeps its `kiosk_user` block.
 
 ### Switching
 

@@ -348,11 +348,13 @@ def test_ng_and_start_dashboards_carry_kiosk_mode(tmp_path):
     for lang in ("en", "de", "pl"):
         want = files[f"dashboard.{lang}.yaml"]["kiosk_mode"]
         assert want == {"user_settings": [{"users": [inputs["kiosk_user"]], "kiosk": True}]}
-        assert files[f"ramka-ng.{lang}.yaml"]["kiosk_mode"] == want
-        assert files[f"ramka-start.{lang}.yaml"]["kiosk_mode"] == want
+        # NG and start: every user (iOS "Add to Home Screen" drops ?kiosk); ?disable_km is the way out.
+        assert files[f"ramka-ng.{lang}.yaml"]["kiosk_mode"] == {"kiosk": True}
+        assert files[f"ramka-start.{lang}.yaml"]["kiosk_mode"] == {"kiosk": True}
     inputs.pop("kiosk_user")
     files = render_all(tmp_path / "b", inputs)
-    assert "kiosk_mode" not in files["ramka-ng.en.yaml"] and "kiosk_mode" not in files["ramka-start.en.yaml"]
+    assert "kiosk_mode" not in files["dashboard.en.yaml"]
+    assert files["ramka-ng.en.yaml"]["kiosk_mode"] == {"kiosk": True} == files["ramka-start.en.yaml"]["kiosk_mode"]
 
 
 def _template_sensor(pkg, unique_id):

@@ -284,14 +284,10 @@
 # Ramka NG (SPEC-070): one panel view per screen, each the custom:ramka-app card. A screen opens it
 # at /ramka-ng-[[ lang ]]/<screen id>, or through the start dashboard (ramka-start.[[ lang ]].yaml).
 title: [[ t('ng.admin.ng_title') | yaml ]]
-# kiosk-mode hides header and sidebar for the tablet's user, as on today's Ramka (dashboard.lang.yaml.j2).
-[%- if inputs.kiosk_user is defined %]
+# kiosk-mode hides header and sidebar for every user, not only kiosk_user: iOS "Add to Home Screen" drops
+# ?kiosk from the URL, so a per-URL switch does not hold there. An admin gets them back with ?disable_km.
 kiosk_mode:
-  user_settings:
-    - users:
-        - [[ inputs.kiosk_user | yaml ]]
-      kiosk: true
-[%- endif %]
+  kiosk: true
 views:
 [%- for s in ng_screens %]
 [%- set h = 'ng_' ~ s.id ~ '_' %]
