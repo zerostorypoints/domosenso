@@ -22,6 +22,19 @@ const PATHS = {
   rain: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
   snow: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 18v.01M12 17v.01M16 18v.01M10 21v.01M14 21v.01"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  // The controls' icons (v13 #p-controls).
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+  blinds: '<path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/>',
+  play: '<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+  prev: '<path d="M18 6v12l-9-6Z" fill="currentColor" stroke="none"/><path d="M6 6v12" stroke-width="2.2"/>',
+  next: '<path d="M6 6v12l9-6Z" fill="currentColor" stroke="none"/><path d="M18 6v12" stroke-width="2.2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
 };
 
 export const icon = (name, cls = "i") =>

@@ -5,6 +5,8 @@
 //     title(ctx) -> string,           the header's title (Ambient: the date)
 //     sentence(ctx) -> string,        the grey sentence of state under or beside it
 //     switch?(ctx) -> [{sub, label}], the page's own view switch in the Dashboard header
+//     available?(ctx) -> boolean,     false while the card config or the screen's helpers leave the
+//                                     page nothing to show (Controls with every device hidden)
 //   })
 //
 // `widget(name | module, host, opts)` mounts a widget (widgets/index.js) through the app, which then
@@ -20,6 +22,12 @@ export function registerPage(id, page) {
   PAGES.set(id, page);
 }
 export const pageOf = (id) => PAGES.get(id) ?? null;
-export const hasPage = (id) => PAGES.has(id);
+// With a ctx the page must also be available for it: a page that is registered but has nothing to
+// show on this screen is absent from the rail, the rotation and the Controls entry.
+export function hasPage(id, ctx) {
+  const page = PAGES.get(id);
+  if (!page) return false;
+  return !ctx || typeof page.available !== "function" || page.available(ctx) !== false;
+}
 // Tests start from an empty registry.
 export const clearPages = () => PAGES.clear();

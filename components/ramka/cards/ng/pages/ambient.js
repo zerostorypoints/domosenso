@@ -53,7 +53,7 @@ export const kindOf = (ctx) =>
 export function stepsOf(ctx, kind = kindOf(ctx)) {
   if (kind === "empty") return ["overview"];
   const ids = (ctx.settings.rotation ?? []).filter((id, i, all) =>
-    all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(id))));
+    all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(id, ctx))));
   return ids.length ? ids : ["overview"];
 }
 

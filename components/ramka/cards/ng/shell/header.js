@@ -28,7 +28,7 @@ function switchHtml(ctx, page) {
 export function headerHtml(ctx, { page, items, now }) {
   const ambient = ctx.ui === "ambient";
   const middle = ambient
-    ? (hasPage("controls") ? `<button class="cbtn" data-tocontrols>${icon("controls")}<span>${esc(ctx.t("ng.ambient.controls"))}</span></button>` : "")
+    ? (hasPage("controls", ctx) ? `<button class="cbtn" data-tocontrols>${icon("controls")}<span>${esc(ctx.t("ng.ambient.controls"))}</span></button>` : "")
     : switchHtml(ctx, page);
   const title = page?.title?.(ctx) ?? "";
   const sentence = page?.sentence?.(ctx) ?? "";

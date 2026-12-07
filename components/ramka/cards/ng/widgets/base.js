@@ -110,3 +110,29 @@ export function onResize(el, draw) {
   ro.observe(el);
   return () => ro.disconnect();
 }
+
+// ---- Controls (light tiles, cover rows, player panel, timers, actions) ----------------------------
+
+// The devices of a list the screen shows: the `hidden` helper (Settings, "Controls on this screen")
+// lists the ones left out.
+export function shownDevices(ctx, items) {
+  const hidden = new Set(ctx.settings?.hidden ?? []);
+  return (items ?? []).filter((d) => d?.entity && !hidden.has(d.entity));
+}
+// What a controls widget reads beside its devices: the hidden helper, so a change there redraws it.
+export const hiddenHelper = (ctx) => ctx.config?.helpers?.hidden ?? null;
+
+// One service call for one deliberate tap.
+export const callService = (ctx, service, data) => {
+  const [domain, name] = String(service).split(".");
+  ctx.hass?.callService?.(domain, name, data);
+};
+
+// The shared button of the controls: a chip-coloured rounded button with an icon and a word.
+export const CONTROL_CSS = `
+button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.btn { border: 0; border-radius: var(--r-ctl); background: var(--chip); padding: 12px 0; font-size: var(--t-body); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text); }
+button[disabled] { cursor: default; opacity: .45; }
+.empty { margin: auto 0; font-size: var(--t-sub); color: var(--muted); }
+`;

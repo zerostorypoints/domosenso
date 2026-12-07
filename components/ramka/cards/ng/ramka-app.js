@@ -22,6 +22,7 @@ import { attachGestures } from "./shell/gestures.js";
 // The pages register themselves on import.
 import "./pages/ambient.js";
 import "./pages/home.js";
+import "./pages/controls.js";
 import "./pages/settings.js";
 
 const APP_CSS = `
@@ -224,7 +225,7 @@ class RamkaApp extends HTMLElement {
     const ctx = this._ctx(s, ui);
     this._ctxNow = ctx;
     const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
-      : hasPage(s.route.page) ? s.route.page : hasPage("home") ? "home" : null;
+      : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
     const shown = this._shown;
     const changed = (ids) => !prev || (ids ?? []).some((id) => id && prev.states?.[id] !== hass.states?.[id]);
 
@@ -383,9 +384,9 @@ class RamkaApp extends HTMLElement {
     if (this._shown.ui === "ambient") {
       // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
       let target = "home", sheet = null;
-      if (hit("[data-tocontrols]")) target = "controls";
+      if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";
       else if (hit("[data-attn]")) { const a = pillAction(this._items); if (a?.page) target = a.page; else sheet = a?.sheet ?? null; }
-      else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go)) target = g.dataset.go; }
+      else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go, this._ctxNow)) target = g.dataset.go; }
       this._store.setUi(hass, "dashboard");
       this._go(target);
       if (sheet) this._openSheet(sheet);
@@ -408,7 +409,7 @@ class RamkaApp extends HTMLElement {
       this._go({ page: this._shown.page, sub: el.dataset.sub });
     } else if (el.matches("[data-open]")) {
       this._openSheet(el.dataset.open);
-    } else if (hasPage(el.dataset.go)) {
+    } else if (hasPage(el.dataset.go, this._ctxNow)) {
       this._go(el.dataset.go);
     }
   }

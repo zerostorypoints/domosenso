@@ -1,0 +1,63 @@
+// Another component's Lovelace card inside a page (floorplan-card, audio-sensor's ambient-wave-card).
+// The card is created as Home Assistant creates it (window.loadCardHelpers().createCardElement), once
+// its custom element is defined; it gets every hass the page gets. A card that is not installed (its
+// element not defined after `wait` ms), or one that throws on its config, leaves the `empty` line in
+// its place, never an error card or a JS error; a card defined later still replaces the line.
+//
+//   mountHosted(host, type, config, hass, {empty?: text, wait?: ms}) -> {update(hass), destroy()}
+const WAIT_MS = 3000;
+
+export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_MS } = {}) {
+  const name = String(type ?? "").replace(/^custom:/, "");
+  let card = null, line = null, dead = false, timer = null;
+
+  const showEmpty = () => {
+    if (dead || card || line) return;
+    line = document.createElement("div");
+    line.className = "hosted-empty";
+    line.textContent = empty;
+    host.append(line);
+  };
+
+  async function create() {
+    const full = { ...(config ?? {}), type };
+    let el;
+    try {
+      const helpers = typeof window.loadCardHelpers === "function" ? await window.loadCardHelpers() : null;
+      if (dead) return;
+      if (helpers?.createCardElement) el = helpers.createCardElement(full);
+      else { el = document.createElement(name); el.setConfig?.(full); }
+    } catch {
+      showEmpty();
+      return;
+    }
+    if (dead) return;
+    clearTimeout(timer);
+    line?.remove();
+    line = null;
+    card = el;
+    card.hass = hass;
+    host.append(card);
+  }
+
+  if (!name || !/^[a-z][a-z0-9]*-[a-z0-9-]*$/.test(name)) showEmpty();
+  else if (customElements.get(name)) create();
+  else {
+    timer = setTimeout(showEmpty, wait);
+    customElements.whenDefined(name).then(() => { if (!dead) create(); });
+  }
+
+  return {
+    update(h) {
+      hass = h;
+      if (card) card.hass = h;
+    },
+    destroy() {
+      dead = true;
+      clearTimeout(timer);
+      card?.remove();
+      line?.remove();
+      card = line = null;
+    },
+  };
+}

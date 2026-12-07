@@ -1,12 +1,15 @@
 // The small cards of Ambient: what is on in the calendar now (or next), and what is playing. Each
 // is one line of grey context and one large line; the playing card leads with the cover. Near
 // the sofa (`variant: "near"`) the playing card is the large music card: the cover, title and
-// artist over a blurred copy of the cover, and the track's progress.
+// artist over a blurred copy of the cover, and the track's progress. On the Dashboard's Home
+// (`control: true`) it also has a play/pause button: a deliberate tap there calls one service
+// (media_play or media_pause) and does not open Music; a tap elsewhere on the card does.
 //
 //   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
-//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", now?: () => Date })
+//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, now?: () => Date })
 import { formatDate } from "../../lib/i18n.js";
-import { attach, esc, pictureOf } from "./base.js";
+import { attach, esc, pictureOf, callService } from "./base.js";
+import { icon } from "../shell/icons.js";
 
 const MINI_CSS = `
 :host { flex-direction: row; align-items: center; gap: 14px; padding: 12px 20px; }
@@ -31,6 +34,8 @@ img.cover { width: 92px; height: 92px; border-radius: var(--r-ctl); object-fit: 
 .hctl { margin-top: auto; padding-top: 10px; display: flex; align-items: center; }
 .prog { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 20%, transparent); }
 .prog i { display: block; height: 100%; border-radius: 2px; background: var(--text); transition: width 1s linear; }
+.hctl { gap: 14px; }
+.hplay { width: 46px; height: 46px; border-radius: 50%; background: var(--text); color: var(--bg); border: 0; display: grid; place-items: center; flex: none; cursor: pointer; margin-left: auto; }
 `;
 
 // A calendar time as Home Assistant gives it: local "YYYY-MM-DD HH:MM:SS", or a date for a whole day.
@@ -105,9 +110,10 @@ export const playing = {
       const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
       const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
       const p = near && on ? progress(s) : null;
-      // The DOM is rebuilt only when what it shows changes (title, cover, a progress bar or not);
-      // a position or volume change patches the text and the bar, so the cover never flickers.
-      const key = JSON.stringify([title, cover, p == null]);
+      const ctl = near && opts.control && on ? (s.value === "playing" ? "pause" : "play") : null;
+      // The DOM is rebuilt only when what it shows changes (title, cover, a progress bar or not, the
+      // button); a position or volume change patches the text and the bar, so the cover never flickers.
+      const key = JSON.stringify([title, cover, p == null, ctl]);
       if (key !== drawn) {
         drawn = key;
         body.innerHTML = !near
@@ -115,7 +121,8 @@ export const playing = {
           : `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
             + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
             + `<div class="track"><b>${esc(title)}</b><span data-l></span></div>`
-            + `${p == null ? "" : `<div class="hctl"><div class="prog"><i></i></div></div>`}</div>`;
+            + `${p == null && !ctl ? "" : `<div class="hctl">${p == null ? "" : `<div class="prog"><i></i></div>`}`
+              + `${ctl ? `<button class="hplay" data-do="${ctl}" aria-label="${esc(ctx.t(`ng.controls.${ctl}`))}">${icon(ctl)}</button>` : ""}</div>`}</div>`;
         if (near && cover) body.querySelector(".bgart").style.backgroundImage = `url("${cover.replace(/["\\]/g, "\\$&")}")`;
       }
       body.querySelector("[data-l]").textContent = near && on ? s.attrs.media_artist ?? "" : label;
@@ -131,6 +138,13 @@ export const playing = {
         }, 5000);
       }
     }
+
+    body.addEventListener("click", (e) => {
+      const el = e.target.closest?.("[data-do]");
+      if (!el) return;
+      e.stopPropagation();
+      callService(ctx, el.dataset.do === "pause" ? "media_player.media_pause" : "media_player.media_play", { entity_id: opts.player });
+    });
 
     update(ctx);
     return { update, destroy() { clearInterval(timer); body.remove(); }, entities: [opts.player].filter(Boolean) };

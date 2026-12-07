@@ -5,7 +5,7 @@ import { registerPage, clearPages, pageOf } from "./shell/pages.js";
 import { registerSheet, clearSheets } from "./shell/sheets.js";
 import "./ramka-app.js";
 
-// The pages the app registers on import, kept before the tests clear the registry for their stubs.
+// The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
 const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
 
 // A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
@@ -316,11 +316,11 @@ test("the clock stops when the card leaves the page", () => {
   assert.equal(app._tick, null);
 });
 
-test("the app registers Ambient, the interim Home and Settings", () => {
+test("the app registers Ambient, Home and Settings", () => {
   assert.ok(REAL.ambient && REAL.home && REAL.settings);
 });
 
-test("the interim Home shows the room near the sofa in the Dashboard", () => {
+test("Home shows the screen's room in the Dashboard", () => {
   clearPages();
   registerPage("home", REAL.home);
   registerPage("settings", REAL.settings);

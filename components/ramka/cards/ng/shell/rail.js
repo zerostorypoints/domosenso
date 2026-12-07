@@ -11,13 +11,13 @@ export function railHtml(ctx, { current, dots }) {
     const label = ctx.t(`ng.rail.${id}`);
     return `<button data-page="${id}" aria-label="${esc(label)}"${id === current ? ' aria-current="page"' : ""}${dots.has(id) ? ' class="dot"' : ""}>${icon(id)}<span>${esc(label)}</span></button>`;
   };
-  const groups = GROUPS.map((g) => g.filter(hasPage).map(item).join("")).filter(Boolean);
+  const groups = GROUPS.map((g) => g.filter((id) => hasPage(id, ctx)).map(item).join("")).filter(Boolean);
   const end = [];
-  if (hasPage("ambient")) {
+  if (hasPage("ambient", ctx)) {
     const label = ctx.t("ng.rail.ambient");
     end.push(`<button data-ambient aria-label="${esc(label)}">${icon("ambient")}<span>${esc(label)}</span></button>`);
   }
-  if (hasPage("settings")) end.push(item("settings"));
+  if (hasPage("settings", ctx)) end.push(item("settings"));
   const tail = end.length ? `<div class="end">${end.join("")}</div>` : "";
   return `<nav class="rail" aria-label="${esc(ctx.t("ng.shell.pages"))}">${groups.join('<span class="sep"></span>')}${tail}</nav>`;
 }
