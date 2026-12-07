@@ -19,7 +19,7 @@ from domosenso_cli import hwscan
 from domosenso_cli.build import CACHE_DIR
 from domosenso_cli.catalog import Catalog, is_url
 from domosenso_cli.errors import DomosensoError
-from domosenso_cli.ha_api import HA
+from domosenso_cli.ha_api import HA, exchange_refresh_token
 from domosenso_cli.home import HOME_FILE, HomeConfig
 from domosenso_cli.report import Reporter
 from domosenso_cli.snapshot import pick_target
@@ -33,9 +33,16 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="the catalog to read (default: the one in the home's domosenso.yaml)")
     parser.add_argument("--have", nargs="*", default=[], metavar="<device id or kind>",
                         help="the devices the home has: catalog device ids (tapo-t315) or kinds (android-tablet)")
-    parser.add_argument("--from-ha", metavar="<target or URL>",
-                        help="scan a running Home Assistant read-only: a target in domosenso.yaml, or a URL with --token-file")
+    add_ha_arguments(parser)
+
+
+def add_ha_arguments(parser: argparse.ArgumentParser, required: bool = False) -> None:
+    """`--from-ha` and its token options, shared by the commands that read a running Home Assistant."""
+    parser.add_argument("--from-ha", metavar="<target or URL>", required=required,
+                        help="read a running Home Assistant: a target in domosenso.yaml, or a URL with a token option")
     parser.add_argument("--token-file", metavar="<file>", help="the long-lived access token for a --from-ha URL")
+    parser.add_argument("--refresh-token-file", metavar="<json>",
+                        help="instead of --token-file: client_id and refresh_token, exchanged for a token held in memory")
 
 
 def _installs(value, skip: set) -> bool:
@@ -137,6 +144,14 @@ def _catalog_source(args: argparse.Namespace) -> str | Path:
 
 def open_ha(args: argparse.Namespace) -> HA:
     """The Home Assistant `--from-ha` names; the token is read from its file and never printed."""
+    refresh = getattr(args, "refresh_token_file", None)
+    if refresh and args.token_file:
+        raise DomosensoError("give either --token-file or --refresh-token-file")
+    if refresh:
+        if not is_url(args.from_ha):
+            raise DomosensoError("--refresh-token-file goes with a --from-ha URL")
+        path = Path(refresh).expanduser()
+        return HA(args.from_ha, exchange_refresh_token(args.from_ha, path), path)
     if is_url(args.from_ha):
         if not args.token_file:
             raise DomosensoError("--from-ha with a URL needs --token-file")
