@@ -936,7 +936,8 @@
         "windy": "Windy",
         "windy-variant": "Windy",
         "exceptional": "Exceptional"
-      }
+      },
+      "more_rooms": "+{count}"
     },
     "settings": {
       "title": "Settings",

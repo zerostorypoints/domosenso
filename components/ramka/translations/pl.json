@@ -936,7 +936,8 @@
         "windy": "Wietrznie",
         "windy-variant": "Wietrznie",
         "exceptional": "Nietypowo"
-      }
+      },
+      "more_rooms": "+{count}"
     },
     "settings": {
       "title": "Ustawienia",
