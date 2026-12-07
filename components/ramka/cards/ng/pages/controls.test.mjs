@@ -142,6 +142,24 @@ test("the Plan view gets the floor plan card with its config and every hass", as
   assert.equal(card.hass, next);
 });
 
+test("on the Plan an unrelated state change updates the hosted card but not the header or rail", async () => {
+  class Plan extends HTMLElement { setConfig(c) { this.config = c; } }
+  if (!customElements.get("floorplan-card")) customElements.define("floorplan-card", Plan);
+  const hass = hassOf({ page: "controls/plan" });
+  const app = appOf(hass);
+  await settle();
+  const card = $(app, ".plan floorplan-card");
+  const top = $(app, "header, .top, [data-top]") ?? app.shadowRoot.firstElementChild;
+  let drawn = 0;
+  const orig = app._drawChrome.bind(app);
+  app._drawChrome = (...a) => { drawn++; return orig(...a); };
+  const next = { ...hass, states: { ...hass.states, "sensor.unrelated": st("1") } };
+  app.hass = next;
+  assert.equal(card.hass, next);
+  assert.equal(drawn, 0);
+  assert.ok(top);
+});
+
 test("without a floor plan Controls has one view and no switch", () => {
   const app = appOf(hassOf(), { ...CONFIG, floorplan: undefined });
   assert.equal($(app, ".seg"), null);

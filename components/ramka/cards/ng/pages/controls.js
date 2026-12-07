@@ -161,11 +161,11 @@ export const CONTROLS = {
         hosted = null;
         host.replaceChildren();
       },
-      // The hidden helper rebuilds the view; on the plan the hosted card gets every state change.
-      get entities() {
-        const own = [ctx.config?.helpers?.hidden].filter(Boolean);
-        return !plan.hidden && hosted ? [...own, ...Object.keys(ctx.hass?.states ?? {})] : own;
-      },
+      // On the plan the hosted card gets every hass directly, so the page lists no state ids for it
+      // (listing them would re-render the header and rail on every state change).
+      onHass(h) { hosted?.update(h); },
+      // The hidden helper rebuilds the view.
+      get entities() { return [ctx.config?.helpers?.hidden].filter(Boolean); },
     };
   },
 };

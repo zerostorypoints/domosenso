@@ -36,7 +36,7 @@ export function sourcesOf(config) {
 // The hourly means the page last got, per config: the sentence says how long a room has been high.
 const ROWS = new WeakMap();
 
-export const hoursOf = (ctx) => (ctx.route?.sub === "24h" ? 24 : 4);
+export const hoursOf = (ctx) => (ctx.route?.sub === "4h" ? 4 : 24);
 const nowOf = (ctx) => (typeof ctx.now === "function" ? ctx.now() : new Date());
 const withUnit = (v, unit) => (unit ? `${v} ${unit}` : v);
 
@@ -85,7 +85,7 @@ export const AIR = {
   title: (ctx) => ctx.t("ng.rail.air"),
   sentence,
   available: (ctx) => hasReadings(sourcesOf(ctx?.config)),
-  switch: (ctx) => [{ sub: "4h", label: ctx.t("ng.air.range_4h") }, { sub: "24h", label: ctx.t("ng.air.range_24h") }],
+  switch: (ctx) => [{ sub: "24h", label: ctx.t("ng.air.range_24h") }, { sub: "4h", label: ctx.t("ng.air.range_4h") }],
   mount(host, ctx, { widget }) {
     const src = sourcesOf(ctx.config);
     const config = ctx.config ?? {};

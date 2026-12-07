@@ -257,6 +257,8 @@ class RamkaApp extends HTMLElement {
     } else if (force || routeChanged) {
       this._updateAll(ctx);
     } else {
+      // `onHass` is the page's optional hook for a hass it does not list entities for (a hosted card).
+      this._page?.handle.onHass?.(hass);
       if (this._page && changed(this._page.handle.entities)) this._page.handle.update?.(ctx);
       for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
       if (this._sheet && changed(this._sheet.handle.entities)) this._sheet.handle.update?.(ctx);

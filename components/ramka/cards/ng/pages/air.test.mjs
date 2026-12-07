@@ -5,7 +5,7 @@ import { makeContext } from "../core/context.js";
 import { pageOf } from "../shell/pages.js";
 import { clearHistory, MAX_AGE } from "../widgets/history.js";
 import { clearAirSeries } from "../widgets/air-data.js";
-import "./air.js";
+import { hoursOf } from "./air.js";
 
 const page = pageOf("air");
 const at = (h, m = 0) => new Date(2026, 11, 6, h, m).getTime();
@@ -57,7 +57,7 @@ function hassOf(over = {}, calls = []) {
   };
 }
 
-function ctxOf(hass, { config = CONFIG, sub, now = NOW, orientation = "landscape" } = {}) {
+function ctxOf(hass, { config = CONFIG, sub = "4h", now = NOW, orientation = "landscape" } = {}) {
   return Object.assign(makeContext({ hass, config, navigate() {}, openSheet() {}, size: orientation === "landscape" ? { w: 1180, h: 820 } : { w: 820, h: 1180 } }),
     { route: { page: "air", sub }, now: () => now });
 }
@@ -88,10 +88,15 @@ test("page not registered without its source: no air reading in the config, no A
   assert.equal(page.available(ctxOf(hass, { config: pmOnly })), true);
 });
 
-test("the title and the switch: Air, 4 h / 24 h", () => {
+test("the title and the switch: Air, 24 h first (the default) / 4 h", () => {
   const ctx = ctxOf(hassOf());
   assert.equal(page.title(ctx), "Air");
-  assert.deepEqual(page.switch(ctx), [{ sub: "4h", label: "4 h" }, { sub: "24h", label: "24 h" }]);
+  assert.deepEqual(page.switch(ctx), [{ sub: "24h", label: "24 h" }, { sub: "4h", label: "4 h" }]);
+});
+
+test("without a sub the page charts 24 hours, as the design does", () => {
+  assert.equal(hoursOf({ route: { page: "air" } }), 24);
+  assert.equal(hoursOf({ route: { page: "air", sub: "4h" } }), 4);
 });
 
 test("the sentence names a room above the high limit, then for how long once the hourly means are in", async () => {
