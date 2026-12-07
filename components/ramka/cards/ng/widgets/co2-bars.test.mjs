@@ -67,3 +67,9 @@ test("near the sofa: the room's CO₂ with its 24 hours and the raised limit", a
   assert.equal(svg.getAttribute("viewBox"), "0 0 300 46");
   assert.ok(svg.querySelector("line[stroke-dasharray]"));
 });
+
+test("a room without a name is labelled by its id", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { ...opts, rooms: ROOMS.map((r) => (r.id === "bedroom" ? { ...r, name: null } : r)) });
+  assert.deepEqual(rows(host).map((r) => r.querySelector("span").textContent), ["Living room", "bedroom", "Office"]);
+});

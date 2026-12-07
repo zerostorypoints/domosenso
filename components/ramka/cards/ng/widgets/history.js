@@ -3,6 +3,9 @@
 // that time gets the same answer, and an Ambient screen asks the database at most every 5 min.
 export const HOUR = 3600 * 1000;
 export const MAX_AGE = 5 * 60 * 1000;
+// After a failed read the same sensors are asked again only after this, so a flapping
+// connection is not hammered with every update.
+export const FAIL_AGE = 30 * 1000;
 
 const cache = new Map();
 export const clearHistory = () => cache.clear();
@@ -16,7 +19,7 @@ export function hourly(hass, ids, now = Date.now()) {
   if (!ids.length || typeof hass?.callWS !== "function") return Promise.resolve({});
   const key = ids.join(",");
   const hit = cache.get(key);
-  if (hit && now - hit.at < MAX_AGE) return hit.promise;
+  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
   const start = Math.floor((now - 24 * HOUR) / HOUR) * HOUR;
   const promise = Promise.resolve(hass.callWS({
@@ -32,10 +35,11 @@ export function hourly(hass, ids, now = Date.now()) {
       .filter((r) => Number.isFinite(r.t) && r.mean != null)
       .sort((a, b) => a.t - b.t)])))
     .catch(() => {
-      cache.delete(key);   // a failed read is asked again with the next update
+      entry.failed = true;   // asked again after FAIL_AGE, not with the next update
       return {};
     });
-  cache.set(key, { at: now, promise });
+  const entry = { at: now, promise, failed: false };
+  cache.set(key, entry);
   return promise;
 }
 

@@ -4,8 +4,7 @@
 // Styles: each widget's shadow root adopts two stylesheets, the card anatomy below and the
 // widget's own, built once per module and shared by every copy; without constructable sheets
 // (the test DOM) the same text goes into one <style>. Colours and sizes are the tokens' custom
-// properties, inherited from the app's :host. Three values the tokens do not have yet are read
-// through a property with a fallback (--shadow-card, --on-photo, --scrim), so a theme can set them.
+// properties, inherited from the app's :host (--shadow-card, --on-photo and --scrim included).
 
 const sheets = new Map();
 
@@ -24,7 +23,7 @@ function sheetOf(css) {
 export const CARD_CSS = `
 :host { display: flex; flex-direction: column; position: relative; box-sizing: border-box; min-width: 0; min-height: 0;
   overflow: hidden; padding: 18px 20px; border-radius: var(--r-card); background: var(--card); color: var(--text);
-  font-family: var(--font); box-shadow: var(--shadow-card, 0 10px 30px color-mix(in srgb, black 22%, transparent));
+  font-family: var(--font); box-shadow: var(--shadow-card);
   -webkit-tap-highlight-color: transparent; }
 :host([data-go]) { cursor: pointer; }
 * { box-sizing: border-box; }
@@ -100,6 +99,9 @@ export function pictureOf(ctx, s) {
   if (!pic) return null;
   return typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(pic) : pic;
 }
+
+// A room's label: its name, or its id when the config gives none (never an empty label).
+export const roomName = (r) => (r?.name == null || String(r.name).trim() === "" ? String(r?.id ?? "") : String(r.name));
 
 // Observes an element's size and calls draw; a no-op where the DOM has no ResizeObserver.
 export function onResize(el, draw) {

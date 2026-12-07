@@ -19,3 +19,9 @@ test("rooms widget shows dash for unavailable", () => {
   mount(host, ctxOf(demoHass({ "sensor.hall_t": { state: "unavailable", attributes: {} } })), opts);
   assert.match(text(host), /Hallway —/);
 });
+
+test("a room without a name is labelled by its id", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { ...opts, rooms: ROOMS.map((r) => (r.id === "hallway" ? { ...r, name: null } : r)) });
+  assert.match(text(host), /hallway 20.6°$/);
+});

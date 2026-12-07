@@ -6,7 +6,7 @@
 //           now?: () => Date }
 import { formatDate } from "../../lib/i18n.js";
 import { band, COMFORT } from "../../lib/climate-widgets.js";
-import { attach, esc, header, value, numberOf, onResize } from "./base.js";
+import { attach, esc, header, value, numberOf, onResize, roomName } from "./base.js";
 import { el, fade, path, range, size, spark } from "./chart.js";
 import { hourly, meanLine, HOUR } from "./history.js";
 import { watchForecast, tomorrowHigh } from "./forecast.js";
@@ -78,7 +78,7 @@ export function mount(host, ctx, opts = {}) {
       spark(svg, line, "var(--s1)");
       return;
     }
-    svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_room", { room: room?.name ?? "" }));
+    svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_room", { room: room ? roomName(room) : "" }));
     drawRoom();
   }
 
@@ -142,7 +142,7 @@ export function mount(host, ctx, opts = {}) {
       today(v);
     } else {
       q("[data-note]").textContent = rooms.length === 1
-        ? ctx.t("ng.ambient.inside_one", { room: rooms[0].name })
+        ? ctx.t("ng.ambient.inside_one", { room: roomName(rooms[0]) })
         : ctx.t("ng.ambient.inside_avg", { count: rooms.length });
     }
     outside();

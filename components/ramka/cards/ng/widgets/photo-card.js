@@ -10,9 +10,9 @@ const CSS = `
 :host { padding: 0; }
 img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-card); }
 .shade { position: absolute; inset: 0; border-radius: var(--r-card);
-  background: linear-gradient(0deg, var(--scrim, color-mix(in srgb, black 55%, transparent)), transparent 40%); }
+  background: linear-gradient(0deg, var(--scrim), transparent 40%); }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
-.cap { position: absolute; z-index: 1; left: 22px; right: 22px; bottom: 20px; color: var(--on-photo, white); min-width: 0; }
+.cap { position: absolute; z-index: 1; left: 22px; right: 22px; bottom: 20px; color: var(--on-photo); min-width: 0; }
 .cap b { display: block; font-size: calc(var(--v-xs) + 4px); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cap span { display: block; font-size: var(--t-body); margin-top: 4px; opacity: .8; }
 .cap:empty { display: none; }

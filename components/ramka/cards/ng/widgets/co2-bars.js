@@ -5,7 +5,7 @@
 //
 //   opts: { rooms: [{id, name, co2?, pm25?, voc?}], limits?: {raised, high} (input_number ids),
 //           room?: id, now?: () => Date }
-import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, CO2_SCALE } from "./base.js";
+import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
 import { hourly } from "./history.js";
 
@@ -97,7 +97,7 @@ export function mount(host, ctx, opts = {}) {
     const row = q(".arow");
     // The rows are built once, in the config's order, and only filled after: the bars glide.
     if (!row.children.length) {
-      row.innerHTML = rooms.map((r) => `<div class="ar" data-room="${esc(r.id)}"><span>${esc(r.name)}</span>`
+      row.innerHTML = rooms.map((r) => `<div class="ar" data-room="${esc(r.id)}"><span>${esc(roomName(r))}</span>`
         + `<b><span class="v"></span><small>ppm</small></b><em></em><div class="abar2"><i></i><u></u><u></u></div></div>`).join("");
     }
     rooms.forEach((r, i) => {

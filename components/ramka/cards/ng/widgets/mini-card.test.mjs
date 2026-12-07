@@ -57,3 +57,28 @@ test("near the sofa the music card shows the artist and the progress", () => {
   assert.equal(host.shadowRoot.querySelector(".prog i").style.width, "25%");
   w.destroy();
 });
+
+test("a position or volume change patches the progress, the cover stays", () => {
+  const host = hostOf();
+  const at = "2026-12-06T20:13:00Z";
+  const w = playing.mount(host, ctxOf(demoHass()), { player: "media_player.living", variant: "near", now: () => new Date(at) });
+  const cover = host.shadowRoot.querySelector("img.cover");
+  const base = demoHass().states["media_player.living"];
+  w.update(ctxOf(demoHass({ "media_player.living": { ...base, attributes: { ...base.attributes, media_position: 120, volume_level: 0.4, media_position_updated_at: at } } })));
+  assert.equal(host.shadowRoot.querySelector("img.cover"), cover);
+  assert.equal(host.shadowRoot.querySelector(".prog i").style.width, "50%");
+  w.update(ctxOf(demoHass({ "media_player.living": { ...base, attributes: { ...base.attributes, media_title: "Low Light" } } })));
+  assert.notEqual(host.shadowRoot.querySelector("img.cover"), cover);
+  assert.match(text(host), /Low Light/);
+  w.destroy();
+});
+
+test("far, paused and playing patch the label without a new cover", () => {
+  const host = hostOf();
+  const w = playing.mount(host, ctxOf(demoHass()), { player: "media_player.living" });
+  const cover = host.shadowRoot.querySelector("img.cover");
+  const base = demoHass().states["media_player.living"];
+  w.update(ctxOf(demoHass({ "media_player.living": { ...base, state: "paused" } })));
+  assert.equal(text(host), "Paused Slow Tide");
+  assert.equal(host.shadowRoot.querySelector("img.cover"), cover);
+});

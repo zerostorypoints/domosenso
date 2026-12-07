@@ -23,7 +23,7 @@ const MUSIC_CSS = `
 .bgart, .veil { pointer-events: none; }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 img.cover { width: 92px; height: 92px; border-radius: var(--r-ctl); object-fit: cover;
-  box-shadow: 0 10px 24px color-mix(in srgb, black 40%, transparent); }
+  box-shadow: var(--shadow-card); }
 .nocover { width: 92px; height: 92px; border-radius: var(--r-ctl); background: var(--chip); }
 .track { margin-top: 12px; min-width: 0; }
 .track b { display: block; font-size: var(--t-amb-pill); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -86,7 +86,7 @@ export const playing = {
     const body = attach(host, near ? MUSIC_CSS : MINI_CSS);
     host.dataset.go = "music";
     const now = () => opts.now?.() ?? new Date();
-    let timer = null;
+    let timer = null, drawn = null;
 
     // Where the track is now: the reported position plus the time since, while it plays.
     function progress(s) {
@@ -104,16 +104,23 @@ export const playing = {
       const cover = on ? pictureOf(ctx, s) : null;
       const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
       const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
-      if (!near) {
-        body.innerHTML = `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : ""}<div class="mi"><span>${esc(label)}</span><b>${esc(title)}</b></div>`;
-        return;
+      const p = near && on ? progress(s) : null;
+      // The DOM is rebuilt only when what it shows changes (title, cover, a progress bar or not);
+      // a position or volume change patches the text and the bar, so the cover never flickers.
+      const key = JSON.stringify([title, cover, p == null]);
+      if (key !== drawn) {
+        drawn = key;
+        body.innerHTML = !near
+          ? `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : ""}<div class="mi"><span data-l></span><b>${esc(title)}</b></div>`
+          : `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
+            + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
+            + `<div class="track"><b>${esc(title)}</b><span data-l></span></div>`
+            + `${p == null ? "" : `<div class="hctl"><div class="prog"><i></i></div></div>`}</div>`;
+        if (near && cover) body.querySelector(".bgart").style.backgroundImage = `url("${cover.replace(/["\\]/g, "\\$&")}")`;
       }
-      const p = on ? progress(s) : null;
-      body.innerHTML = `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
-        + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
-        + `<div class="track"><b>${esc(title)}</b><span>${esc(on ? s.attrs.media_artist ?? "" : label)}</span></div>`
-        + `${p == null ? "" : `<div class="hctl"><div class="prog"><i style="width:${Math.round(p * 100)}%"></i></div></div>`}</div>`;
-      if (cover) body.querySelector(".bgart").style.backgroundImage = `url("${cover.replace(/["\\]/g, "\\$&")}")`;
+      body.querySelector("[data-l]").textContent = near && on ? s.attrs.media_artist ?? "" : label;
+      if (p != null) body.querySelector(".prog i").style.width = `${Math.round(p * 100)}%`;
+      if (!near) return;
       clearInterval(timer);
       timer = null;
       if (p != null && s.value === "playing") {

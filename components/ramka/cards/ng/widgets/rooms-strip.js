@@ -3,7 +3,7 @@
 // card). A CO₂ above the high limit is coral, as everywhere.
 //
 //   opts: { rooms: [{id, name, temperature?, co2?}], room?: id left out, limits?: {raised, high} }
-import { attach, esc, value, numberOf, limitsOf, co2Level, CHEVRON } from "./base.js";
+import { attach, esc, value, numberOf, limitsOf, co2Level, roomName, CHEVRON } from "./base.js";
 
 const CSS = `
 :host { flex-direction: row; align-items: center; gap: 26px; padding: 12px 20px; white-space: nowrap; }
@@ -30,7 +30,7 @@ export function mount(host, ctx, opts = {}) {
       const co2 = r.co2 ? numberOf(ctx.state(r.co2)) : null;
       const high = co2Level(co2, limits) === "high";
       const temp = !r.temperature ? "" : t == null ? "—" : `${value(t, 1)}°`;
-      return `<div class="rm${high ? " high" : ""}"><span>${esc(r.name)}</span><b>${temp}${r.co2 ? `<em>${value(co2, 0)} ppm</em>` : ""}</b></div>`;
+      return `<div class="rm${high ? " high" : ""}"><span>${esc(roomName(r))}</span><b>${temp}${r.co2 ? `<em>${value(co2, 0)} ppm</em>` : ""}</b></div>`;
     }).join("")}<span class="go">${CHEVRON}</span>`;
   }
 
