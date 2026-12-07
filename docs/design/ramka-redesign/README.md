@@ -19,9 +19,10 @@ screenshots and links that open each page straight from GitHub.
 **Two picture sets.** v2 and both v3 options have a *Picture* switch under the tablet (or
 `?pic=photo` in the address): **Demo art** uses the demo home's generated ambient pictures, **Home
 photo** uses real photos from a Ramka's album (`photos/`, flamingos in the Camargue). The photos are
-the maintainer's own, published here with their permission and with their EXIF data removed; like the
-maintainer's photos in `.github/readme/`, they are the one exception to the catalog's rule that
-nothing from a real home goes in.
+a contributor's own, published for this discussion with their permission and with their EXIF data
+removed. They are **not** covered by the exception in `AGENTS.md` (that one names only the photos in
+`.github/readme/`): before anything from this draft lands, they are replaced by demo images or the
+exception is agreed and documented.
 
 **Night and day.** The same three options also have a *Mode* switch (or `?mode=day`). **Night** is
 the graphite set below. **Day** is cool stone `#E7E9EC` with white cards, near-black type
@@ -45,6 +46,7 @@ designs.
 | **Sketches** | Three rough one-screen sketches of new directions (widgets and dock, rooms first, cinema bars), to pick a direction before building. Rooms first and cinema bars were taken further as v8 and v9; every other option stays open. | [sketches/prototype.html](sketches/prototype.html) |
 | **v8, rooms first** (new, from sketch 2) | The tabs are the home's rooms, not functions. *All rooms* shows every room with the same anatomy (temperature, humidity, lights, music, air, blinds; a warm glow where lights are on, a coral outline where the air is poor) and a strip for now, next and tonight. A room's tab, or tapping its card, opens the room: its climate large with the day's line, its air, and what can be switched in it, with the room's alert on top when it has one. Night and Day. | [v8-rooms/prototype.html](v8-rooms/prototype.html) |
 | **v9, cinema bars** (new, from sketch 3) | The picture between two bars, like a film. The top bar holds the time, the weather and the picture's caption; the bottom bar the home's state and small icon tabs; on the picture, only the alert and what plays. A tab opens its page inside the frame (Climate, Air, Music) while the picture blurs behind it and the bars stay. Home photo or demo art; in day mode the bars turn to paper. | [v9-cinema/prototype.html](v9-cinema/prototype.html) |
+| **v10, by placement** (a reply to the review) | The home screen depends on where the Ramka hangs, a setting of its own. **Across the room:** the v2 layout made leaner: the clock on the photo, three readings in fixed places, *Now* and *Next*; the one alert takes the top reading's place, leading with the room and the reading. **Near the sofa:** the summary of the room the Ramka is in (temperature, CO₂, humidity, PM2.5, sound, each with its limit and its last 24 h), the rest of the home as one strip. **Photos between bars** (from v9) when nobody uses it, the alert in the bottom bar and never on the photo. **Air** leads with the affected room and reading, the configured limits and the recorded window event; **Climate** draws outside on its own chart under the same time axis instead of a second scale. The detail pages use the v3 rail with a label under every icon. **Settings** keep placement, room, idle layout, theme (by hand, as today) and the typeface as separate choices; the typeface ships with the Ramka. Night and Day, home photo and demo art; the tokens are scoped to the Ramka's stage. | [v10-placement/prototype.html](v10-placement/prototype.html) |
 | v1, type on light (dropped) | Large serif numbers set directly on a sky-coloured gradient that follows the sun, no cards. Without cards and imagery it read as unfinished rather than premium. Kept for the record. | [v1-cinematic/prototype.html](v1-cinematic/prototype.html) |
 
 v2 and the two v3 options share one system:
@@ -100,7 +102,9 @@ Reading behind the choices:
 3. The picture: the home's own albums, a calmer set chosen per season or time of day, or both?
 4. The accent: one fixed warm colour, or taken from the current picture or album cover?
 5. Typeface: Geist (used here), another modern sans, or keep the system font?
-6. Day mode: switch with the sun (as the Ramka's theme mode does today), with the room's light, or
-   only by hand? And does the day picture follow too?
+6. Day mode: today the theme mode is a dark/light helper applied at start and on every change, set
+   by hand; nothing switches it with the sun. Should it stay manual, or should automatic switching
+   (with the sun, or with the room's light) be added as a separate choice? And does the day picture
+   follow too?
 7. Navigation: pages behind a menu (v3 rail), or the plan with lenses and zoom (v4 spatial)? Would
    v4 hold up in a home with two floors or ten rooms? Or time as the menu (v5 timeline)?

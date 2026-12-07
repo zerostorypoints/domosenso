@@ -27,7 +27,7 @@
            background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6);
            display: grid; grid-template-columns: 68px 1fr; }
   .stage[data-mode="day"] { --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --line: rgba(20,22,30,.08);
-    --text: #1A1B1F; --muted: #646872; --faint: #989BA3; --tungsten: #B8650A; --alert: #D63B2F; --raised: #A87700; --good: #1E9E5A;
+    --text: #1A1B1F; --muted: #646872; --faint: #7A7D85; --tungsten: #B8650A; --alert: #D63B2F; --raised: #A87700; --good: #1E9E5A;
     --s1: #3b6fd6; --s2: #c99500; --s3: #1fa98c; --out: #4aa3e0; }
 
   /* The rail: one small icon per page, the page on screen in a chip with the accent, a dot where something needs attention. */
@@ -519,7 +519,7 @@
           <div class="lside">
             <div class="glass" id="homeAlert">
               <div class="chip"><svg class="i"><use href="#alert"/></svg></div>
-              <div><b>Office air is stale</b><span>CO₂ is at 1240 ppm. Ten minutes with the window open will clear it.</span></div>
+              <div><b>Office CO₂ is high, 1240 ppm</b><span>Above the 1200 ppm limit since 20:10. Open a window.</span></div>
             </div>
             <div class="caption" id="lboxCap">Sea, from the ambient album</div>
           </div>
@@ -705,7 +705,7 @@
         <div class="card verdict">
           <div class="ct"><b>Whole home</b></div>
           <div class="big">74<small>fair</small></div>
-          <p><b>The office is at 1240 ppm</b> after the door stayed shut all afternoon. Ten minutes with the window open will bring it under 800.</p>
+          <p><b>The office is at 1240 ppm</b>, above the 1200 ppm limit since 20:10. When the window was opened at 12:12, it fell from 806 to 600 ppm in 18 minutes.</p>
           <div style="margin-top:16px">
             <div class="aroom poor"><span>Office<span class="sub">CO₂ 1240 ppm</span></span><span class="sc">58</span></div>
             <div class="aroom"><span>Living room<span class="sub">CO₂ 642 ppm</span></span><span class="sc">86</span></div>
@@ -1141,8 +1141,8 @@
     // Overlays: the weather banner takes the alert's place on the photo, and the controls get the warnings button.
     const weather = state.over === "weather" || state.over === "wind";
     const alert = document.getElementById("homeAlert");
-    alert.querySelector("b").textContent = weather ? "Strong wind until Monday 06:00" : "Office air is stale";
-    alert.querySelector("span").textContent = weather ? "Gusts up to 75 km/h. The awning is in and stays in while the wind is on." : "CO₂ is at 1240 ppm. Ten minutes with the window open will clear it.";
+    alert.querySelector("b").textContent = weather ? "Strong wind until Monday 06:00" : "Office CO₂ is high, 1240 ppm";
+    alert.querySelector("span").textContent = weather ? "Gusts up to 75 km/h. The awning is in and stays in while the wind is on." : "Above the 1200 ppm limit since 20:10. Open a window.";
     alert.querySelector("use").setAttribute("href", weather ? "#wind" : "#alert");
     document.querySelector(".warnbtn").hidden = !weather;
     document.getElementById("windPill").classList.toggle("on", state.over === "wind" && state.page !== "home");
