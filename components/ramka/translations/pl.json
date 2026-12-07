@@ -970,7 +970,10 @@
         "title": "Kontrolki na tym ekranie",
         "sub": "Pojawiają się tylko te; otwarcie Kontrolek niczego nie przełącza",
         "speaker": "Głośnik",
-        "too_long": "Zbyt wiele ukrytych urządzeń, by je zapisać; pokaż kilka z powrotem"
+        "too_long": "Zbyt wiele ukrytych urządzeń, by je zapisać; pokaż kilka z powrotem",
+        "device_light": "{name}, światło",
+        "device_cover": "{name}, rolety",
+        "device_player": "{name}"
       },
       "turn": {
         "title": "Przełączaj ekrany",

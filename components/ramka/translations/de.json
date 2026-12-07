@@ -970,7 +970,10 @@
         "title": "Bedienung auf diesem Bildschirm",
         "sub": "Nur diese erscheinen; das Öffnen der Bedienung schaltet nichts",
         "speaker": "Lautsprecher",
-        "too_long": "Zu viele Geräte ausgeblendet, um sie zu speichern; zeige einige wieder an"
+        "too_long": "Zu viele Geräte ausgeblendet, um sie zu speichern; zeige einige wieder an",
+        "device_light": "{name} Licht",
+        "device_cover": "{name} Rollläden",
+        "device_player": "{name}"
       },
       "turn": {
         "title": "Durch die Ansichten wechseln",

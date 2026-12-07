@@ -13,6 +13,7 @@ import { registerPage } from "../shell/pages.js";
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
 const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar"];
 const ROTATION_S = 20;
+const DEVICE_KEY = { light: "ng.settings.controls.device_light", cover: "ng.settings.controls.device_cover", player: "ng.settings.controls.device_player" };
 
 const CSS = `
 .sets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
@@ -79,6 +80,12 @@ registerPage("settings", {
       const theme = eff("theme") || "dark";
       const font = eff("font") || "geist";
       const devices = ctx.config?.devices ?? [];
+      // Two devices of one name (a room's light and its blinds) say what they are.
+      const labelOf = (d) => {
+        const name = d.label || d.entity;
+        const twin = devices.some((o) => o !== d && (o.label || o.entity) === name);
+        return twin && DEVICE_KEY[d.kind] ? t(DEVICE_KEY[d.kind], { name }) : name;
+      };
       const hasFrontend = !!ctx.config?.helpers?.frontend && ctx.settings.frontend != null;
       const screens = ROTATION_PAGES.filter((p) => rotation.includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
 
@@ -91,7 +98,7 @@ registerPage("settings", {
           seg("approach", ["home", "controls", "stay"].map((v) => [v, t(`ng.settings.approach.${v}`)]), approach, { disabled: hand })),
         card("controls", t("ng.settings.controls.title"), t("ng.settings.controls.sub"),
           `<div class="ckl">${devices.map((d) =>
-            `<button data-dev="${esc(d.entity)}" class="${hidden.includes(d.entity) ? "" : "on"}">${esc(d.label || d.entity)}</button>`).join("")}</div>`
+            `<button data-dev="${esc(d.entity)}" class="${hidden.includes(d.entity) ? "" : "on"}">${esc(labelOf(d))}</button>`).join("")}</div>`
           + (warn ? `<div class="warn" role="alert">${esc(t("ng.settings.controls.too_long"))}</div>` : "")),
         card("photos", t("ng.settings.turn.title"), rotate ? t("ng.settings.turn.sub_on", { screens: screens.join(", ") }) : t("ng.settings.turn.sub_off"),
           seg("rotate", [["off", t("ng.settings.turn.off")], ["on", t("ng.settings.turn.every", { seconds: ROTATION_S })]], rotate ? "on" : "off")

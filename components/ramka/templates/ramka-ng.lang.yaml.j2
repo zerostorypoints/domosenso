@@ -7,7 +7,7 @@
     inputs' order, then an air room no climate room has), air_limits {raised, high} (null without a
     CO2 reading), photo {image, series, path: the photo's "<folder>/<file>" text} (null without photo_dir), media {player}, calendar {entities},
     reload, classic_path (today's Ramka view in this language),
-    devices [{entity, label}] (the inputs' lights, covers and media player: the Settings page's
+    devices [{entity, kind: light|cover|player, label}] (the inputs' lights, covers and media player: the Settings page's
     "Controls on this screen" chips; the `hidden` helper lists the ones left out).
   A room's id is the one the attention sensor's air_<id> keys use (_ng.jinja, ng_air_keys).
   Without `ng.enabled` or without screens it renders empty, and an empty render writes no file.
@@ -58,16 +58,16 @@
 [%- endfor -%]
 [#- The devices Controls can show: each light and cover of the inputs, then the media player. -#]
 [%- set devices = [] -%]
-[%- for kind in ('lights', 'covers') -%]
-[%- for d in inputs.get(kind) | default([], true) -%]
+[%- for kind in ('light', 'cover') -%]
+[%- for d in inputs.get(kind ~ 's') | default([], true) -%]
 [%- set ent = d if d is string else d.entity -%]
 [%- if ent and ent not in devices | map(attribute='entity') | list -%]
-[%- set _ = devices.append({'entity': ent, 'label': (d.label | default(d.name | default(ent, true), true)) if d is not string else ent}) -%]
+[%- set _ = devices.append({'entity': ent, 'kind': kind, 'label': (d.label | default(d.name | default(ent, true), true)) if d is not string else ent}) -%]
 [%- endif -%]
 [%- endfor -%]
 [%- endfor -%]
 [%- if inputs.media_player is defined and inputs.media_player -%]
-[%- set _ = devices.append({'entity': inputs.media_player, 'label': t('ng.settings.controls.speaker')}) -%]
+[%- set _ = devices.append({'entity': inputs.media_player, 'kind': 'player', 'label': t('ng.settings.controls.speaker')}) -%]
 [%- endif -%]
 # Rendered from the Domosenso catalog, component ramka (templates/ramka-ng.lang.yaml.j2),
 # language [[ lang ]]. Edit the inputs and render again rather than editing this file.
@@ -138,6 +138,7 @@ views:
         devices:[% if not devices %] [][% endif %]
 [%- for d in devices %]
           - entity: [[ d.entity ]]
+            kind: [[ d.kind ]]
             label: [[ d.label | yaml ]]
 [%- endfor %]
         reload: input_button.[[ p ]]_reload

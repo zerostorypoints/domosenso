@@ -469,7 +469,8 @@ def test_ng_dashboard_devices_are_the_inputs_lights_covers_and_player(tmp_path):
         for view in render_all(tmp_path / lang, inputs)[f"ramka-ng.{lang}.yaml"]["views"]:
             devices = view["cards"][0]["devices"]
             assert [d["entity"] for d in devices] == want
-            assert all(set(d) == {"entity", "label"} and d["label"] for d in devices)
+            assert all(set(d) == {"entity", "kind", "label"} and d["label"] for d in devices)
+            assert [d["kind"] for d in devices] == ["light"] * len(inputs["lights"]) + ["cover"] * len(inputs["covers"]) + ["player"]
             assert devices[0]["label"] == inputs["lights"][0]["label"]
     # the speaker has a translated label; without lights, covers and a player the list is empty
     assert render_all(tmp_path / "de2", inputs)["ramka-ng.de.yaml"]["views"][0]["cards"][0]["devices"][-1]["label"] == "Lautsprecher"

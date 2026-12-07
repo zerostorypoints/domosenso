@@ -970,7 +970,10 @@
         "title": "Controls on this screen",
         "sub": "Only these appear; opening Controls switches nothing",
         "speaker": "Speaker",
-        "too_long": "Too many devices left out to save; show some again"
+        "too_long": "Too many devices left out to save; show some again",
+        "device_light": "{name} light",
+        "device_cover": "{name} blinds",
+        "device_player": "{name}"
       },
       "turn": {
         "title": "Turn through screens",

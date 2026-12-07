@@ -157,3 +157,9 @@ test("a device label is escaped", () => {
   const { host } = setup({ cfg: config({ devices: [{ entity: "light.x", label: "<b>x</b>" }] }) });
   assert.equal(host.querySelector("[data-dev] b"), null);
 });
+
+test("two devices with one label say their kind", () => {
+  const devices = [{ entity: "light.k", kind: "light", label: "Kitchen" }, { entity: "cover.k", kind: "cover", label: "Kitchen" }, { entity: "light.o", kind: "light", label: "Office" }];
+  const { host } = setup({ cfg: config({ devices }) });
+  assert.deepEqual([...host.querySelectorAll("[data-dev]")].map((c) => c.textContent.trim()), ["Kitchen light", "Kitchen blinds", "Office"]);
+});
