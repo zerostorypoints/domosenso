@@ -73,7 +73,7 @@
 - Test: `tests/test_ramka_ng.py`
 
 **Interfaces:**
-- Produces, per screen `<s>`: `input_select.<p>_ng_<s>_ui` options `[ambient, dashboard]`; `input_text.<p>_ng_<s>_page` (max 64, initial `home`); `input_select.<p>_ng_<s>_placement` `[far, near, hand]` initial from input; `input_select.<p>_ng_<s>_back` `[30, 60, 300, stand]` initial `60` (`stand` for `hand`); `input_select.<p>_ng_<s>_approach` `[home, controls, stay]` initial `home`; `input_boolean.<p>_ng_<s>_rotate` off; `input_text.<p>_ng_<s>_rotation` initial `overview,climate,air,photos`; `input_text.<p>_ng_<s>_devices` (max 255, initial: every light, cover and player id of the inputs, comma-separated); `input_select.<p>_ng_<s>_theme` `[dark, light]`; `input_select.<p>_ng_<s>_font` `[geist, system, own]`; for the tablet screen only `input_select.<p>_ng_<s>_frontend` `[classic, ng]` initial `classic`; `timer.<p>_ng_<s>_back`.
+- Produces, per screen `<s>`: `input_select.<p>_ng_<s>_ui` options `[ambient, dashboard]`; `input_text.<p>_ng_<s>_page` (max 64, initial `home`); `input_select.<p>_ng_<s>_placement` `[far, near, hand]` initial from input; `input_select.<p>_ng_<s>_back` `[30, 60, 300, stand]` initial `60` (`stand` for `hand`); `input_select.<p>_ng_<s>_approach` `[home, controls, stay]` initial `home`; `input_boolean.<p>_ng_<s>_rotate` off; `input_text.<p>_ng_<s>_rotation` initial `overview,climate,air,photos`; `input_text.<p>_ng_<s>_hidden` (max 255, initial empty: the entity ids of the inputs' devices left out of this screen's Controls, comma-separated; empty = every device); `input_select.<p>_ng_<s>_theme` `[dark, light]`; `input_select.<p>_ng_<s>_font` `[geist, system, own]`; for the tablet screen only `input_select.<p>_ng_<s>_frontend` `[classic, ng]` initial `classic`; `timer.<p>_ng_<s>_back`.
 
 - [ ] **Step 1: Failing test** `test_ng_helpers_per_screen`: with the demo `ng`, the package holds exactly the helpers above for `wall` and `ipad` with those options and initials; `ipad` has no `_frontend`; without `ng`, none.
 - [ ] **Step 2: Run** — FAIL.
@@ -127,7 +127,7 @@ type: custom:ramka-app
 prefix: <p>
 lang: <lang>
 screen: {id, label, placement, room, tablet, stand}
-helpers: {ui, page, placement, back, approach, rotate, rotation, devices, theme, font, frontend?}
+helpers: {ui, page, placement, back, approach, rotate, rotation, hidden, theme, font, frontend?}
 attention: sensor.<p>_attention
 weather: <the weather entity of the inputs>
 rooms: [{id, name, temperature, humidity, co2}]      # fixed order of the inputs
@@ -190,7 +190,7 @@ classic_path: <today's dashboard path for lang>
 - Test: `store.test.mjs`, `route.test.mjs` in the same folder
 
 **Interfaces:**
-- Produces: `parseRoute(s: string): {page: string, sub: string|null}` (`"controls/plan"` → `{page:"controls", sub:"plan"}`, empty → `{page:"home", sub:null}`); `formatRoute(r): string`; `createStore(config): {read(hass): {ui, route, placement, back, approach, rotate, rotation: string[], devices: string[], theme, font, frontend, missing: string[]}, setUi(hass, ui), go(hass, route), setOption(hass, key, value)}`. Writes call `input_select.select_option`, `input_text.set_value`, `input_boolean.turn_on/off`. `missing` lists helpers whose entity is absent.
+- Produces: `parseRoute(s: string): {page: string, sub: string|null}` (`"controls/plan"` → `{page:"controls", sub:"plan"}`, empty → `{page:"home", sub:null}`); `formatRoute(r): string`; `createStore(config): {read(hass): {ui, route, placement, back, approach, rotate, rotation: string[], hidden: string[], theme, font, frontend, missing: string[]}, setUi(hass, ui), go(hass, route), setOption(hass, key, value)}`. Writes call `input_select.select_option`, `input_text.set_value`, `input_boolean.turn_on/off`. `missing` lists helpers whose entity is absent.
 - [ ] **Step 1: Failing tests** including **`store ignores its own echo`**: after `go(hass, "air")` the store reports `route.page == "air"` immediately (optimistic) and a later hass whose helper still says `home` (the write not yet applied, within 2 s) does not move it back; a hass with a *different* new value (an automation) does.
 - [ ] **Step 2–4:** FAIL, implement, PASS.
 - [ ] **Step 5: Commit** `git commit -m "ramka NG: store and router"`
@@ -244,7 +244,7 @@ classic_path: <today's dashboard path for lang>
 
 **Interfaces:**
 - Consumes: Task 10 `setOption`; Task 6 start card config.
-- Produces: Settings cards as the prototype: This screen, Back to Ambient, When someone walks up (disabled for `hand`), Controls on this screen (chips from the inputs' devices), Turn through screens, Look (theme + font), and for the tablet screen **Frontend** (`classic`/`ng`) which, after the select, presses `reload`.
+- Produces: Settings cards as the prototype: This screen, Back to Ambient, When someone walks up (disabled for `hand`), Controls on this screen (chips from the inputs' devices; a chip off adds its entity id to `hidden`, a list over 255 characters is refused), Turn through screens, Look (theme + font), and for the tablet screen **Frontend** (`classic`/`ng`) which, after the select, presses `reload`.
 - [ ] **Step 1: Failing tests:** each segment writes its helper; Frontend writes and then presses the reload button; the start card navigates (`history.replaceState` + `location-changed` event, as HA's navigate) to `ng` when the helper is `ng`, to `classic` otherwise and when the helper is missing, once per load.
 - [ ] **Step 2–4:** FAIL, implement, PASS.
 - [ ] **Step 5: Commit** `git commit -m "ramka NG: Settings page and the start card"`

@@ -453,3 +453,15 @@ def test_cached_external_components_do_not_enable_source_factory_import_check(ca
     (cached / 'dependency.yaml').write_text(external_components('demo-sensor/0.1.0'))
     (folder / 'second.factory.yaml').write_text(factory('demo-sensor/0.0.9'))
     assert cc.check_component(component_yaml(catalog)) == []
+
+
+def test_example_ramka_inputs_ng_is_checked(catalog):
+    inputs = catalog / "examples" / "demo-home" / "inputs"
+    inputs.mkdir(parents=True)
+    (inputs / "ramka.yaml").write_text(yaml.safe_dump({"ng": {"enabled": True, "screens": [
+        {"id": "wall", "placement": "far", "tablet": True}]}}))
+    assert cc.check_catalog(catalog) == ([], [])
+    (inputs / "ramka.yaml").write_text(yaml.safe_dump({"ng": {"enabled": True, "screens": [
+        {"id": "wall", "placement": "wall"}]}}))
+    errors, _ = cc.check_catalog(catalog)
+    assert len(errors) == 1 and "ramka.yaml" in errors[0] and "placement" in errors[0], errors

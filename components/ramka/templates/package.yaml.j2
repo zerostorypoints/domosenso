@@ -933,9 +933,11 @@ input_text:
     name: [[ named(' ng ' ~ ng.label ~ ' rotation') ]]
     icon: mdi:view-carousel
     max: 255
-  [[ p ]]_ng_[[ ng.id ]]_devices:
-    name: [[ named(' ng ' ~ ng.label ~ ' devices') ]]
-    icon: mdi:devices
+  # The inputs' devices (their entity ids) left out of this screen's Controls, comma-separated;
+  # empty = every device. A list of the few left out stays under max, a list of all would not.
+  [[ p ]]_ng_[[ ng.id ]]_hidden:
+    name: [[ named(' ng ' ~ ng.label ~ ' hidden') ]]
+    icon: mdi:eye-off
     max: 255
 [%- endfor %]
 [%- endif %]
@@ -3493,9 +3495,6 @@ automation:
 [%- endif %]
 
 [%- if ng_screens %]
-[%- set ng_devices = [] %]
-[%- for item in (inputs.lights | default([])) + (inputs.covers | default([])) %][% set _ = ng_devices.append(item.entity) %][% endfor %]
-[%- if inputs.media_player | default(none) %][% set _ = ng_devices.append(inputs.media_player) %][% endif %]
   # Ramka NG (SPEC-070): the first values of every NG helper, once. The helpers carry no `initial:`
   # (a restart would undo what a person set), so this gives them their values while
   # input_boolean.[[ p ]]_ng_seeded is off, then turns it on. The NG reset script sets the same values on demand.
@@ -3547,9 +3546,9 @@ automation:
           value: overview,climate,air,photos
       - action: input_text.set_value
         target:
-          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_devices
+          entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
         data:
-          value: "[[ ng_devices | join(',') ]]"
+          value: ""
       - action: input_select.select_option
         target:
           entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_theme
@@ -3607,6 +3606,31 @@ automation:
           entity_id: input_select.[[ p ]]_ng_[[ t ]]_ui
         data:
           option: dashboard
+  # Ramka NG, the switch: the classic movers check `_frontend` when they start (classic_only), so
+  # what already runs when the tablet turns to NG is stopped here, or it would turn the classic
+  # pages underneath until the screen goes off.
+  - id: [[ p ]]_ng_frontend_switch
+    alias: [[ named(' NG frontend switch') ]]
+    description: "The tablet now opens Ramka NG: stop the classic loop scripts that still run."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+        to: ng
+    actions:
+      - action: script.turn_off
+        target:
+          entity_id: script.[[ p ]]_ambient_loop
+[%- if view_pages %]
+      - action: script.turn_off
+        target:
+          entity_id: script.[[ p ]]_paused_views
+[%- endif %]
+[%- if mp %]
+      - action: script.turn_off
+        target:
+          entity_id: script.[[ p ]]_music_turn
+[%- endif %]
 [%- endif %]
 [%- for ng in ng_screens %]
   # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back
@@ -3656,7 +3680,8 @@ automation:
           option: ambient
 [%- if ng.stand %]
   # Ramka NG, the stand: [[ ng.stand ]] Charging or Full is the screen on its stand, so Ambient;
-  # lifted off it, the Dashboard. Unknown or unavailable changes nothing.
+  # lifted off it, the Dashboard. Only while back-to-Ambient is `stand`; unknown or unavailable
+  # changes nothing.
   - id: [[ p ]]_ng_[[ ng.id ]]_stand
     alias: [[ named(' NG ' ~ ng.id ~ ' stand') ]]
     description: "On the stand (Charging or Full): Ambient; lifted off: the Dashboard."
@@ -3666,6 +3691,9 @@ automation:
         entity_id: [[ ng.stand ]]
         to: ~
     conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+        state: stand
       - condition: template
         value_template: "{{ trigger.to_state is not none and trigger.to_state.state not in ['unknown', 'unavailable'] }}"
     actions:

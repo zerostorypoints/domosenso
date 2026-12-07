@@ -106,7 +106,8 @@ def test_ng_helpers_per_screen(tmp_path):
             assert ent("input_select", f"{s}_frontend")["options"] == ["classic", "ng"]
         assert ent("input_text", f"{s}_page")["max"] == 64
         assert ent("input_text", f"{s}_rotation")["max"] == 255
-        assert ent("input_text", f"{s}_devices")["max"] == 255
+        assert ent("input_text", f"{s}_hidden")["max"] == 255
+        assert ent("input_text", f"{s}_devices") is None
         assert ent("input_boolean", f"{s}_rotate") is not None
         assert ent("timer", f"{s}_back") is not None
     assert f"{p}_ng_seeded" in pkg["input_boolean"]
@@ -121,8 +122,8 @@ def test_ng_helpers_per_screen(tmp_path):
     assert (f"input_select.{p}_ng_wall_back", "60") in values
     assert (f"input_select.{p}_ng_ipad_placement", "hand") in values
     assert (f"input_text.{p}_ng_wall_rotation", "overview,climate,air,photos") in values
-    devices = next(v for e, v in values if e == f"input_text.{p}_ng_wall_devices")
-    assert "light.living_room" in devices and "cover.awning_kitchen" in devices and "media_player." in devices
+    # hidden: the inputs' devices left out of this screen's Controls; empty = every device
+    assert (f"input_text.{p}_ng_wall_hidden", "") in values and (f"input_text.{p}_ng_ipad_hidden", "") in values
 
 
 def test_without_ng_no_helpers(tmp_path):
@@ -240,6 +241,8 @@ def test_ng_automations_exist_per_screen(tmp_path):
 
     stand = autos[f"{p}_ng_ipad_stand"]
     assert stand["triggers"][0]["entity_id"] == "sensor.ipad_battery_state"
+    # the stand decides only while back-to-Ambient is `stand`
+    assert {"condition": "state", "entity_id": f"input_select.{p}_ng_ipad_back", "state": "stand"} in stand["conditions"]
     body = text(stand["actions"])
     assert "Charging" in body and "Full" in body and f"input_select.{p}_ng_ipad_ui" in body
     assert "ambient" in body and "dashboard" in body
@@ -262,3 +265,22 @@ def test_classic_package_is_unchanged_under_ng_but_for_the_condition(tmp_path):
     inputs = demo_inputs()
     inputs.pop("ng")
     assert with_ng == ng_package(tmp_path / "b", inputs)
+
+
+def test_frontend_switch_stops_the_classic_scripts(tmp_path):
+    p = demo_inputs()["prefix"]
+    pkg = ng_package(tmp_path, demo_inputs())
+    sw = next(a for a in pkg["automation"] if a["id"] == f"{p}_ng_frontend_switch")
+    assert sw["triggers"] == [{"trigger": "state", "entity_id": f"input_select.{p}_ng_wall_frontend", "to": "ng"}]
+    stopped = set()
+    for a in sw["actions"]:
+        if a.get("action") == "script.turn_off":
+            e = a["target"]["entity_id"]
+            stopped |= set(e if isinstance(e, list) else [e])
+    assert stopped == {f"script.{p}_{k}" for k in ("ambient_loop", "music_turn", "paused_views")}
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert "<prefix>_ng_frontend_switch" in manifest["provides"]["automations"]
+    # no tablet screen: no switch
+    inputs = demo_inputs()
+    inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
+    assert not [a for a in ng_package(tmp_path / "x", inputs)["automation"] if a["id"] == f"{p}_ng_frontend_switch"]
