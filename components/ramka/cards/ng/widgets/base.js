@@ -1,0 +1,110 @@
+// What every Ambient widget shares: its shadow root with the card anatomy (title, grey note,
+// chevron when the card leads somewhere), escaping, the air limits and the display of numbers.
+//
+// Styles: each widget's shadow root adopts two stylesheets, the card anatomy below and the
+// widget's own, built once per module and shared by every copy; without constructable sheets
+// (the test DOM) the same text goes into one <style>. Colours and sizes are the tokens' custom
+// properties, inherited from the app's :host. Three values the tokens do not have yet are read
+// through a property with a fallback (--shadow-card, --on-photo, --scrim), so a theme can set them.
+
+const sheets = new Map();
+
+const adoptable = (root) =>
+  typeof CSSStyleSheet === "function" && "replaceSync" in CSSStyleSheet.prototype && "adoptedStyleSheets" in root;
+
+function sheetOf(css) {
+  if (!sheets.has(css)) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    sheets.set(css, sheet);
+  }
+  return sheets.get(css);
+}
+
+export const CARD_CSS = `
+:host { display: flex; flex-direction: column; position: relative; box-sizing: border-box; min-width: 0; min-height: 0;
+  overflow: hidden; padding: 18px 20px; border-radius: var(--r-card); background: var(--card); color: var(--text);
+  font-family: var(--font); box-shadow: var(--shadow-card, 0 10px 30px color-mix(in srgb, black 22%, transparent));
+  -webkit-tap-highlight-color: transparent; }
+:host([data-go]) { cursor: pointer; }
+* { box-sizing: border-box; }
+.w { display: contents; }
+.ct { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.ct b { font-size: var(--t-title); font-weight: 600; white-space: nowrap; }
+.ct span { font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ct .go { margin-left: auto; color: var(--faint); display: grid; align-self: center; flex: none; overflow: visible; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg text { fill: var(--faint); font: var(--t-cap) var(--font); }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+.ln { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.tab { font-variant-numeric: tabular-nums; }
+`;
+
+// The widget's shadow root, emptied, with the anatomy and its own styles; returns the element the
+// widget draws into (display: contents, so the card's own layout applies to what is in it).
+export function attach(host, css) {
+  const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+  if (adoptable(root)) {
+    root.adoptedStyleSheets = [sheetOf(CARD_CSS), sheetOf(css)];
+    root.replaceChildren();
+  } else {
+    const style = document.createElement("style");
+    style.textContent = `${CARD_CSS}\n${css}`;
+    root.replaceChildren(style);
+  }
+  const body = document.createElement("div");
+  body.className = "w";
+  root.append(body);
+  return body;
+}
+
+// The text of a widget's styles, either way they were attached (tests read it).
+export function cssOf(root) {
+  const style = root.querySelector("style");
+  if (style) return style.textContent;
+  return [...(root.adoptedStyleSheets ?? [])].map((s) => [...s.cssRules].map((r) => r.cssText).join("\n")).join("\n");
+}
+
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+
+export const CHEVRON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+
+// The card header: title, the grey note, the chevron when the card leads somewhere.
+export const header = (title, note, go = true) =>
+  `<div class="ct"><b>${esc(title)}</b><span data-note>${esc(note)}</span>${go ? `<span class="go">${CHEVRON}</span>` : ""}</div>`;
+
+// A number the way a value is printed on the Ramka: a true minus sign, "—" without a number.
+export const minus = (s) => String(s).replace(/^-/, "−");
+export function value(v, digits = 0) {
+  const n = typeof v === "number" ? v : v == null || v === "" ? NaN : Number(v);
+  if (!Number.isFinite(n)) return "—";
+  const r = Number(n.toFixed(digits));
+  return minus((Object.is(r, -0) ? 0 : r).toFixed(digits));
+}
+export const numberOf = (s) => (s.available && Number.isFinite(Number(s.value)) ? Number(s.value) : null);
+
+// The CO₂ limits from the air policy's helpers; the policy's defaults while a helper is missing.
+export const CO2_SCALE = { lo: 400, hi: 1600, raised: 800, high: 1200 };
+export function limitsOf(ctx, limits = {}) {
+  const raised = limits.raised ? numberOf(ctx.state(limits.raised)) : null;
+  const high = limits.high ? numberOf(ctx.state(limits.high)) : null;
+  return { raised: raised ?? CO2_SCALE.raised, high: high ?? CO2_SCALE.high };
+}
+// Colour is state: only a value above the high limit is "high" (coral); above raised it is named, not coloured.
+export const co2Level = (v, { raised, high }) => (v == null ? null : v > high ? "high" : v > raised ? "raised" : "good");
+
+// An entity's picture as a URL the browser can load (hassUrl adds the base and token where needed).
+export function pictureOf(ctx, s) {
+  const pic = s?.available ? s.attrs?.entity_picture : null;
+  if (!pic) return null;
+  return typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(pic) : pic;
+}
+
+// Observes an element's size and calls draw; a no-op where the DOM has no ResizeObserver.
+export function onResize(el, draw) {
+  if (typeof ResizeObserver !== "function") return () => {};
+  const ro = new ResizeObserver(() => draw());
+  ro.observe(el);
+  return () => ro.disconnect();
+}

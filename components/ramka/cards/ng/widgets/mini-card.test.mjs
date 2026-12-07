@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { demoHass, ctxOf, hostOf, text, NOW, local } from "./testing/demo.mjs";
+import { event, playing } from "./mini-card.js";
+
+const cal = { entities: ["calendar.family"], now: () => NOW };
+const gone = { state: "unavailable", attributes: {} };
+
+test("event shows what is on now and until when", () => {
+  const host = hostOf();
+  const w = event.mount(host, ctxOf(demoHass()), cal);
+  assert.equal(text(host), "Now, until 22:00 Dinner with friends");
+  assert.equal(host.dataset.go, "calendar");
+  assert.deepEqual(w.entities, ["calendar.family"]);
+});
+
+test("event shows the next one when nothing is on", () => {
+  const host = hostOf();
+  const next = { state: "off", attributes: { message: "Choir", start_time: local(new Date(2026, 11, 7, 18)), end_time: local(new Date(2026, 11, 7, 20)) } };
+  event.mount(host, ctxOf(demoHass({ "calendar.family": next })), cal);
+  assert.equal(text(host), "Tomorrow, 18:00 Choir");
+  const tonight = { state: "off", attributes: { message: "Film", start_time: local(new Date(2026, 11, 6, 21, 30)), end_time: local(new Date(2026, 11, 6, 23)) } };
+  event.mount(host, ctxOf(demoHass({ "calendar.family": tonight })), cal);
+  assert.equal(text(host), "Tonight, 21:30 to 23:00 Film");
+});
+
+test("event widget shows dash for unavailable", () => {
+  const host = hostOf();
+  event.mount(host, ctxOf(demoHass({ "calendar.family": gone })), cal);
+  assert.match(text(host), /—/);
+});
+
+test("playing shows the cover and the title", () => {
+  const host = hostOf();
+  const w = playing.mount(host, ctxOf(demoHass()), { player: "media_player.living" });
+  assert.equal(text(host), "Playing Slow Tide");
+  assert.equal(host.shadowRoot.querySelector("img").getAttribute("src"), "http://ha.local/api/media_player_proxy/x");
+  assert.equal(host.dataset.go, "music");
+  w.update(ctxOf(demoHass({ "media_player.living": { state: "paused", attributes: { media_title: "Slow Tide" } } })));
+  assert.equal(text(host), "Paused Slow Tide");
+  w.update(ctxOf(demoHass({ "media_player.living": { state: "off", attributes: {} } })));
+  assert.equal(text(host), "Music Nothing playing");
+  assert.equal(host.shadowRoot.querySelector("img"), null);
+});
+
+test("playing widget shows dash for unavailable", () => {
+  const host = hostOf();
+  playing.mount(host, ctxOf(demoHass({ "media_player.living": gone })), { player: "media_player.living" });
+  assert.match(text(host), /—/);
+});
+
+test("near the sofa the music card shows the artist and the progress", () => {
+  const host = hostOf();
+  const w = playing.mount(host, ctxOf(demoHass()), { player: "media_player.living", variant: "near", now: () => new Date("2026-12-06T20:13:00Z") });
+  assert.match(text(host), /Slow Tide The Quiet Meridian/);
+  assert.ok(host.shadowRoot.querySelector(".bgart"));
+  assert.equal(host.shadowRoot.querySelector(".prog i").style.width, "25%");
+  w.destroy();
+});

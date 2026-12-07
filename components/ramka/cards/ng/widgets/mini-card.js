@@ -1,0 +1,131 @@
+// The small cards of Ambient: what is on in the calendar now (or next), and what is playing. Each
+// is one line of grey context and one large line; the playing card leads with the cover. Near
+// the sofa (`variant: "near"`) the playing card is the large music card: the cover, title and
+// artist over a blurred copy of the cover, and the track's progress.
+//
+//   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
+//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", now?: () => Date })
+import { formatDate } from "../../lib/i18n.js";
+import { attach, esc, pictureOf } from "./base.js";
+
+const MINI_CSS = `
+:host { flex-direction: row; align-items: center; gap: 14px; padding: 12px 20px; }
+.mi { min-width: 0; }
+.mi span { display: block; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi b { display: block; font-size: var(--t-amb-pill); font-weight: 500; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+img.cover { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex: none; }
+`;
+
+const MUSIC_CSS = `
+:host { padding: 18px; }
+.bgart { position: absolute; inset: -40px; background: center / cover no-repeat; filter: blur(40px) saturate(1.3); opacity: .55; }
+.veil { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 20%, transparent), color-mix(in srgb, var(--card) 72%, transparent)); }
+.bgart, .veil { pointer-events: none; }
+.fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+img.cover { width: 92px; height: 92px; border-radius: var(--r-ctl); object-fit: cover;
+  box-shadow: 0 10px 24px color-mix(in srgb, black 40%, transparent); }
+.nocover { width: 92px; height: 92px; border-radius: var(--r-ctl); background: var(--chip); }
+.track { margin-top: 12px; min-width: 0; }
+.track b { display: block; font-size: var(--t-amb-pill); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track span { display: block; font-size: var(--t-sub); color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hctl { margin-top: auto; padding-top: 10px; display: flex; align-items: center; }
+.prog { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 20%, transparent); }
+.prog i { display: block; height: 100%; border-radius: 2px; background: var(--text); transition: width 1s linear; }
+`;
+
+// A calendar time as Home Assistant gives it: local "YYYY-MM-DD HH:MM:SS", or a date for a whole day.
+function localTime(s) {
+  if (!s) return null;
+  const text = String(s).trim().replace(" ", "T");
+  const d = new Date(text.length === 10 ? `${text}T00:00:00` : text);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const DAY = 86400 * 1000;
+
+export const event = {
+  mount(host, ctx, opts = {}) {
+    const body = attach(host, MINI_CSS);
+    host.dataset.go = "calendar";
+    const ids = opts.entities ?? [];
+    const now = () => opts.now?.() ?? new Date();
+
+    function update(c) {
+      ctx = c;
+      const t = now();
+      const time = (d) => formatDate(ctx.hass, d, { hour: "2-digit", minute: "2-digit" });
+      const cals = ids.map((id) => ctx.state(id));
+      const events = cals.filter((s) => s.available && s.attrs.message)
+        .map((s) => ({ on: s.value === "on", title: s.attrs.message, allDay: !!s.attrs.all_day, start: localTime(s.attrs.start_time), end: localTime(s.attrs.end_time) }));
+      const nowOn = events.find((e) => e.on);
+      const next = events.filter((e) => !e.on && e.start && e.start > t).sort((a, b) => a.start - b.start)[0];
+      let label = ctx.t("ng.rail.calendar"), title;
+      if (nowOn) {
+        label = nowOn.allDay || !nowOn.end ? ctx.t("ng.ambient.all_day") : ctx.t("ng.ambient.now_until", { time: time(nowOn.end) });
+        title = nowOn.title;
+      } else if (next) {
+        const days = Math.round((dayStart(next.start) - dayStart(t)) / DAY);
+        const vars = { from: time(next.start), to: next.end ? time(next.end) : "", day: formatDate(ctx.hass, next.start, { weekday: "long" }) };
+        label = days === 0 ? ctx.t(next.start.getHours() >= 17 ? "ng.ambient.tonight" : "ng.ambient.today_at", vars)
+          : days === 1 ? ctx.t("ng.ambient.tomorrow_at", vars) : ctx.t("ng.ambient.day_at", vars);
+        title = next.title;
+      } else {
+        title = ids.length && cals.every((s) => !s.available) ? "—" : ctx.t("ng.ambient.no_event");
+      }
+      body.innerHTML = `<div class="mi"><span>${esc(label)}</span><b>${esc(title)}</b></div>`;
+    }
+
+    update(ctx);
+    return { update, destroy() { body.remove(); }, entities: [...ids] };
+  },
+};
+
+export const playing = {
+  mount(host, ctx, opts = {}) {
+    const near = opts.variant === "near";
+    const body = attach(host, near ? MUSIC_CSS : MINI_CSS);
+    host.dataset.go = "music";
+    const now = () => opts.now?.() ?? new Date();
+    let timer = null;
+
+    // Where the track is now: the reported position plus the time since, while it plays.
+    function progress(s) {
+      const pos = Number(s.attrs.media_position), dur = Number(s.attrs.media_duration);
+      if (!Number.isFinite(pos) || !(dur > 0)) return null;
+      const at = Date.parse(s.attrs.media_position_updated_at);
+      const run = s.value === "playing" && Number.isFinite(at) ? (now().getTime() - at) / 1000 : 0;
+      return Math.min(1, Math.max(0, (pos + Math.max(0, run)) / dur));
+    }
+
+    function update(c) {
+      ctx = c;
+      const s = ctx.state(opts.player);
+      const on = s.available && ["playing", "paused"].includes(s.value) && s.attrs.media_title;
+      const cover = on ? pictureOf(ctx, s) : null;
+      const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
+      const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
+      if (!near) {
+        body.innerHTML = `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : ""}<div class="mi"><span>${esc(label)}</span><b>${esc(title)}</b></div>`;
+        return;
+      }
+      const p = on ? progress(s) : null;
+      body.innerHTML = `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
+        + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : `<div class="nocover"></div>`}`
+        + `<div class="track"><b>${esc(title)}</b><span>${esc(on ? s.attrs.media_artist ?? "" : label)}</span></div>`
+        + `${p == null ? "" : `<div class="hctl"><div class="prog"><i style="width:${Math.round(p * 100)}%"></i></div></div>`}</div>`;
+      if (cover) body.querySelector(".bgart").style.backgroundImage = `url("${cover.replace(/["\\]/g, "\\$&")}")`;
+      clearInterval(timer);
+      timer = null;
+      if (p != null && s.value === "playing") {
+        timer = setInterval(() => {
+          const bar = body.querySelector(".prog i");
+          const q = progress(ctx.state(opts.player));
+          if (bar && q != null) bar.style.width = `${Math.round(q * 100)}%`;
+        }, 5000);
+      }
+    }
+
+    update(ctx);
+    return { update, destroy() { clearInterval(timer); body.remove(); }, entities: [opts.player].filter(Boolean) };
+  },
+};

@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { demoHass, ctxOf, hostOf, text, tick, ROOMS, LIMITS } from "./testing/demo.mjs";
+import { mount } from "./co2-bars.js";
+import { cssOf } from "./base.js";
+
+const opts = { rooms: ROOMS, limits: LIMITS };
+const rows = (host) => [...host.shadowRoot.querySelectorAll(".ar")];
+const st = (v) => ({ state: String(v), attributes: {} });
+
+test("co2 bars show every room with a sensor, in the config order, on 400–1600", () => {
+  const host = hostOf();
+  const w = mount(host, ctxOf(demoHass()), opts);
+  assert.deepEqual(rows(host).map((r) => r.querySelector("span").textContent), ["Living room", "Bedroom", "Office"]);
+  assert.match(text(host), /Living room 642 ppm good/);
+  assert.match(text(host), /Office 1240 ppm high, open a window/);
+  assert.match(text(host), /marks at 800 and 1200 ppm/);
+  const bar = rows(host)[0].querySelector(".abar2 i");
+  assert.equal(bar.style.width, "20.2%");
+  assert.deepEqual([...rows(host)[0].querySelectorAll(".abar2 u")].map((u) => u.style.left), ["33.3%", "66.7%"]);
+  assert.equal(host.dataset.go, "air");
+  assert.deepEqual(w.entities, ["sensor.living_co2", "sensor.bed_co2", "sensor.office_co2", LIMITS.raised, LIMITS.high]);
+});
+
+test("co2 bars keep the config order when values change", () => {
+  const host = hostOf();
+  const w = mount(host, ctxOf(demoHass()), opts);
+  const before = rows(host);
+  w.update(ctxOf(demoHass({ "sensor.living_co2": st(1500), "sensor.office_co2": st(450) })));
+  assert.deepEqual(rows(host).map((r) => r.querySelector("span").textContent), ["Living room", "Bedroom", "Office"]);
+  assert.ok(rows(host).every((r, i) => r === before[i]), "the rows stay in place, so the bars glide");
+  assert.match(text(host), /Living room 1500 ppm/);
+});
+
+test("only a value above high takes the coral role", () => {
+  const host = hostOf();
+  const w = mount(host, ctxOf(demoHass({ "sensor.living_co2": st(1200), "sensor.bed_co2": st(900) })), opts);
+  assert.deepEqual(rows(host).map((r) => r.classList.contains("high")), [false, false, true]);
+  assert.match(cssOf(host.shadowRoot), /\.ar\.high b, \.ar\.high em \{ color: var\(--alert\); \}/);
+  assert.match(text(host), /Bedroom 900 ppm raised/);
+  w.update(ctxOf(demoHass({ "sensor.office_co2": st(700) })));
+  assert.equal(host.shadowRoot.querySelectorAll(".ar.high").length, 0);
+});
+
+test("the marks follow the limits' helpers", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass({ [LIMITS.raised]: st(1000), [LIMITS.high]: st(1400) })), opts);
+  assert.deepEqual([...rows(host)[0].querySelectorAll(".abar2 u")].map((u) => u.style.left), ["50.0%", "83.3%"]);
+  assert.equal(host.shadowRoot.querySelectorAll(".ar.high").length, 0);
+});
+
+test("co2 widget shows dash for unavailable", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass({ "sensor.bed_co2": { state: "unavailable", attributes: {} } })), opts);
+  assert.match(text(host), /Bedroom — ppm/);
+  assert.equal(rows(host)[1].querySelector(".abar2 i").style.width, "0%");
+});
+
+test("near the sofa: the room's CO₂ with its 24 hours and the raised limit", async () => {
+  const host = hostOf(300, 46);
+  mount(host, ctxOf(demoHass()), { ...opts, room: "office" });
+  assert.equal(host.shadowRoot.querySelector(".score b").textContent, "1240");
+  assert.ok(host.shadowRoot.querySelector(".score").classList.contains("high"));
+  assert.match(text(host), /Air high, open a window/);
+  await tick();
+  const svg = host.shadowRoot.querySelector("svg.spark");
+  assert.equal(svg.getAttribute("viewBox"), "0 0 300 46");
+  assert.ok(svg.querySelector("line[stroke-dasharray]"));
+});
