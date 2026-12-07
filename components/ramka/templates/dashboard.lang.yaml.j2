@@ -6,6 +6,7 @@
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- from '_air-policy.jinja' import air_limits -%]
+[%- from '_ng.jinja' import ng_tablet with context -%]
 [%- set p = inputs.prefix -%]
 [#- Tested layouts (SPEC-011 section 7.4): the CSS px range of screens each one fits. A screen no
     layout fits fails the render. 1100x720: the tablet in the maintainer's home (1100 x 720, DPR 2);
@@ -302,6 +303,11 @@ views:
               resume: script.[[ p ]]_resume
             # Pressing this button reloads the page in place, the way to pick up a deploy.
             reload: input_button.[[ p ]]_reload
+[%- if ng_tablet %]
+            # Ramka NG (SPEC-070): the press opens the tablet's start page, which forwards to the
+            # frontend its select now holds (a frontend switch presses the button).
+            reload_path: /ramka-start-[[ lang ]]/[[ ng_tablet.id ]]
+[%- endif %]
             grid_options: {columns: full, rows: 1}
 [%- if inputs.wind_sensor is defined %]
 

@@ -131,13 +131,13 @@ test("a hidden list over 255 characters is refused with a message", () => {
   assert.match(host.textContent, /Too many devices left out/);
 });
 
-test("Frontend (the tablet screen) writes the select, then presses reload", () => {
+// The package's <prefix>_ng_frontend_switch presses the reload button on every change, so the page does not.
+test("Frontend (the tablet screen) writes the select only", () => {
   const { host, calls, click } = setup();
   assert.deepEqual(pressed(host, "frontend"), ["classic"]);
   click('[data-set="frontend"] [data-v="ng"]');
   assert.deepEqual(calls, [
     ["input_select", "select_option", { entity_id: HELPERS.frontend, option: "ng" }],
-    ["input_button", "press", { entity_id: "input_button.r_reload" }],
   ]);
 });
 

@@ -7,7 +7,8 @@
 //   classic:  /<dashboard path>/ramka
 //   ng:       /ramka-ng-<lang>/<screen>
 //
-// The select holding `ng` goes to `ng`; anything else, an unavailable select or none at all goes to
+// No select at all (`frontend: null`, every screen but the tablet's) goes to `ng`: such a screen has no
+// classic Ramka. A select holding `ng` goes to `ng`; any other value or an unavailable select goes to
 // `classic`. A select not in hass yet (states still arriving after a reload) is waited for, checked
 // again on each hass, for up to 5 s; then the screen goes to `classic`. It navigates once per load, like Home Assistant's own navigate action
 // (a history entry replaced and `location-changed`), so the back button does not return here.
@@ -34,12 +35,13 @@ class RamkaStartCard extends HTMLElement {
     this.shadowRoot.querySelector("span").textContent = translate(hass, "ng.start.forwarding");
     if (this._went || !this._config) return;
     const { frontend, classic, ng } = this._config;
-    const s = frontend ? hass?.states?.[frontend] : null;
-    if (frontend && !s) {
+    if (!frontend) { this._go(ng); return; }
+    const s = hass?.states?.[frontend];
+    if (!s) {
       this._wait ??= setTimeout(() => this._go(classic), WAIT_MS);
       return;
     }
-    this._go(s?.state === "ng" ? ng : classic);
+    this._go(s.state === "ng" ? ng : classic);
   }
 
   _go(to) {

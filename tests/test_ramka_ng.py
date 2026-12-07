@@ -288,23 +288,71 @@ def test_classic_package_is_unchanged_under_ng_but_for_the_condition(tmp_path):
     assert strip_contract(with_ng) == strip_contract(without)
 
 
-def test_frontend_switch_stops_the_classic_scripts(tmp_path):
+def test_frontend_switch_stops_the_classic_scripts_and_presses_reload(tmp_path):
     p = demo_inputs()["prefix"]
     pkg = ng_package(tmp_path, demo_inputs())
     sw = next(a for a in pkg["automation"] if a["id"] == f"{p}_ng_frontend_switch")
-    assert sw["triggers"] == [{"trigger": "state", "entity_id": f"input_select.{p}_ng_wall_frontend", "to": "ng"}]
+    # Every change in either direction, never from or to unknown/unavailable.
+    assert sw["triggers"] == [{"trigger": "state", "entity_id": f"input_select.{p}_ng_wall_frontend",
+                               "not_from": ["unknown", "unavailable"], "not_to": ["unknown", "unavailable"]}]
+    stop, press = sw["actions"]
+    # The classic loops stop only on the way to NG.
+    assert stop["if"] == [{"condition": "state", "entity_id": f"input_select.{p}_ng_wall_frontend", "state": "ng"}]
     stopped = set()
-    for a in sw["actions"]:
-        if a.get("action") == "script.turn_off":
-            e = a["target"]["entity_id"]
-            stopped |= set(e if isinstance(e, list) else [e])
+    for a in stop["then"]:
+        assert a["action"] == "script.turn_off"
+        e = a["target"]["entity_id"]
+        stopped |= set(e if isinstance(e, list) else [e])
     assert stopped == {f"script.{p}_{k}" for k in ("ambient_loop", "music_turn", "paused_views")}
+    # Then the reload button: the tablet's page (classic corner-taps or ramka-app) goes to its start page.
+    assert press == {"action": "input_button.press", "target": {"entity_id": f"input_button.{p}_reload"}}
     manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
     assert "<prefix>_ng_frontend_switch" in manifest["provides"]["automations"]
     # no tablet screen: no switch
     inputs = demo_inputs()
     inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
     assert not [a for a in ng_package(tmp_path / "x", inputs)["automation"] if a["id"] == f"{p}_ng_frontend_switch"]
+
+
+def _corner_taps(dash) -> list:
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("type") == "custom:corner-taps-card":
+                found.append(node)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(dash)
+    return found
+
+
+def test_classic_reload_goes_to_the_tablet_start_page(tmp_path):
+    files = render_all(tmp_path, demo_inputs())
+    for lang in ("en", "de", "pl"):
+        taps = [c for c in _corner_taps(files[f"dashboard.{lang}.yaml"]) if "reload" in c]
+        assert taps and all(c["reload_path"] == f"/ramka-start-{lang}/wall" for c in taps), lang
+    # Without a tablet screen (and without ng: the golden render) there is no reload_path.
+    inputs = demo_inputs()
+    inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
+    files = render_all(tmp_path / "b", inputs)
+    assert not [c for c in _corner_taps(files["dashboard.en.yaml"]) if "reload_path" in c]
+
+
+def test_ng_and_start_dashboards_carry_kiosk_mode(tmp_path):
+    inputs = demo_inputs()
+    files = render_all(tmp_path, inputs)
+    for lang in ("en", "de", "pl"):
+        want = files[f"dashboard.{lang}.yaml"]["kiosk_mode"]
+        assert want == {"user_settings": [{"users": [inputs["kiosk_user"]], "kiosk": True}]}
+        assert files[f"ramka-ng.{lang}.yaml"]["kiosk_mode"] == want
+        assert files[f"ramka-start.{lang}.yaml"]["kiosk_mode"] == want
+    inputs.pop("kiosk_user")
+    files = render_all(tmp_path / "b", inputs)
+    assert "kiosk_mode" not in files["ramka-ng.en.yaml"] and "kiosk_mode" not in files["ramka-start.en.yaml"]
 
 
 def _template_sensor(pkg, unique_id):
@@ -320,8 +368,8 @@ def test_attention_sensor_sources(tmp_path):
     for source in ("_air_co2_high", "binary_sensor.weather_warning", "_charger_type", "_battery_level"):
         assert source in text, source
     # The attribute keys of SPEC-070.
-    assert sensor["attributes"]["items"] == "{{ items }}"
-    items = block["variables"]["active"] + block["variables"]["items"]
+    assert sensor["attributes"]["items"].endswith("{{ items }}") and sensor["state"].endswith("{{ items | count }}")
+    items = sensor["state"] + sensor["attributes"]["items"]
     for key in ("key", "icon", "label_key", "vars", "page", "sheet", "since"):
         assert key in items, key
     for key in ("ng.attention.", "air_", "'weather'", "'charger'", "'air'", "'warnings'", "'status'"):
@@ -330,6 +378,76 @@ def test_attention_sensor_sources(tmp_path):
     inputs = demo_inputs()
     inputs.pop("ng")
     assert "_attention" not in yaml.safe_dump(ng_package(tmp_path / "b", inputs))
+
+
+def _attention(pkg):
+    block = next(b for b in pkg["template"] if any(x["unique_id"].endswith("_attention") for x in b.get("sensor", [])))
+    return block, next(x for x in block["sensor"] if x["unique_id"].endswith("_attention"))
+
+
+def run_attention(block, sensor, states, this, now):
+    """One trigger of the attention sensor, rendered the way Home Assistant renders a trigger-based
+    template entity: the block's `variables` with the trigger variables only (no `this`), then the
+    entity's own templates with `this` (the entity's last state) and those variables. Returns
+    (state, items, started) as the entity would store them."""
+    import ast
+    import datetime as _dt
+    import jinja2
+
+    def state(entity_id):
+        return str(states.get(entity_id, "unavailable"))
+
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.filters["combine"] = lambda a, *b: {**a, **{k: v for d in b for k, v in d.items()}}
+    common = {"states": state, "is_state": lambda e, v: state(e) == v, "now": lambda: now,
+              "as_datetime": _dt.datetime.fromisoformat}
+    variables = {k: env.from_string(v).render(**common).strip() for k, v in (block.get("variables") or {}).items()}
+    entity = {**common, **variables, "this": this}
+    out = env.from_string(sensor["state"]).render(**entity).strip()
+    items = ast.literal_eval(env.from_string(sensor["attributes"]["items"]).render(**entity).strip())
+    started = ast.literal_eval(env.from_string(sensor["attributes"]["started"]).render(**entity).strip())
+    return out, items, started
+
+
+def test_attention_keeps_since_across_triggers_and_the_charger_waits(tmp_path):
+    import datetime as _dt
+    from types import SimpleNamespace
+    pkg = ng_package(tmp_path, demo_inputs())
+    block, sensor = _attention(pkg)
+    # `this` is not available in a trigger-based block's variables.
+    assert "this" not in yaml.safe_dump(block.get("variables") or {})
+    t0 = _dt.datetime(2026, 12, 7, 10, 0, tzinfo=_dt.timezone.utc)
+    states = {"binary_sensor.weather_warning": "on", "sensor.dining_tablet_charger_type": "none",
+              "sensor.dining_tablet_battery_level": "50"}
+    # First trigger, a new entity: the weather shows, the charger waits for its 30 minutes.
+    count, items, started = run_attention(block, sensor, states, SimpleNamespace(state="unknown", attributes={}), t0)
+    assert count == "1" and [i["key"] for i in items] == ["weather"]
+    assert started == {"weather": t0.isoformat(), "charger": t0.isoformat()}
+    assert items[0]["since"] == t0.isoformat()
+    # Ten minutes on: both keep the time they started; the charger still waits.
+    this = SimpleNamespace(state=count, attributes={"items": items, "started": started})
+    count, items, started = run_attention(block, sensor, states, this, t0 + _dt.timedelta(minutes=10))
+    assert started == {"weather": t0.isoformat(), "charger": t0.isoformat()} and count == "1"
+    # Thirty minutes after it started, the charger item appears, with its own start time.
+    this = SimpleNamespace(state=count, attributes={"items": items, "started": started})
+    count, items, started = run_attention(block, sensor, states, this, t0 + _dt.timedelta(minutes=30))
+    assert count == "2" and [(i["key"], i["since"]) for i in items] == [("weather", t0.isoformat()), ("charger", t0.isoformat())]
+    # The warning ends: its start is forgotten; a new one starts afresh.
+    this = SimpleNamespace(state=count, attributes={"items": items, "started": started})
+    t1 = t0 + _dt.timedelta(minutes=31)
+    count, items, started = run_attention(block, sensor, {**states, "binary_sensor.weather_warning": "off"}, this, t1)
+    assert started == {"charger": t0.isoformat()} and count == "1"
+    this = SimpleNamespace(state=count, attributes={"items": items, "started": started})
+    t2 = t1 + _dt.timedelta(minutes=1)
+    count, items, started = run_attention(block, sensor, states, this, t2)
+    assert started == {"charger": t0.isoformat(), "weather": t2.isoformat()}
+
+
+def test_attention_without_an_air_policy_renders(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("air", None)
+    block, sensor = _attention(ng_package(tmp_path, inputs))
+    assert "_air_co2_high" not in yaml.safe_dump(block)
 
 
 def test_attention_sensor_is_in_the_contract():
@@ -386,7 +504,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
 HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font"}
 APP_KEYS = {"type", "prefix", "lang", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
-            "media", "calendar", "reload", "classic_path", "devices"}
+            "media", "calendar", "reload", "classic_path", "start_path", "devices"}
 
 
 def render_all(tmp_path, inputs, home=None) -> dict[str, object]:
@@ -448,6 +566,7 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert card["weather"] == inputs["weather"]
             assert card["reload"] == f"input_button.{p}_reload"
             assert card["classic_path"] == "/dashboard-ramka/ramka"
+            assert card["start_path"] == f"/ramka-start-{lang}/{sid}"
             assert card["air_limits"] == {"raised": f"input_number.{p}_air_co2_raised", "high": f"input_number.{p}_air_co2_high"}
             assert card["photo"] == {"image": f"image.{p}_photo", "series": f"sensor.{p}_photo_series",
                                      "path": f"input_text.{p}_photo"}
@@ -617,8 +736,12 @@ def test_attention_air_keys_unique_and_labels_escaped(tmp_path):
                      {"label": "Hall", "room": "hall", "co2": "sensor.c_co2"}]
     pkg = ng_package(tmp_path, inputs)
     block = next(b for b in pkg["template"] if any(x["unique_id"].endswith("_attention") for x in b.get("sensor", [])))
-    active = ast.literal_eval(ha(block["variables"]["active"], {
-        "sensor.a_co2": "1500", "sensor.b_co2": "1600", "sensor.c_co2": "1700", "input_number.ramka_air_co2_high": "1200"}))
+    from types import SimpleNamespace
+    import datetime as _dt
+    _, sensor = _attention(pkg)
+    _, active, _ = run_attention(block, sensor, {
+        "sensor.a_co2": "1500", "sensor.b_co2": "1600", "sensor.c_co2": "1700", "input_number.ramka_air_co2_high": "1200"},
+        SimpleNamespace(state="0", attributes={}), _dt.datetime(2026, 12, 7, tzinfo=_dt.timezone.utc))
     keys = [a["key"] for a in active if a["key"].startswith("air_")]
     assert len(keys) == len(set(keys)) == 3, keys
     assert keys[2] == "air_hall"

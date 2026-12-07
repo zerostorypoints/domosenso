@@ -124,11 +124,9 @@ registerPage("settings", {
         const set = b.closest("[data-set]").dataset.set;
         const v = b.dataset.v;
         if (set === "rotate") { if ((v === "on") !== !!eff("rotate")) write("rotate", v === "on"); }
-        else if (v !== String(eff(set) ?? "")) {
-          write(set, v);
-          // The frontend takes effect on the screen's next load: the reload button reloads it.
-          if (set === "frontend" && ctx.config?.reload) ctx.hass.callService("input_button", "press", { entity_id: ctx.config.reload });
-        }
+        // The frontend takes effect on the screen's next load: the package's <prefix>_ng_frontend_switch
+        // presses the reload button on every change, so a press here would be a second one.
+        else if (v !== String(eff(set) ?? "")) write(set, v);
         warn = false;
         draw();
         return;

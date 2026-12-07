@@ -1,4 +1,4 @@
-import { test, beforeEach, mock } from "node:test";
+import { test, beforeEach, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import "../testing/dom-env.mjs";
 import { registerPage, clearPages, pageOf } from "./shell/pages.js";
@@ -58,6 +58,9 @@ function stubPage(name, { switch: sw } = {}) {
   });
   return log;
 }
+
+// A connected app's clock timer would keep the test process alive: the last test's app leaves the page.
+after(() => document.body.replaceChildren());
 
 let pages;
 beforeEach(() => {
@@ -366,4 +369,61 @@ test("a detached app fires no refresh: Ambient's rotation stops", () => {
     assert.ok(app.shadowRoot.querySelector(".body .amb"), "a reconnected app mounts its page again");
     app.remove();
   } finally { mock.timers.reset(); }
+});
+
+// ---- Leaving the screen: the reload button and the frontend select (SPEC-070, "Switching") ----------
+
+// An app on a recording location: history.pushState and location.reload.
+function leaving(config) {
+  const log = [];
+  const push = window.history.pushState, reload = window.location.reload;
+  window.history.pushState = (s, t, path) => log.push(["push", path]);
+  window.location.reload = () => log.push(["reload"]);
+  delete window.__ramkaAppReloadSeen;
+  const restore = () => { window.history.pushState = push; window.location.reload = reload; delete window.__ramkaAppReloadSeen; };
+  return { log, restore, config: { ...CONFIG, start_path: "/ramka-start-en/wall", ...config } };
+}
+
+test("a press of the reload button after the page's baseline goes to the start path and reloads", () => {
+  const { log, restore, config } = leaving();
+  try {
+    const hass = hassOf({ over: { "input_button.r_reload": st("2026-12-07T10:00:00") } });
+    const app = appOf(hass, config);
+    assert.deepEqual(log, []);
+    app.hass = changed(app.hass, "input_button.r_reload", "unavailable");
+    app.hass = changed(app.hass, "input_button.r_reload", "unknown");
+    assert.deepEqual(log, []);
+    app.hass = changed(app.hass, "input_button.r_reload", "2026-12-07T10:05:00");
+    assert.deepEqual(log, [["push", "/ramka-start-en/wall"], ["reload"]]);
+    app.hass = changed(app.hass, "input_button.r_reload", "2026-12-07T10:06:00");
+    assert.equal(log.length, 2, "it leaves once");
+  } finally { restore(); }
+});
+
+test("the frontend select leaving ng goes to the start path; unknown and unavailable do not", () => {
+  const { log, restore, config } = leaving({ helpers: { ...helpers, frontend: "input_select.r_front" } });
+  try {
+    const hass = hassOf({ over: { "input_select.r_front": st("ng"), "input_button.r_reload": st("2026-12-07T10:00:00") } });
+    const app = appOf(hass, config);
+    app.hass = changed(app.hass, "input_select.r_front", "unavailable");
+    app.hass = changed(app.hass, "input_select.r_front", "ng");
+    assert.deepEqual(log, []);
+    app.hass = changed(app.hass, "input_select.r_front", "classic");
+    assert.deepEqual(log, [["push", "/ramka-start-en/wall"], ["reload"]]);
+  } finally { restore(); }
+});
+
+test("a page opened while the select is already classic stays (a preview); a reload button never seen does nothing", () => {
+  const { log, restore, config } = leaving({ helpers: { ...helpers, frontend: "input_select.r_front" } });
+  try {
+    const app = appOf(hassOf({ over: { "input_select.r_front": st("classic") } }), config);
+    app.hass = changed(app.hass, "sensor.unrelated", "5");
+    assert.deepEqual(log, []);
+  } finally { restore(); }
+});
+
+test("the host is as high as the screen less the header kiosk-mode leaves", () => {
+  const app = appOf(hassOf());
+  const css = app.shadowRoot.querySelector("style[data-app]").textContent;
+  assert.match(css, /:host \{[^}]*height: var\(--ramka-height, calc\(100dvh - var\(--kiosk-header-height, var\(--header-height, 0px\)\)\)\)/);
 });

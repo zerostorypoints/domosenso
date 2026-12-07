@@ -1408,48 +1408,55 @@ template:
           - binary_sensor.weather_warning
           - sensor.[[ ts ]]_charger_type
           - sensor.[[ ts ]]_battery_level
-[%- if air_rooms and inputs.air.co2 is defined %]
+[%- if air_rooms and inputs.air is defined and inputs.air is mapping and inputs.air.co2 is defined %]
           - input_number.[[ p ]]_air_co2_high
 [%- for room in air_rooms if room.co2 is defined %]
           - [[ room.co2 ]]
 [%- endfor %]
 [%- endif %]
+    # Home Assistant renders a trigger-based block's `variables` with the trigger variables only:
+    # `this` (the entity's last value, which holds `started`) exists only in the entity's own
+    # templates. So each of them renders the same definitions (attn below); `stamp`, one time per
+    # trigger, keeps a new item's start the same in all of them.
     variables:
-      previous: >-
-        {% set o = this.attributes.get('started') if this is defined and this is not none else none %}{{ o if o is mapping else {} }}
-      active: >-
-        {% set ns = namespace(a=[]) %}
-[%- if air_rooms and inputs.air.co2 is defined %]
-        {% set limit = states('input_number.[[ p ]]_air_co2_high') | float([[ air_limits.co2[3] ]]) %}
+      stamp: "{{ now().isoformat() }}"
+[%- set attn %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(a=[]) -%}
+[%- if air_rooms and inputs.air is defined and inputs.air is mapping and inputs.air.co2 is defined %]
+{%- set limit = states('input_number.[[ p ]]_air_co2_high') | float([[ air_limits.co2[3] ]]) -%}
 [%- for room in air_rooms %][% if room.co2 is defined %]
 [%- set rk = ng_air_keys[loop.index0] %]
-        {% set v = states('[[ room.co2 ]]') | float(0) %}
-        {% if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': [[ ha_string(room.label | default('', true)) ]], 'value': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif %}
+{%- set v = states('[[ room.co2 ]]') | float(0) -%}
+{%- if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': [[ ha_string(room.label | default('', true)) ]], 'value': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif -%}
 [%- endif %][% endfor %]
 [%- endif %]
-        {% if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif %}
-        {% if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif %}
-        {{ ns.a }}
-      started: >-
-        {% set ns = namespace(d={}) %}
-        {% for a in active %}{% set ns.d = ns.d | combine({a.key: previous.get(a.key, now().isoformat())}) %}{% endfor %}
-        {{ ns.d }}
-      items: >-
-        {% set ns = namespace(l=[]) %}
-        {% for a in active %}{% set since = started[a.key] %}
-        {% if a.delay == 0 or (now() - as_datetime(since)).total_seconds() >= a.delay %}{% set ns.l = ns.l + [{'key': a.key, 'icon': a.icon, 'label_key': a.label_key, 'vars': a.vars, 'page': a.page, 'sheet': a.sheet, 'since': since}] %}{% endif %}
-        {% endfor %}
-        {{ ns.l | sort(attribute='since') }}
+{%- if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif -%}
+{%- if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif -%}
+{%- set active = ns.a -%}
+{%- set ns = namespace(d={}) -%}
+{%- for a in active %}{% set ns.d = ns.d | combine({a.key: previous.get(a.key, stamp)}) %}{% endfor -%}
+{%- set started = ns.d -%}
+{%- set ns = namespace(l=[]) -%}
+{%- for a in active %}{% set since = started[a.key] -%}
+{%- if a.delay == 0 or (now() - as_datetime(since)).total_seconds() >= a.delay %}{% set ns.l = ns.l + [{'key': a.key, 'icon': a.icon, 'label_key': a.label_key, 'vars': a.vars, 'page': a.page, 'sheet': a.sheet, 'since': since}] %}{% endif -%}
+{%- endfor -%}
+{%- set items = ns.l | sort(attribute='since') -%}
+[%- endset %]
     sensor:
       - name: [[ named(' attention') ]]
         unique_id: [[ p ]]_attention
         default_entity_id: sensor.[[ p ]]_attention
         icon: mdi:bell-badge
-        state: "{{ items | count }}"
+        state: >-
+          [[ attn | trim | indent(10) ]]{{ items | count }}
         attributes:
           component: ramka
-          items: "{{ items }}"
-          started: "{{ started }}"
+          items: >-
+            [[ attn | trim | indent(12) ]]{{ items }}
+          started: >-
+            [[ attn | trim | indent(12) ]]{{ started }}
 [%- endif %]
 
 # Screen scripts. Each step is one Companion notification command
@@ -3751,29 +3758,40 @@ automation:
           option: dashboard
   # Ramka NG, the switch: the classic movers check `_frontend` when they start (classic_only), so
   # what already runs when the tablet turns to NG is stopped here, or it would turn the classic
-  # pages underneath until the screen goes off.
+  # pages underneath until the screen goes off. Then, in either direction, the reload button: the
+  # tablet's page (corner-taps-card's reload_path, ramka-app's start_path) goes to its start page,
+  # which opens the frontend the select now holds; a switch made anywhere reaches the tablet.
   - id: [[ p ]]_ng_frontend_switch
     alias: [[ named(' NG frontend switch') ]]
-    description: "The tablet now opens Ramka NG: stop the classic loop scripts that still run."
-    mode: single
+    description: "The tablet's frontend changed: stop the classic loop scripts on the way to NG, then reload the tablet's page."
+    mode: queued
     triggers:
       - trigger: state
         entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
-        to: ng
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
     actions:
-      - action: script.turn_off
-        target:
-          entity_id: script.[[ p ]]_ambient_loop
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+            state: ng
+        then:
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_ambient_loop
 [%- if view_pages %]
-      - action: script.turn_off
-        target:
-          entity_id: script.[[ p ]]_paused_views
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_paused_views
 [%- endif %]
 [%- if mp %]
-      - action: script.turn_off
-        target:
-          entity_id: script.[[ p ]]_music_turn
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_music_turn
 [%- endif %]
+      - action: input_button.press
+        target:
+          entity_id: input_button.[[ p ]]_reload
 [%- endif %]
 [%- for ng in ng_screens %]
   # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back

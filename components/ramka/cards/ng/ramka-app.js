@@ -23,7 +23,7 @@ import "./pages/home.js";
 import "./pages/settings.js";
 
 const APP_CSS = `
-:host { display: block; height: var(--ramka-height, 100dvh); }
+:host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
 * { box-sizing: border-box; }
 .stage { position: relative; height: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr); overflow: hidden;
   background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
@@ -75,6 +75,7 @@ class RamkaApp extends HTMLElement {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
     this._config = config;
+    this._frontendSeen = undefined;
     this._store = createStore(config);
     this._shown = {};
     if (this._hass) this._render(null);
@@ -83,7 +84,35 @@ class RamkaApp extends HTMLElement {
   set hass(hass) {
     const prev = this._hass;
     this._hass = hass;
+    if (this._maybeLeave(hass)) return;
     this._render(prev);
+  }
+
+  // Leaving the screen for its start page (/ramka-start-<lang>/<screen>, config `start_path`), which
+  // forwards to the frontend the screen's select now holds: on a press of the reload button (its state
+  // when the page loaded is the baseline, kept on window like corner-taps-card's; unknown and
+  // unavailable never count) or when the `frontend` select leaves `ng` (a change seen here, so a page
+  // opened under classic, a preview, stays). pushState first: a bare reload would reload this view.
+  _maybeLeave(hass) {
+    if (this._leaving) return true;
+    const real = (id) => { const v = id ? hass?.states?.[id]?.state : undefined; return v && v !== "unknown" && v !== "unavailable" ? v : undefined; };
+    let leave = false;
+    const rid = this._config?.reload;
+    if (rid) {
+      const v = real(rid);
+      if (!("__ramkaAppReloadSeen" in window)) window.__ramkaAppReloadSeen = hass?.states?.[rid]?.state;
+      else if (v && v !== window.__ramkaAppReloadSeen) { window.__ramkaAppReloadSeen = v; leave = true; }
+    }
+    const f = real(this._config?.helpers?.frontend);
+    if (f) {
+      if (this._frontendSeen === "ng" && f !== "ng") leave = true;
+      this._frontendSeen = f;
+    }
+    if (!leave || !this.isConnected) return false;
+    this._leaving = true;
+    if (this._config.start_path) window.history.pushState(null, "", this._config.start_path);
+    window.location.reload();
+    return true;
   }
   get hass() { return this._hass; }
 

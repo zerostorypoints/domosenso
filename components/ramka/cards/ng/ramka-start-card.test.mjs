@@ -36,10 +36,10 @@ test("classic and any other value go to today's Ramka", () => {
   }
 });
 
-test("a screen without a frontend helper (null) goes to today's Ramka", () => {
+test("a screen without a frontend helper (null) goes to Ramka NG", () => {
   const { log, done } = run({ ...CFG, frontend: null }, {});
   done();
-  assert.deepEqual(log.paths, ["/dashboard-ramka/ramka"]);
+  assert.deepEqual(log.paths, ["/ramka-ng-en/wall"]);
 });
 
 test("it navigates once per load, however often hass changes", () => {

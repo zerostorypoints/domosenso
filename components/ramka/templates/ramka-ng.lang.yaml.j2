@@ -6,7 +6,8 @@
     attention, weather, rooms [{id, name, temperature, humidity, co2}] (the climate rooms in the
     inputs' order, then an air room no climate room has), air_limits {raised, high} (null without a
     CO2 reading), photo {image, series, path: the photo's "<folder>/<file>" text} (null without photo_dir), media {player}, calendar {entities},
-    reload, classic_path (today's Ramka view in this language),
+    reload, classic_path (today's Ramka view in this language), start_path (the screen's start page,
+    /ramka-start-<lang>/<id>: where a press of `reload` or the `frontend` select leaving ng goes),
     devices [{entity, kind: light|cover|player, label}] (the inputs' lights, covers and media player: the Settings page's
     "Controls on this screen" chips; the `hidden` helper lists the ones left out).
   A room's id is the one the attention sensor's air_<id> keys use (_ng.jinja, ng_air_keys).
@@ -75,6 +76,14 @@
 # Ramka NG (SPEC-070): one panel view per screen, each the custom:ramka-app card. A screen opens it
 # at /ramka-ng-[[ lang ]]/<screen id>, or through the start dashboard (ramka-start.[[ lang ]].yaml).
 title: [[ t('ng.admin.ng_title') | yaml ]]
+# kiosk-mode hides header and sidebar for the tablet's user, as on today's Ramka (dashboard.lang.yaml.j2).
+[%- if inputs.kiosk_user is defined %]
+kiosk_mode:
+  user_settings:
+    - users:
+        - [[ inputs.kiosk_user | yaml ]]
+      kiosk: true
+[%- endif %]
 views:
 [%- for s in ng_screens %]
 [%- set h = 'ng_' ~ s.id ~ '_' %]
@@ -143,5 +152,6 @@ views:
 [%- endfor %]
         reload: input_button.[[ p ]]_reload
         classic_path: [[ classic_path | yaml ]]
+        start_path: /ramka-start-[[ lang ]]/[[ s.id ]]
 [%- endfor %]
 [% endif -%]

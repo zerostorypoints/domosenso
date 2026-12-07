@@ -22,6 +22,14 @@
 # Ramka start (SPEC-070): a screen's start page, /ramka-start-[[ lang ]]/<screen id>; it forwards to
 # today's Ramka or to Ramka NG as the screen's frontend select says.
 title: [[ t('ng.admin.start_title') | yaml ]]
+# kiosk-mode hides header and sidebar for the tablet's user, as on today's Ramka (dashboard.lang.yaml.j2).
+[%- if inputs.kiosk_user is defined %]
+kiosk_mode:
+  user_settings:
+    - users:
+        - [[ inputs.kiosk_user | yaml ]]
+      kiosk: true
+[%- endif %]
 views:
 [%- for s in ng_screens %]
   - title: [[ s.label | yaml ]]
