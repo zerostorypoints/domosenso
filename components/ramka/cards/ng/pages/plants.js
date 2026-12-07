@@ -28,7 +28,7 @@ const CSS = `
 .pt.need, .pr.need, .pl-dots i.need { --c: var(--tungsten); }
 .pt.idle, .pr.idle { --c: var(--faint); }
 .ph2 { display: flex; gap: 14px; align-items: center; min-width: 0; }
-.pic { width: 76px; height: 76px; border-radius: 16px; overflow: hidden; flex: none; display: grid; place-items: center; color: var(--c);
+.pic { width: 76px; height: 76px; border-radius: var(--r-ctl); overflow: hidden; flex: none; display: grid; place-items: center; color: var(--c);
   background: color-mix(in oklab, var(--c) 14%, var(--chip)); }
 .pt.idle .pic, .pr.idle .pic { background: var(--chip); }
 .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }

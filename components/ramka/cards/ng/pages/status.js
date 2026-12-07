@@ -436,15 +436,21 @@ export const STATUS = {
         root.style.gridTemplateRows = "minmax(0, 1fr)";
         root.innerHTML = gridOf(tiles, columns);
       }
+      shown.clear();
     }
 
+    // Only a tile whose markup changed is rewritten (and its trend redrawn): a change to one entity patches one tile.
+    const shown = new Map();
     function draw() {
       const now = nowOf(ctx);
       const dish = dishConfig ? dishOf(ctx, dishConfig, dishState(dishConfig).read, now) : null;
       for (const t of tiles) {
         const slot = root.querySelector(`[data-slot="${t.id}"]`);
         if (!slot) continue;
-        slot.innerHTML = tileHtml(ctx, t, faceOf(ctx, t, { now, dish: t.kind === "dish" ? dish : null }));
+        const html = tileHtml(ctx, t, faceOf(ctx, t, { now, dish: t.kind === "dish" ? dish : null }));
+        if (shown.get(t.id) === html && slot.firstChild) continue;
+        shown.set(t.id, html);
+        slot.innerHTML = html;
         const svg = slot.querySelector("svg.mini");
         if (svg) drawMini(svg, minis[t.entity]);
       }

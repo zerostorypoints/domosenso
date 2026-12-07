@@ -526,3 +526,11 @@ test("?screen=here keeps the screen in the URL although another is remembered", 
     assert.equal(window.localStorage.getItem("ramka-ng-device-screen:en"), "ipad", "the memory stays");
   } finally { restore(); }
 });
+
+test("a page entity's change leaves the header and the rail markup alone", () => {
+  const app = appOf(hassOf({ ui: "dashboard", page: "home" }));
+  const top = $(app, ".top h1"), rail = $(app, ".rail");
+  app.hass = changed(app._hass, "sensor.p", "2");
+  assert.equal($(app, ".top h1"), top);
+  assert.equal($(app, ".rail"), rail);
+});

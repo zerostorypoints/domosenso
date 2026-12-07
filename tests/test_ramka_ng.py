@@ -990,10 +990,13 @@ def test_screen_show_drives_every_ng_page(tmp_path):
     seq = pkg["script"]["ramka_screen_show"]["sequence"][0]
     assert seq["if"][0]["entity_id"] == "input_select.ramka_ng_wall_frontend"
     then = seq["then"]
-    assert "screens" in then[0]["value_template"]
+    # An unknown page ends the script (explicit if + stop), so the classic path never runs for NG.
+    assert "screens" in then[0]["if"][0]["value_template"] and "not in" in then[0]["if"][0]["value_template"]
+    assert "stop" in then[0]["then"][0]
     assert then[1]["target"]["entity_id"] == "input_text.ramka_ng_wall_page" and then[1]["data"]["value"] == "{{ screen }}"
     assert then[2]["target"]["entity_id"] == "input_select.ramka_ng_wall_ui"
     assert "'ambient' if screen == 'overview' else 'dashboard'" in then[2]["data"]["option"]
+    assert "stop" in then[3]
 
 
 def attention_inputs() -> dict:
@@ -1161,7 +1164,9 @@ def test_preview_has_a_framed_view_per_ng_screen(tmp_path):
         # The screen's own card, less what would make the preview leave its page.
         screen_id = path[3:]
         live = next(v["cards"][0] for v in ng["views"] if v["path"] == screen_id)
-        assert _without(card, "grid_options") == _without(live, "reload", "start_path") | (
+        # `preview: true` makes the card keep helper writes local: it binds the real screen's helpers.
+        assert "preview" not in live and card["preview"] is True
+        assert _without(card, "grid_options", "preview") == _without(live, "reload", "start_path") | (
             {"helpers": _without(live["helpers"], "frontend")})
     # The classic views stay as they were.
     assert [v["path"] for v in preview["views"] if not v["path"].startswith("ng-")] == \

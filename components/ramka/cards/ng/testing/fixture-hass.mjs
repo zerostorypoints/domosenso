@@ -45,7 +45,12 @@ export function statesFor(config, o) {
     else if (domain === "calendar") states[id] = st("on", { message: "Dinner with friends", start_time: local(new Date(2026, 11, 6, 19)), end_time: local(new Date(2026, 11, 6, 22)), all_day: false });
     else if (domain === "media_player") states[id] = st("playing", { media_title: "Slow Tide", media_artist: "The Quiet Meridian", media_album_name: "Slow Tide",
       media_position: 60, media_duration: 240, media_position_updated_at: "2026-12-06T20:13:00Z", volume_level: 0.4 });
-    else if (domain === "weather") states[id] = st("fog", { temperature: -0.3, humidity: 96, temperature_unit: "°C" });
+    else if (domain === "plant") {
+      const k = ["monstera", "ficus", "basil"].findIndex((n) => id.endsWith(n));
+      const name = id.split(".")[1].replace(/^./, (c) => c.toUpperCase());
+      states[id] = st(k === 2 ? "problem" : "ok", { friendly_name: name, moisture: [42, 55, 11][k] ?? 40, conductivity: [800, 1200, 300][k] ?? 800,
+        brightness: [900, 1400, 600][k] ?? 900, temperature: 21 });
+    } else if (domain === "weather") states[id] = st("fog", { temperature: -0.3, humidity: 96, temperature_unit: "°C" });
     else if (domain === "image") states[id] = st("2026-12-06T20:00:00", { entity_picture: PHOTO });
     else if (id === config.photo?.series) states[id] = st("Summer by the sea");
     else if (id === config.photo?.path) states[id] = st("Albums/2025-07-12 Summer by the sea/IMG_0001.jpg");

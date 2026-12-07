@@ -3,6 +3,8 @@
 // them back by the helper's domain. A write shows at once (optimistic) and its own echo, the
 // helper still holding the old value for a moment, does not undo it; a different new value, an
 // automation's, does.
+// With config.preview (the preview dashboard binds the real screen's helpers) a write stays local:
+// no service call, and the local value is kept for the card's life, so a preview never moves the tablet.
 import { parseRoute, formatRoute } from "./route.js";
 
 const ECHO_MS = 2000;
@@ -10,6 +12,8 @@ const list = (v) => (v ? String(v).split(",").map((x) => x.trim()).filter(Boolea
 
 export function createStore(config, { now = Date.now } = {}) {
   const helpers = config?.helpers ?? {};
+  const preview = config?.preview === true;
+  const local = {};        // preview only: key -> the value written here
   const pending = {};      // key -> {value: raw string, from: raw state at write time, at}
 
   const raw = (hass, key) => {
@@ -19,6 +23,7 @@ export function createStore(config, { now = Date.now } = {}) {
   };
   // The helper's text, with a pending write of ours standing in for it while it is fresh.
   const value = (hass, key) => {
+    if (preview && key in local) return local[key];
     const r = raw(hass, key);
     const p = pending[key];
     if (!p) return r;
@@ -29,6 +34,7 @@ export function createStore(config, { now = Date.now } = {}) {
   function write(hass, key, text) {
     const id = helpers[key];
     if (!id) return;
+    if (preview) { local[key] = text; return; }
     const domain = id.split(".")[0];
     pending[key] = { value: text, from: raw(hass, key), at: now() };
     if (domain === "input_boolean") hass.callService(domain, text === "on" ? "turn_on" : "turn_off", { entity_id: id });

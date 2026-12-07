@@ -140,3 +140,12 @@ test("without an image the page shows a dash", () => {
   h.destroy();
   assert.ok(pageOf("photos"));
 });
+
+test("a preview card calls no photo script: no step, no Next event", async () => {
+  const log = {};
+  const ctx = ctxOf(hassOf({}, log));
+  ctx.config = { ...CONFIG, preview: true };
+  await stepPhoto(ctx, 1);
+  await nextEvent(ctx);
+  assert.deepEqual(log.calls, []);
+});

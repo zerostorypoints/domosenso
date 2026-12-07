@@ -128,9 +128,9 @@ export const playing = {
       }
       body.querySelector("[data-l]").textContent = near && on ? s.attrs.media_artist ?? "" : label;
       if (p != null) body.querySelector(".prog i").style.width = `${Math.round(p * 100)}%`;
-      if (!near) return;
       clearInterval(timer);
       timer = null;
+      if (!near) return;
       if (p != null && s.value === "playing") {
         timer = setInterval(() => {
           const bar = body.querySelector(".prog i");

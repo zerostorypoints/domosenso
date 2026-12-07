@@ -293,8 +293,12 @@ class RamkaApp extends HTMLElement {
 
   _drawChrome(ctx, page) {
     const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
-    this._el.side.innerHTML = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
-    this._el.top.innerHTML = headerHtml(ctx, { page, items: this._items, now: new Date() });
+    // Written only when the markup differs, so a tile's change on the page leaves the header and rail alone.
+    const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
+    const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
+    if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
+    if (top !== this._chrome?.top) this._el.top.innerHTML = top;
+    this._chrome = { rail, top };
   }
 
   _mountPage(id, ctx) {
@@ -337,6 +341,7 @@ class RamkaApp extends HTMLElement {
     this._closeSheet(false);
     this._unmountPage();
     this._toasts?.clear();
+    this._chrome = null;
     if (this._el) { this._el.body.replaceChildren(); this._el.side.replaceChildren(); this._el.top.replaceChildren(); }
   }
 

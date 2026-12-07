@@ -323,7 +323,9 @@ devices:[% if not devices %] [][% endif %]
 [%- for key, value in pages.items() %]
 [[ key ]]: [[ value | yaml ]]
 [%- endfor %]
-[%- if not preview %]
+[%- if preview %]
+preview: true
+[%- else %]
 reload: input_button.[[ p ]]_reload
 [%- endif %]
 classic_path: [[ classic_path | yaml ]]

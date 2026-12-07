@@ -67,3 +67,14 @@ test("the pending write expires after 2 s", () => {
   now.set(2500);
   assert.equal(s.read(mkHass()).route.page, "home");
 });
+test("a preview store writes nothing to Home Assistant and keeps its local values", () => {
+  const now = clock(0);
+  const s = createStore({ helpers, preview: true }, { now }); const h = mkHass();
+  s.go(h, "air"); s.setUi(h, "classic"); s.setOption(h, "rotate", false);
+  assert.deepEqual(h.calls, []);
+  now.set(60000);   // no expiry: the helper never follows in a preview
+  const r = s.read(mkHass());
+  assert.equal(r.route.page, "air");
+  assert.equal(r.ui, "classic");
+  assert.equal(r.rotate, false);
+});

@@ -108,7 +108,8 @@ export function captionFor(ctx) {
   return cap ? { title: cap.title, date: date(cap.date) } : null;
 }
 
-const call = (ctx, domain, service, data) => ctx.hass?.callService?.(domain, service, data);
+// A preview card (config.preview) binds the real screen's helpers: it calls no script, which would move the tablet.
+const call = (ctx, domain, service, data) => ctx.config?.preview ? undefined : ctx.hass?.callService?.(domain, service, data);
 
 // One step through the series (dir 1 or -1): script.<p>_ng_photo_step moves the series' index and
 // the photo with it, and starts a new series in photo_show when it is over or empty, as the classic

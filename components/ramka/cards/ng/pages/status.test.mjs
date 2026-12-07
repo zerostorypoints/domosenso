@@ -251,3 +251,16 @@ test("the page lists what it reads", () => {
   }
   handle.destroy();
 });
+
+test("a change to one tile's entity rewrites only that tile", () => {
+  const hass = hassOf();
+  const { host, handle } = mountPage(ctxOf(hass));
+  const before = [...host.querySelectorAll(".stile")];
+  const next = { ...hass, states: { ...hass.states, "light.kitchen": st("on") } };
+  handle.update(ctxOf(next));
+  const after = [...host.querySelectorAll(".stile")];
+  assert.equal(after.length, before.length);
+  const replaced = after.filter((n, i) => n !== before[i]);
+  assert.equal(replaced.length, 1);
+  handle.destroy();
+});

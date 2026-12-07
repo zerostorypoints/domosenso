@@ -61,6 +61,7 @@
     const pausePlayer = (h) => { if (q.get("music") !== "paused") return h;
       const states = { ...h.states };
       for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = { ...states[id], state: "paused" };
+      for (const id of Object.keys(states)) if (id.startsWith("binary_sensor.") && id.endsWith("_media_playing")) states[id] = { ...states[id], state: "off" };
       return { ...h, states }; };
     app.hass = pausePlayer(makeHass(config, opts, (h) => { app.hass = pausePlayer(h); }));
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.

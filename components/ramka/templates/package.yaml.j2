@@ -1802,8 +1802,12 @@ script:
             entity_id: input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend
             state: ng
         then:
-          - condition: template
-            value_template: "{{ screen in (state_attr('sensor.[[ p ]]_screen', 'screens') or []) | map(attribute='id') | list }}"
+          # An unknown page ends the script here: the classic path below never runs for NG.
+          - if:
+              - condition: template
+                value_template: "{{ screen not in (state_attr('sensor.[[ p ]]_screen', 'screens') or []) | map(attribute='id') | list }}"
+            then:
+              - stop: Not a page of Ramka NG.
           - action: input_text.set_value
             target:
               entity_id: input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page
@@ -2168,8 +2172,8 @@ script:
 [%- if ng_screens %]
   # Ramka NG (pages plan, Task 9): one step through the series from the Photos page or a sideways
   # swipe on it, what the classic photos step does (script [[ p ]]_view_step) without its mode and
-  # frontend conditions: the series' index (event [[ p ]]_photo_series), then the photo; a series
-  # that is over or empty gets a new one in photo_show. A script, so the kiosk user (not an admin,
+  # frontend conditions: the step wraps within the series (as classic), moving its index (event
+  # [[ p ]]_photo_series), then the photo; a series that is over or empty gets a new one in photo_show. A script, so the kiosk user (not an admin,
   # who may not fire events) can run it. The rotation timing is the card's, not the classic loop's.
   [[ p ]]_ng_photo_step:
     alias: [[ named(' ng photo step') ]]
