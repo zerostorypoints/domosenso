@@ -100,7 +100,9 @@ class RamkaApp extends HTMLElement {
     const rid = this._config?.reload;
     if (rid) {
       const v = real(rid);
-      if (!("__ramkaAppReloadSeen" in window)) window.__ramkaAppReloadSeen = hass?.states?.[rid]?.state;
+      // The baseline is taken only once the button's state exists, so a first hass without states
+      // cannot make the first real value look like a press.
+      if (!("__ramkaAppReloadSeen" in window)) { if (hass?.states?.[rid]) window.__ramkaAppReloadSeen = hass.states[rid].state; }
       else if (v && v !== window.__ramkaAppReloadSeen) { window.__ramkaAppReloadSeen = v; leave = true; }
     }
     const f = real(this._config?.helpers?.frontend);
