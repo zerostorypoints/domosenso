@@ -164,18 +164,22 @@ async def report(ha, home: HomeConfig | None, lock: Lock | None, seconds: float,
                             family=family(entity), min_rate=min_rate)
             rows.append(_Entity(entity, rate, recorded, readers, advice,
                                 f"{hits[0].pattern} ({hits[0].source})" if hits else None))
+    rep.line("total", f"{sum(counts.values()) / seconds:.2f}/s", str(len(counts)), "entities")
     for row in rows:
         rep.line("entity", row.id, f"{row.rate:.2f}/s", "recorded" if row.recorded else "excluded",
                  f"readers={row.readers}", row.advice or "-")
         rep.data.append({"entity": row.id, "rate": row.rate, "recorded": row.recorded, "readers": row.readers,
                          "advice": row.advice, "excluded_by": row.rule})
-    recorded_of = {row.id: row.recorded for row in rows}
+    # In a home the policy decides every counted entity; outside one only the listed entities were checked.
+    recorded_of = ({entity: not recorder.match(entity, rules) for entity in counts} if home
+                   else {row.id: row.recorded for row in rows})
     families: dict[str, list[str]] = {}
     for entity in counts:
         families.setdefault(family(entity), []).append(entity)
     for name, members in sorted(families.items(), key=lambda kv: (-sum(counts[e] for e in kv[1]), kv[0]))[:top]:
         states = {recorded_of[e] for e in members if e in recorded_of}
-        status = "mixed" if len(states) > 1 else ("recorded" if states != {False} else "excluded")
+        status = "mixed" if len(states) > 1 else {frozenset({True}): "recorded", frozenset({False}): "excluded"}.get(
+            frozenset(states), "-")
         rep.line("family", name, str(len(members)), f"{sum(counts[e] for e in members) / seconds:.2f}/s", status)
     by_device: Counter = Counter()
     integration: dict[str, str] = {}

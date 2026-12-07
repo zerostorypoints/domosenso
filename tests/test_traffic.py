@@ -157,3 +157,20 @@ def test_top_limits_the_entity_lines(tmp_path, capsys, ha):
     code, lines = run(capsys, tmp_path, "--top", "1")
     assert [l for l in lines if l.startswith("entity ")] == [
         f"entity {GATE} 1.00/s recorded readers=0 exclude from history sensor.desk_radar_g?_move_energy"]
+
+
+def test_family_status_counts_members_outside_the_top(tmp_path, capsys, ha):
+    """In a home every counted entity's status comes from the policy, not only the listed ones."""
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"exclude": {"entity_globs": ["sensor.office_*"]}}})
+    code, lines = run(capsys, home.root, "--top", "2")
+    assert "family sensor.office_co? 1 0.05/s excluded" in lines
+
+
+def test_family_status_outside_a_home_without_a_listed_member(tmp_path, capsys, ha):
+    code, lines = run(capsys, tmp_path, "--top", "2")
+    assert "family sensor.office_co? 1 0.05/s -" in lines
+
+
+def test_total_line(tmp_path, capsys, ha):
+    code, lines = run(capsys, tmp_path)
+    assert "total 1.55/s 3 entities" in lines
