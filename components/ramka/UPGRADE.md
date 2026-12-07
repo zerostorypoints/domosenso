@@ -8,8 +8,11 @@ Newest first. Each entry says what changed and what a home that already runs the
   app accepted the last command sent to it. When its local push channel is gone, every
   `notify.mobile_app_*` call raises ("not connected to local push notifications") while its sensors
   keep reporting, so the screen cannot wake and nothing else shows it.
-- `script.<prefix>_screen_on` records the result and raises again when the send fails. Its
-  commands moved to `script.<prefix>_screen_send`. Callers get the same response and the same error.
+- `script.<prefix>_screen_on` records the result; its commands moved to
+  `script.<prefix>_screen_send`. A failed send no longer stops the calling automation: only a
+  delivered one answers `sent: true` (the startup retry waits for it, as before). The near
+  movement automation now shows the controls even while the screen cannot wake; the screen wakes
+  on them when the client is back.
 - A probe sends `command_update_sensors` every 5 minutes and two minutes after a start. After a
   failure it probes every 30 s for 10 minutes. When the client is back and the frame is not `off`,
   the screen wakes, so a screen left dark by presence lights up on its own.

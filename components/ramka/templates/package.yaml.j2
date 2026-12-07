@@ -1217,9 +1217,12 @@ template:
 # return quietly while the tablet is not registered yet (no battery sensor → no device).
 script:
   # The guard every caller uses (SPEC-070): runs the send, records in
-  # binary_sensor.[[ p ]]_screen_client_problem whether the Companion app accepted it, and raises
-  # again when it did not, so callers see the same response (sent: true) and the same failure as
-  # before 0.37.0. A send skipped by its guard (no tablet registered yet) records nothing.
+  # binary_sensor.[[ p ]]_screen_client_problem whether the Companion app accepted it, and ends
+  # its own run with an error when it did not (the trace shows it). A caller carries on either
+  # way (HA 2026.9: a called script's stop with error does not stop the caller; checked on a
+  # mobile_app registration without a push channel); only a delivered send answers sent: true,
+  # which the startup retry waits for. A send skipped by its guard (no tablet registered yet)
+  # records nothing.
   [[ p ]]_screen_on:
     alias: [[ named(' screen on') ]]
     icon: mdi:tablet

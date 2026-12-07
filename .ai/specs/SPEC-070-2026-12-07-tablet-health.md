@@ -37,15 +37,18 @@ The Companion app is the screen client: every wake, sleep and brightness change 
 
 - `script.<p>_screen_on` becomes a guard around a new `script.<p>_screen_send` (today's
   sequence, unchanged). The guard runs the send under `continue_on_error`, fires
-  `<p>_screen_client` `{ok, source: screen_on}` and, when the send raised, raises again with the
-  same message. Callers see what they see today: the `sent: true` response, the same error. The
-  startup retry in `<p>_reconcile_after_start` is unchanged.
+  `<p>_screen_client` `{ok, source: screen_on}` and, when the send raised, ends its own run with
+  an error. Callers get `sent: true` only from a delivered send; the startup retry in
+  `<p>_reconcile_after_start` waits for it as before. Amendment at implementation: a called
+  script's error stop does not stop its caller in HA 2026.9 (checked), so a failed wake no longer
+  aborts the calling automation; the near automation then shows the controls on a dark screen,
+  which wakes when the client is back.
 - `automation.<p>_screen_client_probe`: every `screen_client.probe_minutes` (default 5) and two
   minutes after a start, send `command_update_sensors` (harmless; it also refreshes the
   Companion's sensors) the same guarded way and fire the same event with `source: probe`.
 - `binary_sensor.<p>_screen_client_problem` (device_class `problem`, trigger-based template on
   that event): `on` after a failed send, `off` after a successful one. Attributes `last_ok`,
-  `last_failure`, `source`, `error`, `component: ramka`.
+  `last_failure`, `source`, `failures` (in a row), `component: ramka`.
 - Recovery, `automation.<p>_screen_client_recover`: while the problem is on, probe every 30 s
   for `screen_client.retry_minutes` (default 10), then fall back to the regular probe. When the
   problem turns off and the frame is not `off` (presence woke it while the client was gone),

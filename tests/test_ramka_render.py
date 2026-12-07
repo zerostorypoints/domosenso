@@ -5666,7 +5666,7 @@ def test_screen_on_guards_the_send_and_records_the_result(demo):
     [event] = [n for n in walk(guard) if n.get("event") == "ramka_screen_client"]
     assert event["event_data"]["source"] == "screen_on"
     errors = [n for n in walk(guard) if n.get("error") is True]
-    assert errors, "callers (the startup retry) must still see the failure"
+    assert errors, "the guard's own run ends with an error, visible in its trace"
     [receipt] = [n for n in walk(guard) if n.get("response_variable") == "screen_send_result"]
     assert "stop" in receipt
     # The send keeps every Companion command and the skip while no tablet is registered.
