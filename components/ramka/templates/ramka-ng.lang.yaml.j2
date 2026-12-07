@@ -31,7 +31,8 @@
 [%- set calendar_input = inputs.calendar | default([]) -%]
 [%- set calendars = ([calendar_input] if calendar_input is string else calendar_input) if calendar_input else [] -%]
 [%- set air_rooms = inputs.air_rooms | default([]) -%]
-[%- set has_co2 = air_rooms | selectattr('co2', 'defined') | list | length > 0 -%]
+[#- The package creates input_number.<p>_air_co2_{raised,high} exactly when the merged `air` has co2. -#]
+[%- set has_co2 = inputs.air is defined and inputs.air is mapping and inputs.air.co2 is defined -%]
 [#- The rooms: each climate room (id its room slug, else its label reduced as the air keys are), its
     CO2 from the air room with the same id; then each air room with CO2 that no climate room took. -#]
 [%- set co2_by_key = {} -%]
@@ -46,7 +47,12 @@
     'humidity': c.humidity | default(none), 'co2': air.co2 if air else none}) -%]
 [%- endfor -%]
 [%- for key, air in co2_by_key.items() if key not in rooms | map(attribute='id') | list -%]
-[%- set _ = rooms.append({'id': key, 'name': air.label | default(none, true), 'temperature': none, 'humidity': none, 'co2': air.co2}) -%]
+[#- An air room without a label: the home's name for the room with that id, else the translated Home. -#]
+[%- set found = namespace(name=air.label | default('', true)) -%]
+[%- if not found.name and home is defined and home -%]
+[%- for hr in home.rooms | default([]) if hr.id == key %][% set found.name = room_name(hr) %][% endfor -%]
+[%- endif -%]
+[%- set _ = rooms.append({'id': key, 'name': found.name or t('ng.rail.home'), 'temperature': none, 'humidity': none, 'co2': air.co2}) -%]
 [%- endfor -%]
 # Rendered from the Domosenso catalog, component ramka (templates/ramka-ng.lang.yaml.j2),
 # language [[ lang ]]. Edit the inputs and render again rather than editing this file.
@@ -90,7 +96,7 @@ views:
         rooms:[% if not rooms %] [][% endif %]
 [%- for r in rooms %]
           - id: [[ r.id ]]
-            name: [[ r.name | yaml if r.name is not none else 'null' ]]
+            name: [[ r.name | yaml ]]
             temperature: [[ r.temperature or 'null' ]]
             humidity: [[ r.humidity or 'null' ]]
             co2: [[ r.co2 or 'null' ]]

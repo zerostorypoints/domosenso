@@ -39,8 +39,9 @@
     template's own {% %} or {{ }}. -#]
 [%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
 [#- Ramka NG: the first values of one screen's helpers, as actions at column 0 under a leading newline
-    (indent them where they go). The seed gives them once, script.<p>_ng_reset on demand. -#]
-[%- macro ng_first_values(ng) %]
+    (indent them where they go). The seed gives them once, script.<p>_ng_reset on demand; the reset
+    leaves the tablet's frontend select alone (frontend=false): switching frontends is its own choice. -#]
+[%- macro ng_first_values(ng, frontend=true) %]
 - action: input_select.select_option
   target:
     entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
@@ -89,7 +90,7 @@
     entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_font
   data:
     option: geist
-[%- if ng.tablet %]
+[%- if frontend and ng.tablet %]
 - action: input_select.select_option
   target:
     entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_frontend
@@ -1423,7 +1424,7 @@ template:
 [%- for room in air_rooms %][% if room.co2 is defined %]
 [%- set rk = ng_air_keys[loop.index0] %]
         {% set v = states('[[ room.co2 ]]') | float(0) %}
-        {% if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': [[ ha_string(room.label | default('', true)) ]], 'co2': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif %}
+        {% if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': [[ ha_string(room.label | default('', true)) ]], 'value': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif %}
 [%- endif %][% endfor %]
 [%- endif %]
         {% if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif %}
@@ -2786,7 +2787,8 @@ script:
 [%- endif %]
 [%- if ng_screens %]
   # Ramka NG (SPEC-070): one screen's helpers back to their first values, the seed's
-  # (automation [[ p ]]_ng_seed); the Reset of that screen on the settings dashboard's Ramka NG page.
+  # (automation [[ p ]]_ng_seed), all but the tablet's frontend select, which stays as it is: switching
+  # frontends is its own choice. The Reset of that screen on the settings dashboard's Ramka NG page.
   # An id that is no screen sets nothing.
   [[ p ]]_ng_reset:
     alias: [[ named(' NG reset') ]]
@@ -2807,7 +2809,7 @@ script:
           - conditions:
               - condition: template
                 value_template: "{{ screen == '[[ ng.id ]]' }}"
-            sequence:[[ ng_first_values(ng) | indent(14) ]]
+            sequence:[[ ng_first_values(ng, false) | indent(14) ]]
 [%- endfor %]
 [%- endif %]
 

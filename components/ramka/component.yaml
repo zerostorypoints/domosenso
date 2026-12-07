@@ -345,7 +345,7 @@ provides:                       # <prefix> from inputs
     - {id: "input_select.<prefix>_ng_<s>_font", stability: stable, options: [geist, system, own], note: "with ng; per-screen typeface; first value geist (SPEC-070)"}
     - {id: "input_select.<prefix>_ng_<s>_frontend", stability: stable, options: [classic, ng], note: "with ng; the tablet screen only: which frontend it opens; first value classic (SPEC-070)"}
     - {id: "timer.<prefix>_ng_<s>_back", stability: stable, note: "with ng; the back-to-Ambient timer, duration set from the back select (SPEC-070)"}
-    - {id: "script.<prefix>_ng_reset", stability: stable, note: "with ng; field screen (an ng screen id): sets that screen's helpers to the seed's first values, frontend included on the tablet screen; an unknown id sets nothing; the settings dashboard's Ramka NG Reset (SPEC-070)"}
+    - {id: "script.<prefix>_ng_reset", stability: stable, note: "with ng; field screen (an ng screen id): sets that screen's helpers to the seed's first values, all but the tablet's frontend select (switching frontends is its own choice); an unknown id sets nothing; the settings dashboard's Ramka NG Reset (SPEC-070)"}
     - {id: "input_boolean.<prefix>_ng_seeded", stability: stable, note: "with ng; on once <prefix>_ng_seed gave the NG helpers their first values (SPEC-070)"}
     - {id: "input_boolean.<prefix>_near_enabled", stability: stable}
     - {id: "input_boolean.<prefix>_paused", stability: stable, note: "on while the rotation is paused; the screen going off (mode off) ends it (SPEC-026, 0.9.0)"}

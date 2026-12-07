@@ -1,5 +1,6 @@
 """Ramka NG, the `ng` input: off means today's Ramka byte for byte; invalid screens are refused."""
 import copy
+import json
 import re
 from pathlib import Path
 
@@ -465,6 +466,10 @@ def test_ng_dashboard_optional_parts_are_null(tmp_path):
     inputs = demo_inputs()
     for key in ("photo_dir", "media_player", "air", "calendar", "music_visual", "mains"):
         inputs.pop(key, None)
+    # A home whose air has no co2 has no CO2 limit helpers: air_limits null, not dangling ids.
+    no_co2 = demo_inputs()
+    no_co2["air"] = {"score": "sensor.dining_air_quality_score"}
+    assert render_all(tmp_path / "s", no_co2)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["air_limits"] is None
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
     assert card["photo"] is None and card["air_limits"] is None
     assert card["media"] == {"player": None} and card["calendar"] == {"entities": []}
@@ -480,6 +485,17 @@ def test_ng_dashboard_rooms_join_climate_and_air(tmp_path):
     assert by_id["dining"]["co2"] == "sensor.dining_co2" and by_id["dining"]["temperature"] == "sensor.dining_air_temperature"
     assert by_id["loft"] == {"id": "loft", "name": "Loft", "temperature": None, "humidity": None, "co2": "sensor.loft_co2"}
     assert rooms[-1]["id"] == "loft"
+    # An air room without a label still has a name: the home's for that room, else the translated Home.
+    inputs["air"] = [{"co2": "sensor.x_co2"}]
+    rooms = render_all(tmp_path / "b", inputs)["ramka-ng.de.yaml"]["views"][0]["cards"][0]["rooms"]
+    assert rooms[-1]["id"] == "home" and rooms[-1]["name"] == json.loads((COMP / "translations" / "de.json").read_text(encoding="utf-8"))["ng"]["rail"]["home"]
+    home = yaml.safe_load(HOME.read_text(encoding="utf-8"))
+    inputs["air"] = [{"room": "bedroom", "co2": "sensor.x_co2"}]
+    inputs["climate"] = [c for c in inputs["climate"] if c["room"] != "bedroom"]
+    rooms = render_all(tmp_path / "c", inputs, home=home)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["rooms"]
+    want = next(r["name"] for r in home["rooms"] if r["id"] == "bedroom")
+    assert rooms[-1]["id"] == "bedroom" and rooms[-1]["name"] == (want if isinstance(want, str) else want.get("en"))
+    assert all(r["name"] for r in rooms)
 
 
 def test_start_dashboard_targets(tmp_path):
@@ -549,7 +565,9 @@ def test_ng_reset_script_sets_the_seed_values(tmp_path):
         sets = _sets(choice["sequence"])
         assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
         union |= sets
-    assert union == {x for x in seed if not x[0].endswith("_ng_seeded")}
+    # The reset leaves the frontend select alone: switching frontends is its own choice.
+    assert not [x for x in union if x[0].endswith("_frontend")]
+    assert union == {x for x in seed if not x[0].endswith(("_ng_seeded", "_frontend"))}
     manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
     assert any(e["id"] == "script.<prefix>_ng_reset" and e["stability"] == "stable" for e in manifest["provides"]["entities"])
 
@@ -588,6 +606,9 @@ def test_attention_air_keys_unique_and_labels_escaped(tmp_path):
     assert len(keys) == len(set(keys)) == 3, keys
     assert keys[2] == "air_hall"
     assert [a["vars"]["room"] for a in active[:2]] == [label, label]
+    # The label's own variables: ng.attention.air reads {room} and {value}.
+    assert [a["vars"]["value"] for a in active] == [1500, 1600, 1700]
+    assert all(set(a["vars"]) == {"room", "value"} for a in active)
 
 
 def _keys(node, prefix="") -> set[str]:
