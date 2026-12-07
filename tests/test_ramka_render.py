@@ -461,12 +461,23 @@ def test_demo_list_items_carry_a_room_slug():
 
 
 def test_room_slugs_do_not_change_the_render(tmp_path):
-    """`room:` is the join key for scenes (scenes/README.md); the templates ignore it."""
+    """`room:` is the join key for scenes (scenes/README.md); the templates ignore it, but for Ramka NG's
+    lights and covers, which carry it (the Home page shows the screen's room's devices)."""
     without = demo_inputs()
     for key in ROOM_LISTS:
         for item in without[key]:
             item.pop("room")
-    assert texts(tmp_path / "with", demo_inputs()) == texts(tmp_path / "without", without)
+    ng = lambda name: name.startswith("ramka-ng.")
+    with_room, without_room = texts(tmp_path / "with", demo_inputs()), texts(tmp_path / "without", without)
+    assert {k: v for k, v in with_room.items() if not ng(k)} == {k: v for k, v in without_room.items() if not ng(k)}
+    for name in filter(ng, with_room):
+        a, b = yaml.safe_load(with_room[name]), yaml.safe_load(without_room[name])
+        for view_a, view_b in zip(a["views"], b["views"]):
+            card_a, card_b = view_a["cards"][0], view_b["cards"][0]
+            for key in ("lights", "covers"):
+                assert [i.pop("room") for i in card_a[key]] == [i["room"] for i in demo_inputs()[key]]
+                assert [i.pop("room") for i in card_b[key]] == [None] * len(card_b[key])
+        assert a == b
 
 
 # ---- 0.2.0: optional pages and the screen (SPEC-011 sections 6.2, 7.4) ------------------------
@@ -5014,6 +5025,12 @@ def test_hifisync_opt_in_only_enriches_the_live_player_gesture_card(tmp_path):
             "view": "binary_sensor.ramka_music_view",
         }
         assert enabled[key] == original[key]
+        # Ramka NG's media carries the same switch (pages plan, Task 1).
+        ng = f"ramka-ng.{lang}.yaml"
+        for view in enabled[ng]["views"]:
+            assert view["cards"][0]["media"].pop("hifisync") == {"enabled": True, "listeners": None}
+        for view in original[ng]["views"]:
+            assert view["cards"][0]["media"].pop("hifisync") == {"enabled": False, "listeners": None}
     assert enabled == original
 
 

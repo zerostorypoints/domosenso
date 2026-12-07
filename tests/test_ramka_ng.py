@@ -535,7 +535,7 @@ def package_entity_ids(pkg) -> set[str]:
 
 def entity_ids_in(node) -> set[str]:
     if isinstance(node, dict):
-        return set().union(*(entity_ids_in(v) for k, v in node.items() if k not in ("type", "classic_path", "lang", "prefix")))
+        return set().union(*(entity_ids_in(v) for k, v in node.items() if k not in ("type", "classic_path", "lang", "prefix", "service")))
     if isinstance(node, list):
         return set().union(*(entity_ids_in(v) for v in node)) if node else set()
     if isinstance(node, str) and re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", node):
@@ -555,7 +555,7 @@ def test_ng_dashboard_views_and_config(tmp_path):
         for view, sid in zip(dash["views"], ["wall", "ipad"]):
             assert view["type"] == "panel" and len(view["cards"]) == 1
             card = view["cards"][0]
-            assert set(card) == APP_KEYS, set(card) ^ APP_KEYS
+            assert APP_KEYS <= set(card) and set(card) - APP_KEYS <= PAGE_KEYS, set(card) ^ APP_KEYS
             assert card["type"] == "custom:ramka-app" and card["prefix"] == p and card["lang"] == lang
             assert card["screen"]["id"] == sid and set(card["screen"]) == {"id", "label", "placement", "room", "tablet", "stand"}
             want = HELPER_KEYS | ({"frontend"} if sid == "wall" else set())
@@ -570,13 +570,13 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert card["air_limits"] == {"raised": f"input_number.{p}_air_co2_raised", "high": f"input_number.{p}_air_co2_high"}
             assert card["photo"] == {"image": f"image.{p}_photo", "series": f"sensor.{p}_photo_series",
                                      "path": f"input_text.{p}_photo"}
-            assert card["media"] == {"player": inputs["media_player"]}
+            assert card["media"]["player"] == inputs["media_player"]
             assert card["calendar"] == {"entities": [inputs["calendar"]]}
             # rooms: the climate rooms in the inputs' order, then an air room without a climate room
             assert [r["id"] for r in card["rooms"]][:7] == [c["room"] for c in inputs["climate"]]
             assert all(set(r) == {"id", "name", "temperature", "humidity", "co2"} for r in card["rooms"])
             for e in entity_ids_in(card):
-                assert e in defined or e in inputs_text, e
+                assert e in defined or e in inputs_text or e in FOREIGN, e
         assert dash["views"][0]["cards"][0]["screen"]["tablet"] is True
         assert dash["views"][1]["cards"][0]["screen"]["stand"] == "sensor.ipad_battery_state"
 
@@ -608,7 +608,8 @@ def test_ng_dashboard_optional_parts_are_null(tmp_path):
     assert render_all(tmp_path / "s", no_co2)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["air_limits"] is None
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
     assert card["photo"] is None and card["air_limits"] is None
-    assert card["media"] == {"player": None} and card["calendar"] == {"entities": []}
+    # A home without a player or calendars: no media or calendar key (the pages are not registered).
+    assert "media" not in card and "calendar" not in card
     assert all(r["co2"] is None for r in card["rooms"])
 
 
@@ -765,3 +766,170 @@ def test_every_ng_key_is_in_every_language():
     assert keys["en"], "no ng keys"
     for lang in ("de", "pl"):
         assert keys[lang] == keys["en"], (lang, sorted(keys[lang] ^ keys["en"]))
+
+
+# ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
+
+PAGE_KEYS = {"lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
+             "plants", "status", "energy", "photos", "floorplan", "exit_left", "kiosk_user"}
+# Entities other components own (audio-sensor's music aliases), which the music visual reads.
+FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level"}
+
+
+def _cards(node, kind):
+    out = []
+
+    def walk(n):
+        if isinstance(n, dict):
+            if n.get("type") == f"custom:{kind}":
+                out.append(n)
+            for v in n.values():
+                walk(v)
+        elif isinstance(n, list):
+            for v in n:
+                walk(v)
+    walk(node)
+    return out
+
+
+def _without(card, *keys):
+    return {k: v for k, v in card.items() if k not in keys}
+
+
+def full_inputs() -> dict:
+    """The demo inputs with every optional page source the demo leaves out."""
+    inputs = demo_inputs()
+    inputs.update({
+        "timers": [{"entity": "timer.kitchen", "label": "Kitchen"}],
+        "floorplan": True,
+        "hifisync_music": True,
+        "hifisync_listeners": "sensor.bar_listeners",
+        "media_service_sensor": "sensor.speaker_service",
+        "media_quality_sensor": "sensor.speaker_quality",
+        "media_source_sensor": "sensor.speaker_source",
+        "media_details": ["sensor.speaker_codec"],
+        "media_label": "Speaker",
+        "trend_events": ["sensor.trend_a"],
+        "exit_left": "/lovelace/home",
+    })
+    inputs["status"]["dishwasher"] = {"entity": "sensor.dishwasher_state", "claimable": True, "cycles": "counter.dishes"}
+    return inputs
+
+
+def test_ng_config_carries_every_page_source(tmp_path):
+    inputs = full_inputs()
+    home = yaml.safe_load(HOME.read_text(encoding="utf-8"))
+    for lang in ("en", "de", "pl"):
+        files = render_all(tmp_path / lang, inputs, home=home)
+        classic = files[f"dashboard.{lang}.yaml"]
+        card = files[f"ramka-ng.{lang}.yaml"]["views"][0]["cards"][0]
+        missing = (PAGE_KEYS - {"power_meters"}) - set(card)
+        assert not missing, missing
+        assert card["lights"] == [{"entity": d["entity"], "label": d["label"], "room": d["room"]} for d in inputs["lights"]]
+        assert card["lights_all_off"] == inputs["lights_all_off"]
+        assert card["covers"] == [{"entity": d["entity"], "label": d["label"], "room": d["room"], "status_label": d["label"]}
+                                  for d in inputs["covers"]]
+        # actions: what the classic buttons perform, with HA's confirmation text where they ask
+        buttons = {c["entity"]: c for c in walk_cards(classic, "button") if c.get("entity") in {a["entity"] for a in inputs["actions"]}}
+        assert [a["entity"] for a in card["actions"]] == [a["entity"] for a in inputs["actions"]]
+        for a in card["actions"]:
+            b = buttons[a["entity"]]
+            assert (a["label"], a["icon"], a["service"]) == (b["name"], b["icon"], b["tap_action"]["perform_action"])
+            assert a.get("confirm") == b["tap_action"].get("confirmation", {}).get("text")
+        assert card["actions"][1].get("confirm") is None and card["actions"][0]["confirm"]
+        assert card["timers"] == _cards(classic, "timer-status-card")[0]["timers"]
+        # media: the now-playing card's sources and visual, the transport's no-skip rule, HiFiSync
+        np = _cards(classic, "now-playing-card")[0]
+        media = card["media"]
+        assert media["player"] == np["entity"] == inputs["media_player"]
+        assert (media["quality_sensor"], media["source_sensor"], media["details"]) == (np["quality"], np["source"], np["details"])
+        assert media["visual"] == "spectrum" and media["visual_options"] == np["visual"]
+        assert media["label"] == "Speaker" and media["service_sensor"] == "sensor.speaker_service" and media["no_skip"] == "Spotify"
+        taps = _cards(classic, "corner-taps-card")[0]["hifisync_music"]
+        assert media["hifisync"] == {"enabled": True, "listeners": taps["listeners"]}
+        assert card["mains"] == _without(_cards(classic, "mains-card")[0], "type", "hours", "lang", "mode_entity", "trend_events", "grid_options")
+        # climate: the rooms card's rooms and thresholds, the pressure, outside
+        rc = _cards(classic, "rooms-card")[0]
+        climate = card["climate"]
+        assert climate["rooms"] == rc["rooms"]
+        assert climate["widgets"] == {"entity": rc["entity"], "slots": rc["slots"]}
+        assert climate["thresholds"] == _without(rc, "type", "height", "columns", "entity", "slots", "rooms", "grid_options")
+        assert climate["pressure"] == inputs["pressure"]
+        assert climate["outside"] == inputs["outside"]
+        # air: per room the air card's score and tiles; the policy its limits; the trend events
+        ac = _cards(classic, "air-card")
+        air = card["air"]
+        assert [{k: r[k] for k in ("score", "tiles") if k in r} for r in air["rooms"]] == \
+               [{k: c[k] for k in ("score", "tiles") if k in c} for c in ac]
+        assert air["colors"] == ac[0]["colors"] and air["trend_events"] == inputs["trend_events"]
+        for reading, limits in air["policy"].items():
+            tile_levels = [lv for c in ac for t in c["tiles"] + ([c["score"]] if "score" in c else []) for lv in t["levels"]]
+            assert all(lim in [lv[0] for lv in tile_levels] for lim in limits), reading
+        assert set(air["policy"]) == {"score", "co2", "pm2_5", "voc", "nox"}
+        assert card["plants"] == _without(_cards(classic, "plants-card")[0], "type", "height", "grid_options")
+        status = _cards(classic, "status-card")[0]
+        assert card["status"] == _without(status, "type", "height", "grid_options", "mode_entity", "rotation_hold")
+        names = [i.get("dishwasher") or i.get("printer") for i in card["status"]["items"]][:2]
+        assert names == [inputs["status"]["dishwasher"], inputs["status"]["printer"]]
+        assert card["energy"] == home["energy"]
+        assert card["calendar"]["entities"] == _cards(classic, "agenda-card")[0]["entities"]
+        p = inputs["prefix"]
+        pf = _cards(classic, "photo-frame-card")[0]
+        assert card["photos"] == {"image": pf["entity"], "series": f"sensor.{p}_photo_series", "path": pf["path_entity"],
+                                  "albums": f"sensor.{p}_photo_albums", "count": f"input_number.{p}_photo_count",
+                                  "seconds": f"input_number.{p}_photo_s", "index": pf["index"],
+                                  "caption_levels": pf["caption_levels_entity"]}
+        fp = _cards(classic, "floorplan-card")[0]
+        assert card["floorplan"] == {"config": _without(fp, "grid_options"), "layers": fp["layers"]}
+        exit_button = next(c for c in _cards(classic, "tap-button-card") if c.get("icon") == "mdi:exit-to-app")
+        assert card["exit_left"] == exit_button["navigate"] == "/lovelace/home"
+        assert card["kiosk_user"] == inputs["kiosk_user"]
+        # existing keys keep their values
+        assert card["photo"] == {"image": f"image.{p}_photo", "series": f"sensor.{p}_photo_series", "path": f"input_text.{p}_photo"}
+        defined = package_entity_ids(files["package.yaml"])
+        text = yaml.safe_dump(inputs) + yaml.safe_dump(home)
+        for e in entity_ids_in(card):
+            assert e in defined or e in text or e in FOREIGN, e
+
+
+def walk_cards(node, kind):
+    out = []
+
+    def walk(n):
+        if isinstance(n, dict):
+            if n.get("type") == kind:
+                out.append(n)
+            for v in n.values():
+                walk(v)
+        elif isinstance(n, list):
+            for v in n:
+                walk(v)
+    walk(node)
+    return out
+
+
+def test_ng_config_power_meters_instead_of_mains(tmp_path):
+    inputs = full_inputs()
+    inputs.pop("mains")
+    inputs["power_meters"] = [{"power": "sensor.media_plug_power", "voltage": "sensor.media_plug_voltage", "label": "Media"},
+                              {"power": "sensor.office_desk_power", "label": "Desk"}]
+    files = render_all(tmp_path, inputs)
+    card = files["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert "mains" not in card
+    assert card["power_meters"] == _cards(files["dashboard.en.yaml"], "power-card")[0]["meters"]
+
+
+def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
+    inputs = demo_inputs()
+    for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
+                "climate", "outside", "air", "mains", "kiosk_user", "music_visual", "pressure"):
+        inputs.pop(key, None)
+    inputs["status"] = {}
+    card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    for key in PAGE_KEYS - {"exit_left"} | {"media", "calendar"}:
+        assert key not in card, key
+    assert card["exit_left"] == "/lovelace/0"
+    # A player without its optional sensors: only what it has.
+    inputs["media_player"] = "media_player.x"
+    card = render_all(tmp_path / "m", inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert card["media"] == {"player": "media_player.x", "label": "Player", "hifisync": {"enabled": False, "listeners": None}}
