@@ -244,9 +244,9 @@ def _history_reads(data) -> set[str]:
     entries and history/statistics graph cards, wherever they are nested."""
     found = set()
     if isinstance(data, dict):
-        if data.get("platform") in HISTORY_PLATFORMS:
+        if isinstance(data.get("platform"), str) and data["platform"] in HISTORY_PLATFORMS:
             found |= {v for k in ("entity_id", "source") for v in [data.get(k)] if isinstance(v, str)}
-        if data.get("type") in HISTORY_CARDS:
+        if isinstance(data.get("type"), str) and data["type"] in HISTORY_CARDS:
             found |= _card_entities(data)
         meters = data.get("utility_meter")
         if isinstance(meters, dict):

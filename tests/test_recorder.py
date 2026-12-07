@@ -277,3 +277,10 @@ def test_fixture_home_renders_recorder_package(tmp_path):
     assert yaml.safe_load(text) == {"recorder": {"purge_keep_days": 400, "commit_interval": 5, "exclude": {
         "entity_globs": ["sensor.*_g?_move_energy", "sensor.*_g?_still_energy", "sensor.*_distance_to_*"],
         "entities": ["sensor.photo_frame_name"], "domains": ["media_player"]}}}
+
+
+def test_non_string_platform_and_type_keys_are_not_readers(tmp_path):
+    """A `type:` or `platform:` that holds a list or a mapping (a template, a schema) is not a reader."""
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
+    local(home, "packages/odd.yaml", {"x": {"type": ["a", "b"], "platform": {"k": 1}, "entity_id": "sensor.a"}})
+    assert recorder.readers(home) == {}
