@@ -354,3 +354,53 @@ def write(home: HomeConfig, lock: Lock, force: bool) -> list[tuple[str, ...]]:
     except OSError as exc:
         raise DomosensoError(f"cannot write {dest}: {exc.strerror or exc}") from exc
     return [*lines, ("write", dest)]
+
+
+# --- `domosenso recorder check` (SPEC-071 B, live) ---
+
+def add_arguments(parser) -> None:
+    from domosenso_cli import recommend
+    parser.add_argument("action", choices=("check",))
+    recommend.add_ha_arguments(parser, required=True)
+
+
+async def live_check(ha, home: HomeConfig, lock: Lock, policy: Policy) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    """(report lines, failure lines) for the policy against the entities `ha` has now. Read-only."""
+    async with ha:
+        states = await ha.rest_get("/api/states")
+    entities = sorted({s["entity_id"] for s in states if isinstance(s, dict) and "entity_id" in s})
+    component_rules, _ = managed_rules(home, lock)
+    rules = policy.rules + component_rules
+    lines: list[tuple[str, ...]] = []
+    for rule in rules:
+        if rule.kind == "event_types":
+            continue
+        hits = [e for e in entities if match(e, [rule])]
+        lines.append(("rule", rule.pattern, str(len(hits)), "entities", rule.source) if hits
+                     else ("unused", rule.pattern, rule.source))
+    live = set(entities)
+    failures: list[tuple[str, ...]] = []
+    for entity, _ in policy.keep:
+        for hit in match(entity, rules)[:1]:
+            failures.append(("kept", entity, "by", hit.pattern))
+    for entity, who in sorted(readers(home).items()):
+        if entity in live and entity not in policy.unrecorded_ok:
+            for hit in match(entity, rules)[:1]:
+                failures.append(("read", entity, "by", hit.pattern, f"({', '.join(who)})"))
+    return lines, failures
+
+
+def run(args, rep) -> int:
+    import asyncio
+
+    from domosenso_cli import recommend
+    home = HomeConfig.load(args.home)
+    policy = load(home)
+    if policy is None:
+        raise DomosensoError("no recorder: in domosenso.yaml")
+    lines, failures = asyncio.run(live_check(recommend.open_ha(args), home, Lock.load(home.root), policy))
+    for line in lines:
+        rep.line(*line)
+    for line in failures:
+        rep.line("FAIL", *line)
+    return rep.fail(f"{len(failures)} failed") if failures else rep.ok()
