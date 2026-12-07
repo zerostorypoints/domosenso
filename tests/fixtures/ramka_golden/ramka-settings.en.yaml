@@ -1,0 +1,1636 @@
+# Rendered from the Domosenso catalog, component ramka (templates/ramka-settings.lang.yaml.j2),
+# language en. Edit the inputs and render again rather than editing this file.
+#
+# The Ramka's live settings, for admins: every row is a helper the tablet reads at once. Each page
+# but About starts with a header (what its view shows and when); each view's page then has its
+# view's switch, and each page ends with its Reset; General's Reset sets every setting. The Advanced cards show while input_boolean.ramka_settings_advanced is on.
+title: "Ramka settings"
+views:
+  # ---- General: the tablet as a whole --------------------------------------------------------
+  - title: "General"
+    path: general
+    icon: mdi:tablet-dashboard
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## General
+
+          The Ramka is the wall tablet's one dashboard: it wakes when someone is in the room and shows one screen at a time, the ambient rotation, the music while it plays, the controls when a hand comes near and the calendar from its button. This page holds what applies to the whole tablet: theme, screen-off delay and brightness.
+
+          [Open the Ramka preview](/ramka-preview/climate)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          # sensor.ramka_ambient_pages never empties the rotation: with every page off it keeps the
+          # first one and says so in all_off.
+          - type: markdown
+            show_empty: false
+            content: >-
+              {% if state_attr('sensor.ramka_ambient_pages', 'all_off') %}<ha-alert alert-type="warning">Every page of the rotation is switched off: the tablet shows the first one.</ha-alert>{% endif %}
+          - type: entities
+            entities:
+              - entity: input_select.ramka_theme_mode
+                name: "Theme"
+              - entity: input_number.ramka_off_delay_s
+                name: "Screen off after"
+              - entity: input_number.ramka_brightness_min
+                name: "Brightness in the dark"
+              - entity: input_number.ramka_brightness_max
+                name: "Brightness in bright light"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+          # The Ramka view in this browser, header and sidebar shown (kiosk-mode's ?disable_km).
+          - type: button
+            name: "Open the Ramka view"
+            icon: mdi:open-in-app
+            show_state: false
+            tap_action:
+              action: navigate
+              navigation_path: "/dashboard-ramka/ramka?disable_km"
+            grid_options: {columns: full}
+          # The language is render-time: one Ramka dashboard per language. A live switch waits for the
+          # spike on the tablet (README, "Language").
+          - type: markdown
+            content: |-
+              **Language**
+              Each language is its own Ramka dashboard: `/dashboard-ramka`. The tablet shows the language of the dashboard it opens: the default dashboard in the tablet user's profile, or the Companion app's start page. A switch on this page follows once it has been tested on a tablet.
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Advanced"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_lux_max
+                name: "Light for full brightness"
+      # SPEC-056: the weather component's wind thresholds, which decide the clock line's level and
+      # the weather warning from the wind. Its helpers, not the Ramka's: neither on the Ramka's
+      # resets nor rendered by an input; the section hides while they are missing, as in a home
+      # without weather.
+      - type: grid
+        visibility: [ {condition: state, entity: input_number.weather_wind_strong, state_not: [unavailable, unknown]} ]
+        cards:
+          - type: heading
+            heading: "Weather"
+            icon: mdi:weather-windy
+          - type: entities
+            entities:
+              - entity: input_number.weather_wind_breezy
+                name: "Breezy from"
+              - entity: input_number.weather_wind_strong
+                name: "Strong wind from"
+              - entity: input_number.weather_wind_gale
+                name: "Gale from"
+          # The weather banner's own settings (the Ramka's helpers, on General's reset), off first.
+          - type: entities
+            entities:
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_weather_banner
+                name: "Weather banner"
+                descriptions:
+                  "off": "No indicator. The warnings stay on the controls."
+                  "icon": "Over the ambient pages: its full text for the set time, then only its icon, until the warnings or the wind change."
+                  "hide": "Over the ambient pages: its full text for the set time, then nothing, until the warnings or the wind change."
+                  "always": "Over the ambient pages: its full text for as long as it shows."
+              - entity: input_number.ramka_weather_banner_s
+                name: "Weather banner text for"
+          - type: markdown
+            content: "Sustained wind in km/h (a gust counts at 1.5 times a threshold). From breezy the clock names the wind. From strong, or with an official warning of any kind, the controls offer the warnings list and, when it is on, the weather banner shows (on the Climate page in its weather line). The weather component's settings: Pocket shows the same levels."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Screen | 1100 × 720 CSS px |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset every setting to its default"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              confirmation:
+                text: "Set every Ramka setting back to its default?"
+            grid_options: {columns: full}
+
+  # ---- Climate: its switch and its render-time inputs, or "not configured" ----
+  - title: "Climate"
+    path: climate
+    icon: mdi:home-thermometer
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Climate
+
+          Clock, weather and forecast, every room's temperature and humidity in large type and their 7-day charts. On the screen in the ambient rotation, at its turn, while no music is shown.
+
+          [Preview this screen](/ramka-preview/climate)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_climate
+                name: "Climate in the rotation"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_climate, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Advanced"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_climate_slots
+                name: "Number of widgets"
+              - entity: input_boolean.ramka_climate_thresholds
+                name: "Threshold-based colours"
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_climate_color_neutral
+                name: "Neutral colour"
+                lang: en
+      # The widgets: one row per widget (climate_slots) of a type, a name and two sensor pickers, a
+      # settings dialog each, in an order changed by dragging or the up and down buttons
+      # (climate-rooms-card), SPEC-021 amendment 2. The tiles and the charts follow them. An Air
+      # quality widget's dialog edits the Air page's own limits, of the readings this home has.
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Widgets"
+            icon: mdi:home-thermometer
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            content: "One row per widget (Number of widgets, in Advanced). Its type, in the row's dropdown: Temperature (a temperature and a humidity sensor), Air quality (CO₂ and PM2.5), Custom (any two sensors with a unit) or Empty (an empty tile on the Ramka, so the others sit where you want them; empty rows at the end are left out). Settings, in each row: a Temperature widget's comfort ranges, an Air quality widget's limits (the Air page's), a Custom widget's colour. Drag a row by its handle, or use the arrows, to change the order. The n-th widget with a reading is the n-th tile and the n-th line of the charts, in the colour of its dot. An empty name becomes the sensor's area."
+          - type: custom:climate-rooms-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entity: sensor.ramka_climate_rooms
+            slots: input_number.ramka_climate_slots
+            neutral_color: input_select.ramka_climate_color_neutral
+            air_limits:
+              co2: ['input_number.ramka_air_co2_raised', 'input_number.ramka_air_co2_high']
+              pm2_5: ['input_number.ramka_air_pm2_5_raised', 'input_number.ramka_air_pm2_5_high']
+            script: script.ramka_climate_rooms_set
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Rooms | Living room, Dining, Kitchen, Office, Bedroom, Kids' room, Hall |
+              | Columns of rooms | 5 |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: climate
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Air: its switch and its render-time inputs, or "not configured" ----
+  - title: "Air"
+    path: air
+    icon: mdi:air-filter
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Air
+
+          The air-quality score and its readings, coloured good, fair or poor, with the last 24 hours of CO₂ and PM2.5. On the screen in the ambient rotation, at its turn, while no music is shown.
+
+          [Preview this screen](/ramka-preview/air)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_air
+                name: "Air in the rotation"
+              - entity: input_boolean.ramka_air_score
+                name: "Show air quality"
+              - entity: input_boolean.ramka_air_co2
+                name: "Show CO₂"
+              - entity: input_boolean.ramka_air_pm2_5
+                name: "Show PM2.5"
+              - entity: input_boolean.ramka_air_voc
+                name: "Show VOC index"
+              - entity: input_boolean.ramka_air_nox
+                name: "Show NOx index"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_air, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Advanced"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_air_score_fair
+                name: "Air quality fair below"
+              - entity: input_number.ramka_air_score_poor
+                name: "Air quality poor below"
+              - entity: input_number.ramka_air_co2_raised
+                name: "CO₂ fair from"
+              - entity: input_number.ramka_air_co2_high
+                name: "CO₂ poor from"
+              - entity: input_number.ramka_air_pm2_5_raised
+                name: "PM2.5 fair from"
+              - entity: input_number.ramka_air_pm2_5_high
+                name: "PM2.5 poor from"
+              - entity: input_number.ramka_air_voc_raised
+                name: "VOC index fair from"
+              - entity: input_number.ramka_air_voc_high
+                name: "VOC index poor from"
+              - entity: input_number.ramka_air_nox_raised
+                name: "NOx index fair from"
+              - entity: input_number.ramka_air_nox_high
+                name: "NOx index poor from"
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_air_color_good
+                name: "Good colour"
+                lang: en
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_air_color_fair
+                name: "Fair colour"
+                lang: en
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_air_color_poor
+                name: "Poor colour"
+                lang: en
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              | Readings | |
+              |---|---|
+              | Air quality | sensor.dining_air_quality_score |
+              | CO₂ | sensor.dining_air_carbon_dioxide |
+              | PM2.5 | sensor.dining_air_pm2_5 |
+              | VOC index | sensor.dining_air_voc_index |
+              | NOx index | sensor.dining_air_nox_index |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: air
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Plants: its switch and its render-time inputs, or "not configured" ----
+  - title: "Plants"
+    path: plants
+    icon: mdi:flower
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Plants
+
+          The plants, the ones that need something first, each with its moisture over the last week. On the screen in the ambient rotation, a page of tiles at a time, while no music is shown.
+
+          [Preview this screen](/ramka-preview/plants)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_plants
+                name: "Plants in the rotation"
+              - entity: input_number.ramka_plants_per_page
+                name: "Plants per page"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_plants, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Advanced"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_plants_page_s
+                name: "Time per plants page"
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Plants | Living room, Office, Kitchen |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: plants
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Photos: its switch and its render-time inputs, or "not configured" ----
+  - title: "Photos"
+    path: photos
+    icon: mdi:image-multiple
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Photos
+
+          A series of photos from the photo folder, edge to edge. On the screen in the ambient rotation, at its turn, while no music is shown.
+
+          [Preview this screen](/ramka-preview/photos)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_photos
+                name: "Photos in the rotation"
+              - entity: input_number.ramka_photo_count
+                name: "Photos per series"
+              - entity: input_number.ramka_photo_s
+                name: "Time per photo"
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_photo_caption_levels
+                name: "Folder levels in the caption"
+                descriptions:
+                  "1": "Only the photo\u2019s folder: Day 1"
+                  "2": "The folder and the one above it: Lisbon \u203a Day 1"
+                  "3": "Three folders: 2025 \u203a Lisbon \u203a Day 1"
+                  "all": "The whole path below the photo folder"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_photos, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      # The albums: a summary and the album picker, a dialog that filters, sorts and saves once
+      # (photo-albums-card). Its own section, the second: the right column next to Basic
+      # (max_columns 2); the rest below.
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Albums"
+            icon: mdi:folder-image
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            content: "The photo series come from the chosen albums: the folders of the photo folder, shown as a tree. Ticking a folder chooses everything inside it. Choose albums opens the list: filter it by the folder's path, sort it by the date in the name (within each folder), select or deselect what it shows, then Save. All albums includes the albums added later. The list follows the folder within 15 minutes."
+          - type: custom:photo-albums-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entity: sensor.ramka_photo_albums
+            script: script.ramka_photo_albums_set
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Photo folder | /config/www/ramka |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: photos
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Status: its switch and its render-time inputs, or "not configured" ----
+  - title: "Status"
+    path: status
+    icon: mdi:list-status
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Status
+
+          What the home is doing, to look at only: awnings, doors, lights, power and locks. On the screen in the ambient rotation, at its turn, while no music is shown.
+
+          [Preview this screen](/ramka-preview/status)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_status
+                name: "Status in the rotation"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_status, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Awnings | Living room, Kitchen |
+              | Contacts | Balcony door |
+              | Power | Media power, Office desk |
+              | Locks | Front door |
+              | Columns of tiles | 4 |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: status
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Calendar: its switch and its render-time inputs, or "not configured" ----
+  - title: "Calendar"
+    path: calendar
+    icon: mdi:calendar
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Calendar
+
+          Today's events on the left, the next six days beside them. On the screen after a tap on the calendar button of the controls, while someone stays near the tablet.
+
+          [Preview this screen](/ramka-preview/calendar)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_calendar
+                name: "Calendar button on the controls"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_calendar, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      # A calendar by URL: Home Assistant's own add flows (a human enters the URL and any password),
+      # then the entity goes into the inputs; a calendar is an integration, not a helper.
+      - type: grid
+        cards:
+          - type: markdown
+            content: |-
+              **Add a calendar by URL**
+              No account login needed: [an ICS link](/config/integrations/dashboard/add?domain=remote_calendar) (Remote calendar, refreshed once a day) or [a CalDAV account](/config/integrations/dashboard/add?domain=caldav) (server URL, user and app password, refreshed every 15 minutes). Then put the new `calendar.*` entity into `calendar` in `domosenso/ramka.inputs.yaml`, run `domosenso render ramka` and deploy.
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Calendars | calendar.family |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: calendar
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Controls: when the controls come up (on approach, how near, how long they stay) -------
+  # No page switch: the controls are no view of the rotation. The near rows were General's.
+  - title: "Controls"
+    path: controls
+    icon: mdi:gesture-tap
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Controls
+
+          The player, the awnings and the room lights, to use by hand. On the screen when a hand comes near the tablet (with controls on approach) or after a tap, and for a while after it leaves.
+
+          [Preview this screen](/ramka-preview/controls)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_near_enabled
+                name: "Controls on approach"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Advanced"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_near_cm
+                name: "Near within"
+              - entity: input_number.ramka_near_s
+                name: "Near for"
+              - entity: input_number.ramka_controls_hold_s
+                name: "Controls stay up for"
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Radar | binary_sensor.dining_ble_proxy_dining_presence, sensor.dining_ble_proxy_dining_detection_distance |
+              | Media player | media_player.living_room_speaker |
+              | Awnings | Living room, Kitchen |
+              | Lights | Living room, Dining, Kitchen, Office, Bedroom, Kids' room, Hall |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: controls
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Music: the now-playing view and, with music_visual, the way to its visual -------------
+  # SPEC-025 amendment 1: the page switch, the Live visualization switch (off: Classic) and the way
+  # to the Live visualization sub-view, which holds everything of the visual; no preview here.
+  - title: "Music"
+    path: music
+    icon: mdi:music
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Music
+
+          What is playing, in large type: artwork, title, artist, progress and, with the music visual, the room's music in the strip. On the screen only while the media player plays and this view is switched on, instead of the rotation.
+
+          [Preview this screen](/ramka-preview/music)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Basic"
+            icon: mdi:tune
+          # The way to the sub-view shows with the switch off too, so the visual can be set up first.
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_music
+                name: "Now playing while music plays"
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_music_mode
+                name: "Now playing on the wall"
+                descriptions:
+                  "takeover": "While the music plays, Now playing stays on the wall; a swipe on the controls shows the rotation."
+                  "rotation": "While the music plays, the rotation keeps running and Now playing is one more view of it, once per pass."
+              - entity: input_number.ramka_music_turn_s
+                name: "Now playing time"
+              - entity: input_boolean.ramka_music_live
+                name: "Live visualization"
+              - type: button
+                name: "Live visualization"
+                icon: mdi:waveform
+                action_name: "›"
+                tap_action:
+                  action: navigate
+                  navigation_path: "/ramka-settings/music-live"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state_not: "on"} ]
+            content: "Live visualization is off: the Ramka shows the Classic wave."
+          # The same page-off note as switch_section's, inline because this Basic has more rows.
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_music, state: "off"} ]
+            content: "Switched off: the tablet leaves this view out."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Set at render time"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              From `domosenso/ramka.inputs.yaml`: a change needs a render and a deploy.
+
+              |  | |
+              |---|---|
+              | Visualization at the first start | spectrum |
+              | Media player | media_player.living_room_speaker |
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: music
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Live visualization: the music visual's settings (SPEC-025 amendment 1), a sub-view of Music
+  # No tab: Home Assistant shows a sub-view only by its path, with a back arrow to Music. The
+  # preview, the sensor (what makes Live possible), the visualization while Live is on, and with the
+  # Advanced switch and A the colour range and the response profile.
+  - title: "Live visualization"
+    path: music-live
+    icon: mdi:waveform
+    subview: true
+    back_path: "/ramka-settings/music"
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Live visualization
+
+          The room's music in the now-playing strip, as a music sensor measures it: what the sensor can do, how the visual draws it and how it follows the music. Shown on the tablet while Live visualization is on; off, the Ramka shows the Classic wave.
+
+          [Preview this screen](/ramka-preview/music)
+    sections:
+      # The visual as the tablet draws it, at the strip's height, the width of the page, under the
+      # fallback notice (music_notice, music_preview); with Live off the classic note, no notice.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: "Preview"
+            icon: mdi:waveform
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown, "—"]} ]
+            content: "<ha-alert alert-type=\"info\">No sensor is selected: this visual cannot work. The Ramka shows Classic.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_spectrum, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">This sensor gives no spectrum data. The Ramka shows Classic.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_level, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">This sensor gives no level data. The Ramka shows Classic.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}, {condition: state, entity: sensor.music_spectrum, state: unavailable}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}, {condition: state, entity: sensor.music_level, state: unavailable}]}]}]} ]
+            content: "<ha-alert alert-type=\"info\">The sensor is offline: the Ramka shows Classic until data arrives.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: or, conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state_not: "on"}, {condition: state, entity: input_select.ramka_music_visual, state_not: [spectrum, level]}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown]} ]} ]
+            content: "Classic: the now-playing card draws its own wave."
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "spectrum", "entity": "sensor.music_spectrum", "offset": "sensor.music_spl_offset"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_spectrum_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_spectrum_neutral_db", "hot": "input_number.ramka_music_spectrum_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "scalar", "entity": "sensor.music_level"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_level_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_level_neutral_db", "hot": "input_number.ramka_music_level_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+      # The sensor, always: its select while audio-sensor provides it, what it can do
+      # (abilities_line), and the way to its own settings while it has some (an update rate or a
+      # calibration).
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Music sensor"
+            icon: mdi:microphone
+          - type: entities
+            entities:
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+                row:
+                  entity: input_select.audio_sensor_music_source
+                  name: "Music sensor"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]} ]
+            content: |-
+              {% set caps = state_attr('sensor.music_source', 'capabilities') or [] -%}
+              {%- if 'spectrum' in caps or 'level' in caps -%}
+              {{ "This sensor:" }} {{ [["spectrum", "spectrum"], ["level", "level"], ["rate", "update rate"], ["calibration", "calibration"]] | selectattr(0, 'in', caps) | map(attribute=1) | join(', ') }}
+              {%- else -%}
+              {{ "This sensor gives no data for a visualization." }}
+              {%- endif -%}
+          - type: entities
+            visibility: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: or, conditions: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]} ]
+            entities:
+              - type: button
+                name: "Sensor settings"
+                icon: mdi:microphone-settings
+                action_name: "›"
+                tap_action:
+                  action: navigate
+                  navigation_path: "/ramka-settings/music-sensor"
+      # The visualization while Live is on: the mode (what each draws in its (i)), the spectrum's
+      # flavour with the spectrum (the level offers one only: no row), the level in dB in the strip's
+      # corner, and the Advanced switch for the parts below. The line width, the palette and the redraw rate are no rows: they stay at
+      # their defaults.
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Visualization"
+            icon: mdi:waveform
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"} ]
+            entities:
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_music_visual
+                name: "Mode"
+                descriptions:
+                  "spectrum": "Draws the music\u0027s spectrum as bars. Needs a music sensor with spectrum data."
+                  "level": "Draws the music\u0027s loudness as a level. Needs a music sensor with level data."
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_select.ramka_music_spectrum_flavour
+                  name: "Spectrum flavour"
+              - entity: input_boolean.ramka_music_loudness
+                name: "Loudness (dB) in the corner"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Show advanced settings"
+      # The colour range: where the palette starts and where it is hot, the user's whichever profile is
+      # on; the current visual's pair only. Advanced, and only while the visual is active (A).
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+        cards:
+          - type: heading
+            heading: "Colour range"
+            icon: mdi:palette
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+            entities:
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_spectrum_neutral_db
+                  name: "Spectrum neutral at"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_spectrum_hot_db
+                  name: "Spectrum hot at"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: level} ]
+                row:
+                  entity: input_number.ramka_music_level_neutral_db
+                  name: "Level neutral at"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: level} ]
+                row:
+                  entity: input_number.ramka_music_level_hot_db
+                  name: "Level hot at"
+      # The response profile: the select, then the selected profile's own values (profile_rows), in
+      # one card; Advanced, with A.
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+        cards:
+          - type: heading
+            heading: "Advanced: response profile"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+            entities:
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_music_template
+                name: "Response profile"
+                descriptions:
+                  "custom": "Your own profile; starts as today\u0027s design.\nBest use: Anything, once you have tuned it.\nWhy / when: When no template fits. Every profile keeps its own values, so tuning one never changes another."
+                  "behind_speakers": "Look like your listening position does.\nBest use: Music and TV with the sensor behind or near the speakers, or on the amplifier.\nWhy / when: Undoes the difference between the sensor\u0027s spot and your listening position: the catalog\u0027s curve, measured with a sensor on an amplifier, until the home sets its own behind_speakers EQ, or the fitted one once calibrated."
+                  "lively": "Every beat shows.\nBest use: Parties, electronic and pop.\nWhy / when: WLED-MM\u0027s fast limiter (50 / 300 ms): a quick attack and release. Expect flicker on quiet material."
+                  "calm": "Slow and ambient.\nBest use: Background music, classical, evenings.\nWhy / when: WLED\u0027s \"Lazy\" for strong dynamics: a 4.2 s decay keeps loud passages from jumping."
+                  "analyser": "A meter to read.\nBest use: Watching the sound itself; best with the `bars` or `afterglow` flavour.\nWhy / when: Instant attack and a short release, like the MSGEQ7 spectrum analysers sold on AliExpress and broadcast peak meters."
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_number.ramka_music_rise_ms
+                  name: "Rise"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_number.ramka_music_fall_s
+                  name: "Fall"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_number.ramka_music_hold_s
+                  name: "Hold"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_boolean.ramka_music_tilt
+                  name: "Even out the music's tilt"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Load an EQ preset"
+                  descriptions:
+                    "flat": "No correction: the bands as the sensor hears them.\nBest use: A sensor at the listening position, or a starting point before you tune.\nWhy / when: When the sensor hears what you hear there is nothing to undo; every other preset starts from here.\nCurve: flat, 0 dB in every range"
+                    "behind_speakers": "Undoes what the sensor\u0027s spot adds compared with your listening position.\nBest use: The sensor behind or close to the speakers, or on the amplifier.\nWhy / when: Close to a speaker and a wall the bass is several dB louder and the treble differs; this curve, measured once with a sensor on an amplifier against a listening position, takes that back, and a home\u0027s own measurement in the input music_eq_presets replaces it.\nCurve: sub \u22125 dB, bass \u221210 dB, low mids \u22123 dB, mids 0 dB, presence +3 dB, air +2 dB"
+                    "half_match": "Half of the behind-speakers correction.\nBest use: When the full correction looks dull, or the sensor sits between the speakers and the listening position.\nWhy / when: A near-field curve measured from one clip varies from run to run; half of it keeps some of the punch of hearing the speakers directly. A home\u0027s own in music_eq_presets replaces it.\nCurve: sub \u22122 dB, bass \u22125 dB, low mids \u22121 dB, mids 0 dB, presence +2 dB, air +1 dB"
+                    "wled_big_speakers": "WLED-MM\u0027s frequency profile for an INMP441 microphone near big speakers with strong bass, in six ranges.\nBest use: Bass-heavy music on large speakers or with a subwoofer.\nWhy / when: Big speakers flood the low bands; the profile cuts sub, bass and low mids and lifts the treble a little, so the whole spectrum moves.\nCurve: sub \u22124 dB, bass \u22122 dB, low mids \u22125 dB, mids 0 dB, presence +1 dB, air +2 dB"
+                    "wled_big_speakers_ics": "WLED-MM\u0027s \"ICS-43434 \u2013 big speakers\" frequency profile, in six ranges.\nBest use: Large speakers; a microphone with a flat response like the ICS-43434.\nWhy / when: Like the INMP441 profile it takes weight out of the bass and lifts the presence; the very top it leaves slightly lower, as the profile does.\nCurve: sub \u22123 dB, bass \u22124 dB, low mids \u22124 dB, mids 0 dB, presence +2 dB, air \u22121 dB"
+                    "wled_pink": "WLED\u0027s pink-noise correction: the treble lifted against the bass.\nBest use: Music with cymbals, hi-hats and synths whose top end should show.\nWhy / when: Music has less energy in the treble than in the bass, so the upper bands look dim; WLED\u0027s pink-noise multipliers lift them, here as a gentle rise to +4 dB at the top.\nCurve: sub \u22122 dB, bass +1 dB, low mids +2 dB, mids 0 dB, presence +2 dB, air +4 dB"
+                    "bass_light": "Less sub and bass, the rest unchanged.\nBest use: A sensor near a subwoofer, a wall or a corner; bass-heavy music.\nWhy / when: Near walls and corners the bass is several dB louder and the low bands fill the picture; this takes 6\u20138 dB off them.\nCurve: sub \u22128 dB, bass \u22126 dB, low mids 0 dB, mids 0 dB, presence 0 dB, air 0 dB"
+                    "voices": "Brings out the speech range: mids and presence up, bass down.\nBest use: TV, films, podcasts and vocal music.\nWhy / when: Voices sit between about 300 Hz and 4 kHz, their consonants at 2\u20134 kHz; less bass keeps music beds and explosions from drowning them.\nCurve: sub \u22126 dB, bass \u22128 dB, low mids \u22122 dB, mids +3 dB, presence +4 dB, air 0 dB"
+                    "sparkle": "Treble detail: presence and air up, a little less bass.\nBest use: Acoustic music, jazz and classical, and quiet listening.\nWhy / when: High frequencies carry little energy and a room microphone loses them with distance; the lift makes strings, cymbals and breath visible.\nCurve: sub \u22123 dB, bass \u22123 dB, low mids 0 dB, mids 0 dB, presence +3 dB, air +5 dB"
+                    "fitted": "Your calibrated curve: the EQ that makes pink noise look level at the sensor\u0027s spot.\nBest use: After a pink-noise calibration (see the README).\nWhy / when: It corrects the microphone, the room and the placement together; set in music_eq_presets, flat until then.\nCurve: flat until the home sets it (input music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_sub
+                  name: "EQ sub (31.5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_bass
+                  name: "EQ bass (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_low_mid
+                  name: "EQ low mids (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_mid
+                  name: "EQ mids (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_presence
+                  name: "EQ presence (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_air
+                  name: "EQ air (12.5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_rise_ms
+                  name: "Rise"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_fall_s
+                  name: "Fall"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_hold_s
+                  name: "Hold"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_boolean.ramka_music_behind_speakers_tilt
+                  name: "Even out the music's tilt"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Load an EQ preset"
+                  descriptions:
+                    "flat": "No correction: the bands as the sensor hears them.\nBest use: A sensor at the listening position, or a starting point before you tune.\nWhy / when: When the sensor hears what you hear there is nothing to undo; every other preset starts from here.\nCurve: flat, 0 dB in every range"
+                    "behind_speakers": "Undoes what the sensor\u0027s spot adds compared with your listening position.\nBest use: The sensor behind or close to the speakers, or on the amplifier.\nWhy / when: Close to a speaker and a wall the bass is several dB louder and the treble differs; this curve, measured once with a sensor on an amplifier against a listening position, takes that back, and a home\u0027s own measurement in the input music_eq_presets replaces it.\nCurve: sub \u22125 dB, bass \u221210 dB, low mids \u22123 dB, mids 0 dB, presence +3 dB, air +2 dB"
+                    "half_match": "Half of the behind-speakers correction.\nBest use: When the full correction looks dull, or the sensor sits between the speakers and the listening position.\nWhy / when: A near-field curve measured from one clip varies from run to run; half of it keeps some of the punch of hearing the speakers directly. A home\u0027s own in music_eq_presets replaces it.\nCurve: sub \u22122 dB, bass \u22125 dB, low mids \u22121 dB, mids 0 dB, presence +2 dB, air +1 dB"
+                    "wled_big_speakers": "WLED-MM\u0027s frequency profile for an INMP441 microphone near big speakers with strong bass, in six ranges.\nBest use: Bass-heavy music on large speakers or with a subwoofer.\nWhy / when: Big speakers flood the low bands; the profile cuts sub, bass and low mids and lifts the treble a little, so the whole spectrum moves.\nCurve: sub \u22124 dB, bass \u22122 dB, low mids \u22125 dB, mids 0 dB, presence +1 dB, air +2 dB"
+                    "wled_big_speakers_ics": "WLED-MM\u0027s \"ICS-43434 \u2013 big speakers\" frequency profile, in six ranges.\nBest use: Large speakers; a microphone with a flat response like the ICS-43434.\nWhy / when: Like the INMP441 profile it takes weight out of the bass and lifts the presence; the very top it leaves slightly lower, as the profile does.\nCurve: sub \u22123 dB, bass \u22124 dB, low mids \u22124 dB, mids 0 dB, presence +2 dB, air \u22121 dB"
+                    "wled_pink": "WLED\u0027s pink-noise correction: the treble lifted against the bass.\nBest use: Music with cymbals, hi-hats and synths whose top end should show.\nWhy / when: Music has less energy in the treble than in the bass, so the upper bands look dim; WLED\u0027s pink-noise multipliers lift them, here as a gentle rise to +4 dB at the top.\nCurve: sub \u22122 dB, bass +1 dB, low mids +2 dB, mids 0 dB, presence +2 dB, air +4 dB"
+                    "bass_light": "Less sub and bass, the rest unchanged.\nBest use: A sensor near a subwoofer, a wall or a corner; bass-heavy music.\nWhy / when: Near walls and corners the bass is several dB louder and the low bands fill the picture; this takes 6\u20138 dB off them.\nCurve: sub \u22128 dB, bass \u22126 dB, low mids 0 dB, mids 0 dB, presence 0 dB, air 0 dB"
+                    "voices": "Brings out the speech range: mids and presence up, bass down.\nBest use: TV, films, podcasts and vocal music.\nWhy / when: Voices sit between about 300 Hz and 4 kHz, their consonants at 2\u20134 kHz; less bass keeps music beds and explosions from drowning them.\nCurve: sub \u22126 dB, bass \u22128 dB, low mids \u22122 dB, mids +3 dB, presence +4 dB, air 0 dB"
+                    "sparkle": "Treble detail: presence and air up, a little less bass.\nBest use: Acoustic music, jazz and classical, and quiet listening.\nWhy / when: High frequencies carry little energy and a room microphone loses them with distance; the lift makes strings, cymbals and breath visible.\nCurve: sub \u22123 dB, bass \u22123 dB, low mids 0 dB, mids 0 dB, presence +3 dB, air +5 dB"
+                    "fitted": "Your calibrated curve: the EQ that makes pink noise look level at the sensor\u0027s spot.\nBest use: After a pink-noise calibration (see the README).\nWhy / when: It corrects the microphone, the room and the placement together; set in music_eq_presets, flat until then.\nCurve: flat until the home sets it (input music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_sub
+                  name: "EQ sub (31.5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_bass
+                  name: "EQ bass (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_low_mid
+                  name: "EQ low mids (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_mid
+                  name: "EQ mids (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_presence
+                  name: "EQ presence (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_air
+                  name: "EQ air (12.5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_number.ramka_music_lively_rise_ms
+                  name: "Rise"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_number.ramka_music_lively_fall_s
+                  name: "Fall"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_number.ramka_music_lively_hold_s
+                  name: "Hold"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_boolean.ramka_music_lively_tilt
+                  name: "Even out the music's tilt"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Load an EQ preset"
+                  descriptions:
+                    "flat": "No correction: the bands as the sensor hears them.\nBest use: A sensor at the listening position, or a starting point before you tune.\nWhy / when: When the sensor hears what you hear there is nothing to undo; every other preset starts from here.\nCurve: flat, 0 dB in every range"
+                    "behind_speakers": "Undoes what the sensor\u0027s spot adds compared with your listening position.\nBest use: The sensor behind or close to the speakers, or on the amplifier.\nWhy / when: Close to a speaker and a wall the bass is several dB louder and the treble differs; this curve, measured once with a sensor on an amplifier against a listening position, takes that back, and a home\u0027s own measurement in the input music_eq_presets replaces it.\nCurve: sub \u22125 dB, bass \u221210 dB, low mids \u22123 dB, mids 0 dB, presence +3 dB, air +2 dB"
+                    "half_match": "Half of the behind-speakers correction.\nBest use: When the full correction looks dull, or the sensor sits between the speakers and the listening position.\nWhy / when: A near-field curve measured from one clip varies from run to run; half of it keeps some of the punch of hearing the speakers directly. A home\u0027s own in music_eq_presets replaces it.\nCurve: sub \u22122 dB, bass \u22125 dB, low mids \u22121 dB, mids 0 dB, presence +2 dB, air +1 dB"
+                    "wled_big_speakers": "WLED-MM\u0027s frequency profile for an INMP441 microphone near big speakers with strong bass, in six ranges.\nBest use: Bass-heavy music on large speakers or with a subwoofer.\nWhy / when: Big speakers flood the low bands; the profile cuts sub, bass and low mids and lifts the treble a little, so the whole spectrum moves.\nCurve: sub \u22124 dB, bass \u22122 dB, low mids \u22125 dB, mids 0 dB, presence +1 dB, air +2 dB"
+                    "wled_big_speakers_ics": "WLED-MM\u0027s \"ICS-43434 \u2013 big speakers\" frequency profile, in six ranges.\nBest use: Large speakers; a microphone with a flat response like the ICS-43434.\nWhy / when: Like the INMP441 profile it takes weight out of the bass and lifts the presence; the very top it leaves slightly lower, as the profile does.\nCurve: sub \u22123 dB, bass \u22124 dB, low mids \u22124 dB, mids 0 dB, presence +2 dB, air \u22121 dB"
+                    "wled_pink": "WLED\u0027s pink-noise correction: the treble lifted against the bass.\nBest use: Music with cymbals, hi-hats and synths whose top end should show.\nWhy / when: Music has less energy in the treble than in the bass, so the upper bands look dim; WLED\u0027s pink-noise multipliers lift them, here as a gentle rise to +4 dB at the top.\nCurve: sub \u22122 dB, bass +1 dB, low mids +2 dB, mids 0 dB, presence +2 dB, air +4 dB"
+                    "bass_light": "Less sub and bass, the rest unchanged.\nBest use: A sensor near a subwoofer, a wall or a corner; bass-heavy music.\nWhy / when: Near walls and corners the bass is several dB louder and the low bands fill the picture; this takes 6\u20138 dB off them.\nCurve: sub \u22128 dB, bass \u22126 dB, low mids 0 dB, mids 0 dB, presence 0 dB, air 0 dB"
+                    "voices": "Brings out the speech range: mids and presence up, bass down.\nBest use: TV, films, podcasts and vocal music.\nWhy / when: Voices sit between about 300 Hz and 4 kHz, their consonants at 2\u20134 kHz; less bass keeps music beds and explosions from drowning them.\nCurve: sub \u22126 dB, bass \u22128 dB, low mids \u22122 dB, mids +3 dB, presence +4 dB, air 0 dB"
+                    "sparkle": "Treble detail: presence and air up, a little less bass.\nBest use: Acoustic music, jazz and classical, and quiet listening.\nWhy / when: High frequencies carry little energy and a room microphone loses them with distance; the lift makes strings, cymbals and breath visible.\nCurve: sub \u22123 dB, bass \u22123 dB, low mids 0 dB, mids 0 dB, presence +3 dB, air +5 dB"
+                    "fitted": "Your calibrated curve: the EQ that makes pink noise look level at the sensor\u0027s spot.\nBest use: After a pink-noise calibration (see the README).\nWhy / when: It corrects the microphone, the room and the placement together; set in music_eq_presets, flat until then.\nCurve: flat until the home sets it (input music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_sub
+                  name: "EQ sub (31.5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_bass
+                  name: "EQ bass (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_low_mid
+                  name: "EQ low mids (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_mid
+                  name: "EQ mids (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_presence
+                  name: "EQ presence (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_air
+                  name: "EQ air (12.5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_number.ramka_music_calm_rise_ms
+                  name: "Rise"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_number.ramka_music_calm_fall_s
+                  name: "Fall"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_number.ramka_music_calm_hold_s
+                  name: "Hold"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_boolean.ramka_music_calm_tilt
+                  name: "Even out the music's tilt"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Load an EQ preset"
+                  descriptions:
+                    "flat": "No correction: the bands as the sensor hears them.\nBest use: A sensor at the listening position, or a starting point before you tune.\nWhy / when: When the sensor hears what you hear there is nothing to undo; every other preset starts from here.\nCurve: flat, 0 dB in every range"
+                    "behind_speakers": "Undoes what the sensor\u0027s spot adds compared with your listening position.\nBest use: The sensor behind or close to the speakers, or on the amplifier.\nWhy / when: Close to a speaker and a wall the bass is several dB louder and the treble differs; this curve, measured once with a sensor on an amplifier against a listening position, takes that back, and a home\u0027s own measurement in the input music_eq_presets replaces it.\nCurve: sub \u22125 dB, bass \u221210 dB, low mids \u22123 dB, mids 0 dB, presence +3 dB, air +2 dB"
+                    "half_match": "Half of the behind-speakers correction.\nBest use: When the full correction looks dull, or the sensor sits between the speakers and the listening position.\nWhy / when: A near-field curve measured from one clip varies from run to run; half of it keeps some of the punch of hearing the speakers directly. A home\u0027s own in music_eq_presets replaces it.\nCurve: sub \u22122 dB, bass \u22125 dB, low mids \u22121 dB, mids 0 dB, presence +2 dB, air +1 dB"
+                    "wled_big_speakers": "WLED-MM\u0027s frequency profile for an INMP441 microphone near big speakers with strong bass, in six ranges.\nBest use: Bass-heavy music on large speakers or with a subwoofer.\nWhy / when: Big speakers flood the low bands; the profile cuts sub, bass and low mids and lifts the treble a little, so the whole spectrum moves.\nCurve: sub \u22124 dB, bass \u22122 dB, low mids \u22125 dB, mids 0 dB, presence +1 dB, air +2 dB"
+                    "wled_big_speakers_ics": "WLED-MM\u0027s \"ICS-43434 \u2013 big speakers\" frequency profile, in six ranges.\nBest use: Large speakers; a microphone with a flat response like the ICS-43434.\nWhy / when: Like the INMP441 profile it takes weight out of the bass and lifts the presence; the very top it leaves slightly lower, as the profile does.\nCurve: sub \u22123 dB, bass \u22124 dB, low mids \u22124 dB, mids 0 dB, presence +2 dB, air \u22121 dB"
+                    "wled_pink": "WLED\u0027s pink-noise correction: the treble lifted against the bass.\nBest use: Music with cymbals, hi-hats and synths whose top end should show.\nWhy / when: Music has less energy in the treble than in the bass, so the upper bands look dim; WLED\u0027s pink-noise multipliers lift them, here as a gentle rise to +4 dB at the top.\nCurve: sub \u22122 dB, bass +1 dB, low mids +2 dB, mids 0 dB, presence +2 dB, air +4 dB"
+                    "bass_light": "Less sub and bass, the rest unchanged.\nBest use: A sensor near a subwoofer, a wall or a corner; bass-heavy music.\nWhy / when: Near walls and corners the bass is several dB louder and the low bands fill the picture; this takes 6\u20138 dB off them.\nCurve: sub \u22128 dB, bass \u22126 dB, low mids 0 dB, mids 0 dB, presence 0 dB, air 0 dB"
+                    "voices": "Brings out the speech range: mids and presence up, bass down.\nBest use: TV, films, podcasts and vocal music.\nWhy / when: Voices sit between about 300 Hz and 4 kHz, their consonants at 2\u20134 kHz; less bass keeps music beds and explosions from drowning them.\nCurve: sub \u22126 dB, bass \u22128 dB, low mids \u22122 dB, mids +3 dB, presence +4 dB, air 0 dB"
+                    "sparkle": "Treble detail: presence and air up, a little less bass.\nBest use: Acoustic music, jazz and classical, and quiet listening.\nWhy / when: High frequencies carry little energy and a room microphone loses them with distance; the lift makes strings, cymbals and breath visible.\nCurve: sub \u22123 dB, bass \u22123 dB, low mids 0 dB, mids 0 dB, presence +3 dB, air +5 dB"
+                    "fitted": "Your calibrated curve: the EQ that makes pink noise look level at the sensor\u0027s spot.\nBest use: After a pink-noise calibration (see the README).\nWhy / when: It corrects the microphone, the room and the placement together; set in music_eq_presets, flat until then.\nCurve: flat until the home sets it (input music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_sub
+                  name: "EQ sub (31.5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_bass
+                  name: "EQ bass (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_low_mid
+                  name: "EQ low mids (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_mid
+                  name: "EQ mids (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_presence
+                  name: "EQ presence (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_air
+                  name: "EQ air (12.5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_number.ramka_music_analyser_rise_ms
+                  name: "Rise"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_number.ramka_music_analyser_fall_s
+                  name: "Fall"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_number.ramka_music_analyser_hold_s
+                  name: "Hold"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_boolean.ramka_music_analyser_tilt
+                  name: "Even out the music's tilt"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Load an EQ preset"
+                  descriptions:
+                    "flat": "No correction: the bands as the sensor hears them.\nBest use: A sensor at the listening position, or a starting point before you tune.\nWhy / when: When the sensor hears what you hear there is nothing to undo; every other preset starts from here.\nCurve: flat, 0 dB in every range"
+                    "behind_speakers": "Undoes what the sensor\u0027s spot adds compared with your listening position.\nBest use: The sensor behind or close to the speakers, or on the amplifier.\nWhy / when: Close to a speaker and a wall the bass is several dB louder and the treble differs; this curve, measured once with a sensor on an amplifier against a listening position, takes that back, and a home\u0027s own measurement in the input music_eq_presets replaces it.\nCurve: sub \u22125 dB, bass \u221210 dB, low mids \u22123 dB, mids 0 dB, presence +3 dB, air +2 dB"
+                    "half_match": "Half of the behind-speakers correction.\nBest use: When the full correction looks dull, or the sensor sits between the speakers and the listening position.\nWhy / when: A near-field curve measured from one clip varies from run to run; half of it keeps some of the punch of hearing the speakers directly. A home\u0027s own in music_eq_presets replaces it.\nCurve: sub \u22122 dB, bass \u22125 dB, low mids \u22121 dB, mids 0 dB, presence +2 dB, air +1 dB"
+                    "wled_big_speakers": "WLED-MM\u0027s frequency profile for an INMP441 microphone near big speakers with strong bass, in six ranges.\nBest use: Bass-heavy music on large speakers or with a subwoofer.\nWhy / when: Big speakers flood the low bands; the profile cuts sub, bass and low mids and lifts the treble a little, so the whole spectrum moves.\nCurve: sub \u22124 dB, bass \u22122 dB, low mids \u22125 dB, mids 0 dB, presence +1 dB, air +2 dB"
+                    "wled_big_speakers_ics": "WLED-MM\u0027s \"ICS-43434 \u2013 big speakers\" frequency profile, in six ranges.\nBest use: Large speakers; a microphone with a flat response like the ICS-43434.\nWhy / when: Like the INMP441 profile it takes weight out of the bass and lifts the presence; the very top it leaves slightly lower, as the profile does.\nCurve: sub \u22123 dB, bass \u22124 dB, low mids \u22124 dB, mids 0 dB, presence +2 dB, air \u22121 dB"
+                    "wled_pink": "WLED\u0027s pink-noise correction: the treble lifted against the bass.\nBest use: Music with cymbals, hi-hats and synths whose top end should show.\nWhy / when: Music has less energy in the treble than in the bass, so the upper bands look dim; WLED\u0027s pink-noise multipliers lift them, here as a gentle rise to +4 dB at the top.\nCurve: sub \u22122 dB, bass +1 dB, low mids +2 dB, mids 0 dB, presence +2 dB, air +4 dB"
+                    "bass_light": "Less sub and bass, the rest unchanged.\nBest use: A sensor near a subwoofer, a wall or a corner; bass-heavy music.\nWhy / when: Near walls and corners the bass is several dB louder and the low bands fill the picture; this takes 6\u20138 dB off them.\nCurve: sub \u22128 dB, bass \u22126 dB, low mids 0 dB, mids 0 dB, presence 0 dB, air 0 dB"
+                    "voices": "Brings out the speech range: mids and presence up, bass down.\nBest use: TV, films, podcasts and vocal music.\nWhy / when: Voices sit between about 300 Hz and 4 kHz, their consonants at 2\u20134 kHz; less bass keeps music beds and explosions from drowning them.\nCurve: sub \u22126 dB, bass \u22128 dB, low mids \u22122 dB, mids +3 dB, presence +4 dB, air 0 dB"
+                    "sparkle": "Treble detail: presence and air up, a little less bass.\nBest use: Acoustic music, jazz and classical, and quiet listening.\nWhy / when: High frequencies carry little energy and a room microphone loses them with distance; the lift makes strings, cymbals and breath visible.\nCurve: sub \u22123 dB, bass \u22123 dB, low mids 0 dB, mids 0 dB, presence +3 dB, air +5 dB"
+                    "fitted": "Your calibrated curve: the EQ that makes pink noise look level at the sensor\u0027s spot.\nBest use: After a pink-noise calibration (see the README).\nWhy / when: It corrects the microphone, the room and the placement together; set in music_eq_presets, flat until then.\nCurve: flat until the home sets it (input music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_sub
+                  name: "EQ sub (31.5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_bass
+                  name: "EQ bass (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_low_mid
+                  name: "EQ low mids (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_mid
+                  name: "EQ mids (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_presence
+                  name: "EQ presence (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_air
+                  name: "EQ air (12.5 kHz)"
+      - type: grid
+        cards:
+          - type: button
+            name: "Reset to defaults"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: music_live
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- Music sensor: the selected board's own settings (SPEC-025), a sub-view of Music ----------
+  # No tab: Home Assistant shows a sub-view only by its path, with a back arrow to Live
+  # visualization, whose Sensor widget leads here while the sensor has an update rate or a
+  # calibration. A setting of the sensor itself comes here, with its ability; a setting of a
+  # visual stays on Live visualization.
+  - title: "Music sensor settings"
+    path: music-sensor
+    icon: mdi:microphone-settings
+    subview: true
+    back_path: "/ramka-settings/music-live"
+    type: sections
+    max_columns: 2
+    # The header: the board's area and its abilities (abilities_line), or that no sensor is selected.
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Music sensor settings
+
+          {% set area = states('sensor.music_source') %}{% if area in ['none', 'unknown', 'unavailable'] %}No music sensor is selected: choose one on the Live visualization page.{% else %}The settings of the board in **{{ area }}** itself, for every visual that reads it. A calibration is a measurement: the Reset leaves it.
+
+          {% set caps = state_attr('sensor.music_source', 'capabilities') or [] -%}
+          {%- if 'spectrum' in caps or 'level' in caps -%}
+          {{ "This sensor:" }} {{ [["spectrum", "spectrum"], ["level", "level"], ["rate", "update rate"], ["calibration", "calibration"]] | selectattr(0, 'in', caps) | map(attribute=1) | join(', ') }}
+          {%- else -%}
+          {{ "This sensor gives no data for a visualization." }}
+          {%- endif -%}{% endif %}
+
+          [Preview this screen](/ramka-preview/music)
+    sections:
+      # The Live visualization sub-view's preview, its notice and the visual, across both columns.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: "Preview"
+            icon: mdi:waveform
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown, "—"]} ]
+            content: "<ha-alert alert-type=\"info\">No sensor is selected: this visual cannot work. The Ramka shows Classic.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_spectrum, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">This sensor gives no spectrum data. The Ramka shows Classic.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_level, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">This sensor gives no level data. The Ramka shows Classic.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}, {condition: state, entity: sensor.music_spectrum, state: unavailable}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}, {condition: state, entity: sensor.music_level, state: unavailable}]}]}]} ]
+            content: "<ha-alert alert-type=\"info\">The sensor is offline: the Ramka shows Classic until data arrives.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: or, conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state_not: "on"}, {condition: state, entity: input_select.ramka_music_visual, state_not: [spectrum, level]}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown]} ]} ]
+            content: "Classic: the now-playing card draws its own wave."
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "spectrum", "entity": "sensor.music_spectrum", "offset": "sensor.music_spl_offset"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_spectrum_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_spectrum_neutral_db", "hot": "input_number.ramka_music_spectrum_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "scalar", "entity": "sensor.music_level"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_level_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_level_neutral_db", "hot": "input_number.ramka_music_level_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+      # The board's update rate (how often it publishes, with what each choice does) with `rate`;
+      # its mic gain, read only, while it reads.
+      - type: grid
+        visibility: [ {condition: or, conditions: [{condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]}]}]} ]
+        cards:
+          - type: heading
+            heading: "Music sensor"
+            icon: mdi:microphone-settings
+            visibility: [ {condition: or, conditions: [{condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]}]}]} ]
+          - type: entities
+            visibility: [ {condition: or, conditions: [{condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]}]}]} ]
+            entities:
+              - type: conditional
+                conditions: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.audio_sensor_music_spectrum_rate
+                  name: "Sensor update rate"
+                  descriptions:
+                    normal: "the default"
+                    eco: "least often, the lightest load on the network"
+                    fast: "every new measurement, only while the tablet shows now playing"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]} ]
+                row:
+                  entity: sensor.music_mic_gain
+                  name: "Mic gain"
+      # The calibration of the selected board, with `calibration`. A measurement, not a preference:
+      # no Reset touches it.
+      - type: grid
+        visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Calibration"
+            icon: mdi:tune-vertical
+            visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+          - type: markdown
+            visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+            content: |-
+              {% set calibration = states('sensor.music_spl_calibration') %}
+              | | |
+              |---|---|
+              | Offset in use | **{{ states('sensor.music_spl_offset') }} dB**, {{ "calibrated against a reference meter" if calibration == 'calibrated' else "an estimate, not calibrated" if calibration == 'estimate' else calibration }} |
+              | Note | {{ state_attr('sensor.music_spl_calibration', 'note') or '—' }} |
+
+              Put a reference meter next to the board and play steady pink noise or music at a talking level. Read both: the measured offset is the reference minus the board's level without offset. Enter it below with a note, then apply it.
+
+              <a href="https://github.com/zerostorypoints/domosenso/blob/audio-sensor/0.2.0/components/audio-sensor/README.md#the-music-source-and-calibration">audio-sensor's README</a>
+          - type: entities
+            visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+            entities:
+              - entity: input_number.audio_sensor_measured_offset
+                name: "Measured offset"
+              - entity: input_text.audio_sensor_calibration_note
+                name: "Note to apply"
+              - type: button
+                icon: mdi:check-circle-outline
+                name: "Apply the calibration"
+                action_name: "Apply"
+                tap_action:
+                  action: perform-action
+                  perform_action: script.audio_sensor_apply_calibration
+                  confirmation:
+                    text: "Write the measured offset and the note into the selected board?"
+      # SPEC-043: audio-sensor's music strip, while the selected sensor has one: its light (on/off,
+      # brightness, style in Home Assistant's own more-info), the palette sync, and the way to the
+      # board's device page for every other strip setting (the Ramka does not rebuild those).
+      - type: grid
+        visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Music strip"
+            icon: mdi:led-strip-variant
+            visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+            entities:
+              - entity: light.music_strip
+                name: "Music strip"
+              - entity: input_boolean.ramka_music_strip_palette_sync
+                name: "Strip uses the Ramka palette"
+          - type: markdown
+            visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+            content: |-
+              {% set light = state_attr('binary_sensor.music_source_strip', 'light') %}{% set device = device_id(light) if light else none %}{% if device %}[All strip settings on its device page](/config/devices/device/{{ device }}){% endif %}
+      # The Reset: the update rate (with `rate`) and the strip's palette sync.
+      - type: grid
+        visibility: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"} ]
+        cards:
+          - type: button
+            visibility: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"} ]
+            name: "Reset the update rate"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: music_sensor
+              confirmation:
+                text: "Set this page's settings back to their defaults?"
+            grid_options: {columns: full}
+
+  # ---- About: Domosenso, every component the home runs, what they use (SPEC-023) ---------------
+  # A sections view like the other pages: the header is plain text over the page; Components and
+  # Related components in the first column, Devices (the longest list) in the second; one column on
+  # a narrow screen. sensor.domosenso_components is the lock's, written by the domosenso command;
+  # sensor.ramka_discovery is what shell/domosenso_discover.py found in Home Assistant, refreshed
+  # by the button, at start and nightly. Everything else is read live.
+  - title: "About"
+    path: about
+    icon: mdi:information-outline
+    type: sections
+    max_columns: 2
+    # The discovery between the header and the tables: its date in the header's text, Refresh as the
+    # header's badge (a section spanning both columns stays in one on some widths).
+    header:
+      layout: start
+      badges_position: bottom
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          # <img src="/local/domosenso/ramka/0.36.0/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
+          Your home on Home Assistant, built with Claude or Codex from parts that already run in a real home.
+
+          <a href="https://domosenso.org/">Website</a> · <a href="https://domosenso.org/get-started/">Get started</a> · <a href="https://domosenso.org/components/">Components</a> · <a href="https://domosenso.org/devices/">Devices</a> · <a href="https://github.com/zerostorypoints/domosenso">GitHub</a>
+
+          {% set when = as_timestamp(states('sensor.ramka_discovery'), none) %}
+          Last discovery: **{{ when | timestamp_custom('%Y-%m-%d %H:%M') if when else '—' }}** · The lists below come from it; Refresh finds new components, devices and versions.
+
+          <small>Licensed under <a href="https://github.com/zerostorypoints/domosenso/blob/main/LICENSE">Apache-2.0</a> · © 2026 ZeroStoryPoints GmbH · The DomoSenso and ZeroStoryPoints names and trademarks are not licensed by the code license (<a href="https://github.com/zerostorypoints/domosenso/blob/main/NOTICE">NOTICE</a>, <a href="https://github.com/zerostorypoints/domosenso/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>) · Home Assistant {{ state_attr('sensor.ramka_discovery', 'ha_version') or '—' }}</small>
+    badges:
+      - type: entity
+        entity: script.ramka_about_refresh
+        name: "Refresh"
+        icon: mdi:refresh
+        show_name: true
+        show_state: false
+        show_icon: true
+        tap_action:
+          action: perform-action
+          perform_action: script.ramka_about_refresh
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Components"
+            icon: mdi:package-variant-closed
+          - type: markdown
+            content: |-
+              {% set items = state_attr('sensor.domosenso_components', 'components') or [] %}
+              {% set found = state_attr('sensor.ramka_discovery', 'found') or [] %}
+              {% set ids = items | map(attribute='id') | list %}
+              {% set pages = (state_attr('sensor.ramka_discovery', 'links') or {}).get('components') or {} %}
+              {%- macro linked(cid) %}{{ '[' ~ cid ~ '](' ~ pages[cid] ~ ')' if cid in pages else cid }}{% endmacro %}
+              {%- if items or found %}
+              Every Domosenso component this home runs: the lock's, as the last `domosenso render` or `update` left it, and any Home Assistant shows otherwise. Released: the date the catalog released that version.
+
+              | Component | Version | Released |
+              |---|---|---|
+              {%- for c in items %}
+              {%- set mine = found | selectattr('id', 'eq', c.id) | list %}
+              {%- set boards = (mine[0].get('boards') or []) if mine else [] %}
+              {%- set other = boards | rejectattr('version', 'eq', c.version) | map(attribute='version') | unique | list %}
+              | {{ linked(c.id) }} | {{ c.version }}{{ ' (' ~ "development" ~ ')' if c.dev else '' }}{{ ' (' ~ "ESPHome package only:" ~ ' `' ~ c.get('package') ~ '`)' if c.get('package') else '' }}{{ ' — ' ~ "board reports" ~ ' ' ~ other | join(', ') if other else '' }} | {{ c.released or '—' }} |
+              {%- endfor %}
+              {%- for f in found if f.id not in ids %}
+              | {{ linked(f.id) }} | {{ f.version }} ({{ "found in Home Assistant" }}) | — |
+              {%- endfor %}
+              {%- else %}
+              | Component | Version |
+              |---|---|
+              | ramka | 0.36.0 |
+
+              Only the Ramka is listed: `sensor.domosenso_components` is missing. A `domosenso render` with a current `domosenso` command writes it, with every component of the home.
+              {%- endif %}
+          - type: heading
+            heading: "Related components"
+            icon: mdi:puzzle-outline
+          - type: markdown
+            content: |-
+              {% set uses = state_attr('sensor.ramka_discovery', 'uses') or {} %}
+              {% set ints = state_attr('sensor.ramka_discovery', 'integrations') or {} %}
+              {% set docs = (state_attr('sensor.ramka_discovery', 'links') or {}).get('integrations') or {} %}
+              The integrations whose entities the components use, traced from their files.
+
+              | Integration | Kind | Version | Used by |
+              |---|---|---|---|
+              {%- for domain, i in ints.items() %}
+              {%- set provided = integration_entities(domain) %}
+              {%- set ns = namespace(users=[]) %}
+              {%- for cid, ids in uses.items() if ids | select('in', provided) | list %}{% set ns.users = ns.users + [cid] %}{% endfor %}
+              {%- set installed = state_attr(i.update_entity, 'installed_version') if i.update_entity else i.version %}
+              {%- set latest = state_attr(i.update_entity, 'latest_version') if i.update_entity else none %}
+              | {{ '[' ~ i.name ~ '](' ~ docs[domain] ~ ')' if domain in docs else i.name }} | {{ i.kind }} | {{ installed }}{{ ' → ' ~ latest if latest and is_state(i.update_entity, 'on') else '' }} | {{ ns.users | join(', ') }} |
+              {%- endfor %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Devices"
+            icon: mdi:devices
+          - type: markdown
+            content: |-
+              {% set uses = state_attr('sensor.ramka_discovery', 'uses') or {} %}
+              {% set declared_links = state_attr('sensor.ramka_discovery', 'declared_links') or [] %}
+              {% set catalog = (state_attr('sensor.ramka_discovery', 'links') or {}).get('devices') or {} %}
+              {%- set ns = namespace(used=[], devices=[]) %}
+              {%- for cid, ids in uses.items() %}{% set ns.used = ns.used + ids %}{% endfor %}
+              {%- for e in ns.used %}{% set d = device_id(e) %}{% if d and d not in ns.devices %}{% set ns.devices = ns.devices + [d] %}{% endif %}{% endfor %}
+              {%- for x in declared_links if x.via not in ns.devices %}{% set ns.devices = ns.devices + [x.via] %}{% endfor %}
+              {%- macro plain(d) %}{{ device_attr(d, 'name_by_user') or device_attr(d, 'name') }}{% endmacro %}
+              {#- A device the catalog knows links to its page; any other is listed as it is. #}
+              {%- macro name(d) %}{{ '[' ~ plain(d) ~ '](' ~ catalog[d].url ~ ')' if d in catalog else plain(d) }}{% endmacro %}
+              The devices behind those entities; firmware and status read live.
+
+              | Device | Model | Firmware | Via | Status |
+              |---|---|---|---|---|
+              {%- for d in ns.devices %}
+              {%- set via = device_attr(d, 'via_device_id') %}
+              {%- set said = (declared_links | selectattr('device', 'eq', d) | map(attribute='via') | list + [none]) | first %}
+              {%- set mine = device_entities(d) | select('in', ns.used) | list %}
+              {%- set down = mine | select('is_state', 'unavailable') | list %}
+              {#- A device's own connection sensor (device_class connectivity) that is off says it is not
+                  connected, whatever its other entities show (an integration may keep them "off"). #}
+              {%- set cut = device_entities(d) | select('match', 'binary_sensor[.]') | select('is_state_attr', 'device_class', 'connectivity') | select('is_state', 'off') | map('state_attr', 'friendly_name') | list %}
+              {%- set gone = (mine and down | count == mine | count) or cut %}
+              | {{ name(d) }} | {{ [device_attr(d, 'manufacturer'), device_attr(d, 'model')] | select | join(' ') }} | {{ device_attr(d, 'sw_version') or '—' }} | {{ name(via) if via else (name(said) ~ ' (' ~ "declared" ~ ')' if said else '—') }} | {{ ('<font color="#e53935">' ~ "offline" ~ (' (' ~ cut | join(', ') ~ ')' if cut else '') ~ '</font>') if gone else ('<font color="#43a047">' ~ "ok" ~ '</font>') }} |
+              {%- endfor %}

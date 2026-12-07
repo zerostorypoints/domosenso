@@ -82,3 +82,10 @@ tablet_device:
   notify: notify.mobile_app_dining_tablet
   sensors: dining_tablet
 alert_notify: notify.mobile_app_alex_phone
+
+# Ramka NG (SPEC-070): the wall tablet, and an iPad in the hand that knows its stand.
+ng:
+  enabled: true
+  screens:
+    - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}
+    - {id: ipad, label: iPad, placement: hand, room: living_room, stand: sensor.ipad_battery_state}

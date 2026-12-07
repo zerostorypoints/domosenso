@@ -168,6 +168,43 @@ def _artifact_paths(artifacts: dict) -> list[tuple[str, str, bool]]:
     return out
 
 
+RAMKA_NG_PLACEMENTS = ["far", "near", "hand"]
+_SLUG = re.compile(r"^[a-z0-9_]+$")
+_ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
+    """Errors in the ramka input `ng` (SPEC-070); `rooms` are the home's room ids, None skips that check."""
+    ng = inputs.get("ng")
+    if not ng:
+        return []
+    errors: list[str] = []
+    seen: set[str] = set()
+    tablets = 0
+    for n, screen in enumerate(ng.get("screens") or []):
+        where = f"ng.screens.{n}"
+        sid = screen.get("id")
+        if not isinstance(sid, str) or not _SLUG.match(sid):
+            errors.append(f"{where}.id: '{sid}' is not a slug ([a-z0-9_]+)")
+        elif sid in seen:
+            errors.append(f"{where}.id: duplicate screen id '{sid}'")
+        else:
+            seen.add(sid)
+        if screen.get("placement") not in RAMKA_NG_PLACEMENTS:
+            errors.append(f"{where}.placement: '{screen.get('placement')}' is not one of {RAMKA_NG_PLACEMENTS}")
+        if screen.get("tablet"):
+            tablets += 1
+        stand = screen.get("stand")
+        if stand is not None and not (isinstance(stand, str) and _ENTITY_ID.match(stand)):
+            errors.append(f"{where}.stand: '{stand}' is not an entity id")
+        room = screen.get("room")
+        if room is not None and rooms is not None and room not in rooms:
+            errors.append(f"{where}.room: '{room}' is not a room of the home")
+    if tablets > 1:
+        errors.append(f"ng.screens: tablet is true on {tablets} screens, at most one allowed")
+    return errors
+
+
 def service_files(service: dict) -> list[str]:
     """The files a `container` service puts into a home (SPEC-015): compose file, the files built or
     mounted with it, the env example. A `firmware` service has none."""
