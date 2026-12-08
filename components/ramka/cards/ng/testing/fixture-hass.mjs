@@ -39,7 +39,7 @@ export function entityIds(config) {
 // The helpers' values for one run, by key.
 function helperValues(o) {
   return {
-    ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: "off",
+    ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: o.rotate === "on" ? "on" : "off",
     rotation: o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: "geist", look: o.look || "sharp", frontend: "ramka-ng",
   };
 }

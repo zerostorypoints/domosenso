@@ -55,11 +55,15 @@ const CSS = `
 .amb-step { height: 100%; min-height: 0; }
 .amb-base[hidden], .amb-step[hidden], .rotdots[hidden], .amb-group > [hidden] { display: none; }
 /* A column on the right edge: Ambient screens change with up/down swipes. */
-.rotdots { position: absolute; z-index: 15; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.rotdots { position: absolute; z-index: 15; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
 .rotdots i.cur { opacity: 1; background: var(--text); height: 16px; border-radius: 4px; }
 /* A screen that bleeds (the photo) fills the whole stage: the app's stage is its frame. */
 .stage[data-bleed] .amb { position: static; }
+/* Rotation on: a right gutter holds the dot column, so it never lies on a card (28px, the dots centred in it). */
+.amb.rot { padding-right: 28px; box-sizing: border-box; }
+/* On the photo the column sits where it does elsewhere (the page's 16px edge + the gutter) in a translucent pill. */
+.stage[data-bleed] .rotdots { right: 26px; padding: 8px 4px; border-radius: 12px; background: var(--scrim); }
 .stage[data-bleed] .rotdots i { background: var(--on-photo); }
 `;
 
@@ -290,6 +294,7 @@ export const AMBIENT = {
       show(id, c);
       if (same) step?.handle.update?.(c);
       dots.hidden = steps.length < 2 || !rotate || music;
+      root.classList.toggle("rot", !dots.hidden);
       dots.innerHTML = dots.hidden ? "" : steps.map((s) => `<i class="${s === id ? "cur" : ""}"></i>`).join("");
     }
 

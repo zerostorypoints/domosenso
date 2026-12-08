@@ -398,7 +398,14 @@ test("rotation dots are a vertical column on the right edge, also on a full-blee
   const src = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
   const rule = src.match(/\n\.rotdots \{([^}]*)\}/)[1];
   assert.match(rule, /flex-direction: column/);
-  assert.match(rule, /right: 12px/);
+  assert.match(rule, /right: 10px/);
   assert.match(rule, /top: 50%/);
   assert.doesNotMatch(src, /\.stage\[data-bleed\] \.rotdots \{ bottom/);
+});
+
+test("rotation on reserves a right gutter; the bleed column gets a pill for contrast", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
+  assert.match(src, /\.amb\.rot \{ padding-right: 28px/);
+  assert.match(src, /\.stage\[data-bleed\] \.rotdots \{[^}]*background: var\(--scrim\)/);
 });
