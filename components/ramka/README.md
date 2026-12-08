@@ -759,50 +759,200 @@ lovelace:
 
 Ramka NG is a second frontend for the Ramka, next to today's one (SPEC-070). It is a calmer,
 redesigned dashboard on one custom card, `custom:ramka-app`, for a wall tablet or an iPad in the
-hand. Today's Ramka is not changed or retired. The design is in
-`docs/superpowers/specs/2026-12-07-ramka-ng-design.md`. This is a preview: off by default.
+hand. Today's Ramka is not changed or retired, and each screen can go back to it. The design is in
+`docs/superpowers/specs/2026-12-07-ramka-ng-design.md`. This is a preview: off by default, and
+without the `ng` input nothing changes.
 
-### Enabling it
+### What it is
 
-Add the `ng` input. Without it, or with `enabled: false`, the render is byte for byte today's:
-no NG entity, no NG file.
+One shell, two modes:
 
-```yaml
-ng:
-  enabled: true
-  screens:
-    - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}
-    - {id: ipad, label: iPad, placement: hand, room: living_room, stand: sensor.ipad_battery_state}
-```
+- **Ambient**, for reading from a distance: few, large things, no rail. It is what the screen shows
+  while nobody uses it.
+- **Dashboard**, for a person at the screen: a rail on the left with the pages, a header with the
+  page's title and its views, the attention pill.
 
-- `id`: a slug (`[a-z0-9_]+`), unique. `label` defaults to the id, title-cased.
-- `placement`: `far` (across the room), `near` (by the sofa) or `hand` (held).
-- `room`: a key of the home's rooms.
-- `tablet`: true on at most one screen, the component's tablet (radar, wake, brightness, screen
-  contract). Only that screen can switch frontends.
-- `stand`: optional sensor; `Charging` or `Full` means the screen sits on its stand.
+A tap anywhere on Ambient opens the Dashboard (a card opens its own page, the pill its item); the
+screen goes back to Ambient after the time set in *Back to Ambient*. Both modes have a landscape and
+a portrait layout (1100 × 720, 1280 × 800, 1180 × 820 and 820 × 1180), and every screen draws from
+the same Home Assistant helpers, so a wall tablet and an iPad show the same home.
 
-`catalog_check` and the render refuse an invalid `ng` with a message.
+### Ambient
 
-### What it renders
+The layout follows the screen's placement:
 
-- `dashboards/ramka-ng.<lang>.yaml`: one panel view per screen, path `<screen>`.
-- `dashboards/ramka-start.<lang>.yaml`: one start view per screen, with `custom:ramka-start-card`.
-- A "Ramka NG" page on the settings dashboard: each screen's helpers and a Reset button.
-- Per screen helpers `<prefix>_ng_<screen>_*`: `ui`, `page`, `placement`, `back`, `approach`,
-  `rotate`, `rotation`, `hidden`, `theme`, `font`, a `back` timer, and `frontend` on the tablet
-  screen. A seed automation gives them their first values once; a restart does not reset them.
-- `sensor.<prefix>_attention`: the items now needing a person (air above its limit, a weather
-  warning, the charger alert).
+- **Across the room** (`far`): Inside (the rooms' temperature with today's range and the curve of
+  the day), Outside on its sky with the weather, the CO₂ of each room, the event on now, the player
+  while it plays, the photo.
+- **Near the sofa** and **in the hand** (`near`, `hand`): the screen's room in more detail, its air,
+  the other rooms in a strip, the event, the player and the photo.
+- **Empty**: a screen whose config has no room sensor shows the photo, the weather, the event on now
+  and the player.
+
+Ambient's screens, each built to be read from across the room:
+
+| screen | shows |
+|---|---|
+| `overview` | the layout above |
+| `climate` | every room as a tinted tile with its range and the curve of the day, the outside on its sky; left and right step to one room |
+| `air` | one or two rooms: the CO₂ large with its last 12 hours and the other readings; three or more: CO₂ by room |
+| `photos` | the series' photo, whole, over a blurred copy of itself, with its caption |
+| `calendar` | today's and the next days' events |
+
+**Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
+left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
+the HiFiSync views on the music); tap for the Dashboard. A swipe restarts the rotation's timer.
+
+**Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
+Ambient turns every 20 s through the list in `input_text.<p>_ng_<s>_rotation` (first value
+`overview,climate,air,photos`; `calendar` can be added). Off, Ambient stays on one screen, and the
+swipes still move through the same list. A list without `overview` starts on the overview and leaves
+it after the first 20 s for good. **The overview's cards follow the list**: the Climate cards (Inside,
+Outside, the rooms strip) show only while `climate` is in it, the CO₂ card only with `air`, and so on;
+an empty list shows every card.
+
+**Music takeover** (`input_select.<p>_music_mode`, the same helper as today's Ramka): with
+`takeover`, while the player plays, Ambient's music screen (the cover, the track and its progress,
+the quality line, the visual, and with HiFiSync the system and the room in turn) stands in for the
+screen on show; when it stops, Ambient goes back to the screen it left. A swipe up or down leaves the
+music until the player stops. With `rotation`, `music` joins the rotation list while the player
+plays. A tap opens the Music page.
+
+### Dashboard
+
+The rail lists the pages this home's inputs give (a page with nothing to show is left out):
+
+| page | shows | views |
+|---|---|---|
+| Home | the screen's room: climate, air, its music, its lights and blinds, the other rooms, the event on now | |
+| Controls | the player, the lights with *All lights off*, blinds and awnings, actions, timers | Switches, Plan (the floorplan component's card, when it is installed) |
+| Climate | the temperature chart with the outside band, the rooms with the week's range, humidity, pressure | 24 h, 7 days (the header's switch) |
+| Air | the readings with sparks, the chart with the limits and trend events, the rooms | 24 h, 4 h (the header's switch) |
+| Music | the player across the page, the volume, the quality line, the visual | Now playing, System and Room (with HiFiSync) |
+| Photos | the photo across the page, its caption, *Stay here*, *Next event* | the previous and next photo |
+| Plants | the plants and their moisture, hydroculture apart | its pages, when the plants need more than one |
+| Status | one tile per contact, lock, cover, power reading, the dishwasher and the printer; a tap opens its sheet | |
+| Calendar | today with its events and the to-do list, the next six days | |
+| Settings | this screen's settings, below | |
+
+**Gestures in the Dashboard**: the rail changes the page; swipe left or right steps the page's views
+(Controls, Music, Photos, Plants); Climate and Air change their range with the header's switch.
+Opening a page or a view never switches anything; a tap on one control calls one service.
+
+### Settings, per screen
+
+Settings on the rail holds the screen's own settings. Each writes one of the screen's helpers, so it
+is the same on every device that opens the screen; the settings dashboard's "Ramka NG" page shows
+the same helpers.
+
+| setting | values | first value |
+|---|---|---|
+| This screen (placement) | across the room, near the sofa, in the hand | the input's `placement` |
+| Back to Ambient | 30 s, 1 min, 5 min, on its stand | 1 min; on its stand for `hand` |
+| When someone walks up (approach) | open Controls, open Home, stay in Ambient | Controls |
+| Controls on this screen | the lights, covers and player of the inputs; a device unticked is hidden on this screen | every device |
+| Turn through screens (rotation) | off, or every 20 s through the chosen screens | off; overview, climate, air, photos |
+| Look: theme | dark, light | dark |
+| Look: look | sharp, editorial, warm | sharp |
+| Look: typeface | Geist (shipped with the Ramka), system, a home's own (the system face for now) | Geist |
+| Frontend (the tablet screen only) | Today's Ramka (`classic`), Ramka NG (`ng`) | `classic` |
+| This device | open this screen on this device, Forget | nothing remembered |
+| Exit | tap: the Overview; hold: this dashboard without kiosk mode | |
+
+- *When someone walks up* uses the tablet's presence sensor (`binary_sensor.<p>_near`) and only
+  opens a page, never switches. A handheld has no presence sensor: it opens when picked up and tapped.
+- *On its stand* reads the screen's `stand` sensor: `Charging` or `Full` is Ambient, lifted off is the
+  Dashboard.
+- A `?look=` URL parameter wins over the look helper.
+- *This device* is kept in the browser's local storage, on this device only: the NG dashboard then
+  opens this screen whichever view it starts on (iOS starts at the dashboard's first view). `?screen=here`
+  on the URL shows the view of the URL instead, for a desktop preview.
+
+### Alerts
+
+`sensor.<p>_attention` holds the items now needing a person, in the order they started. The pill in
+the header shows the first one or their count; a tap opens its page or sheet, and the rail marks the
+pages with an item. Sources:
+
+- `air_<room>`: a room's CO₂ above the air policy's high limit (opens Air);
+- `weather`: `binary_sensor.weather_warning` on (the warnings sheet);
+- `charger`: the tablet's charger alert, 30 minutes after it started (the status sheet);
+- `plant_<id>`: a plant below its `min_moisture` (opens Plants);
+- `contact_<id>`: a `status.contacts` item with `open_limit` open that many minutes (opens Status);
+- `dishwasher`: done, and its `status.dishwasher.rinse_aid` entity low (opens Status).
+
+Coral is used for these and for nothing else.
+
+### Photos
+
+Ramka NG shows today's photo series: the picker (`photo_dir`, the albums on the settings dashboard),
+`image.<p>_photo`, `sensor.<p>_photo_series`, the index file. The series is one per home, so the
+wall and the iPad show the same photo.
+
+- **The pace is Home Assistant's**: automation `<p>_ng_photo_tick` steps the series every
+  `input_number.<p>_photo_s` seconds while the tablet opens Ramka NG and the Ramka is not off. Under
+  `classic`, today's loop paces it and the tick does nothing. A swipe calls `script.<p>_ng_photo_step`;
+  past the last photo a new series starts, as today.
+- **Captions** follow today's rules: the event from the index file, or the folders of the photo's
+  path by the caption levels (Photos, *Folder levels in the caption*), and the date.
+- **The card matches the photo's shape**: the overview's photo card shows the next photo of the
+  series whose shape fits it (a tall card a portrait photo, a wide card a landscape one) and fills the
+  card. The Photos page and Ambient's photo screen show the photo whole over a blurred copy.
+- *Stay here* stops the screen's rotation on the photos; *Next event* starts a new series.
+
+### Setting it up
+
+1. **Inputs.** Add `ng` to the ramka inputs (the demo home's, `examples/demo-home/inputs/ramka.yaml`):
+
+   ```yaml
+   ng:
+     enabled: true
+     screens:
+       - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}
+       - {id: ipad, label: iPad, placement: hand, room: living_room, stand: sensor.ipad_battery_state}
+   ```
+
+   - `id`: a slug (`[a-z0-9_]+`), unique; it is the view's path. `label` defaults to the id,
+     title-cased.
+   - `placement`: `far` (across the room), `near` (by the sofa) or `hand` (held).
+   - `room`: an `id` of the home's rooms (`home.inputs.yaml`); Home and Ambient near the sofa are
+     about it.
+   - `tablet`: true on at most one screen, the component's tablet (radar, wake, brightness, the
+     screen contract). Only that screen has the Frontend setting.
+   - `stand`: optional; for an iPad, the iOS Companion app's battery state sensor
+     (`sensor.<device>_battery_state`), whose `Charging` or `Full` means it sits on its stand.
+
+   `catalog_check` and the render refuse an invalid `ng` with a message. Without `ng`, or with
+   `enabled: false`, the render is byte for byte today's: no NG entity, no NG file.
+2. **Render** (`domosenso render ramka`). It writes `dashboards/ramka-ng.<lang>.yaml` (one panel view
+   per screen, path `<screen>`) and `dashboards/ramka-start.<lang>.yaml` (each screen's start page),
+   adds the NG helpers, automations and `sensor.<p>_attention` to the package, a "Ramka NG" page to
+   the settings dashboard and a view per screen to the preview dashboard.
+3. **Register the dashboards** in `configuration.yaml` (below).
+4. **Deploy** (`deploy <target> --plan`, then `--apply`). The first start seeds each screen's helpers
+   once (automation `<p>_ng_seed`); a restart does not reset them.
+5. **Reload the tablet**: press `input_button.<p>_reload` once the tablet has reconnected after the
+   restart (a press before that is lost).
+6. **Set each device's start page, once, by hand** (nothing writes it):
+   - **Android tablet** (Companion or the Frame app): sign in as the kiosk user and make *Ramka start*
+     (`ramka-start-<lang>`) that user's default dashboard. It opens the dashboard's first view, the
+     first screen of `ng.screens`, so list the tablet's screen first.
+   - **iPad**: open `/ramka-ng-<lang>/<screen>` in Safari, Share → *Add to Home Screen*, then in the
+     app Settings → *This device* → *Open this screen on this device*. The home-screen app starts at
+     the default dashboard: make Ramka NG the iPad's default dashboard (Profile → Dashboard), and
+     *This device* opens its screen from there.
+7. **Switch the tablet**: Settings → Frontend → Ramka NG (below).
 
 ### Registering the dashboards
 
-Add both dashboards to `configuration.yaml` by hand, one pair per language the home renders (the
-catalog does not render `configuration.yaml`). The url paths are the ones the start card and the
-reload use, `ramka-ng-<lang>` and `ramka-start-<lang>`, with the language even for `en`. Unlike the
-settings dashboard they are not for admins only: the kiosk user opens them. Until an entry is
-there `domosenso status` prints `missing-dashboard-entry dashboards/ramka-ng.<lang>.yaml` (and
-`ramka-start.<lang>.yaml`), with a suggested entry whose url path you replace with these.
+The catalog does not render `configuration.yaml`: add the dashboards by hand, one entry each per
+language the home renders. The url paths are the ones the start card and the reload use,
+`ramka-ng-<lang>` and `ramka-start-<lang>`, with the language even for `en`. Unlike the settings
+dashboard they are not for admins only: the kiosk user opens them. The settings and preview
+dashboards (`ramka-settings`, `ramka-preview`, see "Settings page" and "Preview dashboard") carry
+the NG settings page and the NG views; a home that runs the Ramka has them already. Until an entry is
+there `domosenso status` prints `missing-dashboard-entry dashboards/<file>`, with a suggested entry
+whose url path you replace with these.
 
 ```yaml
 lovelace:
@@ -822,35 +972,62 @@ lovelace:
 ```
 
 Both dashboards hide the header and sidebar for every user (`kiosk_mode: {kiosk: true}`), not only
-`kiosk_user`: iOS "Add to Home Screen" drops `?kiosk` from the URL. An admin gets the header back
-with `?disable_km` on the URL (kiosk-mode's own escape). Today's Ramka keeps its `kiosk_user` block.
+`kiosk_user`: iOS *Add to Home Screen* drops `?kiosk` from the URL. An admin gets Home Assistant's
+header back with `?disable_km` on the URL (kiosk-mode's own escape), or with a long press on Exit in
+Settings. Today's Ramka keeps its `kiosk_user` block.
 
-### Switching
+### Switching, both ways
 
-1. Once, by hand, set the device's start page in the Companion or Frame app to
-   `/ramka-start-<lang>/<screen>`. Nothing writes this.
-2. Switch with the **Frontend** setting (`classic` or `ng`) on the Settings page or the settings
-   dashboard. Automation `<prefix>_ng_frontend_switch` then presses `input_button.<prefix>_reload`;
-   the tablet's page goes to its start page, `/ramka-start-<lang>/<tablet screen>` (today's Ramka
-   through corner-taps-card's `reload_path`, Ramka NG through `ramka-app`'s `start_path`), and
-   reloads there, so the start card opens the frontend the setting now holds. Ramka NG also leaves
-   by itself when it sees the setting leave `ng`. A press of the reload button after a deploy takes
-   the same way. A screen without the setting (every screen but the tablet's) always opens NG.
-3. Going back is the same setting.
+The tablet screen's `input_select.<p>_ng_<s>_frontend` says which frontend it opens: `classic`
+first, so enabling `ng` changes nothing on the tablet until it is switched. Switch it in either place:
 
-While the tablet runs NG, today's automations that move the mode to Controls or Calendar and the
-page loops step aside. Presence, wake and brightness keep working for both frontends. The screen
-sensor (`sensor.<prefix>_screen`) reports NG pages.
+- Ramka NG's Settings → **Frontend**;
+- the settings dashboard's **Ramka NG** page, the tablet screen's *Frontend* row. Today's Ramka has
+  no switch of its own: go back from Ramka NG's Settings, or from this page.
 
-### What exists in this preview
+Automation `<p>_ng_frontend_switch` then presses `input_button.<p>_reload`, and the tablet's page
+goes to its start page, `/ramka-start-<lang>/<tablet screen>` (today's Ramka through corner-taps-card's
+`reload_path`, Ramka NG through `ramka-app`'s `start_path`), and reloads there, so the start card
+opens the frontend the setting now holds. Ramka NG also leaves by itself when it sees the setting
+leave `ng`. A press of the reload button after a deploy takes the same way. A screen without the
+setting (every screen but the tablet's) always opens Ramka NG.
 
-- Ambient: across the room, near the sofa, and empty, with opt-in rotation.
-- An interim Dashboard Home.
-- Settings.
-- Landscape and portrait.
+While the tablet runs Ramka NG, today's automations that move the mode to Controls or Calendar, the
+page loops and the music turn step aside, and `<p>_ng_photo_tick` paces the photos. Presence, wake,
+brightness and the charger alert keep working for both frontends. The screen contract
+(`sensor.<p>_screen`, `script.<p>_screen_show`) reports and opens Ramka NG's pages, so the knob,
+Pocket and the remotes keep working.
 
-Not yet: the Controls, Climate, Air, Music, Photos, Plants, Status and Calendar pages. They come in
-later phases (`docs/superpowers/plans/2026-12-07-ramka-ng-roadmap.md`).
+### The preview dashboard's NG views
+
+With `ng`, the preview dashboard has one view per screen, path `ng-<screen>`: the screen's
+`custom:ramka-app` in a frame of its size (the tablet's `screen`, 1100 × 720 by default; 1180 × 820
+for a `hand` screen). They read the live helpers but never move the real screen: their taps stay in
+the preview, and they have no reload, start page or frontend helper.
+
+### Troubleshooting
+
+- **"Ramka NG helpers are missing: deploy the package, then reload"**, with the missing ids: the
+  dashboard is newer than the package. Deploy the package (or restart after it), then press the reload
+  button.
+- **A device keeps opening another screen's view**: *This device* remembers a screen in that
+  browser. Settings → This device → *Forget*, or *Open this screen on this device* on the right one.
+  A remembered id that is no screen any more is forgotten by itself.
+- **The start page opens today's Ramka although Frontend is Ramka NG**: the start card waits up to 5 s
+  for the frontend helper after a load; a helper not there yet (Home Assistant still starting, or not
+  seeded yet after the first deploy) sends it to `classic`. Wait for Home Assistant to finish
+  starting and press the reload button.
+- **A screen added to `ng.screens` later** has no values in its helpers: press its Reset on the
+  settings dashboard's Ramka NG page once.
+- **A dashboard change does not show**: a YAML dashboard does not refresh an open page; press the
+  reload button.
+
+### Not there yet
+
+- An Ambient Plants screen (`plants` in the rotation list is skipped); Plants is a Dashboard page.
+- Frame Studio integration: the widgets take plain config, so they can be registered there later.
+- A home's own typeface (`own` falls back to the system face).
+- Screen contracts for screens other than the tablet.
 
 ### Screenshot check
 

@@ -4,20 +4,38 @@ Newest first. Each entry says what changed and what a home that already runs the
 
 ## Unreleased: Ramka NG preview
 
-- New optional input `ng` adds a second frontend, Ramka NG (SPEC-070), next to today's Ramka. It is
-  off by default and a preview: Ambient, an interim Dashboard Home and Settings only.
-- **Without `ng` nothing changes**: the render is byte for byte today's.
-- To try it: add `ng` (see the README, "Ramka NG (preview)"), render, deploy, set the device's start
-  page once to `/ramka-start-<lang>/<screen>`, then choose `ng` in the Frontend setting. Going back
-  is the same setting.
-- Register `ramka-ng-<lang>` and `ramka-start-<lang>` under `lovelace: dashboards:` in
-  `configuration.yaml` (mode yaml, `dashboards/ramka-ng.<lang>.yaml` and
-  `dashboards/ramka-start.<lang>.yaml`; the README's "Registering the dashboards" has the entry);
-  `domosenso status` prints `missing-dashboard-entry` until they are there.
+- New optional input `ng` adds a second frontend, Ramka NG (SPEC-070), next to today's Ramka: an
+  Ambient for reading from across the room (overview, Climate, Air, Photos, Calendar, the music
+  takeover) and a Dashboard for a person at the screen (Home, Controls, Climate, Air, Music, Photos,
+  Plants, Status, Calendar, Settings), on a wall tablet and on an iPad in the hand. It is a preview,
+  off by default. The README's "Ramka NG (preview)" describes every screen, setting and gesture.
+- **Without `ng` nothing changes**: the render is byte for byte today's. The NG cards are installed
+  and their two Lovelace resources registered in every home, unused until a dashboard places them.
+- **To try it**, in a home that runs the Ramka:
+  1. Add `ng` to the ramka inputs with one item per screen: `id`, `placement` (`far`, `near`,
+     `hand`), `room` (an id of the home's rooms), `tablet: true` on the wall tablet's screen, and for
+     an iPad optionally `stand:` its Companion battery state sensor.
+  2. Render, and register `ramka-ng-<lang>` and `ramka-start-<lang>` under `lovelace: dashboards:` in
+     `configuration.yaml` (mode yaml, `dashboards/ramka-ng.<lang>.yaml` and
+     `dashboards/ramka-start.<lang>.yaml`; the README's "Registering the dashboards" has the entries);
+     `domosenso status` prints `missing-dashboard-entry` until they are there.
+  3. Deploy. The first start seeds each screen's helpers (`<prefix>_ng_<screen>_*`) once; then press
+     `input_button.<prefix>_reload` once the tablet has reconnected.
+  4. Set each device's start page once, by hand: the tablet's kiosk user's default dashboard to
+     *Ramka start* (its first view is the first screen, so list the tablet's first); an iPad opens
+     Ramka NG and chooses its screen under Settings → This device.
+  5. Switch the tablet with Frontend (`classic` or `ng`) in Ramka NG's Settings or on the settings
+     dashboard's "Ramka NG" page. The tablet starts on `classic`, so nothing changes on it before
+     that. Going back is the same setting.
 - A frontend switch presses `input_button.<prefix>_reload` (automation `<prefix>_ng_frontend_switch`)
   and the tablet's page reloads through its start page, `/ramka-start-<lang>/<tablet screen>`: with
   a tablet screen, today's dashboard's corner-taps card gets `reload_path`, so a reload button press
   after a deploy also passes through the start page.
+- While the tablet runs Ramka NG, today's mode movers, page loops and music turn step aside and
+  `<prefix>_ng_photo_tick` paces the photos; presence, wake, brightness and the screen contract serve
+  both frontends.
+- New optional inputs read by Ramka NG only: `status.contacts[].open_limit` (minutes),
+  `status.dishwasher.rinse_aid` and `status.dishwasher.power`.
 - A screen added to `ng.screens` after the first seed has no values in its helpers yet: press its
   Reset on the settings dashboard's "Ramka NG" page once to give them their first values.
 

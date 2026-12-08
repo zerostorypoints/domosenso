@@ -432,6 +432,7 @@ For printable parts, enclosures or mounts, follow [3D-print setup](docs/3D_PRINT
 | `write-issue` | draft issues and user stories per `docs/ISSUES.md`, check them with `tools/issue_check.py`, file after a go-ahead |
 | `review-issue` | check an issue against `docs/ISSUES.md` and give the verdict ready, needs changes or split |
 | `triage-issues` | close what landed, group and rank the open issues, lay out the next scope; work it after a go-ahead |
+| `set-up-ramka-ng` | try or switch on Ramka NG in a home |
 | `render-and-stage` | try a changed component in a home (`render --catalog-dev`, staging), release it, `update` the home |
 
 ## Cookie consent button style
