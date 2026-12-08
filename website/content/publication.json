@@ -1,5 +1,5 @@
 {
-  "frameworkCommit": "5b012718dcce57a386b1f3cfe87b8d7512c39b2f",
+  "frameworkCommit": "1ff349361f9910171b734ac524d1a1c4e43f5c06",
   "components": [
     {
       "id": "audio-sensor",
@@ -36,6 +36,17 @@
       "commit": "af0d3f27a30a04e9fd5cb3cf9b5458deb182753f",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
+      ]
+    },
+    {
+      "id": "ble-reception",
+      "version": "0.2.0",
+      "tag": "ble-reception/0.2.0",
+      "commit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "limitations": [
+        "Isolated Home Assistant checks cover the recorder. The release records zero field-tested homes.",
+        "Requires Bermuda 0.8.7 and timestamped remote Bluetooth receivers. Gaps and capped receiver histories can leave the report incomplete.",
+        "The map describes radio reception. Several receivers can hear the same watch, and a reception count cannot establish time spent in a room."
       ]
     },
     {
@@ -106,6 +117,28 @@
       ]
     },
     {
+      "id": "media-screen",
+      "version": "0.4.1",
+      "tag": "media-screen/0.4.1",
+      "commit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+      "limitations": [
+        "The catalog records one prototype installation on a 1920 × 720 screen. Other layouts, screens and player integrations need their own checks.",
+        "The deck hides optional views when their input data is absent. Volume, progress and sound readings depend on the player and sensors configured.",
+        "The optional MusicBrainz genre lookup sends the artist and album to an external service. It is off by default."
+      ]
+    },
+    {
+      "id": "music-bar",
+      "version": "0.1.0",
+      "tag": "music-bar/0.1.0",
+      "commit": "6c51ee10c0666bd3188c7f76113ae592ea4849d3",
+      "limitations": [
+        "The ESP32-P4 board, display, touch, Wi-Fi and radar have bench evidence. Firmware compilation and protocol checks do not establish full UI acceptance on the hardware.",
+        "This release is for the ESP32-P4-NANO-WIFI6-DB and the SpotPear 8.8-inch DSI TOUCH A panel. It was checked with ESPHome 2026.11.2 and DomoSenso Frame integration 0.7.0.",
+        "The HiFiSync system and room views require a configured HiFiSync setup. Listener display and presence dimming require the optional HLK-LD2450 radar."
+      ]
+    },
+    {
       "id": "plants",
       "version": "0.6.0",
       "tag": "plants/0.6.0",
@@ -142,6 +175,17 @@
         "Roon zones were checked on one ROCK installation. Verification of the volume bridge covered configuration and rendering.",
         "The bridge forwards individual button presses. Volume level and step size are unavailable, so use the plus and minus buttons for a fixed-output zone.",
         "The Home Assistant integration does not expose Roon’s audio format or signal-path details."
+      ]
+    },
+    {
+      "id": "screen-host",
+      "version": "0.3.0",
+      "tag": "screen-host/0.3.0",
+      "commit": "03d780fcb3a2ea1c5170622af0dd3eb595fc18a9",
+      "limitations": [
+        "Field evidence is one Debian 13 Intel NUC and 12.3-inch USB-C touch panel prototype. Verify DPMS and touch support on your own hardware.",
+        "The tested screen reported no touch events while powered off. Configure a Home Assistant wake action when your screen behaves the same way.",
+        "Hardware brightness control needs DDC/CI support. It was not verified on the tested panel."
       ]
     },
     {

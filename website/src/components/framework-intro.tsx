@@ -1,25 +1,63 @@
+import Image from 'next/image';
 import Link from 'next/link';
-import {catalog,repository} from '@/lib/catalog';
+import {catalog} from '@/lib/catalog';
 
 export function FrameworkIntro() {
   return <>
     <section className="framework-intro" aria-labelledby="framework-title">
       <div className="framework-copy">
-        <p className="journal-label">OPEN SOURCE / BUILT FOR AI-ASSISTED SETUP</p>
-        <h1 id="framework-title">The open framework<br/>for <em>Home Assistant.</em></h1>
-        <p className="framework-lead">Reusable components. An agent that knows the project. A home configuration you own.</p>
-        <p>DomoSenso gives Claude Code and Codex the instructions, device requirements and tools to help configure your setup. Start from shared components and keep your home’s settings in a separate repository.</p>
-        <div className="journal-actions"><Link className="journal-primary" href="/get-started/">Create your home project <span aria-hidden="true">↗</span></Link><a className="journal-link" href="#ai-workflow">See how AI helps <span aria-hidden="true">↓</span></a></div>
+        <p className="journal-label">OPEN SOURCE FOR HOME ASSISTANT</p>
+        <h1 id="framework-title">See and control your home with <em>Home Assistant.</em></h1>
+        <p className="framework-lead">Check room temperature and air quality, and control your lights from a wall tablet or phone.</p>
       </div>
-      <aside className="framework-blueprint" aria-label="Framework and home project structure">
-        <p className="journal-label">WHAT YOU BUILD ON</p>
-        <div className="blueprint-layer"><span>01 / SHARED FRAMEWORK</span><strong>Components + contracts</strong><p>Versioned releases, device requirements and upgrade notes.</p></div>
-        <div className="blueprint-layer"><span>02 / YOUR CODING AGENT</span><strong>Skills + working context</strong><p>Instructions to inspect, configure, check and prepare a deployment plan.</p></div>
-        <div className="blueprint-layer blueprint-owned"><span>03 / YOUR HOME PROJECT</span><strong>Your devices. Your decisions.</strong><p>Private configuration, selected versions and your own extensions.</p></div>
-        <a href={repository} className="journal-link">Explore the source <span aria-hidden="true">↗</span></a>
-      </aside>
+      <figure className="framework-screen framework-hero-screen">
+        <Image src="/previews/ramka-air-readings.webp" alt="Ramka Air view with tiles for CO₂, PM2.5, VOC and NOₓ" width={1152} height={580} preload/>
+        <figcaption><Link href="/components/ramka/">Ramka wall dashboard <span aria-hidden="true">↗</span></Link><span>Screenshot with demo data</span></figcaption>
+      </figure>
+      <div className="framework-setup">
+        <p>DomoSenso provides reusable dashboards, device integrations and setup instructions for coding agents. You choose the components and keep your home’s configuration in your own project.</p>
+        <div className="journal-actions">
+          <Link className="journal-primary" href="/get-started/">Create your home project <span aria-hidden="true">↗</span></Link>
+          <a className="journal-link" href="#ai-workflow">See how AI helps <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
     </section>
     <div className="framework-facts"><span><b>{catalog.length}</b> versioned catalog entries</span><span>Home Assistant Container</span><span>Apache-2.0 · commercial use welcome</span></div>
+    <section className="framework-dashboards" aria-labelledby="dashboards-title">
+      <h2 id="dashboards-title">See what changed in a room.</h2>
+      <div className="framework-dashboard-grid">
+        <article>
+          <h3>Follow CO₂ through the day</h3>
+          <p>Tap a reading in Ramka. With a configured window contact, green bands show when the window was open.</p>
+          <figure className="framework-screen">
+            <a href="/previews/ramka-co2-window.webp"><Image src="/previews/ramka-co2-window.webp" alt="Open the full-size Ramka chart showing 24 hours of CO₂ and two window-opening periods" width={1200} height={760}/></a>
+            <figcaption><Link href="/how-to/know-your-air-quality/">Set up air monitoring <span aria-hidden="true">↗</span></Link><span>Screenshot with demo data</span></figcaption>
+          </figure>
+        </article>
+        <article className="framework-phone">
+          <div>
+            <h3>Check the same room on your phone</h3>
+            <p>Pocket uses the readings from your Home Assistant setup. Switch between temperature, humidity and air quality.</p>
+            <Link className="journal-link" href="/components/pocket/">Explore Pocket <span aria-hidden="true">↗</span></Link>
+          </div>
+          <figure className="framework-screen">
+            <a href="/previews/pocket-air.webp"><Image src="/previews/pocket-air.webp" alt="Open the full-size Pocket Climate and air screen with living-room CO₂ and air score" width={780} height={1400}/></a>
+            <figcaption>Screenshot with demo data</figcaption>
+          </figure>
+        </article>
+      </div>
+      <article className="framework-floorplan">
+        <div>
+          <h3>See where the Wi-Fi reaches</h3>
+          <p>Floorplan puts access points and their coverage on a map of your rooms. In this example, the 5 GHz signal is stronger near the living room and office access points.</p>
+          <Link className="journal-link" href="/components/floorplan/">Explore Floorplan <span aria-hidden="true">↗</span></Link>
+        </div>
+        <figure className="framework-screen">
+          <a href="/previews/floorplan-wifi.webp"><Image src="/previews/floorplan-wifi.webp" alt="Open the full-size Floorplan map showing 5 GHz coverage across four example rooms" width={1124} height={912}/></a>
+          <figcaption>Floorplan screenshot with demo data</figcaption>
+        </figure>
+      </article>
+    </section>
     <section className="framework-workflow" id="ai-workflow" aria-labelledby="workflow-title">
       <div className="workflow-margin"><p className="journal-label">AI IN PRACTICE</p><p>You describe the setup.<br/>The agent works with the framework.</p><Link className="journal-link" href="/get-started/">Start with your agent <span aria-hidden="true">↗</span></Link></div>
       <div className="workflow-body">

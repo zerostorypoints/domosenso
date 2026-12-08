@@ -1,0 +1,67 @@
+{
+  "outcome": "Turn a Debian PC and touch screen into a full-screen display that Home Assistant can switch on and off.",
+  "categories": [
+    "media-display",
+    "utilities"
+  ],
+  "hardware": "required",
+  "ui": "own",
+  "deviceIds": [],
+  "setup": [
+    "Set up the Debian 13 kiosk PC and compatible screen. Install the bundled host service and verify its display power switching.",
+    "Render the Home Assistant package. Create a local non-admin account for the kiosk and store the token on the kiosk host.",
+    "Configure the kiosk URL or Wayland app. Check that the screen follows the power helper and sends a heartbeat, then try the Home Assistant content selector if needed."
+  ],
+  "views": [],
+  "id": "screen-host",
+  "version": "0.3.0",
+  "sourceCommit": "03d780fcb3a2ea1c5170622af0dd3eb595fc18a9",
+  "evidencePaths": [
+    "components/screen-host/README.md",
+    "components/screen-host/component.yaml"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Display on",
+        "headline": "Open a dashboard on the kiosk",
+        "detail": "A screen can select compatible content that Home Assistant lists, or open its configured kiosk URL.",
+        "values": [
+          {
+            "label": "Power",
+            "value": "On"
+          },
+          {
+            "label": "Content",
+            "value": "Media screen"
+          },
+          {
+            "label": "Heartbeat",
+            "value": "Received"
+          }
+        ],
+        "level": 70
+      },
+      {
+        "label": "Display off",
+        "headline": "Switch the output off from Home Assistant",
+        "detail": "The kiosk agent follows the requested output state and continues reporting its heartbeat.",
+        "values": [
+          {
+            "label": "Power",
+            "value": "Off"
+          },
+          {
+            "label": "Output control",
+            "value": "DPMS"
+          },
+          {
+            "label": "Heartbeat",
+            "value": "Received"
+          }
+        ],
+        "level": 20
+      }
+    ]
+  }
+}

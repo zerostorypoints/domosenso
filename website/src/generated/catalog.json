@@ -1,5 +1,5 @@
 {
-  "frameworkCommit": "5b012718dcce57a386b1f3cfe87b8d7512c39b2f",
+  "frameworkCommit": "1ff349361f9910171b734ac524d1a1c4e43f5c06",
   "components": [
     {
       "id": "audio-sensor",
@@ -414,6 +414,86 @@
       ],
       "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/af0d3f27a30a04e9fd5cb3cf9b5458deb182753f/components/bermuda-presence",
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/af0d3f27a30a04e9fd5cb3cf9b5458deb182753f/components/bermuda-presence/UPGRADE.md"
+    },
+    {
+      "id": "ble-reception",
+      "version": "0.2.0",
+      "sourceTag": "ble-reception/0.2.0",
+      "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "summary": "History of selected BLE watches by receiver location",
+      "requirements": [
+        {
+          "kind": "ble-proxy",
+          "recommend": [
+            "m5stack-atom-lite"
+          ],
+          "feature": "timestamped remote receiver"
+        }
+      ],
+      "integrations": [
+        {
+          "name": "bluetooth",
+          "source": "core"
+        },
+        {
+          "name": "bermuda",
+          "source": "hacs",
+          "repo": "agittins/bermuda",
+          "tested": "0.8.7",
+          "setup": "Configure devices and area-assigned receivers"
+        },
+        {
+          "name": "domosenso_ble_reception",
+          "source": "local",
+          "path": "custom_components/domosenso_ble_reception",
+          "setup": "Copy the bundled HA integration and enable it in the installation's YAML"
+        }
+      ],
+      "optionalRequirements": [],
+      "installationRole": "describes",
+      "testedHa": [
+        "2026.9.2",
+        "2026.11.3"
+      ],
+      "testedEspHome": [],
+      "testedHomes": 0,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "Isolated Home Assistant checks cover the recorder. The release records zero field-tested homes.",
+        "Requires Bermuda 0.8.7 and timestamped remote Bluetooth receivers. Gaps and capped receiver histories can leave the report incomplete.",
+        "The map describes radio reception. Several receivers can hear the same watch, and a reception count cannot establish time spent in a room."
+      ],
+      "inputs": [
+        {
+          "name": "watches",
+          "type": "map[slug, {label: string, selectors: list[string], provisional?: bool, colour?: hex}]",
+          "required": true
+        },
+        {
+          "name": "untracked_people",
+          "type": "map[slug, {label: string, colour?: hex}]",
+          "required": false
+        },
+        {
+          "name": "receivers",
+          "type": "map[scanner selector, area_id]",
+          "required": true
+        },
+        {
+          "name": "retention_days",
+          "type": "int",
+          "required": false
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d62fe7f1d816d65f0ec498b8a43aa18555628dd2/components/ble-reception",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d62fe7f1d816d65f0ec498b8a43aa18555628dd2/components/ble-reception/UPGRADE.md"
     },
     {
       "id": "calendar",
@@ -905,6 +985,270 @@
       ],
       "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/af0d3f27a30a04e9fd5cb3cf9b5458deb182753f/components/media",
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/af0d3f27a30a04e9fd5cb3cf9b5458deb182753f/components/media/UPGRADE.md"
+    },
+    {
+      "id": "media-screen",
+      "version": "0.4.1",
+      "sourceTag": "media-screen/0.4.1",
+      "sourceCommit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+      "summary": "Now playing for a screen across the room, calm, coloured by the cover, with the room's sound",
+      "requirements": [],
+      "integrations": [
+        {
+          "name": "input_select",
+          "source": "core",
+          "setup": "none: the package defines the look's helpers"
+        },
+        {
+          "name": "template",
+          "source": "core",
+          "setup": "none: the package's content sensor"
+        },
+        {
+          "name": "history",
+          "source": "core",
+          "setup": "none: the Diary reads the playing sensor's history of today"
+        },
+        {
+          "name": "kiosk-mode",
+          "source": "hacs",
+          "repo": "NemesisRE/kiosk-mode",
+          "kind": "frontend",
+          "optional": true
+        }
+      ],
+      "optionalRequirements": [],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.9.2"
+      ],
+      "testedEspHome": [],
+      "testedHomes": 1,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "The catalog records one prototype installation on a 1920 × 720 screen. Other layouts, screens and player integrations need their own checks.",
+        "The deck hides optional views when their input data is absent. Volume, progress and sound readings depend on the player and sensors configured.",
+        "The optional MusicBrainz genre lookup sends the artist and album to an external service. It is off by default."
+      ],
+      "inputs": [
+        {
+          "name": "prefix",
+          "type": "slug",
+          "required": false
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "class",
+          "type": "bar-1920x720 | bar-1920x480",
+          "required": false
+        },
+        {
+          "name": "dashboard_url",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "media_player",
+          "type": "entity_id",
+          "required": true
+        },
+        {
+          "name": "quality_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "source_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "service_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "spectrum_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "level_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "level_offset",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "playing_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "hours_today",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "hours_week",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "screen_host",
+          "type": "slug",
+          "required": false
+        },
+        {
+          "name": "source_logos",
+          "type": "map[string, string]",
+          "required": false
+        },
+        {
+          "name": "room_level_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "presence_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "peak_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "codec_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "bitrate_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "tracks_week",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "source_totals",
+          "type": "map[string, entity_id]",
+          "required": false
+        },
+        {
+          "name": "quality_totals",
+          "type": "map[string, entity_id]",
+          "required": false
+        },
+        {
+          "name": "vinyl_sources",
+          "type": "list[string]",
+          "required": false
+        },
+        {
+          "name": "genre_lookup",
+          "type": "none | musicbrainz",
+          "required": false
+        },
+        {
+          "name": "screen_area",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "source_colours",
+          "type": "map[string, string]",
+          "required": false
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/01a559be81d7737245206d31be63b99c1f7da7f7/components/media-screen",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/01a559be81d7737245206d31be63b99c1f7da7f7/components/media-screen/UPGRADE.md"
+    },
+    {
+      "id": "music-bar",
+      "version": "0.1.0",
+      "sourceTag": "music-bar/0.1.0",
+      "sourceCommit": "6c51ee10c0666bd3188c7f76113ae592ea4849d3",
+      "summary": "A 1920x480 touch bar by the stereo that shows what plays, the HiFiSync system and room and the people on the sofa, its content from Home Assistant",
+      "requirements": [
+        {
+          "kind": "music-bar-display",
+          "recommend": [
+            "esp32-p4-nano-wifi6-db"
+          ],
+          "count": "1 per node",
+          "note": "the ESP32-P4-NANO-WIFI6-DB with the SpotPear 8.8-DSI-TOUCH-A panel; the only build of 0.1.0; flashed over USB once, then over the air"
+        }
+      ],
+      "integrations": [
+        {
+          "name": "esphome",
+          "source": "core",
+          "setup": "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"
+        },
+        {
+          "name": "domosenso_frame",
+          "source": "hacs",
+          "repo": "zerostorypoints/domosenso-frame-ha",
+          "tested": "0.7.0",
+          "setup": "HACS custom repository (type Integration), restart, then a `bars:` entry under `domosenso_frame:` in configuration.yaml whose `id` equals the device file's bar_id and whose `node` is the node name; restart again"
+        }
+      ],
+      "optionalRequirements": [
+        {
+          "kind": "mmwave-radar",
+          "feature": "radar",
+          "note": "an HLK-LD2450 on the board's header P2 (README, \"Wiring\"): counts the listeners on the sofa; without it, no listeners and no dimming for presence. The node's `radar: false` leaves its package out"
+        }
+      ],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.9.2"
+      ],
+      "testedEspHome": [
+        "2026.11.2"
+      ],
+      "testedHomes": 0,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "The ESP32-P4 board, display, touch, Wi-Fi and radar have bench evidence. Firmware compilation and protocol checks do not establish full UI acceptance on the hardware.",
+        "This release is for the ESP32-P4-NANO-WIFI6-DB and the SpotPear 8.8-inch DSI TOUCH A panel. It was checked with ESPHome 2026.11.2 and DomoSenso Frame integration 0.7.0.",
+        "The HiFiSync system and room views require a configured HiFiSync setup. Listener display and presence dimming require the optional HLK-LD2450 radar."
+      ],
+      "inputs": [
+        {
+          "name": "nodes",
+          "type": "list[{name: slug, bar_id: slug, friendly_name?: string, area?: area_name, ha_url?: string, radar?: bool}]",
+          "required": true
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/6c51ee10c0666bd3188c7f76113ae592ea4849d3/components/music-bar",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/6c51ee10c0666bd3188c7f76113ae592ea4849d3/components/music-bar/UPGRADE.md"
     },
     {
       "id": "plants",
@@ -1545,6 +1889,100 @@
       ],
       "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/c84c7d226b792aeb12f1d310c7a409b389fd0b2f/components/roon",
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/c84c7d226b792aeb12f1d310c7a409b389fd0b2f/components/roon/UPGRADE.md"
+    },
+    {
+      "id": "screen-host",
+      "version": "0.3.0",
+      "sourceTag": "screen-host/0.3.0",
+      "sourceCommit": "03d780fcb3a2ea1c5170622af0dd3eb595fc18a9",
+      "summary": "A touch screen on a Linux PC showing one app full screen, its power switched by Home Assistant",
+      "requirements": [],
+      "integrations": [
+        {
+          "name": "input_boolean",
+          "source": "core",
+          "setup": "none: the package defines input_boolean.<prefix>"
+        },
+        {
+          "name": "input_select",
+          "source": "core",
+          "setup": "none: the package defines the content list"
+        },
+        {
+          "name": "input_number",
+          "source": "core",
+          "setup": "none: the package defines the brightness"
+        },
+        {
+          "name": "input_text",
+          "source": "core",
+          "setup": "none: the package keeps the last content choice"
+        },
+        {
+          "name": "automation",
+          "source": "core",
+          "setup": "none: the package fills the content list"
+        },
+        {
+          "name": "template",
+          "source": "core",
+          "setup": "none: the package's webhook-triggered sensors"
+        },
+        {
+          "name": "webhook",
+          "source": "core",
+          "setup": "none: the trigger in the package, local network only"
+        },
+        {
+          "name": "websocket_api",
+          "source": "core",
+          "setup": "a human: a non-admin user for the screen and its long-lived token, which the agent uses (README.md, step 6)"
+        }
+      ],
+      "optionalRequirements": [],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.9.2"
+      ],
+      "testedEspHome": [],
+      "testedHomes": 1,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "Field evidence is one Debian 13 Intel NUC and 12.3-inch USB-C touch panel prototype. Verify DPMS and touch support on your own hardware.",
+        "The tested screen reported no touch events while powered off. Configure a Home Assistant wake action when your screen behaves the same way.",
+        "Hardware brightness control needs DDC/CI support. It was not verified on the tested panel."
+      ],
+      "inputs": [
+        {
+          "name": "prefix",
+          "type": "slug",
+          "required": false
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "webhook_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "test_page",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/03d780fcb3a2ea1c5170622af0dd3eb595fc18a9/components/screen-host",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/03d780fcb3a2ea1c5170622af0dd3eb595fc18a9/components/screen-host/UPGRADE.md"
     },
     {
       "id": "timers",

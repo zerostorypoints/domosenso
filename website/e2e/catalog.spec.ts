@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {components as publications} from '../content/publication.json';
+import {articles} from '../src/generated/content.json';
 
 test('catalog search, shared filters and history',async({page})=>{
  await page.goto('/components/');
@@ -90,7 +91,10 @@ test('no JavaScript retains catalog, views and journal content',async({browser})
  await page.goto('http://127.0.0.1:4336/components/');await expect(page.locator('.browser-card')).toHaveCount(publications.length);
  await page.goto('http://127.0.0.1:4336/devices/');await expect(page.locator('.hardware-card')).toHaveCount(15);
  await page.goto('http://127.0.0.1:4336/components/ramka/');await expect(page.locator('#views')).toContainText('Home status');
- await page.goto('http://127.0.0.1:4336/journal/');await expect(page.locator('.journal-card')).toHaveCount(12);
+ await page.goto('http://127.0.0.1:4336/components/floorplan/');
+ await expect(page.getByRole('link',{name:'Enlarge Floor plan dashboard screenshot'})).toHaveAttribute('href','/previews/floorplan-wifi.webp');
+ await page.goto('http://127.0.0.1:4336/journal/');await expect(page.locator('.journal-card')).toHaveCount(articles.length);
+ await expect(page.getByRole('link',{name:'A cool room can still need fresh air'})).toHaveAttribute('href','/journal/air-conditioning-co2-window-history/');
  await expect(page.getByRole('link',{name:'Set up an M5Stack Atom in Home Assistant'})).toHaveAttribute('href','/journal/set-up-m5stack-atom-home-assistant/');
  await context.close();
 });

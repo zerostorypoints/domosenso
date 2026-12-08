@@ -37,7 +37,7 @@ export function InstallationStudy() {
   return <div className="study-grid">
     <figure className="study-figure">
       <div className="study-photograph">
-        <Image src="/journal/installation-001.jpg" alt="The maintainer’s Ramka tablet on a shelf, with a small radar board beside it" width={960} height={365} priority/>
+        <Image src="/journal/installation-001.jpg" alt="The maintainer’s Ramka tablet on a shelf, with a small radar board beside it" width={960} height={365}/>
         {details.map((item, index) => <button
           type="button" key={item.number} className="photo-marker"
           style={{left:item.x, top:item.y}}

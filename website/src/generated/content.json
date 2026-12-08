@@ -386,6 +386,74 @@
       }
     },
     {
+      "outcome": "See which Bluetooth receivers heard your selected watches, on a rolling Floorplan map.",
+      "categories": [
+        "presence"
+      ],
+      "hardware": "required",
+      "ui": "consumer",
+      "deviceIds": [
+        "m5stack-atom-lite"
+      ],
+      "setup": [
+        "Enrol the selected devices in Bermuda and assign your timestamped Bluetooth receivers to Home Assistant areas.",
+        "Copy the bundled integration into Home Assistant and add private watch and receiver mappings. Run the configuration check and restart Home Assistant.",
+        "Pair with Floorplan 0.7.0. Verify the reception entity starts publishing completed minutes, then open the BLE map."
+      ],
+      "views": [],
+      "id": "ble-reception",
+      "version": "0.2.0",
+      "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "evidencePaths": [
+        "components/ble-reception/README.md",
+        "components/ble-reception/component.yaml"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Rolling history",
+            "headline": "Compare reception across receiver locations",
+            "detail": "The example uses completed one-minute bins from selected receivers.",
+            "values": [
+              {
+                "label": "Range",
+                "value": "Last 24 h"
+              },
+              {
+                "label": "Metric",
+                "value": "Observed minutes"
+              },
+              {
+                "label": "Living room",
+                "value": "34 min"
+              }
+            ],
+            "level": 55
+          },
+          {
+            "label": "Several receivers",
+            "headline": "A watch can be heard in two rooms",
+            "detail": "The same watch can contribute reception data to multiple receiver areas in one minute.",
+            "values": [
+              {
+                "label": "Office",
+                "value": "Heard"
+              },
+              {
+                "label": "Living room",
+                "value": "Heard"
+              },
+              {
+                "label": "Evidence",
+                "value": "Radio only"
+              }
+            ],
+            "level": 70
+          }
+        ]
+      }
+    },
+    {
       "outcome": "See what is coming up today.",
       "categories": [
         "media-display",
@@ -586,9 +654,9 @@
             "floorplan"
           ],
           "availability": "default",
-          "condition": "domosenso floorplan push creates the floorplan dashboard; every user can read it, an administrator edits rooms, walls, doors and positions on it. With floorplan 0.5.0 the radio layer has Wi-Fi coverage maps per band once an access point is marked in edit mode, and traffic maps with a supported router integration (tplink_deco); with Wi-Fi on, walls are drawn by weight (wifi: false keeps the room outlines). Floorplan 0.5.1 keeps a placed plant's photo and readings on one marker and hides the automatic duplicate for its probe. Update and reload the dashboard to pick up the fix.",
-          "preview": "/previews/floorplan.svg",
-          "previewType": "illustration",
+          "condition": "Push a floor plan to Home Assistant. An administrator can edit rooms, walls, doors and device positions. The radio layer shows estimated Wi-Fi coverage per band after access points are placed, and can use survey readings for calibration. Traffic overlays need a supported router integration. BLE reception needs the separate recorder and its configured receivers.",
+          "preview": "/previews/floorplan-wifi.webp",
+          "previewType": "rendered-demo",
           "layout": "Native Home Assistant dashboard; zoom and pan by wheel, pinch or buttons; editing on a desktop or tablet.",
           "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
           "evidencePath": "components/floorplan/cards/floorplan-card.js"
@@ -1011,6 +1079,72 @@
       }
     },
     {
+      "outcome": "Put album art, track details and listening views on a browser screen across the room.",
+      "categories": [
+        "media-display"
+      ],
+      "hardware": "none",
+      "ui": "own",
+      "deviceIds": [],
+      "setup": [
+        "Choose an existing Home Assistant media player. Add optional sound or listening-history sensors for the views you want.",
+        "Render the display and settings dashboards, register them in Home Assistant and open the display in a compatible browser.",
+        "Use the settings dashboard to choose the layout and rotation. To list it on Screen Host, use the published screen content sensor."
+      ],
+      "views": [],
+      "id": "media-screen",
+      "version": "0.4.1",
+      "sourceCommit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+      "evidencePaths": [
+        "components/media-screen/README.md",
+        "components/media-screen/component.yaml"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Now playing",
+            "headline": "Read the track from across the room",
+            "detail": "The browser dashboard puts the cover, title and artist on a screen beside the stereo.",
+            "values": [
+              {
+                "label": "Layout",
+                "value": "Sleeve"
+              },
+              {
+                "label": "Track",
+                "value": "Late light"
+              },
+              {
+                "label": "Artist",
+                "value": "Demo artist"
+              }
+            ],
+            "level": 60
+          },
+          {
+            "label": "Diary",
+            "headline": "See the shape of a listening day",
+            "detail": "The Diary layout uses a recorded playing sensor to show listening over the day.",
+            "values": [
+              {
+                "label": "Layout",
+                "value": "Diary"
+              },
+              {
+                "label": "Range",
+                "value": "24 h"
+              },
+              {
+                "label": "Listening",
+                "value": "2 h 15 min"
+              }
+            ],
+            "level": 35
+          }
+        ]
+      }
+    },
+    {
       "outcome": "Your music, visible and within reach.",
       "categories": [
         "media-display"
@@ -1135,6 +1269,72 @@
       }
     },
     {
+      "outcome": "See what is playing and adjust playback from a wide touch display beside the stereo.",
+      "categories": [
+        "media-display"
+      ],
+      "hardware": "required",
+      "ui": "own",
+      "deviceIds": [],
+      "setup": [
+        "Use the named ESP32-P4 board and 1920 × 480 touch panel. Follow the release wiring and power diagrams, including the Wi-Fi antenna.",
+        "Add the component with your own bar ID. Prepare the factory flash with ESPHome 2026.11.2, then load the device configuration and adopt the ESPHome node.",
+        "Install DomoSenso Frame 0.7.0 through HACS. Map the matching bar ID and media player. Add HiFiSync and the radar only for the features you need."
+      ],
+      "views": [],
+      "id": "music-bar",
+      "version": "0.1.0",
+      "sourceCommit": "6c51ee10c0666bd3188c7f76113ae592ea4849d3",
+      "evidencePaths": [
+        "components/music-bar/README.md",
+        "components/music-bar/component.yaml"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Now playing",
+            "headline": "Put playback controls beside the stereo",
+            "detail": "Home Assistant supplies track data and handles playback commands from the bar.",
+            "values": [
+              {
+                "label": "Display",
+                "value": "1920 × 480"
+              },
+              {
+                "label": "Player",
+                "value": "Living room"
+              },
+              {
+                "label": "Volume",
+                "value": "32%"
+              }
+            ],
+            "level": 60
+          },
+          {
+            "label": "With room view",
+            "headline": "See the system from the listening position",
+            "detail": "A configured HiFiSync room can appear alongside the track. Listener markers need the optional radar.",
+            "values": [
+              {
+                "label": "Right side",
+                "value": "HiFiSync room"
+              },
+              {
+                "label": "Radar",
+                "value": "Optional"
+              },
+              {
+                "label": "Source",
+                "value": "Home Assistant"
+              }
+            ],
+            "level": 70
+          }
+        ]
+      }
+    },
+    {
       "outcome": "Notice when a plant needs attention.",
       "categories": [
         "climate"
@@ -1247,7 +1447,7 @@
         }
       ],
       "setup": [
-        "Assign your lights and sensors to Home Assistant areas. Add Pocket 0.3.0 to your home project and render the dashboard in your language.",
+        "Assign your lights and sensors to Home Assistant areas. Add the Pocket release shown on this page to your home project and render the dashboard in your language.",
         "Register the rendered file as a YAML dashboard in Home Assistant's configuration.yaml. Deploy it to staging with Domosenso, which registers the Lovelace resource, then open it in the Companion app.",
         "For event overlays, add a trend_events entry with your measurement, event entities and state rules. Render and deploy it to staging again, then check both ranges using entities with Recorder history."
       ],
@@ -1357,7 +1557,7 @@
             "climate-air"
           ],
           "availability": "conditional",
-          "condition": "Provide air inputs (or, with Ramka 0.17.0 or later, the home's shared inputs) and compatible air-quality readings to Ramka; each reading and its limits can be changed on the Ramka settings dashboard. With thresholds: climate-air in Ramka 0.17.0 or later, those limits are climate-air's helpers.",
+          "condition": "Map compatible air-quality readings in Ramka or the shared home inputs. Set limits in Ramka settings or use the Climate & air thresholds. Tap a reading to open 4- or 24-hour history. Pair it with a window contact or device state in trend_events to see both on one chart. Home Assistant Recorder must keep history for the reading and the events.",
           "preview": "/previews/air.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
@@ -1672,6 +1872,73 @@
               }
             ],
             "level": 48
+          }
+        ]
+      }
+    },
+    {
+      "outcome": "Turn a Debian PC and touch screen into a full-screen display that Home Assistant can switch on and off.",
+      "categories": [
+        "media-display",
+        "utilities"
+      ],
+      "hardware": "required",
+      "ui": "own",
+      "deviceIds": [],
+      "setup": [
+        "Set up the Debian 13 kiosk PC and compatible screen. Install the bundled host service and verify its display power switching.",
+        "Render the Home Assistant package. Create a local non-admin account for the kiosk and store the token on the kiosk host.",
+        "Configure the kiosk URL or Wayland app. Check that the screen follows the power helper and sends a heartbeat, then try the Home Assistant content selector if needed."
+      ],
+      "views": [],
+      "id": "screen-host",
+      "version": "0.3.0",
+      "sourceCommit": "03d780fcb3a2ea1c5170622af0dd3eb595fc18a9",
+      "evidencePaths": [
+        "components/screen-host/README.md",
+        "components/screen-host/component.yaml"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Display on",
+            "headline": "Open a dashboard on the kiosk",
+            "detail": "A screen can select compatible content that Home Assistant lists, or open its configured kiosk URL.",
+            "values": [
+              {
+                "label": "Power",
+                "value": "On"
+              },
+              {
+                "label": "Content",
+                "value": "Media screen"
+              },
+              {
+                "label": "Heartbeat",
+                "value": "Received"
+              }
+            ],
+            "level": 70
+          },
+          {
+            "label": "Display off",
+            "headline": "Switch the output off from Home Assistant",
+            "detail": "The kiosk agent follows the requested output state and continues reporting its heartbeat.",
+            "values": [
+              {
+                "label": "Power",
+                "value": "Off"
+              },
+              {
+                "label": "Output control",
+                "value": "DPMS"
+              },
+              {
+                "label": "Heartbeat",
+                "value": "Received"
+              }
+            ],
+            "level": 20
           }
         ]
       }
@@ -2032,7 +2299,8 @@
         "climate-air",
         "plants",
         "ramka",
-        "gate-remote"
+        "gate-remote",
+        "ble-reception"
       ],
       "compatibility": [
         {
@@ -2058,6 +2326,10 @@
         {
           "id": "gate-remote",
           "version": "0.1.1"
+        },
+        {
+          "id": "ble-reception",
+          "version": "0.2.0"
         }
       ],
       "body": "## Choose the role first\n\nFor Room presence, power the board from a plain 5 V USB supply and configure the ESPHome BLE proxy. Position proxies where Bluetooth coverage is needed. The optional radar has its own [wiring guide](/devices/hlk-ld2410c/).\n\nFor awnings, a board with a [CC1101 radio](/devices/cc1101/) runs one of two firmwares. On ESPSomfy-RTS it cannot also be the ESPHome Bluetooth proxy, so presence needs a second board. On the awnings component's own ESPHome firmware (awnings 0.5.0 or later) the same board can be the proxy too: add bermuda-presence's proxy package to its device file, then watch the node's free heap for a few days.\n\nFor a gate remote, a board runs the gate-remote component's firmware, first to capture the handset and then to send its code, with an [M5Stack CC1101 module](/devices/m5stack-module-cc1101/) for 868 MHz handsets. The module takes 5 V from the Atom's 5V socket.\n\n## Verify before use\n\nConfirm the selected firmware, network connection and Home Assistant integration before mapping component inputs. Keep Wi-Fi credentials and API encryption keys in your private home project.\n\n## Setup references\n\n- [Bluetooth proxy — ESPHome](https://esphome.io/components/bluetooth_proxy/)\n\nThese upstream instructions may evolve; the component versions and pinned source above record the DomoSenso scope.\n\n## Desktop mount with radar\n\nThe optional [V5 desktop mount for Atom Lite and HLK-LD2410C](/devices/hlk-ld2410c/#desktop-mount) has a turning radar head and a choice of standing base or shelf clamp. The guide includes an assembly diagram, printable STL files and editable source. One printed V5 assembly was reported to fit; finger access to the Atom button remains cramped, and the proposed bevel is not included.\n",
@@ -2281,6 +2553,38 @@
     }
   ],
   "articles": [
+    {
+      "slug": "air-conditioning-co2-window-history",
+      "title": "A cool room can still need fresh air",
+      "summary": "See how DomoSenso puts CO₂ readings and window openings on one chart, and what that tells you when the air conditioning is running.",
+      "category": "updates",
+      "date": "2026-12-08",
+      "status": "published",
+      "author": "DomoSenso",
+      "components": [
+        "climate-air",
+        "ramka",
+        "pocket"
+      ],
+      "howto": [
+        "know-your-air-quality"
+      ],
+      "releases": [
+        {
+          "id": "ramka",
+          "version": "0.33.0",
+          "tag": "ramka/0.33.0",
+          "commit": "ec791fb291a95ca5ab743709af19631e8ab3a4d5"
+        }
+      ],
+      "sources": [
+        "https://www.epa.gov/indoor-air-quality-iaq/how-does-outdoor-air-enter-building",
+        "https://www.hse.gov.uk/ventilation/using-co2-monitors.htm",
+        "https://ruuvi.com/understanding-voc-and-the-voc-index-measurements-in-ruuvi-air/",
+        "https://github.com/zerostorypoints/domosenso/blob/ec791fb291a95ca5ab743709af19631e8ab3a4d5/components/ramka/README.md#air-reading-history-with-events"
+      ],
+      "body": "The air conditioning has brought the room down to 22 °C. The window is closed and we’ve been\nworking here all morning. How much outdoor air is coming in? A thermostat reading leaves\nthat question open. Many home cooling systems recirculate indoor air. An outdoor-air intake\nor a separate ventilation system can supply fresh air while the cooling runs.\n\nIn an occupied room, tracking CO₂ over time can help you see when to check ventilation.\nFine particles such as PM2.5 tell you something different. In Ramka, each gets its own tile.\nThe VOC and NOₓ tiles show the sensor’s indices. The Ruuvi Air VOC index, for example,\ntracks changes relative to its recent baseline.\n\n![Ramka Air view with separate tiles for CO₂, PM2.5, VOC and NOₓ](/previews/ramka-air-readings.webp)\n\n*Ramka’s Air view with example readings and configurable colours.*\n\n## Put the window on the same timeline\n\nThe Ramka screen in this example shows 806 ppm. Tap that reading and select **24 h** to\nsee what happened earlier. The blue line is the CO₂ reading. The green bands mark\nperiods when the example window was open.\n\n![Ramka CO₂ chart with two green bands showing when the window was open](/previews/ramka-co2-window.webp)\n\nOn this fictional day, CO₂ rises before the first opening, falls while the window is open,\nand rises again later. The chart lets you compare the timing. People entering or leaving the\nroom and changes in mechanical ventilation can also affect the line. The **4 h** view gives\nyou a closer look at one event.\n\n## Try it with one room\n\n1. Add a CO₂ sensor to Home Assistant. With a Ruuvi Air, use Ruuvi BLE and confirm the CO₂\n   entity appears.\n2. Use an existing window contact or add one in the same room. Keep history for both entities\n   in Home Assistant Recorder.\n3. Map the readings to Ramka’s Air view and pair the CO₂ sensor and contact in\n   `trend_events`. Open the chart on the tablet and check that an opening appears\n   where you expect it.\n\nOnce the chart is in place, compare a few ordinary days. A reading from a quiet evening\nand one from a room full of people give you different context, even at the same temperature.\nFor hardware and setup steps, see [Know your air quality](/how-to/know-your-air-quality/)."
+    },
     {
       "slug": "set-up-m5stack-atom-home-assistant",
       "title": "Set up an M5Stack Atom in Home Assistant",
@@ -2612,6 +2916,54 @@
       "credit": "DomoSenso",
       "license": "Apache-2.0",
       "scope": "fictional"
+    },
+    {
+      "path": "/previews/ramka-air-readings.webp",
+      "alt": "Ramka Air view with tiles for CO₂, PM2.5, VOC and NOₓ",
+      "kind": "screenshot",
+      "credit": "DomoSenso",
+      "license": "Apache-2.0",
+      "scope": "fictional",
+      "sourceTag": "ramka/0.33.0",
+      "sourceCommit": "ec791fb291a95ca5ab743709af19631e8ab3a4d5",
+      "width": 1152,
+      "height": 580
+    },
+    {
+      "path": "/previews/ramka-co2-window.webp",
+      "alt": "Ramka chart showing 24 hours of CO₂ and two window-opening periods",
+      "kind": "screenshot",
+      "credit": "DomoSenso",
+      "license": "Apache-2.0",
+      "scope": "fictional",
+      "sourceTag": "ramka/0.33.0",
+      "sourceCommit": "ec791fb291a95ca5ab743709af19631e8ab3a4d5",
+      "width": 1200,
+      "height": 760
+    },
+    {
+      "path": "/previews/pocket-air.webp",
+      "alt": "Pocket Climate and air screen with living-room CO₂ and air score",
+      "kind": "screenshot",
+      "credit": "DomoSenso",
+      "license": "Apache-2.0",
+      "scope": "fictional",
+      "sourceTag": "pocket/0.4.0",
+      "sourceCommit": "011905f4f8cf04851a42064690391a28e285edcb",
+      "width": 780,
+      "height": 1400
+    },
+    {
+      "path": "/previews/floorplan-wifi.webp",
+      "alt": "Floorplan 5 GHz coverage map with stronger signal in the living room and office and weaker signal in the hallway and bedroom",
+      "kind": "screenshot",
+      "credit": "DomoSenso",
+      "license": "Apache-2.0",
+      "scope": "fictional",
+      "sourceTag": "floorplan/0.7.0",
+      "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "width": 1124,
+      "height": 912
     },
     {
       "path": "/previews/plants.svg",

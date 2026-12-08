@@ -1,21 +1,25 @@
 ---
 slug: know-your-air-quality
 title: Know your air quality
-description: Know when to open a window. One air monitor shows CO₂, fine dust and an air-quality score on your phone and a wall tablet.
+description: See CO₂ and fine particles on a wall tablet or phone. Compare their history with window openings recorded in Home Assistant.
 components:
 - climate-air
+- ramka
+- pocket
 devices:
 - ruuvi-air
 status: published
-updated: '2026-10-29'
+updated: '2026-12-08'
 sources:
-- https://github.com/zerostorypoints/domosenso/tree/df34993199025856eeac590f959ae54e2a02cd62/components/climate-air
+- https://github.com/zerostorypoints/domosenso/tree/ba7e298f44abc806b31aa450f2a2433f3a44a3cb/components/climate-air
+- https://github.com/zerostorypoints/domosenso/blob/f5583efc7b0909dc2036a7a8ff1169fbe880aef5/components/ramka/README.md#air-reading-history-with-events
+- https://www.home-assistant.io/integrations/ruuvitag_ble/
 branches:
 - situation: No air monitor yet
-  needs: A Ruuvi Air and one Bluetooth proxy within range (an M5Stack Atom Lite with the proxy firmware of the bermuda-presence component), unless you already have one.
-  wiring: None. The monitor and the proxy each plug into USB power.
+  needs: A Ruuvi Air and Bluetooth coverage from Home Assistant or a compatible Bluetooth proxy.
+  wiring: The monitor uses USB power. A proxy, if needed, can also run on USB power.
   supported: 'yes'
-  prompt: Add the air part of the climate-air component to my home with my Ruuvi Air, prepare the Bluetooth proxy firmware from the bermuda-presence component for one Atom Lite near it (I will flash it myself), show the air on my wall tablet, and stop before production so I can check it on staging.
+  prompt: Add the air part of the climate-air component to my home with my Ruuvi Air. Check my Home Assistant Bluetooth coverage first. If I need a proxy, prepare the firmware for an Atom Lite without flashing it. Show the air readings in Ramka and stop before production so I can check them on staging.
 - situation: A CO₂ or air-quality sensor already in Home Assistant, another brand
   needs: Nothing new. The component reads the CO₂, fine-dust and index sensors Home Assistant already shows; only the Ruuvi Air has been tested.
   wiring: None.
@@ -23,13 +27,20 @@ branches:
   prompt: Add the air part of the climate-air component to my home using the air-quality sensor I already have in Home Assistant, and stop before production so I can check it on staging.
 ---
 
-Stale air is easy to miss and easy to measure: a CO₂ reading tells you when to open a window, and
-above about 1000 ppm most people notice it as tiredness or a stuffy room. One air monitor in the
-room you spend most time in, read by Home Assistant, puts that number on your phone and on a wall
-tablet, next to fine dust and an overall air-quality score.
+Watch how CO₂ rises and falls while a room is in use. The trend can help you see when to check
+ventilation. Particles such as PM2.5 are a separate reading, so give them their own tile if your
+sensor reports them.
 
 If you only want temperature and humidity per room, see
 [Room temperature you can see](/how-to/see-room-temperature/); this guide is about the air itself.
+
+## What it looks like
+
+![Ramka chart showing 24 hours of CO₂ with green bands for two window openings](/previews/ramka-co2-window.webp "Ramka’s 24-hour history, using fictional demo readings")
+
+[Ramka](/components/ramka/) displays the readings on a wall tablet. [Pocket](/components/pocket/)
+shows configured readings on a phone. To add window openings to a chart, map the contact to the
+CO₂ sensor in `trend_events` and retain history for both in Home Assistant Recorder.
 
 ## No air monitor yet
 
@@ -37,25 +48,25 @@ If you only want temperature and humidity per room, see
 
 - A [Ruuvi Air](/devices/ruuvi-air/), a Bluetooth monitor for CO₂, fine dust (PM2.5), VOC, NOx,
   temperature, humidity and pressure.
-- One Bluetooth proxy within range, an [M5Stack Atom Lite](/devices/m5stack-atom-lite/), about
-  €8–15. A proxy you already have from [room presence](/how-to/presence-who-is-home/) also
-  hears the monitor if it is within range; then you buy nothing more.
+- If Home Assistant’s Bluetooth adapter is out of range, use a nearby Bluetooth proxy. An
+  [M5Stack Atom Lite](/devices/m5stack-atom-lite/) running the proxy firmware from
+  [room presence](/how-to/presence-who-is-home/) is one option.
 
-**Wiring.** None. Both run on USB power.
+**Power.** The sensor and the optional Atom Lite run on USB power.
 
 **What your agent does, and what you do.** A new proxy gets its firmware from the
 [bermuda-presence component](/components/bermuda-presence/), the same Bluetooth proxy firmware
-the room-presence guide uses: the agent prepares it for your board and you flash it over USB.
-Home Assistant then discovers the monitor through the proxy; you confirm it, switch on its air-quality score (off by default) and switch off the
-light-level reading the monitor does not have. The agent adds the air part of the
-[climate-air component](/components/climate-air/) and shows the result on your staging Home
-Assistant first.
+the room-presence guide uses. The agent prepares it for your board and you flash it over USB.
+Add the discovered monitor through Ruuvi BLE in Home Assistant. Check which entities are
+available and enable any optional readings you want to use, such as the air-quality score.
+The agent maps those readings to the [Climate & air component](/components/climate-air/)
+and prepares the dashboard in your staging Home Assistant.
 
 **What you get**
 
-- CO₂, PM2.5, VOC and NOx and an air-quality score out of 100, the same score the Ruuvi app shows.
+- CO₂, PM2.5, VOC and NOₓ indices, and the Ruuvi air-quality score when the corresponding entities are available.
 - An air page on the [Ramka](/components/ramka/) wall tablet.
-- History of every figure, so you can see which hours of the day the air gets bad.
+- 4- and 24-hour charts for readings that Home Assistant Recorder keeps.
 
 ## A sensor already in Home Assistant
 

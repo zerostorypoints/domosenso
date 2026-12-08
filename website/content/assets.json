@@ -24,6 +24,54 @@
     "scope": "fictional"
   },
   {
+    "path": "/previews/ramka-air-readings.webp",
+    "alt": "Ramka Air view with tiles for CO₂, PM2.5, VOC and NOₓ",
+    "kind": "screenshot",
+    "credit": "DomoSenso",
+    "license": "Apache-2.0",
+    "scope": "fictional",
+    "sourceTag": "ramka/0.33.0",
+    "sourceCommit": "ec791fb291a95ca5ab743709af19631e8ab3a4d5",
+    "width": 1152,
+    "height": 580
+  },
+  {
+    "path": "/previews/ramka-co2-window.webp",
+    "alt": "Ramka chart showing 24 hours of CO₂ and two window-opening periods",
+    "kind": "screenshot",
+    "credit": "DomoSenso",
+    "license": "Apache-2.0",
+    "scope": "fictional",
+    "sourceTag": "ramka/0.33.0",
+    "sourceCommit": "ec791fb291a95ca5ab743709af19631e8ab3a4d5",
+    "width": 1200,
+    "height": 760
+  },
+  {
+    "path": "/previews/pocket-air.webp",
+    "alt": "Pocket Climate and air screen with living-room CO₂ and air score",
+    "kind": "screenshot",
+    "credit": "DomoSenso",
+    "license": "Apache-2.0",
+    "scope": "fictional",
+    "sourceTag": "pocket/0.4.0",
+    "sourceCommit": "011905f4f8cf04851a42064690391a28e285edcb",
+    "width": 780,
+    "height": 1400
+  },
+  {
+    "path": "/previews/floorplan-wifi.webp",
+    "alt": "Floorplan 5 GHz coverage map with stronger signal in the living room and office and weaker signal in the hallway and bedroom",
+    "kind": "screenshot",
+    "credit": "DomoSenso",
+    "license": "Apache-2.0",
+    "scope": "fictional",
+    "sourceTag": "floorplan/0.7.0",
+    "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+    "width": 1124,
+    "height": 912
+  },
+  {
     "path": "/previews/plants.svg",
     "alt": "Illustration of plant care with fictional readings",
     "kind": "illustration",
