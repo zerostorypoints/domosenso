@@ -58,6 +58,8 @@
       "nothingToDo": "Nothing to do"
     },
     "clock": {
+      "screen_client": "Screen won't wake",
+      "screen_client_since": "since {time}",
       "wind": "wind {speed} {unit}",
       "wind_judged": "{level}, {speed} km/h",
       "wind_gust": "gusts {gust}",

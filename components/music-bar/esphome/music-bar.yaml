@@ -5,7 +5,8 @@
 # as events.
 #
 # hardware.yaml holds the board and its parts, protocol.yaml the API actions and the event,
-# ui.yaml the screen (bar_ui in music_bar_components/).
+# ui.yaml the screen (bar_ui in music_bar_components/). The radar is a second package, radar.yaml,
+# that the device file adds beside this one; a bar without a radar leaves it out.
 #
 # Shared as a remote package; it reads no secret (Wi-Fi, API key and OTA encryption live in the
 # device file).

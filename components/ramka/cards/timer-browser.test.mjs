@@ -282,3 +282,23 @@ for(const state of ['active','paused'])test(`same playing helper becoming ${stat
  x.hass.states['timer.demo']={state};x.controller.updateHass(x.hass);assert.equal(x.controller.playing,null);
  pending.resolve(snapshot(fact({state})));await flush();await x.advance(35000);assert.deepEqual(x.sound.plays,[30]);
 });
+
+// A browser's timer functions throw "Illegal invocation" unless called on the global object; Node's
+// do not. Without injected timers the controller must call the real ones the browser's way.
+test('default timers are called on the global object, as a browser requires', t => {
+  const names=['setInterval','clearInterval','setTimeout','clearTimeout'];
+  const saved=Object.fromEntries(names.map(name=>[name,globalThis[name]]));
+  for(const name of names){
+    const real=saved[name];
+    globalThis[name]=function(...args){
+      if(this!==undefined&&this!==globalThis)throw new TypeError('Illegal invocation');
+      return real(...args);
+    };
+  }
+  t.after(()=>Object.assign(globalThis,saved));
+  const controller=new TimerBrowser({window:new EventTarget(),document:Object.assign(new EventTarget(),{visibilityState:'visible'}),
+    sound:{close(){},stop(){}}});
+  controller.configure(['timer.demo']);
+  controller.connect();
+  controller.disconnect();
+});

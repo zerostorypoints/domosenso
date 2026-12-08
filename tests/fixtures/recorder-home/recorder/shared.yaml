@@ -1,0 +1,11 @@
+# Shared by every Home Assistant of the home.
+exclude:
+  entity_globs:
+    # LD2410 radar tuning streams: each gate reports about once a second in engineering mode.
+    - sensor.*_g?_move_energy
+    - sensor.*_g?_still_energy
+    # Bermuda distance sensors.
+    - sensor.*_distance_to_*
+keep:
+  - binary_sensor.office_window_contact
+  - sensor.office_co2

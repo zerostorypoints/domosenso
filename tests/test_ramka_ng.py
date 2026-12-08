@@ -193,7 +193,8 @@ def test_classic_mode_movers_carry_frontend_condition(tmp_path):
     movers = [("script", k) for k, s in pkg["script"].items() if _mode_targets(s, p) & {"controls", "calendar"}]
     movers += [("automation", a["id"]) for a in pkg["automation"] if _mode_targets(a.get("actions"), p) & {"controls", "calendar"}]
     assert ("script", f"{p}_show_controls") in movers and ("script", f"{p}_show_calendar") in movers
-    named = [("script", f"{p}_{k}") for k in ("ambient_loop", "view_step", "paused_views", "music_turn", "pause")]
+    # paused_views is left out: since 0.37.0 it only stops (deprecated), nothing to guard.
+    named = [("script", f"{p}_{k}") for k in ("ambient_loop", "view_step", "music_turn", "pause")]
     named += [("automation", f"{p}_ambient_watchdog")]
     for kind, key in movers + named:
         assert _first_condition(pkg, kind, key) == want, (kind, key)
@@ -308,7 +309,7 @@ def test_frontend_switch_stops_the_classic_scripts_and_presses_reload(tmp_path):
         assert a["action"] == "script.turn_off"
         e = a["target"]["entity_id"]
         stopped |= set(e if isinstance(e, list) else [e])
-    assert stopped == {f"script.{p}_{k}" for k in ("ambient_loop", "music_turn", "paused_views")}
+    assert stopped == {f"script.{p}_{k}" for k in ("ambient_loop", "music_turn")}
     # Then the reload button: the tablet's page (classic corner-taps or ramka-app) goes to its start page.
     assert press == {"action": "input_button.press", "target": {"entity_id": f"input_button.{p}_reload"}}
     manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))

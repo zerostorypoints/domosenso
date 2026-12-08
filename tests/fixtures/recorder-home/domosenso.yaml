@@ -1,0 +1,13 @@
+# A minimal home with a recorder policy (SPEC-071): render writes
+# home-assistant/packages/domosenso_recorder.yaml from the two rule files below.
+catalog: ../../..
+config_dir: home-assistant
+esphome_dir: esphome
+targets: {}
+components: {}
+recorder:
+  purge_keep_days: 400
+  commit_interval: 5
+  rules:
+    - recorder/shared.yaml
+    - domosenso/recorder.local.yaml

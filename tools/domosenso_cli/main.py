@@ -37,6 +37,8 @@ COMMANDS: dict[str, str | None] = {
     "private": "domosenso_cli.private",
     "thresholds": "domosenso_cli.thresholds",
     "areas": "domosenso_cli.areas",
+    "recorder": "domosenso_cli.recorder",
+    "traffic": "domosenso_cli.traffic",
 }
 
 SUMMARIES = {
@@ -59,6 +61,8 @@ SUMMARIES = {
     "private": "link the home's private files from its folder outside the repository",
     "thresholds": "the Ramka's limits and comfort ranges beside climate-air's, before sharing them",
     "areas": "the home's areas, their type and main sensors as Pocket sees them",
+    "recorder": "check the home's recorder policy against a running Home Assistant",
+    "traffic": "measure which entities load Home Assistant and advise",
 }
 
 

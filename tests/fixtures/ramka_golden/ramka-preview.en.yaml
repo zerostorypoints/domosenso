@@ -48,6 +48,8 @@ views:
             cards:
               - type: custom:clock-weather-card
                 weather: weather.forecast_home
+                # SPEC-070: a screen that cannot wake, said on the wall.
+                health: binary_sensor.ramka_screen_client_problem
                 forecast: 4
                 # SPEC-056 amendment 1: the most severe weather warning in the condition line, while the
                 # weather banner is on (its setting); the floating banner stays off this page.
@@ -1247,6 +1249,8 @@ views:
               # forecast card spends its space on the coming days.
               - type: custom:clock-weather-card
                 weather: weather.forecast_home
+                # SPEC-070: a screen that cannot wake, said on the wall.
+                health: binary_sensor.ramka_screen_client_problem
                 grid_options: {columns: 20, rows: 4}
               # Mains draw and voltage behind the player: the two live values large, and the voltage
               # of the last hour as a smoothed line. A tap opens their history (0.29.0).

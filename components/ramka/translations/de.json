@@ -58,6 +58,8 @@
       "nothingToDo": "Nichts zu erledigen"
     },
     "clock": {
+      "screen_client": "Bildschirm bleibt dunkel",
+      "screen_client_since": "seit {time}",
       "wind": "Wind {speed} {unit}",
       "wind_judged": "{level}, {speed} km/h",
       "wind_gust": "Böen {gust}",

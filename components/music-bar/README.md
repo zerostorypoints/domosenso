@@ -25,8 +25,9 @@ release hold (`.github/release-hold`); the hold comes off after the bench sessio
 - **The panel:** SpotPear 8.8-inch DSI TOUCH A (480x1920, GT911-compatible touch), a 15-to-22-pin
   DSI cable and its 2-pin power lead:
   [devices/spotpear-8.8-dsi-touch-a.md](../../devices/spotpear-8.8-dsi-touch-a.md).
-- **The radar:** an HLK-LD2450 and four jumper wires. Without it the bar works, with no listeners
-  and no dimming for presence.
+- **The radar (optional):** an HLK-LD2450 and four jumper wires. Without it the bar works, with no
+  listeners and no dimming for presence; set `radar: false` on the node (below) so the firmware
+  leaves the radar out.
 - **Power:** one USB-C 5 V supply of 3 A into the board's USB-C port. The estimated draw is about
   1.1 A (panel 0.5 A by its label); it is not measured yet.
 - **Home Assistant 2026.9 or newer**, Container or Home Assistant OS, with the ESPHome integration
@@ -34,7 +35,9 @@ release hold (`.github/release-hold`); the hold comes off after the bench sessio
   shows the player's own readings.
 - **ESPHome 2026.11.2** (`uvx esphome@2026.11.2`), a USB-C data cable and a clone of this catalog
   for the first flash. The catalog's pinned ESPHome 2026.9.1 rejects the board's `esp32_hosted`
-  block; the component is tested with 2026.11.2 only.
+  block; the component is tested with 2026.11.2 only. `hardware.yaml` builds it with ESP-IDF 6.1.1,
+  not 2026.11's default 5.5.6: on 5.5.6 the display's PPA rotation can hang and the task watchdog
+  then resets the bar every few minutes (esphome/esphome#23694).
 
 ## Wiring
 
@@ -73,7 +76,7 @@ domosenso add music-bar@0.1.0
 ```
 
 `add` writes `domosenso/music-bar.inputs.yaml` with one input, `nodes`: one entry per bar,
-`{name, bar_id, friendly_name?, area?, ha_url?}`:
+`{name, bar_id, friendly_name?, area?, ha_url?, radar?}`:
 
 | key | what |
 |---|---|
@@ -82,6 +85,7 @@ domosenso add music-bar@0.1.0
 | `friendly_name` | the device's name in Home Assistant; its entity ids start with it |
 | `area` | the Home Assistant area of the device |
 | `ha_url` | where the bar fetches a cover Home Assistant gives as a relative URL, e.g. `http://homeassistant.local:8123`. Without it the bar uses the address Home Assistant connects from, on port 8123; set it for another port, TLS or a proxy |
+| `radar` | `false` for a bar without the LD2450: the device file then leaves out `radar.yaml`, so the bar has no radar UART and no `target_*` entities. Default `true` |
 
 It then writes each bar's device file once, `<esphome_dir>/<name>.yaml`, which is the home's from
 then on. The device file reads `wifi_ssid`, `wifi_password` and `api_encryption_key` from the
@@ -96,7 +100,8 @@ port. From a catalog checkout at the component's tag (`git checkout music-bar/0.
 uvx --from esphome==2026.11.2 esphome run components/music-bar/esphome/music-bar.factory.yaml --device <port>
 ```
 
-The factory image is the bar firmware plus Improv over USB serial and a fallback access point.
+The factory image is the bar firmware plus Improv over USB serial and a fallback access point. It
+has no radar; the device file adds it with the first update over the air.
 Give it the Wi-Fi: open https://web.esphome.io with the bar on USB and choose *Connect* → the
 Wi-Fi, or join the bar's own access point (`music-bar-<mac>`) and pick the network in its captive
 portal. The node is then `music-bar-<mac>.local` on the network.
@@ -194,6 +199,9 @@ model, the settings, the values and the screen mode.
 | right half | tap | next page or component (`tap/page`) |
 | dimmed or dark screen | any touch | wakes the screen for `wake_s` (`wake`), nothing else |
 
+On the right half a heading longer than two lines moves up one line at a time and its page waits
+until the last line has shown; the footer gives that time instead of the usual 3 or 4 s.
+
 A volume gesture moves at most `max_gesture` (10) from where it started and never above `ceiling`
 (60). The bar checks this and Home Assistant checks it again. The bar sends at most 5 volume events
 a second, the last value always.
@@ -207,7 +215,7 @@ dims a lit screen after a minute.
 ## Bench tool: bringup.yaml
 
 `esphome/bringup.yaml` is the bring-up firmware of the hardware, kept for checking a new unit or a
-fault: the same `hardware.yaml` with two test pages in place of the UI. Page 0 is the radar from
+fault: the same `hardware.yaml` and `radar.yaml` with two test pages in place of the UI. Page 0 is the radar from
 above (targets with x, y and speed, a trail and a map of where people have been); page 1 colour
 bars, a 1 px frame and corner marks. A tap logs its coordinates and switches pages. It holds its
 own Wi-Fi and OTA and talks to no Home Assistant. From `components/music-bar/esphome/`, with a

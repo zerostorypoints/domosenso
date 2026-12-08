@@ -14,7 +14,11 @@ devices:
     - kind: music-bar-display
       recommend: [esp32-p4-nano-wifi6-db]
       count: "1 per node"
-      note: "the ESP32-P4-NANO-WIFI6-DB with the SpotPear 8.8-DSI-TOUCH-A panel and an HLK-LD2450 radar on its header; the only build of 0.1.0; flashed over USB once, then over the air"
+      note: "the ESP32-P4-NANO-WIFI6-DB with the SpotPear 8.8-DSI-TOUCH-A panel; the only build of 0.1.0; flashed over USB once, then over the air"
+  optional:
+    - kind: mmwave-radar
+      feature: radar
+      note: "an HLK-LD2450 on the board's header P2 (README, \"Wiring\"): counts the listeners on the sofa; without it, no listeners and no dimming for presence. The node's `radar: false` leaves its package out"
 
 host:
   installs: [container, haos]
@@ -31,7 +35,7 @@ integrations:
 # bar_id is required: it must equal the bar's `id` in domosenso_frame's `bars:`.
 inputs:
   nodes:
-    type: "list[{name: slug, bar_id: slug, friendly_name?: string, area?: area_name, ha_url?: string}]"   # bar_id: [a-z][a-z0-9_]{0,39}, checked by the device template
+    type: "list[{name: slug, bar_id: slug, friendly_name?: string, area?: area_name, ha_url?: string, radar?: bool}]"   # bar_id: [a-z][a-z0-9_]{0,39}, checked by the device template; radar: default true
     example: [{name: music-bar-living-room, bar_id: living_room_bar, friendly_name: Living room bar, area: Living room}]
 
 assistant:
@@ -45,6 +49,7 @@ artifacts:
   esphome:
     packages:                             # remote packages, github://zerostorypoints/domosenso/components/music-bar/esphome/<file>@music-bar/<version>
       - {file: esphome/music-bar.yaml, project: domosenso.music-bar}
+      - {file: esphome/radar.yaml, feature: radar}   # beside music-bar.yaml unless the node has `radar: false`
     factory: esphome/music-bar.factory.yaml   # the firmware plus Improv over USB: what a board gets with the first flash
     instance: examples/demo-home/esphome/<name>.yaml
     devices:
@@ -57,10 +62,10 @@ artifacts:
 # name); the listeners entity and the bar's settings are domosenso_frame's (its README, "Music bar").
 provides:
   entities:
-    - {id: "sensor.<bar>_target_<n>_x", stability: additive-only, from: esphome, note: "n = 1..3; the LD2450 target's x in mm (positive to the radar's left as seen from the room); an empty target reads 0, 0 and is not a person. domosenso_frame's listeners read these"}
-    - {id: "sensor.<bar>_target_<n>_y", stability: additive-only, from: esphome, note: "n = 1..3; the LD2450 target's distance ahead of the radar in mm"}
-    - {id: "sensor.<bar>_target_<n>_speed", stability: additive-only, from: esphome, note: "n = 1..3; cm/s"}
-    - {id: "sensor.<bar>_target_count", stability: additive-only, from: esphome}
+    - {id: "sensor.<bar>_target_<n>_x", stability: additive-only, from: esphome, note: "only with the radar; n = 1..3; the LD2450 target's x in mm (positive to the radar's left as seen from the room); an empty target reads 0, 0 and is not a person. domosenso_frame's listeners read these"}
+    - {id: "sensor.<bar>_target_<n>_y", stability: additive-only, from: esphome, note: "only with the radar; n = 1..3; the LD2450 target's distance ahead of the radar in mm"}
+    - {id: "sensor.<bar>_target_<n>_speed", stability: additive-only, from: esphome, note: "only with the radar; n = 1..3; cm/s"}
+    - {id: "sensor.<bar>_target_count", stability: additive-only, from: esphome, note: "only with the radar"}
     - {id: "light.<bar>_backlight", stability: additive-only, from: esphome, note: "the panel's backlight; the bar sets it from the screen mode Home Assistant sends (on, dim, off)"}
     - {id: "sensor.<bar id>_listeners", stability: additive-only, from: domosenso_frame, note: "only for a bar with `listeners:`; state the people counted, attributes in_spot, people [{x_m, y_m, distance_to_spot_m}], updated; <bar id> is the `bars:` id"}
   events:

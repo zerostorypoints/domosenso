@@ -8,7 +8,8 @@
 #   catalog_check --strict,
 #   tools/ha-check.sh for every component with a Home Assistant part (ha/, templates/ or
 #   artifacts.ha_instance), tools/esphome-check.sh for every component with esphome/,
-#   home staging and Ramka screen startup runtime acceptance. Demo acceptance is separate opt-in.
+#   tools/recorder-check.sh (the recorder policy fixture, SPEC-071), home staging and Ramka screen
+#   startup runtime acceptance. Demo acceptance is separate opt-in.
 #
 #   tools/check-all.sh [--local]
 # --local excludes HA/ESPHome runtime checks and never reports a full pass.
@@ -117,6 +118,7 @@ background "ha-check ramka (rooms from the home inputs)" env INPUTS="$ROOT/tests
 background "ha-check ramka (shared thresholds)" env INPUTS="$ROOT/tests/fixtures/ramka-shared-thresholds.yaml" tools/ha-check.sh ramka
 # ramka 0.19.0: the air input as two rooms, a page each (SPEC-042).
 background "ha-check ramka (air rooms)" env INPUTS="$ROOT/tests/fixtures/ramka-air-rooms.yaml" tools/ha-check.sh ramka
+background "recorder-check (SPEC-071 fixture home)" tools/recorder-check.sh
 collect
 fi
 echo "skip demo acceptance (opt-in: run-demo PR label or explicit local demo command)"

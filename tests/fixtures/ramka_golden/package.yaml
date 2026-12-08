@@ -1258,12 +1258,80 @@ template:
           declared_links: "{{ trigger.event.data.declared_links | default([]) }}"
           links: "{{ trigger.event.data.links | default({}) }}"
 
+  # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.
+  # Its local push channel can die while its sensors keep arriving over the webhook; then every
+  # notify.mobile_app_* call raises and the screen cannot wake. Set by event ramka_screen_client
+  # {ok, source} from script.ramka_screen_on and script.ramka_screen_client_probe; unknown until
+  # the first of them runs, kept over a restart.
+  - triggers:
+      - trigger: event
+        event_type: ramka_screen_client
+    binary_sensor:
+      - name: "Ramka screen client problem"
+        unique_id: ramka_screen_client_problem
+        default_entity_id: binary_sensor.ramka_screen_client_problem
+        device_class: problem
+        state: "{{ not (trigger.event.data.ok | default(false)) }}"
+        attributes:
+          component: ramka
+          source: "{{ trigger.event.data.source | default('') }}"
+          last_ok: >-
+            {{ now().isoformat() if trigger.event.data.ok | default(false) else this.attributes.last_ok | default(none) }}
+          last_failure: >-
+            {{ this.attributes.last_failure | default(none) if trigger.event.data.ok | default(false) else now().isoformat() }}
+          failures: >-
+            {{ 0 if trigger.event.data.ok | default(false) else (this.attributes.failures | default(0) | int) + 1 }}
+
 # Screen scripts. Each step is one Companion notification command
 # (https://companion.home-assistant.io/docs/notifications/notification-commands). Both scripts
 # return quietly while the tablet is not registered yet (no battery sensor → no device).
 script:
+  # The guard every caller uses (SPEC-070): runs the send, records in
+  # binary_sensor.ramka_screen_client_problem whether the Companion app accepted it, and ends
+  # its own run with an error when it did not (the trace shows it). A caller carries on either
+  # way (HA 2026.9: a called script's stop with error does not stop the caller; checked on a
+  # mobile_app registration without a push channel); only a delivered send answers sent: true,
+  # which the startup retry waits for. A send skipped by its guard (no tablet registered yet)
+  # records nothing.
   ramka_screen_on:
     alias: "Ramka screen on"
+    icon: mdi:tablet
+    mode: single
+    sequence:
+      - variables:
+          screen_send_failed: true
+          screen_send_result: {}
+      - sequence:
+          - action: script.ramka_screen_send
+            response_variable: screen_send_response
+          - variables:
+              screen_send_failed: false
+              screen_send_result: "{{ screen_send_response if screen_send_response is mapping else {} }}"
+        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_failed or screen_send_result.get('sent', false) }}"
+        then:
+          - event: ramka_screen_client
+            event_data:
+              ok: "{{ not screen_send_failed }}"
+              source: screen_on
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_failed }}"
+        then:
+          - stop: "The screen client did not accept the screen policy"
+            error: true
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_result.get('sent', false) }}"
+        then:
+          - stop: "Screen policy sent"
+            response_variable: screen_send_result
+
+  # The send itself; call script.ramka_screen_on, which records whether it arrived.
+  ramka_screen_send:
+    alias: "Ramka screen send"
     icon: mdi:tablet
     mode: single
     sequence:
@@ -1654,7 +1722,7 @@ script:
         description: 1 for the next view, -1 for the previous one.
         example: 1
       ticker:
-        description: True when the pause's own ticker steps, so it is not restarted by its own step.
+        description: Ignored since 0.37.0, when the pause stopped turning the views; accepted until 0.38.0.
         example: false
     sequence:
       - condition: state
@@ -1675,7 +1743,7 @@ script:
                 data:
                   value: >-
                     {% set n = 3 %}{% set per = states('input_number.ramka_plants_per_page') | int(6) %}{% set per = per if per > 0 else 6 %}{% set pages = (n + per - 1) // per + ((n + 6) // 7 if n > 4 else 0) %}{% set step = step | int(1) %}{{ ((states('input_number.ramka_plants_page') | int(0)) + step) % ([pages, 1] | max) }}
-              # Running: the page starts again with its full time; paused, the pause's ticker goes on from it.
+              # Running: the page starts again with its full time; paused, it stays until the next swipe.
               - if:
                   - condition: state
                     entity_id: input_boolean.ramka_paused
@@ -1705,7 +1773,7 @@ script:
                     timeout: 5
                     continue_on_timeout: true
               - action: script.ramka_photo_show
-              # Running: the page starts again with its full time; paused, the pause's ticker goes on from it.
+              # Running: the page starts again with its full time; paused, it stays until the next swipe.
               - if:
                   - condition: state
                     entity_id: input_boolean.ramka_paused
@@ -1714,18 +1782,6 @@ script:
                   - action: script.turn_on
                     target:
                       entity_id: script.ramka_ambient_loop
-      # Paused: the views keep turning from this step on (script ramka_paused_views), a full time
-      # after it, unless this step is the ticker's own.
-      - if:
-          - condition: state
-            entity_id: input_boolean.ramka_paused
-            state: "on"
-          - condition: template
-            value_template: "{{ not (ticker | default(false)) }}"
-        then:
-          - action: script.turn_on
-            target:
-              entity_id: script.ramka_paused_views
   # The series' photo on screen (SPEC-026), a new series first when it is over or empty: the photos
   # stage starts here, and so do a sideways swipe on the photos and a vertical swipe onto them
   # while paused.
@@ -1781,65 +1837,14 @@ script:
           {{ state_attr('sensor.ramka_photo_series', 'photos') == picks and state_attr('sensor.ramka_photo_series', 'index') | int(-1) == 0 }}
         timeout: 5
         continue_on_timeout: true
-  # A pause holds the page, not its views (SPEC-026, owner 2026-12-05): while the rotation is paused
-  # on a page with views, they keep turning at the loop's pace: the series' next photo every
-  # photo_s (a new series when it is over), the plant pages every plants_page_s, the air rooms every
-  # air_page_s (not while the air trend chart holds the room). The step is view_step's. Started and
-  # stopped by automation ramka_paused_views; a step by hand restarts the wait.
+  # Deprecated bridge (SPEC-026, amendment of 2026-12-07): a pause holds the page and its view, so
+  # nothing turns the views while paused. The script stays, doing nothing, until 0.38.0 removes it.
   ramka_paused_views:
     alias: "Ramka paused views"
     icon: mdi:timer-sand
     mode: restart
     sequence:
-      - repeat:
-          while:
-            - condition: state
-              entity_id: input_select.ramka_mode
-              state: ambient
-            - condition: state
-              entity_id: input_boolean.ramka_paused
-              state: "on"
-            - condition: state
-              entity_id: binary_sensor.ramka_music_view
-              state: "off"
-          sequence:
-            - variables:
-                page: "{{ states('input_select.ramka_ambient') }}"
-            # A page without views is looked at again in 5 s: it may have changed.
-            - delay:
-                seconds: >-
-                  {{ {'plants': states('input_number.ramka_plants_page_s') | int(10), 'photos': states('input_number.ramka_photo_s') | int(10)}.get(page, 5) }}
-            - if:
-                - condition: state
-                  entity_id: input_boolean.ramka_paused
-                  state: "on"
-                - condition: state
-                  entity_id: binary_sensor.ramka_music_view
-                  state: "off"
-                - condition: template
-                  value_template: "{{ page == states('input_select.ramka_ambient') and page in ['plants', 'photos'] }}"
-              then:
-                - choose:
-                    # Photos as the loop's photo stage: the next photo of the series with no wrap, so
-                    # photo_show takes a new series when this one is over.
-                    - conditions:
-                        - condition: template
-                          value_template: "{{ page == 'photos' }}"
-                      sequence:
-                        - variables:
-                            index: "{{ state_attr('sensor.ramka_photo_series', 'index') | int(0) }}"
-                        - event: ramka_photo_series
-                          event_data:
-                            index: "{{ index + 1 }}"
-                        - wait_template: "{{ state_attr('sensor.ramka_photo_series', 'index') | int(0) == index + 1 }}"
-                          timeout: 5
-                          continue_on_timeout: true
-                        - action: script.ramka_photo_show
-                  default:
-                    - action: script.ramka_view_step
-                      data:
-                        step: 1
-                        ticker: true
+      - stop: Deprecated in 0.37.0; a pause holds the view.
   # The calendar screen, from the calendar button on the controls. Same hold rules as the
   # controls: no timer while someone is within near_cm, controls_hold_s after leaving. Not while the
   # calendar view is switched off (its buttons hide then too).
@@ -1917,6 +1922,30 @@ script:
           entity_id: input_select.ramka_mode
         data:
           option: ambient
+  # The screen client probe (SPEC-070): a harmless command (the Companion app refreshes its
+  # sensors) through the same channel as the screen commands, recorded like a screen_on.
+  ramka_screen_client_probe:
+    alias: "Ramka screen client probe"
+    icon: mdi:tablet-cellphone
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - condition: template
+        value_template: "{{ states.sensor.dining_tablet_battery_level is not none }}"
+      - variables:
+          probe_failed: true
+      - sequence:
+          - action: notify.mobile_app_dining_tablet
+            data:
+              message: command_update_sensors
+          - variables:
+              probe_failed: false
+        continue_on_error: true
+      - event: ramka_screen_client
+        event_data:
+          ok: "{{ not probe_failed }}"
+          source: probe
+
   ramka_screen_off:
     alias: "Ramka screen off"
     icon: mdi:tablet-off
@@ -3306,6 +3335,75 @@ automation:
         target:
           entity_id: script.ramka_ambient_loop
 
+  # The screen client check (SPEC-070). The probe runs every probe_minutes and two minutes after
+  # a start (Companion reconnects its push channel after Home Assistant is up).
+  - id: ramka_screen_client_probe
+    alias: "Ramka screen client probe"
+    description: "Every 5 minutes and after a start: check that the Companion app accepts commands."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: homeassistant
+        id: start
+        event: start
+    actions:
+      - if:
+          - condition: trigger
+            id: start
+        then:
+          - delay: "00:02:00"
+      - action: script.ramka_screen_client_probe
+
+  # Lost: probe every 30 s for retry_minutes, so a client that comes back is seen at once; after
+  # that the regular probe goes on.
+  - id: ramka_screen_client_recover
+    alias: "Ramka screen client recover"
+    description: "Screen client lost: probe every 30 s for 10 minutes."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_screen_client_problem
+        to: "on"
+    actions:
+      - repeat:
+          sequence:
+            - delay: "00:00:30"
+            - action: script.ramka_screen_client_probe
+          until:
+            - condition: template
+              value_template: >-
+                {{ is_state('binary_sensor.ramka_screen_client_problem', 'off')
+                   or repeat.index >= 20 }}
+
+  # Back: presence may have moved the frame out of off while the screen could not wake. Wake it now.
+  - id: ramka_screen_client_back
+    alias: "Ramka screen client back"
+    description: "Screen client back while the frame is not off: wake the screen."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_screen_client_problem
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+    actions:
+      - action: logbook.log
+        data:
+          name: Ramka
+          message: "screen client back, screen woken"
+          entity_id: binary_sensor.ramka_screen_client_problem
+      - action: script.ramka_screen_on
+        continue_on_error: true
+
   # Auto brightness: follow the light sensor while the screen is on. The target changes only
   #    when the lux reading does (once a minute at most), and small steps are skipped.
   - id: ramka_auto_brightness
@@ -3614,40 +3712,6 @@ automation:
           entity_id: input_select.ramka_music_eq
         data:
           option: "—"
-  # script.ramka_paused_views runs while the rotation is paused with the music view off, and starts
-  # again on a new page (or a new pause); it stops with resume, the screen leaving ambient or the music.
-  - id: ramka_paused_views
-    alias: "Ramka paused views"
-    description: "A pause on a page with views: the views keep turning; resume, the music or leaving ambient stop it."
-    mode: restart
-    triggers:
-      - trigger: state
-        entity_id:
-          - input_boolean.ramka_paused
-          - input_select.ramka_ambient
-          - input_select.ramka_mode
-          - binary_sensor.ramka_music_view
-      - trigger: homeassistant
-        event: start
-    actions:
-      - if:
-          - condition: state
-            entity_id: input_select.ramka_mode
-            state: ambient
-          - condition: state
-            entity_id: input_boolean.ramka_paused
-            state: "on"
-          - condition: state
-            entity_id: binary_sensor.ramka_music_view
-            state: "off"
-        then:
-          - action: script.turn_on
-            target:
-              entity_id: script.ramka_paused_views
-        else:
-          - action: script.turn_off
-            target:
-              entity_id: script.ramka_paused_views
   # The screen off ends a pause (SPEC-026): whoever comes next gets the rotation.
   - id: ramka_pause_end
     alias: "Ramka pause end"
@@ -3878,3 +3942,37 @@ automation:
           message: >-
             Battery at {{ states('sensor.dining_tablet_battery_temperature') }} °C. Pull the charger
             until it has cooled; HA has no plug to do it.
+  # The screen client lost for alert_minutes (SPEC-070), and back after such an alert.
+  - id: ramka_screen_client_failed
+    alias: "Ramka screen client failed"
+    description: "The tablet has not accepted screen commands for 15 minutes, or accepts them again: send an alert."
+    mode: single
+    triggers:
+      - trigger: state
+        id: lost
+        entity_id: binary_sensor.ramka_screen_client_problem
+        to: "on"
+        for:
+          minutes: 15
+      - trigger: state
+        id: back
+        entity_id: binary_sensor.ramka_screen_client_problem
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'lost'
+             or trigger.from_state.last_changed <= now() - timedelta(minutes=15) }}
+    actions:
+      - action: notify.mobile_app_alex_phone
+        data:
+          title: "Ramka"
+          message: >-
+            {% if trigger.id == 'lost' %}
+            The tablet has not accepted screen commands since
+            {{ as_local(states.binary_sensor.ramka_screen_client_problem.last_changed).strftime('%H:%M') }}:
+            its screen cannot wake. Open the Companion app on the tablet or restart it.
+            {% else %}
+            The tablet accepts screen commands again.
+            {% endif %}
