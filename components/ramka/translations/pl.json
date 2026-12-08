@@ -379,7 +379,26 @@
       "inferred_completed": "Czas upłynął, gdy Home Assistant był niedostępny",
       "dismiss": "Wycisz alarm",
       "sound_enable": "Włącz dźwięk tutaj · tylko na widocznym ekranie, bez alarmu w tle",
-      "sound_enabled": "Dźwięk włączony tutaj · tylko na widocznym ekranie, bez alarmu w tle"
+      "sound_enabled": "Dźwięk włączony tutaj · tylko na widocznym ekranie, bez alarmu w tle",
+      "ready": "Gotowy",
+      "running": "Odlicza",
+      "ringing": "Dzwoni",
+      "times_up": "Czas minął",
+      "of": "z {total}",
+      "ends": "koniec {time}",
+      "ended": "zakończono {time}",
+      "start": "Start",
+      "pause": "Wstrzymaj",
+      "resume": "Wznów",
+      "cancel": "Anuluj",
+      "shorter": "Krócej",
+      "longer": "Dłużej",
+      "plus_minute": "+1 min",
+      "turn_off": "Wyłącz",
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "hours_minutes": "{h} h {m} min",
+      "open_controls": "{name}, zostało {time}. Otwórz sterowanie"
     },
     "weather": {
       "level": {

@@ -100,12 +100,12 @@
           [%- if actions %]
 [[ action_cards(false, 3) ]]
           [%- endif %]
+          # SPEC-073: the timer is a tile of the Home group, the size of the appliance tiles.
           [%- for timer in timers %]
-          - type: tile
+          - type: custom:timer-tile-card
             entity: [[ timer.entity | yaml ]]
             name: [[ timer.label | yaml ]]
-            tap_action: {action: more-info}
-            icon: mdi:timer-outline
+            grid_options: {columns: 6, rows: 3}
           [%- endfor %]
       [%- if covers %]
       - type: grid

@@ -19,7 +19,7 @@ test('labels are text, click uses existing HA more-info, disconnect removes inte
  document.body.append(card);
  card.hass={language:'en',states:{'timer.demo':{state:'paused',attributes:{remaining:'0:01:05'}}}};
  assert.equal(card.shadowRoot.querySelector('img'),null);
- assert.match(card.shadowRoot.textContent,/<img src=x>/);
+ assert.match(card.shadowRoot.querySelector('.timer').getAttribute('aria-label'),/<img src=x>/);
  assert.match(card.shadowRoot.textContent,/1:05/);
  let detail;card.addEventListener('hass-more-info',e=>detail=e.detail);
  card.shadowRoot.querySelector('button').click();
@@ -112,4 +112,38 @@ test('bridge absent keeps active count unavailable and core more-info usable',as
  card.hass={states:{'timer.demo':{state:'active',attributes:{finishes_at:'2040-01-01T00:00:00Z'}}},callWS:async()=>{throw Error('unknown_command');}};await settle();
  assert.match(card.shadowRoot.querySelector('.timer').textContent,/Unavailable/);assert.equal(card.shadowRoot.querySelector('.sound'),null);
  let opened=false;card.addEventListener('hass-more-info',()=>{opened=true;});card.shadowRoot.querySelector('.timer').click();assert.equal(opened,true);
+});
+
+test('SPEC-073: one pill, hidden on the controls, tap shows the controls through the dashboard script',t=>{
+ const card=document.createElement('timer-status-card');
+ card.setConfig({timers:[{entity:'timer.a',label:'A'},{entity:'timer.b',label:'B'}],mode_entity:'input_select.demo_mode',show:'script.demo_show_controls'});
+ document.body.append(card);t.after(()=>card.remove());
+ const calls=[];const states=mode=>({'input_select.demo_mode':{state:mode},'timer.a':{state:'paused',attributes:{remaining:'0:09:00'}},'timer.b':{state:'paused',attributes:{remaining:'0:02:00'}}});
+ card.hass={language:'en',states:states('ambient'),callService:(...a)=>calls.push(a)};
+ const pills=card.shadowRoot.querySelectorAll('.timer');assert.equal(pills.length,1);
+ assert.match(pills[0].textContent,/2:00/);assert.match(pills[0].textContent,/\+1/);assert.equal(pills[0].hidden,false);
+ pills[0].click();assert.deepEqual(calls,[['script','turn_on',{entity_id:'script.demo_show_controls'}]]);
+ card.hass={language:'en',states:states('controls'),callService:()=>{}};assert.equal(card.shadowRoot.querySelector('.timer').hidden,true);
+});
+test('SPEC-073: an older Frame keeps its own badge, a handoff Frame hands the pill to Ramka',t=>{
+ const told=[];const listener=e=>told.push(e.detail);window.addEventListener('domosenso-frame-timer-pill',listener);t.after(()=>window.removeEventListener('domosenso-frame-timer-pill',listener));
+ for(const [host,hidden] of [[{version:1,managed:true},true],[{version:1,managed:true,badgeHandoff:true},false]]){
+  window.__domosensoFrameTimerHost=host;
+  const card=document.createElement('timer-status-card');card.setConfig({timers:[{entity:'timer.demo',label:'Timer'}]});document.body.append(card);
+  card.hass={language:'en',states:{'timer.demo':{state:'paused',attributes:{remaining:'0:01:05'}}}};
+  assert.equal(card.shadowRoot.querySelector('.timer').hidden,hidden);card.remove();
+ }
+ delete window.__domosensoFrameTimerHost;
+ assert.deepEqual(told,[{version:1,drawn:true}]);
+});
+test('SPEC-073: a finished run covers the page with the alarm, +1 min acknowledges and starts a minute',async t=>{
+ const {card,calls}=browserCard(t);await settle();
+ const veil=card.shadowRoot.querySelector('.veil');assert.equal(veil.hidden,false);
+ assert.match(card.shadowRoot.querySelector('.title').textContent,/Time's up/);
+ assert.equal(card.shadowRoot.querySelector('.dismiss').textContent,'Turn off');
+ assert.equal(card.shadowRoot.querySelector('.timer').hidden,true);
+ const services=[];card._hass.callService=(...a)=>services.push(a);
+ card.shadowRoot.querySelector('.snooze').click();await settle();
+ assert.deepEqual(calls.find(r=>r.type.endsWith('_acknowledge')),{type:'domosenso_frame/timer_browser_acknowledge',version:1,subjectId:'subject',runId:'run'});
+ assert.deepEqual(services,[['timer','start',{entity_id:'timer.demo',duration:'0:01:00'}]]);
 });

@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.38.0
+version: 0.39.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -316,7 +316,8 @@ artifacts:
     - cards/screen-frame-card.js  # custom:screen-frame-card, one screen at the tablet's size (preview dashboard)
     - cards/status-card.js
     - cards/tap-button-card.js
-    - cards/timer-status-card.js
+    - cards/timer-status-card.js       # custom:timer-status-card, the timer pill and the full-screen alarm (SPEC-073)
+    - cards/timer-tile-card.js         # custom:timer-tile-card, a timer set with arrows (SPEC-073)
     - cards/weather-banner-card.js    # custom:weather-banner-card, the weather banner over the ambient pages (SPEC-056)
     - cards/weather-warnings-card.js  # custom:weather-warnings-card, the controls' weather warnings and their list
   services: []

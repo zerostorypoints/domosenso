@@ -7,11 +7,11 @@ const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {pro
 const fact=(overrides={})=>({id:'fact',subjectId:'subject',state:'active',durationSeconds:65,remainingSeconds:65,deadline:'2026-11-02T12:01:05Z',runId:'run',stateRevision:'rev',outcome:'none',alarmDeviceId:null,acknowledged:false,evidenceRefs:[],...overrides});
 const finished=(overrides={})=>fact({state:'idle',remainingSeconds:0,deadline:'2026-11-02T11:59:55Z',outcome:'completed',...overrides});
 const snapshot=(timer=fact(),entity='timer.demo')=>({version:1,installationId:'installation',asOf:'2026-11-02T12:00:00Z',timers:[{entity,label:'Timer',timer}]});
-function setup(t,{timer=fact(),host=false,handler}={}){
+function setup(t,{timer=fact(),host=false,handler,quiet=false}={}){
  let now=1000,id=0;const jobs=new Map(),calls=[],sound={unlocks:0,plays:[],stops:0,closes:0,
    async unlockAudioContext(){this.unlocks++;return true;},play(seconds){this.plays.push(seconds);return true;},stop(){this.stops++;},close(){this.closes++;}};
  const win=new EventTarget(),doc=new EventTarget();doc.visibilityState='visible';
- if(host)win.__domosensoFrameTimerHost={version:1,managed:true};
+ if(host)win.__domosensoFrameTimerHost=host===true?{version:1,managed:true}:host;
  const connection=new EventTarget();connection.connected=true;
  const hass={connection,user:{id:'user'},states:{'timer.demo':{state:timer.state}},callWS:async request=>{
    calls.push(request);
@@ -20,7 +20,7 @@ function setup(t,{timer=fact(),host=false,handler}={}){
    return {version:1,asOf:'2026-11-02T12:00:00Z',claimed:true,timer};
  }};
  const schedule=(fn,ms,repeat)=>{jobs.set(++id,{fn,ms,at:now+ms,repeat});return id;};
- const controller=new TimerBrowser({now:()=>now,window:win,document:doc,sound,
+ const controller=new TimerBrowser({quiet,now:()=>now,window:win,document:doc,sound,
    setInterval:(fn,ms)=>schedule(fn,ms,true),clearInterval:n=>jobs.delete(n),
    setTimeout:(fn,ms)=>schedule(fn,ms,false),clearTimeout:n=>jobs.delete(n)});
  controller.configure(['timer.demo']);controller.connect();controller.updateHass(hass);
@@ -58,7 +58,7 @@ test('sound requires explicit opt-in and successful claim before play; polls can
  const x=setup(t,{timer:finished()});await flush();assert.equal(x.sound.plays.length,0);
  await x.controller.enableSound();await flush();assert.equal(x.sound.unlocks,1);
  assert.deepEqual(x.calls.find(r=>r.type.endsWith('_claim')),{type:'domosenso_frame/timer_browser_claim',version:1,subjectId:'subject',runId:'run'});
- assert.deepEqual(x.sound.plays,[30]);await x.advance(35000);assert.equal(x.controller.playing,null);assert.equal(x.sound.plays.length,1);
+ assert.deepEqual(x.sound.plays,[300]);await x.advance(305000);assert.equal(x.controller.playing,null);assert.equal(x.sound.plays.length,1);
 });
 test('claim denied including duplicate receipt never plays',async t=>{
  const x=setup(t,{handler:r=>r.type.endsWith('_snapshot')?snapshot(finished()):{version:1,asOf:'2026-11-02T12:00:00Z',claimed:false,timer:finished()}});
@@ -192,8 +192,8 @@ test('successful delayed claim survives a five-second poll and reconciles before
  reconcile=true;claim.resolve({version:1,asOf:'2026-11-02T12:00:05Z',claimed:true,timer:finished()});await flush();
  assert.deepEqual(x.sound.plays,[]);
  fresh.resolve(snapshot(finished()));await flush();
- assert.deepEqual(x.sound.plays,[30]);await x.advance(35000);
- assert.deepEqual(x.sound.plays,[30]);assert.equal(x.controller.playing,null);
+ assert.deepEqual(x.sound.plays,[300]);await x.advance(305000);
+ assert.deepEqual(x.sound.plays,[300]);assert.equal(x.controller.playing,null);
  assert.equal(x.calls.filter(r=>r.type.endsWith('_claim')).length,1);
 });
 
@@ -209,9 +209,9 @@ for(const phase of ['playing','pending'])test(`unrelated mapped helper change pr
  b={...b,state:'paused',stateRevision:'second-paused'};x.hass.states['timer.second']={state:'paused'};x.controller.updateHass(x.hass);
  if(phase==='playing'){assert.ok(x.controller.playing);assert.equal(x.sound.stops,stops);}
  else claim.resolve(result);
- await flush();assert.deepEqual(x.sound.plays,[30]);assert.ok(x.controller.playing);
- await x.advance(phase==='playing'?25000:30000);
- assert.equal(x.controller.playing,null);assert.deepEqual(x.sound.plays,[30]);
+ await flush();assert.deepEqual(x.sound.plays,[300]);assert.ok(x.controller.playing);
+ await x.advance(phase==='playing'?295000:300000);
+ assert.equal(x.controller.playing,null);assert.deepEqual(x.sound.plays,[300]);
  assert.equal(x.calls.filter(r=>r.type.endsWith('_claim')).length,1);
 });
 
@@ -240,7 +240,7 @@ test('recurring polls during slow serialized snapshots and claims cannot starve 
    request.resolve(request.request.type.endsWith('_snapshot')?snapshot(finished()):
      {version:1,asOf:'2026-11-02T12:00:00Z',claimed:true,timer:finished()});await flush();
  }
- assert.deepEqual(x.sound.plays,[30]);assert.equal(maxInFlight,1);
+ assert.deepEqual(x.sound.plays,[300]);assert.equal(maxInFlight,1);
  assert.equal(x.calls.filter(r=>r.type.endsWith('_claim')).length,1);
  x.controller.disconnect();pending.resolve(snapshot(finished()));await flush();
 });
@@ -254,7 +254,7 @@ test('core change during claim reconciliation discards the stale snapshot but re
  await flush();await x.controller.enableSound();await flush();
  x.hass.states['timer.demo']={state:'idle',last_updated:'fresh'};x.controller.updateHass(x.hass);
  stale.resolve(snapshot(finished()));await flush();assert.deepEqual(x.sound.plays,[]);
- fresh.resolve(snapshot(finished()));await flush();assert.deepEqual(x.sound.plays,[30]);
+ fresh.resolve(snapshot(finished()));await flush();assert.deepEqual(x.sound.plays,[300]);
  assert.equal(x.calls.filter(r=>r.type.endsWith('_claim')).length,1);
 });
 
@@ -280,7 +280,7 @@ for(const state of ['active','paused'])test(`same playing helper becoming ${stat
  const x=setup(t,{timer:finished()});await flush();await x.controller.enableSound();await flush();
  const pending=defer();x.hass.callWS=()=>pending.promise;
  x.hass.states['timer.demo']={state};x.controller.updateHass(x.hass);assert.equal(x.controller.playing,null);
- pending.resolve(snapshot(fact({state})));await flush();await x.advance(35000);assert.deepEqual(x.sound.plays,[30]);
+ pending.resolve(snapshot(fact({state})));await flush();await x.advance(305000);assert.deepEqual(x.sound.plays,[300]);
 });
 
 // A browser's timer functions throw "Illegal invocation" unless called on the global object; Node's
@@ -301,4 +301,22 @@ test('default timers are called on the global object, as a browser requires', t 
   controller.configure(['timer.demo']);
   controller.connect();
   controller.disconnect();
+});
+
+test('SPEC-073: an older Frame draws its own badge, a handoff Frame is told once that Ramka draws it',async t=>{
+ assert.equal(setup(t).controller.nativeBadge(),false);
+ assert.equal(setup(t,{host:true}).controller.nativeBadge(),true);
+ const x=setup(t,{host:{version:1,managed:true,badgeHandoff:true}});
+ x.win.CustomEvent=class extends Event{constructor(type,init){super(type);this.detail=init?.detail;}};
+ const told=[];x.win.addEventListener('domosenso-frame-timer-pill',e=>told.push(e.detail));
+ assert.equal(x.controller.nativeBadge(),false);assert.equal(x.controller.managed,true);
+ x.controller.claimBadge();x.controller.claimBadge();assert.deepEqual(told,[{version:1,drawn:true}]);
+ await x.controller.enableSound();await flush();assert.equal(x.sound.unlocks,0);
+ const old=setup(t,{host:true});old.controller.claimBadge();
+});
+test('SPEC-073: a quiet controller reads facts but never claims or plays',async t=>{
+ const x=setup(t,{timer:finished(),quiet:true});await flush();
+ await x.controller.enableSound();await flush();await x.advance(10000);
+ assert.equal(x.controller.samples.get('timer.demo').timer.outcome,'completed');
+ assert.equal(x.calls.filter(r=>r.type.endsWith('_claim')).length,0);assert.deepEqual(x.sound.plays,[]);
 });

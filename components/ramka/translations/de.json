@@ -379,7 +379,26 @@
       "inferred_completed": "Während Home Assistant offline war abgelaufen",
       "dismiss": "Alarm quittieren",
       "sound_enable": "Ton hier aktivieren · nur im Vordergrund, kein Hintergrundalarm",
-      "sound_enabled": "Ton hier aktiviert · nur im Vordergrund, kein Hintergrundalarm"
+      "sound_enabled": "Ton hier aktiviert · nur im Vordergrund, kein Hintergrundalarm",
+      "ready": "Bereit",
+      "running": "Läuft",
+      "ringing": "Klingelt",
+      "times_up": "Zeit abgelaufen",
+      "of": "von {total}",
+      "ends": "Ende {time}",
+      "ended": "beendet {time}",
+      "start": "Start",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "cancel": "Abbrechen",
+      "shorter": "Kürzer",
+      "longer": "Länger",
+      "plus_minute": "+1 Min.",
+      "turn_off": "Ausschalten",
+      "minutes": "{m} Min.",
+      "hours": "{h} Std.",
+      "hours_minutes": "{h} Std. {m} Min.",
+      "open_controls": "{name}, noch {time}. Steuerung öffnen"
     },
     "weather": {
       "level": {
