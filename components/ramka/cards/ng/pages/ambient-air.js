@@ -19,8 +19,7 @@
 // so a short WebView or a dense grid shrinks the values instead of cutting them off; the curve keeps
 // to the space under the value (its labels go first, then the curve: widgets/tile-curve.js). The
 // history is asked through history.js: once per 5 minutes at most.
-// A tap opens the Dashboard's Air page. A sideways swipe steps to the second view, the flat design
-// the tiles replace (pages/ambient-air-flat.js), kept for comparison (VIEWS).
+// A tap opens the Dashboard's Air page.
 import { registerPage } from "../shell/pages.js";
 import { esc, value, numberOf, roomName, onResize } from "../widgets/base.js";
 import { el, levelPaint, fadedFill } from "../widgets/chart.js";
@@ -31,7 +30,6 @@ import { tileCss, bandHtml, placeBand } from "../widgets/tile-curve.js";
 import { gridOf as climateGrid, MAX_TILES } from "./ambient-climate.js";
 import { sensorRooms } from "./ambient-cards.js";
 import { sourcesOf } from "./air.js";
-import { AIR_FLAT } from "./ambient-air-flat.js";
 
 // The other readings' tiles: at most one row of them (landscape) beside the rooms.
 export const MAX_READINGS = 4;
@@ -130,8 +128,9 @@ function readingsOf(ctx, src) {
   return all.filter((t) => keep.has(t));
 }
 
-// The tiles (the first view).
-export const AIR_TILES = {
+export const AMBIENT_AIR = {
+  available: (ctx) => sensorRooms(ctx?.config).some((r) => r.co2) || hasReadings(sourcesOf(ctx?.config)),
+  title: (ctx) => ctx.t("ng.rail.air"),
   mount(host, ctx) {
     const config = ctx.config ?? {};
     const src = airSources(config);
@@ -223,49 +222,6 @@ export const AIR_TILES = {
       update,
       destroy() { dead = true; stopResize(); host.replaceChildren(); },
       entities: entitiesOf(src),
-    };
-  },
-};
-
-// The views: the tiles, then the flat design they replace (pages/ambient-air-flat.js), kept so the
-// two can be compared on the wall. The rotation shows the tiles; a sideways swipe steps to the other
-// view, which stays until the screen changes (Ambient mounts the screen afresh each time it shows it).
-export const VIEWS = [AIR_TILES, AIR_FLAT];
-
-// The mounted screen, for the page-level `views` and `step`.
-let LIVE = null;
-
-export const AMBIENT_AIR = {
-  available: (ctx) => sensorRooms(ctx?.config).some((r) => r.co2) || hasReadings(sourcesOf(ctx?.config)),
-  title: (ctx) => ctx.t("ng.rail.air"),
-  views: () => VIEWS.length,
-  step(dir) { LIVE?.step(dir); },
-
-  mount(host, ctx, { widget } = {}) {
-    let view = 0, inner = null, widgets = [];
-    // The flat view's widgets (its CO₂ block) go with it when the view changes.
-    const tracked = (name, el, opts) => { const h = widget(name, el, opts); widgets.push(h); return h; };
-    function show(v) {
-      inner?.destroy?.();
-      for (const w of widgets) w.destroy?.();
-      widgets = [];
-      host.replaceChildren();
-      view = v;
-      inner = VIEWS[view].mount(host, ctx, { widget: tracked }) ?? {};
-      host.querySelector(".asa")?.setAttribute("data-view", String(view + 1));
-    }
-    const live = {
-      step(dir) {
-        show((((view + dir) % VIEWS.length) + VIEWS.length) % VIEWS.length);
-        host.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true }));
-      },
-    };
-    LIVE = live;
-    show(0);
-    return {
-      update(c) { ctx = c; inner?.update?.(c); },
-      destroy() { if (LIVE === live) LIVE = null; inner?.destroy?.(); for (const w of widgets) w.destroy?.(); host.replaceChildren(); },
-      entities: entitiesOf(airSources(ctx.config ?? {})),
     };
   },
 };

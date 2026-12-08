@@ -154,11 +154,10 @@ export const TOKENS = {
     "--t-amb-alert": "26px", "--h-amb-alert": "38px",
     // Ambient's own screens (pages/ambient-*.js: climate, air, photos, calendar), built to be read
     // from a distance; near the sofa these sizes, across the room FAR_LARGE's.
-    "--v-scr-temp": "64px", "--v-scr-co2": "76px", "--t-scr-name": "22px", "--t-scr-line": "20px",
+    "--v-scr-temp": "64px", "--t-scr-name": "22px", "--t-scr-line": "20px",
     "--t-scr-time": "28px", "--t-scr-event": "34px", "--t-scr-big": "44px", "--t-scr-cap": "16px",
-    // The Air screen's main CO₂, one room's wide tile (pages/ambient-air.js); the flat view's other
-    // readings' tiles (pages/ambient-air-flat.js).
-    "--v-scr-hero": "104px", "--v-scr-tile": "48px",
+    // The Air screen's main CO₂, one room's wide tile (pages/ambient-air.js).
+    "--v-scr-hero": "104px",
     // The Climate screen (pages/ambient-climate.js): the outside tile's value and condition, the
     // one-room view's temperature, the smallest a room's temperature gets in a dense grid, the
     // smallest text on an Ambient screen and the height of a tile's curve of the day.
@@ -197,11 +196,10 @@ export const FAR_LARGE = {
   "--h-amb-head": "64px", "--t-amb-alert": "28px", "--h-amb-alert": "44px",
   // Ambient's screens across the room: a room's temperature ~80 px, names 28, lines 24, an event's
   // time 36 and title 44.
-  "--v-scr-temp": "84px", "--v-scr-co2": "96px", "--t-scr-name": "28px", "--t-scr-line": "24px",
+  "--v-scr-temp": "84px", "--t-scr-name": "28px", "--t-scr-line": "24px",
   "--t-scr-time": "36px", "--t-scr-event": "44px", "--t-scr-big": "56px", "--t-scr-cap": "20px",
-  // The Air screen with one room: its CO₂ at hero size in the main tile (the other readings take
-  // --v-scr-temp); the flat view's other readings ~60 px.
-  "--v-scr-hero": "144px", "--v-scr-tile": "60px",
+  // The Air screen with one room: its CO₂ at hero size in the main tile (the other readings take --v-scr-temp).
+  "--v-scr-hero": "144px",
   // The Climate screen across the room (v14 D and A): the outside 92, one room 184, a room never
   // under 48 in a dense grid, nothing under 22, the curve of the day 96 high.
   "--v-scr-out": "92px", "--v-scr-solo": "184px", "--v-scr-min": "48px", "--t-scr-cond": "30px",

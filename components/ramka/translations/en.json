@@ -1096,17 +1096,8 @@
       "cal_next": "Next: {day}, {event}",
       "cal_all_day": "All day",
       "air_screen": {
-        "above": "above {limit}",
-        "above_for": "above {limit} for {duration}",
-        "dur_min": "{m} min",
-        "dur_h": "{h} h",
-        "dur_h_min": "{h} h {m} min",
         "score_fair": "fair",
-        "score_poor": "poor",
-        "trend_up": "rising",
-        "trend_down": "falling",
-        "reading_line": "{reading} {value} · {level}",
-        "co2_trend": "CO₂ over the last {hours} hours, with its limits"
+        "score_poor": "poor"
       }
     },
     "settings": {

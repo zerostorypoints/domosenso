@@ -4,15 +4,11 @@
 // (`room` given) it is that room's CO₂ with its last 24 hours and the raised limit.
 //
 //   opts: { rooms: [{id, name, co2?, pm25?, voc?}], limits?: {raised, high} (input_number ids),
-//           room?: id, far?: bool, screen?: bool, max?: number, now?: () => Date,
-//           lines?: (ctx, room) => {text, high} }
+//           room?: id, far?: bool, now?: () => Date }
 //
 // `far` (Ambient's overview across the room): the first FAR_ROOMS rooms of the config, larger, the
 // unit once beside the title ("ppm CO₂", the values without it) and "+N" for the rest (the card
 // leads to Air); not the note with the limits; the level one word; the values sized to the card.
-// `screen` (with far, Ambient's Air screen, pages/ambient-air.js): the same block filling the
-// screen, `max` rooms (4), the screen sizes (--v-scr-co2, --t-scr-*), two by two in portrait;
-// `lines` gives each room one more line under its bar (the screen: its worst other reading).
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
 import { hourly } from "./history.js";
@@ -44,26 +40,13 @@ const CSS = `
 :host([data-far]) .ar b small { display: none; }
 /* Across the overview: the value at most what is left of the card's height after the title, the
    name, the one-word level and the bar, and what the column's width holds of four digits. */
-:host([data-far]:not([data-screen])) .ar { container-type: inline-size; }
-:host([data-far]:not([data-screen])) .ar b { font-size: min(var(--v-co2-far), 42cqw,
+:host([data-far]) .ar { container-type: inline-size; }
+:host([data-far]) .ar b { font-size: min(var(--v-co2-far), 42cqw,
   calc((100cqh - max(var(--t-title-far) * 1.1, var(--t-label-far) * 1.25) - 2.3 * var(--t-label-far) - 30px) / .92)); }
 :host([data-far]) .ar > em { white-space: nowrap; }
 :host([data-far]) .abar2 { height: 12px; border-radius: 6px; margin: 8px 0 4px; }
 :host([data-far]) .abar2 i { border-radius: 6px; }
 :host([data-far]) .abar2 u { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; }
-/* Ambient's Air screen: the block full screen, read from a distance. */
-:host([data-screen]) { padding: 22px 28px; }
-:host([data-screen]) .ct b { font-size: var(--t-scr-name); }
-:host([data-screen]) .ct span[data-note] { font-size: var(--t-scr-line); }
-/* The rooms centred in the card, each bar right under its value (not at the card's foot). */
-:host([data-screen]) .arow { column-gap: 28px; row-gap: 48px; margin-top: 14px; align-content: center; align-items: start; }
-:host([data-screen]) .ar > em { flex: none; }
-:host([data-screen]) .ar > span { font-size: var(--t-scr-name); line-height: 1.3; }
-:host([data-screen]) .ar > em { font-size: var(--t-scr-line); }
-:host([data-screen]) .ar b { font-size: var(--v-scr-co2); margin: 8px 0 4px; }
-:host([data-screen]) .abar2 { height: 14px; border-radius: 7px; }
-:host([data-screen]) .ar > strong { display: block; margin-top: 14px; min-height: 1.2em; font-size: var(--t-scr-name); font-weight: 400; line-height: 1.2; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-:host([data-screen]) .ar > strong.high { color: var(--alert); }
 .score { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
 .score b { font-size: var(--v-l); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .score span { font-size: var(--t-amb-pill); color: var(--muted); }
@@ -77,8 +60,8 @@ svg.spark { display: block; width: 100%; height: 46px; margin-top: 12px; overflo
 `;
 
 const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.ambient.air_high" };
-// Across the room one word each, so the level never takes a second line; the screen and near the
-// sofa keep "high, open a window".
+// Across the room one word each, so the level never takes a second line; near the sofa keeps
+// "high, open a window".
 const FAR_WORDS = { ...WORDS, high: "ng.ambient.air_high_short" };
 const pos = (v) => Math.min(1, Math.max(0, (v - CO2_SCALE.lo) / (CO2_SCALE.hi - CO2_SCALE.lo)));
 const pct = (f) => `${(f * 100).toFixed(1)}%`;
@@ -89,15 +72,14 @@ export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   host.dataset.go = "air";
   if (opts.far) host.dataset.far = "";
-  if (opts.far && opts.screen) host.dataset.screen = "";
   const all = (opts.rooms ?? []).filter((r) => r.co2);
-  const rooms = opts.far && !opts.room ? all.slice(0, opts.max ?? FAR_ROOMS) : all;
+  const rooms = opts.far && !opts.room ? all.slice(0, FAR_ROOMS) : all;
   const more = all.length - rooms.length;
   const near = !!opts.room;
   const room = near ? rooms.find((r) => r.id === opts.room) ?? null : null;
   const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
-  const words = opts.far && !opts.screen && !opts.room ? FAR_WORDS : WORDS;
+  const words = opts.far && !opts.room ? FAR_WORDS : WORDS;
   const word = (level) => (level ? ctx.t(words[level]) : "");
   let rows = null, asked = null, stopResize = () => {};
 
@@ -150,13 +132,10 @@ export function mount(host, ctx, opts = {}) {
       ? [ctx.t("ng.ambient.ppm_co2"), more > 0 ? `+${more}` : ""].filter(Boolean).join(" · ")
       : ctx.t("ng.ambient.air_sub", limits);
     const row = q(".arow");
-    // The screen in portrait: two by two (four values of 96 px do not fit side by side).
-    const cols = opts.screen && ctx.size?.orientation === "portrait" && rooms.length > 2 ? 2 : Math.max(1, rooms.length);
-    row.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
     // The rows are built once, in the config's order, and only filled after: the bars glide.
     if (!row.children.length) {
       row.innerHTML = rooms.map((r) => `<div class="ar" data-room="${esc(r.id)}"><span>${esc(roomName(r))}</span>`
-        + `<b><span class="v"></span><small>ppm</small></b><em></em><div class="abar2"><i></i><u></u><u></u></div>${opts.lines ? "<strong></strong>" : ""}</div>`).join("");
+        + `<b><span class="v"></span><small>ppm</small></b><em></em><div class="abar2"><i></i><u></u><u></u></div></div>`).join("");
     }
     rooms.forEach((r, i) => {
       const el = row.children[i];
@@ -169,12 +148,6 @@ export function mount(host, ctx, opts = {}) {
       const [raised, high] = el.querySelectorAll(".abar2 u");
       raised.style.left = pct(pos(limits.raised));
       high.style.left = pct(pos(limits.high));
-      const line = opts.lines ? el.querySelector("strong") : null;
-      if (line) {
-        const { text, high: alert } = opts.lines(ctx, r) ?? {};
-        line.textContent = text ?? "";
-        line.classList.toggle("high", !!alert);
-      }
     });
   }
 
