@@ -4,13 +4,15 @@
 // (`room` given) it is that room's CO₂ with its last 24 hours and the raised limit.
 //
 //   opts: { rooms: [{id, name, co2?, pm25?, voc?}], limits?: {raised, high} (input_number ids),
-//           room?: id, far?: bool, screen?: bool, max?: number, now?: () => Date }
+//           room?: id, far?: bool, screen?: bool, max?: number, now?: () => Date,
+//           lines?: (ctx, room) => {text, high} }
 //
 // `far` (Ambient's overview across the room): the first FAR_ROOMS rooms of the config, larger, the
 // unit once beside the title ("ppm CO₂", the values without it) and "+N" for the rest (the card
 // leads to Air); not the note with the limits; the level one word; the values sized to the card.
 // `screen` (with far, Ambient's Air screen, pages/ambient-air.js): the same block filling the
-// screen, `max` rooms (4), the screen sizes (--v-scr-co2, --t-scr-*), two by two in portrait.
+// screen, `max` rooms (4), the screen sizes (--v-scr-co2, --t-scr-*), two by two in portrait;
+// `lines` gives each room one more line under its bar (the screen: its worst other reading).
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
 import { hourly } from "./history.js";
@@ -56,10 +58,12 @@ const CSS = `
 /* The rooms centred in the card, each bar right under its value (not at the card's foot). */
 :host([data-screen]) .arow { column-gap: 28px; row-gap: 48px; margin-top: 14px; align-content: center; align-items: start; }
 :host([data-screen]) .ar > em { flex: none; }
-:host([data-screen]) .ar > span { font-size: var(--t-scr-name); }
+:host([data-screen]) .ar > span { font-size: var(--t-scr-name); line-height: 1.3; }
 :host([data-screen]) .ar > em { font-size: var(--t-scr-line); }
 :host([data-screen]) .ar b { font-size: var(--v-scr-co2); margin: 8px 0 4px; }
 :host([data-screen]) .abar2 { height: 14px; border-radius: 7px; }
+:host([data-screen]) .ar > strong { display: block; margin-top: 14px; min-height: 1.2em; font-size: var(--t-scr-name); font-weight: 400; line-height: 1.2; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:host([data-screen]) .ar > strong.high { color: var(--alert); }
 .score { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
 .score b { font-size: var(--v-l); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .score span { font-size: var(--t-amb-pill); color: var(--muted); }
@@ -152,7 +156,7 @@ export function mount(host, ctx, opts = {}) {
     // The rows are built once, in the config's order, and only filled after: the bars glide.
     if (!row.children.length) {
       row.innerHTML = rooms.map((r) => `<div class="ar" data-room="${esc(r.id)}"><span>${esc(roomName(r))}</span>`
-        + `<b><span class="v"></span><small>ppm</small></b><em></em><div class="abar2"><i></i><u></u><u></u></div></div>`).join("");
+        + `<b><span class="v"></span><small>ppm</small></b><em></em><div class="abar2"><i></i><u></u><u></u></div>${opts.lines ? "<strong></strong>" : ""}</div>`).join("");
     }
     rooms.forEach((r, i) => {
       const el = row.children[i];
@@ -165,6 +169,12 @@ export function mount(host, ctx, opts = {}) {
       const [raised, high] = el.querySelectorAll(".abar2 u");
       raised.style.left = pct(pos(limits.raised));
       high.style.left = pct(pos(limits.high));
+      const line = opts.lines ? el.querySelector("strong") : null;
+      if (line) {
+        const { text, high: alert } = opts.lines(ctx, r) ?? {};
+        line.textContent = text ?? "";
+        line.classList.toggle("high", !!alert);
+      }
     });
   }
 

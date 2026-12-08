@@ -1086,13 +1086,27 @@
       "reading_short": {
         "pm2_5": "PM2.5",
         "voc": "VOC",
-        "nox": "NOx"
+        "nox": "NOx",
+        "score": "Luftqualität"
       },
       "cal_tomorrow": "Morgen: {events}",
       "cal_tomorrow_none": "Morgen: nichts geplant",
       "cal_no_more": "Heute nichts mehr",
       "cal_next": "Als Nächstes: {day}, {event}",
-      "cal_all_day": "Ganztägig"
+      "cal_all_day": "Ganztägig",
+      "air_screen": {
+        "above": "über {limit}",
+        "above_for": "über {limit} seit {duration}",
+        "dur_min": "{m} Min.",
+        "dur_h": "{h} Std.",
+        "dur_h_min": "{h} Std. {m} Min.",
+        "score_fair": "mäßig",
+        "score_poor": "schlecht",
+        "trend_up": "steigend",
+        "trend_down": "fallend",
+        "reading_line": "{reading} {value} · {level}",
+        "co2_trend": "CO₂ in den letzten {hours} Stunden, mit seinen Grenzen"
+      }
     },
     "settings": {
       "title": "Einstellungen",

@@ -146,6 +146,8 @@ export const TOKENS = {
     // from a distance; near the sofa these sizes, across the room FAR_LARGE's.
     "--v-scr-temp": "64px", "--v-scr-co2": "76px", "--t-scr-name": "22px", "--t-scr-line": "20px",
     "--t-scr-time": "28px", "--t-scr-event": "34px", "--t-scr-big": "44px", "--t-scr-cap": "16px",
+    // The Air screen's hero CO₂ and its other readings' tiles (pages/ambient-air.js).
+    "--v-scr-hero": "104px", "--v-scr-tile": "48px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
     "--photo-blur": "36px", "--photo-dim": ".55",
     // The attention pill's quiet surface: a little coral over the header's background.
@@ -172,6 +174,8 @@ export const FAR_LARGE = {
   // time 36 and title 44.
   "--v-scr-temp": "84px", "--v-scr-co2": "96px", "--t-scr-name": "28px", "--t-scr-line": "24px",
   "--t-scr-time": "36px", "--t-scr-event": "44px", "--t-scr-big": "56px", "--t-scr-cap": "20px",
+  // The Air screen with one or two rooms: CO₂ at hero size, each other reading ~60 px.
+  "--v-scr-hero": "144px", "--v-scr-tile": "60px",
 };
 
 // The look a value names, or the default for anything else.

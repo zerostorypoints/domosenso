@@ -16,6 +16,7 @@ export const NAME_KEYS = { co2: "ng.air.co2", pm2_5: "ng.air.pm2_5", voc: "ng.ai
 const BY_NAME = { "CO₂": "co2", "PM2.5": "pm2_5", VOC: "voc", NOx: "nox" };
 const UNITS = { co2: "ppm", pm2_5: "µg/m³" };
 // The policy's defaults (templates/_air-policy.jinja) while the config names no limit at all.
+const SCORE_DEFAULTS = [80, 60];
 const DEFAULTS = { co2: [CO2_SCALE.raised, CO2_SCALE.high], pm2_5: [15, 35], voc: [150, 250], nox: [20, 150] };
 // The chart's floor per reading: CO₂ never sits below outdoor air.
 const FLOOR = { co2: CO2_SCALE.lo };
@@ -53,7 +54,14 @@ export function airSources(config = {}) {
       if (k === "co2") continue;   // CO₂ comes from Home's rooms, one per room
       readings[k].push({ entity: t.entity, room: id, roomName: name, show: t.show ?? null, unit: t.unit ?? UNITS[k] ?? "", digits: t.digits ?? 0 });
     }
-    if (!score && ar?.score?.entity) score = { entity: ar.score.entity, show: ar.score.show ?? null };
+    if (!score && ar?.score?.entity) {
+      // The score's limits (higher is better): the policy's, else its first two levels', else 80/60.
+      const lv = Array.isArray(ar.score.levels) ? ar.score.levels : [];
+      const lims = Array.isArray(policy.score) && policy.score.length >= 2 ? policy.score
+        : lv.length >= 2 && lv[0]?.[0] != null && lv[1]?.[0] != null ? [lv[0][0], lv[1][0]] : SCORE_DEFAULTS;
+      score = { entity: ar.score.entity, show: ar.score.show ?? null, room: id, roomName: name,
+        unit: ar.score.unit ?? "", digits: ar.score.digits ?? 0, limits: [lims[0], lims[1]] };
+    }
   }
   readings.co2 = rooms.map((r) => ({ entity: r.co2, room: r.id, roomName: r.name, show: shows.co2 ?? null, unit: "ppm", digits: 0 }));
   const limits = {};
@@ -76,7 +84,7 @@ export function entitiesOf(src) {
     for (const r of src.readings[k]) ids.push(r.entity, r.show);
     for (const l of src.limits[k]) ids.push(entityOfLimit(l));
   }
-  if (src.score) ids.push(src.score.entity, src.score.show);
+  if (src.score) ids.push(src.score.entity, src.score.show, ...(src.score.limits ?? []).map(entityOfLimit));
   return [...new Set(ids.filter(Boolean))];
 }
 
@@ -119,6 +127,80 @@ export function tilesOf(ctx, src, room) {
     out.push({ kind, ...r, value, limits, level: levelOf(value, limits) });
   }
   return out;
+}
+
+// The air-quality score as a tile like tilesOf's, or null (no score, or its show helper off). Higher
+// is better: "good" at or above its first limit, "raised" (fair) down to its second, "high" (poor)
+// below it; `limits` {raised: the fair limit, high: the poor one}.
+export function scoreTile(ctx, src) {
+  const s = src.score;
+  if (!s || !shown(ctx, s)) return null;
+  const [f, p] = s.limits ?? SCORE_DEFAULTS;
+  const limits = { raised: limitValue(ctx, f, SCORE_DEFAULTS[0]), high: limitValue(ctx, p, SCORE_DEFAULTS[1]) };
+  const value = numberOf(ctx.state(s.entity));
+  const level = value == null ? null : value >= limits.raised ? "good" : value >= limits.high ? "raised" : "high";
+  return { kind: "score", entity: s.entity, room: s.room, roomName: s.roomName, unit: s.unit, digits: s.digits, value, limits, level };
+}
+
+// The other readings (not CO₂) of one of the screen's rooms, in KINDS order, then its score: per kind
+// the room's own sensor; a sensor of no room among `rooms` counts for the first of them, and with
+// one room every sensor is its own.
+export function roomTiles(ctx, src, room, rooms) {
+  const ids = new Set(rooms.map((r) => r.id));
+  const own = (x) => rooms.length <= 1 || x.room === room || (!ids.has(x.room) && room === rooms[0]?.id);
+  const out = [];
+  for (const kind of KINDS) {
+    if (kind === "co2") continue;
+    const r = src.readings[kind].find((x) => shown(ctx, x) && own(x));
+    if (!r) continue;
+    const limits = limitsFor(ctx, src, kind);
+    const value = numberOf(ctx.state(r.entity));
+    out.push({ kind, ...r, value, limits, level: levelOf(value, limits) });
+  }
+  const score = scoreTile(ctx, src);
+  if (score && own(score)) out.push(score);
+  return out;
+}
+
+const RANK = { high: 3, raised: 2, good: 1 };
+// How far a tile is along its scale, 1 at its raised limit (the score: lower is worse).
+const ratio = (t) => (t.value == null ? -1 : t.kind === "score" ? t.limits.raised / Math.max(t.value, 1e-9) : t.value / (t.limits.raised || 1));
+// The worst of some tiles: the highest level, then the furthest past its raised limit; null for none.
+export function worstOf(tiles) {
+  const list = tiles.filter((t) => t.value != null);
+  if (!list.length) return null;
+  return list.reduce((w, t) => ((RANK[t.level] ?? 0) - (RANK[w.level] ?? 0) || ratio(t) - ratio(w)) > 0 ? t : w);
+}
+
+// A reading's direction over the last hour: "up" or "down" once it moved more than 5 % of its
+// raised limit, else null (steady, or no value an hour ago).
+export function trendOf(now, before, raised) {
+  if (now == null || before == null) return null;
+  const d = now - before;
+  const step = Math.abs(raised) * 0.05 || 1;
+  return d > step ? "up" : d < -step ? "down" : null;
+}
+
+// The value an hour ago from hourly means: the mean of the last hour that began at least an hour
+// before `now`, or null.
+export function hourAgo(rows, now) {
+  let v = null;
+  for (const r of rows ?? []) { if (r.t > now - HOUR) break; if (r.mean != null) v = r.mean; }
+  return v;
+}
+
+// For how many minutes the latest points have stayed above the limit (since the first of the run
+// above it), or null while the latest is not above.
+export function aboveSince(points, limit, end) {
+  if (!Array.isArray(points) || limit == null) return null;
+  let since = null;
+  for (let i = points.length - 1; i >= 0; i--) {
+    const v = points[i].v;
+    if (v == null) continue;
+    if (!(v > limit)) break;
+    since = points[i].t;
+  }
+  return since == null ? null : Math.max(1, Math.round((end - since) / 60000));
 }
 
 // The chart's value range: the floor (or below the data), the raised limit with room above, the

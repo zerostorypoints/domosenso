@@ -72,6 +72,7 @@ export function statesFor(config, o) {
     else if (domain === "input_button") states[id] = st("unknown");
     else if (id === config.climate?.outside?.temperature) states[id] = st("-3.4", { unit_of_measurement: "°C", device_class: "temperature" });
     else if (id === config.climate?.outside?.humidity) states[id] = st("89", { unit_of_measurement: "%", device_class: "humidity" });
+    else if ((config.air?.rooms ?? []).some((r) => r.score?.entity === id)) states[id] = st("82");
     else if (domain === "sensor" && READINGS[airTile(config, id)] != null) states[id] = st(READINGS[airTile(config, id)]);
     else if (domain === "sensor") {
       const k = rooms.findIndex((r) => r.temperature === id || r.humidity === id);
@@ -97,6 +98,25 @@ function statistics(req, states) {
   return out;
 }
 
+// A history answer for history/history_during_period (minimal rows {s, lu}), a point every 5 minutes
+// ending at the current value: CO₂ climbs over the last three hours (the Air screen's "above … for"),
+// the others wander around their value.
+function history(req, states) {
+  const out = {};
+  const start = Date.parse(req.start_time), end = Date.parse(req.end_time);
+  for (const id of req.entity_ids ?? []) {
+    const base = Number(states[id]?.state);
+    if (!Number.isFinite(base)) continue;
+    const n = Math.max(1, Math.floor((end - start) / 300e3));
+    out[id] = Array.from({ length: n + 1 }, (_, i) => {
+      const t = start + i * 300e3, age = (end - t) / 3600e3;
+      const v = base > 300 ? base - 320 * Math.min(1, age / 3) + 18 * Math.sin(i / 3) * Math.min(1, age) : base * (1 + 0.15 * Math.sin(i / 9));
+      return { s: String(Math.round(v * 10) / 10), lu: t / 1000 };
+    });
+  }
+  return out;
+}
+
 // Tomorrow's high and the next hours, for the Outside card.
 function forecast(kind) {
   if (kind === "daily") {
@@ -111,7 +131,8 @@ export function makeHass(config, o, onChange = () => {}) {
   const make = (states) => ({
     language: "en", states,
     hassUrl: (p) => p,
-    callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states) : {}),
+    callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states)
+      : req?.type === "history/history_during_period" ? history(req, states) : {}),
     callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
     connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },
     callService(domain, service, data) {

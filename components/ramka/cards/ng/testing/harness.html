@@ -134,6 +134,21 @@
               && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
           }
         }
+        // The Air screen (pages/ambient-air.js): every text and the trend inside the screen, none cut short.
+        if (host.classList?.contains("asa") && host.dataset.mode === "detail") {
+          for (const el of host.querySelectorAll("*")) {
+            // Inside its card (the hero or a tile), else the screen.
+            const c = (el.parentElement.closest(".asa-hero, .asa-tile") ?? host).getBoundingClientRect();
+            const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!own && !el.matches("svg.asa-trend")) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = `air screen ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
+            if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card`);
+            else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
+              && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
+          }
+        }
         if (host.shadowRoot) clip(host.shadowRoot);
       }
     };
