@@ -56,9 +56,10 @@ const APP_CSS = `
 /* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
    overlay on it with a scrim at the top. */
 .stage[data-bleed] .page, .stage[data-bleed] .body { position: static; }
-.stage[data-bleed]::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 168px; pointer-events: none;
-  background: linear-gradient(180deg, var(--scrim), transparent); }
-.stage[data-bleed] .top { position: relative; z-index: 2; --text: var(--on-photo); --muted: var(--on-photo); --chip: var(--scrim); }
+.stage[data-bleed]::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 140px; pointer-events: none;
+  background: var(--photo-scrim); }
+.stage[data-bleed] .top svg { filter: var(--cap-drop); }
+.stage[data-bleed] .top { position: relative; z-index: 2; text-shadow: var(--cap-glow); --text: var(--on-photo); --muted: var(--on-photo); --chip: var(--scrim); }
 .view { height: 100%; min-height: 0; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .notice { max-width: 640px; margin: 40px auto; padding: 24px 26px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card);

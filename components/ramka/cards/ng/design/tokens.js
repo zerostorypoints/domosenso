@@ -169,8 +169,10 @@ export const TOKENS = {
     // photo card and Ambient's Photos screen; across the room FAR_LARGE's title), the Dashboard Photos
     // page's own sizes, and the shade under them: low and short, so the photo keeps its light, with a soft glow under the text for a bright photo.
     "--t-cap-title": "30px", "--t-cap-date": "24px", "--t-dph-title": "32px", "--t-dph-date": "22px",
-    "--cap-shade": "linear-gradient(0deg, rgba(0,0,0,.6) 0%, rgba(0,0,0,.3) 16%, transparent 34%)",
-    "--cap-glow": "0 1px 2px rgba(0,0,0,.55), 0 0 22px rgba(0,0,0,.45)",
+    "--cap-shade": "linear-gradient(0deg, rgba(0,0,0,.34) 0%, rgba(0,0,0,.16) 12%, rgba(0,0,0,.05) 22%, transparent 30%)",
+    // The header over a photo: a faint, eased shade at the top; the glow under the clock does the rest.
+    "--photo-scrim": "linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,.12) 45%, rgba(0,0,0,.03) 80%, transparent 100%)",
+    "--cap-glow": "0 1px 3px rgba(0,0,0,.6), 0 0 24px rgba(0,0,0,.5)", "--cap-drop": "drop-shadow(0 1px 3px rgba(0,0,0,.6))",
     // The room's level on the Music page (--v-db, the unit --t-db-unit) and the takeover (--v-db-amb).
     "--v-db": "28px", "--v-db-amb": "32px", "--t-db-unit": "20px",
   },
