@@ -229,9 +229,9 @@ export const lookOf = (v) => (LOOK_IDS.includes(v) ? v : DEFAULT_LOOK);
 // trying one), the screen's look helper, the card config's `look`; else the default.
 export const resolveLook = (...candidates) => candidates.find((v) => LOOK_IDS.includes(v)) ?? DEFAULT_LOOK;
 
-// What stands on coral (--alert filled: the attention pill): near black in every look and theme,
-// so the pill reads the same by day and by night.
-const ON_ALERT = "#141414";
+// What stands on coral (--alert filled: the attention pill): near black on the light night coral,
+// white on the deeper day coral; each is at least 4.5:1 against its coral.
+const ON_ALERT = { night: "#141414", day: "#FFFFFF" };
 
 // One look's colours for a theme, with what is derived from them: --card (= --card-bg),
 // --shadow-card (the card's shadow, its hairline and its top highlight) and --on-alert.
@@ -240,7 +240,7 @@ export function lookTokens(look, theme) {
   return {
     ...set,
     "--card": set["--card-bg"],
-    "--on-alert": ON_ALERT,
+    "--on-alert": ON_ALERT[theme === "light" ? "day" : "night"],
     "--shadow-card": `${set["--card-shadow"]}, inset 0 0 0 1px ${set["--card-edge"]}, inset 0 1px 0 ${set["--card-highlight"]}`,
   };
 }

@@ -256,5 +256,8 @@ test("Ambient's alert pill: 26 to 28 px, no taller than the clock's capitals", (
     assert.ok(h <= Math.round(0.7 * clockPx) + 2, `${place} pill ${h} vs clock ${clockPx}`);
     assert.ok(h >= t + 8, `${place} pill room around its text`);
   }
-  for (const look of LOOK_IDS) for (const theme of ["dark", "light"]) assert.ok(lookTokens(look, theme)["--on-alert"], `${look} ${theme} --on-alert`);
+  for (const look of LOOK_IDS) for (const theme of ["dark", "light"]) {
+    const t = lookTokens(look, theme);
+    assert.ok(contrast(t["--on-alert"], t["--alert"]) >= 4.5, `${look} ${theme} --on-alert on coral: ${contrast(t["--on-alert"], t["--alert"]).toFixed(2)}`);
+  }
 });

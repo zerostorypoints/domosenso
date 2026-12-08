@@ -10,6 +10,7 @@ const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 
 const TEMPERATURE = ["21.7", "21.2", "20.9", "21.4", "19.8", "20.3", "19.5"];
 const HUMIDITY = ["41", "44", "46", "40", "47", "45", "43"];
 // The photo is served by the harness's own static server, from the repository root.
+export const COVER = "/examples/demo-home/media/cover-glass-hours.png";
 export const PHOTO = "/examples/demo-home/media/ambient-sea.jpg";
 
 // The air readings beside CO₂, by the tile's name (PM2.5, VOC, NOx), and the tile an id is.
@@ -55,7 +56,7 @@ export function statesFor(config, o) {
     if (domain === "light") states[id] = st(id.endsWith("living_room") || id.endsWith("dining") ? "on" : "off", { brightness: 180 });
     else if (domain === "cover") states[id] = st("open", { current_position: 100 });
     else if (domain === "calendar") states[id] = st("on", { message: "Dinner with friends", start_time: local(new Date(2026, 11, 6, 19)), end_time: local(new Date(2026, 11, 6, 22)), all_day: false });
-    else if (domain === "media_player") states[id] = st("playing", { media_title: "Slow Tide", media_artist: "The Quiet Meridian", media_album_name: "Slow Tide",
+    else if (domain === "media_player") states[id] = st("playing", { media_title: "Glass Hours", media_artist: "The Quiet Meridian", media_album_name: "Glass Hours", entity_picture: COVER,
       media_position: 60, media_duration: 240, media_position_updated_at: "2026-12-06T20:13:00Z", volume_level: 0.4 });
     else if (domain === "plant") {
       const k = ["monstera", "ficus", "basil"].findIndex((n) => id.endsWith(n));
