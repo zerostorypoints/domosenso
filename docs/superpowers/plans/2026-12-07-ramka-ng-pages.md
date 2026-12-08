@@ -8,7 +8,7 @@
 
 **Tech Stack:** as the foundation plan (`2026-12-07-ramka-ng-foundation.md`).
 
-**Spec:** `docs/superpowers/specs/2026-12-07-ramka-ng-design.md`; contract `.ai/specs/SPEC-070-2026-12-07-ramka-ng.md`; design source `docs/design/ramka-redesign/v13-modes/prototype.html` and `DESIGN-SYSTEM.md` on branch `design/ramka-redesign` (worktree `/Users/docere/Dev/domosenso/.worktrees/ramka-redesign`).
+**Spec:** `docs/superpowers/specs/2026-12-07-ramka-ng-design.md`; contract `.ai/specs/SPEC-070-2026-12-07-ramka-ng.md`; design source `docs/design/ramka-redesign/v13-modes/prototype.html` and `DESIGN-SYSTEM.md` on branch `design/ramka-redesign`.
 
 ## Global Constraints
 

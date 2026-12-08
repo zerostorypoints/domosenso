@@ -254,11 +254,11 @@ test("takeover: the music bleeds under the header, as the Photos screen does", (
 
 test("takeover: a chip stays when it says something other than the label or the title", () => {
   const config = { ...CONFIG, media: { ...CONFIG.media, label: undefined } };
-  const hass = hassOf({ playing: true, over: { "media_player.living": st("playing", { friendly_name: "Naim Uniti Star", media_title: "Slow Tide" }) } });
+  const hass = hassOf({ playing: true, over: { "media_player.living": st("playing", { friendly_name: "Living room streamer", media_title: "Slow Tide" }) } });
   const app = appOf(hass, config);
   const now = $(app, '[data-widget="music-now"]').shadowRoot;
   assert.equal(now.querySelector(".where").hidden, false);
-  assert.equal(now.querySelector(".where span").textContent, "Naim Uniti Star");
+  assert.equal(now.querySelector(".where span").textContent, "Living room streamer");
 });
 
 test("a wave card that rejects its config gives way to the simple wave, never an error card", () => {
