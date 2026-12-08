@@ -271,3 +271,47 @@ test("a wave card that rejects its config gives way to the simple wave, never an
   assert.equal(vis.dataset.visual, "wave");
   assert.equal(vis.querySelector("amus-bad-card, hui-error-card"), null);
 });
+
+// The wave strip appeared and disappeared on the tablet: the hosted card is created once per mount and
+// only handed each new hass; the level text is patched in place; a helper reading unavailable for a
+// moment is no choice, so the card is never removed and the fallback wave never takes over.
+test("30 hass updates (position ticks, level and attribute changes, a helper flickering): the hosted wave card is the same node, never removed", async () => {
+  const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: VISUAL } };
+  let hass = hassOf({ playing: true, over: VISUAL_ON });
+  const app = appOf(hass, config);
+  for (let k = 0; k < 8; k++) await Promise.resolve();
+  const now = $(app, '[data-widget="music-now"]').shadowRoot;
+  const card = now.querySelector("amus-wave-card");
+  assert.ok(card);
+  const strip = now.querySelector(".strip");
+  let removed = 0;
+  const remove = card.remove.bind(card);
+  card.remove = () => { removed++; remove(); };
+  for (let i = 0; i < 30; i++) {
+    const player = hass.states["media_player.living"];
+    const over = {
+      "media_player.living": st("playing", { ...player.attributes, media_position: i * 3, media_position_updated_at: new Date(NOW.getTime() + i * 1000).toISOString(), volume_level: 0.2 + i / 100 }),
+      "sensor.music_level": st(50 + (i % 9), { unit_of_measurement: "dB" }),
+    };
+    if (i % 7 === 3) over["input_boolean.r_music_live"] = st("unavailable");
+    hass = set(app, hass, over);
+    for (let k = 0; k < 8; k++) await Promise.resolve();
+    assert.equal(now.querySelector("amus-wave-card"), card, `update ${i}`);
+    assert.equal(card.isConnected, true, `update ${i}: still attached`);
+    assert.equal(now.querySelector("svg.sines"), null, `update ${i}: no fallback wave`);
+    assert.match(now.querySelector(".lvl").textContent, /dB in the room$/);
+  }
+  assert.equal(removed, 0);
+  assert.equal(now.querySelector(".strip"), strip);
+});
+
+test("the wave strip lies on the dark translucent band, which wraps the one strip element", () => {
+  const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: VISUAL } };
+  const app = appOf(hassOf({ playing: true, over: VISUAL_ON }), config);
+  const now = $(app, '[data-widget="music-now"]').shadowRoot;
+  assert.ok(now.querySelector(".wave > .strip amus-wave-card, .wave > .strip .vis"));
+  const css = now.querySelector("style").textContent;
+  assert.match(css, /\.wave \{[^}]*border-radius: var\(--r-card\)[^}]*background: var\(--wave-band\)/);
+  assert.match(css, /\.wave \.lvl b \{[^}]*font-size: var\(--v-db\)/);
+  assert.match(css, /\.wave \.lvl \{[^}]*font-size: var\(--t-db-unit\)/);
+});

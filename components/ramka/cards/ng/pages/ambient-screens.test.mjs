@@ -363,7 +363,7 @@ test("photos: the photo whole over its blurred copy, filling the stage (bleed); 
   assert.equal(page.views(ctx), 3);
   const css = host.querySelector("style").textContent;
   assert.match(css, /\.aph \{[^}]*position: absolute;[^}]*inset: 0;/);
-  assert.match(css, /\.aph-cap b \{[^}]*font-size: var\(--t-scr-cap\)/);
+  assert.match(css, /\.aph-cap b \{[^}]*font-size: var\(--t-cap-title\)/);
   assert.equal(page.title(ctx), "");
   assert.ok(handle.entities.includes("image.r_photo"));
 });

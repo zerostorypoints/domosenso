@@ -15,11 +15,11 @@ const CSS = `
 ${FILL_CSS}
 .aph .pf { opacity: 0; transition: opacity 1.2s ease; }
 .aph .pf.on { opacity: 1; }
-.aph-shade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--scrim), transparent 30%); pointer-events: none; }
+.aph-shade { position: absolute; inset: 0; background: var(--cap-shade); pointer-events: none; }
 /* The caption stands on the page's edges (the mode's inset), as the header above it does. */
-.aph-cap { position: absolute; z-index: 1; left: var(--page-edge); bottom: var(--page-edge); right: 40%; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.aph-cap b { font-size: var(--t-scr-cap); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.aph-cap span { font-size: var(--t-scr-cap); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aph-cap { position: absolute; z-index: 1; left: var(--page-edge); bottom: var(--page-edge); right: 30%; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aph-cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-cap-title); line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
+.aph-cap span { font-size: var(--t-cap-date); opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aph-cap:empty, .aph-cap b:empty, .aph-cap span:empty { display: none; }
 `;
 

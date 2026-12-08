@@ -9,7 +9,8 @@
 // `loudness: false` leaves the card's `loudness` out of its config (the screen prints the room's level
 // itself); the card accepts no other way to drop it (an empty entity is rejected). A card that rejects
 // its config anyway gives way to the wave, never to Home Assistant's error card.
-// The hosted card gets every hass (onHass): its sources change many times a second.
+// The hosted card gets every hass (onHass): its sources change many times a second. It is created once
+// per choice and only ever handed a new hass; the wave replaces it only on a real failure or choice.
 import { visualWanted } from "../../lib/now-playing.js";
 import { mountHosted } from "../shell/hosted.js";
 
@@ -62,8 +63,14 @@ export function mount(host, ctx, opts = {}) {
     return null;
   }
 
+  // The select or the live switch reads unavailable, unknown or missing for a moment (a reconnect, the
+  // helper's own restart): that is no choice, so the card on show stays and keeps drawing.
+  const transient = () => [visual?.select, visual?.live].some((id) => id !== undefined
+    && [undefined, "unavailable", "unknown"].includes(ctx.hass?.states?.[id]?.state));
+
   function sync() {
-    const next = wanted();
+    let next = wanted();
+    if (next !== key && key && !next && transient()) next = key;
     if (next !== key) {
       key = next;
       hosted?.destroy();

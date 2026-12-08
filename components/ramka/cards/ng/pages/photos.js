@@ -29,11 +29,11 @@ const CSS = `
 ${FILL_CSS}
 .ph .pf { opacity: 0; transition: opacity 1.2s ease; }
 .ph .pf.on { opacity: 1; }
-.ph .shade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--scrim), transparent 42%); pointer-events: none; }
+.ph .shade { position: absolute; inset: 0; background: var(--cap-shade); pointer-events: none; }
 .ph-empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
 .ph-cap { position: absolute; z-index: 1; left: 24px; bottom: 22px; right: 160px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.ph-cap b { display: block; font-size: calc(var(--v-xs) + 4px); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ph-cap span { display: block; font-size: var(--t-body); opacity: .8; }
+.ph-cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-dph-title); line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
+.ph-cap span { display: block; font-size: var(--t-dph-date); opacity: .88; }
 .ph-dots { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 .ph-dots:empty { display: none; }
 .ph-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--on-photo); opacity: .4; }
