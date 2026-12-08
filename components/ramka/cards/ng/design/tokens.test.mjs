@@ -183,9 +183,10 @@ test("Ambient's screens: read from a distance across the room, slightly smaller 
   assert.ok(px(far, "--t-scr-line") >= 24);
   assert.ok(px(far, "--t-scr-time") >= 32);
   assert.ok(px(far, "--t-scr-event") >= 40);
-  // The Air screen of one room: its CO₂ at hero size.
+  // The Air screen of one room: its CO₂ at hero size; the flat view's other readings ~56–64 px.
   assert.ok(px(far, "--v-scr-hero") >= 132);
-  for (const k of ["--v-scr-hero", "--v-scr-temp", "--v-scr-co2", "--t-scr-name", "--t-scr-line", "--t-scr-time", "--t-scr-event", "--t-scr-big", "--t-scr-cap"]) {
+  assert.ok(px(far, "--v-scr-tile") >= 56 && px(far, "--v-scr-tile") <= 64);
+  for (const k of ["--v-scr-hero", "--v-scr-tile", "--v-scr-temp", "--v-scr-co2", "--t-scr-name", "--t-scr-line", "--t-scr-time", "--t-scr-event", "--t-scr-big", "--t-scr-cap"]) {
     assert.ok(px(near, k) < px(far, k) && px(near, k) >= px(far, k) * 0.7, `${k} near ${px(near, k)} far ${px(far, k)}`);
   }
 });

@@ -402,6 +402,27 @@ test("air, many rooms: Climate's grid shrinks, two rows of rooms over the readin
   assert.match(css, /\.asa-tile \.band \{[^}]*flex: 1 1 0;/);
   assert.match(css, /\.asa-tile \.t \{[^}]*max\(var\(--v-scr-min\)/);
 });
+test("air: two views, the tiles first (the rotation's), a sideways swipe steps to the flat design and back", () => {
+  const page = pageOf("ambient-air");
+  assert.equal(page.views(ctxOf(demoHass(AIR_STATES), { config: ONE })), 2);
+  const { host } = mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: ONE }));
+  assert.ok(host.querySelector(".asa-main"), "the tiles on show");
+  let events = 0;
+  host.addEventListener("ramka-view", () => { events += 1; });
+  page.step(1);
+  assert.equal(host.querySelector(".asa-main"), null);
+  assert.ok(host.querySelector(".asa-hero svg.asa-trend"), "the flat view: the hero with its trend");
+  assert.equal(host.querySelector(".asa").dataset.view, "2");
+  assert.equal(host.querySelectorAll("style").length, 1, "one view's style at a time");
+  page.step(1);
+  assert.ok(host.querySelector(".asa-main"));
+  page.step(-1);
+  assert.equal(host.querySelector(".asa").dataset.view, "2");
+  assert.equal(events, 3);
+  // Mounted afresh (the screen shown again): the tiles.
+  assert.ok(mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: ONE })).host.querySelector(".asa-main"));
+});
+
 const pick = (g) => ({ cols: g.cols, rows: g.rows.length, rooms: `${g.rooms.cols}×${g.rooms.rows}`, reads: `${g.reads.cols}×${g.reads.rows}`, level: g.level, more: g.rooms.more });
 
 // ---- Photos ----
