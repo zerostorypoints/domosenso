@@ -1,6 +1,6 @@
 # SPEC-073: Timer tile, one indicator and an alarm that is heard
 
-- Status: draft 2026-12-08
+- Status: approved 2026-12-08 (maintainer: every foreground frame rings with no designated frame; 5 min sound bound)
 - Source: the maintainer, testing the shared timer (SPEC-031) on a standalone wall tablet running
   Frame Pilot and on the server's Ramka. Observed on 2026-12-08:
   - a running timer was shown three times on the controls page: Frame's native badge, Ramka's
