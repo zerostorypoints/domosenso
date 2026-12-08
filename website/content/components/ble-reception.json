@@ -1,0 +1,68 @@
+{
+  "outcome": "See which Bluetooth receivers heard your selected watches, on a rolling Floorplan map.",
+  "categories": [
+    "presence"
+  ],
+  "hardware": "required",
+  "ui": "consumer",
+  "deviceIds": [
+    "m5stack-atom-lite"
+  ],
+  "setup": [
+    "Enrol the selected devices in Bermuda and assign your timestamped Bluetooth receivers to Home Assistant areas.",
+    "Copy the bundled integration into Home Assistant and add private watch and receiver mappings. Run the configuration check and restart Home Assistant.",
+    "Pair with Floorplan 0.7.0. Verify the reception entity starts publishing completed minutes, then open the BLE map."
+  ],
+  "views": [],
+  "id": "ble-reception",
+  "version": "0.2.0",
+  "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+  "evidencePaths": [
+    "components/ble-reception/README.md",
+    "components/ble-reception/component.yaml"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Rolling history",
+        "headline": "Compare reception across receiver locations",
+        "detail": "The example uses completed one-minute bins from selected receivers.",
+        "values": [
+          {
+            "label": "Range",
+            "value": "Last 24 h"
+          },
+          {
+            "label": "Metric",
+            "value": "Observed minutes"
+          },
+          {
+            "label": "Living room",
+            "value": "34 min"
+          }
+        ],
+        "level": 55
+      },
+      {
+        "label": "Several receivers",
+        "headline": "A watch can be heard in two rooms",
+        "detail": "The same watch can contribute reception data to multiple receiver areas in one minute.",
+        "values": [
+          {
+            "label": "Office",
+            "value": "Heard"
+          },
+          {
+            "label": "Living room",
+            "value": "Heard"
+          },
+          {
+            "label": "Evidence",
+            "value": "Radio only"
+          }
+        ],
+        "level": 70
+      }
+    ]
+  }
+}

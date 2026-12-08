@@ -34,7 +34,7 @@
         "climate-air"
       ],
       "availability": "conditional",
-      "condition": "Provide air inputs (or, with Ramka 0.17.0 or later, the home's shared inputs) and compatible air-quality readings to Ramka; each reading and its limits can be changed on the Ramka settings dashboard. With thresholds: climate-air in Ramka 0.17.0 or later, those limits are climate-air's helpers.",
+      "condition": "Map compatible air-quality readings in Ramka or the shared home inputs. Set limits in Ramka settings or use the Climate & air thresholds. Tap a reading to open 4- or 24-hour history. Pair it with a window contact or device state in trend_events to see both on one chart. Home Assistant Recorder must keep history for the reading and the events.",
       "preview": "/previews/air.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",

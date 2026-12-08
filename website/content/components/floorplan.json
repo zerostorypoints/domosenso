@@ -16,9 +16,9 @@
         "floorplan"
       ],
       "availability": "default",
-      "condition": "domosenso floorplan push creates the floorplan dashboard; every user can read it, an administrator edits rooms, walls, doors and positions on it. With floorplan 0.5.0 the radio layer has Wi-Fi coverage maps per band once an access point is marked in edit mode, and traffic maps with a supported router integration (tplink_deco); with Wi-Fi on, walls are drawn by weight (wifi: false keeps the room outlines). Floorplan 0.5.1 keeps a placed plant's photo and readings on one marker and hides the automatic duplicate for its probe. Update and reload the dashboard to pick up the fix.",
-      "preview": "/previews/floorplan.svg",
-      "previewType": "illustration",
+      "condition": "Push a floor plan to Home Assistant. An administrator can edit rooms, walls, doors and device positions. The radio layer shows estimated Wi-Fi coverage per band after access points are placed, and can use survey readings for calibration. Traffic overlays need a supported router integration. BLE reception needs the separate recorder and its configured receivers.",
+      "preview": "/previews/floorplan-wifi.webp",
+      "previewType": "rendered-demo",
       "layout": "Native Home Assistant dashboard; zoom and pan by wheel, pinch or buttons; editing on a desktop or tablet.",
       "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
       "evidencePath": "components/floorplan/cards/floorplan-card.js"

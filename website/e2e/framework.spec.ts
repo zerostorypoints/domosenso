@@ -13,6 +13,9 @@ test('start a separate home project from the homepage',async({page}, testInfo)=>
 test('catalog distinguishes descriptive integrations from installable components',async({page})=>{
  await page.goto('/components/calendar/');
  await expect(page.getByText('Integration guide',{exact:true}).first()).toBeVisible();
+ await page.goto('/components/ble-reception/');
+ await expect(page.getByText(/install it manually from the release source/)).toBeVisible();
+ await expect(page.getByText(/Copy the bundled HA integration/)).toBeVisible();
  await page.goto('/components/weather/');
  await expect(page.getByText('Installable component',{exact:true}).first()).toBeVisible();
 });

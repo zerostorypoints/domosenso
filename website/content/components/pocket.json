@@ -27,7 +27,7 @@
     }
   ],
   "setup": [
-    "Assign your lights and sensors to Home Assistant areas. Add Pocket 0.3.0 to your home project and render the dashboard in your language.",
+    "Assign your lights and sensors to Home Assistant areas. Add the Pocket release shown on this page to your home project and render the dashboard in your language.",
     "Register the rendered file as a YAML dashboard in Home Assistant's configuration.yaml. Deploy it to staging with Domosenso, which registers the Lovelace resource, then open it in the Companion app.",
     "For event overlays, add a trend_events entry with your measurement, event entities and state rules. Render and deploy it to staging again, then check both ranges using entities with Recorder history."
   ],
