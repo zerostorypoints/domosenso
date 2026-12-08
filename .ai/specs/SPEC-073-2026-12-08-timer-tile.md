@@ -48,29 +48,34 @@ separate timers group (`ui.timers.heading`, core `tile` + more-info) is removed.
 |---|---|---|
 | idle | icon, label, `Gotowy`; the duration large | ▼ shorter, ▲ longer, Start |
 | active | remaining time large (`m:ss`, `h:mm:ss` from one hour), "of <duration>", end time, progress bar | +1 min, Pause, Cancel |
-| paused | remaining time in the paused colour, `Wstrzymany` | +1 min, Resume, Cancel |
+| paused | remaining time in the paused colour, `Wstrzymany` | Resume, Cancel |
 | finished, not acknowledged | tile pulses (two alternating backgrounds, 500 ms), `Czas minął`, duration and end time | Dismiss (primary), +1 min |
 
 - Arrow steps: 1 min up to 10 min, 5 min up to 60 min, 15 min up to 3 h; minimum 1 min, maximum 3 h.
   Holding an arrow repeats every 300 ms after 500 ms.
-- The idle duration is the last duration started on this timer. Source: proposed, the timer
-  entity's `duration` attribute after a run (inference: core keeps the last `timer.start` duration
-  there until restart; verify on 2026.9.2). Fallback when it is the configured default: 5 min.
-- Actions go through the existing SPEC-031 command path when Frame's host offers it, otherwise core
-  services: `timer.start` (with `duration`), `timer.pause`, `timer.start` (resume), `timer.cancel`,
-  `timer.change` (+60 s, active and paused; verify for paused on 2026.9.2). +1 min on a finished
-  timer starts a 1 min run and acknowledges the finished one.
+- The idle duration is the last duration started from this tile on this client (browser storage,
+  per timer entity), else 5 min. Verified on 2026.9.2: core resets the `duration` attribute to the
+  configured value on finish and on cancel, so Home Assistant cannot hold it.
+- Actions call core services; the Frame bridge observes them (SPEC-031): `timer.start` with
+  `duration` (Start), `timer.pause`, `timer.start` (Resume), `timer.cancel`. +1 min on an active
+  timer is `timer.start` with `duration` = remaining + 60 s, because `timer.change` (verified on
+  2026.9.2) refuses to go beyond the run's starting duration. A paused timer offers no +1 min.
+  +1 min on a finished timer acknowledges it and starts a 1 min run.
 - Touch targets at least 52 px; no text input anywhere in the flow.
 
 ### The indicator (`timer-status-card`, changed)
 
 - A single pill, bottom-left: timer icon and remaining time; paused colour when paused. With
   several running timers, the one ending first, plus `+N`.
-- Tap opens the controls page at the Home group (the dashboard's own navigation), not more-info.
-- Hidden while the controls page is shown (the tile is visible there).
-- Host handshake: Frame announces `version: 2, ownsBadge: false` and stops drawing its native
-  `TimerBadge`. With a `version: 1` host (an older Frame), Ramka hides its pill, so there is still one
-  indicator (Frame's), and Frame's badge keeps its current behaviour.
+- Tap runs the dashboard's show-controls script (`script.<prefix>_show_controls`), not more-info.
+- Hidden while the controls page is shown (`input_select.<prefix>_mode` is `controls`); the tile is
+  visible there.
+- Badge handoff, compatible both ways: a Frame that can hand its badge over adds
+  `badgeHandoff: true` to the host object (`{version: 1, managed: true, badgeHandoff: true}`). The
+  Ramka then draws the pill and dispatches `domosenso-frame-timer-pill` (`{version: 1, drawn: true}`)
+  once per host; Frame forwards it and stops drawing its native `TimerBadge` for that document.
+  An older Frame (no `badgeHandoff`): the Ramka hides its pill, Frame's badge stays. An older Ramka
+  (never dispatches): Frame keeps its badge.
 
 ### The alarm
 
@@ -105,38 +110,37 @@ indicator and the alarm.
 ## Provides, consumes
 
 Unchanged entities and events. Card types: `custom:timer-tile-card` (new, `stable`),
-`custom:timer-status-card` (config unchanged, behaviour changed as above). Host handshake
-`__domosensoFrameTimerHost` gains `version: 2` and `ownsBadge` (`additive-only`; `version: 1`
-keeps its meaning).
+`custom:timer-status-card` (optional `mode_entity`, `mode_state`, `show` added; behaviour changed as
+above). Host handshake `__domosensoFrameTimerHost` gains `badgeHandoff` and the event
+`domosenso-frame-timer-pill` (`additive-only`; `version: 1` keeps its meaning).
 
 ## Artifacts and ownership
 
 | artifact | layer | change |
 |---|---|---|
 | `components/ramka/cards/timer-tile-card.js` (+ test) | managed | new |
-| `components/ramka/cards/timer-status-card.js`, `timer-browser.js`, `timer-browser-sound.js` (+ tests) | managed | pill, overlay, v2 handshake, 5 min bound |
+| `components/ramka/cards/timer-status-card.js`, `timer-browser.js`, `timer-browser-sound.js` (+ tests) | managed | pill, overlay, badge handoff, 5 min bound |
 | `components/ramka/templates/_controls-tiles.jinja`, `dashboard.lang.yaml.j2` | managed | tile in the Home group; timers group removed |
 | `components/ramka/translations/{en,de,pl}.json` | managed | `card.timers.*` keys for the new states and buttons |
 | `components/ramka/component.yaml`, `UPGRADE.md` | catalog | 0.38.0, card listed |
-| domosenso-frame: `TimerControls.tsx`, `useTimers.ts`, `TimerAlarms.kt`, `TimerAlarmPolicy.java` | Frame app | no badge with a v2 dashboard, foreground alarm with no designated frame, 5 min bound |
+| domosenso-frame: `src/ha/webview.ts`, `App.tsx`, `TimerAlarms.kt`, `TimerAlarmPolicy.java` | Frame app | badge handoff, foreground alarm with no designated frame, 5 min bound |
 
 ## Compatibility
 
 - Ramka 0.38.0, minor: a dashboard card is added, the timers group is removed, behaviour of a
   `stable` card changes. `UPGRADE.md`: re-render; a home that linked to the timers group by its
   heading finds the timer in the Home group.
-- An older Frame (`version: 1` host) with Ramka 0.38.0: one indicator (Frame's), no Ramka pill; the
-  alarm behaves as today until Frame is updated. Kept for one minor version.
-- A newer Frame with an older Ramka: Frame sees no v2 dashboard and keeps drawing its badge.
+- An older Frame (no `badgeHandoff`) with Ramka 0.38.0: one indicator (Frame's), no Ramka pill;
+  the alarm behaves as today until Frame is updated.
+- A newer Frame with an older Ramka: no pill event arrives, so Frame keeps drawing its badge.
 
 ## Tests
 
 - node: `timer-tile-card` states, arrow steps and bounds, hold-to-repeat, the services called per
-  button; `timer-status-card` pill hidden on the controls page, overlay on completion, v1/v2 host
-  handling; sound stops at 5 min and on acknowledgement; translations in en/de/pl; no literals.
+  button; `timer-status-card` pill hidden on the controls page, overlay on completion, badge handoff
+  with and without `badgeHandoff`; sound stops at 5 min and on acknowledgement; translations in en/de/pl; no literals.
 - `catalog_check --strict`, `pytest`, `ha-check ramka` with the demo home's timer.
-- Staging: start, pause, +1 min, cancel and completion against a real `timer` helper on 2026.9.2;
-  verify the `duration` attribute and `timer.change` on a paused timer.
+- Staging: start, pause, +1 min, cancel and completion against a real `timer` helper on 2026.9.2.
 - Both installations (feature parity): the server's Ramka in a browser and the standalone tablet's
   Frame Pilot; a 1 min run must be heard and shown on each with no designated frame, then dismissed
   from the other client.

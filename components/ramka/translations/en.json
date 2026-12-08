@@ -379,7 +379,26 @@
       "inferred_completed": "Elapsed while Home Assistant was offline",
       "dismiss": "Dismiss alarm",
       "sound_enable": "Enable sound here · foreground only, no background alarm",
-      "sound_enabled": "Sound enabled here · foreground only, no background alarm"
+      "sound_enabled": "Sound enabled here · foreground only, no background alarm",
+      "ready": "Ready",
+      "running": "Running",
+      "ringing": "Ringing",
+      "times_up": "Time's up",
+      "of": "of {total}",
+      "ends": "ends {time}",
+      "ended": "finished {time}",
+      "start": "Start",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel",
+      "shorter": "Shorter",
+      "longer": "Longer",
+      "plus_minute": "+1 min",
+      "turn_off": "Turn off",
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "hours_minutes": "{h} h {m} min",
+      "open_controls": "{name}, {time} left. Open the controls"
     },
     "weather": {
       "level": {

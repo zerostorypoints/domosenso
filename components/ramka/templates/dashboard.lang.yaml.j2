@@ -188,6 +188,8 @@ views:
           [%- if timers and not preview %]
           - type: custom:timer-status-card
             timers: [[ timers | yaml ]]
+            mode_entity: input_select.[[ p ]]_mode
+            show: script.[[ p ]]_show_controls
           [%- endif %]
           [%- if not preview %]
           # SPEC-056 amendment 1: dangerous weather (the weather component's binary_sensor.weather_warning),
@@ -1197,14 +1199,12 @@ views:
         cards:
           - type: heading
             heading: [[ t('ui.timers.heading') | yaml ]]
+          # SPEC-073: set with arrows, never with typed digits (core more-info asks for hh:mm:ss).
           [%- for timer in timers %]
-          - type: tile
+          - type: custom:timer-tile-card
             entity: [[ timer.entity | yaml ]]
             name: [[ timer.label | yaml ]]
-            tap_action: {action: more-info}
-            icon: mdi:timer-outline
-          # HA 2026.9.2's bundled frontend has no timer-actions feature. Keep the supported
-          # core more-info dialog (duration/start/pause/cancel), not a feature from newer HA.
+            grid_options: {columns: 12, rows: 3}
           [%- endfor %]
       [%- endif %]
       [%- if covers %]

@@ -2,6 +2,24 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.38.0 (2026-12-08): the timer is a tile set with arrows, and its alarm is heard (SPEC-073)
+
+- New card `custom:timer-tile-card`: each timer of the `timers` input is a tile, set with ▼/▲
+  (1 min steps to 10 min, 5 min to an hour, 15 min to 3 h), with Start, Pause, Resume, Cancel and
+  +1 min. No digits are typed. It replaces the core `tile` with its hh:mm:ss dialog: in the tiles
+  layout it sits in the Home group, the size of the appliance tiles; in the classic layout it stays
+  under the Timers heading. The tile remembers the last duration started on each screen.
+- `custom:timer-status-card` is now one pill on the pages without the tile (hidden while the
+  controls show) and a full-screen alarm with Turn off and +1 min on every page when a run ends.
+  A tap on the pill runs `script.<prefix>_show_controls`. Browser sound is three beeps every
+  1.2 s for at most five minutes (was one tone for 30 s).
+- Frame: a Frame that offers `badgeHandoff` hands its badge to the Ramka's pill and rings in the
+  foreground when no alarm frame is designated. With an older Frame the Ramka hides its pill, so
+  there is still one indicator, and the alarm behaves as before until Frame is updated.
+- What a home does: `update ramka`, render and deploy; the new card is a new Lovelace resource
+  (`timer-tile-card.js`), so a home that lists the Ramka's resources by hand adds it. A home that
+  linked to a timer's core tile finds the timer tile in its place.
+
 ## 0.37.1 (2026-12-08): the timer badge loads in a browser
 
 - Fix: in 0.37.0 the timer badge (`custom:timer-status-card`) failed in every browser with
