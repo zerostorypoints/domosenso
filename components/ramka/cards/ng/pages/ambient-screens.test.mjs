@@ -79,10 +79,15 @@ test("climate (D): room tiles in config order, each its name, humidity, temperat
   assert.equal(out.dataset.sky, "fog");
   await tick(); await tick();
   // Today's range from the statistics: low – high with the now dot; the curve of the day.
-  const rb = host.querySelector(".asc-room .rb");
-  assert.match(rb.querySelector(".lo").textContent, /^\d+\.\d°$/);
-  assert.match(rb.querySelector(".hi").textContent, /^\d+\.\d°$/);
-  assert.ok(rb.querySelector(".now").style.left.endsWith("%"));
+  const room = host.querySelector(".asc-room");
+  assert.equal(host.querySelector(".rb, .track"), null, "no range bar");
+  // The day's highest and lowest point of the curve: a dot and its value, the high above, the low below.
+  assert.match(room.querySelector(".mm .lb.mx").textContent, /^\d+\.\d°$/);
+  assert.match(room.querySelector(".mm .lb.mn").textContent, /^\d+\.\d°$/);
+  const [mx, mn] = ["mx", "mn"].map((k) => ({ x: parseFloat(room.querySelector(`.mm .pt.${k}`).style.getPropertyValue("--x")), y: parseFloat(room.querySelector(`.mm .pt.${k}`).style.getPropertyValue("--y")) }));
+  assert.ok(mx.y < mn.y, "the high lies above the low");
+  assert.ok(mx.x >= 0 && mx.x <= 100 && mn.x >= 0 && mn.x <= 100);
+  assert.equal(room.querySelector(".mm .pt.mx").hidden, false);
   assert.match(host.querySelector(".asc-room svg.crv path.ln").getAttribute("d"), /^M/);
   assert.ok(handle.entities.includes("sensor.out_t") && handle.entities.includes("sensor.living_h") && handle.entities.includes("weather.home"));
   const css = host.querySelector("style").textContent;
@@ -101,33 +106,27 @@ test("climate: the outside tile has a room's anatomy, its range and curve from t
   assert.deepEqual(texts(host, ".asc-out .o-l"), ["Tomorrow 4°"]);
   assert.equal(out.querySelector(".o-c").textContent, "Fog");
   await tick(); await tick();
-  const rb = out.querySelector(".rb");
-  assert.ok(rb, "the range bar");
-  assert.match(rb.querySelector(".lo").textContent, /^−?\d+\.\d°$/);
-  assert.match(rb.querySelector(".hi").textContent, /^−?\d+\.\d°$/);
-  assert.equal(rb.querySelector(".seg").hidden, false);
-  assert.match(rb.querySelector(".now").style.left, /%$/);
+  assert.equal(out.querySelector(".rb"), null, "no range bar");
+  assert.match(out.querySelector(".mm .lb.mx").textContent, /^−?\d+\.\d°$/);
+  assert.match(out.querySelector(".mm .lb.mn").textContent, /^−?\d+\.\d°$/);
   assert.match(out.querySelector("svg.crv path.ln").getAttribute("d"), /^M/);
   assert.match(out.querySelector("svg.crv path.ar").getAttribute("d"), /Z$/);
 });
 
-test("climate: without the outside's statistics the bar takes the forecast's low and high; no curve", () => {
+test("climate: without the outside's statistics there is no curve and no marks", () => {
   const ctx = climateCtx(4);
   ctx.hass.callWS = () => Promise.resolve({});
   const { host } = mountScreen("ambient-climate", ctx);
-  const rb = host.querySelector(".asc-out .rb");
-  assert.equal(rb.querySelector(".lo").textContent, "−5.0°");
-  assert.equal(rb.querySelector(".hi").textContent, "2.0°");
-  assert.equal(rb.querySelector(".seg").hidden, false);
-  assert.equal(rb.querySelector(".now").style.left, `${((-3.4 + 5) / 7 * 100).toFixed(1)}%`);
+  assert.equal(host.querySelector(".asc-out .rb"), null);
+  assert.equal(host.querySelector(".asc-out .mm .lb.mx").hidden, true);
   assert.equal(host.querySelector(".asc-out svg.crv path.ln").getAttribute("d"), null);
 });
 
-test("climate: the outside shrinks as the rooms do, the range first, then the curve", () => {
+test("climate: the outside shrinks as the rooms do, the labels first, then the curve", () => {
   const css = mountScreen("ambient-climate", climateCtx(4)).host.querySelector("style").textContent;
-  assert.match(css, /@container tile \(max-height: 200px\) \{[^}]*\.asc-out \.rb[^}]*display: none/);
-  assert.match(css, /@container tile \(max-height: 150px\) \{ \.asc-tile svg\.crv \{ display: none; \} \}/);
-  assert.match(css, /\.asc:not\(\[data-level="full"\]\) \.rb \{ display: none; \}/);
+  assert.match(css, /@container tile \(max-height: 230px\) \{[^}]*\.asc-out \.mm \.lb[^}]*display: none/);
+  assert.match(css, /@container tile \(max-height: 150px\) \{ \.asc-tile svg\.crv, \.asc-tile \.mm \{ display: none; \} \}/);
+  assert.match(css, /\.mm \.lb \{[^}]*font-size: var\(--t-scr-mm\)/);
 });
 
 test("climate shrinks by room count: 3×2 full, 4×2 without the bar, 4×3 dense, then 11 tiles and +N", () => {
@@ -142,8 +141,7 @@ test("climate shrinks by room count: 3×2 full, 4×2 without the bar, 4×3 dense
   assert.deepEqual(shape(12), { cols: "4", rows: "3", level: "dense", tiles: 12, more: null });
   assert.deepEqual(shape(14), { cols: "4", rows: "3", level: "dense", tiles: 11, more: "+3" });
   const css = mountScreen("ambient-climate", climateCtx(8)).host.querySelector("style").textContent;
-  assert.match(css, /\.asc:not\(\[data-level="full"\]\) \.rb \{ display: none; \}/);
-  assert.match(css, /@container tile \(max-height: [\d.]+px\) \{[^}]*\.crv \{ display: none; \}/);
+  assert.match(css, /@container tile \(max-height: [\d.]+px\) \{[^}]*\.mm \{ display: none; \}/);
 });
 
 test("climate: the last tile takes the empty cells of its row", () => {
