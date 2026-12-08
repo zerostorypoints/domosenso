@@ -7,6 +7,7 @@ import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages, pageOf } from "../shell/pages.js";
 import "../ramka-app.js";
 import { AMBIENT_MUSIC } from "./ambient-music.js";
+import "../../../../audio-sensor/cards/ambient-wave-card.js";
 import { CARD_CSS } from "../widgets/base.js";
 import { normaliseConfig } from "../../../../audio-sensor/cards/lib/config.js";
 import { FLAVOUR_KINDS } from "../../../../audio-sensor/cards/lib/flavours/index.js";
@@ -305,13 +306,60 @@ test("30 hass updates (position ticks, level and attribute changes, a helper fli
   assert.equal(now.querySelector(".strip"), strip);
 });
 
-test("the wave strip lies on the dark translucent band, which wraps the one strip element", () => {
+test("the wave strip has no band; the level's digits are tabular so the strip keeps its width", () => {
   const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: VISUAL } };
   const app = appOf(hassOf({ playing: true, over: VISUAL_ON }), config);
   const now = $(app, '[data-widget="music-now"]').shadowRoot;
   assert.ok(now.querySelector(".wave > .strip amus-wave-card, .wave > .strip .vis"));
   const css = now.querySelector("style").textContent;
-  assert.match(css, /\.wave \{[^}]*border-radius: var\(--r-card\)[^}]*background: var\(--wave-band\)/);
+  assert.doesNotMatch(css, /wave-band/);
+  assert.match(css, /\.wave \.lvl \{[^}]*font-variant-numeric: tabular-nums/);
   assert.match(css, /\.wave \.lvl b \{[^}]*font-size: var\(--v-db\)/);
   assert.match(css, /\.wave \.lvl \{[^}]*font-size: var\(--t-db-unit\)/);
+});
+
+// The real card with the home's real cadence (read from a running home): the spectrum five times a
+// second, the level and the player's position each second, a track change, a photo tick every 20 s.
+// 70 s of it leaves the hosted card, its canvas and the strip as they were, and the card is configured once.
+test("the real wave card over 70 s of the real update cadence: same card, same canvas, one setConfig", async () => {
+  globalThis.requestAnimationFrame ??= (f) => setTimeout(() => f(Date.now()), 16);
+  globalThis.cancelAnimationFrame ??= (id) => clearTimeout(id);
+  const Card = customElements.get("ambient-wave-card");
+  let configs = 0;
+  const setConfig = Card.prototype.setConfig;
+  Card.prototype.setConfig = function (c) { configs++; return setConfig.call(this, c); };
+  try {
+    const visual = { select: "input_select.r_music_visual", live: "input_boolean.r_music_live",
+      spectrum: { type: "custom:ambient-wave-card", source: { kind: "spectrum", entity: "sensor.music_spectrum" }, active: "binary_sensor.r_media_playing",
+        fallback: "classic", flavour: "swell", look: "sensor.r_music_look", loudness: { entity: "sensor.music_level", show: "input_boolean.r_music_loudness" } } };
+    const bands = Array.from({ length: 31 }, (_, i) => -60 + i).join(",");
+    const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: visual } };
+    let hass = hassOf({ playing: true, over: { ...VISUAL_ON, "sensor.music_spectrum": st(bands), "sensor.r_music_look": st("unavailable") } });
+    const app = appOf(hass, config);
+    for (let k = 0; k < 8; k++) await Promise.resolve();
+    const now = $(app, '[data-widget="music-now"]').shadowRoot;
+    const card = now.querySelector("ambient-wave-card"), canvas = card.shadowRoot.querySelector("canvas"), strip = now.querySelector(".strip");
+    assert.equal(configs, 1);
+    for (let sec = 1; sec <= 70; sec++) {
+      for (let i = 0; i < 5; i++) {
+        const over = { "sensor.music_spectrum": { ...st(bands + "," + i), last_updated: new Date(NOW.getTime() + sec * 1000 + i * 200).toISOString() } };
+        if (i === 0) {
+          const p = hass.states["media_player.living"];
+          over["sensor.music_level"] = st(50 + (sec % 7), { unit_of_measurement: "dB" });
+          over["media_player.living"] = st("playing", { ...p.attributes, media_position: sec, ...(sec === 30 ? { media_title: "Other", entity_picture: "/x.jpg" } : {}) });
+          if (sec % 20 === 0) over["image.r_photo"] = st(String(sec));
+        }
+        hass = set(app, hass, over);
+        for (let k = 0; k < 3; k++) await Promise.resolve();
+        mock.timers.tick(200);
+      }
+      assert.equal(now.querySelector("ambient-wave-card"), card, `second ${sec}`);
+      assert.equal(card.shadowRoot.querySelector("canvas"), canvas, `second ${sec}: canvas`);
+      assert.equal(now.querySelector(".strip"), strip);
+      assert.equal(card.isConnected, true);
+    }
+    assert.equal(configs, 1, "setConfig once");
+  } finally {
+    Card.prototype.setConfig = setConfig;
+  }
 });

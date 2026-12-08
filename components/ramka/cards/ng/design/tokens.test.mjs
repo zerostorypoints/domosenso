@@ -262,7 +262,7 @@ test("Ambient's alert pill: 26 to 28 px, no taller than the clock's capitals", (
 });
 
 import { TOKENS as T2, FAR_LARGE as FL2 } from "./tokens.js";
-test("photo captions and the room's level are large; the wave band is a translucent dark token", () => {
+test("photo captions and the room's level are large", () => {
   assert.equal(T2.scale["--t-cap-title"], "30px");
   assert.equal(FL2["--t-cap-title"], "38px");
   assert.equal(T2.scale["--t-cap-date"], "24px");
@@ -270,5 +270,4 @@ test("photo captions and the room's level are large; the wave band is a transluc
   assert.equal(T2.scale["--v-db-amb"], "32px");
   assert.equal(T2.scale["--v-db"], "28px");
   assert.ok(parseInt(T2.scale["--t-db-unit"]) >= 20);
-  assert.match(T2.scale["--wave-band"], /^rgba\(0,0,0,(\.3[5-9]|\.4[0-5]?)\)$/);
 });

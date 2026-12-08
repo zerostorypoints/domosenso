@@ -58,16 +58,18 @@ const CSS = `
 .pvol .pv { font-size: var(--t-sub); color: var(--muted); min-width: 4ch; text-align: right; }
 .pdraw { margin-top: 12px; font-size: var(--t-cap); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pdraw b { font-weight: 500; color: var(--text); }
-.wave { display: flex; align-items: center; gap: 20px; margin: 0 28px 16px; padding: 0 22px; border-radius: var(--r-card); background: var(--wave-band); color: var(--on-photo); min-width: 0; }
+.wave { display: flex; align-items: center; gap: 20px; padding: 0 28px; min-width: 0; }
 .wave .strip { flex: 1; min-width: 0; height: 50px; }
-.wave .lvl { font-size: var(--t-db-unit); color: var(--on-photo); opacity: .85; white-space: nowrap; }
-.wave .lvl b { font-size: var(--v-db); font-weight: 500; opacity: 1; color: var(--on-photo); letter-spacing: -0.02em; }
+/* The level's digits are tabular: a changing number never changes the text's width, so the strip beside it
+   keeps its size (every resize of the hosted wave card clears its canvas). */
+.wave .lvl { flex: none; font-size: var(--t-db-unit); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wave .lvl b { font-size: var(--v-db); font-weight: 500; color: var(--text); letter-spacing: -0.02em; }
 :host([data-variant="ambient"]) .wave .lvl b { font-size: var(--v-db-amb); }
 :host([data-variant="ambient"]) .pl { --cover: min(420px, 100%); gap: 40px; }
 /* The takeover (pages/ambient-music.js) bleeds: its padding is already the page's edges, so the cover,
    the texts and the level strip stand on the header's title and clock. */
 :host([data-bleed]) .pl { padding-left: 0; padding-right: 0; }
-:host([data-bleed]) .wave { margin: 0 0 16px; }
+:host([data-bleed]) .wave { padding: 0; }
 :host([data-variant="ambient"]) .tt { font-size: var(--v-l); }
 :host([data-orient="portrait"]) .pl { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; align-content: center; --cover: min(320px, 100%); }
 :host([data-orient="portrait"]) .pl .art { width: var(--cover); }
