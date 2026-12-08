@@ -6,6 +6,7 @@ import { mount as rooms } from "./rooms-list.js";
 import { mount as outside, frostText } from "./outside-detail.js";
 import { mount as humidity, at } from "./humidity-band.js";
 import { clearWeek } from "./climate-data.js";
+import { cssOf } from "./base.js";
 
 beforeEach(() => clearWeek());
 const st = (state, attributes = {}) => ({ state: String(state), attributes });
@@ -37,7 +38,8 @@ test("rooms list: each room now, its humidity and the week's range; no Outside r
   const w = rooms(host, ctxOf(weekHass(calls)), { rooms: ROOMS, outside: { temperature: "sensor.out_t", humidity: "sensor.out_h" }, weather: "weather.home", now: () => NOW });
   assert.match(text(host), /^Rooms now, and this week's range Living room 22.0° 39 % Bedroom 21.8° 45 %/);
   await tick();
-  assert.equal(text(host), "Rooms now, and this week's range Living room 22.0° 39 %, 21.2–22.6° Bedroom 21.8° 45 %, 19.4–22.0° "
+  // (text() puts a space between nodes: the humidity and the range are each their own span)
+  assert.equal(text(host).replace(/ ,/g, ","), "Rooms now, and this week's range Living room 22.0° 39 %, 21.2–22.6° Bedroom 21.8° 45 %, 19.4–22.0° "
     + "Hallway 20.6° 20.1–23.3°");
   assert.deepEqual([...host.shadowRoot.querySelectorAll(".bar")].map((b) => b.getAttribute("style")),
     ["background:var(--s1)", "background:var(--s2)", "background:var(--s3)"]);
@@ -45,6 +47,23 @@ test("rooms list: each room now, its humidity and the week's range; no Outside r
   assert.deepEqual(calls.filter((c) => c.type === "recorder/statistics_during_period")[0].statistic_ids,
     ["sensor.bed_t", "sensor.hall_t", "sensor.living_t", "sensor.out_t"]);
   w.destroy();
+});
+
+// Narrow (the portrait two columns, a 296 px column): the note wraps under the title and the line
+// under a room wraps between its humidity and its range, never inside a number or a range.
+test("rooms list: the note and each room's line wrap whole, never an ellipsis inside a number", async () => {
+  const host = hostOf();
+  rooms(host, ctxOf(weekHass([])), { rooms: ROOMS, now: () => NOW });
+  await tick();
+  const css = cssOf(host.shadowRoot);
+  assert.match(css, /\.ct \{[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.ct span\[data-note\] \{[^}]*white-space: normal;/);
+  assert.match(css, /\.h \{[^}]*white-space: normal;/);
+  assert.doesNotMatch(css, /\.h \{[^}]*text-overflow: ellipsis/);
+  assert.match(css, /\.h \.nw \{[^}]*white-space: nowrap;/);
+  const parts = [...host.shadowRoot.querySelectorAll(".rm")[0].querySelectorAll(".h .nw")].map((n) => n.textContent);
+  assert.deepEqual(parts, ["39 %", "21.2–22.6°"]);
+  assert.equal(host.shadowRoot.querySelectorAll(".rm")[0].querySelector(".h").textContent, "39 %, 21.2–22.6°");
 });
 
 test("rooms list with only the weather service: still no Outside row", () => {

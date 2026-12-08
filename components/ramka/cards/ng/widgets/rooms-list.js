@@ -9,7 +9,9 @@ import { weekly, seriesIds, spanOf, rangeText, WEEK } from "./climate-data.js";
 
 const CSS = `
 :host { padding: 8px 20px; }
-.ct { padding: 12px 0 4px; }
+/* Narrow, the note wraps under the title; a room's line wraps between its parts, never inside one. */
+.ct { padding: 12px 0 4px; flex-wrap: wrap; row-gap: 2px; }
+.ct span[data-note] { white-space: normal; }
 .rows { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); min-height: 0; }
 :host([data-orient="portrait"]) .rows { grid-template-columns: 1fr 1fr; column-gap: 28px; grid-auto-rows: auto; }
 .rm { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 14px; align-items: center; align-content: center;
@@ -18,10 +20,20 @@ const CSS = `
 :host([data-orient="portrait"]) .rm:nth-child(2) { border-top: 0; }
 .bar { grid-row: 1 / 3; align-self: stretch; margin: 6px 0; border-radius: 2px; }
 .n { font-size: var(--t-lead); align-self: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.h { font-size: var(--t-sub); color: var(--muted); align-self: start; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h { font-size: var(--t-sub); color: var(--muted); align-self: start; margin-top: 4px; white-space: normal; min-width: 0; }
+.h .nw { white-space: nowrap; }
 .v { grid-row: 1 / 3; grid-column: 3; font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .v small { font-size: var(--v-xs); color: var(--muted); letter-spacing: 0; }
 `;
+
+// A room's line: its humidity and its range, each kept whole (a range may break after its dash
+// otherwise), joined as the language joins them.
+const nw = (s) => `<span class="nw">${esc(s)}</span>`;
+function lineHtml(ctx, { humidity, range }) {
+  if (!(humidity && range)) return humidity || range ? nw(humidity || range) : "";
+  const marked = ctx.t("ng.climate.with_humidity", { humidity: "\u0001", range: "\u0002" });
+  return esc(marked).replace("\u0001", nw(humidity)).replace("\u0002", nw(range));
+}
 
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
@@ -40,7 +52,7 @@ export function mount(host, ctx, opts = {}) {
     item.querySelector(".v").innerHTML = t == null ? "—" : `${value(t, 1)}<small>°</small>`;
     const span = id && rows ? spanOf(rows[id], now().getTime() - WEEK, t) : null;
     const parts = { humidity: h == null ? "" : `${value(h, 0)} %`, range: span ? rangeText(ctx, span[0], span[1]) : "" };
-    item.querySelector(".h").textContent = parts.humidity && parts.range ? ctx.t("ng.climate.with_humidity", parts) : parts.humidity || parts.range;
+    item.querySelector(".h").innerHTML = lineHtml(ctx, parts);
   }
 
   function draw() {
