@@ -56,7 +56,9 @@ test("the photo fills the page: no side column, no albums, no coming-up list; tw
     const host = hostOf();
     const h = PHOTOS.mount(host, ctxOf(hassOf(), { size: { ...size, orientation: size.w > size.h ? "landscape" : "portrait" } }), {});
     const ph = host.querySelector(".ph");
-    assert.deepEqual([...ph.children].map((e) => (e.tagName === "IMG" ? "img" : e.className)), ["img", "img", "shade", "ph-empty", "ph-cap", "ph-acts"]);
+    assert.deepEqual([...ph.children].map((e) => e.className.split(" ")[0]), ["pf", "pf", "shade", "ph-empty", "ph-cap", "ph-acts"]);
+    // each layer the photo whole over its blurred copy
+    assert.deepEqual([...ph.querySelectorAll(".pf")[0].children].map((e) => e.className), ["pf-bg", "pf-fg"]);
     assert.equal(host.querySelector(".ph-side, .ph-albums"), null);
     assert.equal(host.textContent.includes("Holidays") || host.textContent.includes("Coming up"), false);
     const buttons = [...host.querySelectorAll(".ph-acts button")];
@@ -77,7 +79,9 @@ test("[hidden] wins over a rule's display, so the empty placeholder never covers
   assert.match(css, /\.ph-empty\s*\{[^}]*display:\s*grid/);   // the rule [hidden] has to beat
   assert.equal(host.querySelector(".ph-empty").hidden, true);
   assert.equal(getComputedStyle(host.querySelector(".ph-empty")).display, "none");
-  assert.ok(host.querySelector("img.on"));
+  assert.ok(host.querySelector(".pf.on"));
+  assert.match(css, /\.pf-fg \{[^}]*object-fit: contain;/);
+  assert.doesNotMatch(css, /object-fit: cover;[^}]*opacity/);
   h.destroy();
 });
 

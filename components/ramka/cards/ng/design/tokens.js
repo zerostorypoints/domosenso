@@ -142,6 +142,8 @@ export const TOKENS = {
     "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
     // Header controls: Dashboard height, Ambient height (the Controls entry and the attention pill).
     "--h-ctl": "44px", "--h-amb-ctl": "56px",
+    // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
+    "--photo-blur": "36px", "--photo-dim": ".55",
     // The attention pill's quiet surface: a little coral over the header's background.
     "--attn-bg": "color-mix(in oklab, var(--alert) 11%, var(--bg))",
   },

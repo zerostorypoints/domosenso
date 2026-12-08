@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { demoHass, ctxOf, hostOf, text } from "./testing/demo.mjs";
 import { mount } from "./photo-card.js";
+import { cssOf } from "./base.js";
 
 const opts = { image: "image.r_photo", path: "input_text.r_photo" };
 
@@ -30,4 +31,19 @@ test("a new photo replaces the old one on update", () => {
   assert.match(text(host), /Winter walk/);
   assert.doesNotMatch(text(host), /2025/);
   w.destroy();
+});
+
+// Never cropped: the photo whole (contain) over a blurred, dimmed copy of itself that fills the card.
+test("the photo is whole over a blurred copy of itself, never cropped", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), opts);
+  const [bg, fg] = host.shadowRoot.querySelectorAll(".pf img");
+  assert.equal(bg.className, "pf-bg");
+  assert.equal(bg.getAttribute("aria-hidden"), "true");
+  assert.equal(fg.className, "pf-fg");
+  assert.equal(bg.getAttribute("src"), fg.getAttribute("src"));
+  const css = cssOf(host.shadowRoot);
+  assert.match(css, /\.pf-fg \{[^}]*object-fit: contain;/);
+  assert.match(css, /\.pf-bg \{[^}]*object-fit: cover;[^}]*filter: blur\(var\(--photo-blur\)\) brightness\(var\(--photo-dim\)\)/);
+  assert.doesNotMatch(css, /\.pf-fg \{[^}]*cover/);
 });

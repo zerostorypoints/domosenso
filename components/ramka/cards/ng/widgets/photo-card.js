@@ -1,14 +1,17 @@
 // The photo card: the series' photo on screen, edge to edge in its card, with its caption (the
 // event, the folder the photo is in, and its date when the folder name starts with one). The photo
-// is content, not chrome: it never sits behind text or controls.
+// is content, not chrome: it never sits behind text or controls. It is shown whole, never cropped,
+// over a blurred copy of itself (photo-fill.js).
 //
 //   opts: { image: image.<p>_photo, path?: input_text.<p>_photo ("<folders>/<file>") }
 import { formatDate } from "../../lib/i18n.js";
 import { attach, esc, pictureOf } from "./base.js";
+import { FILL_CSS, fillHtml } from "./photo-fill.js";
 
 const CSS = `
 :host { padding: 0; }
-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-card); }
+${FILL_CSS}
+.pf { border-radius: var(--r-card); }
 .shade { position: absolute; inset: 0; border-radius: var(--r-card);
   background: linear-gradient(0deg, var(--scrim), transparent 40%); }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
@@ -49,7 +52,7 @@ export function mount(host, ctx, opts = {}) {
     }
     if (url !== src || !root.querySelector("img")) {
       src = url;
-      root.innerHTML = `<img alt="" src="${esc(url)}"><div class="shade"></div><div class="cap"></div>`;
+      root.innerHTML = `${fillHtml(url)}<div class="shade"></div><div class="cap"></div>`;
     }
     root.querySelector(".cap").innerHTML = caption;
   }

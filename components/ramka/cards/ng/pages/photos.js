@@ -16,15 +16,17 @@ import { registerPage } from "../shell/pages.js";
 import { pictureOf } from "../widgets/base.js";
 import { formatDate } from "../../lib/i18n.js";
 import { captionOf } from "../widgets/photo-card.js";
+import { FILL_CSS, fillHtml, setFill } from "../widgets/photo-fill.js";
 
-// The photo fills the page; the caption and the series' dots lie on its shade bottom left, the two
+// The photo fills the page, whole (never cropped) over a blurred copy of itself; the caption and the series' dots lie on its shade bottom left, the two
 // round buttons bottom right; portrait the same. Every element toggled by `hidden` here also sets a
 // display, so `[hidden]` must win over it, or the empty placeholder would cover the photo.
 const CSS = `
 [hidden] { display: none !important; }
 .ph { position: relative; height: 100%; min-height: 0; min-width: 0; border-radius: var(--r-card); overflow: hidden; background: var(--card-tone); color: var(--on-photo); }
-.ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
-.ph img.on { opacity: 1; }
+${FILL_CSS}
+.ph .pf { opacity: 0; transition: opacity 1.2s ease; }
+.ph .pf.on { opacity: 1; }
 .ph .shade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--scrim), transparent 42%); pointer-events: none; }
 .ph-empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
 .ph-cap { position: absolute; z-index: 1; left: 24px; bottom: 22px; right: 160px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -144,13 +146,14 @@ export const PHOTOS = {
     style.textContent = CSS;
     const root = document.createElement("div");
     root.className = "ph";
-    root.innerHTML = `<img alt=""><img alt=""><div class="shade"></div><div class="ph-empty" hidden>—</div>
+    root.innerHTML = `${fillHtml(null)}${fillHtml(null)}<div class="shade"></div><div class="ph-empty" hidden>—</div>
       <div class="ph-cap"><b data-ev></b><span data-date></span><div class="ph-dots" aria-hidden="true"></div></div>
       <div class="ph-acts"><button type="button" data-do="stay" aria-pressed="false">${PAUSE}</button>
         <button type="button" data-do="next">${NEXT}</button></div>`;
     host.append(style, root);
     const $ = (s) => root.querySelector(s);
-    const imgs = [...root.querySelectorAll("img")];
+    // Two layers cross-fade: the next photo loads in the one behind.
+    const imgs = [...root.querySelectorAll(".pf")];
     let front = 0, shownUrl = null;
 
     const live = { step: (dir) => stepPhoto(ctx, dir) };
@@ -163,9 +166,10 @@ export const PHOTOS = {
       shownUrl = url;
       if (!url) { for (const i of imgs) i.classList.remove("on"); return; }
       const back = imgs[1 - front], cur = imgs[front];
-      if (!cur.classList.contains("on") && !cur.getAttribute("src")) { cur.src = url; cur.classList.add("on"); return; }
-      back.onload = () => { back.classList.add("on"); cur.classList.remove("on"); front = 1 - front; };
-      back.src = url;
+      const fg = (layer) => layer.querySelector(".pf-fg");
+      if (!cur.classList.contains("on") && !fg(cur).getAttribute("src")) { setFill(cur, url); cur.classList.add("on"); return; }
+      fg(back).onload = () => { back.classList.add("on"); cur.classList.remove("on"); front = 1 - front; };
+      setFill(back, url);
     }
 
     function update(c2) {
