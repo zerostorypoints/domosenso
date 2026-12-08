@@ -758,7 +758,7 @@ lovelace:
 
 ## Ramka NG (preview)
 
-Ramka NG is a second frontend for the Ramka, next to today's one (SPEC-070). It is a calmer,
+Ramka NG is a second frontend for the Ramka, next to today's one (SPEC-072). It is a calmer,
 redesigned dashboard on one custom card, `custom:ramka-app`, for a wall tablet or an iPad in the
 hand. Today's Ramka is not changed or retired, and each screen can go back to it. The design is in
 `docs/superpowers/specs/2026-12-07-ramka-ng-design.md`. This is a preview: off by default, and

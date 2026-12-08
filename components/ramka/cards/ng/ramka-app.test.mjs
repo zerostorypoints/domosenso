@@ -445,7 +445,7 @@ test("a detached app fires no refresh: Ambient's rotation stops", () => {
   } finally { mock.timers.reset(); }
 });
 
-// ---- Leaving the screen: the reload button and the frontend select (SPEC-070, "Switching") ----------
+// ---- Leaving the screen: the reload button and the frontend select (SPEC-072, "Switching") ----------
 
 // An app on a recording location: history.pushState and location.reload.
 function leaving(config) {

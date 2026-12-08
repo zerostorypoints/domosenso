@@ -1,6 +1,6 @@
 ---
 name: set-up-ramka-ng
-description: Set up Ramka NG (SPEC-070), the Ramka's second frontend, in a home that runs the Ramka - check what production runs first, add the ng block (screens, placement, room, the wall tablet, an iPad's stand sensor) to the home's ramka inputs, register the dashboards, render, snapshot, deploy --plan, deploy and verify after the human's go-ahead, reload the Ramka, and hand the human the start page of each device. Use when a home wants to try, switch on or add a screen to Ramka NG.
+description: Set up Ramka NG (SPEC-072), the Ramka's second frontend, in a home that runs the Ramka - check what production runs first, add the ng block (screens, placement, room, the wall tablet, an iPad's stand sensor) to the home's ramka inputs, register the dashboards, render, snapshot, deploy --plan, deploy and verify after the human's go-ahead, reload the Ramka, and hand the human the start page of each device. Use when a home wants to try, switch on or add a screen to Ramka NG.
 ---
 
 # set-up-ramka-ng

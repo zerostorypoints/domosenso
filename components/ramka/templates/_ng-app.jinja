@@ -1,5 +1,5 @@
 [#
-  Ramka NG's custom:ramka-app card config (SPEC-070), shared by the NG dashboard (ramka-ng.lang.yaml.j2,
+  Ramka NG's custom:ramka-app card config (SPEC-072), shared by the NG dashboard (ramka-ng.lang.yaml.j2,
   one panel view per screen) and the preview dashboard (ramka-preview.lang.yaml.j2, one framed view per
   screen). Import after _home.jinja (merged as inputs) and _ng.jinja (ng_screens, ng_tablet, ng_air_keys), with context:
     [%- from '_ng-app.jinja' import app_card with context -%]
@@ -12,7 +12,7 @@
 [%- if ng_screens -%]
 [%- from 'music-source.j2' import bad_path -%]
 [%- set p = inputs.prefix -%]
-[#- SPEC-070: `room` is a key of the home's rooms; only a render with home inputs knows them. -#]
+[#- SPEC-072: `room` is a key of the home's rooms; only a render with home inputs knows them. -#]
 [%- if home is defined and home -%]
 [%- set home_rooms = home.rooms | default([]) | map(attribute='id') | list -%]
 [%- for s in ng_screens if s.room is not none and s.room not in home_rooms -%]

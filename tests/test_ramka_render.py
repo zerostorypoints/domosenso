@@ -22,7 +22,7 @@ def demo_inputs() -> dict:
 
 
 def without_frontend_condition(package):
-    """The package as the classic frontend runs it: SPEC-070's `_frontend` condition (true under classic,
+    """The package as the classic frontend runs it: SPEC-072's `_frontend` condition (true under classic,
     first in the movers' conditions or sequence, rendered only with a tablet NG screen) taken out, so the
     classic tests read the same structure with and without `ng`. tests/test_ramka_ng.py checks where it is."""
     if not isinstance(package, dict):
@@ -124,7 +124,7 @@ def as_list(value):
 
 def test_demo_renders_three_dashboards_package_and_private_assistant_bindings(demo):
     # The preview is on by default (preview_dashboard: true).
-    # The demo home has `ng` (SPEC-070): also the NG and start dashboards.
+    # The demo home has `ng` (SPEC-072): also the NG and start dashboards.
     assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview",
                                            "ramka-ng", "ramka-start") for lang in LANGS)}
     assert set(demo["assistant-bindings.yaml"]) == {"subjects", "policies"}
@@ -1177,7 +1177,7 @@ def test_settings_helpers_stable_ids(plain, demo):
     rendered = defined_entities(demo["package.yaml"])
     assert {e for e in rendered if not e.startswith("automation.")} <= provided
     automations_rendered = {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")}
-    # The NG automations (SPEC-070) are listed after "with ng also" in the manifest.
+    # The NG automations (SPEC-072) are listed after "with ng also" in the manifest.
     assert automations_rendered - {"ramka_charger_failed", "ramka_battery_hot", "ramka_screen_client_failed", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} - {e for e in automations_rendered if e.startswith("ramka_ng_")} <= automations
     assert "with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync," in manifest["provides"]["automations"]
     assert "audition" not in json.dumps(manifest["provides"]) and "audition" not in json.dumps(demo["package.yaml"])
@@ -1425,7 +1425,7 @@ def test_fallbacks_equal_the_defaults(tmp_path, demo):
         found = FALLBACK.findall(text)
         assert {e for e, _ in found} >= {f"input_number.ramka_{k}" for k in PRESENCE_NUMBERS}
         # State helpers (the plant page on screen) are no settings and have no default; nor are the NG
-        # screens' helpers (SPEC-070), seeded by their own automation.
+        # screens' helpers (SPEC-072), seeded by their own automation.
         for entity, fallback in found:
             if entity not in STATE_HELPERS and "_ng_" not in entity:
                 assert float(fallback) == float(defaults[entity]), entity

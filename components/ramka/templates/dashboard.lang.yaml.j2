@@ -251,7 +251,7 @@ views:
             # Pressing this button reloads the page in place, the way to pick up a deploy.
             reload: input_button.[[ p ]]_reload
 [%- if ng_tablet %]
-            # Ramka NG (SPEC-070): the press opens the tablet's start page, which forwards to the
+            # Ramka NG (SPEC-072): the press opens the tablet's start page, which forwards to the
             # frontend its select now holds (a frontend switch presses the button).
             reload_path: /ramka-start-[[ lang ]]/[[ ng_tablet.id ]]
 [%- endif %]

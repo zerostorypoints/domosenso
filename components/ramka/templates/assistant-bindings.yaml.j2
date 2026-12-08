@@ -7,7 +7,7 @@
  'theme':'input_select.' ~ p ~ '_theme_mode', 'radar_wake':'input_boolean.' ~ p ~ '_near_enabled'}.items() -%]
 [%- set _ = fields.update({role:{'entity':entity}}) -%][%- endfor -%]
 [%- set _ = fields.update({'rotation': {'entity':'sensor.' ~ p ~ '_ambient_pages','attribute':'pages'}}) -%]
-[#- Ramka NG (SPEC-070): what the tablet screen shows (the first screen without a tablet one), only with ng. -#]
+[#- Ramka NG (SPEC-072): what the tablet screen shows (the first screen without a tablet one), only with ng. -#]
 [%- set ng_shown = ng_tablet if ng_tablet else (ng_screens[0] if ng_screens else none) -%]
 [%- if ng_shown -%]
 [%- set _ = fields.update({'ng_ui': {'entity': 'input_select.' ~ p ~ '_ng_' ~ ng_shown.id ~ '_ui'}, 'ng_page': {'entity': 'input_text.' ~ p ~ '_ng_' ~ ng_shown.id ~ '_page'}}) -%]

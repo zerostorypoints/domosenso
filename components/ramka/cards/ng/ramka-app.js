@@ -1,4 +1,4 @@
-// Ramka NG: the app shell, custom element `ramka-app` (SPEC-070). One card fills a screen's panel
+// Ramka NG: the app shell, custom element `ramka-app` (SPEC-072). One card fills a screen's panel
 // view and hosts every page. It owns the two modes, Ambient (no rail, the larger header, a tap
 // anywhere opens the Dashboard) and Dashboard (the rail and the pages), the header, the attention
 // pill, toasts and sheets. Its state lives in the screen's helpers (core/store.js); pages register

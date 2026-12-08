@@ -174,7 +174,7 @@ _ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
-    """Errors in the ramka input `ng` (SPEC-070); `rooms` are the home's room ids, None skips that check."""
+    """Errors in the ramka input `ng` (SPEC-072); `rooms` are the home's room ids, None skips that check."""
     ng = inputs.get("ng")
     if not ng:
         return []
@@ -606,7 +606,7 @@ def check_catalog(catalog: Path) -> tuple[list[str], list[str]]:
         if directory.is_dir():
             for file in sorted(directory.glob("*.yaml")):
                 errors += check(file)
-    # SPEC-070: the `ng` of every example home's ramka inputs; rooms are checked where the home's rooms
+    # SPEC-072: the `ng` of every example home's ramka inputs; rooms are checked where the home's rooms
     # are known (the NG dashboard render), not here.
     for inputs_file in sorted(catalog.glob("examples/*/inputs/ramka*.yaml")):
         data = yaml.safe_load(inputs_file.read_text(encoding="utf-8")) or {}

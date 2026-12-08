@@ -7,7 +7,7 @@
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
 [%- set p = inputs.prefix -%]
-[#- SPEC-070, the `_frontend` condition: the first condition of each classic automation or script that
+[#- SPEC-072, the `_frontend` condition: the first condition of each classic automation or script that
     moves the tablet past ambient (controls, calendar, the loop, the page steps, the music turn, the
     pause), so it does nothing while the tablet screen opens Ramka NG. Placed right after `sequence:` or
     `conditions:` (both list items at six spaces); renders nothing at all without a tablet NG screen, so
@@ -33,7 +33,7 @@
 [%- endif -%]
 [%- endfor -%]
 [%- endfor -%]
-[#- Ramka NG (SPEC-070): an invalid `ng` fails the render; the same rules as tools/catalog_check.py check_ramka_ng. -#]
+[#- Ramka NG (SPEC-072): an invalid `ng` fails the render; the same rules as tools/catalog_check.py check_ramka_ng. -#]
 [#- A text as a Home Assistant template's string literal: JSON-quoted (quotes, backslashes, control and
     non-ASCII characters escaped), and {, } and % as \u escapes too, so no label can close the
     template's own {% %} or {{ }}. -#]
@@ -386,7 +386,7 @@
     the sideways swipes, as the plant pages are. -#]
 [%- set air_rooms = inputs.air_rooms | default([]) -%]
 [%- set air_many = air_rooms | length > 1 -%]
-[#- SPEC-070 (pages plan, Task 9): the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as
+[#- SPEC-072 (pages plan, Task 9): the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as
     `{id, label, icon}`, in the rail's order: every page this home's inputs register, on the same
     conditions as the pages' `available` (cards/ng/pages/*.js): Ambient's `overview`, Home and Settings
     always; Controls with a light, cover or player; Climate with a room's temperature; Air with a room's
@@ -659,7 +659,7 @@ input_select:
 # (SPEC-054); in rotation, input_boolean.[[ p ]]_music_turn decides.
 input_boolean:
 [%- if ng_screens %]
-  # Ramka NG: on once the seed automation has given the NG helpers their first values (SPEC-070).
+  # Ramka NG: on once the seed automation has given the NG helpers their first values (SPEC-072).
   [[ p ]]_ng_seeded:
     name: [[ named(' ng seeded') ]]
     icon: mdi:sprout
@@ -1431,7 +1431,7 @@ template:
           declared_links: "{{ trigger.event.data.declared_links | default([]) }}"
           links: "{{ trigger.event.data.links | default({}) }}"
 [%- if ng_screens %]
-  # Ramka NG (SPEC-070): what needs a person now. The state is the number of items; `items` is in the
+  # Ramka NG (SPEC-072): what needs a person now. The state is the number of items; `items` is in the
   # order they started. A trigger-based entity, so an item keeps the time it started (`since`) while
   # the readings change: `started` remembers it for every raw condition, including the charger's wait,
   # and is the only thing read back from the entity's own last value.
@@ -1881,7 +1881,7 @@ script:
         example: air
     sequence:
 [%- if ng_tablet %]
-      # Ramka NG (SPEC-070): while the tablet opens it, a page id of `screens` is shown by the helpers
+      # Ramka NG (SPEC-072): while the tablet opens it, a page id of `screens` is shown by the helpers
       # the card reads: `overview` is the Ambient screen, every other page the Dashboard on it.
       - if:
           - condition: state
@@ -2938,7 +2938,7 @@ script:
               option: normal
 [%- endif %]
 [%- if ng_screens %]
-  # Ramka NG (SPEC-070): one screen's helpers back to their first values, the seed's
+  # Ramka NG (SPEC-072): one screen's helpers back to their first values, the seed's
   # (automation [[ p ]]_ng_seed), all but the tablet's frontend select, which stays as it is: switching
   # frontends is its own choice. The Reset of that screen on the settings dashboard's Ramka NG page.
   # An id that is no screen sets nothing.
@@ -3872,7 +3872,7 @@ automation:
 [%- endif %]
 
 [%- if ng_screens %]
-  # Ramka NG (SPEC-070): the first values of every NG helper, once. The helpers carry no `initial:`
+  # Ramka NG (SPEC-072): the first values of every NG helper, once. The helpers carry no `initial:`
   # (a restart would undo what a person set), so this gives them their values while
   # input_boolean.[[ p ]]_ng_seeded is off, then turns it on. The NG reset script sets the same values on demand.
   - id: [[ p ]]_ng_seed

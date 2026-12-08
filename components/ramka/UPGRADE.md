@@ -4,7 +4,7 @@ Newest first. Each entry says what changed and what a home that already runs the
 
 ## Unreleased: Ramka NG preview
 
-- New optional input `ng` adds a second frontend, Ramka NG (SPEC-070), next to today's Ramka: an
+- New optional input `ng` adds a second frontend, Ramka NG (SPEC-072), next to today's Ramka: an
   Ambient for reading from across the room (overview, Climate, Air, Photos, Calendar, the music
   takeover) and a Dashboard for a person at the screen (Home, Controls, Climate, Air, Music, Photos,
   Plants, Status, Calendar, Settings), on a wall tablet and on an iPad in the hand. It is a preview,

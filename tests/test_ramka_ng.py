@@ -375,7 +375,7 @@ def test_attention_sensor_sources(tmp_path):
     # Sources: the CO2 high limit of the air policy, the weather warning, the charger alert's conditions.
     for source in ("_air_co2_high", "binary_sensor.weather_warning", "_charger_type", "_battery_level"):
         assert source in text, source
-    # The attribute keys of SPEC-070.
+    # The attribute keys of SPEC-072.
     assert sensor["attributes"]["items"].endswith("{{ items }}") and sensor["state"].endswith("{{ items | count }}")
     items = sensor["state"] + sensor["attributes"]["items"]
     for key in ("key", "icon", "label_key", "vars", "page", "sheet", "since"):

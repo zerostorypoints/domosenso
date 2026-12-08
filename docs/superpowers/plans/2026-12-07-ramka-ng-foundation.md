@@ -36,14 +36,14 @@
 ### Task 1: The contract spec
 
 **Files:**
-- Create: `.ai/specs/SPEC-070-2026-12-07-ramka-ng.md`
+- Create: `.ai/specs/SPEC-072-2026-12-07-ramka-ng.md`
 
 **Interfaces:**
 - Produces: the approved contract every later task follows. Use the catalog skill `write-component-spec`; it stops for approval.
 
 - [ ] **Step 1: Invoke the `write-component-spec` skill** with the design doc as input. The spec states: the `ng` input type `{enabled?: bool, screens?: list}` with screen fields `id` (slug, unique), `label`, `placement` (`far | near | hand`), `room` (a home room id), `tablet` (bool, at most one true), `stand` (entity_id, optional); the helpers of the design's table with stability `stable`; `sensor.<p>_attention` (stable, attributes below); the screen contract under `_frontend: ng`; the `_frontend` condition; outputs `ramka-ng.<lang>.yaml`, `ramka-start.<lang>.yaml`; resources `cards/ng/ramka-app.js`, `cards/ng/ramka-start-card.js`.
 - [ ] **Step 2: Stop.** Show the spec to the maintainer and wait for the typed approval. Later tasks start after it.
-- [ ] **Step 3: Commit** `git add .ai/specs/SPEC-070-2026-12-07-ramka-ng.md && git commit -m "specs: SPEC-070 Ramka NG"`
+- [ ] **Step 3: Commit** `git add .ai/specs/SPEC-072-2026-12-07-ramka-ng.md && git commit -m "specs: SPEC-072 Ramka NG"`
 
 ### Task 2: The `ng` input and its validation
 

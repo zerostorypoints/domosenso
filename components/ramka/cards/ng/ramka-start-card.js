@@ -1,4 +1,4 @@
-// Ramka NG start card, custom element `ramka-start-card` (SPEC-070). A screen's start page
+// Ramka NG start card, custom element `ramka-start-card` (SPEC-072). A screen's start page
 // (/ramka-start-<lang>/<screen>) holds only this card: it forwards the screen to today's Ramka or to
 // Ramka NG as the screen's frontend select says, so the screen's address never changes.
 //
