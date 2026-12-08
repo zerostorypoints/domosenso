@@ -83,3 +83,23 @@ test("a span takes the hours' lows and highs and the value now", () => {
   assert.deepEqual(spanOf(rows, 5, null), [21.5, 22.4]);
   assert.equal(spanOf([], 0, null), null);
 });
+
+// The outside is the Outside card's and the chart's band: a settings widget or a config room on the
+// configured outside sensor, or a room whose type is outside, is never a room (no series, no row, no
+// humidity mark), and the series colours count the rooms only.
+test("the outside is never a room: its sensor among the widgets or the rooms, or a room typed outside", () => {
+  const outside = { temperature: "sensor.out_t", humidity: "sensor.out_h" };
+  const states = {
+    "sensor.r_climate_rooms": { state: "3", attributes: { rooms: [
+      { type: "temperature", label: "Study", main: "sensor.study_t", extra: "sensor.study_h" },
+      { type: "temperature", label: "Balcony", main: "sensor.out_t", extra: "sensor.out_h" },
+      { type: "temperature", label: "Bedroom", main: "sensor.bed_t" },
+    ] } },
+  };
+  const rooms = climateRooms({ ...CLIMATE, outside }, states);
+  assert.deepEqual(rooms.map((r) => r.name), ["Study", "Bedroom"]);
+  assert.deepEqual(rooms.map((r) => r.color), ["var(--s1)", "var(--s2)"]);
+  const config = { rooms: [...CLIMATE.rooms, { name: "Balcony", temperature: "sensor.out_t", humidity: "sensor.out_h" },
+    { name: "Terrace", type: "outside", temperature: "sensor.terrace_t" }], outside };
+  assert.deepEqual(climateRooms(config, {}).map((r) => r.name), ["Living room", "Hallway"]);
+});

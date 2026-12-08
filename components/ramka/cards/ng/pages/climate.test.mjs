@@ -113,3 +113,24 @@ test("portrait stacks the rooms under the chart", () => {
   assert.equal(host.querySelector(".clim").dataset.orient, "portrait");
   assert.equal(host.querySelector(".crooms").dataset.orient, "portrait");
 });
+
+test("a settings widget on the outside sensor is no room: not in the Rooms list, the chart's legend or the humidity range", () => {
+  const states = {
+    "sensor.r_climate_rooms": st(3, { rooms: [
+      { type: "temperature", label: "Study", main: "sensor.office_t" },
+      { type: "temperature", label: "Balcony", main: "sensor.out_t", extra: "sensor.out_h" },
+      { type: "temperature", label: "Living room", main: "sensor.living_t", extra: "sensor.living_h" },
+    ] }),
+    "sensor.out_t": st("-3.4"), "sensor.out_h": st("89"),
+  };
+  const config = { ...CONFIG, climate: { ...CLIMATE_CFG, outside: { temperature: "sensor.out_t", humidity: "sensor.out_h" } } };
+  const ctx = ctxOf(demoHass(states), config);
+  const w = widgets();
+  w.setCtx(ctx);
+  const host = hostOf(1100, 600);
+  CLIMATE.mount(host, ctx, { widget: w.widget });
+  const names = [...host.querySelector(".crooms").shadowRoot.querySelectorAll(".rm .n")].map((n) => n.textContent);
+  assert.deepEqual(names, ["Study", "Living room"]);
+  assert.doesNotMatch(host.querySelector(".cchart").shadowRoot.textContent, /Balcony/);
+  assert.equal(host.querySelector(".chum").shadowRoot.querySelector(".big").textContent, "39%");
+});

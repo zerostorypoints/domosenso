@@ -106,10 +106,23 @@ function widgetRooms(widgets, states) {
   return rooms.length ? rooms : null;
 }
 
-// The Climate page's rooms, each {name, temperature, humidity, color}, in order.
+// The outside is not a room: a room on the configured outside sensor (a settings widget a home
+// added for its balcony, say) or a room whose type or area type is outside. The outside has its own
+// card and its band in the chart; as a room it would be a series that flattens the inside chart, a
+// row of the Rooms list and a humidity mark far outside the rooms' range.
+export function isOutside(room, outside) {
+  if (!room) return false;
+  if (room.type === "outside" || room.area_type === "outside") return true;
+  const ids = [outside?.temperature, outside?.humidity].filter(Boolean);
+  return ids.includes(room.temperature);
+}
+
+// The Climate page's rooms, each {name, temperature, humidity, color}, in order; never the outside.
 export function climateRooms(climate, states) {
-  const rooms = widgetRooms(climate?.widgets, states)
-    ?? (climate?.rooms ?? []).filter((r) => r?.temperature)
+  const inside = (list) => list.filter((r) => !isOutside(r, climate?.outside));
+  const fromWidgets = widgetRooms(climate?.widgets, states);
+  const rooms = (fromWidgets && inside(fromWidgets).length ? inside(fromWidgets) : null)
+    ?? inside((climate?.rooms ?? []).filter((r) => r?.temperature))
       .map((r) => ({ name: String(r.name ?? r.temperature), temperature: r.temperature, humidity: r.humidity || null }));
   return rooms.map((r, i) => ({ ...r, color: seriesColor(i) }));
 }
