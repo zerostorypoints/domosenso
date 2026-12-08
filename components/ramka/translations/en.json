@@ -1072,7 +1072,6 @@
       "more_rooms": "+{count}",
       "humidity_line": "{value} humidity",
       "tomorrow_line": "Tomorrow {temp}",
-      "today_lohi": "Today {lo} … {hi}",
       "today_range": "Today {range}",
       "range_today": "{range} today",
       "low_at": "low {time}",

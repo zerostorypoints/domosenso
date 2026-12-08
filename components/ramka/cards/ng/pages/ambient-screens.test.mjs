@@ -92,10 +92,42 @@ test("climate (D): room tiles in config order, each its name, humidity, temperat
   assert.equal(pageOf("ambient-climate").title(ctx), "Climate");
 });
 
-test("climate: the outside tile has today's low … high and tomorrow from the forecast", () => {
+// The outside as a room's tile: today's low–high as the slim bar with the now dot and the day's
+// curve along the foot, on its sky; the condition and tomorrow kept.
+test("climate: the outside tile has a room's anatomy, its range and curve from the outside sensor's statistics", async () => {
   const ctx = climateCtx(4);
   const { host } = mountScreen("ambient-climate", ctx);
-  assert.deepEqual(texts(host, ".asc-out .o-l"), ["Today −5° … 2°", "Tomorrow 4°"]);
+  const out = host.querySelector(".asc-out");
+  assert.deepEqual(texts(host, ".asc-out .o-l"), ["Tomorrow 4°"]);
+  assert.equal(out.querySelector(".o-c").textContent, "Fog");
+  await tick(); await tick();
+  const rb = out.querySelector(".rb");
+  assert.ok(rb, "the range bar");
+  assert.match(rb.querySelector(".lo").textContent, /^−?\d+\.\d°$/);
+  assert.match(rb.querySelector(".hi").textContent, /^−?\d+\.\d°$/);
+  assert.equal(rb.querySelector(".seg").hidden, false);
+  assert.match(rb.querySelector(".now").style.left, /%$/);
+  assert.match(out.querySelector("svg.crv path.ln").getAttribute("d"), /^M/);
+  assert.match(out.querySelector("svg.crv path.ar").getAttribute("d"), /Z$/);
+});
+
+test("climate: without the outside's statistics the bar takes the forecast's low and high; no curve", () => {
+  const ctx = climateCtx(4);
+  ctx.hass.callWS = () => Promise.resolve({});
+  const { host } = mountScreen("ambient-climate", ctx);
+  const rb = host.querySelector(".asc-out .rb");
+  assert.equal(rb.querySelector(".lo").textContent, "−5.0°");
+  assert.equal(rb.querySelector(".hi").textContent, "2.0°");
+  assert.equal(rb.querySelector(".seg").hidden, false);
+  assert.equal(rb.querySelector(".now").style.left, `${((-3.4 + 5) / 7 * 100).toFixed(1)}%`);
+  assert.equal(host.querySelector(".asc-out svg.crv path.ln").getAttribute("d"), null);
+});
+
+test("climate: the outside shrinks as the rooms do, the range first, then the curve", () => {
+  const css = mountScreen("ambient-climate", climateCtx(4)).host.querySelector("style").textContent;
+  assert.match(css, /@container tile \(max-height: 200px\) \{[^}]*\.asc-out \.rb[^}]*display: none/);
+  assert.match(css, /@container tile \(max-height: 150px\) \{ \.asc-tile svg\.crv \{ display: none; \} \}/);
+  assert.match(css, /\.asc:not\(\[data-level="full"\]\) \.rb \{ display: none; \}/);
 });
 
 test("climate shrinks by room count: 3×2 full, 4×2 without the bar, 4×3 dense, then 11 tiles and +N", () => {

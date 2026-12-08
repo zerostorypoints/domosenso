@@ -5,8 +5,11 @@
 // temperature large, today's low–high as a slim bar on the shared scale with a dot at now, and the
 // curve of the day as a soft area along the foot), each with a restrained tint of its temperature
 // (widgets/climate-tint.js: one cool → neutral → warm scale for every room). The outside is its own
-// tile in its own column (on top in portrait), on the condition's sky (widgets/sky.js): the value,
-// the condition, today's low … high and tomorrow. The outside is never a room.
+// tile in its own column (on top in portrait), on the condition's sky (widgets/sky.js), with a room
+// tile's anatomy: the value, today's low–high as the slim bar with the now dot (on the day's own
+// span: the outside is off the rooms' scale), the day's curve along the foot (both from the outside
+// sensor's statistics; the bar falls back to the forecast's low and high), the condition and
+// tomorrow. It shrinks as the rooms do (the bar first, then the curve). The outside is never a room.
 //
 // The grid shrinks with the rooms (gridOf): up to 6 rooms 3 × 2 (fewer columns for fewer rooms)
 // with every detail; 7–8 rooms 4 × 2 without the bar; 9–12 rooms 4 × 3, where the curve shrinks
@@ -92,7 +95,7 @@ const CSS = `
 /* A short tile (a WebView under its bars) drops the bar before the temperature shrinks; a very short
    one tightens its padding so the temperature keeps --v-scr-min. */
 @container tile (max-height: 200px) {
-  .asc-room .rb { display: none; }
+  .asc-room .rb, .asc-out .rb { display: none; }
   .asc-room .asc-in { --rsv-x: 0px; }
 }
 @container tile (max-height: 130px) {
@@ -119,6 +122,15 @@ ${skyCss('.asc-out[data-sky="&"]')}
 .asc-out .o-c { margin-top: 26px; font-size: var(--t-scr-cond); line-height: 1.2; }
 .asc-out .o-l { margin-top: 10px; font-size: var(--t-scr-line); line-height: 1.25; color: var(--on-sky-muted); }
 .asc-out .o-l:empty, .asc-out .o-c:empty { display: none; }
+/* The bar and the curve on the sky: the day's own span, in the sky's light. */
+.asc-out .rb { color: var(--on-sky-muted); }
+.asc-out .track .seg { background: color-mix(in oklab, var(--on-sky) 38%, transparent); }
+.asc-out .track .now { background: var(--on-sky); box-shadow: none; }
+.asc-out svg.crv .ln { stroke: var(--on-sky-muted); }
+.asc-out svg.crv stop { stop-color: var(--on-sky); }
+.asc-out svg.crv stop:first-child { stop-opacity: .22; }
+/* The wide outside (portrait's top row) holds its value and its bar at the foot, where the curve would lie: no curve. */
+@container tile (min-aspect-ratio: 2 / 1) { .asc-out svg.crv { display: none; } }
 @container tile (min-aspect-ratio: 2 / 1) {
   .asc-out .asc-in { flex-direction: row; justify-content: space-between; align-items: stretch; gap: 24px; }
   .asc-out .o-a, .asc-out .o-b { display: flex; flex-direction: column; min-width: 0; }
@@ -175,11 +187,27 @@ const deg = (v) => `${esc(value(v, 1))}<span class="u">°</span>`;
 // A translated line with its value in bold ("<b>39 %</b> humidity").
 const bold = (text, v) => esc(text).replace(esc(v), `<b>${esc(v)}</b>`);
 
+// The curve of the day along a tile's foot, and today's range bar: a room's and the outside's.
+const CURVE = `<svg class="crv" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path class="ar"/><path class="ln"/></svg>`;
+const RANGE = `<div class="rb"><span class="lo"></span><div class="track"><i class="seg" hidden></i><i class="now" hidden></i></div><span class="hi"></span></div>`;
+
 const tileHtml = (r) => `<div class="asc-tile asc-room"><i class="glow"></i>
-  <svg class="crv" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path class="ar"/><path class="ln"/></svg>
+  ${CURVE}
   <div class="asc-in"><div class="hd"><span class="n">${esc(roomName(r))}</span><span class="h"></span></div>
   <div class="t"><span class="v"></span><span class="u">°</span></div>
-  <div class="rb"><span class="lo"></span><div class="track"><i class="seg" hidden></i><i class="now" hidden></i></div><span class="hi"></span></div></div></div>`;
+  ${RANGE}</div></div>`;
+
+// A curve's points as the area and the line of a tile's foot (viewBox 0 0 100 40); none under two points.
+function drawCurve(svg, pts) {
+  const [ar, ln] = svg.querySelectorAll("path");
+  if (pts.length < 2) { ar.removeAttribute("d"); ln.removeAttribute("d"); return false; }
+  const vals = pts.map((p) => p[1]);
+  const lo = Math.min(...vals) - 0.4, hi = Math.max(...vals) + 0.3;
+  const d = pathOf(curvePoints(pts, { x0: 0, x1: 100, y0: 8, y1: 36, lo, hi, h0: pts[0][0], h1: pts.at(-1)[0] }));
+  ar.setAttribute("d", `${d} L100 40 L0 40Z`);
+  ln.setAttribute("d", d);
+  return true;
+}
 
 let gradients = 0;
 
@@ -225,8 +253,8 @@ export const AMBIENT_CLIMATE = {
       const tiles = rooms.slice(0, shape.shown).map(tileHtml);
       if (shape.more) tiles.push(`<div class="asc-tile asc-more" data-more><div class="asc-in"><span class="mv">${esc(ctx.t("ng.ambient.more_rooms", { count: shape.more }))}</span><span class="ml">${esc(ctx.t("ng.ambient.more_rooms_note"))}</span></div></div>`);
       const out = outsideNow(ctx).has
-        ? `<div class="asc-tile asc-out"><div class="asc-in"><div class="o-a"><div class="o-hd"><span class="o-n">${esc(ctx.t("ng.ambient.outside"))}</span><span data-icon></span></div><div class="o-v"></div></div>`
-          + `<div class="o-b"><div class="o-c"></div><div class="o-l" data-today></div><div class="o-l" data-tomorrow></div></div></div></div>`
+        ? `<div class="asc-tile asc-out">${CURVE}<div class="asc-in"><div class="o-a"><div class="o-hd"><span class="o-n">${esc(ctx.t("ng.ambient.outside"))}</span><span data-icon></span></div><div class="o-v"></div>${RANGE}</div>`
+          + `<div class="o-b"><div class="o-c"></div><div class="o-l" data-tomorrow></div></div></div></div>`
         : "";
       grid.innerHTML = tiles.join("") + out;
       // The last tile takes the empty cells of its row, so no hole is left.
@@ -261,15 +289,9 @@ export const AMBIENT_CLIMATE = {
       if (t != null) dot.style.left = `${(scalePos(t) * 100).toFixed(1)}%`;
       // The curve of the day: a soft area in the room's tint, its line a little stronger.
       const svg = tileEl.querySelector("svg.crv");
-      const pts = day?.points ?? [];
-      const [ar, ln] = svg.querySelectorAll("path");
+      if (!drawCurve(svg, day?.points ?? [])) return;
+      const ln = svg.querySelector("path.ln");
       const stops = svg.querySelectorAll("stop");
-      if (pts.length < 2) { ar.removeAttribute("d"); ln.removeAttribute("d"); return; }
-      const vals = pts.map((p) => p[1]);
-      const lo = Math.min(...vals) - 0.4, hi = Math.max(...vals) + 0.3;
-      const d = pathOf(curvePoints(pts, { x0: 0, x1: 100, y0: 8, y1: 36, lo, hi, h0: pts[0][0], h1: pts.at(-1)[0] }));
-      ar.setAttribute("d", `${d} L100 40 L0 40Z`);
-      ln.setAttribute("d", d);
       ln.style.stroke = tint(t, 0.7);
       stops[0].style.stopColor = tint(t);
       stops[0].style.stopOpacity = "0.22";
@@ -284,13 +306,21 @@ export const AMBIENT_CLIMATE = {
       tile.querySelector("[data-icon]").innerHTML = weatherIcon(o.state);
       tile.querySelector(".o-v").innerHTML = o.t == null ? "—" : deg(o.t);
       tile.querySelector(".o-c").textContent = o.condition;
-      let span = todayLowHigh(daily, now());
-      if (!span && outside) {
-        const d = todayOf(rows[outside], o.t, now());
-        if (d) span = [d.lo, d.hi];
+      // Today: the outside sensor's statistics (the bar and the curve), else the forecast's low and high (the bar).
+      const day = outside && rows[outside]?.length ? todayOf(rows[outside], o.t, now()) : null;
+      const span = day ? [day.lo, day.hi] : todayLowHigh(daily, now());
+      const rb = tile.querySelector(".rb");
+      rb.querySelector(".lo").textContent = span ? `${value(span[0], 1)}°` : "";
+      rb.querySelector(".hi").textContent = span ? `${value(span[1], 1)}°` : "";
+      const seg = rb.querySelector(".seg"), dot = rb.querySelector(".now");
+      seg.hidden = !span;
+      Object.assign(seg.style, { left: "0%", width: "100%" });
+      dot.hidden = !span || o.t == null;
+      if (!dot.hidden) {
+        const f = span[1] > span[0] ? Math.max(0, Math.min(1, (o.t - span[0]) / (span[1] - span[0]))) : 0.5;
+        dot.style.left = `${(f * 100).toFixed(1)}%`;
       }
-      tile.querySelector("[data-today]").textContent = span
-        ? ctx.t("ng.ambient.today_lohi", { lo: `${value(span[0], 0)}°`, hi: `${value(span[1], 0)}°` }) : "";
+      drawCurve(tile.querySelector("svg.crv"), day?.points ?? []);
       const high = tomorrowHigh(daily, now());
       tile.querySelector("[data-tomorrow]").textContent = high == null ? "" : ctx.t("ng.ambient.tomorrow_line", { temp: `${value(high, 0)}°` });
     }
