@@ -89,6 +89,17 @@ const CSS = `
   .asc-room .asc-in { --rsv-h: 0px; }
 }
 @container tile (max-height: 150px) { .asc-tile svg.crv { display: none; } }
+/* A short tile (a WebView under its bars) drops the bar before the temperature shrinks; a very short
+   one tightens its padding so the temperature keeps --v-scr-min. */
+@container tile (max-height: 200px) {
+  .asc-room .rb { display: none; }
+  .asc-room .asc-in { --rsv-x: 0px; }
+}
+@container tile (max-height: 130px) {
+  .asc-in { --pad: 12px; }
+  .asc-tile .t { margin-top: 4px; }
+  .asc-in { --rsv: calc(2 * var(--pad) + 1.2 * var(--t-scr-name) + 4px + var(--rsv-x) + var(--rsv-h)); }
+}
 
 /* "+N": the rooms the grid has no tile for; a tap continues in the one-room view. */
 .asc-more .asc-in { justify-content: center; align-items: flex-start; }
