@@ -1,7 +1,7 @@
 // The air lines change colour by value: stops sit at the limits, hard, on the y axis.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { levelStops, levelPaint, spark, exceedFill } from "./chart.js";
+import { levelStops, levelPaint, spark, exceedFill, exceedLevels } from "./chart.js";
 import { hostOf } from "./testing/demo.mjs";
 
 test("hard stops at the raised and high limits, top = scale's hi", () => {
@@ -38,7 +38,7 @@ test("the paint is a userSpaceOnUse gradient from Y(hi) to Y(lo) with those stop
   assert.equal(g.querySelectorAll("stop").length, 6);
 });
 
-test("spark with levels strokes the line with the gradient; its soft fill the base; amber and coral beyond the limits", () => {
+test("spark with levels strokes the line with the gradient; its soft fill the base; amber and coral patches while past the limits", () => {
   hostOf(300, 60);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   Object.defineProperty(svg, "clientWidth", { value: 300 });
@@ -46,7 +46,7 @@ test("spark with levels strokes the line with the gradient; its soft fill the ba
   spark(svg, [500, 900, 1300], "var(--s3)", { lo: 400, hi: 1600, limit: 800, levels: { raised: 800, high: 1200, base: "var(--s3)" } });
   assert.match(svg.querySelector("path.ln").getAttribute("stroke"), /^url\(#ng-lvl-/);
   assert.equal(svg.querySelector("mask"), null);
-  assert.deepEqual([...svg.querySelectorAll("path.ex")].map((p) => p.getAttribute("fill")), ["var(--raised)", "var(--alert)"], "coral over amber");
+  assert.deepEqual([...svg.querySelectorAll("path.ex")].map((p) => p.getAttribute("fill")), ["var(--raised)", "var(--alert)"], "amber while past raised, coral while past high");
   // The peaks (each hour's max) decide the fill, the values the line: a spike under a calm mean.
   spark(svg, [500, 600, 650], "var(--s3)", { lo: 400, hi: 1600, peaks: [520, 900, 660], levels: { raised: 800, high: 1200, base: "var(--s3)" } });
   assert.deepEqual([...svg.querySelectorAll("path.ex")].map((p) => p.getAttribute("class")), ["ex raised"]);
@@ -57,14 +57,23 @@ test("spark with levels strokes the line with the gradient; its soft fill the ba
   assert.equal(svg.querySelectorAll("path.ex").length, 0);
 });
 
-test("exceedFill: only limits passed, each clipped to its side; lower is worse the other way", () => {
+test("exceedLevels: each point by its worst limit passed; lower is worse the other way", () => {
+  assert.deepEqual(exceedLevels([500, 900, 1300], { raised: 800, high: 1200 }), [null, "raised", "high"]);
+  assert.deepEqual(exceedLevels([90, 70, 50], { raised: 80, high: 60, low: true }), [null, "raised", "high"]);
+  assert.deepEqual(exceedLevels([500, 600], { raised: 800, high: 1200 }), [null, null]);
+});
+
+test("exceedFill: patches of the whole area under the line over the stretches past a limit, half-way edges", () => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const Y = (v) => 100 - v;
-  assert.deepEqual(exceedFill(svg, [0, 50, 100], [10, 20, 30], Y, { raised: 40, high: 60 }, [100, 100]), []);
-  const up = exceedFill(svg, [0, 50, 100], [10, 50, 30], Y, { raised: 40, high: 60 }, [100, 100]);
-  assert.deepEqual(up.map((p) => p.getAttribute("class")), ["ex raised"]);
-  const down = exceedFill(svg, [0, 50, 100], [90, 50, 70], Y, { raised: 80, high: 60, low: true }, [100, 100]);
-  assert.deepEqual(down.map((p) => p.getAttribute("class")), ["ex raised", "ex high"]);
-  const rect = svg.querySelector(`${down[1].getAttribute("clip-path").slice(4, -1)} rect`);
-  assert.deepEqual([rect.getAttribute("y"), rect.getAttribute("height")], ["40.0", "60.0"], "below the high limit (y 40) to the foot");
+  const xs = [0, 10, 20, 30, 40];
+  assert.deepEqual(exceedFill(svg, xs, [500, 600, 700, 600, 500], "M0 50", { raised: 800, high: 1200 }, [40, 60]), []);
+  const out = exceedFill(svg, xs, [500, 900, 1300, 900, 500], "M0 50 L40 50", { raised: 800, high: 1200 }, [40, 60]);
+  assert.deepEqual(out.map((p) => p.getAttribute("class")), ["ex raised", "ex high"]);
+  assert.equal(out[0].getAttribute("d"), "M0 50 L40 50 L40.0 60 L0.0 60Z", "the area under the line");
+  const rects = (p) => [...svg.querySelectorAll(`${p.getAttribute("clip-path").slice(4, -1)} rect`)].map((r) => [r.getAttribute("x"), r.getAttribute("width"), r.getAttribute("y"), String(r.getAttribute("height"))]);
+  assert.deepEqual(rects(out[0]), [["5.0", "10.0", "0", "60"], ["25.0", "10.0", "0", "60"]]);
+  assert.deepEqual(rects(out[1]), [["15.0", "10.0", "0", "60"]]);
+  // A stretch at an end runs to the line's end.
+  const end = exceedFill(svg, xs, [500, 500, 500, 900, 900], "M0 50", { raised: 800, high: 1200 }, [40, 60]);
+  assert.deepEqual(rects(end[0]), [["25.0", "15.0", "0", "60"]]);
 });
