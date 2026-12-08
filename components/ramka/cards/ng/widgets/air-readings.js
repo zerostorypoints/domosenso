@@ -13,16 +13,19 @@ import { NAME_KEYS, tilesOf, entitiesOf } from "./air-data.js";
 const CSS = `
 :host { padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
 .reads { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: var(--gap); height: 100%; min-height: 0; }
-.rd { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-width: 0; min-height: 0; padding: 16px 18px;
+/* Rows: the label, the value and the word at their own height, the spark in what is left. A tile
+   that is too short clips the spark at the bottom, never the label at the top (a flex column let the
+   label, an overflow: hidden item, shrink, and a button centres what overflows it). */
+.rd { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start; justify-items: start; text-align: left; min-width: 0; min-height: 0; padding: 14px 18px 12px;
   border: 2px solid transparent; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 .rd[aria-pressed="true"] { border-color: var(--text); }
-.rd .k { font-size: var(--t-ctl); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.rd .v { font-size: var(--v-s); font-weight: 300; letter-spacing: -0.03em; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd .k { font-size: var(--t-ctl); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rd .v { font-size: var(--v-s); line-height: 1.15; font-weight: 300; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd .v small { font-size: var(--t-ctl); color: var(--muted); margin-left: 4px; letter-spacing: 0; }
-.rd .w { font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rd .w { font-size: var(--t-sub); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .rd.high .v, .rd.high .w { color: var(--alert); }
-.rd svg { display: block; width: 100%; height: 30px; margin-top: auto; overflow: visible; flex: none; }
+.rd svg { display: block; width: 100%; height: 100%; align-self: end; min-height: 0; max-height: 30px; margin-top: 6px; overflow: visible; }
 `;
 
 const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.air.high" };
