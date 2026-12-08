@@ -40,7 +40,7 @@ test("the page shows the photo, caption, date, position and series dots", () => 
   const ctx = ctxOf(hassOf());
   const host = hostOf();
   const h = PHOTOS.mount(host, ctx, {});
-  assert.equal(host.querySelector("img").getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x");
+  assert.equal(host.querySelector("img").getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x&v=2026-12-06T20%3A00%3A00");
   assert.equal(host.querySelector("[data-ev]").textContent, "Summer by the sea");
   assert.match(host.querySelector("[data-date]").textContent, /Saturday.*12 July 2025/);
   assert.equal(host.querySelectorAll(".ph-dots i").length, 3);

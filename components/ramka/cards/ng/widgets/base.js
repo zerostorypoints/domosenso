@@ -110,7 +110,12 @@ export const co2Level = (v, { raised, high }) => (v == null ? null : v > high ? 
 export function pictureOf(ctx, s) {
   const pic = s?.available ? s.attrs?.entity_picture : null;
   if (!pic) return null;
-  return typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(pic) : pic;
+  // An image entity's picture URL carries a fixed token, so two photos in a row have the same URL
+  // and the browser keeps the first; the entity's state is its last-updated time, which changes
+  // (as the classic photo-frame-card does).
+  const url = typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(pic) : pic;
+  // Only image entities (their state is that time); a player's cover URL changes by itself.
+  return s.value && pic.startsWith("/api/image_proxy/") ? `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(s.value)}` : url;
 }
 
 // A room's label: its name, or its id when the config gives none (never an empty label).

@@ -135,7 +135,7 @@ test("photos: the photo whole over its blurred copy, filling the stage (bleed); 
   const root = host.querySelector(".aph");
   assert.equal(root.dataset.go, "photos");
   assert.ok(root.querySelector(".pf .pf-bg") && root.querySelector(".pf .pf-fg"));
-  assert.equal(root.querySelector(".pf.on .pf-fg").getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x");
+  assert.equal(root.querySelector(".pf.on .pf-fg").getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x&v=2026-12-06T20%3A00%3A00");
   assert.equal(root.querySelector(".aph-cap b").textContent, "Summer by the sea");
   assert.match(root.querySelector(".aph-cap span").textContent, /12 July 2025/);
   assert.equal(root.querySelector("button"), null);

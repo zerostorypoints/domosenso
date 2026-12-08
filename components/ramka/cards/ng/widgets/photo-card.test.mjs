@@ -10,7 +10,7 @@ test("photo card shows the photo with its event and date", () => {
   const host = hostOf();
   const w = mount(host, ctxOf(demoHass()), opts);
   const img = host.shadowRoot.querySelector("img");
-  assert.equal(img.getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x");
+  assert.equal(img.getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x&v=2026-12-06T20%3A00%3A00");
   assert.match(text(host), /Summer by the sea/);
   assert.match(text(host), /Saturday, 12 July 2025/);
   assert.equal(host.dataset.go, "photos");
@@ -46,4 +46,13 @@ test("the photo is whole over a blurred copy of itself, never cropped", () => {
   assert.match(css, /\.pf-fg \{[^}]*object-fit: contain;/);
   assert.match(css, /\.pf-bg \{[^}]*object-fit: cover;[^}]*filter: blur\(var\(--photo-blur\)\) brightness\(var\(--photo-dim\)\)/);
   assert.doesNotMatch(css, /\.pf-fg \{[^}]*cover/);
+});
+
+test("the picture URL changes with the image entity's state, so a new photo is not the cached one", async () => {
+  const { pictureOf } = await import("./base.js");
+  const ctx = { hass: { hassUrl: (p) => "http://ha" + p } };
+  const a = pictureOf(ctx, { available: true, value: "2026-12-08T16:49:35", attrs: { entity_picture: "/api/image_proxy/image.x?token=t" } });
+  const b = pictureOf(ctx, { available: true, value: "2026-12-08T16:50:05", attrs: { entity_picture: "/api/image_proxy/image.x?token=t" } });
+  assert.notEqual(a, b);
+  assert.match(a, /^http:\/\/ha\/api\/image_proxy\/image\.x\?token=t&v=2026-12-08T16%3A49%3A35$/);
 });
