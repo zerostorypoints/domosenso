@@ -4,7 +4,9 @@
 // worst), what is on and what is playing. Portrait stacks the same cards with the photo on top. The
 // event and the playing card share the bottom row (the `minis` group); while nothing plays the
 // playing card hides and the event takes the row. Without a weather service or an outside sensor
-// Inside takes the outside's place.
+// Inside takes the outside's place. A card shows only while its screen is in the rotation list
+// (`screen`: Inside and Outside climate, Air air, the photo photos, the event calendar); what is left
+// takes the room.
 //
 // The cards are mounted with `far` (design/tokens.js FAR_LARGE). Only this overview; the rotation
 // pages shown across the room keep their sizes.
@@ -25,9 +27,9 @@ export const FAR = {
     const outside = config.climate?.outside?.temperature ?? undefined;
     return [
       photoCard(config),
-      rooms.some((r) => r.temperature) && { area: "inside", widget: "inside-far", opts: { rooms } },
-      (config.weather || outside) && { area: "outside", widget: "sky", opts: { weather: config.weather ?? undefined, outside, far: true } },
-      rooms.some((r) => r.co2) && { area: "co2", widget: "air-far", opts: { rooms, limits: config.air_limits ?? undefined } },
+      rooms.some((r) => r.temperature) && { area: "inside", screen: "climate", widget: "inside-far", opts: { rooms } },
+      (config.weather || outside) && { area: "outside", screen: "climate", widget: "sky", opts: { weather: config.weather ?? undefined, outside, far: true } },
+      rooms.some((r) => r.co2) && { area: "co2", screen: "air", widget: "air-far", opts: { rooms, limits: config.air_limits ?? undefined } },
       eventCard(config, "minis", { far: true }),
       playingCard(config, "far", { group: "minis", far: true }),
     ].filter(Boolean);

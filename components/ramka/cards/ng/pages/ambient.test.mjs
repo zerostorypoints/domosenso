@@ -17,7 +17,7 @@ const CONFIG = {
 
 const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z" });
 
-function hassOf({ placement = "far", rotate = "off", rotation = "overview,climate,air,photos", over = {} } = {}) {
+function hassOf({ placement = "far", rotate = "off", rotation = "overview,climate,air,photos,calendar", over = {} } = {}) {
   const calls = [];
   const states = {
     ...demoStates(),
@@ -249,11 +249,77 @@ test("a placement change switches the layout", () => {
   assert.deepEqual(widgets(app), ["inside", "co2", "playing", "photo", "rooms", "event"]);
 });
 
-test("a missing card gives its place to a neighbour", () => {
+test("a missing card gives its place to a neighbour; a row left empty to the one below, a lone card to the whole row", () => {
   const far = ["photo inside inside", "photo co2 co2", "photo event playing"];
   assert.deepEqual(fillAreas(far, new Set(["photo", "inside", "event"])), ["photo inside inside", "photo inside inside", "photo event event"]);
   assert.deepEqual(fillAreas(far, new Set(["inside", "co2", "event", "playing"])), ["inside inside inside", "co2 co2 co2", "event event playing"]);
   assert.deepEqual(fillAreas(["photo outside", "photo event", "photo playing"], new Set(["photo", "outside"])), ["photo outside", "photo outside", "photo outside"]);
+  const o2 = ["photo inside outside", "photo co2 co2", "photo minis minis"];
+  assert.deepEqual(fillAreas(o2, new Set(["photo", "co2", "minis"])), ["photo co2 co2", "photo co2 co2", "photo minis minis"]);
+  assert.deepEqual(fillAreas(o2, new Set(["photo", "minis"])), ["photo minis minis", "photo minis minis", "photo minis minis"]);
+  assert.deepEqual(fillAreas(o2, new Set(["photo"])), ["photo photo photo", "photo photo photo", "photo photo photo"]);
+  assert.deepEqual(fillAreas(["photo photo", "inside outside", "co2 co2", "minis minis"], new Set(["inside", "outside", "co2"])),
+    ["inside outside", "inside outside", "co2 co2", "co2 co2"]);
+});
+
+// The overview shows a card only when its screen is in the rotation list: Inside and Outside with
+// climate, Air with air, the photo with photos, the event with calendar (the playing card follows the
+// player only). What is left takes the room, in landscape and in portrait.
+const gridOf = (app, o) => $(app, "style[data-ambient]").textContent
+  .match(new RegExp(`\\[data-orient="${o}"\\][^{]*\\{[^}]*grid-template-areas:\\s*([^;]*);`))?.[1];
+const rects = (rows) => {
+  // Every area of the grid a rectangle: its cells fill its bounding box.
+  const cells = rows.map((r) => r.replace(/"/g, "").trim().split(/\s+/));
+  const box = new Map();
+  cells.forEach((row, y) => row.forEach((a, x) => {
+    const b = box.get(a) ?? { x0: x, x1: x, y0: y, y1: y, n: 0 };
+    Object.assign(b, { x0: Math.min(b.x0, x), x1: Math.max(b.x1, x), y0: Math.min(b.y0, y), y1: Math.max(b.y1, y), n: b.n + 1 });
+    box.set(a, b);
+  }));
+  return [...box.entries()].every(([a, b]) => a !== "." && (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1) === b.n);
+};
+const rowsOf = (css) => css.match(/"[^"]*"/g);
+
+test("the overview follows the rotation list: a card shows only with its screen in the list", () => {
+  const cases = [
+    ["overview,climate,air,photos,calendar", ["photo", "inside-far", "sky", "air-far", "event", "playing"]],
+    ["overview,air,photos,calendar", ["photo", "air-far", "event", "playing"]],
+    ["overview,climate,photos,calendar", ["photo", "inside-far", "sky", "event", "playing"]],
+    ["overview,climate,air,calendar", ["inside-far", "sky", "air-far", "event", "playing"]],
+    ["overview,climate,air,photos", ["photo", "inside-far", "sky", "air-far", "playing"]],
+    ["overview", ["playing"]],
+  ];
+  for (const [rotation, want] of cases) {
+    document.body.replaceChildren();
+    const app = appOf(hassOf({ rotation }));
+    assert.deepEqual(widgets(app), want, rotation);
+    if (rotation === "overview") continue;      // the playing card alone: shown only while it plays
+    for (const o of ["landscape", "portrait"]) {
+      const g = rowsOf(gridOf(app, o));
+      assert.ok(rects(g), `${rotation} ${o}: ${g}`);
+      assert.ok(!g.join(" ").includes("."), `${rotation} ${o}: no empty slot`);
+    }
+  }
+});
+
+test("only the photo left: it takes the whole overview, landscape and portrait", () => {
+  const app = appOf(hassOf({ rotation: "overview,photos" }), { ...CONFIG, media: { player: null } });
+  assert.deepEqual(widgets(app), ["photo"]);
+  for (const o of ["landscape", "portrait"]) {
+    assert.ok(rowsOf(gridOf(app, o)).every((r) => /^"photo( photo)*"$/.test(r)), o);
+  }
+});
+
+test("near: the room's climate and the strip with climate, its air with air, the photo with photos, the event with calendar", () => {
+  const app = appOf(hassOf({ placement: "near", rotation: "overview,air" }));
+  assert.deepEqual(widgets(app), ["co2", "playing"]);
+  for (const o of ["landscape", "portrait"]) assert.ok(rects(rowsOf(gridOf(app, o))), o);
+});
+
+test("a change of the rotation list rebuilds the overview", () => {
+  const app = appOf(hassOf({ rotation: "overview,climate,air,photos,calendar" }));
+  app.hass = { ...app.hass, states: { ...app.hass.states, "input_text.r_rots": st("overview,photos") } };
+  assert.deepEqual(widgets(app), ["photo", "playing"]);
 });
 
 test("far without a media player or calendar: the other cards fill the grid", () => {

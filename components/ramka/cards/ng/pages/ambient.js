@@ -75,6 +75,14 @@ const TAKEOVER = "ambient-music";
 export const screenOf = (id) => (id === MUSIC_STEP ? TAKEOVER : id.startsWith("ambient-") ? id : `ambient-${id}`);
 const takeoverOn = (ctx) => musicMode(ctx) === "takeover" && hasPage(TAKEOVER, ctx);
 
+// The screens the overview's cards follow: the rotation list as set (overview and music aside); an
+// empty list sets nothing, so every card shows.
+export function overviewScreens(ctx) {
+  const ids = (ctx.settings?.rotation ?? []).filter((id) => id && id !== "overview" && id !== MUSIC_STEP);
+  return (ctx.settings?.rotation ?? []).length ? new Set(ids) : null;
+}
+const screensKey = (s) => (s ? [...s].sort().join(",") : "*");
+
 export const kindOf = (ctx) =>
   sensorRooms(ctx.config).length === 0 ? "empty" : ctx.placement === "far" ? "far" : "near";
 
@@ -89,8 +97,21 @@ export function stepsOf(ctx, kind = kindOf(ctx)) {
   return list;
 }
 
-// A grid's areas with the cards it lacks: a missing cell takes the nearest card in its row that
-// sits in that row only, else the cell above, so every area stays a rectangle.
+// A grid's areas with the cards it lacks, every area kept a rectangle: a missing cell takes the
+// nearest card in its row that sits in that row only, else the cell above, else the cell below; a cell
+// still empty the card beside it in its row, when every area stays a rectangle (the photo alone
+// takes the whole grid). A grid with no card at all stays empty (".").
+// Every area's cells fill its bounding box (CSS grid areas must be rectangles); empty cells aside.
+function rectangles(grid) {
+  const box = new Map();
+  grid.forEach((row, y) => row.forEach((a, x) => {
+    if (a == null) return;
+    const b = box.get(a) ?? { x0: x, x1: x, y0: y, y1: y, n: 0 };
+    box.set(a, { x0: Math.min(b.x0, x), x1: Math.max(b.x1, x), y0: Math.min(b.y0, y), y1: Math.max(b.y1, y), n: b.n + 1 });
+  }));
+  return [...box.values()].every((b) => (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1) === b.n);
+}
+
 export function fillAreas(rows, has) {
   const grid = rows.map((r) => r.trim().split(/\s+/));
   const rowsOf = new Map();
@@ -105,9 +126,23 @@ export function fillAreas(rows, has) {
       }
       return null;
     });
-    out.push(row.map((a, x) => a ?? out[y - 1]?.[x] ?? "."));
+    out.push(row.map((a, x) => a ?? out[y - 1]?.[x] ?? null));
   });
-  return out.map((r) => r.join(" "));
+  // Cells with nothing above them: the cell below, from the bottom up, kept only while every area
+  // stays a rectangle.
+  const below = out.map((r) => [...r]);
+  for (let y = below.length - 2; y >= 0; y -= 1) below[y] = below[y].map((a, x) => a ?? below[y + 1][x]);
+  const up = rectangles(below) ? below : out;
+  // Cells still empty: the nearest card in the row, kept only while every area stays a rectangle.
+  const sideways = up.map((row) => row.map((a, x) => {
+    if (a != null) return a;
+    for (let d = 1; d < row.length; d += 1) {
+      for (const n of [row[x - d], row[x + d]]) if (n != null) return n;
+    }
+    return null;
+  }));
+  const filled = rectangles(sideways);
+  return (filled ? sideways : up).map((r) => r.map((a) => a ?? ".").join(" "));
 }
 
 function gridCss(layout, has) {
@@ -121,11 +156,12 @@ function gridCss(layout, has) {
 }
 
 // Mounts a layout's cards into `base` (in their groups) through the app's `widget`, sets the grid
-// into `style` and the layout's id on `root`; returns the widgets' handles. The interim Home
-// (pages/home.js) draws the near-the-sofa layout with it.
-export function buildLayout({ root, base, style }, layout, config, widget) {
+// into `style` and the layout's id on `root`; returns the widgets' handles. `screens` (a Set of
+// rotation ids) leaves out a card whose `screen` is not among them; without it every card shows. The
+// interim Home (pages/home.js) draws the near-the-sofa layout with it.
+export function buildLayout({ root, base, style }, layout, config, widget, screens = null) {
   base.replaceChildren();
-  const list = layout.cards(config);
+  const list = layout.cards(config).filter((c) => !screens || !c.screen || screens.has(c.screen));
   const groups = new Map();
   const cards = [];
   const mounted = [];
@@ -207,7 +243,7 @@ export const AMBIENT = {
     root.append(base, stepEl, dots);
     host.append(style, root);
 
-    let kind = null, cards = [], step = null, due = false, goto = null, wasRotate = !!ctx.settings?.rotate, timer = null;
+    let kind = null, shows = null, cards = [], step = null, due = false, goto = null, wasRotate = !!ctx.settings?.rotate, timer = null;
     // The takeover: the screen it stands in for, and a swipe that left it (until the player stops).
     let left = null, dismissed = false;
     const sensorIds = () => {
@@ -219,8 +255,10 @@ export const AMBIENT = {
     // The layout's cards, mounted through the app; the grid follows the cards the config has.
     function build(c, next) {
       for (const h of cards) h.destroy();
-      cards = buildLayout({ root, base, style }, LAYOUTS[next], c.config ?? {}, widget);
+      const screens = next === "empty" ? null : overviewScreens(c);
+      cards = buildLayout({ root, base, style }, LAYOUTS[next], c.config ?? {}, widget, screens);
       kind = next;
+      shows = screensKey(screens);
     }
 
     // A rotation step: overview shows the layout; another id mounts that page in its place.
@@ -255,7 +293,7 @@ export const AMBIENT = {
     function update(c) {
       ctx = c;
       const next = kindOf(c);
-      if (next !== kind) build(c, next);
+      if (next !== kind || (next !== "empty" && screensKey(overviewScreens(c)) !== shows)) build(c, next);
       root.dataset.orient = c.size?.orientation ?? "landscape";
       const steps = stepsOf(c, next);
       const takeover = takeoverOn(c);
