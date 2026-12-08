@@ -76,11 +76,11 @@ const widgets = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-wi
 const areas = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].map((e) => e.dataset.area);
 const writes = (hass) => hass.calls.map(([, , d]) => [d.entity_id, d.option ?? d.value]);
 
-test("placement far (O2) renders photo, inside, outside, air, event, playing", () => {
+test("placement far (O2) renders photo, inside, outside, air, event (no player card)", () => {
   const app = appOf(hassOf());
   assert.equal(amb(app).dataset.layout, "far");
   assert.equal(amb(app).dataset.orient, "landscape");
-  assert.deepEqual(widgets(app), ["photo", "inside-far", "sky", "air-far", "event", "playing"]);
+  assert.deepEqual(widgets(app), ["photo", "inside-far", "sky", "air-far", "event"]);
   // The widgets lead to their pages (data-go on each card's host).
   assert.equal($(app, '[data-widget="inside-far"]').dataset.go, "climate");
   assert.equal($(app, '[data-widget="sky"]').dataset.go, "climate");
@@ -89,7 +89,7 @@ test("placement far (O2) renders photo, inside, outside, air, event, playing", (
 
 test("far: the overview's cards are mounted large (far), the photo narrower than the data", () => {
   const app = appOf(hassOf());
-  for (const w of ["inside-far", "sky", "air-far", "event", "playing"]) assert.equal($(app, `[data-widget="${w}"]`).dataset.far, "", w);
+  for (const w of ["inside-far", "sky", "air-far", "event"]) assert.equal($(app, `[data-widget="${w}"]`).dataset.far, "", w);
   assert.equal($(app, '[data-widget="photo"]').dataset.far, undefined);
   const css = $(app, "style[data-ambient]").textContent;
   assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-columns: 1fr 0\.98fr 0\.62fr;/);
@@ -100,29 +100,20 @@ test("near: the cards keep their sizes (no far)", () => {
   assert.deepEqual([...app.shadowRoot.querySelectorAll(".amb-base [data-far]")], []);
 });
 
-test("far: the event and the playing card share the bottom row; while nothing plays the event takes it all", () => {
+test("far: the overview has no player card, playing or not; the event takes the bottom row", () => {
   const playing = st("playing", { media_title: "So What", media_artist: "Miles Davis" });
   const app = appOf(hassOf({ over: { "media_player.living": playing } }));
-  const card = $(app, '.amb-group[data-group="minis"] [data-widget="playing"]');
-  assert.ok($(app, '.amb-group[data-group="minis"] [data-widget="event"]') && card);
+  assert.equal($(app, '[data-widget="playing"]'), null);
+  assert.ok($(app, '[data-widget="event"]'));
   const css = $(app, "style[data-ambient]").textContent;
   assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside outside" "photo co2 co2" "photo minis minis"/);
-  assert.equal(card.hidden, false);
-  assert.match(card.shadowRoot.textContent, /So What/);
-  for (const idle of [st("idle"), st("off"), st("unavailable")]) {
-    app.hass = { ...app.hass, states: { ...app.hass.states, "media_player.living": idle } };
-    assert.equal(card.hidden, true, idle.state);
-    assert.equal(getComputedStyle(card).display, "none");
-  }
-  app.hass = { ...app.hass, states: { ...app.hass.states, "media_player.living": playing } };
-  assert.equal(card.hidden, false);
 });
 
-test("placement near renders the room's climate, air, playing, photo, rooms", () => {
+test("placement near renders the room's climate, air, photo, rooms", () => {
   const app = appOf(hassOf({ placement: "near" }));
   assert.equal(amb(app).dataset.layout, "near");
-  assert.deepEqual(widgets(app), ["inside", "co2", "playing", "photo", "rooms", "event"]);
-  assert.deepEqual(areas(app), ["climate", "air", "playing", "photo", "rooms", "event"]);
+  assert.deepEqual(widgets(app), ["inside", "co2", "photo", "rooms", "event"]);
+  assert.deepEqual(areas(app), ["climate", "air", "photo", "rooms", "event"]);
   // The rooms strip and the event share the strip row.
   assert.ok($(app, '.amb-group[data-group="strip"] [data-widget="rooms"]'));
   assert.ok($(app, '.amb-group[data-group="strip"] [data-widget="event"]'));
@@ -130,8 +121,8 @@ test("placement near renders the room's climate, air, playing, photo, rooms", ()
   assert.doesNotMatch($(app, '[data-widget="rooms"]').shadowRoot.textContent, /Living room/);
   assert.match($(app, '[data-widget="rooms"]').shadowRoot.textContent, /Office/);
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"climate air playing" "climate photo photo" "strip strip strip"/);
-  assert.match(css, /\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"climate climate" "air playing" "photo photo" "strip strip"/);
+  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"climate air air" "climate photo photo" "strip strip strip"/);
+  assert.match(css, /\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"climate climate" "air air" "photo photo" "strip strip"/);
 });
 
 test("in the hand Ambient is the near layout", () => {
@@ -142,7 +133,7 @@ test("in the hand Ambient is the near layout", () => {
 test("no sensor in the config renders the empty layout", () => {
   const app = appOf(hassOf(), { ...CONFIG, rooms: [{ id: "hall", name: "Hall", temperature: null, co2: null }], air_limits: null });
   assert.equal(amb(app).dataset.layout, "empty");
-  assert.deepEqual(widgets(app), ["photo", "outside", "event", "playing"]);
+  assert.deepEqual(widgets(app), ["photo", "outside", "event"]);
   assert.equal($(app, ".top p"), null);
 });
 
@@ -246,7 +237,7 @@ test("a placement change switches the layout", () => {
   const app = appOf(hassOf({ placement: "far" }));
   app.hass = { ...app.hass, states: { ...app.hass.states, "input_select.r_pl": st("near") } };
   assert.equal(amb(app).dataset.layout, "near");
-  assert.deepEqual(widgets(app), ["inside", "co2", "playing", "photo", "rooms", "event"]);
+  assert.deepEqual(widgets(app), ["inside", "co2", "photo", "rooms", "event"]);
 });
 
 test("a missing card gives its place to a neighbour; a row left empty to the one below, a lone card to the whole row", () => {
@@ -263,8 +254,7 @@ test("a missing card gives its place to a neighbour; a row left empty to the one
 });
 
 // The overview shows a card only when its screen is in the rotation list: Inside and Outside with
-// climate, Air with air, the photo with photos, the event with calendar (the playing card follows the
-// player only). What is left takes the room, in landscape and in portrait.
+// climate, Air with air, the photo with photos, the event with calendar (there is no player card). What is left takes the room, in landscape and in portrait.
 const gridOf = (app, o) => $(app, "style[data-ambient]").textContent
   .match(new RegExp(`\\[data-orient="${o}"\\][^{]*\\{[^}]*grid-template-areas:\\s*([^;]*);`))?.[1];
 const rects = (rows) => {
@@ -282,18 +272,18 @@ const rowsOf = (css) => css.match(/"[^"]*"/g);
 
 test("the overview follows the rotation list: a card shows only with its screen in the list", () => {
   const cases = [
-    ["overview,climate,air,photos,calendar", ["photo", "inside-far", "sky", "air-far", "event", "playing"]],
-    ["overview,air,photos,calendar", ["photo", "air-far", "event", "playing"]],
-    ["overview,climate,photos,calendar", ["photo", "inside-far", "sky", "event", "playing"]],
-    ["overview,climate,air,calendar", ["inside-far", "sky", "air-far", "event", "playing"]],
-    ["overview,climate,air,photos", ["photo", "inside-far", "sky", "air-far", "playing"]],
-    ["overview", ["playing"]],
+    ["overview,climate,air,photos,calendar", ["photo", "inside-far", "sky", "air-far", "event"]],
+    ["overview,air,photos,calendar", ["photo", "air-far", "event"]],
+    ["overview,climate,photos,calendar", ["photo", "inside-far", "sky", "event"]],
+    ["overview,climate,air,calendar", ["inside-far", "sky", "air-far", "event"]],
+    ["overview,climate,air,photos", ["photo", "inside-far", "sky", "air-far"]],
+    ["overview", []],
   ];
   for (const [rotation, want] of cases) {
     document.body.replaceChildren();
     const app = appOf(hassOf({ rotation }));
     assert.deepEqual(widgets(app), want, rotation);
-    if (rotation === "overview") continue;      // the playing card alone: shown only while it plays
+    if (rotation === "overview") continue;      // nothing left to show
     for (const o of ["landscape", "portrait"]) {
       const g = rowsOf(gridOf(app, o));
       assert.ok(rects(g), `${rotation} ${o}: ${g}`);
@@ -312,14 +302,14 @@ test("only the photo left: it takes the whole overview, landscape and portrait",
 
 test("near: the room's climate and the strip with climate, its air with air, the photo with photos, the event with calendar", () => {
   const app = appOf(hassOf({ placement: "near", rotation: "overview,air" }));
-  assert.deepEqual(widgets(app), ["co2", "playing"]);
+  assert.deepEqual(widgets(app), ["co2"]);
   for (const o of ["landscape", "portrait"]) assert.ok(rects(rowsOf(gridOf(app, o))), o);
 });
 
 test("a change of the rotation list rebuilds the overview", () => {
   const app = appOf(hassOf({ rotation: "overview,climate,air,photos,calendar" }));
   app.hass = { ...app.hass, states: { ...app.hass.states, "input_text.r_rots": st("overview,photos") } };
-  assert.deepEqual(widgets(app), ["photo", "playing"]);
+  assert.deepEqual(widgets(app), ["photo"]);
 });
 
 test("far without a media player or calendar: the other cards fill the grid", () => {
@@ -331,7 +321,7 @@ test("far without a media player or calendar: the other cards fill the grid", ()
 
 test("far without a weather or an outside sensor: Inside takes the outside's place", () => {
   const app = appOf(hassOf(), { ...CONFIG, weather: null });
-  assert.deepEqual(widgets(app), ["photo", "inside-far", "air-far", "event", "playing"]);
+  assert.deepEqual(widgets(app), ["photo", "inside-far", "air-far", "event"]);
   const css = $(app, "style[data-ambient]").textContent;
   assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside"/);
 });

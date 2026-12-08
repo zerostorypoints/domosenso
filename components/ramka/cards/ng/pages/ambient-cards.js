@@ -10,7 +10,7 @@ export function nearRoom(config) {
 }
 
 // A card's `screen`: the rotation screen it stands for on the overview (ambient.js shows the card only
-// while that screen is in the rotation list); a card without one (the playing card) always shows.
+// while that screen is in the rotation list); a card without one (the Home page's player card) always shows.
 export const photoCard = (config) =>
   config?.photo?.image ? { area: "photo", screen: "photos", widget: "photo", opts: { image: config.photo.image, path: config.photo.path ?? undefined } } : null;
 

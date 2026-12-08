@@ -1,5 +1,5 @@
-// The player card outside Music and Controls shows only while the player plays, or paused for at
-// most 10 minutes; elsewhere it is absent and its neighbours take the room, in both orientations.
+// Dashboard Home's player card shows only while the player plays, or paused for at
+// most 10 minutes; otherwise it is absent and its neighbours take the room, in both orientations.
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { demoHass, ctxOf, NOW } from "../widgets/testing/demo.mjs";
@@ -53,7 +53,19 @@ function assertNoEmptySlot(v) {
   }
 }
 
-for (const [name, layout] of [["far", FAR], ["near", NEAR], ["empty", EMPTY], ["home", HOME_LAYOUT]]) {
+// The overview layouts have no player card at all; the music takeover and the Music page cover playback.
+for (const [name, layout] of [["far", FAR], ["near", NEAR], ["empty", EMPTY]]) {
+  test(`${name}: the overview shows no player card, whatever the player does`, () => {
+    for (const state of [ps("playing"), ps("paused"), { state: "idle", attributes: {} }]) {
+      const v = build(layout, state);
+      assert.equal(v.player(), null);
+      assertNoEmptySlot(v);
+      document.body.replaceChildren();
+    }
+  });
+}
+
+for (const [name, layout] of [["home", HOME_LAYOUT]]) {
   test(`${name}: the player card is absent when idle and the grid reflows`, () => {
     for (const idle of ["idle", "off", "standby", "unavailable", "unknown"]) {
       const v = build(layout, { state: idle, attributes: {} });
@@ -87,8 +99,8 @@ for (const [name, layout] of [["far", FAR], ["near", NEAR], ["empty", EMPTY], ["
   });
 }
 
-test("paused longer than 10 minutes ago is hidden from the start", () => {
-  const v = build(NEAR, ps("paused", new Date(NOW.getTime() - 11 * MIN)));
+test("home: paused longer than 10 minutes ago is hidden from the start", () => {
+  const v = build(HOME_LAYOUT, ps("paused", new Date(NOW.getTime() - 11 * MIN)));
   assert.equal(v.player().hidden, true);
   assertNoEmptySlot(v);
 });
