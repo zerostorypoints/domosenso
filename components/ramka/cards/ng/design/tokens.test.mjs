@@ -271,3 +271,10 @@ test("photo captions and the room's level are large", () => {
   assert.equal(T2.scale["--v-db"], "28px");
   assert.ok(parseInt(T2.scale["--t-db-unit"]) >= 20);
 });
+
+test("the exceedance fill's opacity is a token of every look, night and day", () => {
+  for (const look of LOOK_IDS) for (const theme of ["night", "day"]) {
+    const o = Number(LOOKS[look][theme]["--exceed-fill-opacity"]);
+    assert.ok(o >= 0.3 && o <= 0.45, `${look} ${theme}: ${o}`);
+  }
+});

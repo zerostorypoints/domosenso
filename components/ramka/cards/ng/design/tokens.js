@@ -12,7 +12,8 @@
 // colour a veil over cover art fades to. --card-edge (hairline), --card-highlight (inner top
 // light) and --card-shadow are joined into --shadow-card, a card's whole box-shadow.
 // Charts: --chart-line (stroke width) and --chart-fill-opacity (the fill under a line) keep them
-// calm, the numbers lead. Segments: --seg-track, the chosen option --seg-selected-bg/-fg (the
+// calm, the numbers lead; --exceed-fill-opacity is the stronger fill where an air reading passes a
+// limit (amber, coral), read from across the room. Segments: --seg-track, the chosen option --seg-selected-bg/-fg (the
 // bright one). Chosen chips: --chip-chosen-bg/-fg/-edge, neutral. --art-empty: the tile shown
 // where a player has no artwork.
 
@@ -26,7 +27,7 @@ const SHARP_NIGHT = {
   "--card-shadow": "0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.30)",
   "--shadow-pop": "0 30px 80px rgba(0,0,0,.55)", "--shadow-ctl": "0 2px 8px rgba(0,0,0,.30)",
   "--current": "#26282D", "--shadow-current": "none",
-  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10", "--exceed-fill-opacity": ".38",
   "--seg-track": "rgba(255,255,255,.06)", "--seg-selected-bg": "#F4F3EF", "--seg-selected-fg": "#111215",
   "--chip-chosen-bg": "rgba(255,255,255,.12)", "--chip-chosen-fg": "#F4F3EF", "--chip-chosen-edge": "rgba(255,255,255,.34)",
   "--art-empty": "linear-gradient(145deg, #2C2E35, #1C1D22)",
@@ -43,7 +44,7 @@ const SHARP_DAY = {
   "--card-shadow": "0 1px 2px rgba(20,22,30,.05), 0 8px 22px rgba(20,22,30,.06)",
   "--shadow-pop": "0 30px 80px rgba(20,22,30,.25)", "--shadow-ctl": "0 2px 8px rgba(20,22,30,.12)",
   "--current": "#FFFFFF", "--shadow-current": "0 4px 14px rgba(20,22,30,.08)",
-  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10", "--exceed-fill-opacity": ".38",
   "--seg-track": "rgba(20,22,30,.06)", "--seg-selected-bg": "#16171A", "--seg-selected-fg": "#FFFFFF",
   "--chip-chosen-bg": "rgba(22,23,26,.07)", "--chip-chosen-fg": "#16171A", "--chip-chosen-edge": "rgba(22,23,26,.55)",
   "--art-empty": "linear-gradient(145deg, #E4E7EB, #F3F4F6)",
@@ -63,7 +64,7 @@ const EDITORIAL_NIGHT = {
   "--card-edge": "transparent", "--card-highlight": "transparent", "--card-shadow": "0 0 0 transparent",
   "--shadow-pop": "0 30px 80px rgba(0,0,0,.55)", "--shadow-ctl": "0 2px 8px rgba(0,0,0,.30)",
   "--current": "#212227", "--shadow-current": "none",
-  "--chart-line": "1.6px", "--chart-fill-opacity": ".08",
+  "--chart-line": "1.6px", "--chart-fill-opacity": ".08", "--exceed-fill-opacity": ".38",
   "--seg-track": "rgba(255,255,255,.07)", "--seg-selected-bg": "#F4F3EF", "--seg-selected-fg": "#101113",
   "--chip-chosen-bg": "rgba(255,255,255,.10)", "--chip-chosen-fg": "#F4F3EF", "--chip-chosen-edge": "rgba(255,255,255,.40)",
   "--art-empty": "linear-gradient(145deg, #26272C, #17181B)",
@@ -80,7 +81,7 @@ const EDITORIAL_DAY = {
   "--card-edge": "transparent", "--card-highlight": "transparent", "--card-shadow": "0 0 0 transparent",
   "--shadow-pop": "0 30px 80px rgba(20,20,20,.22)", "--shadow-ctl": "0 2px 8px rgba(20,20,20,.10)",
   "--current": "#FBFAF7", "--shadow-current": "0 4px 14px rgba(20,20,20,.07)",
-  "--chart-line": "1.6px", "--chart-fill-opacity": ".08",
+  "--chart-line": "1.6px", "--chart-fill-opacity": ".08", "--exceed-fill-opacity": ".38",
   "--seg-track": "rgba(20,20,20,.06)", "--seg-selected-bg": "#141414", "--seg-selected-fg": "#F4F3EF",
   "--chip-chosen-bg": "rgba(20,20,20,.06)", "--chip-chosen-fg": "#141414", "--chip-chosen-edge": "rgba(20,20,20,.55)",
   "--art-empty": "linear-gradient(145deg, #E6E3DC, #F1EFEA)",
@@ -98,7 +99,7 @@ const WARM_NIGHT = {
   "--card-shadow": "0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.30)",
   "--shadow-pop": "0 30px 80px rgba(0,0,0,.55)", "--shadow-ctl": "0 2px 8px rgba(0,0,0,.30)",
   "--current": "#2D2720", "--shadow-current": "none",
-  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10", "--exceed-fill-opacity": ".38",
   "--seg-track": "rgba(255,230,200,.07)", "--seg-selected-bg": "#F3EDE4", "--seg-selected-fg": "#1A1612",
   "--chip-chosen-bg": "rgba(255,230,200,.11)", "--chip-chosen-fg": "#F3EDE4", "--chip-chosen-edge": "rgba(255,230,200,.34)",
   "--art-empty": "linear-gradient(145deg, #352D25, #221D18)",
@@ -115,7 +116,7 @@ const WARM_DAY = {
   "--card-shadow": "0 1px 2px rgba(60,40,20,.06), 0 8px 22px rgba(60,40,20,.07)",
   "--shadow-pop": "0 30px 80px rgba(60,40,20,.22)", "--shadow-ctl": "0 2px 8px rgba(60,40,20,.12)",
   "--current": "#FBF8F3", "--shadow-current": "0 4px 14px rgba(60,40,20,.08)",
-  "--chart-line": "1.8px", "--chart-fill-opacity": ".10",
+  "--chart-line": "1.8px", "--chart-fill-opacity": ".10", "--exceed-fill-opacity": ".38",
   "--seg-track": "rgba(60,40,20,.07)", "--seg-selected-bg": "#1E1A15", "--seg-selected-fg": "#FBF8F3",
   "--chip-chosen-bg": "rgba(60,40,20,.07)", "--chip-chosen-fg": "#1E1A15", "--chip-chosen-edge": "rgba(60,40,20,.55)",
   "--art-empty": "linear-gradient(145deg, #E9E1D5, #F5F0E8)",

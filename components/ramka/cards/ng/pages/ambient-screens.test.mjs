@@ -245,7 +245,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const ticks = async () => { for (let i = 0; i < 4; i++) await tick(); };
 // A hass whose hourly statistics since midnight give each sensor its day: the living room's CO₂
 // from 700 at 01:00 up to 1300 at 18:00 and back down, the others flat at their value.
-function statsHass(over = {}) {
+// `hours` replaces a sensor's day: {[id]: (i) => {mean, min?, max?}} for the hour i since midnight.
+function statsHass(over = {}, hours = {}) {
   const h = demoHass({ ...AIR_STATES, ...over });
   const t0 = NOW.getTime();
   const co2 = (i) => (i === 18 ? 1300 : i === 1 ? 700 : 1000 + i * 5);
@@ -254,6 +255,7 @@ function statsHass(over = {}) {
     const midnight = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime();
     for (const id of req.statistic_ids ?? []) {
       out[id] = Array.from({ length: 21 }, (_, i) => {
+        if (hours[id]) { const r = hours[id](i); return { start: midnight + i * 3600e3, min: r.mean, max: r.mean, ...r }; }
         const mean = id === "sensor.living_co2" ? co2(i) : Number(h.states[id]?.state) || 1;
         return { start: midnight + i * 3600e3, mean, min: mean, max: mean };
       }).filter((r) => r.start < t0);
@@ -331,12 +333,49 @@ test("air: the main tile's curve of the day with its low and high marked, the li
   const svg = main.querySelector("svg.crv");
   assert.equal(svg.querySelectorAll("line.lim").length, 2, "800 and 1200 inside the day's 700–1300");
   assert.match(svg.querySelector("path.ln").getAttribute("stroke"), /^url\(#ng-lvl-/);
-  assert.ok(svg.querySelector("path.ar").getAttribute("mask"));
+  // The soft area neutral; the day past 800 and 1200: amber, then coral over it, both under the line.
+  assert.equal(svg.querySelector("path.ar").getAttribute("mask"), null);
+  assert.deepEqual([...svg.querySelectorAll("path")].map((p) => p.getAttribute("class")), ["ar", "ex raised", "ex high", "ln"]);
+  assert.equal(svg.querySelector("path.ex.raised").getAttribute("fill"), "var(--raised)");
+  assert.equal(svg.querySelector("path.ex.high").getAttribute("fill"), "var(--alert)");
+  assert.match(svg.querySelector("path.ex.high").getAttribute("style"), /fill-opacity: var\(--exceed-fill-opacity\)/);
+  // Each fill clipped to the side of its limit beyond it (above, for CO₂).
+  const clip = (cls) => svg.querySelector(`${svg.querySelector(`path.ex.${cls}`).getAttribute("clip-path").slice(4, -1)} rect`);
+  assert.equal(Number(clip("high").getAttribute("y")), 0);
+  assert.ok(Number(clip("high").getAttribute("height")) < Number(clip("raised").getAttribute("height")), "1200 above 800");
+  assert.equal(svg.querySelectorAll("path.ex").length, 2);
   // A calm reading: a flat day shows its high only, no limit inside its range.
   const voc = host.querySelector('.asa-read[data-kind="voc"]');
   assert.equal(voc.querySelector(".mm .pt.mx").hidden, false);
   assert.equal(voc.querySelector(".mm .pt.mn").hidden, true);
   assert.equal(voc.querySelectorAll("svg.crv line.lim").length, 0);
+});
+
+test("air: the exceedance fill follows each hour's max while the line keeps the mean; none within the limits", async () => {
+  // The means stay at 700; one hour's max reaches 1250 (a 20-minute spike).
+  const spike = { "sensor.living_co2": (i) => ({ mean: 700 + (i % 3) * 10, max: i === 10 ? 1250 : 720 }) };
+  const { host } = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, spike), { config: ONE }));
+  await ticks();
+  const main = host.querySelector(".asa-main");
+  assert.equal(main.querySelector(".mm .lb.mx").textContent, "720", "the line's high is a mean");
+  assert.deepEqual([...main.querySelectorAll("svg.crv path.ex")].map((p) => p.getAttribute("class")), ["ex raised", "ex high"]);
+  // All within: no fill at all (asked afresh: history.js keeps an answer for 5 minutes).
+  clearHistory();
+  const calm = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, { "sensor.living_co2": () => ({ mean: 650, max: 780 }) }), { config: ONE }));
+  await ticks();
+  assert.equal(calm.host.querySelectorAll(".asa-main svg.crv path.ex").length, 0);
+});
+
+test("air: the score (lower is worse) fills below its limits from each hour's min", async () => {
+  const hours = { "sensor.score": (i) => ({ mean: 85, min: i === 12 ? 55 : 84 }) };
+  const { host } = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.score": st("85") }, hours), { config: ONE }));
+  await ticks();
+  const svg = host.querySelector('.asa-read[data-kind="score"] svg.crv');
+  const fills = [...svg.querySelectorAll("path.ex")];
+  assert.deepEqual(fills.map((p) => p.getAttribute("class")), ["ex raised", "ex high"], "under 80 and under 60");
+  const rect = svg.querySelector(`${fills[1].getAttribute("clip-path").slice(4, -1)} rect`);
+  assert.ok(Number(rect.getAttribute("y")) > 0, "the clip below the limit");
+  assert.ok(Math.abs(Number(rect.getAttribute("y")) + Number(rect.getAttribute("height")) - Number(svg.getAttribute("viewBox").split(" ")[3])) < 0.2, "down to the foot");
 });
 
 test("air: a reading missing (no sensor, or its show helper off) has no tile, and the row has no hole", () => {

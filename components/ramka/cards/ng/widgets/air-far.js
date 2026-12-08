@@ -65,9 +65,11 @@ export function mount(host, ctx, opts = {}) {
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(worst.co2));
     const vals = [...(rows?.[worst.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
+    // The line is each hour's mean; the fill beyond a limit follows its max (chart.js exceedFill).
+    const peaks = [...(rows?.[worst.co2] ?? []).map((r) => r.max ?? r.mean), ...(v == null ? [] : [v])];
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
-      { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
+      { levels: { raised, high, base: "var(--s3)" }, peaks, lo: CO2_SCALE.lo, hi: Math.max(900, ...peaks.map((x) => x + 100)), limit: raised });
   }
 
   function update(c) {

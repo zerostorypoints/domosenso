@@ -106,6 +106,33 @@ export function fadedFill(svg, paint, [W, H], opacity) {
   return { fill: paint, mask: `url(#${id})` };
 }
 
+// Where an air line passes its limits, the area between the limit and the line's extremes (`vals`,
+// each hour's max, or min when lower is worse, at the x of `xs`): amber beyond the raised limit,
+// coral beyond the high one on top of it, at --exceed-fill-opacity; nothing for a limit never
+// passed. Returns the paths for the caller to place (over the soft area, under the line); the clips
+// go into the SVG's defs. `Y` maps a value to its y in the SVG's W × H pixels.
+export function exceedFill(svg, xs, vals, Y, { raised, high, low = false }, [W, H]) {
+  const ok = xs.length > 1 && vals.length === xs.length;
+  if (!ok) return [];
+  const pts = xs.map((x, i) => [x, Y(vals[i])]);
+  const d = pathOf(pts);
+  const edge = low ? 0 : H;
+  const area = `${d} L${pts.at(-1)[0].toFixed(1)} ${edge} L${pts[0][0].toFixed(1)} ${edge}Z`;
+  const out = [];
+  for (const [lim, color, cls] of [[raised, "var(--raised)", "raised"], [high, "var(--alert)", "high"]]) {
+    if (!Number.isFinite(lim) || !vals.some((v) => (low ? v < lim : v > lim))) continue;
+    const y = Y(lim);
+    const id = `ng-ex-${++gradients}`;
+    const clip = el("clipPath", { id, clipPathUnits: "userSpaceOnUse" });
+    clip.append(el("rect", low ? { x: 0, y: y.toFixed(1), width: W, height: Math.max(0, H - y).toFixed(1) } : { x: 0, y: 0, width: W, height: Math.max(0, y).toFixed(1) }));
+    const defs = el("defs");
+    defs.append(clip);
+    svg.append(defs);
+    out.push(el("path", { class: `ex ${cls}`, d: area, fill: color, style: "fill-opacity: var(--exceed-fill-opacity)", "clip-path": `url(#${id})` }));
+  }
+  return out;
+}
+
 // The value range of a line with some air above and below; a flat line gets a range of its own.
 export function range(vals, pad = 0.15, min = 0.5) {
   let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -115,8 +142,10 @@ export function range(vals, pad = 0.15, min = 0.5) {
 }
 
 // A spark with a soft fill and a dot at the latest value; an optional dashed limit with its label.
-// `levels` {raised, high, base}: the line and its fill change colour by value at those limits.
-export function spark(svg, vals, color, { lo, hi, limit, label, levels } = {}) {
+// `levels` {raised, high, base}: the line changes colour by value at those limits, its soft fill
+// stays the base colour, and where the line's extremes (`peaks`, each point's max; the values
+// themselves without them) pass a limit the area beyond it is filled (exceedFill).
+export function spark(svg, vals, color, { lo, hi, limit, label, levels, peaks } = {}) {
   svg.replaceChildren();
   const [W, H] = size(svg);
   if (!W || vals.length === 0) return false;
@@ -128,7 +157,13 @@ export function spark(svg, vals, color, { lo, hi, limit, label, levels } = {}) {
     if (label && H > 70) svg.append(el("text", { x: W, y: Y(limit) - 5, "text-anchor": "end" }, label));
   }
   const paint = levels ? levelPaint(svg, Y, { lo, hi, ...levels }) : color;
-  svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, ...fadedFill(svg, paint, [W, H]) }),
+  const n = vals.length;
+  const xs = vals.map((_, i) => (n > 1 ? (W * i) / (n - 1) : W));
+  // The extremes held inside the scale, so a fill never leaves the spark.
+  const ext = (peaks?.length === n ? peaks : vals).map((v) => Math.min(hi, Math.max(lo, v)));
+  const fills = levels ? exceedFill(svg, xs, ext, Y, levels, [W, H]) : [];
+  svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, ...fadedFill(svg, levels ? levels.base ?? color : paint, [W, H]) }),
+    ...fills,
     el("path", { d, class: "ln", fill: "none", stroke: paint }),
     el("circle", { cx: W - 4, cy: Y(vals[vals.length - 1]), r: 4, fill: color }));
   return true;

@@ -40,7 +40,8 @@ const HOUR = 3600 * 1000;
 const hoursOf = (t, midnight) => (t - midnight) / HOUR;
 
 // Today from a sensor's hourly statistics ({t, mean, min, max}) and its value now: the curve's
-// points as [hours since midnight, value] (each hour's mean in its middle, the value now last),
+// points as [hours since midnight, value] (each hour's mean in its middle, the value now last) with
+// each point's max and min (`highs`, `lows`),
 // the low and the high (the hours' min and max, and now) with the time each was reached; null
 // without anything.
 export function todayOf(rows, v, now = new Date()) {
@@ -48,7 +49,9 @@ export function todayOf(rows, v, now = new Date()) {
   const hours = (rows ?? []).filter((r) => r.t >= midnight && r.t < now.getTime());
   const nowH = hoursOf(now.getTime(), midnight);
   const points = hours.map((r) => [hoursOf(r.t, midnight) + 0.5, r.mean]);
-  if (v != null) points.push([nowH, v]);
+  // Each point's hour max and min (the Air screen's exceedance), the mean where the hour has none.
+  const highs = hours.map((r) => r.max ?? r.mean), lows = hours.map((r) => r.min ?? r.mean);
+  if (v != null) { points.push([nowH, v]); highs.push(v); lows.push(v); }
   if (!points.length) return null;
   // Each extreme with the point of the curve it belongs to (its hour's, or the value now).
   let lo = { v: Infinity }, hi = { v: -Infinity };
@@ -59,7 +62,7 @@ export function todayOf(rows, v, now = new Date()) {
   });
   if (v != null && v < lo.v) lo = { v, t: now.getTime(), point: points.at(-1) };
   if (v != null && v > hi.v) hi = { v, t: now.getTime(), point: points.at(-1) };
-  return { points, lo: lo.v, hi: hi.v, loAt: new Date(lo.t), hiAt: new Date(hi.t), loPoint: lo.point, hiPoint: hi.point, now: nowH };
+  return { points, highs, lows, lo: lo.v, hi: hi.v, loAt: new Date(lo.t), hiAt: new Date(hi.t), loPoint: lo.point, hiPoint: hi.point, now: nowH };
 }
 
 // [hours, value] points placed in a box: h0..h1 across x0..x1, lo..hi from y1 up to y0.

@@ -4,11 +4,13 @@
 // Every reading is a soft tile: its name and its status word at the top, the value large with its
 // unit, and the curve of the day along the foot (the hourly statistics since midnight, as Climate's)
 // with the day's low and high marked; the raised and high limits are thin lines across the curve
-// where the day reaches them, and the curve turns amber above the raised limit and coral above the high one (chart.js
-// levelPaint; the air-quality score the other way up). The tile's corner glow is its status: the
-// shared neutral when good, a faint amber when raised, a faint coral when high (climate-tint.js
-// levelTint, the strength of Climate's temperature tint). Colour is state: only the value and the
-// curve carry strong colour.
+// where the day reaches them, and the curve turns amber above the raised limit and coral above the
+// high one (chart.js levelPaint; the air-quality score the other way up). Where the day passed a
+// limit (each hour's max, the score's min) the area between the limit and the curve is filled amber,
+// coral beyond the high one (chart.js exceedFill), to be seen from across the room. The tile's
+// corner glow is its status: the shared neutral when good, a faint amber when raised, a faint coral
+// when high (climate-tint.js levelTint, the strength of Climate's temperature tint). Colour is
+// state: only the value, the curve and its fill carry strong colour.
 //
 // One room with CO₂: CO₂ as a wide tile over the full width, the other readings (PM2.5, VOC, NOx,
 // the air-quality score: whichever the config gives and shows) in a row of tiles under it (two by
@@ -22,7 +24,7 @@
 // A tap opens the Dashboard's Air page.
 import { registerPage } from "../shell/pages.js";
 import { esc, value, numberOf, roomName, onResize } from "../widgets/base.js";
-import { el, levelPaint, fadedFill } from "../widgets/chart.js";
+import { el, levelPaint, fadedFill, exceedFill } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
 import { airSources, hasReadings, entitiesOf, limitsFor, levelOf, roomTiles, worstOf } from "../widgets/air-data.js";
 import { todayOf, tint, levelTint } from "../widgets/climate-tint.js";
@@ -181,18 +183,22 @@ export const AMBIENT_AIR = {
       tile.style.setProperty("--fit", String(fitOf(text, t.unit)));
       const low = t.kind === "score";
       const day = todayOf(rows[t.entity], t.value, now());
+      // The line is the hourly mean; the fill beyond a limit follows each hour's max (the score's
+      // min), so a short spike inside an hour shows even when the mean stays under the limit.
+      const ext = (low ? day?.lows : day?.highs) ?? [];
       const svg = tile.querySelector("svg.crv");
       svg.replaceChildren();
-      const c = placeBand(tile.querySelector(".band"), day?.points ?? [], (a, b) => curveRange(a, b, t.limits), (v) => value(v, t.digits));
+      const range = (a, b) => curveRange(Math.min(a, ...ext), Math.max(b, ...ext), t.limits);
+      const c = placeBand(tile.querySelector(".band"), day?.points ?? [], range, (v) => value(v, t.digits));
       if (!c) return;
+      const paint = levelPaint(svg, c.Y, { lo: c.lo, hi: c.hi, raised: t.limits.raised, high: t.limits.high, base: tint(null), low });
+      // The soft area under the line in the neutral; amber and coral only where the day passed a limit.
+      svg.append(el("path", { class: "ar", d: `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`, ...fadedFill(svg, tint(null), [c.W, c.H], ".22") }),
+        ...exceedFill(svg, c.xy.map((p) => p[0]), ext, c.Y, { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H]));
       for (const lim of [t.limits.raised, t.limits.high]) {
         if (lim > c.lo && lim < c.hi) svg.append(el("line", { class: "lim", x1: 0, x2: c.W, y1: c.Y(lim).toFixed(1), y2: c.Y(lim).toFixed(1) }));
       }
-      const paint = levelPaint(svg, c.Y, { lo: c.lo, hi: c.hi, raised: t.limits.raised, high: t.limits.high, base: tint(null), low });
-      // The soft area under the line in its colours; the score's (worse below) in the neutral alone,
-      // so a good day's area does not sink into amber and coral.
-      svg.append(el("path", { class: "ar", d: `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`, ...fadedFill(svg, low ? tint(null) : paint, [c.W, c.H], ".22") }),
-        el("path", { class: "ln", d: c.d, stroke: paint }));
+      svg.append(el("path", { class: "ln", d: c.d, stroke: paint }));
     }
 
     function update(c) {
