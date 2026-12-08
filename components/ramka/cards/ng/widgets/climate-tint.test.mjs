@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SCALE, scalePos, tint, segment, todayOf, curvePoints } from "./climate-tint.js";
+import { SCALE, scalePos, tint, levelTint, segment, todayOf, curvePoints } from "./climate-tint.js";
 import { pathOf } from "./chart.js";
 
 test("one scale for every room: 18–24 °C, clamped", () => {
@@ -18,6 +18,14 @@ test("the tint mixes the tokens: cool → neutral below the middle, neutral → 
   assert.equal(tint(18, 0.16), "color-mix(in oklab, color-mix(in oklab, var(--temp-neutral) 0%, var(--temp-cool)) 16%, transparent)");
   assert.equal(tint(null), "var(--temp-neutral)");
   assert.doesNotMatch(tint(20), /#|rgb/);
+});
+
+test("a status tint (the Air screen): the scale's neutral when good, amber when raised, coral when high, faded as tint()", () => {
+  assert.equal(levelTint("good", 0.16), "color-mix(in oklab, var(--temp-neutral) 16%, transparent)");
+  assert.equal(levelTint(null, 0.16), tint(null, 0.16));
+  assert.equal(levelTint("raised", 0.16), "color-mix(in oklab, var(--raised) 16%, transparent)");
+  assert.equal(levelTint("high", 0.16), "color-mix(in oklab, var(--alert) 16%, transparent)");
+  assert.equal(levelTint("high"), "var(--alert)");
 });
 
 test("a range segment is its slice of the whole scale's gradient", () => {

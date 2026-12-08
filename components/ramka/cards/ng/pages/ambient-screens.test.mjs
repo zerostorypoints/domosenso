@@ -234,114 +234,167 @@ const AIR = {
 const AIR_STATES = { "sensor.pm": st("0.4"), "sensor.voc": st("138"), "sensor.nox": st("1") };
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
-// A hass whose history has the living room's CO₂ under 1000 until 45 minutes ago and 1240 since,
-// and whose hourly means put PM2.5 an hour ago well under its value now.
-function historyHass(over = {}) {
-  const h = demoHass({ ...AIR_STATES, "sensor.living_co2": st("1240"), ...over });
+const ticks = async () => { for (let i = 0; i < 4; i++) await tick(); };
+// A hass whose hourly statistics since midnight give each sensor its day: the living room's CO₂
+// from 700 at 01:00 up to 1300 at 18:00 and back down, the others flat at their value.
+function statsHass(over = {}) {
+  const h = demoHass({ ...AIR_STATES, ...over });
   const t0 = NOW.getTime();
+  const co2 = (i) => (i === 18 ? 1300 : i === 1 ? 700 : 1000 + i * 5);
   h.callWS = (req) => {
-    if (req.type === "history/history_during_period") {
-      const rows = Array.from({ length: 145 }, (_, i) => {
-        const t = t0 - (144 - i) * 5 * 60e3;
-        return { s: String(t >= t0 - 45 * 60e3 ? 1240 : 900), lu: t / 1000 };
-      });
-      return Promise.resolve({ "sensor.living_co2": rows });
-    }
     const out = {};
-    for (const id of req.statistic_ids) out[id] = Array.from({ length: 24 }, (_, i) => ({ start: t0 - (24 - i) * 3600e3, mean: id === "sensor.pm" ? 0.1 : id === "sensor.voc" ? 300 : 1 }));
+    const midnight = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime();
+    for (const id of req.statistic_ids ?? []) {
+      out[id] = Array.from({ length: 21 }, (_, i) => {
+        const mean = id === "sensor.living_co2" ? co2(i) : Number(h.states[id]?.state) || 1;
+        return { start: midnight + i * 3600e3, mean, min: mean, max: mean };
+      }).filter((r) => r.start < t0);
+    }
     return Promise.resolve(out);
   };
   return h;
 }
 const ONE = { ...AIR, rooms: ROOMS.slice(0, 1), air: { ...AIR.air, rooms: [{ ...AIR.air.rooms[0], score: { entity: "sensor.score", unit: "/100", levels: [] } }] } };
+const tilesOf = (host, sel = ".asa-tile") => [...host.querySelectorAll(sel)];
 
-test("air, one room: CO₂ at hero size with its word and limit, a 12 h trend, a tile per other reading; a tap opens Air", () => {
+test("air, one room: CO₂ as the wide main tile over a row of the other readings, in Climate's tile anatomy; a tap opens Air", () => {
   const ctx = ctxOf(demoHass({ ...AIR_STATES, "sensor.score": st("72") }), { config: ONE });
   const { host, handle } = mountScreen("ambient-air", ctx);
   const root = host.querySelector(".asa");
   assert.equal(root.dataset.go, "air");
-  assert.equal(root.dataset.mode, "detail");
-  assert.equal(root.dataset.layout, "row");
-  assert.equal(host.querySelectorAll(".asa-room").length, 1);
-  assert.equal(host.querySelector(".asa-now .v").textContent, "642");
-  assert.equal(host.querySelector(".asa-now .w").textContent, "good");
-  assert.equal(host.querySelector(".asa-now .l").textContent, "limit 800");
-  assert.ok(host.querySelector("svg.asa-trend"));
-  assert.deepEqual(texts(host, ".asa-tile .n"), ["PM2.5", "VOC", "NOx", "Air quality"]);
-  assert.deepEqual(texts(host, ".asa-tile .v"), ["0.4", "138", "1", "72"]);
-  assert.deepEqual(texts(host, ".asa-tile small"), ["µg/m³", "/100"]);
-  assert.deepEqual(texts(host, ".asa-tile .wt"), ["good", "good", "good", "fair"]);
-  assert.equal(host.querySelector('[data-widget="co2"]'), null);
+  assert.equal(root.dataset.mode, "main");
+  const grid = root.querySelector(".asa-grid");
+  assert.equal(grid.style.getPropertyValue("--cols"), "4");
+  assert.equal(grid.style.getPropertyValue("--rows"), "minmax(0, 1.4fr) minmax(0, 1fr)");
+  const main = host.querySelector(".asa-main");
+  assert.equal(main.style.gridColumn, "span 4");
+  assert.equal(main.querySelector(".n").textContent, "CO₂");
+  assert.equal(main.querySelector(".h").textContent, "good");
+  assert.equal(main.querySelector(".v").textContent, "642");
+  assert.equal(main.querySelector(".u").textContent, "ppm");
+  assert.ok(main.querySelector("i.glow") && main.querySelector("svg.crv") && main.querySelector(".mm"));
+  assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5", "VOC", "NOx", "Air quality"]);
+  assert.deepEqual(texts(host, ".asa-read .v"), ["0.4", "138", "1", "72"]);
+  assert.deepEqual(texts(host, ".asa-read .u"), ["µg/m³", "", "", "/100"]);
+  assert.deepEqual(texts(host, ".asa-read .h"), ["good", "good", "good", "fair"]);
   assert.ok(["sensor.pm", "sensor.voc", "sensor.nox", "sensor.score", "sensor.living_co2"].every((id) => handle.entities.includes(id)));
+  // Climate's tile language: the same anatomy and type tokens (widgets/tile-curve.js).
   const css = host.querySelector("style").textContent;
-  assert.match(css, /\.asa-room \{[^}]*--hero: min\(var\(--v-scr-hero\)[^}]*--tile: min\(var\(--v-scr-tile\)/);
-  assert.match(css, /\.asa-now \.v \{[^}]*font-size: var\(--hero\)/);
-  assert.match(css, /\.asa-tile \.v \{[^}]*font-size: min\(var\(--tile\)/);
-  assert.match(css, /\.ln \{[^}]*stroke-width: 5/);
-  // Portrait: the value above its trend, the tiles two by two.
+  assert.match(css, /\.asa-tile \{[^}]*border-radius: var\(--r-grid\)[^}]*container-type: size/);
+  assert.match(css, /\.asa-tile \.n \{[^}]*var\(--t-scr-name\)/);
+  assert.match(css, /\.asa-main \.t \{[^}]*var\(--v-scr-hero\)/);
+  assert.match(css, /\.asa-tile \.glow \{[^}]*var\(--glow\)/);
+  assert.match(css, /\.mm \.lb \{[^}]*font-size: var\(--t-scr-mm\)/);
+  // Portrait: the readings two by two under the main tile.
   const p = mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: ONE, size: { w: 820, h: 1180 } }));
-  assert.equal(p.host.querySelector(".asa").dataset.layout, "stack");
-  assert.equal(p.host.querySelector(".asa-tiles").style.getPropertyValue("--cols"), "2");
+  const pg = p.host.querySelector(".asa-grid");
+  assert.equal(pg.style.getPropertyValue("--cols"), "2");
+  assert.equal(pg.style.getPropertyValue("--rows").split(") ").length, 3);
 });
 
-test("air, one room: above the high limit coral, how long from the history; the trend drawn with both limits; 1 h arrows", async () => {
-  const ctx = ctxOf(historyHass({ "sensor.pm": st("5") }), { config: ONE });
+test("air: the tile's glow follows its status (neutral, amber, coral) at Climate's strength; only the value takes the colour", () => {
+  const ctx = ctxOf(demoHass({ ...AIR_STATES, "sensor.living_co2": st("1240"), "sensor.pm": st("20"), "sensor.voc": st("138") }), { config: ONE });
   const { host } = mountScreen("ambient-air", ctx);
-  assert.equal(host.querySelector(".asa-now .l").textContent, "above 1200", "before the history arrives");
-  await tick(); await tick(); await tick();
-  const hero = host.querySelector(".asa-hero");
-  assert.ok(hero.classList.contains("high"));
-  assert.equal(hero.querySelector(".w").textContent, "high");
-  assert.equal(hero.querySelector(".l").textContent, "above 1200 for 45 min");
-  assert.equal(hero.querySelector("svg.arr").dataset.dir, "up");
-  const svg = hero.querySelector("svg.asa-trend");
-  assert.equal(svg.querySelectorAll("line.lim").length, 2);
-  assert.ok(svg.querySelector("path.ln") && svg.querySelector("circle"));
-  const arrows = [...host.querySelectorAll(".asa-tile svg.arr")].map((a) => a.dataset.dir ?? null);
-  assert.deepEqual(arrows, ["up", "down", null, null], "PM2.5 up from 0.1, VOC down from 300, NOx steady, no score");
+  const [main, pm, voc] = tilesOf(host);
+  assert.equal(main.dataset.level, "high");
+  assert.equal(main.style.getPropertyValue("--glow"), "color-mix(in oklab, var(--alert) 16%, transparent)");
+  assert.equal(pm.dataset.level, "raised");
+  assert.equal(pm.querySelector(".h").textContent, "raised");
+  assert.equal(pm.style.getPropertyValue("--glow"), "color-mix(in oklab, var(--raised) 16%, transparent)");
+  assert.equal(voc.dataset.level, "good");
+  assert.equal(voc.style.getPropertyValue("--glow"), "color-mix(in oklab, var(--temp-neutral) 16%, transparent)");
+  const css = host.querySelector("style").textContent;
+  assert.match(css, /\.asa-tile\[data-level="high"\] \.t \.v \{ color: var\(--alert\); \}/);
+  assert.match(css, /\.asa-tile\[data-level="raised"\] \.t \.v \{ color: var\(--raised\); \}/);
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });
 
-test("air, two rooms: a column each with its own CO₂ and readings", () => {
-  const air = { ...AIR.air, rooms: [{ room: "bedroom", tiles: [{ name: "PM2.5", entity: "sensor.pm", digits: 1 }] }, { room: "living", tiles: [{ name: "VOC", entity: "sensor.voc" }] }] };
-  const ctx = ctxOf(demoHass(AIR_STATES), { config: { ...AIR, rooms: ROOMS.slice(0, 2), air } });
+test("air: the main tile's curve of the day with its low and high marked, the limits across it, coloured above them", async () => {
+  const ctx = ctxOf(statsHass({ "sensor.living_co2": st("1100") }), { config: ONE });
   const { host } = mountScreen("ambient-air", ctx);
-  assert.equal(host.querySelector(".asa").dataset.layout, "row");
-  assert.deepEqual(texts(host, ".asa-now .n"), ["Living room · CO₂", "Bedroom · CO₂"]);
-  assert.deepEqual(texts(host, ".asa-now .v"), ["642", "710"]);
-  assert.deepEqual([...host.querySelectorAll(".asa-room")].map((r) => texts(r, ".asa-tile .n")), [["VOC"], ["PM2.5"]]);
+  const main = host.querySelector(".asa-main");
+  assert.equal(main.querySelector(".mm .pt.mx").hidden, true, "no marks before the statistics");
+  await ticks();
+  assert.equal(main.querySelector(".mm .lb.mx").textContent, "1300");
+  assert.equal(main.querySelector(".mm .lb.mn").textContent, "700");
+  const [mx, mn] = ["mx", "mn"].map((k) => main.querySelector(`.mm .pt.${k}`).style);
+  assert.ok(parseFloat(mx.getPropertyValue("--y")) < parseFloat(mn.getPropertyValue("--y")), "the high above the low");
+  assert.ok(parseFloat(mx.getPropertyValue("--x")) > parseFloat(mn.getPropertyValue("--x")), "the high later in the day");
+  const svg = main.querySelector("svg.crv");
+  assert.equal(svg.querySelectorAll("line.lim").length, 2, "800 and 1200 inside the day's 700–1300");
+  assert.match(svg.querySelector("path.ln").getAttribute("stroke"), /^url\(#ng-lvl-/);
+  assert.ok(svg.querySelector("path.ar").getAttribute("mask"));
+  // A calm reading: a flat day shows its high only, no limit inside its range.
+  const voc = host.querySelector('.asa-read[data-kind="voc"]');
+  assert.equal(voc.querySelector(".mm .pt.mx").hidden, false);
+  assert.equal(voc.querySelector(".mm .pt.mn").hidden, true);
+  assert.equal(voc.querySelectorAll("svg.crv line.lim").length, 0);
 });
 
-test("air, three rooms or more: CO₂ per room large (up to four), each with its worst other reading as one line", () => {
-  const ctx = ctxOf(demoHass({ ...AIR_STATES, "sensor.pm": st("20") }), { config: AIR });
-  const { host, handle } = mountScreen("ambient-air", ctx);
-  assert.equal(host.querySelector(".asa").dataset.go, "air");
-  const co2 = host.querySelector('[data-widget="co2"]');
-  assert.ok(co2.hasAttribute("data-far") && co2.hasAttribute("data-screen"));
-  assert.deepEqual([...co2.shadowRoot.querySelectorAll(".ar")].map((r) => r.dataset.room), ["living", "bedroom", "office"]);
-  // The air room names no room: its readings count for the first.
-  assert.deepEqual([...co2.shadowRoot.querySelectorAll(".ar strong")].map((n) => n.textContent), ["PM2.5 20.0 · raised", "", ""]);
-  assert.ok(["sensor.pm", "sensor.voc", "sensor.nox"].every((id) => handle.entities.includes(id)));
-  const rooms = [...ROOMS.slice(0, 3), { ...ROOMS[3], co2: "sensor.hall_co2" }];
-  const four = mountScreen("ambient-air", ctxOf(demoHass({ ...AIR_STATES, "sensor.hall_co2": st("700"), "sensor.voc": st("260") }), { config: { ...AIR, rooms } }));
-  const block = four.host.querySelector('[data-widget="co2"]').shadowRoot;
-  assert.equal(block.querySelectorAll(".ar").length, 4);
-  assert.doesNotMatch(block.textContent, /\+\d/);
-  const first = block.querySelector(".ar strong");
-  assert.equal(first.textContent, "VOC 260 · high");
-  assert.ok(first.classList.contains("high"));
-  // portrait: two by two
-  const p = mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: { ...AIR, rooms }, size: { w: 820, h: 1180 } }));
-  assert.match(p.host.querySelector('[data-widget="co2"]').shadowRoot.querySelector(".arow").getAttribute("style"), /repeat\(2,/);
-});
-
-test("air: without CO₂ the tiles alone; available with CO₂ or a reading", () => {
-  const ctx = ctxOf(demoHass(AIR_STATES), { config: { ...AIR, rooms: [] } });
+test("air: a reading missing (no sensor, or its show helper off) has no tile, and the row has no hole", () => {
+  const cfg = { ...ONE, air: { ...ONE.air, rooms: [{ tiles: [{ name: "PM2.5", entity: "sensor.pm", digits: 1 }, { name: "VOC", entity: "sensor.voc", show: "input_boolean.voc" }] }] } };
+  const ctx = ctxOf(demoHass({ ...AIR_STATES, "input_boolean.voc": st("off") }), { config: cfg });
   const { host } = mountScreen("ambient-air", ctx);
-  assert.equal(host.querySelector(".asa-hero"), null);
-  assert.deepEqual(texts(host, ".asa-tile .n"), ["PM2.5", "VOC", "NOx"]);
+  assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5"]);
+  assert.equal(host.querySelector(".asa-grid").style.getPropertyValue("--cols"), "1");
+  // Three readings in a portrait row of two: the third takes the row.
+  const three = mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: { ...AIR, rooms: ROOMS.slice(0, 1) }, size: { w: 820, h: 1180 } }));
+  const reads = tilesOf(three.host, ".asa-read");
+  assert.equal(reads.length, 3);
+  assert.equal(reads[2].style.gridColumn, "span 2");
+  // Without CO₂: the readings alone.
+  const none = mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: { ...AIR, rooms: [] } }));
+  assert.equal(none.host.querySelector(".asa").dataset.mode, "readings");
+  assert.equal(none.host.querySelector(".asa-room"), null);
+  assert.deepEqual(texts(none.host, ".asa-read .n"), ["PM2.5", "VOC", "NOx"]);
   assert.equal(pageOf("ambient-air").available(ctxOf(demoHass())), true);
   assert.equal(pageOf("ambient-air").available(ctxOf(demoHass(), { config: { ...CONFIG, rooms: [] } })), false);
 });
+
+test("air, several rooms: a tile per room for its CO₂ in Climate's grid, then the readings, a reading's room named when they differ", () => {
+  const ctx = ctxOf(demoHass({ ...AIR_STATES, "sensor.pm": st("20") }), { config: AIR });
+  const { host } = mountScreen("ambient-air", ctx);
+  assert.equal(host.querySelector(".asa").dataset.mode, "rooms");
+  assert.deepEqual(texts(host, ".asa-room .n"), ["Living room", "Bedroom", "Office"]);
+  assert.deepEqual(texts(host, ".asa-room .v"), ["642", "710", "1240"]);
+  assert.deepEqual(texts(host, ".asa-room .h"), ["good", "good", "high"]);
+  assert.ok(tilesOf(host, ".asa-room").every((t) => t.querySelector("svg.crv") && t.querySelector(".mm")));
+  // 3 rooms: 2 × 2 with the last taking the empty cell; the readings' row of three: 6 columns.
+  const grid = host.querySelector(".asa-grid");
+  assert.equal(grid.style.getPropertyValue("--cols"), "6");
+  assert.deepEqual(tilesOf(host, ".asa-room").map((t) => t.style.gridColumn), ["span 3", "span 3", "span 6"]);
+  assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5", "VOC", "NOx"]);
+  // Readings of two rooms name their room.
+  const air = { ...AIR.air, rooms: [{ room: "bedroom", tiles: [{ name: "PM2.5", entity: "sensor.pm", digits: 1 }] }, { room: "living", tiles: [{ name: "VOC", entity: "sensor.voc" }] }] };
+  const two = mountScreen("ambient-air", ctxOf(demoHass(AIR_STATES), { config: { ...AIR, rooms: ROOMS.slice(0, 2), air } }));
+  assert.deepEqual(texts(two.host, ".asa-room .n"), ["Living room", "Bedroom"]);
+  assert.deepEqual(texts(two.host, ".asa-read .n"), ["VOC · Living room", "PM2.5 · Bedroom"]);
+});
+
+test("air, many rooms: Climate's grid shrinks, two rows of rooms over the readings, then +N; dense tiles drop the labels, then the curve", async () => {
+  const { airGrid } = await import("./ambient-air.js");
+  assert.deepEqual(pick(airGrid(6, 4)), { cols: 12, rows: 3, rooms: "3×2", reads: "4×1", level: "dense", more: 0 });
+  assert.deepEqual(pick(airGrid(8, 4)), { cols: 4, rows: 3, rooms: "4×2", reads: "4×1", level: "dense", more: 0 });
+  assert.deepEqual(pick(airGrid(11, 4)), { cols: 4, rows: 3, rooms: "4×2", reads: "4×1", level: "dense", more: 4 });
+  assert.deepEqual(pick(airGrid(11, 0)), { cols: 4, rows: 3, rooms: "4×3", reads: "0×0", level: "dense", more: 0 });
+  assert.deepEqual(pick(airGrid(14, 0)), { cols: 4, rows: 3, rooms: "4×3", reads: "0×0", level: "dense", more: 3 });
+  assert.deepEqual(pick(airGrid(4, 2)), { cols: 2, rows: 3, rooms: "2×2", reads: "2×1", level: "dense", more: 0 });
+  assert.deepEqual(pick(airGrid(2, 4)), { cols: 4, rows: 2, rooms: "2×1", reads: "4×1", level: "full", more: 0 });
+  assert.deepEqual(pick(airGrid(6, 4, "portrait")), { cols: 2, rows: 5, rooms: "2×3", reads: "2×2", level: "dense", more: 0 });
+  // Mounted: 11 rooms with readings, 7 room tiles and "+4", nothing left over in the grid.
+  const rooms = Array.from({ length: 11 }, (_, i) => ({ id: `a${i}`, name: `Room ${i + 1}`, co2: `sensor.a${i}_co2` }));
+  const states = Object.fromEntries(rooms.map((r, i) => [r.co2, st(600 + i * 70)]));
+  const { host } = mountScreen("ambient-air", ctxOf(demoHass({ ...AIR_STATES, ...states }), { config: { ...AIR, rooms } }));
+  assert.equal(host.querySelector(".asa").dataset.level, "dense");
+  assert.equal(host.querySelectorAll(".asa-room").length, 7);
+  assert.equal(host.querySelector(".asa-more .mv").textContent, "+4");
+  assert.equal(host.querySelectorAll(".asa-read").length, 3);
+  const css = host.querySelector("style").textContent;
+  assert.match(css, /@container crv \(max-height: 126px\) \{ \.mm \.lb \{ display: none; \} \}/);
+  assert.match(css, /@container tile \(max-height: 150px\) \{ \.asa-tile svg\.crv, \.asa-tile \.mm \{ display: none; \} \}/);
+  assert.match(css, /\.asa-tile \.t \{[^}]*max\(var\(--v-scr-min\)/);
+});
+const pick = (g) => ({ cols: g.cols, rows: g.rows.length, rooms: `${g.rooms.cols}×${g.rooms.rows}`, reads: `${g.reads.cols}×${g.reads.rows}`, level: g.level, more: g.rooms.more });
 
 // ---- Photos ----
 

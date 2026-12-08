@@ -42,11 +42,11 @@ export function pathOf(pts) {
 
 let gradients = 0;
 // The fill under a line: the look's --chart-fill-opacity at the top, nothing at the bottom, so the
-// numbers lead and the chart stays calm.
-export function fade(svg, color) {
+// numbers lead and the chart stays calm; `opacity` another top (an Ambient screen tile's soft area).
+export function fade(svg, color, opacity = "var(--chart-fill-opacity)") {
   const id = `ng-fade-${++gradients}`;
   const g = el("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 });
-  g.append(el("stop", { offset: 0, "stop-color": color, style: "stop-opacity: var(--chart-fill-opacity)" }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0 }));
+  g.append(el("stop", { offset: 0, "stop-color": color, style: `stop-opacity: ${opacity}` }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0 }));
   const defs = el("defs");
   defs.append(g);
   svg.append(defs);
@@ -55,25 +55,34 @@ export function fade(svg, color) {
 
 // The colour stops of a line coloured by value, top (the scale's `hi`) to bottom (`lo`), as offsets
 // 0..1 down the y axis: above the high limit coral, above the raised limit amber, else `base`. The
-// stops are hard (each boundary appears twice), so the colour follows the value, not the time.
-// Without a usable limit there is one colour.
-export function levelStops({ lo, hi, raised, high, base }) {
+// stops are hard (each boundary appears twice), so the colour follows the value, not the time. A band
+// outside the scale has no stops (the gradient's pad would paint a line's stroke above `hi` in it);
+// without a usable limit, or with one band in the scale, there is one colour. `low`: lower is worse
+// (the air-quality score), so amber below the raised limit and coral below the high one.
+export function levelStops({ lo, hi, raised, high, base, low = false }) {
   const ok = (v) => Number.isFinite(v);
   const at = (v) => Math.min(1, Math.max(0, (hi - v) / (hi - lo || 1)));
   if (!ok(raised) && !ok(high)) return [{ offset: 0, color: base }, { offset: 1, color: base }];
   const r = ok(raised) ? raised : high;
-  const h = ok(high) ? Math.max(high, r) : r;
-  const [oh, or] = [at(h), at(r)];
-  return [{ offset: 0, color: "var(--alert)" }, { offset: oh, color: "var(--alert)" }, { offset: oh, color: "var(--raised)" },
-    { offset: or, color: "var(--raised)" }, { offset: or, color: base }, { offset: 1, color: base }];
+  let bands;
+  if (low) {
+    const [or, oh] = [at(r), at(ok(high) ? Math.min(high, r) : r)];
+    bands = [[0, or, base], [or, oh, "var(--raised)"], [oh, 1, "var(--alert)"]];
+  } else {
+    const [oh, or] = [at(ok(high) ? Math.max(high, r) : r), at(r)];
+    bands = [[0, oh, "var(--alert)"], [oh, or, "var(--raised)"], [or, 1, base]];
+  }
+  const kept = bands.filter(([a, b]) => b > a);
+  if (kept.length <= 1) { const c = kept[0]?.[2] ?? base; return [{ offset: 0, color: c }, { offset: 1, color: c }]; }
+  return kept.flatMap(([a, b, color]) => [{ offset: a, color }, { offset: b, color }]);
 }
 
 // The paint of such a line: a gradient along the y axis in the SVG's own pixels (`Y` maps a value to
 // its y), or the base colour without limits. The same paint serves the line and, through a fade mask,
 // its soft fill (`fadedFill`).
-export function levelPaint(svg, Y, { lo, hi, raised, high, base }) {
-  const stops = levelStops({ lo, hi, raised, high, base });
-  if (stops.length === 2) return base;
+export function levelPaint(svg, Y, { lo, hi, raised, high, base, low }) {
+  const stops = levelStops({ lo, hi, raised, high, base, low });
+  if (stops.length === 2) return stops[0].color;
   const id = `ng-lvl-${++gradients}`;
   const g = el("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: Y(hi), y2: Y(lo) });
   for (const st of stops) g.append(el("stop", { offset: st.offset, "stop-color": st.color }));
@@ -85,11 +94,11 @@ export function levelPaint(svg, Y, { lo, hi, raised, high, base }) {
 
 // A path's soft fill in `paint`: the fade of fade() as a mask over the paint, so a gradient paint
 // fades out downwards like a single colour does.
-export function fadedFill(svg, paint, [W, H]) {
-  if (!paint.startsWith("url(")) return { fill: fade(svg, paint) };
+export function fadedFill(svg, paint, [W, H], opacity) {
+  if (!paint.startsWith("url(")) return { fill: fade(svg, paint, opacity) };
   const id = `ng-lvm-${++gradients}`;
   const m = el("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
-  const fadeUrl = fade(m, "var(--on-photo)");
+  const fadeUrl = fade(m, "var(--on-photo)", opacity);
   m.append(el("rect", { x: 0, y: 0, width: W, height: H, fill: fadeUrl }));
   const defs = el("defs");
   defs.append(m);

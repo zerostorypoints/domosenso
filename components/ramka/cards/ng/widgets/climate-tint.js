@@ -18,6 +18,14 @@ export function tint(v, alpha = 1) {
   return alpha >= 1 ? c : `color-mix(in oklab, ${c} ${pct(alpha)}, transparent)`;
 }
 
+// The tint of a status (Ambient's Air screen, the same restraint): the scale's neutral when good (or
+// unknown), --raised when raised, --alert when high; `alpha` as tint()'s.
+const LEVEL_COLOURS = { raised: "var(--raised)", high: "var(--alert)" };
+export function levelTint(level, alpha = 1) {
+  const c = LEVEL_COLOURS[level] ?? "var(--temp-neutral)";
+  return alpha >= 1 ? c : `color-mix(in oklab, ${c} ${pct(alpha)}, transparent)`;
+}
+
 // The whole scale as a gradient, and a range's segment painted with its slice of it.
 export const SCALE_GRADIENT = "linear-gradient(90deg, var(--temp-cool), var(--temp-neutral), var(--temp-warm))";
 export function segment(lo, hi) {
