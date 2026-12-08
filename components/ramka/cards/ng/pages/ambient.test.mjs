@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages } from "../shell/pages.js";
-import { AMBIENT, fillAreas } from "./ambient.js";
+import { AMBIENT, fillAreas, splitTracks, collapseRows } from "./ambient.js";
 import "../ramka-app.js";
 
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
@@ -312,11 +312,29 @@ test("a change of the rotation list rebuilds the overview", () => {
   assert.deepEqual(widgets(app), ["photo"]);
 });
 
-test("far without a media player or calendar: the other cards fill the grid", () => {
+test("far without a calendar: the empty row goes, the cards keep their proportions", () => {
   const app = appOf(hassOf(), { ...CONFIG, media: { player: null }, calendar: { entities: [] } });
   assert.deepEqual(widgets(app), ["photo", "inside-far", "sky", "air-far"]);
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside outside" "photo co2 co2" "photo co2 co2"/);
+  // Air keeps its own row at the layout's ratio to Inside/Outside; it does not grow into the event's row.
+  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-rows: minmax\(0, 1.06fr\) minmax\(0, 1fr\);[^}]*grid-template-areas:\s*"photo inside outside" "photo co2 co2";/);
+  assert.match(css, /\[data-orient="portrait"\][^{]*\{[^}]*grid-template-rows: 1.25fr 1fr 1fr;[^}]*grid-template-areas:\s*"photo photo" "inside outside" "co2 co2";/);
+});
+
+test("splitTracks keeps bracketed tracks whole", () => {
+  assert.deepEqual(splitTracks("minmax(0, 1.06fr) minmax(0, 1fr) 88px"), ["minmax(0, 1.06fr)", "minmax(0, 1fr)", "88px"]);
+});
+
+test("collapseRows drops a row with no card of its own, never the last row a card has", () => {
+  const far = ["photo inside outside", "photo co2 co2", "photo minis minis"];
+  const t = ["a", "b", "c"];
+  assert.deepEqual(collapseRows(far, t, new Set(["photo", "inside", "outside", "co2"])), { rows: far.slice(0, 2), tracks: ["a", "b"] });
+  assert.deepEqual(collapseRows(far, t, new Set(["photo", "inside", "outside", "minis"])), { rows: [far[0], far[2]], tracks: ["a", "c"] });
+  assert.deepEqual(collapseRows(far, t, new Set(["photo", "inside", "outside", "co2", "minis"])), { rows: far, tracks: t });
+  // The photo alone keeps one row.
+  assert.deepEqual(collapseRows(far, t, new Set(["photo"])).rows.length, 1);
+  // A missing card in a row with others is filled sideways later; its row stays.
+  assert.deepEqual(collapseRows(far, t, new Set(["photo", "inside", "co2"])).rows, far.slice(0, 2));
 });
 
 test("far without a weather or an outside sensor: Inside takes the outside's place", () => {

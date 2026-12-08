@@ -145,11 +145,40 @@ export function fillAreas(rows, has) {
   return (filled ? sideways : up).map((r) => r.map((a) => a ?? ".").join(" "));
 }
 
+// A grid's track list ("minmax(0, 1fr) 1fr 88px") as its tracks, split at the spaces outside brackets.
+export function splitTracks(list) {
+  const out = [];
+  let depth = 0, cur = "";
+  for (const ch of String(list).trim()) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth -= 1;
+    if (/\s/.test(ch) && depth === 0) { if (cur) out.push(cur); cur = ""; } else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// The rows a grid keeps for the cards on show: a row with no card of its own (only cards that span
+// other rows too, like the photo, or none) is dropped with its track, so the cards left keep the
+// heights the layout gives them relative to each other instead of one card growing into the empty
+// row. A row stays when dropping it would leave a card with no row.
+export function collapseRows(rows, tracks, has) {
+  const grid = rows.map((r) => r.trim().split(/\s+/));
+  const keep = grid.map(() => true);
+  for (let y = grid.length - 1; y >= 0; y -= 1) {
+    const shown = [...new Set(grid[y].filter((a) => has.has(a)))];
+    const elsewhere = (a) => grid.some((r, i) => i !== y && keep[i] && r.includes(a));
+    if (shown.every(elsewhere) && keep.filter(Boolean).length > 1) keep[y] = false;
+  }
+  return { rows: rows.filter((_, y) => keep[y]), tracks: tracks.filter((_, y) => keep[y]) };
+}
+
 function gridCss(layout, has) {
   const rules = ["landscape", "portrait"].map((o) => {
     const g = layout.grid[o];
-    const areas = fillAreas(g.areas, has).map((r) => `"${r}"`).join(" ");
-    return `.amb[data-layout="${layout.id}"][data-orient="${o}"] > .amb-base { grid-template-columns: ${g.columns}; grid-template-rows: ${g.rows}; grid-template-areas: ${areas}; }`;
+    const kept = collapseRows(g.areas, splitTracks(g.rows), has);
+    const areas = fillAreas(kept.rows, has).map((r) => `"${r}"`).join(" ");
+    return `.amb[data-layout="${layout.id}"][data-orient="${o}"] > .amb-base { grid-template-columns: ${g.columns}; grid-template-rows: ${kept.tracks.join(" ")}; grid-template-areas: ${areas}; }`;
   });
   for (const a of has) rules.push(`.amb-base > [data-area="${a}"] { grid-area: ${a}; }`);
   return `${CSS}\n${rules.join("\n")}`;
