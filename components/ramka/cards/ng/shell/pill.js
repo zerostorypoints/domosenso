@@ -57,7 +57,7 @@ export function markCompact(root) {
   if (cut(lbl) || cut(root.querySelector("h1"))) pill.setAttribute("data-compact", "");
 }
 
-// The pill is filled coral with near-black type (--on-alert), so it reads at a glance and from across
+// The pill is filled coral with --on-alert type (near black at night, white by day), so it reads at a glance and from across
 // the room. In the Dashboard it is --h-ctl tall with its icon and label (body type, semibold). In
 // Ambient it is its icon and the count only, bold at --t-amb-alert, and --h-amb-alert tall: within
 // the clock's capitals, never taller. No pill without alerts.

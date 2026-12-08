@@ -149,7 +149,7 @@ export const TOKENS = {
     // Dashboard) to the content's outer edges, and so to the header's title and clock, on every page
     // and every Ambient screen, the ones that bleed too.
     "--inset-amb": "24px", "--inset-dash": "16px",
-    // Ambient's alert pill (filled coral, dark text): its icon and count, bold, read from across the
+    // Ambient's alert pill (filled coral, text in --on-alert): its icon and count, bold, read from across the
     // room; never taller than the clock's capitals (Geist's are 0.7 em).
     "--t-amb-alert": "26px", "--h-amb-alert": "38px",
     // Ambient's own screens (pages/ambient-*.js: climate, air, photos, calendar), built to be read
