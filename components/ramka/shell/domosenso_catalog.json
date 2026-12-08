@@ -13,7 +13,7 @@
    "page": true
   },
   "ble-reception": {
-   "page": false
+   "page": true
   },
   "calendar": {
    "page": true
@@ -37,10 +37,10 @@
    "page": true
   },
   "media-screen": {
-   "page": false
+   "page": true
   },
   "music-bar": {
-   "page": false
+   "page": true
   },
   "plants": {
    "page": true
@@ -58,7 +58,7 @@
    "page": true
   },
   "screen-host": {
-   "page": false
+   "page": true
   },
   "timers": {
    "page": true

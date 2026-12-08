@@ -52,7 +52,7 @@ export function componentMarkdown(c:Component):string{
  return markdownPage(`/components/${c.id}/`,componentName(c.id),[
   c.summary,
   list([`Version: ${c.version}`,`Field use: ${evidenceLabel(c.testedHomes)}`,`Home Assistant: ${c.testedHa.join(', ')||'Not recorded'}`,
-   `ESPHome: ${c.testedEspHome.join(', ')||'Not recorded'}`,`Role: ${c.installationRole==='describes'?'describes an integration; installs nothing':'installs configuration into your home project'}`]),
+   `ESPHome: ${c.testedEspHome.join(', ')||'Not recorded'}`,`Role: ${c.installationRole==='describes'?'integration setup guide; see the manual installation steps where applicable':'installs configuration into your home project'}`]),
   `## Requirements\n\n${c.requirements.length?list(c.requirements.map(r=>`${kind(r.kind)}: ${values(r)}`)):'No specific device requirement is declared.'}`,
   c.optionalRequirements.length?`## Optional equipment\n\n${list(c.optionalRequirements.map(r=>`${kind(r.kind)}: ${values(r)}`))}`:'',
   `## Integrations\n\n${list(c.integrations.map(i=>`${i.name} (${i.source})${'setup' in i&&i.setup?`: ${i.setup}`:''}`))}`,
