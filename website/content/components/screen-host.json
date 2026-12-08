@@ -10,7 +10,7 @@
   "setup": [
     "Set up the Debian 13 kiosk PC and compatible screen. Install the bundled host service and verify its display power switching.",
     "Render the Home Assistant package. Create a local non-admin account for the kiosk and store the token on the kiosk host.",
-    "Configure the kiosk URL or Wayland app. Check that the screen follows the power helper and sends a heartbeat, then try the Home Assistant content selector if needed."
+    "Configure the kiosk URL or Wayland app. Check that the screen follows the power helper and sends a heartbeat. In the Chromium setup, try the Home Assistant content selector."
   ],
   "views": [],
   "id": "screen-host",
@@ -25,7 +25,7 @@
       {
         "label": "Display on",
         "headline": "Open a dashboard on the kiosk",
-        "detail": "A screen can select compatible content that Home Assistant lists, or open its configured kiosk URL.",
+        "detail": "With Chromium as the kiosk app, Home Assistant can select compatible dashboard content or show the configured kiosk URL.",
         "values": [
           {
             "label": "Power",

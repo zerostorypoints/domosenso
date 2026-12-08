@@ -57,4 +57,5 @@ with a review label and `noindex`.
 
 The proposed static export served all 72 sitemap routes. Chromium checks covered 24 pages at
 desktop and phone sizes. Lint, type check, 45 website unit tests and 53 Playwright tests passed.
-The full Python rerun passed 2,629 tests after regenerating the Ramka index.
+The Home Assistant and ESPHome checks passed in the full catalog run. The full Python rerun
+passed 2,629 tests after regenerating the Ramka index.

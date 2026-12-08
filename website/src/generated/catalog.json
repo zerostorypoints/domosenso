@@ -1035,6 +1035,7 @@
       "limitations": [
         "The catalog records one prototype installation on a 1920 × 720 screen. Other layouts, screens and player integrations need their own checks.",
         "The deck hides optional views when their input data is absent. Volume, progress and sound readings depend on the player and sensors configured.",
+        "The display requests Google Fonts and falls back to system fonts if they are unavailable. While a track plays, the deck sends track metadata to LRCLIB to look up lyrics.",
         "The optional MusicBrainz genre lookup sends the artist and album to an external service. It is off by default."
       ],
       "inputs": [

@@ -40,9 +40,9 @@ tracks changes relative to its recent baseline.
 
 ## Put the window on the same timeline
 
-The Ramka screen in this example shows 806 ppm. Tap that reading and select **24 h** to
-see what happened earlier. The blue line is the CO₂ reading. The green bands mark
-periods when the example window was open.
+Tap the CO₂ tile and select **24 h** to see what happened earlier. In the history example
+below, the current reading is 806 ppm. The blue line shows how CO₂ changed and the green
+bands mark periods when the example window was open.
 
 ![Ramka CO₂ chart with two green bands showing when the window was open](/previews/ramka-co2-window.webp)
 
