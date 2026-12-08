@@ -31,9 +31,12 @@ function recent(timer, asOf) {
 // One controller per badge; the server owns durable claims across cards, tabs and reloads.
 export class TimerBrowser {
   constructor(options = {}) {
+    // A browser's timer functions throw "Illegal invocation" when called as this.env's methods,
+    // so the defaults call them as plain functions.
     this.env = {
       now: () => performance.now(), window: globalThis.window, document: globalThis.document,
-      setInterval, clearInterval, setTimeout, clearTimeout, ...options,
+      setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: id => clearInterval(id),
+      setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id), ...options,
     };
     this.sound = options.sound ?? new TimerBrowserSound();
     this.onChange = options.onChange ?? (() => {});

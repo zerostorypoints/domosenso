@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.37.1 (2026-12-08): the timer badge loads in a browser
+
+- Fix: in 0.37.0 the timer badge (`custom:timer-status-card`) failed in every browser with
+  "Illegal invocation": its timer controller called the browser's timer functions as methods of
+  its own object. Home Assistant showed an error card in its place, drawn by the Ramka's floating
+  first section in the top-left corner, behind the other cards. Nothing to do: update and reload
+  the dashboard.
+
 ## 0.37.0 (2026-12-07): screen client check (SPEC-070), a pause holds the view
 
 - `binary_sensor.<prefix>_screen_client_problem` (device class problem) says whether the Companion
