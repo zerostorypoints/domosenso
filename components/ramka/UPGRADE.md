@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## Unreleased: Ramka NG preview
+## 0.38.0 (2026-12-08): Ramka NG preview
 
 - New optional input `ng` adds a second frontend, Ramka NG (SPEC-072), next to today's Ramka: an
   Ambient for reading from across the room (overview, Climate, Air, Photos, Calendar, the music
