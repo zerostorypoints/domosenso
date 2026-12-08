@@ -12,7 +12,7 @@
 // A tap opens the Dashboard's Air page.
 import { registerPage } from "../shell/pages.js";
 import { esc, value, numberOf, onResize, roomName } from "../widgets/base.js";
-import { el, size, fade } from "../widgets/chart.js";
+import { el, size, levelPaint, fadedFill } from "../widgets/chart.js";
 import { stretches } from "../widgets/air-chart.js";
 import { hourly, HOUR } from "../widgets/history.js";
 import {
@@ -132,11 +132,12 @@ function drawTrend(svg, ctx, points, v, limits, start, end) {
     if (label) svg.append(el("text", { class: cls.includes("high") ? "high" : "", x: 0, y: Y(lim) - 8 }, value(lim, 0)));
   }
   const runs = stretches(pts, start, end, right / 2);
-  const fill = fade(svg, color);
+  const paint = levelPaint(svg, Y, { lo, hi, raised: limits.raised, high: limits.high, base: "var(--s3)" });
+  const fill = fadedFill(svg, paint, [W, H]);
   for (const run of runs) {
     const d = run.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
-    if (run.length > 1) svg.append(el("path", { d: `${d} L${X(run[run.length - 1].t).toFixed(1)} ${bottom + R} L${X(run[0].t).toFixed(1)} ${bottom + R}Z`, fill }));
-    svg.append(el("path", { class: "ln", d, stroke: color }));
+    if (run.length > 1) svg.append(el("path", { d: `${d} L${X(run[run.length - 1].t).toFixed(1)} ${bottom + R} L${X(run[0].t).toFixed(1)} ${bottom + R}Z`, ...fill }));
+    svg.append(el("path", { class: "ln", d, stroke: paint }));
   }
   const last = pts[pts.length - 1];
   if (last?.v != null) svg.append(el("circle", { cx: X(last.t), cy: Y(last.v), r: R, fill: color }));

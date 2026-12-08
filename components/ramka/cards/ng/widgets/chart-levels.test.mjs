@@ -1,0 +1,42 @@
+// The air lines change colour by value: stops sit at the limits, hard, on the y axis.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { levelStops, levelPaint, spark } from "./chart.js";
+import { hostOf } from "./testing/demo.mjs";
+
+test("hard stops at the raised and high limits, top = scale's hi", () => {
+  const s = levelStops({ lo: 400, hi: 1600, raised: 800, high: 1200, base: "var(--s3)" });
+  assert.deepEqual(s.map((x) => [x.offset, x.color]), [
+    [0, "var(--alert)"], [1 / 3, "var(--alert)"], [1 / 3, "var(--raised)"], [2 / 3, "var(--raised)"], [2 / 3, "var(--s3)"], [1, "var(--s3)"]]);
+});
+
+test("a limit outside the scale clamps; without limits one colour", () => {
+  const s = levelStops({ lo: 400, hi: 1000, raised: 800, high: 1200, base: "b" });
+  assert.deepEqual(s.map((x) => x.offset), [0, 0, 0, 1 / 3, 1 / 3, 1]);
+  assert.equal(levelStops({ lo: 0, hi: 1, base: "b" }).length, 2);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  assert.equal(levelPaint(svg, (v) => v, { lo: 0, hi: 1, base: "b" }), "b");
+});
+
+test("the paint is a userSpaceOnUse gradient from Y(hi) to Y(lo) with those stops", () => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const url = levelPaint(svg, (v) => 100 - v / 16, { lo: 400, hi: 1600, raised: 800, high: 1200, base: "b" });
+  const g = svg.querySelector("linearGradient");
+  assert.equal(url, `url(#${g.id})`);
+  assert.equal(g.getAttribute("gradientUnits"), "userSpaceOnUse");
+  assert.equal(Number(g.getAttribute("y1")), 0);
+  assert.equal(Number(g.getAttribute("y2")), 75);
+  assert.equal(g.querySelectorAll("stop").length, 6);
+});
+
+test("spark with levels strokes the line with the gradient, its fill masked", () => {
+  const host = hostOf(300, 60);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  Object.defineProperty(svg, "clientWidth", { value: 300 });
+  Object.defineProperty(svg, "clientHeight", { value: 60 });
+  spark(svg, [500, 900, 1300], "var(--s3)", { lo: 400, hi: 1600, limit: 800, levels: { raised: 800, high: 1200, base: "var(--s3)" } });
+  assert.match(svg.querySelector("path.ln").getAttribute("stroke"), /^url\(#ng-lvl-/);
+  assert.ok(svg.querySelector("mask"));
+  spark(svg, [500, 900, 1300], "var(--s3)", { lo: 400, hi: 1600 });
+  assert.equal(svg.querySelector("path.ln").getAttribute("stroke"), "var(--s3)");
+});

@@ -165,7 +165,12 @@ test("the chart: limits as dashed lines, the window as a band with its time and 
   assert.equal(txt(chart.querySelector("text.ev-l")), "Patio window open 20:00, 18 min");
   assert.match(txt(chart.querySelector(".legend")), /Patio window open/);
   assert.equal(txt(chart.querySelector("[data-note]")), "last 4 hours");
-  assert.equal(chart.querySelector("path.ln").getAttribute("stroke"), "var(--alert)");
+  // The line is a gradient by value: stops at the raised (800) and high (1200) limits.
+  const g = chart.querySelector("linearGradient");
+  assert.equal(chart.querySelector("path.ln").getAttribute("stroke"), `url(#${g.id})`);
+  const offs = [...g.querySelectorAll("stop")].map((x) => [Number(x.getAttribute("offset")), x.getAttribute("stop-color")]);
+  assert.deepEqual(offs.map((o) => o[1]), ["var(--alert)", "var(--alert)", "var(--raised)", "var(--raised)", "var(--s1)", "var(--s1)"]);
+  assert.ok(offs[1][0] < offs[3][0] && offs[1][0] === offs[2][0] && offs[3][0] === offs[4][0]);
   assert.equal(txt(shadow(".air-rooms").querySelector(".note")),
     "The limits are the Ramka's: raised at 800, high at 1200 ppm. Patio window opened at 20:00: CO₂ fell from 806 to 600 ppm in 18 minutes. Air quality score 74.");
   assert.equal(txt(shadow(".air-rooms").querySelector('[data-room="office"] .sub')), "high for an hour, open a window");

@@ -1,14 +1,14 @@
 // The Air page's chart: the selected reading over the last 4 or 24 hours, its raised and high limits
 // as dashed lines (the high one only where it fits the scale), and the trend events of that reading
 // (the card config's `air.trend_events`, lib/air-trend-data.js) as bands with their time and length.
-// Drawn in the SVG's own pixel size; the line is coral only while the reading is above its high limit.
+// Drawn in the SVG's own pixel size; the line is amber above the raised limit and coral above the high one (a gradient with hard stops at the limits).
 //
 //   opts: { src, reading: () => tile (air-data.js tilesOf) or null, hours: () => 4 | 24,
 //           onData?(data), now?: () => Date }
 // The history is asked through airSeries: at most once per 5 minutes per series set, never per update.
 import { formatDate } from "../../lib/i18n.js";
 import { attach, esc, value, onResize } from "./base.js";
-import { el, size } from "./chart.js";
+import { el, size, levelPaint } from "./chart.js";
 import { airSeries, scaleOf, limitsFor, entitiesOf } from "./air-data.js";
 import { nameOf } from "./air-readings.js";
 
@@ -98,9 +98,11 @@ export function mount(host, ctx, opts = {}) {
       svg.append(el("text", { x: X0 + ((X1 - X0) * i) / 4, y: H - 2, "text-anchor": i === 4 ? "end" : i ? "middle" : "start" }, label));
     }
     const color = reading.level === "high" ? "var(--alert)" : "var(--s1)";
+    // The line takes the colour of the value: normal, amber above the raised limit, coral above the high one.
+    const paint = levelPaint(svg, Y, { lo, hi, raised: limits.raised, high: limits.high, base: "var(--s1)" });
     for (const s of stretches(points, start, end, X1 - X0)) {
       const d = s.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
-      svg.append(el("path", { d, class: "ln", stroke: color }));
+      svg.append(el("path", { d, class: "ln", stroke: paint }));
     }
     if (reading.value != null) svg.append(el("circle", { cx: X1, cy: Y(reading.value), r: 5, fill: color }));
   }

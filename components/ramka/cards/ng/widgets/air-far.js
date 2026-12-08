@@ -67,7 +67,7 @@ export function mount(host, ctx, opts = {}) {
     const vals = [...(rows?.[worst.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
-      { lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
+      { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
   }
 
   function update(c) {

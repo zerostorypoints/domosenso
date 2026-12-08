@@ -53,6 +53,50 @@ export function fade(svg, color) {
   return `url(#${id})`;
 }
 
+// The colour stops of a line coloured by value, top (the scale's `hi`) to bottom (`lo`), as offsets
+// 0..1 down the y axis: above the high limit coral, above the raised limit amber, else `base`. The
+// stops are hard (each boundary appears twice), so the colour follows the value, not the time.
+// Without a usable limit there is one colour.
+export function levelStops({ lo, hi, raised, high, base }) {
+  const ok = (v) => Number.isFinite(v);
+  const at = (v) => Math.min(1, Math.max(0, (hi - v) / (hi - lo || 1)));
+  if (!ok(raised) && !ok(high)) return [{ offset: 0, color: base }, { offset: 1, color: base }];
+  const r = ok(raised) ? raised : high;
+  const h = ok(high) ? Math.max(high, r) : r;
+  const [oh, or] = [at(h), at(r)];
+  return [{ offset: 0, color: "var(--alert)" }, { offset: oh, color: "var(--alert)" }, { offset: oh, color: "var(--raised)" },
+    { offset: or, color: "var(--raised)" }, { offset: or, color: base }, { offset: 1, color: base }];
+}
+
+// The paint of such a line: a gradient along the y axis in the SVG's own pixels (`Y` maps a value to
+// its y), or the base colour without limits. The same paint serves the line and, through a fade mask,
+// its soft fill (`fadedFill`).
+export function levelPaint(svg, Y, { lo, hi, raised, high, base }) {
+  const stops = levelStops({ lo, hi, raised, high, base });
+  if (stops.length === 2) return base;
+  const id = `ng-lvl-${++gradients}`;
+  const g = el("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: Y(hi), y2: Y(lo) });
+  for (const st of stops) g.append(el("stop", { offset: st.offset, "stop-color": st.color }));
+  const defs = el("defs");
+  defs.append(g);
+  svg.append(defs);
+  return `url(#${id})`;
+}
+
+// A path's soft fill in `paint`: the fade of fade() as a mask over the paint, so a gradient paint
+// fades out downwards like a single colour does.
+export function fadedFill(svg, paint, [W, H]) {
+  if (!paint.startsWith("url(")) return { fill: fade(svg, paint) };
+  const id = `ng-lvm-${++gradients}`;
+  const m = el("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
+  const fadeUrl = fade(m, "var(--on-photo)");
+  m.append(el("rect", { x: 0, y: 0, width: W, height: H, fill: fadeUrl }));
+  const defs = el("defs");
+  defs.append(m);
+  svg.append(defs);
+  return { fill: paint, mask: `url(#${id})` };
+}
+
 // The value range of a line with some air above and below; a flat line gets a range of its own.
 export function range(vals, pad = 0.15, min = 0.5) {
   let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -62,7 +106,8 @@ export function range(vals, pad = 0.15, min = 0.5) {
 }
 
 // A spark with a soft fill and a dot at the latest value; an optional dashed limit with its label.
-export function spark(svg, vals, color, { lo, hi, limit, label } = {}) {
+// `levels` {raised, high, base}: the line and its fill change colour by value at those limits.
+export function spark(svg, vals, color, { lo, hi, limit, label, levels } = {}) {
   svg.replaceChildren();
   const [W, H] = size(svg);
   if (!W || vals.length === 0) return false;
@@ -73,8 +118,9 @@ export function spark(svg, vals, color, { lo, hi, limit, label } = {}) {
     svg.append(el("line", { x1: 0, x2: W, y1: Y(limit), y2: Y(limit), stroke: "var(--faint)", "stroke-dasharray": "3 5" }));
     if (label && H > 70) svg.append(el("text", { x: W, y: Y(limit) - 5, "text-anchor": "end" }, label));
   }
-  svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, fill: fade(svg, color) }),
-    el("path", { d, class: "ln", fill: "none", stroke: color }),
+  const paint = levels ? levelPaint(svg, Y, { lo, hi, ...levels }) : color;
+  svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, ...fadedFill(svg, paint, [W, H]) }),
+    el("path", { d, class: "ln", fill: "none", stroke: paint }),
     el("circle", { cx: W - 4, cy: Y(vals[vals.length - 1]), r: 4, fill: color }));
   return true;
 }
