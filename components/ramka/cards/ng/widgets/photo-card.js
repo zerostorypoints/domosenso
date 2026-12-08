@@ -3,10 +3,12 @@
 // is content, not chrome: it never sits behind text or controls. It is shown whole, never cropped,
 // over a blurred copy of itself (photo-fill.js).
 //
-//   opts: { image: image.<p>_photo, path?: input_text.<p>_photo ("<folders>/<file>") }
-import { formatDate } from "../../lib/i18n.js";
+//   opts: { image: image.<p>_photo, path?: input_text.<p>_photo ("<folders>/<file>"),
+//           index?, caption_levels? }  (the index file and the levels helper default to the photos
+//           config's, so the caption follows the Photos page: widgets/photo-caption.js)
 import { attach, esc, pictureOf } from "./base.js";
 import { FILL_CSS, fillHtml } from "./photo-fill.js";
+import { captionFor, captionOf, loadIndex } from "./photo-caption.js";
 
 const CSS = `
 :host { padding: 0; }
@@ -21,30 +23,20 @@ ${FILL_CSS}
 .cap:empty { display: none; }
 `;
 
-const DATED = /^(\d{4})-(\d{2})-(\d{2})[\s_-]*(.*)$/;
-
-// The caption of "<folders>/<file>": the photo's own folder, its leading date read off as a date.
-export function captionOf(path) {
-  const parts = String(path ?? "").split("/").filter(Boolean);
-  if (parts.length < 2) return null;
-  const folder = parts[parts.length - 2];
-  const m = folder.match(DATED);
-  if (!m) return { title: folder, date: null };
-  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return { title: m[4] || folder, date: Number.isNaN(date.getTime()) ? null : date };
-}
+export { captionOf };
 
 export function mount(host, ctx, opts = {}) {
   const root = attach(host, CSS);
   host.dataset.go = "photos";
   let src = null;
+  const capCfg = (c) => ({ path: opts.path, index: opts.index ?? c.config?.photos?.index, caption_levels: opts.caption_levels ?? c.config?.photos?.caption_levels });
 
   function update(c) {
     ctx = c;
     const url = pictureOf(ctx, ctx.state(opts.image));
-    const cap = opts.path ? captionOf(ctx.state(opts.path).value) : null;
-    const date = cap?.date ? formatDate(ctx.hass, cap.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
-    const caption = cap ? `<b>${esc(cap.title)}</b>${date ? `<span>${esc(date)}</span>` : ""}` : "";
+    const cap = opts.path ? captionFor(ctx, capCfg(ctx)) : null;
+    const caption = cap ? `<b>${esc(cap.title)}</b>${cap.date ? `<span>${esc(cap.date)}</span>` : ""}` : "";
+    if (opts.path) loadIndex(capCfg(ctx).index, () => update(ctx), ctx.state(opts.path).value);
     if (!url) {
       src = null;
       root.innerHTML = `<div class="empty">—</div>`;
@@ -61,6 +53,6 @@ export function mount(host, ctx, opts = {}) {
   return {
     update,
     destroy() { root.remove(); },
-    entities: [opts.image, opts.path].filter(Boolean),
+    entities: [opts.image, opts.path, opts.path && capCfg(ctx).caption_levels].filter(Boolean),
   };
 }

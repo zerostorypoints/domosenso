@@ -7,7 +7,8 @@
 import { registerPage } from "../shell/pages.js";
 import { pictureOf } from "../widgets/base.js";
 import { FILL_CSS, fillHtml, setFill } from "../widgets/photo-fill.js";
-import { PHOTOS, captionFor, stepPhoto, loadIndex } from "./photos.js";
+import { captionFor, loadIndex } from "../widgets/photo-caption.js";
+import { PHOTOS, stepPhoto } from "./photos.js";
 
 const CSS = `
 .aph { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: var(--card-tone); color: var(--on-photo); cursor: pointer; }
@@ -60,15 +61,15 @@ export const AMBIENT_PHOTOS = {
     function update(c2) {
       ctx = c2;
       show(c.image ? pictureOf(ctx, ctx.state(c.image)) : null);
-      const cap = captionFor(ctx);
+      const cap = captionFor(ctx, c);
       root.querySelector(".aph-cap b").textContent = cap?.title ?? "";
       root.querySelector(".aph-cap span").textContent = cap?.date ?? "";
     }
 
-    loadIndex(c.index, () => update(ctx));
+    loadIndex(c.index, () => update(ctx), c.path && ctx.state(c.path).value);
     update(ctx);
     return {
-      update(c2) { update(c2); loadIndex(c.index, () => update(ctx)); },
+      update(c2) { update(c2); loadIndex(c.index, () => update(ctx), c.path && ctx.state(c.path).value); },
       destroy() { if (LIVE === live) LIVE = null; host.replaceChildren(); },
       entities: [c.image, c.path, c.series, c.caption_levels].filter(Boolean),
     };

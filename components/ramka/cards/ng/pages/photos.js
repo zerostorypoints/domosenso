@@ -17,7 +17,7 @@
 import { registerPage } from "../shell/pages.js";
 import { pictureOf } from "../widgets/base.js";
 import { formatDate } from "../../lib/i18n.js";
-import { captionOf } from "../widgets/photo-card.js";
+import { captionFor as captionOfPhoto, loadIndex as loadCaptionIndex, clearIndexes, captionFolders } from "../widgets/photo-caption.js";
 import { FILL_CSS, fillHtml, setFill } from "../widgets/photo-fill.js";
 
 // The photo fills the page, whole (never cropped) over a blurred copy of itself; the caption and the series' dots lie on its shade bottom left, the two
@@ -65,48 +65,10 @@ export function positionOf(ctx) {
   return { count: photos.length, at: at >= 0 ? at : index < photos.length ? index : -1 };
 }
 
-// The last `levels` folders of a photo's folder path, outermost first; "all" is the whole path.
-export function captionFolders(folder, levels) {
-  const parts = String(folder || "").split("/").filter(Boolean);
-  const n = levels === "all" ? parts.length : Math.max(1, parseInt(levels, 10) || 1);
-  return parts.slice(-n).join(" › ");
-}
-
-// The index file {photos: [{path, event, date, folder}]} per URL, fetched once and again after 5 minutes.
-const INDEXES = new Map();
-export const clearIndexes = () => INDEXES.clear();
-export async function loadIndex(url, done) {
-  if (!url || typeof fetch !== "function") return;
-  const hit = INDEXES.get(url);
-  if (hit && Date.now() - hit.at < 300000) return;
-  INDEXES.set(url, { at: Date.now(), by: hit?.by ?? {} });
-  try {
-    const r = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
-    if (!r.ok) return;
-    const by = {};
-    for (const p of (await r.json()).photos || []) by[p.path] = p;
-    INDEXES.set(url, { at: Date.now(), by });
-    done?.();
-  } catch (e) {
-    // The caption falls back to the path's own folder.
-  }
-}
-
-// What the caption says: the event (or the folders), the date; from the index, else from the path.
-export function captionFor(ctx) {
-  const c = cfgOf(ctx);
-  const path = c?.path ? ctx.state(c.path).value : null;
-  if (!path) return null;
-  const ph = c.index ? INDEXES.get(c.index)?.by?.[path] : null;
-  const levels = c.caption_levels ? ctx.state(c.caption_levels).value ?? "1" : "1";
-  const date = (d) => (d && !Number.isNaN(d.getTime()) ? formatDate(ctx.hass, d, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "");
-  if (ph) {
-    const title = ph.folder && levels !== "1" ? captionFolders(ph.folder, levels) : ph.event;
-    return { title: title || captionOf(path)?.title || "", date: date(ph.date ? new Date(ph.date) : null) };
-  }
-  const cap = captionOf(path);
-  return cap ? { title: cap.title, date: date(cap.date) } : null;
-}
+// The caption and its index file are the shared module's (widgets/photo-caption.js).
+export { clearIndexes, captionFolders };
+export const loadIndex = (url, done, path) => loadCaptionIndex(url, done, path);
+export const captionFor = (ctx) => captionOfPhoto(ctx, cfgOf(ctx));
 
 // A preview card (config.preview) binds the real screen's helpers: it calls no script, which would move the tablet.
 const call = (ctx, domain, service, data) => ctx.config?.preview ? undefined : ctx.hass?.callService?.(domain, service, data);
