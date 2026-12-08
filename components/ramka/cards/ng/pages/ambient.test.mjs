@@ -392,3 +392,13 @@ test("a screen that bleeds (the photo) takes the whole stage: the stage carries 
   swipe(app, ...UP);
   assert.equal($(app, ".stage").hasAttribute("data-bleed"), false);
 });
+
+test("rotation dots are a vertical column on the right edge, also on a full-bleed screen", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
+  const rule = src.match(/\n\.rotdots \{([^}]*)\}/)[1];
+  assert.match(rule, /flex-direction: column/);
+  assert.match(rule, /right: 12px/);
+  assert.match(rule, /top: 50%/);
+  assert.doesNotMatch(src, /\.stage\[data-bleed\] \.rotdots \{ bottom/);
+});

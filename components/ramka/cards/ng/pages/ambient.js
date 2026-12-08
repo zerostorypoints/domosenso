@@ -54,12 +54,12 @@ const CSS = `
 .amb-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
 .amb-step { height: 100%; min-height: 0; }
 .amb-base[hidden], .amb-step[hidden], .rotdots[hidden], .amb-group > [hidden] { display: none; }
-.rotdots { position: absolute; z-index: 15; left: 50%; bottom: -12px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+/* A column on the right edge: Ambient screens change with up/down swipes. */
+.rotdots { position: absolute; z-index: 15; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
-.rotdots i.cur { opacity: 1; background: var(--text); }
+.rotdots i.cur { opacity: 1; background: var(--text); height: 16px; border-radius: 4px; }
 /* A screen that bleeds (the photo) fills the whole stage: the app's stage is its frame. */
 .stage[data-bleed] .amb { position: static; }
-.stage[data-bleed] .rotdots { bottom: 14px; }
 .stage[data-bleed] .rotdots i { background: var(--on-photo); }
 `;
 
