@@ -125,6 +125,8 @@ def test_ng_helpers_per_screen(tmp_path):
     assert (f"input_select.{p}_ng_wall_back", "60") in values
     assert (f"input_select.{p}_ng_ipad_placement", "hand") in values
     assert (f"input_text.{p}_ng_wall_rotation", "overview,climate,air,photos") in values
+    # approach: a person arriving gets Controls first, on every screen
+    assert (f"input_select.{p}_ng_wall_approach", "controls") in values and (f"input_select.{p}_ng_ipad_approach", "controls") in values
     # hidden: the inputs' devices left out of this screen's Controls; empty = every device
     assert (f"input_text.{p}_ng_wall_hidden", "") in values and (f"input_text.{p}_ng_ipad_hidden", "") in values
     # look: the token set, sharp first on every screen
