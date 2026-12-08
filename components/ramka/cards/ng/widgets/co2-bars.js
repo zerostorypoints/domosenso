@@ -8,7 +8,7 @@
 //
 // `far` (Ambient's overview across the room): the first FAR_ROOMS rooms of the config, larger, the
 // unit once beside the title ("ppm CO₂", the values without it) and "+N" for the rest (the card
-// leads to Air); not the note with the limits.
+// leads to Air); not the note with the limits; the level one word; the values sized to the card.
 // `screen` (with far, Ambient's Air screen, pages/ambient-air.js): the same block filling the
 // screen, `max` rooms (4), the screen sizes (--v-scr-co2, --t-scr-*), two by two in portrait.
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
@@ -28,7 +28,9 @@ const CSS = `
 .ar.high .abar2 i { background: var(--alert); }
 .abar2 u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--faint); }
 /* Across the room (far). */
-:host([data-far]) { padding: 16px 22px; }
+/* The card is the size container: the values follow its height and their column's width, so a
+   short screen (a Companion WebView under its bars) shrinks them instead of cutting them off. */
+:host([data-far]) { padding: 16px 22px; container-type: size; container-name: card; }
 :host([data-far]) .ct b { font-size: var(--t-title-far); line-height: 1.1; }
 :host([data-far]) .ct span[data-note] { font-size: var(--t-label-far); }
 :host([data-far]) .arow { column-gap: 20px; margin-top: 2px; align-items: stretch; }
@@ -38,7 +40,12 @@ const CSS = `
 :host([data-far]) .ar > span, :host([data-far]) .ar > em { font-size: var(--t-label-far); line-height: 1.15; }
 :host([data-far]) .ar b { font-size: var(--v-co2-far); font-weight: 250; letter-spacing: -0.045em; line-height: .92; margin: 2px 0 0; }
 :host([data-far]) .ar b small { display: none; }
-:host([data-far]) .ar > em { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Across the overview: the value at most what is left of the card's height after the title, the
+   name, the one-word level and the bar, and what the column's width holds of four digits. */
+:host([data-far]:not([data-screen])) .ar { container-type: inline-size; }
+:host([data-far]:not([data-screen])) .ar b { font-size: min(var(--v-co2-far), 42cqw,
+  calc((100cqh - max(var(--t-title-far) * 1.1, var(--t-label-far) * 1.25) - 2.3 * var(--t-label-far) - 30px) / .92)); }
+:host([data-far]) .ar > em { white-space: nowrap; }
 :host([data-far]) .abar2 { height: 12px; border-radius: 6px; margin: 8px 0 4px; }
 :host([data-far]) .abar2 i { border-radius: 6px; }
 :host([data-far]) .abar2 u { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; }
@@ -66,6 +73,9 @@ svg.spark { display: block; width: 100%; height: 46px; margin-top: 12px; overflo
 `;
 
 const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.ambient.air_high" };
+// Across the room one word each, so the level never takes a second line; the screen and near the
+// sofa keep "high, open a window".
+const FAR_WORDS = { ...WORDS, high: "ng.ambient.air_high_short" };
 const pos = (v) => Math.min(1, Math.max(0, (v - CO2_SCALE.lo) / (CO2_SCALE.hi - CO2_SCALE.lo)));
 const pct = (f) => `${(f * 100).toFixed(1)}%`;
 
@@ -83,7 +93,8 @@ export function mount(host, ctx, opts = {}) {
   const room = near ? rooms.find((r) => r.id === opts.room) ?? null : null;
   const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
-  const word = (level) => (level ? ctx.t(WORDS[level]) : "");
+  const words = opts.far && !opts.screen && !opts.room ? FAR_WORDS : WORDS;
+  const word = (level) => (level ? ctx.t(words[level]) : "");
   let rows = null, asked = null, stopResize = () => {};
 
   if (near) {

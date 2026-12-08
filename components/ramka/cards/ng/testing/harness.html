@@ -11,8 +11,10 @@
       &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle&attn=<n>
       &screen=climate|air|photos|calendar (Ambient on that screen of the rotation) &outsideroom=1 (the
       settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
+      &cond=<condition> (the weather's state, e.g. partlycloudy or any text: a long condition)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
-  error or a horizontal overflow, so a headless run can read it with --dump-dom.
+  error, a horizontal overflow or a text cut off by its card across the room (the overview's
+  Inside and Air), so a headless run can read it with --dump-dom.
 -->
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow-x: hidden; }
@@ -88,7 +90,12 @@
       return { ...h, states: { ...h.states, [config.climate.widgets.entity]: { state: String(rooms.length), attributes: { rooms } } } }; };
     const withVoc = (h) => { const v = q.get("voc"); const t = (config.air?.rooms ?? []).flatMap((r) => r.tiles ?? []).find((x) => x.name === "VOC");
       return v && t ? { ...h, states: { ...h.states, [t.entity]: { state: v, attributes: {} } } } : h; };
-    const patch = (h) => withVoc(withOutsideRoom(withAttn(pausePlayer(h))));
+    // ?cond=<condition>: the weather's state (a real one, "partlycloudy", or any longer text).
+    const withCond = (h) => { const c = q.get("cond"); if (!c) return h;
+      const states = { ...h.states };
+      for (const id of Object.keys(states)) if (id.startsWith("weather.")) states[id] = { ...states[id], state: c };
+      return { ...h, states }; };
+    const patch = (h) => withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation) app._page?.handle.screen?.(1);
@@ -108,6 +115,30 @@
     const over = [];
     walk(document, over);
     if (over.length) extra.push(`overflows horizontally: ${over.slice(0, 3).join("; ")}`);
+    // Across the room the Inside and Air cards fit their values to the card: every text and the
+    // 24 hours lie wholly inside the card's padding box, and no text is cut short in its own box.
+    const cut = [];
+    const clip = (root) => {
+      for (const host of root.querySelectorAll("*")) {
+        if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
+          const c = host.getBoundingClientRect();
+          if (!c.height) continue;
+          for (const el of host.shadowRoot.querySelectorAll("*")) {
+            const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!own && !el.matches("svg.spark")) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = `${host.dataset.go} ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
+            if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card`);
+            else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
+              && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
+          }
+        }
+        if (host.shadowRoot) clip(host.shadowRoot);
+      }
+    };
+    clip(document);
+    if (cut.length) extra.push(`clipped: ${cut.slice(0, 3).join("; ")}`);
     finish(extra);
   } catch (e) {
     finish([e?.stack || e]);

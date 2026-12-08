@@ -8,7 +8,9 @@
 //
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
-// settings-{night,day}-<W>x<H>. `empty` is Ambient far with no room sensor in the config.
+// settings-{night,day}-<W>x<H>. `empty` is Ambient far with no room sensor in the config;
+// ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
+// paused music and a long condition (the harness fails when a card cuts a text off).
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = "/components/ramka/cards/ng/testing/harness.html";
 export const SIZES = ["1100x720", "1280x800", "1180x820", "820x1180"];
+export const SHORT_SIZES = ["1100x640", "1100x680"];
 export const THEMES = { night: "dark", day: "light" };
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 
@@ -33,6 +36,14 @@ export function matrix() {
         const query = { ui: "ambient", placement: extra.placement, theme, ...(extra.nosensor ? { nosensor: "1" } : {}) };
         cases.push({ name: `ambient-${kind}-${mode}-${s}`, query, width, height });
       }
+    }
+  }
+  // A wall tablet's WebView is shorter than the screen (the Companion app's bars) and a real
+  // condition longer than the fixture's "Fog": across the room nothing may be cut off.
+  for (const [mode, theme] of Object.entries(THEMES)) {
+    for (const s of SHORT_SIZES) {
+      const [width, height] = size(s);
+      cases.push({ name: `ambient-short-${mode}-${s}`, query: { ui: "ambient", placement: "far", theme, music: "paused", cond: "partlycloudy" }, width, height });
     }
   }
   for (const [mode, theme] of Object.entries(THEMES)) {

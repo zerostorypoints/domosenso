@@ -88,6 +88,28 @@ test("across the room (far): the first three rooms in config order, +N for the r
   assert.match(css, /:host\(\[data-far\]\) \.abar2 \{[^}]*height: 1[0-9]px/);
 });
 
+test("across the room the word is one word (high in coral), so it never takes a second line", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { rooms: ROOMS, limits: LIMITS, far: true });
+  assert.deepEqual(rows(host).map((r) => r.querySelector("em").textContent), ["good", "good", "high"]);
+  assert.ok(rows(host)[2].classList.contains("high"));
+});
+
+test("the Air screen (far + screen) keeps the full word", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { rooms: ROOMS, limits: LIMITS, far: true, screen: true });
+  assert.equal(rows(host)[2].querySelector("em").textContent, "high, open a window");
+});
+
+test("across the room the values fit the card: sized by the card's height (container query units)", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { rooms: ROOMS, limits: LIMITS, far: true });
+  const css = cssOf(host.shadowRoot);
+  assert.match(css, /:host\(\[data-far\]\) \{[^}]*container-type: size/);
+  assert.match(css, /:host\(\[data-far\]:not\(\[data-screen\]\)\) \.ar b \{[^}]*font-size: min\(var\(--v-co2-far\), [^}]*cqh/);
+  assert.match(css, /:host\(\[data-far\]\) \.ar > em \{[^}]*white-space: nowrap/);
+});
+
 test("across the room with three rooms or fewer: no +N", () => {
   const host = hostOf();
   mount(host, ctxOf(demoHass()), { rooms: ROOMS, limits: LIMITS, far: true });

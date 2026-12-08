@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { demoHass, ctxOf, hostOf, text, tick, ROOMS, NOW, HOURLY, DAILY } from "./testing/demo.mjs";
-import { mount } from "./inside-hero.js";
+import { mount, farFit, SPARK_MIN } from "./inside-hero.js";
 import { cssOf } from "./base.js";
 import { clearHistory } from "./history.js";
 
@@ -87,8 +87,37 @@ test("inside across the room (far): title only, the far hero and outside sizes",
   mount(host, ctxOf(demoHass({}, { forecasts: { daily: DAILY } })), { ...far, far: true });
   assert.equal(host.dataset.far, "");
   assert.equal(host.shadowRoot.querySelector("[data-note]").textContent, "");
-  assert.match(text(host), /Outside −0.3° Fog, tomorrow 2°/);
+  assert.match(text(host), /Outside −0.3° Fog tomorrow 2°/);
+});
+
+test("across the room: the condition alone on its line, tomorrow on its own", () => {
+  const host = hostOf(400, 120);
+  mount(host, ctxOf(demoHass({ "weather.home": { state: "partlycloudy", attributes: { temperature: 3.1 } } }, { forecasts: { daily: DAILY } })), { ...far, far: true });
+  const q = (s) => host.shadowRoot.querySelector(s);
+  assert.equal(q("[data-wx]").textContent, "Partly cloudy");
+  assert.equal(q("[data-tm]").textContent, "tomorrow 2°");
+});
+
+test("across the room the hero, the degree and the outside are sized by the card (container query units)", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { ...far, far: true });
   const css = cssOf(host.shadowRoot);
-  assert.match(css, /:host\(\[data-far\]\) \.fbig \{[^}]*font-size: var\(--v-hero-far\)/);
-  assert.match(css, /:host\(\[data-far\]\) \.fout b \{[^}]*font-size: var\(--v-out-far\)/);
+  assert.match(css, /:host\(\[data-far\]\) \{[^}]*container-type: size/);
+  assert.match(css, /:host\(\[data-far\]\) \.fbig \{[^}]*font-size: min\(var\(--v-hero-far\), [^}]*cqh[^}]*cqw/);
+  assert.match(css, /:host\(\[data-far\]\) \.fout b \{[^}]*font-size: min\(var\(--v-out-far\), [^}]*cqh/);
+  assert.match(css, /:host\(\[data-far\]\) \.fout em \{[^}]*white-space: nowrap/);
+});
+
+test("the fit rule: tomorrow only when the outside block still fits; the 24 h line only from its minimum", () => {
+  assert.deepEqual(farFit({ room: 166, outside: 130, tomorrow: 28, spark: 36 }), { tomorrow: true, spark: true });
+  assert.deepEqual(farFit({ room: 140, outside: 130, tomorrow: 28, spark: 30 }), { tomorrow: false, spark: true });
+  assert.deepEqual(farFit({ room: 140, outside: 112, tomorrow: 28, spark: SPARK_MIN - 1 }), { tomorrow: true, spark: false });
+  assert.equal(SPARK_MIN, 24);
+});
+
+test("without a layout (no size yet) everything stays shown", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass({}, { forecasts: { daily: DAILY } })), { ...far, far: true });
+  assert.equal(host.shadowRoot.querySelector("svg.spark").hasAttribute("hidden"), false);
+  assert.equal(host.shadowRoot.querySelector("[data-tm]").hasAttribute("hidden"), false);
 });

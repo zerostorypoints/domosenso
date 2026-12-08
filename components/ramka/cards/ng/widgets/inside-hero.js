@@ -5,7 +5,8 @@
 //   opts: { rooms: [{id, name, temperature, humidity?}], weather?, room?: id, outside?: sensor id,
 //           far?: bool, now?: () => Date }
 //
-// `far` (Ambient's overview across the room): the title alone, no note; the far sizes.
+// `far` (Ambient's overview across the room): the title alone, no note; the far sizes, fitted to
+// the card; the condition on its own line, tomorrow under it only when it fits.
 import { formatDate } from "../../lib/i18n.js";
 import { band, COMFORT } from "../../lib/climate-widgets.js";
 import { attach, esc, header, value, numberOf, onResize, roomName } from "./base.js";
@@ -24,21 +25,52 @@ const CSS = `
 .facts { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--t-body); color: var(--muted); }
 .facts b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
 .facts [hidden] { display: none; }
-/* Across the room (far): the title alone, the hero and the outside large, the 24 hours a thin band. */
-:host([data-far]) { padding: 16px 22px; }
+/* Across the room (far): the title alone, the hero and the outside large, the 24 hours a thin band.
+   The card is the size container and a grid: the title over the hero on the left, the outside on
+   the right beside both, the 24 hours across the foot. The hero takes what the card's height leaves
+   after the title and the band (at most --v-hero-far) and what its column's width holds; the
+   outside's value what is left beside the hero for it; so a short screen (a Companion WebView
+   under its bars) shrinks them instead of cutting them off. Whether "tomorrow" and the band are
+   shown is measured (fit() below). */
+:host([data-far]) { padding: 16px 22px; container-type: size; container-name: card;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); column-gap: 28px; align-content: start;
+  --far-title: max(var(--t-title-far) * 1.1, var(--t-sub) * 1.25); --far-band: 32px; }
+:host([data-far]) .ct { grid-area: 1 / 1; }
+/* The chevron right after the title: the right edge of the title's row is the outside's. */
+:host([data-far]) .ct .go { margin-left: 0; }
 :host([data-far]) .ct b { font-size: var(--t-title-far); line-height: 1.1; }
-:host([data-far]) .fv { gap: 28px; margin-top: 0; }
-:host([data-far]) .fbig { font-size: var(--v-hero-far); letter-spacing: -0.055em; line-height: .88; }
-:host([data-far]) .fbig small { font-size: var(--v-out-far); }
-:host([data-far]) .fout { padding-bottom: 6px; }
-:host([data-far]) .fout b { font-size: var(--v-out-far); margin: 4px 0; }
-:host([data-far]) .fout span, :host([data-far]) .fout em { font-size: var(--t-label-far); }
-:host([data-far]) .fout em { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-:host([data-far]) svg.spark { flex: 0 1 36px; margin-top: 8px; }
+:host([data-far]) .fv { display: contents; }
+:host([data-far]) .fhero { grid-area: 2 / 1; align-self: end; min-width: 0; container-type: inline-size; }
+:host([data-far]) .fbig { display: block; font-size: min(var(--v-hero-far), calc((100cqh - var(--far-title) - var(--far-band)) / .88), 50cqw);
+  letter-spacing: -0.055em; line-height: .88; }
+:host([data-far]) .fbig small { font-size: .385em; }
+:host([data-far]) .fout { grid-area: 1 / 2 / 3 / 3; align-self: end; padding-bottom: 6px; }
+:host([data-far]) .fout b { font-size: min(var(--v-out-far), calc(100cqh - var(--far-band) - 2.3 * var(--t-label-far) - 14px));
+  line-height: 1; margin: 4px 0; }
+:host([data-far]) .fout span, :host([data-far]) .fout em { font-size: var(--t-label-far); line-height: 1.15; overflow: visible; }
+:host([data-far]) .fout em { white-space: nowrap; }
+:host([data-far]) svg.spark { grid-area: 3 / 1 / 4 / 3; height: calc(100% - 8px); max-height: 36px; margin-top: 8px; align-self: start; }
 :host([data-far]) .ln { stroke-width: 1.4px; }
+/* A card too short for a band of its minimum: no band, the hero takes its place. */
+@container card (max-height: 140px) {
+  :host([data-far]) svg.spark { display: none; }
+  .fbig { --far-band: 0px; }
+}
+[hidden] { display: none !important; }
 svg.spark, svg.chart { display: block; width: 100%; flex: 1; min-height: 0; margin-top: 10px; overflow: visible; }
 svg.chart { margin-top: 12px; }
 `;
+
+// The 24 hours' band is never thinner than this; below it the card leaves it out.
+export const SPARK_MIN = 24;
+
+// Across the room, what the card shows besides the hero, from its layout (px): `room` is the height
+// beside the title and the hero, `outside` the outside block without tomorrow, `tomorrow` one more
+// line, `spark` the height left for the band. Tomorrow only when the block still fits beside the
+// hero; the band only from SPARK_MIN; nothing is ever cut.
+export function farFit({ room, outside, tomorrow, spark }) {
+  return { tomorrow: outside + tomorrow <= room + 0.5, spark: spark >= SPARK_MIN };
+}
 
 const mean = (vs) => (vs.length ? vs.reduce((s, v) => s + v, 0) / vs.length : null);
 
@@ -59,8 +91,8 @@ export function mount(host, ctx, opts = {}) {
        <div class="facts"><span data-hum>${esc(ctx.t("ng.ambient.humidity"))} <b></b></span><span data-today hidden>${esc(ctx.t("ng.ambient.today"))} <b></b></span><span>${esc(ctx.t("ng.ambient.outside"))} <b data-out></b></span></div>
        <svg class="chart" role="img"></svg>`
     : `${header(ctx.t("ng.ambient.inside"), "")}
-       <div class="fv"><span class="fbig" data-v></span>
-         <span class="fout"><span>${esc(ctx.t("ng.ambient.outside"))}</span><b data-out></b><em data-wx></em></span></div>
+       <div class="fv"><span class="fhero"><span class="fbig" data-v></span></span>
+         <span class="fout"><span>${esc(ctx.t("ng.ambient.outside"))}</span><b data-out></b><em data-wx></em>${opts.far ? "<em data-tm></em>" : ""}</span></div>
        <svg class="spark" preserveAspectRatio="none" role="img"></svg>`;
   if (near) body.querySelector(".fbig").classList.add("near");
   const q = (s) => body.querySelector(s);
@@ -68,6 +100,7 @@ export function mount(host, ctx, opts = {}) {
 
   const stopForecast = watchForecast(ctx.hass, opts.weather, "daily", (f) => { daily = f; outside(); });
   const stopResize = onResize(svg, () => draw());
+  const stopFit = opts.far ? onResize(host, () => fit()) : () => {};
 
   function current() {
     const vs = ids.map((id) => numberOf(ctx.state(id))).filter((v) => v != null);
@@ -84,7 +117,37 @@ export function mount(host, ctx, opts = {}) {
     const key = `ng.ambient.condition.${w.value}`;
     const condition = ctx.t(key) === key ? w.value : ctx.t(key);
     const high = tomorrowHigh(daily, now());
-    wx.textContent = high == null ? condition : ctx.t("ng.ambient.wx_tomorrow", { condition, temp: `${value(high, 0)}°` });
+    const temp = high == null ? null : `${value(high, 0)}°`;
+    if (opts.far) {
+      // Across the room the condition alone on its line, tomorrow on its own when it fits (fit()).
+      wx.textContent = condition;
+      q("[data-tm]").textContent = temp == null ? "" : ctx.t("ng.ambient.wx_tomorrow_only", { temp });
+      fit();
+      return;
+    }
+    wx.textContent = temp == null ? condition : ctx.t("ng.ambient.wx_tomorrow", { condition, temp });
+  }
+
+  // Across the room: tomorrow's line and the 24 hours are shown only when they fit the card as it
+  // is laid out now (farFit). Without a layout yet (no size) both stay.
+  function fit() {
+    if (!opts.far || !host.isConnected || !host.getBoundingClientRect) return;
+    const card = host.getBoundingClientRect();
+    if (!card.height) return;
+    const tm = q("[data-tm]"), fout = q(".fout"), hero = q(".fhero");
+    tm.hidden = true;
+    svg.removeAttribute("hidden");
+    const cs = getComputedStyle(host);
+    const top = card.top + parseFloat(cs.paddingTop), bottom = card.bottom - parseFloat(cs.paddingBottom);
+    const heroBottom = hero.getBoundingClientRect().bottom;
+    const verdict = farFit({
+      room: heroBottom - top,
+      outside: fout.getBoundingClientRect().height,
+      tomorrow: tm.textContent ? parseFloat(getComputedStyle(q("[data-wx]")).lineHeight) : Infinity,
+      spark: Math.min(36, bottom - heroBottom - 8),
+    });
+    tm.hidden = !verdict.tomorrow;
+    svg.toggleAttribute("hidden", !verdict.spark);
   }
 
   function draw() {
@@ -182,7 +245,7 @@ export function mount(host, ctx, opts = {}) {
   update(ctx);
   return {
     update,
-    destroy() { stopForecast(); stopResize(); body.remove(); },
+    destroy() { stopForecast(); stopResize(); stopFit(); body.remove(); },
     entities: [...ids, ...(near && room?.humidity ? [room.humidity] : []), ...(opts.weather ? [opts.weather] : [])],
   };
 }
