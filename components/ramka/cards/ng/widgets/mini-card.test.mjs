@@ -118,4 +118,13 @@ test("across the room (far) the mini cards take the far line sizes", () => {
   const plain = hostOf();
   event.mount(plain, ctxOf(demoHass()), cal);
   assert.equal(plain.dataset.far, undefined);
+  assert.equal(plain.shadowRoot.querySelector("svg.ev"), null);
+});
+
+test("across the room (O2) the event card leads with a calendar icon", () => {
+  const host = hostOf();
+  event.mount(host, ctxOf(demoHass()), { ...cal, far: true });
+  const icon = host.shadowRoot.querySelector("svg.ev");
+  assert.ok(icon && icon.innerHTML.includes("rect"), "the calendar");
+  assert.equal(host.shadowRoot.querySelector(".w").firstElementChild, icon);
 });

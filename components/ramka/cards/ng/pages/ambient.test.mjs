@@ -76,21 +76,23 @@ const widgets = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-wi
 const areas = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].map((e) => e.dataset.area);
 const writes = (hass) => hass.calls.map(([, , d]) => [d.entity_id, d.option ?? d.value]);
 
-test("placement far renders photo, inside, co2, event, playing", () => {
+test("placement far (O2) renders photo, inside, outside, air, event, playing", () => {
   const app = appOf(hassOf());
   assert.equal(amb(app).dataset.layout, "far");
   assert.equal(amb(app).dataset.orient, "landscape");
-  assert.deepEqual(widgets(app), ["photo", "inside", "co2", "event", "playing"]);
+  assert.deepEqual(widgets(app), ["photo", "inside-far", "sky", "air-far", "event", "playing"]);
   // The widgets lead to their pages (data-go on each card's host).
-  assert.equal($(app, '[data-widget="inside"]').dataset.go, "climate");
+  assert.equal($(app, '[data-widget="inside-far"]').dataset.go, "climate");
+  assert.equal($(app, '[data-widget="sky"]').dataset.go, "climate");
+  assert.equal($(app, '[data-widget="air-far"]').dataset.go, "air");
 });
 
 test("far: the overview's cards are mounted large (far), the photo narrower than the data", () => {
   const app = appOf(hassOf());
-  for (const w of ["inside", "co2", "event", "playing"]) assert.equal($(app, `[data-widget="${w}"]`).dataset.far, "", w);
+  for (const w of ["inside-far", "sky", "air-far", "event", "playing"]) assert.equal($(app, `[data-widget="${w}"]`).dataset.far, "", w);
   assert.equal($(app, '[data-widget="photo"]').dataset.far, undefined);
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-columns: 1fr 0\.8fr 0\.8fr;/);
+  assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-columns: 1fr 0\.98fr 0\.62fr;/);
 });
 
 test("near: the cards keep their sizes (no far)", () => {
@@ -104,7 +106,7 @@ test("far: the event and the playing card share the bottom row; while nothing pl
   const card = $(app, '.amb-group[data-group="minis"] [data-widget="playing"]');
   assert.ok($(app, '.amb-group[data-group="minis"] [data-widget="event"]') && card);
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside" "photo co2 co2" "photo minis minis"/);
+  assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside outside" "photo co2 co2" "photo minis minis"/);
   assert.equal(card.hidden, false);
   assert.match(card.shadowRoot.textContent, /So What/);
   for (const idle of [st("idle"), st("off"), st("unavailable")]) {
@@ -245,7 +247,7 @@ test("orientation change keeps the page", () => {
   assert.equal($(app, ".stage").dataset.ui, "ambient");
   // Portrait: one column, the photo on top.
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-layout="far"\]\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"photo photo" "inside inside" "co2 co2" "minis minis"/);
+  assert.match(css, /\[data-layout="far"\]\[data-orient="portrait"\][^{]*\{[^}]*grid-template-areas:\s*"photo photo" "inside outside" "co2 co2" "minis minis"/);
 });
 
 test("a placement change switches the layout", () => {
@@ -264,9 +266,16 @@ test("a missing card gives its place to a neighbour", () => {
 
 test("far without a media player or calendar: the other cards fill the grid", () => {
   const app = appOf(hassOf(), { ...CONFIG, media: { player: null }, calendar: { entities: [] } });
-  assert.deepEqual(widgets(app), ["photo", "inside", "co2"]);
+  assert.deepEqual(widgets(app), ["photo", "inside-far", "sky", "air-far"]);
   const css = $(app, "style[data-ambient]").textContent;
-  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside" "photo co2 co2" "photo co2 co2"/);
+  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside outside" "photo co2 co2" "photo co2 co2"/);
+});
+
+test("far without a weather or an outside sensor: Inside takes the outside's place", () => {
+  const app = appOf(hassOf(), { ...CONFIG, weather: null });
+  assert.deepEqual(widgets(app), ["photo", "inside-far", "air-far", "event", "playing"]);
+  const css = $(app, "style[data-ambient]").textContent;
+  assert.match(css, /\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside inside"/);
 });
 
 // Gestures: pointer events on the stage; happy-dom's PointerEvent has no pointerType here, so it is set by hand.

@@ -74,11 +74,17 @@ ${skyCss(':host([data-sky="&"])')}
 .sk-t:empty, .sk-c:empty { display: none; }
 :host([data-far]) { padding: 20px 24px; }
 :host([data-far]) .sk-hd { font-size: var(--t-title-far); }
-/* Across the room the value follows the card: its width (five characters) and what its height
-   leaves after the title and the two lines. */
-:host([data-far]) .sk-v { font-size: min(var(--v-sky-far), 27cqw, calc(100cqh - 2.4 * var(--t-title-far) - 2.6 * var(--t-note-far) - 30px)); margin-top: 10px; }
-:host([data-far]) .sk-c { font-size: var(--t-label-far); margin-top: 10px; line-height: 1.2; }
+/* Across the room the value follows the card (its content box): its width (five characters) and
+   what its height leaves after the title, the condition and tomorrow. */
+:host([data-far]) .sk-v { font-size: min(var(--v-sky-far), calc(100cqw / 2.4), calc(100cqh - 1.2 * var(--t-title-far) - 1.3 * var(--t-label-far) - 1.2 * var(--t-note-far) - 24px)); margin-top: 10px; }
+:host([data-far]) .sk-c { font-size: var(--t-label-far); margin-top: 8px; line-height: 1.3; }
 :host([data-far]) .sk-t { font-size: var(--t-note-far); margin-top: 4px; line-height: 1.2; }
+:host([data-far]) .sk-hd, :host([data-far]) .sk-v, :host([data-far]) .sk-c, :host([data-far]) .sk-t { flex: none; }
+/* A short card (a WebView under its bars): tomorrow goes first, the value keeps its room. */
+@container sky (max-height: 160px) {
+  :host([data-far]) .sk-t { display: none; }
+  :host([data-far]) .sk-v { font-size: min(var(--v-sky-far), calc(100cqw / 2.4), calc(100cqh - 1.2 * var(--t-title-far) - 1.3 * var(--t-label-far) - 20px)); }
+}
 `;
 
 export function mount(host, ctx, opts = {}) {

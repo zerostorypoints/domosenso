@@ -8,7 +8,7 @@
 //   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
 //   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, hideIdle?: bool, onVisible?: (shown) => void, far?: bool, now?: () => Date })
 //
-// `far` (Ambient's overview across the room): both lines larger.
+// `far` (Ambient's overview across the room): both lines larger, the event with a calendar icon.
 //
 // With `hideIdle` (Ambient across the room) the playing card is hidden while nothing plays, rather
 // than saying "Nothing playing"; the event beside it takes the row.
@@ -26,6 +26,8 @@ img.cover { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; f
 :host([data-far]) .mi span { font-size: var(--t-label-far); line-height: 1.15; }
 :host([data-far]) .mi b { font-size: var(--t-main-far); line-height: 1.15; margin-top: 2px; }
 :host([data-far]) img.cover { width: 72px; height: 72px; border-radius: 12px; }
+/* Across the room the event leads with the calendar (v14 O2). */
+:host([data-far]) svg.ev { width: 30px; height: 30px; color: var(--muted); }
 `;
 
 const MUSIC_CSS = `
@@ -87,7 +89,7 @@ export const event = {
       } else {
         title = ids.length && cals.every((s) => !s.available) ? "—" : ctx.t("ng.ambient.no_event");
       }
-      body.innerHTML = `<div class="mi"><span>${esc(label)}</span><b>${esc(title)}</b></div>`;
+      body.innerHTML = `${opts.far ? icon("calendar", "i ev") : ""}<div class="mi"><span>${esc(label)}</span><b>${esc(title)}</b></div>`;
     }
 
     update(ctx);
