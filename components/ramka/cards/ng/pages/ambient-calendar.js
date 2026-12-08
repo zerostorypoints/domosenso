@@ -63,7 +63,6 @@ function html(ctx, events, now) {
 export const AMBIENT_CALENDAR = {
   available: (ctx) => calendarsFor(ctx).length > 0,
   title: (ctx) => ctx.t("ng.rail.calendar"),
-  sentence: (ctx) => formatDate(ctx.hass, nowOf(ctx), { weekday: "long", day: "numeric", month: "long" }),
   mount(host, ctx) {
     const style = document.createElement("style");
     style.textContent = CSS;

@@ -80,12 +80,12 @@ test("markCompact: a page title cut short beside the pill turns the pill compact
   assert.ok(host.querySelector(".attn").hasAttribute("data-compact"));
 });
 
-test("proportions: Ambient's pill is as tall as the Controls entry, body type, an 18 px icon, a quiet coral tint", () => {
+test("proportions: the pill is as tall as Ambient's Controls icon, body type, an 18 px icon, a quiet coral tint", () => {
   const rule = (css, sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]="]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
   const height = (r) => r.match(/(?:^|[;\s])height:\s*([^;]+);/)?.[1].trim();
-  assert.equal(height(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn')), "var(--h-amb-ctl)");
-  assert.equal(height(rule(HEADER_CSS, ".cbtn")), "var(--h-amb-ctl)");
+  assert.equal(height(rule(HEADER_CSS, ".cbtn")), "var(--h-ctl)");
   assert.equal(height(rule(PILL_CSS, ".attn")), "var(--h-ctl)");
+  assert.equal(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn'), "");
   assert.match(rule(PILL_CSS, ".attn"), /font-size:\s*var\(--t-body\)/);
   assert.doesNotMatch(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn'), /font-size/);
   assert.match(rule(PILL_CSS, ".attn svg.i"), /width:\s*18px;\s*height:\s*18px/);
@@ -93,4 +93,15 @@ test("proportions: Ambient's pill is as tall as the Controls entry, body type, a
   const pct = Number(TOKENS.scale["--attn-bg"].match(/var\(--alert\)\s*(\d+)%/)?.[1]);
   assert.ok(pct >= 10 && pct <= 12, `coral tint ${pct}%`);
   assert.match(TOKENS.scale["--attn-bg"], /var\(--bg\)/);
+});
+
+test("in Ambient the pill is its icon and the count, never the words; the Dashboard keeps the label", () => {
+  const items = [item("a", null), item("b", null)];
+  const amb = { ...ctxOf(items), ui: "ambient" };
+  const html = pillHtml(amb, items);
+  assert.match(html, /data-compact/);
+  assert.match(html, /<span class="n">2<\/span>/);
+  assert.match(html, /aria-label="2 alerts"/);
+  assert.doesNotMatch(pillHtml({ ...ctxOf([item("a", null)]), ui: "dashboard" }, [item("a", null)]), /data-compact/);
+  assert.match(PILL_CSS, /\.stage\[data-ui="ambient"\] \.attn \.dot \{\s*display:\s*none/);
 });

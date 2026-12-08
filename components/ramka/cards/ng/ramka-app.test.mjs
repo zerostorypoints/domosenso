@@ -90,6 +90,32 @@ test("in Ambient the rail is not rendered and the header is pill, controls, weat
   assert.ok($(app, ".stub-ambient"));
 });
 
+test("Ambient's header is quiet: the title alone, the pill its count, Controls a bare icon with a touch-sized hit area", () => {
+  const app = appOf(hassOf({ items: [CO2] }));
+  assert.equal($(app, ".top p"), null);
+  assert.ok($(app, ".attn").hasAttribute("data-compact"));
+  const cbtn = $(app, ".cbtn");
+  assert.equal(cbtn.textContent.trim(), "");
+  assert.ok(cbtn.querySelector("svg.i"));
+  assert.equal(cbtn.getAttribute("aria-label"), "Controls");
+  const css = [...app.shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join("\n");
+  const rule = (sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]="]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
+  assert.match(rule(".cbtn"), /background:\s*none/);
+  assert.match(rule(".cbtn"), /color:\s*var\(--muted\)/);
+  assert.match(rule(".cbtn"), /width:\s*var\(--h-ctl\)/);
+  assert.match(rule('.stage[data-ui="ambient"] .right'), /gap:\s*var\(--gap-amb-head\)/);
+  assert.match(rule('.stage[data-ui="ambient"] .page'), /grid-template-rows:\s*var\(--h-amb-head\)/);
+});
+
+test("the clock is Geist at --w-clock (500) with tabular figures, in both modes", () => {
+  const app = appOf(hassOf());
+  const css = [...app.shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join("\n");
+  const time = css.match(/(^|\})\s*\.time\s*\{([^}]*)\}/m)?.[2] ?? "";
+  assert.match(time, /font-weight:\s*var\(--w-clock\)/);
+  assert.match(time, /font-variant-numeric:\s*tabular-nums/);
+  assert.doesNotMatch(css, /\.time\s*\{[^}]*font-weight:\s*\d/);
+});
+
 test("without attention the header has no pill", () => {
   const app = appOf(hassOf());
   assert.deepEqual(right(app), ["cbtn", "wx", "time"]);

@@ -137,11 +137,14 @@ export const TOKENS = {
   scale: {
     "--v-hero": "96px", "--v-l": "64px", "--v-m": "48px", "--v-s": "32px", "--v-xs": "24px",
     "--t-h1": "30px", "--t-title": "18px", "--t-body": "16px", "--t-sub": "14px", "--t-cap": "13px",
-    "--t-amb-title": "34px", "--t-amb-lead": "17px", "--t-amb-pill": "20px", "--t-amb-now": "22px",
+    "--t-amb-title": "34px", "--t-amb-pill": "20px", "--t-amb-now": "22px",
     "--t-lead": "17px", "--t-ctl": "15px", "--t-rail": "11.5px", "--t-sheet": "24px",
     "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
-    // Header controls: Dashboard height, Ambient height (the Controls entry and the attention pill).
-    "--h-ctl": "44px", "--h-amb-ctl": "56px",
+    // Header controls' height (the attention pill, the switch, Ambient's Controls icon: a touch target).
+    "--h-ctl": "44px",
+    // Ambient's header: its row (the title alone, so lower than two lines), the room between its
+    // items, and the clock's weight (Geist, both modes).
+    "--h-amb-head": "72px", "--gap-amb-head": "32px", "--w-clock": "500",
     // Ambient's own screens (pages/ambient-*.js: climate, air, photos, calendar), built to be read
     // from a distance; near the sofa these sizes, across the room FAR_LARGE's.
     "--v-scr-temp": "64px", "--v-scr-co2": "76px", "--t-scr-name": "22px", "--t-scr-line": "20px",
@@ -174,7 +177,7 @@ export const FAR_AMBIENT = {
 export const FAR_LARGE = {
   "--v-hero-far": "156px", "--v-out-far": "60px", "--v-co2-far": "76px",
   "--t-title-far": "26px", "--t-label-far": "24px", "--t-main-far": "32px",
-  "--t-amb-title": "42px", "--t-amb-lead": "24px",
+  "--t-amb-title": "42px",
   // Ambient's screens across the room: a room's temperature ~80 px, names 28, lines 24, an event's
   // time 36 and title 44.
   "--v-scr-temp": "84px", "--v-scr-co2": "96px", "--t-scr-name": "28px", "--t-scr-line": "24px",

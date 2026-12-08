@@ -35,9 +35,13 @@ export function pillLabel(ctx, items) {
   return { text, count, compact: text.length > PILL_MAX_CHARS };
 }
 
+// In Ambient the pill is always compact (its icon and the count): words do not read from across the
+// room. The full label is the Dashboard's (and the button's title and accessible name everywhere).
 export function pillHtml(ctx, items) {
   if (!items.length) return "";
-  const { text, count, compact } = pillLabel(ctx, items);
+  const label = pillLabel(ctx, items);
+  const { text, count } = label;
+  const compact = label.compact || ctx.ui === "ambient";
   const ic = items.length === 1 ? mdiIcon(items[0].icon) : icon("alert");
   return `<button class="attn" data-attn title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}<i class="dot"></i>`
     + `<span class="lbl">${esc(text)}</span><span class="n">${count}</span></button>`;
@@ -53,8 +57,9 @@ export function markCompact(root) {
   if (cut(lbl) || cut(root.querySelector("h1"))) pill.setAttribute("data-compact", "");
 }
 
-// The pill is as tall as its neighbour (the Controls entry in Ambient, --h-amb-ctl; --h-ctl in the
-// Dashboard), body type, coral text on a quiet coral tint over the header, a coral dot before the text.
+// The pill is --h-ctl tall in both modes (in Ambient as tall as the Controls icon's hit area), body
+// type, coral text on a quiet coral tint over the header, a coral dot before the text (not in Ambient,
+// where it is the icon and the count only).
 export const PILL_CSS = `
 .attn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-ctl); height: var(--h-ctl); padding: 0 14px; cursor: pointer;
   font: inherit; font-size: var(--t-body); font-weight: 500; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
@@ -66,5 +71,5 @@ export const PILL_CSS = `
 .attn[data-compact] { flex: none; }
 .attn[data-compact] .lbl { display: none; }
 .attn[data-compact] .n { display: inline; }
-.stage[data-ui="ambient"] .attn { height: var(--h-amb-ctl); padding: 0 18px; border-radius: 18px; }
+.stage[data-ui="ambient"] .attn .dot { display: none; }
 `;

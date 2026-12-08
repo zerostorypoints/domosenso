@@ -143,23 +143,15 @@ test("no sensor in the config renders the empty layout", () => {
   const app = appOf(hassOf(), { ...CONFIG, rooms: [{ id: "hall", name: "Hall", temperature: null, co2: null }], air_limits: null });
   assert.equal(amb(app).dataset.layout, "empty");
   assert.deepEqual(widgets(app), ["photo", "outside", "event", "playing"]);
-  assert.equal($(app, ".top p").textContent, "Clock, weather and photos; rooms appear once a sensor is mapped");
+  assert.equal($(app, ".top p"), null);
 });
 
-test("the header: the date as title, the state sentence", () => {
-  const app = appOf(hassOf());
-  assert.equal($(app, ".top h1").textContent, "Sunday 6 December");
-  assert.equal($(app, ".top p").textContent, "Office CO₂ is high; the rest of the home is fine");
-  app.hass = { ...app.hass, states: { ...app.hass.states, "sensor.office_co2": st("690") } };
-  assert.equal($(app, ".top p").textContent, "Every room is fine");
-});
-
-test("a weather warning joins the sentence", () => {
+test("the header: the date as title, and nothing under it (read from across the room)", () => {
   const warn = { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T18:00:00Z" };
   const app = appOf(hassOf({ over: { "sensor.r_attention": st(1, { items: [warn] }) } }));
-  assert.equal($(app, ".top p").textContent, "Office CO₂ is high, and a wind warning");
-  app.hass = { ...app.hass, states: { ...app.hass.states, "sensor.office_co2": st("690") } };
-  assert.equal($(app, ".top p").textContent, "A wind warning; the home is fine");
+  assert.equal($(app, ".top h1").textContent, "Sunday 6 December");
+  assert.equal($(app, ".top p"), null);
+  assert.equal($(app, ".top .tl").children.length, 1);
 });
 
 test("rotation off shows one screen", () => {

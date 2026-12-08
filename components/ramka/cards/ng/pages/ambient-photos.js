@@ -29,7 +29,6 @@ export const AMBIENT_PHOTOS = {
   available: PHOTOS.available,
   // The header lies on the photo: the clock and the weather, no title over it.
   title: () => "",
-  sentence: () => "",
   views: PHOTOS.views,
   step(dir) { LIVE?.step(dir); },
   mount(host, ctx) {

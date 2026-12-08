@@ -32,7 +32,7 @@ import { hourly } from "../widgets/history.js";
 import { watchForecast, tomorrowHigh } from "../widgets/forecast.js";
 import { weatherIcon } from "../shell/icons.js";
 import { sensorRooms } from "./ambient-cards.js";
-import { CLIMATE } from "./climate.js";
+import "./climate.js";
 
 // More rooms than this: MAX_TILES - 1 tiles and "+N".
 export const MAX_TILES = 12;
@@ -189,7 +189,6 @@ let LIVE = null;
 export const AMBIENT_CLIMATE = {
   available: (ctx) => screenRooms(ctx).length > 0,
   title: (ctx) => ctx.t("ng.rail.climate"),
-  sentence: (ctx) => CLIMATE.sentence(ctx),
   // The overview, then each room.
   views: (ctx) => screenRooms(ctx).length + 1,
   step(dir) { LIVE?.step(dir); },

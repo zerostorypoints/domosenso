@@ -22,8 +22,8 @@
 // still starts on the overview (the layout above) and leaves it at the first turn, after 20 s, for
 // the list's first page; from then on it turns through the list only and does not come back to it.
 // It never writes a helper, it waits while a sheet is open, and the screen without a sensor does
-// not turn. The header is
-// the date and a sentence of the home's state; on a rotation step, that page's title and sentence.
+// not turn. The header is the title alone (read from across the room): the date on the overview, the
+// screen's title on a rotation step.
 //
 // The music (pages/ambient-music.js, the package's input_select.<p>_music_mode): in takeover mode,
 // while the player plays, the music screen stands in for the screen on show and the rotation waits;
@@ -32,8 +32,6 @@
 // while the player plays.
 import { formatDate } from "../../lib/i18n.js";
 import { registerPage, pageOf, hasPage } from "../shell/pages.js";
-import { attentionItems } from "../shell/pill.js";
-import { limitsOf, co2Level, numberOf, roomName } from "../widgets/base.js";
 import { sensorRooms } from "./ambient-cards.js";
 import { FAR } from "./ambient-far.js";
 import { NEAR } from "./ambient-near.js";
@@ -47,7 +45,6 @@ import "./ambient-calendar.js";
 
 export const STEP_MS = 20000;
 const LAYOUTS = { far: FAR, near: NEAR, empty: EMPTY };
-const WARNINGS = { "ng.attention.wind": "ng.header.warning_wind", "ng.attention.weather": "ng.header.warning_weather" };
 
 const CSS = `
 .amb { position: relative; height: 100%; min-height: 0; }
@@ -164,25 +161,6 @@ export function buildLayout({ root, base, style }, layout, config, widget) {
   return cards;
 }
 
-// The header's sentence: the rooms above the CO₂ high limit, and a weather warning from attention.
-function stateSentence(ctx) {
-  const config = ctx.config ?? {};
-  const limits = limitsOf(ctx, config.air_limits ?? {});
-  const high = sensorRooms(config)
-    .filter((r) => r.co2 && co2Level(numberOf(ctx.state(r.co2)), limits) === "high")
-    .map(roomName);
-  const warn = attentionItems(ctx).find((i) => WARNINGS[i.label_key]);
-  const warning = warn ? ctx.t(WARNINGS[warn.label_key]) : null;
-  if (high.length) {
-    const room = high.join(", ");
-    return warning ? ctx.t("ng.header.one_high_warning", { room, warning }) : ctx.t("ng.header.one_high", { room });
-  }
-  if (warning) {
-    return warn.vars?.until ? ctx.t("ng.header.warning_fine", { warning, until: warn.vars.until }) : ctx.t("ng.header.warning_now", { warning });
-  }
-  return ctx.t("ng.header.all_fine");
-}
-
 // The mounted Ambient's controls, for the page-level `views` and `step` the app calls.
 let LIVE = null;
 
@@ -209,11 +187,6 @@ export const AMBIENT = {
     const page = stepPage(ctx);
     if (page) return page.title?.(ctx) ?? "";
     return formatDate(ctx.hass, new Date(), { weekday: "long", day: "numeric", month: "long" });
-  },
-  sentence(ctx) {
-    const page = stepPage(ctx);
-    if (page) return page.sentence?.(ctx) ?? "";
-    return kindOf(ctx) === "empty" ? ctx.t("ng.ambient.empty") : stateSentence(ctx);
   },
 
   mount(host, ctx, { widget }) {

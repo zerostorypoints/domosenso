@@ -164,7 +164,6 @@ test("across the room, the overview's cards and the header take FAR_LARGE; nothi
   assert.ok(px(far, "--t-label-far") >= 24);
   assert.ok(px(far, "--t-main-far") >= 30);
   assert.ok(px(far, "--t-amb-title") >= 40);
-  assert.ok(px(far, "--t-amb-lead") >= 22);
   assert.equal(px(far, "--t-clock"), 84);
   for (const [ui, place] of [["ambient", "near"], ["ambient", "hand"], ["dashboard", "far"], ["dashboard", "near"]]) {
     const css = tokenCss("dark", ui, place);
@@ -223,4 +222,11 @@ test("the Climate screen across the room: nothing under 22 px, a room never unde
     assert.ok(px(near, k) < px(far, k), k);
   }
   for (const k of ["--v-in-far", "--v-sky-far", "--v-air-far", "--t-note-far"]) assert.ok(px(far, k) >= 22, k);
+});
+
+test("the header: the clock's weight 500 in both modes, Ambient's row and gaps", () => {
+  assert.equal(TOKENS.scale["--w-clock"], "500");
+  assert.ok(parseFloat(TOKENS.scale["--h-amb-head"]) < 88);
+  assert.ok(parseFloat(TOKENS.scale["--gap-amb-head"]) > 14);
+  assert.equal(TOKENS.scale["--h-amb-ctl"], undefined);
 });

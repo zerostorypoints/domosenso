@@ -20,7 +20,7 @@ import {
   roomTiles, worstOf, trendOf, hourAgo, aboveSince, valueAt,
 } from "../widgets/air-data.js";
 import { sensorRooms } from "./ambient-cards.js";
-import { AIR, sourcesOf } from "./air.js";
+import { sourcesOf } from "./air.js";
 
 export const MAX_ROOMS = 4;
 // Up to this many rooms with CO₂, each its own column with the hero, the trend and the tiles.
@@ -148,7 +148,6 @@ const tileHtml = (ctx, t) => `<div class="asa-tile" data-kind="${esc(t.kind)}"><
 export const AMBIENT_AIR = {
   available: (ctx) => sensorRooms(ctx?.config).some((r) => r.co2) || hasReadings(sourcesOf(ctx?.config)),
   title: (ctx) => ctx.t("ng.rail.air"),
-  sentence: (ctx) => AIR.sentence(ctx),
   mount(host, ctx, { widget }) {
     const config = ctx.config ?? {};
     const src = airSources(config);

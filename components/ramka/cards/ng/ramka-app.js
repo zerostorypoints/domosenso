@@ -45,7 +45,7 @@ const APP_CSS = `
 .side { min-height: 0; display: flex; }
 .side .rail { flex: 1; }
 .page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: 12px; padding: 18px 16px 16px 2px; min-width: 0; min-height: 0; position: relative; }
-.stage[data-ui="ambient"] .page { padding-left: 16px; grid-template-rows: 88px minmax(0, 1fr); }
+.stage[data-ui="ambient"] .page { padding-left: 16px; grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
 .body { position: relative; min-width: 0; min-height: 0; }
 /* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
    overlay on it with a scrim at the top. */

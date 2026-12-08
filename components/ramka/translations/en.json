@@ -994,15 +994,6 @@
       "note_event": "{label} opened at {time}: {reading} fell from {from} to {to} in {minutes} minutes.",
       "note_score": "Air quality score {score}."
     },
-    "header": {
-      "all_fine": "Every room is fine",
-      "one_high": "{room} CO₂ is high; the rest of the home is fine",
-      "one_high_warning": "{room} CO₂ is high, and a {warning}",
-      "warning_fine": "A {warning} until {until}; the home is fine",
-      "warning_now": "A {warning}; the home is fine",
-      "warning_wind": "wind warning",
-      "warning_weather": "weather warning"
-    },
     "attention": {
       "air": "{room} CO₂ {value}",
       "wind": "Wind warning",
@@ -1032,7 +1023,6 @@
       "air_pm25": "PM2.5",
       "air_voc": "VOC index",
       "air_good": "good",
-      "empty": "Clock, weather and photos; rooms appear once a sensor is mapped",
       "inside_avg": "average of {count} rooms, the last 24 hours",
       "inside_one": "{room}, the last 24 hours",
       "climate_sub": "{comfort}, the last 24 hours",

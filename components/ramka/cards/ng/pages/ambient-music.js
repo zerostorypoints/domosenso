@@ -34,8 +34,6 @@ export const MUSIC_STEP = "music";
 export const AMBIENT_MUSIC = {
   available,
   title: (ctx) => ctx.t("ng.rail.music"),
-  // The player's label is no news here: the title says Music, the screen shows what plays.
-  sentence: () => "",
   views: (ctx) => (hifiOn(ctx) ? 3 : 1),
   step(dir) { LIVE?.step(dir); },
 

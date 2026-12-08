@@ -205,7 +205,7 @@ test("takeover: no 'Playing on <label>' sentence, no chip repeating the label, t
   assert.equal(stepOf(app), "ambient-music");
   const now = $(app, '[data-widget="music-now"]').shadowRoot;
   assert.equal($(app, ".top h1").textContent, "Music");
-  assert.equal($(app, ".top p").textContent, "");
+  assert.equal($(app, ".top p"), null);
   assert.equal(now.querySelector(".where").hidden, true);
   assert.equal(now.querySelector(".tt").textContent, "Slow Tide");
   assert.match(now.querySelector(".lvl").textContent, /^54 dB in the room$/);

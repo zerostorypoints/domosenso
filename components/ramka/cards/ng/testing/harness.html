@@ -15,6 +15,7 @@
       &rooms=<n> (n rooms with a temperature: the fixture's seven, then more) &view=<n> (the screen on
       show stepped n views to the left: with screen=climate, the one-room view of room n)
       &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
+      &clockw=400|500|600 (the header clock's weight, --w-clock; 500 is the default)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
   error, a horizontal overflow or a text cut off by its card across the room (the overview's
   Inside and Air), so a headless run can read it with --dump-dom.
@@ -89,6 +90,9 @@
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
     const app = document.querySelector("ramka-app");
     app.setConfig(config);
+    // ?clockw=<weight>: the clock's weight to compare (the page's style wins over the card's :host token).
+    const clockw = q.get("clockw");
+    if (/^[1-9]00$/.test(clockw ?? "")) app.style.setProperty("--w-clock", clockw);
     // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover;
     // ?music=idle: nothing plays at all.
     const music = q.get("music");

@@ -994,15 +994,6 @@
       "note_event": "{label} otwarte o {time}: {reading} spadło z {from} do {to} w {minutes} minut.",
       "note_score": "Jakość powietrza {score} na 100."
     },
-    "header": {
-      "all_fine": "W każdym pokoju jest dobrze",
-      "one_high": "{room}: CO₂ jest wysokie, reszta domu w porządku",
-      "one_high_warning": "{room}: CO₂ jest wysokie, a do tego {warning}",
-      "warning_fine": "{warning} do {until}, dom w porządku",
-      "warning_now": "{warning}, dom w porządku",
-      "warning_wind": "ostrzeżenie o wietrze",
-      "warning_weather": "ostrzeżenie pogodowe"
-    },
     "attention": {
       "air": "{room} CO₂ {value}",
       "wind": "Ostrzeżenie o wietrze",
@@ -1032,7 +1023,6 @@
       "air_pm25": "PM2.5",
       "air_voc": "Indeks VOC",
       "air_good": "dobra",
-      "empty": "Zegar, pogoda i zdjęcia; pomieszczenia pojawią się po przypisaniu czujnika",
       "inside_avg": "średnia z {count} pomieszczeń, ostatnie 24 godziny",
       "inside_one": "{room}, ostatnie 24 godziny",
       "climate_sub": "{comfort}, ostatnie 24 godziny",
