@@ -190,3 +190,35 @@ test("a tap on the music screen opens Music in the Dashboard", () => {
   assert.ok(sets.includes("dashboard"));
   assert.ok(sets.includes("music"));
 });
+
+// The maintainer's tablet showed the player's label three times and the level twice.
+test("takeover: no 'Playing on <label>' sentence, no chip repeating the label, the level only once", () => {
+  customElements.define("amus-wave-card", class extends HTMLElement { setConfig(c) { this.config = c; } set hass(h) { this._h = h; } });
+  const visual = { select: "input_select.r_music_visual", live: "input_boolean.r_music_live",
+    spectrum: { type: "custom:amus-wave-card", source: { kind: "spectrum", entity: "sensor.music_spectrum" },
+      loudness: { entity: "sensor.music_level", show: "input_boolean.r_music_loudness" } } };
+  const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: visual } };
+  let hass = hassOf({ playing: true, over: {
+    "input_select.r_music_visual": st("spectrum"), "input_boolean.r_music_live": st("on"),
+    "input_boolean.r_music_loudness": st("on"), "sensor.music_level": st("54", { unit_of_measurement: "dB" }) } });
+  const app = appOf(hass, config);
+  assert.equal(stepOf(app), "ambient-music");
+  const now = $(app, '[data-widget="music-now"]').shadowRoot;
+  assert.equal($(app, ".top h1").textContent, "Music");
+  assert.equal($(app, ".top p").textContent, "");
+  assert.equal(now.querySelector(".where").hidden, true);
+  assert.equal(now.querySelector(".tt").textContent, "Slow Tide");
+  assert.match(now.querySelector(".lvl").textContent, /^54 dB in the room$/);
+  const card = now.querySelector("amus-wave-card");
+  assert.ok(card);
+  assert.equal(card.config.loudness?.entity ?? "", "");
+});
+
+test("takeover: a chip stays when it says something other than the label or the title", () => {
+  const config = { ...CONFIG, media: { ...CONFIG.media, label: undefined } };
+  const hass = hassOf({ playing: true, over: { "media_player.living": st("playing", { friendly_name: "Naim Uniti Star", media_title: "Slow Tide" }) } });
+  const app = appOf(hass, config);
+  const now = $(app, '[data-widget="music-now"]').shadowRoot;
+  assert.equal(now.querySelector(".where").hidden, false);
+  assert.equal(now.querySelector(".where span").textContent, "Naim Uniti Star");
+});

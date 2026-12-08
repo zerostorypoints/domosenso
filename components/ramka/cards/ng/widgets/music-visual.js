@@ -5,7 +5,7 @@
 // or audio-sensor not installed) a soft wave drifts while the player plays and lies still otherwise;
 // a card defined later replaces it. Never an error card, never a JS error.
 //
-//   mount(host, ctx, { visual?: media.visual_options, player }) -> {update(ctx), onHass(hass), destroy(), entities}
+//   mount(host, ctx, { visual?: media.visual_options, player, loudness?: false }) -> {update(ctx), onHass(hass), destroy(), entities}
 // The hosted card gets every hass (onHass): its sources change many times a second.
 import { visualWanted } from "../../lib/now-playing.js";
 import { mountHosted } from "../shell/hosted.js";
@@ -66,7 +66,9 @@ export function mount(host, ctx, opts = {}) {
       hosted?.destroy();
       hosted = null;
       el.replaceChildren();
-      if (next) hosted = mountHosted(el, visual[next].type, visual[next], ctx.hass, { empty: "" });
+      // `loudness: false`: the screen prints the room's level itself, the card's own number would repeat it.
+      const cfg = !next ? null : opts.loudness === false && visual[next].loudness ? { ...visual[next], loudness: { ...visual[next].loudness, entity: "" } } : visual[next];
+      if (next) hosted = mountHosted(el, visual[next].type, cfg, ctx.hass, { empty: "" });
       else el.innerHTML = WAVE;
     }
     el.toggleAttribute("data-playing", ctx.state(opts.player).value === "playing");

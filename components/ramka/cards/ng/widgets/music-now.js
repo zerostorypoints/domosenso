@@ -65,7 +65,7 @@ export function mount(host, ctx, opts = {}) {
     + `<div class="ptimes"><span class="pos"></span><span class="dur"></span></div><div class="pctl"></div></div></div>`
     + `<div class="wave"><div class="strip"></div><span class="lvl"></span></div>`;
   const $ = (s) => body.querySelector(s);
-  const visual = visualStrip.mount($(".strip"), ctx, { visual: media.visual_options, player: media.player });
+  const visual = visualStrip.mount($(".strip"), ctx, { visual: media.visual_options, player: media.player, loudness: !!opts.controls });
   const level = levelEntity(media);
   let shownCover, shownCtl;
   // The transport is redrawn only when it changes: a level update never replaces a button under a finger.
@@ -90,8 +90,10 @@ export function mount(host, ctx, opts = {}) {
       $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
       $(".bgart").style.backgroundImage = n.cover ? `url("${n.cover.replace(/["\\]/g, "\\$&")}")` : "";
     }
+    // In Ambient the chip stays only when it says more than the player label or the page title.
+    const dup = !opts.controls && (n.where === media.label || n.where === ctx.t("ng.rail.music"));
     $(".where span").textContent = n.where;
-    $(".where").hidden = !n.where;
+    $(".where").hidden = !n.where || dup;
     $(".tt").textContent = !n.available ? "—" : n.has ? n.title : n.live ? ctx.t("ng.ambient.not_playing") : ctx.t("ng.controls.player_off");
     $(".ta").textContent = [n.artist, n.album].filter(Boolean).join(", ");
     const q = `<span class="q">${esc(qualityText(n.quality))}</span>`;
