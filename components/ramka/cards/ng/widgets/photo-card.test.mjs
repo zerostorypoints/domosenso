@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { demoHass, ctxOf, hostOf, text } from "./testing/demo.mjs";
 import { mount } from "./photo-card.js";
 import { cssOf } from "./base.js";
+import { loadIndex, clearIndexes } from "./photo-caption.js";
 
 const opts = { image: "image.r_photo", path: "input_text.r_photo" };
 
@@ -33,19 +34,58 @@ test("a new photo replaces the old one on update", () => {
   w.destroy();
 });
 
-// Never cropped: the photo whole (contain) over a blurred, dimmed copy of itself that fills the card.
-test("the photo is whole over a blurred copy of itself, never cropped", () => {
+// Fills the card: cropped (cover), no blurred copy; the whole-photo view is for the full-screen pages.
+test("the photo fills the card, cropped", () => {
   const host = hostOf();
   mount(host, ctxOf(demoHass()), opts);
-  const [bg, fg] = host.shadowRoot.querySelectorAll(".pf img");
-  assert.equal(bg.className, "pf-bg");
-  assert.equal(bg.getAttribute("aria-hidden"), "true");
-  assert.equal(fg.className, "pf-fg");
-  assert.equal(bg.getAttribute("src"), fg.getAttribute("src"));
-  const css = cssOf(host.shadowRoot);
-  assert.match(css, /\.pf-fg \{[^}]*object-fit: contain;/);
-  assert.match(css, /\.pf-bg \{[^}]*object-fit: cover;[^}]*filter: blur\(var\(--photo-blur\)\) brightness\(var\(--photo-dim\)\)/);
-  assert.doesNotMatch(css, /\.pf-fg \{[^}]*cover/);
+  assert.equal(host.shadowRoot.querySelectorAll("img").length, 1);
+  assert.equal(host.shadowRoot.querySelector(".pf"), null);
+  assert.match(cssOf(host.shadowRoot), /img \{[^}]*object-fit: cover;/);
+});
+
+const P = (n) => `Albums/Trip/${n}.jpg`;
+const INDEX = { photos: [
+  { path: P("a"), width: 4000, height: 3000, event: "Trip", date: "2025-07-12T10:00:00" },
+  { path: P("b"), width: 3000, height: 4000, event: "Trip B", date: "2025-07-13T10:00:00" },
+  { path: P("c"), width: 4000, height: 3000, event: "Trip C", date: "2025-07-14T10:00:00" },
+] };
+const series = (index, photos = [P("a"), P("b"), P("c")]) => ({ "sensor.r_photo_series": { state: String(index), attributes: { photos, index }, last_changed: "2026-12-06T20:00:00Z" } });
+const shaped = (shape, index, extra = {}) => ({ ...opts, shape, index: "/local/ramka/index.json", ...extra });
+const real = globalThis.fetch;
+test.after(() => { globalThis.fetch = real; });
+async function mounted(shape, index, photos) {
+  clearIndexes();
+  globalThis.fetch = async () => ({ ok: true, json: async () => INDEX });
+  const host = hostOf();
+  const hass = demoHass({ ...series(index, photos), "input_text.r_photo": { state: (photos ?? [P("a"), P("b"), P("c")])[index], attributes: {}, last_changed: "x" } });
+  const w = mount(host, ctxOf(hass), shaped(shape, index));
+  await loadIndex("/local/ramka/index.json", undefined);
+  await new Promise((r) => setTimeout(r, 0));
+  w.update(ctxOf(hass));
+  return host;
+}
+
+test("a tall card shows the next portrait photo of the series, loaded from the photo folder, with its caption", async () => {
+  const host = await mounted("tall", 0);
+  assert.equal(host.shadowRoot.querySelector("img").getAttribute("src"), "http://ha.local/local/ramka/Albums/Trip/b.jpg");
+  assert.match(text(host), /Trip B/);
+});
+
+test("a wide card keeps the current photo when it is landscape", async () => {
+  const host = await mounted("wide", 0);
+  assert.match(host.shadowRoot.querySelector("img").getAttribute("src"), /image_proxy/);
+  assert.match(text(host), /Summer by the sea|Trip\b/);
+});
+
+test("a wide card on a portrait photo moves on to the next landscape one", async () => {
+  const host = await mounted("wide", 1);
+  assert.equal(host.shadowRoot.querySelector("img").getAttribute("src"), "http://ha.local/local/ramka/Albums/Trip/c.jpg");
+  assert.match(text(host), /Trip C/);
+});
+
+test("no photo of the card's shape at or after the current one: the current photo, cropped", async () => {
+  const host = await mounted("tall", 2);
+  assert.match(host.shadowRoot.querySelector("img").getAttribute("src"), /image_proxy/);
 });
 
 test("the picture URL changes with the image entity's state, so a new photo is not the cached one", async () => {

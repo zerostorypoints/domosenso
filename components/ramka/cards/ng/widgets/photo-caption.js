@@ -48,6 +48,9 @@ export async function loadIndex(url, done, path) {
   }
 }
 
+// The index entry {path, width, height, ...} of a photo, once the index file is loaded.
+export const photoEntry = (url, path) => (url ? INDEXES.get(url)?.by?.[path] ?? null : null);
+
 export function captionFor(ctx, c) {
   const path = c?.path ? ctx.state(c.path).value : null;
   if (!path) return null;

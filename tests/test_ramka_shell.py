@@ -35,6 +35,21 @@ def test_index_lists_photos_with_event_and_size(tmp_path):
     assert (by_path["garden/b.JPG"]["width"], by_path["garden/b.JPG"]["height"]) == (30, 40)
 
 
+def test_index_size_respects_exif_orientation(tmp_path):
+    root = tmp_path / "www" / "ramka"
+    for tag, name in ((1, "up"), (6, "rot90"), (8, "rot270"), (3, "rot180")):
+        path = root / "e" / f"{name}.jpg"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        exif = Image.Exif()
+        exif[274] = tag
+        Image.new("RGB", (40, 30), "teal").save(path, "JPEG", exif=exif)
+    run("ramka_index.py", root)
+    index = {p["path"]: p for p in json.loads((root / "index.json").read_text(encoding="utf-8"))["photos"]}
+    size = lambda n: (index[f"e/{n}.jpg"]["width"], index[f"e/{n}.jpg"]["height"])
+    assert size("up") == (40, 30) and size("rot180") == (40, 30)
+    assert size("rot90") == (30, 40) and size("rot270") == (30, 40)
+
+
 def test_pick_alternates_folders_and_refreshes_a_stale_index(tmp_path):
     root = tmp_path / "www" / "ramka"
     for n in range(3):
