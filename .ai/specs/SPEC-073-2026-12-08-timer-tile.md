@@ -122,15 +122,15 @@ above). Host handshake `__domosensoFrameTimerHost` gains `badgeHandoff` and the 
 | `components/ramka/cards/timer-status-card.js`, `timer-browser.js`, `timer-browser-sound.js` (+ tests) | managed | pill, overlay, badge handoff, 5 min bound |
 | `components/ramka/templates/_controls-tiles.jinja`, `dashboard.lang.yaml.j2` | managed | tile in the Home group; timers group removed |
 | `components/ramka/translations/{en,de,pl}.json` | managed | `card.timers.*` keys for the new states and buttons |
-| `components/ramka/component.yaml`, `UPGRADE.md` | catalog | 0.38.0, card listed |
+| `components/ramka/component.yaml`, `UPGRADE.md` | catalog | 0.39.0, card listed |
 | domosenso-frame: `src/ha/webview.ts`, `App.tsx`, `TimerAlarms.kt`, `TimerAlarmPolicy.java` | Frame app | badge handoff, foreground alarm with no designated frame, 5 min bound |
 
 ## Compatibility
 
-- Ramka 0.38.0, minor: a dashboard card is added, the timers group is removed, behaviour of a
+- Ramka 0.39.0, minor: a dashboard card is added, the timers group is removed, behaviour of a
   `stable` card changes. `UPGRADE.md`: re-render; a home that linked to the timers group by its
   heading finds the timer in the Home group.
-- An older Frame (no `badgeHandoff`) with Ramka 0.38.0: one indicator (Frame's), no Ramka pill;
+- An older Frame (no `badgeHandoff`) with Ramka 0.39.0: one indicator (Frame's), no Ramka pill;
   the alarm behaves as today until Frame is updated.
 - A newer Frame with an older Ramka: no pill event arrives, so Frame keeps drawing its badge.
 

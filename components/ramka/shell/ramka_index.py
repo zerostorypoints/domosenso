@@ -23,6 +23,7 @@ from ramka_pick import LONG_DIR, shown_path
 
 EXIF_DATE_TIME_ORIGINAL = 36867
 EXIF_DATE_TIME = 306
+EXIF_ORIENTATION = 274
 EXIF_IFD = 0x8769
 EXIF_MAKE, EXIF_MODEL = 271, 272
 EXIF_LENS_MODEL, EXIF_FOCAL, EXIF_FOCAL_35 = 0xA434, 0x920A, 0xA405
@@ -73,6 +74,9 @@ def taken(path):
             exif = im.getexif()
             raw = exif.get(EXIF_DATE_TIME_ORIGINAL) or exif.get_ifd(EXIF_IFD).get(EXIF_DATE_TIME_ORIGINAL) or exif.get(EXIF_DATE_TIME)
             size = im.size
+            # EXIF orientation 5-8: the picture is shown turned a quarter, so width and height swap.
+            if exif.get(EXIF_ORIENTATION) in (5, 6, 7, 8):
+                size = (size[1], size[0])
             info = camera_info(exif)
     except Exception:
         return None, None, None

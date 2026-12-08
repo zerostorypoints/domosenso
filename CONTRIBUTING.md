@@ -106,6 +106,7 @@ updates that preserve customizations, prerequisites, verification and where mode
 | [review-issue](.ai/skills/review-issue/SKILL.md) | check an issue against docs/ISSUES.md: ready, needs changes or split |
 | [triage-issues](.ai/skills/triage-issues/SKILL.md) | rank the open issues, propose labels, pick the next one and work it after a go-ahead |
 | [add-component](.ai/skills/add-component/SKILL.md) | one component into an onboarded home, end to end: integrations, containers, ESPHome device files and firmware, render, deploy, verify |
+| [set-up-ramka-ng](.ai/skills/set-up-ramka-ng/SKILL.md) | try or switch on Ramka NG in a home: the `ng` inputs, dashboards, deploy after a go-ahead, each device's start page |
 | [render-and-stage](.ai/skills/render-and-stage/SKILL.md) | try a changed component in a home (`render --catalog-dev`, staging), release it, `update` the home |
 
 ## Checks

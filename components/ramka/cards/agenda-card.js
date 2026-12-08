@@ -17,30 +17,22 @@
 // belongs to that day; a day it covers whole shows it as all-day.
 
 import { createT, formatDate, weekdayShort } from "./lib/i18n.js";
+import { COLORS, dayStart, addDays, calendarsOf, todosOf, fetchEvents, fetchTodoItems, eventsForDay } from "./lib/agenda-data.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 
-const COLORS = ["#4fc3f7", "#aed581", "#ffb74d", "#ce93d8", "#f06292", "#80cbc4"];
 const REFRESH_MS = 5 * 60 * 1000;
 
-const pad = (n) => String(n).padStart(2, "0");
-const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-// Calendar days, not 24 h steps: the day the clocks go back is 25 h long, and today + 6 x 24 h
-// then lands on that Sunday twice (seen on staging, 2026-10-20, for Sunday 2026-10-25).
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 class AgendaCard extends HTMLElement {
   setConfig(config) {
     if (!config.entities || !config.entities.length) throw new Error("agenda-card: entities is required");
     this._config = { days: 7, ...config };
-    this._calendars = config.entities.map((e, i) =>
-      typeof e === "string" ? { entity: e, color: COLORS[i % COLORS.length] } : { color: COLORS[i % COLORS.length], ...e });
+    this._calendars = calendarsOf(config.entities, COLORS);
   }
 
   getCardSize() {
@@ -48,8 +40,7 @@ class AgendaCard extends HTMLElement {
   }
 
   get _todos() {
-    const todo = this._config.todo;
-    return !todo ? [] : Array.isArray(todo) ? todo : [todo];
+    return todosOf(this._config.todo);
   }
 
   getGridOptions() {
@@ -77,58 +68,9 @@ class AgendaCard extends HTMLElement {
 
   async _refresh() {
     if (!this._hass) return;
-    const start = dayStart(new Date());
-    const end = addDays(start, this._config.days);
-    const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
-    const all = [];
-    for (const cal of this._calendars) {
-      try {
-        const events = await this._hass.callApi("GET", `calendars/${cal.entity}?${q}`);
-        for (const ev of events) all.push(this._parse(ev, cal));
-      } catch (e) {
-        // A calendar that fails to answer is simply absent this round; the next refresh retries.
-      }
-    }
-    this._events = all.filter(Boolean).sort((a, b) => a.start - b.start);
-    const items = [];
-    for (const entity of this._todos) {
-      try {
-        const res = await this._hass.callWS({ type: "todo/item/list", entity_id: entity });
-        for (const it of res.items || []) if (it.status !== "completed") items.push({ summary: it.summary, due: it.due ? new Date(it.due) : null });
-      } catch (e) {
-        // Same as a calendar: absent this round.
-      }
-    }
-    // Dated first, soonest first; undated keep the list's own order.
-    this._items = items.sort((a, b) => (a.due ? a.due : Infinity) - (b.due ? b.due : Infinity));
+    this._events = await fetchEvents(this._hass, this._calendars, this._config.days);
+    this._items = await fetchTodoItems(this._hass, this._todos);
     this._render();
-  }
-
-  // HA's event: start/end are {dateTime} or {date} (all-day, end exclusive).
-  _parse(ev, cal) {
-    const allDay = !!(ev.start && ev.start.date);
-    const start = new Date(allDay ? ev.start.date + "T00:00:00" : ev.start.dateTime);
-    const end = new Date(allDay ? ev.end.date + "T00:00:00" : ev.end.dateTime);
-    if (isNaN(start) || isNaN(end)) return null;
-    return { summary: ev.summary || "", location: ev.location || "", start, end, allDay, color: cal.color };
-  }
-
-  // The events that touch a given day, each with its time label for that day.
-  _forDay(day) {
-    const next = addDays(day, 1);
-    const out = [];
-    for (const ev of this._events || []) {
-      if (ev.end <= day || ev.start >= next) continue;
-      const wholeDay = ev.allDay || (ev.start <= day && ev.end >= next);
-      let time = "";
-      if (!wholeDay) {
-        const from = ev.start > day ? hm(ev.start) : "";
-        const to = ev.end < next ? hm(ev.end) : "";
-        time = from && to ? `${from}–${to}` : from ? `${from} →` : `→ ${to}`;
-      }
-      out.push({ ...ev, wholeDay, time, sortKey: wholeDay ? -1 : Math.max(ev.start, day) });
-    }
-    return out.sort((a, b) => a.sortKey - b.sortKey);
   }
 
   _build() {
@@ -188,13 +130,13 @@ class AgendaCard extends HTMLElement {
     const today = dayStart(new Date());
     const head = this._q(".head");
     head.innerHTML = `${esc(t(hass, "card.agenda.today"))}<small>${esc(formatDate(hass, today, { weekday: "long", day: "numeric", month: "long" }))}</small>`;
-    const todays = this._forDay(today);
+    const todays = eventsForDay(this._events, today);
     this._q(".list").innerHTML = todays.length ? todays.map((e) => this._eventHtml(e)).join("")
       : `<div class="none">${esc(t(hass, "card.agenda.empty"))}</div>`;
     const rows = [];
     for (let i = 1; i < this._config.days; i++) {
       const day = addDays(today, i);
-      const evs = this._forDay(day);
+      const evs = eventsForDay(this._events, day);
       const name = i === 1 ? t(hass, "card.agenda.tomorrow") : weekdayShort(hass, day, t);
       rows.push(`<div class="day"><div class="label">${esc(name)}<small>${esc(formatDate(hass, day, { day: "numeric", month: "long" }))}</small></div>` +
         `<div class="events">${evs.length ? evs.map((e) => this._eventHtml(e)).join("") : `<div class="none">—</div>`}</div></div>`);

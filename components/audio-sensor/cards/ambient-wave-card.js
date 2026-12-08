@@ -480,8 +480,11 @@ class AmbientWaveCard extends HTMLElement {
     // 14cqh, so a tablet's 63 px strip reads 36 px like it; 15 and 26 px could not be read across
     // the room. Never tiny, never large.
     this._loudness.style.fontSize = `${Math.min(40, Math.max(11, Math.round(h * 0.57)))}px`;
-    // Resizing clears the canvas; a stopped loop (asleep, hidden, off-screen) would leave it blank.
-    if (this._config && !this._raf) {
+    // Resizing clears the canvas: draw again in this turn, running or not. A running loop would paint at
+    // its next frame (up to 33 ms at 30 fps), a blank frame in between that reads as a blink; a stopped
+    // loop (asleep, hidden, off-screen) would leave it blank. A loop that has not ticked yet draws
+    // at its first tick, which also decides the fallback.
+    if (this._config && (!this._raf || this._last !== null)) {
       if (!this._engine.frame.palette) this._engine.step(0, Date.now(), this._palette, this._engineOpts());
       this._draw(this._isActive());
       this._console?.update(this._engine.frame, this._unit);

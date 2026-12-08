@@ -21,12 +21,47 @@ def demo_inputs() -> dict:
     return yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
 
 
+def without_frontend_condition(package):
+    """The package as the classic frontend runs it: SPEC-072's `_frontend` condition (true under classic,
+    first in the movers' conditions or sequence, rendered only with a tablet NG screen) taken out, so the
+    classic tests read the same structure with and without `ng`. tests/test_ramka_ng.py checks where it is."""
+    if not isinstance(package, dict):
+        return package
+    first = lambda items: (isinstance(items, list) and items and isinstance(items[0], dict)
+                           and items[0].get("condition") == "template"
+                           and "_frontend', 'ng')" in str(items[0].get("value_template")))
+    for script in (package.get("script") or {}).values():
+        if first(script.get("sequence")):
+            script["sequence"] = script["sequence"][1:]
+    # script.<p>_screen_show's NG branch: an `if` on `_frontend` is first, the classic sequence follows.
+    show = (package.get("script") or {}).get("ramka_screen_show")
+    if show and show["sequence"] and "if" in show["sequence"][0] and "_frontend" in str(show["sequence"][0]["if"]):
+        show["sequence"] = show["sequence"][1:]
+    for automation in package.get("automation") or []:
+        if first(automation.get("conditions")):
+            automation["conditions"] = automation["conditions"][1:]
+    return package
+
+
 def render(tmp_path, inputs) -> dict[str, object]:
     out = tmp_path / "out"
     dr.render_component(COMP, inputs, out)
     # libyaml: the pure-Python loader takes most of a render test's time on these files.
-    return {p.name: yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
-            for p in sorted(out.glob("*.yaml"))}
+    files = {p.name: yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+             for p in sorted(out.glob("*.yaml"))}
+    if "package.yaml" in files:
+        files["package.yaml"] = without_frontend_condition(files["package.yaml"])
+    for name in [n for n in files if n.startswith("ramka-preview.")]:
+        files[name] = without_ng_previews(files[name])
+    return files
+
+
+def without_ng_previews(dashboard):
+    """The preview dashboard without its Ramka NG views (path ng-<screen>, rendered only with `ng`), so
+    the classic tests read the same views with and without `ng`. tests/test_ramka_ng.py checks them."""
+    if not isinstance(dashboard, dict) or not isinstance(dashboard.get("views"), list):
+        return dashboard
+    return {**dashboard, "views": [v for v in dashboard["views"] if not str(v.get("path", "")).startswith("ng-")]}
 
 
 def texts(tmp_path, inputs) -> dict[str, str]:
@@ -89,8 +124,9 @@ def as_list(value):
 
 def test_demo_renders_three_dashboards_package_and_private_assistant_bindings(demo):
     # The preview is on by default (preview_dashboard: true).
-    assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview")
-                                           for lang in LANGS)}
+    # The demo home has `ng` (SPEC-072): also the NG and start dashboards.
+    assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview",
+                                           "ramka-ng", "ramka-start") for lang in LANGS)}
     assert set(demo["assistant-bindings.yaml"]) == {"subjects", "policies"}
     package = demo["package.yaml"]
     for domain in ("input_select", "input_boolean", "input_number", "timer", "input_button", "script", "automation", "template"):
@@ -366,7 +402,7 @@ def test_prefix_names_every_helper(tmp_path):
 
 def template_entities(block):
     """A template block's entity lists: a trigger-based block's `triggers` are not entities."""
-    return [entities for kind, entities in block.items() if kind != "triggers"]
+    return [entities for kind, entities in block.items() if kind not in ("triggers", "variables")]
 
 
 def defined_entities(package) -> set[str]:
@@ -435,12 +471,26 @@ def test_demo_list_items_carry_a_room_slug():
 
 
 def test_room_slugs_do_not_change_the_render(tmp_path):
-    """`room:` is the join key for scenes (scenes/README.md); the templates ignore it."""
+    """`room:` is the join key for scenes (scenes/README.md); the templates ignore it, but for Ramka NG's
+    lights and covers, which carry it (the Home page shows the screen's room's devices)."""
     without = demo_inputs()
     for key in ROOM_LISTS:
         for item in without[key]:
             item.pop("room")
-    assert texts(tmp_path / "with", demo_inputs()) == texts(tmp_path / "without", without)
+    ng = lambda name: name.startswith("ramka-ng.")
+    with_room, without_room = texts(tmp_path / "with", demo_inputs()), texts(tmp_path / "without", without)
+    # The preview's NG views hold the same cards as the NG dashboard: compared there, below.
+    classic = lambda files: {k: (without_ng_previews(yaml.safe_load(v)) if k.startswith("ramka-preview.") else v)
+                             for k, v in files.items() if not ng(k)}
+    assert classic(with_room) == classic(without_room)
+    for name in filter(ng, with_room):
+        a, b = yaml.safe_load(with_room[name]), yaml.safe_load(without_room[name])
+        for view_a, view_b in zip(a["views"], b["views"]):
+            card_a, card_b = view_a["cards"][0], view_b["cards"][0]
+            for key in ("lights", "covers"):
+                assert [i.pop("room") for i in card_a[key]] == [i["room"] for i in demo_inputs()[key]]
+                assert [i.pop("room") for i in card_b[key]] == [None] * len(card_b[key])
+        assert a == b
 
 
 # ---- 0.2.0: optional pages and the screen (SPEC-011 sections 6.2, 7.4) ------------------------
@@ -1016,7 +1066,7 @@ def ha_value(template, **kwargs):
 
 def helpers(package) -> dict[str, dict]:
     return {f"{domain}.{key}": value or {} for domain in ("input_boolean", "input_number", "input_select")
-            for key, value in (package.get(domain) or {}).items()}
+            for key, value in (package.get(domain) or {}).items() if "_ng_" not in key}  # Ramka NG helpers: tests/test_ramka_ng.py
 
 
 def reset_script(package):
@@ -1104,7 +1154,7 @@ def plain(tmp_path_factory):
 
 def expand(pattern: str) -> set[str]:
     """`a_{b,c}` -> {a_b, a_c}; <prefix> -> ramka."""
-    pattern = pattern.replace("<prefix>", "ramka")
+    pattern = pattern.replace("<prefix>", "ramka").replace("<s>", "{wall,ipad}")
     match = re.search(r"\{([^{}]*)\}", pattern)
     if not match:
         return {pattern}
@@ -1126,7 +1176,9 @@ def test_settings_helpers_stable_ids(plain, demo):
                                 re.split(r",\s*(?![^{]*\})", manifest["provides"]["automations"].split(", with")[0])))
     rendered = defined_entities(demo["package.yaml"])
     assert {e for e in rendered if not e.startswith("automation.")} <= provided
-    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_screen_client_failed", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} <= automations
+    automations_rendered = {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")}
+    # The NG automations (SPEC-072) are listed after "with ng also" in the manifest.
+    assert automations_rendered - {"ramka_charger_failed", "ramka_battery_hot", "ramka_screen_client_failed", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} - {e for e in automations_rendered if e.startswith("ramka_ng_")} <= automations
     assert "with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync," in manifest["provides"]["automations"]
     assert "audition" not in json.dumps(manifest["provides"]) and "audition" not in json.dumps(demo["package.yaml"])
 
@@ -1372,9 +1424,10 @@ def test_fallbacks_equal_the_defaults(tmp_path, demo):
     for text, defaults in cases:
         found = FALLBACK.findall(text)
         assert {e for e, _ in found} >= {f"input_number.ramka_{k}" for k in PRESENCE_NUMBERS}
-        # State helpers (the plant page on screen) are no settings and have no default.
+        # State helpers (the plant page on screen) are no settings and have no default; nor are the NG
+        # screens' helpers (SPEC-072), seeded by their own automation.
         for entity, fallback in found:
-            if entity not in STATE_HELPERS:
+            if entity not in STATE_HELPERS and "_ng_" not in entity:
                 assert float(fallback) == float(defaults[entity]), entity
 
 
@@ -1839,8 +1892,10 @@ NOT_CONFIGURED = [("climate", "climate"), ("air", "air"), ("plants", "plants"), 
 
 def settings_views(dashboard, subviews=False) -> dict[str, dict]:
     """A dashboard's views by path; the settings pages only, unless `subviews`: a sub-view (the music
-    sensor's, SPEC-025) is no page of its own, no tab, no preview tab, no page Reset of the table."""
-    return {view["path"]: view for view in dashboard["views"] if subviews or not view.get("subview")}
+    sensor's, SPEC-025) is no page of its own, no tab, no preview tab, no page Reset of the table. The
+    Ramka NG page (path ng, with `ng`) is left out: its own rules are tests/test_ramka_ng.py's."""
+    return {view["path"]: view for view in dashboard["views"]
+            if (subviews or not view.get("subview")) and view["path"] != "ng"}
 
 
 def view_cards(view):
@@ -1904,7 +1959,7 @@ def test_settings_dashboard_pages_per_language(demo):
         t = settings_texts(lang)
         assert dashboard["title"] == t["ui.settings.title"]
         assert "kiosk_mode" not in dashboard
-        assert [v["path"] for v in dashboard["views"]] == SETTINGS_PAGES[:-1] + [LIVE_VIEW, SENSOR_VIEW, "about"], lang
+        assert [v["path"] for v in dashboard["views"]] == SETTINGS_PAGES[:-1] + [LIVE_VIEW, SENSOR_VIEW, "ng", "about"], lang
         for view in settings_views(dashboard).values():
             assert view["title"] == t[f"ui.settings.pages.{view['path']}"], (lang, view["path"])
             assert view["type"] == "sections" and "theme" not in view
@@ -4983,6 +5038,12 @@ def test_hifisync_opt_in_only_enriches_the_live_player_gesture_card(tmp_path):
             "view": "binary_sensor.ramka_music_view",
         }
         assert enabled[key] == original[key]
+        # Ramka NG's media carries the same switch (pages plan, Task 1).
+        ng = f"ramka-ng.{lang}.yaml"
+        for view in enabled[ng]["views"]:
+            assert view["cards"][0]["media"].pop("hifisync") == {"enabled": True, "listeners": None}
+        for view in original[ng]["views"]:
+            assert view["cards"][0]["media"].pop("hifisync") == {"enabled": False, "listeners": None}
     assert enabled == original
 
 
