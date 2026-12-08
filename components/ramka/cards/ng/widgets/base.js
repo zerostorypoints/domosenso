@@ -27,6 +27,8 @@ export const CARD_CSS = `
   -webkit-tap-highlight-color: transparent; }
 :host([data-go]) { cursor: pointer; }
 * { box-sizing: border-box; }
+/* A [hidden] element stays hidden even where the widget's own rule gives it a display (the music chip's inline-flex). */
+[hidden] { display: none !important; }
 .w { display: contents; }
 .ct { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .ct b { font-size: var(--t-title); font-weight: 600; white-space: nowrap; }

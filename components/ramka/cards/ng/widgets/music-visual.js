@@ -6,6 +6,9 @@
 // a card defined later replaces it. Never an error card, never a JS error.
 //
 //   mount(host, ctx, { visual?: media.visual_options, player, loudness?: false }) -> {update(ctx), onHass(hass), destroy(), entities}
+// `loudness: false` leaves the card's `loudness` out of its config (the screen prints the room's level
+// itself); the card accepts no other way to drop it (an empty entity is rejected). A card that rejects
+// its config anyway gives way to the wave, never to Home Assistant's error card.
 // The hosted card gets every hass (onHass): its sources change many times a second.
 import { visualWanted } from "../../lib/now-playing.js";
 import { mountHosted } from "../shell/hosted.js";
@@ -66,13 +69,15 @@ export function mount(host, ctx, opts = {}) {
       hosted?.destroy();
       hosted = null;
       el.replaceChildren();
-      // `loudness: false`: the screen prints the room's level itself, the card's own number would repeat it.
-      const cfg = !next ? null : opts.loudness === false && visual[next].loudness ? { ...visual[next], loudness: { ...visual[next].loudness, entity: "" } } : visual[next];
-      if (next) hosted = mountHosted(el, visual[next].type, cfg, ctx.hass, { empty: "" });
-      else el.innerHTML = WAVE;
+      if (next) {
+        const { loudness, ...rest } = visual[next];
+        const cfg = opts.loudness === false ? rest : visual[next];
+        const failed = () => { if (dead || key !== next) return; el.innerHTML = WAVE; el.dataset.visual = "wave"; };
+        hosted = mountHosted(el, visual[next].type, cfg, ctx.hass, { empty: "", onFail: failed });
+      } else el.innerHTML = WAVE;
     }
     el.toggleAttribute("data-playing", ctx.state(opts.player).value === "playing");
-    el.dataset.visual = key ?? "wave";
+    el.dataset.visual = el.querySelector("svg.sines") ? "wave" : key;
   }
 
   sync();

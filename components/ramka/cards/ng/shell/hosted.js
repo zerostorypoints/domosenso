@@ -3,11 +3,15 @@
 // its custom element is defined; it gets every hass the page gets. A card that is not installed (its
 // element not defined after `wait` ms), or one that throws on its config, leaves the `empty` line in
 // its place, never an error card or a JS error; a card defined later still replaces the line.
+// Home Assistant's createCardElement does not throw on a config the card rejects: it returns its own
+// error card (hui-error-card). An element that is not the card asked for is that failure too.
+// `onFail` is told when the card could not be created (its config or its hass setter threw), so the
+// caller may draw its own fallback in place of the empty line.
 //
-//   mountHosted(host, type, config, hass, {empty?: text, wait?: ms}) -> {update(hass), destroy()}
+//   mountHosted(host, type, config, hass, {empty?: text, wait?: ms, onFail?: () => void}) -> {update(hass), destroy()}
 const WAIT_MS = 3000;
 
-export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_MS } = {}) {
+export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_MS, onFail } = {}) {
   const name = String(type ?? "").replace(/^custom:/, "");
   let card = null, line = null, dead = false, timer = null;
 
@@ -27,10 +31,13 @@ export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_
       if (dead) return;
       if (helpers?.createCardElement) el = helpers.createCardElement(full);
       else { el = document.createElement(name); el.setConfig?.(full); }
+      if (el?.localName !== name) throw new Error(`not ${name}`);
       // A card whose hass setter throws is as broken as one whose config does: the empty line, no JS error.
       el.hass = hass;
     } catch {
+      if (dead) return;
       showEmpty();
+      onFail?.();
       return;
     }
     if (dead) return;

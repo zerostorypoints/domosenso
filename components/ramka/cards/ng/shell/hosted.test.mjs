@@ -84,3 +84,31 @@ test("a card whose hass setter throws leaves the empty line, not an error", asyn
   assert.equal(host.querySelector("angry-hass-card"), null);
   assert.equal(host.querySelector(".hosted-empty")?.textContent, "none");
 });
+
+// Home Assistant's createCardElement does not throw on a bad config: it returns its error card
+// (hui-error-card, a dark-red bar with an icon). That is a failure too: the empty line and onFail.
+test("Home Assistant's error card for a rejected config is never shown: the empty line and onFail", async () => {
+  customElements.define("picky-plan-card", class extends HTMLElement { setConfig(c) { if (c.bad) throw new Error("bad"); } set hass(_) {} });
+  const host = document.createElement("div");
+  let failed = 0;
+  window.loadCardHelpers = async () => ({ createCardElement: (c) => {
+    const tag = c.type.replace(/^custom:/, "");
+    try { const e = document.createElement(tag); e.setConfig(c); return e; } catch { return document.createElement("hui-error-card"); }
+  } });
+  try {
+    mountHosted(host, "custom:picky-plan-card", { bad: true }, {}, { empty: "none", onFail: () => { failed += 1; } });
+    await settle();
+    assert.equal(host.querySelector("hui-error-card"), null);
+    assert.equal(host.querySelector(".hosted-empty")?.textContent, "none");
+    assert.equal(failed, 1);
+  } finally { delete window.loadCardHelpers; }
+});
+
+test("a setConfig that throws calls onFail too", async () => {
+  customElements.define("bad-plan-card-2", class extends HTMLElement { setConfig() { throw new Error("bad"); } });
+  const host = document.createElement("div");
+  let failed = 0;
+  mountHosted(host, "custom:bad-plan-card-2", {}, {}, { empty: "", onFail: () => { failed += 1; } });
+  await settle();
+  assert.equal(failed, 1);
+});

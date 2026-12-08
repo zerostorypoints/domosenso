@@ -7,6 +7,9 @@ import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages, pageOf } from "../shell/pages.js";
 import "../ramka-app.js";
 import { AMBIENT_MUSIC } from "./ambient-music.js";
+import { CARD_CSS } from "../widgets/base.js";
+import { normaliseConfig } from "../../../../audio-sensor/cards/lib/config.js";
+import { FLAVOUR_KINDS } from "../../../../audio-sensor/cards/lib/flavours/index.js";
 
 const REAL = { ambient: pageOf("ambient"), music: pageOf("music"), "ambient-music": pageOf("ambient-music") };
 
@@ -192,15 +195,21 @@ test("a tap on the music screen opens Music in the Dashboard", () => {
 });
 
 // The maintainer's tablet showed the player's label three times and the level twice.
+// The fake wave card validates its config as audio-sensor's ambient-wave-card does (normaliseConfig):
+// a config it rejects became Home Assistant's error card on the tablet.
+customElements.define("amus-wave-card", class extends HTMLElement {
+  setConfig(c) { normaliseConfig(c, FLAVOUR_KINDS); this.config = c; }
+  set hass(h) { this._h = h; }
+});
+const VISUAL = { select: "input_select.r_music_visual", live: "input_boolean.r_music_live",
+  spectrum: { type: "custom:amus-wave-card", source: { kind: "spectrum", entity: "sensor.music_spectrum" },
+    loudness: { entity: "sensor.music_level", show: "input_boolean.r_music_loudness" } } };
+const VISUAL_ON = { "input_select.r_music_visual": st("spectrum"), "input_boolean.r_music_live": st("on"),
+  "input_boolean.r_music_loudness": st("on"), "sensor.music_level": st("54", { unit_of_measurement: "dB" }) };
+
 test("takeover: no 'Playing on <label>' sentence, no chip repeating the label, the level only once", () => {
-  customElements.define("amus-wave-card", class extends HTMLElement { setConfig(c) { this.config = c; } set hass(h) { this._h = h; } });
-  const visual = { select: "input_select.r_music_visual", live: "input_boolean.r_music_live",
-    spectrum: { type: "custom:amus-wave-card", source: { kind: "spectrum", entity: "sensor.music_spectrum" },
-      loudness: { entity: "sensor.music_level", show: "input_boolean.r_music_loudness" } } };
-  const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: visual } };
-  let hass = hassOf({ playing: true, over: {
-    "input_select.r_music_visual": st("spectrum"), "input_boolean.r_music_live": st("on"),
-    "input_boolean.r_music_loudness": st("on"), "sensor.music_level": st("54", { unit_of_measurement: "dB" }) } });
+  const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: VISUAL } };
+  const hass = hassOf({ playing: true, over: VISUAL_ON });
   const app = appOf(hass, config);
   assert.equal(stepOf(app), "ambient-music");
   const now = $(app, '[data-widget="music-now"]').shadowRoot;
@@ -210,8 +219,36 @@ test("takeover: no 'Playing on <label>' sentence, no chip repeating the label, t
   assert.equal(now.querySelector(".tt").textContent, "Slow Tide");
   assert.match(now.querySelector(".lvl").textContent, /^54 dB in the room$/);
   const card = now.querySelector("amus-wave-card");
-  assert.ok(card);
-  assert.equal(card.config.loudness?.entity ?? "", "");
+  assert.ok(card, "the wave card, not an error card or the fallback");
+  assert.equal(card.config.loudness, undefined);
+});
+
+// A [hidden] element in a widget's shadow root stays hidden even where a rule gives it a display
+// (the chip's .where is inline-flex): on the tablet the hidden chip still showed.
+test("every widget's shadow root hides [hidden], whatever display its own rule gives", () => {
+  assert.match(CARD_CSS, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+});
+
+test("the takeover hands the wave card the Music page's config, the loudness left out", () => {
+  const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: VISUAL } };
+  const takeover = appOf(hassOf({ playing: true, over: VISUAL_ON }), config);
+  const inTakeover = $(takeover, '[data-widget="music-now"]').shadowRoot.querySelector("amus-wave-card").config;
+  document.body.replaceChildren();
+  const page = appOf(hassOf({ playing: true, over: { ...VISUAL_ON, "input_select.r_ui": st("dashboard"), "input_text.r_page": st("music") } }), config);
+  const onPage = page.shadowRoot.querySelector('[data-widget="music-now"]').shadowRoot.querySelector("amus-wave-card").config;
+  const { loudness, ...rest } = onPage;
+  assert.deepEqual(loudness, VISUAL.spectrum.loudness);
+  assert.deepEqual(inTakeover, rest);
+  assert.doesNotThrow(() => normaliseConfig(inTakeover, FLAVOUR_KINDS));
+});
+
+test("takeover: the music bleeds under the header, as the Photos screen does", () => {
+  const app = appOf(hassOf({ playing: true }));
+  assert.equal(stepOf(app), "ambient-music");
+  assert.ok($(app, ".stage").hasAttribute("data-bleed"));
+  assert.ok($(app, '.amus [data-widget="music-now"]').hasAttribute("data-bleed"));
+  const css = [...app.shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join("\n");
+  assert.match(css, /\.amus\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0/);
 });
 
 test("takeover: a chip stays when it says something other than the label or the title", () => {
@@ -221,4 +258,15 @@ test("takeover: a chip stays when it says something other than the label or the 
   const now = $(app, '[data-widget="music-now"]').shadowRoot;
   assert.equal(now.querySelector(".where").hidden, false);
   assert.equal(now.querySelector(".where span").textContent, "Naim Uniti Star");
+});
+
+test("a wave card that rejects its config gives way to the simple wave, never an error card", () => {
+  customElements.define("amus-bad-card", class extends HTMLElement { setConfig() { throw new Error("bad"); } });
+  const visual = { ...VISUAL, spectrum: { ...VISUAL.spectrum, type: "custom:amus-bad-card" } };
+  const config = { ...CONFIG, media: { ...CONFIG.media, visual_options: visual } };
+  const app = appOf(hassOf({ playing: true, over: VISUAL_ON }), config);
+  const vis = $(app, '[data-widget="music-now"]').shadowRoot.querySelector(".vis");
+  assert.ok(vis.querySelector("svg.sines"));
+  assert.equal(vis.dataset.visual, "wave");
+  assert.equal(vis.querySelector("amus-bad-card, hui-error-card"), null);
 });

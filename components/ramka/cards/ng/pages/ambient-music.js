@@ -9,6 +9,10 @@
 //   the screen it left;
 // - rotation: as the `music` step of the rotation list while the player plays.
 // Neither writes a helper. The page exists only with a media player in the card config.
+//
+// The screen bleeds as the Photos screen does: the card's blurred cover reaches the stage's edges and
+// the header lies on it under the same scrim; the cover, the track, the progress and the strip stay
+// where the page would put them (the stage's --page-* edges and the header's row as padding).
 import { registerPage } from "../shell/pages.js";
 import * as nowCard from "../widgets/music-now.js";
 import * as hifiCard from "../widgets/music-hifi.js";
@@ -19,7 +23,9 @@ import { MUSIC, available, hifiOn } from "./music.js";
 export { musicMode, musicHelperIds };
 
 const CSS = `
-.amus { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); cursor: pointer; }
+.amus { position: absolute; inset: 0; z-index: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); cursor: pointer; }
+.amus > [data-widget] { padding: calc(var(--page-top) + var(--h-amb-head) + var(--page-gap)) var(--page-edge) var(--page-edge); }
+.amus > [data-widget="music-now"] { border-radius: 0; box-shadow: none; }
 .amus > * { min-width: 0; min-height: 0; }
 .amus > [hidden] { display: none; }
 .amus [data-widget="music-hifi"] > div { height: 100%; }
@@ -32,6 +38,7 @@ let LIVE = null;
 export const MUSIC_STEP = "music";
 
 export const AMBIENT_MUSIC = {
+  bleed: true,
   available,
   title: (ctx) => ctx.t("ng.rail.music"),
   views: (ctx) => (hifiOn(ctx) ? 3 : 1),
@@ -48,6 +55,7 @@ export const AMBIENT_MUSIC = {
 
     const nowEl = document.createElement("div");
     nowEl.dataset.widget = "music-now";
+    nowEl.dataset.bleed = "";
     const hifiEl = document.createElement("div");
     hifiEl.dataset.widget = "music-hifi";
     hifiEl.hidden = true;

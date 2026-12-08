@@ -44,8 +44,11 @@ const APP_CSS = `
 .stage[data-ui="ambient"] .side { display: none; }
 .side { min-height: 0; display: flex; }
 .side .rail { flex: 1; }
-.page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: 12px; padding: 18px 16px 16px 2px; min-width: 0; min-height: 0; position: relative; }
-.stage[data-ui="ambient"] .page { padding-left: 16px; grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
+/* The page's edges and the gap under the header, named so a screen that bleeds (pages/ambient-music.js)
+   can keep its content where the page would put it. */
+.stage { --page-top: 18px; --page-edge: 16px; --page-gap: 12px; }
+.page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: var(--page-gap); padding: var(--page-top) var(--page-edge) var(--page-edge) 2px; min-width: 0; min-height: 0; position: relative; }
+.stage[data-ui="ambient"] .page { padding-left: var(--page-edge); grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
 .body { position: relative; min-width: 0; min-height: 0; }
 /* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
    overlay on it with a scrim at the top. */
