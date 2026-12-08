@@ -142,9 +142,16 @@ export const TOKENS = {
     "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
     // Header controls' height (the attention pill, the switch, Ambient's Controls icon: a touch target).
     "--h-ctl": "44px",
-    // Ambient's header: its row (the title alone, so lower than two lines), the room between its
-    // items, and the clock's weight (Geist, both modes).
-    "--h-amb-head": "72px", "--gap-amb-head": "32px", "--w-clock": "500",
+    // Ambient's header: its row (as tall as the clock's line, so the clock never reaches into the
+    // body), the room between its items, the room under it, and the clock's weight (Geist, both modes).
+    "--h-amb-head": "52px", "--gap-amb-head": "32px", "--gap-amb-below": "24px", "--w-clock": "500",
+    // The page's inset, one per mode: the distance from the screen's edge (the rail's, in the
+    // Dashboard) to the content's outer edges, and so to the header's title and clock, on every page
+    // and every Ambient screen, the ones that bleed too.
+    "--inset-amb": "24px", "--inset-dash": "16px",
+    // Ambient's alert pill (filled coral, dark text): its icon and count, bold, read from across the
+    // room; never taller than the clock's capitals (Geist's are 0.7 em).
+    "--t-amb-alert": "26px", "--h-amb-alert": "38px",
     // Ambient's own screens (pages/ambient-*.js: climate, air, photos, calendar), built to be read
     // from a distance; near the sofa these sizes, across the room FAR_LARGE's.
     "--v-scr-temp": "64px", "--v-scr-co2": "76px", "--t-scr-name": "22px", "--t-scr-line": "20px",
@@ -158,8 +165,6 @@ export const TOKENS = {
     "--t-scr-min": "18px", "--h-scr-curve": "76px", "--t-scr-room": "28px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
     "--photo-blur": "36px", "--photo-dim": ".55",
-    // The attention pill's quiet surface: a little coral over the header's background.
-    "--attn-bg": "color-mix(in oklab, var(--alert) 11%, var(--bg))",
   },
 };
 
@@ -178,6 +183,8 @@ export const FAR_LARGE = {
   "--v-hero-far": "156px", "--v-out-far": "60px", "--v-co2-far": "76px",
   "--t-title-far": "26px", "--t-label-far": "24px", "--t-main-far": "32px",
   "--t-amb-title": "42px",
+  // The header across the room: the row as tall as the 64 px clock, the alert pill 28 px in 44.
+  "--h-amb-head": "64px", "--t-amb-alert": "28px", "--h-amb-alert": "44px",
   // Ambient's screens across the room: a room's temperature ~80 px, names 28, lines 24, an event's
   // time 36 and title 44.
   "--v-scr-temp": "84px", "--v-scr-co2": "96px", "--t-scr-name": "28px", "--t-scr-line": "24px",
@@ -222,13 +229,18 @@ export const lookOf = (v) => (LOOK_IDS.includes(v) ? v : DEFAULT_LOOK);
 // trying one), the screen's look helper, the card config's `look`; else the default.
 export const resolveLook = (...candidates) => candidates.find((v) => LOOK_IDS.includes(v)) ?? DEFAULT_LOOK;
 
-// One look's colours for a theme, with what is derived from them: --card (= --card-bg) and
-// --shadow-card (the card's shadow, its hairline and its top highlight).
+// What stands on coral (--alert filled: the attention pill): near black in every look and theme,
+// so the pill reads the same by day and by night.
+const ON_ALERT = "#141414";
+
+// One look's colours for a theme, with what is derived from them: --card (= --card-bg),
+// --shadow-card (the card's shadow, its hairline and its top highlight) and --on-alert.
 export function lookTokens(look, theme) {
   const set = LOOKS[lookOf(look)][theme === "light" ? "day" : "night"];
   return {
     ...set,
     "--card": set["--card-bg"],
+    "--on-alert": ON_ALERT,
     "--shadow-card": `${set["--card-shadow"]}, inset 0 0 0 1px ${set["--card-edge"]}, inset 0 1px 0 ${set["--card-highlight"]}`,
   };
 }
@@ -241,8 +253,9 @@ const FONT_STACK = {
 
 const decls = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v};`).join(" ");
 
-// Placement changes sizes, never places: the clock is 30 in the Dashboard, 64 in Ambient, 84 across the room.
-export const clockSize = (ui, placement) => (ui === "ambient" ? (placement === "far" ? 84 : 64) : 30);
+// Placement changes sizes, never places: the clock is 30 in the Dashboard, 52 in Ambient, 64 across
+// the room (84 crowded the content on a wall tablet).
+export const clockSize = (ui, placement) => (ui === "ambient" ? (placement === "far" ? 64 : 52) : 30);
 
 // The font setting picks the stack (geist, system, own); without one the Ramka's own Geist.
 // Ambient across the room adds FAR_AMBIENT and FAR_LARGE over the scale.

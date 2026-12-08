@@ -40,7 +40,7 @@ test("the label: one item its own short label, more '{count} alerts'", () => {
   assert.deepEqual(pillLabel(ctx, [item("a", null), item("b", null)]), { text: "2 alerts", count: 2, compact: false });
   const html = pillHtml(ctx, [item("a", null), item("b", null), item("c", null)]);
   assert.match(html, /<span class="lbl">3 alerts<\/span><span class="n">3<\/span>/);
-  assert.match(html, /<i class="dot"><\/i>/);
+  assert.doesNotMatch(html, /class="dot"/);
   assert.doesNotMatch(html, /data-compact/);
 });
 
@@ -80,19 +80,22 @@ test("markCompact: a page title cut short beside the pill turns the pill compact
   assert.ok(host.querySelector(".attn").hasAttribute("data-compact"));
 });
 
-test("proportions: the pill is as tall as Ambient's Controls icon, body type, an 18 px icon, a quiet coral tint", () => {
+test("proportions: a filled coral pill, dark text; in Ambient its icon and count bold at the alert size, as tall as the clock's capitals", () => {
   const rule = (css, sel) => css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]="]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m"))?.[2] ?? "";
   const height = (r) => r.match(/(?:^|[;\s])height:\s*([^;]+);/)?.[1].trim();
   assert.equal(height(rule(HEADER_CSS, ".cbtn")), "var(--h-ctl)");
   assert.equal(height(rule(PILL_CSS, ".attn")), "var(--h-ctl)");
-  assert.equal(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn'), "");
   assert.match(rule(PILL_CSS, ".attn"), /font-size:\s*var\(--t-body\)/);
-  assert.doesNotMatch(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn'), /font-size/);
+  assert.match(rule(PILL_CSS, ".attn"), /background:\s*var\(--alert\)/);
+  assert.match(rule(PILL_CSS, ".attn"), /color:\s*var\(--on-alert\)/);
+  assert.match(rule(PILL_CSS, ".attn"), /font-weight:\s*600/);
   assert.match(rule(PILL_CSS, ".attn svg.i"), /width:\s*18px;\s*height:\s*18px/);
-  assert.match(rule(PILL_CSS, ".attn"), /background:\s*var\(--attn-bg\)/);
-  const pct = Number(TOKENS.scale["--attn-bg"].match(/var\(--alert\)\s*(\d+)%/)?.[1]);
-  assert.ok(pct >= 10 && pct <= 12, `coral tint ${pct}%`);
-  assert.match(TOKENS.scale["--attn-bg"], /var\(--bg\)/);
+  const amb = rule(PILL_CSS, '.stage[data-ui="ambient"] .attn');
+  assert.equal(height(amb), "var(--h-amb-alert)");
+  assert.match(amb, /font-size:\s*var\(--t-amb-alert\)/);
+  assert.match(amb, /font-weight:\s*700/);
+  assert.match(rule(PILL_CSS, '.stage[data-ui="ambient"] .attn svg.i'), /width:\s*1em;\s*height:\s*1em/);
+  assert.equal(TOKENS.scale["--attn-bg"], undefined);
 });
 
 test("in Ambient the pill is its icon and the count, never the words; the Dashboard keeps the label", () => {
@@ -103,5 +106,5 @@ test("in Ambient the pill is its icon and the count, never the words; the Dashbo
   assert.match(html, /<span class="n">2<\/span>/);
   assert.match(html, /aria-label="2 alerts"/);
   assert.doesNotMatch(pillHtml({ ...ctxOf([item("a", null)]), ui: "dashboard" }, [item("a", null)]), /data-compact/);
-  assert.match(PILL_CSS, /\.stage\[data-ui="ambient"\] \.attn \.dot \{\s*display:\s*none/);
+  assert.doesNotMatch(PILL_CSS, /\.dot/);
 });

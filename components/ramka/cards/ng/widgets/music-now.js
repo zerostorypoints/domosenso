@@ -63,6 +63,10 @@ const CSS = `
 .wave .lvl { font-size: var(--t-body); color: var(--muted); white-space: nowrap; }
 .wave .lvl b { font-size: var(--v-xs); font-weight: 400; color: var(--text); }
 :host([data-variant="ambient"]) .pl { --cover: min(420px, 100%); gap: 40px; }
+/* The takeover (pages/ambient-music.js) bleeds: its padding is already the page's edges, so the cover,
+   the texts and the level strip stand on the header's title and clock. */
+:host([data-bleed]) .pl { padding-left: 0; padding-right: 0; }
+:host([data-bleed]) .wave { padding: 0; }
 :host([data-variant="ambient"]) .tt { font-size: var(--v-l); }
 :host([data-orient="portrait"]) .pl { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; align-content: center; --cover: min(320px, 100%); }
 :host([data-orient="portrait"]) .pl .art { width: var(--cover); }

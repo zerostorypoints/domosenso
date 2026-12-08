@@ -1,8 +1,9 @@
 // The header: the page's title and its sentence of state on the left; on the right, in this order,
 // the attention pill, the page's own switch (Dashboard) or the Controls entry (Ambient), the
-// weather and the time. In Ambient the same header is larger (a 34 px title, 42 across the room,
-// the clock token) and quieter, so it reads from a distance: the title alone (no sentence), the
-// pill its icon and count, Controls a bare sliders icon, wider gaps. The clock is Geist at
+// weather and the time. The header has no inset of its own: the page's (the mode's one inset token)
+// puts the title and the clock on the content's outer edges. In Ambient the same header is larger
+// (a 34 px title, 42 across the room, the clock token: 52, 64 across the room) and quieter, so it reads from a distance: the title alone (no sentence), the
+// pill its icon and count on filled coral, Controls a bare sliders icon, wider gaps. The clock is Geist at
 // --w-clock (500) with tabular figures in both modes.
 import { formatDate } from "../../lib/i18n.js";
 import { esc, value } from "../widgets/base.js";
@@ -42,7 +43,7 @@ export function headerHtml(ctx, { page, items, now }) {
 }
 
 export const HEADER_CSS = `
-.top { display: flex; align-items: center; gap: 16px; padding: 0 4px; min-width: 0; }
+.top { display: flex; align-items: center; gap: 16px; padding: 0; min-width: 0; }
 .tl { display: flex; align-items: baseline; gap: 16px; min-width: 0; flex: 1 1 auto; }
 .top h1 { margin: 0; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top p { margin: 0; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -50,7 +51,7 @@ export const HEADER_CSS = `
 .right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 1 auto; min-width: auto; }
 .wx { display: flex; align-items: center; gap: 8px; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; flex: none; }
 .wx svg.i { width: 20px; height: 20px; }
-.time { font-size: var(--t-clock); font-weight: var(--w-clock); letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+.time { font-size: var(--t-clock); line-height: 1; font-weight: var(--w-clock); letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
 .seg { display: flex; background: var(--seg-track); border-radius: var(--r-ctl); padding: 4px; flex: none; }
 .seg button { font: inherit; font-size: var(--t-ctl); color: var(--muted); background: none; border: 0; padding: 9px 16px; border-radius: 11px; cursor: pointer; white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--seg-selected-bg); color: var(--seg-selected-fg); font-weight: 600; box-shadow: var(--shadow-ctl); }

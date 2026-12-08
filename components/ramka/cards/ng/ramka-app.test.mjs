@@ -107,6 +107,20 @@ test("Ambient's header is quiet: the title alone, the pill its count, Controls a
   assert.match(rule('.stage[data-ui="ambient"] .page'), /grid-template-rows:\s*var\(--h-amb-head\)/);
 });
 
+test("one inset per mode: the page's edges and the header's are the mode's inset token, the header adds none", () => {
+  const app = appOf(hassOf());
+  const css = [...app.shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join("\n");
+  // Every rule for the selector, joined (a selector may have more than one).
+  const rule = (sel) => [...css.matchAll(new RegExp(`(^|\\})\\s*${sel.replace(/[.[\]="]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "gm"))].map((m) => m[2]).join(" ");
+  assert.match(rule(".stage"), /--page-edge:\s*var\(--inset-dash\)/);
+  assert.match(rule('.stage[data-ui="ambient"]'), /--page-edge:\s*var\(--inset-amb\)/);
+  assert.match(rule('.stage[data-ui="ambient"]'), /--page-gap:\s*var\(--gap-amb-below\)/);
+  // Both sides take the edge (the Dashboard's left from the rail), so the title and the clock sit on the content's edges.
+  assert.match(rule(".page"), /padding:\s*var\(--page-top\) var\(--page-edge\) var\(--page-edge\);/);
+  assert.match(rule(".top"), /padding:\s*0;/);
+  assert.match(rule(".time"), /line-height:\s*1;/);
+});
+
 test("the clock is Geist at --w-clock (500) with tabular figures, in both modes", () => {
   const app = appOf(hassOf());
   const css = [...app.shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join("\n");
@@ -355,7 +369,7 @@ test("theme, ui and placement and the font set the tokens", () => {
   const app = appOf(hass, { ...CONFIG, look: "sharp" });
   const tokens = app.shadowRoot.querySelector("style[data-tokens]").textContent;
   assert.match(tokens, /--bg:\s*#EEF0F2/);
-  assert.match(tokens, /--t-clock:\s*84px/);
+  assert.match(tokens, /--t-clock:\s*64px/);
   assert.match(tokens, /--font:\s*system-ui/);
 });
 

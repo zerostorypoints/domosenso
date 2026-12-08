@@ -10,7 +10,10 @@
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
 // settings-{night,day}-<W>x<H>. `empty` is Ambient far with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
-// paused music and a long condition (the harness fails when a card cuts a text off).
+// paused music and a long condition (the harness fails when a card cuts a text off);
+// header-ambient-<screen>-<W>x<H> and header-dash-<page>-<W>x<H> every Ambient screen and Dashboard
+// page with two alerts: the harness fails when the title, the clock or the content is off the mode's
+// inset, and the run fails when the title's or the clock's offset differs between screens of a mode.
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -23,6 +26,11 @@ const HARNESS = "/components/ramka/cards/ng/testing/harness.html";
 export const SIZES = ["1100x720", "1280x800", "1180x820", "820x1180"];
 export const SHORT_SIZES = ["1100x640", "1100x680"];
 export const THEMES = { night: "dark", day: "light" };
+// The header's inset: the wall tablet's WebView and portrait; every Ambient screen (music is the
+// takeover, the others with the player paused) and every Dashboard page.
+export const HEADER_SIZES = ["1100x680", "820x1180"];
+export const HEADER_SCREENS = ["overview", "climate", "air", "photos", "calendar", "music"];
+export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 
 // Every case: {name, query, width, height}.
@@ -44,6 +52,17 @@ export function matrix() {
     for (const s of SHORT_SIZES) {
       const [width, height] = size(s);
       cases.push({ name: `ambient-short-${mode}-${s}`, query: { ui: "ambient", placement: "far", theme, music: "paused", cond: "partlycloudy" }, width, height });
+    }
+  }
+  for (const s of HEADER_SIZES) {
+    const [width, height] = size(s);
+    for (const screen of HEADER_SCREENS) {
+      const query = { ui: "ambient", placement: "far", theme: "dark", attn: "2",
+        ...(screen === "music" ? {} : { music: "paused" }), ...(screen === "overview" || screen === "music" ? {} : { screen }) };
+      cases.push({ name: `header-ambient-${screen}-${s}`, query, width, height });
+    }
+    for (const page of HEADER_PAGES) {
+      cases.push({ name: `header-dash-${page}-${s}`, query: { ui: "dashboard", page, placement: "near", theme: "dark", attn: "2" }, width, height });
     }
   }
   for (const [mode, theme] of Object.entries(THEMES)) {
@@ -94,6 +113,35 @@ export function parseVerdict(dom) {
   if (title === "OK") return { ok: true, message: "" };
   if (title.startsWith("ERR:")) return { ok: false, message: title.slice(4).trim() };
   return { ok: false, message: title ? `page never settled (title "${title}")` : "no title in the page" };
+}
+
+// The header's figures the harness wrote into a meta tag ({ui, title, clock, ...}), or null.
+export function parseHeader(dom) {
+  const m = /<meta name="ramka-header" content="([^"]*)"/.exec(dom);
+  if (!m) return null;
+  try { return JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")); } catch { return null; }
+}
+
+// Every screen of a mode at one size puts the title and the clock at the same distance from the
+// edges: one line per figure that differs, naming each case's value. A screen without a title (the
+// photo) has title null and is left out of the title's comparison.
+export function headerMismatches(results) {
+  const groups = new Map();
+  for (const r of results) {
+    if (!r.header) continue;
+    const key = `${r.header.ui} ${r.size}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  const out = [];
+  for (const [key, rs] of groups) {
+    for (const k of ["title", "clock"]) {
+      const seen = rs.filter((r) => r.header[k] != null);
+      const values = seen.map((r) => r.header[k]);
+      if (values.length && Math.max(...values) - Math.min(...values) > 1) out.push(`${key} ${k}: ${seen.map((r) => `${r.name} ${r.header[k]}`).join(", ")}`);
+    }
+  }
+  return out;
 }
 
 export function findChrome(env = process.env, exists = fs.existsSync, platform = process.platform) {
@@ -147,6 +195,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-"));
   const { server, base } = await serve();
   const failures = [];
+  const headers = [];
   try {
     for (const c of cases) {
       const url = caseUrl(base, c);
@@ -157,7 +206,12 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
       const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
       const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;
       if (!shotOk || !verdict.ok) failures.push({ name: c.name, message });
+      if (c.name.startsWith("header-")) headers.push({ name: c.name, size: `${c.width}x${c.height}`, header: parseHeader(dom.stdout) });
       console.log(`${shotOk && verdict.ok ? "ok  " : "FAIL"} ${c.name}${message ? `: ${message}` : ""}`);
+    }
+    for (const m of headerMismatches(headers)) {
+      failures.push({ name: "header-inset", message: m });
+      console.log(`FAIL header-inset: ${m}`);
     }
   } finally {
     server.close();

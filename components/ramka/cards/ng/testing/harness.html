@@ -19,8 +19,11 @@
       &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
       those screens; default the seed's overview,climate,air,photos)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
-  error, a horizontal overflow or a text cut off by its card across the room (the overview's
-  Inside and Air), so a headless run can read it with --dump-dom.
+  error, a horizontal overflow, a text cut off by its card across the room (the overview's
+  Inside and Air), or a header off the mode's inset or crowded (its title, clock and the content's
+  edges at --inset-amb or --inset-dash; its items 12 px apart; the content 20 px under it in Ambient,
+  12 in the Dashboard), so a headless run can read it with --dump-dom. The header's figures go into
+  <meta name="ramka-header">, which the browser check compares across the screens of a mode.
 -->
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow-x: hidden; }
@@ -58,6 +61,42 @@
     list: q.get("rotation") || "",
     calendar: q.get("calendar") || "",
   };
+  // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
+  // and the clock's right edge from the screen's right edge, both the mode's inset token, and the
+  // content's outer edges (the page's body) the same. The figures go into a meta tag, so the browser
+  // check compares them across every screen and page of a mode.
+  function headerInset(root) {
+    const stage = root.querySelector(".stage"), top = root.querySelector(".top"), h1 = root.querySelector(".top h1"), time = root.querySelector(".top .time");
+    const body = root.querySelector(".page > .body"), rail = root.querySelector(".side");
+    if (!stage || !h1 || !time || !body) return ["header: no stage, title, clock or body"];
+    const ui = stage.dataset.ui, s = stage.getBoundingClientRect();
+    const left = ui === "dashboard" && rail ? rail.getBoundingClientRect().right : s.left;
+    // The title's text box (the h1 may be wider than its text); a screen without a title (the photo) has none.
+    const range = document.createRange(); range.selectNodeContents(h1);
+    const t = range.getBoundingClientRect(), c = time.getBoundingClientRect(), b = body.getBoundingClientRect();
+    const token = parseFloat(getComputedStyle(stage).getPropertyValue(ui === "ambient" ? "--inset-amb" : "--inset-dash"));
+    const r1 = (v) => Math.round(v * 10) / 10;
+    // The header's items, left to right: the title, then the right side's (pill, Controls or switch, weather, clock).
+    // A title cut short with an ellipsis ends where its h1 does.
+    const h = h1.getBoundingClientRect();
+    const tt = { left: t.left, right: Math.min(t.right, h.right), bottom: t.bottom, width: t.width };
+    const items = [h1.textContent.trim() ? tt : null, ...[...top.querySelectorAll(".right > *")].map((e) => e.getBoundingClientRect())].filter((r) => r && r.width);
+    const gaps = items.slice(1).map((r, i) => r1(r.left - items[i].right));
+    const bottom = Math.max(...items.map((r) => r.bottom));
+    const m = { ui, title: h1.textContent.trim() ? r1(t.left - left) : null, clock: r1(s.right - c.right), bodyL: r1(b.left - left), bodyR: r1(s.right - b.right),
+      token, below: r1(b.top - bottom), gaps, clockPx: parseFloat(getComputedStyle(time).fontSize) };
+    const meta = document.createElement("meta");
+    meta.name = "ramka-header"; meta.content = JSON.stringify(m);
+    document.head.append(meta);
+    const out = [];
+    const near = (a, want) => a == null || (Number.isFinite(want) && Math.abs(a - want) <= 1);
+    for (const k of ["title", "clock", "bodyL", "bodyR"]) if (!near(m[k], token)) out.push(`header inset: ${k} ${m[k]} px, the ${ui} inset is ${token} px`);
+    // Negative space: the header's items never touch, and the body keeps its distance from the header.
+    if (gaps.some((g) => g < 12)) out.push(`header crowded: gaps ${gaps.join(", ")} px`);
+    const minBelow = ui === "ambient" ? 20 : 12;
+    if (m.below < minBelow) out.push(`header too close to the content: ${m.below} px (at least ${minBelow})`);
+    return out;
+  }
   const finish = (extra = []) => {
     const problems = [...window.__errors, ...extra];
     document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
@@ -201,6 +240,7 @@
     };
     clip(document);
     if (cut.length) extra.push(`clipped: ${cut.slice(0, 3).join("; ")}`);
+    extra.push(...headerInset(app.shadowRoot));
     finish(extra);
   } catch (e) {
     finish([e?.stack || e]);

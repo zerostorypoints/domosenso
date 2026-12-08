@@ -85,8 +85,8 @@ test("scale", () => {
 const clock = (css) => css.match(/--t-clock:\s*(\d+)px/g).pop().match(/(\d+)/)[1];
 test("clock by ui and placement", () => {
   assert.equal(clock(tokenCss("dark", "dashboard", "near", "geist", "sharp")), "30");
-  assert.equal(clock(tokenCss("dark", "ambient", "near")), "64");
-  assert.equal(clock(tokenCss("dark", "ambient", "far")), "84");
+  assert.equal(clock(tokenCss("dark", "ambient", "near")), "52");
+  assert.equal(clock(tokenCss("dark", "ambient", "far")), "64");
   assert.equal(clock(tokenCss("dark", "dashboard", "far")), "30");
 });
 
@@ -115,7 +115,7 @@ test("the font setting picks the stack", () => {
 test("tokenSheet carries the same css", () => {
   const sheet = tokenSheet("light", "ambient", "far");
   const text = sheet.cssText ?? [...sheet.cssRules].map((r) => r.cssText).join("");
-  assert.match(text, /--t-clock:\s*84px/);
+  assert.match(text, /--t-clock:\s*64px/);
 });
 
 test("fontFace", () => {
@@ -164,7 +164,7 @@ test("across the room, the overview's cards and the header take FAR_LARGE; nothi
   assert.ok(px(far, "--t-label-far") >= 24);
   assert.ok(px(far, "--t-main-far") >= 30);
   assert.ok(px(far, "--t-amb-title") >= 40);
-  assert.equal(px(far, "--t-clock"), 84);
+  assert.equal(px(far, "--t-clock"), 64);
   for (const [ui, place] of [["ambient", "near"], ["ambient", "hand"], ["dashboard", "far"], ["dashboard", "near"]]) {
     const css = tokenCss("dark", ui, place);
     for (const k of Object.keys(FAR_LARGE)) {
@@ -229,4 +229,32 @@ test("the header: the clock's weight 500 in both modes, Ambient's row and gaps",
   assert.ok(parseFloat(TOKENS.scale["--h-amb-head"]) < 88);
   assert.ok(parseFloat(TOKENS.scale["--gap-amb-head"]) > 14);
   assert.equal(TOKENS.scale["--h-amb-ctl"], undefined);
+});
+
+// The wall tablet's notes: one inset per mode for the header and the page's edges, a smaller clock
+// with room under the header, and an alert pill that reads from across the room without growing
+// past the clock's capitals.
+const pxOf = (css, k) => Number(css.match(new RegExp(`${k}:\\s*([\\d.]+)px;(?![^]*${k}:)`))?.[1]);
+test("the header: one inset per mode, the clock's row and the room under it", () => {
+  assert.equal(TOKENS.scale["--inset-amb"], "24px");
+  assert.equal(TOKENS.scale["--inset-dash"], "16px");
+  for (const place of ["near", "far"]) {
+    const css = tokenCss("dark", "ambient", place);
+    assert.ok(pxOf(css, "--gap-amb-below") >= 20, `${place} gap under the header`);
+    // The row is as tall as the clock's line (line-height 1), so the clock never spills into the body.
+    assert.equal(pxOf(css, "--h-amb-head"), pxOf(css, "--t-clock"), `${place} row`);
+    assert.ok(pxOf(css, "--inset-amb") === 24, `${place} inset unchanged by placement`);
+  }
+});
+
+test("Ambient's alert pill: 26 to 28 px, no taller than the clock's capitals", () => {
+  for (const place of ["near", "far"]) {
+    const css = tokenCss("dark", "ambient", place);
+    const t = pxOf(css, "--t-amb-alert"), h = pxOf(css, "--h-amb-alert"), clockPx = pxOf(css, "--t-clock");
+    assert.ok(t >= 26 && t <= 28, `${place} alert type ${t}`);
+    // Geist's capitals are 0.7 em: the pill stays within the clock's cap height (+2 px of rounding).
+    assert.ok(h <= Math.round(0.7 * clockPx) + 2, `${place} pill ${h} vs clock ${clockPx}`);
+    assert.ok(h >= t + 8, `${place} pill room around its text`);
+  }
+  for (const look of LOOK_IDS) for (const theme of ["dark", "light"]) assert.ok(lookTokens(look, theme)["--on-alert"], `${look} ${theme} --on-alert`);
 });

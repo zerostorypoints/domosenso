@@ -43,7 +43,7 @@ export function pillHtml(ctx, items) {
   const { text, count } = label;
   const compact = label.compact || ctx.ui === "ambient";
   const ic = items.length === 1 ? mdiIcon(items[0].icon) : icon("alert");
-  return `<button class="attn" data-attn title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}<i class="dot"></i>`
+  return `<button class="attn" data-attn title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}`
     + `<span class="lbl">${esc(text)}</span><span class="n">${count}</span></button>`;
 }
 
@@ -57,19 +57,20 @@ export function markCompact(root) {
   if (cut(lbl) || cut(root.querySelector("h1"))) pill.setAttribute("data-compact", "");
 }
 
-// The pill is --h-ctl tall in both modes (in Ambient as tall as the Controls icon's hit area), body
-// type, coral text on a quiet coral tint over the header, a coral dot before the text (not in Ambient,
-// where it is the icon and the count only).
+// The pill is filled coral with near-black type (--on-alert), so it reads at a glance and from across
+// the room. In the Dashboard it is --h-ctl tall with its icon and label (body type, semibold). In
+// Ambient it is its icon and the count only, bold at --t-amb-alert, and --h-amb-alert tall: within
+// the clock's capitals, never taller. No pill without alerts.
 export const PILL_CSS = `
 .attn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-ctl); height: var(--h-ctl); padding: 0 14px; cursor: pointer;
-  font: inherit; font-size: var(--t-body); font-weight: 500; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
-  background: var(--attn-bg); color: var(--alert); }
+  font: inherit; font-size: var(--t-body); font-weight: 600; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
+  background: var(--alert); color: var(--on-alert); }
 .attn svg.i { width: 18px; height: 18px; }
-.attn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--alert); flex: none; }
 .attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; }
 .attn .n { display: none; font-variant-numeric: tabular-nums; }
 .attn[data-compact] { flex: none; }
 .attn[data-compact] .lbl { display: none; }
 .attn[data-compact] .n { display: inline; }
-.stage[data-ui="ambient"] .attn .dot { display: none; }
+.stage[data-ui="ambient"] .attn { height: var(--h-amb-alert); padding: 0 12px; gap: 6px; font-size: var(--t-amb-alert); font-weight: 700; }
+.stage[data-ui="ambient"] .attn svg.i { width: 1em; height: 1em; stroke-width: 2.2; }
 `;

@@ -61,8 +61,8 @@ const CSS = `
 .stage[data-bleed] .amb { position: static; }
 /* Rotation on: a right gutter holds the dot column, so it never lies on a card (28px, the dots centred in it). */
 .amb.rot { padding-right: 28px; box-sizing: border-box; }
-/* On the photo the column sits where it does elsewhere (the page's 16px edge + the gutter) in a translucent pill. */
-.stage[data-bleed] .rotdots { right: 26px; padding: 8px 4px; border-radius: 12px; background: var(--scrim); }
+/* On the photo the column sits where it does elsewhere (the page's edge + 10 px into the gutter) in a translucent pill. */
+.stage[data-bleed] .rotdots { right: calc(var(--page-edge) + 10px); padding: 8px 4px; border-radius: 12px; background: var(--scrim); }
 .stage[data-bleed] .rotdots i { background: var(--on-photo); }
 `;
 
