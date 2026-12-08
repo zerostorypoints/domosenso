@@ -43,45 +43,155 @@ afterEach(() => { while (MOUNTED.length) MOUNTED.pop().destroy?.(); });
 
 // ---- Climate ----
 
-test("climate: the rooms large in config order, each its value and humidity; the outside its own tile; a tap opens Climate", () => {
+// n rooms with a temperature and a humidity, in order, with their states.
+function manyRooms(n) {
+  const rooms = Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, name: `Room ${i + 1}`, temperature: `sensor.r${i + 1}_t`, humidity: `sensor.r${i + 1}_h` }));
+  const states = Object.fromEntries(rooms.flatMap((r, i) => [[r.temperature, st((19 + (i % 5) * 0.7).toFixed(1))], [r.humidity, st(40 + i)]]));
+  return { rooms, states };
+}
+const climateCtx = (n, opts = {}) => {
+  const { rooms, states } = manyRooms(n);
+  return ctxOf(demoHass({ ...states, "sensor.out_t": st("-3.4") }, { forecasts: { daily: [
+    { datetime: new Date(2026, 11, 6, 12).toISOString(), temperature: 2, templow: -5 },
+    { datetime: new Date(2026, 11, 7, 12).toISOString(), temperature: 4, templow: -1 },
+  ] } }), { config: { ...CONFIG, rooms }, ...opts });
+};
+const gridOf = (host) => host.querySelector(".asc-grid");
+
+test("climate (D): room tiles in config order, each its name, humidity, temperature and today's range; the outside on its sky; a tap opens Climate", async () => {
   const ctx = ctxOf(demoHass({ "sensor.out_t": st("-3.4"), "sensor.out_h": st("89") }));
   const { host, handle } = mountScreen("ambient-climate", ctx);
-  assert.equal(host.querySelector(".asc").dataset.go, "climate");
+  const root = host.querySelector(".asc");
+  assert.equal(root.dataset.go, "climate");
+  assert.equal(root.dataset.level, "full");
   assert.deepEqual(texts(host, ".asc-room .n"), ["Living room", "Bedroom", "Office", "Hallway"]);
-  assert.deepEqual(texts(host, ".asc-room .v"), ["22.0°", "21.8°", "21.4°", "20.6°"]);
-  assert.deepEqual(texts(host, ".asc-room .h"), ["39 % humidity", "", "", ""]);
+  assert.deepEqual(texts(host, ".asc-room .v"), ["22.0", "21.8", "21.4", "20.6"]);
+  assert.deepEqual(texts(host, ".asc-room .h"), ["39 %", "", "", ""]);
   assert.equal(host.querySelector(".asc-more"), null);
-  assert.equal(host.querySelector(".asc-out .n").textContent, "Outside");
-  assert.equal(host.querySelector(".asc-out .v").textContent, "−3.4°");
-  assert.equal(host.querySelector(".asc-out .h").textContent, "Fog");
-  assert.equal(host.querySelector("svg"), null, "no charts");
+  assert.equal(gridOf(host).style.getPropertyValue("--cols"), "2");
+  assert.equal(gridOf(host).style.getPropertyValue("--rows"), "2");
+  // The tint: a corner glow from the token scale, never a raw colour.
+  assert.match(host.querySelector(".asc-room").style.getPropertyValue("--glow"), /var\(--temp-/);
+  const out = host.querySelector(".asc-out");
+  assert.equal(out.querySelector(".o-n").textContent, "Outside");
+  assert.equal(out.querySelector(".o-v").textContent, "−3.4°");
+  assert.equal(out.querySelector(".o-c").textContent, "Fog");
+  assert.equal(out.dataset.sky, "fog");
+  await tick(); await tick();
+  // Today's range from the statistics: low – high with the now dot; the curve of the day.
+  const rb = host.querySelector(".asc-room .rb");
+  assert.match(rb.querySelector(".lo").textContent, /^\d+\.\d°$/);
+  assert.match(rb.querySelector(".hi").textContent, /^\d+\.\d°$/);
+  assert.ok(rb.querySelector(".now").style.left.endsWith("%"));
+  assert.match(host.querySelector(".asc-room svg.crv path.ln").getAttribute("d"), /^M/);
   assert.ok(handle.entities.includes("sensor.out_t") && handle.entities.includes("sensor.living_h") && handle.entities.includes("weather.home"));
   const css = host.querySelector("style").textContent;
-  assert.match(css, /\.asc-tile \.v \{[^}]*font-size: var\(--v-scr-temp\)/);
-  assert.match(css, /\.asc-tile \.n \{[^}]*font-size: var\(--t-scr-name\)/);
-  assert.match(css, /\.asc-tile \.h \{[^}]*font-size: var\(--t-scr-line\)/);
+  assert.match(css, /\.asc-tile \.t \{[^}]*font-size: max\(var\(--v-scr-min\), min\(var\(--v-scr-temp\)/);
+  assert.match(css, /\.asc-tile \.n \{[^}]*var\(--t-scr-name\)/);
+  assert.match(css, /container-type: size/);
   assert.equal(pageOf("ambient-climate").title(ctx), "Climate");
 });
 
-test("climate: at most four rooms and +N; never the outside as a room; without the sensor the weather's temperature", () => {
-  const rooms = [...ROOMS, { id: "kids", name: "Kids", temperature: "sensor.kids_t" }, { id: "balcony", name: "Balcony", temperature: "sensor.out_t" }];
-  const config = { ...CONFIG, rooms, climate: { outside: { temperature: "sensor.out_t" } } };
-  const ctx = ctxOf(demoHass({ "sensor.kids_t": st("19.9"), "sensor.out_t": st("-3.4") }), { config });
+test("climate: the outside tile has today's low … high and tomorrow from the forecast", () => {
+  const ctx = climateCtx(4);
   const { host } = mountScreen("ambient-climate", ctx);
-  assert.deepEqual(texts(host, ".asc-room .n"), ["Living room", "Bedroom", "Office", "Hallway"]);
-  assert.equal(host.querySelector(".asc-more").textContent, "+1");
-  const noSensor = ctxOf(demoHass(), { config: { ...CONFIG, climate: {} } });
-  const s = mountScreen("ambient-climate", noSensor);
-  assert.equal(s.host.querySelector(".asc-out .v").textContent, "−0.3°");
+  assert.deepEqual(texts(host, ".asc-out .o-l"), ["Today −5° … 2°", "Tomorrow 4°"]);
 });
 
-test("climate: portrait puts the outside on top of the rooms; available only with a room with a temperature", () => {
-  const ctx = ctxOf(demoHass(), { size: { w: 820, h: 1180 } });
-  const { host } = mountScreen("ambient-climate", ctx);
+test("climate shrinks by room count: 3×2 full, 4×2 without the bar, 4×3 dense, then 11 tiles and +N", () => {
+  const shape = (n) => {
+    const { host } = mountScreen("ambient-climate", climateCtx(n));
+    const g = gridOf(host);
+    return { cols: g.style.getPropertyValue("--cols"), rows: g.style.getPropertyValue("--rows"), level: host.querySelector(".asc").dataset.level,
+      tiles: host.querySelectorAll(".asc-room").length, more: host.querySelector(".asc-more")?.querySelector(".mv")?.textContent ?? null };
+  };
+  assert.deepEqual(shape(6), { cols: "3", rows: "2", level: "full", tiles: 6, more: null });
+  assert.deepEqual(shape(8), { cols: "4", rows: "2", level: "wide", tiles: 8, more: null });
+  assert.deepEqual(shape(12), { cols: "4", rows: "3", level: "dense", tiles: 12, more: null });
+  assert.deepEqual(shape(14), { cols: "4", rows: "3", level: "dense", tiles: 11, more: "+3" });
+  const css = mountScreen("ambient-climate", climateCtx(8)).host.querySelector("style").textContent;
+  assert.match(css, /\.asc:not\(\[data-level="full"\]\) \.rb \{ display: none; \}/);
+  assert.match(css, /@container tile \(max-height: [\d.]+px\) \{[^}]*\.crv \{ display: none; \}/);
+});
+
+test("climate: the last tile takes the empty cells of its row", () => {
+  const { host } = mountScreen("ambient-climate", climateCtx(3));
+  const tiles = host.querySelectorAll(".asc-room");
+  assert.equal(tiles[2].style.gridColumn, "span 2");
+  assert.equal(tiles[1].style.gridColumn, "");
+});
+
+test("climate portrait: the outside on top, the rooms in columns and rows swapped", () => {
+  const { host } = mountScreen("ambient-climate", climateCtx(8, { size: { w: 820, h: 1180 } }));
   assert.equal(host.querySelector(".asc").dataset.orient, "portrait");
-  assert.match(host.querySelector("style").textContent, /\.asc\[data-orient="portrait"\] \{[^}]*grid-template-rows/);
+  assert.equal(gridOf(host).style.getPropertyValue("--cols"), "2");
+  assert.equal(gridOf(host).style.getPropertyValue("--rows"), "4");
+  assert.match(host.querySelector("style").textContent, /\.asc\[data-orient="portrait"\] \.asc-grid \{[^}]*grid-template-rows/);
   assert.equal(pageOf("ambient-climate").available(ctxOf(demoHass(), { config: { ...CONFIG, rooms: [] } })), false);
-  assert.equal(pageOf("ambient-climate").available(ctx), true);
+});
+
+test("climate: never the outside as a room; without the sensor the weather's temperature", () => {
+  const rooms = [...ROOMS, { id: "balcony", name: "Balcony", temperature: "sensor.out_t" }];
+  const ctx = ctxOf(demoHass({ "sensor.out_t": st("-3.4") }), { config: { ...CONFIG, rooms, climate: { outside: { temperature: "sensor.out_t" } } } });
+  assert.deepEqual(texts(mountScreen("ambient-climate", ctx).host, ".asc-room .n"), ["Living room", "Bedroom", "Office", "Hallway"]);
+  const s = mountScreen("ambient-climate", ctxOf(demoHass(), { config: { ...CONFIG, climate: {} } }));
+  assert.equal(s.host.querySelector(".asc-out .o-v").textContent, "−0.3°");
+});
+
+test("climate (A): left/right walk the rooms one at a time, the overview first; dots show the room", async () => {
+  const ctx = ctxOf(demoHass());
+  const page = pageOf("ambient-climate");
+  assert.equal(page.views(ctx), 5, "four rooms and the overview");
+  const { host } = mountScreen("ambient-climate", ctx);
+  const root = host.querySelector(".asc");
+  assert.equal(root.dataset.view, "overview");
+  page.step(1);
+  assert.equal(root.dataset.view, "room");
+  const one = host.querySelector(".asc-one");
+  assert.equal(one.querySelector(".n").textContent, "Living room");
+  assert.equal(one.querySelector(".t").textContent, "22.0°");
+  assert.equal(one.querySelector(".hum").textContent, "39 % humidity");
+  assert.equal(one.querySelector(".hum b").textContent, "39 %");
+  assert.deepEqual([...one.querySelectorAll(".one-dots i")].map((i) => i.className), ["cur", "", "", ""]);
+  await tick(); await tick();
+  assert.match(one.querySelector(".today").textContent, /^Today \d+\.\d–\d+\.\d°$/);
+  page.step(1);
+  assert.equal(one.querySelector(".n").textContent, "Bedroom");
+  assert.equal(one.querySelector(".hum").hidden, true, "no humidity sensor: no line");
+  page.step(-1); page.step(-1);
+  assert.equal(root.dataset.view, "overview");
+  page.step(-1);
+  assert.equal(one.querySelector(".n").textContent, "Hallway", "from the overview back to the last room");
+});
+
+test("climate: the one-room chart marks the low and the high with their times and ends at now", async () => {
+  const ctx = ctxOf(demoHass());
+  const page = pageOf("ambient-climate");
+  const { host } = mountScreen("ambient-climate", ctx);
+  page.step(1);
+  await tick(); await tick();
+  const svg = host.querySelector("svg.one-c");
+  assert.match(svg.querySelector("path.one-line").getAttribute("d"), /^M/);
+  const labels = [...svg.querySelectorAll("text.ml")].map((t) => t.textContent);
+  assert.equal(labels.length, 2);
+  assert.match(labels.join(" "), /low \d\d:\d\d/);
+  assert.match(labels.join(" "), /high \d\d:\d\d/);
+  assert.ok(svg.querySelector("circle.nowdot"));
+  assert.equal([...svg.querySelectorAll("text.hx")].at(-1).textContent, "now");
+});
+
+test("climate: a tap on +N opens the twelfth room in the one-room view, not the Dashboard", () => {
+  const ctx = climateCtx(14);
+  const { host } = mountScreen("ambient-climate", ctx);
+  let reached = false, viewed = 0;
+  host.addEventListener("click", () => { reached = true; });
+  host.addEventListener("ramka-view", () => { viewed += 1; });
+  host.querySelector(".asc-more").click();
+  assert.equal(reached, false, "the tap stays on the screen");
+  assert.equal(viewed, 1, "Ambient restarts its rotation timer");
+  assert.equal(host.querySelector(".asc").dataset.view, "room");
+  assert.equal(host.querySelector(".asc-one .n").textContent, "Room 12");
+  assert.equal(pageOf("ambient-climate").views(ctx), 15);
 });
 
 // ---- Air ----

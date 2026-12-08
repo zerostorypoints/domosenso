@@ -7,7 +7,9 @@
 // or down (shell/gestures.js, through the app) moves to the next or previous one, and the current
 // screen is `shown.step`, the one state that rotation and swipes both move. A swipe restarts the
 // rotation's 20 s timer. Left and right step the views of the screen on show (a page's `views` and
-// `step`; the overview has one).
+// `step`; the overview has one); a screen that steps its views says so with a `ramka-view` event,
+// which restarts the timer too. A screen is mounted afresh each time it is shown, so it starts on
+// its first view.
 //
 // One design, two distances: the screens are Ambient's own, built to be read from across the room
 // (pages/ambient-climate.js, -air, -photos, -calendar, each registered as `ambient-<id>`); the
@@ -316,6 +318,8 @@ export const AMBIENT = {
       }, STEP_MS);
     };
     startTimer();
+    // A screen stepped its own views (a left/right swipe, a tap on its "+N"): the 20 s count from now.
+    root.addEventListener("ramka-view", () => startTimer());
 
     // A manual move (a swipe up or down): to the next or previous screen of the list, the rotation's
     // 20 s counted from now. From the overview when it is not in the list: the first or the last.

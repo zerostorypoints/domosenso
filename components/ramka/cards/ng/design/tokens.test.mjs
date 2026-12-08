@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOKENS, FAR_AMBIENT, FAR_LARGE, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
+import { TOKENS, FAR_AMBIENT, FAR_LARGE, TEMP_TINT, SKY, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
 
 test("night colours (sharp)", () => {
   const n = TOKENS.night;
@@ -190,4 +190,37 @@ test("Ambient's screens: read from a distance across the room, slightly smaller 
   for (const k of ["--v-scr-hero", "--v-scr-tile", "--v-scr-temp", "--v-scr-co2", "--t-scr-name", "--t-scr-line", "--t-scr-time", "--t-scr-event", "--t-scr-big", "--t-scr-cap"]) {
     assert.ok(px(near, k) < px(far, k) && px(near, k) >= px(far, k) * 0.7, `${k} near ${px(near, k)} far ${px(far, k)}`);
   }
+});
+
+test("the temperature tint: cool, neutral and a soft clay warm, apart from tungsten and coral; deeper by day", () => {
+  assert.deepEqual(TEMP_TINT.night, { "--temp-cool": "#7EA4F0", "--temp-neutral": "#D4D1C8", "--temp-warm": "#E7A982" });
+  assert.deepEqual(Object.keys(TEMP_TINT.day).sort(), Object.keys(TEMP_TINT.night).sort());
+  for (const look of LOOK_IDS) {
+    const n = LOOKS[look].night;
+    assert.notEqual(TEMP_TINT.night["--temp-warm"], n["--tungsten"]);
+    assert.notEqual(TEMP_TINT.night["--temp-warm"], n["--alert"]);
+  }
+  assert.match(tokenCss("dark", "ambient", "far"), /--temp-warm: #E7A982;/);
+  assert.match(tokenCss("light", "ambient", "far"), /--temp-warm: #C47A4E;/);
+});
+
+test("the skies: one per condition and time of day, white text on each, in every theme", () => {
+  for (const k of ["clear-day", "clear-night", "cloudy-day", "cloudy-night", "rain", "snow", "fog", "dusk"]) {
+    assert.match(SKY[`--sky-${k}`], /linear-gradient\(/, k);
+  }
+  assert.equal(SKY["--on-sky"], "#FFFFFF");
+  for (const theme of ["dark", "light"]) assert.ok(tokenCss(theme, "dashboard", "near").includes("--sky-fog:"), theme);
+});
+
+test("the Climate screen across the room: nothing under 22 px, a room never under 48 px", () => {
+  const px = (css, k) => Number(css.match(new RegExp(`${k}:\\s*([\\d.]+)px;(?![^]*${k}:)`))?.[1]);
+  const far = tokenCss("dark", "ambient", "far");
+  const near = tokenCss("dark", "ambient", "near");
+  assert.equal(px(far, "--t-scr-min"), 22);
+  assert.equal(px(far, "--v-scr-min"), 48);
+  assert.ok(px(far, "--v-scr-solo") >= 180);
+  for (const k of ["--v-scr-out", "--v-scr-solo", "--v-scr-min", "--t-scr-cond", "--t-scr-min", "--h-scr-curve", "--t-scr-room"]) {
+    assert.ok(px(near, k) < px(far, k), k);
+  }
+  for (const k of ["--v-in-far", "--v-sky-far", "--v-air-far", "--t-note-far"]) assert.ok(px(far, k) >= 22, k);
 });

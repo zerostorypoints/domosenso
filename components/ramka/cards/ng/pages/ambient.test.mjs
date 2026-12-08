@@ -311,6 +311,23 @@ test("a manual swipe restarts the rotation's 20 s", () => {
   assert.equal(amb(app).dataset.step, "air");
 });
 
+test("a step of a screen's views (a left/right swipe, a tap on +N) restarts the rotation's 20 s", () => {
+  let el = null;
+  registerPage("ambient-climate", { title: () => "c", sentence: () => "", views: () => 3,
+    step: () => el.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true })),
+    mount: (host) => { el = document.createElement("div"); host.append(el); return { entities: [] }; } });
+  stubPage("ambient-air");
+  const app = appOf(hassOf({ rotate: "on", rotation: "climate,air" }));
+  swipe(app, ...UP);
+  assert.equal(amb(app).dataset.step, "climate");
+  mock.timers.tick(15000);
+  swipe(app, ...LEFT);
+  mock.timers.tick(19999);
+  assert.equal(amb(app).dataset.step, "climate");
+  mock.timers.tick(1);
+  assert.equal(amb(app).dataset.step, "air");
+});
+
 test("rotation off: the timer does not turn a screen reached by a swipe", () => {
   stubPage("ambient-climate");
   const app = appOf(hassOf({ rotation: "overview,climate" }));

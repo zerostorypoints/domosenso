@@ -148,6 +148,11 @@ export const TOKENS = {
     "--t-scr-time": "28px", "--t-scr-event": "34px", "--t-scr-big": "44px", "--t-scr-cap": "16px",
     // The Air screen's hero CO₂ and its other readings' tiles (pages/ambient-air.js).
     "--v-scr-hero": "104px", "--v-scr-tile": "48px",
+    // The Climate screen (pages/ambient-climate.js): the outside tile's value and condition, the
+    // one-room view's temperature, the smallest a room's temperature gets in a dense grid, the
+    // smallest text on an Ambient screen and the height of a tile's curve of the day.
+    "--v-scr-out": "72px", "--v-scr-solo": "144px", "--v-scr-min": "40px", "--t-scr-cond": "24px",
+    "--t-scr-min": "18px", "--h-scr-curve": "76px", "--t-scr-room": "28px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
     "--photo-blur": "36px", "--photo-dim": ".55",
     // The attention pill's quiet surface: a little coral over the header's background.
@@ -176,6 +181,35 @@ export const FAR_LARGE = {
   "--t-scr-time": "36px", "--t-scr-event": "44px", "--t-scr-big": "56px", "--t-scr-cap": "20px",
   // The Air screen with one or two rooms: CO₂ at hero size, each other reading ~60 px.
   "--v-scr-hero": "144px", "--v-scr-tile": "60px",
+  // The Climate screen across the room (v14 D and A): the outside 92, one room 184, a room never
+  // under 48 in a dense grid, nothing under 22, the curve of the day 96 high.
+  "--v-scr-out": "92px", "--v-scr-solo": "184px", "--v-scr-min": "48px", "--t-scr-cond": "30px",
+  "--t-scr-min": "22px", "--h-scr-curve": "96px", "--t-scr-room": "36px",
+  // The overview's Inside, Outside and Air cards (v14 O2): the inside 112, the outside 64, the CO₂ 88.
+  "--v-in-far": "112px", "--v-sky-far": "64px", "--v-air-far": "88px", "--t-note-far": "22px",
+};
+
+// The temperature tint (v14): one scale for every room, cool → neutral → warm, so tints compare
+// between rooms. Warm is a soft clay, apart from tungsten (on) and coral (attention). By day the
+// same hues a step deeper, so a curve still reads on a white card.
+export const TEMP_TINT = {
+  night: { "--temp-cool": "#7EA4F0", "--temp-neutral": "#D4D1C8", "--temp-warm": "#E7A982" },
+  day: { "--temp-cool": "#4F7BD6", "--temp-neutral": "#8E897D", "--temp-warm": "#C47A4E" },
+};
+
+// The outside's sky (v14 A): a gradient per condition and time of day, dimmed so the panel never
+// outshines the room at night; white text on every sky. Day and night themes share them.
+export const SKY = {
+  "--sky-clear-day": "radial-gradient(90% 70% at 85% 0%, rgba(255,236,190,.22), transparent 65%), linear-gradient(172deg, #1F4A82 0%, #2C64A3 55%, #4683BF 100%)",
+  "--sky-clear-night": "radial-gradient(1.5px 1.5px at 18% 22%, rgba(255,255,255,.55), transparent), radial-gradient(1.5px 1.5px at 64% 14%, rgba(255,255,255,.45), transparent), radial-gradient(1px 1px at 82% 38%, rgba(255,255,255,.5), transparent), radial-gradient(1px 1px at 36% 48%, rgba(255,255,255,.35), transparent), linear-gradient(172deg, #0E1424 0%, #16203A 55%, #1F2B4A 100%)",
+  "--sky-cloudy-day": "radial-gradient(80% 60% at 15% 0%, rgba(255,255,255,.10), transparent 70%), linear-gradient(172deg, #454C5A 0%, #555B69 55%, #646872 100%)",
+  "--sky-cloudy-night": "radial-gradient(130% 80% at 85% 120%, rgba(214,150,140,.36), transparent 60%), radial-gradient(80% 60% at 10% 0%, rgba(150,170,205,.25), transparent 70%), linear-gradient(172deg, #2D3442 0%, #3B3F50 50%, #4B4555 100%)",
+  "--sky-rain": "repeating-linear-gradient(115deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px), linear-gradient(172deg, #232C3B 0%, #2D3747 55%, #37414D 100%)",
+  "--sky-snow": "radial-gradient(90% 70% at 20% 0%, rgba(255,255,255,.12), transparent 70%), linear-gradient(172deg, #4A5769 0%, #5E6C80 55%, #748194 100%)",
+  "--sky-fog": "radial-gradient(120% 60% at 50% 100%, rgba(255,255,255,.06), transparent 70%), linear-gradient(172deg, #34332F 0%, #3D3B37 55%, #46433E 100%)",
+  "--sky-dusk": "radial-gradient(120% 80% at 70% 120%, rgba(230,160,110,.38), transparent 60%), linear-gradient(172deg, #252948 0%, #383655 55%, #544458 100%)",
+  "--on-sky": "#FFFFFF", "--on-sky-muted": "rgba(255,255,255,.80)", "--on-sky-faint": "rgba(255,255,255,.70)",
+  "--sky-edge": "inset 0 0 0 1px rgba(255,255,255,.06), inset 0 1px 0 rgba(255,255,255,.08)",
 };
 
 // The look a value names, or the default for anything else.
@@ -212,7 +246,8 @@ export const clockSize = (ui, placement) => (ui === "ambient" ? (placement === "
 // The look's tokens come after the scale, so a look may change a size (editorial's wider gap).
 export function tokenCss(theme, ui, placement, font = "geist", look = DEFAULT_LOOK) {
   const far = ui === "ambient" && placement === "far" ? ` ${decls(FAR_AMBIENT)} ${decls(FAR_LARGE)}` : "";
-  return `:host { ${decls(TOKENS.scale)}${far} ${decls(lookTokens(look, theme))} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
+  const tint = TEMP_TINT[theme === "light" ? "day" : "night"];
+  return `:host { ${decls(TOKENS.scale)}${far} ${decls(lookTokens(look, theme))} ${decls(tint)} ${decls(SKY)} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
 }
 
 // A constructable stylesheet where the environment has one; otherwise an object carrying the same text.

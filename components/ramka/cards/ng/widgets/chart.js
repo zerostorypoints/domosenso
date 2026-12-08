@@ -23,6 +23,12 @@ export function path(vals, x0, x1, y0, y1, lo, hi) {
   const n = vals.length;
   const pts = vals.map((v, i) => [n > 1 ? x0 + ((x1 - x0) * i) / (n - 1) : x1, y1 - ((y1 - y0) * (v - lo)) / span]);
   if (n === 1) pts.unshift([x0, pts[0][1]]);
+  return pathOf(pts);
+}
+
+// A Catmull-Rom curve through [x, y] points.
+export function pathOf(pts) {
+  if (!pts.length) return "";
   const f = (v) => v.toFixed(1);
   let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
   for (let i = 1; i < pts.length; i++) {

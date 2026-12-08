@@ -12,6 +12,9 @@
       &screen=climate|air|photos|calendar (Ambient on that screen of the rotation) &outsideroom=1 (the
       settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
       &cond=<condition> (the weather's state, e.g. partlycloudy or any text: a long condition)
+      &rooms=<n> (n rooms with a temperature: the fixture's seven, then more) &view=<n> (the screen on
+      show stepped n views to the left: with screen=climate, the one-room view of room n)
+      &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
   error, a horizontal overflow or a text cut off by its card across the room (the overview's
   Inside and Air), so a headless run can read it with --dump-dom.
@@ -61,6 +64,25 @@
     // ?co2=<n>: the first n rooms also get a CO₂ sensor (Air across the room with several rooms).
     const co2 = Number(q.get("co2")) || 0;
     if (co2) config.rooms = config.rooms.map((r, i) => (i < co2 && !r.co2 ? { ...r, co2: `sensor.${r.id}_co2` } : r));
+    // ?rooms=<n>: n rooms with a temperature (the fixture's first, then made-up ones), the CO₂-only rooms kept.
+    const nRooms = Number(q.get("rooms")) || 0;
+    if (nRooms) {
+      const temp = config.rooms.filter((r) => r.temperature), rest = config.rooms.filter((r) => !r.temperature);
+      const EXTRA = ["Guest room", "Bathroom", "Studio", "Attic", "Laundry", "Library", "Pantry", "Gym", "Sauna", "Cellar"];
+      const made = Array.from({ length: Math.max(0, nRooms - temp.length) }, (_, i) => {
+        const id = `extra_${i + 1}`;
+        return { id, name: EXTRA[i % EXTRA.length], temperature: `sensor.${id}_temperature`, humidity: `sensor.${id}_humidity`, co2: null };
+      });
+      config.rooms = [...temp.slice(0, nRooms), ...made, ...rest];
+      if (config.climate?.rooms) config.climate.rooms = [...config.climate.rooms.slice(0, nRooms),
+        ...made.map((r) => ({ name: r.name, temperature: r.temperature, humidity: r.humidity }))];
+    }
+    // ?airrooms=<n>: the fixture's Home and the first n-1 rooms with CO₂.
+    const airRooms = Number(q.get("airrooms")) || 0;
+    if (airRooms > 1) {
+      let left = airRooms - 1;
+      config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
+    }
     config.screen = { ...config.screen, placement: opts.placement };
     const { makeHass } = await import("./fixture-hass.mjs");
     // The app and its pages: a page registers itself when its module loads.
@@ -99,6 +121,8 @@
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation) app._page?.handle.screen?.(1);
+    // ?view=<n>: n steps to the left through the screen's views.
+    for (let i = 0; i < (Number(q.get("view")) || 0); i += 1) app._onSwipe("left");
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
     await new Promise((r) => setTimeout(r, 2500));
     const extra = [];
@@ -145,6 +169,22 @@
             if (!r.width || !r.height) continue;
             const name = `air screen ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
             if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card`);
+            else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
+              && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
+          }
+        }
+        // The Climate screen (pages/ambient-climate.js): every text, the curves and the chart inside
+        // its tile (else the screen), none cut short.
+        if (host.classList?.contains("asc")) {
+          for (const el of host.querySelectorAll("*")) {
+            const c = (el.parentElement.closest(".asc-tile") ?? host).getBoundingClientRect();
+            const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!own && !el.matches("svg.crv, svg.one-c")) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = `climate screen ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
+            const box = (b) => `${Math.round(b.left)},${Math.round(b.top)}..${Math.round(b.right)},${Math.round(b.bottom)}`;
+            if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card (${box(r)} in ${box(c)})`);
             else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
               && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
           }
