@@ -10,6 +10,7 @@
 
 packages:
   hardware: !include hardware.yaml
+  radar: !include radar.yaml
 
 esphome:
   name: music-bar-bringup
@@ -115,7 +116,7 @@ touchscreen:
           id(page)++;
           id(panel).update();
 
-ld2450:  # merged into hardware.yaml's ld2450_radar
+ld2450:  # merged into radar.yaml's ld2450_radar
   on_data:
     - lambda: |-
         sensor::Sensor *rx[3] = {id(t1x), id(t2x), id(t3x)};

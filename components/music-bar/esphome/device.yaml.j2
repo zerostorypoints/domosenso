@@ -1,6 +1,7 @@
 [# One device file per item of the `nodes` input, written once by `domosenso add` into the home's
    esphome_dir as <name>.yaml (SPEC-063). The home owns it afterwards. bar_id: [a-z][a-z0-9_]{0,39},
-   the id domosenso_frame's `bars:` and its entity ids (sensor.<bar_id>_listeners) take. -#]
+   the id domosenso_frame's `bars:` and its entity ids (sensor.<bar_id>_listeners) take. radar:
+   false leaves the radar package out (a bar without an LD2450); default true. -#]
 [%- set bar_id = item.bar_id | default(none) -%]
 [%- if bar_id is not string or not (1 <= bar_id | length <= 40) or bar_id[0] not in 'abcdefghijklmnopqrstuvwxyz'
       or bar_id | list | reject('in', 'abcdefghijklmnopqrstuvwxyz0123456789_') | list | length -%]
@@ -26,6 +27,9 @@ esphome:
 
 packages:
   bar: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/music-bar.yaml@[[ component.id ]]/[[ component.version ]]
+[%- if item.radar | default(true) %]
+  radar: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/radar.yaml@[[ component.id ]]/[[ component.version ]]
+[%- endif %]
 
 wifi:
   ssid: !secret wifi_ssid

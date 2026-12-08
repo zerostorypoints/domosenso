@@ -1,0 +1,73 @@
+# domosenso component music-bar, feature "radar": an HLK-LD2450 24 GHz radar on the board's header
+# P2 that counts the people on the sofa (up to 3 targets with x, y and speed). domosenso_frame's
+# `listeners:` read its targets. A bar without one leaves this package out: it works, with no
+# listeners and no dimming for presence. The device template adds it unless the node has
+# `radar: false`:
+#   packages:
+#     radar: github://zerostorypoints/domosenso/components/music-bar/esphome/radar.yaml@music-bar/<version>
+#
+# Ids: radar `ld2450_radar` on `radar_uart`, target sensors `t<n>x`, `t<n>y`, `t<n>v` (n = 1..3; HA
+# entities `sensor.<node>_target_<n>_x|y|speed`, mm and cm/s) and `target_count`. The radar sends
+# x = 0, y = 0 for an empty target; ESPHome publishes it as unknown.
+#
+# Measured on the bench with ESPHome 2026.11.2 (2026-12-04..06). Reads no secret.
+
+logger:
+  logs:
+    # The radar publishes about 11 frames a second; logging each value over 115200 baud blocks
+    # the loop.
+    sensor: INFO
+
+# HLK-LD2450 on header P2: 5V pin 1, GND pin 3, radar TX to GPIO47 (pin 15), radar RX from
+# GPIO48 (pin 16). Mount the module upright (long edge vertical, manual Fig. 6): lying flat it
+# measures the vertical angle and under-reads sideways movement 4-6 times.
+uart:
+  - id: radar_uart
+    tx_pin: GPIO48
+    rx_pin: GPIO47
+    baud_rate: 256000
+    parity: NONE
+    stop_bits: 1
+
+ld2450:
+  id: ld2450_radar
+  uart_id: radar_uart
+
+sensor:
+  - platform: ld2450
+    ld2450_id: ld2450_radar
+    target_count:
+      name: target_count
+    # ESPHome's defaults pass one value a second (throttle_with_priority 1 s). These filters
+    # replace them: an average over the frames (about 0.2 s of lag), at most 5 values a second
+    # and only real changes (20 mm, speed 5 cm/s). A slot that empties is published once, as
+    # unknown (NaN; ld2450 skips repeats). Every stage here passes that NaN on: the average
+    # forwards it, throttle_with_priority lets NaN through at once, delta passes a change to NaN.
+    # No median: it drops NaN from its window and would publish the last position again.
+    target_1:
+      x: &radar_xy
+        name: target_1_x
+        id: t1x
+        filters:
+          - exponential_moving_average: {alpha: 0.4, send_every: 1}
+          - throttle_with_priority: {timeout: 200ms, value: nan}
+          - delta: 20
+      y:
+        <<: *radar_xy
+        name: target_1_y
+        id: t1y
+      speed: &radar_speed
+        name: target_1_speed
+        id: t1v
+        filters:
+          - exponential_moving_average: {alpha: 0.5, send_every: 1}
+          - throttle_with_priority: {timeout: 200ms, value: nan}
+          - delta: 5
+    target_2:
+      x: {<<: *radar_xy, name: target_2_x, id: t2x}
+      y: {<<: *radar_xy, name: target_2_y, id: t2y}
+      speed: {<<: *radar_speed, name: target_2_speed, id: t2v}
+    target_3:
+      x: {<<: *radar_xy, name: target_3_x, id: t3x}
+      y: {<<: *radar_xy, name: target_3_y, id: t3y}
+      speed: {<<: *radar_speed, name: target_3_speed, id: t3v}
