@@ -16,16 +16,17 @@
 // (ambient-climate.js gridOf), then the other readings' row; more rooms than the grid holds: a last
 // tile "+N". No CO₂ at all: the readings' tiles alone. A missing reading has no tile, and the last
 // tile of a row takes the row's empty cells, so the grid has no holes. Each tile is a size container,
-// so a short WebView or a dense grid shrinks the values (then the labels, then the curve) instead of
-// cutting them off. The history is asked through history.js: once per 5 minutes at most.
+// so a short WebView or a dense grid shrinks the values instead of cutting them off; the curve keeps
+// to the space under the value (its labels go first, then the curve: widgets/tile-curve.js). The
+// history is asked through history.js: once per 5 minutes at most.
 // A tap opens the Dashboard's Air page.
 import { registerPage } from "../shell/pages.js";
-import { esc, value, numberOf, roomName } from "../widgets/base.js";
+import { esc, value, numberOf, roomName, onResize } from "../widgets/base.js";
 import { el, levelPaint, fadedFill } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
 import { airSources, hasReadings, entitiesOf, limitsFor, levelOf, roomTiles, worstOf } from "../widgets/air-data.js";
 import { todayOf, tint, levelTint } from "../widgets/climate-tint.js";
-import { tileCss, MARKS, BOX, placeCurve, drawMarks } from "../widgets/tile-curve.js";
+import { tileCss, bandHtml, placeBand } from "../widgets/tile-curve.js";
 import { gridOf as climateGrid, MAX_TILES } from "./ambient-climate.js";
 import { sensorRooms } from "./ambient-cards.js";
 import { sourcesOf } from "./air.js";
@@ -61,11 +62,8 @@ ${tileCss("asa")}
   .asa-tile .hd { flex-direction: row; }
   .asa-tile .h { position: absolute; right: calc(var(--pad) + 4px); bottom: var(--pad); }
   .asa-tile .asa-in { --rsv-h: 0px; }
+  .asa-tile .band { display: none; }
 }
-/* A short curve drops the low and high labels before they leave the tile: the low's label needs a
-   quarter of the curve's box under its dot (the box's foot), so under 126 px there are none. */
-.asa-tile .mm { container: crv / size; }
-@container crv (max-height: 126px) { .mm .lb { display: none; } }
 `;
 
 const LEVEL_WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.ambient.air_high_short" };
@@ -115,9 +113,8 @@ export function fitOf(text, unit) {
 }
 
 const tileHtml = (cls, kind, name, unit, span) => `<div class="asa-tile ${cls}" data-kind="${esc(kind)}"${span > 1 ? ` style="grid-column: span ${span}"` : ""}><i class="glow"></i>
-  <svg class="crv" viewBox="0 0 ${BOX.w} ${BOX.h}" preserveAspectRatio="none" aria-hidden="true"></svg>${MARKS}
   <div class="asa-in"><div class="hd"><span class="n">${esc(name)}</span><span class="h"></span></div>
-  <div class="t"><span class="v"></span><span class="u">${esc(unit ?? "")}</span></div></div></div>`;
+  <div class="t"><span class="v"></span><span class="u">${esc(unit ?? "")}</span></div>${bandHtml()}</div></div>`;
 
 // The readings under the rooms: one room (or none): its own; several: each room's, the worst kept
 // when there are more than a row holds, in the rooms' order.
@@ -186,16 +183,15 @@ export const AMBIENT_AIR = {
       const day = todayOf(rows[t.entity], t.value, now());
       const svg = tile.querySelector("svg.crv");
       svg.replaceChildren();
-      const c = placeCurve(day?.points ?? [], (a, b) => curveRange(a, b, t.limits));
-      drawMarks(tile.querySelector(".mm"), c?.ext, (v) => value(v, t.digits));
+      const c = placeBand(tile.querySelector(".band"), day?.points ?? [], (a, b) => curveRange(a, b, t.limits), (v) => value(v, t.digits));
       if (!c) return;
       for (const lim of [t.limits.raised, t.limits.high]) {
-        if (lim > c.lo && lim < c.hi) svg.append(el("line", { class: "lim", x1: 0, x2: BOX.w, y1: c.Y(lim).toFixed(2), y2: c.Y(lim).toFixed(2) }));
+        if (lim > c.lo && lim < c.hi) svg.append(el("line", { class: "lim", x1: 0, x2: c.W, y1: c.Y(lim).toFixed(1), y2: c.Y(lim).toFixed(1) }));
       }
       const paint = levelPaint(svg, c.Y, { lo: c.lo, hi: c.hi, raised: t.limits.raised, high: t.limits.high, base: tint(null), low });
       // The soft area under the line in its colours; the score's (worse below) in the neutral alone,
       // so a good day's area does not sink into amber and coral.
-      svg.append(el("path", { class: "ar", d: `${c.d} L${BOX.w} ${BOX.h} L0 ${BOX.h}Z`, ...fadedFill(svg, low ? tint(null) : paint, [BOX.w, BOX.h], ".22") }),
+      svg.append(el("path", { class: "ar", d: `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`, ...fadedFill(svg, low ? tint(null) : paint, [c.W, c.H], ".22") }),
         el("path", { class: "ln", d: c.d, stroke: paint }));
     }
 
@@ -219,10 +215,12 @@ export const AMBIENT_AIR = {
       }
     }
 
+    // The bands follow their tiles' sizes: the tiles are drawn again when the grid changes size.
+    const stopResize = onResize(grid, () => { if (shape) update(ctx); });
     update(ctx);
     return {
       update,
-      destroy() { dead = true; host.replaceChildren(); },
+      destroy() { dead = true; stopResize(); host.replaceChildren(); },
       entities: entitiesOf(src),
     };
   },

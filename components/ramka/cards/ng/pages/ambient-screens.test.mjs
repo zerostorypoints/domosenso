@@ -122,11 +122,19 @@ test("climate: without the outside's statistics there is no curve and no marks",
   assert.equal(host.querySelector(".asc-out svg.crv path.ln").getAttribute("d"), null);
 });
 
-test("climate: the outside shrinks as the rooms do, the labels first, then the curve", () => {
-  const css = mountScreen("ambient-climate", climateCtx(4)).host.querySelector("style").textContent;
-  assert.match(css, /@container tile \(max-height: 230px\) \{[^}]*\.asc-out \.mm \.lb[^}]*display: none/);
-  assert.match(css, /@container tile \(max-height: 150px\) \{ \.asc-tile svg\.crv, \.asc-tile \.mm \{ display: none; \} \}/);
+test("climate: every tile's curve lies in the band under its value (the outside's too), never over it", () => {
+  const { host } = mountScreen("ambient-climate", climateCtx(4));
+  for (const tile of host.querySelectorAll(".asc-room, .asc-out")) {
+    const band = tile.querySelector(".band");
+    assert.equal(band.parentElement, tile.querySelector(".asc-in"), "the band in the tile's flow");
+    assert.ok(band.querySelector("svg.crv") && band.querySelector(".mm"));
+  }
+  const room = host.querySelector(".asc-room .asc-in");
+  assert.deepEqual([...room.children].map((c) => c.className), ["hd", "t", "band"]);
+  const css = host.querySelector("style").textContent;
+  assert.match(css, /\.asc-tile \.band \{[^}]*flex: 1 1 0;[^}]*max-height: min\(calc\(var\(--h-scr-curve\)/);
   assert.match(css, /\.mm \.lb \{[^}]*font-size: var\(--t-scr-mm\)/);
+  assert.match(css, /@container tile \(min-aspect-ratio: 2 \/ 1\) \{ \.asc-out \.band \{ display: none; \} \}/);
 });
 
 test("climate shrinks by room count: 3×2 full, 4×2 without the bar, 4×3 dense, then 11 tiles and +N", () => {
@@ -141,7 +149,7 @@ test("climate shrinks by room count: 3×2 full, 4×2 without the bar, 4×3 dense
   assert.deepEqual(shape(12), { cols: "4", rows: "3", level: "dense", tiles: 12, more: null });
   assert.deepEqual(shape(14), { cols: "4", rows: "3", level: "dense", tiles: 11, more: "+3" });
   const css = mountScreen("ambient-climate", climateCtx(8)).host.querySelector("style").textContent;
-  assert.match(css, /@container tile \(max-height: [\d.]+px\) \{[^}]*\.mm \{ display: none; \}/);
+  assert.match(css, /\.band:not\(\[data-show="labels"\]\) \.mm \.lb \{ display: none; \}/);
 });
 
 test("climate: the last tile takes the empty cells of its row", () => {
@@ -371,7 +379,7 @@ test("air, several rooms: a tile per room for its CO₂ in Climate's grid, then 
   assert.deepEqual(texts(two.host, ".asa-read .n"), ["VOC · Living room", "PM2.5 · Bedroom"]);
 });
 
-test("air, many rooms: Climate's grid shrinks, two rows of rooms over the readings, then +N; dense tiles drop the labels, then the curve", async () => {
+test("air, many rooms: Climate's grid shrinks, two rows of rooms over the readings, then +N; the curve in the band under the value", async () => {
   const { airGrid } = await import("./ambient-air.js");
   assert.deepEqual(pick(airGrid(6, 4)), { cols: 12, rows: 3, rooms: "3×2", reads: "4×1", level: "dense", more: 0 });
   assert.deepEqual(pick(airGrid(8, 4)), { cols: 4, rows: 3, rooms: "4×2", reads: "4×1", level: "dense", more: 0 });
@@ -390,8 +398,8 @@ test("air, many rooms: Climate's grid shrinks, two rows of rooms over the readin
   assert.equal(host.querySelector(".asa-more .mv").textContent, "+4");
   assert.equal(host.querySelectorAll(".asa-read").length, 3);
   const css = host.querySelector("style").textContent;
-  assert.match(css, /@container crv \(max-height: 126px\) \{ \.mm \.lb \{ display: none; \} \}/);
-  assert.match(css, /@container tile \(max-height: 150px\) \{ \.asa-tile svg\.crv, \.asa-tile \.mm \{ display: none; \} \}/);
+  assert.deepEqual([...host.querySelector(".asa-room .asa-in").children].map((c) => c.className), ["hd", "t", "band"]);
+  assert.match(css, /\.asa-tile \.band \{[^}]*flex: 1 1 0;/);
   assert.match(css, /\.asa-tile \.t \{[^}]*max\(var\(--v-scr-min\)/);
 });
 const pick = (g) => ({ cols: g.cols, rows: g.rows.length, rooms: `${g.rooms.cols}×${g.rooms.rows}`, reads: `${g.reads.cols}×${g.reads.rows}`, level: g.level, more: g.rooms.more });
