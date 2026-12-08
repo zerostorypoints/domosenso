@@ -6,7 +6,7 @@
 // (media_play or media_pause) and does not open Music; a tap elsewhere on the card does.
 //
 //   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
-//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, hideIdle?: bool, far?: bool, now?: () => Date })
+//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, hideIdle?: bool, onVisible?: (shown) => void, far?: bool, now?: () => Date })
 //
 // `far` (Ambient's overview across the room): both lines larger.
 //
@@ -95,6 +95,9 @@ export const event = {
   },
 };
 
+// A paused player stays on a card for this long after it paused; then the card goes (hideIdle).
+export const PAUSED_VISIBLE_MS = 10 * 60 * 1000;
+
 export const playing = {
   mount(host, ctx, opts = {}) {
     const near = opts.variant === "near";
@@ -102,7 +105,7 @@ export const playing = {
     host.dataset.go = "music";
     if (opts.far && !near) host.dataset.far = "";
     const now = () => opts.now?.() ?? new Date();
-    let timer = null, drawn = null;
+    let timer = null, drawn = null, expiry = null;
 
     // Where the track is now: the reported position plus the time since, while it plays.
     function progress(s) {
@@ -120,7 +123,18 @@ export const playing = {
       const cover = on ? pictureOf(ctx, s) : null;
       const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
       const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
-      if (opts.hideIdle) host.hidden = !on;
+      if (opts.hideIdle) {
+        // Playing, or paused for at most PAUSED_VISIBLE_MS since it paused (no timestamp: until it changes).
+        const left = on && s.value === "paused" && s.changed ? s.changed.getTime() + PAUSED_VISIBLE_MS - now().getTime() : Infinity;
+        const hide = !on || left <= 0;
+        clearTimeout(expiry);
+        expiry = null;
+        if (!hide && Number.isFinite(left)) expiry = setTimeout(() => update(ctx), left + 50);
+        if (host.hidden !== hide) {
+          host.hidden = hide;
+          opts.onVisible?.(!hide);
+        }
+      }
       const p = near && on ? progress(s) : null;
       const ctl = near && opts.control && on ? (s.value === "playing" ? "pause" : "play") : null;
       // The DOM is rebuilt only when what it shows changes (title, cover, a progress bar or not, the
@@ -160,6 +174,6 @@ export const playing = {
     });
 
     update(ctx);
-    return { update, destroy() { clearInterval(timer); body.remove(); }, entities: [opts.player].filter(Boolean) };
+    return { update, destroy() { clearInterval(timer); clearTimeout(expiry); body.remove(); }, entities: [opts.player].filter(Boolean) };
   },
 };

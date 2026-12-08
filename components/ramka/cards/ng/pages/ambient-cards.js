@@ -18,9 +18,9 @@ export function eventCard(config, group, { far } = {}) {
   return entities.length ? { area: "event", group, widget: "event", opts: { entities, ...(far ? { far: true } : {}) } } : null;
 }
 
-// group: the cell it shares with a neighbour; hideIdle: the card hides itself while nothing plays,
-// and its neighbour in the group takes the whole cell.
-export const playingCard = (config, variant, { group, hideIdle, far } = {}) =>
+// group: the cell it shares with a neighbour. The card shows only while the player plays (or paused
+// less than 10 minutes ago); otherwise it hides and its neighbours take the room (buildLayout).
+export const playingCard = (config, variant, { group, far } = {}) =>
   config?.media?.player
-    ? { area: "playing", group, widget: "playing", opts: { player: config.media.player, variant, ...(hideIdle ? { hideIdle: true } : {}), ...(far ? { far: true } : {}) } }
+    ? { area: "playing", group, widget: "playing", opts: { player: config.media.player, variant, hideIdle: true, ...(far ? { far: true } : {}) } }
     : null;

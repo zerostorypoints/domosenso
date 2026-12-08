@@ -53,7 +53,7 @@ const CSS = `
 .amb-base > *, .amb-group > * { min-width: 0; min-height: 0; }
 .amb-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
 .amb-step { height: 100%; min-height: 0; }
-.amb-base[hidden], .amb-step[hidden], .rotdots[hidden], .amb-group > [hidden] { display: none; }
+.amb-base[hidden], .amb-step[hidden], .rotdots[hidden], .amb-base > [hidden], .amb-group > [hidden] { display: none; }
 /* A column on the right edge: Ambient screens change with up/down swipes. */
 .rotdots { position: absolute; z-index: 15; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
@@ -127,9 +127,16 @@ function gridCss(layout, has) {
 export function buildLayout({ root, base, style }, layout, config, widget) {
   base.replaceChildren();
   const list = layout.cards(config);
-  const has = new Set(list.map((card) => card.group ?? card.area));
   const groups = new Map();
   const cards = [];
+  const mounted = [];
+  // The grid follows the cards on show: a card that hides itself (the player while nothing plays)
+  // leaves its cell to its neighbours, so no slot stays empty.
+  const reflow = () => {
+    const has = new Set(mounted.filter((m) => !m.el.hidden).map((m) => m.card.group ?? m.card.area));
+    for (const g of groups.values()) g.hidden = ![...g.children].some((c) => !c.hidden);
+    style.textContent = gridCss(layout, has);
+  };
   for (const card of list) {
     let parent = base;
     if (card.group) {
@@ -147,9 +154,10 @@ export function buildLayout({ root, base, style }, layout, config, widget) {
     el.dataset.area = card.area;
     el.dataset.widget = card.widget;
     parent.append(el);
-    cards.push(widget(card.widget, el, card.opts));
+    mounted.push({ card, el });
+    cards.push(widget(card.widget, el, card.opts?.hideIdle ? { ...card.opts, onVisible: reflow } : card.opts));
   }
-  style.textContent = gridCss(layout, has);
+  reflow();
   root.dataset.layout = layout.id;
   return cards;
 }

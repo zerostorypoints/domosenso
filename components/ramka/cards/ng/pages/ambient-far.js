@@ -26,7 +26,7 @@ export const FAR = {
       rooms.some((r) => r.temperature) && { area: "inside", widget: "inside", opts: { rooms, weather: config.weather ?? undefined, far: true } },
       rooms.some((r) => r.co2) && { area: "co2", widget: "co2", opts: { rooms, limits: config.air_limits ?? undefined, far: true } },
       eventCard(config, "minis", { far: true }),
-      playingCard(config, "far", { group: "minis", hideIdle: true, far: true }),
+      playingCard(config, "far", { group: "minis", far: true }),
     ].filter(Boolean);
   },
 };
