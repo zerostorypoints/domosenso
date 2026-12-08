@@ -43,6 +43,9 @@
 //                                           # (after a deploy). The Companion app's
 //                                           # command_webview would open a new hidden copy of
 //                                           # the app instead, on every call.
+//   reload_path: /ramka-start-en/wall       # optional: the press goes to this path first (pushState),
+//                                           # then reloads: the screen's Ramka NG start page, which
+//                                           # forwards to the frontend its select now holds
 //
 // The targets are appended to document.body (fixed position, above everything); the card
 // itself hides like a false conditional card, so the grid gives it no row. Navigation is a full
@@ -218,6 +221,7 @@ class CornerTapsCard extends HTMLElement {
     }
     if (!state || state === "unknown" || state === "unavailable" || state === window.__cornerTapsReloadSeen) return;
     window.__cornerTapsReloadSeen = state;
+    if (this._config.reload_path) window.history.pushState(null, "", this._config.reload_path);
     window.location.reload();
   }
 

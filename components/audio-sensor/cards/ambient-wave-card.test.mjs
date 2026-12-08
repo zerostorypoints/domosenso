@@ -255,6 +255,35 @@ test("a resize while asleep redraws the cleared canvas", () => {
   }
 });
 
+// The strip beside the room's level changes width when the level's text does: every resize clears the
+// canvas, so a running card draws again at once, not at its next frame (a blank frame was a blink).
+test("a resize while running redraws the cleared canvas in the same turn, never at the next frame", () => {
+  const RealRO = globalThis.ResizeObserver;
+  let resized;
+  globalThis.ResizeObserver = class { constructor(cb) { resized = cb; } observe() {} disconnect() {} };
+  const widthGetter = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, "clientWidth");
+  const orig = FLAVOURS.swell.draw;
+  let draws = 0;
+  FLAVOURS.swell.draw = (...a) => { draws++; orig(...a); };
+  try {
+    const card = make({ source: { kind: "spectrum", demo: true }, flavour: "swell" });
+    document.body.appendChild(card);
+    raf.flush(500);
+    assert.ok(raf.pending() > 0, "running");
+    const before = draws;
+    Object.defineProperty(window.HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 397 });
+    resized([]);
+    assert.equal(card.shadowRoot.querySelector("canvas").width, Math.round(397 * (window.devicePixelRatio || 1)));
+    assert.equal(draws, before + 1, "drawn in the resize's own turn");
+    resized([]);
+    assert.equal(draws, before + 1, "an unchanged size neither clears nor redraws");
+  } finally {
+    FLAVOURS.swell.draw = orig;
+    Object.defineProperty(window.HTMLElement.prototype, "clientWidth", widthGetter);
+    globalThis.ResizeObserver = RealRO;
+  }
+});
+
 test("flavour registry: every flavour suits its kinds, still serves both", () => {
   assert.deepEqual(FLAVOURS.still.kinds.sort(), ["scalar", "spectrum"]);
   for (const [id, f] of Object.entries(FLAVOURS)) {

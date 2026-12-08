@@ -6,6 +6,7 @@
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- from '_air-policy.jinja' import air_limits -%]
+[%- from '_ng.jinja' import ng_tablet with context -%]
 [%- set p = inputs.prefix -%]
 [#- Tested layouts (SPEC-011 section 7.4): the CSS px range of screens each one fits. A screen no
     layout fits fails the render. 1100x720: the tablet in the maintainer's home (1100 x 720, DPR 2);
@@ -44,15 +45,7 @@
 [%- set covers = inputs.covers | default([]) -%]
 [%- set lights = inputs.lights | default([]) -%]
 [%- set actions = inputs.actions | default([]) -%]
-[#- 0.16.0 (SPEC-034): one-tap actions on the controls, each behind HA's own confirmation unless
-    `confirm: false`. The domain picks the action; anything else is a render error. -#]
-[%- set action_services = {'button': 'button.press', 'input_button': 'input_button.press', 'script': 'script.turn_on', 'scene': 'scene.turn_on'} -%]
-[%- set action_icons = {'button': 'mdi:gesture-tap-button', 'input_button': 'mdi:gesture-tap-button', 'script': 'mdi:script-text-outline', 'scene': 'mdi:palette-outline'} -%]
-[%- for action in actions -%]
-[%- if action.entity.split('.')[0] not in action_services -%]
-[[ fail('actions: ' ~ action.entity ~ ' is not a button, input_button, script or scene') ]]
-[%- endif -%]
-[%- endfor -%]
+[%- from '_cards.jinja' import action_services, action_icons, energy, power_meters, music_visual, visuals with context -%]
 [%- set timers = inputs.timers | default([]) -%]
 [%- set status = inputs.status | default({}) -%]
 [%- set air = inputs.air | default(none) -%]
@@ -62,43 +55,7 @@
 [%- set air_rooms = inputs.air_rooms | default([]) -%]
 [%- set air_many = air_rooms | length > 1 -%]
 [%- set exit_right = '/' ~ inputs.dashboard_path | default('dashboard-ramka') ~ '/ramka?disable_km' -%]
-[#- 0.28.0: power meters side by side where the mains card was, each opening its history on a tap. -#]
-[#- SPEC-066: the home's energy cost settings (price, loads) go to the cards that show energy. -#]
-[%- set energy = home.energy if (home is defined and home and home.energy is defined and home.energy) else none -%]
-[%- set power_meters = inputs.power_meters | default([]) -%]
-[%- if power_meters and inputs.mains is defined -%][[ fail('ramka: mains and power_meters both set: list the mains meter in power_meters (with its voltage) and drop mains') ]][%- endif -%]
-[%- for meter in power_meters -%]
-[%- if meter.power is not defined or meter.label is not defined -%][[ fail('ramka: every item of power_meters needs power and label') ]][%- endif -%]
-[%- endfor -%]
 [%- set clock_columns = 20 if (inputs.mains is defined or power_meters) else 36 -%]
-[#- The now-playing card's music visual (0.4.0): audio-sensor's ambient-wave-card in the wave strip,
-    reading the home's music aliases, one config per option of input_select.<prefix>_music_visual,
-    shown while input_boolean.<prefix>_music_live is on (off: the card's own classic wave).
-    Every option of the look names a helper (SPEC-021), so the settings dashboard changes the
-    visual live; the card reads the states on every update. `look` binds the music look
-    (sensor.<prefix>_music_look, spec 5): its attributes override rise, fall, hold, tilt and the EQ
-    (no profile carries a colour window: the neutral and hot levels stay the helpers'), and while it is
-    unavailable the card reads the helpers. `loudness`: the music level in dB in the strip's corner,
-    while input_boolean.<prefix>_music_loudness is on. Their starting values
-    (music_visual_options) are the package's: its seed and reset write them, and it checks them.
-    A render cannot see audio-sensor's inputs: a home without its music aliases gets the classic
-    wave from the card's fallback, not a failed render. -#]
-[%- set music_visual = (inputs.music_visual | default(none)) if mp else none -%]
-[%- if music_visual is not none and music_visual not in ['spectrum', 'level'] -%][[ fail("ramka: music_visual must be spectrum or level, not '" ~ music_visual ~ "'") ]][%- endif -%]
-[%- set visuals = {} -%]
-[%- if music_visual is not none -%]
-[%- for kind, source in [('spectrum', {'kind': 'spectrum', 'entity': 'sensor.music_spectrum', 'offset': 'sensor.music_spl_offset'}), ('level', {'kind': 'scalar', 'entity': 'sensor.music_level'})] -%]
-[%- set m = p ~ '_music_' -%]
-[%- set _ = visuals.update({kind: {
-    'type': 'custom:ambient-wave-card', 'source': source, 'active': 'binary_sensor.' ~ p ~ '_media_playing', 'fallback': 'classic',
-    'flavour': 'input_select.' ~ m ~ kind ~ '_flavour', 'fps': 'input_number.' ~ m ~ 'fps',
-    'colour': {'palette': 'input_select.' ~ m ~ 'palette', 'neutral': 'input_number.' ~ m ~ kind ~ '_neutral_db', 'hot': 'input_number.' ~ m ~ kind ~ '_hot_db'},
-    'dynamics': {'rise': 'input_number.' ~ m ~ 'rise_ms', 'fall': 'input_number.' ~ m ~ 'fall_s', 'tilt': 'input_boolean.' ~ m ~ 'tilt',
-      'hold': 'input_number.' ~ m ~ 'hold_s', 'eq': {'sub': 'input_number.' ~ m ~ 'eq_sub', 'bass': 'input_number.' ~ m ~ 'eq_bass', 'low_mid': 'input_number.' ~ m ~ 'eq_low_mid', 'mid': 'input_number.' ~ m ~ 'eq_mid', 'presence': 'input_number.' ~ m ~ 'eq_presence', 'air': 'input_number.' ~ m ~ 'eq_air'}},
-    'style': {'line_width': 'input_number.' ~ m ~ 'line_width_px'}, 'look': 'sensor.' ~ p ~ '_music_look',
-    'loudness': {'entity': 'sensor.music_level', 'show': 'input_boolean.' ~ p ~ '_music_loudness'}}}) -%]
-[%- endfor -%]
-[%- endif -%]
 [%- macro twin(label) -%][%- set full = label ~ unreachable -%][[ full | yaml ]][%- endmacro -%]
 [#- The actions' cards, as items of a grid's `cards:` (heading, then a button and its greyed twin each). -#]
 [%- macro action_cards(heading=true, rows=2) %]
@@ -140,16 +97,7 @@
               - {condition: state, entity: [[ action.entity ]], state: unavailable}
           [%- endfor %]
 [%- endmacro %]
-[%- set series = [] -%]
-[%- for c in inputs.climate | default([]) -%]
-[%- set _ = series.append({'label': c.label, 'temperature': c.temperature, 'humidity': c.humidity | default(none), 'color': c.color | default(loop.index)}) -%]
-[%- endfor -%]
-[%- set outside = inputs.outside | default(none) -%]
-[%- if outside -%]
-[%- set chart = (series + [{'label': t('ui.climate.outside'), 'temperature': outside.temperature, 'humidity': outside.humidity | default(none), 'color': outside.color | default(series | length + 1)}]) | sort(attribute='color') -%]
-[%- else -%]
-[%- set chart = series | sort(attribute='color') -%]
-[%- endif -%]
+[%- from '_cards.jinja' import series, outside, chart with context -%]
 [%- block dashboard -%]
 # Rendered from the Domosenso catalog, component ramka (templates/dashboard.lang.yaml.j2),
 # language [[ lang ]]. Edit the inputs and render again rather than editing this file.
@@ -302,6 +250,11 @@ views:
               resume: script.[[ p ]]_resume
             # Pressing this button reloads the page in place, the way to pick up a deploy.
             reload: input_button.[[ p ]]_reload
+[%- if ng_tablet %]
+            # Ramka NG (SPEC-072): the press opens the tablet's start page, which forwards to the
+            # frontend its select now holds (a frontend switch presses the button).
+            reload_path: /ramka-start-[[ lang ]]/[[ ng_tablet.id ]]
+[%- endif %]
             grid_options: {columns: full, rows: 1}
 [%- if inputs.wind_sensor is defined %]
 

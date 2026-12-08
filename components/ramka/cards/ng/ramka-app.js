@@ -1,0 +1,464 @@
+// Ramka NG: the app shell, custom element `ramka-app` (SPEC-072). One card fills a screen's panel
+// view and hosts every page. It owns the two modes, Ambient (no rail, the larger header, a tap
+// anywhere opens the Dashboard) and Dashboard (the rail and the pages), the header, the attention
+// pill, toasts and sheets. Its state lives in the screen's helpers (core/store.js); pages register
+// in shell/pages.js and appear once they exist.
+//
+// Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
+// updates only those whose state objects changed. A new size, route or mode updates them all.
+import { makeContext } from "./core/context.js";
+import { createStore } from "./core/store.js";
+import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
+import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
+import { WIDGETS } from "./widgets/index.js";
+import { esc } from "./widgets/base.js";
+import { pageOf, hasPage } from "./shell/pages.js";
+import { railHtml, RAIL_CSS } from "./shell/rail.js";
+import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
+import { attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
+import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
+import { createToasts, TOAST_CSS } from "./shell/toasts.js";
+import { attachGestures } from "./shell/gestures.js";
+// The pages register themselves on import.
+import "./pages/ambient.js";
+import "./pages/home.js";
+import "./pages/air.js";
+import "./pages/climate.js";
+import "./pages/controls.js";
+import "./pages/music.js";
+import "./pages/plants.js";
+import "./pages/status.js";
+import "./pages/settings.js";
+import "./pages/photos.js";
+import "./pages/calendar.js";
+
+const APP_CSS = `
+:host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
+* { box-sizing: border-box; }
+/* Every page and widget lives in this shadow root: a [hidden] element stays hidden even where a rule gives it a display. */
+[hidden] { display: none !important; }
+.stage { position: relative; height: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr); overflow: hidden;
+  background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+.stage[data-ui="ambient"] { grid-template-columns: minmax(0, 1fr); cursor: pointer; touch-action: none; }
+.stage[data-ui="dashboard"] .body { touch-action: pan-y; }
+.stage[data-ui="ambient"] .side { display: none; }
+.side { min-height: 0; display: flex; }
+.side .rail { flex: 1; }
+/* The page's edges and the gap under the header, named so a screen that bleeds (pages/ambient-music.js,
+   -photos) can keep its content where the page would put it. The edge is the mode's one inset
+   (design/tokens.js) on both sides, the Dashboard's left from the rail: the header adds none, so the
+   title and the clock stand on the content's outer edges on every page and screen. */
+.stage { --page-top: 18px; --page-edge: var(--inset-dash); --page-gap: 12px; }
+.stage[data-ui="ambient"] { --page-edge: var(--inset-amb); --page-gap: var(--gap-amb-below); }
+.page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: var(--page-gap); padding: var(--page-top) var(--page-edge) var(--page-edge); min-width: 0; min-height: 0; position: relative; }
+.stage[data-ui="ambient"] .page { grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
+.body { position: relative; min-width: 0; min-height: 0; }
+/* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
+   overlay on it with a scrim at the top. */
+.stage[data-bleed] .page, .stage[data-bleed] .body { position: static; }
+.stage[data-bleed]::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 140px; pointer-events: none;
+  background: var(--photo-scrim); }
+.stage[data-bleed] .top svg { filter: var(--cap-drop); }
+.stage[data-bleed] .top { position: relative; z-index: 2; text-shadow: var(--cap-glow); --text: var(--on-photo); --muted: var(--on-photo); --chip: var(--scrim); }
+.view { height: 100%; min-height: 0; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.notice { max-width: 640px; margin: 40px auto; padding: 24px 26px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card);
+  display: flex; flex-direction: column; gap: 10px; }
+.notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
+.notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
+${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}`;
+
+// The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
+// over the screen's look helper, which wins over the card config's optional `look`.
+function pageLook() {
+  try { return new URLSearchParams(globalThis.window?.location?.search ?? "").get("look"); } catch { return null; }
+}
+
+const FONT_BASE = new URL("fonts/", import.meta.url);
+const DEFAULT_SIZE = { w: 1180, h: 820 };
+
+// @font-face does not work inside a shadow root: the face goes into the document once.
+function loadFont(font) {
+  const css = fontFace(font, FONT_BASE);
+  if (!css || typeof document === "undefined" || document.head.querySelector("style[data-ramka-ng-font]")) return;
+  const style = document.createElement("style");
+  style.dataset.ramkaNgFont = "";
+  style.textContent = css;
+  document.head.append(style);
+}
+
+class RamkaApp extends HTMLElement {
+  constructor() {
+    super();
+    this._config = null;
+    this._hass = null;
+    this._store = null;
+    this._size = { ...DEFAULT_SIZE };
+    this._page = null;            // {id, handle}
+    this._widgets = new Set();    // handles mounted through a page
+    this._sheet = null;           // {id, handle}
+    this._shown = {};             // what is on screen: ui, page, sub, missing, tokens
+    this._items = [];
+    this._tick = null;
+    this._ro = null;
+  }
+
+  setConfig(config) {
+    if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
+    this._teardown();
+    this._config = config;
+    this._deviceChecked = false;
+    this._frontendSeen = undefined;
+    this._store = createStore(config);
+    this._shown = {};
+    if (this._hass) this._render(null);
+  }
+
+  set hass(hass) {
+    const prev = this._hass;
+    this._hass = hass;
+    if (this._maybeLeave(hass)) return;
+    this._maybeOpenDeviceScreen();
+    this._render(prev);
+  }
+
+  // Leaving the screen for its start page (/ramka-start-<lang>/<screen>, config `start_path`), which
+  // forwards to the frontend the screen's select now holds: on a press of the reload button (its state
+  // when the page loaded is the baseline, kept on window like corner-taps-card's; unknown and
+  // unavailable never count) or when the `frontend` select leaves `ng` (a change seen here, so a page
+  // opened under classic, a preview, stays). pushState first: a bare reload would reload this view.
+  _maybeLeave(hass) {
+    if (this._leaving) return true;
+    const real = (id) => { const v = id ? hass?.states?.[id]?.state : undefined; return v && v !== "unknown" && v !== "unavailable" ? v : undefined; };
+    let leave = false;
+    const rid = this._config?.reload;
+    if (rid) {
+      const v = real(rid);
+      // The baseline is taken only once the button's state exists, so a first hass without states
+      // cannot make the first real value look like a press.
+      if (!("__ramkaAppReloadSeen" in window)) { if (hass?.states?.[rid]) window.__ramkaAppReloadSeen = hass.states[rid].state; }
+      else if (v && v !== window.__ramkaAppReloadSeen) { window.__ramkaAppReloadSeen = v; leave = true; }
+    }
+    const f = real(this._config?.helpers?.frontend);
+    if (f) {
+      if (this._frontendSeen === "ng" && f !== "ng") leave = true;
+      this._frontendSeen = f;
+    }
+    if (!leave || !this.isConnected) return false;
+    this._leaving = true;
+    if (this._config.start_path) window.history.pushState(null, "", this._config.start_path);
+    window.location.reload();
+    return true;
+  }
+
+  // iOS "Add to Home Screen" opens the default dashboard's first view, never this device's own. A
+  // screen remembered on this device (settings, "This device") is opened once per load, in the same
+  // dashboard; only when the config has a start_path (a screen of the NG dashboard exists) and the
+  // id looks like a view path, so a stale id cannot strand the device on a missing view.
+  _maybeOpenDeviceScreen() {
+    if (this._deviceChecked || !this._config) return;
+    this._deviceChecked = true;
+    const id = readDeviceScreen(this._config.lang);
+    if (!id) return;
+    // An id that is no screen of this dashboard (renamed or removed) is forgotten, not followed.
+    if (Array.isArray(this._config.screens) && !this._config.screens.includes(id)) { writeDeviceScreen(this._config.lang, null); return; }
+    // ?screen=here: a desktop previews this screen although another is remembered.
+    if (new URLSearchParams(window.location.search).get("screen") === "here") return;
+    if (id === this._config.screen?.id || !this._config.start_path || !SCREEN_ID.test(id)) return;
+    const dash = window.location.pathname.split("/").filter(Boolean)[0];
+    if (!dash) return;
+    window.history.replaceState(null, "", `/${dash}/${id}`);
+    window.dispatchEvent(new window.CustomEvent("location-changed", { detail: { replace: true } }));
+  }
+  get hass() { return this._hass; }
+
+  getCardSize() { return 12; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+
+  connectedCallback() {
+    this._build();
+    const r = this.getBoundingClientRect?.();
+    if (r && r.width > 0 && r.height > 0) this._size = { w: Math.round(r.width), h: Math.round(r.height) };
+    if (typeof ResizeObserver === "function" && !this._ro) {
+      this._ro = new ResizeObserver((entries) => {
+        const box = entries[entries.length - 1]?.contentRect;
+        if (box && box.width > 0 && box.height > 0) this.resize(box.width, box.height);
+      });
+      this._ro.observe(this);
+    }
+    this._startClock();
+    this._render(null);
+  }
+
+  // Off the page nothing runs: the page (and Ambient's rotation timer) is unmounted, a sheet closed,
+  // and what was on screen forgotten, so connectedCallback mounts afresh.
+  disconnectedCallback() {
+    clearTimeout(this._tick);
+    this._tick = null;
+    this._ro?.disconnect();
+    this._ro = null;
+    this._closeSheet(false);
+    this._unmountPage();
+    this._el?.body.replaceChildren();
+    this._shown = {};
+  }
+
+  // The host's size: every page and widget gets the new ctx.size (orientation follows).
+  resize(w, h) {
+    const size = { w: Math.round(w), h: Math.round(h) };
+    if (size.w === this._size.w && size.h === this._size.h) return;
+    this._size = size;
+    this._chrome = null;          // the header is drawn and measured again (the pill may now fit, or not)
+    this._render(this._hass, { force: true });
+  }
+
+  // A running thing shown bottom right ({key, icon, text, sub, ms} or {key, hide: true}).
+  toast(t) {
+    this._build();
+    this._toasts.show(t);
+  }
+
+  _build() {
+    if (this.shadowRoot) return;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style data-tokens></style><style data-app>${APP_CSS}</style>
+      <div class="stage"><div class="side"></div>
+        <section class="page"><header class="top"></header><div class="body"></div></section>
+        <div class="toasts"></div><div class="sheet"></div></div>`;
+    const $ = (s) => root.querySelector(s);
+    this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet") };
+    this._toasts = createToasts($(".toasts"));
+    root.addEventListener("click", (e) => this._onClick(e));
+    // One gesture listener per app; the gestures layer swallows the click that ends a swipe.
+    this._detach = attachGestures(root, { onSwipe: (dir) => this._onSwipe(dir) });
+  }
+
+  _ctx(s, ui) {
+    const ctx = makeContext({ hass: this._hass, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    return Object.assign(ctx, {
+      route: s.route, ui, settings: s,
+      placement: s.placement || this._config.screen?.placement || "near",
+      sheet: this._sheet?.id ?? null,
+      go: (r) => this._go(r),
+      setUi: (u) => { this._store.setUi(this._hass, u); this._render(this._hass); },
+      // A forced render: the page gets the store's optimistic value at once (Settings draws from it).
+      setOption: (k, v) => { this._store.setOption(this._hass, k, v); this._render(this._hass, { force: true }); },
+      toast: (t) => this.toast(t),
+      // A full render now (a fresh ctx, every page and widget updated, the header drawn): Ambient's rotation turns with it.
+      refresh: () => this._render(this._hass, { force: true }),
+    });
+  }
+
+  _render(prev, { force = false } = {}) {
+    // A detached card mounts nothing (Home Assistant still hands hass to cards of hidden views).
+    if (!this._hass || !this._config || !this.shadowRoot || !this.isConnected) return;
+    const hass = this._hass;
+    const s = this._store.read(hass);
+    const missing = s.missing.length > 0;
+    const ui = !missing && s.ui === "dashboard" ? "dashboard" : "ambient";
+    const ctx = this._ctx(s, ui);
+    this._ctxNow = ctx;
+    const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
+      : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
+    const shown = this._shown;
+    const changed = (ids) => !prev || (ids ?? []).some((id) => id && prev.states?.[id] !== hass.states?.[id]);
+
+    // Tokens: theme, look, mode, placement and the font.
+    const theme = s.theme === "light" ? "light" : "dark";
+    const look = resolveLook(pageLook(), s.look, this._config.look);
+    const tokens = tokenCss(theme, ui, ctx.placement, s.font || "geist", look);
+    if (tokens !== shown.tokens) { this._el.tokens.textContent = tokens; shown.tokens = tokens; loadFont(s.font || "geist"); }
+    const st = this._el.stage;
+    st.dataset.ui = ui;
+    st.dataset.place = ctx.placement;
+    st.dataset.theme = theme;
+    st.dataset.look = look;
+
+    const modeChanged = ui !== shown.ui || missing !== shown.missing;
+    const routeChanged = pageId !== shown.page || (s.route.sub ?? null) !== shown.sub;
+    if (modeChanged || routeChanged) this._closeSheet(false);
+
+    // The page: a new one is mounted; the same one updates by its entities, or all on a new size or sub.
+    if (missing) {
+      this._unmountPage();
+      if (!shown.missing) {
+        this._el.body.innerHTML = `<div class="notice" role="alert"><b>${esc(ctx.t("ng.empty.helpers_missing"))}</b><span>${esc(s.missing.join(", "))}</span></div>`;
+      }
+    } else if (pageId !== shown.page || shown.missing) {
+      this._unmountPage();
+      this._el.body.replaceChildren();
+      if (pageId) this._mountPage(pageId, ctx);
+    } else if (force || routeChanged) {
+      this._updateAll(ctx);
+    } else {
+      // `onHass` is the page's optional hook for a hass it does not list entities for (a hosted card).
+      this._page?.handle.onHass?.(hass);
+      if (this._page && changed(this._page.handle.entities)) this._page.handle.update?.(ctx);
+      for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
+      if (this._sheet && changed(this._sheet.handle.entities)) this._sheet.handle.update?.(ctx);
+    }
+
+    // A screen that bleeds (Ambient's photo) takes the whole stage; asked after the page moved its step.
+    st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
+
+    // Header and rail: on a new mode, route or size, or when what they read changed.
+    const own = [this._config.attention, this._config.weather, ...Object.values(this._config.helpers)];
+    if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
+      this._items = missing ? [] : attentionItems(ctx);
+      this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
+    }
+    Object.assign(shown, { ui, missing, page: pageId, sub: s.route.sub ?? null });
+  }
+
+  _drawChrome(ctx, page) {
+    const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
+    // Written only when the markup differs, so a tile's change on the page leaves the header and rail alone.
+    const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
+    const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
+    if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
+    if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
+    this._chrome = { rail, top };
+  }
+
+  _mountPage(id, ctx) {
+    const host = document.createElement("div");
+    host.className = "view";
+    this._el.body.append(host);
+    const widget = (name, el, opts) => this._mountWidget(name, el, opts, ctx);
+    const handle = pageOf(id).mount(host, ctx, { widget }) ?? {};
+    this._page = { id, handle };
+  }
+
+  // A widget mounted for a page: tracked so it updates by its entities, destroyed with the page.
+  _mountWidget(name, el, opts, ctx) {
+    const mod = typeof name === "string" ? WIDGETS[name] : name;
+    if (!mod?.mount) throw new Error(`ramka-app: no widget ${String(name)}`);
+    const inner = mod.mount(el, this._ctxNow ?? ctx, opts);
+    const handle = {
+      get entities() { return inner.entities; },
+      update: (c) => inner.update?.(c),
+      destroy: () => { this._widgets.delete(handle); inner.destroy?.(); },
+    };
+    this._widgets.add(handle);
+    return handle;
+  }
+
+  _unmountPage() {
+    for (const w of [...this._widgets]) w.destroy();
+    this._widgets.clear();
+    this._page?.handle.destroy?.();
+    this._page = null;
+  }
+
+  _updateAll(ctx) {
+    this._page?.handle.update?.(ctx);
+    for (const w of this._widgets) w.update?.(ctx);
+    this._sheet?.handle.update?.(ctx);
+  }
+
+  _teardown() {
+    this._closeSheet(false);
+    this._unmountPage();
+    this._toasts?.clear();
+    this._chrome = null;
+    if (this._el) { this._el.body.replaceChildren(); this._el.side.replaceChildren(); this._el.top.replaceChildren(); }
+  }
+
+  _go(route) {
+    if (!this._hass) return;
+    this._closeSheet(false);
+    this._store.go(this._hass, route);
+    this._render(this._hass);
+  }
+
+  _openSheet(id) {
+    const sheet = sheetOf(id) ?? sheetOf("attn");
+    const realId = sheetOf(id) ? id : "attn";
+    this._closeSheet(false);
+    const ctx = this._ctxNow;
+    const el = this._el.sheet;
+    el.innerHTML = sheetHtml(ctx, sheet);
+    el.dataset.sheet = realId;
+    el.classList.add("on");
+    const handle = sheet.mount(el.querySelector(".sb"), ctx) ?? {};
+    this._sheet = { id: realId, handle };
+    if (this._ctxNow) this._ctxNow.sheet = realId;
+  }
+
+  _closeSheet(render = true) {
+    if (!this._sheet) return;
+    this._sheet.handle.destroy?.();
+    this._sheet = null;
+    const el = this._el.sheet;
+    el.classList.remove("on");
+    el.replaceChildren();
+    delete el.dataset.sheet;
+    if (this._ctxNow) this._ctxNow.sheet = null;
+    if (render) this._render(this._hass);
+  }
+
+  _startClock() {
+    clearTimeout(this._tick);
+    const now = new Date();
+    this._tick = setTimeout(() => {
+      const t = this.shadowRoot?.querySelector(".time");
+      if (t && this._ctxNow) t.textContent = timeText(this._ctxNow, new Date());
+      this._startClock();
+    }, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
+  }
+
+  // Ambient: up / down move to the next / previous screen of the rotation list, left / right step the
+  // views of the screen on show. Dashboard: left / right step the page's views. A page with one view
+  // ignores a step. A swipe never switches a device (it never clicks) and is ignored under a sheet.
+  _onSwipe(dir) {
+    if (!this._hass || this._shown.missing !== false || this._sheet) return;
+    const ambient = this._shown.ui === "ambient";
+    if (dir === "up" || dir === "down") {
+      if (ambient) this._page?.handle.screen?.(dir === "up" ? 1 : -1);
+      return;
+    }
+    const page = this._shown.page ? pageOf(this._shown.page) : null;
+    if ((page?.views?.(this._ctxNow) ?? 1) > 1) page.step?.(dir === "left" ? 1 : -1);
+  }
+
+  _onClick(e) {
+    const hass = this._hass;
+    if (!hass || this._shown.missing || this._shown.missing === undefined) return;
+    const path = e.composedPath().filter((n) => n?.nodeType === 1);
+    const hit = (sel) => path.find((n) => n.matches(sel));
+
+    if (this._shown.ui === "ambient") {
+      // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
+      let target = "home", sheet = null;
+      if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";
+      else if (hit("[data-attn]")) { const a = pillAction(this._items); if (a?.page) target = a.page; else sheet = a?.sheet ?? null; }
+      else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go, this._ctxNow)) target = g.dataset.go; }
+      this._store.setUi(hass, "dashboard");
+      this._go(target);
+      if (sheet) this._openSheet(sheet);
+      return;
+    }
+
+    if (path[0] === this._el.sheet || hit(".sheet .x")) { this._closeSheet(); return; }
+    const el = hit("[data-attn], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
+    if (!el) return;
+    if (el.matches("[data-attn]")) {
+      const a = pillAction(this._items);
+      if (a?.page) this._go(a.page); else if (a?.sheet) this._openSheet(a.sheet);
+    } else if (el.matches("[data-ambient]")) {
+      this._closeSheet(false);
+      this._store.setUi(hass, "ambient");
+      this._render(hass);
+    } else if (el.matches(".rail [data-page]")) {
+      this._go(el.dataset.page);
+    } else if (el.matches("[data-sub]")) {
+      this._go({ page: this._shown.page, sub: el.dataset.sub });
+    } else if (el.matches("[data-open]")) {
+      this._openSheet(el.dataset.open);
+    } else if (hasPage(el.dataset.go, this._ctxNow)) {
+      this._go(el.dataset.go);
+    }
+  }
+}
+
+if (!customElements.get("ramka-app")) customElements.define("ramka-app", RamkaApp);

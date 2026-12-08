@@ -39,22 +39,18 @@
 // line and says it is watered by its gauge. Without `page` the card turns its pages every page_s and keeps the index in the
 // browser, so the next pass of the ambient loop continues where the last one stopped.
 
-import { createT, language } from "./lib/i18n.js";
+import { createT } from "./lib/i18n.js";
+import {
+  GAUGES, HOUR, DAY, plantsOf, legacyHistory, statisticIds, moistureRows, readingStatus, readingLabels,
+  gaugePos, plantRows, plantPages, pageRows, plantName, plantRoom,
+} from "./lib/plants.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 
-const GAUGES = [
-  { key: "brightness", label: "card.plants.gauge.sun", value: (a) => a.max_brightness ?? a.brightness },
-  { key: "conductivity", label: "card.plants.gauge.fertiliser", value: (a) => a.conductivity },
-  { key: "moisture", label: "card.plants.gauge.water", value: (a) => a.moisture },
-];
-const STATE_ORDER = { need: 0, neutral: 1, good: 2 };
 const PAGE_KEY = "domosenso.ramka.plants.page";
-const HOUR = 3600000;
-const DAY = 24 * HOUR;
 const LEAF = `<svg class="leaf" viewBox="0 0 24 24"><path fill="currentColor" d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8z"/></svg>`;
 
 // The page index survives a new card element; without localStorage (a private window, tests) it
@@ -75,8 +71,6 @@ function savePage(v) {
   } catch (e) { /* storage refused */ }
   memoryPage = v;
 }
-
-const objectId = (entity) => entity.slice(entity.indexOf(".") + 1);
 
 class PlantsCard extends HTMLElement {
   setConfig(config) {
@@ -114,7 +108,7 @@ class PlantsCard extends HTMLElement {
     this._scheduleAge();
     if (!this._built) this._build();
     this._update();
-    const ids = [...new Set(this._plants().flatMap((p) => [this._moistureId(p), this._legacy(p)?.statistic_id]).filter(Boolean))].join(",");
+    const ids = statisticIds(hass, this._plants()).join(",");
     if (ids !== this._statIds || Date.now() - (this._statsAt || 0) > 30 * 60 * 1000) this._fetch(ids);
   }
 
@@ -157,15 +151,11 @@ class PlantsCard extends HTMLElement {
   }
 
   _plants() {
-    if (!this._config.discover) return this._config.plants;
-    return Object.keys(this._hass.states)
-      .filter((id) => id.startsWith("plant.") && this._hass.states[id].attributes.domosenso_plant)
-      .sort()
-      .map((id) => {
-        const a = this._hass.states[id].attributes;
-        return { ...(a.domosenso_bands || {}), entity: id, room: a.domosenso_room, rooms: a.domosenso_rooms,
-                 medium: a.domosenso_medium };
-      });
+    return plantsOf(this._hass, this._config);
+  }
+
+  _tr() {
+    return (key, vars) => t(this._hass, key, vars);
   }
 
   // Hourly means of every plant's moisture sensor, the way statistics-graph gets them; again
@@ -188,62 +178,20 @@ class PlantsCard extends HTMLElement {
     }
   }
 
-  _hydro(p) {
-    return (p.medium || this._hass.states[p.entity]?.attributes?.domosenso_medium) === "hydroculture";
-  }
-
-  _moistureId(p) {
-    if (this._hydro(p)) return undefined;
-    const s = this._hass.states[p.entity];
-    return p.moisture || (s && s.attributes.sensors && s.attributes.sensors.moisture);
-  }
-
   _legacy(p) {
-    const legacy = this._hass.states[p.entity]?.attributes?.domosenso_legacy_moisture_history;
-    return legacy && typeof legacy.statistic_id === "string" && Number.isFinite(Date.parse(legacy.before)) ? legacy : null;
+    return legacyHistory(this._hass, p);
   }
 
   _moistureRows(p) {
-    const current = this._stats?.[this._moistureId(p)] || [];
-    const legacy = this._legacy(p);
-    if (!legacy) return current;
-    const before = Date.parse(legacy.before);
-    const hour = Math.floor(before / HOUR) * HOUR;
-    const old = this._stats?.[legacy.statistic_id] || [];
-    const points = new Map(old.filter((x) => x.start < before && x.mean != null).map((x) => [x.start, x]));
-    for (const row of current) if (row.start >= hour && row.mean != null) points.set(row.start, row);
-    return [...points.values()].sort((a, b) => a.start - b.start);
+    return moistureRows(this._stats, this._hass, p);
   }
 
   _readingStatus(p) {
-    const declared = this._hass.states[p.entity]?.attributes?.domosenso_reading_status;
-    const status = this._hass.states[declared || `sensor.${objectId(p.entity)}_reading_status`]?.attributes;
-    return status || (declared ? {} : null);
-  }
-
-  _readingAge(report, limit) {
-    const at = Date.parse(report?.at);
-    if (!Number.isFinite(at) || at > Date.now()) return { stale: true, text: t(this._hass, "card.plants.noReading") };
-    const minutes = Math.floor((Date.now() - at) / 60000);
-    const stale = report.available !== true || minutes >= limit * 60;
-    const key = minutes < 1 ? "ageNow" : minutes < 60 ? "ageMinutes" : minutes < 1440 ? "ageHours" : "ageDays";
-    const count = minutes < 60 ? minutes : Math.floor(minutes / (minutes < 1440 ? 60 : 1440));
-    const age = t(this._hass, `card.plants.${key}`, { count });
-    return { stale, text: stale ? t(this._hass, "card.plants.staleReading", { age }) : age };
+    return readingStatus(this._hass, p);
   }
 
   _readingLabels(p) {
-    const status = this._readingStatus(p);
-    if (!status) return null;
-    const { readings = {}, stale_hours: limit = 6 } = status;
-    const labels = { temperature: ["card.plants.readingTemperature", "°C"], moisture: ["card.plants.gauge.water", "%"],
-      brightness: ["card.plants.gauge.sun", "lx"], conductivity: ["card.plants.gauge.fertiliser", "µS/cm"] };
-    return Object.fromEntries(Object.entries(labels).map(([key, [label, unit]]) => {
-      const report = readings[key];
-      const age = this._readingAge(report, limit);
-      const reading = Number.isFinite(report?.value) ? `${report.value.toLocaleString(language(this._hass), { maximumFractionDigits: 2 })} ${unit} · ` : "";
-      return [key, { ...age, value: report?.value, summary: `${reading}${age.text}`, detail: `${t(this._hass, label)} · ${reading}${age.text}` }];
-    }));
+    return readingLabels(this._hass, p, this._tr());
   }
 
   _showReadings(p) {
@@ -410,95 +358,8 @@ class PlantsCard extends HTMLElement {
     this._listEl.className = "list";
   }
 
-  _bands(p) {
-    const d = { min_moisture: 15, max_moisture: 60, min_conductivity: 350, max_conductivity: 2000,
-                min_brightness: 500, ...(this._config.defaults || {}), ...p };
-    return {
-      moisture: { lo: d.min_moisture, hi: d.max_moisture, top: d.max_moisture * 1.25, log: false },
-      conductivity: { lo: d.min_conductivity, hi: d.max_conductivity, top: d.max_conductivity * 1.25, log: false },
-      brightness: { lo: d.min_brightness, hi: Infinity, bottom: 100, top: d.min_brightness * 4, log: true },
-    };
-  }
-
-  // Where a value sits on its bar, 0..100 %.
   _pos(b, v) {
-    const f = b.log
-      ? (Math.log10(Math.max(v, b.bottom)) - Math.log10(b.bottom)) / (Math.log10(b.top) - Math.log10(b.bottom))
-      : v / b.top;
-    return Math.max(0, Math.min(100, f * 100));
-  }
-
-  // When it was watered, or when it will need water (that one wins when known).
-  _meta(p) {
-    const id = objectId(p.entity);
-    const inDays = parseFloat(this._hass.states[`sensor.${id}_water_in_days`]?.state);
-    if (Number.isFinite(inDays)) {
-      if (inDays < 1) return { inDays, text: t(this._hass, "card.plants.waterToday") };
-      if (inDays < 2) return { inDays, text: t(this._hass, "card.plants.waterTomorrow") };
-      return { inDays, text: t(this._hass, "card.plants.waterIn", { count: Math.round(inDays) }) };
-    }
-    const at = Date.parse(this._hass.states[`sensor.${id}_last_watered`]?.state);
-    if (!Number.isFinite(at)) return { inDays: null, text: "" };
-    // Calendar days: watered at 23:00 is "yesterday" the next morning.
-    const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const ago = Math.round((midnight(new Date()) - midnight(new Date(at))) / DAY);
-    const key = ago <= 0 ? "wateredToday" : ago === 1 ? "wateredYesterday" : "wateredAgo";
-    return { inDays: null, text: t(this._hass, `card.plants.${key}`, { count: ago }) };
-  }
-
-  // The actions, most urgent first: rank 0 water, 1 too wet, 2 something else to do, 3 nothing,
-  // 4 no reading; then the tile's state.
-  _read(p) {
-    const s = this._hass.states[p.entity];
-    const a = (s && s.attributes) || {};
-    const b = this._bands(p);
-    const v = Object.fromEntries(GAUGES.map((g) => [g.key, parseFloat(g.value(a))]));
-    const peak = parseFloat(this._hass.states[`sensor.${objectId(p.entity)}_illuminance_max_24h`]?.state);
-    if (Number.isFinite(peak)) v.brightness = peak;
-    const readings = this._readingLabels(p);
-    if (this._hydro(p)) return this._readHydro(p, a, b, v, readings);
-    const m = this._meta(p);
-    if (readings) {
-      for (const g of GAUGES) {
-        if (readings[g.key].stale || !Number.isFinite(v[g.key])) v[g.key] = readings[g.key].value;
-      }
-      if (readings.moisture.stale) return { a, b, v, m: { text: "" }, readings, rank: 4, state: "neutral", text: "" };
-    }
-    if (!Number.isFinite(v.moisture)) {
-      return { a, b, v, m, readings, rank: 4, state: "neutral", text: t(this._hass, "card.plants.noReading") };
-    }
-    const acts = [];
-    let rank = 3;
-    if (v.moisture < b.moisture.lo) { acts.push(t(this._hass, "card.plants.water")); rank = 0; }
-    else if (v.moisture > b.moisture.hi) { acts.push(t(this._hass, "card.plants.dontWater")); rank = 1; }
-    if (!readings?.brightness.stale && Number.isFinite(v.brightness) && v.brightness < b.brightness.lo) acts.push(t(this._hass, "card.plants.moreLight"));
-    if (!readings?.conductivity.stale && Number.isFinite(v.conductivity) && v.conductivity < b.conductivity.lo) acts.push(t(this._hass, "card.plants.fertilise"));
-    else if (!readings?.conductivity.stale && Number.isFinite(v.conductivity) && v.conductivity > b.conductivity.hi) acts.push(t(this._hass, "card.plants.flush"));
-    const temp = String(a.problem || "");
-    if (!readings?.temperature.stale && temp.includes("temperature low")) acts.push(t(this._hass, "card.plants.tooCold"));
-    if (!readings?.temperature.stale && temp.includes("temperature high")) acts.push(t(this._hass, "card.plants.tooWarm"));
-    if (acts.length && rank === 3) rank = 2;
-    const state = rank < 3 ? "need" : m.inDays != null && m.inDays <= 3 ? "neutral" : "good";
-    return { a, b, v, m, readings, rank, state, text: acts.join(" · ") };
-  }
-
-  // Hydroculture: light and temperature only; the soil readings are left out, not shown as missing.
-  _readHydro(p, a, b, v, readings) {
-    const m = { inDays: null, text: t(this._hass, "card.plants.hydroculture") };
-    v.moisture = NaN;
-    v.conductivity = NaN;
-    if (readings && !Number.isFinite(v.brightness)) v.brightness = readings.brightness.value;
-    const light = readings ? !readings.brightness.stale : true;
-    if (!Number.isFinite(v.brightness) || !light) {
-      return { a, b, v, m, readings, hydro: true, rank: 4, state: "neutral", text: t(this._hass, "card.plants.noReading") };
-    }
-    const acts = [];
-    if (v.brightness < b.brightness.lo) acts.push(t(this._hass, "card.plants.moreLight"));
-    const temp = String(a.problem || "");
-    if (!readings?.temperature.stale && temp.includes("temperature low")) acts.push(t(this._hass, "card.plants.tooCold"));
-    if (!readings?.temperature.stale && temp.includes("temperature high")) acts.push(t(this._hass, "card.plants.tooWarm"));
-    const rank = acts.length ? 2 : 3;
-    return { a, b, v, m, readings, hydro: true, rank, state: rank < 3 ? "need" : "good", text: acts.join(" · ") };
+    return gaugePos(b, v);
   }
 
   // The tiles of one page; built again only when the plants on it change.
@@ -618,23 +479,16 @@ class PlantsCard extends HTMLElement {
       t(this._hass, "card.plants.okCount", { count: rows.length - need })}`;
   }
 
-  // The plant's name and room in the dashboard's language when given per language (plants
-  // component: domosenso_names, domosenso_rooms), else the friendly name and the room.
   _name(p, a) {
-    return (a.domosenso_names && a.domosenso_names[language(this._hass)]) || a.friendly_name || p.entity;
+    return plantName(this._hass, p, a);
   }
 
   _room(p) {
-    return (p.rooms && p.rooms[language(this._hass)]) || p.room || "";
+    return plantRoom(this._hass, p);
   }
 
   _update() {
-    // Needs something, then neutral, then good; within that the most urgent action, then the
-    // driest against its threshold; no reading last.
-    const dryness = (r) => (Number.isFinite(r.v.moisture) ? r.v.moisture - r.b.moisture.lo : Infinity);
-    const rows = this._plants().map((p) => ({ p, r: this._read(p) }))
-      .sort((x, y) => STATE_ORDER[x.r.state] - STATE_ORDER[y.r.state] || x.r.rank - y.r.rank
-        || (dryness(x.r) === dryness(y.r) ? 0 : dryness(x.r) < dryness(y.r) ? -1 : 1));
+    const rows = plantRows(this._hass, this._config, this._tr());
     if (this._config.title) {
       const water = rows.filter((x) => x.r.rank === 0).length;
       this.shadowRoot.querySelector(".title").textContent =
@@ -651,12 +505,8 @@ class PlantsCard extends HTMLElement {
       return;
     }
     if (none) none.remove();
-    const per = Math.round(this._number("per_page", 6));
-    const tilePages = Math.ceil(rows.length / per);
-    // The list pages, with the rows shared evenly (15 plants at 7 a page: 5, 5, 5).
-    const listPages = this._config.list !== false && rows.length > 4
-      ? Math.ceil(rows.length / Math.max(1, Math.round(this._config.list_rows || 7))) : 0;
-    const pages = tilePages + listPages;
+    const layout = plantPages(rows.length, this._number("per_page", 6), this._config);
+    const pages = layout.pages;
     this._pages = pages;
     if (this._config.page) {
       const n = parseInt(this._hass.states[this._config.page]?.state, 10);
@@ -664,15 +514,8 @@ class PlantsCard extends HTMLElement {
     }
     if (this._page == null) this._page = loadPage();
     if (this._page >= pages || this._page < 0) this._page = 0;
-    const list = this._page >= tilePages;
-    let shown;
-    if (list) {
-      this._listRows = Math.ceil(rows.length / listPages);
-      const j = this._page - tilePages;
-      shown = rows.slice(j * this._listRows, j * this._listRows + this._listRows);
-    } else {
-      shown = rows.slice(this._page * per, this._page * per + per);
-    }
+    const { list, shown } = pageRows(rows, this._page, layout);
+    if (list) this._listRows = layout.listRows;
     const bars = list || shown.length <= 4;
     const key = `${list ? `list${this._listRows}` : bars}:${shown.map((x) => x.p.entity).join(",")}`;
     if (key !== this._key) {
