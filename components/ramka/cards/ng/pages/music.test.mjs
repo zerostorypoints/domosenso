@@ -111,7 +111,6 @@ test("opening Music calls no service and shows the track, its progress and the q
   assert.equal($(app, ".top p").textContent, "Playing on Living room speaker");
   assert.equal(inner(app, "music-now", ".tt").textContent, "Slow Tide");
   assert.equal(inner(app, "music-now", ".ta").textContent, "The Quiet Meridian, Glass Hours");
-  assert.equal(inner(app, "music-now", ".where span").textContent, "Living room speaker");
   assert.equal(inner(app, "music-now", ".pos").textContent, "1:01");
   assert.equal(inner(app, "music-now", ".dur").textContent, "3:34");
   assert.match(inner(app, "music-now", ".pbar i").style.width, /^28\.\d+%$/);
@@ -123,43 +122,75 @@ test("opening Music calls no service and shows the track, its progress and the q
   assert.equal(MUSIC.views({ config: CONFIG }), 1);
 });
 
-test("the side: no Up next without a queue, the hi-fi's draw, the volume", () => {
+// The maintainer's tablet: the right column was mostly empty, the volume at its bottom. The player
+// takes the whole width; the volume and what the hi-fi draws are in it, under the transport.
+test("no side column: the player card takes the page; the volume under the transport, the hi-fi's draw a small line", () => {
   const app = appOf(hassOf());
-  const side = $(app, '[data-widget="music-side"]').shadowRoot;
-  assert.equal(side.querySelector(".qlist"), null);
-  assert.equal(side.querySelector(".draw").textContent, "Hi-fi draws86 W");
-  assert.equal(side.querySelector(".vol .r").textContent, "25 %");
-  assert.equal(side.querySelector('[role="slider"]').getAttribute("aria-valuenow"), "25");
+  assert.equal($(app, '[data-widget="music-side"]'), null);
+  assert.deepEqual([...app.shadowRoot.querySelectorAll('.mus [data-view="now"] > *')].map((e) => e.dataset.widget), ["music-now"]);
+  const css = [...app.shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join("\n");
+  assert.match(css, /\.mus > \[data-view\] \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+  const now = $(app, '[data-widget="music-now"]').shadowRoot;
+  const vol = now.querySelector(".pctl + .pvol");
+  assert.ok(vol, "the volume right under the transport");
+  assert.deepEqual([...vol.children].map((e) => e.dataset.do ?? e.className), ["quieter", "slider", "louder", "pv tab"]);
+  assert.equal(vol.querySelector(".pv").textContent, "25 %");
+  assert.equal(vol.querySelector('[role="slider"]').getAttribute("aria-valuenow"), "25");
+  assert.equal(now.querySelector(".pdraw").textContent, "Hi-fi draws 86 W");
 });
 
-test("Up next when the player gives a queue; power meters by name", () => {
-  const queue = [{ title: "Slow Tide", current: true }, { title: "Paper Lanterns", artist: "Ines Halloran", duration: 187 },
-    { title: "Low Water", artist: "The Quiet Meridian", duration: 242 }, { title: "Third" }, { title: "Fourth" }];
+test("power meters by name in the draw line; without a meter no line", () => {
   const config = { ...CONFIG, mains: undefined, power_meters: [{ name: "Amplifier", entity: "sensor.amp_power" }] };
-  const app = appOf(hassOf({ player: { attrs: { queue } }, over: { "sensor.amp_power": st("120") } }), config);
-  const side = $(app, '[data-widget="music-side"]').shadowRoot;
-  assert.equal(side.querySelector(".ct b").textContent, "Up next");
-  assert.equal(side.querySelector(".ct span").textContent, "2 more");
-  assert.deepEqual([...side.querySelectorAll(".qi b")].map((b) => b.textContent), ["Paper Lanterns", "Low Water"]);
-  assert.deepEqual([...side.querySelectorAll(".qi em")].map((b) => b.textContent), ["3:07", "4:02"]);
-  assert.equal(side.querySelector(".draw").textContent, "Amplifier draws120 W");
+  const app = appOf(hassOf({ over: { "sensor.amp_power": st("120") } }), config);
+  assert.equal(inner(app, "music-now", ".pdraw").textContent, "Amplifier draws 120 W");
+  document.body.replaceChildren();
+  const none = appOf(hassOf(), { ...CONFIG, mains: undefined });
+  assert.equal(inner(none, "music-now", ".pdraw").hidden, true);
+});
+
+test("volume − and + call volume_down and volume_up once each", () => {
+  const hass = hassOf();
+  const app = appOf(hass);
+  click(inner(app, "music-now", '[data-do="quieter"]'));
+  click(inner(app, "music-now", '[data-do="louder"]'));
+  assert.deepEqual(services(hass), [["media_player.volume_down", { entity_id: "media_player.living" }],
+    ["media_player.volume_up", { entity_id: "media_player.living" }]]);
+});
+
+test("no 'Playing on Music' when the label adds nothing: the source app instead, else no sentence; no chip equal to the label or title", () => {
+  const music = { ...CONFIG, media: { ...MEDIA, label: "Music" } };
+  const app = appOf(hassOf({ player: { attrs: { app_name: "Qobuz" } } }), music);
+  assert.equal($(app, ".top p").textContent, "Playing on Qobuz");
+  assert.equal(inner(app, "music-now", ".where").hidden, true);
+  document.body.replaceChildren();
+  const bare = appOf(hassOf(), music);
+  assert.equal($(bare, ".top p").textContent, "");
+  document.body.replaceChildren();
+  const named = appOf(hassOf());
+  assert.equal($(named, ".top p").textContent, "Playing on Living room speaker");
+  assert.equal(inner(named, "music-now", ".where").hidden, true);
+});
+
+test("the room's level only once: '62 dB in the room' (the wave card gets no loudness: below)", () => {
+  const app = appOf(hassOf());
+  assert.match(inner(app, "music-now", ".lvl").textContent, /^62 dB in the room$/);
 });
 
 test("a transport tap calls exactly one service; the no-skip service leaves out previous and next", () => {
   const hass = hassOf();
   const app = appOf(hass);
-  assert.deepEqual([...$(app, '[data-widget="music-now"]').shadowRoot.querySelectorAll("[data-do]")].map((b) => b.dataset.do), ["prev", "pause", "next"]);
+  assert.deepEqual([...$(app, '[data-widget="music-now"]').shadowRoot.querySelectorAll(".pctl [data-do]")].map((b) => b.dataset.do), ["prev", "pause", "next"]);
   click(inner(app, "music-now", '[data-do="pause"]'));
   assert.deepEqual(services(hass), [["media_player.media_pause", { entity_id: "media_player.living" }]]);
   const spotify = hassOf({ over: { "sensor.amp_service": st("Spotify") } });
   const app2 = appOf(spotify);
-  assert.deepEqual([...$(app2, '[data-widget="music-now"]').shadowRoot.querySelectorAll("[data-do]")].map((b) => b.dataset.do), ["pause"]);
+  assert.deepEqual([...$(app2, '[data-widget="music-now"]').shadowRoot.querySelectorAll(".pctl [data-do]")].map((b) => b.dataset.do), ["pause"]);
 });
 
 test("the volume slider calls volume_set once, when the finger lifts", () => {
   const hass = hassOf();
   const app = appOf(hass);
-  const slider = inner(app, "music-side", '[role="slider"]');
+  const slider = inner(app, "music-now", '[role="slider"]');
   slider.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 40 });
   const fire = (type, x) => {
     const ev = new (window.PointerEvent ?? window.MouseEvent)(type, { clientX: x, clientY: 10, bubbles: true, composed: true });
@@ -186,6 +217,7 @@ test("visual absent: the wave in its place, no error; once defined the hosted ca
   const card = vis().querySelector("test-wave-card");
   assert.ok(card);
   assert.equal(card.config.look, "sensor.r_music_look");     // the profile binding the classic card gives it
+  assert.equal(card.config.loudness, undefined);              // the page prints the level itself, once
   const before = seen;
   app.hass = { ...hass, states: { ...hass.states, "sensor.music_spectrum": st("[1,2,3]") } };
   assert.ok(seen > before);

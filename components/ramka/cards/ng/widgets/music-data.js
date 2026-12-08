@@ -68,27 +68,6 @@ export function nowOf(ctx, media, nowMs = Date.now()) {
 // "Hi-Res · 24 bit / 96 kHz · Turntable": the quality line as text, empty without any part.
 export const qualityText = (q) => [q.quality, q.details, q.source].filter(Boolean).join(" · ");
 
-// The next tracks where the player gives a queue: an attribute `queue` (or `media_queue`), a list of
-// {title | media_title, artist | media_artist, image | entity_picture, duration | media_duration};
-// the item playing now, when the list marks it (`current: true`), and everything before it left out.
-// No such attribute: null (Up next is absent).
-export function queueOf(ctx, player) {
-  const a = ctx.state(player).attrs ?? {};
-  const list = Array.isArray(a.queue) ? a.queue : Array.isArray(a.media_queue) ? a.media_queue : null;
-  if (!list) return null;
-  const at = list.findIndex((i) => i?.current === true);
-  return list.slice(at + 1).filter((i) => i && typeof i === "object").map((i) => {
-    const image = i.image ?? i.entity_picture ?? null;
-    const dur = Number(i.duration ?? i.media_duration);
-    return {
-      title: String(i.title ?? i.media_title ?? ""),
-      artist: String(i.artist ?? i.media_artist ?? ""),
-      image: image && typeof ctx.hass?.hassUrl === "function" && String(image).startsWith("/") ? ctx.hass.hassUrl(image) : image,
-      duration: Number.isFinite(dur) && dur > 0 ? mmss(dur) : "",
-    };
-  }).filter((i) => i.title);
-}
-
 // What the hi-fi draws: each power meter ({name, entity}), else the mains meter as one (name null).
 export function metersOf(config) {
   if (Array.isArray(config?.power_meters) && config.power_meters.length) {

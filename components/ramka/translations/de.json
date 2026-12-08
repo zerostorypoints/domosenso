@@ -1272,11 +1272,8 @@
       "sentence_system": "{title} durch die Anlage",
       "sentence_system_idle": "Die Anlage, Teil für Teil",
       "sentence_room": "Wo der Klang das Sofa trifft",
-      "up_next": "Als Nächstes",
-      "more": "{count} weitere",
       "draws": "{name} zieht",
       "draws_hifi": "Hi-Fi zieht",
-      "volume": "Lautstärke",
       "level": "{level} im Raum",
       "hifi_waiting": "Warten darauf, dass HiFiSync die Anlage beschreibt"
     }

@@ -1272,11 +1272,8 @@
       "sentence_system": "{title} przez system",
       "sentence_system_idle": "System, element po elemencie",
       "sentence_room": "Gdzie dźwięk spotyka kanapę",
-      "up_next": "Następne",
-      "more": "jeszcze {count}",
       "draws": "{name} pobiera",
       "draws_hifi": "Hi-fi pobiera",
-      "volume": "Głośność",
       "level": "{level} w pokoju",
       "hifi_waiting": "Czekam, aż HiFiSync opisze system"
     }

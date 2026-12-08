@@ -229,16 +229,17 @@ test("every widget's shadow root hides [hidden], whatever display its own rule g
   assert.match(CARD_CSS, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
 });
 
-test("the takeover hands the wave card the Music page's config, the loudness left out", () => {
+test("the takeover hands the wave card the Music page's working config: the visual's, the loudness left out in both", () => {
   const config = { ...CONFIG, media: { ...CONFIG.media, label: "Music", visual_options: VISUAL } };
   const takeover = appOf(hassOf({ playing: true, over: VISUAL_ON }), config);
   const inTakeover = $(takeover, '[data-widget="music-now"]').shadowRoot.querySelector("amus-wave-card").config;
   document.body.replaceChildren();
   const page = appOf(hassOf({ playing: true, over: { ...VISUAL_ON, "input_select.r_ui": st("dashboard"), "input_text.r_page": st("music") } }), config);
   const onPage = page.shadowRoot.querySelector('[data-widget="music-now"]').shadowRoot.querySelector("amus-wave-card").config;
-  const { loudness, ...rest } = onPage;
-  assert.deepEqual(loudness, VISUAL.spectrum.loudness);
-  assert.deepEqual(inTakeover, rest);
+  const { loudness, ...rest } = VISUAL.spectrum;
+  assert.ok(loudness);
+  assert.deepEqual(onPage, rest);
+  assert.deepEqual(inTakeover, onPage);
   assert.doesNotThrow(() => normaliseConfig(inTakeover, FLAVOUR_KINDS));
 });
 

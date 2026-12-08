@@ -1,8 +1,8 @@
 // Music (`music`, v13 #p-music): what the player plays, in up to three views chosen by the header's
 // switch or a swipe left or right:
-// - Now playing: the player card (widgets/music-now.js: cover, track, progress, transport, quality
-//   line, the visual and the room's level) and beside it Up next where the player gives a queue, what
-//   the hi-fi draws and the volume (widgets/music-side.js);
+// - Now playing: the player card across the page (widgets/music-now.js: cover, track, progress,
+//   transport, the volume under it, what the hi-fi draws, the quality line, the visual and the room's
+//   level);
 // - System and Room, only with HiFiSync (media.hifisync.enabled): HiFiSync's drawing of the system or
 //   the room (widgets/music-hifi.js), its parts in turn (widgets/hifi-feed.js, the view stays chosen).
 //
@@ -10,18 +10,15 @@
 // calls no service; a tap on a transport button or the end of a slider press calls one.
 import { registerPage } from "../shell/pages.js";
 import * as nowCard from "../widgets/music-now.js";
-import * as side from "../widgets/music-side.js";
 import * as hifiCard from "../widgets/music-hifi.js";
 import { createHifiFeed } from "../widgets/hifi-feed.js";
 import { isPlaying } from "../widgets/music-data.js";
 
 const CSS = `
 .mus { height: 100%; min-height: 0; }
-.mus > [data-view] { height: 100%; min-height: 0; display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) 296px; }
+.mus > [data-view] { height: 100%; min-height: 0; display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
 .mus > [data-view] > * { min-width: 0; min-height: 0; }
-.mus > [data-view="hifi"] { grid-template-columns: minmax(0, 1fr); }
 .mus > [hidden] { display: none; }
-.mus[data-orient="portrait"] > [data-view="now"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 `;
 
 export const VIEWS = ["now", "system", "room"];
@@ -40,7 +37,12 @@ function sentence(ctx) {
     return title ? ctx.t("ng.music.sentence_system", { title }) : ctx.t("ng.music.sentence_system_idle");
   }
   if (view === "room") return ctx.t("ng.music.sentence_room");
-  const player = media.label || s.attrs?.friendly_name || ctx.t("ng.rail.music");
+  // The player's name, unless it only repeats the page title ("Playing on Music"): then the source
+  // app or device the player reports, else no sentence.
+  const title = ctx.t("ng.rail.music").trim().toLowerCase();
+  const named = media.label || s.attrs?.friendly_name || "";
+  const player = named && named.trim().toLowerCase() !== title ? named : s.attrs?.app_name || s.attrs?.source || "";
+  if (!player) return "";
   if (isPlaying(ctx)) return ctx.t("ng.music.sentence_playing", { player });
   if (s.available && s.value === "paused") return ctx.t("ng.music.sentence_paused", { player });
   return ctx.t("ng.music.sentence_idle", { player });
@@ -72,13 +74,9 @@ export const MUSIC = {
 
     const playerEl = document.createElement("div");
     playerEl.dataset.widget = "music-now";
-    const sideEl = document.createElement("div");
-    sideEl.dataset.widget = "music-side";
-    nowView.append(playerEl, sideEl);
+    nowView.append(playerEl);
     // Mounted here, not through the app: the visual in it gets every hass (onHass).
     const player = nowCard.mount(playerEl, ctx, { media, controls: true });
-    // The app updates the side by its entities and destroys it with the page.
-    widget(side, sideEl, { media });
 
     let hifi = null, feed = null, shown = null;
 

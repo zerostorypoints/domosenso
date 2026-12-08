@@ -5,14 +5,20 @@
 //
 // The transport (Dashboard only, `controls: true`): previous, play or pause, next, one service per
 // deliberate tap; the skip buttons are left out while the service sensor reads the no-skip service
-// (Spotify by default), as in the classic card and the Controls player. In Ambient (`controls: false`)
-// the card only shows; the cover is larger.
+// (Spotify by default), as in the classic card and the Controls player. Under it the volume (−, the
+// slider, +, the level in %: volume_down, volume_set once when the finger lifts, volume_up) and, with
+// a power meter, what the hi-fi draws as a small line. In Ambient (`controls: false`) the card only
+// shows; the cover is larger.
+//
+// In both, the chip (where it plays) is left out when it says no more than the player's label or the
+// page title, and the room's level is printed once, by the strip ("57 dB in the room"): the hosted
+// wave card gets no loudness of its own.
 //
 //   mount(host, ctx, { media, controls?, now?: () => number }) -> {update, onHass, destroy, entities}
 import { attach, esc, callService, noCover } from "./base.js";
 import { icon } from "../shell/icons.js";
 import { noSkip } from "./player-panel.js";
-import { nowOf, qualityText, levelEntity, mmss } from "./music-data.js";
+import { nowOf, qualityText, levelEntity, mmss, drawsOf, metersOf } from "./music-data.js";
 import { positionOf } from "../../lib/now-playing.js";
 import * as visualStrip from "./music-visual.js";
 
@@ -42,6 +48,16 @@ const CSS = `
 .pctl svg.i { width: 28px; height: 28px; }
 .q { margin-left: auto; font-size: var(--t-cap); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pctl.still .q { margin-left: 0; }
+.pvol { display: grid; grid-template-columns: var(--h-ctl) minmax(0, 1fr) var(--h-ctl) auto; gap: 12px; align-items: center; margin-top: 18px; min-width: 0; }
+.pvol button { width: var(--h-ctl); height: var(--h-ctl); border: 0; border-radius: 50%; background: var(--chip); color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.pvol button[disabled] { opacity: .45; cursor: default; }
+.pvol svg.i { width: 20px; height: 20px; }
+.pvol .slider { position: relative; height: 12px; border-radius: 6px; background: var(--chip); overflow: hidden; cursor: pointer; touch-action: none; }
+.pvol .slider i { position: absolute; inset: 0 auto 0 0; background: var(--text); pointer-events: none; }
+.pvol .slider[aria-disabled="true"] { opacity: .45; cursor: default; }
+.pvol .pv { font-size: var(--t-sub); color: var(--muted); min-width: 4ch; text-align: right; }
+.pdraw { margin-top: 12px; font-size: var(--t-cap); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdraw b { font-weight: 500; color: var(--text); }
 .wave { display: flex; align-items: center; gap: 16px; padding: 0 28px; border-top: 1px solid var(--line); min-width: 0; }
 .wave .strip { flex: 1; min-width: 0; height: 50px; }
 .wave .lvl { font-size: var(--t-body); color: var(--muted); white-space: nowrap; }
@@ -51,6 +67,7 @@ const CSS = `
 :host([data-orient="portrait"]) .pl { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; align-content: center; --cover: min(320px, 100%); }
 :host([data-orient="portrait"]) .pl .art { width: var(--cover); }
 :host([data-orient="portrait"]) .pctl { justify-content: center; }
+:host([data-orient="portrait"]) .pl .txt { width: min(560px, 100%); }
 ${visualStrip.VISUAL_CSS}
 `;
 
@@ -62,12 +79,17 @@ export function mount(host, ctx, opts = {}) {
   body.innerHTML = `<div class="bgart" aria-hidden="true"></div><div class="veil"></div>`
     + `<div class="pl"><div class="art"></div><div class="txt"><span class="where"><i></i><span></span></span>`
     + `<div class="tt"></div><div class="ta"></div><div class="pbar"><i></i></div>`
-    + `<div class="ptimes"><span class="pos"></span><span class="dur"></span></div><div class="pctl"></div></div></div>`
+    + `<div class="ptimes"><span class="pos"></span><span class="dur"></span></div><div class="pctl"></div>`
+    + (opts.controls ? `<div class="pvol"><button data-do="quieter" aria-label="${esc(ctx.t("ng.controls.quieter"))}">${icon("minus")}</button>`
+      + `<div class="slider" role="slider" aria-label="${esc(ctx.t("ng.controls.volume_label"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>`
+      + `<button data-do="louder" aria-label="${esc(ctx.t("ng.controls.louder"))}">${icon("plus")}</button><span class="pv tab"></span></div>`
+      + `<div class="pdraw" hidden></div>` : "")
+    + `</div></div>`
     + `<div class="wave"><div class="strip"></div><span class="lvl"></span></div>`;
   const $ = (s) => body.querySelector(s);
-  const visual = visualStrip.mount($(".strip"), ctx, { visual: media.visual_options, player: media.player, loudness: !!opts.controls });
+  const visual = visualStrip.mount($(".strip"), ctx, { visual: media.visual_options, player: media.player, loudness: false });
   const level = levelEntity(media);
-  let shownCover, shownCtl;
+  let shownCover, shownCtl, drag = null;
   // The transport is redrawn only when it changes: a level update never replaces a button under a finger.
   const ctl = (html) => { if (html !== shownCtl) { shownCtl = html; $(".pctl").innerHTML = html; } };
 
@@ -90,8 +112,9 @@ export function mount(host, ctx, opts = {}) {
       $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
       $(".bgart").style.backgroundImage = n.cover ? `url("${n.cover.replace(/["\\]/g, "\\$&")}")` : "";
     }
-    // In Ambient the chip stays only when it says more than the player label or the page title.
-    const dup = !opts.controls && (n.where === media.label || n.where === ctx.t("ng.rail.music"));
+    // The chip stays only when it says more than the player label or the page title.
+    const same = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+    const dup = same(n.where, media.label) || same(n.where, ctx.t("ng.rail.music"));
     $(".where span").textContent = n.where;
     $(".where").hidden = !n.where || dup;
     $(".tt").textContent = !n.available ? "—" : n.has ? n.title : n.live ? ctx.t("ng.ambient.not_playing") : ctx.t("ng.controls.player_off");
@@ -110,12 +133,32 @@ export function mount(host, ctx, opts = {}) {
     const lv = level ? ctx.state(level) : null;
     const lvNum = lv?.available && Number.isFinite(Number(lv.value)) ? Math.round(Number(lv.value)) : null;
     $(".lvl").innerHTML = lvNum == null ? "" : ctx.t("ng.music.level", { level: `<b>${lvNum}</b> ${esc(lv.attrs?.unit_of_measurement ?? "dB")}` });
+    if (opts.controls) volume(n);
     visual.update(ctx);
     progress();
   }
 
+  // The volume row and the draw line (Dashboard): values only, so a finger on the slider keeps it.
+  function volume(n) {
+    const off = n.volume == null;
+    for (const b of body.querySelectorAll(".pvol button")) b.disabled = !n.live;
+    const slider = $(".pvol .slider");
+    if (off) slider.setAttribute("aria-disabled", "true"); else slider.removeAttribute("aria-disabled");
+    if (drag == null) showVolume(off ? null : n.volume / 100);
+    const draws = drawsOf(ctx);
+    $(".pdraw").hidden = !draws.length;
+    $(".pdraw").innerHTML = draws.map((d) => `${esc(d.name ? ctx.t("ng.music.draws", { name: d.name }) : ctx.t("ng.music.draws_hifi"))} <b>${esc(d.text)}</b>`).join(" · ");
+  }
+  function showVolume(v) {
+    const pct = v == null ? null : Math.round(v * 100);
+    $(".pvol .slider i").style.width = `${pct ?? 0}%`;
+    $(".pvol .slider").setAttribute("aria-valuenow", String(pct ?? 0));
+    $(".pvol .pv").textContent = pct == null ? "—" : `${pct} %`;
+  }
+
   const SERVICES = { prev: "media_player.media_previous_track", next: "media_player.media_next_track",
-    play: "media_player.media_play", pause: "media_player.media_pause" };
+    play: "media_player.media_play", pause: "media_player.media_pause",
+    quieter: "media_player.volume_down", louder: "media_player.volume_up" };
   body.addEventListener("click", (e) => {
     const el = e.target.closest?.("[data-do]");
     if (!el) return;
@@ -124,12 +167,46 @@ export function mount(host, ctx, opts = {}) {
     callService(ctx, SERVICES[el.dataset.do], { entity_id: media.player });
   });
 
+  // The slider follows the finger and calls volume_set once, when it lifts; a click that ends a press
+  // is the slider's, not the page's.
+  const at = (e, el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : null;
+  };
+  if (opts.controls) {
+    const slider = $(".pvol .slider");
+    slider.addEventListener("pointerdown", (e) => {
+      if (slider.getAttribute("aria-disabled") === "true") return;
+      const v = at(e, slider);
+      if (v == null) return;
+      drag = v;
+      slider.setPointerCapture?.(e.pointerId);
+      showVolume(v);
+    });
+    slider.addEventListener("pointermove", (e) => {
+      if (drag == null) return;
+      const v = at(e, slider);
+      if (v != null) { drag = v; showVolume(v); }
+    });
+    const end = (cancel) => {
+      if (drag == null) return;
+      const v = drag;
+      drag = null;
+      if (!cancel) callService(ctx, "media_player.volume_set", { entity_id: media.player, volume_level: Math.round(v * 100) / 100 });
+      update(ctx);
+    };
+    slider.addEventListener("pointerup", () => end(false));
+    slider.addEventListener("pointercancel", () => end(true));
+    slider.addEventListener("click", (e) => e.stopPropagation());
+  }
+
   const timer = setInterval(progress, 1000);
   update(ctx);
   return {
     update,
     onHass: (h) => visual.onHass(h),
     destroy() { clearInterval(timer); visual.destroy(); body.remove(); },
-    entities: [media.player, media.service_sensor, media.quality_sensor, media.source_sensor, ...(media.details ?? []), level, ...visual.entities].filter(Boolean),
+    entities: [media.player, media.service_sensor, media.quality_sensor, media.source_sensor, ...(media.details ?? []), level, ...visual.entities,
+      ...(opts.controls ? metersOf(ctx.config).map((m) => m.entity) : [])].filter(Boolean),
   };
 }
