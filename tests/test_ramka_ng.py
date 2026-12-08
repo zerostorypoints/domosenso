@@ -1105,17 +1105,100 @@ def test_ng_photo_step_script(tmp_path):
     assert "ramka_ng_photo_step" not in ng_package(tmp_path / "c", inputs)["script"]
 
 
-def test_ng_photo_step_steps_the_series(tmp_path):
+def _step_target(script, photos, index, d):
     from test_ramka_render import ha
-    script = ng_package(tmp_path, demo_inputs())["script"]["ramka_ng_photo_step"]
-    ev = next(a for a in script["sequence"] if isinstance(a, dict) and "if" in a)["then"][0]
-    attrs = {"sensor.ramka_photo_series": {"photos": ["a", "b", "c"], "index": 0}}
     seq = script["sequence"]
-    variables = next(a["variables"] for a in seq if "variables" in a)
+    to = next(a["variables"]["to"] for a in seq if "variables" in a and "to" in a["variables"])
+    attrs = {"sensor.ramka_photo_series": {"photos": photos, "index": index}}
+    return ha(to, attrs=attrs, photos=photos, index=index, dir=d)
+
+
+def test_ng_photo_step_steps_the_series(tmp_path):
+    script = ng_package(tmp_path, demo_inputs())["script"]["ramka_ng_photo_step"]
     photos = ["a", "b", "c"]
-    for d, want in ((1, "1"), (-1, "2")):
-        assert ha(ev["event_data"]["index"], attrs=attrs, photos=photos, index=0, dir=d) == want
-    assert "photos" in variables and "index" in variables
+    # Forward: the next photo; past the last the index is the count, the series is over and
+    # photo_show starts a new one (the next album, unseen photos), as the classic loop does.
+    assert [_step_target(script, photos, i, 1) for i in (0, 1, 2)] == ["1", "2", "3"]
+    # Backward: the previous photo, held at the first; never a wrap to the end.
+    assert [_step_target(script, photos, i, -1) for i in (0, 1, 2)] == ["0", "0", "1"]
+    then = next(a for a in script["sequence"] if isinstance(a, dict) and "if" in a)["then"]
+    assert then[0]["event_data"]["index"] == "{{ to }}"
+    assert "to" in then[1]["wait_template"] and "%" not in yaml.safe_dump(script["sequence"])
+    assert script["sequence"][-1] == {"action": "script.ramka_photo_show"}
+
+
+def _tick(pkg):
+    return next((a for a in pkg["automation"] if a["id"] == "ramka_ng_photo_tick"), None)
+
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def run_tick_condition(template, photo_s, shown_at, ran_at, now):
+    """The tick's elapsed condition as Home Assistant renders it: `states.input_text.<p>_photo`
+    with its last_changed, `this` (the automation) with last_triggered (None before the first run)."""
+    import datetime as _dt
+    import jinja2
+
+    class States:
+        def __call__(self, entity_id):
+            return {"input_number.ramka_photo_s": str(photo_s)}.get(entity_id, "unavailable")
+
+        input_text = _Obj(ramka_photo=_Obj(last_changed=shown_at))
+
+    def as_timestamp(value, default=None):
+        return value.timestamp() if isinstance(value, _dt.datetime) else default
+
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    this = _Obj(attributes={"last_triggered": ran_at})
+    return env.from_string(template).render(
+        states=States(), now=lambda: now, as_timestamp=as_timestamp, this=this).strip()
+
+
+def test_ng_photo_tick_advances_the_series_from_home_assistant(tmp_path):
+    """Under NG the classic loop is off, so one automation in Home Assistant advances the photo every
+    photo_s (not each screen's card: a wall and an iPad would each step the one series)."""
+    import datetime as _dt
+    pkg = ng_package(tmp_path, demo_inputs())
+    tick = _tick(pkg)
+    assert tick is not None and tick["mode"] == "single"
+    assert tick["triggers"] == [{"trigger": "time_pattern", "seconds": "/5"}]
+    # Only while the tablet opens NG (classic has its own loop) and the Ramka is not off.
+    assert tick["conditions"][0] == {"condition": "state", "entity_id": "input_select.ramka_ng_wall_frontend", "state": "ng"}
+    assert tick["conditions"][1] == {"condition": "template", "value_template": "{{ not is_state('input_select.ramka_mode', 'off') }}"}
+    assert tick["actions"] == [{"action": "script.ramka_ng_photo_step", "data": {"dir": 1}}]
+
+    elapsed = next(c["value_template"] for c in tick["conditions"] if "photo_s" in c.get("value_template", ""))
+    now = _dt.datetime(2026, 12, 8, 12, 0, 0, tzinfo=_dt.timezone.utc)
+    ago = lambda s: now - _dt.timedelta(seconds=s)
+    # The photo has been on screen photo_s: the next one.
+    assert run_tick_condition(elapsed, 10, ago(10), ago(60), now) == "True"
+    # A swipe a moment ago (the photo changed): the wait starts again.
+    assert run_tick_condition(elapsed, 10, ago(3), ago(60), now) == "False"
+    # No photo changed (an empty series: the pick found nothing): one pick per photo_s, not every 5 s.
+    assert run_tick_condition(elapsed, 10, ago(600), ago(4), now) == "False"
+    assert run_tick_condition(elapsed, 30, ago(600), ago(31), now) == "True"
+    # Never run yet.
+    assert run_tick_condition(elapsed, 10, ago(600), None, now) == "True"
+
+
+def test_ng_photo_tick_only_with_a_tablet_screen_and_photos(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("photo_dir")
+    assert _tick(ng_package(tmp_path / "a", inputs)) is None
+    inputs = demo_inputs()
+    inputs["ng"] = screens({"id": "ipad", "placement": "hand"})
+    assert _tick(ng_package(tmp_path / "b", inputs)) is None
+    inputs = demo_inputs()
+    inputs.pop("ng")
+    assert _tick(ng_package(tmp_path / "c", inputs)) is None
+
+
+def test_ng_photo_tick_is_in_the_contract():
+    comp = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    assert "<prefix>_ng_photo_tick" in comp["provides"]["automations"]
 
 
 def test_photo_step_script_is_in_the_contract():

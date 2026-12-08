@@ -7,9 +7,11 @@
 // Today's behaviour is reused: image.<p>_photo shows the photo (cross-fading as the classic
 // photo-frame-card does), input_text.<p>_photo names it, sensor.<p>_photo_series holds the series
 // (`photos`, `index`), the index file gives the event and date, the caption levels helper says how
-// many folders the caption names. A step (a swipe left or right, here and in Ambient's rotation) runs
+// many folders the caption names. A step (a swipe left or right, here and on Ambient's photos) runs
 // script.<p>_ng_photo_step, which moves the series' index (event <p>_photo_series) and the photo with
-// it; a series that is over or empty is started by script.<p>_photo_show, as the classic loop does.
+// it, with no wrap: past the last photo the series is over and script.<p>_photo_show starts a new one,
+// as the classic loop does. The pace is Home Assistant's (automation <p>_ng_photo_tick, every
+// input_number.<p>_photo_s): no card steps photos on a timer, or each screen would step the one series.
 //
 // Registered only with an image source in the card config.
 import { registerPage } from "../shell/pages.js";

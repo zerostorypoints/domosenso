@@ -2182,11 +2182,13 @@ script:
         timeout: 5
         continue_on_timeout: true
 [%- if ng_screens %]
-  # Ramka NG (pages plan, Task 9): one step through the series from the Photos page or a sideways
-  # swipe on it, what the classic photos step does (script [[ p ]]_view_step) without its mode and
-  # frontend conditions: the step wraps within the series (as classic), moving its index (event
-  # [[ p ]]_photo_series), then the photo; a series that is over or empty gets a new one in photo_show. A script, so the kiosk user (not an admin,
-  # who may not fire events) can run it. The rotation timing is the card's, not the classic loop's.
+  # Ramka NG (pages plan, Task 9): one step through the series from the Photos page, a sideways
+  # swipe on it, or automation [[ p ]]_ng_photo_tick; what the classic photos stage does without its
+  # mode and frontend conditions. Forward past the last photo the index becomes the count (the series
+  # is over) and photo_show starts a new one (shell/ramka_pick.py: the next album, unseen photos);
+  # backward stops at the first photo. Never a wrap: a wrap kept one series on screen for good. The
+  # index moves by event [[ p ]]_photo_series, then the photo; a series that is over or empty gets a
+  # new one in photo_show. A script, so the kiosk user (not an admin, who may not fire events) can run it.
   [[ p ]]_ng_photo_step:
     alias: [[ named(' ng photo step') ]]
     icon: mdi:image-move
@@ -2200,15 +2202,17 @@ script:
       - variables:
           photos: "{{ state_attr('sensor.[[ p ]]_photo_series', 'photos') or [] }}"
           index: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) }}"
+      - variables:
+          to: "{{ index + 1 if dir | int(1) >= 0 else [index - 1, 0] | max }}"
       - if:
           - condition: template
             value_template: "{{ index < photos | count }}"
         then:
           - event: [[ p ]]_photo_series
             event_data:
-              index: "{{ (index + (1 if dir | int(1) >= 0 else -1)) % (photos | count) }}"
+              index: "{{ to }}"
           - wait_template: >-
-              {{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == (index + (1 if dir | int(1) >= 0 else -1)) % (photos | count) }}
+              {{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == to }}
             timeout: 5
             continue_on_timeout: true
       - action: script.[[ p ]]_photo_show
@@ -3908,6 +3912,38 @@ automation:
       - action: input_button.press
         target:
           entity_id: input_button.[[ p ]]_reload
+[%- if 'photos' in pages %]
+  # Ramka NG, the photos' pace: under NG the classic loop is off (classic_only), so this advances the
+  # one photo series every photo_s while the tablet opens NG and the Ramka is not off: through
+  # script.[[ p ]]_ng_photo_step, which starts a new series (or the first one) when it is over or
+  # empty. One automation in Home Assistant, not a timer in each screen's card, so a wall and an iPad
+  # do not each step the series. A 5 s time pattern with an elapsed check, not a delay loop: nothing
+  # long-running to lose at a restart or a reload, and no script to stop when the frontend switches.
+  # The wait counts from the later of the photo's last change (a swipe restarts it) and this
+  # automation's last run (an empty series picks once per photo_s, not every 5 s).
+  - id: [[ p ]]_ng_photo_tick
+    alias: [[ named(' NG photo tick') ]]
+    description: "Under Ramka NG: the next photo of the series every photo_s seconds, a new series when it is over."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        seconds: /5
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+        state: ng
+      - condition: template
+        value_template: "{{ not is_state('input_select.[[ p ]]_mode', 'off') }}"
+      - condition: template
+        value_template: >-
+          {% set since = [as_timestamp(states.input_text.[[ p ]]_photo.last_changed, 0), as_timestamp(this.attributes.last_triggered, 0)] | max %}
+          {{ as_timestamp(now()) - since >= states('input_number.[[ p ]]_photo_s') | int([[ photo_defaults.photo_s ]]) }}
+    actions:
+      - action: script.[[ p ]]_ng_photo_step
+        data:
+          dir: 1
+[%- endif %]
 [%- endif %]
 [%- for ng in ng_screens %]
   # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back
