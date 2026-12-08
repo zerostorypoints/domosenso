@@ -23,7 +23,7 @@ img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover
 .shade { position: absolute; inset: 0; border-radius: var(--r-card);
   background: var(--cap-shade); }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
-.cap { position: absolute; z-index: 1; left: 22px; right: 22px; bottom: 20px; color: var(--on-photo); min-width: 0; }
+.cap { position: absolute; z-index: 1; text-shadow: var(--cap-glow); left: 22px; right: 22px; bottom: 20px; color: var(--on-photo); min-width: 0; }
 .cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-cap-title); line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
 .cap span { display: block; font-size: var(--t-cap-date); margin-top: 6px; opacity: .88; }
 .cap:empty { display: none; }

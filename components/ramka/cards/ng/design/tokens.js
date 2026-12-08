@@ -168,9 +168,10 @@ export const TOKENS = {
     "--photo-blur": "36px", "--photo-dim": ".55",
     // Photo captions are read from across the room: the title and the date near the sofa (the overview's
     // photo card and Ambient's Photos screen; across the room FAR_LARGE's title), the Dashboard Photos
-    // page's own sizes, and the shade under them, strong enough for a bright photo.
+    // page's own sizes, and the shade under them: low and short, so the photo keeps its light, with a soft glow under the text for a bright photo.
     "--t-cap-title": "30px", "--t-cap-date": "24px", "--t-dph-title": "32px", "--t-dph-date": "22px",
-    "--cap-shade": "linear-gradient(0deg, rgba(0,0,0,.88) 0%, rgba(0,0,0,.66) 30%, rgba(0,0,0,.3) 60%, transparent 90%)",
+    "--cap-shade": "linear-gradient(0deg, rgba(0,0,0,.6) 0%, rgba(0,0,0,.3) 16%, transparent 34%)",
+    "--cap-glow": "0 1px 2px rgba(0,0,0,.55), 0 0 22px rgba(0,0,0,.45)",
     // The room's level on the Music page (--v-db, the unit --t-db-unit) and the takeover (--v-db-amb), and
     // the dark translucent band the wave strip lies on, so the wave shows over any album art.
     "--v-db": "28px", "--v-db-amb": "32px", "--t-db-unit": "20px", "--wave-band": "rgba(0,0,0,.4)",

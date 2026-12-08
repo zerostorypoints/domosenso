@@ -17,7 +17,7 @@ ${FILL_CSS}
 .aph .pf.on { opacity: 1; }
 .aph-shade { position: absolute; inset: 0; background: var(--cap-shade); pointer-events: none; }
 /* The caption stands on the page's edges (the mode's inset), as the header above it does. */
-.aph-cap { position: absolute; z-index: 1; left: var(--page-edge); bottom: var(--page-edge); right: 30%; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aph-cap { position: absolute; z-index: 1; text-shadow: var(--cap-glow); left: var(--page-edge); bottom: var(--page-edge); right: 30%; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .aph-cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-cap-title); line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
 .aph-cap span { font-size: var(--t-cap-date); opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aph-cap:empty, .aph-cap b:empty, .aph-cap span:empty { display: none; }
