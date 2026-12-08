@@ -3,7 +3,9 @@
 // room, with its humidity, today's range and a chart with the hours.
 //
 //   opts: { rooms: [{id, name, temperature, humidity?}], weather?, room?: id, outside?: sensor id,
-//           now?: () => Date }
+//           far?: bool, now?: () => Date }
+//
+// `far` (Ambient's overview across the room): the title alone, no note; the far sizes.
 import { formatDate } from "../../lib/i18n.js";
 import { band, COMFORT } from "../../lib/climate-widgets.js";
 import { attach, esc, header, value, numberOf, onResize, roomName } from "./base.js";
@@ -22,6 +24,18 @@ const CSS = `
 .facts { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--t-body); color: var(--muted); }
 .facts b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
 .facts [hidden] { display: none; }
+/* Across the room (far): the title alone, the hero and the outside large, the 24 hours a thin band. */
+:host([data-far]) { padding: 16px 22px; }
+:host([data-far]) .ct b { font-size: var(--t-title-far); line-height: 1.1; }
+:host([data-far]) .fv { gap: 28px; margin-top: 0; }
+:host([data-far]) .fbig { font-size: var(--v-hero-far); letter-spacing: -0.055em; line-height: .88; }
+:host([data-far]) .fbig small { font-size: var(--v-out-far); }
+:host([data-far]) .fout { padding-bottom: 6px; }
+:host([data-far]) .fout b { font-size: var(--v-out-far); margin: 4px 0; }
+:host([data-far]) .fout span, :host([data-far]) .fout em { font-size: var(--t-label-far); }
+:host([data-far]) .fout em { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+:host([data-far]) svg.spark { flex: 0 1 36px; margin-top: 8px; }
+:host([data-far]) .ln { stroke-width: 1.4px; }
 svg.spark, svg.chart { display: block; width: 100%; flex: 1; min-height: 0; margin-top: 10px; overflow: visible; }
 svg.chart { margin-top: 12px; }
 `;
@@ -31,6 +45,7 @@ const mean = (vs) => (vs.length ? vs.reduce((s, v) => s + v, 0) / vs.length : nu
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   host.dataset.go = "climate";
+  if (opts.far) host.dataset.far = "";
   const rooms = (opts.rooms ?? []).filter((r) => r.temperature);
   const room = opts.room ? rooms.find((r) => r.id === opts.room) ?? null : null;
   const near = !!opts.room;
@@ -141,7 +156,7 @@ export function mount(host, ctx, opts = {}) {
       q("[data-hum] b").textContent = h == null ? "—" : `${value(h, 0)} %`;
       today(v);
     } else {
-      q("[data-note]").textContent = rooms.length === 1
+      q("[data-note]").textContent = opts.far ? "" : rooms.length === 1
         ? ctx.t("ng.ambient.inside_one", { room: roomName(rooms[0]) })
         : ctx.t("ng.ambient.inside_avg", { count: rooms.length });
     }

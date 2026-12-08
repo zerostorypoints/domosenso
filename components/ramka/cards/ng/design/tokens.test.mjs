@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOKENS, FAR_AMBIENT, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
+import { TOKENS, FAR_AMBIENT, FAR_LARGE, LOOKS, LOOK_IDS, DEFAULT_LOOK, resolveLook, lookOf, lookTokens, tokenCss, tokenSheet, fontFace } from "./tokens.js";
 
 test("night colours (sharp)", () => {
   const n = TOKENS.night;
@@ -146,11 +146,31 @@ test("Ambient across the room: larger notes, labels and secondary values; near, 
   assert.ok(ratio("--t-title") >= 1.15 && ratio("--t-title") <= 1.25);
   for (const k of ["--v-s", "--v-xs"]) assert.ok(ratio(k) >= 1.2 && ratio(k) <= 1.3, `${k} ${ratio(k)}`);
   assert.deepEqual(Object.keys(FAR_AMBIENT).sort(), ["--t-body", "--t-cap", "--t-sub", "--t-title", "--v-s", "--v-xs"]);
-  // the hero values and the header's own sizes stay
+  // the hero value stays (the overview takes its own, FAR_LARGE)
   assert.equal(px(far, "--v-hero"), base("--v-hero"));
-  assert.equal(px(far, "--t-amb-title"), base("--t-amb-title"));
   for (const [ui, place] of [["ambient", "near"], ["ambient", "hand"], ["dashboard", "far"], ["dashboard", "near"]]) {
     const css = tokenCss("dark", ui, place);
     for (const k of Object.keys(FAR_AMBIENT)) assert.equal(px(css, k), base(k), `${ui}/${place} ${k}`);
+  }
+});
+
+test("across the room, the overview's cards and the header take FAR_LARGE; nothing else does", () => {
+  const px = (css, k) => Number(css.match(new RegExp(`${k}:\\s*([\\d.]+)px;(?![^]*${k}:)`))?.[1]);
+  const far = tokenCss("dark", "ambient", "far");
+  assert.ok(px(far, "--v-hero-far") >= 150 && px(far, "--v-hero-far") <= 170);
+  assert.ok(px(far, "--v-out-far") >= 56 && px(far, "--v-out-far") <= 64);
+  assert.ok(px(far, "--v-co2-far") >= 72 && px(far, "--v-co2-far") <= 88);
+  assert.ok(px(far, "--t-title-far") >= 26);
+  assert.ok(px(far, "--t-label-far") >= 24);
+  assert.ok(px(far, "--t-main-far") >= 30);
+  assert.ok(px(far, "--t-amb-title") >= 40);
+  assert.ok(px(far, "--t-amb-lead") >= 22);
+  assert.equal(px(far, "--t-clock"), 84);
+  for (const [ui, place] of [["ambient", "near"], ["ambient", "hand"], ["dashboard", "far"], ["dashboard", "near"]]) {
+    const css = tokenCss("dark", ui, place);
+    for (const k of Object.keys(FAR_LARGE)) {
+      if (k in TOKENS.scale) assert.equal(px(css, k), parseFloat(TOKENS.scale[k]), `${ui}/${place} ${k}`);
+      else assert.ok(!css.includes(`${k}:`), `${ui}/${place} ${k}`);
+    }
   }
 });

@@ -6,7 +6,9 @@
 // (media_play or media_pause) and does not open Music; a tap elsewhere on the card does.
 //
 //   event.mount(host, ctx, { entities: [calendar ids], now?: () => Date })
-//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, hideIdle?: bool, now?: () => Date })
+//   playing.mount(host, ctx, { player: media_player id, variant?: "far" | "near", control?: bool, hideIdle?: bool, far?: bool, now?: () => Date })
+//
+// `far` (Ambient's overview across the room): both lines larger.
 //
 // With `hideIdle` (Ambient across the room) the playing card is hidden while nothing plays, rather
 // than saying "Nothing playing"; the event beside it takes the row.
@@ -20,6 +22,10 @@ const MINI_CSS = `
 .mi span { display: block; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mi b { display: block; font-size: var(--t-amb-pill); font-weight: 500; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 img.cover { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex: none; }
+:host([data-far]) { gap: 18px; padding: 12px 24px; }
+:host([data-far]) .mi span { font-size: var(--t-label-far); line-height: 1.15; }
+:host([data-far]) .mi b { font-size: var(--t-main-far); line-height: 1.15; margin-top: 2px; }
+:host([data-far]) img.cover { width: 72px; height: 72px; border-radius: 12px; }
 `;
 
 const MUSIC_CSS = `
@@ -55,6 +61,7 @@ export const event = {
   mount(host, ctx, opts = {}) {
     const body = attach(host, MINI_CSS);
     host.dataset.go = "calendar";
+    if (opts.far) host.dataset.far = "";
     const ids = opts.entities ?? [];
     const now = () => opts.now?.() ?? new Date();
 
@@ -93,6 +100,7 @@ export const playing = {
     const near = opts.variant === "near";
     const body = attach(host, near ? MUSIC_CSS : MINI_CSS);
     host.dataset.go = "music";
+    if (opts.far && !near) host.dataset.far = "";
     const now = () => opts.now?.() ?? new Date();
     let timer = null, drawn = null;
 

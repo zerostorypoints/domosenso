@@ -81,3 +81,14 @@ test("the forecast subscription ends with the widget", () => {
   w.destroy();
   return tick().then(() => assert.ok(calls.some((c) => c.unsubscribed === "daily")));
 });
+
+test("inside across the room (far): title only, the far hero and outside sizes", () => {
+  const host = hostOf(400, 120);
+  mount(host, ctxOf(demoHass({}, { forecasts: { daily: DAILY } })), { ...far, far: true });
+  assert.equal(host.dataset.far, "");
+  assert.equal(host.shadowRoot.querySelector("[data-note]").textContent, "");
+  assert.match(text(host), /Outside −0.3° Fog, tomorrow 2°/);
+  const css = cssOf(host.shadowRoot);
+  assert.match(css, /:host\(\[data-far\]\) \.fbig \{[^}]*font-size: var\(--v-hero-far\)/);
+  assert.match(css, /:host\(\[data-far\]\) \.fout b \{[^}]*font-size: var\(--v-out-far\)/);
+});

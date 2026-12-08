@@ -85,6 +85,19 @@ test("placement far renders photo, inside, co2, event, playing", () => {
   assert.equal($(app, '[data-widget="inside"]').dataset.go, "climate");
 });
 
+test("far: the overview's cards are mounted large (far), the photo narrower than the data", () => {
+  const app = appOf(hassOf());
+  for (const w of ["inside", "co2", "event", "playing"]) assert.equal($(app, `[data-widget="${w}"]`).dataset.far, "", w);
+  assert.equal($(app, '[data-widget="photo"]').dataset.far, undefined);
+  const css = $(app, "style[data-ambient]").textContent;
+  assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-columns: 1fr 0\.8fr 0\.8fr;/);
+});
+
+test("near: the cards keep their sizes (no far)", () => {
+  const app = appOf(hassOf({ placement: "near" }));
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".amb-base [data-far]")], []);
+});
+
 test("far: the event and the playing card share the bottom row; while nothing plays the event takes it all", () => {
   const playing = st("playing", { media_title: "So What", media_artist: "Miles Davis" });
   const app = appOf(hassOf({ over: { "media_player.living": playing } }));

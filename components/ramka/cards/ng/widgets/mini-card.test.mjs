@@ -104,3 +104,18 @@ test("near, a player without artwork shows its app's name on a soft tile, never 
   assert.equal(host.shadowRoot.querySelector(".nocover span"), null);
   w.destroy();
 });
+
+test("across the room (far) the mini cards take the far line sizes", () => {
+  const host = hostOf();
+  event.mount(host, ctxOf(demoHass()), { ...cal, far: true });
+  assert.equal(host.dataset.far, "");
+  const css = cssOf(host.shadowRoot);
+  assert.match(css, /:host\(\[data-far\]\) \.mi b \{[^}]*font-size: var\(--t-main-far\)/);
+  assert.match(css, /:host\(\[data-far\]\) \.mi span \{[^}]*font-size: var\(--t-label-far\)/);
+  const p = hostOf();
+  playing.mount(p, ctxOf(demoHass()), { player: "media_player.living", variant: "far", far: true });
+  assert.equal(p.dataset.far, "");
+  const plain = hostOf();
+  event.mount(plain, ctxOf(demoHass()), cal);
+  assert.equal(plain.dataset.far, undefined);
+});

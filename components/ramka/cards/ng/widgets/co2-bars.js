@@ -4,7 +4,11 @@
 // (`room` given) it is that room's CO₂ with its last 24 hours and the raised limit.
 //
 //   opts: { rooms: [{id, name, co2?, pm25?, voc?}], limits?: {raised, high} (input_number ids),
-//           room?: id, now?: () => Date }
+//           room?: id, far?: bool, now?: () => Date }
+//
+// `far` (Ambient's overview across the room): the first FAR_ROOMS rooms of the config, larger, the
+// unit once beside the title ("ppm CO₂", the values without it) and "+N" for the rest (the card
+// leads to Air); not the note with the limits.
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
 import { hourly } from "./history.js";
@@ -21,6 +25,21 @@ const CSS = `
 .abar2 i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--muted); transition: width .6s ease; }
 .ar.high .abar2 i { background: var(--alert); }
 .abar2 u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--faint); }
+/* Across the room (far). */
+:host([data-far]) { padding: 16px 22px; }
+:host([data-far]) .ct b { font-size: var(--t-title-far); line-height: 1.1; }
+:host([data-far]) .ct span[data-note] { font-size: var(--t-label-far); }
+:host([data-far]) .arow { column-gap: 20px; margin-top: 2px; align-items: stretch; }
+/* Each room a column: name and value on one line across the rooms, the bars on one line at the foot. */
+:host([data-far]) .ar { display: flex; flex-direction: column; }
+:host([data-far]) .ar > em { flex: 1 0 auto; }
+:host([data-far]) .ar > span, :host([data-far]) .ar > em { font-size: var(--t-label-far); line-height: 1.15; }
+:host([data-far]) .ar b { font-size: var(--v-co2-far); font-weight: 250; letter-spacing: -0.045em; line-height: .92; margin: 2px 0 0; }
+:host([data-far]) .ar b small { display: none; }
+:host([data-far]) .ar > em { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+:host([data-far]) .abar2 { height: 12px; border-radius: 6px; margin: 8px 0 4px; }
+:host([data-far]) .abar2 i { border-radius: 6px; }
+:host([data-far]) .abar2 u { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; }
 .score { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
 .score b { font-size: var(--v-l); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .score span { font-size: var(--t-amb-pill); color: var(--muted); }
@@ -37,10 +56,15 @@ const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", hi
 const pos = (v) => Math.min(1, Math.max(0, (v - CO2_SCALE.lo) / (CO2_SCALE.hi - CO2_SCALE.lo)));
 const pct = (f) => `${(f * 100).toFixed(1)}%`;
 
+export const FAR_ROOMS = 3;
+
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   host.dataset.go = "air";
-  const rooms = (opts.rooms ?? []).filter((r) => r.co2);
+  if (opts.far) host.dataset.far = "";
+  const all = (opts.rooms ?? []).filter((r) => r.co2);
+  const rooms = opts.far && !opts.room ? all.slice(0, FAR_ROOMS) : all;
+  const more = all.length - rooms.length;
   const near = !!opts.room;
   const room = near ? rooms.find((r) => r.id === opts.room) ?? null : null;
   const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
@@ -93,7 +117,9 @@ export function mount(host, ctx, opts = {}) {
 
   function updateFar() {
     const limits = limitsOf(ctx, opts.limits);
-    q("[data-note]").textContent = ctx.t("ng.ambient.air_sub", limits);
+    q("[data-note]").textContent = opts.far
+      ? [ctx.t("ng.ambient.ppm_co2"), more > 0 ? `+${more}` : ""].filter(Boolean).join(" · ")
+      : ctx.t("ng.ambient.air_sub", limits);
     const row = q(".arow");
     // The rows are built once, in the config's order, and only filled after: the bars glide.
     if (!row.children.length) {

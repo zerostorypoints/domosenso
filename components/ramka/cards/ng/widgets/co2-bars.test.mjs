@@ -73,3 +73,24 @@ test("a room without a name is labelled by its id", () => {
   mount(host, ctxOf(demoHass()), { ...opts, rooms: ROOMS.map((r) => (r.id === "bedroom" ? { ...r, name: null } : r)) });
   assert.deepEqual(rows(host).map((r) => r.querySelector("span").textContent), ["Living room", "bedroom", "Office"]);
 });
+
+test("across the room (far): the first three rooms in config order, +N for the rest, no subtitle", () => {
+  const host = hostOf();
+  const more = [...ROOMS, { id: "kids", name: "Kids", co2: "sensor.kids_co2" }, { id: "hall2", name: "Hall", co2: "sensor.hall_co2" }];
+  const w = mount(host, ctxOf(demoHass({ "sensor.kids_co2": st(1500) })), { rooms: more, limits: LIMITS, far: true });
+  assert.equal(host.dataset.far, "");
+  assert.deepEqual(rows(host).map((r) => r.querySelector("span").textContent), ["Living room", "Bedroom", "Office"]);
+  assert.equal(host.shadowRoot.querySelector("[data-note]").textContent, "ppm CO₂ · +2");
+  assert.doesNotMatch(text(host), /marks at/);
+  assert.deepEqual(w.entities, ["sensor.living_co2", "sensor.bed_co2", "sensor.office_co2", LIMITS.raised, LIMITS.high]);
+  const css = cssOf(host.shadowRoot);
+  assert.match(css, /:host\(\[data-far\]\) \.ar b \{[^}]*font-size: var\(--v-co2-far\)/);
+  assert.match(css, /:host\(\[data-far\]\) \.abar2 \{[^}]*height: 1[0-9]px/);
+});
+
+test("across the room with three rooms or fewer: no +N", () => {
+  const host = hostOf();
+  mount(host, ctxOf(demoHass()), { rooms: ROOMS, limits: LIMITS, far: true });
+  assert.equal(rows(host).length, 3);
+  assert.equal(host.shadowRoot.querySelector("[data-note]").textContent, "ppm CO₂");
+});

@@ -12,14 +12,15 @@ export function nearRoom(config) {
 export const photoCard = (config) =>
   config?.photo?.image ? { area: "photo", widget: "photo", opts: { image: config.photo.image, path: config.photo.path ?? undefined } } : null;
 
-export function eventCard(config, group) {
+// far: the overview across the room, larger.
+export function eventCard(config, group, { far } = {}) {
   const entities = (config?.calendar?.entities ?? []).filter(Boolean);
-  return entities.length ? { area: "event", group, widget: "event", opts: { entities } } : null;
+  return entities.length ? { area: "event", group, widget: "event", opts: { entities, ...(far ? { far: true } : {}) } } : null;
 }
 
 // group: the cell it shares with a neighbour; hideIdle: the card hides itself while nothing plays,
 // and its neighbour in the group takes the whole cell.
-export const playingCard = (config, variant, { group, hideIdle } = {}) =>
+export const playingCard = (config, variant, { group, hideIdle, far } = {}) =>
   config?.media?.player
-    ? { area: "playing", group, widget: "playing", opts: { player: config.media.player, variant, ...(hideIdle ? { hideIdle: true } : {}) } }
+    ? { area: "playing", group, widget: "playing", opts: { player: config.media.player, variant, ...(hideIdle ? { hideIdle: true } : {}), ...(far ? { far: true } : {}) } }
     : null;

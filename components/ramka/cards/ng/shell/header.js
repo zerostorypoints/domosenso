@@ -1,6 +1,6 @@
 // The header: the page's title and its sentence of state on the left; on the right, in this order,
 // the attention pill, the page's own switch (Dashboard) or the Controls entry (Ambient), the
-// weather and the time. In Ambient the same header is larger: 88 px, a 34 px title, the clock token.
+// weather and the time. In Ambient the same header is larger: 88 px, a 34 px title (42 across the room), the clock token.
 import { formatDate } from "../../lib/i18n.js";
 import { esc, value } from "../widgets/base.js";
 import { icon, weatherIcon } from "./icons.js";
@@ -54,6 +54,7 @@ export const HEADER_CSS = `
 .cbtn svg.i { width: 22px; height: 22px; color: var(--tungsten); }
 .stage[data-ui="ambient"] .tl { flex-direction: column; align-items: stretch; gap: 4px; }
 .stage[data-ui="ambient"] .top h1 { font-size: var(--t-amb-title); }
+.stage[data-ui="ambient"] .top p { font-size: var(--t-amb-lead); }
 .stage[data-ui="ambient"] .wx { font-size: var(--t-amb-now); }
 .stage[data-ui="ambient"] .wx svg.i { width: 28px; height: 28px; }
 .stage[data-ui="ambient"] .time { font-weight: 200; letter-spacing: -0.04em; }

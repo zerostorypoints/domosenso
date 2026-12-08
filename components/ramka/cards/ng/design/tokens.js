@@ -137,7 +137,7 @@ export const TOKENS = {
   scale: {
     "--v-hero": "96px", "--v-l": "64px", "--v-m": "48px", "--v-s": "32px", "--v-xs": "24px",
     "--t-h1": "30px", "--t-title": "18px", "--t-body": "16px", "--t-sub": "14px", "--t-cap": "13px",
-    "--t-amb-title": "34px", "--t-amb-pill": "20px", "--t-amb-now": "22px",
+    "--t-amb-title": "34px", "--t-amb-lead": "17px", "--t-amb-pill": "20px", "--t-amb-now": "22px",
     "--t-lead": "17px", "--t-ctl": "15px", "--t-rail": "11.5px", "--t-sheet": "24px",
     "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
     // Header controls: Dashboard height, Ambient height (the Controls entry and the attention pill).
@@ -153,6 +153,15 @@ export const TOKENS = {
 export const FAR_AMBIENT = {
   "--t-title": "22px", "--t-body": "20px", "--t-sub": "19px", "--t-cap": "17.5px",
   "--v-s": "40px", "--v-xs": "30px",
+};
+
+// Across the room Ambient shows fewer, larger things. The overview's cards (pages/ambient-far.js
+// mounts them with `far`) take the *-far sizes; the header's title and sentence grow with them
+// (the clock is clockSize). The rotation pages across the room keep FAR_AMBIENT alone.
+export const FAR_LARGE = {
+  "--v-hero-far": "156px", "--v-out-far": "60px", "--v-co2-far": "76px",
+  "--t-title-far": "26px", "--t-label-far": "24px", "--t-main-far": "32px",
+  "--t-amb-title": "42px", "--t-amb-lead": "24px",
 };
 
 // The look a value names, or the default for anything else.
@@ -185,10 +194,10 @@ const decls = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v};`).join(" ");
 export const clockSize = (ui, placement) => (ui === "ambient" ? (placement === "far" ? 84 : 64) : 30);
 
 // The font setting picks the stack (geist, system, own); without one the Ramka's own Geist.
-// Ambient across the room adds FAR_AMBIENT over the scale.
+// Ambient across the room adds FAR_AMBIENT and FAR_LARGE over the scale.
 // The look's tokens come after the scale, so a look may change a size (editorial's wider gap).
 export function tokenCss(theme, ui, placement, font = "geist", look = DEFAULT_LOOK) {
-  const far = ui === "ambient" && placement === "far" ? ` ${decls(FAR_AMBIENT)}` : "";
+  const far = ui === "ambient" && placement === "far" ? ` ${decls(FAR_AMBIENT)} ${decls(FAR_LARGE)}` : "";
   return `:host { ${decls(TOKENS.scale)}${far} ${decls(lookTokens(look, theme))} --t-clock: ${clockSize(ui, placement)}px; --font: ${fontStack(font || "geist")}; }`;
 }
 
