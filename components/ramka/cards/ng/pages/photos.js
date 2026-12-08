@@ -73,7 +73,7 @@ export function captionFolders(folder, levels) {
 // The index file {photos: [{path, event, date, folder}]} per URL, fetched once and again after 5 minutes.
 const INDEXES = new Map();
 export const clearIndexes = () => INDEXES.clear();
-async function loadIndex(url, done) {
+export async function loadIndex(url, done) {
   if (!url || typeof fetch !== "function") return;
   const hit = INDEXES.get(url);
   if (hit && Date.now() - hit.at < 300000) return;

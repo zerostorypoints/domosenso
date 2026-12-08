@@ -9,6 +9,8 @@
   Serve the repository root over http (ES modules) and open
     components/ramka/cards/ng/testing/harness.html?ui=ambient|dashboard&page=<route>&placement=far|near|hand
       &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle&attn=<n>
+      &screen=climate|air|photos|calendar (Ambient on that screen of the rotation) &outsideroom=1 (the
+      settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
   error or a horizontal overflow, so a headless run can read it with --dump-dom.
 -->
@@ -43,6 +45,8 @@
     placement: q.get("placement") || "far",
     theme: q.get("theme") === "light" ? "light" : "dark",
     look: q.get("look") || "",    // the screen's look helper
+    rotation: q.get("screen") || "",
+    calendar: q.get("calendar") || "",
   };
   const finish = (extra = []) => {
     const problems = [...window.__errors, ...extra];
@@ -75,7 +79,18 @@
         ? { key: "air_home", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Home", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" }
         : { key: `w${i}`, icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "attn", since: "2026-12-06T20:00:00Z" });
       return { ...h, states: { ...h.states, [config.attention]: { state: String(attn), attributes: { items } } } }; };
-    app.hass = withAttn(pausePlayer(makeHass(config, opts, (h) => { app.hass = withAttn(pausePlayer(h)); })));
+    // ?outsideroom=1: the settings page's climate widgets list the rooms and, as a home did, the
+    // outside sensor as one more room; ?voc=<n>: the VOC index.
+    const withOutsideRoom = (h) => { if (q.get("outsideroom") !== "1" || !config.climate?.widgets) return h;
+      const rooms = [...config.climate.rooms.slice(0, 4).map((r) => ({ type: "temperature", label: r.name, main: r.temperature, extra: r.humidity })),
+        { type: "temperature", label: "Balcony", main: config.climate.outside.temperature, extra: config.climate.outside.humidity }];
+      return { ...h, states: { ...h.states, [config.climate.widgets.entity]: { state: String(rooms.length), attributes: { rooms } } } }; };
+    const withVoc = (h) => { const v = q.get("voc"); const t = (config.air?.rooms ?? []).flatMap((r) => r.tiles ?? []).find((x) => x.name === "VOC");
+      return v && t ? { ...h, states: { ...h.states, [t.entity]: { state: v, attributes: {} } } } : h; };
+    const patch = (h) => withVoc(withOutsideRoom(withAttn(pausePlayer(h))));
+    app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
+    // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
+    if (opts.rotation) app._page?.handle.screen?.(1);
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
     await new Promise((r) => setTimeout(r, 2500));
     const extra = [];

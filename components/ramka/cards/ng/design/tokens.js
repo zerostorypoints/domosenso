@@ -142,6 +142,10 @@ export const TOKENS = {
     "--gap": "14px", "--r-card": "22px", "--r-grid": "var(--r-card)", "--r-ctl": "14px",
     // Header controls: Dashboard height, Ambient height (the Controls entry and the attention pill).
     "--h-ctl": "44px", "--h-amb-ctl": "56px",
+    // Ambient's own screens (pages/ambient-*.js: climate, air, photos, calendar), built to be read
+    // from a distance; near the sofa these sizes, across the room FAR_LARGE's.
+    "--v-scr-temp": "64px", "--v-scr-co2": "76px", "--t-scr-name": "22px", "--t-scr-line": "20px",
+    "--t-scr-time": "28px", "--t-scr-event": "34px", "--t-scr-big": "44px", "--t-scr-cap": "16px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
     "--photo-blur": "36px", "--photo-dim": ".55",
     // The attention pill's quiet surface: a little coral over the header's background.
@@ -159,11 +163,15 @@ export const FAR_AMBIENT = {
 
 // Across the room Ambient shows fewer, larger things. The overview's cards (pages/ambient-far.js
 // mounts them with `far`) take the *-far sizes; the header's title and sentence grow with them
-// (the clock is clockSize). The rotation pages across the room keep FAR_AMBIENT alone.
+// (the clock is clockSize), and Ambient's own screens take their across-the-room sizes (--*-scr-*).
 export const FAR_LARGE = {
   "--v-hero-far": "156px", "--v-out-far": "60px", "--v-co2-far": "76px",
   "--t-title-far": "26px", "--t-label-far": "24px", "--t-main-far": "32px",
   "--t-amb-title": "42px", "--t-amb-lead": "24px",
+  // Ambient's screens across the room: a room's temperature ~80 px, names 28, lines 24, an event's
+  // time 36 and title 44.
+  "--v-scr-temp": "84px", "--v-scr-co2": "96px", "--t-scr-name": "28px", "--t-scr-line": "24px",
+  "--t-scr-time": "36px", "--t-scr-event": "44px", "--t-scr-big": "56px", "--t-scr-cap": "20px",
 };
 
 // The look a value names, or the default for anything else.

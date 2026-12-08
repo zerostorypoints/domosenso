@@ -174,3 +174,17 @@ test("across the room, the overview's cards and the header take FAR_LARGE; nothi
     }
   }
 });
+
+test("Ambient's screens: read from a distance across the room, slightly smaller near the sofa", () => {
+  const px = (css, k) => Number(css.match(new RegExp(`${k}:\\s*([\\d.]+)px;(?![^]*${k}:)`))?.[1]);
+  const far = tokenCss("dark", "ambient", "far");
+  const near = tokenCss("dark", "ambient", "near");
+  assert.ok(px(far, "--v-scr-temp") >= 78 && px(far, "--v-scr-temp") <= 88);
+  assert.ok(px(far, "--t-scr-name") >= 24);
+  assert.ok(px(far, "--t-scr-line") >= 24);
+  assert.ok(px(far, "--t-scr-time") >= 32);
+  assert.ok(px(far, "--t-scr-event") >= 40);
+  for (const k of ["--v-scr-temp", "--v-scr-co2", "--t-scr-name", "--t-scr-line", "--t-scr-time", "--t-scr-event", "--t-scr-big", "--t-scr-cap"]) {
+    assert.ok(px(near, k) < px(far, k) && px(near, k) >= px(far, k) * 0.7, `${k} near ${px(near, k)} far ${px(far, k)}`);
+  }
+});

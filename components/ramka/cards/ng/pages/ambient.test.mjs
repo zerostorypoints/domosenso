@@ -161,7 +161,7 @@ test("a weather warning joins the sentence", () => {
 });
 
 test("rotation off shows one screen", () => {
-  const climate = stubPage("climate");
+  const climate = stubPage("ambient-climate");
   const app = appOf(hassOf({ rotation: "overview,climate" }));
   mock.timers.tick(60000);
   assert.equal(climate.mounts, 0);
@@ -170,7 +170,7 @@ test("rotation off shows one screen", () => {
 });
 
 test("rotation on with overview,climate steps every 20 s and skips pages not registered yet", () => {
-  const climate = stubPage("climate");
+  const climate = stubPage("ambient-climate");
   const hass = hassOf({ rotate: "on", rotation: "overview,air,climate" });
   const app = appOf(hass);
   const base = $(app, ".amb-base");
@@ -182,14 +182,14 @@ test("rotation on with overview,climate steps every 20 s and skips pages not reg
   mock.timers.tick(1);
   assert.equal(amb(app).dataset.step, "climate");
   assert.equal(climate.mounts, 1);
-  assert.ok($(app, ".amb-step .stub-climate"));
+  assert.ok($(app, ".amb-step .stub-ambient-climate"));
   assert.ok(base.hidden);
-  assert.equal($(app, ".top h1").textContent, "climate title");
+  assert.equal($(app, ".top h1").textContent, "ambient-climate title");
   assert.deepEqual([...$(app, ".rotdots").children].map((i) => i.className), ["", "cur"]);
   mock.timers.tick(20000);
   assert.equal(amb(app).dataset.step, "overview");
   assert.equal(climate.destroys, 1);
-  assert.equal($(app, ".amb-step .stub-climate"), null);
+  assert.equal($(app, ".amb-step .stub-ambient-climate"), null);
   assert.equal(base.hidden, false);
   assert.equal($(app, ".amb-base"), base);               // the overview's cards stay mounted
   assert.equal($(app, ".top h1").textContent, "Sunday 6 December");
@@ -198,7 +198,7 @@ test("rotation on with overview,climate steps every 20 s and skips pages not reg
 });
 
 test("rotation pauses while a sheet is open", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
   app._openSheet("attn");
   mock.timers.tick(20000);
@@ -211,7 +211,7 @@ test("rotation pauses while a sheet is open", () => {
 });
 
 test("turning rotation off goes back to the overview", () => {
-  const climate = stubPage("climate");
+  const climate = stubPage("ambient-climate");
   const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
   mock.timers.tick(20000);
   assert.equal(amb(app).dataset.step, "climate");
@@ -222,7 +222,7 @@ test("turning rotation off goes back to the overview", () => {
 });
 
 test("leaving Ambient stops the rotation", () => {
-  const climate = stubPage("climate");
+  const climate = stubPage("ambient-climate");
   const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
   app.hass = { ...app.hass, states: { ...app.hass.states, "input_select.r_ui": st("dashboard"), "input_text.r_page": st("home") } };
   mock.timers.tick(60000);
@@ -282,13 +282,13 @@ function swipe(app, from, to, target = $(app, ".stage"), click = true) {
 const UP = [[200, 300], [200, 200]], DOWN = [[200, 200], [200, 300]], LEFT = [[300, 200], [200, 200]], RIGHT = [[200, 200], [300, 200]];
 
 test("swipe up and down move through the rotation list with rotation off, registered pages only", () => {
-  const climate = stubPage("climate");
+  const climate = stubPage("ambient-climate");
   const hass = hassOf({ rotation: "overview,air,climate" });
   const app = appOf(hass);
   swipe(app, ...UP);
   assert.equal(amb(app).dataset.step, "climate");
   assert.equal(climate.mounts, 1);
-  assert.equal($(app, ".top h1").textContent, "climate title");
+  assert.equal($(app, ".top h1").textContent, "ambient-climate title");
   swipe(app, ...UP);
   assert.equal(amb(app).dataset.step, "overview");
   swipe(app, ...DOWN);
@@ -299,8 +299,8 @@ test("swipe up and down move through the rotation list with rotation off, regist
 });
 
 test("a manual swipe restarts the rotation's 20 s", () => {
-  stubPage("climate");
-  stubPage("air");
+  stubPage("ambient-climate");
+  stubPage("ambient-air");
   const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate,air" }));
   mock.timers.tick(15000);
   swipe(app, ...UP);
@@ -312,7 +312,7 @@ test("a manual swipe restarts the rotation's 20 s", () => {
 });
 
 test("rotation off: the timer does not turn a screen reached by a swipe", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   const app = appOf(hassOf({ rotation: "overview,climate" }));
   swipe(app, ...UP);
   mock.timers.tick(60000);
@@ -321,7 +321,7 @@ test("rotation off: the timer does not turn a screen reached by a swipe", () => 
 
 test("swipe left and right step the views of the screen on show; one view ignores it", () => {
   const steps = [];
-  registerPage("climate", { title: () => "c", sentence: () => "", views: () => 3, step: (d) => steps.push(d),
+  registerPage("ambient-climate", { title: () => "c", sentence: () => "", views: () => 3, step: (d) => steps.push(d),
     mount: () => ({ entities: [] }) });
   const app = appOf(hassOf({ rotation: "overview,climate" }));
   swipe(app, ...LEFT);                       // the overview has one view
@@ -333,7 +333,7 @@ test("swipe left and right step the views of the screen on show; one view ignore
 });
 
 test("a tap still opens Home; a swipe never does; a swipe on a button does nothing", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   const hass = hassOf({ rotation: "overview,climate" });
   const app = appOf(hass);
   swipe(app, ...UP);
@@ -344,7 +344,7 @@ test("a tap still opens Home; a swipe never does; a swipe on a button does nothi
 });
 
 test("a swipe under a sheet or from a control is ignored", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   const app = appOf(hassOf({ rotation: "overview,climate" }));
   const btn = document.createElement("button");
   $(app, ".body").append(btn);
@@ -353,4 +353,42 @@ test("a swipe under a sheet or from a control is ignored", () => {
   app._openSheet("attn");
   swipe(app, ...UP);
   assert.equal(amb(app).dataset.step, "overview");
+});
+
+// One design, two distances: the rotation turns through Ambient's own screens (ambient-<id>), built
+// for distance; a Dashboard page is never one of them, even when it is registered.
+test("the rotation turns only through Ambient screens, never the Dashboard's pages", () => {
+  const dash = stubPage("climate");
+  const air = stubPage("air");
+  const screen = stubPage("ambient-climate");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate,air" }));
+  assert.equal($(app, ".rotdots").children.length, 2);   // air has no Ambient screen: overview, climate
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "climate");
+  assert.equal(screen.mounts, 1);
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "overview");
+  assert.equal(dash.mounts + air.mounts, 0);
+});
+
+test("a tap on an Ambient screen opens its Dashboard page", () => {
+  registerPage("climate", { title: () => "Climate", sentence: () => "", mount: () => ({ entities: [] }) });
+  registerPage("ambient-climate", { title: () => "", sentence: () => "",
+    mount(host) { const el = document.createElement("div"); el.dataset.go = "climate"; el.className = "scr"; host.append(el); return { entities: [] }; } });
+  const hass = hassOf({ rotation: "overview,climate" });
+  const app = appOf(hass);
+  swipe(app, ...UP);
+  $(app, ".scr").dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+  assert.deepEqual(writes(hass), [["input_select.r_ui", "dashboard"], ["input_text.r_page", "climate"]]);
+});
+
+test("a screen that bleeds (the photo) takes the whole stage: the stage carries data-bleed while it is on", () => {
+  registerPage("ambient-photos", { title: () => "", sentence: () => "", bleed: true, mount: () => ({ entities: [] }) });
+  const app = appOf(hassOf({ rotation: "overview,photos" }));
+  assert.equal($(app, ".stage").hasAttribute("data-bleed"), false);
+  swipe(app, ...UP);
+  assert.equal(amb(app).dataset.step, "photos");
+  assert.equal($(app, ".stage").hasAttribute("data-bleed"), true);
+  swipe(app, ...UP);
+  assert.equal($(app, ".stage").hasAttribute("data-bleed"), false);
 });

@@ -47,6 +47,12 @@ const APP_CSS = `
 .page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: 12px; padding: 18px 16px 16px 2px; min-width: 0; min-height: 0; position: relative; }
 .stage[data-ui="ambient"] .page { padding-left: 16px; grid-template-rows: 88px minmax(0, 1fr); }
 .body { position: relative; min-width: 0; min-height: 0; }
+/* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
+   overlay on it with a scrim at the top. */
+.stage[data-bleed] .page, .stage[data-bleed] .body { position: static; }
+.stage[data-bleed]::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 168px; pointer-events: none;
+  background: linear-gradient(180deg, var(--scrim), transparent); }
+.stage[data-bleed] .top { position: relative; z-index: 2; --text: var(--on-photo); --muted: var(--on-photo); --chip: var(--scrim); }
 .view { height: 100%; min-height: 0; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .notice { max-width: 640px; margin: 40px auto; padding: 24px 26px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card);
@@ -284,6 +290,9 @@ class RamkaApp extends HTMLElement {
       for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
       if (this._sheet && changed(this._sheet.handle.entities)) this._sheet.handle.update?.(ctx);
     }
+
+    // A screen that bleeds (Ambient's photo) takes the whole stage; asked after the page moved its step.
+    st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
     const own = [this._config.attention, this._config.weather, ...Object.values(this._config.helpers)];

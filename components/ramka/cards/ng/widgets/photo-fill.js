@@ -10,7 +10,7 @@ import { esc } from "./base.js";
 export const FILL_CSS = `
 .pf { position: absolute; inset: 0; overflow: hidden; }
 .pf img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.pf-bg { object-fit: cover; filter: blur(var(--photo-blur)) brightness(var(--photo-dim)); transform: scale(1.15); }
+.pf-bg { object-fit: cover; filter: blur(var(--photo-blur)) brightness(var(--photo-dim)); transform: scale(1.3); }
 .pf-fg { object-fit: contain; }
 `;
 

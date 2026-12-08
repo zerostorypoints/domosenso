@@ -1077,7 +1077,20 @@
         "windy-variant": "Wietrznie",
         "exceptional": "Nietypowo"
       },
-      "more_rooms": "+{count}"
+      "more_rooms": "+{count}",
+      "humidity_line": "wilgotność {value}",
+      "readings_fine": "{list} — wszystko w porządku",
+      "reading_level": "{reading} {value} {level}",
+      "reading_short": {
+        "pm2_5": "PM2.5",
+        "voc": "VOC",
+        "nox": "NOx"
+      },
+      "cal_tomorrow": "Jutro: {events}",
+      "cal_tomorrow_none": "Jutro: nic nie zaplanowano",
+      "cal_no_more": "Na dziś nic więcej",
+      "cal_next": "Następnie: {day}, {event}",
+      "cal_all_day": "Cały dzień"
     },
     "settings": {
       "title": "Ustawienia",

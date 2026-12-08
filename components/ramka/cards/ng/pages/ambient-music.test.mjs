@@ -86,7 +86,7 @@ function swipe(app, from, to) {
 const UP = [[200, 300], [200, 200]];
 
 test("takeover: the music stands in while the player plays, and Ambient returns to the screen it left when it stops", () => {
-  const climate = stubPage("climate");
+  const climate = stubPage("ambient-climate");
   let hass = hassOf();
   const app = appOf(hass);
   swipe(app, ...UP);
@@ -94,7 +94,7 @@ test("takeover: the music stands in while the player plays, and Ambient returns 
   hass = play(app, hass);
   assert.equal(stepOf(app), "ambient-music");
   assert.ok($(app, ".amb-step .amus"));
-  assert.equal($(app, ".amb-step .stub-climate"), null);
+  assert.equal($(app, ".amb-step .stub-ambient-climate"), null);
   assert.equal($(app, ".top h1").textContent, "Music");
   assert.equal($(app, '[data-widget="music-now"]').shadowRoot.querySelector(".tt").textContent, "Slow Tide");
   // Ambient shows, it does not control: no transport on the music screen.
@@ -102,13 +102,13 @@ test("takeover: the music stands in while the player plays, and Ambient returns 
   hass = stop(app, hass);
   assert.equal(stepOf(app), "climate");
   assert.equal(climate.mounts, 2);
-  assert.ok($(app, ".amb-step .stub-climate"));
-  assert.equal($(app, ".top h1").textContent, "climate title");
+  assert.ok($(app, ".amb-step .stub-ambient-climate"));
+  assert.equal($(app, ".top h1").textContent, "ambient-climate title");
   assert.deepEqual(writes(hass), []);
 });
 
 test("takeover from the overview returns to the overview; the rotation waits under the music", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   let hass = hassOf({ rotate: "on" });
   const app = appOf(hass);
   hass = play(app, hass);
@@ -123,7 +123,7 @@ test("takeover from the overview returns to the overview; the rotation waits und
 });
 
 test("a swipe leaves the music for the next screen until the player stops", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   let hass = hassOf();
   const app = appOf(hass);
   hass = play(app, hass);
@@ -138,7 +138,7 @@ test("a swipe leaves the music for the next screen until the player stops", () =
 });
 
 test("rotation mode: Music joins the rotation list while the player plays", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   let hass = hassOf({ rotate: "on", mode: "rotation" });
   const app = appOf(hass);
   assert.equal($(app, ".rotdots").children.length, 2);
@@ -158,7 +158,7 @@ test("rotation mode: Music joins the rotation list while the player plays", () =
 });
 
 test("the music view switched off, or no player: no takeover", () => {
-  stubPage("climate");
+  stubPage("ambient-climate");
   let hass = hassOf({ over: { "input_boolean.r_page_music": st("off") } });
   const app = appOf(hass);
   hass = play(app, hass);

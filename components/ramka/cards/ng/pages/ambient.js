@@ -9,9 +9,14 @@
 // rotation's 20 s timer. Left and right step the views of the screen on show (a page's `views` and
 // `step`; the overview has one).
 //
+// One design, two distances: the screens are Ambient's own, built to be read from across the room
+// (pages/ambient-climate.js, -air, -photos, -calendar, each registered as `ambient-<id>`); the
+// Dashboard's pages are never shown here. A list id names its screen (`climate` is ambient-climate),
+// so the helpers and Settings keep their ids; a tap on a screen opens its Dashboard page (data-go).
+//
 // Rotation is opt-in (the screen's `rotate` helper): on, Ambient turns every 20 s through the
-// `rotation` list in Ambient's chrome, `overview` being the layout above and every other id a
-// registered page (an id whose page is not registered yet is skipped). A list without `overview`
+// `rotation` list in Ambient's chrome, `overview` being the layout above and every other id an
+// Ambient screen (an id without a registered, available screen is skipped). A list without `overview`
 // still starts on the overview (the layout above) and leaves it at the first turn, after 20 s, for
 // the list's first page; from then on it turns through the list only and does not come back to it.
 // It never writes a helper, it waits while a sheet is open, and the screen without a sensor does
@@ -32,6 +37,11 @@ import { FAR } from "./ambient-far.js";
 import { NEAR } from "./ambient-near.js";
 import { EMPTY } from "./ambient-empty.js";
 import { musicMode, musicHelperIds, MUSIC_STEP } from "./ambient-music.js";
+// Ambient's own screens register themselves on import.
+import "./ambient-climate.js";
+import "./ambient-air.js";
+import "./ambient-photos.js";
+import "./ambient-calendar.js";
 
 export const STEP_MS = 20000;
 const LAYOUTS = { far: FAR, near: NEAR, empty: EMPTY };
@@ -47,14 +57,19 @@ const CSS = `
 .rotdots { position: absolute; z-index: 15; left: 50%; bottom: -12px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
 .rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
 .rotdots i.cur { opacity: 1; background: var(--text); }
+/* A screen that bleeds (the photo) fills the whole stage: the app's stage is its frame. */
+.stage[data-bleed] .amb { position: static; }
+.stage[data-bleed] .rotdots { bottom: 14px; }
+.stage[data-bleed] .rotdots i { background: var(--on-photo); }
 `;
 
 // The mounted Ambient of each card config: the header reads the step on screen from it.
 const SHOWN = new WeakMap();
 
-// The music takeover's step, and the page that shows a step (the rotation's `music` is the music screen).
+// The music takeover's step, and the screen that shows a step: `ambient-<id>` (the rotation's `music`
+// is the music screen). Never a Dashboard page.
 const TAKEOVER = "ambient-music";
-const screenOf = (id) => (id === MUSIC_STEP ? TAKEOVER : id);
+export const screenOf = (id) => (id === MUSIC_STEP ? TAKEOVER : id.startsWith("ambient-") ? id : `ambient-${id}`);
 const takeoverOn = (ctx) => musicMode(ctx) === "takeover" && hasPage(TAKEOVER, ctx);
 
 export const kindOf = (ctx) =>
@@ -163,6 +178,11 @@ const stepPage = (ctx) => {
 };
 
 export const AMBIENT = {
+  // A screen that bleeds (the photo) takes the whole stage, the header lying on it (the app sets data-bleed).
+  bleed(ctx) {
+    const page = stepPage(ctx);
+    return !!(typeof page?.bleed === "function" ? page.bleed(ctx) : page?.bleed);
+  },
   // The views of the screen on show: its page's, else one.
   views(ctx) {
     const page = stepPage(ctx);

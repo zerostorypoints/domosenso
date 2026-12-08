@@ -12,6 +12,18 @@ const HUMIDITY = ["41", "44", "46", "40", "47", "45", "43"];
 // The photo is served by the harness's own static server, from the repository root.
 export const PHOTO = "/examples/demo-home/media/ambient-sea.jpg";
 
+// The air readings beside CO₂, by the tile's name (PM2.5, VOC, NOx), and the tile an id is.
+const READINGS = { "PM2.5": "0.4", VOC: "138", NOx: "1" };
+const airTile = (config, id) => (config.air?.rooms ?? []).flatMap((r) => r.tiles ?? []).find((t) => t.entity === id)?.name;
+
+// Today's and the coming days' events for the calendar REST call (`calendars/<id>?start=…`).
+function calendarEvents(none) {
+  const ev = (summary, d, h, m, hours) => ({ summary, start: { dateTime: new Date(2026, 11, d, h, m).toISOString() }, end: { dateTime: new Date(2026, 11, d, h + hours, m).toISOString() } });
+  const later = [ev("Dentist", 9, 9, 0, 1), ev("Football practice", 10, 17, 30, 1)];
+  if (none) return later;
+  return [ev("Dinner with friends", 6, 19, 0, 3), ev("Night walk", 6, 22, 30, 1), ev("School run", 7, 8, 0, 1), ev("Piano lesson", 7, 17, 0, 1), ...later];
+}
+
 // Every entity id (domain.object) a config names, in any depth.
 export function entityIds(config) {
   const ids = new Set();
@@ -28,7 +40,7 @@ export function entityIds(config) {
 function helperValues(o) {
   return {
     ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: "off",
-    rotation: "overview,climate,air,photos", hidden: "", theme: o.theme, font: "geist", look: o.look || "sharp", frontend: "ramka-ng",
+    rotation: o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: "geist", look: o.look || "sharp", frontend: "ramka-ng",
   };
 }
 
@@ -58,6 +70,9 @@ export function statesFor(config, o) {
     else if (id === config.air_limits?.raised) states[id] = st("800");
     else if (id === config.air_limits?.high) states[id] = st("1200");
     else if (domain === "input_button") states[id] = st("unknown");
+    else if (id === config.climate?.outside?.temperature) states[id] = st("-3.4", { unit_of_measurement: "°C", device_class: "temperature" });
+    else if (id === config.climate?.outside?.humidity) states[id] = st("89", { unit_of_measurement: "%", device_class: "humidity" });
+    else if (domain === "sensor" && READINGS[airTile(config, id)] != null) states[id] = st(READINGS[airTile(config, id)]);
     else if (domain === "sensor") {
       const k = rooms.findIndex((r) => r.temperature === id || r.humidity === id);
       if (rooms.some((r) => r.temperature === id)) states[id] = st(TEMPERATURE[k % TEMPERATURE.length], { unit_of_measurement: "°C", device_class: "temperature" });
@@ -97,6 +112,7 @@ export function makeHass(config, o, onChange = () => {}) {
     language: "en", states,
     hassUrl: (p) => p,
     callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states) : {}),
+    callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
     connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },
     callService(domain, service, data) {
       const id = data?.entity_id;
