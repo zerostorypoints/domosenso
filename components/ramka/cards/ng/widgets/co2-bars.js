@@ -80,7 +80,8 @@ export function mount(host, ctx, opts = {}) {
   const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
   const words = opts.far && !opts.room ? FAR_WORDS : WORDS;
-  const word = (level) => (level ? ctx.t(words[level]) : "");
+  // Across the room "good" goes without saying: only a reading past a limit is named.
+  const word = (level) => (level && !(opts.far && level === "good") ? ctx.t(words[level]) : "");
   let rows = null, asked = null, stopResize = () => {};
 
   if (near) {

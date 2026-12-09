@@ -279,14 +279,14 @@ test("air, one room: CO₂ as the wide main tile over a row of the other reading
   const main = host.querySelector(".asa-main");
   assert.equal(main.style.gridColumn, "span 4");
   assert.equal(main.querySelector(".n").textContent, "CO₂");
-  assert.equal(main.querySelector(".h").textContent, "good");
+  assert.equal(main.querySelector(".h").textContent, "", "good goes without saying");
   assert.equal(main.querySelector(".v").textContent, "642");
   assert.equal(main.querySelector(".u").textContent, "ppm");
   assert.ok(main.querySelector("i.glow") && main.querySelector("svg.crv") && main.querySelector(".mm"));
   assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5", "VOC", "NOx", "Air quality"]);
   assert.deepEqual(texts(host, ".asa-read .v"), ["0.4", "138", "1", "72"]);
   assert.deepEqual(texts(host, ".asa-read .u"), ["µg/m³", "", "", "/100"]);
-  assert.deepEqual(texts(host, ".asa-read .h"), ["good", "good", "good", "fair"]);
+  assert.deepEqual(texts(host, ".asa-read .h"), ["", "", "", "fair"]);
   assert.ok(["sensor.pm", "sensor.voc", "sensor.nox", "sensor.score", "sensor.living_co2"].every((id) => handle.entities.includes(id)));
   // Climate's tile language: the same anatomy and type tokens (widgets/tile-curve.js).
   const css = host.querySelector("style").textContent;
@@ -414,7 +414,7 @@ test("air, several rooms: a tile per room for its CO₂ in Climate's grid, then 
   assert.equal(host.querySelector(".asa").dataset.mode, "rooms");
   assert.deepEqual(texts(host, ".asa-room .n"), ["Living room", "Bedroom", "Office"]);
   assert.deepEqual(texts(host, ".asa-room .v"), ["642", "710", "1240"]);
-  assert.deepEqual(texts(host, ".asa-room .h"), ["good", "good", "high"]);
+  assert.deepEqual(texts(host, ".asa-room .h"), ["", "", "high"], "only a reading past a limit is named");
   assert.ok(tilesOf(host, ".asa-room").every((t) => t.querySelector("svg.crv") && t.querySelector(".mm")));
   // 3 rooms: 2 × 2 with the last taking the empty cell; the readings' row of three: 6 columns.
   const grid = host.querySelector(".asa-grid");

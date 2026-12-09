@@ -68,10 +68,11 @@ ${tileCss("asa")}
 }
 `;
 
-const LEVEL_WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.ambient.air_high_short" };
-const SCORE_WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_screen.score_fair", high: "ng.ambient.air_screen.score_poor" };
+// Across the room only a reading past a limit is named: "good" goes without saying.
+const LEVEL_WORDS = { raised: "ng.ambient.air_raised", high: "ng.ambient.air_high_short" };
+const SCORE_WORDS = { raised: "ng.ambient.air_screen.score_fair", high: "ng.ambient.air_screen.score_poor" };
 
-const wordOf = (ctx, t) => (t?.level ? ctx.t((t.kind === "score" ? SCORE_WORDS : LEVEL_WORDS)[t.level]) : "");
+const wordOf = (ctx, t) => (t?.level && t.level !== "good" ? ctx.t((t.kind === "score" ? SCORE_WORDS : LEVEL_WORDS)[t.level]) : "");
 const nameOf = (ctx, kind) => ctx.t(kind === "co2" ? "ng.air.co2" : `ng.ambient.reading_short.${kind}`);
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 

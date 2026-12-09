@@ -35,7 +35,7 @@ test("Air (O2), one room: exactly the Home card: title and status, one value wit
   const w = airFar.mount(host, ctxOf(demoHass()), { rooms: one, limits: LIMITS, now: () => NOW });
   assert.equal(host.dataset.go, "air");
   assert.equal(host.dataset.far, "");
-  assert.equal(text(host), "Air good 642 ppm CO₂");
+  assert.equal(text(host), "Air 642 ppm CO₂", "good goes without saying");
   await tick(); await tick();
   const svg = host.shadowRoot.querySelector("svg.spark");
   assert.ok(svg.querySelector("line[stroke-dasharray]"), "the limit dashed");

@@ -77,7 +77,8 @@ export function mount(host, ctx, opts = {}) {
     if (next !== worst) { worst = next; rows = null; asked = null; }
     const v = worst ? numberOf(ctx.state(worst.co2)) : null;
     const level = co2Level(v, limits);
-    const word = level ? ctx.t(WORDS[level]) : "";
+    // Only a reading past a limit is named: "good" goes without saying across the room.
+    const word = level && level !== "good" ? ctx.t(WORDS[level]) : "";
     q("[data-note]").textContent = rooms.length > 1 && worst && word ? ctx.t("ng.ambient.air_status_room", { status: word, room: roomName(worst) }) : word;
     const vals = rooms.map((r) => numberOf(ctx.state(r.co2))).filter((x) => x != null);
     q("[data-range]").textContent = rooms.length > 1 && vals.length > 1
