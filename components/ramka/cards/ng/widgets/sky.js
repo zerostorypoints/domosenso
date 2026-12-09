@@ -83,8 +83,11 @@ ${skyCss(':host([data-sky="&"])')}
 /* Across the room the value follows the card (its content box): its width (five characters) and
    what its height leaves after the title, the condition and tomorrow. */
 :host([data-far]) .sk-v { font-size: min(var(--v-sky-far), calc(100cqw / 2.4), calc(100cqh - 1.2 * var(--t-title-far) - 1.3 * var(--t-label-far) - 1.2 * var(--t-note-far) - 24px)); margin-top: 10px; }
-:host([data-far]) .sk-c { font-size: var(--t-label-far); margin-top: 8px; line-height: 1.3; }
-:host([data-far]) .sk-t { font-size: var(--t-note-far); margin-top: 4px; line-height: 1.2; }
+/* The condition and tomorrow stand apart from the value: at the card's foot when it has the room,
+   never closer than 18 px. */
+:host([data-far]) .sk-c { font-size: var(--t-label-far);  line-height: 1.3; }
+:host([data-far]) .sk-v + .sk-c { margin-top: auto; padding-top: 18px; }
+:host([data-far]) .sk-t { font-size: var(--t-note-far); margin-top: 8px; line-height: 1.2; }
 :host([data-far]) .sk-hd, :host([data-far]) .sk-v, :host([data-far]) .sk-c, :host([data-far]) .sk-t { flex: none; }
 /* A short card (a WebView under its bars): tomorrow goes first, the value keeps its room. */
 @container sky (max-height: 160px) {
