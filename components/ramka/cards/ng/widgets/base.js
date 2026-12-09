@@ -41,7 +41,6 @@ svg .grid { stroke: var(--line); stroke-width: 1; }
 .nocover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; overflow: hidden;
   background: var(--art-empty); color: var(--muted); text-align: center; }
 .nocover svg.i { width: 30px; height: 30px; stroke-width: 1.5; }
-.logo { object-fit: contain !important; background: var(--art-empty); padding: 14%; box-sizing: border-box; }
 .nocover span { display: block; max-width: 100%; font-size: var(--t-cap); color: var(--muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab { font-variant-numeric: tabular-nums; }
 `;
@@ -150,7 +149,8 @@ export function mediaScreenLogos(hass, player) {
 }
 
 // What stands for the player's track: its cover, else media-screen's logo for the app or the source
-// (Netflix on the TV input has no cover), else null. `logo` tells the card to fit it, not crop it.
+// (Netflix on the TV input has no cover), else null; it fills the cover's square as a cover does,
+// as on the media screen. `logo` marks it (class "logo").
 export function coverOf(ctx, s) {
   const cover = pictureOf(ctx, s);
   if (cover) return { url: cover, logo: false };
