@@ -358,25 +358,28 @@ test("air: the main tile's curve of the day with its low and high marked, the li
   assert.equal(voc.querySelectorAll("svg.crv line.lim").length, 0);
 });
 
-test("air: an hour counts as past a limit by its max while the line keeps the mean; none within the limits", async () => {
-  // The means stay at 700; one hour's max reaches 1250 (a 20-minute spike).
+test("air: the line decides the fill; a spike inside an hour that the line does not show colours nothing", async () => {
+  // The means stay at 700; one hour's max reaches 1250 (a 20-minute spike): the line stays under every limit.
   const spike = { "sensor.living_co2": (i) => ({ mean: 700 + (i % 3) * 10, max: i === 10 ? 1250 : 720 }) };
   const { host } = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, spike), { config: ONE }));
   await ticks();
   const main = host.querySelector(".asa-main");
   assert.equal(main.querySelector(".mm .lb.mx").textContent, "720", "the line's high is a mean");
-  const fills = [...main.querySelectorAll("svg.crv path.ex")];
-  assert.deepEqual(fills.map((p) => p.getAttribute("class")), ["ex high"], "coral by the hour's worst, no amber around it");
-  assert.equal(main.querySelectorAll(`svg.crv ${fills[0].getAttribute("clip-path").slice(4, -1)} rect`).length, 1);
-  // All within: no patch at all (asked afresh: history.js keeps an answer for 5 minutes).
+  assert.equal(main.querySelectorAll("svg.crv path.ex").length, 0, "no colour where the line is under the limit");
+  // The line itself past the limits: coral for the hour past high, amber around it past raised only.
   clearHistory();
-  const calm = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, { "sensor.living_co2": () => ({ mean: 650, max: 780 }) }), { config: ONE }));
+  const hot = { "sensor.living_co2": (i) => ({ mean: i === 10 ? 1250 : i === 9 || i === 11 ? 900 : 700, max: 1300 }) };
+  const over = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, hot), { config: ONE }));
   await ticks();
-  assert.equal(calm.host.querySelectorAll(".asa-main svg.crv path.ex").length, 0);
+  const fills = [...over.host.querySelectorAll(".asa-main svg.crv path.ex")];
+  assert.deepEqual(fills.map((p) => p.getAttribute("class")), ["ex raised", "ex high"]);
+  const svg = over.host.querySelector(".asa-main svg.crv");
+  assert.equal(svg.querySelectorAll(`${fills[0].getAttribute("clip-path").slice(4, -1)} rect`).length, 2, "amber either side of the coral hour");
+  assert.equal(svg.querySelectorAll(`${fills[1].getAttribute("clip-path").slice(4, -1)} rect`).length, 1);
 });
 
-test("air: the score (lower is worse) patches the hours whose min passed its limits", async () => {
-  const hours = { "sensor.score": (i) => ({ mean: 85, min: i === 12 ? 55 : i === 13 ? 70 : 84 }) };
+test("air: the score (lower is worse) patches the hours whose line passed its limits", async () => {
+  const hours = { "sensor.score": (i) => ({ mean: i === 12 ? 55 : i === 13 ? 70 : 84, min: 40 }) };
   const { host } = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.score": st("85") }, hours), { config: ONE }));
   await ticks();
   const svg = host.querySelector('.asa-read[data-kind="score"] svg.crv');

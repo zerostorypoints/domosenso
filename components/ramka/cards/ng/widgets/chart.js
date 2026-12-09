@@ -154,9 +154,9 @@ export function range(vals, pad = 0.15, min = 0.5) {
 
 // A spark with a soft fill and a dot at the latest value; an optional dashed limit with its label.
 // `levels` {raised, high, base}: the line changes colour by value at those limits, its soft fill
-// stays the base colour, and the stretches where the line's extremes (`peaks`, each point's max; the
-// values themselves without them) passed a limit are patches of colour under it (exceedFill).
-export function spark(svg, vals, color, { lo, hi, limit, label, levels, peaks } = {}) {
+// stays the base colour, and the stretches where the line passed a limit are patches of colour
+// under it (exceedFill).
+export function spark(svg, vals, color, { lo, hi, limit, label, levels } = {}) {
   svg.replaceChildren();
   const [W, H] = size(svg);
   if (!W || vals.length === 0) return false;
@@ -170,7 +170,7 @@ export function spark(svg, vals, color, { lo, hi, limit, label, levels, peaks } 
   const paint = levels ? levelPaint(svg, Y, { lo, hi, ...levels }) : color;
   const n = vals.length;
   const xs = vals.map((_, i) => (n > 1 ? (W * i) / (n - 1) : W));
-  const fills = levels ? exceedFill(svg, xs, peaks?.length === n ? peaks : vals, d, levels, [W, H]) : [];
+  const fills = levels ? exceedFill(svg, xs, vals, d, levels, [W, H]) : [];
   svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, ...fadedFill(svg, levels ? levels.base ?? color : paint, [W, H]) }),
     ...fills,
     el("path", { d, class: "ln", fill: "none", stroke: paint }),

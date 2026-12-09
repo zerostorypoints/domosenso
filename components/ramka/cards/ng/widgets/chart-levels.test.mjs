@@ -47,9 +47,9 @@ test("spark with levels strokes the line with the gradient; its soft fill the ba
   assert.match(svg.querySelector("path.ln").getAttribute("stroke"), /^url\(#ng-lvl-/);
   assert.equal(svg.querySelector("mask"), null);
   assert.deepEqual([...svg.querySelectorAll("path.ex")].map((p) => p.getAttribute("fill")), ["var(--raised)", "var(--alert)"], "amber while past raised, coral while past high");
-  // The peaks (each hour's max) decide the fill, the values the line: a spike under a calm mean.
-  spark(svg, [500, 600, 650], "var(--s3)", { lo: 400, hi: 1600, peaks: [520, 900, 660], levels: { raised: 800, high: 1200, base: "var(--s3)" } });
-  assert.deepEqual([...svg.querySelectorAll("path.ex")].map((p) => p.getAttribute("class")), ["ex raised"]);
+  // The line decides the fill: a line just under the limit colours nothing.
+  spark(svg, [500, 799, 650], "var(--s3)", { lo: 400, hi: 1600, levels: { raised: 800, high: 1200, base: "var(--s3)" } });
+  assert.equal(svg.querySelectorAll("path.ex").length, 0, "a line at 799 under the 800 limit: no fill");
   spark(svg, [500, 600, 650], "var(--s3)", { lo: 400, hi: 1600, levels: { raised: 800, high: 1200, base: "var(--s3)" } });
   assert.equal(svg.querySelectorAll("path.ex").length, 0, "within the limits: no fill");
   spark(svg, [500, 900, 1300], "var(--s3)", { lo: 400, hi: 1600 });

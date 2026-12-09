@@ -5,9 +5,9 @@
 // unit, and the curve of the day along the foot (the hourly statistics since midnight, as Climate's)
 // with the day's low and high marked; the raised and high limits are thin lines across the curve
 // where the day reaches them, and the curve turns amber above the raised limit and coral above the
-// high one (chart.js levelPaint; the air-quality score the other way up). The hours past a limit
-// (by each hour's max, the score's min) colour the whole area under the curve, coral past high, amber
-// past raised (chart.js exceedFill), to be seen from across the room. The tile's
+// high one (chart.js levelPaint; the air-quality score the other way up). The hours where the curve
+// itself is past a limit colour the whole area under it, coral past high, amber past raised (chart.js
+// exceedFill), to be seen from across the room; the fill never disagrees with the line. The tile's
 // corner glow is its status: the shared neutral when good, a faint amber when raised, a faint coral
 // when high (climate-tint.js levelTint, the strength of Climate's temperature tint). Colour is
 // state: only the value, the curve and its fill carry strong colour.
@@ -183,9 +183,9 @@ export const AMBIENT_AIR = {
       tile.style.setProperty("--fit", String(fitOf(text, t.unit)));
       const low = t.kind === "score";
       const day = todayOf(rows[t.entity], t.value, now());
-      // The line is the hourly mean; an hour counts as past a limit by its max (the score's min), so a
-      // short spike inside an hour shows even when the mean stays under the limit.
-      const ext = (low ? day?.lows : day?.highs) ?? [];
+      // The fill follows the line (the hourly mean): an hour's brief spike that the line does not show
+      // colours nothing, so no colour stands where the curve is under the limit.
+      const ext = (day?.points ?? []).map((p) => p[1]);
       const svg = tile.querySelector("svg.crv");
       svg.replaceChildren();
       const c = placeBand(tile.querySelector(".band"), day?.points ?? [], (a, b) => curveRange(a, b, t.limits), (v) => value(v, t.digits));
