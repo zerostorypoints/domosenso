@@ -1528,7 +1528,7 @@ views:
         type: markdown
         text_only: true
         content: |-
-          # <img src="/local/domosenso/ramka/0.39.0/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
+          # <img src="/local/domosenso/ramka/0.39.1/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
           Your home on Home Assistant, built with Claude or Codex from parts that already run in a real home.
 
           <a href="https://domosenso.org/">Website</a> · <a href="https://domosenso.org/get-started/">Get started</a> · <a href="https://domosenso.org/components/">Components</a> · <a href="https://domosenso.org/devices/">Devices</a> · <a href="https://github.com/zerostorypoints/domosenso">GitHub</a>
@@ -1578,7 +1578,7 @@ views:
               {%- else %}
               | Component | Version |
               |---|---|
-              | ramka | 0.39.0 |
+              | ramka | 0.39.1 |
 
               Only the Ramka is listed: `sensor.domosenso_components` is missing. A `domosenso render` with a current `domosenso` command writes it, with every component of the home.
               {%- endif %}

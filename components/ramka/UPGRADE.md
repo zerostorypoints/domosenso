@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.39.1 (2026-12-09): the timer shows over the music view
+
+- While the HiFiSync music view was up, it covered the timer pill and the full-screen alarm: the view
+  is a layer of the page body (z-index 9800), the timer card sat inside the dashboard (z-index 5).
+  `custom:timer-status-card` now draws the pill and the alarm in its own layer of the page body,
+  above the music view.
+- What a home does: `update ramka`, render and deploy. Nothing to change in the inputs.
+
 ## 0.39.0 (2026-12-08): the timer is a tile set with arrows, and its alarm is heard (SPEC-073)
 
 - New card `custom:timer-tile-card`: each timer of the `timers` input is a tile, set with ▼/▲
