@@ -1131,7 +1131,7 @@
         "nothing": "Nichts zu tun",
         "air_room": "{room} lüften",
         "water_plant": "{name} giessen",
-        "open": "{room}: Fenster offen"
+        "open": "{name} ist offen"
       }
     },
     "settings": {

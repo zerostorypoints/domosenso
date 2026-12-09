@@ -9,12 +9,10 @@ Newest first. Each entry says what changed and what a home that already runs the
   - `plants`: a tile per plant, those that need something first. The big line is "Water now" or
     what the plant needs, in amber, else when it wants water next. The soil moisture of the last
     7 days runs along the foot. Six a page; more pages turn by themselves and on a swipe.
-  - `plan` (with `floorplan`): the floorplan component's plan as the home's state. Each room shows
-    its temperature, a glow where a light is on, a coral outline and the CO₂ where the air is past
-    high, a note where music plays, a drop where a plant needs something, and a mark where a window
-    is open. Beside the plan: "Needs doing" in words, and Outside. Rooms are matched through Home
-    Assistant's areas (an entity's own, else its device's). A plant without an area is placed by
-    the area named as its room; a player without one plays in the screen's room.
+  - `plan` (with `floorplan`): the floorplan component's own card, the plan the home keeps in Home
+    Assistant, with its climate, light, plants, media and security layers at once, for looking only
+    (no Edit, zoom or chips). Beside it, "Needs doing" in words (a room's CO₂ past high, a plant that
+    needs something, an open window or door of the Status page) and Outside.
 - What a home does: render and deploy, then tick Plants or Plan under "Turn through screens" on
   the Ramka's Settings page. No new inputs or entities.
 

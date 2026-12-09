@@ -1131,7 +1131,7 @@
         "nothing": "Nothing needs doing",
         "air_room": "Air the {room}",
         "water_plant": "Water the {name}",
-        "open": "{room}: window open"
+        "open": "{name} is open"
       }
     },
     "settings": {
