@@ -64,7 +64,8 @@ const CSS = `
    keeps its size (every resize of the hosted wave card clears its canvas). */
 .wave .lvl { flex: none; font-size: var(--t-db-unit); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wave .lvl b { font-size: var(--v-db); font-weight: 500; color: var(--text); letter-spacing: -0.02em; }
-:host([data-variant="ambient"]) .wave .lvl b { font-size: var(--v-db-amb); }
+:host([data-variant="ambient"]) .wave .lvl { font-size: var(--t-db-unit-amb); }
+:host([data-variant="ambient"]) .wave .lvl b { font-size: var(--v-db-amb); letter-spacing: -0.03em; }
 :host([data-variant="ambient"]) .pl { --cover: min(420px, 100%); gap: 40px; }
 /* The takeover (pages/ambient-music.js) bleeds: its padding is already the page's edges, so the cover,
    the texts and the level strip stand on the header's title and clock. */
