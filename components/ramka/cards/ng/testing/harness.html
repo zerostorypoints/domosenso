@@ -136,14 +136,16 @@
     const clockw = q.get("clockw");
     if (/^[1-9]00$/.test(clockw ?? "")) app.style.setProperty("--w-clock", clockw);
     // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover;
-    // ?music=idle: nothing plays at all; ?music=tv: a TV app without a cover, with the home's logo
+    // ?music=idle: nothing plays at all; ?music=tv: a TV app without a cover, with media-screen's logo
     // for it (a plain placeholder picture: the catalog ships no app logo).
     const music = q.get("music");
-    if (music === "tv" && config.media) config.media.source_logos = { "Film app": "data:image/svg+xml," + encodeURIComponent(
+    const tvLogos = { "Film app": "data:image/svg+xml," + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="8" y="22" width="84" height="56" rx="10" fill="#c43"/><path d="M42 36l22 14-22 14z" fill="#fff"/></svg>') };
     const pausePlayer = (h) => { if (music === "tv") { const states = { ...h.states };
         for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = { state: "playing", attributes: {
           friendly_name: states[id].attributes?.friendly_name, volume_level: 0.3, media_title: "Film app", source: "Amplifier · TV (Box)" } };
+        // media-screen's listening sensor carries the home's logos (SPEC-068).
+        states["sensor.screen_listening"] = { state: "on", attributes: { component: "media-screen", media_player: config.media?.player, logos: tvLogos } };
         return { ...h, states }; }
       if (music !== "paused" && music !== "idle") return h;
       const states = { ...h.states };

@@ -73,9 +73,13 @@ ${tileCss("asc")}
    left, the condition and the lines on the right. */
 .asc-out { color: var(--on-sky); box-shadow: var(--shadow-card), var(--sky-edge); }
 ${skyCss('.asc-out[data-sky="&"]')}
-.asc-out .o-a, .asc-out .o-b { display: contents; }
-.asc-out .o-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: var(--t-scr-name); line-height: 1.2; color: var(--on-sky-muted); }
-.asc-out .o-hd svg.i { width: 1.5em; height: 1.5em; color: var(--on-sky); }
+.asc-out .o-a, .asc-out .o-b, .asc-out .o-t { display: contents; }
+/* The icon has two places: the header's corner in a tall tile, beside the condition in a wide one. */
+.asc-out .o-ib { display: none; }
+.asc-out .o-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; font-size: var(--t-scr-name); line-height: 1.2; color: var(--on-sky-muted); }
+/* The weather icon is read from across the room: as large as the tile allows, a heavier stroke. */
+.asc-out .o-hd [data-icon] { display: flex; flex: none; margin: -6px -4px 0 0; }
+.asc-out .o-hd svg.i { width: max(2.4em, min(34cqw, 34cqh, 112px)); height: auto; aspect-ratio: 1; color: var(--on-sky); stroke-width: 1.6; }
 .asc-out .o-v { margin-top: 18px; white-space: nowrap; font-weight: 250; letter-spacing: -0.05em; line-height: 1;
   font-size: max(var(--v-scr-min), min(var(--v-scr-out), calc((100cqw - 2 * var(--pad) - 8px) / 2.6))); }
 .asc-out .o-v .u { position: relative; top: -0.95em; font-size: .42em; margin-left: .04em; color: var(--on-sky-faint); letter-spacing: 0; }
@@ -98,6 +102,11 @@ ${skyCss('.asc-out[data-sky="&"]')}
   .asc-out .o-hd { justify-content: flex-start; }
   .asc-out .o-v { margin-top: auto; font-size: max(var(--v-scr-min), min(var(--v-scr-out), calc(100cqh - 2 * var(--pad) - 1.2 * var(--t-scr-name) - 14px), 24cqw)); }
   .asc-out .o-c { margin-top: 0; }
+  .asc-out .o-hd [data-icon] { display: none; }
+  .asc-out .o-b { flex-direction: row; align-items: flex-end; gap: 18px; }
+  .asc-out .o-t { display: flex; flex-direction: column; justify-content: flex-end; }
+  .asc-out .o-ib { display: flex; color: var(--on-sky); }
+  .asc-out .o-ib svg.i { width: max(56px, min(48cqh, 104px)); height: auto; aspect-ratio: 1; stroke-width: 1.6; }
 }
 
 /* One room (A): the room on the left, today's curve on the right; the dots under both. */
@@ -211,7 +220,7 @@ export const AMBIENT_CLIMATE = {
       if (shape.more) tiles.push(`<div class="asc-tile asc-more" data-more><div class="asc-in"><span class="mv">${esc(ctx.t("ng.ambient.more_rooms", { count: shape.more }))}</span><span class="ml">${esc(ctx.t("ng.ambient.more_rooms_note"))}</span></div></div>`);
       const out = outsideNow(ctx).has
         ? `<div class="asc-tile asc-out"><div class="asc-in"><div class="o-a"><div class="o-hd"><span class="o-n">${esc(ctx.t("ng.ambient.outside"))}</span><span data-icon></span></div><div class="o-v"></div></div>`
-          + `<div class="o-b"><div class="o-c"></div><div class="o-l" data-tomorrow></div></div>${CURVE}</div></div>`
+          + `<div class="o-b"><span data-icon class="o-ib"></span><div class="o-t"><div class="o-c"></div><div class="o-l" data-tomorrow></div></div></div>${CURVE}</div></div>`
         : "";
       grid.innerHTML = tiles.join("") + out;
       // The last tile takes the empty cells of its row, so no hole is left.
@@ -249,7 +258,7 @@ export const AMBIENT_CLIMATE = {
       if (!tile) return;
       const o = outsideNow(ctx);
       tile.dataset.sky = skyOf({ ...ctx, now }, o.state);
-      tile.querySelector("[data-icon]").innerHTML = weatherIcon(o.state);
+      for (const i of tile.querySelectorAll("[data-icon]")) i.innerHTML = weatherIcon(o.state);
       tile.querySelector(".o-v").innerHTML = o.t == null ? "—" : deg(o.t);
       tile.querySelector(".o-c").textContent = o.condition;
       // Today: the outside sensor's statistics (the curve and its low and high).

@@ -99,10 +99,6 @@ inputs:
   media_quality_sensor: {type: entity_id, default: null}   # now-playing card, bottom right
   media_source_sensor: {type: entity_id, default: null}    # now-playing card, bottom right
   media_details: {type: "list[entity_id]", default: null}  # e.g. bit depth, sample rate
-  # Ramka NG: a picture for an app or source without a cover (a TV app), as media-screen's source_logos:
-  # name -> URL, compared without case against the player's app_name, title and source. The pictures
-  # are the home's own files (an app's logo is its owner's trademark; the catalog ships none).
-  media_source_logos: {type: "map[string, string]", default: {}, example: {Netflix: /local/media-screen/logos/netflix.png}}
   mains:                        # the player's mains meter on the now-playing view; a tap opens its history (0.29.0)
     type: "{power: sensor, voltage: sensor}"
     default: null

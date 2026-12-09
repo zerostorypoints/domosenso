@@ -818,7 +818,6 @@ def full_inputs() -> dict:
         "media_quality_sensor": "sensor.speaker_quality",
         "media_source_sensor": "sensor.speaker_source",
         "media_details": ["sensor.speaker_codec"],
-        "media_source_logos": {"Netflix": "/local/logos/netflix.svg"},
         "media_label": "Speaker",
         "trend_events": ["sensor.trend_a"],
         "exit_left": "/lovelace/home",
@@ -855,7 +854,6 @@ def test_ng_config_carries_every_page_source(tmp_path):
         assert media["player"] == np["entity"] == inputs["media_player"]
         assert (media["quality_sensor"], media["source_sensor"], media["details"]) == (np["quality"], np["source"], np["details"])
         assert media["visual"] == "spectrum" and media["visual_options"] == np["visual"]
-        assert media["source_logos"] == {"Netflix": "/local/logos/netflix.svg"}
         assert media["label"] == "Speaker" and media["service_sensor"] == "sensor.speaker_service" and media["no_skip"] == "Spotify"
         taps = _cards(classic, "corner-taps-card")[0]["hifisync_music"]
         assert media["hifisync"] == {"enabled": True, "listeners": taps["listeners"]}

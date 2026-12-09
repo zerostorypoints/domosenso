@@ -116,8 +116,8 @@ export function sourceName(full) {
   return (part.match(/\(([^)]+)\)/) || [])[1] || part;
 }
 
-// The home's picture for an app or source without a cover (media.source_logos: name -> URL), for the
-// first of `names` it has one for; names compare without case. The logos are the home's own files.
+// The home's picture for an app or source without a cover (logos: name -> URL), for the first of
+// `names` it has one for; names compare without case. The logos are the home's own files.
 export function logoFor(logos, ...names) {
   if (!logos || typeof logos !== "object") return "";
   const byName = new Map(Object.entries(logos).map(([k, v]) => [String(k).trim().toLowerCase(), v]));
@@ -128,7 +128,28 @@ export function logoFor(logos, ...names) {
   return "";
 }
 
-// What stands for the player's track: its cover, else the home's logo for the app or the source
+// media-screen's logos (its source_logos, on sensor.<prefix>_listening, SPEC-068): the same pictures
+// the media screen and Pocket show, kept in one place. The media screen of this player first, else
+// any; {} without media-screen. Looked up once per states object.
+const logoCache = new WeakMap();
+export function mediaScreenLogos(hass, player) {
+  const states = hass?.states;
+  if (!states) return {};
+  const key = logoCache.get(states);
+  if (key && key.player === player) return key.logos;
+  let any = null, mine = null;
+  for (const [id, st] of Object.entries(states)) {
+    const a = st?.attributes;
+    if (!id.startsWith("sensor.") || a?.component !== "media-screen" || !a.logos || typeof a.logos !== "object") continue;
+    if (player && a.media_player === player) { mine = a.logos; break; }
+    any ??= a.logos;
+  }
+  const logos = mine ?? any ?? {};
+  logoCache.set(states, { player, logos });
+  return logos;
+}
+
+// What stands for the player's track: its cover, else media-screen's logo for the app or the source
 // (Netflix on the TV input has no cover), else null. `logo` tells the card to fit it, not crop it.
 export function coverOf(ctx, s) {
   const cover = pictureOf(ctx, s);
@@ -136,7 +157,7 @@ export function coverOf(ctx, s) {
   const media = ctx.config?.media ?? {};
   const a = s?.attrs ?? {};
   const src = sourceName((media.source_sensor && ctx.state(media.source_sensor).value) || a.source || "");
-  const logo = logoFor(media.source_logos, a.app_name, a.media_title, src, a.source);
+  const logo = logoFor(mediaScreenLogos(ctx.hass, media.player), a.app_name, a.media_title, src, a.source);
   return logo ? { url: typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(logo) : logo, logo: true } : null;
 }
 

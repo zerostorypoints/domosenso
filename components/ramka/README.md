@@ -17,11 +17,11 @@ view and the `music_back` player-start trigger. `music_visual` is inactive witho
 shared media-state helpers and helper-only `music_default` policy remain for the ambient/screen
 policy; media-playing stays false.
 
-In Ramka NG, a TV app or a source without a cover (Netflix on the TV input) shows the home's own
-picture for it: `media_source_logos` maps an app or source name to a URL (`Netflix:
-/local/media-screen/logos/netflix.svg`), compared without case against the player's `app_name`, its
-title and its source, as media-screen's `source_logos` (a home with both can give them the same map).
-The catalog ships no logos. Without one, the card shows a music note and the source's short name.
+In Ramka NG, a TV app or a source without a cover (Netflix on the TV input) shows the same picture
+as the media screen: media-screen's `source_logos`, read from its `sensor.<prefix>_listening`
+(SPEC-068; the media screen of Ramka's player first), compared without case against the player's
+`app_name`, its title and its source. The catalog ships no logos. Without media-screen or a logo for
+the app, the card shows a music note and the source's short name.
 
 Leave out `calendar`, set it to null/empty text, or use `calendar: []` to omit the agenda,
 calendar buttons and `show_calendar` script. Either source can be used independently. The
