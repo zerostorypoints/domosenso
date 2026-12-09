@@ -1185,9 +1185,9 @@
     },
     {
       "id": "music-bar",
-      "version": "0.1.0",
-      "sourceTag": "music-bar/0.1.0",
-      "sourceCommit": "6c51ee10c0666bd3188c7f76113ae592ea4849d3",
+      "version": "0.1.1",
+      "sourceTag": "music-bar/0.1.1",
+      "sourceCommit": "cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb",
       "summary": "A 1920x480 touch bar by the stereo that shows what plays, the HiFiSync system and room and the people on the sofa, its content from Home Assistant",
       "requirements": [
         {
@@ -1209,7 +1209,7 @@
           "name": "domosenso_frame",
           "source": "hacs",
           "repo": "zerostorypoints/domosenso-frame-ha",
-          "tested": "0.7.0",
+          "tested": "0.8.0",
           "setup": "HACS custom repository (type Integration), restart, then a `bars:` entry under `domosenso_frame:` in configuration.yaml whose `id` equals the device file's bar_id and whose `node` is the node name; restart again"
         }
       ],
@@ -1248,8 +1248,8 @@
           "required": true
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/6c51ee10c0666bd3188c7f76113ae592ea4849d3/components/music-bar",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/6c51ee10c0666bd3188c7f76113ae592ea4849d3/components/music-bar/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb/components/music-bar",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb/components/music-bar/UPGRADE.md"
     },
     {
       "id": "plants",
