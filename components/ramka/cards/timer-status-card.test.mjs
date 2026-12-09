@@ -163,3 +163,19 @@ test('the pill and the alarm stack above the HiFiSync music view',async()=>{
  card.remove();
  assert.equal(layer.isConnected,false,'the layer leaves with the card');
 });
+
+test('beside the HiFiSync tabs the pill and the sound button end before them',()=>{
+ const tabs=document.createElement('nav');tabs.setAttribute('data-ramka-hifisync','');
+ tabs.getBoundingClientRect=()=>({left:425,right:675,width:250,top:674,bottom:712,height:38,x:425,y:674});
+ document.body.append(tabs);
+ const card=document.createElement('timer-status-card');
+ card.setConfig({timers:[{entity:'timer.demo',label:'Timer'}]});document.body.append(card);
+ card.hass={language:'en',states:{'timer.demo':{state:'paused',attributes:{remaining:'0:01:05'}}}};
+ const dock=card.layer.querySelector('.dock');
+ assert.equal(dock.style.maxWidth,'401px','12 px margin and 12 px gap before the tabs at 425 px');
+ assert.equal(dock.style.flexWrap,'nowrap','one line: the button wraps its text, the pill stays at the bottom');
+ tabs.remove();card._render();
+ assert.equal(dock.style.maxWidth,'','without the tabs the dock keeps its own width');
+ assert.equal(dock.style.flexWrap,'');
+ card.remove();
+});
