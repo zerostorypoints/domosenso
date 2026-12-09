@@ -175,7 +175,7 @@ export const TOKENS = {
     "--photo-scrim": "linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,.12) 45%, rgba(0,0,0,.03) 80%, transparent 100%)",
     "--cap-glow": "0 1px 3px rgba(0,0,0,.6), 0 0 24px rgba(0,0,0,.5)", "--cap-drop": "drop-shadow(0 1px 3px rgba(0,0,0,.6))",
     // The room's level on the Music page (--v-db, the unit --t-db-unit) and the takeover (--v-db-amb).
-    "--v-db": "28px", "--v-db-amb": "32px", "--t-db-unit": "20px", "--t-db-unit-amb": "20px",
+    "--v-db": "28px", "--v-db-amb": "32px", "--t-db-unit": "20px", "--t-db-unit-amb": "20px", "--t-np-q-amb": "18px",
   },
 };
 
@@ -210,6 +210,8 @@ export const FAR_LARGE = {
   // Photo captions (title 38 px, the date stays 24) and the level of the room in the takeover, read
   // from across the room: the number 64, its "dB in the room" 26.
   "--t-cap-title": "38px", "--v-db-amb": "64px", "--t-db-unit-amb": "26px",
+  // The takeover's quality line (the source, "Apple TV"; the quality) read from across the room.
+  "--t-np-q-amb": "28px",
   "--v-in-far": "112px", "--v-sky-far": "64px", "--v-air-far": "88px", "--t-note-far": "22px",
 };
 

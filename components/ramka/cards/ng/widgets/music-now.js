@@ -65,6 +65,7 @@ const CSS = `
 .wave .lvl { flex: none; font-size: var(--t-db-unit); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wave .lvl b { font-size: var(--v-db); font-weight: 500; color: var(--text); letter-spacing: -0.02em; }
 :host([data-variant="ambient"]) .wave .lvl { font-size: var(--t-db-unit-amb); }
+:host([data-variant="ambient"]) .q { font-size: var(--t-np-q-amb); color: var(--text); opacity: .8; }
 :host([data-variant="ambient"]) .wave .lvl b { font-size: var(--v-db-amb); letter-spacing: -0.03em; }
 :host([data-variant="ambient"]) .pl { --cover: min(420px, 100%); gap: 40px; }
 /* The takeover (pages/ambient-music.js) bleeds: its padding is already the page's edges, so the cover,
