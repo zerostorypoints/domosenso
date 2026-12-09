@@ -8,7 +8,7 @@
   The browser check's page (tools/ramka_ng_browser_check.mjs): ramka-app with a fake hass.
   Serve the repository root over http (ES modules) and open
     components/ramka/cards/ng/testing/harness.html?ui=ambient|dashboard&page=<route>&placement=far|near|hand
-      &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle&attn=<n>
+      &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle|tv&attn=<n>
       &screen=climate|air|photos|calendar (Ambient on that screen of the rotation) &outsideroom=1 (the
       settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
       &cond=<condition> (the weather's state, e.g. partlycloudy or any text: a long condition)
@@ -136,9 +136,16 @@
     const clockw = q.get("clockw");
     if (/^[1-9]00$/.test(clockw ?? "")) app.style.setProperty("--w-clock", clockw);
     // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover;
-    // ?music=idle: nothing plays at all.
+    // ?music=idle: nothing plays at all; ?music=tv: a TV app without a cover, with the home's logo
+    // for it (a plain placeholder picture: the catalog ships no app logo).
     const music = q.get("music");
-    const pausePlayer = (h) => { if (music !== "paused" && music !== "idle") return h;
+    if (music === "tv" && config.media) config.media.source_logos = { "Film app": "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="8" y="22" width="84" height="56" rx="10" fill="#c43"/><path d="M42 36l22 14-22 14z" fill="#fff"/></svg>') };
+    const pausePlayer = (h) => { if (music === "tv") { const states = { ...h.states };
+        for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = { state: "playing", attributes: {
+          friendly_name: states[id].attributes?.friendly_name, volume_level: 0.3, media_title: "Film app", source: "Amplifier · TV (Box)" } };
+        return { ...h, states }; }
+      if (music !== "paused" && music !== "idle") return h;
       const states = { ...h.states };
       for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = music === "idle" ? { state: "idle", attributes: { friendly_name: states[id].attributes?.friendly_name } } : { ...states[id], state: "paused" };
       for (const id of Object.keys(states)) if (id.startsWith("binary_sensor.") && id.endsWith("_media_playing")) states[id] = { ...states[id], state: "off" };

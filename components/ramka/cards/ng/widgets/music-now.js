@@ -116,7 +116,7 @@ export function mount(host, ctx, opts = {}) {
     const art = n.cover || `none:${n.has ? n.service : ""}`;
     if (art !== shownCover) {
       shownCover = art;
-      $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
+      $(".art").innerHTML = n.cover ? `<img alt=""${n.logo ? ' class="logo"' : ""} src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
       $(".bgart").style.backgroundImage = n.cover ? `url("${n.cover.replace(/["\\]/g, "\\$&")}")` : "";
     }
     // The chip stays only when it says more than the player label or the page title.

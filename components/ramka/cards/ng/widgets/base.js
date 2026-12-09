@@ -41,6 +41,7 @@ svg .grid { stroke: var(--line); stroke-width: 1; }
 .nocover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; overflow: hidden;
   background: var(--art-empty); color: var(--muted); text-align: center; }
 .nocover svg.i { width: 30px; height: 30px; stroke-width: 1.5; }
+.logo { object-fit: contain !important; background: var(--art-empty); padding: 14%; box-sizing: border-box; }
 .nocover span { display: block; max-width: 100%; font-size: var(--t-cap); color: var(--muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab { font-variant-numeric: tabular-nums; }
 `;
@@ -78,7 +79,7 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 const NOTE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
 export function noCover(s) {
   const a = s?.attrs ?? {};
-  const name = String(a.app_name || a.source || "").trim();
+  const name = sourceName(a.app_name || a.source || "");
   return `<div class="nocover" data-nocover${name ? ` title="${esc(name)}"` : ""}>${NOTE}${name ? `<span>${esc(name)}</span>` : ""}</div>`;
 }
 
@@ -107,6 +108,37 @@ export function limitsOf(ctx, limits = {}) {
 }
 // Colour is state: only a value above the high limit is "high" (coral); above raised it is named, not coloured.
 export const co2Level = (v, { raised, high }) => (v == null ? null : v > high ? "high" : v > raised ? "raised" : "good");
+
+// "Naim Uniti Star · TV (Apple TV)" -> "Apple TV": the part a person names the source by
+// (as media-screen's lib/source.js).
+export function sourceName(full) {
+  const part = String(full ?? "").split("·").pop().trim();
+  return (part.match(/\(([^)]+)\)/) || [])[1] || part;
+}
+
+// The home's picture for an app or source without a cover (media.source_logos: name -> URL), for the
+// first of `names` it has one for; names compare without case. The logos are the home's own files.
+export function logoFor(logos, ...names) {
+  if (!logos || typeof logos !== "object") return "";
+  const byName = new Map(Object.entries(logos).map(([k, v]) => [String(k).trim().toLowerCase(), v]));
+  for (const name of names) {
+    const url = byName.get(String(name ?? "").trim().toLowerCase());
+    if (url) return String(url);
+  }
+  return "";
+}
+
+// What stands for the player's track: its cover, else the home's logo for the app or the source
+// (Netflix on the TV input has no cover), else null. `logo` tells the card to fit it, not crop it.
+export function coverOf(ctx, s) {
+  const cover = pictureOf(ctx, s);
+  if (cover) return { url: cover, logo: false };
+  const media = ctx.config?.media ?? {};
+  const a = s?.attrs ?? {};
+  const src = sourceName((media.source_sensor && ctx.state(media.source_sensor).value) || a.source || "");
+  const logo = logoFor(media.source_logos, a.app_name, a.media_title, src, a.source);
+  return logo ? { url: typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(logo) : logo, logo: true } : null;
+}
 
 // An entity's picture as a URL the browser can load (hassUrl adds the base and token where needed).
 export function pictureOf(ctx, s) {

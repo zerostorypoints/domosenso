@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## Unreleased: Ramka NG shows the home's logo for a TV app
+
+- New optional input `media_source_logos` (name → picture URL, as media-screen's `source_logos`): in
+  Ramka NG, a track without a cover (Netflix on the TV input) shows the home's picture for its app or
+  source in Music, Ambient's music screen, Controls and the mini card. The source line names the
+  source as a person does ("Apple TV", not "Amplifier · TV (Apple TV)"), from the player's own source
+  when there is no `media_source_sensor`.
+- What a home does: nothing; to show logos, copy `source_logos` from `media-screen.inputs.yaml` into
+  `ramka.inputs.yaml` as `media_source_logos`, render and deploy.
+
 ## 0.39.1 (2026-12-09): the timer shows over the music view
 
 - While the HiFiSync music view was up, it covered the timer pill and the full-screen alarm: the view

@@ -107,6 +107,7 @@
 [%- endif -%]
 [%- if inputs.media_quality_sensor is defined %][% set _ = media.update({'quality_sensor': inputs.media_quality_sensor}) %][% endif -%]
 [%- if inputs.media_source_sensor is defined %][% set _ = media.update({'source_sensor': inputs.media_source_sensor}) %][% endif -%]
+[%- if inputs.media_source_logos | default({}) %][% set _ = media.update({'source_logos': inputs.media_source_logos}) %][% endif -%]
 [%- if inputs.media_details is defined %][% set _ = media.update({'details': inputs.media_details | list}) %][% endif -%]
 [%- if visuals -%]
 [%- set _ = media.update({'visual': music_visual, 'visual_options': dict({'select': 'input_select.' ~ p ~ '_music_visual', 'live': 'input_boolean.' ~ p ~ '_music_live'}, **visuals)}) -%]
