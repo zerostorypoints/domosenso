@@ -70,7 +70,7 @@ function card(t) {
   el.setConfig(config);
   document.body.append(el);
   t.after(() => el.remove());
-  return {el, banner: () => el.shadowRoot.querySelector('.banner')};
+  return {el, banner: () => el.layer.querySelector('.banner')};
 }
 
 test('the card: nothing while off (the default), text only, never markup', (t) => {
@@ -81,9 +81,9 @@ test('the card: nothing while off (the default), text only, never markup', (t) =
   assert.equal(banner().hidden, true);
   el.hass = hass({warnings: [{...THUNDER, event: '<img src=x>'}]});
   assert.equal(banner().hidden, false);
-  assert.equal(el.shadowRoot.querySelector('img'), null);
-  assert.match(el.shadowRoot.textContent, /Orange warning: <img src=x>/);
-  assert.equal(el.shadowRoot.querySelector('ha-icon').getAttribute('icon'), 'mdi:weather-lightning');
+  assert.equal(el.layer.querySelector('img'), null);
+  assert.match(el.layer.textContent, /Orange warning: <img src=x>/);
+  assert.equal(el.layer.querySelector('ha-icon').getAttribute('icon'), 'mdi:weather-lightning');
   el.hass = hass({mode: 'controls', warnings: [THUNDER]});
   assert.equal(banner().hidden, true);
 });
@@ -138,7 +138,7 @@ test('one clock for every copy of the card (the preview frames) and after a relo
   document.body.append(second);
   t.after(() => second.remove());
   second.hass = hass({seconds: '10', warnings: [THUNDER]});
-  assert.equal(second.shadowRoot.querySelector('.banner').classList.contains('compact'), true);
+  assert.equal(second.layer.querySelector('.banner').classList.contains('compact'), true);
 });
 
 test('a restart (the sensor unavailable) does not restart the full text', (t) => {
@@ -158,4 +158,36 @@ test('the warning over, then back: the full text again', (t) => {
   assert.equal(banner().hidden, true);
   el.hass = hass({seconds: '10', warnings: [THUNDER]});
   assert.equal(banner().classList.contains('compact'), false);
+});
+
+test('on the page the banner draws in a body layer above the HiFiSync music view, under the timer', async (t) => {
+  const {readFile} = await import('node:fs/promises');
+  const music = await readFile(new URL('./lib/hifisync-music.js', import.meta.url), 'utf8');
+  const top = Math.max(...[...music.matchAll(/zIndex:\s*'(\d+)'/g)].map(m => Number(m[1])));
+  const timer = Number((await readFile(new URL('./timer-status-card.js', import.meta.url), 'utf8')).match(/LAYER_Z='(\d+)'/)[1]);
+  assert.ok(top >= 9800 && timer > top, 'the music view and timer layers were found');
+  const {el} = card(t);
+  el.hass = hass({warnings: [THUNDER]});
+  const layer = [...document.body.children].find(e => e.shadowRoot?.querySelector('.banner'));
+  assert.ok(layer, 'the banner is drawn in a layer of the page body');
+  assert.ok(Number(layer.style.zIndex) > top, `layer z-index ${layer.style.zIndex} is above ${top}`);
+  assert.ok(Number(layer.style.zIndex) < timer, `and under the timer's ${timer}: its alarm covers the banner`);
+  assert.equal(layer.shadowRoot, el.layer);
+  el.remove();
+  assert.equal(layer.isConnected, false, 'the layer leaves with the card');
+});
+
+test('in a preview frame the banner stays in the frame (its fixed position is held by the box)', (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: NOW});
+  const frame = document.createElement('screen-frame-card');
+  const box = frame.attachShadow({mode: 'open'});
+  document.body.append(frame);
+  t.after(() => frame.remove());
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(config);
+  box.append(el);
+  el.hass = hass({warnings: [THUNDER]});
+  assert.equal(el.layer, el.shadowRoot);
+  assert.equal(el.shadowRoot.querySelector('.banner').hidden, false);
+  assert.equal([...document.body.children].some(e => e !== frame && e.shadowRoot?.querySelector('.banner')), false);
 });

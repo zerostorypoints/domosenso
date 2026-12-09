@@ -2,6 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.39.2 (2026-12-09): the weather banner over the music view, the sound button beside its tabs
+
+- The weather banner was hidden while HiFiSync showed its System or Room page: the banner sat inside
+  the dashboard (z-index 5), the music view is a layer of the page body (9800, its tabs 9801).
+  `custom:weather-banner-card` now draws on the page in its own layer of the page body (9850), above
+  the music view and under the timer's layer (9900), whose alarm covers it. In the preview's frames
+  (`screen-frame-card`) it stays in the frame, as before.
+- In a browser (not Frame), the timer's "enable sound here" button ran into the HiFiSync tabs at
+  the bottom centre. While the tabs are shown, the pill and the button now end before them and the
+  button wraps.
+- What a home does: `update ramka`, render and deploy. Nothing to change in the inputs.
+
 ## 0.39.1 (2026-12-09): the timer shows over the music view
 
 - While the HiFiSync music view was up, it covered the timer pill and the full-screen alarm: the view

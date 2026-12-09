@@ -5,7 +5,11 @@
 //
 // It floats over the page (position: fixed, as timer-status-card) instead of taking a row: every
 // Ramka screen's height is calc(100dvh - fixed px), so a row above them pushes the bottom of the
-// screen (the clock's date and weather line) off the panel. Top left: on the now-playing screen
+// screen (the clock's date and weather line) off the panel. On the page it draws in a layer of the
+// page body, above the HiFiSync music view (z-index 9800 and 9801) and under the timer's layer
+// (9900, whose alarm covers it): inside Home Assistant's dashboard no z-index beats a body layer,
+// and the banner was hidden whenever HiFiSync showed its System or Room page (0.39.2). In a
+// preview frame (screen-frame-card) it stays in the frame, whose transform holds its position. Top left: on the now-playing screen
 // that is the artwork, never the title on the right. Over the ambient screens only: the controls
 // have their warnings list (weather-warnings-card), and the Climate page says it in its weather
 // widget (clock-weather-card's `warnings`), so the dashboard hides it there (`hide_when`).
@@ -84,6 +88,16 @@ export function forgetBanner() {
   try { window.localStorage.removeItem(STORE); } catch { /* as above */ }
 }
 
+const LAYER_Z = '9850';
+
+// Inside a screen-frame-card, through shadow roots: the preview's frames.
+function inFrame(node) {
+  for (let n = node.parentNode || node.host; n; n = n.parentNode || n.host) {
+    if (n.localName === 'screen-frame-card') return true;
+  }
+  return false;
+}
+
 export function secondsOf(hass, config = {}) {
   const value = Number(config.seconds ? hass?.states?.[config.seconds]?.state : NaN);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_SECONDS;
@@ -93,8 +107,12 @@ class WeatherBannerCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({mode: 'open'});
+    this._root = this.shadowRoot;
+    this._layer = null;
     this._timer = null;
   }
+  // Where the banner is drawn: the card's own shadow root in a preview frame, else its body layer's.
+  get layer() { return this._root; }
   setConfig(config) {
     this._config = {...config};
     this._render();
@@ -108,13 +126,27 @@ class WeatherBannerCard extends HTMLElement {
   disconnectedCallback() {
     clearTimeout(this._timer);
     this._timer = null;
+    this._layer?.remove();
   }
   connectedCallback() {
+    const page = !inFrame(this);
+    if (page && !this._layer) {
+      this._layer = document.createElement('div');
+      this._layer.setAttribute('data-ramka-weather', '');
+      this._layer.style.zIndex = LAYER_Z;
+      this._layer.attachShadow({mode: 'open'});
+    }
+    const root = page ? this._layer.shadowRoot : this.shadowRoot;
+    if (page) document.body.append(this._layer);
+    if (root !== this._root) {
+      this._root.innerHTML = '';
+      this._root = root;
+    }
     this._render();
   }
   _render() {
-    if (!this.shadowRoot.querySelector('.banner')) {
-      this.shadowRoot.innerHTML = `<style>
+    if (!this._root.querySelector('.banner')) {
+      this._root.innerHTML = `<style>
         :host{position:fixed;top:16px;left:16px;z-index:5;pointer-events:none;max-width:calc(50vw - 32px)}
         .banner{display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;
           background:rgba(0,0,0,.72);border:2px solid currentColor;color:var(--primary-text-color,#fff);
@@ -127,7 +159,7 @@ class WeatherBannerCard extends HTMLElement {
         span{overflow:hidden;text-overflow:ellipsis}
       </style><div class="banner" hidden><ha-icon></ha-icon><span></span></div>`;
     }
-    const banner = this.shadowRoot.querySelector('.banner');
+    const banner = this._root.querySelector('.banner');
     const style = styleOf(this._hass, this._config);
     const now = Date.now();
     // The message's clock follows the warning, whether or not this copy shows it now. Forgotten
