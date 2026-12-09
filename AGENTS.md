@@ -165,7 +165,7 @@ Docker for `ha-check`.
 
 The expensive runtime/browser demo is **off by default**. The implementing agent decides whether
 the PR needs it and records `Demo: skip|run`, a concrete reason and, when running, the scenario
-and tested revision in the PR's Verification section. Both Codex and Claude Code follow this rule.
+and tested revision in the PR's Verification section.
 
 - Add the PR label **`run-demo`** only for a concrete risk covered by the demo: HA startup/restart,
   restored state, component interactions, actual HA cards/reconnect, or changes to demo isolation,
@@ -176,11 +176,11 @@ and tested revision in the PR's Verification section. Both Codex and Claude Code
 - Reassess when scope changes. A reviewer may require the label. While it remains present,
   new commits, reopening and label changes rerun the full demo. Do not remove it to conceal a
   failed applicable check; fix the failure or record why the scenario no longer applies.
-- Without the label, CI explicitly reports **demo skipped / not tested**. This is not runtime
+- Without the label, CI reports **demo skipped / not tested**. This is not runtime
   acceptance evidence. `framework` and `website` keep their ordinary checks; `tools/check-all.sh`
   no longer launches demo. Run the dedicated demo command locally only when useful, and avoid
   repeating equivalent verification for an unchanged revision merely to complete a checklist.
-- `workflow_dispatch` explicitly runs demo on a selected ref (including main); there is no
+- `workflow_dispatch` runs demo on a selected ref (including main); there is no
   automatic demo rerun after merge. Read live branch protection separately; do not change it or
   bypass required checks as part of a demo decision. Contributors without label rights ask a
   maintainer to apply `run-demo`.
@@ -254,7 +254,7 @@ it; an input set to `null` counts as absent. A nested YAML flow list needs space
 `FAIL <step>` per step and ends with `all checks passed` (exit 0) or `failed: <step>` lines (exit
 1). It flashes nothing and uses only the generated, isolated demo Home Assistant. pytest runs on every
 CPU and the Docker steps `CHECK_JOBS` at a time (default 4). Run it before every commit; the
-skill `check` explains how to read it.
+skill `check` explains how to read it. Card tests do no layout: [screen changes](docs/HOME_STAGING.md#screen-changes).
 
 | step | checks | a failure means |
 |---|---|---|

@@ -164,6 +164,26 @@ Use the fictional framework preview, then test the released version in home stag
 hand-edit the lock to pretend that an unreleased candidate is a release. Neither rendering nor
 a preview authorizes production.
 
+## Screen changes
+
+The cards' node tests run in happy-dom, which computes no layout: they prove logic and markup, never
+stacking, overlap, size or clipping. A card change that affects what is drawn (position, z-index, an
+overlay, a body-level layer, size) is looked at in a real browser before its pull request:
+
+1. Render the working tree into a home's staging (`domosenso render <id> --catalog-dev <catalog>`,
+   skill `render-and-stage`) and take the home's staging screenshots.
+2. Put the screen in every state the change affects (an overlay up, a timer running or ringing, a
+   warning on), not only the default page. A state the staging cannot produce gets a scene or stub in
+   the repository that owns the staging, on a branch with the change, not a scratch script.
+3. Check every layer on the same screen, not only the changed one, and report every overlap found.
+4. The pull request's Verification lists the screenshots, or names what was not checked.
+5. A device is for what a browser cannot show (Frame's native side, sound, screen sleep), after
+   staging, never instead of it.
+
+Ramka 0.39.0 set this rule: its timer pill and alarm drew under the HiFiSync music view (z-index 5
+under 9800), passed every node test, and were found on a tablet after release; the fix took a second
+release (0.39.1).
+
 ## Stop or remove this preview
 
 ```sh
