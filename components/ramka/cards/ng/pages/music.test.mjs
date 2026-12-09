@@ -115,7 +115,7 @@ test("opening Music calls no service and shows the track, its progress and the q
   assert.equal(inner(app, "music-now", ".dur").textContent, "3:34");
   assert.match(inner(app, "music-now", ".pbar i").style.width, /^28\.\d+%$/);
   assert.equal(inner(app, "music-now", ".q").textContent, "Hi-Res · 24 bit / 96 kHz");
-  assert.match(inner(app, "music-now", ".lvl").textContent, /62 dB in the room/);
+  assert.match(inner(app, "music-now", ".lvl").textContent, /62 dB/);
   assert.match(inner(app, "music-now", ".art img").getAttribute("src"), /^http:\/\/ha\.local\/api\/media_player_proxy/);
   assert.deepEqual(services(hass), []);
   assert.equal($(app, ".top .seg"), null);              // without HiFiSync, one view
@@ -171,9 +171,9 @@ test("no 'Playing on Music' when the label adds nothing: the source app instead,
   assert.equal(inner(named, "music-now", ".where").hidden, true);
 });
 
-test("the room's level only once: '62 dB in the room' (the wave card gets no loudness: below)", () => {
+test("the room's level only once: '62 dB' (the wave card gets no loudness: below)", () => {
   const app = appOf(hassOf());
-  assert.match(inner(app, "music-now", ".lvl").textContent, /^62 dB in the room$/);
+  assert.match(inner(app, "music-now", ".lvl").textContent, /^62 dB$/);
 });
 
 test("a transport tap calls exactly one service; the no-skip service leaves out previous and next", () => {

@@ -6,7 +6,7 @@
 //   opts: { weather?: weather entity, outside?: sensor id, far?: bool, now?: () => Date }
 import { attach, esc, value, numberOf } from "./base.js";
 import { weatherIcon } from "../shell/icons.js";
-import { watchForecast, tomorrowHigh } from "./forecast.js";
+import { watchForecast, tomorrowOf } from "./forecast.js";
 
 export const SKIES = ["clear-day", "clear-night", "cloudy-day", "cloudy-night", "rain", "snow", "fog", "dusk"];
 
@@ -70,10 +70,16 @@ ${skyCss(':host([data-sky="&"])')}
 .sk-v { font-size: min(var(--v-l), 26cqw); font-weight: 250; letter-spacing: -0.045em; line-height: 1; margin-top: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sk-v small { font-size: .42em; vertical-align: .9em; color: var(--on-sky-faint); letter-spacing: 0; margin-left: .04em; }
 .sk-c { font-size: var(--t-body); margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-t { font-size: var(--t-sub); color: var(--on-sky-muted); margin-top: 4px; white-space: nowrap; }
+.sk-t { font-size: var(--t-sub); color: var(--on-sky-muted); margin-top: 4px; white-space: nowrap; display: flex; align-items: center; gap: .3em; }
+.sk-t svg.i { width: 1.5em; height: 1.5em; flex: none; color: var(--on-sky); }
 .sk-t:empty, .sk-c:empty { display: none; }
 :host([data-far]) { padding: 20px 24px; }
 :host([data-far]) .sk-hd { font-size: var(--t-title-far); }
+/* Across the room the weather icon is as large as the card allows, in its top right corner; the
+   value's room (below) does not count it. */
+:host([data-far]) { position: relative; }
+:host([data-far]) .sk-hd [data-icon] { position: absolute; top: 16px; right: 18px; display: flex; }
+:host([data-far]) .sk-hd svg.i { width: max(1.4em, min(30cqw, 34cqh, 96px)); height: auto; aspect-ratio: 1; stroke-width: 1.6; }
 /* Across the room the value follows the card (its content box): its width (five characters) and
    what its height leaves after the title, the condition and tomorrow. */
 :host([data-far]) .sk-v { font-size: min(var(--v-sky-far), calc(100cqw / 2.4), calc(100cqh - 1.2 * var(--t-title-far) - 1.3 * var(--t-label-far) - 1.2 * var(--t-note-far) - 24px)); margin-top: 10px; }
@@ -106,8 +112,9 @@ export function mount(host, ctx, opts = {}) {
     q("[data-icon]").innerHTML = weatherIcon(o.state);
     q(".sk-v").innerHTML = o.t == null ? "—" : `${esc(value(o.t, 1))}<small>°</small>`;
     q(".sk-c").textContent = o.condition;
-    const high = tomorrowHigh(daily, now());
-    q(".sk-t").textContent = high == null ? "" : ctx.t("ng.ambient.tomorrow_line", { temp: `${value(high, 0)}°` });
+    // Tomorrow: its weather's icon, then "Tomorrow 6°".
+    const tm = tomorrowOf(daily, now());
+    q(".sk-t").innerHTML = tm == null ? "" : `${tm.condition ? weatherIcon(tm.condition) : ""}<span>${esc(ctx.t("ng.ambient.tomorrow_line", { temp: `${value(tm.temp, 0)}°` }))}</span>`;
   }
 
   update(ctx);

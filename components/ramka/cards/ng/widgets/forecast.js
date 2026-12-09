@@ -41,6 +41,14 @@ export function tomorrowHigh(daily, now = new Date()) {
   return day && Number.isFinite(Number(day.temperature)) ? Number(day.temperature) : null;
 }
 
+// Tomorrow from a daily forecast: {temp, condition} (condition a weather state, or null), or null.
+export function tomorrowOf(daily, now = new Date()) {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const day = (daily ?? []).find((d) => sameDay(new Date(d.datetime), tomorrow));
+  if (!day || !Number.isFinite(Number(day.temperature))) return null;
+  return { temp: Number(day.temperature), condition: day.condition ?? null };
+}
+
 // The coming hours of an hourly forecast, every `step` hours from the next one: [{at: Date, temperature}].
 export function comingHours(hourly, count = 5, step = 3, now = new Date()) {
   const ahead = (hourly ?? []).map((h) => ({ at: new Date(h.datetime), temperature: h.temperature }))

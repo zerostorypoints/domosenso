@@ -1285,7 +1285,7 @@
       "sentence_room": "Where the sound meets the sofa",
       "draws": "{name} draws",
       "draws_hifi": "Hi-fi draws",
-      "level": "{level} in the room",
+      "level": "{level}",
       "hifi_waiting": "Waiting for HiFiSync to describe the system"
     }
   },
