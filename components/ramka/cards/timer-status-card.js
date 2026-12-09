@@ -32,13 +32,13 @@ const STYLE=`
 button{pointer-events:auto;font:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:2px}
 button:disabled{opacity:.6}
-.timer{height:52px;border:0;border-radius:26px;padding:0 18px 0 14px;background:var(--primary-color,#039be5);color:#fff;display:inline-flex;align-items:center;gap:10px;
+.timer{flex:none;height:52px;border:0;border-radius:26px;padding:0 18px 0 14px;background:var(--primary-color,#039be5);color:#fff;display:inline-flex;align-items:center;gap:10px;
  font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 0 0 4px rgba(3,155,229,.25)}
 .timer.paused{background:#5c4300;box-shadow:0 0 0 4px rgba(255,183,77,.25)}
 .timer svg{width:24px;height:24px;flex:none}
 .timer .more{font-size:16px;font-weight:500;opacity:.85}
 .timer .note{font-size:15px;font-weight:500}
-.sound{min-height:44px;border:1px solid var(--divider-color,#666);border-radius:22px;background:var(--card-background-color,#222);color:var(--primary-text-color,#fff);padding:6px 12px;white-space:normal;max-width:420px}
+.sound{box-sizing:border-box;min-width:0;min-height:44px;border:1px solid var(--divider-color,#666);border-radius:22px;background:var(--card-background-color,#222);color:var(--primary-text-color,#fff);padding:6px 12px;white-space:normal;max-width:min(420px,100%)}
 [hidden]{display:none!important}
 .veil{position:fixed;inset:0;pointer-events:auto;display:flex;align-items:center;justify-content:center;background:rgba(120,40,0,.72);transition:background .2s}
 .veil.dim{background:rgba(0,0,0,.72)}
@@ -117,6 +117,12 @@ class TimerStatusCard extends HTMLElement {
   _render(){
     if(!this._root.querySelector('.dock'))this._build();
     const $=s=>this._root.querySelector(s),h=this._hass,items=this._items(),dock=$('.dock');
+    // Beside the HiFiSync tabs (bottom centre) the pill and the sound button end before them
+    // instead of covering them (0.39.2): 12 px margin, 12 px gap. They stay on one line, the
+    // button's text wraps: a second line would lift the pill over the music view's caption.
+    const tabs=document.querySelector('nav[data-ramka-hifisync]'),edge=tabs?.isConnected?tabs.getBoundingClientRect().left:0;
+    dock.style.maxWidth=edge>0?`${Math.max(160,Math.round(edge)-24)}px`:'';
+    dock.style.flexWrap=edge>0?'nowrap':'';
     const ringing=items.find(i=>i.ringing),counting=items.filter(i=>!i.ringing);
     // The full-screen alarm, on every page.
     const veil=$('.veil');veil.hidden=!ringing;
