@@ -9,7 +9,7 @@
   Serve the repository root over http (ES modules) and open
     components/ramka/cards/ng/testing/harness.html?ui=ambient|dashboard&page=<route>&placement=far|near|hand
       &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle|tv&attn=<n>
-      &screen=climate|air|photos|calendar (Ambient on that screen of the rotation) &outsideroom=1 (the
+      &screen=climate|air|photos|calendar|plants|plan (Ambient on that screen of the rotation) &outsideroom=1 (the
       settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
       &cond=<condition> (the weather's state, e.g. partlycloudy or any text: a long condition)
       &rooms=<n> (n rooms with a temperature: the fixture's seven, then more) &view=<n> (the screen on
@@ -127,6 +127,8 @@
       config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
     }
     config.screen = { ...config.screen, placement: opts.placement };
+    // ?screen=plan: the home has the floorplan component (its plan comes from fixture-hass).
+    if (q.get("screen") === "plan" && !config.floorplan) config.floorplan = { config: { type: "custom:floorplan-card" }, layers: ["climate", "plants"] };
     const { makeHass } = await import("./fixture-hass.mjs");
     // The app and its pages: a page registers itself when its module loads.
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));

@@ -188,8 +188,9 @@ function smoothPath(pts) {
 }
 
 // The moisture of the last days against the band under the watering threshold; the latest value
-// as a dot with its number. `small` (a list row) leaves out the texts.
-export function drawMoisture(svg, ctx, { p, r }, stats, { days, now, small = false } = {}) {
+// as a dot with its number. `small` (a list row) leaves out the texts; `quiet` (Ambient, across the
+// room) too, and draws a plant that is fine in the neutral curve colour, not green.
+export function drawMoisture(svg, ctx, { p, r }, stats, { days, now, small = false, quiet = false } = {}) {
   svg.replaceChildren();
   const [W, H] = size(svg);
   if (!W || r.hydro) return false;
@@ -204,7 +205,8 @@ export function drawMoisture(svg, ctx, { p, r }, stats, { days, now, small = fal
   const top = small ? 2 : 18, bottom = small ? 2 : 4;
   const Y = (v) => H - bottom - ((H - top - bottom) * (Math.min(Math.max(v, lo), hi) - lo)) / (hi - lo);
   const X = (t) => Math.max(0, Math.min(W, ((t - t0) / (t1 - t0)) * W));
-  const color = `var(--${tone(r) === "need" ? "tungsten" : tone(r) === "idle" ? "faint" : "good"})`;
+  const color = `var(--${tone(r) === "need" ? "tungsten" : tone(r) === "idle" ? "faint" : quiet ? "muted" : "good"})`;
+  if (quiet) small = true;
   const yMin = Y(min);
   svg.append(el("rect", { class: "under", x: 0, y: yMin.toFixed(1), width: W, height: Math.max(0, H - yMin).toFixed(1), fill: "var(--chip)", opacity: 0.7, rx: 4 }));
   if (!small && H - yMin > 18) svg.append(el("text", { x: 8, y: H - 10 }, ctx.t("ng.plants.water_under", { min: value(min, 0) })));

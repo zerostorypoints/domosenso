@@ -891,7 +891,8 @@
       "calendar": "Kalender",
       "ambient": "Ambient",
       "settings": "Einstellungen",
-      "air_attention": "Luft, braucht Aufmerksamkeit"
+      "air_attention": "Luft, braucht Aufmerksamkeit",
+      "plan": "Grundriss"
     },
     "plants": {
       "sub_fine": "Allen Pflanzen geht es gut",
@@ -1117,6 +1118,20 @@
       "air_screen": {
         "score_fair": "mässig",
         "score_poor": "schlecht"
+      },
+      "plants": {
+        "water_now": "Jetzt giessen",
+        "today": "Heute giessen",
+        "tomorrow": "Morgen",
+        "in_days": "in {count}",
+        "days": "Tagen"
+      },
+      "plan": {
+        "needs": "Zu tun",
+        "nothing": "Nichts zu tun",
+        "air_room": "{room} lüften",
+        "water_plant": "{name} giessen",
+        "open": "{room}: Fenster offen"
       }
     },
     "settings": {

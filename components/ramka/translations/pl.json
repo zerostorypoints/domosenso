@@ -891,7 +891,8 @@
       "calendar": "Kalendarz",
       "ambient": "Ambient",
       "settings": "Ustawienia",
-      "air_attention": "Powietrze, wymaga uwagi"
+      "air_attention": "Powietrze, wymaga uwagi",
+      "plan": "Plan"
     },
     "plants": {
       "sub_fine": "Wszystkie rośliny mają się dobrze",
@@ -1117,6 +1118,20 @@
       "air_screen": {
         "score_fair": "średnia",
         "score_poor": "słaba"
+      },
+      "plants": {
+        "water_now": "Podlej teraz",
+        "today": "Podlej dziś",
+        "tomorrow": "Jutro",
+        "in_days": "za {count}",
+        "days": "dni"
+      },
+      "plan": {
+        "needs": "Do zrobienia",
+        "nothing": "Nic do zrobienia",
+        "air_room": "Przewietrz: {room}",
+        "water_plant": "Podlej: {name}",
+        "open": "{room}: otwarte okno"
       }
     },
     "settings": {

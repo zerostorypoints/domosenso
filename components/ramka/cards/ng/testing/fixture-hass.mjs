@@ -131,14 +131,39 @@ function forecast(kind) {
   return Array.from({ length: 24 }, (_, i) => ({ datetime: new Date(NOW.getTime() + i * 3600e3).toISOString(), temperature: -0.3 + Math.sin(i / 5), condition: "fog" }));
 }
 
+// The fictional floor plan the floorplan dashboard holds (metres), its seven rooms by area, and the
+// area registry that places each entity in a room (Ambient's Plan screen).
+const PLAN = { schema: 1, floors: [{ floor_id: null, rooms: [
+  { area_id: "living_room", polygon: [[0, 0], [6.8, 0], [6.8, 6], [0, 6]] },
+  { area_id: "dining", polygon: [[6.8, 0], [10.8, 0], [10.8, 3.8], [6.8, 3.8]] },
+  { area_id: "kitchen", polygon: [[10.8, 0], [15.2, 0], [15.2, 3.8], [10.8, 3.8]] },
+  { area_id: "hall", polygon: [[6.8, 3.8], [15.2, 3.8], [15.2, 6], [6.8, 6]] },
+  { area_id: "bedroom", polygon: [[0, 6], [6, 6], [6, 11.4], [0, 11.4]] },
+  { area_id: "kids_room", polygon: [[6, 6], [10.4, 6], [10.4, 11.4], [6, 11.4]] },
+  { area_id: "office", polygon: [[10.4, 6], [15.2, 6], [15.2, 11.4], [10.4, 11.4]] },
+] }] };
+const PLANT_AREA = { monstera: "living_room", ficus: "office", basil: "kitchen" };
+function registry(config) {
+  const entities = {}, areas = {};
+  const put = (id, area) => { if (id && area) entities[id] = { entity_id: id, area_id: area, device_id: null }; };
+  for (const r of config.rooms ?? []) { put(r.temperature, r.id); put(r.humidity, r.id); put(r.co2, r.id === "home" ? "dining" : r.id); areas[r.id] = { area_id: r.id, name: r.name }; }
+  for (const l of config.lights ?? []) put(l.entity, l.room);
+  for (const [n, a] of Object.entries(PLANT_AREA)) put(`plant.${n}`, a);
+  put(config.media?.player, "living_room");
+  put("binary_sensor.balcony_door_contact", "living_room");
+  return { entities, areas, devices: {} };
+}
+
 // The hass the app gets. A write to a helper changes its state and calls `onChange(hass)`, so the
 // page can hand the app a fresh object (as Home Assistant does).
 export function makeHass(config, o, onChange = () => {}) {
+  const reg = registry(config);
   const make = (states) => ({
-    language: "en", states,
+    language: "en", states, ...reg,
     hassUrl: (p) => p,
     callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states)
-      : req?.type === "history/history_during_period" ? history(req, states) : {}),
+      : req?.type === "history/history_during_period" ? history(req, states)
+      : req?.type === "lovelace/config" && req.url_path === "floorplan" ? { views: [{ cards: [{ type: "custom:floorplan-card", plan: PLAN }] }] } : {}),
     callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
     connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },
     callService(domain, service, data) {

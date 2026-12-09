@@ -42,6 +42,8 @@ import "./ambient-climate.js";
 import "./ambient-air.js";
 import "./ambient-photos.js";
 import "./ambient-calendar.js";
+import "./ambient-plants.js";
+import "./ambient-plan.js";
 
 export const STEP_MS = 20000;
 const LAYOUTS = { far: FAR, near: NEAR, empty: EMPTY };
