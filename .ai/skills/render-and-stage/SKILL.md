@@ -31,6 +31,8 @@ written `domosenso <command>`; read the last line, `ok` or `FAIL <reason>`.
    the error lines an exit code would hide, then restarts). Restart rather than reload when
    `input_select` options changed. Compare screenshots page by page with the version before, as the
    home's `AGENTS.md` describes; report what differs and whether it was intended.
+   A change to what a screen shows is checked in every state it affects and every layer on the
+   screen, as [Screen changes](../../../docs/HOME_STAGING.md#screen-changes) says.
 5. **Release.** After the pull request is merged, `uv run tools/release.py <id>` on `main` makes the
    tag; pushing it needs the go-ahead.
 6. **Move the home to the tag:** `domosenso update <id>` (prints the `note` lines of `UPGRADE.md`
