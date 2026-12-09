@@ -23,7 +23,11 @@ function minutes(hass,secs){
 function hhmm(ms){const d=new Date(ms);return `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;}
 const ICON='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6M12 2v3"/></svg>';
 const BELL='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
-const STYLE=`:host{position:fixed;inset:0;z-index:5;pointer-events:none}
+// The layer sits in the page body above everything the Ramka draws there, the HiFiSync music view
+// (z-index 9800 and 9801) included: inside Home Assistant's dashboard no z-index can beat a layer
+// of the body, and the pill and the alarm were hidden whenever music played (0.39.1).
+const LAYER_Z='9900';
+const STYLE=`
 .dock{position:fixed;bottom:12px;left:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 120px)}
 button{pointer-events:auto;font:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:2px}
@@ -54,7 +58,10 @@ button:disabled{opacity:.6}
 // badgeHandoff is told the Ramka draws it and stops drawing its own.
 class TimerStatusCard extends HTMLElement {
   constructor(){
-    super();this.attachShadow({mode:'open'});this._tick=null;
+    super();this._tick=null;
+    this._layer=document.createElement('div');this._layer.setAttribute('data-ramka-timer','');
+    Object.assign(this._layer.style,{position:'fixed',inset:'0',zIndex:LAYER_Z,pointerEvents:'none'});
+    this._root=this._layer.attachShadow({mode:'open'});
     this._browser=new TimerBrowser({onChange:()=>this._render()});
   }
   setConfig(config){
@@ -62,13 +69,16 @@ class TimerStatusCard extends HTMLElement {
     this._browser.configure(config.timers.map(x=>x.entity));
     this._config={...config,timers:config.timers.map(x=>({...x}))};this._render();
   }
+  // Its shadow root: the pill, the sound button and the alarm, drawn in the layer.
+  get layer(){return this._root;}
   connectedCallback(){
+    document.body.append(this._layer);
     this._browser.connect();
     if(!this._tick)this._tick=setInterval(()=>this._render(),500);
     this._render();
   }
   disconnectedCallback(){
-    clearInterval(this._tick);this._tick=null;this._browser.disconnect();
+    clearInterval(this._tick);this._tick=null;this._browser.disconnect();this._layer.remove();
   }
   set hass(hass){this._hass=hass;this._browser.updateHass(hass);this._render();}
   _items(){
@@ -96,17 +106,17 @@ class TimerStatusCard extends HTMLElement {
     this.dispatchEvent(new window.CustomEvent('hass-more-info',{detail:{entityId:entity},bubbles:true,composed:true}));
   }
   _build(){
-    this.shadowRoot.innerHTML=`<style>${STYLE}</style><div class="dock"></div>
+    this._root.innerHTML=`<style>${STYLE}</style><div class="dock"></div>
       <div class="veil" hidden><div class="alarm" role="alertdialog" aria-modal="true">${BELL}<div class="label"></div><div class="title"></div><div class="when"></div>
       <div class="actions"><button type="button" class="snooze"></button><button type="button" class="dismiss"></button></div></div></div>`;
-    const $=s=>this.shadowRoot.querySelector(s);
+    const $=s=>this._root.querySelector(s);
     $('.dismiss').addEventListener('click',()=>{const d=$('.dismiss').dataset;this._browser.dismiss(d.subject,d.run);});
     $('.snooze').addEventListener('click',()=>{const d=$('.dismiss').dataset;this._browser.dismiss(d.subject,d.run);
       this._hass?.callService?.('timer','start',{entity_id:d.entity,duration:'0:01:00'});});
   }
   _render(){
-    if(!this.shadowRoot.querySelector('.dock'))this._build();
-    const $=s=>this.shadowRoot.querySelector(s),h=this._hass,items=this._items(),dock=$('.dock');
+    if(!this._root.querySelector('.dock'))this._build();
+    const $=s=>this._root.querySelector(s),h=this._hass,items=this._items(),dock=$('.dock');
     const ringing=items.find(i=>i.ringing),counting=items.filter(i=>!i.ringing);
     // The full-screen alarm, on every page.
     const veil=$('.veil');veil.hidden=!ringing;
