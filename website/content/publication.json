@@ -130,9 +130,9 @@
     },
     {
       "id": "music-bar",
-      "version": "0.1.0",
-      "tag": "music-bar/0.1.0",
-      "commit": "6c51ee10c0666bd3188c7f76113ae592ea4849d3",
+      "version": "0.1.1",
+      "tag": "music-bar/0.1.1",
+      "commit": "cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb",
       "limitations": [
         "The ESP32-P4 board, display, touch, Wi-Fi and radar have bench evidence. Firmware compilation and protocol checks do not establish full UI acceptance on the hardware.",
         "This release is for the ESP32-P4-NANO-WIFI6-DB and the SpotPear 8.8-inch DSI TOUCH A panel. It was checked with ESPHome 2026.11.2 and DomoSenso Frame integration 0.7.0.",
