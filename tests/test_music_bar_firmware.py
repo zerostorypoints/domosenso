@@ -28,7 +28,8 @@ def parse(path: Path) -> dict:
 def test_package_includes_hardware_protocol_and_ui():
     bar = parse(ESPHOME / "music-bar.yaml")
     assert set(bar["packages"]) == {"hardware", "protocol", "ui"}
-    assert bar["esphome"]["project"] == {"name": "domosenso.music-bar", "version": "0.1.0"}
+    manifest = parse(ESPHOME.parent / "component.yaml")
+    assert bar["esphome"]["project"] == {"name": "domosenso.music-bar", "version": manifest["version"]}
 
 
 def test_protocol_names_match_domosenso_frame():

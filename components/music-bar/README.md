@@ -11,11 +11,10 @@ the listeners arrive from Home Assistant as data over protocol v1, built by the 
 integration (https://github.com/zerostorypoints/domosenso-frame-ha). A new system or room needs no
 firmware build.
 
-State of 0.1.0: the hardware is brought up on one bench unit (picture, touch, Wi-Fi, radar). The UI
-firmware compiles and is checked against the integration's code, but has not run on the unit yet;
-see [Not yet verified on hardware](#not-yet-verified-on-hardware). The component is on the catalog's
-release hold (`.github/release-hold`); the hold comes off after the bench session and the
-`domosenso_frame` 0.7.0 release.
+State of 0.1.1: the hardware is brought up on one bench unit (picture, touch, Wi-Fi, radar). The UI
+firmware runs on that unit with Home Assistant and `domosenso_frame` 0.8.0, checked without the radar
+(now playing, the System and Room pages, readings); the open points are in
+[Not yet verified on hardware](#not-yet-verified-on-hardware).
 
 ## What you need
 
@@ -31,7 +30,7 @@ release hold (`.github/release-hold`); the hold comes off after the bench sessio
 - **Power:** one USB-C 5 V supply of 3 A into the board's USB-C port. The estimated draw is about
   1.1 A (panel 0.5 A by its label); it is not measured yet.
 - **Home Assistant 2026.9 or newer**, Container or Home Assistant OS, with the ESPHome integration
-  and HACS; **`domosenso_frame` 0.7.0** from HACS. HiFiSync is optional: without it the right half
+  and HACS; **`domosenso_frame` 0.8.0** from HACS. HiFiSync is optional: without it the right half
   shows the player's own readings.
 - **ESPHome 2026.11.2** (`uvx esphome@2026.11.2`), a USB-C data cable and a clone of this catalog
   for the first flash. The catalog's pinned ESPHome 2026.9.1 rejects the board's `esp32_hosted`
@@ -72,7 +71,7 @@ checks the result (skill `add-component`).
 ### 1. Add the component
 
 ```bash
-domosenso add music-bar@0.1.0
+domosenso add music-bar@0.1.1
 ```
 
 `add` writes `domosenso/music-bar.inputs.yaml` with one input, `nodes`: one entry per bar,
@@ -132,7 +131,7 @@ router.
 ### 5. Install domosenso_frame through HACS
 
 HACS → ⋮ → Custom repositories → `https://github.com/zerostorypoints/domosenso-frame-ha`, type
-**Integration** → Add, then Download release 0.7.0 (the release `UPGRADE.md` pairs with this
+**Integration** → Add, then Download release 0.8.0 (the release `UPGRADE.md` pairs with this
 firmware). Without HACS: copy `custom_components/domosenso_frame/` of that release into the
 configuration's `custom_components/`. Restart Home Assistant.
 
@@ -276,7 +275,7 @@ ASA, and moved away while that source is hot.
 | what you see | why, and what to do |
 |---|---|
 | "Offline" in the corner | not connected to Home Assistant: the node is not adopted, or Home Assistant is down. |
-| an empty right half, no track | connected, but no model: no `bars:` entry with this `node`, or `domosenso_frame` older than 0.7.0. |
+| an empty right half, no track | connected, but no model: no `bars:` entry with this `node`, or `domosenso_frame` older than 0.8.0 (0.7.0 has no bar). |
 | taps and volume do nothing, the log shows the events | `bar_id` in the device file differs from the `bars:` `id`. |
 | "Update the integration (model vN, bar v1)" | firmware and integration speak different protocol versions: install the `domosenso_frame` release `UPGRADE.md` pairs with this firmware. |
 | a placeholder instead of the cover | the player has none, or the bar cannot reach Home Assistant at the cover's URL: set `ha_url`. |
