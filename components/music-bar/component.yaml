@@ -4,7 +4,7 @@
 # player, the system, the room, the readings and the listeners arrive from Home Assistant as data
 # (protocol v1), built by the domosenso_frame integration. SPEC-063.
 id: music-bar
-version: 0.1.0
+version: 0.1.1
 summary: A 1920x480 touch bar by the stereo that shows what plays, the HiFiSync system and room and the people on the sofa, its content from Home Assistant
 description_key: meta.description
 photo: null
@@ -29,7 +29,7 @@ host:
 # (https://github.com/zerostorypoints/domosenso-frame-ha), installed through HACS.
 integrations:
   - {name: esphome, source: core, setup: "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"}
-  - {name: domosenso_frame, source: hacs, repo: "zerostorypoints/domosenso-frame-ha", tested: "0.7.0", setup: "HACS custom repository (type Integration), restart, then a `bars:` entry under `domosenso_frame:` in configuration.yaml whose `id` equals the device file's bar_id and whose `node` is the node name; restart again"}
+  - {name: domosenso_frame, source: hacs, repo: "zerostorypoints/domosenso-frame-ha", tested: "0.8.0", setup: "HACS custom repository (type Integration), restart, then a `bars:` entry under `domosenso_frame:` in configuration.yaml whose `id` equals the device file's bar_id and whose `node` is the node name; restart again"}
 
 # One node per bar; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).
 # bar_id is required: it must equal the bar's `id` in domosenso_frame's `bars:`.
