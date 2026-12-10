@@ -52,6 +52,9 @@ Inputs the design implies and a person will meet; each has a test in the task na
 | `schemas/component.schema.json` | `notices`, typed `provides.entities` and `consumes` |
 | `tools/notices.py` | loading definitions, cross-field and cross-reference rules |
 | `tools/catalog_check.py` | calls the above for the catalog |
+| `tools/release_preflight.py` | refuses a release whose notice kinds broke without a revision and a note |
+| `tools/catalog_index.py` | lists each component's kinds |
+| `.ai/skills/{write-component-spec,new-component,check-home-upgrades}/SKILL.md` | the "Notices" step |
 | `tests/test_quantities.py`, `tests/test_notices.py` | the tests |
 | `tests/fixtures/notices/` | one valid notice per class, the invalid cases, receipts |
 | `tests/fixtures/catalog/components/demo-sensor/` | the first component that declares notices |
@@ -135,6 +138,8 @@ def test_units_agree_with_the_bridge_schema():
 ```yaml
 kinds:
   - id: demo-sensor.co2_high          # must start with "<component id>."
+    stability: stable                 # stable | additive-only | experimental
+    revision: 1                       # integer from 1; rises with a breaking change to the kind
     class: condition
     subject: room
     severity: [warning, critical]     # the values it can take
@@ -317,7 +322,84 @@ def test_a_provides_that_is_a_list_is_refused():
 - [ ] **Step 4:** Run `uv run pytest -q -n auto` and `uv run tools/catalog_check.py --strict`. Expected: pass.
 - [ ] **Step 5:** Commit: `feat(catalog): quantity and subject on provided and consumed entities (SPEC-074)`.
 
-### Task 6: Whole-catalog check and the pull request
+### Task 6: Staying in step with the components
+
+Implements the design's "Keeping it in step with the components", rules 1 to 3 and 6. Rule 4 is
+built with the hub; rule 5 is stated in SPEC-074 (Task 1).
+
+**Files:**
+- Modify: `tools/notices.py`, `tools/catalog_check.py` (`check_component`), `tools/release_preflight.py` (`problems`), `tools/catalog_index.py` (`build`)
+- Modify: `.ai/skills/write-component-spec/SKILL.md`, `.ai/skills/new-component/SKILL.md`, `.ai/skills/check-home-upgrades/SKILL.md`
+- Modify: the demo component's `component.yaml` (a `script.demo_sensor_plus_one` under `provides`, quantities on its entities)
+- Test: `tests/test_notices.py`, `tests/test_release_preflight.py` (create if absent; follow the existing test of `release_preflight.problems` if there is one)
+
+**Interfaces:**
+- Consumes: `load_notices` (Task 3); `quantity` on entities (Task 5).
+- Produces:
+  - `notices.check_references(manifest: dict, kinds: dict[str, dict], catalog: Path) -> list[str]`
+  - `notices.breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]`, one line per change, each starting with the kind id
+  - `catalog_index.build()` gains, per component, `notices: [{id, class, stability, revision}]`
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_a_fact_needs_an_entity_of_that_quantity_in_the_manifest(tmp_path):
+    # demo copy: remove quantity co2 from every provided/consumed/upstream entity
+    assert any("demo-sensor.co2_high" in e and "co2" in e and "no entity" in e for e in errors)
+
+def test_a_run_script_must_be_provided_by_the_component(tmp_path):
+    # demo copy: drop script.demo_sensor_plus_one from provides
+    assert any("script.demo_sensor_plus_one" in e and "provides" in e for e in errors)
+
+def test_another_components_action_must_be_consumed(tmp_path):
+    # real catalog, a copy of a kind with action awnings.retract and no consumes entry
+    assert any("awnings.retract" in e and "consumes" in e for e in errors)
+
+@pytest.mark.parametrize("change, breaking", [
+    (lambda k: k.pop("demo-sensor.co2_high"), True),                         # removed
+    (lambda k: k["demo-sensor.co2_high"].update({"class": "event"}), True),
+    (lambda k: k["demo-sensor.co2_high"].update(subject="home"), True),
+    (lambda k: k["demo-sensor.co2_high"].update(attention="interrupt"), True),   # louder
+    (lambda k: k["demo-sensor.co2_high"].update(attention="silent"), False),     # quieter
+    (lambda k: k["demo-sensor.co2_high"]["reasons"].remove("rising"), True),
+    (lambda k: k["demo-sensor.co2_high"]["reasons"].append("stuffy"), False),
+    (lambda k: k["demo-sensor.co2_high"]["severity"].remove("critical"), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"].pop(0), True),
+    (lambda k: k.update({"demo-sensor.new": dict(k["demo-sensor.co2_high"], id="demo-sensor.new")}), False),
+    (lambda k: k["demo-sensor.co2_high"].update(text={**k["demo-sensor.co2_high"]["text"], "title_key": "notice.x"}), True),
+])
+def test_what_counts_as_a_breaking_change(change, breaking):
+    old, new = demo(), copy.deepcopy(demo()); change(new)
+    assert bool(breaking_changes(old, new)) is breaking
+
+def test_experimental_kinds_may_change_freely():
+    old = demo(); old["demo-sensor.co2_high"]["stability"] = "experimental"
+    new = copy.deepcopy(old); new.pop("demo-sensor.co2_high")
+    assert breaking_changes(old, new) == []
+
+def test_a_breaking_change_without_revision_and_upgrade_note_blocks_the_release(tmp_path):
+    # a git repository in tmp_path: demo component committed and tagged demo-sensor/0.1.0, then the
+    # co2_high kind's class changed with revision still 1 and no UPGRADE.md line
+    out = release_preflight.problems(tmp_path, "demo-sensor")
+    assert any("demo-sensor.co2_high" in p and "revision" in p for p in out)
+    assert any("demo-sensor.co2_high" in p and "UPGRADE.md" in p for p in out)
+
+def test_the_same_change_with_revision_2_version_bump_and_note_passes(tmp_path): ...
+def test_a_component_never_released_has_nothing_to_compare(tmp_path): ...
+def test_catalog_index_lists_each_components_kinds():
+    assert catalog_index.build(CAT)["components"]["demo-sensor"]["notices"][0].keys() == {"id", "class", "stability", "revision"}
+```
+
+Write the `...` tests in full. Adapt the last assertion to the real shape `build` returns for a component.
+
+- [ ] **Step 2:** Run the new tests. Expected: fail, `cannot import name 'check_references'`.
+- [ ] **Step 3:** Write `check_references` and call it from `check_component` after `load_notices`. Write `breaking_changes`: a kind whose old `stability` is `experimental` is skipped; for the rest the breaking changes are exactly the `True` rows above (attention compared by its position in `ATTENTION`). In `release_preflight.problems`, read the component's `notices.yaml` at its latest tag `<id>/<version>` with `git show`, compare, and for every kind with breaking changes require a higher `revision`, a manifest `version` above the tag's and the kind id in the component's `UPGRADE.md`. No tag: nothing to compare.
+- [ ] **Step 4:** Add the kinds to `catalog_index.build`, regenerate the index (`uv run tools/catalog_index.py`) and commit the regenerated file with the change.
+- [ ] **Step 5:** In the three skills add a "Notices" step with this text, adapted to each skill's numbering: "Notices: say what the change tells people. List the kinds it adds or changes in `notices.yaml` (class, severity, attention ceiling, facts, actions), bump a kind's `revision` for a breaking change (`tools/notices.py`, `breaking_changes`) and name the kind in `UPGRADE.md`. A change that tells people nothing says so." Run `uv run tools/install_skills.py` if the skill links need refreshing and `uv run tools/agents_check.py`.
+- [ ] **Step 6:** Run `uv run pytest -q -n auto` and `uv run tools/catalog_check.py --strict`. Expected: pass.
+- [ ] **Step 7:** Commit: `feat(catalog): notices stay in step with their components (SPEC-074)`.
+
+### Task 7: Whole-catalog check and the pull request
 
 - [ ] **Step 1:** Add a line to `docs/UPGRADE_NOTES.md`: new optional manifest surfaces, no action for a home.
 - [ ] **Step 2:** Run `tools/check-all.sh`. Expected: every step `ok` (the Home Assistant image and website steps as the script decides locally).

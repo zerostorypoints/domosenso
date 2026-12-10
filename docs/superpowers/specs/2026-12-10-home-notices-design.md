@@ -332,6 +332,41 @@ devices in them and their kinds, the sensors and what they measure, the effects 
 device, the levers in reach. `domosenso graph` writing `domosenso/home-graph.json` is the natural
 shape; it is specified with the knowledge base, not here.
 
+## Keeping it in step with the components
+
+Added on the maintainer's instruction: components change, and a description of what they tell
+people that nobody has to keep true will be wrong within a few releases. Six rules, each enforced
+by a check rather than by attention.
+
+1. **One place per fact.** A kind is declared once, in its component's `notices.yaml`. Its
+   translations, its examples, its legacy attention mapping and its line in the catalog index
+   (`tools/catalog_index.py`) are checked against that file or generated from it. Nothing about a
+   kind is typed twice.
+2. **Every reference is checked.** A fact's quantity must be measured by an entity the same
+   manifest lists under `provides`, `consumes` or `upstream` with that quantity. A `run` script
+   must be in the component's own `provides`. An `action` of another component must exist there
+   and the component must list it under `consumes`, as the catalog already demands for entities.
+   So a component that renames an entity or drops an action fails the catalog check in every
+   component whose notices relied on it, and both are changed in one pull request.
+3. **A kind is a contract surface.** Each kind carries `stability` (`stable`, `additive-only` or
+   `experimental`) and a `revision`, like an assistant capability. The release preflight compares
+   a component's kinds with those at its last release tag (`<component>/<version>`). Removing a
+   `stable` kind, changing its class or subject, raising its attention ceiling, or removing a
+   severity, a reason, a fact role or an action needs a higher `revision`, a version bump and an
+   `UPGRADE.md` entry that names the kind; a removal also needs the one-version bridge of
+   `docs/COMPATIBILITY.md`. Adding a kind, a reason, a fact or an action needs none of that.
+4. **A home knows which kinds it has.** Rendering writes one index of the kinds of the installed
+   components, with their versions from the lock; the hub and every surface read it. `update`
+   rewrites it, so a removed component's kinds leave with it. A notice of a kind the index does
+   not have is dropped and logged, never drawn half-understood. `verify` reports a producer in the
+   running Home Assistant whose kinds differ from the index. (Built with the hub, piece 2.)
+5. **The format has a version.** `notice: 1`. A consumer ignores fields it does not know, so
+   additions need no coordination between a producer and the surfaces. A breaking change is
+   `notice: 2` with the old shape served beside it for one version.
+6. **Agents are told.** The skills an agent follows when it writes a component spec, adds a
+   component or checks a home's upgrades gain a "Notices" step: what the change tells people, which
+   kinds it adds or alters, and the revision. A spec without that section is incomplete.
+
 ## Today's sources as notices
 
 | Source | class | severity | attention | notes |
@@ -356,7 +391,8 @@ Three pieces, each a pull request of its own in the catalog, then the consumers.
 
 1. **Contract.** `schemas/notice.schema.json`, `schemas/notices.schema.json` (the manifest file),
    the quantities, the typed `provides` and `consumes`, fixtures and a validator in
-   `tools/check-all.sh`. No behaviour changes.
+   `tools/check-all.sh`, the reference checks and the release comparison of "Keeping it in step".
+   No behaviour changes.
 2. **Hub.** The `notices` component: union, policy, receipts, the response event. Staging scenes
    for each class.
 3. **First producers, no change in behaviour.** The ramka emits as notices exactly what it
