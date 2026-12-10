@@ -80,6 +80,10 @@ image, or code from this catalog.
 | frame bridge | `awnings` on ESPSomfy-RTS | **code from this catalog**: `bridge.py` and a `Dockerfile` on `python:3.14-slim` with `websockets` 15.0.1 and `paho-mqtt` 2.1.0; no image is published | `add` copies the files to the home's `services/frame-bridge/`; from there to the host, `bridge.env` from `bridge.env.example`, then `docker compose up -d --build` |
 | `cloudflared` connector | `remote-access` (unreleased) | ready image `cloudflare/cloudflared:2026.10.1` | `add` copies the compose file to the home's `services/cloudflared/`; on the host with the tunnel token in a file, `docker compose up -d` |
 
+On a Synology, ACLs override `chmod`: a folder that has one shows a `+` after its mode in `ls -l`. A
+service container must run with the group the ACL grants (`PGID`), or it cannot write to its folders
+(seen on Synology DSM with Home Assistant 2026.9.2 Container).
+
 **On your computer**
 
 | part | for | what it is | how it gets there |
@@ -105,6 +109,10 @@ at that flash, from the home's `esphome/secrets.yaml` (a git-ignored link into t
 folder, "First steps"), so joining the Wi-Fi and the
 first flash are one step. The ESPHome dashboard can run as one more container next to Home
 Assistant (`ghcr.io/esphome/esphome`, host network); the catalog does not test that.
+
+`--device <port or host>` names where the firmware goes: the USB port for the first flash, the
+board's name or IP address over Wi-Fi afterwards. `run` keeps following the board's logs after the
+upload, so one terminal tab runs one command at a time (seen with the ESPHome 2026.9.1 CLI).
 
 ## The components
 
@@ -179,6 +187,13 @@ gh repo create <you>/<home name> --private --source . --remote origin --push
 Done when `git remote -v` shows `origin`. From then on, every change goes on a branch with a pull
 request.
 
+A work branch in a new home repository can end up tracking `origin/master`, and a plain `git push`
+would then go to `master` (seen on the first outside install, Home Assistant 2026.9.2 Container).
+Create the branch with `git switch -c <branch> --no-track` and check it before the first push:
+`git rev-parse --abbrev-ref <branch>@{upstream}` must answer `fatal: no upstream configured for
+branch '<branch>'`. If it names a branch, `git branch --unset-upstream <branch>`. The first push is
+`git push -u origin <branch>`.
+
 Then, for each component you want:
 
 ```bash
@@ -205,6 +220,11 @@ uv run --project ~/path/to/domosenso domosenso rollback production              
 `deploy --plan` lists what would change, and files on your HA that the home repository does not know
 about ("orphans"); decide each before `--apply`. The deploy backs up what it replaces and restores it
 by itself if `check_config` fails.
+
+The deploy versions the Lovelace resource URLs: a component's card carries the `?v=<hash>` its render
+recorded, and a `/local/` URL under `resources:` in `domosenso.yaml` gets `?v=` with the first eight
+characters of its file's sha256, so a changed file is a new URL. Write the bare URL there; do not add
+`?v=1` by hand (an agent did on a first outside install, Home Assistant 2026.9.2, and had to undo it).
 
 Start small: `backup` first (no hardware), then one component whose hardware you have.
 

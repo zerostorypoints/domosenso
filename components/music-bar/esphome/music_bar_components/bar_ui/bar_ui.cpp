@@ -88,6 +88,8 @@ void BarUI::loop() {
   }
   this->check_hello_();
   this->input_.loop();
+  if (this->right_view_.drawing_loop())
+    this->render_right_();
   if (now - this->tick_ms_ >= TICK_MS) {
     this->tick_ms_ = now;
     this->update_screen_();
@@ -443,6 +445,12 @@ void BarUI::model_right_(JsonObjectConst root) {
   parse_right_model(root, this->right_model_);
   this->playlist_.set_dwell(this->settings_.overview_s, this->settings_.component_s);
   this->playlist_.update(this->right_model_, millis());
+  std::vector<std::string> drawings;
+  for (const auto &c : this->right_model_.components) {
+    if (!c.drawing.empty())
+      drawings.push_back(c.drawing);
+  }
+  this->right_view_.set_drawing_urls(drawings);
   ESP_LOGD(TAG, "model: system %s (%u parts), room %s", this->right_model_.system ? "yes" : "no",
            (unsigned) this->right_model_.components.size(), this->right_model_.room.known ? "yes" : "no");
 }
