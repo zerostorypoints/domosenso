@@ -1,11 +1,13 @@
 // Ambient's Plan screen (`ambient-plan`, the rotation's `plan`; design 2026-12-10, far plan): the
 // home's floor plan read from across the room. Ramka draws it itself from the floorplan component's
-// plan (the plan the home keeps in Home Assistant): the rooms straightened and fitted, each a dark
-// shape with its name and one large temperature, and its state as colour only: a light on (a soft
-// tungsten fill), CO₂ past the limits (raised, coral), a window open (a bar in --out on its windows),
-// a plant that needs something (a drop), music playing (a note). Rooms are matched to their sensors
-// through Home Assistant's areas (widgets/plan-far.js), not through Ramka's room list. A room too small
-// for a label shows its colour and icons only. Controls' Plan view keeps the floorplan card itself.
+// plan (the plan the home keeps in Home Assistant), in the tile language of Climate and Air: each
+// room, straightened and fitted, is a tile in its own shape (rounded, a gap between rooms, on the
+// page's ground), with its name top-left and one large temperature under it, and a corner glow that
+// is its state: the temperature's tint, warm tungsten when a light is on, amber or coral when its CO₂
+// is past a limit (the value takes that colour too, as on Air). An open window is a bar in --out on
+// that window; a plant that needs something a drop, music playing a note, top right. A room too
+// small for a name shows its glow and marks only. Rooms are matched to their sensors through Home
+// Assistant's areas (widgets/plan-far.js). Controls' Plan view keeps the floorplan card itself.
 //
 // Beside it, Ramka's own: "Needs doing" in words (a room's CO₂ past the high limit, a plant that
 // needs something, a window or door of the Status page that is open; only what needs doing) and the
@@ -13,34 +15,33 @@
 import { registerPage } from "../shell/pages.js";
 import { esc, numberOf, limitsOf, co2Level, onResize } from "../widgets/base.js";
 import * as sky from "../widgets/sky.js";
-import { tint } from "../widgets/climate-tint.js";
-import { dominantAngle, straighten, fit, turnBy, roomStates, entitiesOf } from "../widgets/plan-far.js";
+import { tint, levelTint } from "../widgets/climate-tint.js";
+import { dominantAngle, straighten, fit, turnBy, inset, roundedPath, roomStates, entitiesOf } from "../widgets/plan-far.js";
 import { rowsOf as plantRowsOf } from "./plants.js";
 import { plantName } from "../../lib/plants.js";
 
 const OPEN_CLASSES = new Set(["window", "door", "opening", "garage_door"]);
 const CARD_TYPE = "custom:floorplan-card";
 const SCHEMA = 1;          // the plan schema this screen reads (floorplan lib/plan.js SCHEMA_VERSION)
-const PAD = 18;            // px around the plan inside its tile
-const GAP = 7;             // px of tile between two rooms
-const SMALL = { w: 120, h: 90 };  // a room's box below this shows no name or value
+// The tile sizes when the tokens cannot be read (a test DOM): the far scale's (design/tokens.js).
+export const SIZES = { gap: 14, radius: 22, name: 28, value: 84, min: 22 };
 
 const CSS = `
 .apl { position: relative; height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 24%, 280px); gap: var(--gap); cursor: pointer;
   color: var(--text); font-family: var(--font); }
 .apl[data-orient="portrait"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-.apl-map { position: relative; min-width: 0; min-height: 0; display: flex; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); overflow: hidden; }
-.apl-map svg { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; display: block; }
+.apl-map { position: relative; min-width: 0; min-height: 0; display: flex; overflow: hidden; }
+.apl-map svg { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; display: block; overflow: visible; }
 .apl-map .apl-none { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-scr-line); color: var(--muted); }
-.apl-room { fill: var(--chip); stroke: var(--card-bg); stroke-width: ${GAP}px; stroke-linejoin: round; }
-.apl-room.light { fill: color-mix(in oklab, var(--tungsten) 28%, var(--chip)); }
-.apl-room.raised { fill: color-mix(in oklab, var(--raised) 22%, var(--chip)); }
-.apl-room.high { fill: color-mix(in oklab, var(--alert) 32%, var(--chip)); }
-.apl-name { fill: var(--muted); text-anchor: middle; font-family: var(--font); }
-.apl-val { text-anchor: middle; font-family: var(--font); font-weight: 300; font-variant-numeric: tabular-nums; }
-.apl-open { stroke: var(--out); stroke-width: 12px; stroke-linecap: round; }
-.apl-ic { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.apl-ic.plant { stroke: var(--tungsten); } .apl-ic.music { stroke: var(--text); }
+.apl-tile { fill: var(--card-tone); }
+.apl-edge { fill: none; stroke: var(--card-edge); stroke-width: 1px; }
+.apl-name { fill: var(--text); font-family: var(--font); font-weight: 400; }
+.apl-val { fill: var(--text); font-family: var(--font); font-weight: 250; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.apl-val.raised { fill: var(--raised); } .apl-val.high { fill: var(--alert); }
+.apl-val .u { fill: var(--muted); letter-spacing: 0; }
+.apl-open { stroke: var(--out); stroke-width: 8px; stroke-linecap: round; }
+.apl-ic { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.apl-ic.plant, .apl-ic.light { stroke: var(--tungsten); } .apl-ic.music { stroke: var(--text); }
 .apl-side { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
 .apl[data-orient="portrait"] .apl-side { flex-direction: row; height: 200px; }
 .apl-todo { flex: none; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 20px 22px; min-width: 0; }
@@ -58,6 +59,7 @@ const ICON = {
   open: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h8"/>',
   high: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  light: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
 };
 const svgIcon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 
@@ -137,48 +139,93 @@ function bar([a, b], [cx, cy], len) {
   return `<line class="apl-open" x1="${r(cx - ux * h)}" y1="${r(cy - uy * h)}" x2="${r(cx + ux * h)}" y2="${r(cy + uy * h)}"/>`;
 }
 
-// The plan's SVG for w × h: rooms, their states, their labels.
-export function planSvg(doc, states, w, h, { floor = null, hass = null } = {}) {
+// A room's corner glow: CO₂ past a limit (as Air's tiles), else a light on (tungsten), else its
+// temperature's tint (as Climate's tiles).
+function glowOf(s) {
+  if (s.co2) return levelTint(s.co2, 0.2);
+  if (s.light) return "color-mix(in oklab, var(--tungsten) 24%, transparent)";
+  return tint(s.temp ?? null, 0.16);
+}
+
+// The plan's SVG for w × h: a tile per room, its glow, its open windows, its name, value and marks.
+// `sizes`: the gap, corner radius and type sizes in px (the page reads them from the tokens).
+export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = SIZES } = {}) {
   const { rooms, windows } = floorOf(doc, floor);
   if (!rooms.length || w <= 0 || h <= 0) return "";
+  const z = { ...SIZES, ...sizes };
   const angle = dominantAngle(rooms);
-  const { rooms: placed, scale, project } = fit(straighten(rooms, angle), w, h, PAD);
+  const { rooms: placed, scale, project } = fit(straighten(rooms, angle), w, h, z.gap / 2);
   const turn = turnBy(angle);
-  const pts = (ps) => ps.map(([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`).join(" ");
-  let shapes = "", marks = "", labels = "";
-  for (const room of placed) {
-    const s = states.get(room.area_id) ?? {};
-    const cls = ["apl-room", s.light && "light", s.co2].filter(Boolean).join(" ");
-    shapes += room.area_id ? `<polygon class="${cls}" data-area="${esc(room.area_id)}" points="${pts(room.points)}"/>` : `<polygon class="apl-room" points="${pts(room.points)}"/>`;
-    if (!room.area_id) continue;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  let defs = "", tiles = "", marks = "", labels = "";
+  placed.forEach((room, i) => {
+    const s = room.area_id ? states.get(room.area_id) ?? {} : {};
+    const outline = inset(room.points, z.gap / 2);
+    const d = roundedPath(outline, z.radius);
+    const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
+    const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    const lb = { x: room.labelBox.x + z.gap / 2, y: room.labelBox.y + z.gap / 2, w: room.labelBox.w - z.gap, h: room.labelBox.h - z.gap };
+    // The glow from the label box's top-left corner, as a tile's from its own (85 % × 75 %, gone at 70 %).
+    defs += `<radialGradient id="apl-g${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${r1(lb.x)} ${r1(lb.y)}) scale(${r1(Math.max(1, 0.85 * bw))} ${r1(Math.max(1, 0.75 * bh))})">`
+      + `<stop offset="0" style="stop-color: ${glowOf(s)}"/><stop offset="0.7" style="stop-color: transparent"/></radialGradient>`;
+    const cls = ["apl-rm", s.light && "light", s.co2].filter(Boolean).join(" ");
+    tiles += `<g class="${cls}"${room.area_id ? ` data-area="${esc(room.area_id)}"` : ""}><path class="apl-tile" d="${d}"/>`
+      + `<path d="${d}" style="fill: url(#apl-g${i})"/><path class="apl-edge" d="${d}"/></g>`;
+    if (!room.area_id) return;
     // A window with its own sensor shows by that sensor; one without, by the area's open sensors.
     const own = windows.filter((o) => (o.rooms ?? [o.room]).includes(room.area_id));
     const open = own.filter((o) => windowOpen(o, hass) ?? (o.entity ? false : s.open));
     const width = (o) => Math.max(40, (Number.isFinite(o.width) ? o.width : 1) * scale);
     marks += open.map((o) => { const c = project(turn(o.at)); return bar(nearestEdge(room.points, c), c, width(o)); }).join("");
     if (s.open && !own.length) { const e = longestEdge(room.points); marks += bar(e, [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2], 60); }
-    const big = room.box.w >= SMALL.w && room.box.h >= SMALL.h;
-    const [lx, ly] = room.label;
-    const value = Math.round(Math.max(28, Math.min(88, 0.3 * Math.min(room.box.w, room.box.h))));
-    const name = Math.max(18, Math.min(32, Math.round(value * 0.42)));
-    const icons = [s.plant && "plant", s.music && "music"].filter(Boolean);
-    const side = Math.min(room.box.w, room.box.h);
-    // Icons stay inside the room: at most 0.4 of its short side, and all of them across 0.8 of its width.
-    const icon = Math.floor(Math.min(big ? Math.max(30, Math.min(48, value * 0.6)) : 48, side * 0.4,
-      (room.box.w * 0.8 - 12 * Math.max(0, icons.length - 1)) / Math.max(1, icons.length)));
-    if (big) {
-      const colour = s.co2 === "high" ? "var(--alert)" : s.co2 === "raised" ? "var(--raised)" : tint(s.temp);
-      const vy = s.temp == null ? ly + name * 0.35 : ly + value * 0.32;
-      labels += `<text class="apl-name" x="${Math.round(lx)}" y="${Math.round(s.temp == null ? vy : ly - value * 0.62)}" font-size="${name}">${esc(s.name ?? room.area_id)}</text>`;
-      if (s.temp != null) labels += `<text class="apl-val" x="${Math.round(lx)}" y="${Math.round(vy)}" font-size="${value}" style="fill: ${colour}">${esc(s.temp.toFixed(1))}°</text>`;
-    }
-    const iy = big ? ly + value * 0.5 + 6 : ly - icon / 2;
-    if (icon >= 12) icons.forEach((k, i) => {
-      const ix = lx + (i - (icons.length - 1) / 2) * (icon + 12) - icon / 2;
-      labels += `<svg class="apl-ic ${k}" x="${Math.round(ix)}" y="${Math.round(iy)}" width="${icon}" height="${icon}" viewBox="0 0 24 24">${ICON[k]}</svg>`;
+    // The tile's type, as tile-curve.js's: the name top-left, the value under it; padding 22 (16 in a
+    // smaller tile: rooms are smaller than Climate's tiles), the name at most 13 % of the width, the
+    // value at most what the width and the height under the name leave. A wide, low room (a kitchen
+    // strip) puts its value on the name's line, right; a narrow one (a hall's arm) shows its value only.
+    const pad = lb.w < 300 || lb.h < 200 ? 16 : 22;
+    const name = Math.max(z.min, Math.min(z.name, 0.13 * lb.w));
+    const chars = String(s.name ?? room.area_id).length;
+    const nameW = 0.56 * name * chars;
+    const stacked = Math.min(z.value, (lb.w - 2 * pad - 8) / 2.5, lb.h - (2 * pad + 1.2 * name + 6));
+    // On one line the name may go down to the smallest type, to leave the value room.
+    // (the name about 0.56 em a letter, the value about 1.6 × the name and 2.5 em wide).
+    const nameIn = Math.max(z.min * 0.9, Math.min(name, 0.6 * (lb.h - 16), (lb.w - 2 * pad - 16) / (0.56 * chars + 4)));
+    const inline = Math.min(z.value, lb.h - 16, (lb.w - 2 * pad - 0.56 * nameIn * chars - 16) / 2.5);
+    const alone = Math.min(z.value, (lb.w - 20) / 2.5, lb.h - 20);
+    const hasT = s.temp != null, least = z.min * 1.2;
+    const wide = lb.w >= 2 * pad + Math.min(nameW, 4 * name);
+    const layout = wide && hasT && inline > Math.max(stacked * 1.25, z.min * 1.1) && lb.h >= 1.2 * nameIn + 16 ? "inline"
+      : wide && lb.h >= 2 * pad + 1.2 * name ? (hasT && stacked >= least ? "stacked" : "name")
+      : hasT && alone >= least ? "alone" : "none";
+    const named = layout === "stacked" || layout === "inline" || layout === "name";
+    const marksOf = [s.plant && "plant", s.music && "music", s.light && s.co2 && "light"].filter(Boolean);
+    const x0 = lb.x + pad + 4;
+    const lvl = s.co2 ? ` ${s.co2}` : "";
+    const val = (x, y, v, anchor = "") => `<text class="apl-val${lvl}" x="${r1(x)}" y="${r1(y)}"${anchor} style="font-size: ${r1(v)}px">`
+      + `${esc(s.temp.toFixed(1))}<tspan class="u" dy="${r1(-0.4 * v)}" style="font-size: ${r1(0.42 * v)}px">°</tspan></text>`;
+    const nm = layout === "inline" ? nameIn : name;
+    if (named) labels += `<text class="apl-name" x="${r1(x0)}" y="${r1(layout === "inline" ? lb.y + lb.h / 2 + 0.36 * nm : lb.y + pad + 0.92 * nm)}" style="font-size: ${r1(nm)}px">${esc(s.name ?? room.area_id)}</text>`;
+    if (layout === "stacked") labels += val(x0 - 2, lb.y + pad + 1.2 * name + 6 + 0.74 * stacked, stacked);
+    if (layout === "inline") labels += val(lb.x + lb.w - pad - 0.2 * inline, lb.y + lb.h / 2 + 0.37 * inline, inline, ' text-anchor="end"');
+    if (layout === "alone") labels += val(lb.x + lb.w / 2, lb.y + lb.h / 2 + 0.37 * alone, alone, ' text-anchor="middle"');
+    // The marks: in the tile's bottom-right corner (clear of a long name and of the value), or in the
+    // middle of a small room; never bigger than it.
+    const icon = Math.floor(Math.min(named ? name * 1.15 : 48, 0.4 * Math.min(lb.w, lb.h),
+      (lb.w * 0.8 - 12 * Math.max(0, marksOf.length - 1)) / Math.max(1, marksOf.length)));
+    // Where the row of marks starts: bottom right; before the value in a low room; under the value in
+    // a narrow one; in the middle of a room with no text.
+    const rowW = marksOf.length * icon + (marksOf.length - 1) * 10;
+    const at = {
+      stacked: [lb.x + lb.w - pad - rowW, lb.y + lb.h - pad - icon], name: [lb.x + lb.w - pad - rowW, lb.y + lb.h - pad - icon],
+      inline: [lb.x + lb.w - pad - 2.4 * inline - 12 - rowW, lb.y + lb.h / 2 - icon / 2],
+      alone: [lb.x + lb.w / 2 - rowW / 2, lb.y + lb.h / 2 + 0.45 * alone + 8],
+      none: [lb.x + lb.w / 2 - rowW / 2, lb.y + lb.h / 2 - icon / 2],
+    }[layout];
+    if (icon >= 12) marksOf.forEach((k, j) => {
+      labels += `<svg class="apl-ic ${k}" x="${r1(at[0] + j * (icon + 10))}" y="${r1(at[1])}" width="${icon}" height="${icon}" viewBox="0 0 24 24">${ICON[k]}</svg>`;
     });
-  }
-  return shapes + marks + labels;
+  });
+  return `<defs>${defs}</defs>${tiles}${marks}${labels}`;
 }
 
 // "Needs doing", in words, from Ramka's own sources: [{kind: high | open | plant, text}], the air
@@ -201,6 +248,14 @@ export function todoOf(ctx) {
   if (plants.length === 1) items.push({ kind: "plant", text: ctx.t("ng.ambient.plan.water_plant", { name: plantName(ctx.hass, plants[0].p, plants[0].r.a) }) });
   else if (plants.length > 1) items.push({ kind: "plant", text: ctx.t("ng.ambient.plan.plants", { count: plants.length }) });
   return items;
+}
+
+// The tile sizes from the tokens on screen (the far scale's), SIZES where one cannot be read.
+function sizesOf(el) {
+  const cs = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+  const px = (name, d) => { const v = parseFloat(cs?.getPropertyValue(name)); return Number.isFinite(v) ? v : d; };
+  return { gap: px("--gap", SIZES.gap), radius: px("--r-grid", SIZES.radius), name: px("--t-scr-name", SIZES.name),
+    value: px("--v-scr-temp", SIZES.value), min: px("--t-scr-min", SIZES.min) };
 }
 
 const statusIds = (cfg) => (cfg.status?.items ?? []).map((i) => i.entity).filter((id) => String(id).startsWith("binary_sensor."));
@@ -233,7 +288,7 @@ export const AMBIENT_PLAN = {
       map.querySelector(".apl-none")?.remove();
       if (doc === undefined) { svg.innerHTML = ""; return; }
       const w = svg.clientWidth, h = svg.clientHeight;
-      const body = doc ? planSvg(doc, roomStates(ctx, areas(), { plantNeeds: plantNeedsOf(ctx) }), w, h, { floor: floorId, hass: ctx.hass }) : "";
+      const body = doc ? planSvg(doc, roomStates(ctx, areas(), { plantNeeds: plantNeedsOf(ctx) }), w, h, { floor: floorId, hass: ctx.hass, sizes: sizesOf(root) }) : "";
       if (!body && (!doc || !plan().rooms.length)) {
         svg.innerHTML = "";
         map.insertAdjacentHTML("beforeend", `<div class="apl-none">${esc(ctx.t("ng.ambient.plan.no_plan"))}</div>`);

@@ -57,3 +57,16 @@ floorplan card for all of that.
 
 Sizes of the label and value (scaled from the room's area), the icon set (from `shell/icons.js` or
 the page's own SVGs). A balcony is a room like any other: its own sensor, in the same tint.
+
+## Amendment 1 (2026-12-10, after the owner saw it live)
+
+- **Needs doing:** the air first, then open windows, then plants; one plant is named, several make one
+  line ("Look after 3 plants").
+- **The tile language of Climate and Air** (the owner: the plan did not share their vibe): no card
+  around the plan; each room is a tile in its own shape (walls moved in by half of `--gap`, corners
+  rounded by `--r-grid`, the card's tone and hairline) with a corner glow that is its state (the
+  temperature's tint; tungsten for a light on; amber/coral for CO₂, whose value takes that colour as
+  on Air). The name top-left in `--text`, the value under it (weight 250, a small raised °), sizes from
+  the far scale's tokens, placed in the largest upright box inside the room. A low room puts name and
+  value on one line, a narrow one shows the value alone; marks (drop, note, and a bulb when CO₂ hides
+  the light's glow) sit bottom right.
