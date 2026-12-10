@@ -1,6 +1,6 @@
 # SPEC-055: the target's state in the plan — `check-target`, `missing-entity`, a `verify` that waits
 
-Status: draft 2026-11-22.
+Status: approved 2026-12-10 (maintainer: as written; the open questions keep the spec's defaults, below).
 Source: issues #49, #58 and #59, all from the first install outside the maintainer's home
 (Synology, Home Assistant Container, no add-ons, no staging target), and an architecture review of
 the CLI on main 61c970d. #50 (reload instead of restart) is a later spec; this one prepares it.
@@ -152,10 +152,15 @@ No component manifest, input or entity changes, so no component `UPGRADE.md` ent
 
 ## Open questions
 
-- Which input values count as entity ids beyond `type: entity_id` and the home-inputs schema, for
-  example ids derived from a slug input (`sensor.<slug>_battery_level` in #58)? Needs a resolver per
-  component; not designed here.
-- Should `check-target` also read the Home Assistant version and fail below the lowest version the
-  catalog has tested? (Inference: it would have to read `tested` from every manifest the home locks.)
-- Is 180 s the right default settle window? The outside install saw recovery in 1 to 5 minutes, so
-  300 s may be safer at the cost of slower verifies. Not measured on a second home.
+Decided for this spec on 2026-12-10 by keeping what the text above already says; each stays open for
+a later amendment.
+
+- **Which input values count as entity ids:** only inputs declared `type: entity_id` in a locked
+  component's manifest and the entity ids typed by `home-inputs.schema.json`. Ids derived from a
+  slug input (`sensor.<slug>_battery_level` in #58) are not checked; that needs a resolver per
+  component, not designed here.
+- **Home Assistant version in `check-target`:** not read. (Inference: it would have to read `tested`
+  from every manifest the home locks.)
+- **Settle window:** 180 s by default. The outside install saw recovery in 1 to 5 minutes, so 300 s
+  may be safer at the cost of slower verifies; not measured on a second home. `--settle <seconds>`
+  covers a home that needs longer.
