@@ -3,6 +3,13 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## Home notices contract (SPEC-076, development)
+
+The catalog gains optional manifest surfaces: a `notices` entry pointing at `notices.yaml`, and
+`quantity` and `subject` on entries of `provides.entities` and `consumes`, plus a `quantities/`
+vocabulary. Nothing emits or shows a notice yet; the hub and the first producers come in later
+releases. climate-air 0.3.2 only annotates its entities. A home has nothing to do beyond `update`.
+
 ## 2026-12-07: ramka 0.37.0, a pause holds the view
 
 Deprecation (SPEC-026, amendment of 2026-12-07): `script.<prefix>_paused_views` does nothing and goes
