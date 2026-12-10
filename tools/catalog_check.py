@@ -325,12 +325,13 @@ def check_component(path: Path) -> list[str]:
             errors.append(f"{path}: {exc}")
     errors += _quantity_errors(path, data, root)
     if "notices" in data:
-        from notices import load_notices
+        from notices import check_references, load_notices
         try:
             kinds = load_notices(comp_dir, data, root)
         except ValueError as exc:
             errors.append(str(exc))
         else:
+            errors += [f"{path}: {problem}" for problem in check_references(data, kinds, root)]
             errors += _notice_example_errors(comp_dir, kinds)
     return errors
 

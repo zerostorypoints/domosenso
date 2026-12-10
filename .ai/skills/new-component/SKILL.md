@@ -29,9 +29,13 @@ from a real home goes in.
    `artifacts.install_path: www/domosenso/<id>/<version>/`.
 5. **Notes.** `components/<id>/README.md` for what a home needs to know that the manifest cannot
    say (integration quirks, hardware limits). No household facts.
-6. **Catalog lists.** Add the id to `COMPONENTS` in `tests/test_catalog_content.py` (and new
+6. **Notices.** Say what the change tells people. List the kinds it adds or changes in
+   `notices.yaml` (class, severity, attention ceiling, facts, actions), bump a kind's `revision`
+   for a breaking change (`tools/notices.py`, `breaking_changes`) and name the kind in
+   `UPGRADE.md`. A change that tells people nothing says so.
+7. **Catalog lists.** Add the id to `COMPONENTS` in `tests/test_catalog_content.py` (and new
    devices to `DEVICES`) and a line to "What's in the box" in `README.md`.
-7. **Check** until all pass:
+8. **Check** until all pass:
 
    ```bash
    uv run tools/catalog_check.py --strict

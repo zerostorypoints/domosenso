@@ -27,6 +27,7 @@ from pathlib import Path
 
 import yaml
 
+from notices import breaking_changes, read_kinds
 from release import SEMVER, contract, git, has_upgrade_entry, newest_earlier_tag
 
 REPO = Path(__file__).resolve().parent.parent
@@ -34,6 +35,35 @@ REPO = Path(__file__).resolve().parent.parent
 
 def _version(text: str) -> tuple[int, ...]:
     return tuple(int(n) for n in SEMVER.match(text).groups())
+
+
+def _notice_problems(catalog: Path, component_id: str, tag: str, old_manifest: dict, manifest: dict, version: str) -> list[str]:
+    """Breaking changes to the component's notice kinds since `tag`: each needs a higher revision (a
+    removed kind has none), a version above the tag's and its id in UPGRADE.md. A tag without notices
+    has nothing to compare."""
+    if "notices" not in old_manifest:
+        return []
+    component = catalog / "components" / component_id
+    shown = git(catalog, "show", f"{tag}:components/{component_id}/{(old_manifest['notices'] or {}).get('definition')}")
+    if shown.returncode:
+        return [f"cannot read the notices at {tag}"]
+    try:
+        old = {k["id"]: k for k in (yaml.safe_load(shown.stdout) or {}).get("kinds", [])}
+        new = {k["id"]: k for k in read_kinds(component, manifest)} if "notices" in manifest else {}
+    except (ValueError, yaml.YAMLError, TypeError, KeyError, AttributeError) as exc:
+        return [f"cannot compare the notices with {tag}: {exc}"]
+    upgrade = component / "UPGRADE.md"
+    upgrade_text = upgrade.read_text(encoding="utf-8") if upgrade.is_file() else ""
+    found = []
+    for line in breaking_changes(old, new):
+        kind_id = line.split(":", 1)[0]
+        if kind_id in new and new[kind_id]["revision"] <= old[kind_id]["revision"]:
+            found.append(f"{line}; raise the kind's revision above {old[kind_id]['revision']}")
+        if _version(version) <= _version(tag.split("/", 1)[1]):
+            found.append(f"{kind_id}: a breaking change to a notice kind needs a version above {tag.split('/', 1)[1]}")
+        if kind_id not in upgrade_text:
+            found.append(f"{kind_id}: name the kind in components/{component_id}/UPGRADE.md")
+    return list(dict.fromkeys(found))
 
 
 def problems(catalog: Path, component_id: str) -> list[str]:
@@ -60,14 +90,17 @@ def problems(catalog: Path, component_id: str) -> list[str]:
     shown = git(catalog, "show", f"{newest}:components/{component_id}/component.yaml")
     if shown.returncode:
         return found + [f"cannot read the manifest at {newest}"]
-    changed = contract(yaml.safe_load(shown.stdout)) != contract(manifest)
+    old_manifest = yaml.safe_load(shown.stdout)
+    changed = contract(old_manifest) != contract(manifest)
 
     if version == newest_version:
+        found += _notice_problems(catalog, component_id, newest, old_manifest, manifest, version)
         if changed:
             found.append(f"the contract changed since {newest}, but the version is still {version}: raise it")
         return found
     if f"{component_id}/{version}" in tagged:
         return found  # an older version checked out; nothing to release from here
+    found += _notice_problems(catalog, component_id, newest, old_manifest, manifest, version)
     if _version(version) < _version(newest_version):
         found.append(f"version {version} is lower than the newest tag {newest}")
     elif changed and not has_upgrade_entry(upgrade, version):

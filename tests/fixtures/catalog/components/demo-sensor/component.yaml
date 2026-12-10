@@ -19,6 +19,12 @@ host:
 integrations:
   - {name: esphome, source: core}
 
+provides:
+  entities:
+    - {id: sensor.demo_sensor_co2, quantity: co2, subject: room}
+    - {id: sensor.demo_sensor_temperature, quantity: temperature, subject: room}
+    - {id: script.demo_sensor_ventilated, stability: stable}
+
 artifacts:
   esphome:
     packages:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -328,3 +329,79 @@ def validate_receipt(receipt: dict, notice: dict) -> list[str]:
         elif _moment(receipt["until"]) <= _moment(receipt["at"]):
             problems.append("until must be after at")
     return problems
+
+
+# --- staying in step with the component (design: "Keeping it in step with the components") ---
+
+def _provided(entry_id: str, wanted: str) -> bool:
+    """A provided id matches a wanted one; `<placeholders>` in the provided id stand for any name part."""
+    if entry_id == wanted:
+        return True
+    if "<" not in entry_id:
+        return False
+    pattern = "".join("[a-z0-9_]+" if part.startswith("<") else re.escape(part) for part in re.split(r"(<[^>]*>)", entry_id))
+    return re.fullmatch(pattern, wanted) is not None
+
+
+def check_references(manifest: dict, kinds: dict[str, dict], catalog: Path) -> list[str]:
+    """What the kinds lean on in the component's own manifest: an entity of each fact's quantity, the
+    provided script of each `run`, and a `consumes` entry for each action of another component."""
+    provides = manifest.get("provides") or {}
+    entries = [*(provides.get("entities") or []), *(provides.get("upstream") or []), *(manifest.get("consumes") or [])]
+    have = {e["quantity"] for e in entries if isinstance(e, dict) and "quantity" in e}
+    scripts = [e["id"] for e in provides.get("entities") or [] if isinstance(e, dict) and isinstance(e.get("id"), str)]
+    consumed = {e.get("component") for e in manifest.get("consumes") or [] if isinstance(e, dict)}
+    problems = []
+    for kind_id, kind in kinds.items():
+        for fact in kind.get("facts", []):
+            if "quantity" in fact and fact["quantity"] not in have:
+                problems.append(f"{kind_id}: no entity of quantity '{fact['quantity']}' in provides.entities, "
+                                f"provides.upstream or consumes (fact '{fact['role']}')")
+        for action in kind.get("actions", []):
+            if "run" in action and not any(_provided(s, action["run"]) for s in scripts):
+                problems.append(f"{kind_id}: '{action['id']}' runs {action['run']}, which the component does not list in provides.entities")
+            owner = action["action"].split(".", 1)[0] if "action" in action else None
+            if owner and owner != manifest["id"]:
+                if not (Path(catalog) / "components" / owner).is_dir():
+                    problems.append(f"{kind_id}: '{action['id']}' calls {action['action']}, but the catalog has no component '{owner}'")
+                elif owner not in consumed:
+                    problems.append(f"{kind_id}: '{action['id']}' calls {action['action']}, but consumes has no entry for component '{owner}'")
+    return problems
+
+
+def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
+    """One line per breaking change between two sets of kinds, each starting with the kind id.
+    A kind that was `experimental` may change freely. Breaking: removing a kind, an action, a
+    reason, a severity, a certainty or a fact role; changing a class, subject, text key, fact
+    quantity or action; a louder attention ceiling."""
+    lines = []
+    for kind_id, before in old.items():
+        if before["stability"] == "experimental":
+            continue
+        after = new.get(kind_id)
+        if after is None:
+            lines.append(f"{kind_id}: removed")
+            continue
+        for field in ("class", "subject"):
+            if after[field] != before[field]:
+                lines.append(f"{kind_id}: {field} changed from '{before[field]}' to '{after[field]}'")
+        if ATTENTION.index(after["attention"]) > ATTENTION.index(before["attention"]):
+            lines.append(f"{kind_id}: attention is louder, '{before['attention']}' to '{after['attention']}'")
+        for field in ("reasons", "severity", "certainty"):
+            lines += [f"{kind_id}: {field} '{value}' removed" for value in before.get(field, []) if value not in after.get(field, [])]
+        for key, value in before["text"].items():
+            if after["text"].get(key) != value:
+                lines.append(f"{kind_id}: text {key} changed from '{value}' to {after['text'].get(key)!r}")
+        facts = {f["role"]: f.get("quantity") for f in after.get("facts", [])}
+        for fact in before.get("facts", []):
+            if fact["role"] not in facts:
+                lines.append(f"{kind_id}: fact '{fact['role']}' removed")
+            elif facts[fact["role"]] != fact.get("quantity"):
+                lines.append(f"{kind_id}: fact '{fact['role']}' quantity changed from {fact.get('quantity')!r} to {facts[fact['role']]!r}")
+        actions = {a["id"]: a for a in after.get("actions", [])}
+        for action in before.get("actions", []):
+            if action["id"] not in actions:
+                lines.append(f"{kind_id}: action '{action['id']}' removed")
+            elif any(actions[action["id"]].get(f) != action.get(f) for f in ("type", "action", "run")):
+                lines.append(f"{kind_id}: action '{action['id']}' changed")
+    return lines

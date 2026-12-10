@@ -1,14 +1,19 @@
 """SPEC-074: the notices a component declares (`notices.yaml`)."""
+import copy
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
 
 import catalog_check as cc
-from notices import ATTENTION, load_notices, newer, notice_id, validate_notice, validate_receipt
+import catalog_index
+import release_preflight
+from notices import (ATTENTION, breaking_changes, check_references, load_notices, newer, notice_id,
+                     validate_notice, validate_receipt)
 
 REPO = Path(__file__).resolve().parent.parent
 CAT = REPO / "tests/fixtures/catalog"
@@ -630,7 +635,8 @@ def test_an_unknown_quantity_on_an_entity_is_reported(tmp_path):
 
 
 def test_a_known_quantity_on_an_entity_and_a_consumed_entry_passes(tmp_path):
-    path = _demo_manifest_in(tmp_path, provides={"entities": [{"id": "sensor.x", "quantity": "co2", "subject": "room"}]},
+    path = _demo_manifest_in(tmp_path, provides={"entities": [{"id": "sensor.x", "quantity": "co2", "subject": "room"},
+                                                              {"id": "script.demo_sensor_ventilated"}]},
                              consumes=[{"id": "sensor.y", "quantity": "temperature", "subject": "home"}])
     assert cc.check_component(path) == []
 
@@ -655,3 +661,250 @@ def test_a_subject_outside_the_list_is_refused():
 def test_a_provides_that_is_a_list_is_refused():
     manifest = yaml.safe_load((DEMO / "component.yaml").read_text())
     assert cc._schema_errors("component", {**manifest, "provides": []}, "x")
+
+
+# --- staying in step with the component (SPEC-074, design rules 1 to 3 and 6) ---
+
+
+def references(tmp_path, manifest_change=None, kind_change=None, catalog=CAT):
+    """check_references on a copy of the demo; the changes edit its manifest and its co2_high kind."""
+    component, manifest = copy_of_demo(tmp_path, (lambda data: kind_change(kind_named(data, "co2_high"))) if kind_change else None)
+    kinds = load_notices(component, manifest, catalog)
+    if manifest_change:
+        manifest_change(manifest)
+    return check_references(manifest, kinds, catalog)
+
+
+def test_the_demo_references_hold(tmp_path):
+    assert references(tmp_path) == []
+
+
+def test_a_fact_needs_an_entity_of_that_quantity_in_the_manifest(tmp_path):
+    def strip(manifest):
+        for entry in [*manifest["provides"]["entities"], *manifest.get("consumes", [])]:
+            if entry.get("quantity") == "co2":
+                del entry["quantity"]
+    errors = references(tmp_path, strip)
+    assert any("demo-sensor.co2_high" in e and "co2" in e and "no entity" in e for e in errors)
+    assert not any("sensor_stale" in e for e in errors)  # an observed state needs no entity of a quantity
+
+
+@pytest.mark.parametrize("where", ["upstream", "consumes"])
+def test_a_quantity_may_come_from_upstream_or_a_consumed_entry(tmp_path, where):
+    def move(manifest):
+        manifest["provides"]["entities"] = [e for e in manifest["provides"]["entities"] if e.get("quantity") != "co2"]
+        entry = {"id": "sensor.outside", "quantity": "co2", "subject": "home"}
+        if where == "upstream":
+            manifest["provides"]["upstream"] = [entry]
+        else:
+            manifest["consumes"] = [{"component": "weather", **entry}]
+    assert references(tmp_path, move) == []
+
+
+def test_a_run_script_must_be_provided_by_the_component(tmp_path):
+    def drop(manifest):
+        manifest["provides"]["entities"] = [e for e in manifest["provides"]["entities"] if e["id"] != "script.demo_sensor_ventilated"]
+    errors = references(tmp_path, drop)
+    assert any("script.demo_sensor_ventilated" in e and "provides" in e for e in errors)
+
+
+@pytest.mark.parametrize("run, ok", [("script.kitchen_ventilated", True), ("script.ventilated", False), ("script.kitchen_ventilated_now", False)])
+def test_a_provided_script_with_a_placeholder_matches(tmp_path, run, ok):
+    def rename(manifest):
+        for entry in manifest["provides"]["entities"]:
+            if entry["id"] == "script.demo_sensor_ventilated":
+                entry["id"] = "script.<prefix>_ventilated"
+    assert (references(tmp_path, rename, lambda k: k["actions"][1].update(run=run)) == []) is ok
+
+
+def test_another_components_action_must_be_consumed(tmp_path):
+    kind = lambda k: k["actions"].append({"id": "retract", "type": "act", "action": "awnings.retract"})  # noqa: E731
+    errors = references(tmp_path, kind_change=kind, catalog=REPO)
+    assert any("awnings.retract" in e and "consumes" in e for e in errors)
+    consume = lambda m: m.update(consumes=[{"component": "awnings", "id": "cover.<awning>", "via": "retract"}])  # noqa: E731
+    assert references(tmp_path / "again", consume, kind, catalog=REPO) == []
+
+
+def test_an_action_of_the_components_own_needs_no_consumes(tmp_path):
+    manifest = {"id": "awnings", "provides": {"entities": []}}
+    kinds = {"awnings.x": {"id": "awnings.x", "actions": [{"id": "a", "type": "act", "action": "awnings.retract"}]}}
+    assert check_references(manifest, kinds, REPO) == []
+
+
+def test_a_consumed_component_must_exist_in_the_catalog():
+    manifest = {"id": "demo-sensor", "consumes": [{"component": "ghost", "id": "x"}]}
+    kinds = {"demo-sensor.x": {"id": "demo-sensor.x", "actions": [{"id": "a", "type": "act", "action": "ghost.go"}]}}
+    assert any("ghost" in e and "catalog" in e for e in check_references(manifest, kinds, CAT))
+
+
+def test_check_component_reports_a_broken_reference(tmp_path):
+    path = _demo_manifest_in(tmp_path, provides={"entities": [{"id": "sensor.x", "quantity": "temperature"}]})
+    errors = cc.check_component(path)
+    assert any("demo-sensor.co2_high" in e and "no entity" in e for e in errors)
+
+
+@pytest.mark.parametrize("change, breaking", [
+    (lambda k: k.pop("demo-sensor.co2_high"), True),
+    (lambda k: k["demo-sensor.co2_high"].update({"class": "event"}), True),
+    (lambda k: k["demo-sensor.co2_high"].update(subject="home"), True),
+    (lambda k: k["demo-sensor.co2_high"].update(attention="interrupt"), True),
+    (lambda k: k["demo-sensor.co2_high"].update(attention="silent"), False),
+    (lambda k: k["demo-sensor.co2_high"]["reasons"].remove("rising"), True),
+    (lambda k: k["demo-sensor.co2_high"]["reasons"].append("stuffy"), False),
+    (lambda k: k["demo-sensor.co2_high"]["severity"].remove("critical"), True),
+    (lambda k: k["demo-sensor.co2_high"]["severity"].append("info"), False),
+    (lambda k: k["demo-sensor.co2_high"]["actions"].pop(0), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"].append({"id": "more", "type": "open", "page": "air"}), False),
+    (lambda k: k.update({"demo-sensor.new": dict(k["demo-sensor.co2_high"], id="demo-sensor.new")}), False),
+    (lambda k: k["demo-sensor.co2_high"].update(text={**k["demo-sensor.co2_high"]["text"], "title_key": "notice.x"}), True),
+    (lambda k: k["demo-sensor.co2_high"]["facts"].pop(), True),
+    (lambda k: k["demo-sensor.co2_high"]["facts"][0].update(quantity="temperature"), True),
+    (lambda k: k["demo-sensor.co2_high"]["facts"].append({"role": "outside", "quantity": "temperature"}), False),
+    (lambda k: k["demo-sensor.co2_high"]["certainty"].append("inferred"), False),
+    (lambda k: k["demo-sensor.co2_high"].update(certainty=["inferred"]), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(run="script.demo_sensor_other"), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(type="open"), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(action="awnings.retract"), True),
+    (lambda k: k["demo-sensor.co2_high"].update(revision=2), False),
+])
+def test_what_counts_as_a_breaking_change(change, breaking):
+    old, new = demo(), copy.deepcopy(demo())
+    change(new)
+    assert bool(breaking_changes(old, new)) is breaking
+
+
+def test_a_breaking_change_names_its_kind_first():
+    old, new = demo(), copy.deepcopy(demo())
+    new["demo-sensor.co2_high"]["reasons"].remove("rising")
+    new.pop("demo-sensor.cycle_finished")
+    lines = breaking_changes(old, new)
+    assert len(lines) == 2 and all(line.startswith("demo-sensor.") for line in lines)
+    assert any(line.startswith("demo-sensor.co2_high") and "rising" in line for line in lines)
+
+
+def test_experimental_kinds_may_change_freely():
+    old = demo()
+    old["demo-sensor.co2_high"]["stability"] = "experimental"
+    new = copy.deepcopy(old)
+    new.pop("demo-sensor.co2_high")
+    assert breaking_changes(old, new) == []
+
+
+# --- the release comparison ---
+
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost"]
+
+
+def run_git(repo, *args):
+    return subprocess.run([*GIT, *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def release_repo(tmp_path, tag=True):
+    """A git repository with the demo component committed (and tagged demo-sensor/0.1.0)."""
+    shutil.copytree(DEMO, tmp_path / "components/demo-sensor")
+    run_git(tmp_path, "init", "-q", "-b", "main")
+    run_git(tmp_path, "add", ".")
+    run_git(tmp_path, "commit", "-q", "-m", "demo-sensor 0.1.0")
+    if tag:
+        run_git(tmp_path, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
+    return tmp_path
+
+
+def edit_component(repo, kind_change=None, version=None, upgrade=None):
+    component = repo / "components/demo-sensor"
+    if kind_change:
+        data = yaml.safe_load((component / "notices.yaml").read_text())
+        kind_change(kind_named(data, "co2_high"))
+        (component / "notices.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    if version:
+        text = (component / "component.yaml").read_text()
+        (component / "component.yaml").write_text(text.replace("version: 0.1.0", f"version: {version}", 1))
+    if upgrade is not None:
+        (component / "UPGRADE.md").write_text(upgrade)
+
+
+def class_changed(kind):
+    kind["class"] = "activity"
+
+
+def test_a_breaking_change_without_revision_and_upgrade_note_blocks_the_release(tmp_path):
+    repo = release_repo(tmp_path)
+    edit_component(repo, class_changed)
+    out = release_preflight.problems(repo, "demo-sensor")
+    assert any("demo-sensor.co2_high" in p and "revision" in p for p in out)
+    assert any("demo-sensor.co2_high" in p and "UPGRADE.md" in p for p in out)
+    assert any("demo-sensor.co2_high" in p and "version" in p for p in out)
+
+
+def test_the_same_change_with_revision_2_version_bump_and_note_passes(tmp_path):
+    repo = release_repo(tmp_path)
+    edit_component(repo, lambda k: (class_changed(k), k.update(revision=2)), version="0.2.0",
+                   upgrade="# demo-sensor\n\n## 0.2.0\n\n- demo-sensor.co2_high is an activity now.\n")
+    assert release_preflight.problems(repo, "demo-sensor") == []
+
+
+def test_a_removed_kind_needs_a_version_bump_and_a_note_but_no_revision(tmp_path):
+    repo = release_repo(tmp_path)
+    component = repo / "components/demo-sensor"
+    data = yaml.safe_load((component / "notices.yaml").read_text())
+    data["kinds"] = [k for k in data["kinds"] if k["id"] != "demo-sensor.co2_high"]
+    (component / "notices.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    out = release_preflight.problems(repo, "demo-sensor")
+    assert any("demo-sensor.co2_high" in p and "version" in p for p in out)
+    assert any("demo-sensor.co2_high" in p and "UPGRADE.md" in p for p in out)
+    assert not any("revision" in p for p in out)
+
+
+def test_a_harmless_change_to_a_kind_passes(tmp_path):
+    repo = release_repo(tmp_path)
+    edit_component(repo, lambda k: k["reasons"].append("stuffy"))
+    assert release_preflight.problems(repo, "demo-sensor") == []
+
+
+def test_a_component_never_released_has_nothing_to_compare(tmp_path):
+    repo = release_repo(tmp_path, tag=False)
+    edit_component(repo, class_changed)
+    assert release_preflight.problems(repo, "demo-sensor") == []
+
+
+def test_a_tag_without_notices_has_nothing_to_compare(tmp_path):
+    repo = release_repo(tmp_path, tag=False)
+    component = repo / "components/demo-sensor"
+    manifest = yaml.safe_load((component / "component.yaml").read_text())
+    manifest.pop("notices")
+    (component / "component.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
+    (component / "notices.yaml").unlink()
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-q", "-m", "no notices yet")
+    run_git(repo, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
+    run_git(repo, "checkout", "-q", "HEAD~1", "--", ".")  # the notices come back in the working tree
+    assert (component / "notices.yaml").is_file()
+    assert release_preflight.problems(repo, "demo-sensor") == []
+
+
+def test_a_component_that_drops_its_notices_has_removed_every_kind(tmp_path):
+    repo = release_repo(tmp_path)
+    component = repo / "components/demo-sensor"
+    manifest = yaml.safe_load((component / "component.yaml").read_text())
+    manifest.pop("notices")
+    (component / "component.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
+    out = release_preflight.problems(repo, "demo-sensor")
+    assert any("demo-sensor.co2_high" in p for p in out)
+
+
+# --- the catalog index ---
+
+
+def test_catalog_index_lists_each_components_kinds(tmp_path):
+    shutil.copytree(CAT, tmp_path / "cat")
+    (tmp_path / "cat/website/content").mkdir(parents=True)
+    (tmp_path / "cat/website/content/publication.json").write_text('{"components": []}')
+    notices = catalog_index.build(tmp_path / "cat")["components"]["demo-sensor"]["notices"]
+    assert len(notices) == 7
+    assert all(n.keys() == {"id", "class", "stability", "revision"} for n in notices)
+    assert {"id": "demo-sensor.co2_high", "class": "condition", "stability": "stable", "revision": 1} in notices
+
+
+def test_a_component_without_notices_has_an_empty_list():
+    assert all(c["notices"] == [] for cid, c in catalog_index.build()["components"].items()
+               if "notices" not in yaml.safe_load((REPO / "components" / cid / "component.yaml").read_text()))

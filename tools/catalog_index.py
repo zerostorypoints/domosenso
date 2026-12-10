@@ -19,6 +19,8 @@ from pathlib import Path
 
 import yaml
 
+from notices import read_kinds
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "components" / "ramka" / "shell" / "domosenso_catalog.json"
 SITE = "https://domosenso.org"
@@ -31,7 +33,11 @@ def build(root: Path = ROOT) -> dict:
     components = {}
     for manifest in sorted((root / "components").glob("*/component.yaml")):
         cid = manifest.parent.name
-        components[cid] = {"page": cid in published}
+        data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+        kinds = read_kinds(manifest.parent, data) if "notices" in data else []
+        components[cid] = {"page": cid in published,
+                           "notices": [{"id": k["id"], "class": k["class"], "stability": k["stability"], "revision": k["revision"]}
+                                       for k in kinds]}
     devices = []
     for path in sorted((root / "devices").glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
