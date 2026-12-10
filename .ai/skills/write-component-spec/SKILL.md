@@ -28,7 +28,10 @@ implemented. A fix that keeps the contract goes straight to a commit.
    - Artifacts and ownership layer of each (managed, instance, local);
    - Compatibility: what existing homes must change, the bridge kept for one minor version, the
      `UPGRADE.md` entry;
-   - Notices: say what the change tells people. List the kinds it adds or changes in `notices.yaml` (class, severity, attention ceiling, facts, actions), bump a kind's `revision` for a breaking change (`tools/notices.py`, `breaking_changes`) and name the kind in `UPGRADE.md`. A change that tells people nothing says so.
+   - Notices: say what the change tells people. List the kinds it adds or changes in
+     `notices.yaml` (class, severity, attention ceiling, facts, actions), bump a kind's `revision`
+     for a breaking change (`tools/notices.py`, `breaking_changes`) and name the kind in
+     `UPGRADE.md`. A change that tells people nothing says so;
    - Tests: which checks prove it (`catalog_check`, pytest, `ha-check`, `esphome-check`, staging);
    - Out of scope; open questions, with what is verified and what is inference marked as such.
 4. **Stop.** Show a short summary and wait for an explicit approval. Record it as

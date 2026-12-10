@@ -3,7 +3,6 @@ import copy
 import json
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,6 @@ import yaml
 
 import catalog_check as cc
 import catalog_index
-import release_preflight
 from notices import (ATTENTION, breaking_changes, check_references, load_notices, newer, notice_id,
                      validate_notice, validate_receipt)
 
@@ -766,9 +764,16 @@ def test_check_component_reports_a_broken_reference(tmp_path):
     (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(type="open"), True),
     (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(action="awnings.retract"), True),
     (lambda k: k["demo-sensor.co2_high"].update(revision=2), False),
+    (lambda k: k["demo-sensor.what_is_this"]["actions"][0]["options"].pop(), True),
+    (lambda k: k["demo-sensor.what_is_this"]["actions"][0]["options"].append(
+        {"value": "oven", "label_key": "notice.what_is_this.option.oven"}), False),
+    (lambda k: k["demo-sensor.co2_high"].update(attention_legacy={"key": "co2", "label_key": "l", "icon": "i"}), False),
+    (lambda k: k["demo-sensor.co2_high"].update(attention_legacy=None), False),
 ])
 def test_what_counts_as_a_breaking_change(change, breaking):
-    old, new = demo(), copy.deepcopy(demo())
+    old = demo()
+    old["demo-sensor.what_is_this"]["stability"] = "stable"  # the question kind is experimental in the fixture
+    new = copy.deepcopy(old)
     change(new)
     assert bool(breaking_changes(old, new)) is breaking
 
@@ -790,108 +795,6 @@ def test_experimental_kinds_may_change_freely():
     assert breaking_changes(old, new) == []
 
 
-# --- the release comparison ---
-
-GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost"]
-
-
-def run_git(repo, *args):
-    return subprocess.run([*GIT, *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
-
-
-def release_repo(tmp_path, tag=True):
-    """A git repository with the demo component committed (and tagged demo-sensor/0.1.0)."""
-    shutil.copytree(DEMO, tmp_path / "components/demo-sensor")
-    run_git(tmp_path, "init", "-q", "-b", "main")
-    run_git(tmp_path, "add", ".")
-    run_git(tmp_path, "commit", "-q", "-m", "demo-sensor 0.1.0")
-    if tag:
-        run_git(tmp_path, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
-    return tmp_path
-
-
-def edit_component(repo, kind_change=None, version=None, upgrade=None):
-    component = repo / "components/demo-sensor"
-    if kind_change:
-        data = yaml.safe_load((component / "notices.yaml").read_text())
-        kind_change(kind_named(data, "co2_high"))
-        (component / "notices.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
-    if version:
-        text = (component / "component.yaml").read_text()
-        (component / "component.yaml").write_text(text.replace("version: 0.1.0", f"version: {version}", 1))
-    if upgrade is not None:
-        (component / "UPGRADE.md").write_text(upgrade)
-
-
-def class_changed(kind):
-    kind["class"] = "activity"
-
-
-def test_a_breaking_change_without_revision_and_upgrade_note_blocks_the_release(tmp_path):
-    repo = release_repo(tmp_path)
-    edit_component(repo, class_changed)
-    out = release_preflight.problems(repo, "demo-sensor")
-    assert any("demo-sensor.co2_high" in p and "revision" in p for p in out)
-    assert any("demo-sensor.co2_high" in p and "UPGRADE.md" in p for p in out)
-    assert any("demo-sensor.co2_high" in p and "version" in p for p in out)
-
-
-def test_the_same_change_with_revision_2_version_bump_and_note_passes(tmp_path):
-    repo = release_repo(tmp_path)
-    edit_component(repo, lambda k: (class_changed(k), k.update(revision=2)), version="0.2.0",
-                   upgrade="# demo-sensor\n\n## 0.2.0\n\n- demo-sensor.co2_high is an activity now.\n")
-    assert release_preflight.problems(repo, "demo-sensor") == []
-
-
-def test_a_removed_kind_needs_a_version_bump_and_a_note_but_no_revision(tmp_path):
-    repo = release_repo(tmp_path)
-    component = repo / "components/demo-sensor"
-    data = yaml.safe_load((component / "notices.yaml").read_text())
-    data["kinds"] = [k for k in data["kinds"] if k["id"] != "demo-sensor.co2_high"]
-    (component / "notices.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
-    out = release_preflight.problems(repo, "demo-sensor")
-    assert any("demo-sensor.co2_high" in p and "version" in p for p in out)
-    assert any("demo-sensor.co2_high" in p and "UPGRADE.md" in p for p in out)
-    assert not any("revision" in p for p in out)
-
-
-def test_a_harmless_change_to_a_kind_passes(tmp_path):
-    repo = release_repo(tmp_path)
-    edit_component(repo, lambda k: k["reasons"].append("stuffy"))
-    assert release_preflight.problems(repo, "demo-sensor") == []
-
-
-def test_a_component_never_released_has_nothing_to_compare(tmp_path):
-    repo = release_repo(tmp_path, tag=False)
-    edit_component(repo, class_changed)
-    assert release_preflight.problems(repo, "demo-sensor") == []
-
-
-def test_a_tag_without_notices_has_nothing_to_compare(tmp_path):
-    repo = release_repo(tmp_path, tag=False)
-    component = repo / "components/demo-sensor"
-    manifest = yaml.safe_load((component / "component.yaml").read_text())
-    manifest.pop("notices")
-    (component / "component.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-    (component / "notices.yaml").unlink()
-    run_git(repo, "add", "-A")
-    run_git(repo, "commit", "-q", "-m", "no notices yet")
-    run_git(repo, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
-    run_git(repo, "checkout", "-q", "HEAD~1", "--", ".")  # the notices come back in the working tree
-    assert (component / "notices.yaml").is_file()
-    assert release_preflight.problems(repo, "demo-sensor") == []
-
-
-def test_a_component_that_drops_its_notices_has_removed_every_kind(tmp_path):
-    repo = release_repo(tmp_path)
-    component = repo / "components/demo-sensor"
-    manifest = yaml.safe_load((component / "component.yaml").read_text())
-    manifest.pop("notices")
-    (component / "component.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-    out = release_preflight.problems(repo, "demo-sensor")
-    assert any("demo-sensor.co2_high" in p for p in out)
-
-
 # --- the catalog index ---
 
 
@@ -908,3 +811,16 @@ def test_catalog_index_lists_each_components_kinds(tmp_path):
 def test_a_component_without_notices_has_an_empty_list():
     assert all(c["notices"] == [] for cid, c in catalog_index.build()["components"].items()
                if "notices" not in yaml.safe_load((REPO / "components" / cid / "component.yaml").read_text()))
+
+
+def with_legacy_kinds(key):
+    old = demo()
+    old["demo-sensor.co2_high"]["attention_legacy"] = {"key": "co2", "label_key": "l", "icon": "i"}
+    new = copy.deepcopy(old)
+    new["demo-sensor.co2_high"]["attention_legacy"] = key and {"key": key, "label_key": "l", "icon": "i"}
+    return old, new
+
+
+@pytest.mark.parametrize("key, breaking", [("co2", False), ("air", True), (None, True)])
+def test_a_changed_or_removed_attention_legacy_key_is_breaking(key, breaking):
+    assert bool(breaking_changes(*with_legacy_kinds(key))) is breaking

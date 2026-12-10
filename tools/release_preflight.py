@@ -37,6 +37,20 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(int(n) for n in SEMVER.match(text).groups())
 
 
+def _upgrade_section(upgrade: Path, version: str) -> str:
+    """The text under every `## <version>` heading of UPGRADE.md, up to the next `## ` heading."""
+    if not upgrade.is_file():
+        return ""
+    heading = re.compile(rf"^##\s+{re.escape(version)}(\s|$)")
+    parts, inside = [], False
+    for line in upgrade.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            inside = bool(heading.match(line))
+        if inside:
+            parts.append(line)
+    return "\n".join(parts)
+
+
 def _notice_problems(catalog: Path, component_id: str, tag: str, old_manifest: dict, manifest: dict, version: str) -> list[str]:
     """Breaking changes to the component's notice kinds since `tag`: each needs a higher revision (a
     removed kind has none), a version above the tag's and its id in UPGRADE.md. A tag without notices
@@ -44,16 +58,18 @@ def _notice_problems(catalog: Path, component_id: str, tag: str, old_manifest: d
     if "notices" not in old_manifest:
         return []
     component = catalog / "components" / component_id
-    shown = git(catalog, "show", f"{tag}:components/{component_id}/{(old_manifest['notices'] or {}).get('definition')}")
+    definition = (old_manifest["notices"] or {}).get("definition")
+    shown = git(catalog, "show", f"{tag}:components/{component_id}/{definition}")
     if shown.returncode:
-        return [f"cannot read the notices at {tag}"]
+        return [f"cannot read the notices at {tag}: tried components/{component_id}/{definition}; "
+                f"check notices.definition in the manifest at that tag"]
     try:
         old = {k["id"]: k for k in (yaml.safe_load(shown.stdout) or {}).get("kinds", [])}
         new = {k["id"]: k for k in read_kinds(component, manifest)} if "notices" in manifest else {}
     except (ValueError, yaml.YAMLError, TypeError, KeyError, AttributeError) as exc:
         return [f"cannot compare the notices with {tag}: {exc}"]
     upgrade = component / "UPGRADE.md"
-    upgrade_text = upgrade.read_text(encoding="utf-8") if upgrade.is_file() else ""
+    section = _upgrade_section(upgrade, version)
     found = []
     for line in breaking_changes(old, new):
         kind_id = line.split(":", 1)[0]
@@ -61,8 +77,10 @@ def _notice_problems(catalog: Path, component_id: str, tag: str, old_manifest: d
             found.append(f"{line}; raise the kind's revision above {old[kind_id]['revision']}")
         if _version(version) <= _version(tag.split("/", 1)[1]):
             found.append(f"{kind_id}: a breaking change to a notice kind needs a version above {tag.split('/', 1)[1]}")
-        if kind_id not in upgrade_text:
-            found.append(f"{kind_id}: name the kind in components/{component_id}/UPGRADE.md")
+        if not has_upgrade_entry(upgrade, version):
+            found.append(f"{kind_id}: add a '## {version}' heading to components/{component_id}/UPGRADE.md and name the kind there")
+        elif not re.search(rf"(?<![\w.-]){re.escape(kind_id)}(?![\w-]|\.\w)", section):
+            found.append(f"{kind_id}: name the kind under '## {version}' in components/{component_id}/UPGRADE.md")
     return list(dict.fromkeys(found))
 
 

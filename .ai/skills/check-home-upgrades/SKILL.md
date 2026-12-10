@@ -51,8 +51,9 @@ A component whose firmware and HACS integration pair by protocol version (the `k
 `domosenso_knob`) lists the pairs in its `UPGRADE.md`: report the flashed firmware, the installed
 integration version and whether the candidate moves both together.
 
-Notices: a component that declares `notices.yaml` tells people things. Compare the kinds across the version
-gap (`git diff <locked-tag> <candidate-tag> -- components/<id>/notices.yaml`): kinds added, kinds whose
+Notices: a component whose manifest has `notices.definition` tells people things. Compare the kinds across
+the version gap (`git diff <locked-tag> <candidate-tag> -- components/<id>/<notices.definition>`, the path
+from the manifest at each tag): kinds added, kinds whose
 `revision` was bumped for a breaking change (`breaking_changes` in `tools/notices.py`) and the kinds
 `UPGRADE.md` names. Report what the home's people will see differently; a candidate without notice
 changes says so.

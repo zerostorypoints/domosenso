@@ -372,8 +372,8 @@ def check_references(manifest: dict, kinds: dict[str, dict], catalog: Path) -> l
 def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
     """One line per breaking change between two sets of kinds, each starting with the kind id.
     A kind that was `experimental` may change freely. Breaking: removing a kind, an action, a
-    reason, a severity, a certainty or a fact role; changing a class, subject, text key, fact
-    quantity or action; a louder attention ceiling."""
+    reason, a severity, a certainty, an answer option or a fact role; changing a class, subject, text key, fact
+    quantity, action or attention_legacy key; a louder attention ceiling."""
     lines = []
     for kind_id, before in old.items():
         if before["stability"] == "experimental":
@@ -404,4 +404,11 @@ def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
                 lines.append(f"{kind_id}: action '{action['id']}' removed")
             elif any(actions[action["id"]].get(f) != action.get(f) for f in ("type", "action", "run")):
                 lines.append(f"{kind_id}: action '{action['id']}' changed")
+            elif action["type"] == "answer":
+                kept = {o["value"] for o in actions[action["id"]].get("options", [])}
+                lines += [f"{kind_id}: answer '{action['id']}' option '{o['value']}' removed"
+                          for o in action.get("options", []) if o["value"] not in kept]
+        legacy = (before.get("attention_legacy") or {}).get("key")
+        if legacy and legacy != (after.get("attention_legacy") or {}).get("key"):
+            lines.append(f"{kind_id}: attention_legacy key '{legacy}' changed or removed")
     return lines
