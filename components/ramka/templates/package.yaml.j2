@@ -5,7 +5,16 @@
   Assistant. Inputs: component.yaml `inputs:`.
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
 [%- set p = inputs.prefix -%]
+[#- SPEC-072, the `_frontend` condition: the first condition of each classic automation or script that
+    moves the tablet past ambient (controls, calendar, the loop, the page steps, the music turn, the
+    pause), so it does nothing while the tablet screen opens Ramka NG. Placed right after `sequence:` or
+    `conditions:` (both list items at six spaces); renders nothing at all without a tablet NG screen, so
+    a home without `ng` keeps today's file byte for byte. -#]
+[%- macro classic_only() -%][% if ng_tablet %]
+      - condition: template
+        value_template: "{{ not is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') }}"[% endif %][%- endmacro -%]
 [%- set name = inputs.name | default(p | replace('_', ' ') | title) -%]
 [%- set notify = inputs.tablet_device.notify -%]
 [%- set ts = inputs.tablet_device.sensors -%]
@@ -24,7 +33,108 @@
 [%- endif -%]
 [%- endfor -%]
 [%- endfor -%]
+[#- Ramka NG (SPEC-072): an invalid `ng` fails the render; the same rules as tools/catalog_check.py check_ramka_ng. -#]
+[#- A text as a Home Assistant template's string literal: JSON-quoted (quotes, backslashes, control and
+    non-ASCII characters escaped), and {, } and % as \u escapes too, so no label can close the
+    template's own {% %} or {{ }}. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[#- Ramka NG: the first values of one screen's helpers, as actions at column 0 under a leading newline
+    (indent them where they go). The seed gives them once, script.<p>_ng_reset on demand; the reset
+    leaves the tablet's frontend select alone (frontend=false): switching frontends is its own choice. -#]
+[%- macro ng_first_values(ng, frontend=true) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+  data:
+    option: ambient
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_page
+  data:
+    value: home
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_placement
+  data:
+    option: [[ ng.placement ]]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+  data:
+    option: "[% if ng.placement == 'hand' %]stand[% else %]60[% endif %]"
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_approach
+  data:
+    option: controls
+- action: input_boolean.turn_off
+  target:
+    entity_id: input_boolean.[[ p ]]_ng_[[ ng.id ]]_rotate
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_rotation
+  data:
+    value: overview,climate,air,photos
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
+  data:
+    value: ""
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_theme
+  data:
+    option: dark
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_font
+  data:
+    option: geist
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_look
+  data:
+    option: sharp
+[%- if frontend and ng.tablet %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_frontend
+  data:
+    option: classic
+[%- endif %]
+[%- endmacro -%]
+[%- macro ng_slug(text) -%][%- if text is string and text and not (text | list | reject('in', 'abcdefghijklmnopqrstuvwxyz0123456789_') | list) -%]1[%- endif -%][%- endmacro -%]
+[%- if inputs.ng is defined and inputs.ng and inputs.ng.get('enabled') -%]
+[%- set ng_seen = namespace(ids=[], tablets=0) -%]
+[%- for s in inputs.ng.screens | default([]) -%]
+[%- if not ng_slug(s.id) -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.id: ' ~ s.id ~ ' is not a slug ([a-z0-9_]+)') ]]
+[%- elif s.id in ng_seen.ids -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.id: duplicate screen id ' ~ s.id) ]]
+[%- endif -%]
+[%- set ng_seen.ids = ng_seen.ids + [s.id] -%]
+[%- if s.placement not in ['far', 'near', 'hand'] -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.placement: ' ~ s.placement ~ ' is not one of far, near, hand') ]]
+[%- endif -%]
+[%- if s.get('tablet') -%][%- set ng_seen.tablets = ng_seen.tablets + 1 -%][%- endif -%]
+[%- if s.get('stand') is not none -%]
+[%- set parts = s.stand.split('.') if s.stand is string else [] -%]
+[%- if parts | length != 2 or not ng_slug(parts[0]) or not ng_slug(parts[1]) -%]
+[[ fail('ramka: ng.screens.' ~ loop.index0 ~ '.stand: ' ~ s.stand ~ ' is not an entity id') ]]
+[%- endif -%]
+[%- endif -%]
+[%- endfor -%]
+[%- if ng_seen.tablets > 1 -%]
+[[ fail('ramka: ng.screens: tablet is true on ' ~ ng_seen.tablets ~ ' screens, at most one allowed') ]]
+[%- endif -%]
+[%- endif -%]
 [%- set radar = inputs.radar -%]
+[#- The screen client check (SPEC-070): defaults for the optional screen_client input. -#]
+[%- set sc_in = inputs.screen_client if inputs.screen_client is defined else {} -%]
+[%- set sc = {'probe_minutes': sc_in.probe_minutes | default(5) | int, 'retry_minutes': sc_in.retry_minutes | default(10) | int, 'alert_minutes': sc_in.alert_minutes | default(15) | int} -%]
+[%- if sc.probe_minutes < 1 or sc.probe_minutes > 59 or sc.retry_minutes < 1 or sc.alert_minutes < 1 -%]
+[[ fail('ramka: screen_client probe_minutes must be 1-59, retry_minutes and alert_minutes at least 1') ]]
+[%- endif -%]
 [#- The photos (photo_dir, the folder sensor, input_text/image photo, shell/ramka_pick.py and
     ramka_index.py, the loop's photo stage) hang together and on nothing else of the Ramka, so they
     can leave it as a component of their own; without photo_dir none of them is rendered (0.2.0). -#]
@@ -276,6 +386,39 @@
     the sideways swipes, as the plant pages are. -#]
 [%- set air_rooms = inputs.air_rooms | default([]) -%]
 [%- set air_many = air_rooms | length > 1 -%]
+[#- SPEC-072 (pages plan, Task 9): the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as
+    `{id, label, icon}`, in the rail's order: every page this home's inputs register, on the same
+    conditions as the pages' `available` (cards/ng/pages/*.js): Ambient's `overview`, Home and Settings
+    always; Controls with a light, cover or player; Climate with a room's temperature; Air with a room's
+    CO2, PM2.5, VOC or NOx; Music with a player; Photos with photo_dir; Plants with a plant (or discover);
+    Status with an item and status_page, or mains or power_meters (the page's power tiles); Calendar with a calendar. The state is one of these ids, so a
+    Dashboard page not listed reads as `overview`. -#]
+[%- set ng_pages = [] -%]
+[%- if ng_tablet -%]
+[%- set ng_status = inputs.status | default({}) or {} -%]
+[%- set ng_has = {
+    'overview': true, 'home': true,
+    'controls': (inputs.lights | default([]) or inputs.covers | default([]) or mp),
+    'climate': (inputs.climate | default([]) or []) | selectattr('temperature', 'defined') | selectattr('temperature') | list | length > 0,
+    'air': air_rooms | selectattr('co2', 'defined') | list | length > 0 or air_rooms | selectattr('pm2_5', 'defined') | list | length > 0
+      or air_rooms | selectattr('voc', 'defined') | list | length > 0 or air_rooms | selectattr('nox', 'defined') | list | length > 0,
+    'music': mp,
+    'photos': inputs.photo_dir is defined and inputs.photo_dir,
+    'plants': inputs.plants is defined and (inputs.plants is string or (inputs.plants | default([]) or []) | selectattr('entity', 'defined') | list | length > 0),
+    'status': inputs.status_page | default(true) and (ng_status.dishwasher | default(none) or ng_status.printer | default(none)
+      or ng_status.contacts | default([]) or ng_status.power | default([]) or ng_status.locks | default([])
+      or inputs.covers | default([]) or inputs.lights | default([]))
+      or (inputs.mains | default({}) or {}).power is defined or inputs.power_meters | default([]),
+    'calendar': calendars | length > 0,
+    'settings': true} -%]
+[%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'home': ('Home', 'mdi:home'),
+    'controls': ('Controls', 'mdi:lightbulb-group'), 'climate': ('Climate', 'mdi:thermometer'), 'air': ('Air', 'mdi:air-filter'),
+    'music': ('Music', 'mdi:music'), 'photos': ('Photos', 'mdi:image'), 'plants': ('Plants', 'mdi:flower'),
+    'status': ('Status', 'mdi:information'), 'calendar': ('Calendar', 'mdi:calendar'), 'settings': ('Settings', 'mdi:cog')} -%]
+[%- for id in ['overview', 'home', 'controls', 'climate', 'air', 'music', 'photos', 'plants', 'status', 'calendar', 'settings'] if ng_has[id] -%]
+[%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
+[%- endfor -%]
+[%- endif -%]
 [#- The pages with views a pause keeps turning (the plant pages, the series' photos, the air rooms). -#]
 [%- set view_pages = (['air'] if 'air' in pages and air_many else []) + (['plants'] if 'plants' in pages else []) + (['photos'] if 'photos' in pages else []) -%]
 [%- set air_page_s_default = 15 -%]
@@ -343,6 +486,64 @@
 # commands wake, dim and sleep the screen.
 
 input_select:
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_ui:
+    name: [[ named(' ng ' ~ ng.label ~ ' ui') ]]
+    icon: mdi:monitor-dashboard
+    options:
+      - ambient
+      - dashboard
+  [[ p ]]_ng_[[ ng.id ]]_placement:
+    name: [[ named(' ng ' ~ ng.label ~ ' placement') ]]
+    icon: mdi:map-marker
+    options:
+      - far
+      - near
+      - hand
+  [[ p ]]_ng_[[ ng.id ]]_back:
+    name: [[ named(' ng ' ~ ng.label ~ ' back to ambient') ]]
+    icon: mdi:timer-sand
+    options:
+      - "30"
+      - "60"
+      - "300"
+      - stand
+  [[ p ]]_ng_[[ ng.id ]]_approach:
+    name: [[ named(' ng ' ~ ng.label ~ ' approach') ]]
+    icon: mdi:hand-wave
+    options:
+      - home
+      - controls
+      - stay
+  [[ p ]]_ng_[[ ng.id ]]_theme:
+    name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]
+    icon: mdi:theme-light-dark
+    options:
+      - dark
+      - light
+  [[ p ]]_ng_[[ ng.id ]]_font:
+    name: [[ named(' ng ' ~ ng.label ~ ' font') ]]
+    icon: mdi:format-font
+    options:
+      - geist
+      - system
+      - own
+  [[ p ]]_ng_[[ ng.id ]]_look:
+    name: [[ named(' ng ' ~ ng.label ~ ' look') ]]
+    icon: mdi:palette-outline
+    options:
+      - sharp
+      - editorial
+      - warm
+  [%- if ng.tablet %]
+  [[ p ]]_ng_[[ ng.id ]]_frontend:
+    name: [[ named(' ng ' ~ ng.label ~ ' frontend') ]]
+    icon: mdi:application-cog
+    options:
+      - classic
+      - ng
+  [%- endif %]
+[%- endfor %]
   [[ p ]]_mode:
     name: [[ named(' mode') ]]
     icon: mdi:tablet-dashboard
@@ -457,6 +658,17 @@ input_select:
 # zone left, the screen off), sets it back to the music. Read in the music mode takeover only
 # (SPEC-054); in rotation, input_boolean.[[ p ]]_music_turn decides.
 input_boolean:
+[%- if ng_screens %]
+  # Ramka NG: on once the seed automation has given the NG helpers their first values (SPEC-072).
+  [[ p ]]_ng_seeded:
+    name: [[ named(' ng seeded') ]]
+    icon: mdi:sprout
+[%- endif %]
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_rotate:
+    name: [[ named(' ng ' ~ ng.label ~ ' rotate') ]]
+    icon: mdi:rotate-right
+[%- endfor %]
   [[ p ]]_ambient_music:
     name: [[ named(' ambient shows the music') ]]
     icon: mdi:music-note
@@ -793,6 +1005,12 @@ homeassistant:
 [%- endif %]
 
 timer:
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_back:
+    name: [[ named(' ng ' ~ ng.label ~ ' back timer') ]]
+    icon: mdi:timer-outline
+    duration: "00:01:00"  # set from the back select by the NG automations
+[%- endfor %]
   [[ p ]]_controls:
     name: [[ named(' controls') ]]
     icon: mdi:timer-outline
@@ -818,9 +1036,27 @@ input_button:
     name: [[ named(' reload page') ]]
     icon: mdi:reload
 
-[%- if inputs.photo_dir is defined %]
+[%- if inputs.photo_dir is defined or ng_screens %]
 
 input_text:
+[%- for ng in ng_screens %]
+  [[ p ]]_ng_[[ ng.id ]]_page:
+    name: [[ named(' ng ' ~ ng.label ~ ' page') ]]
+    icon: mdi:page-layout-body
+    max: 64
+  [[ p ]]_ng_[[ ng.id ]]_rotation:
+    name: [[ named(' ng ' ~ ng.label ~ ' rotation') ]]
+    icon: mdi:view-carousel
+    max: 255
+  # The inputs' devices (their entity ids) left out of this screen's Controls, comma-separated;
+  # empty = every device. A list of the few left out stays under max, a list of all would not.
+  [[ p ]]_ng_[[ ng.id ]]_hidden:
+    name: [[ named(' ng ' ~ ng.label ~ ' hidden') ]]
+    icon: mdi:eye-off
+    max: 255
+[%- endfor %]
+[%- endif %]
+[%- if inputs.photo_dir is defined %]
   # The photo on screen, "<folder>/<file>" under the photo folder.
   [[ p ]]_photo:
     name: [[ named(' photo') ]]
@@ -933,7 +1169,12 @@ template:
         icon: mdi:tablet-dashboard
         state: >-
           {% set mode = states('input_select.[[ p ]]_mode') %}
+[%- if ng_tablet %]
+          {% if is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') %}{% if mode == 'off' %}off{% elif is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_ui', 'dashboard') %}{% set page = states('input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page').split('/')[0] %}{{ page if page in [[ ng_pages | map(attribute='id') | list | tojson ]] else 'overview' }}{% else %}overview{% endif %}
+          {% elif mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
+[%- else %]
           {% if mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.[[ p ]]_music_view', 'on') else states('input_select.[[ p ]]_ambient') }}{% else %}{{ mode }}{% endif %}
+[%- endif %]
         attributes:
           component: ramka
           screen_contract: 1
@@ -945,12 +1186,20 @@ template:
             {{ none }}
 [%- endif %]
           screens: >-
+[%- if ng_tablet %]
+            {% if is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') %}
+            {{ [[ ng_pages | tojson ]] | tojson }}
+            {% else %}
+[%- endif %]
             {% set labels = {'climate': 'Climate', 'air': 'Air', 'plants': 'Plants', 'photos': 'Photos', 'status': 'Status'} %}
             {% set icons = {'climate': 'mdi:thermometer', 'air': 'mdi:air-filter', 'plants': 'mdi:flower', 'photos': 'mdi:image', 'status': 'mdi:information'} %}
             {% set ns = namespace(l=[]) %}
             {% for id in [[ live ]] %}{% set ns.l = ns.l + [{'id': id, 'label': labels[id], 'icon': icons[id]}] %}{% endfor %}
             {% if is_state('binary_sensor.[[ p ]]_media_playing', 'on') and is_state('input_boolean.[[ p ]]_page_music', 'on') %}{% set ns.l = ns.l + [{'id': 'music', 'label': 'Music', 'icon': 'mdi:music'}] %}{% endif %}
             {{ ns.l | tojson }}
+[%- if ng_tablet %]
+            {% endif %}
+[%- endif %]
           # Paused as the knob sees it: not while takeover music is the whole screen (the hidden
           # page's pause stays, but nothing on the wall is paused).
           paused: >-
@@ -1181,13 +1430,195 @@ template:
           integrations: "{{ trigger.event.data.integrations | default({}) }}"
           declared_links: "{{ trigger.event.data.declared_links | default([]) }}"
           links: "{{ trigger.event.data.links | default({}) }}"
+[%- if ng_screens %]
+  # Ramka NG (SPEC-072): what needs a person now. The state is the number of items; `items` is in the
+  # order they started. A trigger-based entity, so an item keeps the time it started (`since`) while
+  # the readings change: `started` remembers it for every raw condition, including the charger's wait,
+  # and is the only thing read back from the entity's own last value.
+  # Keys: air_<room> (CO2 above the air policy's high limit, helper input_number.[[ p ]]_air_co2_high),
+  # weather (binary_sensor.weather_warning), charger (no charger or under 20 % for 30 minutes, the
+  # alert of automation [[ p ]]_charger_failed), plant_<object id> (a plant's moisture under its
+  # min_moisture, as the Plants page's "water"; hydroculture never), contact_<object id> (a status
+  # contact with open_limit, open that many minutes), dishwasher (finished, its rinse_aid low; only
+  # with a rinse_aid entity). The label is the card's translation of `label_key`.
+[%- set ng_dish = (inputs.status | default({}) or {}).dishwasher | default(none) %]
+[%- set ng_dish = ng_dish if ng_dish and ng_dish.rinse_aid is defined and ng_dish.rinse_aid else none %]
+[%- set ng_contacts = [] %]
+[%- for door in (inputs.status | default({}) or {}).contacts | default([]) if door.open_limit is defined and door.open_limit is not none %]
+[%- if door.open_limit is not number or door.open_limit <= 0 %][[ fail('ramka: status.contacts: open_limit of ' ~ door.entity ~ ' must be a positive number of minutes') ]][% endif %]
+[%- set _ = ng_contacts.append(door) %]
+[%- endfor %]
+[%- set ng_plants = [] if inputs.plants is not defined or inputs.plants is string or not inputs.plants else inputs.plants | selectattr('entity', 'defined') | list %]
+[%- set ng_plant_defaults = inputs.plant_defaults | default({}) or {} %]
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id:
+          - binary_sensor.weather_warning
+          - sensor.[[ ts ]]_charger_type
+          - sensor.[[ ts ]]_battery_level
+[%- if air_rooms and inputs.air is defined and inputs.air is mapping and inputs.air.co2 is defined %]
+          - input_number.[[ p ]]_air_co2_high
+[%- for room in air_rooms if room.co2 is defined %]
+          - [[ room.co2 ]]
+[%- endfor %]
+[%- endif %]
+[%- for plant in ng_plants %]
+          - [[ plant.entity ]]
+[%- endfor %]
+[%- for door in ng_contacts %]
+          - [[ door.entity ]]
+[%- endfor %]
+[%- if ng_dish %]
+          - [[ ng_dish.entity ]]
+[%- if ng_dish.claimable is string %]
+          - [[ ng_dish.claimable ]]
+[%- endif %]
+          - [[ ng_dish.rinse_aid ]]
+[%- endif %]
+    # Home Assistant renders a trigger-based block's `variables` with the trigger variables only:
+    # `this` (the entity's last value, which holds `started`) exists only in the entity's own
+    # templates. So each of them renders the same definitions (attn below); `stamp`, one time per
+    # trigger, keeps a new item's start the same in all of them.
+    variables:
+      stamp: "{{ now().isoformat() }}"
+[%- set attn %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(a=[]) -%}
+[%- if air_rooms and inputs.air is defined and inputs.air is mapping and inputs.air.co2 is defined %]
+{%- set limit = states('input_number.[[ p ]]_air_co2_high') | float([[ air_limits.co2[3] ]]) -%}
+[%- for room in air_rooms %][% if room.co2 is defined %]
+[%- set rk = ng_air_keys[loop.index0] %]
+{%- set v = states('[[ room.co2 ]]') | float(0) -%}
+{%- if v > limit %}{% set ns.a = ns.a + [{'key': 'air_[[ rk ]]', 'icon': 'mdi:molecule-co2', 'label_key': 'ng.attention.air', 'vars': {'room': [[ ha_string(room.label | default('', true)) ]], 'value': v | round(0) | int}, 'page': 'air', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[%- endif %][% endfor %]
+[%- endif %]
+{%- if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif -%}
+{%- if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif -%}
+[%- for plant in ng_plants %]
+[%- set lo = plant.min_moisture | default(ng_plant_defaults.min_moisture | default(15)) %]
+[%- set room = plant.label if plant.label is string else (plant.label[lang] | default(plant.label.values() | first) if plant.label is mapping else '') %]
+[%- if plant.medium | default('soil') != 'hydroculture' %]
+{%- set m = state_attr('[[ plant.entity ]]', 'moisture') | float(none) -%}
+{%- if m is not none and m < [[ lo ]] and state_attr('[[ plant.entity ]]', 'domosenso_medium') != 'hydroculture' %}{% set ns.a = ns.a + [{'key': 'plant_[[ plant.entity.split('.')[1] ]]', 'icon': 'mdi:watering-can', 'label_key': 'ng.attention.plant', 'vars': {'plant': state_attr('[[ plant.entity ]]', 'friendly_name') or [[ ha_string(plant.entity.split('.')[1] | replace('_', ' ')) ]], 'room': [[ ha_string(room or '') ]]}, 'page': 'plants', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[%- endif %]
+[%- endfor %]
+[%- if inputs.plants is defined and inputs.plants is string %]
+{%- for s in states.plant if s.attributes.domosenso_plant is defined and s.attributes.domosenso_medium | default('') != 'hydroculture' -%}
+{%- set b = s.attributes.domosenso_bands if s.attributes.domosenso_bands is mapping else {} -%}
+{%- set m = s.attributes.moisture | default(none) | float(none) -%}
+{%- if m is not none and m < b.get('min_moisture', [[ ng_plant_defaults.min_moisture | default(15) ]]) | float([[ ng_plant_defaults.min_moisture | default(15) ]]) %}{% set ns.a = ns.a + [{'key': 'plant_' ~ s.object_id, 'icon': 'mdi:watering-can', 'label_key': 'ng.attention.plant', 'vars': {'plant': s.name, 'room': s.attributes.domosenso_room | default('')}, 'page': 'plants', 'sheet': none, 'delay': 0}] %}{% endif -%}
+{%- endfor -%}
+[%- endif %]
+[%- for door in ng_contacts %]
+{%- if is_state('[[ door.entity ]]', 'on') or is_state('[[ door.entity ]]', 'open') %}{% set ns.a = ns.a + [{'key': 'contact_[[ door.entity.split('.')[1] ]]', 'icon': 'mdi:door-open', 'label_key': 'ng.attention.contact', 'vars': {'name': [[ ha_string(door.label | default(door.entity, true)) ]], 'minutes': [[ door.open_limit ]]}, 'page': 'status', 'sheet': none, 'delay': [[ door.open_limit * 60 ]]}] %}{% endif -%}
+[%- endfor %]
+[%- if ng_dish %]
+{%- if not is_state('[[ ng_dish.entity ]]', [[ ha_string(ng_dish.running_state | default('in_use', true)) ]]) and (is_state('[[ ng_dish.entity ]]', 'program_ended')[% if ng_dish.claimable is string %] or is_state('[[ ng_dish.claimable ]]', 'on')[% endif %]) and states('[[ ng_dish.rinse_aid ]]') | lower in ['on', 'low', 'empty'] %}{% set ns.a = ns.a + [{'key': 'dishwasher', 'icon': 'mdi:dishwasher-alert', 'label_key': 'ng.attention.dishwasher', 'vars': {}, 'page': 'status', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[%- endif %]
+{%- set active = ns.a -%}
+{%- set ns = namespace(d={}) -%}
+{%- for a in active %}{% set ns.d = ns.d | combine({a.key: previous.get(a.key, stamp)}) %}{% endfor -%}
+{%- set started = ns.d -%}
+{%- set ns = namespace(l=[]) -%}
+{%- for a in active %}{% set since = started[a.key] -%}
+{%- if a.delay == 0 or (now() - as_datetime(since)).total_seconds() >= a.delay %}{% set ns.l = ns.l + [{'key': a.key, 'icon': a.icon, 'label_key': a.label_key, 'vars': a.vars, 'page': a.page, 'sheet': a.sheet, 'since': since}] %}{% endif -%}
+{%- endfor -%}
+{%- set items = ns.l | sort(attribute='since') -%}
+[%- endset %]
+    sensor:
+      - name: [[ named(' attention') ]]
+        unique_id: [[ p ]]_attention
+        default_entity_id: sensor.[[ p ]]_attention
+        icon: mdi:bell-badge
+        state: >-
+          [[ attn | trim | indent(10) ]]{{ items | count }}
+        attributes:
+          component: ramka
+          items: >-
+            [[ attn | trim | indent(12) ]]{{ items }}
+          started: >-
+            [[ attn | trim | indent(12) ]]{{ started }}
+[%- endif %]
+
+  # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.
+  # Its local push channel can die while its sensors keep arriving over the webhook; then every
+  # notify.mobile_app_* call raises and the screen cannot wake. Set by event [[ p ]]_screen_client
+  # {ok, source} from script.[[ p ]]_screen_on and script.[[ p ]]_screen_client_probe; unknown until
+  # the first of them runs, kept over a restart.
+  - triggers:
+      - trigger: event
+        event_type: [[ p ]]_screen_client
+    binary_sensor:
+      - name: [[ named(' screen client problem') ]]
+        unique_id: [[ p ]]_screen_client_problem
+        default_entity_id: binary_sensor.[[ p ]]_screen_client_problem
+        device_class: problem
+        state: "{{ not (trigger.event.data.ok | default(false)) }}"
+        attributes:
+          component: ramka
+          source: "{{ trigger.event.data.source | default('') }}"
+          last_ok: >-
+            {{ now().isoformat() if trigger.event.data.ok | default(false) else this.attributes.last_ok | default(none) }}
+          last_failure: >-
+            {{ this.attributes.last_failure | default(none) if trigger.event.data.ok | default(false) else now().isoformat() }}
+          failures: >-
+            {{ 0 if trigger.event.data.ok | default(false) else (this.attributes.failures | default(0) | int) + 1 }}
 
 # Screen scripts. Each step is one Companion notification command
 # (https://companion.home-assistant.io/docs/notifications/notification-commands). Both scripts
 # return quietly while the tablet is not registered yet (no battery sensor → no device).
 script:
+  # The guard every caller uses (SPEC-070): runs the send, records in
+  # binary_sensor.[[ p ]]_screen_client_problem whether the Companion app accepted it, and ends
+  # its own run with an error when it did not (the trace shows it). A caller carries on either
+  # way (HA 2026.9: a called script's stop with error does not stop the caller; checked on a
+  # mobile_app registration without a push channel); only a delivered send answers sent: true,
+  # which the startup retry waits for. A send skipped by its guard (no tablet registered yet)
+  # records nothing.
   [[ p ]]_screen_on:
     alias: [[ named(' screen on') ]]
+    icon: mdi:tablet
+    mode: single
+    sequence:
+      - variables:
+          screen_send_failed: true
+          screen_send_result: {}
+      - sequence:
+          - action: script.[[ p ]]_screen_send
+            response_variable: screen_send_response
+          - variables:
+              screen_send_failed: false
+              screen_send_result: "{{ screen_send_response if screen_send_response is mapping else {} }}"
+        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_failed or screen_send_result.get('sent', false) }}"
+        then:
+          - event: [[ p ]]_screen_client
+            event_data:
+              ok: "{{ not screen_send_failed }}"
+              source: screen_on
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_failed }}"
+        then:
+          - stop: "The screen client did not accept the screen policy"
+            error: true
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_result.get('sent', false) }}"
+        then:
+          - stop: "Screen policy sent"
+            response_variable: screen_send_result
+
+  # The send itself; call script.[[ p ]]_screen_on, which records whether it arrived.
+  [[ p ]]_screen_send:
+    alias: [[ named(' screen send') ]]
     icon: mdi:tablet
     mode: single
     sequence:
@@ -1267,7 +1698,7 @@ script:
     alias: [[ named(' show controls') ]]
     icon: mdi:gesture-tap
     mode: queued
-    sequence:
+    sequence:[[ classic_only() ]]
       - action: input_select.select_option
         target:
           entity_id: input_select.[[ p ]]_mode
@@ -1384,7 +1815,7 @@ script:
     alias: [[ named(' pause') ]]
     icon: mdi:pause
     mode: single
-    sequence:
+    sequence:[[ classic_only() ]]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
@@ -1449,6 +1880,32 @@ script:
         description: An id from the screens attribute of sensor.[[ p ]]_screen.
         example: air
     sequence:
+[%- if ng_tablet %]
+      # Ramka NG (SPEC-072): while the tablet opens it, a page id of `screens` is shown by the helpers
+      # the card reads: `overview` is the Ambient screen, every other page the Dashboard on it.
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend
+            state: ng
+        then:
+          # An unknown page ends the script here: the classic path below never runs for NG.
+          - if:
+              - condition: template
+                value_template: "{{ screen not in (state_attr('sensor.[[ p ]]_screen', 'screens') or []) | map(attribute='id') | list }}"
+            then:
+              - stop: Not a page of Ramka NG.
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.[[ p ]]_ng_[[ ng_tablet.id ]]_page
+            data:
+              value: "{{ screen }}"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_ui
+            data:
+              option: "{{ 'ambient' if screen == 'overview' else 'dashboard' }}"
+          - stop: Shown by Ramka NG.
+[%- endif %]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
@@ -1642,9 +2099,9 @@ script:
         description: 1 for the next view, -1 for the previous one.
         example: 1
       ticker:
-        description: True when the pause's own ticker steps, so it is not restarted by its own step.
+        description: Ignored since 0.37.0, when the pause stopped turning the views; accepted until 0.38.0.
         example: false
-    sequence:
+    sequence:[[ classic_only() ]]
       - condition: state
         entity_id: input_select.[[ p ]]_mode
         state: ambient
@@ -1665,7 +2122,7 @@ script:
                 data:
                   value: >-
                     {% set step = step | int(1) %}[[ air_page_turn('step') ]]
-              # Running: the room starts again with its full time; paused, the pause's ticker goes on from it.
+              # Running: the room starts again with its full time; paused, it stays until the next swipe.
               - if:
                   - condition: state
                     entity_id: input_boolean.[[ p ]]_paused
@@ -1687,7 +2144,7 @@ script:
                 data:
                   value: >-
                     [[ plant_pages() ]]{% set step = step | int(1) %}[[ plant_page_turn('step') ]]
-              # Running: the page starts again with its full time; paused, the pause's ticker goes on from it.
+              # Running: the page starts again with its full time; paused, it stays until the next swipe.
               - if:
                   - condition: state
                     entity_id: input_boolean.[[ p ]]_paused
@@ -1719,7 +2176,7 @@ script:
                     timeout: 5
                     continue_on_timeout: true
               - action: script.[[ p ]]_photo_show
-              # Running: the page starts again with its full time; paused, the pause's ticker goes on from it.
+              # Running: the page starts again with its full time; paused, it stays until the next swipe.
               - if:
                   - condition: state
                     entity_id: input_boolean.[[ p ]]_paused
@@ -1729,18 +2186,6 @@ script:
                     target:
                       entity_id: script.[[ p ]]_ambient_loop
 [%- endif %]
-      # Paused: the views keep turning from this step on (script [[ p ]]_paused_views), a full time
-      # after it, unless this step is the ticker's own.
-      - if:
-          - condition: state
-            entity_id: input_boolean.[[ p ]]_paused
-            state: "on"
-          - condition: template
-            value_template: "{{ not (ticker | default(false)) }}"
-        then:
-          - action: script.turn_on
-            target:
-              entity_id: script.[[ p ]]_paused_views
 [%- endif %]
 [%- if 'photos' in pages %]
   # The series' photo on screen (SPEC-026), a new series first when it is over or empty: the photos
@@ -1798,77 +2243,52 @@ script:
           {{ state_attr('sensor.[[ p ]]_photo_series', 'photos') == picks and state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == 0 }}
         timeout: 5
         continue_on_timeout: true
+[%- if ng_screens %]
+  # Ramka NG (pages plan, Task 9): one step through the series from the Photos page, a sideways
+  # swipe on it, or automation [[ p ]]_ng_photo_tick; what the classic photos stage does without its
+  # mode and frontend conditions. Forward past the last photo the index becomes the count (the series
+  # is over) and photo_show starts a new one (shell/ramka_pick.py: the next album, unseen photos);
+  # backward stops at the first photo. Never a wrap: a wrap kept one series on screen for good. The
+  # index moves by event [[ p ]]_photo_series, then the photo; a series that is over or empty gets a
+  # new one in photo_show. A script, so the kiosk user (not an admin, who may not fire events) can run it.
+  [[ p ]]_ng_photo_step:
+    alias: [[ named(' ng photo step') ]]
+    icon: mdi:image-move
+    mode: queued
+    max: 3
+    fields:
+      dir:
+        description: 1 for the next photo, -1 for the previous one.
+        example: 1
+    sequence:
+      - variables:
+          photos: "{{ state_attr('sensor.[[ p ]]_photo_series', 'photos') or [] }}"
+          index: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) }}"
+      - variables:
+          to: "{{ index + 1 if dir | int(1) >= 0 else [index - 1, 0] | max }}"
+      - if:
+          - condition: template
+            value_template: "{{ index < photos | count }}"
+        then:
+          - event: [[ p ]]_photo_series
+            event_data:
+              index: "{{ to }}"
+          - wait_template: >-
+              {{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(-1) == to }}
+            timeout: 5
+            continue_on_timeout: true
+      - action: script.[[ p ]]_photo_show
+[%- endif %]
 [%- endif %]
 [%- if view_pages %]
-[%- set delays = [] %]
-[%- if 'air' in view_pages %][%- set _ = delays.append("'air': states('input_number." ~ p ~ "_air_page_s') | int(" ~ air_page_s_default ~ ")") -%][%- endif %]
-[%- if 'plants' in view_pages %][%- set _ = delays.append("'plants': states('input_number." ~ p ~ "_plants_page_s') | int(" ~ plant_defaults_live.plants_page_s ~ ")") -%][%- endif %]
-[%- if 'photos' in view_pages %][%- set _ = delays.append("'photos': states('input_number." ~ p ~ "_photo_s') | int(" ~ photo_defaults.photo_s ~ ")") -%][%- endif %]
-  # A pause holds the page, not its views (SPEC-026, owner 2026-12-05): while the rotation is paused
-  # on a page with views, they keep turning at the loop's pace: the series' next photo every
-  # photo_s (a new series when it is over), the plant pages every plants_page_s, the air rooms every
-  # air_page_s (not while the air trend chart holds the room). The step is view_step's. Started and
-  # stopped by automation [[ p ]]_paused_views; a step by hand restarts the wait.
+  # Deprecated bridge (SPEC-026, amendment of 2026-12-07): a pause holds the page and its view, so
+  # nothing turns the views while paused. The script stays, doing nothing, until 0.38.0 removes it.
   [[ p ]]_paused_views:
     alias: [[ named(' paused views') ]]
     icon: mdi:timer-sand
     mode: restart
     sequence:
-      - repeat:
-          while:
-            - condition: state
-              entity_id: input_select.[[ p ]]_mode
-              state: ambient
-            - condition: state
-              entity_id: input_boolean.[[ p ]]_paused
-              state: "on"
-            - condition: state
-              entity_id: binary_sensor.[[ p ]]_music_view
-              state: "off"
-          sequence:
-            - variables:
-                page: "{{ states('input_select.[[ p ]]_ambient') }}"
-            # A page without views is looked at again in 5 s: it may have changed.
-            - delay:
-                seconds: >-
-                  {{ {[[ delays | join(', ') ]]}.get(page, 5) }}
-            - if:
-                - condition: state
-                  entity_id: input_boolean.[[ p ]]_paused
-                  state: "on"
-                - condition: state
-                  entity_id: binary_sensor.[[ p ]]_music_view
-                  state: "off"
-                - condition: template
-                  value_template: "{{ page == states('input_select.[[ p ]]_ambient') and page in [[ view_pages | tojson | replace('"', "'") ]] }}"
-[%- if 'air' in view_pages %]
-                - condition: template
-                  value_template: "{{ page != 'air' or not is_state('timer.[[ p ]]_air_trend', 'active') }}"
-[%- endif %]
-              then:
-                - choose:
-[%- if 'photos' in view_pages %]
-                    # Photos as the loop's photo stage: the next photo of the series with no wrap, so
-                    # photo_show takes a new series when this one is over.
-                    - conditions:
-                        - condition: template
-                          value_template: "{{ page == 'photos' }}"
-                      sequence:
-                        - variables:
-                            index: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) }}"
-                        - event: [[ p ]]_photo_series
-                          event_data:
-                            index: "{{ index + 1 }}"
-                        - wait_template: "{{ state_attr('sensor.[[ p ]]_photo_series', 'index') | int(0) == index + 1 }}"
-                          timeout: 5
-                          continue_on_timeout: true
-                        - action: script.[[ p ]]_photo_show
-[%- endif %]
-                  default:
-                    - action: script.[[ p ]]_view_step
-                      data:
-                        step: 1
-                        ticker: true
+      - stop: Deprecated in 0.37.0; a pause holds the view.
 [%- endif %]
 [%- if calendars %]
   # The calendar screen, from the calendar button on the controls. Same hold rules as the
@@ -1878,7 +2298,7 @@ script:
     alias: [[ named(' show calendar') ]]
     icon: mdi:calendar-month
     mode: single
-    sequence:
+    sequence:[[ classic_only() ]]
       - condition: state
         entity_id: input_boolean.[[ p ]]_page_calendar
         state: "on"
@@ -1976,6 +2396,30 @@ script:
           entity_id: input_select.[[ p ]]_mode
         data:
           option: ambient
+  # The screen client probe (SPEC-070): a harmless command (the Companion app refreshes its
+  # sensors) through the same channel as the screen commands, recorded like a screen_on.
+  [[ p ]]_screen_client_probe:
+    alias: [[ named(' screen client probe') ]]
+    icon: mdi:tablet-cellphone
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - condition: template
+        value_template: "{{ states.sensor.[[ ts ]]_battery_level is not none }}"
+      - variables:
+          probe_failed: true
+      - sequence:
+          - action: [[ notify ]]
+            data:
+              message: command_update_sensors
+          - variables:
+              probe_failed: false
+        continue_on_error: true
+      - event: [[ p ]]_screen_client
+        event_data:
+          ok: "{{ not probe_failed }}"
+          source: probe
+
   [[ p ]]_screen_off:
     alias: [[ named(' screen off') ]]
     icon: mdi:tablet-off
@@ -2015,7 +2459,7 @@ script:
     icon: mdi:album
     mode: single
     max_exceeded: silent
-    sequence:
+    sequence:[[ classic_only() ]]
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.[[ p ]]_music_turn
@@ -2035,7 +2479,7 @@ script:
     alias: [[ named(' ambient loop') ]]
     icon: mdi:play-box-multiple
     mode: restart
-    sequence:
+    sequence:[[ classic_only() ]]
       - repeat:
           while:
             - condition: state
@@ -2493,6 +2937,33 @@ script:
             data:
               option: normal
 [%- endif %]
+[%- if ng_screens %]
+  # Ramka NG (SPEC-072): one screen's helpers back to their first values, the seed's
+  # (automation [[ p ]]_ng_seed), all but the tablet's frontend select, which stays as it is: switching
+  # frontends is its own choice. The Reset of that screen on the settings dashboard's Ramka NG page.
+  # An id that is no screen sets nothing.
+  [[ p ]]_ng_reset:
+    alias: [[ named(' NG reset') ]]
+    icon: mdi:restore
+    mode: queued
+    max: 5
+    fields:
+      screen:
+        description: The id of a Ramka NG screen (ng.screens).
+        example: [[ ng_screens[0].id ]]
+        required: true
+        selector:
+          select:
+            options: [[ ng_screens | map(attribute='id') | list | tojson ]]
+    sequence:
+      - choose:
+[%- for ng in ng_screens %]
+          - conditions:
+              - condition: template
+                value_template: "{{ screen == '[[ ng.id ]]' }}"
+            sequence:[[ ng_first_values(ng, false) | indent(14) ]]
+[%- endfor %]
+[%- endif %]
 
 # One automation per transition; none shares state with another, so no mode: restart races.
 automation:
@@ -2762,7 +3233,7 @@ automation:
         for: "00:01:00"
       - trigger: time_pattern
         minutes: "/5"
-    conditions:
+    conditions:[[ classic_only() ]]
       - condition: state
         entity_id: script.[[ p ]]_ambient_loop
         state: "off"
@@ -2790,6 +3261,75 @@ automation:
       - action: script.turn_on
         target:
           entity_id: script.[[ p ]]_ambient_loop
+
+  # The screen client check (SPEC-070). The probe runs every probe_minutes and two minutes after
+  # a start (Companion reconnects its push channel after Home Assistant is up).
+  - id: [[ p ]]_screen_client_probe
+    alias: [[ named(' screen client probe') ]]
+    description: "Every [[ sc.probe_minutes ]] minutes and after a start: check that the Companion app accepts commands."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/[[ sc.probe_minutes ]]"
+      - trigger: homeassistant
+        id: start
+        event: start
+    actions:
+      - if:
+          - condition: trigger
+            id: start
+        then:
+          - delay: "00:02:00"
+      - action: script.[[ p ]]_screen_client_probe
+
+  # Lost: probe every 30 s for retry_minutes, so a client that comes back is seen at once; after
+  # that the regular probe goes on.
+  - id: [[ p ]]_screen_client_recover
+    alias: [[ named(' screen client recover') ]]
+    description: "Screen client lost: probe every 30 s for [[ sc.retry_minutes ]] minutes."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.[[ p ]]_screen_client_problem
+        to: "on"
+    actions:
+      - repeat:
+          sequence:
+            - delay: "00:00:30"
+            - action: script.[[ p ]]_screen_client_probe
+          until:
+            - condition: template
+              value_template: >-
+                {{ is_state('binary_sensor.[[ p ]]_screen_client_problem', 'off')
+                   or repeat.index >= [[ sc.retry_minutes * 2 ]] }}
+
+  # Back: presence may have moved the frame out of off while the screen could not wake. Wake it now.
+  - id: [[ p ]]_screen_client_back
+    alias: [[ named(' screen client back') ]]
+    description: "Screen client back while the frame is not off: wake the screen."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.[[ p ]]_screen_client_problem
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.[[ p ]]_mode
+            state: "off"
+    actions:
+      - action: logbook.log
+        data:
+          name: Ramka
+          message: "screen client back, screen woken"
+          entity_id: binary_sensor.[[ p ]]_screen_client_problem
+      - action: script.[[ p ]]_screen_on
+        continue_on_error: true
 
   # Auto brightness: follow the light sensor while the screen is on. The target changes only
   #    when the lux reading does (once a minute at most), and small steps are skipped.
@@ -3153,48 +3693,6 @@ automation:
         data:
           option: "[[ eq_none ]]"
 [%- endif %]
-[%- if view_pages %]
-  # script.[[ p ]]_paused_views runs while the rotation is paused with the music view off, and starts
-  # again on a new page (or a new pause); it stops with resume, the screen leaving ambient or the music.
-  - id: [[ p ]]_paused_views
-    alias: [[ named(' paused views') ]]
-    description: "A pause on a page with views: the views keep turning; resume, the music or leaving ambient stop it."
-    mode: restart
-    triggers:
-      - trigger: state
-        entity_id:
-          - input_boolean.[[ p ]]_paused
-          - input_select.[[ p ]]_ambient
-          - input_select.[[ p ]]_mode
-          - binary_sensor.[[ p ]]_music_view
-[%- if 'air' in view_pages %]
-      # The air trend chart closing gives the room its full time again, as for the loop.
-      - trigger: state
-        entity_id: timer.[[ p ]]_air_trend
-        to: idle
-[%- endif %]
-      - trigger: homeassistant
-        event: start
-    actions:
-      - if:
-          - condition: state
-            entity_id: input_select.[[ p ]]_mode
-            state: ambient
-          - condition: state
-            entity_id: input_boolean.[[ p ]]_paused
-            state: "on"
-          - condition: state
-            entity_id: binary_sensor.[[ p ]]_music_view
-            state: "off"
-        then:
-          - action: script.turn_on
-            target:
-              entity_id: script.[[ p ]]_paused_views
-        else:
-          - action: script.turn_off
-            target:
-              entity_id: script.[[ p ]]_paused_views
-[%- endif %]
   # The screen off ends a pause (SPEC-026): whoever comes next gets the rotation.
   - id: [[ p ]]_pause_end
     alias: [[ named(' pause end') ]]
@@ -3373,6 +3871,202 @@ automation:
           entity_id: input_boolean.[[ p ]]_climate_slots_seeded
 [%- endif %]
 
+[%- if ng_screens %]
+  # Ramka NG (SPEC-072): the first values of every NG helper, once. The helpers carry no `initial:`
+  # (a restart would undo what a person set), so this gives them their values while
+  # input_boolean.[[ p ]]_ng_seeded is off, then turns it on. The NG reset script sets the same values on demand.
+  - id: [[ p ]]_ng_seed
+    alias: [[ named(' ng seed') ]]
+    description: "Start: give the NG helpers their first values, once; later changes stay."
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_ng_seeded
+        state: "off"
+    actions:
+[%- for ng in ng_screens %][[ ng_first_values(ng) | indent(6) ]]
+[%- endfor %]
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.[[ p ]]_ng_seeded
+[%- if ng_tablet %]
+[%- set t = ng_tablet.id %]
+  # Ramka NG, the tablet screen: someone right at it (binary_sensor.[[ p ]]_near on for near_s, as for
+  # the classic controls) gets the Dashboard on the page `_approach` names; `stay` leaves the screen as
+  # it is. Only while the tablet opens Ramka NG; under classic the classic near automation serves.
+  - id: [[ p ]]_ng_[[ t ]]_approach
+    alias: [[ named(' NG ' ~ t ~ ' approach') ]]
+    description: "Someone at the tablet while it opens Ramka NG: the Dashboard on the approach page."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.[[ p ]]_near
+        to: "on"
+        for:
+          seconds: "{{ states('input_number.[[ p ]]_near_s') | int([[ d.near_s ]]) }}"
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+        state: ng
+      - condition: state
+        entity_id: input_boolean.[[ p ]]_near_enabled
+        state: "on"
+      - condition: template
+        value_template: "{{ states('input_select.[[ p ]]_ng_[[ t ]]_approach') in ['home', 'controls'] }}"
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.[[ p ]]_ng_[[ t ]]_page
+        data:
+          value: "{{ states('input_select.[[ p ]]_ng_[[ t ]]_approach') }}"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ t ]]_ui
+        data:
+          option: dashboard
+  # Ramka NG, the switch: the classic movers check `_frontend` when they start (classic_only), so
+  # what already runs when the tablet turns to NG is stopped here, or it would turn the classic
+  # pages underneath until the screen goes off. Then, in either direction, the reload button: the
+  # tablet's page (corner-taps-card's reload_path, ramka-app's start_path) goes to its start page,
+  # which opens the frontend the select now holds; a switch made anywhere reaches the tablet.
+  - id: [[ p ]]_ng_frontend_switch
+    alias: [[ named(' NG frontend switch') ]]
+    description: "The tablet's frontend changed: stop the classic loop scripts on the way to NG, then reload the tablet's page."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+    actions:
+      - if:
+          - condition: state
+            entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+            state: ng
+        then:
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_ambient_loop
+[%- if mp %]
+          - action: script.turn_off
+            target:
+              entity_id: script.[[ p ]]_music_turn
+[%- endif %]
+      - action: input_button.press
+        target:
+          entity_id: input_button.[[ p ]]_reload
+[%- if 'photos' in pages %]
+  # Ramka NG, the photos' pace: under NG the classic loop is off (classic_only), so this advances the
+  # one photo series every photo_s while the tablet opens NG and the Ramka is not off: through
+  # script.[[ p ]]_ng_photo_step, which starts a new series (or the first one) when it is over or
+  # empty. One automation in Home Assistant, not a timer in each screen's card, so a wall and an iPad
+  # do not each step the series. A 5 s time pattern with an elapsed check, not a delay loop: nothing
+  # long-running to lose at a restart or a reload, and no script to stop when the frontend switches.
+  # The wait counts from the later of the photo's last change (a swipe restarts it) and this
+  # automation's last run (an empty series picks once per photo_s, not every 5 s).
+  - id: [[ p ]]_ng_photo_tick
+    alias: [[ named(' NG photo tick') ]]
+    description: "Under Ramka NG: the next photo of the series every photo_s seconds, a new series when it is over."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        seconds: /5
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ t ]]_frontend
+        state: ng
+      - condition: template
+        value_template: "{{ not is_state('input_select.[[ p ]]_mode', 'off') }}"
+      - condition: template
+        value_template: >-
+          {% set since = [as_timestamp(states.input_text.[[ p ]]_photo.last_changed, 0), as_timestamp(this.attributes.last_triggered, 0)] | max %}
+          {{ as_timestamp(now()) - since >= states('input_number.[[ p ]]_photo_s') | int([[ photo_defaults.photo_s ]]) }}
+    actions:
+      - action: script.[[ p ]]_ng_photo_step
+        data:
+          dir: 1
+[%- endif %]
+[%- endif %]
+[%- for ng in ng_screens %]
+  # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back
+  # timer with the `_back` seconds; `stand` starts none (the stand decides, automation below).
+  - id: [[ p ]]_ng_[[ ng.id ]]_back_start
+    alias: [[ named(' NG ' ~ ng.id ~ ' back start') ]]
+    description: "The Dashboard shown or its page changed: restart the back-to-Ambient timer, unless back is stand."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        to: dashboard
+      - trigger: state
+        entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_page
+        to: ~
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        state: dashboard
+      - condition: template
+        value_template: "{{ states('input_select.[[ p ]]_ng_[[ ng.id ]]_back') | int(0) > 0 }}"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+            state: stand
+    actions:
+      - action: timer.start
+        target:
+          entity_id: timer.[[ p ]]_ng_[[ ng.id ]]_back
+        data:
+          duration: "{{ states('input_select.[[ p ]]_ng_[[ ng.id ]]_back') | int(60) }}"
+  - id: [[ p ]]_ng_[[ ng.id ]]_back_done
+    alias: [[ named(' NG ' ~ ng.id ~ ' back done') ]]
+    description: "The back-to-Ambient timer finished: the screen shows Ambient again."
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.[[ p ]]_ng_[[ ng.id ]]_back
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        data:
+          option: ambient
+[%- if ng.stand %]
+  # Ramka NG, the stand: [[ ng.stand ]] Charging or Full is the screen on its stand, so Ambient;
+  # lifted off it, the Dashboard. Only while back-to-Ambient is `stand`; unknown or unavailable
+  # changes nothing.
+  - id: [[ p ]]_ng_[[ ng.id ]]_stand
+    alias: [[ named(' NG ' ~ ng.id ~ ' stand') ]]
+    description: "On the stand (Charging or Full): Ambient; lifted off: the Dashboard."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: [[ ng.stand ]]
+        to: ~
+    conditions:
+      - condition: state
+        entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_back
+        state: stand
+      - condition: template
+        value_template: "{{ trigger.to_state is not none and trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_ui
+        data:
+          option: "{{ 'ambient' if trigger.to_state.state in ['Charging', 'Full'] else 'dashboard' }}"
+[%- endif %]
+[%- endfor %]
+
+[%- endif %]
+
   # The server's default theme follows the theme mode, at start and on every change. Both of the
   # server's default-theme slots get it (frontend.set_theme without mode and with mode: dark), so a
   # browser shows it whatever its own dark-mode setting. It reaches every user whose profile theme is
@@ -3444,4 +4138,38 @@ automation:
           message: >-
             Battery at {{ states('sensor.[[ ts ]]_battery_temperature') }} °C. Pull the charger
             until it has cooled; HA has no plug to do it.
+  # The screen client lost for alert_minutes (SPEC-070), and back after such an alert.
+  - id: [[ p ]]_screen_client_failed
+    alias: [[ named(' screen client failed') ]]
+    description: "The tablet has not accepted screen commands for [[ sc.alert_minutes ]] minutes, or accepts them again: send an alert."
+    mode: single
+    triggers:
+      - trigger: state
+        id: lost
+        entity_id: binary_sensor.[[ p ]]_screen_client_problem
+        to: "on"
+        for:
+          minutes: [[ sc.alert_minutes ]]
+      - trigger: state
+        id: back
+        entity_id: binary_sensor.[[ p ]]_screen_client_problem
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'lost'
+             or trigger.from_state.last_changed <= now() - timedelta(minutes=[[ sc.alert_minutes ]]) }}
+    actions:
+      - action: [[ inputs.alert_notify ]]
+        data:
+          title: [[ inputs.alert_title | default(name) | yaml ]]
+          message: >-
+            {% if trigger.id == 'lost' %}
+            The tablet has not accepted screen commands since
+            {{ as_local(states.binary_sensor.[[ p ]]_screen_client_problem.last_changed).strftime('%H:%M') }}:
+            its screen cannot wake. Open the Companion app on the tablet or restart it.
+            {% else %}
+            The tablet accepts screen commands again.
+            {% endif %}
 [%- endif %]

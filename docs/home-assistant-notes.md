@@ -20,6 +20,15 @@ specific notes are in each `components/<id>/README.md`; integrations without a c
   the live file.
 - Exclude high-rate diagnostic sensors from the recorder (Bermuda's distance and RSSI sensors were
   88 % of one home's rows).
+- A backup holds the recorder, even a backup of the configuration only, without the database. For as
+  long as it runs the recorder queue grows by the event rate and drains within seconds afterwards:
+  measured on a wall tablet's instance (2026.11.3), about 28 items a second through a two-minute
+  config-only backup, from 173 to 3006 queued, back to 0 ten seconds after. History written during
+  the backup is late, not lost. `domosenso traffic` prints the queue and the last day's backups side
+  by side, so a lagging history is not blamed on the event rate alone (SPEC-071).
+- Keep high-rate streams out of the recorder through the home's recorder policy (rule files named by
+  `recorder:` in `domosenso.yaml`, SPEC-071), not a hand-written `recorder:` block; a stream nothing
+  reads is better limited at the device, which also spares the state machine.
 
 ## State that lives outside the files
 

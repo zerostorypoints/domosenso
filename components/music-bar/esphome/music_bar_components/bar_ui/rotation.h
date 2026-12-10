@@ -93,6 +93,8 @@ class Playlist {
   // release() starts the dwell again.
   bool hold(uint32_t now);
   void release(uint32_t now);
+  // The current turn lasts at least ms from now: a long heading is still scrolling.
+  void extend(uint32_t ms, uint32_t now);
 
   Page page() const { return this->page_; }
   int focus() const { return this->focus_; }  // -1: the overview
@@ -146,6 +148,8 @@ class RightHalf {
   void build(lv_obj_t *parent, const RightFonts &fonts);
   // Draws the playlist's page and focus with this content. Only what changed is touched.
   void render(const Playlist &playlist, const RightContext &ctx);
+  // Once per newly shown heading that scrolls: how long its turn needs (ms); else 0.
+  uint32_t take_scroll_ms();
 
  protected:
   static constexpr size_t MAX_CELLS = 8;
@@ -163,6 +167,10 @@ class RightHalf {
   RightContext ctx_{};
   lv_obj_t *root_{nullptr};
   lv_obj_t *eyebrow_{nullptr}, *heading_{nullptr}, *role_{nullptr}, *rule_{nullptr};
+  lv_obj_t *heading_clip_{nullptr};  // the heading's two lines; a longer heading scrolls inside
+  int scroll_lines_{0}, scroll_line_h_{0};
+  uint32_t scroll_ms_{0};
+  bool scroll_new_{false};
   lv_obj_t *cell_label_[MAX_CELLS]{}, *cell_value_[MAX_CELLS]{};
   lv_obj_t *footer_rule_{nullptr}, *footer_left_{nullptr}, *footer_right_{nullptr};
   lv_obj_t *dots_[MAX_DOTS]{};
@@ -177,6 +185,12 @@ class RightHalf {
 
 // Shared helpers of the right half.
 std::string upper_utf8(const std::string &text);
+// Runs of spaces as one, the ends trimmed: model names can carry a doubled space.
+std::string single_spaced(const std::string &text);
+// A heading with `lines` lines beyond the two shown scrolls in steps of one line (SPEC-063 "Right
+// half"): the time its turn needs, ms, and its offset t ms after it was shown (0 or less, px).
+uint32_t heading_scroll_ms(int lines);
+int heading_scroll_y(uint32_t t, int lines, int line);
 // Metres as the Ramka's measurements: "2.31 m" (two decimals), below 1 m in cm ("75 cm").
 std::string metres_text(float metres, bool decimal_comma, bool cm_below_1m);
 

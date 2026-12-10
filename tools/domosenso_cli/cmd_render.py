@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from domosenso_cli import dev_render, home_inputs, inventory
+from domosenso_cli import dev_render, home_inputs, inventory, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_head_date, git_short_head, load_manifest, open_catalog, own_dev_files, plan_outputs, resource_urls,
     sha256,
@@ -65,11 +65,11 @@ def render_ids(home: HomeConfig, lock: Lock, ids: list[str], force: bool, dev: P
         component_dir = catalog.checkout(cid, locked.version, locked.commit)
         apply_component(home, lock, cid, component_dir, locked.version, locked.commit, force, rep,
                         released=catalog.commit_date(locked.commit))
-    write_inventory(home, lock, rep, catalog)
+    write_inventory(home, lock, rep, catalog, force=force)
 
 
-def write_inventory(home: HomeConfig, lock: Lock, rep: Reporter, catalog=None) -> None:
-    """`packages/domosenso.yaml` after the lock or the dev renders changed (SPEC-023). With `catalog`
+def write_inventory(home: HomeConfig, lock: Lock, rep: Reporter, catalog=None, force: bool = False) -> None:
+    """`packages/domosenso.yaml` after the lock or the dev renders changed (SPEC-023), and the recorder package (SPEC-071). With `catalog`
     (a command that may change the lock: not a dev render), a lock from before SPEC-023 gets every
     release date at once, not only the components this command touched."""
     undated = [entry for entry in lock.components.values() if not entry.released] if catalog else []
@@ -80,6 +80,8 @@ def write_inventory(home: HomeConfig, lock: Lock, rep: Reporter, catalog=None) -
     done = inventory.write(home, lock)
     if done is not None:
         rep.line(*done)
+    for line in recorder.write(home, lock, force):  # the recorder policy's package (SPEC-071)
+        rep.line(*line)
 
 
 def _report_forgotten(home: HomeConfig, lock: Lock, cid: str, produced: set[str], rep: Reporter) -> None:

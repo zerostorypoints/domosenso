@@ -3,6 +3,13 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 Each entry carries the integration and firmware pairing of its version.
 
+## 0.1.1: domosenso_frame 0.8.0
+
+No firmware change. The bar's Home Assistant side is in `domosenso_frame` 0.8.0: the 0.7.0 release,
+which 0.1.0 named, does not contain it. A home on 0.1.0 installs `domosenso_frame` 0.8.0 from HACS
+and restarts Home Assistant; the device file and the `bars:` entry stay as they are. 0.8.0 also
+rounds the readings and lets a `readings:` entry name its value (`{entity, label, precision}`).
+
 ## 0.1.0: first release
 
 The first release (SPEC-063): the bar firmware for the ESP32-P4-NANO-WIFI6-DB with the SpotPear
@@ -13,9 +20,12 @@ with `hello`; the factory image with Improv; the bench firmware `bringup.yaml`.
 
 A new home follows the README's "Install". Tested with ESPHome 2026.11.2; the catalog's pinned
 2026.9.1 does not build this board's Wi-Fi.
+The radar is its own package, `esphome/radar.yaml`, which the device file adds beside
+`music-bar.yaml`; a node with `radar: false` leaves it out.
+The firmware builds with ESP-IDF 6.1.1 (pinned in `hardware.yaml`); ESPHome 2026.11's default 5.5.6
+lets the display's PPA rotation hang, and the task watchdog resets the bar every few minutes. A bar
+updated over the air from a 5.5.6 build keeps its 5.5.6 bootloader, which boots 6.1.1 firmware.
 
-Release hold: `music-bar` is listed in `.github/release-hold`, so no tag is made yet. The hold comes
-off after the bench session and the `domosenso_frame` 0.7.0 release.
 
 ### Integration and firmware pairing
 
@@ -25,7 +35,8 @@ number. Keep both on a pair from this table; a mismatch shows "Update the integr
 
 | music-bar (firmware) | protocol | domosenso_frame |
 |---|---|---|
-| 0.1.0 | v1 | 0.7.0 |
+| 0.1.1 | v1 | 0.8.0 |
+| 0.1.0 | v1 | 0.8.0 (0.7.0 has no bar) |
 
 Within protocol v1, keys are only added: an older firmware ignores what it does not know.
 

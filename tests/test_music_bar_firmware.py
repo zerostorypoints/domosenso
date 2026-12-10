@@ -28,7 +28,8 @@ def parse(path: Path) -> dict:
 def test_package_includes_hardware_protocol_and_ui():
     bar = parse(ESPHOME / "music-bar.yaml")
     assert set(bar["packages"]) == {"hardware", "protocol", "ui"}
-    assert bar["esphome"]["project"] == {"name": "domosenso.music-bar", "version": "0.1.0"}
+    manifest = parse(ESPHOME.parent / "component.yaml")
+    assert bar["esphome"]["project"] == {"name": "domosenso.music-bar", "version": manifest["version"]}
 
 
 def test_protocol_names_match_domosenso_frame():
@@ -53,6 +54,19 @@ def test_limits_and_version():
     assert re.search(r"MAX_MODEL_BYTES = 32768;", header)
     assert '"bar-1920x480"' in header
 
+
+
+def test_lvgl_rotation_builds_on_an_esp_idf_with_the_ppa_fix():
+    """LVGL turns the frame by 90 degrees with the P4's PPA, a blocking call. ESP-IDF before 6.1.1
+    (ESPHome 2026.11 builds with 5.5.6) checks its DIG-734 workaround against the unrotated block,
+    so for some flush sizes the PPA never signals done: the loop waits forever and the task watchdog
+    resets the bar every few minutes (esphome/esphome#23694, espressif/esp-idf#19023)."""
+    ui = parse(ESPHOME / "ui.yaml")
+    assert ui["lvgl"]["rotation"] in (90, 270)
+    framework = parse(ESPHOME / "hardware.yaml")["esp32"]["framework"]
+    assert framework["type"] == "esp-idf"
+    version = tuple(int(part) for part in str(framework.get("version", "0")).split("."))
+    assert version >= (6, 1, 1), framework
 
 def _constants(path: Path) -> dict[str, int]:
     return {k: int(v, 16) for k, v in re.findall(r"constexpr uint32_t (C_\w+) = 0x([0-9A-Fa-f]{6});",
@@ -169,7 +183,7 @@ def test_right_half_fonts_and_widgets_are_configured():
 def test_packages_read_no_secret_and_the_device_file_holds_the_network():
     """As the knob: a remote package reads no secret; Wi-Fi, the API key and OTA encryption live in
     the device file. The bench file brings its own network so it still runs alone."""
-    for name in ("music-bar.yaml", "hardware.yaml", "protocol.yaml", "ui.yaml"):
+    for name in ("music-bar.yaml", "hardware.yaml", "protocol.yaml", "ui.yaml", "radar.yaml"):
         assert "!secret" not in (ESPHOME / name).read_text(encoding="utf-8"), name
     assert "!secret wifi_ssid" in (ESPHOME / "bringup.yaml").read_text(encoding="utf-8")
     assert parse(ESPHOME / "bringup.yaml")["ota"] == [{"platform": "esphome"}]
@@ -205,6 +219,37 @@ def test_device_template_requires_bar_id_and_passes_ha_url():
     assert subs == {"name": "music-bar-den", "friendly_name": "music-bar-den", "bar_id": "den_bar",
                     "ha_url": "https://ha.example.org"}
 
+
+
+def test_the_radar_is_its_own_package():
+    """A bar without a radar builds no UART, no ld2450 and no target sensors: the radar lives in
+    radar.yaml, which the bar package does not include; the bench firmware draws it, so it does."""
+    for name in ("hardware.yaml", "music-bar.yaml", "protocol.yaml", "ui.yaml"):
+        text = (ESPHOME / name).read_text(encoding="utf-8")
+        assert "ld2450" not in text and "radar_uart" not in text, name
+    radar = parse(ESPHOME / "radar.yaml")
+    assert radar["ld2450"]["uart_id"] == "radar_uart"
+    assert [u["id"] for u in radar["uart"]] == ["radar_uart"]
+    assert "radar" in parse(ESPHOME / "bringup.yaml")["packages"]
+    packages = {p["file"]: p for p in yaml.safe_load(
+        (REPO / "components/music-bar/component.yaml").read_text(encoding="utf-8"))["artifacts"]["esphome"]["packages"]}
+    assert packages["esphome/radar.yaml"].get("feature") == "radar"
+
+
+@pytest.mark.parametrize("radar", [None, True, False])
+def test_device_template_adds_the_radar_package_unless_radar_is_false(radar):
+    """The radar is on by default (the README's build has one); `radar: false` leaves it out."""
+    from domosenso_render import render_device_files
+
+    node = {"name": "music-bar-den", "bar_id": "den_bar"}
+    if radar is not None:
+        node["radar"] = radar
+    text = dict(render_device_files(REPO / "components" / "music-bar", {"nodes": [node]}))["music-bar-den.yaml"]
+    packages = parse_text(text)["packages"]
+    assert set(packages) == ({"bar"} if radar is False else {"bar", "radar"})
+    assert "radar" not in parse_text(text)["substitutions"]
+    if radar is not False:
+        assert "components/music-bar/esphome/radar.yaml@music-bar/" in text
 
 @pytest.mark.parametrize("bar_id", ["Living-Room", "living-room", "1bar", "", "a" * 41, 5])
 def test_device_template_refuses_a_bar_id_domosenso_frame_would_not_take(bar_id):
@@ -288,7 +333,7 @@ def test_model_version_must_be_the_integer_one():
 def test_radar_sensors_throttled_and_an_emptied_slot_passes():
     """At most 5 values a second, only real changes; the single NaN of an emptied slot is not
     swallowed: no median (it drops NaN and repeats the last position), and the throttle lets NaN through."""
-    hw = parse(ESPHOME / "hardware.yaml")
+    hw = parse(ESPHOME / "radar.yaml")
     (radar,) = [s for s in hw["sensor"] if s["platform"] == "ld2450"]
     for n in (1, 2, 3):
         target = radar[f"target_{n}"]
@@ -303,3 +348,66 @@ def test_radar_sensors_throttled_and_an_emptied_slot_passes():
             {"throttle_with_priority": {"timeout": "200ms", "value": "nan"}},
             {"delta": 5},
         ], n
+
+
+HEADING_SCROLL_CHECK = r"""
+#include <cstdint>
+#include <cstdio>
+#include <string>
+%s
+int main() {
+  int bad = 0;
+  const int line = 80;
+  bad += heading_scroll_ms(0) != 0 || heading_scroll_y(5000, 0, line) != 0;
+  // Three lines beyond the two shown: 1.5 s still, three steps of 0.45 s with 1.5 s rests between,
+  // then 2 s on the last two lines.
+  bad += heading_scroll_ms(3) != 1500 + 3 * 450 + 2 * 1500 + 2000;
+  bad += heading_scroll_y(0, 3, line) != 0 || heading_scroll_y(1499, 3, line) != 0;
+  const int mid = heading_scroll_y(1500 + 225, 3, line);
+  bad += !(mid < 0 && mid > -line);
+  for (int k = 1; k <= 3; k++) {
+    const uint32_t rest = 1500 + k * 450 + (k - 1) * 1500;  // a step has just ended
+    bad += heading_scroll_y(rest, 3, line) != -k * line;
+    bad += heading_scroll_y(rest + 1400, 3, line) != -k * line;
+  }
+  bad += heading_scroll_y(60000, 3, line) != -3 * line;
+  bad += single_spaced("A system with Sub  T/1,  Amp X ") != "A system with Sub T/1, Amp X";
+  bad += single_spaced("  ") != "" || single_spaced("") != "" || single_spaced("Amp X200") != "Amp X200";
+  std::printf("%%d\n", bad);
+  return bad;
+}
+"""
+
+
+def _heading_scroll_source() -> str:
+    text = (BAR_UI / "rotation.cpp").read_text(encoding="utf-8")
+    match = re.search(r"// heading-scroll-begin\n(.*?)// heading-scroll-end", text, re.S)
+    assert match, "the heading's scroll timing between the heading-scroll markers in rotation.cpp"
+    return match.group(1)
+
+
+def test_long_heading_scrolls_and_its_turn_waits():
+    """A heading longer than two lines is wrapped in full and scrolled inside a two-line clip box,
+    not cut with dots; the turn lasts until it has shown its last line, and the footer says so."""
+    rotation = (BAR_UI / "rotation.cpp").read_text(encoding="utf-8")
+    copy = rotation.split("void RightHalf::copy_")[1].split("void RightHalf::cells_")[0]
+    assert "single_spaced(heading_text)" in copy and "single_spaced(eyebrow_text)" in copy
+    assert "LV_LABEL_LONG_MODE_WRAP" in copy and "heading_scroll_y(" in copy
+    assert "LV_ANIM_REPEAT_INFINITE" in copy  # the held screen shows the heading again
+    assert rotation.count("dwell_text(playlist, this->scroll_ms_)") == 4
+    bar = (BAR_UI / "bar_ui.cpp").read_text(encoding="utf-8")
+    assert "this->playlist_.extend(this->right_view_.take_scroll_ms(), millis());" in bar
+
+
+def test_heading_scroll_on_the_host(tmp_path):
+    import shutil
+    import subprocess
+
+    cxx = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+    if cxx is None:
+        pytest.skip("no host C++ compiler")
+    src = tmp_path / "scroll.cpp"
+    src.write_text(HEADING_SCROLL_CHECK % _heading_scroll_source(), encoding="utf-8")
+    subprocess.run([cxx, "-std=c++17", "-o", str(tmp_path / "scroll"), str(src)], check=True)
+    result = subprocess.run([str(tmp_path / "scroll")], capture_output=True, text=True)
+    assert result.returncode == 0 and result.stdout.strip() == "0", result.stdout

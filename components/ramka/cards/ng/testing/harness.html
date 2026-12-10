@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>loading</title>
+<!--
+  The browser check's page (tools/ramka_ng_browser_check.mjs): ramka-app with a fake hass.
+  Serve the repository root over http (ES modules) and open
+    components/ramka/cards/ng/testing/harness.html?ui=ambient|dashboard&page=<route>&placement=far|near|hand
+      &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle|tv&attn=<n>
+      &screen=climate|air|photos|calendar|plants|plan (Ambient on that screen of the rotation) &outsideroom=1 (the
+      settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
+      &cond=<condition> (the weather's state, e.g. partlycloudy or any text: a long condition)
+      &rooms=<n> (n rooms with a temperature: the fixture's seven, then more) &view=<n> (the screen on
+      show stepped n views to the left: with screen=climate, the one-room view of room n)
+      &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
+      &clockw=400|500|600 (the header clock's weight, --w-clock; 500 is the default)
+      &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
+      &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
+      those screens; default the seed's overview,climate,air,photos)
+  When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
+  error, a horizontal overflow, a text cut off by its card across the room (the overview's
+  Inside and Air), or a header off the mode's inset or crowded (its title, clock and the content's
+  edges at --inset-amb or --inset-dash; its items 12 px apart; the content 20 px under it in Ambient,
+  12 in the Dashboard), so a headless run can read it with --dump-dom. The header's figures go into
+  <meta name="ramka-header">, which the browser check compares across the screens of a mode.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow-x: hidden; }
+  ramka-app { display: block; width: 100vw; height: 100vh; --ramka-height: 100vh; }
+</style>
+<script>
+  // Before anything loads: collect what goes wrong, and pin the clock so screenshots repeat.
+  window.__errors = [];
+  const note = (m) => window.__errors.push(String(m).slice(0, 300));
+  addEventListener("error", (e) => note(e.message || e.error || "error"));
+  addEventListener("unhandledrejection", (e) => note(e.reason?.stack || e.reason || "rejected promise"));
+  const realError = console.error.bind(console);
+  console.error = (...a) => { note(a.join(" ")); realError(...a); };
+  (() => {
+    const Real = Date, base = new Real(2026, 11, 6, 21, 13, 0).getTime(), t0 = performance.now();
+    const now = () => base + (performance.now() - t0);
+    function Fake(...a) { return a.length ? new Real(...a) : new Real(now()); }
+    Fake.prototype = Real.prototype; Fake.now = now; Fake.parse = Real.parse; Fake.UTC = Real.UTC;
+    window.Date = Fake;
+  })();
+</script>
+</head>
+<body>
+<ramka-app></ramka-app>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  const opts = {
+    ui: q.get("ui") === "dashboard" ? "dashboard" : "ambient",
+    page: q.get("page") || "home",
+    placement: q.get("placement") || "far",
+    theme: q.get("theme") === "light" ? "light" : "dark",
+    rotate: q.get("rotate") === "1" ? "on" : "off",
+    look: q.get("look") || "",    // the screen's look helper
+    rotation: q.get("screen") || "",
+    list: q.get("rotation") || "",
+    calendar: q.get("calendar") || "",
+  };
+  // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
+  // and the clock's right edge from the screen's right edge, both the mode's inset token, and the
+  // content's outer edges (the page's body) the same. The figures go into a meta tag, so the browser
+  // check compares them across every screen and page of a mode.
+  function headerInset(root) {
+    const stage = root.querySelector(".stage"), top = root.querySelector(".top"), h1 = root.querySelector(".top h1"), time = root.querySelector(".top .time");
+    const body = root.querySelector(".page > .body"), rail = root.querySelector(".side");
+    if (!stage || !h1 || !time || !body) return ["header: no stage, title, clock or body"];
+    const ui = stage.dataset.ui, s = stage.getBoundingClientRect();
+    const left = ui === "dashboard" && rail ? rail.getBoundingClientRect().right : s.left;
+    // The title's text box (the h1 may be wider than its text); a screen without a title (the photo) has none.
+    const range = document.createRange(); range.selectNodeContents(h1);
+    const t = range.getBoundingClientRect(), c = time.getBoundingClientRect(), b = body.getBoundingClientRect();
+    const token = parseFloat(getComputedStyle(stage).getPropertyValue(ui === "ambient" ? "--inset-amb" : "--inset-dash"));
+    const r1 = (v) => Math.round(v * 10) / 10;
+    // The header's items, left to right: the title, then the right side's (pill, Controls or switch, weather, clock).
+    // A title cut short with an ellipsis ends where its h1 does.
+    const h = h1.getBoundingClientRect();
+    const tt = { left: t.left, right: Math.min(t.right, h.right), bottom: t.bottom, width: t.width };
+    const items = [h1.textContent.trim() ? tt : null, ...[...top.querySelectorAll(".right > *")].map((e) => e.getBoundingClientRect())].filter((r) => r && r.width);
+    const gaps = items.slice(1).map((r, i) => r1(r.left - items[i].right));
+    const bottom = Math.max(...items.map((r) => r.bottom));
+    const m = { ui, title: h1.textContent.trim() ? r1(t.left - left) : null, clock: r1(s.right - c.right), bodyL: r1(b.left - left), bodyR: r1(s.right - b.right),
+      token, below: r1(b.top - bottom), gaps, clockPx: parseFloat(getComputedStyle(time).fontSize) };
+    const meta = document.createElement("meta");
+    meta.name = "ramka-header"; meta.content = JSON.stringify(m);
+    document.head.append(meta);
+    const out = [];
+    const near = (a, want) => a == null || (Number.isFinite(want) && Math.abs(a - want) <= 1);
+    for (const k of ["title", "clock", "bodyL", "bodyR"]) if (!near(m[k], token)) out.push(`header inset: ${k} ${m[k]} px, the ${ui} inset is ${token} px`);
+    // Negative space: the header's items never touch, and the body keeps its distance from the header.
+    if (gaps.some((g) => g < 12)) out.push(`header crowded: gaps ${gaps.join(", ")} px`);
+    const minBelow = ui === "ambient" ? 20 : 12;
+    if (m.below < minBelow) out.push(`header too close to the content: ${m.below} px (at least ${minBelow})`);
+    return out;
+  }
+  const finish = (extra = []) => {
+    const problems = [...window.__errors, ...extra];
+    document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
+  };
+  try {
+    const config = await (await fetch("./fixture-config.json")).json();
+    if (q.get("nosensor") === "1") config.rooms = [];
+    // ?co2=<n>: the first n rooms also get a CO₂ sensor (Air across the room with several rooms).
+    const co2 = Number(q.get("co2")) || 0;
+    if (co2) config.rooms = config.rooms.map((r, i) => (i < co2 && !r.co2 ? { ...r, co2: `sensor.${r.id}_co2` } : r));
+    // ?rooms=<n>: n rooms with a temperature (the fixture's first, then made-up ones), the CO₂-only rooms kept.
+    const nRooms = Number(q.get("rooms")) || 0;
+    if (nRooms) {
+      const temp = config.rooms.filter((r) => r.temperature), rest = config.rooms.filter((r) => !r.temperature);
+      const EXTRA = ["Guest room", "Bathroom", "Studio", "Attic", "Laundry", "Library", "Pantry", "Gym", "Sauna", "Cellar"];
+      const made = Array.from({ length: Math.max(0, nRooms - temp.length) }, (_, i) => {
+        const id = `extra_${i + 1}`;
+        return { id, name: EXTRA[i % EXTRA.length], temperature: `sensor.${id}_temperature`, humidity: `sensor.${id}_humidity`, co2: null };
+      });
+      config.rooms = [...temp.slice(0, nRooms), ...made, ...rest];
+      if (config.climate?.rooms) config.climate.rooms = [...config.climate.rooms.slice(0, nRooms),
+        ...made.map((r) => ({ name: r.name, temperature: r.temperature, humidity: r.humidity }))];
+    }
+    // ?airrooms=<n>: the fixture's Home and the first n-1 rooms with CO₂.
+    const airRooms = Number(q.get("airrooms")) || 0;
+    if (airRooms > 1) {
+      let left = airRooms - 1;
+      config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
+    }
+    config.screen = { ...config.screen, placement: opts.placement };
+    // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
+    if (q.get("screen") === "plan" && !config.floorplan) {
+      await import("../../../../floorplan/cards/floorplan-card.js");
+      const plan = await (await fetch("../../../../../examples/demo-home/floorplan.json")).json();
+      config.floorplan = { config: { type: "custom:floorplan-card", plan }, layers: ["climate", "plants"] };
+    }
+    const { makeHass } = await import("./fixture-hass.mjs");
+    // The app and its pages: a page registers itself when its module loads.
+    await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
+    const app = document.querySelector("ramka-app");
+    app.setConfig(config);
+    // ?clockw=<weight>: the clock's weight to compare (the page's style wins over the card's :host token).
+    const clockw = q.get("clockw");
+    if (/^[1-9]00$/.test(clockw ?? "")) app.style.setProperty("--w-clock", clockw);
+    // ?music=paused: the player paused, so Ambient shows its screen instead of the music takeover;
+    // ?music=idle: nothing plays at all; ?music=tv: a TV app without a cover, with media-screen's logo
+    // for it (a plain placeholder picture: the catalog ships no app logo).
+    const music = q.get("music");
+    const tvLogos = { "Film app": "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="8" y="22" width="84" height="56" rx="10" fill="#c43"/><path d="M42 36l22 14-22 14z" fill="#fff"/></svg>') };
+    const pausePlayer = (h) => { if (music === "tv") { const states = { ...h.states };
+        for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = { state: "playing", attributes: {
+          friendly_name: states[id].attributes?.friendly_name, volume_level: 0.3, media_title: "Film app", source: "Amplifier · TV (Box)" } };
+        // media-screen's listening sensor carries the home's logos (SPEC-068).
+        states["sensor.screen_listening"] = { state: "on", attributes: { component: "media-screen", media_player: config.media?.player, logos: tvLogos } };
+        return { ...h, states }; }
+      if (music !== "paused" && music !== "idle") return h;
+      const states = { ...h.states };
+      for (const id of Object.keys(states)) if (id.startsWith("media_player.")) states[id] = music === "idle" ? { state: "idle", attributes: { friendly_name: states[id].attributes?.friendly_name } } : { ...states[id], state: "paused" };
+      for (const id of Object.keys(states)) if (id.startsWith("binary_sensor.") && id.endsWith("_media_playing")) states[id] = { ...states[id], state: "off" };
+      return { ...h, states }; };
+    // ?attn=<n>: n attention items (the first a CO₂ item, then wind warnings), for the pill.
+    const attn = Number(q.get("attn")) || 0;
+    const withAttn = (h) => { if (!attn || !config.attention) return h;
+      const items = Array.from({ length: attn }, (_, i) => i === 0
+        ? { key: "air_home", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Home", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" }
+        : { key: `w${i}`, icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "attn", since: "2026-12-06T20:00:00Z" });
+      return { ...h, states: { ...h.states, [config.attention]: { state: String(attn), attributes: { items } } } }; };
+    // ?outsideroom=1: the settings page's climate widgets list the rooms and, as a home did, the
+    // outside sensor as one more room; ?voc=<n>: the VOC index.
+    const withOutsideRoom = (h) => { if (q.get("outsideroom") !== "1" || !config.climate?.widgets) return h;
+      const rooms = [...config.climate.rooms.slice(0, 4).map((r) => ({ type: "temperature", label: r.name, main: r.temperature, extra: r.humidity })),
+        { type: "temperature", label: "Balcony", main: config.climate.outside.temperature, extra: config.climate.outside.humidity }];
+      return { ...h, states: { ...h.states, [config.climate.widgets.entity]: { state: String(rooms.length), attributes: { rooms } } } }; };
+    const withVoc = (h) => { const v = q.get("voc"); const t = (config.air?.rooms ?? []).flatMap((r) => r.tiles ?? []).find((x) => x.name === "VOC");
+      return v && t ? { ...h, states: { ...h.states, [t.entity]: { state: v, attributes: {} } } } : h; };
+    // ?cond=<condition>: the weather's state (a real one, "partlycloudy", or any longer text).
+    const withCond = (h) => { const c = q.get("cond"); if (!c) return h;
+      const states = { ...h.states };
+      for (const id of Object.keys(states)) if (id.startsWith("weather.")) states[id] = { ...states[id], state: c };
+      return { ...h, states }; };
+    // ?musicmode=rotation: the music plays as the rotation's `music` step, not as a takeover.
+    const withMusicMode = (h) => { const m = q.get("musicmode"); if (!m || !config.prefix) return h;
+      return { ...h, states: { ...h.states, [`input_select.${config.prefix}_music_mode`]: { state: m, attributes: { options: ["takeover", "rotation"] } } } }; };
+    // ?screen=plan: the demo plan's areas in the registries (the far plan matches rooms by area), each
+    // fixture entity in the area its id starts with; ?plan=busy adds the office's CO₂ past the high
+    // limit, an open bedroom window and a thirsty plant in the office.
+    const withPlanAreas = (h) => { if (q.get("screen") !== "plan") return h;
+      const plan = config.floorplan?.config?.plan; if (!plan) return h;
+      const areaIds = plan.floors[0].rooms.map((r) => r.area_id);
+      const ALIAS = { hall: "hallway" };
+      const extra = q.get("plan") === "busy" ? { "sensor.office_co2": { state: "1350", attributes: { device_class: "carbon_dioxide" } },
+        "binary_sensor.bedroom_window": { state: "on", attributes: { device_class: "window" } }, "plant.ficus": { state: "problem", attributes: {} } } : {};
+      const states = { ...h.states, ...extra };
+      const areaOf = (id) => { const o = id.split(".")[1]; if (id === "plant.ficus") return "office";
+        return areaIds.find((a) => o === a || o.startsWith(a + "_")) ?? ALIAS[Object.keys(ALIAS).find((k) => o.startsWith(k + "_"))]; };
+      const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, area_id: areaOf(id) ?? null }]).filter(([, r]) => r.area_id));
+      const areas = Object.fromEntries(areaIds.map((a) => [a, { area_id: a, name: (a[0].toUpperCase() + a.slice(1)).replace(/_/g, " ") }]));
+      return { ...h, states, entities, areas, devices: {} }; };
+    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
+    app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
+    // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
+    if (opts.rotation && !opts.list) app._page?.handle.screen?.(1);
+    // ?up=<n>: n moves up through the rotation list (e.g. to its music step).
+    for (let i = 0; i < (Number(q.get("up")) || 0); i += 1) app._page?.handle.screen?.(1);
+    // ?view=<n>: n steps to the left through the screen's views.
+    for (let i = 0; i < (Number(q.get("view")) || 0); i += 1) app._onSwipe("left");
+    // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
+    await new Promise((r) => setTimeout(r, 2500));
+    const extra = [];
+    const width = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > width) extra.push(`document scrolls horizontally (${document.documentElement.scrollWidth} > ${width})`);
+    const walk = (root, out) => {
+      for (const el of root.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
+        if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
+        if (el.shadowRoot) walk(el.shadowRoot, out);
+      }
+    };
+    const over = [];
+    walk(document, over);
+    if (over.length) extra.push(`overflows horizontally: ${over.slice(0, 3).join("; ")}`);
+    // Across the room the Inside and Air cards fit their values to the card: every text and the
+    // 24 hours lie wholly inside the card's padding box, and no text is cut short in its own box.
+    const cut = [];
+    const clip = (root) => {
+      for (const host of root.querySelectorAll("*")) {
+        if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
+          const c = host.getBoundingClientRect();
+          if (!c.height) continue;
+          for (const el of host.shadowRoot.querySelectorAll("*")) {
+            const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!own && !el.matches("svg.spark")) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = `${host.dataset.go} ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
+            if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card`);
+            else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
+              && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
+          }
+        }
+        // The Air screen (pages/ambient-air.js): every text and the curves inside their tile (else the
+        // screen), none cut short.
+        if (host.classList?.contains("asa")) {
+          for (const el of host.querySelectorAll("*")) {
+            const c = (el.parentElement.closest(".asa-tile") ?? host).getBoundingClientRect();
+            const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!own && !el.matches("svg.crv")) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = `air screen ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
+            const box = (b) => `${Math.round(b.left)},${Math.round(b.top)}..${Math.round(b.right)},${Math.round(b.bottom)}`;
+            if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card (${box(r)} in ${box(c)})`);
+            else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
+              && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
+          }
+        }
+        // The Climate screen (pages/ambient-climate.js): every text, the curves and the chart inside
+        // its tile (else the screen), none cut short.
+        if (host.classList?.contains("asc")) {
+          for (const el of host.querySelectorAll("*")) {
+            const c = (el.parentElement.closest(".asc-tile") ?? host).getBoundingClientRect();
+            const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!own && !el.matches("svg.crv, svg.one-c")) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = `climate screen ${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 24)}"`;
+            const box = (b) => `${Math.round(b.left)},${Math.round(b.top)}..${Math.round(b.right)},${Math.round(b.bottom)}`;
+            if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${name} outside its card (${box(r)} in ${box(c)})`);
+            else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
+              && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
+          }
+        }
+        if (host.shadowRoot) clip(host.shadowRoot);
+      }
+    };
+    clip(document);
+    if (cut.length) extra.push(`clipped: ${cut.slice(0, 3).join("; ")}`);
+    extra.push(...headerInset(app.shadowRoot));
+    finish(extra);
+  } catch (e) {
+    finish([e?.stack || e]);
+  }
+</script>
+</body>
+</html>

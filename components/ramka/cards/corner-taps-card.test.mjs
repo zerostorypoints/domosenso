@@ -332,3 +332,19 @@ test("the reload button reloads only on a change after the page's baseline state
   card.hass = { ...hass };
   assert.equal(reloads.length, 1);
 });
+
+test("with reload_path a press goes to that path first (a Ramka NG start page), then reloads", () => {
+  const log = [];
+  const push = window.history.pushState;
+  window.history.pushState = (s, t, path) => log.push(["push", path]);
+  window.location.reload = () => log.push(["reload"]);
+  delete window.__cornerTapsReloadSeen;
+  try {
+    const { card, hass } = makeCard({ reload: "input_button.ramka_reload", reload_path: "/ramka-start-en/wall" }, "ambient",
+      { "input_button.ramka_reload": { state: "2026-12-07T10:00:00" } });
+    assert.deepEqual(log, []);
+    hass.states["input_button.ramka_reload"] = { state: "2026-12-07T10:05:00" };
+    card.hass = { ...hass };
+    assert.deepEqual(log, [["push", "/ramka-start-en/wall"], ["reload"]]);
+  } finally { window.history.pushState = push; delete window.__cornerTapsReloadSeen; }
+});

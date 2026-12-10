@@ -1,0 +1,55 @@
+// The shell's line icons (the v13 prototype's set), drawn in currentColor. `icon(name)` gives the
+// <svg>; an attention item's Material Design name (mdi:…) maps onto the nearest of these.
+const PATHS = {
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  controls: '<path d="M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="19" cy="15" r="2"/>',
+  climate: '<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/>',
+  air: '<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  photos: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
+  plants: '<path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/>',
+  status: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  ambient: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
+  alert: '<path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h6"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M11 9.5v3M11 14.5v.01"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  fog: '<path d="M7 13a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6"/><path d="M4 17h16M7 20.5h10"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 11a3 3 0 0 1 .5 6.97Z"/>',
+  rain: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+  snow: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 18v.01M12 17v.01M16 18v.01M10 21v.01M14 21v.01"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  // The controls' icons (v13 #p-controls).
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+  blinds: '<path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/>',
+  play: '<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+  prev: '<path d="M18 6v12l-9-6Z" fill="currentColor" stroke="none"/><path d="M6 6v12" stroke-width="2.2"/>',
+  next: '<path d="M6 6v12l9-6Z" fill="currentColor" stroke="none"/><path d="M18 6v12" stroke-width="2.2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+};
+
+export const icon = (name, cls = "i") =>
+  `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] ?? PATHS.alert}</svg>`;
+
+const MDI = {
+  "mdi:molecule-co2": "air", "mdi:air-filter": "air", "mdi:weather-windy": "wind", "mdi:weather-windy-variant": "wind",
+  "mdi:battery-alert": "battery", "mdi:battery-alert-variant-outline": "battery", "mdi:thermometer": "climate",
+  "mdi:leaf": "plants", "mdi:sprout": "plants", "mdi:calendar": "calendar", "mdi:music": "music",
+};
+export const mdiIcon = (mdi) => icon(MDI[mdi] ?? "alert");
+
+const WEATHER = {
+  "sunny": "sun", "clear-night": "ambient", "fog": "fog", "cloudy": "cloud", "partlycloudy": "cloud",
+  "rainy": "rain", "pouring": "rain", "snowy": "snow", "snowy-rainy": "snow", "hail": "snow",
+  "lightning": "bolt", "lightning-rainy": "bolt", "windy": "wind", "windy-variant": "wind",
+};
+export const weatherIcon = (condition) => icon(WEATHER[condition] ?? "cloud");

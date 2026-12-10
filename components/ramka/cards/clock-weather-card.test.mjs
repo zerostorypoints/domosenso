@@ -325,3 +325,36 @@ test("the warning line is one line with an ellipsis, as the condition's", () => 
   const css = card => card.shadowRoot.querySelector("style").textContent;
   assert.match(css(makeCard({ lang: "en" })), /\.cond, \.cond2 \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/);
 });
+
+// ---- SPEC-070: a screen that cannot wake, said on the wall ----
+
+const PROBLEM = "binary_sensor.ramka_screen_client_problem";
+
+test("health: the condition line says the screen cannot wake; since when leads the line below", () => {
+  const states = { [PROBLEM]: { state: "on", attributes: {}, last_changed: "2026-10-24T07:38:00Z" } };
+  for (const [lang, text, below] of [["en", "Screen won't wake", /^since 09:38 · Partly cloudy · /],
+                                     ["de", "Bildschirm bleibt dunkel", /^seit 09:38 · Teilweise bewölkt · /],
+                                     ["pl", "Ekran się nie wybudza", /^od 09:38 · Częściowe zachmurzenie · /]]) {
+    const card = makeCard({ lang, states, config: { health: PROBLEM } });
+    const line = q(card, ".cond");
+    assert.equal(line.textContent, text, lang);
+    assert.ok(line.classList.contains("warn"));
+    assert.equal(line.style.color, "var(--error-color)");
+    assert.match(q(card, ".cond2").textContent, below, lang);
+  }
+});
+
+test("health: off, unknown or not configured leaves the condition", () => {
+  for (const state of ["off", "unknown", "unavailable"]) {
+    const card = makeCard({ lang: "en", states: { [PROBLEM]: { state, attributes: {} } }, config: { health: PROBLEM } });
+    assert.equal(q(card, ".cond").textContent, "Partly cloudy", state);
+  }
+  const card = makeCard({ lang: "en", states: { [PROBLEM]: { state: "on", attributes: {} } } });
+  assert.equal(q(card, ".cond").textContent, "Partly cloudy");
+});
+
+test("health: without last_changed the line below has no time", () => {
+  const card = makeCard({ lang: "en", states: { [PROBLEM]: { state: "on", attributes: {} } }, config: { health: PROBLEM } });
+  assert.equal(q(card, ".cond").textContent, "Screen won't wake");
+  assert.match(q(card, ".cond2").textContent, /^Partly cloudy · /);
+});

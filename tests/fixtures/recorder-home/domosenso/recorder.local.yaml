@@ -1,0 +1,6 @@
+# This instance only.
+exclude:
+  entities:
+    - sensor.photo_frame_name
+  domains:
+    - media_player

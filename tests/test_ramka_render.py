@@ -21,12 +21,47 @@ def demo_inputs() -> dict:
     return yaml.safe_load(DEMO_INPUTS.read_text(encoding="utf-8"))
 
 
+def without_frontend_condition(package):
+    """The package as the classic frontend runs it: SPEC-072's `_frontend` condition (true under classic,
+    first in the movers' conditions or sequence, rendered only with a tablet NG screen) taken out, so the
+    classic tests read the same structure with and without `ng`. tests/test_ramka_ng.py checks where it is."""
+    if not isinstance(package, dict):
+        return package
+    first = lambda items: (isinstance(items, list) and items and isinstance(items[0], dict)
+                           and items[0].get("condition") == "template"
+                           and "_frontend', 'ng')" in str(items[0].get("value_template")))
+    for script in (package.get("script") or {}).values():
+        if first(script.get("sequence")):
+            script["sequence"] = script["sequence"][1:]
+    # script.<p>_screen_show's NG branch: an `if` on `_frontend` is first, the classic sequence follows.
+    show = (package.get("script") or {}).get("ramka_screen_show")
+    if show and show["sequence"] and "if" in show["sequence"][0] and "_frontend" in str(show["sequence"][0]["if"]):
+        show["sequence"] = show["sequence"][1:]
+    for automation in package.get("automation") or []:
+        if first(automation.get("conditions")):
+            automation["conditions"] = automation["conditions"][1:]
+    return package
+
+
 def render(tmp_path, inputs) -> dict[str, object]:
     out = tmp_path / "out"
     dr.render_component(COMP, inputs, out)
     # libyaml: the pure-Python loader takes most of a render test's time on these files.
-    return {p.name: yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
-            for p in sorted(out.glob("*.yaml"))}
+    files = {p.name: yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+             for p in sorted(out.glob("*.yaml"))}
+    if "package.yaml" in files:
+        files["package.yaml"] = without_frontend_condition(files["package.yaml"])
+    for name in [n for n in files if n.startswith("ramka-preview.")]:
+        files[name] = without_ng_previews(files[name])
+    return files
+
+
+def without_ng_previews(dashboard):
+    """The preview dashboard without its Ramka NG views (path ng-<screen>, rendered only with `ng`), so
+    the classic tests read the same views with and without `ng`. tests/test_ramka_ng.py checks them."""
+    if not isinstance(dashboard, dict) or not isinstance(dashboard.get("views"), list):
+        return dashboard
+    return {**dashboard, "views": [v for v in dashboard["views"] if not str(v.get("path", "")).startswith("ng-")]}
 
 
 def texts(tmp_path, inputs) -> dict[str, str]:
@@ -89,8 +124,9 @@ def as_list(value):
 
 def test_demo_renders_three_dashboards_package_and_private_assistant_bindings(demo):
     # The preview is on by default (preview_dashboard: true).
-    assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview")
-                                           for lang in LANGS)}
+    # The demo home has `ng` (SPEC-072): also the NG and start dashboards.
+    assert set(demo) == {"package.yaml", "assistant-bindings.yaml", *(f"{name}.{lang}.yaml" for name in ("dashboard", "ramka-settings", "ramka-preview",
+                                           "ramka-ng", "ramka-start") for lang in LANGS)}
     assert set(demo["assistant-bindings.yaml"]) == {"subjects", "policies"}
     package = demo["package.yaml"]
     for domain in ("input_select", "input_boolean", "input_number", "timer", "input_button", "script", "automation", "template"):
@@ -366,7 +402,7 @@ def test_prefix_names_every_helper(tmp_path):
 
 def template_entities(block):
     """A template block's entity lists: a trigger-based block's `triggers` are not entities."""
-    return [entities for kind, entities in block.items() if kind != "triggers"]
+    return [entities for kind, entities in block.items() if kind not in ("triggers", "variables")]
 
 
 def defined_entities(package) -> set[str]:
@@ -435,12 +471,26 @@ def test_demo_list_items_carry_a_room_slug():
 
 
 def test_room_slugs_do_not_change_the_render(tmp_path):
-    """`room:` is the join key for scenes (scenes/README.md); the templates ignore it."""
+    """`room:` is the join key for scenes (scenes/README.md); the templates ignore it, but for Ramka NG's
+    lights and covers, which carry it (the Home page shows the screen's room's devices)."""
     without = demo_inputs()
     for key in ROOM_LISTS:
         for item in without[key]:
             item.pop("room")
-    assert texts(tmp_path / "with", demo_inputs()) == texts(tmp_path / "without", without)
+    ng = lambda name: name.startswith("ramka-ng.")
+    with_room, without_room = texts(tmp_path / "with", demo_inputs()), texts(tmp_path / "without", without)
+    # The preview's NG views hold the same cards as the NG dashboard: compared there, below.
+    classic = lambda files: {k: (without_ng_previews(yaml.safe_load(v)) if k.startswith("ramka-preview.") else v)
+                             for k, v in files.items() if not ng(k)}
+    assert classic(with_room) == classic(without_room)
+    for name in filter(ng, with_room):
+        a, b = yaml.safe_load(with_room[name]), yaml.safe_load(without_room[name])
+        for view_a, view_b in zip(a["views"], b["views"]):
+            card_a, card_b = view_a["cards"][0], view_b["cards"][0]
+            for key in ("lights", "covers"):
+                assert [i.pop("room") for i in card_a[key]] == [i["room"] for i in demo_inputs()[key]]
+                assert [i.pop("room") for i in card_b[key]] == [None] * len(card_b[key])
+        assert a == b
 
 
 # ---- 0.2.0: optional pages and the screen (SPEC-011 sections 6.2, 7.4) ------------------------
@@ -1016,7 +1066,7 @@ def ha_value(template, **kwargs):
 
 def helpers(package) -> dict[str, dict]:
     return {f"{domain}.{key}": value or {} for domain in ("input_boolean", "input_number", "input_select")
-            for key, value in (package.get(domain) or {}).items()}
+            for key, value in (package.get(domain) or {}).items() if "_ng_" not in key}  # Ramka NG helpers: tests/test_ramka_ng.py
 
 
 def reset_script(package):
@@ -1104,7 +1154,7 @@ def plain(tmp_path_factory):
 
 def expand(pattern: str) -> set[str]:
     """`a_{b,c}` -> {a_b, a_c}; <prefix> -> ramka."""
-    pattern = pattern.replace("<prefix>", "ramka")
+    pattern = pattern.replace("<prefix>", "ramka").replace("<s>", "{wall,ipad}")
     match = re.search(r"\{([^{}]*)\}", pattern)
     if not match:
         return {pattern}
@@ -1126,7 +1176,9 @@ def test_settings_helpers_stable_ids(plain, demo):
                                 re.split(r",\s*(?![^{]*\})", manifest["provides"]["automations"].split(", with")[0])))
     rendered = defined_entities(demo["package.yaml"])
     assert {e for e in rendered if not e.startswith("automation.")} <= provided
-    assert {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")} - {"ramka_charger_failed", "ramka_battery_hot", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} <= automations
+    automations_rendered = {e.split(".", 1)[1] for e in rendered if e.startswith("automation.")}
+    # The NG automations (SPEC-072) are listed after "with ng also" in the manifest.
+    assert automations_rendered - {"ramka_charger_failed", "ramka_battery_hot", "ramka_screen_client_failed", "ramka_music_watching", "ramka_music_eq_load", "ramka_music_strip_palette_sync"} - {e for e in automations_rendered if e.startswith("ramka_ng_")} <= automations
     assert "with music_visual also <prefix>_music_watching, <prefix>_music_eq_load and <prefix>_music_strip_palette_sync," in manifest["provides"]["automations"]
     assert "audition" not in json.dumps(manifest["provides"]) and "audition" not in json.dumps(demo["package.yaml"])
 
@@ -1372,9 +1424,10 @@ def test_fallbacks_equal_the_defaults(tmp_path, demo):
     for text, defaults in cases:
         found = FALLBACK.findall(text)
         assert {e for e, _ in found} >= {f"input_number.ramka_{k}" for k in PRESENCE_NUMBERS}
-        # State helpers (the plant page on screen) are no settings and have no default.
+        # State helpers (the plant page on screen) are no settings and have no default; nor are the NG
+        # screens' helpers (SPEC-072), seeded by their own automation.
         for entity, fallback in found:
-            if entity not in STATE_HELPERS:
+            if entity not in STATE_HELPERS and "_ng_" not in entity:
                 assert float(fallback) == float(defaults[entity]), entity
 
 
@@ -1839,8 +1892,10 @@ NOT_CONFIGURED = [("climate", "climate"), ("air", "air"), ("plants", "plants"), 
 
 def settings_views(dashboard, subviews=False) -> dict[str, dict]:
     """A dashboard's views by path; the settings pages only, unless `subviews`: a sub-view (the music
-    sensor's, SPEC-025) is no page of its own, no tab, no preview tab, no page Reset of the table."""
-    return {view["path"]: view for view in dashboard["views"] if subviews or not view.get("subview")}
+    sensor's, SPEC-025) is no page of its own, no tab, no preview tab, no page Reset of the table. The
+    Ramka NG page (path ng, with `ng`) is left out: its own rules are tests/test_ramka_ng.py's."""
+    return {view["path"]: view for view in dashboard["views"]
+            if (subviews or not view.get("subview")) and view["path"] != "ng"}
 
 
 def view_cards(view):
@@ -1904,7 +1959,7 @@ def test_settings_dashboard_pages_per_language(demo):
         t = settings_texts(lang)
         assert dashboard["title"] == t["ui.settings.title"]
         assert "kiosk_mode" not in dashboard
-        assert [v["path"] for v in dashboard["views"]] == SETTINGS_PAGES[:-1] + [LIVE_VIEW, SENSOR_VIEW, "about"], lang
+        assert [v["path"] for v in dashboard["views"]] == SETTINGS_PAGES[:-1] + [LIVE_VIEW, SENSOR_VIEW, "ng", "about"], lang
         for view in settings_views(dashboard).values():
             assert view["title"] == t[f"ui.settings.pages.{view['path']}"], (lang, view["path"])
             assert view["type"] == "sections" and "theme" not in view
@@ -4690,7 +4745,7 @@ def test_start_requires_an_explicit_screen_policy_receipt(demo):
     wake = automation(demo["package.yaml"], "reconcile_after_start")["actions"][-1]["choose"][0]
     call = next(n for n in walk(wake) if n.get("action") == "script.ramka_screen_on")
     assert call.get("response_variable") == "screen_policy_result", "a busy single script returns without sending"
-    finish = demo["package.yaml"]["script"]["ramka_screen_on"]["sequence"][-2:]
+    finish = demo["package.yaml"]["script"]["ramka_screen_send"]["sequence"][-2:]
     assert finish[0]["variables"]["screen_policy_response"] == {"sent": True}
     assert finish[1]["response_variable"] == "screen_policy_response"
 
@@ -4727,7 +4782,7 @@ def test_wake_package_default_preserves_companion_condition(tmp_path, demo, targ
     inputs["tablet_wake_package"] = target
     actual = render(tmp_path, inputs)
     assert actual == demo
-    wake = actual["package.yaml"]["script"]["ramka_screen_on"]["sequence"][-3]
+    wake = actual["package.yaml"]["script"]["ramka_screen_send"]["sequence"][-3]
     assert wake["then"][0]["data"]["data"]["package_name"] == "io.homeassistant.companion.android"
     assert wake["if"][0]["conditions"][0]["state"] == ["foreground", "top_sleeping"]
 
@@ -4737,7 +4792,7 @@ def test_wake_package_launches_selected_app_without_companion_importance(tmp_pat
     inputs["tablet_wake_package"] = "com.domosenso.frame"
     actual = render(tmp_path, inputs)
     expected = copy.deepcopy(demo)
-    expected["package.yaml"]["script"]["ramka_screen_on"]["sequence"][-3] = {
+    expected["package.yaml"]["script"]["ramka_screen_send"]["sequence"][-3] = {
         "action": inputs["tablet_device"]["notify"],
         "data": {"message": "command_launch_app", "data": {"package_name": "com.domosenso.frame"}},
     }
@@ -4983,6 +5038,12 @@ def test_hifisync_opt_in_only_enriches_the_live_player_gesture_card(tmp_path):
             "view": "binary_sensor.ramka_music_view",
         }
         assert enabled[key] == original[key]
+        # Ramka NG's media carries the same switch (pages plan, Task 1).
+        ng = f"ramka-ng.{lang}.yaml"
+        for view in enabled[ng]["views"]:
+            assert view["cards"][0]["media"].pop("hifisync") == {"enabled": True, "listeners": None}
+        for view in original[ng]["views"]:
+            assert view["cards"][0]["media"].pop("hifisync") == {"enabled": False, "listeners": None}
     assert enabled == original
 
 
@@ -5539,41 +5600,24 @@ def test_screen_show_photos_shows_the_series_photo(demo):
     assert ha(cond["value_template"], screen="air") == "False"
 
 
-# ---- a pause holds the page, its views keep turning (SPEC-026, 2026-12-05) -------------------------
+# ---- a pause holds the page and its view (SPEC-026, amendment of 2026-12-07) ----------------------
 
 
-def test_paused_views_ticker_steps_the_views_while_paused(demo):
+def test_a_pause_turns_no_views(demo):
     package = demo["package.yaml"]
-    script = package["script"]["ramka_paused_views"]
-    assert script["mode"] == "restart"
-    [loop] = script["sequence"]
-    assert {c["entity_id"]: c["state"] for c in loop["repeat"]["while"]} == {
-        "input_select.ramka_mode": "ambient", "input_boolean.ramka_paused": "on", "binary_sensor.ramka_music_view": "off"}
-    delay = next(s for s in loop["repeat"]["sequence"] if "delay" in s)["delay"]["seconds"]
-    states = {"input_number.ramka_photo_s": "7", "input_number.ramka_plants_page_s": "9", "input_variable": ""}
-    assert [ha(delay, states=states, page=p) for p in ("photos", "plants", "status")] == ["7", "9", "5"]
-    [step] = [s for s in loop["repeat"]["sequence"] if "if" in s]
-    [choose] = step["then"]
-    assert choose["default"] == [{"action": "script.ramka_view_step", "data": {"step": 1, "ticker": True}}]
-    [pages] = [c["value_template"] for c in step["if"] if c["condition"] == "template" and "page in" in c["value_template"]]
-    here = lambda page: {"input_select.ramka_ambient": page}
-    assert ha(pages, states=here("photos"), page="photos") == "True"
-    assert ha(pages, states=here("status"), page="status") == "False"
-    assert ha(pages, states=here("air"), page="photos") == "False"   # the page changed during the wait
+    # Nothing starts a ticker any more: no automation, and view_step does not start one.
+    assert not [a for a in package["automation"] if a["id"] == "ramka_paused_views"]
+    step = package["script"]["ramka_view_step"]
+    assert "script.ramka_paused_views" not in json.dumps(step)
+    # Paused, a step by hand changes the view and does not restart the loop.
+    for turn_on in [s for s in walk(step["sequence"]) if s.get("action") == "script.turn_on"]:
+        assert turn_on["target"]["entity_id"] == "script.ramka_ambient_loop"
+    assert "ticker" in step["fields"]   # accepted, ignored, until 0.38.0
 
 
-def test_paused_views_automation_runs_and_stops_the_ticker(demo):
-    auto = automation(demo["package.yaml"], "paused_views")
-    [state] = [t for t in auto["triggers"] if t["trigger"] == "state"]
-    assert set(state["entity_id"]) == {"input_boolean.ramka_paused", "input_select.ramka_ambient", "input_select.ramka_mode",
-                                       "binary_sensor.ramka_music_view"}
-    [choice] = auto["actions"]
-    assert choice["then"] == [{"action": "script.turn_on", "target": {"entity_id": "script.ramka_paused_views"}}]
-    assert choice["else"] == [{"action": "script.turn_off", "target": {"entity_id": "script.ramka_paused_views"}}]
-    step = demo["package.yaml"]["script"]["ramka_view_step"]
-    assert "ticker" in step["fields"]
-    [restart] = [s for s in step["sequence"] if "if" in s and s["then"][0]["target"]["entity_id"] == "script.ramka_paused_views"]
-    assert ha(restart["if"][1]["value_template"], ticker=True) == "False" and ha(restart["if"][1]["value_template"]) == "True"
+def test_paused_views_is_a_no_op_bridge(demo):
+    script = demo["package.yaml"]["script"]["ramka_paused_views"]
+    assert [list(s) for s in script["sequence"]] == [["stop"]]
 
 
 def test_no_paused_views_without_a_page_with_views(tmp_path):
@@ -5582,24 +5626,6 @@ def test_no_paused_views_without_a_page_with_views(tmp_path):
         inputs.pop(key, None)
     package = render(tmp_path, inputs)["package.yaml"]
     assert "ramka_paused_views" not in json.dumps(package)
-
-
-def test_paused_photos_take_a_new_series_when_one_ends(demo):
-    loop = demo["package.yaml"]["script"]["ramka_paused_views"]["sequence"][0]["repeat"]["sequence"]
-    [step] = [s for s in loop if "if" in s]
-    [photos] = step["then"][0]["choose"]
-    seq = photos["sequence"]
-    # The next index without a wrap (the series' end is index == count), then photo_show picks a new series.
-    event = next(s for s in seq if "event" in s)["event_data"]["index"]
-    attrs = {"sensor.ramka_photo_series": {"index": 4, "photos": list("abcde")}}
-    index = ha_value(next(s for s in seq if "variables" in s)["variables"]["index"], attrs=attrs)
-    assert index == 4 and ha(event, index=index) == "5"
-    assert seq[-1] == {"action": "script.ramka_photo_show"}
-    show = demo["package.yaml"]["script"]["ramka_photo_show"]["sequence"][0]
-    assert ha(show["if"][0]["value_template"], attrs={"sensor.ramka_photo_series": {"index": 5, "photos": list("abcde")}}) == "True"
-    assert show["then"] == [{"action": "script.ramka_photo_series_new"}]
-    air = automation(demo["package.yaml"], "paused_views")["triggers"]
-    assert {"trigger": "state", "entity_id": "timer.ramka_air_trend", "to": "idle"} in air or "air" not in str(air)
 
 
 def test_dishwasher_tile_gets_an_optional_status_hold(tmp_path):
@@ -5651,3 +5677,80 @@ def test_tiled_controls_and_grouped_status_share_the_appliance_bindings(tmp_path
     assert "Dom" in headings
     assert not any(node.get("type") == "light-brightness" for node in walk(result))
     assert not any(node.get("name") in {"Wszystkie rozwiń", "Wszystkie zwiń"} for node in walk(result))
+
+
+# ---- 0.37.0: the screen client check (SPEC-070) -------------------------------------------------
+
+
+def test_screen_on_guards_the_send_and_records_the_result(demo):
+    """A lost push channel makes every notify call raise; screen_on records it and raises again."""
+    scripts = demo["package.yaml"]["script"]
+    guard = scripts["ramka_screen_on"]["sequence"]
+    attempt = next(n for n in guard if n.get("continue_on_error") is True)
+    assert attempt["sequence"][0]["action"] == "script.ramka_screen_send"
+    assert attempt["sequence"][1]["variables"]["screen_send_failed"] is False
+    [event] = [n for n in walk(guard) if n.get("event") == "ramka_screen_client"]
+    assert event["event_data"]["source"] == "screen_on"
+    errors = [n for n in walk(guard) if n.get("error") is True]
+    assert errors, "the guard's own run ends with an error, visible in its trace"
+    [receipt] = [n for n in walk(guard) if n.get("response_variable") == "screen_send_result"]
+    assert "stop" in receipt
+    # The send keeps every Companion command and the skip while no tablet is registered.
+    send = scripts["ramka_screen_send"]["sequence"]
+    assert "battery_level is not none" in send[0]["value_template"]
+    assert not any(n.get("action") == "script.ramka_screen_on" for n in walk(send))
+
+
+def test_probe_sends_a_harmless_command_and_records_it(demo):
+    probe = demo["package.yaml"]["script"]["ramka_screen_client_probe"]["sequence"]
+    notify = demo_inputs()["tablet_device"]["notify"]
+    [call] = [n for n in walk(probe) if n.get("action") == notify]
+    assert call["data"] == {"message": "command_update_sensors"}
+    assert probe[-1]["event"] == "ramka_screen_client" and probe[-1]["event_data"]["source"] == "probe"
+    auto = automation(demo["package.yaml"], "screen_client_probe")
+    assert auto["triggers"][0] == {"trigger": "time_pattern", "minutes": "/5"}
+    assert auto["actions"][-1]["action"] == "script.ramka_screen_client_probe"
+
+
+def test_screen_client_problem_sensor_follows_the_event(demo):
+    triggered = [t for t in demo["package.yaml"]["template"] if "triggers" in t and "binary_sensor" in t]
+    [entry] = [t for t in triggered if t["binary_sensor"][0]["unique_id"] == "ramka_screen_client_problem"]
+    assert entry["triggers"] == [{"trigger": "event", "event_type": "ramka_screen_client"}]
+    sensor = entry["binary_sensor"][0]
+    assert sensor["device_class"] == "problem" and sensor["attributes"]["component"] == "ramka"
+
+
+def test_recovery_probes_then_wakes_a_frame_left_dark(demo):
+    recover = automation(demo["package.yaml"], "screen_client_recover")
+    assert "20" in recover["actions"][0]["repeat"]["until"][0]["value_template"], "10 minutes of 30 s probes"
+    back = automation(demo["package.yaml"], "screen_client_back")
+    assert back["triggers"][0]["from"] == "on" and back["triggers"][0]["to"] == "off"
+    assert back["actions"][-1]["action"] == "script.ramka_screen_on"
+
+
+def test_screen_client_alert_only_with_alert_notify(tmp_path, demo):
+    alert = automation(demo["package.yaml"], "screen_client_failed")
+    assert alert["triggers"][0]["for"] == {"minutes": 15}
+    assert alert["actions"][0]["action"] == demo_inputs()["alert_notify"]
+    inputs = demo_inputs()
+    inputs.pop("alert_notify")
+    package = render(tmp_path, inputs)["package.yaml"]
+    assert not [a for a in package["automation"] if a["id"] == "ramka_screen_client_failed"]
+
+
+def test_screen_client_input_sets_the_intervals(tmp_path):
+    inputs = demo_inputs()
+    inputs["screen_client"] = {"probe_minutes": 10, "retry_minutes": 3, "alert_minutes": 30}
+    package = render(tmp_path, inputs)["package.yaml"]
+    assert automation(package, "screen_client_probe")["triggers"][0]["minutes"] == "/10"
+    assert "6" in automation(package, "screen_client_recover")["actions"][0]["repeat"]["until"][0]["value_template"]
+    assert automation(package, "screen_client_failed")["triggers"][0]["for"] == {"minutes": 30}
+    inputs["screen_client"] = {"probe_minutes": 0}
+    with pytest.raises(dr.RenderError, match="screen_client"):
+        render(tmp_path / "bad", inputs)
+
+
+def test_screen_client_automations_are_listed_as_provided():
+    provides = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))["provides"]
+    for name in ("screen_client_probe", "screen_client_recover", "screen_client_back", "screen_client_failed"):
+        assert name in provides["automations"]

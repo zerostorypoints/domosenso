@@ -1,0 +1,49 @@
+[#
+  The Ramka NG dashboard (SPEC-072): one panel view per screen of the `ng` input, path the screen's id,
+  each holding one custom:ramka-app card (cards/ng/ramka-app.js) with this config:
+    prefix, lang, screen {id, label, placement, room, tablet, stand}, helpers {ui, page, placement,
+    back, approach, rotate, rotation, hidden, theme, font, frontend (the tablet screen only)},
+    attention, weather, rooms [{id, name, temperature, humidity, co2}] (the climate rooms in the
+    inputs' order, then an air room no climate room has), air_limits {raised, high} (null without a
+    CO2 reading), photo {image, series, path: the photo's "<folder>/<file>" text} (null without photo_dir),
+    reload, classic_path (today's Ramka view in this language), start_path (the screen's start page,
+    /ramka-start-<lang>/<id>: where a press of `reload` or the `frontend` select leaving ng goes),
+    devices [{entity, kind: light|cover|player, label}] (the inputs' lights, covers and media player: the Settings page's
+    "Controls on this screen" chips; the `hidden` helper lists the ones left out).
+  Then the pages' sources (pages plan, Task 1), each left out when its input is: lights [{entity, label,
+    room}], lights_all_off, covers [{entity, label, room, status_label}], actions [{entity, label, icon,
+    service, confirm?: HA's question}], timers, media {player, label, service_sensor?, no_skip?,
+    quality_sensor?, source_sensor?, details?, visual?, visual_options? (the now-playing card's `visual`),
+    hifisync {enabled, listeners}}, power_meters [{name, entity, voltage?}] or mains {power, voltage},
+    climate {rooms (the rooms card's), widgets {entity, slots}, thresholds, pressure?, outside?},
+    air {rooms [{label, room, score?, tiles}], policy {reading: [{entity, default}] x2}, colors,
+    trend_events?}, plants (the plants card's), status (the status card's), energy {price, loads},
+    calendar {entities}, photos {image, series, path, albums, count, seconds, index, caption_levels},
+    floorplan {config: the floorplan card, layers}, exit_left (always; default /lovelace/0), kiosk_user.
+  A room's id is the one the attention sensor's air_<id> keys use (_ng.jinja, ng_air_keys).
+  Without `ng.enabled` or without screens it renders empty, and an empty render writes no file.
+  The screens' `room` is checked here against the home's rooms, where they are known (home inputs).
+#]
+[%- from '_home.jinja' import merged as inputs with context -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
+[%- if ng_screens -%]
+[%- from '_ng-app.jinja' import app_card with context -%]
+# Rendered from the Domosenso catalog, component ramka (templates/ramka-ng.lang.yaml.j2),
+# language [[ lang ]]. Edit the inputs and render again rather than editing this file.
+#
+# Ramka NG (SPEC-072): one panel view per screen, each the custom:ramka-app card. A screen opens it
+# at /ramka-ng-[[ lang ]]/<screen id>, or through the start dashboard (ramka-start.[[ lang ]].yaml).
+title: [[ t('ng.admin.ng_title') | yaml ]]
+# kiosk-mode hides header and sidebar for every user, not only kiosk_user: iOS "Add to Home Screen" drops
+# ?kiosk from the URL, so a per-URL switch does not hold there. An admin gets them back with ?disable_km.
+kiosk_mode:
+  kiosk: true
+views:
+[%- for s in ng_screens %]
+  - title: [[ s.label | yaml ]]
+    path: [[ s.id ]]
+    type: panel
+    cards:
+      - [[ app_card(s) | indent(8) ]]
+[%- endfor %]
+[% endif -%]

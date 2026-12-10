@@ -168,6 +168,7 @@ export function liveDishwasherMeasurements(hass, config, cycle) {
   const result = {};
   for (const key of METRICS) {
     const entity = hass.states[config[key]];
+    if (key === "program" && !isProgram(readableState(entity?.state))) continue;
     const value = formatReading(readableState(entity?.state), entity?.attributes);
     if (value !== undefined) result[key] = value;
   }
@@ -196,7 +197,7 @@ function findRun(rows, config, from, finished) {
     if (isRunning(row.state, config)) {
       started ??= Number.isFinite(row.changed) ? row.changed : row.time;
     } else if (started !== undefined) {
-      lastRun = { started, ended: row.time };
+      lastRun = { started, ended: row.time, after: lastRun?.ended ?? from };
       started = undefined;
     }
   }
@@ -204,6 +205,16 @@ function findRun(rows, config, from, finished) {
   if (started !== undefined || !lastRun || lastRun.started < from ||
       lastRun.ended <= lastRun.started || finished - lastRun.ended > MINUTE) return null;
   return lastRun;
+}
+
+// Values an appliance reports when no program is selected, as after a cycle ends (Miele: no_program).
+const NO_PROGRAM = new Set(["no_program", "none"]);
+const isProgram = (state) => state !== undefined && !NO_PROGRAM.has(state.toLowerCase());
+
+// The program is usually chosen before the start, so its row can precede the run; the newest
+// selection since the previous run ended is the one this run used.
+function programReading(rows) {
+  return rows.findLast(({ state }) => isProgram(state))?.state;
 }
 
 function measurement(rows) {
@@ -238,7 +249,9 @@ export async function readDishwasherMeasurements(hass, config, cycle) {
 
   const result = {};
   for (const key of mappings) {
-    const value = measurement(historyRows(history?.[config[key]], run.started, finished));
+    const value = key === "program"
+      ? programReading(historyRows(history?.[config[key]], run.after, finished))
+      : measurement(historyRows(history?.[config[key]], run.started, finished));
     if (value !== undefined) result[key] = value;
   }
   result.duration ??= `${Math.max(1, Math.round((run.ended - run.started) / MINUTE))} min`;

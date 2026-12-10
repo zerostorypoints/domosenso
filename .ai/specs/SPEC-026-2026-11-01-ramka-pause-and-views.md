@@ -123,3 +123,18 @@ turns its plant pages every `plants_page_s`, the air page (several rooms) its ro
   mode is ambient, paused and the music view off, and stops it otherwise (resume, the screen leaving
   ambient, the music). A sideways swipe while paused steps at once and restarts the wait.
 - Resume and the screen off behave as before. Takes the place of "while paused the view stays".
+
+## Amendment (2026-12-07, owner): a pause holds the page and its view
+
+Takes the place of the amendment of 2026-12-05. With the views turning, a pause on the plants page
+left the owner on the page but not on the plant he wanted to read. A pause now holds the page and
+the view on screen until resume, the screen off or a swipe up on the controls.
+
+- Sideways swipes while paused still step to the next or previous view and keep the pause; the view
+  then stays.
+- What breaks: `script.<prefix>_paused_views` (STABLE) no longer turns the views. **Bridge:** for
+  0.37.0 the script stays under its id and does nothing; 0.38.0 removes it. Automation
+  `<prefix>_paused_views` goes now (nothing outside the component starts it). `view_step`'s field
+  `ticker` is accepted and ignored until 0.38.0.
+- Affected: homes with a plants page, a photos page or several air rooms, which see the pause stop
+  turning their views after the update. No input changes.

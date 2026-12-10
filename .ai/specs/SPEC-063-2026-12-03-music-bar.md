@@ -4,6 +4,8 @@
   brainstorming session with the maintainer. **Amendment 2026-12-05, approved 2026-12-06 by the
   maintainer:** screen classes as data and a second class, a 12.3" 1920x720 touch screen on a
   Linux PC (SPEC-064 `screen-host`) driven by a browser (section "Screen classes").
+  **Amendment 2026-12-10, approved 2026-12-10 by the maintainer:** component drawings on the System page as SVG from the
+  HiFiSync catalog, drawn by the bar (section "Component drawings").
 - **Owner's decisions** are marked *(decided)*. Calls made by the author of this spec, open to
   correction, are marked *(author's call)*.
 
@@ -160,6 +162,11 @@ the meta line (quality, source, details such as bit depth and sample rate). Valu
   overview 4 s, component 3 s *(author's call: keep the Ramka's constants)*. Without a room in the
   snapshot, only System. Without HiFiSync (a home with HA only), the right half shows the player's
   own readings large (no drawing) *(author's call, from mockup B)*.
+- A heading (the serif line) longer than two lines is not cut: it moves up one line at a time
+  (1.5 s still, 0.45 s per step) until its last two lines show, which stay 2 s; its turn lasts that
+  long when it is longer than the dwell, and the footer shows that time. Runs of spaces in model
+  names show as one. *(Decided 2026-12-07 on the bench: a horizontal marquee cut letters at the
+  edges and left the second line empty.)*
 
 **States.**
 
@@ -338,6 +345,39 @@ SPEC-064):
   render at 1920x720 from recorded data; touch volume obeys the guards; readability check from
   3 m.
 
+## Component drawings *(amendment 2026-12-10, approved 2026-12-10)*
+
+The System page shows each component's drawing, as the Ramka's HiFiSync page does. Until now it
+showed text only.
+
+- **Source** *(decided 2026-12-10: "SVG z katalogu rysowane na pasku")*: HiFiSync publishes one
+  drawing per catalog element as a public SVG at a stable URL, without a token, the same drawing the
+  Ramka draws (`hifisync-context-drawings.js`). The SVG is self-contained (no CSS classes or
+  variables, no external references), its strokes baked for a fixed box of about 470x400. URL
+  pattern and the snapshot field that carries it: from the HiFiSync side session (pending).
+- **Rendering:** the bar draws the SVG with LVGL's bundled ThorVG (`LV_USE_THORVG`,
+  `_INTERNAL`, `VECTOR_GRAPHIC`, `CANVAS`, `FLOAT`, `MATRIX`) in its own task into an ARGB8888
+  buffer in PSRAM, then swaps it into the page. Measured on the bench unit on 2026-12-07 with a
+  throwaway probe: parse 27-38 ms, draw 70-90 ms per drawing, swap 0.8 ms; internal RAM peak about
+  82 KB, all returned; PSRAM peak about 1.3 MB, no leak; flash about +495 KB (16 MB on the board).
+- **Layout:** the copy column narrows to 400 px; the drawing sits right of it, where the Room page
+  has its top view, and follows the page. A component without a drawing, a failed fetch, an SVG over
+  the size cap or one that does not parse: the page as today, text only *(author's call)*.
+- **Fetch** *(author's call)*: the bar fetches the URL itself over HTTP(S) and keeps each drawing in
+  PSRAM for the life of the model; a new model drops drawings it no longer names. Size cap 64 KB per
+  SVG *(author's call)*. No HA proxy: the drawings are public and the same for every home.
+- **Protocol:** `bar_set_model` gains `drawing` (URL) per System component. Additive within v1;
+  older firmware ignores it, so no version change.
+- **Room:** stays the bar's own top view drawn from `widthM`, `lengthM` and placements. The room
+  raster with a metre-to-pixel transform (Dependencies) is no longer needed.
+- **Releases:** HiFiSync (catalog SVG), then `domosenso_frame` passes `drawing` (minor), then
+  music-bar 0.2.0 (firmware). Each works without the next: no drawing means today's page.
+- **Tests and acceptance:** `domosenso_frame` model tests for `drawing` present, absent and not a
+  URL; firmware package test for the ThorVG flags; on the bench unit, a screenshot of every System
+  page of the home's system with its drawing, one with an unreachable URL and one with a broken SVG
+  (text-only page, no reset), and the heap after 30 minutes of rotation.
+- **Parity:** the bar is adopted by the NAS HA only (decision 2 below); nothing for the tablet.
+
 ## Dependencies
 
 - **SPEC-064 `screen-host`** (merged): the Linux screen device for the 12.3" class; provides
@@ -352,6 +392,8 @@ SPEC-064):
   room a top view (or a projection with a stated transform) with the metre-to-pixel mapping in
   metadata so a device can place a point (x_m, y_m). The bar's System and Room pages wait on it; until
   then the right half runs without drawings (the "HA only" layout).
+- *(Superseded for component drawings by "Component drawings", 2026-12-10: SVG, not raster, and no
+  room image.)*
 - **0.1.0 does not wait for the images** *(author's call)*: it ships with the "HA only" right half
   plus the Room page drawn by the bar from the snapshot's numbers (room outline, placements,
   listeners) as simple shapes; the HiFiSync images replace them in a later release once their

@@ -298,7 +298,7 @@ def test_every_entity_the_demo_dashboard_reads_has_a_state_or_comes_from_the_pac
         created |= {f"{domain}.{key}" for key in package.get(domain) or {}}
     for block in package["template"]:
         for kind, entities in block.items():
-            if kind != "triggers":  # a trigger-based block's triggers, not entities
+            if kind not in ("triggers", "variables"):  # a trigger-based block's triggers, not entities
                 created |= {e["default_entity_id"] for e in entities}
     manifest = yaml.safe_load((REPO / "components" / "ramka" / "component.yaml").read_text(encoding="utf-8"))
     consumed = {c["id"] for c in manifest["consumes"] if "id" in c}

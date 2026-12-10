@@ -1,0 +1,40 @@
+[#
+  The Ramka start dashboard (SPEC-072, "Switching"): one panel view per screen of the `ng` input, path
+  the screen's id, each one custom:ramka-start-card (cards/ng/ramka-start-card.js) that reads the
+  screen's `frontend` select and opens today's Ramka (`classic`) or the screen's Ramka NG view (`ng`).
+  `frontend` is null on a screen without the select (every screen but the tablet's): the card opens
+  Ramka NG. A screen's start page (Companion or Frame app) is set to /ramka-start-<lang>/<screen id>
+  once, by hand, on the device. Without `ng.enabled` or without screens it renders empty, no file.
+#]
+[%- from '_home.jinja' import merged as inputs with context -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet with context -%]
+[%- if ng_screens -%]
+[%- from 'music-source.j2' import bad_path -%]
+[%- set p = inputs.prefix -%]
+[%- set dashboard_path = inputs.dashboard_path | default('dashboard-ramka') -%]
+[%- set dashboard_paths = inputs.dashboard_paths | default({}) -%]
+[%- if dashboard_paths is not mapping -%][[ fail('ramka: dashboard paths must be plain url paths') ]][%- endif -%]
+[%- for path in [dashboard_path] + (dashboard_paths.values() | list) if bad_path(path) -%][[ fail('ramka: dashboard paths must be plain url paths') ]][%- endfor -%]
+[%- set classic_path = '/' ~ dashboard_paths.get(lang, dashboard_path) ~ '/ramka' -%]
+# Rendered from the Domosenso catalog, component ramka (templates/ramka-start.lang.yaml.j2),
+# language [[ lang ]]. Edit the inputs and render again rather than editing this file.
+#
+# Ramka start (SPEC-072): a screen's start page, /ramka-start-[[ lang ]]/<screen id>; it forwards to
+# today's Ramka or to Ramka NG as the screen's frontend select says.
+title: [[ t('ng.admin.start_title') | yaml ]]
+# kiosk-mode hides header and sidebar for every user, not only kiosk_user: iOS "Add to Home Screen" drops
+# ?kiosk from the URL, so a per-URL switch does not hold there. An admin gets them back with ?disable_km.
+kiosk_mode:
+  kiosk: true
+views:
+[%- for s in ng_screens %]
+  - title: [[ s.label | yaml ]]
+    path: [[ s.id ]]
+    type: panel
+    cards:
+      - type: custom:ramka-start-card
+        frontend: [% if s.tablet %]input_select.[[ p ]]_ng_[[ s.id ]]_frontend[% else %]null[% endif %]
+        classic: [[ classic_path | yaml ]]
+        ng: /ramka-ng-[[ lang ]]/[[ s.id ]]
+[%- endfor %]
+[% endif -%]

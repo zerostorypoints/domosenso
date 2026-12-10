@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
@@ -30,6 +30,30 @@ USER_AGENT = "domosenso"
 
 class HATransportError(DomosensoError):
     """An HTTP request failed without a complete response from Home Assistant."""
+
+
+def exchange_refresh_token(url: str, path: Path) -> str:
+    """A short-lived access token for `url` from the refresh token in `path` (JSON with `client_id` and
+    `refresh_token`), as Home Assistant's own login flow does: nothing is created on the instance and the
+    token lives only in memory (SPEC-071). Errors name the file, never its values."""
+    try:
+        fields = json.loads(path.expanduser().read_text())
+        client_id, refresh_token = fields["client_id"], fields["refresh_token"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise DomosensoError(f"{path}: needs a JSON object with client_id and refresh_token") from None
+    body = urlencode({"grant_type": "refresh_token", "client_id": client_id, "refresh_token": refresh_token}).encode()
+    req = urllib.request.Request(url.rstrip("/") + "/auth/token", data=body, headers={
+        "Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            token = json.loads(resp.read()).get("access_token")
+    except urllib.error.HTTPError as exc:
+        raise DomosensoError(f"{url}/auth/token: HTTP {exc.code} for the refresh token in {path}") from None
+    except (OSError, ValueError) as exc:
+        raise DomosensoError(f"{url}/auth/token: {exc}") from None
+    if not isinstance(token, str) or not token:
+        raise DomosensoError(f"{url}/auth/token: no access token in the answer")
+    return token
 
 
 def ws_url(url: str) -> str:

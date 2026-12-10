@@ -111,10 +111,63 @@ test("a printing tile uses its animation, compact time and percentage, and keeps
   assert.equal(tile.querySelector(".print-time").textContent, "1h 17m");
   assert.match(tile.getAttribute("aria-label"), /Drukuje.*67%.*1h 17m/);
 
+  assert.ok(tile.querySelector(".print-status").classList.contains("number"));
+  assert.ok(tile.querySelector(".print-stage").hidden);
+
   card.hass = { locale: { language: "pl" }, states: { ...states, [entity]: { state: "pause" } } };
   assert.ok(!tile.classList.contains("printing"));
+  assert.ok(tile.classList.contains("paused"));
   assert.match(tile.querySelector(".print-status").textContent, /Wstrzymany/);
+  assert.equal(tile.querySelector(".print-time").textContent, "67% \u00b7 1h 17m");
   assert.equal(tile.getAttribute("aria-label"), null);
+});
+
+test("a printing tile shows the printer's stage, then the layer once it prints", () => {
+  const entity = "sensor.printer";
+  const items = [{ name: "Printer", entity, printer: { progress: "sensor.progress", remaining: "sensor.remaining",
+    stage: "sensor.stage", layer: "sensor.layer", layers: "sensor.layers" } }];
+  const states = {
+    [entity]: { state: "running" },
+    "sensor.progress": { state: "0" },
+    "sensor.remaining": { state: "29", attributes: { unit_of_measurement: "min" } },
+    "sensor.stage": { state: "calibrating_extrusion" },
+    "sensor.layer": { state: "0" },
+    "sensor.layers": { state: "21" },
+  };
+  const card = makeCard({ lang: "pl", states, items });
+  const tile = card.shadowRoot.querySelector("button.printer");
+  assert.equal(tile.querySelector(".print-stage").textContent, "Calibrating extrusion");
+  card.hass = { locale: { language: "pl" }, states: { ...states, "sensor.stage": { state: "printing" },
+    "sensor.layer": { state: "8" }, "sensor.progress": { state: "38" } } };
+  assert.equal(tile.querySelector(".print-status").textContent, "38%");
+  assert.equal(tile.querySelector(".print-stage").textContent, "Warstwa 8 z 21");
+  assert.equal(tile.querySelector(".print-time").textContent, "29m");
+});
+
+test("the dishwasher tile shows the share done, the phase and the time like the printer", () => {
+  const entity = "sensor.appliance";
+  const items = [{ name: "Zmywarka", entity, dishwasher: { entity, claimable: "binary_sensor.duty",
+    cycles: "sensor.duty_cycles", phase: "sensor.phase", duration: "sensor.elapsed", remaining: "sensor.remaining" } }];
+  const states = {
+    [entity]: { state: "in_use" },
+    "binary_sensor.duty": { state: "off" },
+    "sensor.phase": { state: "main_dishwash" },
+    "sensor.elapsed": { state: "12", attributes: { unit_of_measurement: "min" } },
+    "sensor.remaining": { state: "229", attributes: { unit_of_measurement: "min" } },
+  };
+  const card = makeCard({ lang: "pl", states, items });
+  const tile = card.shadowRoot.querySelector("button.dishwasher");
+  const text = (selector) => tile.querySelector(selector).textContent;
+  assert.equal(text(".print-status"), "5%");
+  assert.equal(text(".print-stage"), "Main dishwash");
+  assert.equal(text(".print-time"), "3 godz. 49 min");
+  card.hass = { locale: { language: "pl" }, states: { ...states, [entity]: { state: "pause" } } };
+  assert.ok(tile.classList.contains("paused"));
+  assert.equal(text(".print-status"), "Wstrzymana");
+  assert.equal(text(".print-time"), "5% \u00b7 3 godz. 49 min");
+  card.hass = { locale: { language: "pl" }, states: { ...states, [entity]: { state: "off" }, "sensor.phase": { state: "not_running" } } };
+  assert.ok(!tile.classList.contains("paused"));
+  assert.equal(text(".state"), "Gotowa");
 });
 
 // 0.29.0: a power tile on the status page opens its history (the Air page's chart) on a tap.
@@ -229,6 +282,33 @@ test("a configured dishwasher is an interactive status tile and marks unclaimed 
   assert.equal(tile.tagName, "BUTTON");
   assert.ok(tile.hasAttribute("data-own-tap"));
   assert.match(tile.querySelector(".state").textContent, /Kto rozładował/);
+});
+
+test("the running dishwasher tile fills a bar from the elapsed and remaining time", () => {
+  const entity = "sensor.appliance";
+  const items = [{ name: "Dishwasher", entity, dishwasher: {
+    entity, claimable: "binary_sensor.duty", cycles: "sensor.duty_cycles",
+    duration: "sensor.elapsed", remaining: "sensor.remaining",
+  } }];
+  const states = {
+    [entity]: { state: "in_use" },
+    "binary_sensor.duty": { state: "off" },
+    "sensor.elapsed": { state: "0.5", attributes: { unit_of_measurement: "h" } },
+    "sensor.remaining": { state: "90", attributes: { unit_of_measurement: "min" } },
+  };
+  const card = makeCard({ lang: "en", items, states });
+  const tile = card.shadowRoot.querySelector("button.dishwasher");
+  const bar = () => tile.querySelector(".bar > div").style.width;
+  assert.ok(tile.classList.contains("lit"));
+  assert.equal(bar(), "25%");
+
+  const update = (changes) => { card.hass = { locale: { language: "en" }, states: { ...states, ...changes } }; };
+  update({ "sensor.elapsed": { state: "unavailable", attributes: {} } });
+  assert.ok(!tile.classList.contains("lit"));
+  assert.equal(bar(), "0%");
+  update({ [entity]: { state: "program_ended" } });
+  assert.ok(!tile.classList.contains("lit"));
+  assert.equal(bar(), "0%");
 });
 
 test("the running dishwasher tile shows the live remaining time and drops it when the cycle ends", () => {
@@ -457,6 +537,52 @@ test("a guarded current dishwasher claim uses the exact cycle selected", async (
           assert.equal(root.querySelector(".choices"), null);
         }
       }
+    });
+  }
+});
+
+test("a claim asks Home Assistant for the service fields when the client's list lacks cycle_id", async (context) => {
+  const finished = "2026-12-04T09:00:00Z";
+  const cycle = { cycle_id: "chosen", finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  const entry = { deviceId: "device", id: "entry" };
+  const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty" };
+  for (const scenario of ["guarded", "plain", "unreachable"]) {
+    await context.test(scenario, async (testContext) => {
+      const calls = [];
+      const asked = [];
+      const hass = {
+        locale: { language: "en" },
+        states: {
+          "sensor.appliance": { state: "program_ended" },
+          "binary_sensor.duty": { state: "on", attributes: { claim_open_since: finished, current_claimers: [] } },
+          "person.alice": { attributes: { friendly_name: "Alice" } },
+          "sensor.duty_alice": { attributes: { person: "person.alice" } },
+        },
+        entities: { "sensor.duty_alice": { platform: "dishwasher_duty", device_id: "device" } },
+        // The client's list was read before the integration's claim took a cycle id.
+        services: { dishwasher_duty: { claim: { fields: { person: {} } } } },
+        async callWS(message) {
+          if (message.type !== "get_services") return {};
+          asked.push(message.type);
+          if (scenario === "unreachable") throw new Error("offline");
+          const claim = { fields: scenario === "guarded" ? { person: {}, cycle_id: {} } : { person: {} } };
+          return { dishwasher_duty: { claim } };
+        },
+        async callService(domain, service, data) { calls.push({ domain, service, data }); },
+      };
+      const trigger = document.createElement("button");
+      document.body.append(trigger);
+      testContext.after(() => trigger.remove());
+      const dialog = openDishwasher({ getHass: () => hass, config, lang: "en", t: (_, key) => key, trigger,
+        initial: { entry, cycles: [cycle] }, async load() { return { entry, cycles: [cycle] }; }, onClose() {} });
+      testContext.after(() => dialog.close(false));
+      const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
+      root.querySelector(".choices button").click();
+      await new Promise(setImmediate);
+      assert.deepEqual(asked, ["get_services"]);
+      const data = { person: "person.alice", config_entry_id: "entry" };
+      if (scenario === "guarded") data.cycle_id = "chosen";
+      assert.deepEqual(calls, [{ domain: "dishwasher_duty", service: "claim", data }]);
     });
   }
 });

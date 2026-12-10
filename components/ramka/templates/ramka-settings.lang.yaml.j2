@@ -10,6 +10,7 @@
   (tests/test_ramka_render.py::test_every_setting_is_on_a_page_and_reset).
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
+[%- from '_ng.jinja' import ng_screens with context -%]
 [%- set p = inputs.prefix -%]
 [%- set mp = inputs.media_player | default(none) -%]
 [%- set calendar_input = inputs.calendar | default([]) -%]
@@ -718,6 +719,59 @@ views:
             content: |-
               {% set light = state_attr('binary_sensor.music_source_strip', 'light') %}{% set device = device_id(light) if light else none %}{% if device %}[[ strip_link ]]{% endif %}
       # The Reset: the update rate (with `rate`) and the strip's palette sync.[[ reset('music_sensor', 'ui.settings.music_sensor_reset', rate_on) ]]
+[%- endif %]
+[%- if ng_screens %]
+
+  # ---- Ramka NG (SPEC-072): each screen's helpers as rows, and its Reset ----------------------
+  # A section per screen of the `ng` input; Reset calls script.[[ p ]]_ng_reset with the screen's id,
+  # which gives its helpers the seed's first values. The frontend select is the tablet screen's only.
+  - title: [[ t('ng.admin.page') | yaml ]]
+    path: ng
+    icon: mdi:tablet-cellphone
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## [[ t('ng.admin.page') ]]
+
+[[ t('ng.admin.header') | indent(10, true) ]]
+    sections:
+[%- for s in ng_screens %]
+[%- set h = p ~ '_ng_' ~ s.id ~ '_' %]
+[%- set ng_rows = [('input_select', 'ui', 'ng.admin.ui'), ('input_text', 'page', 'ng.admin.page_id'),
+    ('input_select', 'placement', 'ng.admin.placement'), ('input_select', 'back', 'ng.settings.back.title'),
+    ('timer', 'back', 'ng.admin.timer'), ('input_select', 'approach', 'ng.settings.approach.title'),
+    ('input_boolean', 'rotate', 'ng.settings.turn.title'), ('input_text', 'rotation', 'ng.admin.rotation'),
+    ('input_text', 'hidden', 'ng.admin.hidden'), ('input_select', 'theme', 'ng.admin.theme'),
+    ('input_select', 'font', 'ng.admin.font'), ('input_select', 'look', 'ng.admin.look')] + ([('input_select', 'frontend', 'ng.settings.frontend.title')] if s.tablet else []) %]
+      - type: grid
+        cards:
+          - type: heading
+            heading: [[ s.label | yaml ]]
+            icon: mdi:[% if s.placement == 'hand' %]cellphone[% else %]tablet[% endif %]
+          - type: entities
+            entities:
+[%- for domain, key, label in ng_rows %]
+              - entity: [[ domain ]].[[ h ]][[ key ]]
+                name: [[ t(label) | yaml ]]
+[%- endfor %]
+          - type: button
+            name: [[ t('ng.admin.reset') | yaml ]]
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.[[ p ]]_ng_reset
+              data:
+                screen: [[ s.id ]]
+              confirmation:
+                text: [[ t('ng.admin.reset_confirm') | yaml ]]
+            grid_options: {columns: full}
+[%- endfor %]
 [%- endif %]
 
   # ---- About: Domosenso, every component the home runs, what they use (SPEC-023) ---------------

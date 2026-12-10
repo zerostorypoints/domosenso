@@ -224,6 +224,33 @@ test("read measurements recorded during the selected run with their historical u
   });
 });
 
+test("the program is the one chosen for the run, not the appliance's idle value after it", async () => {
+  const hass = liveClaim("on", current);
+  hass.states[config.entity] = { state: "program_ended" };
+  hass.states[metricConfig.program] = { state: "no_program" };
+  assert.deepEqual(liveDishwasherMeasurements(hass, metricConfig, current), {});
+
+  // Chosen before the start, so its only row precedes the run; the appliance resets it at the end.
+  const recorded = {
+    [config.entity]: run,
+    [metricConfig.program]: [
+      historyRow("Quick", "2026-12-01T14:00:00Z"),
+      historyRow("No_Program", "2026-12-01T15:00:00Z"),
+      historyRow("Eco", "2026-12-02T13:30:00Z"),
+      historyRow("no_program", "2026-12-02T14:59:59Z"),
+    ],
+  };
+  const recorder = { states: {}, callWS: async ({ entity_ids }) =>
+    Object.fromEntries(entity_ids.map((id) => [id, recorded[id]])) };
+  assert.equal((await readDishwasherMeasurements(recorder, metricConfig, current)).program, "Eco");
+  recorded[metricConfig.program] = [historyRow("none", "2026-12-02T13:40:00Z")];
+  assert.equal((await readDishwasherMeasurements(recorder, metricConfig, current)).program, undefined);
+  // A selection from before the previous run ended belongs to that run.
+  recorded[config.entity] = [historyRow("in_use", "2026-12-01T13:00:00Z"), ...run];
+  recorded[metricConfig.program] = [historyRow("Quick", "2026-12-01T12:55:00Z")];
+  assert.equal((await readDishwasherMeasurements(recorder, metricConfig, current)).program, undefined);
+});
+
 test("calculate elapsed minutes when no duration sensor reports", async () => {
   const hass = { callWS: async () => ({
     [config.entity]: run.map((row) => ({ ...row, s: row.s.trim().toLowerCase() === "in_use" ? "washing" : row.s })),
