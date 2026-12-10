@@ -721,6 +721,33 @@ def test_a_component_without_notices_writes_no_home_file(home, catalog, capsys):
     lock_in(home, catalog, "panel")
     run(home, "render", capsys=capsys)
     assert not (home / HA / "domosenso/notices").exists()
+    assert not (home / HA / "packages/domosenso_notice_kinds.yaml").exists()
+    assert not (home / HA / "www/domosenso/notices").exists()
+
+
+def test_render_writes_the_notices_index_and_an_update_without_notices_removes_it(home, catalog, capsys):
+    _declare_notices(catalog)
+    _retag(catalog)
+    lock_in(home, catalog, "panel")
+    code, out = run(home, "render", capsys=capsys)
+    assert code == 0, out
+    assert f"write {HA}/packages/domosenso_notice_kinds.yaml" in out.splitlines()
+    kinds = json.loads((home / HA / "www/domosenso/notices/kinds.json").read_text())["kinds"]
+    assert len(kinds) == 7 and {k["component"] for k in kinds.values()} == {"panel"}
+    assert sorted(p.name for p in (home / HA / "www/domosenso/notices").iterdir()) == ["de.json", "en.json", "kinds.json", "pl.json"]
+    panel = catalog / "components" / "panel"
+    manifest = yaml.safe_load((panel / "component.yaml").read_text())
+    manifest.pop("notices")
+    manifest["version"] = "1.0.1"
+    (panel / "component.yaml").write_text(yaml.safe_dump(manifest))
+    git(catalog, "add", "-A")
+    git(catalog, "commit", "-q", "-m", "drop notices")
+    git(catalog, "tag", "-a", "panel/1.0.1", "-m", "panel/1.0.1")
+    code, out = run(home, "update", "panel", "--to", "1.0.1", capsys=capsys)
+    assert code == 0, out
+    assert f"remove {HA}/packages/domosenso_notice_kinds.yaml" in out.splitlines()
+    assert not (home / HA / "packages/domosenso_notice_kinds.yaml").exists()
+    assert not (home / HA / "www/domosenso/notices").exists()
 
 
 def test_the_home_file_is_byte_identical_across_renders_and_status_is_clean(home, catalog, capsys):

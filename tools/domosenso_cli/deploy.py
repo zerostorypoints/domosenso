@@ -35,7 +35,7 @@ import yaml
 
 from check_config_parse import NO_JSON, summarize
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, recorder, resources
+from domosenso_cli import dev_render, inventory, notices_index, recorder, resources
 from domosenso_cli.build import file_sha, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HATransportError
@@ -187,6 +187,16 @@ def _carried(home: HomeConfig, lock: Lock, dev: dict[str, dict]) -> tuple[dict[s
         sources[inventory.PACKAGE] = listing
         if dev:
             dirty.append(inventory.PACKAGE)
+    # The index of notice kinds and strings (SPEC-077): derived from the components' notices files and the lock.
+    index = notices_index.expected(home, lock)
+    if index or notices_index.present(home):
+        if notices_index.is_stale(home, lock):
+            raise DomosensoError(notices_index.STALE)
+        for rel, text in index.items():
+            record[rel] = {"sha256": sha256(text.encode("utf-8")), "layer": "managed", "component": None}
+            sources[rel] = home.config_dir / rel
+            if dev:
+                dirty.append(rel)
     # The recorder policy's package (SPEC-071): derived from the rule files, checked like the inventory.
     policy_file = recorder.path(home)
     wanted = recorder.expected(home, lock)
