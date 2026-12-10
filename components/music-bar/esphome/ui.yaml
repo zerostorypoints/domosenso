@@ -9,8 +9,9 @@
 #   player's state between the times while it does not play, the volume with its percent, the meta
 #   line (quality, source, details);
 # - the right half, in the HiFiSync pages' look: the System page (an overview, then each component
-#   with its live readings) and the Room page (the room from above with its placements and the
-#   listeners as dots, then the speakers' and subwoofers' measurements), turning as the Ramka's
+#   with its drawing from the HiFiSync catalog and its live readings) and the Room page (the room
+#   from above with its placements and the listeners as dots, then the speakers' and subwoofers'
+#   measurements), turning as the Ramka's
 #   MusicPlaylist (overview_s, component_s). Without a system in the model: the player's own
 #   readings, large ("HA only");
 # - "Offline" in the top right corner while Home Assistant is not connected, the last content
@@ -21,6 +22,18 @@
 # - touch: tap left = play/pause, swipe left = next/previous, drag on the volume row or tap its
 #   ends = volume (guarded: max_gesture, ceiling; at most 5 events a second, the last value always),
 #   tap right = next page or component.
+
+# The component drawings (SPEC-063 "Component drawings"): LVGL's bundled ThorVG draws the
+# HiFiSync catalog's SVG (bar_ui drawing.cpp). LV_USE_FLOAT and LV_USE_MATRIX are what LVGL's
+# vector graphics need; the canvas is ThorVG's software target.
+esphome:
+  build_flags:
+    - -DLV_USE_FLOAT=1
+    - -DLV_USE_MATRIX=1
+    - -DLV_USE_VECTOR_GRAPHIC=1
+    - -DLV_USE_THORVG=1
+    - -DLV_USE_THORVG_INTERNAL=1
+    - -DLV_USE_CANVAS=1
 
 external_components:
   # bar_ui, beside this file: resolved next to the package, also from github://. Not
