@@ -24,6 +24,7 @@ namespace esphome::bar_ui {
 // model.system.components[]: one per part ("<id>:<index>"), in the rack order, quantity expanded.
 struct SysComponent {
   std::string key, id, label, role;  // label "" when the model was cut (bar_model._cut)
+  std::string drawing;               // the HiFiSync catalog's SVG URL; "" none
   int index{0};
 };
 // model.room.placements[]: left, right, subwoofer..., listening last; metres in the room's frame
@@ -132,6 +133,7 @@ struct RightFonts {
 };
 
 class RoomView;
+class DrawingView;
 
 // What the right half reads from the rest of the bar to draw a page.
 struct RightContext {
@@ -150,6 +152,11 @@ class RightHalf {
   void render(const Playlist &playlist, const RightContext &ctx);
   // Once per newly shown heading that scrolls: how long its turn needs (ms); else 0.
   uint32_t take_scroll_ms();
+  // The model's drawing URLs (the components'), for the drawings' cache.
+  void set_drawing_urls(const std::vector<std::string> &urls);
+  // In the LVGL thread, each loop: shows a finished drawing; true when the page must be drawn
+  // again (its drawing failed: text only).
+  bool drawing_loop();
 
  protected:
   static constexpr size_t MAX_CELLS = 8;
@@ -175,6 +182,7 @@ class RightHalf {
   lv_obj_t *footer_rule_{nullptr}, *footer_left_{nullptr}, *footer_right_{nullptr};
   lv_obj_t *dots_[MAX_DOTS]{};
   RoomView *room_{nullptr};
+  DrawingView *drawing_{nullptr};
   // What was laid out last: the heading's text and width, the cells' texts and width, the dots.
   std::string heading_shown_;
   int copy_w_{-1};
