@@ -62,7 +62,7 @@ document. Parse the lines, do not guess from the exit code of anything else.
 | `rollback <target> [<deploy id>]` | restores the target from the backup of its last (or named) deploy |
 | `snapshot <target> [--out <file>]` | records the target's entities, automations, scripts, helpers, dashboards, Lovelace resources, log errors, kiosk profiles; default `.domosenso/snap/<target>.json` |
 | `compare <a> <b> [--explain <file>]` | two snapshots, differences minus those explained in `domosenso/equivalence.yaml` |
-| `verify <target> --baseline <snapshot> [--day-after]` | the running target against a snapshot taken before the change |
+| `verify <target> --baseline <snapshot> [--day-after] [--settle <seconds>] [--no-wait]` | the running target against a snapshot taken before the change; waits for Home Assistant to be `RUNNING` and, right after a deploy, up to 180 s for entities to come back |
 
 Lines to read: `deploy --plan` prints `add`, `change`, `remove`, `orphan`, `keep` (a path each),
 `resource create|update|unwanted <url>` (`delete` instead of `unwanted` with `--prune-resources`;
@@ -70,7 +70,12 @@ an `update` adds `from <old url>`), `restart: yes|no` and `hash <plan hash>`.
 An `orphan` is a file on the target that this repository does not know; it blocks `--apply` until it
 is removed (`--remove-orphans`), added to the repository or listed under `unmanaged_on_target`.
 `compare` ends with `equivalent` or `FAIL not equivalent: <n> unexplained`; `verify` with
-`verified` or `FAIL not verified: <n> failed`.
+`verified` or `FAIL not verified: <n> failed`. `verify` also prints `wait running <seconds>` when
+Home Assistant was still starting and `settled <n> after <seconds>` for entities that were `unknown`
+or `unavailable` at first and came back within the settle window (`--settle <seconds>`; by default
+180 when the target's last deploy began less than 180 s ago, else 0). With `--no-wait` it prints
+`pending <part> <id>` for such an entity instead of waiting and ends `FAIL <n> pending`: run it
+again later.
 
 ### Where things live
 
@@ -109,7 +114,9 @@ The setup starts an isolated empty HA; home deployment, fixtures and acceptance 
   any other; a clean deploy from a tag follows.
 - Before any production change: `domosenso snapshot production --out <snapshot file>`. After it:
   `domosenso verify production --baseline <snapshot file>`, once right after the restart and
-  again after 10 minutes (`--day-after` the next morning).
+  again after 10 minutes (`--day-after` the next morning). The first run does its own waiting, so
+  write no wait loop around it and treat its `FAIL` as a failure; pass `--settle 180` when the
+  deploy itself took longer than three minutes. The second run is for what breaks later.
 - Instructions for a component's integrations, radios and quirks are in the catalog's
   `components/<id>/README.md`.
 

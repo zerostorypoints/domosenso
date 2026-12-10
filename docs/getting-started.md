@@ -202,6 +202,9 @@ uv run --project ~/path/to/domosenso domosenso verify production --baseline befo
 uv run --project ~/path/to/domosenso domosenso rollback production                      # if needed
 ```
 
+`verify` waits for Home Assistant to finish starting and, right after a deploy, gives entities up to
+180 seconds to come back before it reports them (`--settle <seconds>` for a longer window).
+
 `deploy --plan` lists what would change, and files on your HA that the home repository does not know
 about ("orphans"); decide each before `--apply`. The deploy backs up what it replaces and restores it
 by itself if `check_config` fails.
