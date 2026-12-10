@@ -344,7 +344,7 @@ script:
         description: The notice's id.
         required: true
         example: plants.dry/plant:fern
-        selector: {text: {}}
+        selector: {text: null}
       response:
         name: Response
         required: true
@@ -354,7 +354,7 @@ script:
       occurrence:
         name: Occurrence
         description: The notice's occurrence, for a repeating notice.
-        selector: {text: {}}
+        selector: {text: null}
       revision:
         name: Revision
         description: The kind's revision; left out, the live notice's.
@@ -362,16 +362,16 @@ script:
       value:
         name: Value
         description: The chosen option of an answer.
-        selector: {text: {}}
+        selector: {text: null}
       until:
         name: Until
         description: The end of a snooze, ISO 8601 with a time zone offset; left out, 15 minutes.
         example: "2026-12-10T10:00:00+01:00"
-        selector: {text: {}}
+        selector: {text: null}
       surface:
         name: Surface
         description: Where the person responded; left out, script.
-        selector: {text: {}}
+        selector: {text: null}
     sequence:
       - variables:
           notice_revision: >-
@@ -410,7 +410,7 @@ script:
         description: The kind's id, the notice's id up to the first /.
         required: true
         example: plants.dry
-        selector: {text: {}}
+        selector: {text: null}
       attention:
         name: Attention
         description: The most the kind may ask for; null for the kind's own.
@@ -420,7 +420,7 @@ script:
       quiet_exempt:
         name: Quiet exempt
         description: Whether quiet hours leave the kind alone; null for the kind's own.
-        selector: {boolean: {}}
+        selector: {boolean: null}
     sequence:
       - choose:
           - conditions:

@@ -403,6 +403,21 @@ def test_the_four_sensors_are_kept_out_of_the_recorder(pkg):
         "sensor.domosenso_notices", RECEIPTS, POLICIES, "sensor.domosenso_notice_kinds"}
 
 
+def test_the_package_has_no_empty_mapping(pkg):
+    """Home Assistant 2026.9.2 empties `selector: {text: {}}` when it comes from a package, and then
+    disables the whole script ("Only one type can be specified. Found  at 'fields.id.selector'"), seen
+    by tools/notices-hub-check.py; `{text: null}` loads. check_config does not count it as an error."""
+    def empty(node, path):
+        if isinstance(node, dict):
+            found = [path] if not node else []
+            return found + [p for k, v in node.items() for p in empty(v, f"{path}.{k}")]
+        if isinstance(node, list):
+            return [p for i, v in enumerate(node) for p in empty(v, f"{path}.{i}")]
+        return []
+
+    assert empty(pkg, "package") == []
+
+
 def test_vocabularies_are_the_contract():
     """The template holds the responses and the attention order once; they are the catalog's."""
     source = (COMPONENT / "templates/package.yaml.j2").read_text(encoding="utf-8")
