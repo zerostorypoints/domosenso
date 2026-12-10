@@ -140,11 +140,12 @@ relevance: null                            # suggestion: 0..1, orders suggestion
 audience: {room: living_room}              # optional: where or for whom it matters; default the home
 ```
 
-A fact is a measurement or an observed state. A measurement has a `quantity` from the
-vocabulary and a numeric `value`. A state has no quantity: it names the `entity` and its `value`
-is a string, a number or a boolean ("unavailable since 18:00", "3 failures"). A kind declares the
-roles it uses, with a `quantity` only for measurements, and a notice's fact for a declared role
-agrees with it.
+A fact is a measurement or an observed state. A measurement has a `quantity` and a numeric
+`value`. A state has no quantity: it names the `entity` and its `value` is a string, a number or a
+boolean ("unavailable since 18:00", "3 failures"). A kind declares the roles it uses, with a
+`quantity` only for measurements; the catalog check verifies that quantity against the vocabulary.
+A notice's fact for a declared role carries the kind's quantity; a fact for a role the kind does
+not declare is not checked against the vocabulary.
 
 ### Three things kept apart
 
@@ -368,21 +369,23 @@ by a check rather than by attention.
    a component's kinds with those at its last release tag (`<component>/<version>`). Removing a
    `stable` or `additive-only` kind, changing its class or subject, raising its attention
    ceiling, lowering its `stability` to `experimental`, removing a severity, a certainty, a reason,
-   a fact role, an action or an answer option, or changing a text key, a fact's quantity, an
-   action, an answer option's `label_key` or the legacy attention key needs a higher `revision`, a
+   a fact role or an action, changing a text key, a fact's quantity or the legacy attention key,
+   or, on an action kept, changing its `type`, `action`, `run`, `page` or `sheet`, weakening its
+   `confirmation` (`confirm` to `none` or absent), removing an answer option or changing an
+   option's `label_key` needs a higher `revision`, a
    version bump and an `UPGRADE.md` entry that names the kind; a removal also needs the one-version
    bridge of `docs/COMPATIBILITY.md`. Adding a kind, a reason, a fact or an action needs none of
-   that, and neither does raising `additive-only` to `stable`.
+   that, and neither does raising `additive-only` to `stable` or `confirmation` from `none` to
+   `confirm`.
 4. **A home knows which kinds it has.** Rendering writes one index of the kinds of the installed
    components, with their versions from the lock; the hub and every surface read it. `update`
    rewrites it, so a removed component's kinds leave with it. A notice of a kind the index does
    not have is dropped and logged, never drawn half-understood. `verify` reports a producer in the
    running Home Assistant whose kinds differ from the index. (Built with the hub, piece 2.)
 5. **The format has a version.** `notice: 1`. A consumer ignores fields it does not know, so
-   additions need no coordination between a producer and the surfaces. A notice or a receipt that
-   carries an enumeration value the consumer does not know (class, status, severity, attention,
-   certainty, subject type, action type, action style, response) is dropped and logged, as a notice
-   of an unknown kind is. A breaking change is
+   additions need no coordination between a producer and the surfaces. A consumer drops and logs a
+   notice or a receipt that carries an enumeration value it does not know (class, status, severity, attention, certainty, subject type, action type, action style, confirmation, action state status, response), as it does a
+   notice of an unknown kind. A breaking change is
    `notice: 2` with the old shape served beside it for one version.
 6. **Agents are told.** The skills an agent follows when it writes a component spec, adds a
    component or checks a home's upgrades gain a "Notices" step: what the change tells people, which

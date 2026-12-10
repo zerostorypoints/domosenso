@@ -282,4 +282,4 @@ def test_a_tag_whose_manifest_names_notices_as_a_string_is_reported(tmp_path):
     git(repo, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
     edit_manifest(repo, lambda m: m.update(notices={"version": 1, "definition": "notices.yaml"}))
     [reason] = release_preflight.problems(repo, "demo-sensor")
-    assert "demo-sensor/0.1.0" in reason and "notices.definition" in reason
+    assert "demo-sensor/0.1.0" in reason and "not a mapping" in reason and "None" not in reason

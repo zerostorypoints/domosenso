@@ -393,8 +393,8 @@ def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
     """One line per breaking change between two sets of kinds, each starting with the kind id.
     A kind that was `experimental` may change freely. Breaking: removing a kind, an action, a
     reason, a severity, a certainty, an answer option or a fact role; changing a class, subject, text key, fact
-    quantity, action, answer option label_key or attention_legacy key; a louder attention ceiling; a move
-    to `experimental`."""
+    quantity, action (type, action, run, page, sheet), answer option label_key or attention_legacy key; a
+    weakened confirmation (confirm to none); a louder attention ceiling; a move to `experimental`."""
     lines = []
     for kind_id, before in old.items():
         if before["stability"] == "experimental":
@@ -425,8 +425,10 @@ def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
         for action in before.get("actions", []):
             if action["id"] not in actions:
                 lines.append(f"{kind_id}: action '{action['id']}' removed")
-            elif any(actions[action["id"]].get(f) != action.get(f) for f in ("type", "action", "run")):
+            elif any(actions[action["id"]].get(f) != action.get(f) for f in ("type", "action", "run", "page", "sheet")):
                 lines.append(f"{kind_id}: action '{action['id']}' changed")
+            elif action.get("confirmation") == "confirm" and actions[action["id"]].get("confirmation", "none") != "confirm":
+                lines.append(f"{kind_id}: action '{action['id']}' no longer asks for confirmation")
             elif action["type"] == "answer":
                 kept = {o["value"]: o.get("label_key") for o in actions[action["id"]].get("options", [])}
                 for option in action.get("options", []):

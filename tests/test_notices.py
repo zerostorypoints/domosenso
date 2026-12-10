@@ -569,6 +569,7 @@ def test_an_unknown_key_under_time_is_ignored():
 @pytest.mark.parametrize("field, value", [
     ("class", "incident"), ("status", "paused"), ("severity", "fatal"), ("attention", "shout"),
     ("certainty", "rumour"), ("subject.type", "garage"), ("actions.0.type", "call"), ("actions.1.style", "loud"),
+    ("actions.1.confirmation", "twice"), ("action_state", {"id": "ventilated", "status": "queued"}),
 ])
 def test_an_enumeration_value_a_consumer_does_not_know_is_refused(field, value):
     """SPEC-076: a consumer drops and logs such a notice; the validator refuses it while unknown fields pass."""
@@ -578,7 +579,8 @@ def test_an_enumeration_value_a_consumer_does_not_know_is_refused(field, value):
     for part in path:
         target = target[int(part)] if part.isdigit() else target[part]
     target[last] = value
-    assert any(value in e for e in validate_notice(notice, demo()))
+    shown = value["status"] if isinstance(value, dict) else value
+    assert any(shown in e for e in validate_notice(notice, demo()))
 
 
 def test_supersedes_names_notice_ids():
@@ -601,6 +603,18 @@ def test_the_notice_schema_types_the_action_fields(action, message):
     notice = good("condition")
     notice["actions"][0] = action
     assert any(message in e for e in validate_notice(notice, demo()))
+
+
+def test_confirmation_is_only_on_an_act_action_in_a_notice():
+    notice = good("condition")
+    notice["actions"][0]["confirmation"] = "none"
+    assert any("actions.0" in e for e in validate_notice(notice, demo()))
+
+
+def test_confirmation_is_only_on_an_act_action_in_a_kind(tmp_path):
+    component, manifest = copy_of_demo(tmp_path, lambda data: kind_named(data, "co2_high")["actions"][0].update(confirmation="none"))
+    with pytest.raises(ValueError, match="actions"):
+        load_notices(component, manifest, CAT)
 
 
 def test_an_unknown_action_field_is_ignored():
@@ -897,6 +911,10 @@ def test_check_component_reports_a_broken_reference(tmp_path):
     (lambda k: k["demo-sensor.filter_due"].update(stability="stable"), False),
     (lambda k: k["demo-sensor.co2_high"].update(stability="additive-only"), False),
     (lambda k: k["demo-sensor.what_is_this"]["actions"][0]["options"][0].update(label_key="notice.what_is_this.option.printer_3d"), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][0].update(page="status"), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][0].update(sheet="detail"), True),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(confirmation="confirm"), False),
+    (lambda k: k["demo-sensor.co2_high"]["actions"][1].update(confirmation="none"), False),
 ])
 def test_what_counts_as_a_breaking_change(change, breaking):
     old = demo()
@@ -904,6 +922,21 @@ def test_what_counts_as_a_breaking_change(change, breaking):
     new = copy.deepcopy(old)
     change(new)
     assert bool(breaking_changes(old, new)) is breaking
+
+
+@pytest.mark.parametrize("after, breaking", [("none", True), (None, True), ("confirm", False)])
+def test_a_weakened_confirmation_is_breaking(after, breaking):
+    old = demo()
+    old["demo-sensor.co2_high"]["actions"][1]["confirmation"] = "confirm"
+    new = copy.deepcopy(old)
+    if after is None:
+        new["demo-sensor.co2_high"]["actions"][1].pop("confirmation")
+    else:
+        new["demo-sensor.co2_high"]["actions"][1]["confirmation"] = after
+    lines = breaking_changes(old, new)
+    assert bool(lines) is breaking
+    if breaking:
+        assert lines == ["demo-sensor.co2_high: action 'ventilated' no longer asks for confirmation"]
 
 
 def test_a_stability_demotion_names_both_levels():

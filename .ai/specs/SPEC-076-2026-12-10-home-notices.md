@@ -76,6 +76,8 @@ Enumerations, verbatim:
 | `subject.type` | `room`, `device`, `plant`, `person`, `home` |
 | action `type` | `open`, `act`, `answer` |
 | action `style` | `default`, `positive`, `destructive` |
+| action `confirmation` | `none`, `confirm`; only on an `act` action; `none` when absent |
+| `action_state.status` | `pending`, `completed`, `failed` |
 | response | `presented`, `acknowledge`, `snooze`, `dismiss`, `useful`, `not_useful`, `wrong`, `mute`, `answer` |
 
 Rules the catalog validator enforces on a notice or an example of one: `expires` is required for
@@ -85,7 +87,7 @@ today's; `facts` are required for `suggestion` and `question`; every enumerated 
 its values.
 
 Actions: an `open` action requires `page` and may name a `sheet`; an `act` action names exactly one
-of `action` and `run`, and may carry `confirmation` and `style`. `confirmation` is `none` (the
+of `action` and `run`, and may carry `confirmation` and `style`; only an `act` action carries `confirmation`. It is `none` (the
 default when absent) or `confirm`: the surface asks before sending. A notice's action repeats its
 kind's declaration for the same `id`: `type`, `action`, `run`, `page`, `sheet` and `confirmation`
 are equal to it.
@@ -95,9 +97,8 @@ no schema checks them): a status is ended only by the source, never by a respons
 silent unless `realert` is true.
 
 Consumer rule: a consumer ignores fields it does not know. A consumer drops and logs a notice or a
-receipt that carries an enumeration value it does not know (class, status, severity, attention,
-certainty, subject type, action type, action style, response), as it does a notice of an unknown
-kind. A breaking change is `notice: 2`, with the old shape served beside it for one version.
+receipt that carries an enumeration value it does not know (class, status, severity, attention, certainty, subject type, action type, action style, confirmation, action state status, response), as it does a notice of an
+unknown kind. A breaking change is `notice: 2`, with the old shape served beside it for one version.
 
 ## The manifest file (`notices.yaml`, `schemas/notices.schema.json`)
 
@@ -110,8 +111,10 @@ mapping to an attention item. Each kind carries:
 - `stability`: `stable`, `additive-only` or `experimental`;
 - `revision`: an integer, raised by a change the release preflight treats as breaking (design,
   *Keeping it in step with the components*, rule 3). Lowering a kind's `stability` from `stable` or
-  `additive-only` to `experimental` and changing or removing an answer option's `label_key` are
-  breaking; raising `additive-only` to `stable` is not.
+  `additive-only` to `experimental` is breaking, and so is, on an action kept, a changed `type`,
+  `action`, `run`, `page` or `sheet`, a `confirmation` weakened from `confirm` to `none` or absent,
+  a removed answer option or a changed `label_key`. Raising `additive-only` to `stable` or
+  `confirmation` from `none` to `confirm` is not.
 
 A kind is declared once, in its component's `notices.yaml`; its translations, examples and index
 line are checked against it or generated from it. References are checked as the design's rule 2
@@ -156,7 +159,7 @@ of every installed component per language, keyed by component id:
 | surface | level |
 |---|---|
 | `notice.schema.json`: fields, their meaning, `notice: 1` | ADDITIVE-ONLY |
-| The enumerations above: class, status, severity, attention, certainty, subject type, action type, action style, response | STABLE |
+| The enumerations above: class, status, severity, attention, certainty, subject type, action type, action style, confirmation, action state status, response | STABLE |
 | `quantities/<id>.yaml` ids | STABLE |
 | `notices.yaml` shape (`notices.schema.json`) | ADDITIVE-ONLY |
 | A kind of a component | its own `stability` (`stable`, `additive-only`, `experimental`), changed only with a higher `revision` |

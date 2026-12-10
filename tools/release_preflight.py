@@ -64,6 +64,9 @@ def _notice_problems(catalog: Path, component_id: str, tag: str, old_manifest: d
     component = catalog / "components" / component_id
     declared = old_manifest["notices"]
     definition = declared.get("definition") if isinstance(declared, dict) else None
+    if not isinstance(definition, str):
+        return [f"cannot read the notices at {tag}: the manifest's notices is not a mapping with a "
+                f"string notices.definition ({declared!r})"]
     shown = git(catalog, "show", f"{tag}:components/{component_id}/{definition}")
     if shown.returncode:
         return [f"cannot read the notices at {tag}: tried components/{component_id}/{definition}; "
