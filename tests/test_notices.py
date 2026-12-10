@@ -600,3 +600,58 @@ def test_a_kind_fact_without_quantity_loads_and_a_wrong_quantity_still_fails(tmp
     component, manifest = copy_of_demo(tmp_path, lambda data: kind_named(data, "sensor_stale").update(facts=[{"role": "state", "quantity": "radon"}]))
     with pytest.raises(ValueError, match="unknown quantity"):
         load_notices(component, manifest, CAT)
+
+
+def _demo_manifest_in(tmp_path, **changes):
+    """The fixture catalog copied to tmp_path with the demo manifest edited; returns its component.yaml."""
+    shutil.copytree(CAT, tmp_path / "cat")
+    path = tmp_path / "cat/components/demo-sensor/component.yaml"
+    data = yaml.safe_load(path.read_text())
+    data.update(changes)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    return path
+
+
+def test_every_manifest_still_passes_the_typed_schema():
+    for path in sorted((REPO / "components").glob("*/component.yaml")):
+        assert cc._schema_errors("component", yaml.safe_load(path.read_text()), str(path)) == []
+
+
+def test_climate_air_says_what_its_air_entities_measure():
+    entities = yaml.safe_load((REPO / "components/climate-air/component.yaml").read_text())["provides"]["entities"]
+    measured = {e["quantity"] for e in entities if "quantity" in e}
+    assert {"co2", "pm2_5", "voc", "nox", "temperature", "humidity"} <= measured
+    assert all(e["subject"] == "room" for e in entities if "quantity" in e)
+
+
+def test_an_unknown_quantity_on_an_entity_is_reported(tmp_path):
+    path = _demo_manifest_in(tmp_path, provides={"entities": [{"id": "sensor.x", "quantity": "radon", "subject": "room"}]})
+    assert any("radon" in e for e in cc.check_component(path))
+
+
+def test_a_known_quantity_on_an_entity_and_a_consumed_entry_passes(tmp_path):
+    path = _demo_manifest_in(tmp_path, provides={"entities": [{"id": "sensor.x", "quantity": "co2", "subject": "room"}]},
+                             consumes=[{"id": "sensor.y", "quantity": "temperature", "subject": "home"}])
+    assert cc.check_component(path) == []
+
+
+def test_an_unknown_quantity_on_a_consumed_entry_is_reported(tmp_path):
+    path = _demo_manifest_in(tmp_path, consumes=[{"id": "sensor.y", "quantity": "radon"}])
+    assert any("radon" in e for e in cc.check_component(path))
+
+
+def test_a_catalog_without_quantities_skips_the_vocabulary_check(tmp_path):
+    path = _demo_manifest_in(tmp_path, provides={"entities": [{"id": "sensor.x", "quantity": "radon"}]})
+    shutil.rmtree(path.parents[2] / "quantities")
+    assert not any("radon" in e for e in cc.check_component(path))
+
+
+def test_a_subject_outside_the_list_is_refused():
+    manifest = yaml.safe_load((DEMO / "component.yaml").read_text())
+    manifest["provides"] = {"entities": [{"id": "sensor.x", "subject": "garage"}]}
+    assert cc._schema_errors("component", manifest, "x")
+
+
+def test_a_provides_that_is_a_list_is_refused():
+    manifest = yaml.safe_load((DEMO / "component.yaml").read_text())
+    assert cc._schema_errors("component", {**manifest, "provides": []}, "x")

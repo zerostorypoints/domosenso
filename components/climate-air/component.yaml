@@ -73,9 +73,15 @@ artifacts:
 provides:
   # Legacy entries include integration-owned sources, retained for compatibility.
   entities:
-    - {id: "sensor.<room>_temperature", stability: stable, note: "°C"}
-    - {id: "sensor.<room>_humidity", stability: stable, note: "%"}
-    - {id: "sensor.<air>_{carbon_dioxide,pm2_5,voc_index,nox_index,pressure,indoor_air_quality_score}", stability: additive-only, feature: air}
+    - {id: "sensor.<room>_temperature", quantity: temperature, subject: room, stability: stable, note: "°C"}
+    - {id: "sensor.<room>_humidity", quantity: humidity, subject: room, stability: stable, note: "%"}
+    # One entry per measurement: pressure and the score name no quantity of the catalog's (the score is
+    # a 0-100 grade, not a reading).
+    - {id: "sensor.<air>_carbon_dioxide", quantity: co2, subject: room, stability: additive-only, feature: air}
+    - {id: "sensor.<air>_pm2_5", quantity: pm2_5, subject: room, stability: additive-only, feature: air}
+    - {id: "sensor.<air>_voc_index", quantity: voc, subject: room, stability: additive-only, feature: air}
+    - {id: "sensor.<air>_nox_index", quantity: nox, subject: room, stability: additive-only, feature: air}
+    - {id: "sensor.<air>_{pressure,indoor_air_quality_score}", stability: additive-only, feature: air}
     # From the package (0.2.0). Ids come from the fixed English names; template entities carry
     # component: climate-air.
     - {id: sensor.indoor_temperature_average, unique_id: climate_indoor_temperature_mean, stability: stable, note: "°C, rooms without indoor: false"}

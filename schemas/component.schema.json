@@ -94,8 +94,13 @@
         "services": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"$ref": "#/$defs/service"}]}}
       }
     },
-    "provides": {"type": "object"},
-    "consumes": {"type": "array"},
+    "provides": {
+      "type": "object",
+      "properties": {
+        "entities": {"type": "array", "items": {"$ref": "#/$defs/meaning_entry", "required": ["id"], "properties": {"id": {"type": "string"}}}}
+      }
+    },
+    "consumes": {"type": "array", "items": {"$ref": "#/$defs/meaning_entry"}},
     "tested": {
       "type": "object",
       "required": ["ha"],
@@ -108,6 +113,13 @@
     "local_only": {"type": "boolean"}
   },
   "$defs": {
+    "meaning_entry": {
+      "type": "object",
+      "properties": {
+        "quantity": {"type": "string"},
+        "subject": {"enum": ["room", "device", "plant", "person", "home"]}
+      }
+    },
     "service": {
       "type": "object",
       "required": ["name", "kind"],

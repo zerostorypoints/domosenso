@@ -227,6 +227,18 @@ def _notice_example_errors(comp_dir: Path, kinds: dict) -> list[str]:
     return errors
 
 
+def _quantity_errors(path: Path, data: dict, root: Path) -> list[str]:
+    """Quantities named on provided and consumed entries that the catalog's `quantities/` lacks."""
+    if not (root / "quantities").is_dir():
+        return []
+    from notices import quantity_ids
+    known = quantity_ids(root)
+    entries = [("provides.entities", e) for e in (data.get("provides") or {}).get("entities") or []]
+    entries += [("consumes", e) for e in data.get("consumes") or []]
+    return [f"{path}: {where}: unknown quantity '{e['quantity']}' on '{e.get('id')}' (no quantities/{e['quantity']}.yaml)"
+            for where, e in entries if isinstance(e, dict) and "quantity" in e and e["quantity"] not in known]
+
+
 def check_component(path: Path) -> list[str]:
     path = Path(path)
     data, err = _load_yaml(path)
@@ -311,6 +323,7 @@ def check_component(path: Path) -> list[str]:
             load_actions(comp_dir, data, strict_translations=True)
         except ValueError as exc:
             errors.append(f"{path}: {exc}")
+    errors += _quantity_errors(path, data, root)
     if "notices" in data:
         from notices import load_notices
         try:
