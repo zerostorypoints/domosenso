@@ -136,6 +136,16 @@ values as text: `t`, `ssid`, `bssid`, `rssi`, `noise`, `channel`, `standard`, `r
 Shortcuts' names and input JSON `{code, n, mode, return}` are ADDITIVE-ONLY; the route `#/wifi-survey`
 is STABLE.
 
+### Notices ([SPEC-074](../.ai/specs/SPEC-074-2026-12-10-home-notices.md); draft)
+
+| surface | level |
+|---|---|
+| `schemas/notice.schema.json`: the fields of a notice and their meaning, version field `notice: 1`; a consumer ignores fields it does not know; a breaking change is `notice: 2` with the old shape served beside it for one version | ADDITIVE-ONLY |
+| The enumerations: class (`condition`, `event`, `reminder`, `activity`, `suggestion`, `question`), status, severity, attention, certainty, subject type, action type, action style, response | STABLE |
+| `quantities/<id>.yaml` ids (`temperature`, `humidity`, `co2`, `pm2_5`, `voc`, `nox`, `noise`, `illuminance`, `power`, `soil_moisture`, `wind`) | STABLE; new ids are free |
+| Optional manifest `notices: {version, definition}` and the shape of `notices.yaml` (`schemas/notices.schema.json`); version 1 | ADDITIVE-ONLY |
+| A kind of a component (`stability`: `stable`, `additive-only` or `experimental`; integer `revision`) | its own `stability`; a breaking change needs a higher `revision` |
+
 ### Cards (Lovelace resources)
 
 | surface | level |
@@ -151,7 +161,7 @@ is STABLE.
 | surface | level |
 |---|---|
 | Layout `translations/<lang>.json`, `en` as source and fallback, languages `en`, `de`, `pl` | FROZEN |
-| Namespaces `meta.*` (catalog text), `ui.*` (rendered dashboards), `card.*` (card runtime) | FROZEN |
+| Namespaces `meta.*` (catalog text), `ui.*` (rendered dashboards), `card.*` (card runtime), `notice.*` (notice text, [SPEC-074](../.ai/specs/SPEC-074-2026-12-10-home-notices.md)) | FROZEN |
 | Keys a card or template uses | STABLE (renaming one breaks a home's override); new keys ADDITIVE-ONLY |
 | The English wording | free; it is text, not a contract |
 

@@ -78,14 +78,15 @@ devices/<id>.yaml             hardware the components name: names, description, 
 devices/<id>.md, wiring/      a module wired to a board: diagram (SVG), pin table, first start, faults
 kinds/<kind>.yaml             how a running Home Assistant shows a kind of hardware (match rules, SPEC-010)
 categories/<id>.yaml          what a device is for, read by all components (SPEC-028)
+quantities/<id>.yaml          what components measure (SPEC-074)
 scenes/<id>.yaml              the demo's eight scenes (format: scenes/README.md)
 schemas/                      JSON Schemas: component, device, kind, category, scene, home, lock, snapshot, equivalence, silent
 examples/demo-home/           a fictional home (Alex and Sam) as an instance: inputs, states, media
-examples/home-template/       AGENTS.md + CLAUDE.md a home repository starts from (placeholders)
+examples/home-template/       AGENTS.md + CLAUDE.md a home repository starts from
 tools/                        the `domosenso` command (tools/domosenso_cli/), checker, renderer, installer,
                               ha-check, esphome-check, check-all
 tests/                        pytest for tools/ and the catalog data; node tests sit next to the cards
-docs/                         framework design: research, pilot, specs and plans of stage 1, notes
+docs/                         framework design: research, pilot, specs, plans, notes
 ```
 
 Components live in separate directories so parallel sessions do not collide: keep a change inside
@@ -105,16 +106,15 @@ Manifest, in short (the full shape: `components/ramka/component.yaml`, the small
 - `devices`: `requires` / `optional` (`kind`, `recommend: [<device id>]`, `count`, `feature`),
   `supports`;
 - `host`: `installs` (`container`, `haos`), `ha_min`;
-- `integrations`: `name`, `source` (`core`, `hacs`, `firmware`), `repo`, `tested`, `setup` (what a
-  human does once);
-- `inputs`: everything home-specific, typed, with `default` or `example`; nothing home-specific
-  fits in a managed file;
+- `integrations`: `name`, `source` (`core`, `hacs`, `firmware`), `repo`, `tested`, `setup`;
+- `inputs`: everything home-specific, typed, with `default` or `example`;
 - `artifacts`: `esphome.packages` / `factory`, `ha_blueprints`, `ha_packages`, `ha_instance`,
   `templates`, `dashboard_cards`, `install_path` (`www/domosenso/<id>/<version>/`), `shell`,
   `themes`, `services` (typed `container` / `firmware`, SPEC-015), `esphome.devices` / `secrets`.
   Every path must exist;
 - `provides`: entities (id or pattern with `<placeholders>`, `stability`), events, features;
   `consumes`: other components' entities it reads; `upstream`: entities another integration owns;
+- `notices`: `version`, `definition` (SPEC-074);
 - `tested`: `ha`, `esphome`, `homes`; `local_only`.
 
 Rules:
