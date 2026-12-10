@@ -63,12 +63,26 @@ def entries(raw: dict[str, Any]) -> list[dict[str, str]]:
     return [{"entry_id": e["entry_id"], "domain": e["domain"]} for e in raw["config_entries/get"]]
 
 
-def card_dir(config_dir: Path, locked: str | None) -> Path:
-    """The rendered floorplan component: its locked version, else the one version rendered."""
+def _version_key(path: Path) -> tuple:
+    """Rendered version folders in release order: 0.10.0 after 0.9.0; a name that is no version first."""
+    parts = path.name.split(".")
+    return (1, *map(int, parts)) if all(p.isdigit() for p in parts) else (0, path.name)
+
+
+def rendered(config_dir: Path) -> list[Path]:
+    """The floorplan versions rendered in the home (each holds the card), oldest first."""
     base = Path(config_dir) / "www" / "domosenso" / "floorplan"
-    rendered = sorted(p for p in base.glob("*") if (p / "cards" / "floorplan-card.js").is_file()) if base.is_dir() else []
-    pick = [p for p in rendered if p.name == locked] if locked else rendered
-    if len(pick) != 1:
+    found = [p for p in base.glob("*") if (p / "cards" / "floorplan-card.js").is_file()] if base.is_dir() else []
+    return sorted(found, key=_version_key)
+
+
+def card_dir(config_dir: Path, locked: str | None) -> Path:
+    """The rendered floorplan component: its locked version, else the newest version rendered (a
+    `--catalog-dev` trial has no lock entry, and after a version bump it has two versions)."""
+    found = rendered(config_dir)
+    pick = [p for p in found if p.name == locked] if locked else found[-1:]
+    if not pick:
+        base = Path(config_dir) / "www" / "domosenso" / "floorplan"
         raise DomosensoError(f"no floorplan card rendered: {base}/<version>/cards/floorplan-card.js (render first)")
     return pick[0]
 

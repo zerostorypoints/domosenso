@@ -147,3 +147,19 @@ year and ticking every other trip again. Goal 2 changes to the usual tree behavi
 
 The choice stays a list of paths (the topmost ticked folders), so nothing changes for the sensor,
 the script or the picker script.
+
+## Amendment 3 (2026-12-10): every photo with the same chance
+
+From the owner's home: with every top-level folder taking the same share, folders holding one or
+two photos (a stray upload, a test folder) came once in every dozen series, so the same photos
+showed again and again (45 times each in two days; a seven-photo folder 301 times). Goal 3 changes:
+
+- An event is drawn at random, weighted by its photos not yet shown in the running cycle; the event
+  shown last is left out while another has photos left.
+- A series is up to N of the event's photos not yet shown, in random order: fewer when fewer are
+  left, no longer topped up from the event's next cycle, so no event gets more than its share.
+- One cycle over every photo of the chosen folders: no photo comes twice before every photo has come
+  once. The tree's shape no longer changes how often a folder shows; choosing albums does.
+
+The rotation file becomes `{"photos": {folder: [shown]}, "last_event": folder}`; the photos shown
+in an older file's cycles are kept.

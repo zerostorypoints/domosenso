@@ -42,6 +42,8 @@ import "./ambient-climate.js";
 import "./ambient-air.js";
 import "./ambient-photos.js";
 import "./ambient-calendar.js";
+import "./ambient-plants.js";
+import "./ambient-plan.js";
 
 export const STEP_MS = 20000;
 const LAYOUTS = { far: FAR, near: NEAR, empty: EMPTY };
@@ -60,7 +62,8 @@ const CSS = `
 /* A screen that bleeds (the photo) fills the whole stage: the app's stage is its frame. */
 .stage[data-bleed] .amb { position: static; }
 /* Rotation on: a right gutter holds the dot column, so it never lies on a card (28px, the dots centred in it). */
-.amb.rot { padding-right: 28px; box-sizing: border-box; }
+.amb.rot { padding-right: 28px; box-sizing: border-box; --rot-gutter: 28px; }
+/* A screen that bleeds and lays out its own content (music) keeps --rot-gutter free on its right. */
 /* On the photo the column sits where it does elsewhere (the page's edge + 10 px into the gutter) in a translucent pill. */
 .stage[data-bleed] .rotdots { right: calc(var(--page-edge) + 10px); padding: 8px 4px; border-radius: 12px; background: var(--scrim); }
 .stage[data-bleed] .rotdots i { background: var(--on-photo); }
