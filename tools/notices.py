@@ -1,4 +1,4 @@
-"""Home notices contract (SPEC-074): the catalog's vocabularies and the kinds a component declares."""
+"""Home notices contract (SPEC-076): the catalog's vocabularies and the kinds a component declares."""
 from __future__ import annotations
 
 import json

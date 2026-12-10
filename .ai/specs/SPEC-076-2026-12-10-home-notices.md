@@ -1,4 +1,4 @@
-# SPEC-074: Home notices, one format for what a home tells its people
+# SPEC-076: Home notices, one format for what a home tells its people
 
 Status: draft, awaiting the maintainer's approval. Source: the design
 `docs/superpowers/specs/2026-12-10-home-notices-design.md`, which is the authority for everything this

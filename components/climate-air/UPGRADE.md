@@ -5,7 +5,7 @@ Newest first. Each entry says what changed and what a home that already runs the
 
 ## 0.3.2 (2026-12-10): entities say what they measure
 
-The manifest's `provides.entities` now carry `quantity` and `subject` (SPEC-074): the room
+The manifest's `provides.entities` now carry `quantity` and `subject` (SPEC-076): the room
 temperature and humidity entries and the air readings (CO₂, PM2.5, VOC, NOx) say what they measure
 and for what. The air pattern entry is listed as one entry per reading, with pressure and the air
 score on their own entry. Entity ids, rendered files and behaviour are unchanged.

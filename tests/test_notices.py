@@ -1,4 +1,4 @@
-"""SPEC-074: the notices a component declares (`notices.yaml`)."""
+"""SPEC-076: the notices a component declares (`notices.yaml`)."""
 import copy
 import json
 import re
@@ -661,7 +661,7 @@ def test_a_provides_that_is_a_list_is_refused():
     assert cc._schema_errors("component", {**manifest, "provides": []}, "x")
 
 
-# --- staying in step with the component (SPEC-074, design rules 1 to 3 and 6) ---
+# --- staying in step with the component (SPEC-076, design rules 1 to 3 and 6) ---
 
 
 def references(tmp_path, manifest_change=None, kind_change=None, catalog=CAT):

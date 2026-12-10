@@ -136,7 +136,7 @@ values as text: `t`, `ssid`, `bssid`, `rssi`, `noise`, `channel`, `standard`, `r
 Shortcuts' names and input JSON `{code, n, mode, return}` are ADDITIVE-ONLY; the route `#/wifi-survey`
 is STABLE.
 
-### Notices ([SPEC-074](../.ai/specs/SPEC-074-2026-12-10-home-notices.md); draft)
+### Notices ([SPEC-076](../.ai/specs/SPEC-076-2026-12-10-home-notices.md); draft)
 
 | surface | level |
 |---|---|
@@ -163,7 +163,7 @@ is STABLE.
 | surface | level |
 |---|---|
 | Layout `translations/<lang>.json`, `en` as source and fallback, languages `en`, `de`, `pl` | FROZEN |
-| Namespaces `meta.*` (catalog text), `ui.*` (rendered dashboards), `card.*` (card runtime), `notice.*` (notice text, [SPEC-074](../.ai/specs/SPEC-074-2026-12-10-home-notices.md)) | FROZEN |
+| Namespaces `meta.*` (catalog text), `ui.*` (rendered dashboards), `card.*` (card runtime), `notice.*` (notice text, [SPEC-076](../.ai/specs/SPEC-076-2026-12-10-home-notices.md)) | FROZEN |
 | Keys a card or template uses | STABLE (renaming one breaks a home's override); new keys ADDITIVE-ONLY |
 | The English wording | free; it is text, not a contract |
 

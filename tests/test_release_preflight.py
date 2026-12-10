@@ -93,7 +93,7 @@ def test_changed_since_checks_only_the_touched_components(repo, capsys):
     assert release_preflight.main(["--root", str(repo), "--changed-since", base, "--hold", "radio"]) == 0
 
 
-# --- the notice kinds against the newest tag (SPEC-074) ---
+# --- the notice kinds against the newest tag (SPEC-076) ---
 
 DEMO = Path(__file__).resolve().parent / "fixtures/catalog/components/demo-sensor"
 DEMO_UPGRADE = "# demo-sensor\n\n## 0.2.0\n\n- demo-sensor.co2_high is an activity now.\n"

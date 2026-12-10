@@ -1,7 +1,7 @@
 # Home notices: one format for what a home tells its people
 
 Design, 2026-12-10. Status: draft for the maintainer's review. Not a numbered spec yet; the
-contract part becomes one (`SPEC-074`, if still free) after approval.
+contract part becomes one (`SPEC-076`, if still free) after approval.
 
 ## Intent
 

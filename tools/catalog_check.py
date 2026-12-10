@@ -461,7 +461,7 @@ def _notice_keys(component_dir: Path, manifest: dict) -> set[str]:
 
 
 def _notice_translation_errors(component_dir: Path, manifest: dict, tdir: Path) -> list[str]:
-    """Every key a declared kind needs (SPEC-074) must be in en, de and pl: missing in de or pl is an error."""
+    """Every key a declared kind needs (SPEC-076) must be in en, de and pl: missing in de or pl is an error."""
     from notices import read_kinds, text_keys
     try:
         kinds = read_kinds(component_dir, manifest)
@@ -617,7 +617,7 @@ def check_kind(path: Path, catalog: Path) -> list[str]:
 
 
 def check_quantity(path: Path, catalog: Path) -> list[str]:
-    """Schema and file name (SPEC-074: `quantities/<id>.yaml`)."""
+    """Schema and file name (SPEC-076: `quantities/<id>.yaml`)."""
     path = Path(path)
     data, err = _load_yaml(path)
     if err:

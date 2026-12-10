@@ -1,4 +1,4 @@
-"""SPEC-074: the quantities vocabulary (`quantities/<id>.yaml`)."""
+"""SPEC-076: the quantities vocabulary (`quantities/<id>.yaml`)."""
 from pathlib import Path
 
 import yaml

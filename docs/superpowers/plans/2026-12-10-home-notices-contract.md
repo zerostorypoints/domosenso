@@ -43,7 +43,7 @@ Inputs the design implies and a person will meet; each has a test in the task na
 
 | File | Responsibility |
 |---|---|
-| `.ai/specs/SPEC-074-2026-12-10-home-notices.md` | the contract surface and its stability levels |
+| `.ai/specs/SPEC-076-2026-12-10-home-notices.md` | the contract surface and its stability levels |
 | `docs/COMPATIBILITY.md` | the `notice.*` namespace and the new surfaces |
 | `schemas/quantity.schema.json`, `quantities/<id>.yaml` | the quantity vocabulary |
 | `schemas/notices.schema.json` | a component's `notices.yaml` |
@@ -61,21 +61,21 @@ Inputs the design implies and a person will meet; each has a test in the task na
 
 ---
 
-### Task 1: SPEC-074 and the compatibility table
+### Task 1: SPEC-076 and the compatibility table
 
 **Files:**
-- Create: `.ai/specs/SPEC-074-2026-12-10-home-notices.md`
+- Create: `.ai/specs/SPEC-076-2026-12-10-home-notices.md`
 - Modify: `docs/COMPATIBILITY.md` (the translations table near line 154; a new "Notices" table)
 - Modify: `AGENTS.md` (Layout: `quantities/<id>.yaml`; the manifest summary: `notices`)
 
 **Interfaces:**
 - Produces: the stability levels later tasks cite. `notice.schema.json` fields `additive-only`; the enumerations `stable`; `quantities/` ids `stable`; `notices.yaml` shape `additive-only`.
 
-- [ ] **Step 1:** Check that no `SPEC-074` exists (`ls .ai/specs | grep SPEC-074`, on `origin/main` too). If taken, use the next free number here and in every later mention.
+- [ ] **Step 1:** Check that no `SPEC-076` exists (`ls .ai/specs | grep SPEC-076`, on `origin/main` too). If taken, use the next free number here and in every later mention.
 - [ ] **Step 2:** Write the spec in the shape of `SPEC-072` (Status: draft, awaiting the maintainer; Goal with the placement test; Approach; Inputs: none; the notice fields table; the manifest file; quantities; receipts; stability per surface; what is out of scope). Take the content from the design; the spec fixes the contract surface only and names the design as authority for the rest.
 - [ ] **Step 3:** In `docs/COMPATIBILITY.md` add `notice.*` (notice text) to the namespaces row and a "Notices" table with the levels above.
 - [ ] **Step 4:** Run `uv run pytest -q tests/test_docs.py tests/test_agents_check.py` and `uv run tools/agents_check.py`. Expected: pass.
-- [ ] **Step 5:** Commit: `docs: SPEC-074 home notices contract`.
+- [ ] **Step 5:** Commit: `docs: SPEC-076 home notices contract`.
 
 ### Task 2: Quantities
 
@@ -121,7 +121,7 @@ def test_units_agree_with_the_bridge_schema():
 - [ ] **Step 2:** Run `uv run pytest -q tests/test_quantities.py`. Expected: fail, `No module named 'notices'`.
 - [ ] **Step 3:** Write the schema, the eleven files (units as `schemas/frame-assistant-metadata.schema.json` lists them where it has the quantity), `quantity_ids` and `check_quantity` (schema, then file stem equals `id`), and call `check_quantity` from `check_catalog` the way `check_kind` is called.
 - [ ] **Step 4:** Run the test file and `uv run tools/catalog_check.py --strict`. Expected: pass.
-- [ ] **Step 5:** Commit: `feat(catalog): quantities vocabulary (SPEC-074)`.
+- [ ] **Step 5:** Commit: `feat(catalog): quantities vocabulary (SPEC-076)`.
 
 ### Task 3: The notices a component declares
 
@@ -202,7 +202,7 @@ Write the three `...` tests in full, in the style of the parametrised one.
 - [ ] **Step 3:** Write the schema and `load_notices`. Rules beyond the schema, each with the message the test matches: id prefix; unique kind ids and unique action ids within a kind; every `quantity` in `quantity_ids(catalog)`; `expires_after` set for event, reminder, suggestion, question; `hypothesis` in `certainty` only with attention `silent` or `glance`; an `act` has exactly one of `action` and `run`; an `action` exists in some catalog component's `assistant-actions.yaml` (read with `assistant_actions.load_actions`); `answer` only on class `question`, which has exactly one, with at least two options; `facts` not empty for suggestion and question. In `check_component` call it when the manifest has `notices`, as the `assistant` branch does. In `check_translations` require, for every kind, its text keys and one `<reasons_prefix>.<reason>` per reason, in `en`, `de` and `pl`.
 - [ ] **Step 3a:** `check_component(path)` resolves its catalog with `_catalog_root(path)`, which for the demo component is `tests/fixtures/catalog`, not the repository. So the fixture catalog gets its own `quantities/co2.yaml` and `quantities/temperature.yaml` (copies), and the demo component's shipped kinds use only `open` and `run` actions. The `awnings.retract` line in the example above and the "unknown action" case are exercised in the tests against the real catalog (`load_notices(..., REPO)`) by adding the action to a copy of the kind.
 - [ ] **Step 4:** Add six kinds to the demo component (one per class, fictional: `co2_high`, `cycle_finished`, `filter_due`, `cycle_running`, `air_now`, `what_is_this`) with their translations. Run the test file and `uv run tools/catalog_check.py --strict`. Expected: pass.
-- [ ] **Step 5:** Commit: `feat(catalog): components declare the notices they emit (SPEC-074)`.
+- [ ] **Step 5:** Commit: `feat(catalog): components declare the notices they emit (SPEC-076)`.
 
 ### Task 4: One notice, one receipt
 
@@ -218,7 +218,7 @@ Write the three `...` tests in full, in the style of the parametrised one.
   - `notices.validate_receipt(receipt: dict, notice: dict) -> list[str]`
   - `notices.newer(a: dict, b: dict) -> dict` returns the notice with the later `updated`; equal: the higher `revision`
   - `notices.notice_id(kind: str, subject: dict) -> str` returns `kind` for `{type: home}`, else `f"{kind}/{type}:{key}"`
-- Schema bounds (my call, part of the contract): `id` up to 200 characters, pattern `^[a-z0-9-]+\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$`; `facts` up to 12; `actions` up to 4; `because` up to 3; `vars` values string, number or boolean, strings up to 200; rendered `title` up to 80 and `body` up to 300; timestamps ISO 8601 with an offset. `additionalProperties: false` for a producer; SPEC-074 states that a consumer ignores fields it does not know.
+- Schema bounds (my call, part of the contract): `id` up to 200 characters, pattern `^[a-z0-9-]+\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$`; `facts` up to 12; `actions` up to 4; `because` up to 3; `vars` values string, number or boolean, strings up to 200; rendered `title` up to 80 and `body` up to 300; timestamps ISO 8601 with an offset. `additionalProperties: false` for a producer; SPEC-076 states that a consumer ignores fields it does not know.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -283,7 +283,7 @@ Write the `...` tests in full. `realert: true` is valid only with `revision` abo
 - [ ] **Step 3:** Write the two schemas, the six fixtures (subjects `living_room` and `workshop`, kinds of the demo component) and the four functions. `validate_notice` runs the schema first and returns its errors alone when there are any; then the kind lookup; then the class rules of the design's "Classes", "Identity and lifecycle" and "Actions and responses" sections. The response table is the design's; `presented` needs the notice's attention to be `interrupt` or `alarm`.
 - [ ] **Step 4:** Run the test file. Expected: pass.
 - [ ] **Step 5:** In `check_component`, validate every file in a component's optional `notices/examples/*.json` against its own kinds, and add two examples to the demo component, so a producer's documentation cannot drift from its declaration. Run `uv run tools/catalog_check.py --strict`. Expected: pass.
-- [ ] **Step 6:** Commit: `feat(catalog): notice and receipt schemas with their rules (SPEC-074)`.
+- [ ] **Step 6:** Commit: `feat(catalog): notice and receipt schemas with their rules (SPEC-076)`.
 
 ### Task 5: What a provided or consumed entity means
 
@@ -320,12 +320,12 @@ def test_a_provides_that_is_a_list_is_refused():
 - [ ] **Step 2:** Run the four tests. Expected: the second and third fail.
 - [ ] **Step 3:** Type the two properties, add the quantity check to `check_component`, annotate climate-air. A pattern id that expands to several quantities (`sensor.<air>_{carbon_dioxide,pm2_5,...}`) is split into one entry per quantity only if `tests/test_cli_verify.py` and `tests/test_catalog_content.py` still pass; otherwise add `quantities: {carbon_dioxide: co2, pm2_5: pm2_5, voc_index: voc, nox_index: nox}` on the pattern entry, type that in the schema instead, and adjust the second test to read it.
 - [ ] **Step 4:** Run `uv run pytest -q -n auto` and `uv run tools/catalog_check.py --strict`. Expected: pass.
-- [ ] **Step 5:** Commit: `feat(catalog): quantity and subject on provided and consumed entities (SPEC-074)`.
+- [ ] **Step 5:** Commit: `feat(catalog): quantity and subject on provided and consumed entities (SPEC-076)`.
 
 ### Task 6: Staying in step with the components
 
 Implements the design's "Keeping it in step with the components", rules 1 to 3 and 6. Rule 4 is
-built with the hub; rule 5 is stated in SPEC-074 (Task 1).
+built with the hub; rule 5 is stated in SPEC-076 (Task 1).
 
 **Files:**
 - Modify: `tools/notices.py`, `tools/catalog_check.py` (`check_component`), `tools/release_preflight.py` (`problems`), `tools/catalog_index.py` (`build`)
@@ -397,7 +397,7 @@ Write the `...` tests in full. Adapt the last assertion to the real shape `build
 - [ ] **Step 4:** Add the kinds to `catalog_index.build`, regenerate the index (`uv run tools/catalog_index.py`) and commit the regenerated file with the change.
 - [ ] **Step 5:** In the three skills add a "Notices" step with this text, adapted to each skill's numbering: "Notices: say what the change tells people. List the kinds it adds or changes in `notices.yaml` (class, severity, attention ceiling, facts, actions), bump a kind's `revision` for a breaking change (`tools/notices.py`, `breaking_changes`) and name the kind in `UPGRADE.md`. A change that tells people nothing says so." Run `uv run tools/install_skills.py` if the skill links need refreshing and `uv run tools/agents_check.py`.
 - [ ] **Step 6:** Run `uv run pytest -q -n auto` and `uv run tools/catalog_check.py --strict`. Expected: pass.
-- [ ] **Step 7:** Commit: `feat(catalog): notices stay in step with their components (SPEC-074)`.
+- [ ] **Step 7:** Commit: `feat(catalog): notices stay in step with their components (SPEC-076)`.
 
 ### Task 7: Whole-catalog check and the pull request
 
