@@ -94,6 +94,13 @@ Nothing on a STABLE surface is removed or renamed.
     `ssh <host> command -v docker`, and `docker: sudo -n <path>` as the value to put in
     `domosenso.yaml`;
   - one `ok <check>` line per check, then `ok` or `FAIL <reason>`.
+  *As built (2026-12-10):* `init` wrote no target before (`targets: {}`), so "run by `init` when it
+  writes a target" needed one: `init --target <name> [--host <user@host>] [--docker <command>]
+  --container <name> --config <dir> --url <url> --token-file <file>` writes the target with the
+  normalised URL and runs the checks; a failed check keeps the files and ends `FAIL <reason>`.
+  Without `--target`, `init` writes what it wrote before. `check-target` on an existing home never
+  rewrites `domosenso.yaml`. Beyond `docker needs a password` it has the reasons `docker is not on
+  PATH` and `docker socket permission denied`.
 - **`verify --settle <seconds>`** (default 180 when the target's last deploy record is younger than
   the window, else 0) and **`verify --no-wait`**. Within the window an entity that was available in
   the baseline and is `unknown` or `unavailable` now is re-read every few seconds: one that recovers
