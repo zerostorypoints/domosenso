@@ -91,7 +91,7 @@ test("across the room (far): the first three rooms in config order, +N for the r
 test("across the room the word is one word (high in coral), so it never takes a second line", () => {
   const host = hostOf();
   mount(host, ctxOf(demoHass()), { rooms: ROOMS, limits: LIMITS, far: true });
-  assert.deepEqual(rows(host).map((r) => r.querySelector("em").textContent), ["good", "good", "high"]);
+  assert.deepEqual(rows(host).map((r) => r.querySelector("em").textContent), ["", "", "high"], "across the room good goes without saying");
   assert.ok(rows(host)[2].classList.contains("high"));
 });
 

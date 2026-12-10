@@ -218,7 +218,7 @@ test("takeover: no 'Playing on <label>' sentence, no chip repeating the label, t
   assert.equal($(app, ".top p"), null);
   assert.equal(now.querySelector(".where").hidden, true);
   assert.equal(now.querySelector(".tt").textContent, "Slow Tide");
-  assert.match(now.querySelector(".lvl").textContent, /^54 dB in the room$/);
+  assert.match(now.querySelector(".lvl").textContent, /^54 dB$/);
   const card = now.querySelector("amus-wave-card");
   assert.ok(card, "the wave card, not an error card or the fallback");
   assert.equal(card.config.loudness, undefined);
@@ -300,7 +300,7 @@ test("30 hass updates (position ticks, level and attribute changes, a helper fli
     assert.equal(now.querySelector("amus-wave-card"), card, `update ${i}`);
     assert.equal(card.isConnected, true, `update ${i}: still attached`);
     assert.equal(now.querySelector("svg.sines"), null, `update ${i}: no fallback wave`);
-    assert.match(now.querySelector(".lvl").textContent, /dB in the room$/);
+    assert.match(now.querySelector(".lvl").textContent, / dB$/);
   }
   assert.equal(removed, 0);
   assert.equal(now.querySelector(".strip"), strip);

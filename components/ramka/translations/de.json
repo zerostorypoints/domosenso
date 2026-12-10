@@ -1285,7 +1285,7 @@
       "sentence_room": "Wo der Klang das Sofa trifft",
       "draws": "{name} zieht",
       "draws_hifi": "Hi-Fi zieht",
-      "level": "{level} im Raum",
+      "level": "{level}",
       "hifi_waiting": "Warten darauf, dass HiFiSync die Anlage beschreibt"
     }
   },

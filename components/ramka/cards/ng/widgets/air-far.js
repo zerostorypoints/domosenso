@@ -65,11 +65,9 @@ export function mount(host, ctx, opts = {}) {
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(worst.co2));
     const vals = [...(rows?.[worst.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
-    // The line is each hour's mean; the fill beyond a limit follows its max (chart.js exceedFill).
-    const peaks = [...(rows?.[worst.co2] ?? []).map((r) => r.max ?? r.mean), ...(v == null ? [] : [v])];
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
-      { levels: { raised, high, base: "var(--s3)" }, peaks, lo: CO2_SCALE.lo, hi: Math.max(900, ...peaks.map((x) => x + 100)), limit: raised });
+      { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
   }
 
   function update(c) {
@@ -79,7 +77,8 @@ export function mount(host, ctx, opts = {}) {
     if (next !== worst) { worst = next; rows = null; asked = null; }
     const v = worst ? numberOf(ctx.state(worst.co2)) : null;
     const level = co2Level(v, limits);
-    const word = level ? ctx.t(WORDS[level]) : "";
+    // Only a reading past a limit is named: "good" goes without saying across the room.
+    const word = level && level !== "good" ? ctx.t(WORDS[level]) : "";
     q("[data-note]").textContent = rooms.length > 1 && worst && word ? ctx.t("ng.ambient.air_status_room", { status: word, room: roomName(worst) }) : word;
     const vals = rooms.map((r) => numberOf(ctx.state(r.co2))).filter((x) => x != null);
     q("[data-range]").textContent = rooms.length > 1 && vals.length > 1

@@ -86,14 +86,19 @@ export function statesFor(config, o) {
   return states;
 }
 
-// A statistics answer for recorder/statistics_during_period: 24 hourly means around a value.
+// A statistics answer for recorder/statistics_during_period: 24 hourly means around a value. CO₂
+// (a value over 300) has a closed-room morning: a peak over 1200 around 9 o'clock, back to the
+// value by the afternoon, each hour's max a little over its mean (the Air screen's patches).
 function statistics(req, states) {
   const out = {};
   for (const id of req.statistic_ids ?? []) {
     const base = Number(states[id]?.state) || 21;
     out[id] = Array.from({ length: 24 }, (_, i) => {
-      const mean = base + Math.sin(i / 4) * (base > 300 ? 60 : 0.4);
-      return { start: NOW.getTime() - (24 - i) * 3600e3, end: NOW.getTime() - (23 - i) * 3600e3, mean, min: mean - 0.5, max: mean + 0.5 };
+      const start = NOW.getTime() - (24 - i) * 3600e3;
+      const hour = new Date(start).getHours();
+      const co2 = base > 300;
+      const mean = co2 ? Math.min(base, 760) + 560 * Math.exp(-((hour - 9) ** 2) / 5) + 20 * Math.sin(i / 3) : base + Math.sin(i / 4) * 0.4;
+      return { start, end: start + 3600e3, mean, min: mean - (co2 ? 40 : 0.5), max: mean + (co2 ? 60 : 0.5) };
     });
   }
   return out;

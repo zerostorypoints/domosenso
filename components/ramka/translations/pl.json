@@ -1285,7 +1285,7 @@
       "sentence_room": "Gdzie dźwięk spotyka kanapę",
       "draws": "{name} pobiera",
       "draws_hifi": "Hi-fi pobiera",
-      "level": "{level} w pokoju",
+      "level": "{level}",
       "hifi_waiting": "Czekam, aż HiFiSync opisze system"
     }
   },
