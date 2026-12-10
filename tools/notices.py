@@ -47,36 +47,41 @@ def read_kinds(component_dir: Path, manifest: dict) -> list[dict]:
 
 
 def text_keys(kind: dict) -> list[str]:
-    """Every translation key a kind needs: its text, one per reason, answer labels, the legacy label."""
+    """Every translation key a kind needs: its text, one per reason, answer labels. The legacy
+    attention label belongs to the component that owns that attention sensor, so it is not here."""
     text = kind["text"]
     keys = [text[k] for k in ("title_key", "body_key", "short_key", "speech_key") if k in text]
     keys += [f"{text['reasons_prefix']}.{reason}" for reason in kind.get("reasons", []) if "reasons_prefix" in text]
     for action in kind.get("actions", []):
         keys += [option["label_key"] for option in action.get("options", [])]
-    if kind.get("attention_legacy"):
-        keys.append(kind["attention_legacy"]["label_key"])
     return keys
 
 
-def _known_actions(component_dir: Path, manifest: dict, catalog: Path) -> set[str]:
-    """Ids declared in any `assistant-actions.yaml` of the catalog, and in this component's own."""
+def _known_actions(component_dir: Path, manifest: dict, catalog: Path) -> tuple[set[str], list[str]]:
+    """Ids declared in any `assistant-actions.yaml` of the catalog and in this component's own, and the
+    problems reading them. A light parse, not `assistant_actions.load_actions`: that validates bindings and
+    translations of the owning component, which is not this check's business."""
     manifests = [(Path(component_dir), manifest)]
+    problems: list[str] = []
     for path in sorted((Path(catalog) / "components").glob("*/component.yaml")):
         try:
             manifests.append((path.parent, yaml.safe_load(path.read_text(encoding="utf-8")) or {}))
-        except (OSError, yaml.YAMLError):
-            continue
+        except (OSError, yaml.YAMLError) as exc:
+            problems.append(f"{path}: cannot read: {exc}")
     ids: set[str] = set()
     for directory, data in manifests:
         rel = (data.get("assistant_actions") or {}).get("definition")
         if not isinstance(rel, str):
             continue
+        file = directory / rel
         try:
-            definitions = yaml.safe_load((directory / rel).read_text(encoding="utf-8"))
+            definitions = yaml.safe_load(file.read_text(encoding="utf-8"))
             ids.update(a["id"] for a in definitions["actions"])
-        except (OSError, yaml.YAMLError, KeyError, TypeError):
-            continue
-    return ids
+        except (OSError, yaml.YAMLError) as exc:
+            problems.append(f"{file}: cannot read: {exc}")
+        except (KeyError, TypeError):
+            problems.append(f"{file}: expected a list of actions with ids")
+    return ids, problems
 
 
 def _kind_problems(kind: dict, component_id: str, quantities: set[str], actions: set[str]) -> list[str]:
@@ -123,8 +128,8 @@ def load_notices(component_dir: Path, manifest: dict, catalog: Path) -> dict[str
     kinds = read_kinds(component_dir, manifest)
     path = _definition_path(component_dir, manifest)
     quantities = quantity_ids(catalog)
-    actions = _known_actions(component_dir, manifest, Path(catalog))
-    problems, loaded = [], {}
+    actions, problems = _known_actions(component_dir, manifest, Path(catalog))
+    loaded = {}
     for kind in kinds:
         if kind["id"] in loaded:
             problems.append(f"duplicate kind id '{kind['id']}'")

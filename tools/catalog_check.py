@@ -390,6 +390,7 @@ def check_translations(component_dir: Path) -> tuple[list[str], list[str]]:
             anchor_keys = {cap['client']['anchors_key'] for cap in definitions['capabilities'] if 'client' in cap}
         except ValueError:
             pass  # check_component reports the invalid declaration; lists still fail below.
+    owned = _notice_keys(component_dir, manifest) if isinstance(manifest, dict) and "notices" in manifest else set()
     for key, value in en.items():
         if _translation_values(key, value, anchor_keys) is None:
             errors.append(f"{tdir / 'en.json'}: {key}: value must be a string (assistant examples: 1–3 bounded strings)")
@@ -413,11 +414,20 @@ def check_translations(component_dir: Path) -> tuple[list[str], list[str]]:
             elif lang == "de" and any("ß" in text for text in strings):
                 errors.append(f"{file}: {key}: Swiss Standard German writes 'ss', never 'ß'")
         for key in en:
-            if key not in flat:
+            if key not in flat and key not in owned:
                 warnings.append(f"{file}: key '{key}' missing, falls back to en")
     if isinstance(manifest, dict) and "notices" in manifest:
         errors += _notice_translation_errors(component_dir, manifest, tdir)
     return errors, warnings
+
+
+def _notice_keys(component_dir: Path, manifest: dict) -> set[str]:
+    """The translation keys the declared notice kinds own; empty when the declaration is invalid."""
+    from notices import read_kinds, text_keys
+    try:
+        return {key for kind in read_kinds(component_dir, manifest) for key in text_keys(kind)}
+    except ValueError:
+        return set()  # check_component reports the invalid declaration.
 
 
 def _notice_translation_errors(component_dir: Path, manifest: dict, tdir: Path) -> list[str]:
@@ -426,7 +436,7 @@ def _notice_translation_errors(component_dir: Path, manifest: dict, tdir: Path) 
     try:
         kinds = read_kinds(component_dir, manifest)
     except ValueError:
-        return []  # check_component reports the invalid declaration.
+        return []
     errors = []
     for lang in LANGUAGES:
         file = tdir / f"{lang}.json"

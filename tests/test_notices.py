@@ -73,6 +73,77 @@ def test_a_known_action_of_another_component_is_accepted(tmp_path):
     assert "retract" in [a["id"] for a in load_notices(component, manifest, REPO)["demo-sensor.co2_high"]["actions"]]
 
 
+def with_legacy(value):
+    def change(data):
+        kind_named(data, "co2_high")["attention_legacy"] = value
+    return change
+
+
+def test_a_legacy_attention_mapping_may_use_placeholders_and_foreign_keys(tmp_path):
+    legacy = {"key": "air_<room>", "label_key": "ng.attention.air", "icon": "mdi:molecule-co2"}
+    component, manifest = copy_of_demo(tmp_path, with_legacy(legacy))
+    assert load_notices(component, manifest, CAT)["demo-sensor.co2_high"]["attention_legacy"] == legacy
+    legacy["key"] = "plant_<object id>"
+    component, manifest = copy_of_demo(tmp_path / "again", with_legacy(legacy))
+    load_notices(component, manifest, CAT)
+
+
+@pytest.mark.parametrize("legacy", [
+    {"key": "Air Room", "label_key": "ng.attention.air", "icon": "mdi:x"},
+    {"key": "air_<room>", "label_key": "ng.attention.air"},
+    {"key": "air_<room>", "label_key": "Not A Key", "icon": "mdi:x"},
+])
+def test_a_wrong_legacy_attention_mapping_is_refused(tmp_path, legacy):
+    component, manifest = copy_of_demo(tmp_path, with_legacy(legacy))
+    with pytest.raises(ValueError, match="attention_legacy"):
+        load_notices(component, manifest, CAT)
+
+
+def test_the_legacy_label_is_not_the_declaring_components_to_translate(tmp_path):
+    legacy = {"key": "air_<room>", "label_key": "ng.attention.air", "icon": "mdi:x"}
+    component, manifest = copy_of_demo(tmp_path, with_legacy(legacy))
+    assert cc.check_translations(component) == ([], [])
+
+
+def test_a_malformed_notices_file_is_reported_with_its_path(tmp_path):
+    component, manifest = copy_of_demo(tmp_path)
+    (component / "notices.yaml").write_text("kinds: [unclosed")
+    with pytest.raises(ValueError, match="notices.yaml: cannot read"):
+        load_notices(component, manifest, CAT)
+
+
+def test_a_notices_file_without_kinds_is_refused(tmp_path):
+    component, manifest = copy_of_demo(tmp_path, lambda data: data.update(kinds=[]))
+    with pytest.raises(ValueError, match="kinds"):
+        load_notices(component, manifest, CAT)
+
+
+def test_reasons_need_a_translation_prefix(tmp_path):
+    component, manifest = copy_of_demo(tmp_path, lambda data: kind_named(data, "co2_high")["text"].pop("reasons_prefix"))
+    with pytest.raises(ValueError, match="reasons need text.reasons_prefix"):
+        load_notices(component, manifest, CAT)
+
+
+def test_an_unparsable_actions_file_of_another_component_is_named(tmp_path):
+    shutil.copytree(CAT, tmp_path / "cat")
+    other = tmp_path / "cat/components/other"
+    other.mkdir()
+    (other / "component.yaml").write_text("id: other\nassistant_actions: {version: 1, definition: actions.yaml, bindings: b}\n")
+    (other / "actions.yaml").write_text("actions: [unclosed")
+    component, manifest = copy_of_demo(tmp_path)
+    with pytest.raises(ValueError, match="other/actions.yaml: cannot read") as raised:
+        load_notices(component, manifest, tmp_path / "cat")
+    assert "unknown action" not in str(raised.value)
+
+
+def test_a_missing_key_in_another_language_is_reported_once(tmp_path):
+    component, _ = copy_of_demo(tmp_path)
+    edit_translation(component, "de", lambda n: n["co2_high"].pop("body"))
+    errors, warnings = cc.check_translations(component)
+    messages = [m for m in errors + warnings if "notice.co2_high.body" in m]
+    assert len(messages) == 1
+
+
 def test_a_kind_id_is_declared_once(tmp_path):
     def twice(data):
         data["kinds"].append(dict(kind_named(data, "co2_high")))
