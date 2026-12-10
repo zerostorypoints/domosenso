@@ -81,6 +81,19 @@ kinds:
       body_key: notice.air_now.body
       reasons_prefix: notice.air_now.reason
 
+  - id: demo-sensor.sensor_stale
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts: [{role: state}]
+    actions:
+      - {id: open, type: open, page: status}
+    text: {title_key: notice.sensor_stale.title, body_key: notice.sensor_stale.body}
+
   - id: demo-sensor.what_is_this
     stability: experimental
     revision: 1

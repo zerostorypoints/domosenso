@@ -44,7 +44,7 @@ def test_demo_component_declares_one_kind_per_class():
 
 def test_kinds_are_keyed_by_id():
     assert set(demo()) == {f"demo-sensor.{n}" for n in
-                           ("co2_high", "cycle_finished", "filter_due", "cycle_running", "air_now", "what_is_this")}
+                           ("co2_high", "cycle_finished", "filter_due", "cycle_running", "air_now", "what_is_this", "sensor_stale")}
 
 
 @pytest.mark.parametrize("catalog, change, message", [
@@ -540,3 +540,63 @@ def test_newer_refuses_an_updated_without_a_valid_offset(updated):
     for a, b in ((good_one, bad), (bad, good_one), (bad, bad)):
         with pytest.raises(ValueError, match=re.escape(bad["id"])):
             newer(a, b)
+
+
+def stale():
+    return json.loads((DEMO / "notices/examples/sensor_stale.json").read_text())
+
+
+def test_an_observed_state_fact_is_valid():
+    assert validate_notice(stale(), demo()) == []
+
+
+def test_rendered_text_with_only_a_state_fact_is_allowed():
+    notice = stale()
+    notice["text"] = {"title": "Sensor silent", "body": "No readings since 18:00.", "lang": "en"}
+    assert validate_notice(notice, demo()) == []
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda n: n["facts"][0].update(quantity="co2"), "facts.0.value"),
+    (lambda n: n["facts"][0].pop("entity"), "entity"),
+    (lambda n: n["facts"][0].update(quantity="co2", value=3, entity="sensor.x"), "quantity"),
+    (lambda n: n["facts"].append({"role": "state", "entity": "sensor.x", "value": "x" * 201}), "facts.1.value"),
+])
+def test_a_wrong_fact_is_refused(change, message):
+    notice = stale()
+    change(notice)
+    assert any(message in e for e in validate_notice(notice, demo()))
+
+
+def test_a_measurement_with_a_string_value_is_refused():
+    notice = good("condition")
+    notice["facts"][0]["value"] = "high"
+    assert any("facts.0" in e for e in validate_notice(notice, demo()))
+
+
+def test_a_fact_with_neither_quantity_nor_entity_is_refused():
+    notice = stale()
+    del notice["facts"][0]["entity"]
+    assert any("entity" in e for e in validate_notice(notice, demo()))
+
+
+def test_a_fact_must_agree_with_the_kinds_quantity_for_its_role():
+    notice = good("condition")
+    notice["facts"][0]["quantity"] = "temperature"
+    assert any("the kind declares 'co2'" in e for e in validate_notice(notice, demo()))
+    notice = stale()
+    notice["facts"][0].update(quantity="co2", value=1)
+    assert any("the kind declares None" in e for e in validate_notice(notice, demo()))
+
+
+def test_a_fact_of_a_role_the_kind_does_not_declare_is_allowed():
+    notice = stale()
+    notice["facts"].append({"role": "extra", "entity": "sensor.x", "value": True})
+    assert validate_notice(notice, demo()) == []
+
+
+def test_a_kind_fact_without_quantity_loads_and_a_wrong_quantity_still_fails(tmp_path):
+    assert demo()["demo-sensor.sensor_stale"]["facts"] == [{"role": "state"}]
+    component, manifest = copy_of_demo(tmp_path, lambda data: kind_named(data, "sensor_stale").update(facts=[{"role": "state", "quantity": "radon"}]))
+    with pytest.raises(ValueError, match="unknown quantity"):
+        load_notices(component, manifest, CAT)

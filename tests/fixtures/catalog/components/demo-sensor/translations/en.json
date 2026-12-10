@@ -46,6 +46,10 @@
         "printer": "A 3D printer",
         "heater": "A heater"
       }
+    },
+    "sensor_stale": {
+      "title": "A sensor is not reporting",
+      "body": "{entity} has been unavailable since {since}."
     }
   }
 }

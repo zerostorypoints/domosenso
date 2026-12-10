@@ -46,6 +46,10 @@
         "printer": "Ein 3D-Drucker",
         "heater": "Eine Heizung"
       }
+    },
+    "sensor_stale": {
+      "title": "Ein Sensor meldet nichts",
+      "body": "{entity} ist seit {since} nicht verfügbar."
     }
   }
 }

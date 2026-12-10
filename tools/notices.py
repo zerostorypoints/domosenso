@@ -90,7 +90,7 @@ def _kind_problems(kind: dict, component_id: str, quantities: set[str], actions:
     if not kind["id"].startswith(f"{component_id}."):
         problems.append(f"kind '{kind['id']}' must start with '{component_id}.'")
     for fact in kind.get("facts", []):
-        if fact["quantity"] not in quantities:
+        if "quantity" in fact and fact["quantity"] not in quantities:
             problems.append(f"{kind['id']}: unknown quantity '{fact['quantity']}' in fact '{fact['role']}'")
     if kind["class"] in EVIDENCED and not kind.get("facts"):
         problems.append(f"{kind['id']}: facts must not be empty for a {kind['class']}")
@@ -279,6 +279,10 @@ def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
     progress = notice.get("progress")
     if progress and not 0 <= progress["value"] <= progress["max"]:
         problems.append("progress: value must be between 0 and max")
+    declared = {f["role"]: f.get("quantity") for f in kind.get("facts", [])}
+    for fact in facts:
+        if fact["role"] in declared and fact.get("quantity") != declared[fact["role"]]:
+            problems.append(f"facts: '{fact['role']}' has quantity {fact.get('quantity')!r}, the kind declares {declared[fact['role']]!r}")
     problems += _action_problems(notice, kind)
     if cls == "question":
         answers = [a for a in notice.get("actions", []) if a["type"] == "answer"]

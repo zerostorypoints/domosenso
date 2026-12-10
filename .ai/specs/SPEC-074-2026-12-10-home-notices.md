@@ -57,6 +57,12 @@ One document per notice, `notice: 1` as its version field. Fields, as in the des
 | `text` | translation keys plus `vars`; free text only with `facts` |
 | `icon`, `facts`, `because`, `progress`, `actions` | presentation hint, evidence, reason codes, progress, what a person can do |
 
+A fact takes one of two forms. With a `quantity` it is a measurement: `value` is a number and the
+quantity is in the quantities vocabulary. Without one it is an observed state, for example an
+entity unavailable since a time: `entity` is required and `value` is a string (up to 200
+characters), a number or a boolean. A kind declares each fact role, with a `quantity` only for a
+measurement; a notice's fact for a declared role must agree with the kind on the quantity.
+
 Enumerations, verbatim:
 
 | field | values |

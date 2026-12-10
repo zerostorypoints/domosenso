@@ -29,7 +29,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["role", "quantity"],
+            "required": ["role"],
             "additionalProperties": false,
             "properties": {"role": {"$ref": "#/$defs/name"}, "quantity": {"$ref": "#/$defs/name"}}
           }

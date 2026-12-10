@@ -129,6 +129,8 @@ icon: air
 facts:                                     # the evidence; required for suggestion and question
   - {role: co2, quantity: co2, value: 1420, unit: ppm, entity: sensor.living_room_carbon_dioxide,
      at: 2026-12-10T19:05:00+01:00, baseline: 650}
+  # an observed state has no quantity, and its value may be text:
+  # - {role: state, entity: sensor.workshop_co2, value: unavailable, at: 2026-12-10T18:00:00+01:00}
 because: [above_limit, rising]             # reason codes of the kind, translated by the component
 progress: null                             # activity: {value: 40, max: 100, unit: "%"}
 actions:
@@ -137,6 +139,12 @@ group: climate-air.co2_high                # surfaces may fold several of a grou
 relevance: null                            # suggestion: 0..1, orders suggestions among themselves
 audience: {room: living_room}              # optional: where or for whom it matters; default the home
 ```
+
+A fact is a measurement or an observed state. A measurement has a `quantity` from the
+vocabulary and a numeric `value`. A state has no quantity: it names the `entity` and its `value`
+is a string, a number or a boolean ("unavailable since 18:00", "3 failures"). A kind declares the
+roles it uses, with a `quantity` only for measurements, and a notice's fact for a declared role
+agrees with it.
 
 ### Three things kept apart
 
@@ -398,7 +406,9 @@ Three pieces, each a pull request of its own in the catalog, then the consumers.
 3. **First producers, no change in behaviour.** The ramka emits as notices exactly what it
    computes for the attention sensor today (air, plant, contact, dishwasher, charger), with its
    own limits and room lists, so nothing fires at a different value after the upgrade; `weather`
-   emits the warning and the wind level, `timers` the running and finished timer. The attention
+   emits the warning and the wind level, `timers` the running and finished timer; the ramka also
+   emits its on-screen health conditions (SPEC-075: `ramka.screen_client`, `ramka.stale_readings`,
+   `ramka.watched_problem`), whose facts are observed states; the attention
    sensor becomes a view. Ramka NG's alert centre and the classic Ramka read the hub.
 3a. **Producers move to their domain.** climate-air and plants take over their notices, one
    component at a time, each with its own decision on limits (open question below) and an

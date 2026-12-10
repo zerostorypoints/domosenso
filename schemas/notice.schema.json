@@ -61,16 +61,19 @@
       "maxItems": 12,
       "items": {
         "type": "object",
-        "required": ["role", "quantity", "value"],
+        "required": ["role", "value"],
         "properties": {
           "role": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
           "quantity": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-          "value": {"type": "number"},
+          "value": {"type": ["number", "string", "boolean"], "maxLength": 200},
           "unit": {"type": "string", "maxLength": 20},
           "entity": {"type": "string", "maxLength": 200},
           "at": {"$ref": "#/$defs/timestamp"},
           "baseline": {"type": "number"}
-        }
+        },
+        "if": {"required": ["quantity"]},
+        "then": {"properties": {"value": {"type": "number"}}},
+        "else": {"required": ["entity"]}
       }
     },
     "because": {"type": "array", "maxItems": 3, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},
