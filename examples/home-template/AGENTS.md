@@ -47,7 +47,8 @@ a `managed-modified` file was edited by hand: move the change to the inputs or t
 Run from this repository's root: `uv run --project <catalog checkout> domosenso <command>`
 (`--home <dir>` names the repository when you are elsewhere). Every command prints one line per
 action and ends with `ok` or `FAIL <reason>` (exit 0 or 1); `--json` prints the same as one
-document. Parse the lines, do not guess from the exit code of anything else.
+document, one object with `lines`, `data`, `result` and `reason` (`schemas/report.schema.json` in the
+catalog). Parse the lines, do not guess from the exit code of anything else.
 
 | command | does |
 |---|---|
@@ -57,6 +58,7 @@ document. Parse the lines, do not guess from the exit code of anything else.
 | `render [<id>...]` | renders the locked components into `<config_dir>`; `--force` overwrites hand-edited files |
 | `update <id> [--to <version>]` | moves a component to a newer tag, prints its `UPGRADE.md` notes (`note ...`), renders, removes the old version's files |
 | `status` | the layer of every file, each component's locked and newest version, the integrations a human installs (`integration ... (manual)`) |
+| `check-target <target>` | tests a target of `domosenso.yaml`, read-only: URL and token, ssh, the config directory, the docker command; `ok <check>` per check, and for a docker command that asks for a password the `sudoers` rule and the `docker:` value |
 | `deploy <target> --plan` | what would change on the target; writes nothing |
 | `deploy <target> --apply` | backs up, copies, runs `check_config`, restarts, updates Lovelace resources; `--remove-orphans <path>...`, `--prune-resources`, `--confirm <plan hash>` |
 | `rollback <target> [<deploy id>]` | restores the target from the backup of its last (or named) deploy |
