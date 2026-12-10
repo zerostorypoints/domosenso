@@ -102,7 +102,7 @@ attention sensor becomes a view of the hub, and the hub can forward to `notify`.
 ```yaml
 notice: 1                                  # contract version
 id: climate-air.co2_high/room:living_room  # stable; the same id is the same thing, updated in place
-occurrence: null                           # event and reminder: which time this is (a run id, a date)
+occurrence: null                           # required for event and reminder: which time this is (a run id, a date)
 kind: climate-air.co2_high                 # declared in the component's notices.yaml
 class: condition                           # condition | event | reminder | activity | suggestion | question
 subject: {type: room, key: living_room}    # room | device | plant | person | home
@@ -197,8 +197,9 @@ a class: it is a surface collecting the day's `silent` and resolved notices.
   outdated, then drop it, so a crashed source leaves no permanent alarm on the wall. Stale,
   expired and ended are three states, as in Apple's Live Activities.
 - Something that happens again and again under one `id` (a timer finishing, the dishwasher
-  finishing, a school morning) carries an `occurrence`: the run id or the date. A receipt applies
-  to one occurrence, so yesterday's acknowledgement does not silence today's.
+  finishing, a school morning) carries an `occurrence`: the run id or the date. A notice of class
+  `event` or `reminder` always carries one. A receipt applies to one occurrence, so yesterday's
+  acknowledgement does not silence today's.
 - A receipt is bound to the `id` (and `occurrence`), not to one copy of the notice. A producer that re-asserts a
   dismissed notice does not bring it back; Home Assistant's Repairs treats an ignored issue the
   same way. It returns when it resolves and starts again, or when it re-alerts.
@@ -208,9 +209,11 @@ a class: it is a surface collecting the day's `silent` and resolved notices.
 Keys and values, as the attention item does today. A surface cannot resolve another component's
 keys by itself: Home Assistant does not translate attributes, and each card bundles only its own
 component's strings. So the render step writes one file per language with the `notice.*` strings
-of every installed component (`www/domosenso/notices/<lang>.json`), every surface loads the file
-of its own language, and the bridge hands the same file to native Frame. A notice carries keys
-only; two screens in two languages show the same notice correctly. My call: the alternative, the
+of every installed component (`www/domosenso/notices/<lang>.json`), keyed by component id:
+`{"<component id>": {"notice.…": "…"}}`. A key is resolved within the strings of the component
+named by the notice's `kind` (the part before the dot), so two components may use the same key.
+Every surface loads the file of its own language, and the bridge hands the same file to native
+Frame. A notice carries keys only; two screens in two languages show the same notice correctly. My call: the alternative, the
 hub publishing resolved text, breaks as soon as screens differ in language.
 
 A producer that composes sentences (the
@@ -224,9 +227,13 @@ A notice lists what a person can do beyond the standard responses:
 
 | type | fields | meaning |
 |---|---|---|
-| `open` | `page`, `sheet` | where the detail is; a surface without that page ignores it |
-| `act` | `action` or `run`, `target`, `confirmation`, `style` | something a person can do about it, in one of two forms. `action`: an action declared in a component's `assistant-actions.yaml` (`awnings.retract`); grants and execution exist only in the Frame bridge, so a surface without the bridge does not offer it. `run`: a script the producing component provides and names in its `notices.yaml` (the timer's +1 min, the dishwasher's duty claim); Home Assistant runs it with the permissions of the person who tapped, as for any dashboard button. `style` is `default`, `positive` or `destructive`. While it runs the notice carries `action_state: {id, status: pending / completed / failed}`, so every surface shows the same outcome |
+| `open` | `page` (required), `sheet` | where the detail is; a surface without that page ignores it |
+| `act` | `action` or `run`, `confirmation`, `style` | something a person can do about it, in one of two forms. `action`: an action declared in a component's `assistant-actions.yaml` (`awnings.retract`); grants and execution exist only in the Frame bridge, so a surface without the bridge does not offer it. `run`: a script the producing component provides and names in its `notices.yaml` (the timer's +1 min, the dishwasher's duty claim); Home Assistant runs it with the permissions of the person who tapped, as for any dashboard button. `confirmation` is `none` (the default when absent) or `confirm`: the surface asks before sending. `style` is `default`, `positive` or `destructive`. While it runs the notice carries `action_state: {id, status: pending / completed / failed}`, so every surface shows the same outcome |
 | `answer` | `options: [{value, label_key}]` | the choices of a `question` |
+
+A notice's action repeats what its kind declares for the same `id`: `type`, `action`, `run`,
+`page`, `sheet` and `confirmation` are equal to the declaration (an absent `confirmation` is
+`none` on both sides).
 
 Standard responses need no declaration; the class decides which apply:
 
@@ -241,7 +248,7 @@ Standard responses need no declaration; the class decides which apply:
 | `answer` | question | recorded with `value` |
 
 A response is a **receipt**: `{id, occurrence?, revision, response, value?, until?, surface, person?, at}`. It
-is stored once for the home. Dismissing on the iPad clears the wall tablet, as the timer alarm
+has no version field of its own and follows the notice contract's version. It is stored once for the home. Dismissing on the iPad clears the wall tablet, as the timer alarm
 already does. The source reads its own receipts; that is how an answer or a "wrong" comes back.
 A dismissal never stops the thing the notice is about: dismissing a running print's notice does
 not cancel the print.
@@ -277,7 +284,7 @@ My call on the carrier; the builder may change it if the contract above holds.
   hands the hub's list to native Frame, which needs no second format.
 - `sensor.<p>_attention` stays and keeps its values. In the ramka minor that adopts the hub it is
   computed from the hub's notices, but only from kinds that declare a legacy mapping in
-  `notices.yaml` (`attention: {key: "air_<room>", label_key: ng.attention.air, icon: ...}`), so
+  `notices.yaml` (`attention_legacy: {key: "air_<room>", label_key: ng.attention.air, icon: ...}`), so
   today's keys, label keys and icons come out unchanged, including `dishwasher`; `vars`, `page`,
   `sheet` and `since` are copied. Delays that exist today (the charger's 30 minutes) stay in the
   producer. The sensor is then deprecated and removed by the protocol of `docs/COMPATIBILITY.md`.
@@ -359,17 +366,23 @@ by a check rather than by attention.
 3. **A kind is a contract surface.** Each kind carries `stability` (`stable`, `additive-only` or
    `experimental`) and a `revision`, like an assistant capability. The release preflight compares
    a component's kinds with those at its last release tag (`<component>/<version>`). Removing a
-   `stable` kind, changing its class or subject, raising its attention ceiling, or removing a
-   severity, a reason, a fact role or an action needs a higher `revision`, a version bump and an
-   `UPGRADE.md` entry that names the kind; a removal also needs the one-version bridge of
-   `docs/COMPATIBILITY.md`. Adding a kind, a reason, a fact or an action needs none of that.
+   `stable` or `additive-only` kind, changing its class or subject, raising its attention
+   ceiling, lowering its `stability` to `experimental`, removing a severity, a certainty, a reason,
+   a fact role, an action or an answer option, or changing a text key, a fact's quantity, an
+   action, an answer option's `label_key` or the legacy attention key needs a higher `revision`, a
+   version bump and an `UPGRADE.md` entry that names the kind; a removal also needs the one-version
+   bridge of `docs/COMPATIBILITY.md`. Adding a kind, a reason, a fact or an action needs none of
+   that, and neither does raising `additive-only` to `stable`.
 4. **A home knows which kinds it has.** Rendering writes one index of the kinds of the installed
    components, with their versions from the lock; the hub and every surface read it. `update`
    rewrites it, so a removed component's kinds leave with it. A notice of a kind the index does
    not have is dropped and logged, never drawn half-understood. `verify` reports a producer in the
    running Home Assistant whose kinds differ from the index. (Built with the hub, piece 2.)
 5. **The format has a version.** `notice: 1`. A consumer ignores fields it does not know, so
-   additions need no coordination between a producer and the surfaces. A breaking change is
+   additions need no coordination between a producer and the surfaces. A notice or a receipt that
+   carries an enumeration value the consumer does not know (class, status, severity, attention,
+   certainty, subject type, action type, action style, response) is dropped and logged, as a notice
+   of an unknown kind is. A breaking change is
    `notice: 2` with the old shape served beside it for one version.
 6. **Agents are told.** The skills an agent follows when it writes a component spec, adds a
    component or checks a home's upgrades gain a "Notices" step: what the change tells people, which

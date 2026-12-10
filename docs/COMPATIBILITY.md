@@ -145,8 +145,17 @@ is STABLE.
 | `quantities/<id>.yaml` ids (`temperature`, `humidity`, `co2`, `pm2_5`, `voc`, `nox`, `noise`, `illuminance`, `power`, `soil_moisture`, `wind`) | STABLE; new ids are free |
 | Optional manifest `notices: {version, definition}` and the shape of `notices.yaml` (`schemas/notices.schema.json`); version 1 | ADDITIVE-ONLY |
 | Optional `quantity` and `subject` on entries of `provides.entities` and `consumes` (typed `provides` and `consumes`, `schemas/component.schema.json`) | ADDITIVE-ONLY |
-| `schemas/receipt.schema.json`: the fields of a receipt | ADDITIVE-ONLY |
+| `schemas/receipt.schema.json`: the fields of a receipt; no version field of its own, it follows `notice: 1` | ADDITIVE-ONLY |
 | A kind of a component (`stability`: `stable`, `additive-only` or `experimental`; integer `revision`) | its own `stability`; a breaking change needs a higher `revision` |
+
+A consumer ignores fields of a notice or a receipt it does not know, and drops and logs a notice or
+a receipt that carries an enumeration value it does not know (class, status, severity, attention,
+certainty, subject type, action type, action style, response), as it does a notice of a kind it does
+not know. A `notice.*` key is resolved within the translations of the component named by the
+notice's `kind`. Entries of `provides.entities` are mappings with a string `id`; entries of
+`consumes` are mappings. Breaking for a kind that is not `experimental`, besides removals and changed
+keys: lowering its `stability` to `experimental`, and changing or removing an answer option's
+`label_key`; raising `additive-only` to `stable` is not.
 
 ### Cards (Lovelace resources)
 

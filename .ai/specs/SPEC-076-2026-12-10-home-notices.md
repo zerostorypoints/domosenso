@@ -47,7 +47,7 @@ One document per notice, `notice: 1` as its version field. Fields, as in the des
 | field | meaning |
 |---|---|
 | `notice` | contract version, `1` |
-| `id`, `occurrence` | identity: `<kind>/<subject type>:<subject key>`, or `<kind>` for the home; `occurrence` tells repeats of one notice apart |
+| `id`, `occurrence` | identity: `<kind>/<subject type>:<subject key>`, or `<kind>` for the home; `occurrence` tells repeats of one notice apart and is required for `event` and `reminder` |
 | `kind`, `class` | the kind declared in the component's `notices.yaml`; its class |
 | `subject` | `{type, key}` |
 | `status`, `revision`, `realert` | lifecycle, set by the source |
@@ -57,11 +57,12 @@ One document per notice, `notice: 1` as its version field. Fields, as in the des
 | `text` | translation keys plus `vars`; free text only with `facts` |
 | `icon`, `facts`, `because`, `progress`, `actions` | presentation hint, evidence, reason codes, progress, what a person can do |
 
-A fact takes one of two forms. With a `quantity` it is a measurement: `value` is a number and the
-quantity is in the quantities vocabulary. Without one it is an observed state, for example an
-entity unavailable since a time: `entity` is required and `value` is a string (up to 200
-characters), a number or a boolean. A kind declares each fact role, with a `quantity` only for a
-measurement; a notice's fact for a declared role must agree with the kind on the quantity.
+A fact takes one of two forms. With a `quantity` it is a measurement: `value` is a number.
+Without one it is an observed state, for example an entity unavailable since a time: `entity` is
+required and `value` is a string (up to 200 characters), a number or a boolean. A kind declares
+each fact role, with a `quantity` only for a measurement; the catalog check verifies that quantity
+against the quantities vocabulary. A notice's fact for a declared role must carry the kind's
+quantity; a fact for a role the kind does not declare is not checked against the vocabulary.
 
 Enumerations, verbatim:
 
@@ -78,15 +79,25 @@ Enumerations, verbatim:
 | response | `presented`, `acknowledge`, `snooze`, `dismiss`, `useful`, `not_useful`, `wrong`, `mute`, `answer` |
 
 Rules the catalog validator enforces on a notice or an example of one: `expires` is required for
-`event`, `reminder`, `suggestion` and `question`; `facts` are required for `suggestion` and
-`question`; every enumerated field takes only its values.
+`event`, `reminder`, `suggestion` and `question`; `occurrence` is required for `event` and
+`reminder`, so yesterday's acknowledgement of a repeating timer or school morning does not silence
+today's; `facts` are required for `suggestion` and `question`; every enumerated field takes only
+its values.
+
+Actions: an `open` action requires `page` and may name a `sheet`; an `act` action names exactly one
+of `action` and `run`, and may carry `confirmation` and `style`. `confirmation` is `none` (the
+default when absent) or `confirm`: the surface asks before sending. A notice's action repeats its
+kind's declaration for the same `id`: `type`, `action`, `run`, `page`, `sheet` and `confirmation`
+are equal to it.
 
 Rules of behaviour that producers, the hub and surfaces follow (the design carries the reasons;
 no schema checks them): a status is ended only by the source, never by a response; an update is
 silent unless `realert` is true.
 
-Consumer rule: a consumer ignores fields it does not know. A breaking change is `notice: 2`, with
-the old shape served beside it for one version.
+Consumer rule: a consumer ignores fields it does not know. A consumer drops and logs a notice or a
+receipt that carries an enumeration value it does not know (class, status, severity, attention,
+certainty, subject type, action type, action style, response), as it does a notice of an unknown
+kind. A breaking change is `notice: 2`, with the old shape served beside it for one version.
 
 ## The manifest file (`notices.yaml`, `schemas/notices.schema.json`)
 
@@ -98,7 +109,9 @@ mapping to an attention item. Each kind carries:
 
 - `stability`: `stable`, `additive-only` or `experimental`;
 - `revision`: an integer, raised by a change the release preflight treats as breaking (design,
-  *Keeping it in step with the components*, rule 3).
+  *Keeping it in step with the components*, rule 3). Lowering a kind's `stability` from `stable` or
+  `additive-only` to `experimental` and changing or removing an answer option's `label_key` are
+  breaking; raising `additive-only` to `stable` is not.
 
 A kind is declared once, in its component's `notices.yaml`; its translations, examples and index
 line are checked against it or generated from it. References are checked as the design's rule 2
@@ -126,14 +139,17 @@ concentrations, and the quantity says so.
 A response is a receipt: `{id, occurrence?, revision, response, value?, until?, surface, person?,
 at}`, stored once for the home and bound to the `id` and `occurrence`, not to one copy. The
 standard responses need no declaration; the class decides which apply. A person's response never
-changes `status`. Where a source has its own acknowledgement (the finished timer, SPEC-031,
+changes `status`. A receipt has no version field of its own: it follows the version of the
+notice contract (`notice: 1`). Where a source has its own acknowledgement (the finished timer, SPEC-031,
 SPEC-073), that one stays authoritative and the notice mirrors it.
 
 ## Translations
 
-Keys of notices live under the namespace `notice.*` in the component's `translations/`. The render
-step bundles the `notice.*` strings of every installed component per language; a notice carries
-keys, not text.
+Keys of notices live under the namespace `notice.*` in the component's `translations/`. A key is
+resolved within the translations of the component named by the notice's `kind` (the part before
+the dot), so two components may use the same key. The render step bundles the `notice.*` strings
+of every installed component per language, keyed by component id:
+`{"<component id>": {"notice.…": "…"}}`; a notice carries keys, not text.
 
 ## Stability
 
@@ -166,17 +182,19 @@ the validator and the checks.
 
 - No component declares `notices` yet, so every render is byte-identical to today's.
 - No input removed or renamed; no entity added, changed or removed.
-- Without a version bump: the release is the maintainer's call.
-- UPGRADE.md: not needed until a component declares its first kind.
+- climate-air 0.3.2: its `provides.entities` gain `quantity` and `subject`. `provides` is part of
+  the contract `tools/release.py` compares, so the annotation raises the version, with an entry in
+  `components/climate-air/UPGRADE.md`; a home runs `update` and nothing else.
+- The release preflight refuses a breaking change to a kind without a higher `revision`, a version
+  bump and an UPGRADE.md entry naming the kind; no component declares a kind yet.
 
 ## Tests
 
 - `catalog_check` validates `quantities/`, every `notices.yaml` and every example notice against the
   schemas, and the references of a kind against the manifest.
 - Fixtures use fictional rooms (`living_room`, `workshop`); `tests/test_catalog_content.py::test_privacy`
-  covers the new directories.
-- `tests/test_docs.py` and `tools/agents_check.py` for this spec, `docs/COMPATIBILITY.md` and
-  `AGENTS.md`.
+  covers the new directories (`quantities/` among its scanned roots).
+- `tests/test_docs.py` and `tools/agents_check.py` for this spec and `docs/COMPATIBILITY.md`.
 
 ## Out of scope
 
