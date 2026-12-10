@@ -61,6 +61,13 @@ Nothing on a STABLE surface is removed or renamed.
   `/api/services` and `config/area_registry/list`, instead of only `lovelace/resources`. Why: it
   is the last point before a production write, and the only one that has both the inputs and the
   target. `render` stays offline.
+  *As built (2026-12-10):* the plan reads `/api/states` and `/api/services` only, and only when an
+  input names an entity or an action. `snapshot.read_raw` asks Home Assistant for every automation's
+  and dashboard's config, which no plan line uses, and no line uses the area registry yet; a later
+  `reload:` line (#50) adds what it needs. A component's input types come from the manifest its
+  files were rendered from: the tag's extract in the home's cache, or the catalog working tree a
+  `--catalog-dev` render names in `.domosenso/dev-render.json` (new key `catalog`). A manifest that
+  cannot be read prints `warning inputs not checked: <id>: <reason>` and stops nothing.
 - **The plan hash covers the new lines.** Why: a plan read before an entity was renamed must not be
   applied after it.
 - **`--apply` refuses a plan with a missing required input**, before any copy, with
