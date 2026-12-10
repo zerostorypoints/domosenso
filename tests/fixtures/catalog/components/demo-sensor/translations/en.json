@@ -1,7 +1,51 @@
 {
   "meta": {
     "description": "Reports a demo value.",
-    "device": {"description": "A demo node.", "does": "Sends the demo value."}
+    "device": {
+      "description": "A demo node.",
+      "does": "Sends the demo value."
+    }
   },
-  "ui": {"title": "Demo"}
+  "ui": {
+    "title": "Demo"
+  },
+  "notice": {
+    "co2_high": {
+      "title": "CO2 is high in {room}",
+      "body": "{value} ppm in {room}.",
+      "short": "CO2",
+      "speech": "CO2 is high in {room}.",
+      "reason": {
+        "above_limit": "Above the limit",
+        "rising": "Still rising"
+      }
+    },
+    "cycle_finished": {
+      "title": "Cycle finished",
+      "body": "The workshop machine has finished."
+    },
+    "filter_due": {
+      "title": "Filter due",
+      "body": "The filter of the workshop machine is due."
+    },
+    "cycle_running": {
+      "title": "Cycle running",
+      "body": "The workshop machine is running."
+    },
+    "air_now": {
+      "title": "Air the room now",
+      "body": "The air in {room} is stale and it is cooler outside.",
+      "reason": {
+        "above_limit": "CO2 is above the limit"
+      }
+    },
+    "what_is_this": {
+      "title": "What is this device?",
+      "body": "A new device in the workshop reports a temperature.",
+      "option": {
+        "printer": "A 3D printer",
+        "heater": "A heater"
+      }
+    }
+  }
 }

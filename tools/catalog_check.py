@@ -297,6 +297,12 @@ def check_component(path: Path) -> list[str]:
             load_actions(comp_dir, data, strict_translations=True)
         except ValueError as exc:
             errors.append(f"{path}: {exc}")
+    if "notices" in data:
+        from notices import load_notices
+        try:
+            load_notices(comp_dir, data, root)
+        except ValueError as exc:
+            errors.append(str(exc))
     return errors
 
 
@@ -409,7 +415,29 @@ def check_translations(component_dir: Path) -> tuple[list[str], list[str]]:
         for key in en:
             if key not in flat:
                 warnings.append(f"{file}: key '{key}' missing, falls back to en")
+    if isinstance(manifest, dict) and "notices" in manifest:
+        errors += _notice_translation_errors(component_dir, manifest, tdir)
     return errors, warnings
+
+
+def _notice_translation_errors(component_dir: Path, manifest: dict, tdir: Path) -> list[str]:
+    """Every key a declared kind needs (SPEC-074) must be in en, de and pl: missing in de or pl is an error."""
+    from notices import read_kinds, text_keys
+    try:
+        kinds = read_kinds(component_dir, manifest)
+    except ValueError:
+        return []  # check_component reports the invalid declaration.
+    errors = []
+    for lang in LANGUAGES:
+        file = tdir / f"{lang}.json"
+        flat, err = _load_translation(file)
+        if flat is None and file.exists():
+            continue  # unreadable: reported above.
+        for kind in kinds:
+            for key in text_keys(kind):
+                if key not in (flat or {}):
+                    errors.append(f"{file}: {key}: notice text of kind '{kind['id']}' is missing")
+    return errors
 
 
 def _exists_component(catalog: Path, component_id: str) -> bool:

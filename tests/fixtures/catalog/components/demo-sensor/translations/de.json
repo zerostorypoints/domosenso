@@ -1,7 +1,51 @@
 {
   "meta": {
     "description": "Meldet einen Demowert.",
-    "device": {"description": "Ein Demo-Knoten.", "does": "Sendet den Demowert."}
+    "device": {
+      "description": "Ein Demo-Knoten.",
+      "does": "Sendet den Demowert."
+    }
   },
-  "ui": {"title": "Demo"}
+  "ui": {
+    "title": "Demo"
+  },
+  "notice": {
+    "co2_high": {
+      "title": "CO2 ist hoch in {room}",
+      "body": "{value} ppm in {room}.",
+      "short": "CO2",
+      "speech": "Das CO2 ist hoch in {room}.",
+      "reason": {
+        "above_limit": "Über dem Grenzwert",
+        "rising": "Steigt weiter"
+      }
+    },
+    "cycle_finished": {
+      "title": "Durchgang beendet",
+      "body": "Die Maschine in der Werkstatt ist fertig."
+    },
+    "filter_due": {
+      "title": "Filter fällig",
+      "body": "Der Filter der Maschine in der Werkstatt ist fällig."
+    },
+    "cycle_running": {
+      "title": "Durchgang läuft",
+      "body": "Die Maschine in der Werkstatt läuft."
+    },
+    "air_now": {
+      "title": "Jetzt lüften",
+      "body": "Die Luft in {room} ist verbraucht und draussen ist es kühler.",
+      "reason": {
+        "above_limit": "CO2 liegt über dem Grenzwert"
+      }
+    },
+    "what_is_this": {
+      "title": "Was ist dieses Gerät?",
+      "body": "Ein neues Gerät in der Werkstatt meldet eine Temperatur.",
+      "option": {
+        "printer": "Ein 3D-Drucker",
+        "heater": "Eine Heizung"
+      }
+    }
+  }
 }

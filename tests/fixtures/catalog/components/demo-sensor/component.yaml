@@ -4,6 +4,10 @@ summary: A fixture component for the catalog checker tests
 description_key: meta.description
 photo: null
 
+notices:
+  version: 1
+  definition: notices.yaml
+
 devices:
   requires:
     - kind: sensor-node
