@@ -9,7 +9,7 @@
   "setup": [
     "Use the named ESP32-P4 board and 1920 × 480 touch panel. Follow the release wiring and power diagrams, including the Wi-Fi antenna.",
     "Add the component with your own bar ID. Prepare the factory flash with ESPHome 2026.11.2, then load the device configuration and adopt the ESPHome node.",
-    "Install DomoSenso Frame 0.7.0 through HACS. Map the matching bar ID and media player. Add HiFiSync and the radar only for the features you need."
+    "Install DomoSenso Frame 0.8.0 through HACS. Map the matching bar ID and media player. Add HiFiSync and the radar only for the features you need."
   ],
   "views": [],
   "id": "music-bar",
