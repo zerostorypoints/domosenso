@@ -71,10 +71,13 @@ Enumerations, verbatim:
 | action `style` | `default`, `positive`, `destructive` |
 | response | `presented`, `acknowledge`, `snooze`, `dismiss`, `useful`, `not_useful`, `wrong`, `mute`, `answer` |
 
-Rules the schema and the validator enforce (the design carries the reasons): `expires` is required
-for `event`, `reminder`, `suggestion` and `question`; `facts` are required for `suggestion` and
-`question`; a status is ended only by the source, never by a response; an update is silent unless
-`realert` is true.
+Rules the catalog validator enforces on a notice or an example of one: `expires` is required for
+`event`, `reminder`, `suggestion` and `question`; `facts` are required for `suggestion` and
+`question`; every enumerated field takes only its values.
+
+Rules of behaviour that producers, the hub and surfaces follow (the design carries the reasons;
+no schema checks them): a status is ended only by the source, never by a response; an update is
+silent unless `realert` is true.
 
 Consumer rule: a consumer ignores fields it does not know. A breaking change is `notice: 2`, with
 the old shape served beside it for one version.
@@ -92,9 +95,17 @@ mapping to an attention item. Each kind carries:
   *Keeping it in step with the components*, rule 3).
 
 A kind is declared once, in its component's `notices.yaml`; its translations, examples and index
-line are checked against it or generated from it. Every reference a kind makes (a fact's quantity,
-a `run` script, an `action` of another component) is checked against the manifest's `provides`,
-`consumes` and `upstream`.
+line are checked against it or generated from it. References are checked as the design's rule 2
+states: a fact's quantity must be measured by an entity the same manifest lists under `provides`,
+`consumes` or `upstream` with that quantity; a `run` script must be in the component's own
+`provides`; an `action` of another component must exist there and be listed under `consumes`.
+
+## What an entity means (typed `provides` and `consumes`)
+
+Entries of `provides.entities` and `consumes` gain optional `quantity` (a quantity id) and
+`subject` (a subject type), e.g. `{id: "sensor.<air>_carbon_dioxide", quantity: co2, subject: room}`.
+`provides` and `consumes` get a schema in `schemas/component.schema.json`; today they are an untyped
+object and an untyped array. The reference checks above read these fields.
 
 ## Quantities (`quantities/<id>.yaml`)
 
@@ -138,7 +149,12 @@ keys, not text.
 |---|---|---|
 | `schemas/notice.schema.json`, `schemas/notices.schema.json` | catalog | always |
 | `quantities/<id>.yaml` | catalog | always |
+| `schemas/receipt.schema.json` | catalog | always |
+| `schemas/component.schema.json`: gains `notices`, typed `provides.entities` and `consumes` | catalog | always |
 | `notices.yaml` of a component | managed | the manifest declares `notices` |
+
+`docs/superpowers/plans/2026-12-10-home-notices-contract.md` creates the schemas, the quantities,
+the validator and the checks.
 
 ## Compatibility
 
@@ -160,7 +176,7 @@ keys, not text.
 
 The hub component, its policy and the receipt store; the carrier entities in Home Assistant; the
 first producers and the attention sensor as a view; the `activity`, `effects` and lever metadata of
-kinds, the typed `provides` and `consumes` entries and the `domosenso graph` tool; the Frame
+kinds and the `domosenso graph` tool; the Frame
 bridge as producer and consumer; the assistant and its knowledge base; phone push; layout. Each
 gets its own spec or amendment.
 
