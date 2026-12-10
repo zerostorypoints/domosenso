@@ -4,7 +4,7 @@
   brainstorming session with the maintainer. **Amendment 2026-12-05, approved 2026-12-06 by the
   maintainer:** screen classes as data and a second class, a 12.3" 1920x720 touch screen on a
   Linux PC (SPEC-064 `screen-host`) driven by a browser (section "Screen classes").
-  **Amendment 2026-12-10, proposed:** component drawings on the System page as SVG from the
+  **Amendment 2026-12-10, approved 2026-12-10 by the maintainer:** component drawings on the System page as SVG from the
   HiFiSync catalog, drawn by the bar (section "Component drawings").
 - **Owner's decisions** are marked *(decided)*. Calls made by the author of this spec, open to
   correction, are marked *(author's call)*.
@@ -345,7 +345,7 @@ SPEC-064):
   render at 1920x720 from recorded data; touch volume obeys the guards; readability check from
   3 m.
 
-## Component drawings *(amendment 2026-12-10, proposed)*
+## Component drawings *(amendment 2026-12-10, approved 2026-12-10)*
 
 The System page shows each component's drawing, as the Ramka's HiFiSync page does. Until now it
 showed text only.
