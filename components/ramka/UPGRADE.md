@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## Unreleased: Ramka NG Ambient Plants and Plan screens (design v15)
+
+- Two new Ambient screens for the rotation, each offered on the Settings page only when the home
+  has its source:
+  - `plants`: a tile per plant, those that need something first. The big line is "Water now" or
+    what the plant needs, in amber, else when it wants water next. The soil moisture of the last
+    7 days runs along the foot. Six a page; more pages turn by themselves and on a swipe.
+  - `plan` (with `floorplan`): the floorplan component's own card, the plan the home keeps in Home
+    Assistant, with its climate, light, plants, media and security layers at once, for looking only
+    (no Edit, zoom or chips). Beside it, "Needs doing" in words (a room's CO₂ past high, a plant that
+    needs something, an open window or door of the Status page) and Outside.
+- What a home does: render and deploy, then tick Plants or Plan under "Turn through screens" on
+  the Ramka's Settings page. No new inputs or entities.
+
 ## Unreleased: Ramka NG shows the home's logo for a TV app
 
 - In Ramka NG, a track without a cover (Netflix on the TV input) shows media-screen's picture for its

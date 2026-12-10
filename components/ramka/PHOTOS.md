@@ -10,11 +10,10 @@ agent answering an owner's question, and for the owner. Read from the code of th
 - **An event is a folder.** The caption names the folder the photo lies in, exactly as it is
   written on disk, and with the setting "Folder levels in the caption" also the folders above it
   (`Lisbon › Day 1`). Nothing else names it: no album, no tag, no EXIF field.
-- **The folders take turns, level by level.** Each time the photos page comes round, the next
-  top-level folder of the running cycle shows, then the next folder inside it, and so on down to a
-  folder's own photos, then up to five of them not yet shown (the Photos page's count), ten seconds
-  each. Every folder comes once per cycle of its parent, however many folders or photos it holds,
-  and every photo of an event comes before any comes again.
+- **Every photo has the same chance.** Each time the photos page comes round, an event is drawn at
+  random, weighted by its photos not yet shown, then up to five of them (the Photos page's count),
+  ten seconds each. No photo comes twice before every photo has come once, and the same event never
+  comes twice in a row while another has photos left.
 - **The date comes from the photo** (EXIF "date taken"), and only when it has none from the file's
   modification time.
 
@@ -74,23 +73,18 @@ The ambient rotation runs climate → air → plants → photos → status, each
 On the photos page, the loop calls `shell_command.<prefix>_pick`, which runs `ramka_pick.py`. It
 lists every event folder (as above) and the folders above them: the photo tree. With albums chosen
 on the settings dashboard's Photos page (folder paths, `2026` or `2026/07`), only the folders inside
-them count. Then it walks down the tree, keeping a cycle at every folder:
+them count. Then:
 
-1. **At the top**, the top-level folders take turns: one not yet shown in the running cycle, at
-   random among those left. Once every one has had its turn, a new cycle starts, leaving out the
-   one shown last, so none comes twice in a row (unless it is the only one).
-2. **Inside the folder drawn**, its folders take turns the same way, in that folder's own cycle; a
-   folder that holds photos itself counts them as one more turn. The walk goes on down until a
-   folder's own photos are drawn: that folder is the event. `Summer 2025/` with photos and no
-   folders is an event of its own; `2026/07/Lake trip` comes after `2026`, then `07`.
-3. **Photos of that event.** Up to the Photos page's count (default 5) of the event's photos not
-   yet shown in its cycle, in random order. When fewer are left, they are shown and the series is
-   topped up from the event's next cycle, so a series holds the full count whenever the event has
-   that many photos, and no photo twice.
+1. **An event**, at random, weighted by its photos not yet shown in the running cycle: an event
+   with 300 photos left is 300 times as likely as one with a single photo left. The event shown
+   last is left out while another has photos left.
+2. **Photos of that event.** Up to the Photos page's count (default 5) of the event's photos not
+   yet shown, in random order; fewer when fewer are left.
+3. **A new cycle** starts once every photo of the chosen folders has been shown.
 
-The cycles are kept in `.ramka_rotation.json` next to `photo_dir` (for `/config/www/ramka`:
+The cycle is kept in `.ramka_rotation.json` next to `photo_dir` (for `/config/www/ramka`:
 `/config/www/.ramka_rotation.json`). A folder or photo added mid-cycle joins the running cycle; a
-removed one drops out; deleting the file starts every cycle anew.
+removed one drops out; deleting the file starts the cycle anew.
 
 The loop then shows the series for 10 seconds per photo, the page cross-fades from one to the
 next, and the rotation moves on. One pass of the whole rotation with all five pages is 130
@@ -100,17 +94,12 @@ series, shorter.
 
 What follows from that:
 
-- **Every top-level folder has the same share of series**, every folder inside it the same share of
-  its parent's, and so on: with folders per year, per trip and per day, each year comes as often,
-  each trip of a year as often, each day of a trip as often. A flat `photo_dir` (albums of photos,
-  or of event folders) draws as an album, then an event, then photos. With 90 top-level albums,
-  each comes once in every 90 series (about three hours of ambient mode at one series every two
-  minutes).
-- **A big event takes several turns to show all its photos.** An event of 100 photos, five per
-  series, is fully shown after 20 of its album's turns; a small one repeats sooner. Album size
-  does not change how often an album comes, only how long its photos last.
-- To show an event more often, move it up the tree (a top-level folder comes most often); to show
-  it less often, move it deeper or out of `photo_dir`.
+- **Folders show as often as their photos.** How the tree is arranged (per year, per trip, per day)
+  does not change how often a photo comes: a year with 1000 photos fills about ten times as many
+  series as one with 100, and a folder with one photo shows it once per cycle. With 2500 photos and
+  five per series, a cycle is about 500 series (about 17 hours of ambient mode at one series every
+  two minutes).
+- To show a set of photos more often, choose its folders as albums on the Photos page.
 - An empty `photo_dir` (no event folder) skips the photos page.
 - Nothing is drawn while the music view is on, the tablet is off or in controls mode: the loop
   only runs in ambient mode.

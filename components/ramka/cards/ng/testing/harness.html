@@ -9,13 +9,14 @@
   Serve the repository root over http (ES modules) and open
     components/ramka/cards/ng/testing/harness.html?ui=ambient|dashboard&page=<route>&placement=far|near|hand
       &theme=dark|light&look=sharp|editorial|warm&nosensor=1&co2=<n>&music=paused|idle|tv&attn=<n>
-      &screen=climate|air|photos|calendar (Ambient on that screen of the rotation) &outsideroom=1 (the
+      &screen=climate|air|photos|calendar|plants|plan (Ambient on that screen of the rotation) &outsideroom=1 (the
       settings' climate widgets with the outside sensor among the rooms) &voc=<n> &calendar=none
       &cond=<condition> (the weather's state, e.g. partlycloudy or any text: a long condition)
       &rooms=<n> (n rooms with a temperature: the fixture's seven, then more) &view=<n> (the screen on
       show stepped n views to the left: with screen=climate, the one-room view of room n)
       &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
       &clockw=400|500|600 (the header clock's weight, --w-clock; 500 is the default)
+      &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
       &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
       those screens; default the seed's overview,climate,air,photos)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -127,6 +128,12 @@
       config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
     }
     config.screen = { ...config.screen, placement: opts.placement };
+    // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
+    if (q.get("screen") === "plan" && !config.floorplan) {
+      await import("../../../../floorplan/cards/floorplan-card.js");
+      const plan = await (await fetch("../../../../../examples/demo-home/floorplan.json")).json();
+      config.floorplan = { config: { type: "custom:floorplan-card", plan }, layers: ["climate", "plants"] };
+    }
     const { makeHass } = await import("./fixture-hass.mjs");
     // The app and its pages: a page registers itself when its module loads.
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
@@ -172,10 +179,30 @@
       const states = { ...h.states };
       for (const id of Object.keys(states)) if (id.startsWith("weather.")) states[id] = { ...states[id], state: c };
       return { ...h, states }; };
-    const patch = (h) => withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))));
+    // ?musicmode=rotation: the music plays as the rotation's `music` step, not as a takeover.
+    const withMusicMode = (h) => { const m = q.get("musicmode"); if (!m || !config.prefix) return h;
+      return { ...h, states: { ...h.states, [`input_select.${config.prefix}_music_mode`]: { state: m, attributes: { options: ["takeover", "rotation"] } } } }; };
+    // ?screen=plan: the demo plan's areas in the registries (the far plan matches rooms by area), each
+    // fixture entity in the area its id starts with; ?plan=busy adds the office's CO₂ past the high
+    // limit, an open bedroom window and a thirsty plant in the office.
+    const withPlanAreas = (h) => { if (q.get("screen") !== "plan") return h;
+      const plan = config.floorplan?.config?.plan; if (!plan) return h;
+      const areaIds = plan.floors[0].rooms.map((r) => r.area_id);
+      const ALIAS = { hall: "hallway" };
+      const extra = q.get("plan") === "busy" ? { "sensor.office_co2": { state: "1350", attributes: { device_class: "carbon_dioxide" } },
+        "binary_sensor.bedroom_window": { state: "on", attributes: { device_class: "window" } }, "plant.ficus": { state: "problem", attributes: {} } } : {};
+      const states = { ...h.states, ...extra };
+      const areaOf = (id) => { const o = id.split(".")[1]; if (id === "plant.ficus") return "office";
+        return areaIds.find((a) => o === a || o.startsWith(a + "_")) ?? ALIAS[Object.keys(ALIAS).find((k) => o.startsWith(k + "_"))]; };
+      const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, area_id: areaOf(id) ?? null }]).filter(([, r]) => r.area_id));
+      const areas = Object.fromEntries(areaIds.map((a) => [a, { area_id: a, name: (a[0].toUpperCase() + a.slice(1)).replace(/_/g, " ") }]));
+      return { ...h, states, entities, areas, devices: {} }; };
+    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation && !opts.list) app._page?.handle.screen?.(1);
+    // ?up=<n>: n moves up through the rotation list (e.g. to its music step).
+    for (let i = 0; i < (Number(q.get("up")) || 0); i += 1) app._page?.handle.screen?.(1);
     // ?view=<n>: n steps to the left through the screen's views.
     for (let i = 0; i < (Number(q.get("view")) || 0); i += 1) app._onSwipe("left");
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
