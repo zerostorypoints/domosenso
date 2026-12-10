@@ -32,7 +32,6 @@ svg.spark circle { r: 6px; stroke: var(--card-tone); stroke-width: 3px; }
 @container card (max-height: 170px) { svg.spark { display: none; } .score b { --spark: 0px; } }
 `;
 
-const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.ambient.air_high_short" };
 
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
@@ -77,9 +76,10 @@ export function mount(host, ctx, opts = {}) {
     if (next !== worst) { worst = next; rows = null; asked = null; }
     const v = worst ? numberOf(ctx.state(worst.co2)) : null;
     const level = co2Level(v, limits);
-    // Only a reading past a limit is named: "good" goes without saying across the room.
-    const word = level && level !== "good" ? ctx.t(WORDS[level]) : "";
-    q("[data-note]").textContent = rooms.length > 1 && worst && word ? ctx.t("ng.ambient.air_status_room", { status: word, room: roomName(worst) }) : word;
+    // No status word (the value's colour is the status); with several rooms the worst one past a
+    // limit is named, so the value has its room.
+    const past = level === "raised" || level === "high";
+    q("[data-note]").textContent = rooms.length > 1 && worst && past ? roomName(worst) : "";
     const vals = rooms.map((r) => numberOf(ctx.state(r.co2))).filter((x) => x != null);
     q("[data-range]").textContent = rooms.length > 1 && vals.length > 1
       ? ctx.t("ng.ambient.ppm_range", { lo: value(Math.min(...vals), 0), hi: value(Math.max(...vals), 0) }) : "";
