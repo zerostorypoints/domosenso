@@ -219,14 +219,33 @@ def test_command_refuses_push_and_pull_options(home, capsys):
 
 def test_card_dir_prefers_the_locked_version(tmp_path):
     base = tmp_path / "www" / "domosenso" / "floorplan"
-    for v in ("0.1.0", "0.2.0"):
+    for v in ("0.9.0", "0.10.0"):
         (base / v / "cards").mkdir(parents=True)
         (base / v / "cards" / "floorplan-card.js").write_text("")
-    assert fp.card_dir(tmp_path, "0.1.0").name == "0.1.0"
+    assert fp.card_dir(tmp_path, "0.9.0").name == "0.9.0"
     with pytest.raises(DomosensoError, match="no floorplan card rendered"):
-        fp.card_dir(tmp_path, None)   # two versions and no lock: which one is meant is not known
-    (base / "0.2.0" / "cards" / "floorplan-card.js").unlink()
-    assert fp.card_dir(tmp_path, None).name == "0.1.0", "one rendered version and no lock: that one"
+        fp.card_dir(tmp_path, "0.8.0")   # the locked version is not rendered: never another one instead
+    # No lock entry (a --catalog-dev trial after a version bump, issue 160): the newest, by number.
+    assert fp.card_dir(tmp_path, None).name == "0.10.0"
+    assert [p.name for p in fp.rendered(tmp_path)] == ["0.9.0", "0.10.0"]
+    (base / "0.10.0" / "cards" / "floorplan-card.js").unlink()
+    assert fp.card_dir(tmp_path, None).name == "0.9.0", "one rendered version and no lock: that one"
+    (base / "0.9.0" / "cards" / "floorplan-card.js").unlink()
+    with pytest.raises(DomosensoError, match="no floorplan card rendered"):
+        fp.card_dir(tmp_path, None)
+
+
+def test_command_names_the_version_it_took_without_a_lock_entry(home, capsys):
+    root, _, started = home
+    assert main(["--home", str(root), "floorplan", "preview", "production", "--no-open"]) == 0
+    assert "\ncard " not in capsys.readouterr().out, "one rendered version: nothing to say"
+    newer = root / "home-assistant" / "www" / "domosenso" / "floorplan" / "0.2.0" / "cards"
+    newer.mkdir(parents=True)
+    (newer / "floorplan-card.js").write_text("export {};\n")
+    started.clear()
+    assert main(["--home", str(root), "floorplan", "preview", "production", "--no-open"]) == 0
+    assert "card 0.2.0 newest of 2 rendered, no lock entry" in capsys.readouterr().out
+    assert started["preview"].card == newer.parent
 
 
 def test_local_files_come_from_the_target_without_a_token(served, monkeypatch):

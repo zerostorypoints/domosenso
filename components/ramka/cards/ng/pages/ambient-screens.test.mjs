@@ -286,7 +286,7 @@ test("air, one room: CO₂ as the wide main tile over a row of the other reading
   assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5", "VOC", "NOx", "Air quality"]);
   assert.deepEqual(texts(host, ".asa-read .v"), ["0.4", "138", "1", "72"]);
   assert.deepEqual(texts(host, ".asa-read .u"), ["µg/m³", "", "", "/100"]);
-  assert.deepEqual(texts(host, ".asa-read .h"), ["", "", "", "fair"]);
+  assert.deepEqual(texts(host, ".asa-read .h"), ["", "", "", ""]);
   assert.ok(["sensor.pm", "sensor.voc", "sensor.nox", "sensor.score", "sensor.living_co2"].every((id) => handle.entities.includes(id)));
   // Climate's tile language: the same anatomy and type tokens (widgets/tile-curve.js).
   const css = host.querySelector("style").textContent;
@@ -309,7 +309,7 @@ test("air: the tile's glow follows its status (neutral, amber, coral) at Climate
   assert.equal(main.dataset.level, "high");
   assert.equal(main.style.getPropertyValue("--glow"), "color-mix(in oklab, var(--alert) 16%, transparent)");
   assert.equal(pm.dataset.level, "raised");
-  assert.equal(pm.querySelector(".h").textContent, "raised");
+  assert.equal(pm.querySelector(".h").textContent, "", "no status word: the colour says it");
   assert.equal(pm.style.getPropertyValue("--glow"), "color-mix(in oklab, var(--raised) 16%, transparent)");
   assert.equal(voc.dataset.level, "good");
   assert.equal(voc.style.getPropertyValue("--glow"), "color-mix(in oklab, var(--temp-neutral) 16%, transparent)");
@@ -414,7 +414,7 @@ test("air, several rooms: a tile per room for its CO₂ in Climate's grid, then 
   assert.equal(host.querySelector(".asa").dataset.mode, "rooms");
   assert.deepEqual(texts(host, ".asa-room .n"), ["Living room", "Bedroom", "Office"]);
   assert.deepEqual(texts(host, ".asa-room .v"), ["642", "710", "1240"]);
-  assert.deepEqual(texts(host, ".asa-room .h"), ["", "", "high"], "only a reading past a limit is named");
+  assert.deepEqual(texts(host, ".asa-room .h"), ["", "", ""], "past the high limit the coral value says it: no word");
   assert.ok(tilesOf(host, ".asa-room").every((t) => t.querySelector("svg.crv") && t.querySelector(".mm")));
   // 3 rooms: 2 × 2 with the last taking the empty cell; the readings' row of three: 6 columns.
   const grid = host.querySelector(".asa-grid");
