@@ -183,9 +183,14 @@
 {%- set updated = [[ moment("n.get('updated')") ]] if named else none -%}
 {%- set kind = index.get(n.get('kind')) if named and n.get('kind') is string else none -%}
 {%- set kind = kind if kind is mapping else none -%}
+{#- An occurrence that is a number is its text, as a receipt stores it; empty text is none. -#}
+{%- set occurrence = n.get('occurrence') if named else none -%}
+{%- set occurrence = occurrence | string if occurrence is number and occurrence is not boolean else occurrence -%}
+{%- set occurrence = none if occurrence == '' else occurrence -%}
 {%- set reason = 'malformed' if not named
     else 'version' if not (n.get('notice') is integer and n.get('notice') == 1)
     else 'malformed' if since is none or updated is none or not (n.get('revision') is integer and n.get('revision') >= 1)
+      or (occurrence is not none and occurrence is not string)
     else 'unknown_kind' if kind is none or ('sensor.' ~ (kind.get('component') | string | replace('-', '_')) ~ '_notices') != producer
     else 'unknown_value' if n.get('class') not in [[ CLASSES ]] or n.get('status') not in [[ STATUSES ]]
       or n.get('severity') not in [[ SEVERITY ]] or n.get('attention') not in att
@@ -203,7 +208,7 @@
 {%- if not ended and (prev is none or updated > prev.updated
     or (updated == prev.updated and n.get('revision') > prev.n.get('revision'))) -%}
 {%- set ns.best = dict(ns.best, **{n.get('id'): {'n': n, 'kind': kind, 'since': since, 'updated': updated,
-    'stale': stale is not none and t > stale}}) -%}
+    'occurrence': occurrence, 'stale': stale is not none and t > stale}}) -%}
 {%- endif -%}
 {%- endif -%}
 {%- endfor -%}
@@ -213,11 +218,9 @@
 {%- set out = namespace(l=[]) -%}
 {%- for nid, c in ns.best.items() -%}
 {%- set n = c.n -%}
-{%- set occurrence = n.get('occurrence') -%}
 {%- set own = policy.get(n.get('kind')) if policy.get(n.get('kind')) is mapping else {} -%}
 {%- set h = namespace(dismissed=false, until=none, acknowledged=false) -%}
-{%- for r in receipts if r.get('id') == nid
-    and (occurrence is not string or occurrence == '' or r.get('occurrence') == occurrence) -%}
+{%- for r in receipts if r.get('id') == nid and (c.occurrence is none or r.get('occurrence') == c.occurrence) -%}
 {%- set at = [[ moment("r.get('at')") ]] -%}
 {%- set until = [[ moment("r.get('until')") ]] -%}
 {%- if r.get('response') == 'dismiss' and at is not none and at >= c.since
@@ -225,7 +228,7 @@
 {%- set h.dismissed = true -%}
 {%- elif r.get('response') == 'snooze' and until is not none and t < until and (h.until is none or until > h.until) -%}
 {%- set h.until = until -%}
-{%- elif r.get('response') == 'acknowledge' -%}
+{%- elif r.get('response') == 'acknowledge' and at is not none and at >= c.since -%}
 {%- set h.acknowledged = true -%}
 {%- endif -%}
 {%- endfor -%}
@@ -248,7 +251,9 @@
 {%- set hub = {'attention': att[level], 'hidden': h.dismissed or h.until is not none,
     'hidden_until': h.until.isoformat() if h.until is not none and not h.dismissed else none,
     'acknowledged': h.acknowledged, 'stale': c.stale} -%}
-{%- set key = '%d%d%015.3f%s' | format(3 - level, 2 - [[ SEVERITY ]].index(n.get('severity')), c.since.timestamp(), nid) -%}
+{#- The key sorts as text: since moved by 1e11 s stays positive and as wide back to the year 1. -#}
+{%- set key = '%d%d%017.3f%s' | format(3 - level, 2 - [[ SEVERITY ]].index(n.get('severity')),
+    c.since.timestamp() + 100000000000, nid) -%}
 {%- set out.l = out.l + [{'o': key, 'n': dict(n, hub=hub)}] -%}
 {%- endfor -%}
 {%- set notices = out.l | sort(attribute='o') | map(attribute='n') | list -%}

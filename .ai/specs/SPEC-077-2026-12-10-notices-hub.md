@@ -121,6 +121,10 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
    producers' notices are shown.
 2. **What is dropped.** A notice is dropped and listed under `dropped` with the reason when:
    - it is not a mapping or has no string `id`: `malformed`, listed with `id: null`;
+   - it has a string `id`, but its `since` or `updated` is not a timestamp with an offset (one without
+     an offset does not parse), its `revision` is not an integer from 1, or its `occurrence` is neither
+     a string, a number nor `null`: `malformed`, listed with its `id`. A number as `occurrence` is
+     compared as its text, as receipts store it;
    - its `notice` is not `1`: `version`;
    - its `kind` is not in the index, or belongs to another component than the producer's: `unknown_kind`;
    - its `class`, `status`, `severity`, `attention` or `certainty` is not in its SPEC-076 enumeration,
@@ -128,7 +132,9 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
 
    A notice whose `status` is not `active`, whose `time.expires` is in the past, or whose
    `time.stale_after` passed longer ago than the distance from its `updated` to that `stale_after` is
-   removed without a `dropped` line: these are ordinary endings.
+   removed without a `dropped` line: these are ordinary endings. A `stale_after` before `updated` is a
+   negative distance, so such a notice is removed at once. A `time.expires` or `time.stale_after` that is
+   not a timestamp with an offset counts as absent.
 3. **One `id`, one notice.** Of two notices with the same `id`, the one with the later `updated` wins; on
    a tie, the higher `revision`.
 4. **Stale.** `hub.stale` is true once `time.stale_after` has passed; the notice stays until rule 2 removes it.
@@ -140,7 +146,9 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
      and starts again (a new `since`), or when it has `realert: true` and its `updated` is after the receipt.
    - `snooze`: hidden while now is before the receipt's `until`; `hub.hidden_until` is that moment. A
      `snooze` without `until` gets `at` plus 15 minutes when it is stored.
-   - `acknowledge`: `hub.acknowledged` is true and `hub.attention` is at most `glance`.
+   - `acknowledge`: `hub.acknowledged` is true and `hub.attention` is at most `glance`, when the
+     receipt's `at` is not before the notice's `since`; so one acknowledgement does not cover a later
+     episode of a notice without `occurrence`.
    - `presented`, `useful`, `not_useful`, `wrong` and `answer` are kept for the source and the policy
      and do not hide a notice. `mute` is a response to a kind, below.
 6. **Attention.** `hub.attention` is the lowest of:

@@ -8,9 +8,12 @@ of notice, so that every screen shows the same thing.
 
 `sensor.domosenso_notices` is what a surface reads. Its state is the number of notices not hidden;
 its attributes are `component: notices`, `notices`, `dropped` and `kinds_index`, the state of
-`sensor.domosenso_notice_kinds` (`unknown` when the index is missing). It is a state-based template
-sensor: it renders again when the index, a producer, the receipts, the policy or a policy helper
-changes, and every minute for expiry, snoozes, staleness and quiet hours.
+`sensor.domosenso_notice_kinds`: a number (the count of kinds) when the index exists, the text
+`unknown` or `unavailable` otherwise. It is a state-based template sensor: it renders again when the
+index, a producer, the receipts, the policy or a policy helper changes, and every minute for expiry,
+snoozes, staleness and quiet hours. Home Assistant renders the state and each attribute separately,
+each with its own clock reading, so at a minute boundary the state can briefly disagree with
+`notices` (a snooze that ended between the two renders) until the next render.
 
 The producers are the entities the index lists under `producers`. Without an index the list is empty
 and so is `dropped`. Each notice is the producer's notice unchanged, fields the hub does not know
@@ -32,22 +35,24 @@ notices:
 | reason | when |
 |---|---|
 | `producer_unavailable` | the producer is `unavailable` or `unknown`, or its `notices` is not a list (`id: null`) |
-| `malformed` | not a mapping or no string `id` (`id: null`); or `since` or `updated` not a timestamp with an offset, or `revision` not a whole number from 1 (with the notice's `id`) |
+| `malformed` | not a mapping or no string `id` (`id: null`); or `since` or `updated` not a timestamp with an offset, `revision` not a whole number from 1, or `occurrence` neither text, a number nor `null` (with the notice's `id`) |
 | `version` | `notice` is not `1` |
 | `unknown_kind` | the `kind` is not in the index, or the index names another component for it than the producer's (the producer's entity id is `sensor.<component, - as _>_notices`) |
 | `unknown_value` | `class`, `status`, `severity`, `attention` or `certainty` outside its enumeration, or `class` not the kind's |
 
 A notice that is `resolved`, `withdrawn` or `expired`, whose `time.expires` has passed, or whose
 `time.stale_after` passed longer ago than the distance from `updated` to it, is removed without a
-line. A `time.expires` or `time.stale_after` that is not a timestamp with an offset counts as absent.
+line; a `stale_after` before `updated` removes it at once. A `time.expires` or `time.stale_after`
+that is not a timestamp with an offset counts as absent, and so does a `time` that is not a mapping.
 Of two notices with one `id` the later `updated` wins, on a tie the higher `revision`. All times are
 compared as moments.
 
 Receipts count for a notice when they have its `id` and, when the notice has an `occurrence`, the
-same `occurrence`. A `dismiss` hides it when its `at` is not before the notice's `since`, until the
+same `occurrence`; an `occurrence` that is a number is compared as its text, as receipts store it.
+A `dismiss` hides it when its `at` is not before the notice's `since`, until the
 notice starts again (a new `since`) or, with `realert: true`, is updated after the receipt. A
-`snooze` hides it until its `until`. An `acknowledge` sets `acknowledged` and lowers `attention` to
-`glance` at most.
+`snooze` hides it until its `until`. An `acknowledge` whose `at` is not before the notice's `since`
+sets `acknowledged` and lowers `attention` to `glance` at most, an `alarm` included.
 
 `hub.attention` is the lowest of the notice's `attention`, the kind's ceiling in the index, the
 kind's `attention` in the policy sensor, `silent` when the kind's strikes have reached the `strikes`

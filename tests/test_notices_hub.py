@@ -656,7 +656,10 @@ def _without(notice, key):
     ({**CO2, "revision": "2"}, "malformed", CO2["id"]),
     ({**CO2, "notice": 2}, "version", CO2["id"]),
     ({**CO2, "notice": True}, "version", CO2["id"]),
+    ({**CO2, "occurrence": True}, "malformed", CO2["id"]),
+    ({**CO2, "occurrence": ["2026-12-10"]}, "malformed", CO2["id"]),
     ({**CO2, "kind": "demo-sensor.unheard_of"}, "unknown_kind", CO2["id"]),
+    ({**CO2, "kind": 5}, "unknown_kind", CO2["id"]),
     (STORM, "unknown_kind", STORM["id"]),               # demo-air's kind from demo-sensor's producer
     ({**CO2, "class": "rumour"}, "unknown_value", CO2["id"]),
     ({**CO2, "class": "event"}, "unknown_value", CO2["id"]),  # not the kind's class
@@ -906,3 +909,74 @@ def test_notice_vocabularies_are_the_schema():
     for name, field in (("CLASSES", "class"), ("STATUSES", "status"), ("SEVERITY", "severity"),
                         ("CERTAINTY", "certainty"), ("ATTENTION", "attention")):
         assert constant(name) == SCHEMA["properties"][field]["enum"], name
+
+
+# --- review round 1 -------------------------------------------------------------------------------
+
+def test_a_receipt_without_occurrence_does_not_touch_a_notice_with_one(pkg):
+    plain = [response(FILTER["id"], "dismiss", T("08:45:00")), response(FILTER["id"], "acknowledge", T("08:45:00"))]
+    assert hubs(hub(pkg, {SENSORS: [FILTER]}, receipts=plain))[FILTER["id"]] == shown("glance")
+
+
+def test_a_numeric_occurrence_is_compared_as_text(pkg):
+    numbered = {**FILTER, "occurrence": 7}
+    dismissed = [response(FILTER["id"], "dismiss", T("08:45:00"), occurrence="7")]
+    out = hub(pkg, {SENSORS: [numbered]}, receipts=dismissed)
+    assert hubs(out)[FILTER["id"]]["hidden"] is True and out.attributes["dropped"] == []
+    other = [response(FILTER["id"], "dismiss", T("08:45:00"), occurrence="6")]
+    assert hubs(hub(pkg, {SENSORS: [numbered]}, receipts=other))[FILTER["id"]]["hidden"] is False
+
+
+def test_acknowledge_before_since_does_not_count(pkg):
+    # A notice without occurrence: an acknowledgement of an earlier episode leaves the new one alone.
+    early = [response(STORM["id"], "acknowledge", T("07:59:00"))]
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=early))[STORM["id"]] == shown("alarm")
+    late = [response(STORM["id"], "acknowledge", T("08:00:00"))]
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=late))[STORM["id"]] == shown("glance", acknowledged=True)
+
+
+def test_an_alarm_under_an_interrupt_ceiling_is_lowered_by_quiet_hours_and_the_cap(pkg):
+    index = {**INDEX, STORM["kind"]: {**INDEX[STORM["kind"]], "attention": "interrupt"}}
+    full = {"date": "2026-12-10", "count": 6}
+    assert hubs(hub(pkg, {AIR: [STORM]}, index=index))[STORM["id"]]["attention"] == "interrupt"
+    assert hubs(hub(pkg, {AIR: [STORM]}, index=index, presented=full))[STORM["id"]]["attention"] == "glance"
+    out = hub(pkg, {AIR: [STORM]}, index=index, quiet=True, now=NOW.replace(hour=23), presented=full)
+    assert hubs(out)[STORM["id"]]["attention"] == "glance"
+
+
+def test_stale_after_before_updated_is_gone_at_once(pkg):
+    early = {**CO2, "time": {"due": None, "expires": None, "stale_after": T("08:20:00")}}
+    assert hubs(hub(pkg, {SENSORS: [{**early, "time": {**early["time"], "stale_after": T("08:31:00")}}]},
+                    now=NOW.replace(hour=8, minute=30)))[CO2["id"]] == shown("glance")
+    for minute in (30, 31):
+        assert ids(hub(pkg, {SENSORS: [early]}, now=NOW.replace(hour=8, minute=minute))) == []
+
+
+def test_z_timestamps_are_moments(pkg):
+    utc = {**CO2, "since": "2026-12-10T07:00:00Z", "updated": "2026-12-10T07:30:00Z",
+           "time": {"due": None, "expires": None, "stale_after": "2026-12-10T07:50:00Z"}}
+    out = hub(pkg, {SENSORS: [utc]})
+    [got] = out.attributes["notices"]
+    assert got["hub"] == shown("glance", stale=True) and validate_notice(got, DECLARED) == []
+    dismissed = [response(CO2["id"], "dismiss", "2026-12-10T07:45:00Z")]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=dismissed))[CO2["id"]]["hidden"] is True
+    before = [response(CO2["id"], "dismiss", "2026-12-10T06:59:00Z")]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=before))[CO2["id"]]["hidden"] is False
+
+
+def test_one_id_from_two_producers(pkg):
+    """A kind belongs to one component: the other producer's copy is dropped, whatever its updated."""
+    newer = {**CO2, "updated": T("08:50:00"), "severity": "critical"}
+    out = hub(pkg, {SENSORS: [CO2], AIR: [newer]})
+    assert reasons(out) == [(CO2["id"], AIR, "unknown_kind")]
+    assert [n["severity"] for n in out.attributes["notices"]] == ["warning"]
+
+
+def test_time_that_is_not_a_mapping_is_no_time(pkg):
+    [got] = hub(pkg, {SENSORS: [{**CO2, "time": "soon"}]}).attributes["notices"]
+    assert got["hub"] == shown("glance") and got["time"] == "soon"
+
+
+def test_a_since_before_1970_sorts_first(pkg):
+    old = notice("demo-sensor.co2_high", "hall", severity="warning", since="1969-12-31T23:00:00+00:00")
+    assert ids(hub(pkg, {SENSORS: [CO2, old]})) == [old["id"], CO2["id"]]
