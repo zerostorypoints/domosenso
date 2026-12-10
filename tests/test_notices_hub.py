@@ -20,7 +20,7 @@ import yaml
 
 import catalog_check as cc
 from domosenso_render import render_component
-from notices import ATTENTION, RESPONSE_CLASSES
+from notices import ATTENTION, RESPONSE_CLASSES, validate_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/notices"
@@ -147,15 +147,14 @@ def test_a_valid_response_is_stored_with_defaults(pkg):
     out = run(block, sensor, event(RESPONSE, receipt(response="snooze"), fired), entity())
     assert out.state == "1"
     [stored] = out.attributes["receipts"]
-    assert stored == {"id": "plants.dry/plant:fern", "occurrence": None, "revision": 1, "response": "snooze",
-                      "value": None, "until": (fired + timedelta(minutes=15)).isoformat(), "surface": "frame",
-                      "person": None, "at": fired.isoformat()}
+    assert stored == {"id": "plants.dry/plant:fern", "revision": 1, "response": "snooze",
+                      "until": (fired + timedelta(minutes=15)).isoformat(), "surface": "frame", "at": fired.isoformat()}
     assert out.attributes["component"] == "notices"
     # A given `at` and `until`, `occurrence`, `value` and `person` are kept as they came.
     given = receipt(response="answer", occurrence="2026-12-10", value="yes", person="person.alex",
                     at="2026-12-10T08:59:00+01:00")
     out = run(block, sensor, event(RESPONSE, given), out)
-    assert out.state == "2" and out.attributes["receipts"][-1] == {**given, "until": None}
+    assert out.state == "2" and out.attributes["receipts"][-1] == given
     until = (NOW + timedelta(hours=1)).isoformat()
     out = run(block, sensor, event(RESPONSE, receipt(response="snooze", until=until)), out)
     assert out.attributes["receipts"][-1]["until"] == until
@@ -181,7 +180,8 @@ def test_receipts_are_cut_to_receipts_kept(tmp_path):
     receipt(revision="1"),
     receipt(revision=True),
     {k: v for k, v in receipt().items() if k != "surface"},
-    receipt(surface=3),
+    receipt(surface=["frame"]),
+    receipt(surface=""),
     receipt(response="snooze", until=(NOW - timedelta(minutes=1)).isoformat()),
     receipt(response="snooze", until="tomorrow"),
 ])
@@ -415,3 +415,70 @@ def test_manifest_and_translations_are_clean():
     provided = {e["id"] for e in manifest["provides"]["entities"]}
     assert {RECEIPTS, POLICIES, "script.domosenso_notice_respond", "script.domosenso_notice_set_policy",
             "script.domosenso_notices_reset_policy"} <= provided
+
+
+# --- stored receipts are receipts; nothing restored wipes the memory -------------------------------
+
+NOTICE = {"id": "plants.dry/plant:fern", "class": "condition", "attention": "interrupt"}
+
+
+@pytest.mark.parametrize("data, notice", [
+    (receipt(), NOTICE),
+    (receipt(response="snooze", occurrence="2026-12-10", person="person.alex", at="2026-12-10T08:59:00+01:00",
+             until="2026-12-10T10:00:00+01:00"), {**NOTICE, "occurrence": "2026-12-10"}),
+    (receipt(response="presented"), NOTICE),
+    (receipt(response="answer", value="yes", person="person.sam", at="2026-12-10T08:59:00+01:00"),
+     {**NOTICE, "class": "question", "actions": [{"type": "answer", "options": [{"value": "yes"}]}]}),
+])
+def test_a_stored_receipt_is_a_valid_receipt(pkg, data, notice):
+    block, sensor = block_of(pkg, RECEIPTS)
+    [stored] = run(block, sensor, event(RESPONSE, data), entity()).attributes["receipts"]
+    assert validate_receipt(stored, notice) == []
+    assert None not in stored.values()
+
+
+def test_numbers_and_blanks_from_the_script_are_normalised(pkg):
+    """Home Assistant turns "42" in event_data into 42; a blank text field is absent."""
+    block, sensor = block_of(pkg, RECEIPTS)
+    data = receipt(response="answer", value=42, occurrence=7, surface=123, until="")
+    [stored] = run(block, sensor, event(RESPONSE, data), entity()).attributes["receipts"]
+    assert (stored["value"], stored["occurrence"], stored["surface"]) == ("42", "7", "123")
+    assert "until" not in stored
+    [stored] = run(block, sensor, event(RESPONSE, receipt(value="", occurrence="")), entity()).attributes["receipts"]
+    assert "value" not in stored and "occurrence" not in stored
+    assert run(block, sensor, event(RESPONSE, receipt(surface="")), entity()).state == "unknown"
+
+
+@pytest.mark.parametrize("this", [
+    None,
+    entity("3", {"receipts": "not a list", "strikes": ["plants.dry"], "presented": "today"}),
+    entity("3", {"receipts": {"a": 1}, "strikes": {"plants.dry": "two"}, "presented": {"date": "2026-12-10", "count": "x"}}),
+])
+def test_nothing_restored_wrongly_fails_the_receipts(pkg, this):
+    block, sensor = block_of(pkg, RECEIPTS)
+    out = run(block, sensor, event(RESPONSE, receipt(response="dismiss")), this)
+    assert out.state == "1" and len(out.attributes["receipts"]) == 1
+    assert out.attributes["strikes"] == {"plants.dry": 1}
+    assert out.attributes["presented"] == {"date": "2026-12-10", "count": 0}
+    out = run(block, sensor, event(POLICY, {"kind": "plants.dry"}), this)
+    assert out.state == "0" and out.attributes["strikes"] == {"plants.dry": 0}
+
+
+@pytest.mark.parametrize("this", [
+    None,
+    entity("1", {"kinds": ["plants.dry"]}),
+    entity("1", {"kinds": {"plants.dry": "silent"}}),
+])
+def test_nothing_restored_wrongly_fails_the_policy(pkg, this):
+    block, sensor = block_of(pkg, POLICIES)
+    out = run(block, sensor, event(RESPONSE, receipt(response="mute")), this)
+    assert out.attributes["kinds"] == {"plants.dry": {"attention": "silent", "quiet_exempt": None}}
+    out = run(block, sensor, event(POLICY, {"kind": "plants.dry", "quiet_exempt": True}), this)
+    assert out.attributes["kinds"] == {"plants.dry": {"attention": None, "quiet_exempt": True}}
+
+
+def test_receipts_kept_is_at_most_500(tmp_path):
+    from domosenso_render import RenderError
+    render(tmp_path / "a", receipts_kept=500)
+    with pytest.raises(RenderError, match="receipts_kept"):
+        render(tmp_path / "b", receipts_kept=501)

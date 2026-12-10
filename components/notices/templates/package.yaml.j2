@@ -31,49 +31,72 @@
 [%- set kept = inputs.receipts_kept | default(200) -%]
 [%- set strikes = inputs.strikes | default(3) -%]
 [%- if interrupts is not integer or interrupts < 0 or interrupts > 100 -%][[ fail('notices: interrupts_per_day must be a whole number from 0 to 100') ]][%- endif -%]
-[%- if kept is not integer or kept < 1 or kept > 1000 -%][[ fail('notices: receipts_kept must be a whole number from 1 to 1000') ]][%- endif -%]
+[%- if kept is not integer or kept < 1 or kept > 500 -%][[ fail('notices: receipts_kept must be a whole number from 1 to 500') ]][%- endif -%]
 [%- if strikes is not integer or strikes < 1 -%][[ fail('notices: strikes must be a whole number from 1') ]][%- endif -%]
+[#- Home Assistant template: sets `d` (the event's data) and its fields as they are checked and stored.
+    Home Assistant parses a rendered event_data value as a literal, so a number given as text to the
+    respond script arrives as a number: `surface`, `occurrence` and `value` take it back as text. An
+    empty `occurrence`, `value` or `until` (a text field left blank) is absent. -#]
+[%- macro payload() -%]
+{%- set d = trigger.event.data -%}
+{%- set raw = d if d is mapping else {} -%}
+{%- set surface = raw.get('surface') | string if raw.get('surface') is number and raw.get('surface') is not boolean
+    else raw.get('surface') -%}
+{%- set occurrence = raw.get('occurrence') | string if raw.get('occurrence') is number and raw.get('occurrence') is not boolean
+    else raw.get('occurrence') -%}
+{%- set occurrence = none if occurrence == '' else occurrence -%}
+{%- set value = raw.get('value') | string if raw.get('value') is number and raw.get('value') is not boolean
+    else raw.get('value') -%}
+{%- set value = none if value == '' else value -%}
+{%- set until = none if raw.get('until') == '' else raw.get('until') -%}
+[%- endmacro -%]
 [#- Home Assistant template: sets `d` (the event's data) and `ok`, whether the payload may be stored. -#]
 [%- macro valid() -%]
-{%- set d = trigger.event.data -%}
+[[ payload() ]]
 {%- if trigger.event.event_type == 'domosenso_notice_policy' -%}
 {%- set ok = d is mapping and d.get('kind') is string and d.get('kind') != ''
     and (d.get('attention') is none or d.get('attention') in [[ ATTENTION ]])
     and (d.get('quiet_exempt') is none or d.get('quiet_exempt') is boolean) -%}
 {%- else -%}
-{%- set until = d.get('until') if d is mapping else none -%}
 {%- set ok = d is mapping and d.get('id') is string and d.get('response') in [[ RESPONSES ]]
-    and d.get('revision') is integer and d.get('revision') >= 1 and d.get('surface') is string
+    and d.get('revision') is integer and d.get('revision') >= 1 and surface is string and surface != ''
     and (until is none or (until is string and until is match([[ TIMESTAMP ]])
       and as_datetime(until, none) is not none and as_datetime(until) >= now())) -%}
 {%- endif -%}
 [%- endmacro -%]
+[#- Home Assistant template: what the entity holds before the trigger. A missing `this` or an attribute
+    of the wrong type counts as nothing stored, so no template fails and wipes the other attributes. -#]
+[%- macro was() -%]
+{%- set was = this.attributes if this is defined and this is not none and this.attributes is mapping else {} -%}
+[%- endmacro -%]
 [#- Home Assistant template: sets `receipts`, `strikes`, `today` and `count` after the trigger. -#]
 [%- macro receipts_after() -%]
-{%- set d = trigger.event.data -%}
-{%- set was = this.attributes if this is defined else {} -%}
-{%- set receipts = was.get('receipts') or [] -%}
-{%- set strikes = was.get('strikes') or {} -%}
-{%- set presented = was.get('presented') or {} -%}
+[[ payload() ]]
+[[ was() ]]
+{%- set receipts = was.get('receipts') -%}
+{%- set receipts = receipts | list if receipts is sequence and receipts is not string and receipts is not mapping else [] -%}
+{%- set strikes = was.get('strikes') if was.get('strikes') is mapping else {} -%}
+{%- set presented = was.get('presented') if was.get('presented') is mapping else {} -%}
 {%- set today = now().date().isoformat() -%}
-{%- set count = presented.get('count', 0) if presented.get('date') == today else 0 -%}
+{%- set count = presented.get('count') if presented.get('date') == today and presented.get('count') is integer else 0 -%}
 {%- if trigger.event.event_type == 'domosenso_notice_policy' -%}
 {%- set strikes = dict(strikes, **{d.get('kind'): 0}) -%}
 {%- else -%}
 {%- set at = d.get('at') -%}
 {%- set at = at if at is string and at is match([[ TIMESTAMP ]]) and as_datetime(at, none) is not none
     else trigger.event.time_fired.isoformat() -%}
-{%- set until = d.get('until') -%}
 {%- if d.get('response') == 'snooze' and until is none -%}
 {%- set until = (as_datetime(at) + timedelta(minutes=15)).isoformat() -%}
 {%- endif -%}
 {%- set kind = d.get('id').split('/')[0] -%}
-{%- set receipt = {'id': d.get('id'), 'occurrence': d.get('occurrence'), 'revision': d.get('revision'),
-    'response': d.get('response'), 'value': d.get('value'), 'until': until, 'surface': d.get('surface'),
+{#- An optional field that is absent stays absent: a stored receipt is a receipt of schemas/receipt.schema.json. -#}
+{%- set receipt = {'id': d.get('id'), 'occurrence': occurrence, 'revision': d.get('revision'),
+    'response': d.get('response'), 'value': value, 'until': until, 'surface': surface,
     'person': d.get('person'), 'at': at} -%}
+{%- set receipt = dict(receipt.items() | rejectattr(1, 'none') | list) -%}
 {%- set receipts = (receipts + [receipt])[-[[ kept ]]:] -%}
 {%- if d.get('response') in ['dismiss', 'not_useful'] -%}
-{%- set strikes = dict(strikes, **{kind: strikes.get(kind, 0) + 1}) -%}
+{%- set strikes = dict(strikes, **{kind: (strikes.get(kind) if strikes.get(kind) is integer else 0) + 1}) -%}
 {%- endif -%}
 {%- if d.get('response') == 'presented' -%}
 {%- set count = count + 1 -%}
@@ -83,14 +106,15 @@
 [#- Home Assistant template: sets `kinds` after the trigger. -#]
 [%- macro policy_after() -%]
 {%- set d = trigger.event.data -%}
-{%- set was = this.attributes if this is defined else {} -%}
-{%- set kinds = was.get('kinds') or {} -%}
+[[ was() ]]
+{%- set kinds = was.get('kinds') if was.get('kinds') is mapping else {} -%}
 {%- if trigger.event.event_type == 'domosenso_notice_response' -%}
 {%- set kind = d.get('id').split('/')[0] -%}
-{%- set entry = {'attention': 'silent', 'quiet_exempt': (kinds.get(kind) or {}).get('quiet_exempt')} -%}
+{%- set current = kinds.get(kind) if kinds.get(kind) is mapping else {} -%}
+{%- set entry = {'attention': 'silent', 'quiet_exempt': current.get('quiet_exempt')} -%}
 {%- else -%}
 {%- set kind = d.get('kind') -%}
-{%- set current = kinds.get(kind) or {} -%}
+{%- set current = kinds.get(kind) if kinds.get(kind) is mapping else {} -%}
 {%- set entry = {'attention': d.get('attention') if 'attention' in d else current.get('attention'),
     'quiet_exempt': d.get('quiet_exempt') if 'quiet_exempt' in d else current.get('quiet_exempt')} -%}
 {%- endif -%}

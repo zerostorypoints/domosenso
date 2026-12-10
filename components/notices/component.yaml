@@ -23,7 +23,7 @@ inputs:
     type: "{enabled, from, until}"   # from and until HH:MM; the window may span midnight
     default: {enabled: false, from: "22:00", until: "07:00"}
   interrupts_per_day: {type: int, default: 6}
-  receipts_kept: {type: int, default: 200}
+  receipts_kept: {type: int, default: 200}   # 1-500
   # A kind with this many dismiss and not_useful receipts is silent until the policy says otherwise.
   strikes: {type: int, default: 3}
 

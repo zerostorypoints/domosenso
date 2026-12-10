@@ -13,6 +13,10 @@ with a receipt (`id`, `revision`, `response`, `surface`, and `at`; `occurrence`,
 an `until`, when there is one, a timestamp with an offset that is not in the past. Anything else is
 dropped without a trace: check the event in Developer tools → Events when a response does not show.
 
+A `surface`, `occurrence` or `value` that arrives as a number is stored as text: Home Assistant
+turns a number given as text to the script into a number. An empty `occurrence`, `value` or `until`
+is absent, and a stored receipt carries only the fields it has.
+
 The script fills `revision` from the live notice in `sensor.domosenso_notices`, `surface` with
 `script`, `at` with the current time and `person` with the `person.*` entity of the Home Assistant
 user who called it. Without the live notice and without a given `revision` it fires nothing. The
@@ -29,6 +33,10 @@ and then tuned in Home Assistant. `script.domosenso_notices_reset_policy` seeds 
 turning `input_boolean.domosenso_notices_seeded` off seeds them at the next start.
 
 ## Limits
+
+A receipt takes about 250 bytes of attributes, so the default 200 receipts are about 50 kB and the
+cap of 500 (`receipts_kept`) about 125 kB. The whole list is sent again with every response, to every
+open dashboard and Frame, so keep `receipts_kept` no larger than the home needs.
 
 The receipts and the policy live in the attributes of trigger-based template sensors, which Home
 Assistant restores after a restart. They are not in the Recorder, so there is no history of them, and
