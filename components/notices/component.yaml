@@ -41,6 +41,7 @@ artifacts:
 
 provides:
   entities:
+    - {id: sensor.domosenso_notices, stability: additive-only, note: "state the number of notices not hidden; attributes component, notices (each the producer's notice plus hub {attention, hidden, hidden_until, acknowledged, stale}), dropped [{id, producer, reason}] at most 20, kinds_index (the state of sensor.domosenso_notice_kinds)"}
     - {id: sensor.domosenso_notice_receipts, stability: additive-only, note: "state the number of receipts kept; attributes component, receipts (newest last, at most receipts_kept), strikes {kind: count of dismiss and not_useful}, presented {date, count} of the home's local date"}
     - {id: sensor.domosenso_notice_policy, stability: additive-only, note: "state the number of kinds with an override; attributes component, kinds {kind: {attention, quiet_exempt}}"}
     - {id: script.domosenso_notice_respond, stability: additive-only, note: "fields id, response, occurrence?, revision?, value?, until?, surface?; fires domosenso_notice_response"}

@@ -4,6 +4,67 @@ Implementation of SPEC-077 (`.ai/specs/SPEC-077-2026-12-10-notices-hub.md`); the
 receipt are SPEC-076's. The hub keeps what people answered and what the home decided about each kind
 of notice, so that every screen shows the same thing.
 
+## The home's notices
+
+`sensor.domosenso_notices` is what a surface reads. Its state is the number of notices not hidden;
+its attributes are `component: notices`, `notices`, `dropped` and `kinds_index`, the state of
+`sensor.domosenso_notice_kinds` (`unknown` when the index is missing). It is a state-based template
+sensor: it renders again when the index, a producer, the receipts, the policy or a policy helper
+changes, and every minute for expiry, snoozes, staleness and quiet hours.
+
+The producers are the entities the index lists under `producers`. Without an index the list is empty
+and so is `dropped`. Each notice is the producer's notice unchanged, fields the hub does not know
+included, plus `hub`, which replaces a `hub` the producer set:
+
+| key | meaning |
+|---|---|
+| `attention` | what the notice may ask for now, after the policy below |
+| `hidden` | dismissed, or snoozed and the snooze has not ended |
+| `hidden_until` | the end of the snooze; `null` when the notice is not snoozed or is dismissed |
+| `acknowledged` | someone acknowledged it |
+| `stale` | its `time.stale_after` has passed |
+
+A hidden notice stays in the list with `hidden: true`; a surface decides whether to show it.
+
+`dropped` lists at most 20 lines `{id, producer, reason}`, in the order of the producers and their
+notices:
+
+| reason | when |
+|---|---|
+| `producer_unavailable` | the producer is `unavailable` or `unknown`, or its `notices` is not a list (`id: null`) |
+| `malformed` | not a mapping or no string `id` (`id: null`); or `since` or `updated` not a timestamp with an offset, or `revision` not a whole number from 1 (with the notice's `id`) |
+| `version` | `notice` is not `1` |
+| `unknown_kind` | the `kind` is not in the index, or the index names another component for it than the producer's (the producer's entity id is `sensor.<component, - as _>_notices`) |
+| `unknown_value` | `class`, `status`, `severity`, `attention` or `certainty` outside its enumeration, or `class` not the kind's |
+
+A notice that is `resolved`, `withdrawn` or `expired`, whose `time.expires` has passed, or whose
+`time.stale_after` passed longer ago than the distance from `updated` to it, is removed without a
+line. A `time.expires` or `time.stale_after` that is not a timestamp with an offset counts as absent.
+Of two notices with one `id` the later `updated` wins, on a tie the higher `revision`. All times are
+compared as moments.
+
+Receipts count for a notice when they have its `id` and, when the notice has an `occurrence`, the
+same `occurrence`. A `dismiss` hides it when its `at` is not before the notice's `since`, until the
+notice starts again (a new `since`) or, with `realert: true`, is updated after the receipt. A
+`snooze` hides it until its `until`. An `acknowledge` sets `acknowledged` and lowers `attention` to
+`glance` at most.
+
+`hub.attention` is the lowest of the notice's `attention`, the kind's ceiling in the index, the
+kind's `attention` in the policy sensor, `silent` when the kind's strikes have reached the `strikes`
+input and the policy sets no `attention` for the kind, `glance` in quiet hours unless the policy
+marks the kind `quiet_exempt`, and `glance` for an `interrupt` once today's `presented` count has
+reached `input_number.domosenso_notices_interrupts_per_day` (a helper without a number sets no cap).
+Quiet hours and the cap leave an `alarm` alone. Quiet hours run from `quiet_from` to `quiet_until` in
+local time while `input_boolean.domosenso_notices_quiet_hours` is on; a window with `from` after
+`until` spans midnight, and `from` equal to `until` is no window.
+
+The order: `hub.attention` from `alarm` down, then severity from `critical` down, then `since` from
+the oldest; the `id` breaks a tie.
+
+A receipts, policy or index attribute of the wrong type counts as empty, so a broken memory sensor
+does not empty the list. Like the receipts, the whole list goes to every open dashboard and Frame
+with each change.
+
 ## Responding
 
 A surface either calls `script.domosenso_notice_respond` or fires `domosenso_notice_response` itself

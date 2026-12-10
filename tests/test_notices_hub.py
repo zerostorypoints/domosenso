@@ -9,6 +9,7 @@ sensors of the package can be run the same way.
 """
 import ast
 import json
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,7 +21,7 @@ import yaml
 
 import catalog_check as cc
 from domosenso_render import render_component
-from notices import ATTENTION, RESPONSE_CLASSES, validate_receipt
+from notices import ATTENTION, RESPONSE_CLASSES, validate_notice, validate_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/notices"
@@ -70,15 +71,27 @@ def _as_datetime(value, default=None):
         return default
 
 
+def _is_number(value):
+    """Home Assistant's is_number: a finite number, or text that reads as one."""
+    if isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
 def environment(now=NOW, states=None, **variables):
-    """A Jinja environment with Home Assistant's functions the package uses, and its globals."""
+    """A Jinja environment with Home Assistant's functions the package uses, and its globals. `states`
+    is a mapping entity id -> (state, attributes); a missing entity is `unknown` without attributes."""
     env = jinja2.Environment(undefined=jinja2.StrictUndefined, extensions=["jinja2.ext.loopcontrols"])
     env.tests["match"] = lambda value, pattern: isinstance(value, str) and re.match(pattern, value) is not None
-    states = states or {}
+    states = states if states is not None else {}
     glob = {
         "states": States(states),
         "state_attr": lambda e, a: states.get(e, ("unknown", {}))[1].get(a),
         "is_state": lambda e, s: states.get(e, ("unknown", {}))[0] == s,
+        "is_number": _is_number,
         "now": lambda: now,
         "as_datetime": _as_datetime,
         "timedelta": timedelta,
@@ -413,7 +426,7 @@ def test_manifest_and_translations_are_clean():
     manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text())
     assert "notices" not in manifest and manifest["version"] == "0.1.0"
     provided = {e["id"] for e in manifest["provides"]["entities"]}
-    assert {RECEIPTS, POLICIES, "script.domosenso_notice_respond", "script.domosenso_notice_set_policy",
+    assert {"sensor.domosenso_notices", RECEIPTS, POLICIES, "script.domosenso_notice_respond", "script.domosenso_notice_set_policy",
             "script.domosenso_notices_reset_policy"} <= provided
 
 
@@ -482,3 +495,414 @@ def test_receipts_kept_is_at_most_500(tmp_path):
     render(tmp_path / "a", receipts_kept=500)
     with pytest.raises(RenderError, match="receipts_kept"):
         render(tmp_path / "b", receipts_kept=501)
+
+
+# --- sensor.domosenso_notices: the home's notices after policy and responses -----------------------
+
+NOTICES, KINDS = "sensor.domosenso_notices", "sensor.domosenso_notice_kinds"
+SENSORS, AIR = "sensor.demo_sensor_notices", "sensor.demo_air_notices"
+QUIET, QUIET_FROM, QUIET_UNTIL = ("input_boolean.domosenso_notices_quiet_hours", "input_datetime.domosenso_notices_quiet_from",
+                                  "input_datetime.domosenso_notices_quiet_until")
+CAP = "input_number.domosenso_notices_interrupts_per_day"
+SCHEMA = json.loads((ROOT / "schemas/notice.schema.json").read_text())
+# The kinds as two components declare them: the fixture catalog's demo-sensor (one kind of each class)
+# and a demo-air with an alarm about the home.
+DECLARED = {k["id"]: k for k in yaml.safe_load(
+    (ROOT / "tests/fixtures/catalog/components/demo-sensor/notices.yaml").read_text(encoding="utf-8"))["kinds"]}
+DECLARED["demo-air.storm"] = {
+    "id": "demo-air.storm", "stability": "experimental", "revision": 1, "class": "condition", "subject": "home",
+    "severity": ["critical"], "attention": "alarm", "certainty": ["observed"],
+    "text": {"title_key": "notice.storm.title", "body_key": "notice.storm.body"}}
+# sensor.domosenso_notice_kinds as the CLI writes it (tools/domosenso_cli/notices_index.py).
+INDEX = {kid: {"component": kid.split(".")[0], "version": "1.0.0",
+               **{k: kind[k] for k in ("revision", "class", "subject", "attention", "severity", "stability")}}
+         for kid, kind in sorted(DECLARED.items())}
+T = "2026-12-10T{}+01:00".format
+
+
+def notice(kind, key=None, **fields):
+    """A valid SPEC-076 notice of `kind`, active since 08:00, updated 08:30."""
+    declared = DECLARED[kind]
+    subject = {"type": declared["subject"], "key": "home" if declared["subject"] == "home" else key}
+    nid = kind if subject["type"] == "home" else f"{kind}/{subject['type']}:{key}"
+    base = {
+        "notice": 1, "id": nid, "occurrence": None, "kind": kind, "class": declared["class"], "subject": subject,
+        "status": "active", "revision": 1, "realert": False, "since": T("08:00:00"), "updated": T("08:30:00"),
+        "time": {"due": None, "expires": None, "stale_after": None},
+        "severity": declared["severity"][0], "attention": declared["attention"], "certainty": declared["certainty"][0],
+        "text": {"title_key": declared["text"]["title_key"], "body_key": declared["text"]["body_key"]},
+    }
+    for name, value in fields.items():
+        if name == "time":
+            base["time"] = {**base["time"], **value}
+        else:
+            base[name] = value
+    return base
+
+
+CO2 = notice("demo-sensor.co2_high", "living_room", severity="warning",
+             facts=[{"role": "co2", "quantity": "co2", "value": 1420, "unit": "ppm"}])
+FINISHED = notice("demo-sensor.cycle_finished", "workshop_machine", occurrence="run-1",
+                  time={"expires": T("09:55:00")})
+FILTER = notice("demo-sensor.filter_due", "workshop_fan", occurrence="2026-12",
+                time={"due": T("08:00:00"), "expires": "2026-12-17T08:00:00+01:00"})
+RUNNING = notice("demo-sensor.cycle_running", "workshop_machine")
+AIR_NOW = notice("demo-sensor.air_now", "workshop", time={"expires": T("09:30:00")},
+                 facts=[{"role": "co2", "quantity": "co2", "value": 1300}, {"role": "inside", "quantity": "temperature", "value": 23}])
+QUESTION = notice("demo-sensor.what_is_this", "workshop_heater", time={"expires": "2026-12-11T08:00:00+01:00"},
+                  facts=[{"role": "temperature", "quantity": "temperature", "value": 41}],
+                  actions=[{"id": "kind", "type": "answer", "options": [
+                      {"value": "printer", "label_key": "notice.what_is_this.option.printer"},
+                      {"value": "heater", "label_key": "notice.what_is_this.option.heater"}]}])
+STORM = notice("demo-air.storm")
+SIX = [CO2, FINISHED, FILTER, RUNNING, AIR_NOW, QUESTION]
+
+
+class Reads(dict):
+    """The states, remembering which entities a template read."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.read = set()
+
+    def get(self, key, default=None):
+        self.read.add(key)
+        return super().get(key, default)
+
+
+def hub(pkg, producers=None, *, index=INDEX, receipts=(), strikes=None, presented=None, policy=None,
+        quiet=False, window=("22:00:00", "07:00:00"), cap="6", now=NOW, states=None):
+    """sensor.domosenso_notices for one set of states: `producers` maps a producer's entity id to its
+    notices or to (state, attributes); a producer of the index not given has no notices. Returns the
+    entity as Home Assistant keeps it, and the states (with what was read)."""
+    given = Reads()
+    if index is not None:
+        names = sorted({f"sensor.{k.split('.')[0].replace('-', '_')}_notices" for k in index})
+        given[KINDS] = (str(len(index)), {"component": "domosenso", "kinds": index, "producers": names})
+        for name in names:
+            given[name] = ("0", {"component": name, "notices": []})
+    for name, value in (producers or {}).items():
+        given[name] = value if isinstance(value, tuple) else (str(len(value)), {"component": name, "notices": value})
+    given[RECEIPTS] = (str(len(receipts)), {"component": "notices", "receipts": list(receipts), "strikes": strikes or {},
+                                            "presented": presented or {"date": "2026-12-10", "count": 0}})
+    given[POLICIES] = (str(len(policy or {})), {"component": "notices", "kinds": policy or {}})
+    given[QUIET] = ("on" if quiet else "off", {})
+    given[QUIET_FROM], given[QUIET_UNTIL] = (window[0], {}), (window[1], {})
+    given[CAP] = (cap, {})
+    given.update(states or {})
+    given.read.clear()
+    _, sensor = block_of(pkg, NOTICES)
+    attributes = {k: evaluate(v, now, given) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
+    out = entity(str(evaluate(sensor["state"], now, given)), attributes)
+    out.read = given.read
+    return out
+
+
+def ids(out):
+    return [n["id"] for n in out.attributes["notices"]]
+
+
+def hubs(out):
+    return {n["id"]: n["hub"] for n in out.attributes["notices"]}
+
+
+def reasons(out):
+    return [(d["id"], d["producer"], d["reason"]) for d in out.attributes["dropped"]]
+
+
+def shown(attention, **fields):
+    return {"attention": attention, "hidden": False, "hidden_until": None, "acknowledged": False, "stale": False, **fields}
+
+
+def test_the_hub_is_a_state_based_template_sensor(pkg):
+    block, sensor = block_of(pkg, NOTICES)
+    assert "triggers" not in block and "trigger" not in block
+    assert sensor["attributes"]["component"] == "notices"
+    assert sensor["unique_id"] == "domosenso_notices"
+
+
+def test_one_notice_of_each_class_passes_unchanged_but_for_hub(pkg):
+    out = hub(pkg, {SENSORS: SIX})
+    assert out.state == "6" and out.attributes["dropped"] == [] and out.attributes["component"] == "notices"
+    assert out.attributes["kinds_index"] == len(INDEX)
+    by_id = {n["id"]: n for n in out.attributes["notices"]}
+    assert set(by_id) == {n["id"] for n in SIX}
+    for given in SIX:
+        got = by_id[given["id"]]
+        assert {k: v for k, v in got.items() if k != "hub"} == given
+        assert got["hub"] == shown(given["attention"])
+        assert validate_notice(got, DECLARED) == [], got["id"]
+    assert {n["class"] for n in out.attributes["notices"]} == set(SCHEMA["properties"]["class"]["enum"])
+
+
+def test_unknown_fields_pass_and_a_producer_hub_is_replaced(pkg):
+    given = {**CO2, "x_vendor": {"note": "kept"}, "hub": {"attention": "alarm", "hidden": True}}
+    [got] = hub(pkg, {SENSORS: [given]}).attributes["notices"]
+    assert got["x_vendor"] == {"note": "kept"}
+    assert got["hub"] == shown("glance")
+
+
+def _without(notice, key):
+    return {k: v for k, v in notice.items() if k != key}
+
+
+@pytest.mark.parametrize("bad, reason, nid", [
+    ("not a notice", "malformed", None),
+    (["demo-sensor.co2_high/room:living_room"], "malformed", None),
+    (_without(CO2, "id"), "malformed", None),
+    ({**CO2, "id": 7}, "malformed", None),
+    ({**CO2, "since": "this morning"}, "malformed", CO2["id"]),
+    ({**CO2, "updated": "2026-12-10T08:30:00"}, "malformed", CO2["id"]),
+    ({**CO2, "revision": "2"}, "malformed", CO2["id"]),
+    ({**CO2, "notice": 2}, "version", CO2["id"]),
+    ({**CO2, "notice": True}, "version", CO2["id"]),
+    ({**CO2, "kind": "demo-sensor.unheard_of"}, "unknown_kind", CO2["id"]),
+    (STORM, "unknown_kind", STORM["id"]),               # demo-air's kind from demo-sensor's producer
+    ({**CO2, "class": "rumour"}, "unknown_value", CO2["id"]),
+    ({**CO2, "class": "event"}, "unknown_value", CO2["id"]),  # not the kind's class
+    ({**CO2, "status": "paused"}, "unknown_value", CO2["id"]),
+    ({**CO2, "severity": "dire"}, "unknown_value", CO2["id"]),
+    ({**CO2, "attention": "loud"}, "unknown_value", CO2["id"]),
+    ({**CO2, "certainty": "sure"}, "unknown_value", CO2["id"]),
+])
+def test_every_drop_reason(pkg, bad, reason, nid):
+    out = hub(pkg, {SENSORS: [bad, FINISHED]})
+    assert reasons(out) == [(nid, SENSORS, reason)]
+    assert ids(out) == [FINISHED["id"]] and out.state == "1"
+
+
+@pytest.mark.parametrize("ended", [
+    {**CO2, "status": "resolved"},
+    {**CO2, "status": "withdrawn"},
+    {**CO2, "status": "expired"},
+    notice("demo-sensor.cycle_finished", "workshop_machine", occurrence="run-0", time={"expires": T("08:59:00")}),
+    {**CO2, "time": {"due": None, "expires": None, "stale_after": T("08:40:00")}},  # 20 min after, 10 min from updated
+])
+def test_ordinary_endings_are_removed_without_a_line(pkg, ended):
+    out = hub(pkg, {SENSORS: [ended, RUNNING]})
+    assert ids(out) == [RUNNING["id"]] and out.attributes["dropped"] == []
+
+
+def test_a_time_that_does_not_parse_is_absent(pkg):
+    odd = {**FINISHED, "time": {"due": None, "expires": "soon", "stale_after": "2026-13-40T00:00:00+01:00"}}
+    [got] = hub(pkg, {SENSORS: [odd]}).attributes["notices"]
+    assert got["hub"] == shown("interrupt")
+
+
+def test_one_id_one_notice(pkg):
+    later = {**CO2, "updated": T("08:45:00"), "severity": "critical"}
+    tie_higher = {**CO2, "revision": 2, "severity": "critical"}
+    for copies, severity in (([CO2, later], "critical"), ([later, CO2], "critical"),
+                             ([CO2, tie_higher], "critical"), ([tie_higher, CO2], "critical"),
+                             ([CO2, dict(CO2)], "warning")):
+        out = hub(pkg, {SENSORS: copies})
+        assert [n["severity"] for n in out.attributes["notices"]] == [severity]
+        assert out.attributes["dropped"] == []
+
+
+def test_stale_then_gone(pkg):
+    # Updated 08:30, stale after 08:50: stale from 08:50, gone when 08:50 is more than 20 minutes ago.
+    stale = {**CO2, "time": {"due": None, "expires": None, "stale_after": T("08:50:00")}}
+    assert hubs(hub(pkg, {SENSORS: [stale]}, now=NOW - timedelta(minutes=15)))[CO2["id"]]["stale"] is False
+    assert hubs(hub(pkg, {SENSORS: [stale]}))[CO2["id"]] == shown("glance", stale=True)
+    assert ids(hub(pkg, {SENSORS: [stale]}, now=NOW + timedelta(minutes=10))) == [CO2["id"]]
+    out = hub(pkg, {SENSORS: [stale]}, now=NOW + timedelta(minutes=11))
+    assert ids(out) == [] and out.attributes["dropped"] == []
+
+
+def response(nid, kind, at, **fields):
+    return {"id": nid, "revision": 1, "response": kind, "surface": "frame", "at": at, **fields}
+
+
+def test_dismiss_hides_until_a_new_since_or_a_realert(pkg):
+    dismissed = [response(CO2["id"], "dismiss", T("08:45:00"))]
+    out = hub(pkg, {SENSORS: [CO2]}, receipts=dismissed)
+    assert hubs(out)[CO2["id"]] == shown("glance", hidden=True) and out.state == "0"
+    # The producer asserts it again: still hidden.
+    again = {**CO2, "updated": T("08:50:00"), "revision": 2}
+    assert hubs(hub(pkg, {SENSORS: [again]}, receipts=dismissed))[CO2["id"]]["hidden"] is True
+    # It resolved and started again: a new since after the dismissal.
+    anew = {**CO2, "since": T("08:55:00"), "updated": T("08:55:00")}
+    assert hubs(hub(pkg, {SENSORS: [anew]}, receipts=dismissed))[CO2["id"]]["hidden"] is False
+    # realert with an update after the receipt.
+    realert = {**again, "realert": True}
+    assert hubs(hub(pkg, {SENSORS: [realert]}, receipts=dismissed))[CO2["id"]]["hidden"] is False
+    # realert, but the update was before the dismissal.
+    early = {**CO2, "realert": True, "revision": 2}
+    assert hubs(hub(pkg, {SENSORS: [early]}, receipts=dismissed))[CO2["id"]]["hidden"] is True
+    # A dismissal from before since does not count; another id's does not either.
+    old = [response(CO2["id"], "dismiss", T("07:59:00")), response(RUNNING["id"], "dismiss", T("08:45:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=old))[CO2["id"]]["hidden"] is False
+
+
+def test_yesterdays_occurrence_does_not_touch_todays(pkg):
+    today = {**FILTER, "occurrence": "2026-12-10"}
+    yesterday = [response(FILTER["id"], "dismiss", T("08:45:00"), occurrence="2026-12-09")]
+    assert hubs(hub(pkg, {SENSORS: [today]}, receipts=yesterday))[FILTER["id"]]["hidden"] is False
+    todays = [response(FILTER["id"], "dismiss", T("08:45:00"), occurrence="2026-12-10")]
+    assert hubs(hub(pkg, {SENSORS: [today]}, receipts=todays))[FILTER["id"]]["hidden"] is True
+
+
+def test_snooze_hides_until_its_end(pkg):
+    snoozed = [response(CO2["id"], "snooze", T("08:45:00"), until=T("09:30:00"))]
+    out = hub(pkg, {SENSORS: [CO2]}, receipts=snoozed)
+    assert hubs(out)[CO2["id"]] == shown("glance", hidden=True, hidden_until=T("09:30:00")) and out.state == "0"
+    out = hub(pkg, {SENSORS: [CO2]}, receipts=snoozed, now=NOW + timedelta(minutes=31))
+    assert hubs(out)[CO2["id"]] == shown("glance") and out.state == "1"
+
+
+def test_acknowledge_lowers_to_glance(pkg):
+    acked = [response(FINISHED["id"], "acknowledge", T("08:45:00"), occurrence="run-1")]
+    out = hub(pkg, {SENSORS: [FINISHED]}, receipts=acked)
+    assert hubs(out)[FINISHED["id"]] == shown("glance", acknowledged=True) and out.state == "1"
+    # Kept-only responses change nothing.
+    kept = [response(FINISHED["id"], r, T("08:45:00")) for r in ("presented", "useful", "not_useful", "wrong", "answer")]
+    assert hubs(hub(pkg, {SENSORS: [FINISHED]}, receipts=kept))[FINISHED["id"]] == shown("interrupt")
+
+
+KIND = FINISHED["kind"]
+FULL = {"date": "2026-12-10", "count": 6}
+# FINISHED, still there late in the evening.
+LATE = {**FINISHED, "time": {**FINISHED["time"], "expires": "2026-12-11T09:55:00+01:00"}}
+
+
+@pytest.mark.parametrize("given, attention", [
+    ({}, "interrupt"),
+    # each alone
+    ({"index": {**INDEX, KIND: {**INDEX[KIND], "attention": "glance"}}}, "glance"),
+    ({"policy": {KIND: {"attention": "glance", "quiet_exempt": None}}}, "glance"),
+    ({"strikes": {KIND: 3}}, "silent"),
+    ({"strikes": {KIND: 2}}, "interrupt"),
+    ({"strikes": {KIND: 3}, "policy": {KIND: {"attention": "interrupt", "quiet_exempt": None}}}, "interrupt"),
+    ({"strikes": {KIND: 3}, "policy": {KIND: {"attention": None, "quiet_exempt": True}}}, "silent"),
+    ({"quiet": True, "now": NOW.replace(hour=23)}, "glance"),
+    ({"quiet": True, "now": NOW.replace(hour=23), "policy": {KIND: {"attention": None, "quiet_exempt": True}}}, "interrupt"),
+    ({"quiet": False, "now": NOW.replace(hour=23)}, "interrupt"),
+    ({"presented": FULL}, "glance"),
+    ({"presented": {"date": "2026-12-10", "count": 5}}, "interrupt"),
+    ({"presented": {"date": "2026-12-09", "count": 9}}, "interrupt"),
+    ({"presented": FULL, "cap": "unavailable"}, "interrupt"),
+    ({"presented": FULL, "cap": "8"}, "interrupt"),
+    # two together: the lowest wins
+    ({"quiet": True, "now": NOW.replace(hour=23), "presented": FULL}, "glance"),
+    ({"quiet": True, "now": NOW.replace(hour=23), "policy": {KIND: {"attention": "silent", "quiet_exempt": None}}}, "silent"),
+    ({"strikes": {KIND: 3}, "presented": FULL}, "silent"),
+    # a policy never raises
+    ({"policy": {KIND: {"attention": "alarm", "quiet_exempt": None}}}, "interrupt"),
+])
+def test_attention_is_the_lowest(pkg, given, attention):
+    out = hub(pkg, {SENSORS: [LATE]}, **given)
+    assert hubs(out)[FINISHED["id"]]["attention"] == attention
+
+
+def test_an_alarm_stays_in_quiet_hours_with_the_cap_reached(pkg):
+    out = hub(pkg, {AIR: [STORM]}, quiet=True, now=NOW.replace(hour=23), presented={"date": "2026-12-10", "count": 99})
+    assert hubs(out)[STORM["id"]] == shown("alarm")
+    # A policy or an acknowledgement still lowers it.
+    out = hub(pkg, {AIR: [STORM]}, policy={STORM["kind"]: {"attention": "interrupt", "quiet_exempt": None}},
+              presented={"date": "2026-12-10", "count": 99})
+    assert hubs(out)[STORM["id"]]["attention"] == "glance"
+    acked = [response(STORM["id"], "acknowledge", T("08:45:00"))]
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=acked))[STORM["id"]]["attention"] == "glance"
+
+
+@pytest.mark.parametrize("window, clock, quiet", [
+    (("22:00:00", "07:00:00"), (6, 59), True),
+    (("22:00:00", "07:00:00"), (7, 0), False),
+    (("22:00:00", "07:00:00"), (21, 59), False),
+    (("22:00:00", "07:00:00"), (22, 0), True),
+    (("22:00:00", "07:00:00"), (0, 30), True),
+    (("13:00:00", "15:00:00"), (14, 0), True),
+    (("13:00:00", "15:00:00"), (16, 0), False),
+    (("13:00:00", "13:00:00"), (13, 0), False),
+    (("unknown", "07:00:00"), (6, 0), False),
+])
+def test_quiet_hours_window(pkg, window, clock, quiet):
+    now = NOW.replace(hour=clock[0], minute=clock[1])
+    out = hub(pkg, {SENSORS: [LATE]}, quiet=True, window=window, now=now)
+    assert hubs(out)[FINISHED["id"]]["attention"] == ("glance" if quiet else "interrupt")
+
+
+def test_order_attention_then_severity_then_since(pkg):
+    warning_late = {**CO2, "severity": "warning", "since": T("08:20:00")}
+    critical = notice("demo-sensor.co2_high", "workshop", severity="critical", since=T("08:40:00"))
+    warning_early = notice("demo-sensor.co2_high", "hall", severity="warning", since=T("07:00:00"))
+    out = hub(pkg, {SENSORS: [RUNNING, warning_late, AIR_NOW, critical, FINISHED, warning_early], AIR: [STORM]})
+    assert ids(out) == [STORM["id"], FINISHED["id"], critical["id"], warning_early["id"], warning_late["id"],
+                        AIR_NOW["id"], RUNNING["id"]]
+
+
+def test_no_index_no_notices(pkg):
+    out = hub(pkg, {SENSORS: SIX}, index=None)
+    assert (out.state, out.attributes["notices"], out.attributes["dropped"]) == ("0", [], [])
+    assert out.attributes["kinds_index"] == "unknown"
+    broken = {KINDS: ("3", {"kinds": INDEX, "producers": "sensor.demo_sensor_notices"})}
+    out = hub(pkg, {SENSORS: SIX}, states=broken)
+    assert (out.state, out.attributes["notices"], out.attributes["dropped"]) == ("0", [], [])
+
+
+@pytest.mark.parametrize("broken", [
+    ("unavailable", {}),
+    ("unknown", {"notices": [CO2]}),
+    ("1", {"notices": "a list"}),
+    ("1", {"notices": {"id": CO2["id"]}}),
+])
+def test_a_producer_unavailable(pkg, broken):
+    out = hub(pkg, {SENSORS: broken, AIR: [STORM]})
+    assert reasons(out) == [(None, SENSORS, "producer_unavailable")]
+    assert ids(out) == [STORM["id"]]
+    assert {SENSORS, AIR, KINDS} <= out.read
+
+
+def test_every_producer_is_read_on_every_render(pkg):
+    """Home Assistant follows the entities a render reads: each producer, whatever it holds."""
+    for producers in ({}, {SENSORS: ("unavailable", {})}, {SENSORS: [CO2], AIR: ("1", {"notices": None})}):
+        out = hub(pkg, producers)
+        assert {SENSORS, AIR, KINDS, RECEIPTS, POLICIES, QUIET, QUIET_FROM, QUIET_UNTIL, CAP} <= out.read
+
+
+def test_state_is_the_number_not_hidden(pkg):
+    receipts = [response(CO2["id"], "dismiss", T("08:45:00")),
+                response(RUNNING["id"], "snooze", T("08:45:00"), until=T("09:30:00"))]
+    out = hub(pkg, {SENSORS: [CO2, RUNNING, FINISHED]}, receipts=receipts)
+    assert out.state == "1" and len(out.attributes["notices"]) == 3
+
+
+def test_at_most_twenty_dropped_lines(pkg):
+    out = hub(pkg, {SENSORS: [{"id": n} for n in range(25)] + [CO2]})
+    assert len(out.attributes["dropped"]) == 20
+    assert set(reasons(out)) == {(None, SENSORS, "malformed")}
+    assert ids(out) == [CO2["id"]]
+
+
+@pytest.mark.parametrize("states", [
+    {RECEIPTS: ("3", {"receipts": "x", "strikes": ["a"], "presented": "today"})},
+    {RECEIPTS: ("3", {"receipts": {"id": CO2["id"]}, "strikes": {FINISHED["kind"]: "three"},
+                      "presented": {"date": "2026-12-10", "count": "many"}})},
+    {RECEIPTS: ("3", {"receipts": ["dismiss", None, {"id": 3}, {"id": CO2["id"], "response": "dismiss", "at": 5}]})},
+    {RECEIPTS: ("unavailable", {}), POLICIES: ("unavailable", {})},
+    {POLICIES: ("1", {"kinds": ["silent"]})},
+    {POLICIES: ("1", {"kinds": {FINISHED["kind"]: "silent", CO2["kind"]: {"attention": 3, "quiet_exempt": "yes"}}})},
+    {CAP: ("many", {})},
+])
+def test_a_broken_memory_sensor_does_not_empty_the_notices(pkg, states):
+    out = hub(pkg, {SENSORS: [CO2, FINISHED]}, states=states)
+    assert hubs(out) == {FINISHED["id"]: shown("interrupt"), CO2["id"]: shown("glance")}
+    assert out.attributes["dropped"] == []
+
+
+def test_a_broken_index_entry_is_an_unknown_kind(pkg):
+    index = {**INDEX, CO2["kind"]: "condition"}
+    out = hub(pkg, {SENSORS: [CO2, FINISHED]}, index=index)
+    assert reasons(out) == [(CO2["id"], SENSORS, "unknown_kind")] and ids(out) == [FINISHED["id"]]
+
+
+def test_notice_vocabularies_are_the_schema():
+    source = (COMPONENT / "templates/package.yaml.j2").read_text(encoding="utf-8")
+
+    def constant(name):
+        return ast.literal_eval(re.search(rf"set {name} = (\[[^\]]*\])", source).group(1))
+
+    for name, field in (("CLASSES", "class"), ("STATUSES", "status"), ("SEVERITY", "severity"),
+                        ("CERTAINTY", "certainty"), ("ATTENTION", "attention")):
+        assert constant(name) == SCHEMA["properties"][field]["enum"], name
