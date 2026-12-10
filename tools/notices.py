@@ -25,7 +25,10 @@ def quantity_ids(catalog: Path) -> set[str]:
 
 
 def _definition_path(component_dir: Path, manifest: dict) -> Path:
-    rel = (manifest.get("notices") or {}).get("definition")
+    declared = manifest.get("notices")
+    if not isinstance(declared, dict):
+        raise ValueError(f"{component_dir}: notices: the manifest needs a mapping {{version, definition}}, not {declared!r}")
+    rel = declared.get("definition")
     pure = PurePosixPath(rel) if isinstance(rel, str) else None
     if not pure or pure.is_absolute() or ".." in pure.parts:
         raise ValueError(f"{component_dir}: notices: the manifest needs a component-relative notices.definition")
@@ -39,12 +42,17 @@ def read_kinds(component_dir: Path, manifest: dict) -> list[dict]:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         raise ValueError(f"{path}: cannot read: {exc}") from exc
+    return kinds_of(data, str(path))
+
+
+def kinds_of(data: object, source: str) -> list[dict]:
+    """The kinds of parsed `notices.yaml` data; ValueError starting with `source` when it does not match the schema."""
     schema = json.loads((SCHEMAS / "notices.schema.json").read_text())
     errors = sorted(Draft202012Validator(schema).iter_errors(data), key=lambda e: list(e.absolute_path))
     if errors:
         err = errors[0]
         where = ".".join(str(p) for p in err.absolute_path) or "<root>"
-        raise ValueError(f"{path}: {where}: {err.message}")
+        raise ValueError(f"{source}: {where}: {err.message}")
     return data["kinds"]
 
 
@@ -67,12 +75,21 @@ def _known_actions(component_dir: Path, manifest: dict, catalog: Path) -> tuple[
     problems: list[str] = []
     for path in sorted((Path(catalog) / "components").glob("*/component.yaml")):
         try:
-            manifests.append((path.parent, yaml.safe_load(path.read_text(encoding="utf-8")) or {}))
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError) as exc:
             problems.append(f"{path}: cannot read: {exc}")
+            continue
+        if not isinstance(data, dict):
+            problems.append(f"{path}: expected a mapping, not {type(data).__name__}")
+            continue
+        manifests.append((path.parent, data))
     ids: set[str] = set()
     for directory, data in manifests:
-        rel = (data.get("assistant_actions") or {}).get("definition")
+        declared = data.get("assistant_actions") or {}
+        if not isinstance(declared, dict):
+            problems.append(f"{directory / 'component.yaml'}: assistant_actions: expected a mapping {{version, definition, bindings}}")
+            continue
+        rel = declared.get("definition")
         if not isinstance(rel, str):
             continue
         file = directory / rel
@@ -213,9 +230,12 @@ def _action_problems(notice: dict, kind: dict) -> list[str]:
         if own is None:
             problems.append(f"actions: unknown action '{action['id']}', the kind does not declare it")
             continue
-        for field in ("type", "action", "run"):
+        for field in ("type", "action", "run", "page", "sheet"):
             if action.get(field) != own.get(field):
                 problems.append(f"actions: '{action['id']}' {field} {action.get(field)!r} is not the kind's {own.get(field)!r}")
+        if action.get("confirmation", "none") != own.get("confirmation", "none"):
+            problems.append(f"actions: '{action['id']}' confirmation {action.get('confirmation', 'none')!r} "
+                            f"is not the kind's {own.get('confirmation', 'none')!r}")
         if action["type"] == "act" and ("action" in action) == ("run" in action):
             problems.append(f"actions: act '{action['id']}' needs exactly one of action and run")
     state = notice.get("action_state")
@@ -237,7 +257,7 @@ def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
         return named(problems)
     time = notice["time"]
     problems = _timestamp_problems(notice, [("since", notice["since"]), ("updated", notice["updated"]),
-                                            *((f"time.{k}", v) for k, v in time.items()),
+                                            *((f"time.{k}", time.get(k)) for k in ("due", "expires", "stale_after")),
                                             *((f"facts.{i}.at", f.get("at")) for i, f in enumerate(notice.get("facts") or []))])
     if problems:
         return named(problems)
@@ -267,8 +287,8 @@ def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
             problems.append(f"because: unknown reason '{reason}'")
     if cls in EXPIRING and not time.get("expires"):
         problems.append(f"time.expires is required for a {cls}")
-    if cls == "event" and not notice.get("occurrence"):
-        problems.append("occurrence is required for an event")
+    if cls in ("event", "reminder") and not notice.get("occurrence"):
+        problems.append(f"occurrence is required for an {cls}" if cls == "event" else f"occurrence is required for a {cls}")
     if cls == "reminder" and not time.get("due"):
         problems.append("time.due is required for a reminder")
     if time.get("expires") and _moment(time["expires"]) < _moment(notice["since"]):
@@ -373,7 +393,8 @@ def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
     """One line per breaking change between two sets of kinds, each starting with the kind id.
     A kind that was `experimental` may change freely. Breaking: removing a kind, an action, a
     reason, a severity, a certainty, an answer option or a fact role; changing a class, subject, text key, fact
-    quantity, action or attention_legacy key; a louder attention ceiling."""
+    quantity, action, answer option label_key or attention_legacy key; a louder attention ceiling; a move
+    to `experimental`."""
     lines = []
     for kind_id, before in old.items():
         if before["stability"] == "experimental":
@@ -382,6 +403,8 @@ def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
         if after is None:
             lines.append(f"{kind_id}: removed")
             continue
+        if after["stability"] == "experimental":
+            lines.append(f"{kind_id}: stability lowered from '{before['stability']}' to 'experimental'")
         for field in ("class", "subject"):
             if after[field] != before[field]:
                 lines.append(f"{kind_id}: {field} changed from '{before[field]}' to '{after[field]}'")
@@ -405,9 +428,13 @@ def breaking_changes(old: dict[str, dict], new: dict[str, dict]) -> list[str]:
             elif any(actions[action["id"]].get(f) != action.get(f) for f in ("type", "action", "run")):
                 lines.append(f"{kind_id}: action '{action['id']}' changed")
             elif action["type"] == "answer":
-                kept = {o["value"] for o in actions[action["id"]].get("options", [])}
-                lines += [f"{kind_id}: answer '{action['id']}' option '{o['value']}' removed"
-                          for o in action.get("options", []) if o["value"] not in kept]
+                kept = {o["value"]: o.get("label_key") for o in actions[action["id"]].get("options", [])}
+                for option in action.get("options", []):
+                    if option["value"] not in kept:
+                        lines.append(f"{kind_id}: answer '{action['id']}' option '{option['value']}' removed")
+                    elif kept[option["value"]] != option.get("label_key"):
+                        lines.append(f"{kind_id}: answer '{action['id']}' option '{option['value']}' label_key changed "
+                                     f"from '{option.get('label_key')}' to {kept[option['value']]!r}")
         legacy = (before.get("attention_legacy") or {}).get("key")
         if legacy and legacy != (after.get("attention_legacy") or {}).get("key"):
             lines.append(f"{kind_id}: attention_legacy key '{legacy}' changed or removed")

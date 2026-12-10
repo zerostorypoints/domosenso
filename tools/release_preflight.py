@@ -10,7 +10,11 @@ two that catch work merged under an already tagged version, against the local ta
 - an untagged version is higher than the newest tag;
 - a changed contract (`inputs`, `provides`, `artifacts`) since the newest tag has a raised version
   and a `## <version>` heading in `components/<id>/UPGRADE.md` that release.py recognises;
-- no UPGRADE.md heading calls a tagged version `(unreleased)`.
+- no UPGRADE.md heading calls a tagged version `(unreleased)`;
+- a breaking change to a notice kind since the newest tag (`notices.breaking_changes`, SPEC-076) has a
+  higher kind `revision` (a removed kind has none), a version above the tag's and the kind's id under
+  the version's heading in UPGRADE.md; notices at the tag that cannot be read or do not match
+  `schemas/notices.schema.json` are reported, naming the tag.
 
 With --changed-since only the components with a change under `components/<id>/` since the merge
 base with <ref> are checked: a pull request answers for what it touches (Framework checks run it
@@ -27,7 +31,7 @@ from pathlib import Path
 
 import yaml
 
-from notices import breaking_changes, read_kinds
+from notices import breaking_changes, kinds_of, read_kinds
 from release import SEMVER, contract, git, has_upgrade_entry, newest_earlier_tag
 
 REPO = Path(__file__).resolve().parent.parent
@@ -58,15 +62,19 @@ def _notice_problems(catalog: Path, component_id: str, tag: str, old_manifest: d
     if "notices" not in old_manifest:
         return []
     component = catalog / "components" / component_id
-    definition = (old_manifest["notices"] or {}).get("definition")
+    declared = old_manifest["notices"]
+    definition = declared.get("definition") if isinstance(declared, dict) else None
     shown = git(catalog, "show", f"{tag}:components/{component_id}/{definition}")
     if shown.returncode:
         return [f"cannot read the notices at {tag}: tried components/{component_id}/{definition}; "
                 f"check notices.definition in the manifest at that tag"]
     try:
-        old = {k["id"]: k for k in (yaml.safe_load(shown.stdout) or {}).get("kinds", [])}
+        old = {k["id"]: k for k in kinds_of(yaml.safe_load(shown.stdout), f"{tag}:components/{component_id}/{definition}")}
+    except (ValueError, yaml.YAMLError) as exc:
+        return [f"cannot compare the notices with {tag}: the notices at the tag are not valid: {exc}"]
+    try:
         new = {k["id"]: k for k in read_kinds(component, manifest)} if "notices" in manifest else {}
-    except (ValueError, yaml.YAMLError, TypeError, KeyError, AttributeError) as exc:
+    except ValueError as exc:
         return [f"cannot compare the notices with {tag}: {exc}"]
     upgrade = component / "UPGRADE.md"
     section = _upgrade_section(upgrade, version)

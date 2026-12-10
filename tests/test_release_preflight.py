@@ -252,3 +252,34 @@ def test_a_tag_whose_notices_file_cannot_be_read_is_reported(tmp_path):
     git(repo, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
     [reason] = release_preflight.problems(repo, "demo-sensor")
     assert "demo-sensor/0.1.0" in reason and "components/demo-sensor/missing.yaml" in reason and "notices.definition" in reason
+
+
+@pytest.mark.parametrize("break_tag", [
+    lambda data: data["kinds"][0].pop("stability"),
+    lambda data: data["kinds"][0].pop("revision"),
+    lambda data: data.update(kinds="not a list"),
+])
+def test_notices_at_the_tag_that_do_not_match_the_schema_are_reported_naming_the_tag(tmp_path, break_tag):
+    repo = release_repo(tmp_path, tag=False)
+    path = repo / "components/demo-sensor/notices.yaml"
+    data = yaml.safe_load(path.read_text())
+    break_tag(data)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a kind the schema refuses")
+    git(repo, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
+    path.write_text((DEMO / "notices.yaml").read_text())
+    edit_notices(repo, class_changed)
+    [reason] = release_preflight.problems(repo, "demo-sensor")
+    assert "demo-sensor/0.1.0" in reason and "not valid" in reason
+
+
+def test_a_tag_whose_manifest_names_notices_as_a_string_is_reported(tmp_path):
+    repo = release_repo(tmp_path, tag=False)
+    edit_manifest(repo, lambda m: m.update(notices="notices.yaml"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "notices as a string")
+    git(repo, "tag", "-a", "demo-sensor/0.1.0", "-m", "demo-sensor 0.1.0")
+    edit_manifest(repo, lambda m: m.update(notices={"version": 1, "definition": "notices.yaml"}))
+    [reason] = release_preflight.problems(repo, "demo-sensor")
+    assert "demo-sensor/0.1.0" in reason and "notices.definition" in reason

@@ -89,8 +89,7 @@
             "type": {"const": "act"},
             "action": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z][a-z0-9_]*$"},
             "run": {"type": "string", "pattern": "^script\\.[a-z0-9_]+$"},
-            "target": {"type": "string", "minLength": 1},
-            "confirmation": {"type": "string", "minLength": 1},
+            "confirmation": {"enum": ["none", "confirm"], "description": "confirm: the surface asks before sending; none when absent"},
             "style": {"enum": ["default", "positive", "destructive"]}
           }
         },

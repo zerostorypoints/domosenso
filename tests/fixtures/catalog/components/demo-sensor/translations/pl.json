@@ -48,7 +48,7 @@
       }
     },
     "sensor_stale": {
-      "title": "Czujnik nie raportuje",
+      "title": "Czujnik nie odpowiada",
       "body": "{entity} jest niedostępny od {since}."
     }
   }

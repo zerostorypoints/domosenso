@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://domosenso.example/schemas/notice.schema.json",
-  "title": "Domosenso notice: one thing a home tells its people (SPEC-076). A consumer ignores fields it does not know.",
+  "title": "Domosenso notice: one thing a home tells its people (SPEC-076)",
+  "description": "A consumer ignores fields it does not know, and drops and logs a notice that carries an enumeration value it does not know (class, status, severity, attention, certainty, subject type, action type, action style, response), as it does for an unknown kind.",
   "type": "object",
   "required": ["notice", "id", "kind", "class", "subject", "status", "revision", "since", "updated", "time", "severity", "attention", "certainty", "text"],
   "properties": {
     "notice": {"const": 1},
-    "id": {"type": "string", "maxLength": 200, "pattern": "^[a-z0-9-]+\\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$"},
+    "id": {"$ref": "#/$defs/notice_id"},
     "occurrence": {"type": ["string", "null"], "maxLength": 100},
     "kind": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9_]+$"},
     "class": {"enum": ["condition", "event", "reminder", "activity", "suggestion", "question"]},
@@ -21,7 +22,7 @@
     "status": {"enum": ["active", "resolved", "withdrawn", "expired"]},
     "revision": {"type": "integer", "minimum": 1},
     "realert": {"type": "boolean"},
-    "supersedes": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 200}},
+    "supersedes": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/notice_id"}},
     "since": {"$ref": "#/$defs/timestamp"},
     "updated": {"$ref": "#/$defs/timestamp"},
     "time": {
@@ -100,6 +101,11 @@
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
           "type": {"enum": ["open", "act", "answer"]},
+          "page": {"type": "string", "minLength": 1},
+          "sheet": {"type": "string", "minLength": 1},
+          "action": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z][a-z0-9_]*$"},
+          "run": {"type": "string", "pattern": "^script\\.[a-z0-9_]+$"},
+          "confirmation": {"enum": ["none", "confirm"], "description": "confirm: the surface asks before sending; none when absent"},
           "style": {"enum": ["default", "positive", "destructive"]},
           "options": {
             "type": "array",
@@ -110,7 +116,9 @@
               "properties": {"value": {"type": "string", "maxLength": 200}, "label_key": {"$ref": "#/$defs/text_key"}}
             }
           }
-        }
+        },
+        "if": {"required": ["type"], "properties": {"type": {"const": "open"}}},
+        "then": {"required": ["page"]}
       }
     },
     "action_state": {
@@ -123,6 +131,7 @@
     "audience": {"type": "object"}
   },
   "$defs": {
+    "notice_id": {"type": "string", "maxLength": 200, "pattern": "^[a-z0-9-]+\\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$"},
     "timestamp": {
       "type": "string",
       "description": "an ISO 8601 timestamp with a time zone offset",

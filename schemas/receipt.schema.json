@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://domosenso.example/schemas/receipt.schema.json",
-  "title": "Domosenso receipt: a person's response to a notice (SPEC-076). A consumer ignores fields it does not know.",
+  "title": "Domosenso receipt: a person's response to a notice (SPEC-076)",
+  "description": "A consumer ignores fields it does not know, and drops and logs a receipt that carries an enumeration value it does not know (response), as it does for a notice of an unknown kind. A receipt has no version field of its own: it follows the version of the notice contract (notice: 1).",
   "type": "object",
   "required": ["id", "revision", "response", "surface", "at"],
   "properties": {
-    "id": {"type": "string", "maxLength": 200, "pattern": "^[a-z0-9-]+\\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$"},
+    "id": {"$ref": "#/$defs/notice_id"},
     "occurrence": {"type": ["string", "null"], "maxLength": 100},
     "revision": {"type": "integer", "minimum": 1},
     "response": {"enum": ["presented", "acknowledge", "snooze", "dismiss", "useful", "not_useful", "wrong", "mute", "answer"]},
@@ -16,6 +17,7 @@
     "at": {"$ref": "#/$defs/timestamp"}
   },
   "$defs": {
+    "notice_id": {"type": "string", "maxLength": 200, "pattern": "^[a-z0-9-]+\\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$"},
     "timestamp": {
       "type": "string",
       "description": "an ISO 8601 timestamp with a time zone offset",

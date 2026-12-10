@@ -10,7 +10,7 @@ import yaml
 
 import catalog_check as cc
 import catalog_index
-from notices import (ATTENTION, breaking_changes, check_references, load_notices, newer, notice_id,
+from notices import (ATTENTION, RESPONSE_CLASSES, breaking_changes, check_references, load_notices, newer, notice_id,
                      validate_notice, validate_receipt)
 
 REPO = Path(__file__).resolve().parent.parent
@@ -125,6 +125,29 @@ def test_reasons_need_a_translation_prefix(tmp_path):
     component, manifest = copy_of_demo(tmp_path, lambda data: kind_named(data, "co2_high")["text"].pop("reasons_prefix"))
     with pytest.raises(ValueError, match="reasons need text.reasons_prefix"):
         load_notices(component, manifest, CAT)
+
+
+@pytest.mark.parametrize("manifest_text, message", [
+    ("- just\n- a list\n", "expected a mapping"),
+    ("id: other\nassistant_actions: actions.yaml\n", "assistant_actions: expected a mapping"),
+])
+def test_a_malformed_manifest_of_another_component_is_named_not_a_crash(tmp_path, manifest_text, message):
+    shutil.copytree(CAT, tmp_path / "cat")
+    other = tmp_path / "cat/components/other"
+    other.mkdir()
+    (other / "component.yaml").write_text(manifest_text)
+    component, manifest = copy_of_demo(tmp_path)
+    with pytest.raises(ValueError, match=re.escape(message)) as raised:
+        load_notices(component, manifest, tmp_path / "cat")
+    assert "other/component.yaml" in str(raised.value)
+
+
+def test_a_notices_entry_that_is_a_string_is_reported_not_a_crash(tmp_path):
+    path = _demo_manifest_in(tmp_path, notices="notices.yaml")
+    errors = cc.check_component(path)
+    assert any("notices" in e for e in errors)
+    errors, _ = cc.check_translations(path.parent)
+    assert not any("notice.co2_high" in e for e in errors)
 
 
 def test_an_unparsable_actions_file_of_another_component_is_named(tmp_path):
@@ -530,10 +553,110 @@ def test_a_question_with_one_option_is_refused_by_the_schema():
     assert any("options" in e for e in validate_notice(notice, demo()))
 
 
-def test_a_reminder_may_have_no_occurrence():
-    notice = good("reminder")
+@pytest.mark.parametrize("name", ["event", "reminder"])
+def test_an_event_or_a_reminder_without_occurrence_is_refused(name):
+    notice = good(name)
     notice["occurrence"] = None
+    assert any("occurrence is required for a" in e and name in e for e in validate_notice(notice, demo()))
+
+
+def test_an_unknown_key_under_time_is_ignored():
+    notice = good("condition")
+    notice["time"]["note"] = "later"
     assert validate_notice(notice, demo()) == []
+
+
+@pytest.mark.parametrize("field, value", [
+    ("class", "incident"), ("status", "paused"), ("severity", "fatal"), ("attention", "shout"),
+    ("certainty", "rumour"), ("subject.type", "garage"), ("actions.0.type", "call"), ("actions.1.style", "loud"),
+])
+def test_an_enumeration_value_a_consumer_does_not_know_is_refused(field, value):
+    """SPEC-076: a consumer drops and logs such a notice; the validator refuses it while unknown fields pass."""
+    notice = good("condition")
+    *path, last = field.split(".")
+    target = notice
+    for part in path:
+        target = target[int(part)] if part.isdigit() else target[part]
+    target[last] = value
+    assert any(value in e for e in validate_notice(notice, demo()))
+
+
+def test_supersedes_names_notice_ids():
+    notice = good("condition")
+    notice["supersedes"] = ["Not An Id"]
+    assert any("supersedes.0" in e for e in validate_notice(notice, demo()))
+    notice["supersedes"] = ["demo-sensor.sensor_stale/device:sensor.workshop_co2"]
+    assert validate_notice(notice, demo()) == []
+
+
+@pytest.mark.parametrize("action, message", [
+    ({"id": "open", "type": "open"}, "page"),
+    ({"id": "open", "type": "open", "page": 3}, "actions.0.page"),
+    ({"id": "open", "type": "open", "page": "air", "sheet": ""}, "actions.0.sheet"),
+    ({"id": "go", "type": "act", "run": "not a script"}, "actions.0.run"),
+    ({"id": "go", "type": "act", "action": "Not.An.Action"}, "actions.0.action"),
+    ({"id": "go", "type": "act", "run": "script.x", "confirmation": "maybe"}, "actions.0.confirmation"),
+])
+def test_the_notice_schema_types_the_action_fields(action, message):
+    notice = good("condition")
+    notice["actions"][0] = action
+    assert any(message in e for e in validate_notice(notice, demo()))
+
+
+def test_an_unknown_action_field_is_ignored():
+    notice = good("condition")
+    notice["actions"][0]["future"] = True
+    assert validate_notice(notice, demo()) == []
+
+
+def with_confirmation(value):
+    def change(data):
+        action = kind_named(data, "co2_high")["actions"][1]
+        if value is None:
+            action.pop("confirmation", None)
+        else:
+            action["confirmation"] = value
+    return change
+
+
+@pytest.mark.parametrize("value, ok", [("none", True), ("confirm", True), (None, True), ("yes", False), ("ask first", False)])
+def test_a_kind_confirmation_is_none_or_confirm(tmp_path, value, ok):
+    component, manifest = copy_of_demo(tmp_path, with_confirmation(value))
+    if ok:
+        load_notices(component, manifest, CAT)
+    else:
+        with pytest.raises(ValueError, match="confirmation"):
+            load_notices(component, manifest, CAT)
+
+
+def test_a_kind_action_has_no_target(tmp_path):
+    component, manifest = copy_of_demo(tmp_path, lambda data: kind_named(data, "co2_high")["actions"][1].update(target="cover.x"))
+    with pytest.raises(ValueError, match="target"):
+        load_notices(component, manifest, CAT)
+
+
+@pytest.mark.parametrize("kind_value, notice_value, ok", [
+    (None, None, True), (None, "none", True), ("none", None, True),
+    ("confirm", "confirm", True), ("confirm", None, False), (None, "confirm", False),
+])
+def test_a_notice_action_confirmation_equals_the_kinds_absent_meaning_none(kind_value, notice_value, ok):
+    kinds = demo()
+    if kind_value:
+        kinds["demo-sensor.co2_high"]["actions"][1]["confirmation"] = kind_value
+    notice = good("condition")
+    if notice_value:
+        notice["actions"][1]["confirmation"] = notice_value
+    errors = validate_notice(notice, kinds)
+    assert (errors == []) is ok
+    if not ok:
+        assert any("confirmation" in e for e in errors)
+
+
+@pytest.mark.parametrize("field, value", [("page", "status"), ("sheet", "detail")])
+def test_a_notice_open_action_page_and_sheet_equal_the_kinds(field, value):
+    notice = good("condition")
+    notice["actions"][0][field] = value
+    assert any(f"'open' {field}" in e for e in validate_notice(notice, demo()))
 
 
 @pytest.mark.parametrize("updated", ["2026-12-10T19:05:00", "not a date", "2026-13-45T19:05:00+01:00"])
@@ -769,6 +892,11 @@ def test_check_component_reports_a_broken_reference(tmp_path):
         {"value": "oven", "label_key": "notice.what_is_this.option.oven"}), False),
     (lambda k: k["demo-sensor.co2_high"].update(attention_legacy={"key": "co2", "label_key": "l", "icon": "i"}), False),
     (lambda k: k["demo-sensor.co2_high"].update(attention_legacy=None), False),
+    (lambda k: k["demo-sensor.co2_high"].update(stability="experimental"), True),
+    (lambda k: k["demo-sensor.filter_due"].update(stability="experimental"), True),
+    (lambda k: k["demo-sensor.filter_due"].update(stability="stable"), False),
+    (lambda k: k["demo-sensor.co2_high"].update(stability="additive-only"), False),
+    (lambda k: k["demo-sensor.what_is_this"]["actions"][0]["options"][0].update(label_key="notice.what_is_this.option.printer_3d"), True),
 ])
 def test_what_counts_as_a_breaking_change(change, breaking):
     old = demo()
@@ -776,6 +904,12 @@ def test_what_counts_as_a_breaking_change(change, breaking):
     new = copy.deepcopy(old)
     change(new)
     assert bool(breaking_changes(old, new)) is breaking
+
+
+def test_a_stability_demotion_names_both_levels():
+    old, new = demo(), copy.deepcopy(demo())
+    new["demo-sensor.filter_due"]["stability"] = "experimental"
+    assert breaking_changes(old, new) == ["demo-sensor.filter_due: stability lowered from 'additive-only' to 'experimental'"]
 
 
 def test_a_breaking_change_names_its_kind_first():
@@ -824,3 +958,36 @@ def with_legacy_kinds(key):
 @pytest.mark.parametrize("key, breaking", [("co2", False), ("air", True), (None, True)])
 def test_a_changed_or_removed_attention_legacy_key_is_breaking(key, breaking):
     assert bool(breaking_changes(*with_legacy_kinds(key))) is breaking
+
+
+# --- the enumerations the schemas share stay equal ---
+
+
+def schema(name):
+    return json.loads((REPO / f"schemas/{name}.schema.json").read_text())
+
+
+def test_the_shared_enumerations_are_equal_across_schemas_and_code():
+    kind = schema("notices")["$defs"]
+    kind_props = kind["kind"]["properties"]
+    kind_actions = {a["properties"]["type"]["const"]: a["properties"] for a in kind["action"]["oneOf"]}
+    notice = schema("notice")["properties"]
+    notice_action = notice["actions"]["items"]["properties"]
+    component = schema("component")["$defs"]["meaning_entry"]["properties"]
+    receipt = schema("receipt")["properties"]
+    assert kind_props["class"]["enum"] == notice["class"]["enum"]
+    assert kind_props["severity"]["items"]["enum"] == notice["severity"]["enum"]
+    assert kind_props["attention"]["enum"] == notice["attention"]["enum"] == list(ATTENTION)
+    assert kind_props["certainty"]["items"]["enum"] == notice["certainty"]["enum"]
+    assert kind_props["subject"]["enum"] == notice["subject"]["properties"]["type"]["enum"] == component["subject"]["enum"]
+    assert list(kind_actions) == notice_action["type"]["enum"]
+    assert kind_actions["act"]["style"]["enum"] == notice_action["style"]["enum"]
+    assert kind_actions["act"]["confirmation"]["enum"] == notice_action["confirmation"]["enum"]
+    assert set(receipt["response"]["enum"]) == {*RESPONSE_CLASSES, "presented", "mute"}
+
+
+def test_the_notice_id_and_timestamp_patterns_are_equal_in_notice_and_receipt():
+    notice, receipt = schema("notice")["$defs"], schema("receipt")["$defs"]
+    assert notice["notice_id"] == receipt["notice_id"]
+    assert notice["timestamp"] == receipt["timestamp"]
+    assert schema("notice")["properties"]["id"] == schema("receipt")["properties"]["id"] == {"$ref": "#/$defs/notice_id"}
