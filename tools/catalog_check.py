@@ -548,6 +548,20 @@ def check_kind(path: Path, catalog: Path) -> list[str]:
     return errors
 
 
+def check_quantity(path: Path, catalog: Path) -> list[str]:
+    """Schema and file name (SPEC-074: `quantities/<id>.yaml`)."""
+    path = Path(path)
+    data, err = _load_yaml(path)
+    if err:
+        return [err]
+    errors = _schema_errors("quantity", data, str(path))
+    if errors:
+        return errors
+    if data["id"] != path.stem:
+        errors.append(f"{path}: id '{data['id']}' does not match file name '{path.stem}'")
+    return errors
+
+
 def check_category(path: Path, catalog: Path) -> list[str]:
     """Schema, file name, and the kinds and devices it names (SPEC-028 Amendment 5: `categories/<id>.yaml`)."""
     path = Path(path)
@@ -601,6 +615,7 @@ def check_catalog(catalog: Path) -> tuple[list[str], list[str]]:
         warnings += t_warn
     for sub, check in (("scenes", lambda p: check_scene(p, catalog)), ("devices", lambda p: check_device(p, catalog)),
                        ("kinds", lambda p: check_kind(p, catalog)),
+                       ("quantities", lambda p: check_quantity(p, catalog)),
                        ("categories", lambda p: check_category(p, catalog))):
         directory = catalog / sub
         if directory.is_dir():

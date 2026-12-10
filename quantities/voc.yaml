@@ -1,0 +1,8 @@
+id: voc
+units: [index]
+device_class: null
+index: true
+names:
+  en: VOC index
+  de: VOC-Index
+  pl: Indeks LZO

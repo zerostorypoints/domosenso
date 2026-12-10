@@ -1,0 +1,8 @@
+id: pm2_5
+units: [µg/m³]
+device_class: pm25
+index: false
+names:
+  en: Fine particulate matter (PM2.5)
+  de: Feinstaub (PM2.5)
+  pl: Pył zawieszony PM2.5
