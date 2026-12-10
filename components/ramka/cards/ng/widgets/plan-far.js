@@ -42,11 +42,12 @@ export function dominantAngle(rooms) {
   return (wsum ? sum / wsum : best) * DEG;
 }
 
-const turn = (a) => ([x, y]) => [x * Math.cos(-a) - y * Math.sin(-a), x * Math.sin(-a) + y * Math.cos(-a)];
+// A point turned by −angle, as straighten turns the rooms (for the plan's other points: openings).
+export const turnBy = (a) => ([x, y]) => [x * Math.cos(-a) - y * Math.sin(-a), x * Math.sin(-a) + y * Math.cos(-a)];
 
 // Every room's polygon turned by −angle (its other fields kept).
 export function straighten(rooms, angle) {
-  const t = turn(angle);
+  const t = turnBy(angle);
   return rooms.map((r) => ({ ...r, polygon: r.polygon.map(t) }));
 }
 

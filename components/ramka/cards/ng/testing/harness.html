@@ -182,7 +182,22 @@
     // ?musicmode=rotation: the music plays as the rotation's `music` step, not as a takeover.
     const withMusicMode = (h) => { const m = q.get("musicmode"); if (!m || !config.prefix) return h;
       return { ...h, states: { ...h.states, [`input_select.${config.prefix}_music_mode`]: { state: m, attributes: { options: ["takeover", "rotation"] } } } }; };
-    const patch = (h) => withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h))))));
+    // ?screen=plan: the demo plan's areas in the registries (the far plan matches rooms by area), each
+    // fixture entity in the area its id starts with; ?plan=busy adds the office's CO₂ past the high
+    // limit, an open bedroom window and a thirsty plant in the office.
+    const withPlanAreas = (h) => { if (q.get("screen") !== "plan") return h;
+      const plan = config.floorplan?.config?.plan; if (!plan) return h;
+      const areaIds = plan.floors[0].rooms.map((r) => r.area_id);
+      const ALIAS = { hall: "hallway" };
+      const extra = q.get("plan") === "busy" ? { "sensor.office_co2": { state: "1350", attributes: { device_class: "carbon_dioxide" } },
+        "binary_sensor.bedroom_window": { state: "on", attributes: { device_class: "window" } }, "plant.ficus": { state: "problem", attributes: {} } } : {};
+      const states = { ...h.states, ...extra };
+      const areaOf = (id) => { const o = id.split(".")[1]; if (id === "plant.ficus") return "office";
+        return areaIds.find((a) => o === a || o.startsWith(a + "_")) ?? ALIAS[Object.keys(ALIAS).find((k) => o.startsWith(k + "_"))]; };
+      const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, area_id: areaOf(id) ?? null }]).filter(([, r]) => r.area_id));
+      const areas = Object.fromEntries(areaIds.map((a) => [a, { area_id: a, name: (a[0].toUpperCase() + a.slice(1)).replace(/_/g, " ") }]));
+      return { ...h, states, entities, areas, devices: {} }; };
+    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation && !opts.list) app._page?.handle.screen?.(1);

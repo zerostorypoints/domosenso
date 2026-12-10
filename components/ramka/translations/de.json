@@ -1131,7 +1131,8 @@
         "nothing": "Nichts zu tun",
         "air_room": "{room} lüften",
         "water_plant": "{name} giessen",
-        "open": "{name} ist offen"
+        "open": "{name} ist offen",
+        "no_plan": "Noch kein Grundriss"
       }
     },
     "settings": {
