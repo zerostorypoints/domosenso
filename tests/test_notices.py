@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 import catalog_check as cc
-from notices import ATTENTION, load_notices
+from notices import ATTENTION, load_notices, newer, notice_id, validate_notice, validate_receipt
 
 REPO = Path(__file__).resolve().parent.parent
 CAT = REPO / "tests/fixtures/catalog"
@@ -236,3 +236,218 @@ def test_answer_option_labels_need_translations(tmp_path):
 def test_the_real_catalog_still_passes_strict_check():
     for manifest in sorted((REPO / "components").glob("*/component.yaml")):
         assert cc.check_component(manifest) == [], manifest
+
+
+FIX = REPO / "tests/fixtures/notices"
+
+
+def good(name):
+    return json.loads((FIX / f"{name}.json").read_text())
+
+
+def receipt_for(response, notice, **change):
+    """The fixture receipt of a response, pointed at `notice`."""
+    base = json.loads((FIX / "receipts.json").read_text())[response]
+    base.update(id=notice["id"], occurrence=notice.get("occurrence"), revision=notice["revision"])
+    base.update(change)
+    return base
+
+
+@pytest.mark.parametrize("name", ["condition", "event", "reminder", "activity", "suggestion", "question"])
+def test_one_valid_notice_per_class(name):
+    assert validate_notice(good(name), demo()) == []
+
+
+@pytest.mark.parametrize("name, change, message", [
+    ("condition", lambda n: n.update(updated="2026-12-10T19:05:00"), "time zone"),
+    ("condition", lambda n: n.update(kind="nobody.knows", id="nobody.knows/room:living_room"), "unknown kind"),
+    ("condition", lambda n: n["text"]["vars"].update(value=[1420]), "vars"),
+    ("condition", lambda n: n.update(id="demo-sensor.co2_high/room:kitchen"), "id does not match"),
+    ("condition", lambda n: n.update(attention="interrupt"), "above the kind's ceiling"),
+    ("condition", lambda n: n.update(severity="info"), "severity"),
+    ("condition", lambda n: n.update(because=["sunny"]), "unknown reason"),
+    ("condition", lambda n: n.update(certainty="hypothesis", attention="interrupt"), "hypothesis"),
+    ("event", lambda n: n["time"].update(expires=None), "expires"),
+    ("event", lambda n: n.update(occurrence=None), "occurrence"),
+    ("reminder", lambda n: n["time"].update(due=None), "due"),
+    ("activity", lambda n: n.update(progress={"value": 140, "max": 100, "unit": "%"}), "progress"),
+    ("suggestion", lambda n: n.update(facts=[]), "facts"),
+    ("suggestion", lambda n: n.update(text={"title": "Air the room", "body": "x", "lang": "en"}, facts=[]), "facts"),
+    ("question", lambda n: n.update(actions=[]), "answer"),
+    ("condition", lambda n: n["time"].update(expires="2026-12-10T18:00:00+01:00"), "before"),
+    ("condition", lambda n: n.update(realert=True, revision=1), "realert"),
+    ("condition", lambda n: n.update(subject={"type": "home", "key": "living_room"}), "home"),
+    ("condition", lambda n: n.update(notice=2), "notice"),
+])
+def test_a_wrong_notice_is_refused_with_its_reason(name, change, message):
+    notice = good(name)
+    change(notice)
+    assert any(message in e for e in validate_notice(notice, demo()))
+
+
+def test_rendered_text_is_allowed_on_a_notice_with_facts():
+    notice = good("suggestion")
+    notice["text"] = {"title": "Air the room", "body": "CO2 is high.", "lang": "en"}
+    assert validate_notice(notice, demo()) == []
+
+
+def test_rendered_text_without_facts_is_refused_even_when_the_class_needs_none():
+    notice = good("condition")
+    notice["text"] = {"title": "CO2 is high", "body": "x", "lang": "en"}
+    del notice["facts"]
+    assert any("facts" in e for e in validate_notice(notice, demo()))
+
+
+def test_a_consumer_ignores_fields_it_does_not_know():
+    notice = good("condition")
+    notice["future_field"] = {"anything": True}
+    assert validate_notice(notice, demo()) == []
+
+
+def test_schema_errors_come_alone():
+    notice = good("condition")
+    notice.update(updated="yesterday", attention="interrupt")
+    errors = validate_notice(notice, demo())
+    assert errors and not any("ceiling" in e for e in errors)
+
+
+def test_the_later_copy_wins_and_a_late_older_one_is_dropped():
+    old, new = good("condition"), good("condition")
+    new.update(updated="2026-12-10T19:10:00+01:00", revision=4)
+    assert newer(old, new) is new and newer(new, old) is new
+
+
+def test_the_same_moment_in_another_offset_is_the_same_moment():
+    a, b = good("condition"), good("condition")
+    b.update(updated="2026-12-10T18:05:00Z", revision=4)
+    assert newer(a, b) is b and newer(b, a) is b
+
+
+def test_equal_updated_the_higher_revision_wins():
+    a, b = good("condition"), good("condition")
+    b.update(revision=a["revision"] + 1)
+    assert newer(a, b) is b and newer(b, a) is b
+
+
+def test_notice_id():
+    assert notice_id("climate-air.co2_high", {"type": "room", "key": "living_room"}) == "climate-air.co2_high/room:living_room"
+    assert notice_id("weather.warning", {"type": "home"}) == "weather.warning"
+
+
+def test_every_fixture_receipt_is_valid_for_its_notice():
+    notices = {n["id"]: n for n in map(good, ["condition", "event", "reminder", "activity", "suggestion", "question"])}
+    for response, receipt in json.loads((FIX / "receipts.json").read_text()).items():
+        assert validate_receipt(receipt, notices[receipt["id"]]) == [], response
+
+
+@pytest.mark.parametrize("response, name, ok", [
+    ("dismiss", "condition", True), ("dismiss", "event", False),
+    ("acknowledge", "event", True), ("snooze", "suggestion", True),
+    ("useful", "suggestion", True), ("useful", "condition", False),
+    ("answer", "question", True), ("answer", "condition", False),
+    ("presented", "condition", False),
+    ("mute", "activity", True),
+    ("acknowledge", "activity", True), ("acknowledge", "condition", False),
+    ("snooze", "condition", True), ("snooze", "event", False),
+    ("wrong", "suggestion", True), ("not_useful", "event", False),
+    ("presented", "event", True),
+])
+def test_which_response_fits_which_class(response, name, ok):
+    notice = good(name)
+    receipt = receipt_for(response, notice, at="2026-12-10T19:10:00+01:00")
+    if response == "answer":
+        receipt["value"] = "printer"
+    if response == "snooze":
+        receipt["until"] = "2026-12-10T19:25:00+01:00"
+    assert (validate_receipt(receipt, notice) == []) is ok
+
+
+def test_an_alarm_may_be_acknowledged_whatever_its_class():
+    notice = good("condition")
+    notice["attention"] = "alarm"
+    assert validate_receipt(receipt_for("acknowledge", notice), notice) == []
+
+
+def test_presented_needs_an_attention_that_interrupts():
+    notice = good("condition")
+    assert validate_receipt(receipt_for("presented", notice), notice) != []
+    notice["attention"] = "interrupt"
+    assert validate_receipt(receipt_for("presented", notice), notice) == []
+
+
+def test_an_answer_must_be_one_of_the_options():
+    notice = good("question")
+    assert validate_receipt(receipt_for("answer", notice, value="toaster"), notice) != []
+    assert any("options" in e for e in validate_receipt(receipt_for("answer", notice, value="toaster"), notice))
+    assert validate_receipt(receipt_for("answer", notice, value="heater"), notice) == []
+
+
+def test_an_answer_needs_a_value_and_other_responses_take_none():
+    question = good("question")
+    receipt = receipt_for("answer", question)
+    del receipt["value"]
+    assert any("value" in e for e in validate_receipt(receipt, question))
+    suggestion = good("suggestion")
+    assert any("value" in e for e in validate_receipt(receipt_for("useful", suggestion, value="x"), suggestion))
+
+
+def test_a_receipt_for_an_event_names_its_occurrence():
+    event = good("event")
+    missing = receipt_for("acknowledge", event)
+    del missing["occurrence"]
+    assert any("occurrence" in e for e in validate_receipt(missing, event))
+    assert any("occurrence" in e for e in validate_receipt(receipt_for("acknowledge", event, occurrence="run-0001"), event))
+    assert validate_receipt(receipt_for("acknowledge", event), event) == []
+
+
+def test_a_receipt_for_another_notice_is_refused():
+    event = good("event")
+    errors = validate_receipt(receipt_for("acknowledge", event, id="demo-sensor.cycle_finished/device:other"), event)
+    assert any("id" in e for e in errors)
+
+
+def test_snooze_needs_until_in_the_future_of_at():
+    notice = good("reminder")
+    ok = receipt_for("snooze", notice)
+    assert validate_receipt(ok, notice) == []
+    past = receipt_for("snooze", notice, until=ok["at"])
+    assert any("until" in e for e in validate_receipt(past, notice))
+    earlier = receipt_for("snooze", notice, until="2026-12-12T08:00:00+01:00")
+    assert any("until" in e for e in validate_receipt(earlier, notice))
+
+
+def test_until_belongs_to_snooze_only():
+    notice = good("condition")
+    receipt = receipt_for("dismiss", notice, until="2026-12-10T20:00:00+01:00")
+    assert any("until" in e for e in validate_receipt(receipt, notice))
+
+
+def test_a_receipt_ignores_fields_it_does_not_know_and_refuses_a_wrong_timestamp():
+    notice = good("condition")
+    assert validate_receipt(receipt_for("dismiss", notice, future="x"), notice) == []
+    assert any("time zone" in e for e in validate_receipt(receipt_for("dismiss", notice, at="2026-12-10T19:06:00"), notice))
+    shrug = receipt_for("dismiss", notice)
+    shrug["response"] = "shrug"
+    assert any("response" in e for e in validate_receipt(shrug, notice))
+
+
+def catalog_copy(tmp_path):
+    shutil.copytree(CAT, tmp_path / "cat")
+    return tmp_path / "cat/components/demo-sensor"
+
+
+def test_the_demo_examples_are_checked_against_the_kinds(tmp_path):
+    assert cc.check_component(DEMO / "component.yaml") == []
+    component = catalog_copy(tmp_path)
+    file = component / "notices/examples/co2_high.json"
+    example = json.loads(file.read_text())
+    example["attention"] = "alarm"
+    file.write_text(json.dumps(example))
+    errors = cc.check_component(component / "component.yaml")
+    assert any("co2_high.json" in e and "ceiling" in e for e in errors)
+
+
+def test_an_example_that_is_not_json_is_reported(tmp_path):
+    component = catalog_copy(tmp_path)
+    (component / "notices/examples/broken.json").write_text("{nope")
+    assert any("broken.json" in e for e in cc.check_component(component / "component.yaml"))

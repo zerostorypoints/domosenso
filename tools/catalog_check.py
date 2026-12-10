@@ -213,6 +213,20 @@ def service_files(service: dict) -> list[str]:
     return [service["compose"], *(service.get("files") or []), *([service["env_example"]] if service.get("env_example") else [])]
 
 
+def _notice_example_errors(comp_dir: Path, kinds: dict) -> list[str]:
+    """Problems of the example notices a component documents in `notices/examples/*.json`."""
+    from notices import validate_notice
+    errors = []
+    for file in sorted((comp_dir / "notices/examples").glob("*.json")):
+        try:
+            example = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            errors.append(f"{file}: cannot read: {exc}")
+            continue
+        errors += [f"{file}: {problem}" for problem in validate_notice(example, kinds)]
+    return errors
+
+
 def check_component(path: Path) -> list[str]:
     path = Path(path)
     data, err = _load_yaml(path)
@@ -300,9 +314,11 @@ def check_component(path: Path) -> list[str]:
     if "notices" in data:
         from notices import load_notices
         try:
-            load_notices(comp_dir, data, root)
+            kinds = load_notices(comp_dir, data, root)
         except ValueError as exc:
             errors.append(str(exc))
+        else:
+            errors += _notice_example_errors(comp_dir, kinds)
     return errors
 
 

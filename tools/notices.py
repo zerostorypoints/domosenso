@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -138,3 +139,133 @@ def load_notices(component_dir: Path, manifest: dict, catalog: Path) -> dict[str
     if problems:
         raise ValueError(f"{path}: " + "; ".join(problems))
     return loaded
+
+
+# Which responses a class takes (design, "Actions and responses"). `presented` and an alarm's
+# `acknowledge` depend on the notice's attention instead of its class.
+RESPONSE_CLASSES = {
+    "acknowledge": ("event", "reminder", "activity"),
+    "snooze": ("condition", "reminder", "suggestion"),
+    "dismiss": ("condition", "suggestion"),
+    "useful": ("suggestion",),
+    "not_useful": ("suggestion",),
+    "wrong": ("suggestion",),
+    "answer": ("question",),
+}
+
+
+def notice_id(kind: str, subject: dict) -> str:
+    """`<kind>/<type>:<key>`, or just the kind when the subject is the home."""
+    if subject["type"] == "home":
+        return kind
+    return f"{kind}/{subject['type']}:{subject['key']}"
+
+
+def _moment(text: str) -> datetime:
+    return datetime.fromisoformat(text)
+
+
+def newer(a: dict, b: dict) -> dict:
+    """The copy a consumer keeps: the later `updated`, and on equal times the higher `revision`."""
+    return b if (_moment(b["updated"]), b["revision"]) > (_moment(a["updated"]), a["revision"]) else a
+
+
+def _schema_problems(name: str, data: dict) -> list[str]:
+    schema = json.loads((SCHEMAS / f"{name}.schema.json").read_text())
+    problems = []
+    for err in sorted(Draft202012Validator(schema).iter_errors(data), key=lambda e: [str(p) for p in e.absolute_path]):
+        where = ".".join(str(p) for p in err.absolute_path) or "<root>"
+        if err.validator == "pattern" and err.schema.get("description"):
+            problems.append(f"{where}: {err.instance!r} is not {err.schema['description']}")
+        else:
+            problems.append(f"{where}: {err.message}")
+    return problems
+
+
+def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
+    """Problems of a notice against the schema and the kind it names; empty when valid. The schema's
+    problems come alone: the rules below assume its shape."""
+    problems = _schema_problems("notice", notice)
+    if problems:
+        return problems
+    kind = kinds.get(notice["kind"])
+    if kind is None:
+        return [f"kind: unknown kind '{notice['kind']}'"]
+    cls, subject, time = notice["class"], notice["subject"], notice["time"]
+    facts = notice.get("facts") or []
+    if notice["id"] != notice_id(notice["kind"], subject):
+        problems.append(f"id does not match the kind and subject: expected '{notice_id(notice['kind'], subject)}'")
+    if subject["type"] == "home" and subject["key"] != "home":
+        problems.append("subject: a home subject has the key 'home'")
+    if cls != kind["class"]:
+        problems.append(f"class '{cls}' is not the kind's class '{kind['class']}'")
+    if subject["type"] != kind["subject"]:
+        problems.append(f"subject type '{subject['type']}' is not the kind's '{kind['subject']}'")
+    if notice["severity"] not in kind["severity"]:
+        problems.append(f"severity '{notice['severity']}' is not one the kind declares: {kind['severity']}")
+    if notice["certainty"] not in kind["certainty"]:
+        problems.append(f"certainty '{notice['certainty']}' is not one the kind declares: {kind['certainty']}")
+    if ATTENTION.index(notice["attention"]) > ATTENTION.index(kind["attention"]):
+        problems.append(f"attention '{notice['attention']}' is above the kind's ceiling '{kind['attention']}'")
+    if notice["certainty"] == "hypothesis" and ATTENTION.index(notice["attention"]) > ATTENTION.index("glance"):
+        problems.append(f"a hypothesis is never above glance, not '{notice['attention']}'")
+    for reason in notice.get("because", []):
+        if reason not in kind.get("reasons", []):
+            problems.append(f"because: unknown reason '{reason}'")
+    if cls in EXPIRING and not time.get("expires"):
+        problems.append(f"time.expires is required for a {cls}")
+    if cls in ("event", "reminder") and not notice.get("occurrence"):
+        problems.append(f"occurrence is required for a {cls}")
+    if cls == "reminder" and not time.get("due"):
+        problems.append("time.due is required for a reminder")
+    if time.get("expires") and _moment(time["expires"]) < _moment(notice["since"]):
+        problems.append("time.expires is before since")
+    if cls in EVIDENCED and not facts:
+        problems.append(f"facts must not be empty for a {cls}")
+    if ("title" in notice["text"] or "body" in notice["text"]) and not facts:
+        problems.append("rendered text (title, body) is only allowed with facts; otherwise use keys and vars")
+    progress = notice.get("progress")
+    if progress and not 0 <= progress["value"] <= progress["max"]:
+        problems.append("progress: value must be between 0 and max")
+    if cls == "question":
+        answers = [a for a in notice.get("actions", []) if a["type"] == "answer"]
+        if len(answers) != 1 or len(answers[0].get("options", [])) < 2:
+            problems.append("a question needs exactly one answer action with at least two options")
+    if notice.get("realert") and notice["revision"] <= 1:
+        problems.append("realert is only for a revision above 1")
+    return problems
+
+
+def validate_receipt(receipt: dict, notice: dict) -> list[str]:
+    """Problems of a receipt against the schema and the notice it answers; empty when valid."""
+    problems = _schema_problems("receipt", receipt)
+    if problems:
+        return problems
+    response, cls = receipt["response"], notice["class"]
+    if receipt["id"] != notice["id"]:
+        problems.append(f"id '{receipt['id']}' is not the notice's '{notice['id']}'")
+    if (receipt.get("occurrence") or None) != (notice.get("occurrence") or None):
+        problems.append(f"occurrence {receipt.get('occurrence')!r} is not the notice's {notice.get('occurrence')!r}")
+    interrupting = notice["attention"] in ("interrupt", "alarm")
+    if response == "presented":
+        fits = interrupting
+    elif response == "mute":
+        fits = True
+    else:
+        fits = cls in RESPONSE_CLASSES[response] or (response == "acknowledge" and notice["attention"] == "alarm")
+    if not fits:
+        problems.append(f"response '{response}' does not apply to a {cls} at attention '{notice['attention']}'")
+    if response == "answer":
+        options = [o["value"] for a in notice.get("actions", []) if a["type"] == "answer" for o in a.get("options", [])]
+        if "value" not in receipt:
+            problems.append("value is required for an answer")
+        elif receipt["value"] not in options:
+            problems.append(f"value '{receipt['value']}' is not one of the options {options}")
+    elif "value" in receipt:
+        problems.append("value is only for an answer")
+    if "until" in receipt:
+        if response != "snooze":
+            problems.append("until is only for a snooze")
+        elif _moment(receipt["until"]) <= _moment(receipt["at"]):
+            problems.append("until must be after at")
+    return problems
