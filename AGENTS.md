@@ -68,20 +68,20 @@ Background documents, read before larger changes:
 ## Layout
 
 ```
-AGENTS.md  CLAUDE.md          agent instructions (this file; CLAUDE.md = @AGENTS.md)
+AGENTS.md  CLAUDE.md          agent instructions (CLAUDE.md = @AGENTS.md)
 .ai/skills/<name>/SKILL.md    skills, one source for every agent
 .ai/specs/                    specs: SPEC-NNN-<date>-<title>.md
 .agents/skills/, .claude/skills/   symlinks to .ai/skills/ (tools/install_skills.py); committed
-components/<id>/              the catalog: component.yaml, translations/, README.md (field notes),
+components/<id>/              the catalog: component.yaml, translations/, README.md,
                               UPGRADE.md, esphome/, ha/blueprints/, templates/, cards/, shell/, themes/
 devices/<id>.yaml             hardware the components name: names, description, what it does (en, de, pl), match rules
-devices/<id>.md, wiring/      a module wired to a board: diagram (SVG), pin table, first start, faults
+devices/<id>.md, wiring/      a module wired to a board: diagram, pin table, first start, faults
 kinds/<kind>.yaml             how a running Home Assistant shows a kind of hardware (match rules, SPEC-010)
 categories/<id>.yaml          what a device is for, read by all components (SPEC-028)
 quantities/<id>.yaml          what components measure (SPEC-074)
-scenes/<id>.yaml              the demo's eight scenes (format: scenes/README.md)
+scenes/<id>.yaml              the demo's scenes (format: scenes/README.md)
 schemas/                      JSON Schemas: component, device, kind, category, scene, home, lock, snapshot, equivalence, silent
-examples/demo-home/           a fictional home (Alex and Sam) as an instance: inputs, states, media
+examples/demo-home/           a fictional home as an instance: inputs, states, media
 examples/home-template/       AGENTS.md + CLAUDE.md a home repository starts from
 tools/                        the `domosenso` command (tools/domosenso_cli/), checker, renderer, installer,
                               ha-check, esphome-check, check-all
@@ -106,15 +106,17 @@ Manifest, in short (the full shape: `components/ramka/component.yaml`, the small
 - `devices`: `requires` / `optional` (`kind`, `recommend: [<device id>]`, `count`, `feature`),
   `supports`;
 - `host`: `installs` (`container`, `haos`), `ha_min`;
-- `integrations`: `name`, `source` (`core`, `hacs`, `firmware`), `repo`, `tested`, `setup`;
-- `inputs`: everything home-specific, typed, with `default` or `example`;
+- `integrations`: `name`, `source` (`core`, `hacs`, `firmware`), `repo`, `tested`, `setup` (what a
+  human does once);
+- `inputs`: everything home-specific, typed, with `default` or `example`; nothing home-specific
+  fits in a managed file;
 - `artifacts`: `esphome.packages` / `factory`, `ha_blueprints`, `ha_packages`, `ha_instance`,
   `templates`, `dashboard_cards`, `install_path` (`www/domosenso/<id>/<version>/`), `shell`,
-  `themes`, `services` (typed `container` / `firmware`, SPEC-015), `esphome.devices` / `secrets`.
+  `themes`, `services` (typed `container` / `firmware`), `esphome.devices` / `secrets`.
   Every path must exist;
 - `provides`: entities (id or pattern with `<placeholders>`, `stability`), events, features;
   `consumes`: other components' entities it reads; `upstream`: entities another integration owns;
-- `notices`: `version`, `definition` (SPEC-074);
+- `notices`: `version`, `definition`;
 - `tested`: `ha`, `esphome`, `homes`; `local_only`.
 
 Rules:
