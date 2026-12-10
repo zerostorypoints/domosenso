@@ -50,33 +50,17 @@ ${tileCss("asa")}
   calc(100cqh - var(--rsv) + var(--pad) - min(calc(var(--h-scr-curve) + 2.4 * var(--t-scr-mm)), 44cqh)))); }
 .asa-tile .t .u { top: 0; font-size: .3em; margin-left: .3em; }
 .asa-tile .t .u:empty { display: none; }
-/* Colour is state: the value amber when raised, coral when high; the word stays in the text's colour. */
+/* Colour is state: the value amber when raised, coral when high; no status word (.h stays empty). */
 .asa-tile[data-level="raised"] .t .v { color: var(--raised); }
 .asa-tile[data-level="high"] .t .v { color: var(--alert); }
-.asa-tile[data-level="raised"] .h, .asa-tile[data-level="high"] .h { color: var(--text); }
+.asa-tile .h { display: none; }
 .asa-tile svg.crv .lim { stroke: var(--faint); stroke-opacity: .7; stroke-width: 1px; vector-effect: non-scaling-stroke; }
-/* A narrow tile: the word under the name; narrow and short: at the foot, right, beside the value. */
-@container tile (max-width: 290px) {
-  .asa-tile .hd { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .asa-tile .asa-in { --rsv-h: calc(1.25 * var(--t-scr-min) + 2px); }
-}
+/* A narrow, short tile: the value alone, no curve. */
 @container tile (max-width: 290px) and (max-height: 160px) {
-  .asa-tile .hd { flex-direction: row; }
-  .asa-tile .h { position: absolute; right: calc(var(--pad) + 4px); bottom: var(--pad); }
-  .asa-tile .asa-in { --rsv-h: 0px; }
   .asa-tile .band { display: none; }
 }
 `;
 
-// Across the room only a raised reading is named: "good" goes without saying, and past the high
-// limit the coral value says it (no word).
-const LEVEL_WORDS = { raised: "ng.ambient.air_raised" };
-const SCORE_WORDS = { raised: "ng.ambient.air_screen.score_fair" };
-
-const wordOf = (ctx, t) => {
-  const key = t?.level && (t.kind === "score" ? SCORE_WORDS : LEVEL_WORDS)[t.level];
-  return key ? ctx.t(key) : "";
-};
 const nameOf = (ctx, kind) => ctx.t(kind === "co2" ? "ng.air.co2" : `ng.ambient.reading_short.${kind}`);
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
@@ -183,7 +167,8 @@ export const AMBIENT_AIR = {
       const text = value(t.value, t.digits);
       tile.dataset.level = t.level ?? "";
       tile.querySelector(".v").textContent = text;
-      tile.querySelector(".h").textContent = wordOf(ctx, t);
+      // No status word: the value's colour (amber raised, coral high) is the status.
+      tile.querySelector(".h").textContent = "";
       tile.style.setProperty("--glow", levelTint(t.level, 0.16));
       tile.style.setProperty("--fit", String(fitOf(text, t.unit)));
       const low = t.kind === "score";
