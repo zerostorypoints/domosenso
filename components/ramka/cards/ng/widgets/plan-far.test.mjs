@@ -109,3 +109,10 @@ test("entitiesOf lists what the plan reads, so the page re-draws when one change
   for (const id of ["sensor.lr_t", "sensor.office_co2", "light.lr", "binary_sensor.bed_window", "media_player.lr", "plant.basil"]) assert.ok(ids.includes(id), id);
   assert.ok(!ids.includes("binary_sensor.bed_motion"), "a motion sensor is not read");
 });
+
+import { byArea } from "./plan-far.js";
+test("the area index is built once per registry, not on every update", () => {
+  const ctx = homeCtx();
+  assert.equal(byArea(ctx.hass), byArea({ ...ctx.hass, states: {} }), "same registries, same index");
+  assert.notEqual(byArea(ctx.hass), byArea({ ...ctx.hass, entities: { ...ctx.hass.entities } }), "a new registry, a new index");
+});

@@ -48,7 +48,7 @@ const PLAN = { schema: 1, floors: [{ floor_id: null, points: [], rooms: [
   { area_id: "office", polygon: [[6, 0], [10, 0], [10, 5], [6, 5]] },
   { area_id: "bedroom", polygon: [[0, 5], [6, 5], [6, 9], [0, 9]] },
   { area_id: "closet", polygon: [[6, 5], [6.6, 5], [6.6, 5.6], [6, 5.6]] },
-  { polygon: [[20, 20], [21, 20], [21, 21]] },
+  { polygon: [[10, 5], [11, 5], [11, 6]] },
 ], openings: [{ kind: "window", rooms: ["bedroom"], at: [3, 9], width: 1.4 }, { kind: "door", rooms: ["office", "living_room"], at: [6, 2], width: 0.8 }] }] };
 
 function farCtx(over = {}, { plan = PLAN } = {}) {
@@ -86,7 +86,7 @@ test("the plan comes inline (the harness) or from the floorplan dashboard, read 
 test("the far plan: a shape per room with an area, a name and a large value, state as colour only", () => {
   const { host, handle } = mountPlan(farCtx());
   const rooms = [...host.querySelectorAll("polygon.apl-room")];
-  assert.deepEqual(rooms.map((r) => r.dataset.area), ["living_room", "office", "bedroom", "closet"], "a room without an area is left out");
+  assert.deepEqual(rooms.map((r) => r.dataset.area), ["living_room", "office", "bedroom", "closet", undefined], "a room without an area is a plain shape");
   const cls = (a) => rooms.find((r) => r.dataset.area === a).getAttribute("class");
   assert.equal(cls("living_room"), "apl-room light");
   assert.equal(cls("office"), "apl-room high");
@@ -132,4 +132,62 @@ test("Needs doing lists only what needs doing, from Ramka's rooms, plants and st
 test("the Plan screen is there only with the floorplan component", () => {
   assert.equal(AMBIENT_PLAN.available(planCtx()), true);
   assert.equal(AMBIENT_PLAN.available(ctxOf(demoHass(), {})), false);
+});
+
+test("a failed or empty plan read is not kept: the next mount reads again", async () => {
+  clearPlan();
+  let n = 0;
+  const failing = { callWS: () => { n += 1; return n === 1 ? Promise.reject(new Error("restarting")) : Promise.resolve({ views: [{ cards: [{ type: "custom:floorplan-card", plan: PLAN }] }] }); } };
+  assert.equal(await loadPlan(failing, 0), null);
+  assert.equal(await loadPlan(failing, 1000), PLAN, "read again after the failure");
+  clearPlan();
+});
+
+test("a window with its own sensor shows only when that sensor is open; the area's sensor stands in for the others", () => {
+  const plan = structuredClone(PLAN);
+  plan.floors[0].openings = [
+    { kind: "window", rooms: ["bedroom", null], at: [1, 9], width: 1, entity: "binary_sensor.bed_w1" },
+    { kind: "window", rooms: ["bedroom", null], at: [5, 9], width: 1, entity: "binary_sensor.bed_w2" },
+    { kind: "window", rooms: ["office", null], at: [10, 2], width: 1, entity: "binary_sensor.office_w" },
+  ];
+  const ctx = farCtx({ "binary_sensor.bed_w1": st("on", { device_class: "window" }), "binary_sensor.bed_w2": st("off", { device_class: "window" }),
+    "binary_sensor.office_w": st("on", { device_class: "window" }) }, { plan });
+  const { host, handle } = mountPlan(ctx);
+  assert.equal(host.querySelectorAll(".apl-open").length, 2, "bedroom's first window and the office's, not the closed one");
+  for (const id of ["binary_sensor.bed_w1", "binary_sensor.office_w"]) assert.ok(handle.entities.includes(id), id);
+  handle.destroy();
+});
+
+test("a room without an area is drawn as a plain shape; a plan of such rooms is still a plan", () => {
+  const { host, handle } = mountPlan(farCtx());
+  assert.equal(host.querySelectorAll("polygon.apl-room").length, 5);
+  handle.destroy();
+  const bare = { schema: 1, floors: [{ floor_id: null, points: [], rooms: [{ polygon: [[0, 0], [4, 0], [4, 4], [0, 4]] }], openings: [] }] };
+  const other = mountPlan(farCtx({}, { plan: bare }));
+  assert.equal(other.host.querySelectorAll("polygon.apl-room").length, 1);
+  assert.equal(other.host.querySelector(".apl-none"), null);
+  other.handle.destroy();
+});
+
+test("a small room's icons fit inside it", () => {
+  const ctx = farCtx({ "plant.cactus": st("problem") });
+  ctx.hass.entities["plant.cactus"] = { entity_id: "plant.cactus", area_id: "closet" };
+  const { host, handle } = mountPlan(ctx);
+  const closet = host.querySelector('polygon[data-area="closet"]').getAttribute("points").split(" ").map((p) => p.split(",").map(Number));
+  const side = Math.min(Math.max(...closet.map((p) => p[0])) - Math.min(...closet.map((p) => p[0])), Math.max(...closet.map((p) => p[1])) - Math.min(...closet.map((p) => p[1])));
+  const icon = host.querySelector(".apl-ic.plant");
+  assert.ok(icon, "the closet's plant");
+  assert.ok(Number(icon.getAttribute("width")) <= side * 0.6, `icon ${icon.getAttribute("width")} within the closet's ${side}`);
+  handle.destroy();
+});
+
+test("the home's floor is the one drawn; a plan of a newer schema is not read", () => {
+  const two = { schema: 1, floors: [{ floor_id: "ground", points: [], rooms: [{ area_id: "office", polygon: [[0, 0], [4, 0], [4, 4], [0, 4]] }] },
+    { floor_id: "upper", points: [], rooms: [{ area_id: "bedroom", polygon: [[0, 0], [4, 0], [4, 4], [0, 4]] }] }] };
+  const ctx = farCtx({}, { plan: two });
+  ctx.config.floorplan.config.floor = "upper";
+  const { host, handle } = mountPlan(ctx);
+  assert.deepEqual([...host.querySelectorAll("polygon.apl-room")].map((p) => p.dataset.area), ["bedroom"]);
+  handle.destroy();
+  assert.equal(planDocOf({ floorplan: { config: { plan: { ...two, schema: 2 } } } }), null);
 });

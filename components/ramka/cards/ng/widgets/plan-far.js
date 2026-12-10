@@ -124,16 +124,24 @@ const READ = ["sensor", "light", "binary_sensor", "media_player", "plant"];
 const readable = (id) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 // area id -> the entity ids in it (an entity's own area, else its device's), only the domains the
-// plan reads, without diagnostic, configuration or hidden entities.
-function byArea(hass) {
+// plan reads, without diagnostic, configuration or hidden entities. Built once per registry: Home
+// Assistant replaces hass.entities and hass.devices only when they change, and a home may have
+// thousands of entities while the plan is asked on every state change.
+const INDEX = new WeakMap();
+export function byArea(hass) {
+  const entities = hass?.entities;
+  if (!entities || typeof entities !== "object") return new Map();
+  const hit = INDEX.get(entities);
+  if (hit && hit.devices === hass.devices) return hit.map;
   const out = new Map();
-  for (const [id, reg] of Object.entries(hass?.entities ?? {})) {
+  for (const [id, reg] of Object.entries(entities)) {
     if (!READ.includes(id.split(".")[0]) || reg.entity_category || reg.hidden) continue;
     const area = reg.area_id ?? hass.devices?.[reg.device_id]?.area_id;
     if (!area) continue;
     if (!out.has(area)) out.set(area, []);
     out.get(area).push(id);
   }
+  INDEX.set(entities, { devices: hass.devices, map: out });
   return out;
 }
 
