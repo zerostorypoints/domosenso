@@ -343,9 +343,9 @@ def test_a_notice_read_from_the_hub_carries_a_full_hub_object():
 
 
 @pytest.mark.parametrize("change, message", [
-    ({"attention": "loud"}, "hub"),
-    ({"hidden": "no"}, "hub"),
-    ({"hidden_until": "tomorrow"}, "hub"),
+    ({"attention": "loud"}, "hub.attention"),
+    ({"hidden": "no"}, "hub.hidden"),
+    ({"hidden_until": "tomorrow"}, "hub.hidden_until"),
 ])
 def test_a_wrong_hub_object_is_refused(change, message):
     notice = good("condition")
@@ -357,7 +357,7 @@ def test_a_hub_object_without_one_of_its_five_keys_is_refused():
     notice = good("condition")
     notice["hub"] = hub_object()
     del notice["hub"]["stale"]
-    assert any("hub" in e for e in validate_notice(notice, demo()))
+    assert any("hub: 'stale' is a required" in e for e in validate_notice(notice, demo()))
 
 
 def test_a_notice_without_a_hub_object_is_still_valid():

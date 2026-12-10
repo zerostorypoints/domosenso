@@ -54,10 +54,10 @@ start automation, a reset script):
 | id | what it is |
 |---|---|
 | `sensor.domosenso_notices` | the union of all producers after the rules below. State: the number of notices with `hub.hidden` false. Attributes: `component: notices`; `notices`, the list, each notice as its producer wrote it plus `hub`; `dropped`, a list of `{id, producer, reason}`, at most 20; `kinds_index`, the state of `sensor.domosenso_notice_kinds`, so a surface sees that the index is missing |
-| `sensor.domosenso_notice_receipts` | the receipts the hub keeps. State: their number. Attributes: `component: notices`; `receipts`, newest last, cut to `receipts_kept` (default 200); `strikes`, `{kind id: count}` of `dismiss` and `not_useful` receipts; `presented`, `{date: "YYYY-MM-DD", count: n}`, the `presented` receipts of the day at `interrupt` |
+| `sensor.domosenso_notice_receipts` | the receipts the hub keeps. State: their number. Attributes: `component: notices`; `receipts`, newest last, cut to `receipts_kept` (default 200); `strikes`, `{kind id: count}` of `dismiss` and `not_useful` receipts; `presented`, `{date: "YYYY-MM-DD", count: n}`, the `presented` receipts of the home's local date |
 | `sensor.domosenso_notice_policy` | per-kind overrides. State: the number of kinds with an override. Attributes: `component: notices`; `kinds`, `{kind id: {attention, quiet_exempt}}` |
 | `sensor.domosenso_notice_kinds` | the index, below |
-| `script.domosenso_notice_respond` | the one way to respond: fields `id`, `response`, and optionally `occurrence`, `revision`, `value`, `until`, `surface`; fires `domosenso_notice_response` with these, `at` the current time, and `person` the `person.*` entity whose `user_id` is that of the caller, when there is one |
+| `script.domosenso_notice_respond` | the one way to respond: fields `id`, `response`, and optionally `occurrence`, `revision`, `value`, `until`, `surface`; fills `revision` from the live notice with that `id` in `sensor.domosenso_notices` and `surface` with `script` when the caller gives none; fires `domosenso_notice_response` with these, `at` the current time, and `person` the `person.*` entity whose `user_id` is that of the caller, when there is one |
 | `script.domosenso_notice_set_policy` | fields `kind`, and optionally `attention`, `quiet_exempt`; fires `domosenso_notice_policy` |
 
 The receipts and policy sensors are trigger-based and keep their content across restarts; their states
@@ -120,7 +120,7 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
    list, contributes nothing and gets one `dropped` line with reason `producer_unavailable`; the other
    producers' notices are shown.
 2. **What is dropped.** A notice is dropped and listed under `dropped` with the reason when:
-   - it is not a mapping or has no string `id`: `malformed`;
+   - it is not a mapping or has no string `id`: `malformed`, listed with `id: null`;
    - its `notice` is not `1`: `version`;
    - its `kind` is not in the index, or belongs to another component than the producer's: `unknown_kind`;
    - its `class`, `status`, `severity`, `attention` or `certainty` is not in its SPEC-076 enumeration,
@@ -150,12 +150,13 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
    - `silent`, when the kind has `strikes` (default 3) or more `dismiss` and `not_useful` receipts and the
      policy sensor has no override for the kind;
    - `glance`, during quiet hours, unless the kind is `quiet_exempt`;
-   - `glance`, for an `interrupt`, when the day's `presented` count has reached
+   - `glance`, for an `interrupt`, when the `presented` count of the home's local date has reached
      `input_number.domosenso_notices_interrupts_per_day`.
 
-   An `alarm` is not lowered by quiet hours or by the daily cap. Only an override, the strikes or an
-   `acknowledge` lowers it. Policy lowers and never raises.
+   An `alarm` is not lowered by quiet hours or by the daily cap. Policy lowers and never raises.
 7. **Order.** By `hub.attention` descending, then severity descending, then `since` ascending.
+
+The hub ignores fields of a producer's notice it does not know and passes them through unchanged. A `hub` object set by a producer is replaced by the hub's.
 
 The `hub` object, always with all five keys: `{attention, hidden, hidden_until, acknowledged, stale}`;
 `attention` one of the four values, `hidden_until` a timestamp or `null`. It is set by the hub only;
@@ -164,17 +165,18 @@ keys it does not know.
 
 ## Receipts and policy, the rules of storage
 
-- A response event is stored when its payload is a mapping with a string `id`, a known `response`, a
-  `revision`, and, when `until` is present, an `until` that is not in the past. Anything else is ignored:
+- A response event is stored when its payload is a mapping with a string `id`, a known `response`, an
+  integer `revision`, a string `surface` (`schemas/receipt.schema.json` requires both), and, when
+  `until` is present, an `until` that is not in the past. Anything else is ignored:
   nothing is stored and the sensors keep their content. A receipt without `at` gets the event's time.
 - `kind` is not stored; it is the `id` up to the first `/`.
-- Every `presented` receipt counts toward the day's interrupt count. A surface sends `presented` only
+- Every `presented` receipt counts toward the interrupt count of the home's local date. A surface sends `presented` only
   when it actually interrupted someone, so the hub does not check the notice's attention. The count
-  restarts on a new date.
+  restarts on a new local date.
 - The counts of `dismiss` and `not_useful` per kind are the strikes. A policy event for a kind sets that
   kind's strikes to 0.
 - A `mute` response sets the notice's kind to `{attention: silent}` in the policy sensor, until a policy
-  event turns it back up. A policy event with both values `null` removes the kind's override.
+  event turns it back up. A policy event changes only the keys it carries: a key absent from the payload keeps the kind's current value, `null` resets that key to the kind's own, and a kind left with both keys unset is removed.
 - At most `receipts_kept` receipts are kept, the oldest cut first.
 
 ## Artifacts and layers
