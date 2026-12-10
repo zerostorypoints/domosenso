@@ -11,7 +11,7 @@ and its Home Assistant. Talk to them in their language; files in the catalog sta
 ## Rules for the whole session
 
 - **Reads are free, writes need a typed yes.** Reading their Home Assistant (REST/websocket GETs,
-  `domosenso recommend`, `discover`, `snapshot`, `deploy --plan`, `ssh ... cat`, `docker ps`) needs
+  `domosenso recommend`, `discover`, `check-target`, `snapshot`, `deploy --plan`, `ssh ... cat`, `docker ps`) needs
   no go-ahead. Anything that writes to it — `deploy --apply`, `rollback`, a service call, a restart,
   a file copy, a config flow, a UI or registry change — needs their go-ahead typed in this session,
   each time.
@@ -25,7 +25,9 @@ and its Home Assistant. Talk to them in their language; files in the catalog sta
   Nabu Casa or Cloudflare account, and never type a password or a pairing code for them.
 - **Say what is not ready**, once, before they decide (section "Not ready").
 - Commands: `uv run --project <catalog> domosenso --home <home> <command>`, written below as
-  `domosenso <command>`. Every one ends with `ok` or `FAIL <reason>`; read that line. Before `init`
+  `domosenso <command>`. Every one ends with `ok` or `FAIL <reason>`; read that line. `--json` prints
+  one object (`lines`, `data`, `result`, `reason`), not a list: `<catalog>/schemas/report.schema.json`
+  is its shape, read it instead of guessing. Before `init`
   there is no home: pass `--from-ha <HA URL> --token-file <token file>` (and `--catalog <catalog>` to
   `recommend`); after `init`, `--from-ha production`.
 
@@ -48,9 +50,10 @@ One short question at a time, with a default where there is one.
    then go on.
 3. **SSH login** `user@host`, key-based (the command runs ssh with `BatchMode=yes`: a password
    prompt fails). **Docker command** on the host: `docker`, or on a Synology often
-   `sudo /usr/local/bin/docker` (inference; step 6 checks it). **Container name**, **config path on
-   the host** (the directory mounted as `/config`), **HA URL** as seen from their computer,
-   **token file** path.
+   `sudo -n /usr/local/bin/docker`. **Container name**, **config path on the host** (the directory
+   mounted as `/config`), **HA URL** as seen from their computer, **token file** path. Take the
+   answers as typed and do not debug them by hand: `domosenso check-target` tests each one in step
+   6 and names the fix.
 4. **How they will reach Home Assistant.** Explain the ways and record their choice (step 6 writes
    it into the home's `AGENTS.md`):
 
@@ -313,20 +316,29 @@ a device file through a pull request they agree to — model facts only.
 
 ```bash
 mkdir -p <home> && git -C <home> init
-uv run --project <catalog> domosenso --home <home> init --catalog <absolute catalog path>
+uv run --project <catalog> domosenso --home <home> init --catalog <absolute catalog path> \
+  --target production --host <user@host> --docker '<docker command>' --container <container> \
+  --config <config path on the host> --url <HA URL> --token-file <token file>
 ```
 
 `init` writes `domosenso.yaml` and `domosenso.lock`. (A local catalog path reads tags from this
 clone: new versions arrive with `git -C <catalog> fetch --tags`. The git URL works too and mirrors
 into `<home>/.domosenso/cache`.)
 
-1. **Target.** Replace `targets: {}` in `domosenso.yaml` with a `production` target from the
-   interview (the commented block in the file shows the fields): `kind: ssh-docker`, `host`,
-   `docker`, `container`, `config`, `url`, `token_file`. No staging target unless they have one.
-2. **Check it, read-only:**
-   - `ssh <host> <docker> ps --format '{{.Names}}'` lists the container. A permission error on
-     docker: fix the `docker` field (sudo, or their login in the host's docker group — their
-     decision, on their host); stop until it works.
+1. **Target.** `init` wrote the `production` target from the interview answers (the URL
+   normalised) and tested it; both files stay when a check fails. No staging target unless they
+   have one.
+2. **Check it, read-only.** Act on the lines `init` printed; after each correction in
+   `domosenso.yaml` run `domosenso check-target production` until it ends `ok`:
+   - `FAIL docker needs a password` or `FAIL docker socket permission denied`: the line
+     `sudoers <rule>` is the rule for their host and `docker: <value>` the value for the `docker`
+     field. They add the rule themselves, in a file under `/etc/sudoers.d/` edited with
+     `visudo -f` (or put their login in the host's docker group instead: their decision, on their
+     host); you write the `docker` field. `FAIL docker is not on PATH`: write the `docker:` line's
+     value.
+   - `FAIL api: ...`: the URL or the token file; `FAIL ssh: ...`: the login or its key;
+     `FAIL config: ...`: the config path. Ask for that answer again; stop until it works.
+   - `ssh <host> <docker> ps --format '{{.Names}}'` lists the container named in the target.
    - `domosenso snapshot production --out .domosenso/snap/before-onboarding.json` ends in `ok`
      (URL and token work). The file is not committed; it holds the HA version, entities,
      automations, config entries and resources — use it below instead of further API calls.

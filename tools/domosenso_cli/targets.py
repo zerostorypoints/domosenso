@@ -45,6 +45,7 @@ SOCKET_PATH_MAX = 104
 MULTIPLEX_OPTIONS = ["-o", "ControlMaster=auto", "-o", "ControlPersist=60", "-o", f"ControlPath={CONTROL_PATH}"]
 SSH_CONFIG_TIMEOUT_S = 10  # `ssh -G` only reads the configuration
 STDERR_TAIL = 400
+CHECK_TIMEOUT_S = 30  # one probe of `check-target`: nothing it runs takes longer on a working host
 MISSING = 44  # exit code of the remote `read` when the file is not there
 
 # Prints one hash per path, or `-` for a path that is not a regular file; positional, so a name
@@ -152,6 +153,18 @@ def match_globs(paths: list[str], patterns: list[str]) -> list[str]:
     return sorted(p for p in paths if any(r.match(p) for r in regexes))
 
 
+def normalise_url(url: str) -> str:
+    """A Home Assistant URL as typed, in the form the commands use: one scheme (the one next to the
+    host when it was typed twice, `http://` when there is none) and no trailing slash."""
+    url = url.strip()
+    scheme = "http://"
+    typed = re.match(r"(?:https?://)+", url, re.IGNORECASE)
+    if typed:
+        scheme = re.findall(r"https?://", typed.group(), re.IGNORECASE)[-1].lower()
+        url = url[typed.end():]
+    return scheme + url.rstrip("/")
+
+
 def _tail(text: bytes | str) -> str:
     if isinstance(text, bytes):
         text = text.decode("utf-8", "replace")
@@ -241,6 +254,10 @@ class LocalFiles:
                 raise DomosensoError(f"{p}: {e}") from e
 
 
+def _host_result(done: subprocess.CompletedProcess[bytes]) -> tuple[int, str, str]:
+    return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+
+
 def _docker_argv(t: Target) -> list[str]:
     try:
         argv = shlex.split(t.docker)
@@ -256,6 +273,16 @@ class LocalDocker(LocalFiles):
         super().__init__(Path(t.config))
         self._container = t.container
         self._docker = _docker_argv(t)
+
+    @property
+    def docker(self) -> list[str]:
+        return list(self._docker)
+
+    def host_run(self, argv: list[str], timeout_s: float = CHECK_TIMEOUT_S) -> tuple[int, str, str]:
+        """A command on the machine that runs docker (this one), with no terminal and no input:
+        exit code, stdout, stderr. Through `sh`, so a command that is not there exits 127 as it
+        does over ssh."""
+        return _host_result(_run(["sh", "-c", shlex.join(argv)], "run", timeout_s))
 
     def exec(self, argv: list[str], timeout_s: float | None = None) -> tuple[int, str]:
         done = _run([*self._docker, "exec", self._container, *argv], "exec", timeout_s or COMMAND_TIMEOUT_S, merge=True)
@@ -285,6 +312,15 @@ class SshDocker:
             if config.get("addressfamily") == "any" and direct and resolve.ipv4(config.get("hostname")):
                 self._options += ["-o", "AddressFamily=inet"]
         return self._options
+
+    @property
+    def docker(self) -> list[str]:
+        return list(self._docker)
+
+    def host_run(self, argv: list[str], timeout_s: float = CHECK_TIMEOUT_S) -> tuple[int, str, str]:
+        """A command on the host itself, outside the container, with no terminal and no input:
+        exit code (255 is ssh's own failure), stdout, stderr."""
+        return _host_result(_run(["ssh", *self.options(), self._host, shlex.join(argv)], "run", timeout_s))
 
     def _remote(self, *docker_args: str) -> list[str]:
         """`ssh <host> <one string>`: the string is what the remote shell parses, so every word is quoted."""
