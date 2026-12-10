@@ -1,9 +1,9 @@
 // Ambient's Plan screen (`ambient-plan`, the rotation's `plan`; design 2026-12-10, far plan): the
 // home's floor plan read from across the room. Ramka draws it itself from the floorplan component's
-// plan (the plan the home keeps in Home Assistant), in the tile language of Climate and Air: each
-// room, straightened and fitted, is a tile in its own shape (rounded, a gap between rooms, on the
-// page's ground), with its name top-left and one large temperature under it, and a corner glow that
-// is its state: the temperature's tint, warm tungsten when a light is on, amber or coral when its CO₂
+// plan (the plan the home keeps in Home Assistant), as a line plan: the rooms, straightened and
+// fitted, drawn as thin walls on the page's ground (no fills, no rounded tiles: the owner found tiles
+// cartoonish), each with its name top-left and one large temperature under it in the type of Climate
+// and Air, and a corner glow that is its state: the temperature's tint, warm tungsten when a light is on, amber or coral when its CO₂
 // is past a limit (the value takes that colour too, as on Air). An open window is a bar in --out on
 // that window; a plant that needs something a drop, music playing a note, top right. A room too
 // small for a name shows its glow and marks only. Rooms are matched to their sensors through Home
@@ -16,15 +16,16 @@ import { registerPage } from "../shell/pages.js";
 import { esc, numberOf, limitsOf, co2Level, onResize } from "../widgets/base.js";
 import * as sky from "../widgets/sky.js";
 import { tint, levelTint } from "../widgets/climate-tint.js";
-import { dominantAngle, straighten, fit, turnBy, inset, roundedPath, roomStates, entitiesOf } from "../widgets/plan-far.js";
+import { dominantAngle, straighten, fit, turnBy, roomStates, entitiesOf } from "../widgets/plan-far.js";
 import { rowsOf as plantRowsOf } from "./plants.js";
 import { plantName } from "../../lib/plants.js";
 
 const OPEN_CLASSES = new Set(["window", "door", "opening", "garage_door"]);
 const CARD_TYPE = "custom:floorplan-card";
 const SCHEMA = 1;          // the plan schema this screen reads (floorplan lib/plan.js SCHEMA_VERSION)
-// The tile sizes when the tokens cannot be read (a test DOM): the far scale's (design/tokens.js).
-export const SIZES = { gap: 14, radius: 22, name: 28, value: 84, min: 22 };
+// The type sizes when the tokens cannot be read (a test DOM): the far scale's (design/tokens.js).
+export const SIZES = { name: 28, value: 84, min: 22 };
+const EDGE = 4;            // px kept clear round the plan, so its outer walls are not cut
 
 const CSS = `
 .apl { position: relative; height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 24%, 280px); gap: var(--gap); cursor: pointer;
@@ -33,8 +34,7 @@ const CSS = `
 .apl-map { position: relative; min-width: 0; min-height: 0; display: flex; overflow: hidden; }
 .apl-map svg { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; display: block; overflow: visible; }
 .apl-map .apl-none { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-scr-line); color: var(--muted); }
-.apl-tile { fill: var(--card-tone); }
-.apl-edge { fill: none; stroke: var(--card-edge); stroke-width: 1px; }
+.apl-edge { fill: none; stroke: var(--muted); stroke-opacity: .55; stroke-width: 1.5px; stroke-linejoin: miter; }
 .apl-name { fill: var(--text); font-family: var(--font); font-weight: 400; }
 .apl-val { fill: var(--text); font-family: var(--font); font-weight: 250; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .apl-val.raised { fill: var(--raised); } .apl-val.high { fill: var(--alert); }
@@ -147,30 +147,29 @@ function glowOf(s) {
   return tint(s.temp ?? null, 0.16);
 }
 
-// The plan's SVG for w × h: a tile per room, its glow, its open windows, its name, value and marks.
-// `sizes`: the gap, corner radius and type sizes in px (the page reads them from the tokens).
+// The plan's SVG for w × h: each room's walls, its glow, its open windows, its name, value and marks.
+// `sizes`: the type sizes in px (the page reads them from the tokens).
 export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = SIZES } = {}) {
   const { rooms, windows } = floorOf(doc, floor);
   if (!rooms.length || w <= 0 || h <= 0) return "";
   const z = { ...SIZES, ...sizes };
   const angle = dominantAngle(rooms);
-  const { rooms: placed, scale, project } = fit(straighten(rooms, angle), w, h, z.gap / 2);
+  const { rooms: placed, scale, project } = fit(straighten(rooms, angle), w, h, EDGE);
   const turn = turnBy(angle);
   const r1 = (v) => Math.round(v * 10) / 10;
   let defs = "", tiles = "", marks = "", labels = "";
   placed.forEach((room, i) => {
     const s = room.area_id ? states.get(room.area_id) ?? {} : {};
-    const outline = inset(room.points, z.gap / 2);
-    const d = roundedPath(outline, z.radius);
-    const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
+    const d = `M${room.points.map((p) => `${r1(p[0])},${r1(p[1])}`).join(" L")} Z`;
+    const xs = room.points.map((p) => p[0]), ys = room.points.map((p) => p[1]);
     const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
-    const lb = { x: room.labelBox.x + z.gap / 2, y: room.labelBox.y + z.gap / 2, w: room.labelBox.w - z.gap, h: room.labelBox.h - z.gap };
-    // The glow from the label box's top-left corner, as a tile's from its own (85 % × 75 %, gone at 70 %).
+    const lb = room.labelBox;
+    // The glow from the label box's top-left corner, as Climate's tiles' from theirs (85 % × 75 %, gone at 70 %).
     defs += `<radialGradient id="apl-g${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${r1(lb.x)} ${r1(lb.y)}) scale(${r1(Math.max(1, 0.85 * bw))} ${r1(Math.max(1, 0.75 * bh))})">`
       + `<stop offset="0" style="stop-color: ${glowOf(s)}"/><stop offset="0.7" style="stop-color: transparent"/></radialGradient>`;
     const cls = ["apl-rm", s.light && "light", s.co2].filter(Boolean).join(" ");
-    tiles += `<g class="${cls}"${room.area_id ? ` data-area="${esc(room.area_id)}"` : ""}><path class="apl-tile" d="${d}"/>`
-      + `<path d="${d}" style="fill: url(#apl-g${i})"/><path class="apl-edge" d="${d}"/></g>`;
+    tiles += `<g class="${cls}"${room.area_id ? ` data-area="${esc(room.area_id)}"` : ""}><path class="apl-tile" d="${d}" style="fill: url(#apl-g${i})"/>`
+      + `<path class="apl-edge" d="${d}"/></g>`;
     if (!room.area_id) return;
     // A window with its own sensor shows by that sensor; one without, by the area's open sensors.
     const own = windows.filter((o) => (o.rooms ?? [o.room]).includes(room.area_id));
@@ -178,8 +177,8 @@ export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = 
     const width = (o) => Math.max(40, (Number.isFinite(o.width) ? o.width : 1) * scale);
     marks += open.map((o) => { const c = project(turn(o.at)); return bar(nearestEdge(room.points, c), c, width(o)); }).join("");
     if (s.open && !own.length) { const e = longestEdge(room.points); marks += bar(e, [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2], 60); }
-    // The tile's type, as tile-curve.js's: the name top-left, the value under it; padding 22 (16 in a
-    // smaller tile: rooms are smaller than Climate's tiles), the name at most 13 % of the width, the
+    // The type of tile-curve.js's tiles: the name top-left, the value under it; padding 22 (16 in a
+    // smaller room: rooms are smaller than Climate's tiles), the name at most 13 % of the width, the
     // value at most what the width and the height under the name leave. A wide, low room (a kitchen
     // strip) puts its value on the name's line, right; a narrow one (a hall's arm) shows its value only.
     const pad = lb.w < 300 || lb.h < 200 ? 16 : 22;
@@ -208,7 +207,7 @@ export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = 
     if (layout === "stacked") labels += val(x0 - 2, lb.y + pad + 1.2 * name + 6 + 0.74 * stacked, stacked);
     if (layout === "inline") labels += val(lb.x + lb.w - pad - 0.2 * inline, lb.y + lb.h / 2 + 0.37 * inline, inline, ' text-anchor="end"');
     if (layout === "alone") labels += val(lb.x + lb.w / 2, lb.y + lb.h / 2 + 0.37 * alone, alone, ' text-anchor="middle"');
-    // The marks: in the tile's bottom-right corner (clear of a long name and of the value), or in the
+    // The marks: in the room's bottom-right corner (clear of a long name and of the value), or in the
     // middle of a small room; never bigger than it.
     const icon = Math.floor(Math.min(named ? name * 1.15 : 48, 0.4 * Math.min(lb.w, lb.h),
       (lb.w * 0.8 - 12 * Math.max(0, marksOf.length - 1)) / Math.max(1, marksOf.length)));
@@ -250,11 +249,11 @@ export function todoOf(ctx) {
   return items;
 }
 
-// The tile sizes from the tokens on screen (the far scale's), SIZES where one cannot be read.
+// The type sizes from the tokens on screen (the far scale's), SIZES where one cannot be read.
 function sizesOf(el) {
   const cs = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
   const px = (name, d) => { const v = parseFloat(cs?.getPropertyValue(name)); return Number.isFinite(v) ? v : d; };
-  return { gap: px("--gap", SIZES.gap), radius: px("--r-grid", SIZES.radius), name: px("--t-scr-name", SIZES.name),
+  return { name: px("--t-scr-name", SIZES.name),
     value: px("--v-scr-temp", SIZES.value), min: px("--t-scr-min", SIZES.min) };
 }
 

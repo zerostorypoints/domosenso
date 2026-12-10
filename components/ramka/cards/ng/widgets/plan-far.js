@@ -125,46 +125,6 @@ export function labelBox(poly, N = 32) {
   return { x: X(best.i0), y: Y(best.j0), w: X(best.i1) - X(best.i0), h: Y(best.j1) - Y(best.j0) };
 }
 
-// The polygon with every wall moved inwards by d (corners where two moved walls meet; a straight
-// corner keeps its wall's offset). Either winding.
-export function inset(points, d) {
-  const n = points.length;
-  let area = 0;
-  for (let k = 0; k < n; k++) { const [x0, y0] = points[k], [x1, y1] = points[(k + 1) % n]; area += x0 * y1 - x1 * y0; }
-  const s = area > 0 ? 1 : -1;
-  // Each wall as a point and a direction, moved inwards.
-  const walls = points.map((a, k) => {
-    const b = points[(k + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, nx = -uy * s, ny = ux * s;
-    return { p: [a[0] + nx * d, a[1] + ny * d], u: [ux, uy] };
-  });
-  return points.map((v, k) => {
-    const w0 = walls[(k - 1 + n) % n], w1 = walls[k];
-    const den = w0.u[0] * w1.u[1] - w0.u[1] * w1.u[0];
-    if (Math.abs(den) < 1e-9) return w1.p;
-    const t = ((w1.p[0] - w0.p[0]) * w1.u[1] - (w1.p[1] - w0.p[1]) * w1.u[0]) / den;
-    return [w0.p[0] + w0.u[0] * t, w0.p[1] + w0.u[1] * t];
-  });
-}
-
-const n1 = (v) => String(Math.round(v * 10) / 10 + 0);
-// A polygon's outline with its corners rounded by r (at most 0.45 of each wall beside a corner), as
-// an SVG path: the rooms are drawn as tiles, rounded like Climate's.
-export function roundedPath(points, r) {
-  const n = points.length;
-  const corner = (k) => {
-    const v = points[k], prev = points[(k - 1 + n) % n], next = points[(k + 1) % n];
-    const lp = Math.hypot(v[0] - prev[0], v[1] - prev[1]) || 1, ln = Math.hypot(next[0] - v[0], next[1] - v[1]) || 1;
-    const rr = Math.min(r, 0.45 * lp, 0.45 * ln);
-    return { v, a: [v[0] + ((prev[0] - v[0]) * rr) / lp, v[1] + ((prev[1] - v[1]) * rr) / lp], b: [v[0] + ((next[0] - v[0]) * rr) / ln, v[1] + ((next[1] - v[1]) * rr) / ln] };
-  };
-  const cs = points.map((_, k) => corner(k));
-  const pt = (p) => `${n1(p[0])},${n1(p[1])}`;
-  let d = `M${pt(cs[0].b)}`;
-  for (let k = 1; k <= n; k++) { const c = cs[k % n]; d += ` L${pt(c.a)} Q${pt(c.v)} ${pt(c.b)}`; }
-  return `${d} Z`;
-}
-
 // The rooms fitted into w × h with `pad` around: one scale, centred. Each room gets its points, its
 // label point, its bounding box and its area in pixels; `project` places any other plan point.
 export function fit(rooms, w, h, pad) {

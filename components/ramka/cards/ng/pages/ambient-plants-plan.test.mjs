@@ -83,11 +83,12 @@ test("the plan comes inline (the harness) or from the floorplan dashboard, read 
   clearPlan();
 });
 
-test("the far plan: a tile per room in its shape, its name and a large value, state as colour only", () => {
+test("the far plan: a line plan, each room in its shape, its name and a large value, state as colour only", () => {
   const { host, handle } = mountPlan(farCtx());
   const rooms = [...host.querySelectorAll("g.apl-rm")];
-  assert.deepEqual(rooms.map((r) => r.dataset.area), ["living_room", "office", "bedroom", "closet", undefined], "a room without an area is a plain tile");
-  assert.ok(rooms.every((r) => r.querySelector("path.apl-tile") && r.querySelector("path.apl-edge")), "a tile with its hairline");
+  assert.deepEqual(rooms.map((r) => r.dataset.area), ["living_room", "office", "bedroom", "closet", undefined], "a room without an area is drawn too");
+  assert.ok(rooms.every((r) => r.querySelector("path.apl-tile") && r.querySelector("path.apl-edge")), "each room: its glow and its walls");
+  assert.ok(rooms.every((r) => !/Q/.test(r.querySelector("path.apl-edge").getAttribute("d"))), "straight walls, square corners: no rounded tiles");
   const cls = (a) => rooms.find((r) => r.dataset.area === a).getAttribute("class");
   assert.equal(cls("living_room"), "apl-rm light");
   assert.equal(cls("office"), "apl-rm high");

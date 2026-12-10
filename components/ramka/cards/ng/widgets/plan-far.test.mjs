@@ -117,7 +117,7 @@ test("the area index is built once per registry, not on every update", () => {
   assert.notEqual(byArea(ctx.hass), byArea({ ...ctx.hass, entities: { ...ctx.hass.entities } }), "a new registry, a new index");
 });
 
-import { labelBox, roundedPath } from "./plan-far.js";
+import { labelBox } from "./plan-far.js";
 test("a room's label box: the largest upright rectangle inside it, where the tile's name and value go", () => {
   assert.deepEqual(labelBox([[0, 0], [4, 0], [4, 3], [0, 3]]), { x: 0, y: 0, w: 4, h: 3 });
   const l = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]];
@@ -125,19 +125,4 @@ test("a room's label box: the largest upright rectangle inside it, where the til
   assert.ok(inside([b.x + b.w / 2, b.y + b.h / 2], l), "its middle inside the L");
   assert.ok(b.w * b.h >= 11.9, `the L's top arm (12 m²), got ${b.w}×${b.h}`);
   assert.ok(b.y < 0.01 && b.h <= 2.2, "the arm (within a cell), not a box crossing the notch");
-});
-
-test("a rounded outline: each corner cut by at most r, never more than under half of its walls", () => {
-  const d = roundedPath([[0, 0], [100, 0], [100, 50], [0, 50]], 10);
-  assert.match(d, /^M10,0 L90,0 Q100,0 100,10 L100,40 Q100,50 90,50 L10,50 Q0,50 0,40 L0,10 Q0,0 10,0 Z$/);
-  assert.match(roundedPath([[0, 0], [10, 0], [10, 10], [0, 10]], 30), /^M4\.5,0 /, "a short wall limits the radius");
-});
-
-import { inset } from "./plan-far.js";
-test("inset: each wall moved in by d, so neighbouring rooms stand apart as tiles do", () => {
-  const near = (a, b) => a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9);
-  assert.ok(near(inset([[0, 0], [10, 0], [10, 10], [0, 10]], 1), [[1, 1], [9, 1], [9, 9], [1, 9]]));
-  assert.ok(near(inset([[0, 10], [10, 10], [10, 0], [0, 0]], 1), [[1, 9], [9, 9], [9, 1], [1, 1]]), "either winding");
-  const l = inset([[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]], 0.5);
-  assert.ok(near(l, [[0.5, 0.5], [5.5, 0.5], [5.5, 1.5], [1.5, 1.5], [1.5, 5.5], [0.5, 5.5]]), "a concave corner moves out");
 });

@@ -70,3 +70,9 @@ the page's own SVGs). A balcony is a room like any other: its own sensor, in the
   the far scale's tokens, placed in the largest upright box inside the room. A low room puts name and
   value on one line, a narrow one shows the value alone; marks (drop, note, and a bulb when CO₂ hides
   the light's glow) sit bottom right.
+
+## Amendment 2 (2026-12-10)
+
+The owner found the rounded tiles cartoonish and chose a line plan: no tiles, no fills, no rounded
+corners; each room's walls as a thin line in `--muted`, straight and square. The glow, the type, the
+layouts (stacked, one line, value alone) and the marks of Amendment 1 stay.
