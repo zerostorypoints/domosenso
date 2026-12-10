@@ -43,3 +43,69 @@ test("an L-shaped room's label point lies inside it", () => {
   assert.ok(inside(p, l), `label ${p} inside the L`);
   assert.deepEqual(labelPoint(square), [2, 2]);
 });
+
+// Room state: a demo home whose entities sit in areas through the registries.
+import { roomStates, entitiesOf } from "./plan-far.js";
+import { demoHass } from "./testing/demo.mjs";
+import { makeContext } from "../core/context.js";
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes });
+function homeCtx(over = {}, { registries = true, config = {} } = {}) {
+  const hass = demoHass({
+    "sensor.lr_t": st("21.7", { device_class: "temperature" }), "sensor.lr_t2": st("25", { device_class: "temperature" }),
+    "sensor.office_t": st("21.4", { device_class: "temperature" }), "sensor.office_co2": st("1300", { device_class: "carbon_dioxide" }),
+    "light.lr": st("on"), "light.office": st("off"),
+    "binary_sensor.bed_window": st("on", { device_class: "window" }), "binary_sensor.bed_motion": st("on", { device_class: "motion" }),
+    "media_player.lr": st("playing"), "plant.basil": st("problem"), ...over,
+  });
+  if (registries) {
+    hass.areas = { living_room: { area_id: "living_room", name: "Living room", temperature_entity_id: "sensor.lr_t" },
+      office: { area_id: "office", name: "Office" }, bedroom: { area_id: "bedroom", name: "Bedroom" }, kitchen: { area_id: "kitchen", name: "Kitchen" } };
+    hass.devices = { dev_office: { id: "dev_office", area_id: "office" } };
+    hass.entities = {
+      "sensor.lr_t": { entity_id: "sensor.lr_t", area_id: "living_room" }, "sensor.lr_t2": { entity_id: "sensor.lr_t2", area_id: "living_room" },
+      "sensor.office_t": { entity_id: "sensor.office_t", device_id: "dev_office" }, "sensor.office_co2": { entity_id: "sensor.office_co2", device_id: "dev_office" },
+      "light.lr": { entity_id: "light.lr", area_id: "living_room" }, "light.office": { entity_id: "light.office", device_id: "dev_office" },
+      "binary_sensor.bed_window": { entity_id: "binary_sensor.bed_window", area_id: "bedroom" },
+      "binary_sensor.bed_motion": { entity_id: "binary_sensor.bed_motion", area_id: "bedroom" },
+      "media_player.lr": { entity_id: "media_player.lr", area_id: "living_room" }, "plant.basil": { entity_id: "plant.basil", area_id: "kitchen" },
+    };
+  }
+  return makeContext({ hass, config, navigate() {}, openSheet() {}, size: { w: 1180, h: 820 } });
+}
+const AREAS = ["living_room", "office", "bedroom", "kitchen", "gosia_s_office"];
+
+test("each room's state, from the entities in its area (a device's area counts)", () => {
+  const s = roomStates(homeCtx(), AREAS);
+  assert.deepEqual(s.get("living_room"), { name: "Living room", temp: 21.7, light: true, co2: null, open: false, plant: false, music: true });
+  assert.deepEqual(s.get("office"), { name: "Office", temp: 21.4, light: false, co2: "high", open: false, plant: false, music: false });
+  assert.deepEqual(s.get("bedroom"), { name: "Bedroom", temp: null, light: false, co2: null, open: true, plant: false, music: false });
+  assert.equal(s.get("kitchen").plant, true, "a plant in problem");
+  assert.equal(s.get("gosia_s_office").name, "Gosia s office", "an area Home Assistant does not know: its id, readable");
+});
+
+test("the area's own temperature sensor wins; CO₂ past raised only is raised; nothing on is nothing", () => {
+  assert.equal(roomStates(homeCtx(), AREAS).get("living_room").temp, 21.7, "not the warmer sensor at the amplifier");
+  const calm = roomStates(homeCtx({ "sensor.office_co2": st("900", { device_class: "carbon_dioxide" }), "light.lr": st("off"),
+    "binary_sensor.bed_window": st("off", { device_class: "window" }), "media_player.lr": st("paused"), "plant.basil": st("ok") }), AREAS);
+  assert.equal(calm.get("office").co2, "raised");
+  assert.deepEqual(["living_room", "bedroom", "kitchen"].map((a) => { const r = calm.get(a); return r.light || r.open || r.plant || r.music; }), [false, false, false]);
+});
+
+test("a Ramka plant that needs something counts in its area", () => {
+  const config = { plants: { plants: [{ entity: "plant.basil" }] } };
+  const need = roomStates(homeCtx({ "plant.basil": st("ok") }, { config }), AREAS, { plantNeeds: new Set(["plant.basil"]) });
+  assert.equal(need.get("kitchen").plant, true);
+});
+
+test("without registries every room has its name from its id and no state", () => {
+  const s = roomStates(homeCtx({}, { registries: false }), ["living_room"]);
+  assert.deepEqual(s.get("living_room"), { name: "Living room", temp: null, light: false, co2: null, open: false, plant: false, music: false });
+  assert.deepEqual(entitiesOf(homeCtx({}, { registries: false }), ["living_room"]), []);
+});
+
+test("entitiesOf lists what the plan reads, so the page re-draws when one changes", () => {
+  const ids = entitiesOf(homeCtx(), AREAS);
+  for (const id of ["sensor.lr_t", "sensor.office_co2", "light.lr", "binary_sensor.bed_window", "media_player.lr", "plant.basil"]) assert.ok(ids.includes(id), id);
+  assert.ok(!ids.includes("binary_sensor.bed_motion"), "a motion sensor is not read");
+});

@@ -3,6 +3,8 @@
 // dominant wall angle (a plan traced from a photo is often a few degrees off), fitted into the tile,
 // a label point inside each room; and each room's one state, from Home Assistant's registries.
 
+import { numberOf, limitsOf, co2Level } from "./base.js";
+
 const DEG = Math.PI / 180;
 
 // The length-weighted mode of the walls' angles, folded into (−45°, 45°], in 1° bins smoothed over
@@ -112,4 +114,71 @@ export function fit(rooms, w, h, pad) {
         box: { w: Math.max(...px) - Math.min(...px), h: Math.max(...py) - Math.min(...py) } };
     }),
   };
+}
+
+// ---- Room state ----
+
+const OPEN = new Set(["window", "opening", "garage_door"]);
+const READ = ["sensor", "light", "binary_sensor", "media_player", "plant"];
+const readable = (id) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+// area id -> the entity ids in it (an entity's own area, else its device's), only the domains the
+// plan reads, without diagnostic, configuration or hidden entities.
+function byArea(hass) {
+  const out = new Map();
+  for (const [id, reg] of Object.entries(hass?.entities ?? {})) {
+    if (!READ.includes(id.split(".")[0]) || reg.entity_category || reg.hidden) continue;
+    const area = reg.area_id ?? hass.devices?.[reg.device_id]?.area_id;
+    if (!area) continue;
+    if (!out.has(area)) out.set(area, []);
+    out.get(area).push(id);
+  }
+  return out;
+}
+
+const classOf = (ctx, id) => ctx.state(id).attrs?.device_class;
+const ofClass = (ctx, ids, domain, cls) => ids.filter((id) => id.startsWith(domain + ".") && (!cls || cls.has(classOf(ctx, id))));
+
+// The entities of an area the plan reads: its temperature, CO₂, lights, open-able sensors, plants and
+// players.
+function readOf(ctx, area, ids) {
+  const own = ctx.hass?.areas?.[area]?.temperature_entity_id;
+  const temps = ofClass(ctx, ids, "sensor", new Set(["temperature"]));
+  return {
+    temp: own && numberOf(ctx.state(own)) != null ? own : temps.find((id) => numberOf(ctx.state(id)) != null) ?? own ?? null,
+    temps, co2: ofClass(ctx, ids, "sensor", new Set(["carbon_dioxide"])), lights: ofClass(ctx, ids, "light"),
+    open: ofClass(ctx, ids, "binary_sensor", OPEN), plants: ofClass(ctx, ids, "plant"), players: ofClass(ctx, ids, "media_player"),
+  };
+}
+
+// area id -> { name, temp, light, co2: "raised" | "high" | null, open, plant, music }. `plantNeeds`:
+// the Ramka plants that need something (their entity ids); a plant.* in problem counts as well.
+export function roomStates(ctx, areaIds, { plantNeeds = new Set() } = {}) {
+  const areas = byArea(ctx.hass);
+  const limits = limitsOf(ctx, ctx.config?.air_limits);
+  const out = new Map();
+  for (const area of areaIds) {
+    const r = readOf(ctx, area, areas.get(area) ?? []);
+    const co2 = Math.max(-Infinity, ...r.co2.map((id) => numberOf(ctx.state(id))).filter((v) => v != null));
+    const level = Number.isFinite(co2) ? co2Level(co2, limits) : null;
+    out.set(area, {
+      name: ctx.hass?.areas?.[area]?.name || readable(area),
+      temp: r.temp ? numberOf(ctx.state(r.temp)) : null,
+      light: r.lights.some((id) => ctx.state(id).value === "on"),
+      co2: level === "good" ? null : level,
+      open: r.open.some((id) => ctx.state(id).value === "on"),
+      plant: r.plants.some((id) => plantNeeds.has(id) || ctx.state(id).value === "problem"),
+      music: r.players.some((id) => ctx.state(id).value === "playing"),
+    });
+  }
+  return out;
+}
+
+// Every entity the plan reads for these areas.
+export function entitiesOf(ctx, areaIds) {
+  const areas = byArea(ctx.hass);
+  return areaIds.flatMap((area) => {
+    const r = readOf(ctx, area, areas.get(area) ?? []);
+    return [r.temp, ...r.co2, ...r.lights, ...r.open, ...r.plants, ...r.players].filter(Boolean);
+  });
 }
