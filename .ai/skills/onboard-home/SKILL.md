@@ -422,8 +422,9 @@ domosenso deploy production --apply --confirm <hash>
 domosenso verify production --baseline .domosenso/snap/before-backup.json
 ```
 
-`verify` ends in `verified`: everything loaded before is still loaded, nothing that had a value
-went unavailable, no new configuration error in the log. The next morning, `verify ... --day-after`
+`verify` waits for the restart itself (`wait running <seconds>`, `settled <n> after <seconds>`): run
+it once, with no wait loop of your own. It ends in `verified`: everything loaded before is still
+loaded, nothing that had a value went unavailable, no new configuration error in the log. The next morning, `verify ... --day-after`
 and `sensor.newest_backup_age` below 24 show the first nightly backup ran.
 
 ## Release limits (as of 2026-10-23)

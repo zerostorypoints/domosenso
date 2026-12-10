@@ -480,24 +480,24 @@ async def _core_readiness(ha) -> str | None:
     return None if state == "RUNNING" else f"state {state or 'unknown'}"
 
 
-async def wait_for_api(ha, *, core_ready: bool = False) -> None:
-    deadline = time.monotonic() + API_WAIT_S
+async def wait_for_api(ha, *, clock=time.monotonic, sleep=asyncio.sleep) -> float:
+    """Wait until Home Assistant reports `state: RUNNING`, at most `API_WAIT_S`. An answer on `/api/`
+    is not that: it comes while Home Assistant is still `NOT_RUNNING` (#49). Returns the seconds
+    waited, 0 when it was running at the first read; `clock` and `sleep` are for tests."""
+    start = clock()
     last = "no answer"
+    retried = False
     while True:
         try:
-            if core_ready:
-                last = await _core_readiness(ha)
-            else:
-                status = await ha.http_status("/api/")
-                last = None if status == 200 else f"HTTP {status}"
+            last = await _core_readiness(ha)
             if last is None:
-                return
+                return clock() - start if retried else 0.0
         except DomosensoError as e:  # refused while Home Assistant starts
             last = str(e)
-        if time.monotonic() >= deadline:
-            wanted = "reach RUNNING" if core_ready else "answer /api/"
-            raise DomosensoError(f"Home Assistant did not {wanted} within {API_WAIT_S:g} s ({last})")
-        await asyncio.sleep(API_POLL_S)
+        if clock() - start >= API_WAIT_S:
+            raise DomosensoError(f"Home Assistant did not reach RUNNING within {API_WAIT_S:g} s ({last})")
+        retried = True
+        await sleep(API_POLL_S)
 
 
 async def _core_instance(io: TargetIO) -> tuple[str, str] | None:
@@ -553,7 +553,7 @@ async def _restart_core(ha, io: TargetIO) -> None:
         transport_error = error
     try:
         await _wait_for_new_core(io, previous)
-        await wait_for_api(ha, core_ready=True)
+        await wait_for_api(ha)
     except DomosensoError as error:
         if transport_error is not None:
             raise DomosensoError(f"{transport_error}; {error}") from error
@@ -677,7 +677,7 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
                 await _restart_core(ha, io)
             else:
                 await asyncio.to_thread(io.restart, RESTART_TIMEOUT_S)
-                await wait_for_api(ha, core_ready=True)
+                await wait_for_api(ha)
         except DomosensoError as e:
             raise DomosensoError(f"{e}; the files are deployed: domosenso rollback {target} {deploy_id}") from e
     return deploy_id
