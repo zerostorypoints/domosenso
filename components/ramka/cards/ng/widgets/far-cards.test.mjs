@@ -51,7 +51,7 @@ test("Air (O2), several rooms: the worst room's value with its name in the note,
   const host = hostOf(600, 58);
   const w = airFar.mount(host, ctxOf(demoHass({}, { calls })), { rooms: ROOMS, limits: LIMITS, now: () => NOW });
   const q = (s) => host.shadowRoot.querySelector(s);
-  assert.equal(q("[data-note]").textContent, "high · Office");
+  assert.equal(q("[data-note]").textContent, "Office", "past the high limit only the room: the coral says high");
   assert.equal(q("[data-range]").textContent, "642–1240 ppm");
   assert.equal(q(".score b").textContent, "1240");
   assert.ok(q(".score").classList.contains("high"), "above the high limit: coral");

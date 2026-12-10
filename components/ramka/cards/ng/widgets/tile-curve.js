@@ -49,13 +49,14 @@ export const tileCss = (p) => `
 .band:not([data-show="labels"]) .mm .lb { display: none; }
 .band:not([data-show="labels"]):not([data-show="curve"]) > * { visibility: hidden; }
 /* Today's low and high: a dot on the curve's lowest and highest point with its value, the high above and
-   the low below, a label near an edge turned inwards; the band keeps room for them (placeBand). */
-.mm .pt { position: absolute; left: var(--x); top: var(--y); width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px var(--card-tone); }
-.mm .lb { position: absolute; left: var(--x); top: var(--y); font-size: var(--t-scr-mm); line-height: 1.1; color: var(--muted); white-space: nowrap; transform: translate(var(--tx, -50%), var(--ty)); }
+   the low below, a label near an edge beside its dot on the inner side, so it is never cut by the tile's
+   edge; a dot keeps inside the band; the band keeps room for them (placeBand). */
+.mm .pt { position: absolute; left: clamp(7px, var(--x), calc(100% - 7px)); top: var(--y); width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px var(--card-tone); }
+.mm .lb { position: absolute; left: clamp(7px, var(--x), calc(100% - 7px)); top: var(--y); font-size: var(--t-scr-mm); line-height: 1.1; color: color-mix(in oklab, var(--text) 80%, transparent); white-space: nowrap; transform: translate(var(--tx, -50%), var(--ty)); }
 .mm .lb.mx { --ty: calc(-100% - 8px); }
 .mm .lb.mn { --ty: 8px; }
-.mm .lb.l { --tx: -8px; }
-.mm .lb.r { --tx: calc(-100% + 8px); }
+.mm .lb.l { --tx: 10px; }
+.mm .lb.r { --tx: calc(-100% - 10px); }
 .mm [hidden] { display: none; }
 /* A very short tile tightens its padding so the value keeps --v-scr-min. */
 @container tile (max-height: 130px) {
