@@ -7,7 +7,9 @@ no entity defined in files that had a value is unavailable or unknown (except `a
 `scene.create`, which a restart removes); no ERROR in the system log from
 configuration, templates, automations or scripts; every resource answers 200 and no two share a file
 name; each kiosk profile has the language of the dashboards `configuration.yaml` loads; every entry of
-`domosenso/silent.yaml` passes (`triggered_within` and `entity_fresh` only with `--day-after`).
+`domosenso/silent.yaml` passes (`triggered_within` and `entity_fresh` only with `--day-after`); with
+the home's index of notice kinds (SPEC-077), every producer it names exists and lists notices whose kind
+and class the index has, and `sensor.domosenso_notice_kinds` carries the rendered kinds and revisions.
 Read-only, like `snapshot`.
 """
 from __future__ import annotations
@@ -25,6 +27,7 @@ from domosenso_cli.cmd_home import _named_dashboard_files
 from domosenso_cli.compare import EQUIVALENCE_FILE, Diff, report
 from domosenso_cli.ha_api import HA
 from domosenso_cli.home import HomeConfig
+from domosenso_cli.notices_index import producer, rendered_kinds
 from domosenso_cli.report import Reporter
 from domosenso_cli.schema import load_validated
 from domosenso_cli.snapshot import build, load, pick_target, read_raw, target_profiles
@@ -184,6 +187,47 @@ def _silent(entries: list[dict], current: dict, states: dict[str, dict], day_aft
     return out
 
 
+def _notices(home: HomeConfig, states: dict[str, dict]) -> tuple[list[Diff], int]:
+    """SPEC-077: the running producers and index against the home's rendered index of kinds, and how many
+    producers were checked. A home without an index has nothing to compare."""
+    index = rendered_kinds(home)
+    if not index:
+        return [], 0
+    out = []
+    producers = sorted({producer(k["component"]) for k in index.values()
+                        if isinstance(k, dict) and isinstance(k.get("component"), str)})
+    for eid in producers:
+        state = states.get(eid)
+        if state is None:
+            out.append(Diff("notices", eid, "producer-missing", "does not exist in Home Assistant"))
+            continue
+        if state.get("state") in ("unavailable", "unknown"):
+            out.append(Diff("notices", eid, "producer-unavailable", "unavailable"))
+            continue
+        notices = (state.get("attributes") or {}).get("notices")
+        if not isinstance(notices, list):
+            out.append(Diff("notices", eid, "notices-not-a-list", "no notices list"))
+            continue
+        for notice in notices:
+            kind = notice.get("kind") if isinstance(notice, dict) else None
+            if not isinstance(kind, str):
+                out.append(Diff("notices", eid, "notice-without-kind", "notice without a kind"))
+                continue
+            name = notice.get("id")
+            if kind not in index:
+                out.append(Diff("notices", eid, "kind-not-in-index", f"{name}: kind {kind} not in the index"))
+            elif notice.get("class") != index[kind].get("class"):
+                out.append(Diff("notices", eid, "class-differs",
+                                f"{name}: class {notice.get('class')}, index says {index[kind].get('class')}"))
+    running = ((states.get("sensor.domosenso_notice_kinds") or {}).get("attributes") or {}).get("kinds")
+    rendered = {kid: k.get("revision") if isinstance(k, dict) else None for kid, k in index.items()}
+    if not isinstance(running, dict) or {kid: k.get("revision") if isinstance(k, dict) else None
+                                         for kid, k in running.items()} != rendered:
+        out.append(Diff("notices", "sensor.domosenso_notice_kinds", "index-differs",
+                        "index in Home Assistant differs from the rendered one: deploy"))
+    return out, len(producers)
+
+
 def _entries(home: HomeConfig, rel: Path, schema: str) -> list[dict]:
     data = load_validated(home.root / rel, schema, missing_ok=True)
     return list((data or {}).get("entries") or [])
@@ -200,6 +244,7 @@ async def check(
     raw = await read_raw(ha)
     current = build(raw, kiosk_profiles)
     states = {s["entity_id"]: s for s in raw["states"]}
+    notices, notices_checked = _notices(home, states)
     diffs = [
         *_runnables("automations", baseline["automations"], current["automations"]),
         *_runnables("scripts", baseline["scripts"], current["scripts"], compare_state=False),
@@ -208,6 +253,7 @@ async def check(
         *await _resources(ha, current["resources"]),
         *_profiles(home, current["profiles"]),
         *_silent(silent, current, states, day_after, now),
+        *notices,
     ]
     sizes = {
         "automations": sum(1 for a in baseline["automations"].values() if a["loaded"]),
@@ -217,6 +263,7 @@ async def check(
         "resources": len(current["resources"]),
         "profiles": len(current["profiles"]),
         "silent": len(silent),
+        "notices": notices_checked,
     }
     return diffs, sizes
 

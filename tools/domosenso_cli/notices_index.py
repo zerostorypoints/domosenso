@@ -83,6 +83,20 @@ def _components(home: HomeConfig, lock: Lock) -> list[dict]:
     return found
 
 
+def producer(component: str) -> str:
+    """The entity a component's notices are published on."""
+    return f"sensor.{component.replace('-', '_')}_notices"
+
+
+def rendered_kinds(home: HomeConfig) -> dict[str, dict] | None:
+    """The kinds of the home's rendered `kinds.json`; None when the home has no index (or an unreadable one)."""
+    try:
+        kinds = json.loads((home.config_dir / WWW / "kinds.json").read_text(encoding="utf-8"))["kinds"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return kinds if isinstance(kinds, dict) else None
+
+
 def _json(data) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
 
@@ -99,7 +113,7 @@ def expected(home: HomeConfig, lock: Lock) -> dict[str, str]:
             kinds[kind["id"]] = {**kind, "component": comp["component"], "version": comp["version"]}
             attribute[kind["id"]] = {"component": comp["component"], "version": comp["version"],
                                      **{k: kind[k] for k in _ATTRIBUTE if k in kind}}
-    producers = sorted(f"sensor.{c['component'].replace('-', '_')}_notices" for c in components if c["kinds"])
+    producers = sorted(producer(c["component"]) for c in components if c["kinds"])
     kinds = dict(sorted(kinds.items()))
     attribute = dict(sorted(attribute.items()))
     # The attribute is a template whose result Home Assistant parses; the whole template goes out as a
