@@ -69,6 +69,10 @@ Lines to read: `deploy --plan` prints `add`, `change`, `remove`, `orphan`, `keep
 an `update` adds `from <old url>`), `restart: yes|no` and `hash <plan hash>`.
 An `orphan` is a file on the target that this repository does not know; it blocks `--apply` until it
 is removed (`--remove-orphans`), added to the repository or listed under `unmanaged_on_target`.
+`missing-entity <input path> <entity id>` and `missing-action <input path> <action>` name an input
+value this Home Assistant does not have, and `did-you-mean <id>` the one id there with the same
+ending (Home Assistant puts the area in front of a renamed device's entities). Correct the inputs
+file, render, plan again. A missing required input stops `--apply` with `FAIL missing entities: <n>`.
 `compare` ends with `equivalent` or `FAIL not equivalent: <n> unexplained`; `verify` with
 `verified` or `FAIL not verified: <n> failed`.
 
