@@ -174,6 +174,9 @@ async def _preview(args: argparse.Namespace, rep: Reporter) -> int:
     doc.validate(plan)
     locked = Lock.load(args.home).components.get("floorplan")
     card = preview.card_dir(home.config_dir, locked.version if locked else None)
+    if not locked and len(preview.rendered(home.config_dir)) > 1:
+        # Which of several is served must not be a guess the reader has to make.
+        rep.line("card", card.name, "newest of", str(len(preview.rendered(home.config_dir))), "rendered, no lock entry")
     is_survey = args.action == "survey"
     if is_survey:
         survey.load_rules(card)  # before the target is read: a missing file needs a render, not a wait

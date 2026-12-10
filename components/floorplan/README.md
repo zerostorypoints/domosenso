@@ -505,6 +505,9 @@ domosenso floorplan preview production        # --port <n> (default 8130), --no-
   kept), never Home Assistant. Review it with `git diff`, then `floorplan push <target>`.
 - Creating an area from the card is refused (`refused config/area_registry/create`): the preview
   does not write to Home Assistant. Create it there, restart the preview.
+- It serves the floorplan version in the lock. Without a lock entry (a `--catalog-dev` trial) it
+  serves the newest version rendered, and says which when there are several: `card <version>
+  newest of <n> rendered, no lock entry`.
 - Lines: `read <target>: areas <n> devices <n> entities <n> states <n>`, `preview <url>`, `wrote
   domosenso/floorplan.json` per save, `refused <type>`, `stopped` (Ctrl-C).
 
