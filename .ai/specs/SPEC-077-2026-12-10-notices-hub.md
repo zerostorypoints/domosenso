@@ -58,7 +58,7 @@ start automation, a reset script):
 | `sensor.domosenso_notice_policy` | per-kind overrides. State: the number of kinds with an override. Attributes: `component: notices`; `kinds`, `{kind id: {attention, quiet_exempt}}` |
 | `sensor.domosenso_notice_kinds` | the index, below |
 | `script.domosenso_notice_respond` | the one way to respond: fields `id`, `response`, and optionally `occurrence`, `revision`, `value`, `until`, `surface`; fills `revision` from the live notice with that `id` in `sensor.domosenso_notices` and `surface` with `script` when the caller gives none; fires `domosenso_notice_response` with these, `at` the current time, and `person` the `person.*` entity whose `user_id` is that of the caller, when there is one |
-| `script.domosenso_notice_set_policy` | fields `kind`, and optionally `attention`, `quiet_exempt`; fires `domosenso_notice_policy`The script puts into the event only the fields it was given; a caller resets a key by passing `null` explicitly |
+| `script.domosenso_notice_set_policy` | fields `kind`, and optionally `attention`, `quiet_exempt`; fires `domosenso_notice_policy`. The script puts into the event only the fields it was given; a caller resets a key by passing `null` explicitly |
 
 The receipts and policy sensors are trigger-based and keep their content across restarts; their states
 are numbers so that Home Assistant restores them. Every template entity carries the attribute
