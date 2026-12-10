@@ -38,8 +38,8 @@ const CSS = `
 .where span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tt { font-size: var(--v-m); font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin-top: 16px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ta { font-size: var(--t-lead); color: var(--muted); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pbar { margin-top: 30px; height: 5px; border-radius: 3px; background: color-mix(in oklab, var(--text) 18%, transparent); }
-.pbar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--text); }
+.pbar { margin-top: 30px; height: 8px; border-radius: 4px; background: color-mix(in oklab, var(--text) 18%, transparent); }
+.pbar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--text); }
 .ptimes { display: flex; justify-content: space-between; font-size: var(--t-cap); color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; min-height: 1em; }
 .pctl { display: flex; align-items: center; gap: 28px; margin-top: 16px; min-width: 0; }
 .pctl button { background: none; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; color: var(--text); font: inherit; -webkit-tap-highlight-color: transparent; }

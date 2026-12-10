@@ -891,7 +891,8 @@
       "calendar": "Calendar",
       "ambient": "Ambient",
       "settings": "Settings",
-      "air_attention": "Air, needs attention"
+      "air_attention": "Air, needs attention",
+      "plan": "Plan"
     },
     "plants": {
       "sub_fine": "Every plant is fine",
@@ -1117,6 +1118,22 @@
       "air_screen": {
         "score_fair": "fair",
         "score_poor": "poor"
+      },
+      "plants": {
+        "water_now": "Water now",
+        "today": "Water today",
+        "tomorrow": "Tomorrow",
+        "in_days": "in {count}",
+        "days": "days"
+      },
+      "plan": {
+        "needs": "Needs doing",
+        "nothing": "Nothing needs doing",
+        "air_room": "Air the {room}",
+        "water_plant": "Water the {name}",
+        "open": "{name} is open",
+        "no_plan": "No floor plan yet",
+        "plants": "Look after {count} plants"
       }
     },
     "settings": {
