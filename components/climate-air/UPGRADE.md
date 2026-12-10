@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.3.2 (2026-12-10): entities say what they measure
+
+The manifest's `provides.entities` now carry `quantity` and `subject` (SPEC-074): the room
+temperature and humidity entries and the air readings (CO₂, PM2.5, VOC, NOx) say what they measure
+and for what. The air pattern entry is listed as one entry per reading, with pressure and the air
+score on their own entry. Entity ids, rendered files and behaviour are unchanged.
+
+### What a home does
+
+- Nothing beyond `update`; no re-render difference is expected.
+
 ## 0.3.1 (2026-11-15): the M5Stack Unit CO2L as an air sensor
 
 The manifest recommends the M5Stack Unit CO2L next to the Ruuvi Air, and lists the `esphome`
