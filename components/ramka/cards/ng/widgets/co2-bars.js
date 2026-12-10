@@ -80,7 +80,8 @@ export function mount(host, ctx, opts = {}) {
   const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
   const words = opts.far && !opts.room ? FAR_WORDS : WORDS;
-  const word = (level) => (level ? ctx.t(words[level]) : "");
+  // Across the room "good" goes without saying: only a reading past a limit is named.
+  const word = (level) => (level && !(opts.far && level === "good") ? ctx.t(words[level]) : "");
   let rows = null, asked = null, stopResize = () => {};
 
   if (near) {
@@ -102,11 +103,9 @@ export function mount(host, ctx, opts = {}) {
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(room.co2));
     const vals = [...(rows?.[room.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
-    // The line is each hour's mean; the fill beyond a limit follows its max (chart.js exceedFill).
-    const peaks = [...(rows?.[room.co2] ?? []).map((r) => r.max ?? r.mean), ...(v == null ? [] : [v])];
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
-      { levels: { raised, high, base: "var(--s3)" }, peaks, lo: CO2_SCALE.lo, hi: Math.max(900, ...peaks.map((x) => x + 100)), limit: raised, label: ctx.t("ng.ambient.limit", { value: raised }) });
+      { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised, label: ctx.t("ng.ambient.limit", { value: raised }) });
   }
 
   function updateNear() {

@@ -10,7 +10,7 @@
 //   mount(host, ctx, { feed, page: "system" | "room", player, still?, step?(dir) })
 import { language } from "../../lib/i18n.js";
 import { HiFiContextView } from "../../lib/hifisync-context.js";
-import { attach, esc, pictureOf, noCover } from "./base.js";
+import { attach, esc, coverOf, noCover } from "./base.js";
 import { positionOf } from "../../lib/now-playing.js";
 
 const CSS = `
@@ -82,9 +82,10 @@ export function mount(host, ctx, opts = {}) {
     const s = ctx.state(opts.player);
     const a = s.attrs ?? {};
     const has = s.available && (s.value === "playing" || s.value === "paused") && a.media_title;
-    const cover = has ? pictureOf(ctx, s) : null;
+    const art = has ? coverOf(ctx, s) : null;
+    const cover = art?.url ?? null;
     const at = has ? positionOf(s.value, a) : null;
-    strip.innerHTML = `${cover ? `<img alt="" src="${esc(cover)}">` : noCover(has ? s : null)}`
+    strip.innerHTML = `${cover ? `<img alt=""${art.logo ? ' class="logo"' : ""} src="${esc(cover)}">` : noCover(has ? s : null)}`
       + `<div><b>${esc(has ? a.media_title : ctx.t("ng.ambient.not_playing"))}</b><span>${esc(has ? a.media_artist ?? "" : "")}</span></div>`
       + `<div class="pbar"><i style="width:${at ? ((100 * at.pos) / at.dur).toFixed(1) : 0}%"></i></div>`;
     const bg = body.querySelector(".bgart");

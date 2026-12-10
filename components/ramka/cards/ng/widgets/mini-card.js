@@ -13,7 +13,7 @@
 // With `hideIdle` (Ambient across the room) the playing card is hidden while nothing plays, rather
 // than saying "Nothing playing"; the event beside it takes the row.
 import { formatDate } from "../../lib/i18n.js";
-import { attach, esc, pictureOf, callService, noCover } from "./base.js";
+import { attach, esc, coverOf, callService, noCover } from "./base.js";
 import { icon } from "../shell/icons.js";
 
 const MINI_CSS = `
@@ -122,7 +122,9 @@ export const playing = {
       ctx = c;
       const s = ctx.state(opts.player);
       const on = s.available && ["playing", "paused"].includes(s.value) && s.attrs.media_title;
-      const cover = on ? pictureOf(ctx, s) : null;
+      const art = on ? coverOf(ctx, s) : null;
+      const cover = art?.url ?? null;
+      const img = cover ? `<img class="cover${art.logo ? " logo" : ""}" alt="" src="${esc(cover)}">` : "";
       const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
       const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
       if (opts.hideIdle) {
@@ -146,9 +148,9 @@ export const playing = {
       if (key !== drawn) {
         drawn = key;
         body.innerHTML = !near
-          ? `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : ""}<div class="mi"><span data-l></span><b>${esc(title)}</b></div>`
+          ? `${img}<div class="mi"><span data-l></span><b>${esc(title)}</b></div>`
           : `<div class="bgart" aria-hidden="true"></div><div class="veil"></div><div class="fg">`
-            + `${cover ? `<img class="cover" alt="" src="${esc(cover)}">` : noCover(on ? s : null)}`
+            + `${img || noCover(on ? s : null)}`
             + `<div class="track"><b>${esc(title)}</b><span data-l></span></div>`
             + `${p == null && !ctl ? "" : `<div class="hctl">${p == null ? "" : `<div class="prog"><i></i></div>`}`
               + `${ctl ? `<button class="hplay" data-do="${ctl}" aria-label="${esc(ctx.t(`ng.controls.${ctl}`))}">${icon(ctl)}</button>` : ""}</div>`}</div>`;

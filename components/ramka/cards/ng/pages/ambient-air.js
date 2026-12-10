@@ -5,9 +5,9 @@
 // unit, and the curve of the day along the foot (the hourly statistics since midnight, as Climate's)
 // with the day's low and high marked; the raised and high limits are thin lines across the curve
 // where the day reaches them, and the curve turns amber above the raised limit and coral above the
-// high one (chart.js levelPaint; the air-quality score the other way up). Where the day passed a
-// limit (each hour's max, the score's min) the area between the limit and the curve is filled amber,
-// coral beyond the high one (chart.js exceedFill), to be seen from across the room. The tile's
+// high one (chart.js levelPaint; the air-quality score the other way up). The hours where the curve
+// itself is past a limit colour the whole area under it, coral past high, amber past raised (chart.js
+// exceedFill), to be seen from across the room; the fill never disagrees with the line. The tile's
 // corner glow is its status: the shared neutral when good, a faint amber when raised, a faint coral
 // when high (climate-tint.js levelTint, the strength of Climate's temperature tint). Colour is
 // state: only the value, the curve and its fill carry strong colour.
@@ -68,10 +68,11 @@ ${tileCss("asa")}
 }
 `;
 
-const LEVEL_WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.ambient.air_high_short" };
-const SCORE_WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_screen.score_fair", high: "ng.ambient.air_screen.score_poor" };
+// Across the room only a reading past a limit is named: "good" goes without saying.
+const LEVEL_WORDS = { raised: "ng.ambient.air_raised", high: "ng.ambient.air_high_short" };
+const SCORE_WORDS = { raised: "ng.ambient.air_screen.score_fair", high: "ng.ambient.air_screen.score_poor" };
 
-const wordOf = (ctx, t) => (t?.level ? ctx.t((t.kind === "score" ? SCORE_WORDS : LEVEL_WORDS)[t.level]) : "");
+const wordOf = (ctx, t) => (t?.level && t.level !== "good" ? ctx.t((t.kind === "score" ? SCORE_WORDS : LEVEL_WORDS)[t.level]) : "");
 const nameOf = (ctx, kind) => ctx.t(kind === "co2" ? "ng.air.co2" : `ng.ambient.reading_short.${kind}`);
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
@@ -183,18 +184,17 @@ export const AMBIENT_AIR = {
       tile.style.setProperty("--fit", String(fitOf(text, t.unit)));
       const low = t.kind === "score";
       const day = todayOf(rows[t.entity], t.value, now());
-      // The line is the hourly mean; the fill beyond a limit follows each hour's max (the score's
-      // min), so a short spike inside an hour shows even when the mean stays under the limit.
-      const ext = (low ? day?.lows : day?.highs) ?? [];
+      // The fill follows the line (the hourly mean): an hour's brief spike that the line does not show
+      // colours nothing, so no colour stands where the curve is under the limit.
+      const ext = (day?.points ?? []).map((p) => p[1]);
       const svg = tile.querySelector("svg.crv");
       svg.replaceChildren();
-      const range = (a, b) => curveRange(Math.min(a, ...ext), Math.max(b, ...ext), t.limits);
-      const c = placeBand(tile.querySelector(".band"), day?.points ?? [], range, (v) => value(v, t.digits));
+      const c = placeBand(tile.querySelector(".band"), day?.points ?? [], (a, b) => curveRange(a, b, t.limits), (v) => value(v, t.digits));
       if (!c) return;
       const paint = levelPaint(svg, c.Y, { lo: c.lo, hi: c.hi, raised: t.limits.raised, high: t.limits.high, base: tint(null), low });
-      // The soft area under the line in the neutral; amber and coral only where the day passed a limit.
+      // The soft area under the line in the neutral; the hours past a limit as patches over it.
       svg.append(el("path", { class: "ar", d: `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`, ...fadedFill(svg, tint(null), [c.W, c.H], ".22") }),
-        ...exceedFill(svg, c.xy.map((p) => p[0]), ext, c.Y, { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H]));
+        ...exceedFill(svg, c.xy.map((p) => p[0]), ext, c.d, { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H]));
       for (const lim of [t.limits.raised, t.limits.high]) {
         if (lim > c.lo && lim < c.hi) svg.append(el("line", { class: "lim", x1: 0, x2: c.W, y1: c.Y(lim).toFixed(1), y2: c.Y(lim).toFixed(1) }));
       }

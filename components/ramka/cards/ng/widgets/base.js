@@ -78,7 +78,7 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 const NOTE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
 export function noCover(s) {
   const a = s?.attrs ?? {};
-  const name = String(a.app_name || a.source || "").trim();
+  const name = sourceName(a.app_name || a.source || "");
   return `<div class="nocover" data-nocover${name ? ` title="${esc(name)}"` : ""}>${NOTE}${name ? `<span>${esc(name)}</span>` : ""}</div>`;
 }
 
@@ -107,6 +107,59 @@ export function limitsOf(ctx, limits = {}) {
 }
 // Colour is state: only a value above the high limit is "high" (coral); above raised it is named, not coloured.
 export const co2Level = (v, { raised, high }) => (v == null ? null : v > high ? "high" : v > raised ? "raised" : "good");
+
+// "Naim Uniti Star · TV (Apple TV)" -> "Apple TV": the part a person names the source by
+// (as media-screen's lib/source.js).
+export function sourceName(full) {
+  const part = String(full ?? "").split("·").pop().trim();
+  return (part.match(/\(([^)]+)\)/) || [])[1] || part;
+}
+
+// The home's picture for an app or source without a cover (logos: name -> URL), for the first of
+// `names` it has one for; names compare without case. The logos are the home's own files.
+export function logoFor(logos, ...names) {
+  if (!logos || typeof logos !== "object") return "";
+  const byName = new Map(Object.entries(logos).map(([k, v]) => [String(k).trim().toLowerCase(), v]));
+  for (const name of names) {
+    const url = byName.get(String(name ?? "").trim().toLowerCase());
+    if (url) return String(url);
+  }
+  return "";
+}
+
+// media-screen's logos (its source_logos, on sensor.<prefix>_listening, SPEC-068): the same pictures
+// the media screen and Pocket show, kept in one place. The media screen of this player first, else
+// any; {} without media-screen. Looked up once per states object.
+const logoCache = new WeakMap();
+export function mediaScreenLogos(hass, player) {
+  const states = hass?.states;
+  if (!states) return {};
+  const key = logoCache.get(states);
+  if (key && key.player === player) return key.logos;
+  let any = null, mine = null;
+  for (const [id, st] of Object.entries(states)) {
+    const a = st?.attributes;
+    if (!id.startsWith("sensor.") || a?.component !== "media-screen" || !a.logos || typeof a.logos !== "object") continue;
+    if (player && a.media_player === player) { mine = a.logos; break; }
+    any ??= a.logos;
+  }
+  const logos = mine ?? any ?? {};
+  logoCache.set(states, { player, logos });
+  return logos;
+}
+
+// What stands for the player's track: its cover, else media-screen's logo for the app or the source
+// (Netflix on the TV input has no cover), else null; it fills the cover's square as a cover does,
+// as on the media screen. `logo` marks it (class "logo").
+export function coverOf(ctx, s) {
+  const cover = pictureOf(ctx, s);
+  if (cover) return { url: cover, logo: false };
+  const media = ctx.config?.media ?? {};
+  const a = s?.attrs ?? {};
+  const src = sourceName((media.source_sensor && ctx.state(media.source_sensor).value) || a.source || "");
+  const logo = logoFor(mediaScreenLogos(ctx.hass, media.player), a.app_name, a.media_title, src, a.source);
+  return logo ? { url: typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(logo) : logo, logo: true } : null;
+}
 
 // An entity's picture as a URL the browser can load (hassUrl adds the base and token where needed).
 export function pictureOf(ctx, s) {

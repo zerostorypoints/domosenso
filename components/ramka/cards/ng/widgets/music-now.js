@@ -64,7 +64,9 @@ const CSS = `
    keeps its size (every resize of the hosted wave card clears its canvas). */
 .wave .lvl { flex: none; font-size: var(--t-db-unit); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wave .lvl b { font-size: var(--v-db); font-weight: 500; color: var(--text); letter-spacing: -0.02em; }
-:host([data-variant="ambient"]) .wave .lvl b { font-size: var(--v-db-amb); }
+:host([data-variant="ambient"]) .wave .lvl { font-size: var(--t-db-unit-amb); }
+:host([data-variant="ambient"]) .q { font-size: var(--t-np-q-amb); color: var(--text); opacity: .8; }
+:host([data-variant="ambient"]) .wave .lvl b { font-size: var(--v-db-amb); letter-spacing: -0.03em; }
 :host([data-variant="ambient"]) .pl { --cover: min(420px, 100%); gap: 40px; }
 /* The takeover (pages/ambient-music.js) bleeds: its padding is already the page's edges, so the cover,
    the texts and the level strip stand on the header's title and clock. */
@@ -116,7 +118,7 @@ export function mount(host, ctx, opts = {}) {
     const art = n.cover || `none:${n.has ? n.service : ""}`;
     if (art !== shownCover) {
       shownCover = art;
-      $(".art").innerHTML = n.cover ? `<img alt="" src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
+      $(".art").innerHTML = n.cover ? `<img alt=""${n.logo ? ' class="logo"' : ""} src="${esc(n.cover)}">` : noCover(n.has ? ctx.state(media.player) : null);
       $(".bgart").style.backgroundImage = n.cover ? `url("${n.cover.replace(/["\\]/g, "\\$&")}")` : "";
     }
     // The chip stays only when it says more than the player label or the page title.

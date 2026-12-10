@@ -266,7 +266,8 @@ test("photo captions and the room's level are large", () => {
   assert.equal(T2.scale["--t-cap-title"], "30px");
   assert.equal(FL2["--t-cap-title"], "38px");
   assert.equal(T2.scale["--t-cap-date"], "24px");
-  assert.equal(FL2["--v-db-amb"], "40px");
+  assert.equal(FL2["--v-db-amb"], "64px");
+  assert.equal(FL2["--t-db-unit-amb"], "26px");
   assert.equal(T2.scale["--v-db-amb"], "32px");
   assert.equal(T2.scale["--v-db"], "28px");
   assert.ok(parseInt(T2.scale["--t-db-unit"]) >= 20);

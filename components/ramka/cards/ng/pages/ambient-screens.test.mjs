@@ -279,14 +279,14 @@ test("air, one room: CO₂ as the wide main tile over a row of the other reading
   const main = host.querySelector(".asa-main");
   assert.equal(main.style.gridColumn, "span 4");
   assert.equal(main.querySelector(".n").textContent, "CO₂");
-  assert.equal(main.querySelector(".h").textContent, "good");
+  assert.equal(main.querySelector(".h").textContent, "", "good goes without saying");
   assert.equal(main.querySelector(".v").textContent, "642");
   assert.equal(main.querySelector(".u").textContent, "ppm");
   assert.ok(main.querySelector("i.glow") && main.querySelector("svg.crv") && main.querySelector(".mm"));
   assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5", "VOC", "NOx", "Air quality"]);
   assert.deepEqual(texts(host, ".asa-read .v"), ["0.4", "138", "1", "72"]);
   assert.deepEqual(texts(host, ".asa-read .u"), ["µg/m³", "", "", "/100"]);
-  assert.deepEqual(texts(host, ".asa-read .h"), ["good", "good", "good", "fair"]);
+  assert.deepEqual(texts(host, ".asa-read .h"), ["", "", "", "fair"]);
   assert.ok(["sensor.pm", "sensor.voc", "sensor.nox", "sensor.score", "sensor.living_co2"].every((id) => handle.entities.includes(id)));
   // Climate's tile language: the same anatomy and type tokens (widgets/tile-curve.js).
   const css = host.querySelector("style").textContent;
@@ -333,17 +333,24 @@ test("air: the main tile's curve of the day with its low and high marked, the li
   const svg = main.querySelector("svg.crv");
   assert.equal(svg.querySelectorAll("line.lim").length, 2, "800 and 1200 inside the day's 700–1300");
   assert.match(svg.querySelector("path.ln").getAttribute("stroke"), /^url\(#ng-lvl-/);
-  // The soft area neutral; the day past 800 and 1200: amber, then coral over it, both under the line.
+  // The soft area neutral; the hours past 800 (all but 01:00) amber, the hour past 1200 (18:00)
+  // coral: patches of the whole area under the line, under the line itself.
   assert.equal(svg.querySelector("path.ar").getAttribute("mask"), null);
   assert.deepEqual([...svg.querySelectorAll("path")].map((p) => p.getAttribute("class")), ["ar", "ex raised", "ex high", "ln"]);
   assert.equal(svg.querySelector("path.ex.raised").getAttribute("fill"), "var(--raised)");
   assert.equal(svg.querySelector("path.ex.high").getAttribute("fill"), "var(--alert)");
   assert.match(svg.querySelector("path.ex.high").getAttribute("style"), /fill-opacity: var\(--exceed-fill-opacity\)/);
-  // Each fill clipped to the side of its limit beyond it (above, for CO₂).
-  const clip = (cls) => svg.querySelector(`${svg.querySelector(`path.ex.${cls}`).getAttribute("clip-path").slice(4, -1)} rect`);
-  assert.equal(Number(clip("high").getAttribute("y")), 0);
-  assert.ok(Number(clip("high").getAttribute("height")) < Number(clip("raised").getAttribute("height")), "1200 above 800");
-  assert.equal(svg.querySelectorAll("path.ex").length, 2);
+  const H = Number(svg.getAttribute("viewBox").split(" ")[3]);
+  const rects = (cls) => [...svg.querySelectorAll(`${svg.querySelector(`path.ex.${cls}`).getAttribute("clip-path").slice(4, -1)} rect`)]
+    .map((r) => ({ x: Number(r.getAttribute("x")), w: Number(r.getAttribute("width")), y: Number(r.getAttribute("y")), h: Number(r.getAttribute("height")) }));
+  assert.equal(rects("raised").length, 3, "00:00, 02:00–17:00, 19:00–now");
+  assert.equal(rects("high").length, 1);
+  assert.ok([...rects("raised"), ...rects("high")].every((r) => r.y === 0 && r.h === H), "the full height, the area clipped by the line");
+  // The coral patch: 18:00's hour, half-way to its neighbours.
+  const W = Number(svg.getAttribute("viewBox").split(" ")[2]);
+  const xOf = (h) => (W * (h - 0.5)) / (21 + 13 / 60 - 0.5);
+  const [hp] = rects("high");
+  assert.ok(Math.abs(hp.x - xOf(18)) < 0.2 && Math.abs(hp.x + hp.w - xOf(19)) < 0.2, `${hp.x}..${hp.x + hp.w}`);
   // A calm reading: a flat day shows its high only, no limit inside its range.
   const voc = host.querySelector('.asa-read[data-kind="voc"]');
   assert.equal(voc.querySelector(".mm .pt.mx").hidden, false);
@@ -351,31 +358,34 @@ test("air: the main tile's curve of the day with its low and high marked, the li
   assert.equal(voc.querySelectorAll("svg.crv line.lim").length, 0);
 });
 
-test("air: the exceedance fill follows each hour's max while the line keeps the mean; none within the limits", async () => {
-  // The means stay at 700; one hour's max reaches 1250 (a 20-minute spike).
+test("air: the line decides the fill; a spike inside an hour that the line does not show colours nothing", async () => {
+  // The means stay at 700; one hour's max reaches 1250 (a 20-minute spike): the line stays under every limit.
   const spike = { "sensor.living_co2": (i) => ({ mean: 700 + (i % 3) * 10, max: i === 10 ? 1250 : 720 }) };
   const { host } = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, spike), { config: ONE }));
   await ticks();
   const main = host.querySelector(".asa-main");
   assert.equal(main.querySelector(".mm .lb.mx").textContent, "720", "the line's high is a mean");
-  assert.deepEqual([...main.querySelectorAll("svg.crv path.ex")].map((p) => p.getAttribute("class")), ["ex raised", "ex high"]);
-  // All within: no fill at all (asked afresh: history.js keeps an answer for 5 minutes).
+  assert.equal(main.querySelectorAll("svg.crv path.ex").length, 0, "no colour where the line is under the limit");
+  // The line itself past the limits: coral for the hour past high, amber around it past raised only.
   clearHistory();
-  const calm = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, { "sensor.living_co2": () => ({ mean: 650, max: 780 }) }), { config: ONE }));
+  const hot = { "sensor.living_co2": (i) => ({ mean: i === 10 ? 1250 : i === 9 || i === 11 ? 900 : 700, max: 1300 }) };
+  const over = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.living_co2": st("700") }, hot), { config: ONE }));
   await ticks();
-  assert.equal(calm.host.querySelectorAll(".asa-main svg.crv path.ex").length, 0);
+  const fills = [...over.host.querySelectorAll(".asa-main svg.crv path.ex")];
+  assert.deepEqual(fills.map((p) => p.getAttribute("class")), ["ex raised", "ex high"]);
+  const svg = over.host.querySelector(".asa-main svg.crv");
+  assert.equal(svg.querySelectorAll(`${fills[0].getAttribute("clip-path").slice(4, -1)} rect`).length, 2, "amber either side of the coral hour");
+  assert.equal(svg.querySelectorAll(`${fills[1].getAttribute("clip-path").slice(4, -1)} rect`).length, 1);
 });
 
-test("air: the score (lower is worse) fills below its limits from each hour's min", async () => {
-  const hours = { "sensor.score": (i) => ({ mean: 85, min: i === 12 ? 55 : 84 }) };
+test("air: the score (lower is worse) patches the hours whose line passed its limits", async () => {
+  const hours = { "sensor.score": (i) => ({ mean: i === 12 ? 55 : i === 13 ? 70 : 84, min: 40 }) };
   const { host } = mountScreen("ambient-air", ctxOf(statsHass({ "sensor.score": st("85") }, hours), { config: ONE }));
   await ticks();
   const svg = host.querySelector('.asa-read[data-kind="score"] svg.crv');
   const fills = [...svg.querySelectorAll("path.ex")];
-  assert.deepEqual(fills.map((p) => p.getAttribute("class")), ["ex raised", "ex high"], "under 80 and under 60");
-  const rect = svg.querySelector(`${fills[1].getAttribute("clip-path").slice(4, -1)} rect`);
-  assert.ok(Number(rect.getAttribute("y")) > 0, "the clip below the limit");
-  assert.ok(Math.abs(Number(rect.getAttribute("y")) + Number(rect.getAttribute("height")) - Number(svg.getAttribute("viewBox").split(" ")[3])) < 0.2, "down to the foot");
+  assert.deepEqual(fills.map((p) => p.getAttribute("class")), ["ex raised", "ex high"], "13:00 under 80, 12:00 under 60");
+  for (const f of fills) assert.equal(svg.querySelectorAll(`${f.getAttribute("clip-path").slice(4, -1)} rect`).length, 1);
 });
 
 test("air: a reading missing (no sensor, or its show helper off) has no tile, and the row has no hole", () => {
@@ -404,7 +414,7 @@ test("air, several rooms: a tile per room for its CO₂ in Climate's grid, then 
   assert.equal(host.querySelector(".asa").dataset.mode, "rooms");
   assert.deepEqual(texts(host, ".asa-room .n"), ["Living room", "Bedroom", "Office"]);
   assert.deepEqual(texts(host, ".asa-room .v"), ["642", "710", "1240"]);
-  assert.deepEqual(texts(host, ".asa-room .h"), ["good", "good", "high"]);
+  assert.deepEqual(texts(host, ".asa-room .h"), ["", "", "high"], "only a reading past a limit is named");
   assert.ok(tilesOf(host, ".asa-room").every((t) => t.querySelector("svg.crv") && t.querySelector(".mm")));
   // 3 rooms: 2 × 2 with the last taking the empty cell; the readings' row of three: 6 columns.
   const grid = host.querySelector(".asa-grid");

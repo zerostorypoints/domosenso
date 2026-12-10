@@ -6,7 +6,7 @@
 // track changes bridged for 5 s), input_select.<p>_music_mode (takeover | rotation),
 // input_boolean.<p>_page_music (off: Ambient keeps its screens while the music plays).
 import { positionOf, qualityParts, serviceIcon, mmss } from "../../lib/now-playing.js";
-import { pictureOf, numberOf, value } from "./base.js";
+import { coverOf, sourceName, numberOf, value } from "./base.js";
 
 export { mmss };
 
@@ -51,13 +51,19 @@ export function nowOf(ctx, media, nowMs = Date.now()) {
   const service = a.app_name || "";
   const quality = qualityParts(ctx.hass?.states, { quality: media.quality_sensor, source: media.source_sensor, details: media.details },
     service, (key) => ctx.t(key));
+  // The source as a person names it ("Apple TV", not "Amplifier · TV (Apple TV)"); without a source
+  // sensor, the player's own source while something plays (as media-screen).
+  const src = sourceName(quality.source || (has ? a.source : "") || "");
+  quality.source = src && src.toLowerCase() !== String(service).toLowerCase() ? src : null;
+  const art = has ? coverOf(ctx, s) : null;
   return {
     available: s.available, live, playing, has,
     title: has ? a.media_title : "",
     artist: has ? a.media_artist ?? "" : "",
     album: has ? a.media_album_name ?? "" : "",
     service, serviceIcon: serviceIcon(service),
-    cover: has ? pictureOf(ctx, s) : null,
+    cover: art?.url ?? null,
+    logo: !!art?.logo,
     at: has ? positionOf(s.value, a, nowMs) : null,
     volume: live && a.volume_level != null ? Math.round(Number(a.volume_level) * 100) : null,
     where: media.label || a.friendly_name || "",
