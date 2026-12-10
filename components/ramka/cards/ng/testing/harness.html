@@ -16,6 +16,7 @@
       show stepped n views to the left: with screen=climate, the one-room view of room n)
       &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
       &clockw=400|500|600 (the header clock's weight, --w-clock; 500 is the default)
+      &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
       &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
       those screens; default the seed's overview,climate,air,photos)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -178,10 +179,15 @@
       const states = { ...h.states };
       for (const id of Object.keys(states)) if (id.startsWith("weather.")) states[id] = { ...states[id], state: c };
       return { ...h, states }; };
-    const patch = (h) => withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))));
+    // ?musicmode=rotation: the music plays as the rotation's `music` step, not as a takeover.
+    const withMusicMode = (h) => { const m = q.get("musicmode"); if (!m || !config.prefix) return h;
+      return { ...h, states: { ...h.states, [`input_select.${config.prefix}_music_mode`]: { state: m, attributes: { options: ["takeover", "rotation"] } } } }; };
+    const patch = (h) => withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation && !opts.list) app._page?.handle.screen?.(1);
+    // ?up=<n>: n moves up through the rotation list (e.g. to its music step).
+    for (let i = 0; i < (Number(q.get("up")) || 0); i += 1) app._page?.handle.screen?.(1);
     // ?view=<n>: n steps to the left through the screen's views.
     for (let i = 0; i < (Number(q.get("view")) || 0); i += 1) app._onSwipe("left");
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
