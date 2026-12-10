@@ -51,7 +51,7 @@ test("Air (O2), several rooms: the worst room's value with its name in the note,
   const host = hostOf(600, 58);
   const w = airFar.mount(host, ctxOf(demoHass({}, { calls })), { rooms: ROOMS, limits: LIMITS, now: () => NOW });
   const q = (s) => host.shadowRoot.querySelector(s);
-  assert.equal(q("[data-note]").textContent, "high · Office");
+  assert.equal(q("[data-note]").textContent, "Office", "past the high limit only the room: the coral says high");
   assert.equal(q("[data-range]").textContent, "642–1240 ppm");
   assert.equal(q(".score b").textContent, "1240");
   assert.ok(q(".score").classList.contains("high"), "above the high limit: coral");
@@ -60,7 +60,7 @@ test("Air (O2), several rooms: the worst room's value with its name in the note,
   assert.deepEqual(calls.find((c) => c.type === "recorder/statistics_during_period").statistic_ids, ["sensor.office_co2"]);
   // The worst room changes: the headline follows.
   w.update(ctxOf(demoHass({ "sensor.office_co2": st("600"), "sensor.bed_co2": st("930") })));
-  assert.equal(q("[data-note]").textContent, "raised · Bedroom");
+  assert.equal(q("[data-note]").textContent, "Bedroom", "no status word: the colour says it, the room is named");
   assert.equal(q("[data-range]").textContent, "600–930 ppm");
   assert.deepEqual(w.entities, ["sensor.living_co2", "sensor.bed_co2", "sensor.office_co2", LIMITS.raised, LIMITS.high]);
   w.destroy();
