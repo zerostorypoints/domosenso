@@ -164,9 +164,11 @@ export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = 
     const xs = room.points.map((p) => p[0]), ys = room.points.map((p) => p[1]);
     const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
     const lb = room.labelBox;
+    // The glow fades out in its own colour: SVG fades to "transparent" through black, a grey haze on a light ground.
+    const glow = glowOf(s);
     // The glow from the label box's top-left corner, as Climate's tiles' from theirs (85 % × 75 %, gone at 70 %).
     defs += `<radialGradient id="apl-g${i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${r1(lb.x)} ${r1(lb.y)}) scale(${r1(Math.max(1, 0.85 * bw))} ${r1(Math.max(1, 0.75 * bh))})">`
-      + `<stop offset="0" style="stop-color: ${glowOf(s)}"/><stop offset="0.7" style="stop-color: transparent"/></radialGradient>`;
+      + `<stop offset="0" style="stop-color: ${glow}"/><stop offset="0.7" style="stop-color: ${glow}; stop-opacity: 0"/></radialGradient>`;
     const cls = ["apl-rm", s.light && "light", s.co2].filter(Boolean).join(" ");
     tiles += `<g class="${cls}"${room.area_id ? ` data-area="${esc(room.area_id)}"` : ""}><path class="apl-tile" d="${d}" style="fill: url(#apl-g${i})"/>`
       + `<path class="apl-edge" d="${d}"/></g>`;

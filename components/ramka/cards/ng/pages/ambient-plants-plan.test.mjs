@@ -97,6 +97,7 @@ test("the far plan: a line plan, each room in its shape, its name and a large va
   assert.match(glow("living_room"), /--tungsten/, "a lit room glows tungsten");
   assert.match(glow("office"), /--alert/, "CO₂ past high glows coral");
   assert.match(glow("bedroom"), /--temp-/, "else the temperature's tint");
+  assert.ok([...host.querySelectorAll("radialGradient")].every((g) => /stop-opacity: 0/.test(g.querySelectorAll("stop")[1].getAttribute("style")) && !/stop-color: transparent/.test(g.innerHTML)), "a glow fades out in its own colour, not through black to transparent");
   assert.deepEqual([...host.querySelectorAll(".apl-name")].map((n) => n.textContent), ["Living room", "Office", "Bedroom"], "the closet is too small for a name");
   assert.deepEqual([...host.querySelectorAll(".apl-val")].map((n) => n.textContent), ["21.7°", "21.4°"]);
   assert.deepEqual([...host.querySelectorAll(".apl-val")].map((n) => n.getAttribute("class")), ["apl-val", "apl-val high"], "the office's value in coral (.apl-val.high)");
