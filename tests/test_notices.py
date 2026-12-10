@@ -359,7 +359,10 @@ def test_which_response_fits_which_class(response, name, ok):
         receipt["value"] = "printer"
     if response == "snooze":
         receipt["until"] = "2026-12-10T19:25:00+01:00"
-    assert (validate_receipt(receipt, notice) == []) is ok
+    errors = validate_receipt(receipt, notice)
+    assert (errors == []) is ok
+    if not ok:
+        assert any("does not apply" in e for e in errors)
 
 
 def test_an_alarm_may_be_acknowledged_whatever_its_class():
@@ -451,3 +454,89 @@ def test_an_example_that_is_not_json_is_reported(tmp_path):
     component = catalog_copy(tmp_path)
     (component / "notices/examples/broken.json").write_text("{nope")
     assert any("broken.json" in e for e in cc.check_component(component / "component.yaml"))
+
+
+@pytest.mark.parametrize("field", ["since", "updated"])
+def test_an_impossible_date_is_a_problem_not_a_crash(field):
+    notice = good("condition")
+    notice[field] = "2026-13-45T19:55:00+01:00"
+    assert any(field in e and "real date" in e for e in validate_notice(notice, demo()))
+
+
+def test_an_impossible_expires_is_a_problem_not_a_crash():
+    notice = good("event")
+    notice["time"]["expires"] = "2026-13-45T19:55:00+01:00"
+    assert any("time.expires" in e and "real date" in e for e in validate_notice(notice, demo()))
+
+
+def test_an_impossible_until_or_at_is_a_problem_not_a_crash():
+    notice = good("reminder")
+    errors = validate_receipt(receipt_for("snooze", notice, until="2026-13-45T19:55:00+01:00"), notice)
+    assert any("until" in e and "real date" in e for e in errors)
+    errors = validate_receipt(receipt_for("snooze", notice, at="2026-02-30T19:55:00+01:00"), notice)
+    assert any("at" in e and "real date" in e for e in errors)
+
+
+def test_a_bad_example_file_is_an_error_not_an_exception(tmp_path):
+    component = catalog_copy(tmp_path)
+    file = component / "notices/examples/co2_high.json"
+    example = json.loads(file.read_text())
+    example["time"]["stale_after"] = "2026-13-45T19:55:00+01:00"
+    file.write_text(json.dumps(example))
+    errors = cc.check_component(component / "component.yaml")
+    assert any("co2_high.json" in e and "real date" in e for e in errors)
+
+
+def test_problems_name_the_notice():
+    notice = good("condition")
+    notice.update(severity="info")
+    assert all(e.startswith(notice["id"]) for e in validate_notice(notice, demo()))
+    notice["updated"] = "yesterday"
+    assert all(e.startswith(notice["id"]) for e in validate_notice(notice, demo()))
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda n: n["actions"].append({"id": "teleport", "type": "open", "page": "x"}), "unknown action"),
+    (lambda n: n["actions"][0].update(type="act", run="script.x"), "type"),
+    (lambda n: n["actions"][1].update(run="script.other"), "run"),
+    (lambda n: n["actions"][1].update(action="awnings.retract"), "exactly one of action and run"),
+    (lambda n: n.update(action_state={"id": "nothing", "status": "pending"}), "action_state"),
+])
+def test_actions_follow_the_kind_and_the_design(change, message):
+    notice = good("condition")
+    change(notice)
+    assert any(message in e for e in validate_notice(notice, demo()))
+
+
+def test_an_action_state_naming_an_action_is_valid():
+    notice = good("condition")
+    notice["action_state"] = {"id": "ventilated", "status": "pending"}
+    assert validate_notice(notice, demo()) == []
+
+
+def test_an_answer_action_is_only_on_a_question():
+    notice = good("condition")
+    notice["actions"].append(good("question")["actions"][0])
+    errors = validate_notice(notice, demo())
+    assert any("only on a question" in e for e in errors)
+
+
+def test_a_question_with_one_option_is_refused_by_the_schema():
+    notice = good("question")
+    del notice["actions"][0]["options"][1]
+    assert any("options" in e for e in validate_notice(notice, demo()))
+
+
+def test_a_reminder_may_have_no_occurrence():
+    notice = good("reminder")
+    notice["occurrence"] = None
+    assert validate_notice(notice, demo()) == []
+
+
+@pytest.mark.parametrize("updated", ["2026-12-10T19:05:00", "not a date", "2026-13-45T19:05:00+01:00"])
+def test_newer_refuses_an_updated_without_a_valid_offset(updated):
+    good_one, bad = good("condition"), good("condition")
+    bad["updated"] = updated
+    for a, b in ((good_one, bad), (bad, good_one), (bad, bad)):
+        with pytest.raises(ValueError, match=re.escape(bad["id"])):
+            newer(a, b)

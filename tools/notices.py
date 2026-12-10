@@ -161,13 +161,31 @@ def notice_id(kind: str, subject: dict) -> str:
     return f"{kind}/{subject['type']}:{subject['key']}"
 
 
-def _moment(text: str) -> datetime:
-    return datetime.fromisoformat(text)
+def _moment(text: str) -> datetime | None:
+    """A timestamp with an offset, or None when it cannot be parsed or has no offset."""
+    try:
+        moment = datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.utcoffset() is not None else None
+
+
+def _timestamp_problems(data: dict, fields: list[tuple[str, object]]) -> list[str]:
+    """One problem per timestamp that matches the schema's shape but is no real moment (month 13)."""
+    return [f"{name}: '{value}' is not a real date and time"
+            for name, value in fields if isinstance(value, str) and _moment(value) is None]
 
 
 def newer(a: dict, b: dict) -> dict:
-    """The copy a consumer keeps: the later `updated`, and on equal times the higher `revision`."""
-    return b if (_moment(b["updated"]), b["revision"]) > (_moment(a["updated"]), a["revision"]) else a
+    """The copy a consumer keeps: the later `updated`, and on equal times the higher `revision`.
+    Takes validated notices; raises ValueError naming the notice when an `updated` has no offset."""
+    moments = []
+    for notice in (a, b):
+        moment = _moment(notice.get("updated"))
+        if moment is None:
+            raise ValueError(f"{notice.get('id')}: updated '{notice.get('updated')}' needs a valid time zone offset")
+        moments.append((moment, notice["revision"]))
+    return b if moments[1] > moments[0] else a
 
 
 def _schema_problems(name: str, data: dict) -> list[str]:
@@ -182,16 +200,50 @@ def _schema_problems(name: str, data: dict) -> list[str]:
     return problems
 
 
+def _action_problems(notice: dict, kind: dict) -> list[str]:
+    """The notice's actions against the kind's declaration and the design's action rules."""
+    declared = {a["id"]: a for a in kind.get("actions", [])}
+    problems, ids = [], set()
+    for action in notice.get("actions", []):
+        ids.add(action["id"])
+        if action["type"] == "answer" and notice["class"] != "question":
+            problems.append(f"actions: an answer action is only on a question, not a {notice['class']}")
+        own = declared.get(action["id"])
+        if own is None:
+            problems.append(f"actions: unknown action '{action['id']}', the kind does not declare it")
+            continue
+        for field in ("type", "action", "run"):
+            if action.get(field) != own.get(field):
+                problems.append(f"actions: '{action['id']}' {field} {action.get(field)!r} is not the kind's {own.get(field)!r}")
+        if action["type"] == "act" and ("action" in action) == ("run" in action):
+            problems.append(f"actions: act '{action['id']}' needs exactly one of action and run")
+    state = notice.get("action_state")
+    if state and state["id"] not in ids:
+        problems.append(f"action_state: '{state['id']}' is not one of the notice's actions")
+    return problems
+
+
 def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
     """Problems of a notice against the schema and the kind it names; empty when valid. The schema's
     problems come alone: the rules below assume its shape."""
+    name = notice.get("id") if isinstance(notice, dict) and isinstance(notice.get("id"), str) else None
+
+    def named(problems: list[str]) -> list[str]:
+        return [f"{name}: {p}" for p in problems] if name else problems
+
     problems = _schema_problems("notice", notice)
     if problems:
-        return problems
+        return named(problems)
+    time = notice["time"]
+    problems = _timestamp_problems(notice, [("since", notice["since"]), ("updated", notice["updated"]),
+                                            *((f"time.{k}", v) for k, v in time.items()),
+                                            *((f"facts.{i}.at", f.get("at")) for i, f in enumerate(notice.get("facts") or []))])
+    if problems:
+        return named(problems)
     kind = kinds.get(notice["kind"])
     if kind is None:
-        return [f"kind: unknown kind '{notice['kind']}'"]
-    cls, subject, time = notice["class"], notice["subject"], notice["time"]
+        return named([f"kind: unknown kind '{notice['kind']}'"])
+    cls, subject = notice["class"], notice["subject"]
     facts = notice.get("facts") or []
     if notice["id"] != notice_id(notice["kind"], subject):
         problems.append(f"id does not match the kind and subject: expected '{notice_id(notice['kind'], subject)}'")
@@ -214,8 +266,8 @@ def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
             problems.append(f"because: unknown reason '{reason}'")
     if cls in EXPIRING and not time.get("expires"):
         problems.append(f"time.expires is required for a {cls}")
-    if cls in ("event", "reminder") and not notice.get("occurrence"):
-        problems.append(f"occurrence is required for a {cls}")
+    if cls == "event" and not notice.get("occurrence"):
+        problems.append("occurrence is required for an event")
     if cls == "reminder" and not time.get("due"):
         problems.append("time.due is required for a reminder")
     if time.get("expires") and _moment(time["expires"]) < _moment(notice["since"]):
@@ -227,18 +279,21 @@ def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
     progress = notice.get("progress")
     if progress and not 0 <= progress["value"] <= progress["max"]:
         problems.append("progress: value must be between 0 and max")
+    problems += _action_problems(notice, kind)
     if cls == "question":
         answers = [a for a in notice.get("actions", []) if a["type"] == "answer"]
         if len(answers) != 1 or len(answers[0].get("options", [])) < 2:
             problems.append("a question needs exactly one answer action with at least two options")
     if notice.get("realert") and notice["revision"] <= 1:
         problems.append("realert is only for a revision above 1")
-    return problems
+    return named(problems)
 
 
 def validate_receipt(receipt: dict, notice: dict) -> list[str]:
     """Problems of a receipt against the schema and the notice it answers; empty when valid."""
     problems = _schema_problems("receipt", receipt)
+    if not problems:
+        problems = _timestamp_problems(receipt, [("at", receipt["at"]), ("until", receipt.get("until"))])
     if problems:
         return problems
     response, cls = receipt["response"], notice["class"]

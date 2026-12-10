@@ -100,7 +100,7 @@
           "style": {"enum": ["default", "positive", "destructive"]},
           "options": {
             "type": "array",
-            "minItems": 1,
+            "minItems": 2,
             "items": {
               "type": "object",
               "required": ["value", "label_key"],
