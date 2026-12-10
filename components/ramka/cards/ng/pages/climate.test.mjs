@@ -134,3 +134,11 @@ test("a settings widget on the outside sensor is no room: not in the Rooms list,
   assert.doesNotMatch(host.querySelector(".cchart").shadowRoot.textContent, /Balcony/);
   assert.equal(host.querySelector(".chum").shadowRoot.querySelector(".big").textContent, "39%");
 });
+
+test("Outside and Humidity's row grows with its cards: the frost sentence is never cut off", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./climate.js", import.meta.url), "utf8");
+  const rule = src.match(/\n\.clim \.cpair \{([^}]*)\}/)[1];
+  assert.match(rule, /min-height: 196px/);
+  assert.doesNotMatch(rule, /(^|[ ;])height:/);
+});

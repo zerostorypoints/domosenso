@@ -18,7 +18,8 @@ const CSS = `
 .clim { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--gap); min-height: 0; }
 .clim .ccol { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
 .clim .cchart { flex: 1 1 auto; min-height: 0; }
-.clim .cpair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); height: 196px; flex: none; }
+/* At least 196 px, taller when a card needs it (Outside's facts on two lines and its frost sentence): the chart gives way. */
+.clim .cpair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); min-height: 196px; flex: none; }
 .clim .cpair.one { grid-template-columns: minmax(0, 1fr); }
 .clim .cpair:empty { display: none; }
 .clim .crooms { min-height: 0; }
