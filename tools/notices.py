@@ -67,6 +67,45 @@ def text_keys(kind: dict) -> list[str]:
     return keys
 
 
+def _lookup(strings: dict, key: str) -> str | None:
+    """The text at a dotted key of a nested translation file, or None when it is absent or not a string."""
+    node: object = strings
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node if isinstance(node, str) else None
+
+
+def home_file(component_dir: Path, manifest: dict) -> dict | None:
+    """What a component gives the home so a hub can know its notices: the kinds as declared and, per
+    language file of the component, the texts of the keys those kinds use. None when it declares no notices.
+    A key a language file lacks is left out of that language."""
+    if "notices" not in manifest:
+        return None
+    component_dir = Path(component_dir)
+    kinds = read_kinds(component_dir, manifest)
+    keys = sorted({key for kind in kinds for key in text_keys(kind)})
+    strings: dict[str, dict[str, str]] = {}
+    for path in sorted((component_dir / "translations").glob("*.json")):
+        try:
+            texts = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{path}: cannot read: {exc}") from exc
+        found = {key: text for key in keys if (text := _lookup(texts, key)) is not None}
+        strings[path.stem] = found
+    return {"component": manifest["id"], "version": manifest["version"], "kinds": kinds, "strings": strings}
+
+
+def home_file_text(component_dir: Path, manifest: dict) -> str | None:
+    """`home_file` as the text written into the home: sorted keys but the kinds in declaration order
+    (a list keeps its order), no ASCII escapes, a trailing newline."""
+    data = home_file(component_dir, manifest)
+    if data is None:
+        return None
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+
+
 def _known_actions(component_dir: Path, manifest: dict, catalog: Path) -> tuple[set[str], list[str]]:
     """Ids declared in any `assistant-actions.yaml` of the catalog and in this component's own, and the
     problems reading them. A light parse, not `assistant_actions.load_actions`: that validates bindings and
