@@ -14,7 +14,10 @@ import { registerPage } from "../shell/pages.js";
 import { readDeviceScreen, writeDeviceScreen } from "../core/device-screen.js";
 
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
-const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar"];
+const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar", "plants", "plan"];
+// Plants and Plan are offered only to a home that has them (its plants, the floorplan component).
+const NEEDS = { plants: "plants", plan: "floorplan" };
+const rotationPages = (ctx) => ROTATION_PAGES.filter((p) => !NEEDS[p] || !!ctx.config?.[NEEDS[p]]);
 const ROTATION_S = 20;
 const HOLD_MS = 600;              // a long press, as the classic Exit button's (tap-button-card)
 const DEVICE_KEY = { light: "ng.settings.controls.device_light", cover: "ng.settings.controls.device_cover", player: "ng.settings.controls.device_player" };
@@ -106,7 +109,7 @@ registerPage("settings", {
         return twin && DEVICE_KEY[d.kind] ? t(DEVICE_KEY[d.kind], { name }) : name;
       };
       const hasFrontend = !!ctx.config?.helpers?.frontend && ctx.settings.frontend != null;
-      const screens = ROTATION_PAGES.filter((p) => rotation.includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
+      const screens = rotationPages(ctx).filter((p) => rotation.includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
 
       const cards = [
         card("home", t("ng.settings.screen.title"), t("ng.settings.screen.sub"),
@@ -121,7 +124,7 @@ registerPage("settings", {
           + (warn ? `<div class="warn" role="alert">${esc(t("ng.settings.controls.too_long"))}</div>` : "")),
         card("photos", t("ng.settings.turn.title"), rotate ? t("ng.settings.turn.sub_on", { screens: screens.join(", ") }) : t("ng.settings.turn.sub_off"),
           seg("rotate", [["off", t("ng.settings.turn.off")], ["on", t("ng.settings.turn.every", { seconds: ROTATION_S })]], rotate ? "on" : "off")
-          + `<div class="ckl">${ROTATION_PAGES.map((p) =>
+          + `<div class="ckl">${rotationPages(ctx).map((p) =>
             `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
           `<div class="segrow">${seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)}`
