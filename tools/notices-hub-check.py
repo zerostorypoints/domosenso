@@ -43,6 +43,7 @@ IMAGE = 'homeassistant/home-assistant:2026.9.2'  # the image of tools/lights-pre
 FIXTURE_SENSOR = ROOT / 'tests/fixtures/catalog/components/demo-sensor'
 FIXTURE_NOTICES = ROOT / 'tests/fixtures/notices'
 HUB = 'sensor.domosenso_notices'
+STARTED = 'sensor.check_started'
 RECEIPTS = 'sensor.domosenso_notice_receipts'
 POLICY = 'sensor.domosenso_notice_policy'
 CONFIG = """homeassistant:
@@ -78,6 +79,15 @@ PRODUCER = """template:
         attributes:
           component: demo-sensor
           notices: "{{ trigger.event.data.notices }}"
+  # The start of this Home Assistant process: the check tells a restart from the old process by it.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+    sensor:
+      - name: Check started
+        unique_id: check_started
+        default_entity_id: sensor.check_started
+        state: "{{ now().isoformat() }}"
 """
 # A finished timer's reminder asks for `alarm`; the fixture's kinds stop at `interrupt`.
 ALARM_KIND = {
@@ -231,7 +241,7 @@ def fixture(name: str) -> dict:
 
 def producer_notices(now: datetime) -> list[dict]:
     """One notice of each class from the fixtures, the demo-sensor example of a second condition, an
-    alarm reminder, an event that expires in 90 s and one of a kind the index does not have."""
+    alarm reminder and one of a kind the index does not have."""
     updated = now - timedelta(minutes=1)
     out = [moved(fixture(name), updated) for name in
            ('condition', 'event', 'reminder', 'activity', 'suggestion', 'question')]
@@ -245,15 +255,18 @@ def producer_notices(now: datetime) -> list[dict]:
                   'text': {'title_key': 'notice.timer_finished.title', 'body_key': 'notice.timer_finished.body', 'vars': {}}})
     out.append(alarm)
 
-    expiring = moved(fixture('event'), updated)
-    expiring.update({'id': EXPIRING, 'occurrence': 'run-0413', 'subject': {'type': 'device', 'key': 'workshop_dryer'}})
-    expiring['time']['expires'] = stamp(now + timedelta(seconds=90))
-    out.append(expiring)
-
     unknown = moved(fixture('condition'), updated)
     unknown.update({'id': UNKNOWN, 'kind': 'demo-sensor.not_declared', 'subject': {'type': 'room', 'key': 'workshop'}})
     out.append(unknown)
     return out
+
+
+def expiring_notice(now: datetime) -> dict:
+    """A second event of the cycle kind that expires 60 s after `now`."""
+    expiring = moved(fixture('event'), now - timedelta(minutes=1))
+    expiring.update({'id': EXPIRING, 'occurrence': 'run-0413', 'subject': {'type': 'device', 'key': 'workshop_dryer'}})
+    expiring['time']['expires'] = stamp(now + timedelta(seconds=60))
+    return expiring
 
 
 # --- assertions ------------------------------------------------------------------------------------
@@ -327,13 +340,29 @@ def wait_running(ha: HA, what: str, timeout=180):
     raise Failure(f'Home Assistant was not running {what}')
 
 
-def restart(ha: HA):
+def started(ha: HA):
+    return (ha.get(STARTED) or {}).get('state')
+
+
+def restart(ha: HA, c: 'Check'):
+    """homeassistant.restart, then until a new process runs: `sensor.check_started` takes the start
+    time of each process, so the old process answering RUNNING does not count."""
+    before = started(ha)
     try:
         ha.service('homeassistant', 'restart')
     except (HTTPError, URLError, OSError, ValueError):
         pass  # the connection may close as Home Assistant stops
-    time.sleep(5)
+    deadline = time.monotonic() + 180
+    after = before
+    while time.monotonic() < deadline:
+        after = started(ha)
+        if after not in (before, None, 'unknown', 'unavailable'):
+            break
+        time.sleep(1)
     wait_running(ha, 'after homeassistant.restart')
+    if not c.result('restart: a new Home Assistant process runs', after not in (before, None, 'unknown', 'unavailable'),
+                    f'sensor.check_started changed from {before}', after):
+        raise Failure('Home Assistant did not restart; the assertions after it would read the old process')
 
 
 def ha_now(ha: HA) -> datetime:
@@ -381,12 +410,18 @@ def cases(ha: HA, kinds: dict) -> Check:
     print(f'     person on the stored receipt: {receipt.get("person") if receipt else None!r} '
           f'(persons: {[s["entity_id"] for s in ha.call("/api/states") if s["entity_id"].startswith("person.")]})')
 
-    # 6. Quiet hours over now: an interrupt is glance, an alarm stays alarm.
+    # 6. Quiet hours over now: an interrupt is glance, an alarm stays alarm. The window is now ± 10 min,
+    # so it spans midnight only within ten minutes of it; the output says which form ran.
+    c.until('6 before quiet hours: interrupt and alarm', lambda: (c.hub(EVENT)['attention'], c.hub(ALARM)['attention']),
+            lambda v: v == ('interrupt', 'alarm'), 'event interrupt, timer alarm')
     local = ha_now(ha)
+    start, end = local - timedelta(minutes=10), local + timedelta(minutes=10)
+    form = 'spanning midnight' if start.date() != end.date() else 'within one day'
     ha.service('input_datetime', 'set_datetime', entity_id='input_datetime.domosenso_notices_quiet_from',
-               time=(local - timedelta(hours=1)).strftime('%H:%M:00'))
+               time=start.strftime('%H:%M:00'))
     ha.service('input_datetime', 'set_datetime', entity_id='input_datetime.domosenso_notices_quiet_until',
-               time=(local + timedelta(hours=1)).strftime('%H:%M:00'))
+               time=end.strftime('%H:%M:00'))
+    print(f'     quiet window {start:%H:%M}-{end:%H:%M} UTC, {form}')
     ha.service('input_boolean', 'turn_on', entity_id='input_boolean.domosenso_notices_quiet_hours')
     c.until('6 quiet hours: interrupt lowered, alarm kept',
             lambda: (c.hub(EVENT)['attention'], c.hub(ALARM)['attention']),
@@ -395,12 +430,17 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.until('6 quiet hours off: the interrupt is back', lambda: c.hub(EVENT)['attention'],
             lambda v: v == 'interrupt', 'event interrupt')
 
-    # 10. The daily cap: as many presented as the helper lowers an interrupt to glance.
+    # 10. The daily cap: as many presented as the helper lowers an interrupt to glance. The count is
+    # per local date: within three minutes of midnight the block waits for the new date first.
+    local = ha_now(ha)
+    to_midnight = (datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), local.tzinfo) - local).total_seconds()
+    if to_midnight < 180:
+        print(f'     waiting {to_midnight + 5:.0f} s for the new local date before the daily cap')
+        time.sleep(to_midnight + 5)
     ha.service('input_number', 'set_value', entity_id='input_number.domosenso_notices_interrupts_per_day', value=2)
-    event = c.notice(EVENT)
     for n in (1, 2):
         before = len(c.receipts())
-        c.respond(id=EVENT, occurrence=event['occurrence'], response='presented')
+        c.respond(id=EVENT, occurrence=(c.notice(EVENT) or {}).get('occurrence'), response='presented')
         c.receipt_count_after(before)
         if n == 1:
             c.until('10 one presented of two: still interrupt', lambda: c.hub(EVENT)['attention'],
@@ -411,13 +451,14 @@ def cases(ha: HA, kinds: dict) -> Check:
              'timer alarm', c.hub(ALARM))
 
     # 5. Acknowledging the alarm reminder lowers it to glance.
-    alarm = c.notice(ALARM)
-    c.respond(id=ALARM, occurrence=alarm['occurrence'], response='acknowledge')
+    c.respond(id=ALARM, occurrence=(c.notice(ALARM) or {}).get('occurrence'), response='acknowledge')
     c.until('5 acknowledge on the alarm reminder', lambda: c.hub(ALARM),
             lambda h: h['attention'] == 'glance' and h['acknowledged'] is True and h['hidden'] is False,
             'timer glance, acknowledged, shown')
 
     # 3. Dismissing a condition hides it.
+    c.until('3 before dismiss: the condition is shown', lambda: c.hub(CONDITION),
+            lambda h: h['hidden'] is False, 'shown')
     c.respond(id=CONDITION, response='dismiss')
     c.until('3 dismiss hides the condition', lambda: c.hub(CONDITION),
             lambda h: h['hidden'] is True and h['hidden_until'] is None, 'hidden, hidden_until null')
@@ -431,6 +472,9 @@ def cases(ha: HA, kinds: dict) -> Check:
             lambda v: v[0] == 'silent' and v[1]['demo-sensor.co2_high'] == 3, 'co2_high silent, strikes 3')
 
     # 8. mute sets the kind to silent in the policy sensor.
+    # Before its first event the policy sensor has no attributes: no kinds is no override.
+    c.until('8 before mute: the question asks for glance', lambda: (ha.attr(POLICY, 'kinds') or {}, c.hub(QUESTION)['attention']),
+            lambda v: 'demo-sensor.what_is_this' not in v[0] and v[1] == 'glance', 'no policy for the kind, question glance')
     c.respond(id=QUESTION, response='mute')
     c.until('8 mute silences the kind in the policy', lambda: (ha.attr(POLICY, 'kinds'), c.hub(QUESTION)['attention']),
             lambda v: v[0].get('demo-sensor.what_is_this') == {'attention': 'silent', 'quiet_exempt': None}
@@ -438,7 +482,7 @@ def cases(ha: HA, kinds: dict) -> Check:
 
     # 3 and 9 across a restart: the receipts, the strikes and the policy survive.
     before = {'receipts': len(c.receipts()), 'strikes': ha.attr(RECEIPTS, 'strikes'), 'kinds': ha.attr(POLICY, 'kinds')}
-    restart(ha)
+    restart(ha, c)
     c.until('restart: receipts and policy restored with their attributes',
             lambda: {'receipts': len(c.receipts()), 'strikes': ha.attr(RECEIPTS, 'strikes'), 'kinds': ha.attr(POLICY, 'kinds')},
             lambda v: v == before, f'{before}', timeout=60)
@@ -452,8 +496,11 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.until('7 set_policy for the kind brings it back', lambda: (c.hub(STRUCK)['attention'], ha.attr(RECEIPTS, 'strikes')),
             lambda v: v[0] == 'glance' and v[1]['demo-sensor.co2_high'] == 0, 'co2_high glance, strikes 0')
 
-    # 4. A snooze of one minute hides the suggestion until then; the minute tick brings it back. The
-    # event that expires meanwhile leaves the list on the same tick, with no state change to wake it.
+    # 4. A snooze of one minute hides the suggestion until then; the minute tick brings it back. An
+    # event that expires a minute from now leaves the list on a tick, with no state change to wake it.
+    ha.fire('demo_notices_set', {'notices': sent + [expiring_notice(ha_now(ha))]})
+    c.until('13 before expiry: the expiring event is listed', lambda: [n['id'] for n in c.notices()],
+            lambda ids: EXPIRING in ids, f'{EXPIRING} listed')
     until = (ha_now(ha) + timedelta(minutes=1)).replace(microsecond=0)
     c.respond(id=SUGGESTION, response='snooze', until=stamp(until))
     c.until('4 snooze hides the suggestion', lambda: c.hub(SUGGESTION),
@@ -476,15 +523,17 @@ def main():
         print(f'FAIL image {IMAGE} is not present (docker pull it first)')
         return 1
     work = Path(tempfile.mkdtemp(prefix='notices-hub-'))
+    port, name = free_port(), f'notices-hub-check-{secrets.token_hex(6)}'
     try:
         config, kinds = build_home(work)
-    except Failure as exc:
+        subprocess.run(['docker', 'run', '-d', '--pull=never', '--name', name,
+                        '--user', f'{os.getuid()}:{os.getgid()}', '-p', f'127.0.0.1:{port}:8123',
+                        '-v', f'{config}:/config', '--entrypoint', 'sh', IMAGE, '-c', RUN], check=True, capture_output=True)
+    except (Failure, OSError, subprocess.CalledProcessError) as exc:
+        subprocess.run(['docker', 'rm', '-f', name], capture_output=True)
+        shutil.rmtree(work, ignore_errors=True)
         print(f'FAIL {exc}')
         return 1
-    port, name = free_port(), f'notices-hub-check-{os.getpid()}'
-    subprocess.run(['docker', 'run', '-d', '--pull=never', '--name', name,
-                    '--user', f'{os.getuid()}:{os.getgid()}', '-p', f'127.0.0.1:{port}:8123',
-                    '-v', f'{config}:/config', '--entrypoint', 'sh', IMAGE, '-c', RUN], check=True, capture_output=True)
     ha, check = HA(f'http://127.0.0.1:{port}'), None
     try:
         ha.wait_ready()
@@ -495,18 +544,20 @@ def main():
         errors = [line for log in ('home-assistant.log.1', 'home-assistant.log') if (config / log).is_file()
                   for line in (config / log).read_text().splitlines() if ' ERROR ' in line]
         check.result('no errors in the Home Assistant log', not errors, 'none', errors[:10])
-    except (Failure, OSError) as exc:
-        print(f'FAIL {exc}')
+    except Exception as exc:  # any failure, a bug of this check included, is a FAIL line, not a traceback
+        print(f'FAIL {type(exc).__name__}: {exc}')
         check = None
     finally:
         failed = check is None or bool(check.failures)
-        if failed:
-            for entity in (HUB, RECEIPTS, POLICY, 'sensor.demo_sensor_notices'):
-                print(f'  {entity}: {ha.get(entity)}')
-            log = subprocess.run(['docker', 'logs', name], capture_output=True, text=True)
-            (work / 'ha.log').write_text(log.stdout + log.stderr)
-            print(f'log: {work / "ha.log"}')
-        subprocess.run(['docker', 'rm', '-f', name], capture_output=True)
+        try:
+            if failed:
+                for entity in (HUB, RECEIPTS, POLICY, 'sensor.demo_sensor_notices'):
+                    print(f'  {entity}: {ha.get(entity)}')
+                log = subprocess.run(['docker', 'logs', name], capture_output=True, text=True)
+                (work / 'ha.log').write_text(log.stdout + log.stderr)
+                print(f'log: {work / "ha.log"}')
+        finally:
+            subprocess.run(['docker', 'rm', '-f', name], capture_output=True)
     if failed:
         print(f'FAIL {len(check.failures) if check else "?"} of {check.count if check else "?"} assertions')
         return 1
