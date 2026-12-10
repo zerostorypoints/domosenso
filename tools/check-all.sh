@@ -8,7 +8,8 @@
 #   catalog_check --strict,
 #   tools/ha-check.sh for every component with a Home Assistant part (ha/, templates/ or
 #   artifacts.ha_instance), tools/esphome-check.sh for every component with esphome/,
-#   home staging and Ramka screen startup runtime acceptance. Demo acceptance is separate opt-in.
+#   tools/recorder-check.sh (the recorder policy fixture, SPEC-071), home staging and Ramka screen
+#   startup runtime acceptance. Demo acceptance is separate opt-in.
 #
 #   tools/check-all.sh [--local]
 # --local excludes HA/ESPHome runtime checks and never reports a full pass.
@@ -70,6 +71,12 @@ step agents_check uv run tools/agents_check.py
 step pytest uv run pytest -q -n auto
 step "website content" uv run tools/export_website.py --check
 step "npm test" npm test --silent
+# Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
+if [ "$mode" = full ] && [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
+  step "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"
+else
+  echo "skip ramka ng browser check (needs Chrome, not --local)"
+fi
 if git diff --name-only origin/main...HEAD 2>/dev/null | grep -q '^website/'; then
   if [ -n "${CI:-}" ]; then
     echo "skip website build+e2e (CI: covered by the website workflow)"
@@ -111,6 +118,7 @@ background "ha-check ramka (rooms from the home inputs)" env INPUTS="$ROOT/tests
 background "ha-check ramka (shared thresholds)" env INPUTS="$ROOT/tests/fixtures/ramka-shared-thresholds.yaml" tools/ha-check.sh ramka
 # ramka 0.19.0: the air input as two rooms, a page each (SPEC-042).
 background "ha-check ramka (air rooms)" env INPUTS="$ROOT/tests/fixtures/ramka-air-rooms.yaml" tools/ha-check.sh ramka
+background "recorder-check (SPEC-071 fixture home)" tools/recorder-check.sh
 collect
 fi
 echo "skip demo acceptance (opt-in: run-demo PR label or explicit local demo command)"

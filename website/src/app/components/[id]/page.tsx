@@ -47,7 +47,7 @@ export default async function Page({params}:Props) {
           <ul className="integration-list">{component.integrations.map((integration,index) => <li key={index}><code>{integration.name}</code><span>{integration.source}</span>{'setup' in integration && <p>{integration.setup}</p>}</li>)}</ul>
         </section>
         <section><p className="eyebrow">02 / YOUR PROJECT</p><h2>{isGuide?'Set up the integration':'Add it to your home project'}</h2>
-          {isGuide ? <p>This entry describes an upstream integration. It does not install that integration or provide managed configuration. Follow its setup requirements in Home Assistant.</p> : <>
+          {isGuide ? <p>Set up the integrations in Home Assistant using the steps above. If the release bundles a custom integration, install it manually from the release source.</p> : <>
             <Code>{`domosenso add ${id}@${component.version}\n# Fill in your home-specific inputs\ndomosenso render ${id}\ndomosenso status`}</Code>
             <p>Run these through <code>uv run --project &lt;catalog checkout&gt; domosenso</code> from your separate home folder. Adding and rendering files does not deploy them.</p>
           </>}

@@ -14,7 +14,7 @@ test("a running printer reports compact remaining time and percentage", () => {
     [item.printer.remaining]: { state: "1.36666666666667", attributes: { unit_of_measurement: "h" } },
     [item.printer.progress]: { state: "37", attributes: { unit_of_measurement: "%" } },
   } };
-  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: "1h 22m", progress: 37 });
+  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: "1h 22m", progress: 37, stage: null, layer: null });
   hass.states[item.printer.remaining] = { state: "17", attributes: { unit_of_measurement: "min" } };
   assert.equal(printerStatus(hass, item).remaining, "17m");
 });
@@ -29,7 +29,7 @@ test("the tile keeps canonical states and drops stale telemetry from inactive st
     ["offline", "offline"], ["unavailable", "offline"], ["unknown", "offline"],
   ]) {
     hass.states[item.entity] = { state };
-    assert.deepEqual(printerStatus(hass, item), { key, remaining: null, progress: null });
+    assert.deepEqual(printerStatus(hass, item), { key, remaining: null, progress: null, stage: null, layer: null });
   }
 });
 
@@ -39,10 +39,47 @@ test("preparing and paused printers report valid zero progress, rejecting bad va
     [item.printer.progress]: { state: "0" },
     [item.printer.remaining]: { state: "", attributes: { unit_of_measurement: "min" } },
   } };
-  assert.deepEqual(printerStatus(hass, item), { key: "prepare", remaining: null, progress: 0 });
+  assert.deepEqual(printerStatus(hass, item), { key: "prepare", remaining: null, progress: 0, stage: null, layer: null });
   hass.states[item.entity].state = "pause";
   hass.states[item.printer.progress].state = "101";
-  assert.deepEqual(printerStatus(hass, item), { key: "pause", remaining: null, progress: null });
+  assert.deepEqual(printerStatus(hass, item), { key: "pause", remaining: null, progress: null, stage: null, layer: null });
+});
+
+test("the stage, layer and a live cancel come from the printer's device by translation key", () => {
+  const entities = {
+    [item.entity]: { entity_id: item.entity, device_id: "p2s" },
+    "sensor.p2s_stage_x": { entity_id: "sensor.p2s_stage_x", device_id: "p2s", translation_key: "stage" },
+    "sensor.p2s_layer": { entity_id: "sensor.p2s_layer", device_id: "p2s", translation_key: "current_layer" },
+    "sensor.p2s_layers": { entity_id: "sensor.p2s_layers", device_id: "p2s", translation_key: "total_layers" },
+    "binary_sensor.p2s_print_error": { entity_id: "binary_sensor.p2s_print_error", device_id: "p2s" },
+    "sensor.other_current_stage": { entity_id: "sensor.other_current_stage", device_id: "x1c" },
+  };
+  const hass = {
+    entities,
+    formatEntityState: ({ state }) => ({ calibrating_extrusion: "Kalibracja ekstruzji" })[state] ?? state,
+    states: {
+      [item.entity]: { state: "running" },
+      "sensor.p2s_stage_x": { state: "calibrating_extrusion" },
+      "sensor.p2s_layer": { state: "8" },
+      "sensor.p2s_layers": { state: "21" },
+      "sensor.other_current_stage": { state: "paused_user" },
+    },
+  };
+  assert.deepEqual(printerStatus(hass, item), { key: "running", remaining: null, progress: null,
+    stage: "Kalibracja ekstruzji", layer: [8, 21] });
+  // While printing the stage says nothing the layer does not; an untranslated stage reads as words.
+  hass.states["sensor.p2s_stage_x"].state = "printing";
+  assert.equal(printerStatus(hass, item).stage, null);
+  hass.states["sensor.p2s_stage_x"].state = "check_quick_release";
+  assert.equal(printerStatus(hass, item).stage, "Check quick release");
+  // A configured entity wins over the device's.
+  hass.states["sensor.mine"] = { state: "calibrating_extrusion" };
+  assert.equal(printerStatus(hass, { ...item, printer: { ...item.printer, stage: "sensor.mine" } }).stage, "Kalibracja ekstruzji");
+
+  hass.states[item.entity].state = "failed";
+  assert.equal(printerStatus(hass, item).key, "failed");
+  hass.states["binary_sensor.p2s_print_error"] = { state: "on", attributes: { code: "0300_400C" } };
+  assert.equal(printerStatus(hass, item).key, "cancelled");
 });
 
 function showHistory(t, hass, printer = {}, rotationHold, energy) {
@@ -65,6 +102,7 @@ function showHistory(t, hass, printer = {}, rotationHold, energy) {
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settleAll = async () => { for (let i = 0; i < 50; i += 1) await settle(); };
 
 test("a configured history sensor shows file names as plain text, newest first", async (t) => {
   const historyEntity = "sensor.printer_history";
@@ -81,8 +119,12 @@ test("a configured history sensor shows file names as plain text, newest first",
   await settle();
   const entries = root.querySelectorAll("li");
   assert.equal(entries.length, 2);
-  assert.match(entries[0].textContent, /<a>Latest print<\/a>.*card\.printer\.failed/);
-  assert.match(entries[1].textContent, /First print.*card\.printer\.finish/);
+  assert.match(entries[0].textContent, /<a>Latest print<\/a>card\.printer\.failed/);
+  assert.equal(entries[0].dataset.status, "failed");
+  // A finished print carries no status word; its dot says it.
+  assert.equal(entries[1].querySelector(".name").textContent, "First print");
+  assert.equal(entries[1].querySelector(".status"), null);
+  assert.equal(entries[1].dataset.status, "finish");
   assert.equal(root.querySelector("a"), null);
   assert.equal(entries[0].querySelector("time").dateTime, "2026-12-04T12:30:00.000Z");
 });
@@ -172,7 +214,83 @@ test("the Recorder fallback requires a recorded run before a terminal status", a
   const entries = root.querySelectorAll("li");
   assert.equal(entries.length, 2);
   assert.match(entries[0].textContent, /Pen holder.*card\.printer\.failed/);
-  assert.match(entries[1].textContent, /Folio.*card\.printer\.finish/);
+  assert.equal(entries[1].querySelector(".name").textContent, "Folio");
+  assert.equal(entries[1].dataset.status, "finish");
+});
+
+test("the Recorder fallback marks a printer-reported cancel and groups prints by day on a time axis", async (t) => {
+  const task = "sensor.printer_task";
+  const error = "binary_sensor.printer_print_error";
+  const at = (iso) => Date.parse(iso) / 1000;
+  const reads = [];
+  const hass = {
+    config: { time_zone: "Europe/Zurich" },
+    locale: { time_zone: "server" },
+    entities: {
+      [item.entity]: { entity_id: item.entity, device_id: "p2s" },
+      [error]: { entity_id: error, device_id: "p2s", translation_key: "print_error" },
+      "binary_sensor.other_print_error": { entity_id: "binary_sensor.other_print_error", device_id: "x1c" },
+    },
+    callApi: async () => ({ files: [] }),
+    callWS: async ({ entity_ids, minimal_response }) => {
+      reads.push([entity_ids, minimal_response]);
+      if (entity_ids[0] === error) return { [error]: [
+        { s: "off", lu: at("2026-11-07T22:00:00Z") },
+        { s: "on", a: { code: "0300_400C" }, lu: at("2026-11-07T23:20:05Z") },
+        { s: "off", lu: at("2026-11-07T23:27:00Z") },
+      ] };
+      return {
+        [item.entity]: [
+          { s: "running", lu: at("2026-11-07T06:04:00Z") },
+          { s: "finish", lu: at("2026-11-07T08:26:00Z") },
+          { s: "running", lu: at("2026-11-07T23:05:00Z") },
+          { s: "failed", lu: at("2026-11-07T23:20:00Z") },
+          { s: "running", lu: at("2026-11-07T23:28:00Z") },
+          { s: "failed", lu: at("2026-11-07T23:39:00Z") },
+        ],
+        [task]: [
+          { s: "Black", lu: at("2026-11-07T06:00:00Z") },
+          { s: "White", lu: at("2026-11-07T23:27:00Z") },
+        ],
+      };
+    },
+  };
+  const { root } = showHistory(t, hass, { serial: "printer", task });
+  await settleAll();
+  assert.deepEqual(reads.map(([ids, minimal]) => [ids[0], minimal]).sort(), [[error, false], [item.entity, true]]);
+  const sections = [...root.querySelectorAll("section")];
+  assert.deepEqual(sections.map((section) => section.querySelector("h3").textContent), ["Sunday", "Saturday"]);
+  const [white, black] = sections[0].querySelectorAll("li");
+  assert.deepEqual([white.dataset.status, black.dataset.status], ["failed", "cancelled"]);
+  assert.equal(black.querySelector(".status").textContent, "card.printer.cancelled");
+  assert.equal(black.querySelector(".times").textContent, "00:05\u201300:20");
+  assert.equal(black.querySelector(".duration").textContent, "15m");
+  const blocks = [...sections[0].querySelectorAll(".axis .block")];
+  assert.deepEqual(blocks.map((block) => block.dataset.status), ["failed", "cancelled"]);
+  assert.equal(blocks[1].style.insetInlineStart, `${5 / 14.4}%`);
+  const finished = sections[1].querySelector("li");
+  assert.equal(finished.querySelector(".times").textContent, "07:04\u201309:26");
+  assert.equal(finished.querySelector(".duration").textContent, "2h 22m");
+  assert.equal(root.querySelector("header .count b").textContent, "3");
+});
+
+test("a print over midnight starts the next day's axis at 00", async (t) => {
+  const historyEntity = "sensor.printer_history";
+  const hass = {
+    config: { time_zone: "UTC" },
+    locale: { time_zone: "server" },
+    states: { [historyEntity]: { state: "1", attributes: { files: [{
+      name: "Night", status: "finish", started: Date.parse("2026-11-05T22:00:00Z") / 1000,
+      modified: Date.parse("2026-11-06T01:30:00Z") / 1000,
+    }] } } },
+  };
+  const { root } = showHistory(t, hass, { history_entity: historyEntity });
+  await settle();
+  const block = root.querySelector(".axis .block");
+  assert.equal(block.style.insetInlineStart, "0%");
+  assert.equal(block.style.width, `${90 / 14.4}%`);
+  assert.equal(root.querySelector(".times").textContent, "22:00\u201301:30");
+  assert.equal(root.querySelector(".duration").textContent, "3h 30m");
 });
 
 // --- Energy and cost of each print (SPEC-066) ---
@@ -182,7 +300,6 @@ const DAY = 24 * 60 * MIN;
 const TASK = "sensor.printer_task";
 const HISTORY = "sensor.printer_history";
 const ENERGY = { loads: [{ id: "printer", meter: "sensor.desk_energy", activity: item.entity }] };
-const settleAll = async () => { for (let i = 0; i < 50; i += 1) await settle(); };
 // Whole five minutes two days ago, so the 5-minute statistics line up with the runs.
 const T0 = Math.floor((Date.now() - 2 * DAY) / (5 * MIN)) * 5 * MIN;
 
@@ -241,6 +358,7 @@ function energyHass(prints, { offset = 10 * MIN, prefs, fail, power, unlisted = 
 
 const showEnergy = (t, hass, energy = ENERGY) => showHistory(t, hass, { history_entity: HISTORY, task: TASK }, undefined, energy);
 const rowsOf = (root) => [...root.querySelectorAll("li")];
+const energyOf = (row) => row.querySelector(".energy").firstChild?.textContent ?? "";
 
 test("print rows show energy when a load matches", async (t) => {
   const hass = energyHass([{ name: "Folio", from: T0, to: T0 + 70 * MIN }]);
@@ -248,15 +366,16 @@ test("print rows show energy when a load matches", async (t) => {
   await settle();
   assert.equal(rowsOf(root).length, 1);
   await settleAll();
-  const energy = rowsOf(root)[0].querySelector(".details .energy");
-  assert.ok(energy?.textContent.includes("0.21 kWh \u00b7 0.06 CHF"), energy?.textContent);
+  const [row] = rowsOf(root);
+  assert.equal(energyOf(row), "0.21 kWh");
+  assert.equal(row.querySelector(".cost").textContent, "0.06 CHF");
 });
 
 test("entries match runs by name within 30 minutes", async (t) => {
   const prints = [{ name: "Folio", from: T0, to: T0 + 70 * MIN }];
   const far = showEnergy(t, energyHass(prints, { offset: 40 * MIN }));
   await settleAll();
-  assert.equal(far.root.querySelector(".energy"), null);
+  assert.equal(energyOf(rowsOf(far.root)[0]), "");
   assert.equal(far.root.querySelector(".total"), null);
   far.close();
 
@@ -264,7 +383,7 @@ test("entries match runs by name within 30 minutes", async (t) => {
   renamed.states[HISTORY].attributes.files[0].name = "Pen holder";
   const other = showEnergy(t, renamed);
   await settleAll();
-  assert.equal(other.root.querySelector(".energy"), null);
+  assert.equal(energyOf(rowsOf(other.root)[0]), "");
 });
 
 test("a cache entry in the home's wall time matches its run", async (t) => {
@@ -276,7 +395,7 @@ test("a cache entry in the home's wall time matches its run", async (t) => {
   hass.states[HISTORY].attributes.files[0].modified = wall;
   const { root } = showEnergy(t, hass);
   await settleAll();
-  assert.ok(root.querySelector("li .energy"), "no energy");
+  assert.ok(energyOf(rowsOf(root)[0]), "no energy");
 });
 
 test("running print shows no energy", async (t) => {
@@ -289,8 +408,8 @@ test("running print shows no energy", async (t) => {
   await settleAll();
   const [live, folio] = rowsOf(root);
   assert.match(live.textContent, /Live/);
-  assert.equal(live.querySelector(".energy"), null);
-  assert.ok(folio.querySelector(".energy"));
+  assert.equal(energyOf(live), "");
+  assert.ok(energyOf(folio));
 });
 
 test("header shows the total of listed runs", async (t) => {
@@ -300,14 +419,19 @@ test("header shows the total of listed runs", async (t) => {
   ]);
   const { root } = showEnergy(t, hass);
   await settleAll();
-  assert.equal(root.querySelectorAll(".energy").length, 2);
+  assert.ok(rowsOf(root).every((row) => energyOf(row)));
   const total = root.querySelector("header .total");
   assert.ok(total, "no total");
-  assert.match(total.textContent, /card\.energy\.total/);
-  assert.ok(total.textContent.includes("0.42 kWh \u00b7 0.13 CHF"), total.textContent);
+  assert.equal(total.querySelector("b").textContent, "0.42 kWh");
+  assert.equal(root.querySelector("header .total-cost b").textContent, "0.13 CHF");
+  assert.equal(root.querySelector("header .count b").textContent, "2");
   // Both runs have no baseline, so the total includes the other devices too.
-  assert.ok(total.textContent.endsWith("card.energy.withOthers"), total.textContent);
-  assert.ok(!total.textContent.includes("\u2248"), total.textContent);
+  assert.equal(total.querySelector("span").textContent, "card.energy.withOthers");
+  // Every row includes other devices, so the rows do not repeat it.
+  assert.equal(root.querySelector(".energy small"), null);
+  // Each day's heading carries its own total (the two prints may fall on either side of midnight).
+  const days = [...root.querySelectorAll(".day-total")].map((day) => day.textContent);
+  assert.ok(days.length && days.every((text) => /kWh\u2002\d/.test(text)), days.join(" | "));
 });
 
 test("a total including a provisional run is approximate", async (t) => {
@@ -320,10 +444,10 @@ test("a total including a provisional run is approximate", async (t) => {
   const { root } = showEnergy(t, hass);
   await settleAll();
   const [recent] = rowsOf(root);
-  assert.ok(recent.querySelector(".energy").textContent.startsWith("\u2248 "), recent.textContent);
-  const amount = root.querySelector("header .total span:last-child").textContent;
-  assert.ok(amount.startsWith("\u2248 "), amount);
-  assert.ok(!amount.includes("card.energy.withOthers"), amount);
+  assert.ok(energyOf(recent).startsWith("\u2248 "), recent.textContent);
+  const total = root.querySelector("header .total");
+  assert.ok(total.querySelector("b").textContent.startsWith("\u2248 "), total.textContent);
+  assert.equal(total.querySelector("span").textContent, "card.printer.energy");
 });
 
 test("no energy section leaves the list unchanged", async (t) => {
@@ -337,7 +461,8 @@ test("no energy section leaves the list unchanged", async (t) => {
   for (const [hass, { root }] of [[plain, none], [unrelated, other]]) {
     assert.equal(hass.sent.length, 0);
     assert.equal(rowsOf(root).length, 1);
-    assert.equal(root.querySelector(".energy, .total, .note"), null);
+    assert.equal(energyOf(rowsOf(root)[0]), "");
+    assert.equal(root.querySelector(".total, .note"), null);
   }
 });
 
@@ -345,7 +470,7 @@ test("a load whose meter is not in Energy preferences says so once below the lis
   const hass = energyHass([{ name: "Folio", from: T0, to: T0 + 70 * MIN }], { prefs: { device_consumption: [] } });
   const { root } = showEnergy(t, hass);
   await settleAll();
-  assert.equal(root.querySelector(".energy"), null);
+  assert.equal(energyOf(rowsOf(root)[0]), "");
   assert.equal(root.querySelector(".panel .note")?.textContent, "card.energy.noMeter");
 });
 
@@ -354,7 +479,8 @@ test("an energy reading that fails leaves the list without energy", async (t) =>
   const { root } = showEnergy(t, hass);
   await settleAll();
   assert.equal(rowsOf(root).length, 1);
-  assert.equal(root.querySelector(".energy, .total"), null);
+  assert.equal(energyOf(rowsOf(root)[0]), "");
+  assert.equal(root.querySelector(".total"), null);
   assert.equal(root.querySelector('[role="status"]').hidden, true);
 });
 
@@ -362,7 +488,8 @@ test("a failed Energy preferences read shows no energy and no note; Energy not c
   const prints = [{ name: "Folio", from: T0, to: T0 + 70 * MIN }];
   const broken = showEnergy(t, energyHass(prints, { prefsError: new Error("socket closed") }));
   await settleAll();
-  assert.equal(broken.root.querySelector(".energy, .total, .note"), null);
+  assert.equal(energyOf(rowsOf(broken.root)[0]), "");
+  assert.equal(broken.root.querySelector(".total, .note"), null);
   broken.close();
   const unset = showEnergy(t, energyHass(prints, { prefsError: { code: "not_found", message: "No prefs" } }));
   await settleAll();
@@ -378,7 +505,7 @@ test("runs not in the list are not read", async (t) => {
   const hass = energyHass([listed], { unlisted });
   const { root } = showEnergy(t, hass);
   await settleAll();
-  assert.ok(root.querySelector("li .energy"), "the listed print has energy");
+  assert.ok(energyOf(rowsOf(root)[0]), "the listed print has energy");
   const reads = hass.sent.filter((m) => m.type === "recorder/statistics_during_period")
     .map((m) => [Date.parse(m.start_time), Date.parse(m.end_time)]);
   assert.deepEqual(reads, [[listed.from, listed.to]]);

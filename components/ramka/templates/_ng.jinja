@@ -1,0 +1,29 @@
+[#- Ramka NG (SPEC-072): the screens of the `ng` input, defaults filled (label = the id title-cased, tablet false).
+    Import like _home.jinja, after it: `[%- from '_ng.jinja' import ng_screens, ng_tablet with context -%]`
+    (and ng_air_keys, below).
+    Jinja macros return text, so these are exported values, not macros. Both are empty without `ng.enabled`:
+    ng_screens the list of screens, ng_tablet the screen with `tablet: true` (an empty mapping when none). -#]
+[%- set _ng = inputs.ng if inputs.ng is defined and inputs.ng else {} -%]
+[%- set ng_screens = [] -%]
+[%- if _ng.get('enabled') -%]
+[%- for s in _ng.screens | default([]) -%]
+[%- set _ = ng_screens.append({'id': s.id, 'label': s.get('label') if s.get('label') else (s.id | replace('_', ' ') | title),
+      'placement': s.placement, 'room': s.get('room') if s.get('room') else none, 'tablet': s.get('tablet') == true,
+      'stand': s.get('stand') if s.get('stand') else none}) -%]
+[%- endfor -%]
+[%- endif -%]
+[%- set _tablets = ng_screens | selectattr('tablet') | list -%]
+[%- set ng_tablet = _tablets[0] if _tablets else {} -%]
+[#- ng_air_keys: per item of `air_rooms` (the merged inputs, templates/_home.jinja), the id the attention
+    sensor's `air_<id>` key and the NG card's `rooms` share: the room slug, else the label, reduced to
+    [a-z0-9_] ('home' when nothing is left); a key an earlier room already has gets `_<position>`
+    (1-based), so two rooms never share one. Empty without screens. -#]
+[%- set ng_air_keys = [] -%]
+[%- if ng_screens -%]
+[%- for room in inputs.air_rooms | default([]) -%]
+[%- set _raw = (room.room if room.room is defined and room.room else (room.label | default('home', true))) | string | lower | replace(' ', '_') | replace('-', '_') -%]
+[%- set _key = (_raw | list | select('in', 'abcdefghijklmnopqrstuvwxyz0123456789_') | join) or 'home' -%]
+[%- if _key in ng_air_keys %][% set _key = _key ~ '_' ~ loop.index %][% endif -%]
+[%- set _ = ng_air_keys.append(_key) -%]
+[%- endfor -%]
+[%- endif -%]

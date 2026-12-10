@@ -1,0 +1,1262 @@
+# Rendered from the Domosenso catalog, component ramka (templates/ramka-preview.lang.yaml.j2),
+# language en. Edit the inputs and render again rather than editing this file.
+#
+# Every Ramka screen in a frame of the tablet's size (1100 x 720 CSS px), with
+# the same cards as the Ramka dashboard and the live helpers, whatever the tablet shows now.
+title: "Ramka preview"
+views:
+
+  # ---- Climate ----
+  - title: "Climate"
+    path: climate
+    icon: mdi:home-thermometer
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_climate
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/climate)
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/climate"
+          sections:
+
+          # ---- Climate: ambient, music view off, page "climate" ----------------------------------
+          # Clock, current weather and a four-day forecast on top; the rooms in large type in the
+          # middle (height from the screen); temperature and humidity of every room as 7-day charts at
+          # the bottom. 8 + 184 + 8 + rooms + 8 + 248 + 8 = 100dvh less the header, if shown.
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:clock-weather-card
+                weather: weather.forecast_home
+                # SPEC-070: a screen that cannot wake, said on the wall.
+                health: binary_sensor.ramka_screen_client_problem
+                forecast: 4
+                # SPEC-056 amendment 1: the most severe weather warning in the condition line, while the
+                # weather banner is on (its setting); the floating banner stays off this page.
+                warnings: input_select.ramka_weather_banner
+                pressure: sensor.dining_air_pressure
+                grid_options: {columns: full, rows: 3}
+          - type: grid
+            column_span: 3
+            cards:
+              # The widgets picked on the settings page (sensor.ramka_climate_rooms), its first `slots`,
+              # an empty one an empty tile; these until the seed has set it. With the threshold-based
+              # colours on, the values take their comfort ranges' colours (within: the neutral colour) and
+              # an Air quality widget the Air page's limits and colours, so both views agree.
+              - type: custom:rooms-card
+                height: calc(720px - 464px)
+                columns: 5
+                entity: sensor.ramka_climate_rooms
+                slots: input_number.ramka_climate_slots
+                thresholds: input_boolean.ramka_climate_thresholds
+                neutral_color: input_select.ramka_climate_color_neutral
+                air_colors: {good: input_select.ramka_air_color_good, fair: input_select.ramka_air_color_fair, poor: input_select.ramka_air_color_poor}
+                air_limits:
+                  co2: ['input_number.ramka_air_co2_raised', 'input_number.ramka_air_co2_high']
+                  pm2_5: ['input_number.ramka_air_pm2_5_raised', 'input_number.ramka_air_pm2_5_high']
+                rooms:
+                  - name: "Living room"
+                    color: 1
+                    temperature: sensor.living_room_temperature
+                    humidity: sensor.living_room_humidity
+                  - name: "Dining"
+                    color: 2
+                    temperature: sensor.dining_air_temperature
+                    humidity: sensor.dining_air_humidity
+                  - name: "Kitchen"
+                    color: 3
+                    temperature: sensor.kitchen_temperature
+                    humidity: sensor.kitchen_humidity
+                  - name: "Office"
+                    color: 4
+                    temperature: sensor.office_temperature
+                    humidity: sensor.office_humidity
+                  - name: "Bedroom"
+                    color: 5
+                    temperature: sensor.bedroom_temperature
+                    humidity: sensor.bedroom_humidity
+                  - name: "Kids' room"
+                    color: 6
+                    temperature: sensor.kids_room_temperature
+                    humidity: sensor.kids_room_humidity
+                  - name: "Hall"
+                    color: 7
+                    temperature: sensor.hall_temperature
+                    humidity: sensor.hall_humidity
+                grid_options: {columns: full, rows: auto}
+          - type: grid
+            column_span: 3
+            cards:
+              # Every room plus outside, overlaid as daily means over the last 7 days, in the order of
+              # their colours (statistics-graph colours its series by position, the theme's series
+              # colours match the room tiles'). No min/max band, no legend. Humidity on the left,
+              # temperature on the right. Outside is dashed and thicker than the rooms (line-style-card;
+              # statistics-graph has no per-series style).
+              - type: custom:line-style-card
+                line_styles:
+                  sensor.outside_humidity: {width: 3, type: [8, 5]}
+                # The settings page's rooms (its first `slots` places, spacers skipped), their extra
+                # readings in the rooms' colours, then outside; the entities below until the seed has
+                # set them.
+                rooms:
+                  entity: sensor.ramka_climate_rooms
+                  slots: input_number.ramka_climate_slots
+                  key: extra
+                  after: [{entity: sensor.outside_humidity, name: "Outside"}]
+                grid_options: {columns: 18, rows: 4}
+                card:
+                  type: statistics-graph
+                  entities:
+                    - entity: sensor.living_room_humidity
+                      name: "Living room"
+                    - entity: sensor.dining_air_humidity
+                      name: "Dining"
+                    - entity: sensor.kitchen_humidity
+                      name: "Kitchen"
+                    - entity: sensor.office_humidity
+                      name: "Office"
+                    - entity: sensor.bedroom_humidity
+                      name: "Bedroom"
+                    - entity: sensor.kids_room_humidity
+                      name: "Kids' room"
+                    - entity: sensor.hall_humidity
+                      name: "Hall"
+                    - entity: sensor.outside_humidity
+                      name: "Outside"
+                  stat_types: [mean]
+                  period: day
+                  days_to_show: 7
+                  chart_type: line
+                  hide_legend: true
+              - type: custom:line-style-card
+                line_styles:
+                  sensor.outside_temperature: {width: 3, type: [8, 5]}
+                # The settings page's rooms (its first `slots` places, spacers skipped), their main
+                # readings in the rooms' colours, then outside; the entities below until the seed has
+                # set them.
+                rooms:
+                  entity: sensor.ramka_climate_rooms
+                  slots: input_number.ramka_climate_slots
+                  key: main
+                  after: [{entity: sensor.outside_temperature, name: "Outside"}]
+                grid_options: {columns: 18, rows: 4}
+                card:
+                  type: statistics-graph
+                  entities:
+                    - entity: sensor.living_room_temperature
+                      name: "Living room"
+                    - entity: sensor.dining_air_temperature
+                      name: "Dining"
+                    - entity: sensor.kitchen_temperature
+                      name: "Kitchen"
+                    - entity: sensor.office_temperature
+                      name: "Office"
+                    - entity: sensor.bedroom_temperature
+                      name: "Bedroom"
+                    - entity: sensor.kids_room_temperature
+                      name: "Kids' room"
+                    - entity: sensor.hall_temperature
+                      name: "Hall"
+                    - entity: sensor.outside_temperature
+                      name: "Outside"
+                  stat_types: [mean]
+                  period: day
+                  days_to_show: 7
+                  chart_type: line
+                  hide_legend: true
+
+  # ---- Air ----
+  - title: "Air"
+    path: air
+    icon: mdi:air-filter
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_air
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/air)
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/air"
+          # SPEC-056 amendment 1: the weather banner floating over the screen, as on the tablet: over
+          # the ambient screens but the Climate page (its weather widget says it) and the now-playing
+          # screen; here whatever the tablet's mode, to be looked at on every screen.
+          layers:
+            - type: custom:weather-banner-card
+              style: input_select.ramka_weather_banner
+              seconds: input_number.ramka_weather_banner_s
+              awnings: binary_sensor.awnings_wind
+          sections:
+
+          # ---- Air quality: ambient, music view off, page "air" ----------------------------------
+          # air-card: the score and four readings, coloured good / fair / poor in the Air page's colours
+          # (its three colour selects, read live). Limits: CO₂ 800 /
+          # 1200 ppm (ventilation rules of thumb), PM2.5 15 / 35 µg/m³ (WHO 2021 24-hour guideline,
+          # then the old US 24-hour limit), VOC and NOx on Sensirion's index scales (100 and 1 are the
+          # room's normal). Below them the last 24 h of CO₂ and PM2.5, 5-minute means. The settings
+          # dashboard's Air page switches each tile (show:) and moves its two limits, read live; the
+          # literal is the default, kept while a helper is unusable (SPEC-021 amendment 1).
+          # 8 + air + 8 + 248 + 8 = 100dvh less the header, if shown. With several rooms (0.19.0) the two
+          # grids repeat per room, titled with the room's label, each shown on its own page.
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:air-card
+                height: calc(720px - 272px)
+                lang: en
+                colors: {good: input_select.ramka_air_color_good, fair: input_select.ramka_air_color_fair, poor: input_select.ramka_air_color_poor}
+                score:
+                  name: "Air quality"
+                  entity: sensor.dining_air_quality_score
+                  unit: /100
+                  higher_is_better: true
+                  show: input_boolean.ramka_air_score
+                  levels:
+                    - [{entity: input_number.ramka_air_score_fair, default: 80}, "good" ]
+                    - [{entity: input_number.ramka_air_score_poor, default: 60}, "fair" ]
+                    - [0, "poor" ]
+                tiles:
+                  - name: CO₂
+                    entity: sensor.dining_air_carbon_dioxide
+                    unit: ppm
+                    show: input_boolean.ramka_air_co2
+                    levels:
+                      - [{entity: input_number.ramka_air_co2_raised, default: 800}, "fine" ]
+                      - [{entity: input_number.ramka_air_co2_high, default: 1200}, "ventilate soon" ]
+                      - [null, "ventilate" ]
+                  - name: PM2.5
+                    entity: sensor.dining_air_pm2_5
+                    unit: µg/m³
+                    digits: 1
+                    show: input_boolean.ramka_air_pm2_5
+                    levels:
+                      - [{entity: input_number.ramka_air_pm2_5_raised, default: 15}, "fine" ]
+                      - [{entity: input_number.ramka_air_pm2_5_high, default: 35}, "fair" ]
+                      - [null, "poor" ]
+                  - name: VOC
+                    entity: sensor.dining_air_voc_index
+                    show: input_boolean.ramka_air_voc
+                    levels:
+                      - [{entity: input_number.ramka_air_voc_raised, default: 150}, "normal" ]
+                      - [{entity: input_number.ramka_air_voc_high, default: 250}, "fair" ]
+                      - [null, "poor" ]
+                  - name: NOx
+                    entity: sensor.dining_air_nox_index
+                    show: input_boolean.ramka_air_nox
+                    levels:
+                      - [{entity: input_number.ramka_air_nox_raised, default: 20}, "normal" ]
+                      - [{entity: input_number.ramka_air_nox_high, default: 150}, "fair" ]
+                      - [null, "poor" ]
+                grid_options: {columns: full, rows: auto}
+          - type: grid
+            column_span: 3
+            cards:
+              # Five-minute means from the long-term statistics, not the raw history: a sensor that
+              # reports every second draws a saw.
+              - type: statistics-graph
+                entities:
+                  - entity: sensor.dining_air_carbon_dioxide
+                    name: CO₂
+                stat_types: [mean]
+                period: 5minute
+                days_to_show: 1
+                chart_type: line
+                hide_legend: true
+                grid_options:
+                  columns: 18
+                  rows: 4
+              - type: statistics-graph
+                entities:
+                  - entity: sensor.dining_air_pm2_5
+                    name: PM2.5
+                stat_types: [mean]
+                period: 5minute
+                days_to_show: 1
+                chart_type: line
+                hide_legend: true
+                grid_options:
+                  columns: 18
+                  rows: 4
+
+  # ---- Plants ----
+  - title: "Plants"
+    path: plants
+    icon: mdi:flower
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_plants
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/plants)
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/plants"
+          # SPEC-056 amendment 1: the weather banner floating over the screen, as on the tablet: over
+          # the ambient screens but the Climate page (its weather widget says it) and the now-playing
+          # screen; here whatever the tablet's mode, to be looked at on every screen.
+          layers:
+            - type: custom:weather-banner-card
+              style: input_select.ramka_weather_banner
+              seconds: input_number.ramka_weather_banner_s
+              awnings: binary_sensor.awnings_wind
+          sections:
+
+          # ---- Plants: ambient, music view off, page "plants" ------------------------------------
+          # plants-card (SPEC-022): pages of plants_per_page tiles with photo, state, action and a
+          # 7-day moisture line, the ones that need something first. `plants: discover` finds the
+          # plants the plants component marks and reads their bands from them; a list gives defaults
+          # plus per-plant overrides (the plant entity does not expose them).
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:plants-card
+                height: calc(720px - 16px)
+                per_page: input_number.ramka_plants_per_page
+                page_s: input_number.ramka_plants_page_s
+                # The page on screen, turned by the ambient loop and the sideways swipes (SPEC-026).
+                page: input_number.ramka_plants_page
+                defaults: {"min_moisture": 15, "max_moisture": 60, "min_conductivity": 350, "max_conductivity": 2000, "min_brightness": 500}
+                plants:
+                  - {"entity": "plant.monstera", "room": "Living room"}
+                  - {"entity": "plant.ficus", "room": "Office"}
+                  - {"entity": "plant.basil", "room": "Kitchen", "min_brightness": 1000}
+                grid_options: {columns: full, rows: auto}
+
+  # ---- Photos ----
+  - title: "Photos"
+    path: photos
+    icon: mdi:image-multiple
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_photos
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/photos)
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/photos"
+          # SPEC-056 amendment 1: the weather banner floating over the screen, as on the tablet: over
+          # the ambient screens but the Climate page (its weather widget says it) and the now-playing
+          # screen; here whatever the tablet's mode, to be looked at on every screen.
+          layers:
+            - type: custom:weather-banner-card
+              style: input_select.ramka_weather_banner
+              seconds: input_number.ramka_weather_banner_s
+              awnings: binary_sensor.awnings_wind
+          sections:
+
+          # ---- Photos: ambient, music view off, page "photos" ------------------------------------
+          # photo-frame-card draws the photo image as a full-screen layer (edge to edge, with a
+          # cross-fade); the card itself takes no row. It reads the same conditions as this section's
+          # visibility, because a hidden section keeps its cards connected.
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:photo-frame-card
+                entity: image.ramka_photo
+                fade: 1200
+                fit: contain          # the whole photo; square and portrait ones get black margins
+                blur_background: false
+                path_entity: input_text.ramka_photo
+                caption_levels_entity: input_select.ramka_photo_caption_levels
+                index: "/local/ramka/index.json"
+                # In the preview the layer stays inside the frame and shows whatever the Ramka shows.
+                contained: true
+                grid_options: {columns: full, rows: 1}
+
+  # ---- Status ----
+  - title: "Status"
+    path: status
+    icon: mdi:list-status
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_status
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/status)
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/status"
+          # SPEC-056 amendment 1: the weather banner floating over the screen, as on the tablet: over
+          # the ambient screens but the Climate page (its weather widget says it) and the now-playing
+          # screen; here whatever the tablet's mode, to be looked at on every screen.
+          layers:
+            - type: custom:weather-banner-card
+              style: input_select.ramka_weather_banner
+              seconds: input_number.ramka_weather_banner_s
+              awnings: binary_sensor.awnings_wind
+          sections:
+
+          # ---- Status: ambient, music view off, page "status" ------------------------------------
+          # Status tiles in large type. A power meter or a dishwasher can open a detail view.
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:status-card
+                height: calc(720px - 16px)
+                columns: 4
+                lang: en
+                items:
+                  - name: "3D printer"
+                    entity: "sensor.printer_print_status"
+                    printer: {"entity": "sensor.printer_print_status", "label": "3D printer", "remaining": "sensor.printer_remaining_time", "task": "sensor.printer_task_name"}
+                  - name: "Living room"
+                    entity: cover.awning_living_room
+                    icon: mdi:awning-outline
+                    states: {open: "Extended", closed: "Retracted", opening: "Extending", closing: "Retracting"}
+                  - name: "Kitchen"
+                    entity: cover.awning_kitchen
+                    icon: mdi:awning-outline
+                    states: {open: "Extended", closed: "Retracted", opening: "Extending", closing: "Retracting"}
+                  - name: "Balcony door"
+                    entity: binary_sensor.balcony_door_contact
+                    icon: mdi:door
+                    states: {"on": "Open", "off": "Closed"}
+                    active: ["on"]
+                  - name: "Living room"
+                    entity: light.living_room
+                    kind: light
+                  - name: "Dining"
+                    entity: light.dining
+                    kind: light
+                  - name: "Kitchen"
+                    entity: light.kitchen
+                    kind: light
+                  - name: "Office"
+                    entity: light.office
+                    kind: light
+                  - name: "Bedroom"
+                    entity: light.bedroom
+                    kind: light
+                  - name: "Kids' room"
+                    entity: light.kids_room
+                    kind: light
+                  - name: "Hall"
+                    entity: light.hall
+                    kind: light
+                  - name: "Media power"
+                    entity: sensor.media_plug_power
+                    icon: mdi:flash-outline
+                    decimals: 0
+                    history: true
+                  - name: "Office desk"
+                    entity: sensor.office_desk_power
+                    icon: mdi:flash-outline
+                    decimals: 0
+                    history: true
+                  - name: "Front door"
+                    entity: lock.front_door
+                    icon: mdi:lock-outline
+                    states: {locked: "Locked", unlocked: "Unlocked", unlocking: "Unlocking", locking: "Locking", jammed: "Jammed"}
+                grid_options: {columns: full, rows: auto}
+
+  # ---- Calendar ----
+  - title: "Calendar"
+    path: calendar
+    icon: mdi:calendar
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_calendar
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/calendar)
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/calendar"
+          sections:
+
+          # ---- Calendar: from the calendar button on the controls --------------------------------
+          # agenda-card: today large on the left, the next six days beside it.
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:agenda-card
+                entities:
+                  - calendar.family
+                days: 7
+                height: calc(720px - 16px)
+                grid_options: {columns: full, rows: 1}
+
+  # ---- Controls ----
+  - title: "Controls"
+    path: controls
+    icon: mdi:gesture-tap
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/controls"
+          # The controls' weather warnings button and its list, as on the tablet.
+          layers:
+            - type: custom:weather-warnings-card
+          sections:
+
+          # ---- Controls: a wave near the tablet, three columns under the hand --------------------
+          # Music (the player while it plays or pauses, a single "turn on" tile when it is off), the
+          # awnings, the room lights with one "all off" button. No scenes, no lock. Every light and
+          # awning tile has an inert, greyed twin shown while the entity is unavailable.
+          - type: grid
+            cards:
+              - type: heading
+                heading: "Music"
+              - type: media-control
+                entity: media_player.living_room_speaker
+                visibility: &player_on
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: "off"}
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: [unknown, unavailable]}
+              # Everything under the player is one row high so the column fits under the artwork.
+              # tap-button-card rather than button cards, which take two rows whatever grid_options
+              # say, or tiles, which take half the column at the least.
+              - type: custom:tap-button-card
+                name: "Previous"
+                icon: mdi:skip-previous
+                taps: 1
+                action: media_player.media_previous_track
+                target: {entity_id: media_player.living_room_speaker}
+                columns: 4
+                rows: 1
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: "off"}
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Pause"
+                icon: mdi:pause
+                taps: 1
+                action: media_player.media_pause
+                target: {entity_id: media_player.living_room_speaker}
+                columns: 4
+                rows: 1
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state: playing}
+              - type: custom:tap-button-card
+                name: "Play"
+                icon: mdi:play
+                taps: 1
+                action: media_player.media_play
+                target: {entity_id: media_player.living_room_speaker}
+                columns: 4
+                rows: 1
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: playing}
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: "off"}
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Next"
+                icon: mdi:skip-next
+                taps: 1
+                action: media_player.media_next_track
+                target: {entity_id: media_player.living_room_speaker}
+                columns: 4
+                rows: 1
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: "off"}
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: [unknown, unavailable]}
+              # Volume: − and + step one unit, the level as a number between them, the slider under it
+              # for big jumps.
+              - type: custom:tap-button-card
+                name: "−1"
+                icon: mdi:volume-minus
+                taps: 1
+                action: media_player.volume_down
+                target: {entity_id: media_player.living_room_speaker}
+                columns: 3
+                rows: 2
+                visibility: *player_on
+              - type: tile
+                entity: media_player.living_room_speaker
+                name: "Volume"
+                state_content: volume_level
+                vertical: false
+                tap_action: {action: none}
+                icon_tap_action: {action: none}
+                grid_options: {columns: 6, rows: 2}
+                visibility: *player_on
+                features:
+                  - type: media-player-volume-slider
+              - type: custom:tap-button-card
+                name: "+1"
+                icon: mdi:volume-plus
+                taps: 1
+                action: media_player.volume_up
+                target: {entity_id: media_player.living_room_speaker}
+                columns: 3
+                rows: 2
+                visibility: *player_on
+              - type: tile
+                entity: media_player.living_room_speaker
+                name: "Standby"
+                icon: mdi:power-standby
+                hide_state: true
+                tap_action: &standby
+                  action: perform-action
+                  perform_action: media_player.turn_off
+                  target:
+                    entity_id: media_player.living_room_speaker
+                icon_tap_action: *standby
+                grid_options: {columns: 6, rows: 1}
+                visibility: *player_on
+              # The calendar beside standby while the player is on; full width (below) while it is not.
+              # Neither while the calendar view is switched off (input_boolean.ramka_page_calendar).
+              - type: tile
+                entity: calendar.family
+                name: "Calendar"
+                icon: mdi:calendar-month
+                hide_state: true
+                tap_action: &show_calendar
+                  action: perform-action
+                  perform_action: script.ramka_show_calendar
+                icon_tap_action: *show_calendar
+                grid_options: {columns: 6, rows: 1}
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: "off"}
+                  - {condition: state, entity: media_player.living_room_speaker, state_not: [unknown, unavailable]}
+                  - {condition: state, entity: input_boolean.ramka_page_calendar, state: "on"}
+                  - {condition: state, entity: calendar.family, state_not: [unknown, unavailable]}
+              # Controls on approach (radar) on/off; off means a tap only. Always shown.
+              - type: tile
+                entity: input_boolean.ramka_near_enabled
+                name: "Controls on approach"
+                icon: mdi:hand-wave
+                tap_action: {action: toggle}
+                icon_tap_action: {action: toggle}
+                grid_options: {columns: 8, rows: 1}
+              # The way out of the kiosk, in the radar toggle's row: a tap opens exit_left (the
+              # Overview, with the sidebar), a long press this dashboard with kiosk-mode off.
+              - type: custom:tap-button-card
+                name: "Exit"
+                icon: mdi:exit-to-app
+                taps: 1
+                navigate: "/lovelace/0"
+                hold_navigate: "/dashboard-ramka/ramka?disable_km"
+                columns: 4
+                rows: 1
+              - type: tile
+                entity: calendar.family
+                name: "Calendar"
+                icon: mdi:calendar-month
+                hide_state: true
+                tap_action: *show_calendar
+                icon_tap_action: *show_calendar
+                grid_options: {columns: 12, rows: 1}
+                visibility:
+                  - condition: or
+                    conditions:
+                      - {condition: state, entity: media_player.living_room_speaker, state: "off"}
+                      - {condition: state, entity: media_player.living_room_speaker, state: [unknown, unavailable]}
+                  - {condition: state, entity: input_boolean.ramka_page_calendar, state: "on"}
+                  - {condition: state, entity: calendar.family, state_not: [unknown, unavailable]}
+              - type: button
+                name: "Calendar (unreachable)"
+                icon: mdi:calendar-month
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 12, rows: 1}
+                visibility:
+                  - {condition: state, entity: input_boolean.ramka_page_calendar, state: "on"}
+                  - {condition: state, entity: calendar.family, state: [unknown, unavailable]}
+              - type: button
+                name: "Turn on the player"
+                icon: mdi:speaker
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: media_player.turn_on
+                  target:
+                    entity_id: media_player.living_room_speaker
+                grid_options: {columns: 12, rows: 3}
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state: "off"}
+              # Off at the mains (or unreachable): nothing to switch on from here.
+              - type: button
+                name: "Player (unreachable)"
+                icon: mdi:speaker
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 12, rows: 3}
+                visibility:
+                  - {condition: state, entity: media_player.living_room_speaker, state: [unknown, unavailable]}
+          - type: grid
+            cards:
+              - type: heading
+                heading: "Awnings"
+              # Every awning button acts on one tap (a double tap did not work on the tablet).
+              - type: tile
+                entity: cover.awning_living_room
+                name: "Living room"
+                tap_action: {action: none}
+                icon_tap_action: {action: none}
+                grid_options: {columns: 12, rows: 1}
+                visibility:
+                  - {condition: state, entity: cover.awning_living_room, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Extend"
+                icon: mdi:arrow-expand-horizontal
+                taps: 1
+                action: cover.open_cover
+                target: {entity_id: cover.awning_living_room}
+                columns: 4
+                visibility:
+                  - {condition: state, entity: cover.awning_living_room, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Stop"
+                icon: mdi:stop
+                taps: 1
+                action: cover.stop_cover
+                target: {entity_id: cover.awning_living_room}
+                columns: 4
+                visibility:
+                  - {condition: state, entity: cover.awning_living_room, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Retract"
+                icon: mdi:arrow-collapse-horizontal
+                taps: 1
+                action: cover.close_cover
+                target: {entity_id: cover.awning_living_room}
+                columns: 4
+                visibility:
+                  - {condition: state, entity: cover.awning_living_room, state_not: [unknown, unavailable]}
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Living room (unreachable)"
+                icon: mdi:awning
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 12}
+                visibility:
+                  - {condition: state, entity: cover.awning_living_room, state: [unknown, unavailable]}
+              - type: tile
+                entity: cover.awning_kitchen
+                name: "Kitchen"
+                tap_action: {action: none}
+                icon_tap_action: {action: none}
+                grid_options: {columns: 12, rows: 1}
+                visibility:
+                  - {condition: state, entity: cover.awning_kitchen, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Extend"
+                icon: mdi:arrow-expand-horizontal
+                taps: 1
+                action: cover.open_cover
+                target: {entity_id: cover.awning_kitchen}
+                columns: 4
+                visibility:
+                  - {condition: state, entity: cover.awning_kitchen, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Stop"
+                icon: mdi:stop
+                taps: 1
+                action: cover.stop_cover
+                target: {entity_id: cover.awning_kitchen}
+                columns: 4
+                visibility:
+                  - {condition: state, entity: cover.awning_kitchen, state_not: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Retract"
+                icon: mdi:arrow-collapse-horizontal
+                taps: 1
+                action: cover.close_cover
+                target: {entity_id: cover.awning_kitchen}
+                columns: 4
+                visibility:
+                  - {condition: state, entity: cover.awning_kitchen, state_not: [unknown, unavailable]}
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Kitchen (unreachable)"
+                icon: mdi:awning
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 12}
+                visibility:
+                  - {condition: state, entity: cover.awning_kitchen, state: [unknown, unavailable]}
+              - type: custom:tap-button-card
+                name: "Extend all"
+                icon: mdi:arrow-expand-horizontal
+                taps: 1
+                action: cover.open_cover
+                target:
+                  entity_id: ["cover.awning_living_room", "cover.awning_kitchen"]
+                columns: 6
+                rows: 2
+              - type: custom:tap-button-card
+                name: "Retract all"
+                icon: mdi:arrow-collapse-horizontal
+                taps: 1
+                action: cover.close_cover
+                target:
+                  entity_id: ["cover.awning_living_room", "cover.awning_kitchen"]
+                columns: 6
+                rows: 2
+
+              - type: heading
+                heading: "Shortcuts"
+              - type: button
+                entity: button.hall_gate_remote_garage
+                name: "Garage"
+                icon: mdi:garage-variant
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.hall_gate_remote_garage
+                  confirmation:
+                    text: "Garage: are you sure?"
+                hold_action: {action: none}
+                grid_options: {columns: 6, rows: 2}
+                visibility:
+                  - {condition: state, entity: button.hall_gate_remote_garage, state_not: unavailable}
+              # The same action greyed out and inert while its entity cannot be reached.
+              - type: tile
+                entity: button.hall_gate_remote_garage
+                name: "Garage (unreachable)"
+                hide_state: true
+                color: disabled
+                tap_action: {action: none}
+                icon_tap_action: {action: none}
+                grid_options: {columns: 6, rows: 2}
+                visibility:
+                  - {condition: state, entity: button.hall_gate_remote_garage, state: unavailable}
+              - type: button
+                entity: scene.movie_night
+                name: "Movie night"
+                icon: mdi:palette-outline
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: scene.turn_on
+                  target:
+                    entity_id: scene.movie_night
+                hold_action: {action: none}
+                grid_options: {columns: 6, rows: 2}
+                visibility:
+                  - {condition: state, entity: scene.movie_night, state_not: unavailable}
+              # The same action greyed out and inert while its entity cannot be reached.
+              - type: tile
+                entity: scene.movie_night
+                name: "Movie night (unreachable)"
+                hide_state: true
+                color: disabled
+                tap_action: {action: none}
+                icon_tap_action: {action: none}
+                grid_options: {columns: 6, rows: 2}
+                visibility:
+                  - {condition: state, entity: scene.movie_night, state: unavailable}
+          - type: grid
+            cards:
+              - type: heading
+                heading: "Lights"
+              - type: tile
+                entity: light.living_room
+                name: "Living room"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.living_room, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Living room (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.living_room, state: [unknown, unavailable]}
+              - type: tile
+                entity: light.dining
+                name: "Dining"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.dining, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Dining (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.dining, state: [unknown, unavailable]}
+              - type: tile
+                entity: light.kitchen
+                name: "Kitchen"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.kitchen, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Kitchen (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.kitchen, state: [unknown, unavailable]}
+              - type: tile
+                entity: light.office
+                name: "Office"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.office, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Office (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.office, state: [unknown, unavailable]}
+              - type: tile
+                entity: light.bedroom
+                name: "Bedroom"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.bedroom, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Bedroom (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.bedroom, state: [unknown, unavailable]}
+              - type: tile
+                entity: light.kids_room
+                name: "Kids' room"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.kids_room, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Kids' room (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.kids_room, state: [unknown, unavailable]}
+              - type: tile
+                entity: light.hall
+                name: "Hall"
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.hall, state_not: [unknown, unavailable]}
+                features:
+                  - type: light-brightness
+              # The same tile greyed out and inert while the device cannot be reached.
+              - type: button
+                name: "Hall (unreachable)"
+                icon: mdi:lightbulb
+                show_state: false
+                color: disabled
+                tap_action: {action: none}
+                hold_action: {action: none}
+                double_tap_action: {action: none}
+                grid_options: {columns: 6}
+                visibility:
+                  - {condition: state, entity: light.hall, state: [unknown, unavailable]}
+              # With a scene: one call (a Hue bridge takes one command per second per group, so one
+              # scene beats a call per room); without one, light.turn_off on every room.
+              - type: custom:tap-button-card
+                name: "All off"
+                icon: mdi:lightbulb-group-off-outline
+                taps: 1
+                action: scene.turn_on
+                target:
+                  entity_id: scene.all_lights_off
+                columns: 12
+                rows: 2
+
+  # ---- Music ----
+  - title: "Music"
+    path: music
+    icon: mdi:music
+    type: panel
+    background: "#000000"
+    cards:
+    - type: vertical-stack
+      cards:
+        # While the page switch is off the Ramka leaves this screen out: a banner over the frame.
+        - type: conditional
+          conditions:
+            - condition: state
+              entity: input_boolean.ramka_page_music
+              state: "off"
+          card:
+            type: markdown
+            content: |-
+              <ha-alert alert-type="warning">This view is switched off: the Ramka leaves it out.</ha-alert>
+
+              [Settings for this screen](/ramka-settings/music)
+        # The music visual's fallback notice (SPEC-025), as on the settings page: the now-playing
+        # card in the frame then draws Classic on its own.
+        - type: conditional
+          conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown, "—"]} ]
+          card:
+            type: markdown
+            content: "<ha-alert alert-type=\"info\">No sensor is selected: this visual cannot work. The Ramka shows Classic.</ha-alert>"
+        - type: conditional
+          conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_spectrum, state_not: "on"} ]
+          card:
+            type: markdown
+            content: "<ha-alert alert-type=\"info\">This sensor gives no spectrum data. The Ramka shows Classic.</ha-alert>"
+        - type: conditional
+          conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_level, state_not: "on"} ]
+          card:
+            type: markdown
+            content: "<ha-alert alert-type=\"info\">This sensor gives no level data. The Ramka shows Classic.</ha-alert>"
+        - type: conditional
+          conditions: [ {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}, {condition: state, entity: sensor.music_spectrum, state: unavailable}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}, {condition: state, entity: sensor.music_level, state: unavailable}]}]}]} ]
+          card:
+            type: markdown
+            content: "<ha-alert alert-type=\"info\">The sensor is offline: the Ramka shows Classic until data arrives.</ha-alert>"
+        # The sections of the screen, laid out as the Ramka's sections view lays them out, in a box
+        # of the screen's size, scaled down to fit a narrower browser; the link to the settings page
+        # under it. The blocks write their sections for a list at six spaces: indented by four here.
+        - type: custom:screen-frame-card
+          width: 1100
+          height: 720
+          background: "#000000"
+          link:
+            label: "Settings for this screen"
+            path: "/ramka-settings/music"
+          # SPEC-056 amendment 1: the weather banner floating over the screen, as on the tablet: over
+          # the ambient screens but the Climate page (its weather widget says it) and the now-playing
+          # screen; here whatever the tablet's mode, to be looked at on every screen.
+          layers:
+            - type: custom:weather-banner-card
+              style: input_select.ramka_weather_banner
+              seconds: input_number.ramka_weather_banner_s
+              awnings: binary_sensor.awnings_wind
+          sections:
+          # ---- Now playing: ambient while the media player plays ---------------------------------
+          # Readable from across the room: now-playing-card draws artwork, title, artist, album, a
+          # live progress bar and the volume in large type; below it the time, the weather and, with
+          # a mains meter, the player's draw.
+          - type: grid
+            column_span: 3
+            cards:
+              - type: custom:now-playing-card
+                entity: media_player.living_room_speaker
+                wave: true
+                # The room's music in the strip instead of the wave (0.4.0), as the select picks it,
+                # while the live switch is on (SPEC-025 amendment 1). With it off (Classic), or until the
+                # visual's card is loaded, the card draws its own wave; wave: true stays so the strip
+                # keeps its place while it switches.
+                visual:
+                  select: input_select.ramka_music_visual
+                  live: input_boolean.ramka_music_live
+                  spectrum:
+                    type: custom:ambient-wave-card
+                    source: {"kind": "spectrum", "entity": "sensor.music_spectrum", "offset": "sensor.music_spl_offset"}
+                    active: binary_sensor.ramka_media_playing
+                    fallback: classic
+                    flavour: "input_select.ramka_music_spectrum_flavour"
+                    fps: "input_number.ramka_music_fps"
+                    colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_spectrum_neutral_db", "hot": "input_number.ramka_music_spectrum_hot_db"}
+                    dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+                    style: {"line_width": "input_number.ramka_music_line_width_px"}
+                    look: "sensor.ramka_music_look"
+                    loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+                  level:
+                    type: custom:ambient-wave-card
+                    source: {"kind": "scalar", "entity": "sensor.music_level"}
+                    active: binary_sensor.ramka_media_playing
+                    fallback: classic
+                    flavour: "input_select.ramka_music_level_flavour"
+                    fps: "input_number.ramka_music_fps"
+                    colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_level_neutral_db", "hot": "input_number.ramka_music_level_hot_db"}
+                    dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+                    style: {"line_width": "input_number.ramka_music_line_width_px"}
+                    look: "sensor.ramka_music_look"
+                    loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+                # The card's height comes from the screen, not from grid rows: everything below it
+                # (the 4-row bottom section, 248 px, plus three 8 px paddings/gaps) is subtracted;
+                # dvh, not vh: in the Companion app's WebView 100vh includes the area under Android's
+                # bars. The header is subtracted too when it is shown: kiosk-mode sets
+                # --kiosk-header-height to 0px where it hides the header, and a browser without kiosk
+                # mode shows Home Assistant's own, --header-height high.
+                height: calc(720px - 272px)
+                grid_options: {columns: full, rows: auto}
+          # A section spanning three view columns has a 36-column grid (12 per column), so the widths
+          # below add up to 36. Rows 6 + 4 fit a 720 CSS px tall screen without scrolling.
+          - type: grid
+            column_span: 3
+            cards:
+              # Time and the weather right now, large; the built-in clock card stops at "large" and the
+              # forecast card spends its space on the coming days.
+              - type: custom:clock-weather-card
+                weather: weather.forecast_home
+                # SPEC-070: a screen that cannot wake, said on the wall.
+                health: binary_sensor.ramka_screen_client_problem
+                grid_options: {columns: 20, rows: 4}
+              # Mains draw and voltage behind the player: the two live values large, and the voltage
+              # of the last hour as a smoothed line. A tap opens their history (0.29.0).
+              - type: custom:mains-card
+                power: sensor.media_plug_power
+                voltage: sensor.media_plug_voltage
+                hours: 1
+                lang: en
+                grid_options: {columns: 16, rows: 4}

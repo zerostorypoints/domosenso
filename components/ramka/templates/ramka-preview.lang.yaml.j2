@@ -12,11 +12,19 @@
   inside the frame. No kiosk mode, no presence or rotation, no corner taps. A screen the render left
   out says which input adds it, without a frame; a screen its page switch has taken out shows a
   banner over the frame while the switch is off.
+
+  With `ng` (SPEC-072, pages plan Task 9), one more view per Ramka NG screen, path ng-<screen id>: the
+  screen's custom:ramka-app card (templates/_ng-app.jinja, the preview's variant: no reload, start
+  path or frontend select, so it never leaves the page) in a frame of the screen's size: the tablet's
+  `screen` (or 1100 x 720) for every screen but placement `hand`, which is an iPad's 1180 x 820.
+  Without `ng` nothing changes.
 #]
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- extends 'dashboard.lang.yaml.j2' -%]
 [%- set preview = true -%]
 [%- from 'music-source.j2' import music_notice, bad_path -%]
+[%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
+[%- from '_ng-app.jinja' import app_card with context -%]
 [%- block dashboard -%]
 [%- if inputs.preview_dashboard | default(true) -%]
 [%- set settings_paths = inputs.settings_paths | default({}) -%]
@@ -115,6 +123,38 @@ views:
 [%- else %][[ self.music() | indent(4) ]]
 [%- endif %]
 [%- endif %]
+[%- endfor %]
+[%- for s in ng_screens %]
+[%- set size = {'width': 1180, 'height': 820} if s.placement == 'hand' else screen %]
+[%- set ng_view_title = t('ng.admin.ng_title') ~ ': ' ~ s.label %]
+[%- set ng_settings = settings_url ~ 'ng' %]
+[%- set ng_rows = (size.height - 8) // 64 %]
+[%- set ng_icon = 'mdi:tablet-cellphone' if s.placement == 'hand' else 'mdi:tablet' %]
+
+  # ---- Ramka NG: [[ s.label ]] ----
+  # The screen's Ramka NG card, as on the screen, in a frame of its size: one section of the full
+  # width, the card as tall as the rows that fit in the frame (rows 56 px, gaps and padding 8 px).
+  - title: [[ ng_view_title | yaml ]]
+    path: ng-[[ s.id ]]
+    icon: [[ ng_icon ]]
+    type: panel
+    background: "#000000"
+    cards:
+    - type: custom:screen-frame-card
+      width: [[ size.width ]]
+      height: [[ size.height ]]
+      background: "#000000"
+      link:
+        label: [[ t('ui.preview.settings_link') | yaml ]]
+        path: [[ ng_settings | yaml ]]
+      sections:
+        - type: grid
+          column_span: 3
+          cards:
+            - [[ app_card(s, preview=true) | indent(14) ]]
+              grid_options:
+                columns: full
+                rows: [[ ng_rows | int ]]
 [%- endfor %]
 [%- endif %]
 [%- endblock %]

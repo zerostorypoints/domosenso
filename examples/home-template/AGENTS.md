@@ -79,6 +79,7 @@ is removed (`--remove-orphans`), added to the repository or listed under `unmana
 | `domosenso.yaml` | the catalog, `config_dir`, `esphome_dir`, targets, components (inputs file, languages, output paths), `local:` globs the deploy carries, extra Lovelace `resources:`, `unmanaged_on_target` |
 | `domosenso.lock` | per component: version, tag, commit, every managed file with its sha256, the Lovelace resource URLs; written by the command, committed |
 | `domosenso/<id>.inputs.yaml` | the home's values for a component |
+| recorder rule files (`recorder:` `rules` in `domosenso.yaml`) | what the recorder keeps out (`exclude`), what must stay recorded (`keep`) and what components read only live (`unrecorded_ok`); `render` writes them into `packages/domosenso_recorder.yaml`. Never put `recorder:` in `configuration.yaml` or a local package: `render` refuses it. `domosenso traffic --from-ha <target>` shows which entities load Home Assistant (SPEC-071) |
 | `domosenso/equivalence.yaml` | differences between two snapshots that are explained, each with a reason (and `after_restart: unknown` for values that only appear with the next event) |
 | `domosenso/silent.yaml` | automations that run unseen (backups, offline alerts, purges) and how each proves it is alive: `loaded_on`, `triggered_within`, `entity_fresh`; read by `verify` |
 | `.domosenso/` | not committed: catalog cache, snapshots, deploy backups |

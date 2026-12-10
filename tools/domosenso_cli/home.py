@@ -51,6 +51,7 @@ class HomeConfig:
     custom_integrations: dict[str, str] = field(default_factory=dict)
     home_inputs: Path | None = None
     id: str | None = None  # names the private folder (SPEC-035)
+    recorder: dict | None = None  # the recorder policy (SPEC-071), as written
 
     def catalog_source(self) -> str | Path:
         """A URL as written; a local path resolved against the home root (`catalog:` may be relative)."""
@@ -97,6 +98,7 @@ class HomeConfig:
             custom_integrations=dict(data.get("custom_integrations", {})),
             home_inputs=root / data["home_inputs"] if "home_inputs" in data else None,
             id=data.get("id"),
+            recorder=dict(data["recorder"]) if "recorder" in data else None,
         )
 
 

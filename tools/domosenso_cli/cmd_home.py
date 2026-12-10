@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import yaml
 
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, private
+from domosenso_cli import dev_render, inventory, private, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_short_head, is_dashboard_template, load_manifest, open_catalog, parse_spec,
     plan_outputs, sha256,
@@ -404,6 +404,11 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
     listing = inventory.path(home)
     listing_sha = file_sha(listing) if listing.is_file() else None
     wanted = inventory.expected(home, lock)
+    policy_file = recorder.path(home)
+    try:
+        policy_wanted = recorder.expected(home, lock)
+    except DomosensoError:
+        policy_wanted = None  # a failing policy: render reports it; the file reads as modified
     result: dict[str, str] = {}
     for base in (home.config_dir, home.esphome_dir):
         if not base.is_dir():
@@ -422,6 +427,8 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
                 developed = dev.get(from_root)
                 if path == listing:
                     kind = "managed" if wanted is not None and listing_sha == sha256(wanted) else "managed-modified"
+                elif path == policy_file and (policy_wanted is not None or recorder.is_stamped(path)):
+                    kind = "managed" if policy_wanted is not None and file_sha(path) == sha256(policy_wanted) else "managed-modified"
                 elif record is not None and record.layer == "instance":
                     kind = "instance"
                 elif developed is not None and developed.get("layer") == "instance":

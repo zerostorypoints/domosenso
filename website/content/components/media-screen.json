@@ -1,0 +1,66 @@
+{
+  "outcome": "Put album art, track details and listening views on a browser screen across the room.",
+  "categories": [
+    "media-display"
+  ],
+  "hardware": "none",
+  "ui": "own",
+  "deviceIds": [],
+  "setup": [
+    "Choose an existing Home Assistant media player. Add optional sound or listening-history sensors for the views you want.",
+    "Render the display and settings dashboards, register them in Home Assistant and open the display in a compatible browser.",
+    "Use the settings dashboard to choose the layout and rotation. To list it on Screen Host, use the published screen content sensor."
+  ],
+  "views": [],
+  "id": "media-screen",
+  "version": "0.4.1",
+  "sourceCommit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+  "evidencePaths": [
+    "components/media-screen/README.md",
+    "components/media-screen/component.yaml"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Now playing",
+        "headline": "Read the track from across the room",
+        "detail": "The browser dashboard puts the cover, title and artist on a screen beside the stereo.",
+        "values": [
+          {
+            "label": "Layout",
+            "value": "Sleeve"
+          },
+          {
+            "label": "Track",
+            "value": "Late light"
+          },
+          {
+            "label": "Artist",
+            "value": "Demo artist"
+          }
+        ],
+        "level": 60
+      },
+      {
+        "label": "Diary",
+        "headline": "See the shape of a listening day",
+        "detail": "The Diary layout uses a recorded playing sensor to show listening over the day.",
+        "values": [
+          {
+            "label": "Layout",
+            "value": "Diary"
+          },
+          {
+            "label": "Range",
+            "value": "24 h"
+          },
+          {
+            "label": "Listening",
+            "value": "2 h 15 min"
+          }
+        ],
+        "level": 35
+      }
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "outcome": "See what is playing and adjust playback from a wide touch display beside the stereo.",
+  "categories": [
+    "media-display"
+  ],
+  "hardware": "required",
+  "ui": "own",
+  "deviceIds": [],
+  "setup": [
+    "Use the named ESP32-P4 board and 1920 × 480 touch panel. Follow the release wiring and power diagrams, including the Wi-Fi antenna.",
+    "Add the component with your own bar ID. Prepare the factory flash with ESPHome 2026.11.2, then load the device configuration and adopt the ESPHome node.",
+    "Install DomoSenso Frame 0.8.0 through HACS. Map the matching bar ID and media player. Add HiFiSync and the radar only for the features you need."
+  ],
+  "views": [],
+  "id": "music-bar",
+  "version": "0.1.1",
+  "sourceCommit": "cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb",
+  "evidencePaths": [
+    "components/music-bar/README.md",
+    "components/music-bar/component.yaml"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Now playing",
+        "headline": "Put playback controls beside the stereo",
+        "detail": "Home Assistant supplies track data and handles playback commands from the bar.",
+        "values": [
+          {
+            "label": "Display",
+            "value": "1920 × 480"
+          },
+          {
+            "label": "Player",
+            "value": "Living room"
+          },
+          {
+            "label": "Volume",
+            "value": "32%"
+          }
+        ],
+        "level": 60
+      },
+      {
+        "label": "With room view",
+        "headline": "See the system from the listening position",
+        "detail": "A configured HiFiSync room can appear alongside the track. Listener markers need the optional radar.",
+        "values": [
+          {
+            "label": "Right side",
+            "value": "HiFiSync room"
+          },
+          {
+            "label": "Radar",
+            "value": "Optional"
+          },
+          {
+            "label": "Source",
+            "value": "Home Assistant"
+          }
+        ],
+        "level": 70
+      }
+    ]
+  }
+}

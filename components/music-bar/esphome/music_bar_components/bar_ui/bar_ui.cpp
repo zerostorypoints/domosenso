@@ -458,6 +458,7 @@ void BarUI::render_right_() {
   const RightContext ctx{&this->right_model_, &this->right_values_, &this->player_, &this->strings_,
                          this->lang_ == "de" || this->lang_ == "pl", this->model_ok_};
   this->right_view_.render(this->playlist_, ctx);
+  this->playlist_.extend(this->right_view_.take_scroll_ms(), millis());
 }
 
 PlayerValues BarUI::left_values_() const {

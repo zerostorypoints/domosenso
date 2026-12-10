@@ -1,0 +1,225 @@
+// Home and Controls inside the app: availability by the hidden helper, no service on opening,
+// one service per tap, the hosted floor plan and its empty line, the swipe between the views.
+import { test, beforeEach, after } from "node:test";
+import assert from "node:assert/strict";
+import "../../testing/dom-env.mjs";
+import { registerPage, clearPages, pageOf } from "../shell/pages.js";
+import "../ramka-app.js";
+import { CONTROLS, switchesGrid } from "./controls.js";
+import { HOME } from "./home.js";
+
+const REAL = { home: pageOf("home"), controls: pageOf("controls"), settings: pageOf("settings"), ambient: pageOf("ambient") };
+
+const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
+  back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
+  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font" };
+const CONFIG = {
+  prefix: "r", lang: "en", screen: { id: "wall", label: "Wall", placement: "near", room: "living" }, helpers,
+  attention: "sensor.r_attention", weather: "weather.home", reload: "input_button.r_reload",
+  rooms: [{ id: "living", name: "Living room", temperature: "sensor.living_t", co2: "sensor.living_co2" },
+    { id: "office", name: "Office", temperature: "sensor.office_t" }],
+  devices: [{ entity: "light.living", kind: "light", label: "Living room" }, { entity: "light.office", kind: "light", label: "Office" },
+    { entity: "cover.living", kind: "cover", label: "Living room" }, { entity: "media_player.living", kind: "player", label: "Speaker" }],
+  lights: [{ entity: "light.living", label: "Ceiling", room: "living" }, { entity: "light.office", label: "Office", room: "office" }],
+  lights_all_off: "scene.all_off",
+  covers: [{ entity: "cover.living", label: "Blinds", room: "living" }],
+  timers: [{ entity: "timer.kitchen", label: "Kitchen" }],
+  media: { player: "media_player.living", label: "Speaker" },
+  floorplan: { config: { type: "custom:floorplan-card", edit: false, layers: ["climate", "plants"], layer_choice: "one" }, layers: ["climate", "plants"] },
+};
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes });
+function hassOf({ ui = "dashboard", page = "controls", hidden = "" } = {}) {
+  const calls = [];
+  const states = {
+    "input_select.r_ui": st(ui), "input_text.r_page": st(page), "input_select.r_pl": st("near"),
+    "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st("off"),
+    "input_text.r_rots": st(""), "input_text.r_hid": st(hidden), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"),
+    "sensor.r_attention": st(0, { items: [] }), "weather.home": st("fog", { temperature: -0.3 }),
+    "sensor.living_t": st("22.0"), "sensor.living_co2": st("642"), "sensor.office_t": st("21.4"),
+    "light.living": st("on", { brightness: 178 }), "light.office": st("off"), "cover.living": st("open", { current_position: 100 }),
+    "media_player.living": st("paused", { media_title: "Slow Tide", media_artist: "The Quiet Meridian", volume_level: 0.25 }),
+    "timer.kitchen": st("idle", { duration: "0:10:00" }),
+  };
+  return { language: "en", states, calls, callService: (d, s, data) => calls.push([`${d}.${s}`, data]), callWS: () => Promise.resolve({}) };
+}
+const services = (hass) => hass.calls.filter(([s]) => !s.startsWith("input_"));
+
+after(() => document.body.replaceChildren());
+beforeEach(() => {
+  clearPages();
+  for (const id of ["home", "controls", "settings"]) registerPage(id, REAL[id]);
+  document.body.replaceChildren();
+  CONTROLS.planWaitMs = 10;
+});
+
+function appOf(hass, config = CONFIG) {
+  const app = document.createElement("ramka-app");
+  app.setConfig(config);
+  document.body.append(app);
+  app.hass = hass;
+  return app;
+}
+const $ = (app, s) => app.shadowRoot.querySelector(s);
+const inner = (app, s) => [...app.shadowRoot.querySelectorAll("[data-widget]")].map((e) => e.shadowRoot?.querySelector(s)).find(Boolean);
+const click = (el) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+const rail = (app) => [...app.shadowRoot.querySelectorAll(".rail button")].map((b) => b.dataset.page ?? "ambient");
+const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+
+test("the app registers Home and Controls", () => {
+  assert.equal(REAL.home, HOME);
+  assert.equal(REAL.controls, CONTROLS);
+});
+
+test("opening Controls calls no service and shows the switches of the screen", () => {
+  const hass = hassOf();
+  const app = appOf(hass);
+  assert.equal($(app, ".top h1").textContent, "Controls");
+  assert.equal($(app, ".top p").textContent, "Only the devices chosen for this screen");
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".ctrl [data-widget]")].map((e) => e.dataset.widget), ["player", "lights", "covers", "timers"]);
+  assert.deepEqual(services(hass), []);
+  assert.deepEqual(hass.calls, []);
+  assert.deepEqual(rail(app), ["home", "controls", "settings"]);
+});
+
+test("hidden devices are absent from Controls", () => {
+  const app = appOf(hassOf({ hidden: "light.office,media_player.living,cover.living" }));
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".ctrl [data-widget]")].map((e) => e.dataset.widget), ["lights", "timers"]);
+  assert.equal(inner(app, '[data-e="light.office"]'), undefined);
+  assert.ok(inner(app, '[data-e="light.living"]'));
+  assert.equal($(app, ".ctrl").style.gridTemplateColumns, "minmax(0, 1fr) 292px");
+});
+
+test("a tile tap in Controls calls exactly one service and does not navigate", () => {
+  const hass = hassOf();
+  const app = appOf(hass);
+  click(inner(app, '[data-e="light.office"]'));
+  assert.deepEqual(hass.calls, [["light.toggle", { entity_id: "light.office" }]]);
+});
+
+test("Controls is not registered for a screen with every device hidden, nor without devices", () => {
+  const all = CONFIG.devices.map((d) => d.entity).join(",");
+  let app = appOf(hassOf({ page: "controls", hidden: all }));
+  assert.deepEqual(rail(app), ["home", "settings"]);
+  assert.equal($(app, ".top h1").textContent, "Home");
+  app.remove();
+  app = appOf(hassOf({ page: "home" }), { ...CONFIG, devices: [] });
+  assert.deepEqual(rail(app), ["home", "settings"]);
+});
+
+test("the Ambient Controls entry appears with an available Controls page", () => {
+  registerPage("ambient", REAL.ambient);
+  let app = appOf(hassOf({ ui: "ambient" }));
+  assert.ok($(app, "[data-tocontrols]"));
+  app.remove();
+  app = appOf(hassOf({ ui: "ambient", hidden: CONFIG.devices.map((d) => d.entity).join(",") }));
+  assert.equal($(app, "[data-tocontrols]"), null);
+});
+
+test("the Plan view hosts the floor plan card; not installed, a line says so", async () => {
+  const hass = hassOf({ page: "controls/plan" });
+  const app = appOf(hass);
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".seg button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
+    [["Switches", "false"], ["Plan", "true"]]);
+  assert.ok($(app, ".ctrl").hidden);
+  assert.ok($(app, ".plan").hasAttribute("data-own-swipe"), "the plan keeps its own swipes");
+  await settle();
+  assert.equal($(app, ".plan .hosted-empty")?.textContent, "The floor plan card is not installed");
+  assert.deepEqual(hass.calls, []);
+});
+
+test("the Plan view gets the floor plan card with its config and every hass", async () => {
+  class Plan extends HTMLElement { setConfig(c) { this.config = c; } }
+  if (!customElements.get("floorplan-card")) customElements.define("floorplan-card", Plan);
+  const hass = hassOf({ page: "controls/plan" });
+  const app = appOf(hass);
+  await settle();
+  const card = $(app, ".plan floorplan-card");
+  assert.ok(card);
+  assert.deepEqual(card.config, CONFIG.floorplan.config);
+  assert.equal(card.hass, hass);
+  const next = { ...hass, states: { ...hass.states, "sensor.living_t": st("22.4") } };
+  app.hass = next;
+  assert.equal(card.hass, next);
+});
+
+test("on the Plan an unrelated state change updates the hosted card but not the header or rail", async () => {
+  class Plan extends HTMLElement { setConfig(c) { this.config = c; } }
+  if (!customElements.get("floorplan-card")) customElements.define("floorplan-card", Plan);
+  const hass = hassOf({ page: "controls/plan" });
+  const app = appOf(hass);
+  await settle();
+  const card = $(app, ".plan floorplan-card");
+  const top = $(app, "header, .top, [data-top]") ?? app.shadowRoot.firstElementChild;
+  let drawn = 0;
+  const orig = app._drawChrome.bind(app);
+  app._drawChrome = (...a) => { drawn++; return orig(...a); };
+  const next = { ...hass, states: { ...hass.states, "sensor.unrelated": st("1") } };
+  app.hass = next;
+  assert.equal(card.hass, next);
+  assert.equal(drawn, 0);
+  assert.ok(top);
+});
+
+test("without a floor plan Controls has one view and no switch", () => {
+  const app = appOf(hassOf(), { ...CONFIG, floorplan: undefined });
+  assert.equal($(app, ".seg"), null);
+  assert.equal(CONTROLS.views({ config: { ...CONFIG, floorplan: undefined } }), 1);
+  assert.equal(CONTROLS.views({ config: CONFIG }), 2);
+});
+
+test("a swipe steps between Switches and Plan", () => {
+  const hass = hassOf();
+  appOf(hass);
+  CONTROLS.step(-1);
+  assert.deepEqual(hass.calls, []);
+  CONTROLS.step(1);
+  assert.deepEqual(hass.calls, [["input_text.set_value", { entity_id: "input_text.r_page", value: "controls/plan" }]]);
+});
+
+test("the Switches grid follows the cards present and the orientation", () => {
+  assert.deepEqual(switchesGrid(new Set(["player", "lights", "side"]), "landscape"),
+    { columns: "318px minmax(0, 1fr) 292px", rows: "minmax(0, 1fr)", areas: ["player lights side"] });
+  assert.deepEqual(switchesGrid(new Set(["player", "side"]), "landscape").columns, "318px minmax(0, 1fr)");
+  assert.deepEqual(switchesGrid(new Set(["player", "lights", "side"]), "portrait").areas, ["player side", "lights lights"]);
+  assert.deepEqual(switchesGrid(new Set(["lights"]), "portrait").areas, ["lights"]);
+});
+
+// ---- Home ----------------------------------------------------------------------------------------
+
+test("Home: the room's climate, air, music, its lights and blinds, the other rooms", () => {
+  const hass = hassOf({ page: "home" });
+  const app = appOf(hass);
+  assert.equal($(app, ".top h1").textContent, "Home");
+  assert.equal($(app, ".top p").textContent, "Living room");
+  assert.deepEqual([...app.shadowRoot.querySelectorAll(".body [data-widget]")].map((e) => e.dataset.widget),
+    ["inside", "co2", "playing", "lights", "rooms"]);
+  assert.ok(inner(app, '[data-e="light.living"]'));
+  assert.ok(inner(app, '[data-e="cover.living"]'));
+  assert.equal(inner(app, '[data-e="light.office"]'), undefined);        // another room's light
+  assert.deepEqual(hass.calls, []);
+});
+
+test("Home: hidden devices are absent", () => {
+  const app = appOf(hassOf({ page: "home", hidden: "cover.living" }));
+  assert.ok(inner(app, '[data-e="light.living"]'));
+  assert.equal(inner(app, '[data-e="cover.living"]'), undefined);
+});
+
+test("Home: the play button is one deliberate tap and does not open Music", () => {
+  registerPage("music", { title: () => "Music", sentence: () => "", mount: () => ({ entities: [] }) });
+  const hass = hassOf({ page: "home" });
+  const app = appOf(hass);
+  click(inner(app, ".hplay"));
+  assert.deepEqual(hass.calls, [["media_player.media_play", { entity_id: "media_player.living" }]]);
+  click(inner(app, '[data-e="cover.living"]'));
+  assert.deepEqual(hass.calls[1], ["cover.toggle", { entity_id: "cover.living" }]);
+  assert.equal(hass.calls.length, 2);
+});
+
+test("Home: a room without lights or blinds shows the photo in their place", () => {
+  const config = { ...CONFIG, lights: [], covers: [], photo: { image: "image.r_photo", path: "input_text.r_photo" } };
+  const app = appOf(hassOf({ page: "home" }), config);
+  const photo = $(app, '.body [data-widget="photo"]');
+  assert.equal(photo?.dataset.area, "devices");
+});

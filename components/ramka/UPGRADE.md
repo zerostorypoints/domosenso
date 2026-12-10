@@ -2,6 +2,186 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## Unreleased: Ramka NG Ambient Plants and Plan screens (design v15)
+
+- Two new Ambient screens for the rotation, each offered on the Settings page only when the home
+  has its source:
+  - `plants`: a tile per plant, those that need something first. The big line is "Water now" or
+    what the plant needs, in amber, else when it wants water next. The soil moisture of the last
+    7 days runs along the foot. Six a page; more pages turn by themselves and on a swipe.
+  - `plan` (with `floorplan`): the floorplan component's own card, the plan the home keeps in Home
+    Assistant, with its climate, light, plants, media and security layers at once, for looking only
+    (no Edit, zoom or chips). Beside it, "Needs doing" in words (a room's CO₂ past high, a plant that
+    needs something, an open window or door of the Status page) and Outside.
+- What a home does: render and deploy, then tick Plants or Plan under "Turn through screens" on
+  the Ramka's Settings page. No new inputs or entities.
+
+## Unreleased: Ramka NG shows the home's logo for a TV app
+
+- In Ramka NG, a track without a cover (Netflix on the TV input) shows media-screen's picture for its
+  app or source (its `source_logos`, read from `sensor.<prefix>_listening`) in Music, Ambient's music
+  screen, Controls and the mini card. The source line names the
+  source as a person does ("Apple TV", not "Amplifier · TV (Apple TV)"), from the player's own source
+  when there is no `media_source_sensor`.
+- Air: the fill under the curve follows the line itself (the hourly mean) and covers the whole area
+  under it for the hours past a limit; an hour's max no longer colours a line that stays under it.
+- What a home does: render and deploy. The logos come from media-screen (0.3.0 or newer); a home
+  without it keeps the music note.
+
+## 0.39.2 (2026-12-09): the weather banner over the music view, the sound button beside its tabs
+
+- The weather banner was hidden while HiFiSync showed its System or Room page: the banner sat inside
+  the dashboard (z-index 5), the music view is a layer of the page body (9800, its tabs 9801).
+  `custom:weather-banner-card` now draws on the page in its own layer of the page body (9850), above
+  the music view and under the timer's layer (9900), whose alarm covers it. In the preview's frames
+  (`screen-frame-card`) it stays in the frame, as before.
+- In a browser (not Frame), the timer's "enable sound here" button ran into the HiFiSync tabs at
+  the bottom centre. While the tabs are shown, the pill and the button now end before them and the
+  button wraps.
+- What a home does: `update ramka`, render and deploy. Nothing to change in the inputs.
+
+## 0.39.1 (2026-12-09): the timer shows over the music view
+
+- While the HiFiSync music view was up, it covered the timer pill and the full-screen alarm: the view
+  is a layer of the page body (z-index 9800), the timer card sat inside the dashboard (z-index 5).
+  `custom:timer-status-card` now draws the pill and the alarm in its own layer of the page body,
+  above the music view.
+- What a home does: `update ramka`, render and deploy. Nothing to change in the inputs.
+
+## 0.39.0 (2026-12-08): the timer is a tile set with arrows, and its alarm is heard (SPEC-073)
+
+- New card `custom:timer-tile-card`: each timer of the `timers` input is a tile, set with ▼/▲
+  (1 min steps to 10 min, 5 min to an hour, 15 min to 3 h), with Start, Pause, Resume, Cancel and
+  +1 min. No digits are typed. It replaces the core `tile` with its hh:mm:ss dialog: in the tiles
+  layout it sits in the Home group, the size of the appliance tiles; in the classic layout it stays
+  under the Timers heading. The tile remembers the last duration started on each screen.
+- `custom:timer-status-card` is now one pill on the pages without the tile (hidden while the
+  controls show) and a full-screen alarm with Turn off and +1 min on every page when a run ends.
+  A tap on the pill runs `script.<prefix>_show_controls`. Browser sound is three beeps every
+  1.2 s for at most five minutes (was one tone for 30 s).
+- Frame: a Frame that offers `badgeHandoff` hands its badge to the Ramka's pill and rings in the
+  foreground when no alarm frame is designated. With an older Frame the Ramka hides its pill, so
+  there is still one indicator, and the alarm behaves as before until Frame is updated.
+- What a home does: `update ramka`, render and deploy; the new card is a new Lovelace resource
+  (`timer-tile-card.js`), so a home that lists the Ramka's resources by hand adds it. A home that
+  linked to a timer's core tile finds the timer tile in its place.
+
+## 0.38.0 (2026-12-08): Ramka NG preview
+
+- New optional input `ng` adds a second frontend, Ramka NG (SPEC-072), next to today's Ramka: an
+  Ambient for reading from across the room (overview, Climate, Air, Photos, Calendar, the music
+  takeover) and a Dashboard for a person at the screen (Home, Controls, Climate, Air, Music, Photos,
+  Plants, Status, Calendar, Settings), on a wall tablet and on an iPad in the hand. It is a preview,
+  off by default. The README's "Ramka NG (preview)" describes every screen, setting and gesture.
+- **Without `ng` nothing changes**: the render is byte for byte today's. The NG cards are installed
+  and their two Lovelace resources registered in every home, unused until a dashboard places them.
+- **To try it**, in a home that runs the Ramka:
+  1. Add `ng` to the ramka inputs with one item per screen: `id`, `placement` (`far`, `near`,
+     `hand`), `room` (an id of the home's rooms), `tablet: true` on the wall tablet's screen, and for
+     an iPad optionally `stand:` its Companion battery state sensor.
+  2. Render, and register `ramka-ng-<lang>` and `ramka-start-<lang>` under `lovelace: dashboards:` in
+     `configuration.yaml` (mode yaml, `dashboards/ramka-ng.<lang>.yaml` and
+     `dashboards/ramka-start.<lang>.yaml`; the README's "Registering the dashboards" has the entries);
+     `domosenso status` prints `missing-dashboard-entry` until they are there.
+  3. Deploy. The first start seeds each screen's helpers (`<prefix>_ng_<screen>_*`) once; then press
+     `input_button.<prefix>_reload` once the tablet has reconnected.
+  4. Set each device's start page once, by hand: the tablet's kiosk user's default dashboard to
+     *Ramka start* (its first view is the first screen, so list the tablet's first); an iPad opens
+     Ramka NG and chooses its screen under Settings → This device.
+  5. Switch the tablet with Frontend (`classic` or `ng`) in Ramka NG's Settings or on the settings
+     dashboard's "Ramka NG" page. The tablet starts on `classic`, so nothing changes on it before
+     that. Going back is the same setting.
+- A frontend switch presses `input_button.<prefix>_reload` (automation `<prefix>_ng_frontend_switch`)
+  and the tablet's page reloads through its start page, `/ramka-start-<lang>/<tablet screen>`: with
+  a tablet screen, today's dashboard's corner-taps card gets `reload_path`, so a reload button press
+  after a deploy also passes through the start page.
+- While the tablet runs Ramka NG, today's mode movers, page loops and music turn step aside and
+  `<prefix>_ng_photo_tick` paces the photos; presence, wake, brightness and the screen contract serve
+  both frontends.
+- New optional inputs read by Ramka NG only: `status.contacts[].open_limit` (minutes),
+  `status.dishwasher.rinse_aid` and `status.dishwasher.power`.
+- A screen added to `ng.screens` after the first seed has no values in its helpers yet: press its
+  Reset on the settings dashboard's "Ramka NG" page once to give them their first values.
+
+## 0.37.1 (2026-12-08): the timer badge loads in a browser
+
+- Fix: in 0.37.0 the timer badge (`custom:timer-status-card`) failed in every browser with
+  "Illegal invocation": its timer controller called the browser's timer functions as methods of
+  its own object. Home Assistant showed an error card in its place, drawn by the Ramka's floating
+  first section in the top-left corner, behind the other cards. Nothing to do: update and reload
+  the dashboard.
+
+## 0.37.0 (2026-12-07): screen client check (SPEC-070), a pause holds the view
+
+- `binary_sensor.<prefix>_screen_client_problem` (device class problem) says whether the Companion
+  app accepted the last command sent to it. When its local push channel is gone, every
+  `notify.mobile_app_*` call raises ("not connected to local push notifications") while its sensors
+  keep reporting, so the screen cannot wake and nothing else shows it.
+- `script.<prefix>_screen_on` records the result; its commands moved to
+  `script.<prefix>_screen_send`. A failed send no longer stops the calling automation: only a
+  delivered one answers `sent: true` (the startup retry waits for it, as before). The near
+  movement automation now shows the controls even while the screen cannot wake; the screen wakes
+  on them when the client is back.
+- A probe sends `command_update_sensors` every 5 minutes and two minutes after a start. After a
+  failure it probes every 30 s for 10 minutes. When the client is back and the frame is not `off`,
+  the screen wakes, so a screen left dark by presence lights up on its own.
+- With `alert_notify`: an alert after 15 minutes without the client, and one when it is back.
+- On the wall: while the problem is on, the clock's condition line (the now-playing card and the
+  Climate page) says "Screen won't wake" in the error colour, ahead of a weather
+  warning, and the line below starts with "since 14:38". The screen is dark at that moment, so the line is read by whoever touches the
+  tablet: it says why it did not wake. It needs no NAS or second Home Assistant.
+- New optional input `screen_client: {probe_minutes, retry_minutes, alert_minutes}`.
+- A pause (the bottom-right corner, or a remote's `screen_show`) holds the page and the view on
+  screen: the plant pages, the series' photos and the air rooms no longer turn while paused. A
+  sideways swipe still steps to the next or previous view and keeps the pause. Takes back the
+  behaviour of 0.31.0 below.
+- Deprecated: `script.<prefix>_paused_views` stays and does nothing; 0.38.0 removes it. The field
+  `ticker` of `script.<prefix>_view_step` is ignored, also until 0.38.0. Automation
+  `<prefix>_paused_views` is gone.
+
+**Every home**: render, deploy (a new version directory holds the cards), restart Home Assistant
+(new script, automations and template entity), reload the tablet. No input changes. HA cannot restart the Companion app or Android; a client that does not
+come back still needs a hand on the tablet, and the alert says so. Then delete `automation.<prefix>_paused_views` under Settings → Entities, where
+Home Assistant lists it as no longer provided.
+
+## 0.36.0 (2026-12-07): print history by day, live stage on the appliance tiles
+
+- The printer's history dialog fills the screen width. Prints are grouped by the day they ended
+  (today, yesterday, then the weekday and date), each day with a 00–24 axis showing when the
+  printer worked and the day's energy and cost.
+- Each row shows the print's time range and duration, and energy and cost in their own columns.
+  The header shows the number of prints and the total energy and cost.
+- A print stopped from the printer, the Bambu Handy app or Home Assistant shows as "Cancelled"
+  instead of "Failed". The card reads the printer's `print_error` entity (code `0300_400C`) from
+  Recorder; without that entity, or when Recorder does not have it, such prints stay "Failed".
+
+- The printer and dishwasher tiles show the share done a little smaller, the live stage under it
+  (the printer's stage, or its layer while it prints; the dishwasher's programme phase) and the
+  remaining time. A paused appliance shows in the warning colour. A print stopped by the user shows
+  as "Cancelled" on the tile as soon as the printer reports it.
+
+**Every home**: render, deploy (a new version directory holds the cards), reload the tablet. No
+input changes: a Bambu Lab printer's stage and layer entities are found on its device. Another
+printer integration can name them with the new optional `status.printer` inputs `stage`, `layer`
+and `layers`.
+
+## 0.35.0 (2026-12-06): dishwasher progress, program name and exact claims
+
+- The running dishwasher tile shows a bar with the share done when its `duration` (elapsed time)
+  and `remaining` readings both report; without either, the tile looks as before.
+- The cycle view names the program chosen for the run. It no longer shows the appliance's idle
+  value (`no_program`, `none`) that some appliances report as soon as the cycle ends, and it finds a
+  program chosen before the start.
+- A claim of the current cycle asks Home Assistant whether the Duty `claim` action takes
+  `cycle_id` when the browser's list of actions does not say, and sends it if so. A wall tablet
+  whose list was out of date sent claims without it, which a remote Duty entry refuses.
+- With `controls_layout: tiles`, the dishwasher and printer tiles among the controls carry the
+  home's `energy` settings (0.33.0, SPEC-066) like the status card does. Their dialogs showed no
+  energy or cost before.
+
+**Every home**: render, deploy (a new version directory holds the cards), reload the tablet. No
+input changes.
+
 ## 0.34.0 (2026-12-06): the HiFiSync Room page shows who sits on the sofa
 
 The Room page draws one dot per person the music bar sees, at the position HiFiSync gives them in

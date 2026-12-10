@@ -37,6 +37,7 @@
 // decides itself when to be still (its own `active:`), so this card only creates and feeds it.
 
 import { createT } from "./lib/i18n.js";
+import { QOBUZ_SVG, serviceIcon, mmss, positionOf, qualityParts, visualWanted } from "./lib/now-playing.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -45,38 +46,15 @@ const t = createT({ en, de, pl });
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-// Icon for the service or input. Spotify and SoundCloud exist in MDI; Qobuz does not, so it is
-// a small inline SVG monogram; anything else is picked from the input's name.
-const SERVICE_ICONS = [
-  [/spotify/i, "mdi:spotify"], [/soundcloud/i, "mdi:soundcloud"], [/qobuz/i, "svg:qobuz"],
-  [/tidal/i, "mdi:waves"], [/airplay/i, "mdi:apple"], [/cast|chromecast/i, "mdi:cast-audio"],
-  [/turntable|phono|gramofon/i, "mdi:record-player"], [/optical|toslink/i, "mdi:toslink"],
-  [/coax|bnc|spdif/i, "mdi:audio-input-rca"], [/xlr|balanced/i, "mdi:audio-input-xlr"],
-  [/usb/i, "mdi:usb"], [/network|lan|upnp|dlna|roon/i, "mdi:lan"], [/bluetooth/i, "mdi:bluetooth-audio"],
-  [/tv|hdmi|arc/i, "mdi:television"], [/analog/i, "mdi:audio-input-stereo-minijack"],
-];
-const QOBUZ_SVG = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 6.3 17.8l2.3 2.2 1.4-1.4-2.2-2.2A10 10 0 0 0 12 2m0 2.5a7.5 7.5 0 0 1 5.9 12.1l-2-2-1.4 1.4 2 2A7.5 7.5 0 1 1 12 4.5"/></svg>`;
-const serviceIcon = (name) => {
-  if (!name) return null;
-  for (const [re, icon] of SERVICE_ICONS) if (re.test(name)) return icon;
-  return "mdi:audio-input-rca";
-};
 const iconHtml = (icon, title) => icon === "svg:qobuz"
   ? `<span class="svgicon" title="${esc(title)}">${QOBUZ_SVG}</span>`
   : `<ha-icon icon="${icon}" title="${esc(title)}"></ha-icon>`;
 
-// The select options that name a card config under `visual`; any other state keeps the own wave.
-const VISUAL_OPTIONS = ["spectrum", "level"];
 // The hosted card fills the strip without card chrome: a border would add to its 100 % height
 // and a background or radius would frame it inside this card.
 const VISUAL_STYLE = {
   display: "block", width: "100%", height: "100%", "--ha-card-background": "transparent",
   "--ha-card-border-width": "0", "--ha-card-border-radius": "0", "--ha-card-box-shadow": "none",
-};
-
-const mmss = (s) => {
-  s = Math.max(0, Math.round(s));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 class NowPlayingCard extends HTMLElement {
@@ -175,12 +153,9 @@ class NowPlayingCard extends HTMLElement {
   // defined yet (its resource still loading, or not installed) counts as null until it is.
   _visualWanted() {
     const visual = this._config.visual;
-    if (!visual) return null;
-    // The live switch (SPEC-025 amendment 1): off is the own wave, whatever the select says.
-    if (visual.live !== undefined && this._hass?.states[visual.live]?.state !== "on") return null;
-    const option = this._hass?.states[visual.select]?.state;
-    const config = VISUAL_OPTIONS.includes(option) ? visual[option] : null;
-    if (typeof config?.type !== "string") return null;
+    const option = visualWanted(visual, this._hass?.states);
+    if (!option) return null;
+    const config = visual[option];
     const tag = config.type.replace(/^custom:/, "");
     if (customElements.get(tag)) return option;
     // The registry keeps the wait until the element is defined, perhaps never (no audio-sensor):
@@ -348,32 +323,13 @@ class NowPlayingCard extends HTMLElement {
     this._q(".vfill").style.width = vol == null ? "0%" : `${vol}%`;
     this._q(".vpct").textContent = vol == null ? "" : `${vol} %`;
     this._q(".vol ha-icon").setAttribute("icon", a.is_volume_muted ? "mdi:volume-off" : "mdi:volume-high");
-    const known = (id) => {
-      const e = id && this._hass.states[id];
-      return e && !["unknown", "unavailable", ""].includes(e.state) ? e : null;
-    };
     const meta = [];
-    const q = known(this._config.quality);
-    if (q) {
-      const key = `card.now_playing.quality.${q.state}`;
-      const word = t(this._hass, key);
-      meta.push(`<span>${esc(word === key ? q.state : word)}</span>`);
-    }
-    const src = known(this._config.source);
+    const parts = qualityParts(this._hass.states, this._config, service, (key) => t(this._hass, key));
+    if (parts.quality) meta.push(`<span>${esc(parts.quality)}</span>`);
     // The source as an icon, with its name only when it is not the streaming service already
     // shown on the album line (e.g. Turntable, Optical 1).
-    if (src && !(service && src.state.toLowerCase() === service.toLowerCase())) {
-      meta.push(iconHtml(serviceIcon(src.state), src.state) + `<span>${esc(src.state)}</span>`);
-    }
-    const details = [];
-    for (const id of this._config.details || []) {
-      const e = known(id);
-      if (!e) continue;
-      const n = parseFloat(e.state);
-      const value = Number.isFinite(n) ? String(Math.round(n * 10) / 10) : e.state;
-      details.push(`${value} ${e.attributes.unit_of_measurement || ""}`.trim());
-    }
-    if (details.length) meta.push(`<span>${esc(details.join(" / "))}</span>`);
+    if (parts.source) meta.push(iconHtml(serviceIcon(parts.source), parts.source) + `<span>${esc(parts.source)}</span>`);
+    if (parts.details) meta.push(`<span>${esc(parts.details)}</span>`);
     this._q(".meta").innerHTML = meta.join("<span>·</span>");
     if (this._waveRunning && this._waveIdle && s.state === "playing" && !this._waveFrame) {
       this._waveIdle = false;
@@ -408,19 +364,14 @@ class NowPlayingCard extends HTMLElement {
     if (!this._hass || !this._built) return;
     const s = this._hass.states[this._config.entity];
     if (!s) return;
-    const a = s.attributes;
-    const dur = a.media_duration;
-    if (!dur) {
+    const at = positionOf(s.state, s.attributes);
+    if (!at) {
       this._q(".fill").style.width = "0%";
       this._q(".pos").textContent = "";
       this._q(".dur").textContent = "";
       return;
     }
-    let pos = a.media_position || 0;
-    if (s.state === "playing" && a.media_position_updated_at) {
-      pos += (Date.now() - Date.parse(a.media_position_updated_at)) / 1000;
-    }
-    pos = Math.min(Math.max(pos, 0), dur);
+    const { pos, dur } = at;
     this._q(".fill").style.width = `${(100 * pos) / dur}%`;
     this._q(".pos").textContent = mmss(pos);
     this._q(".dur").textContent = mmss(dur);

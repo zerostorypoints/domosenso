@@ -1,0 +1,3978 @@
+# Rendered from the Domosenso catalog, component ramka (templates/package.yaml.j2). Edit the
+# inputs and render again rather than editing this file.
+#
+# The wall tablet (Home Assistant Companion app): the radar decides between off, ambient and
+# controls, the ramka dashboard shows one section per state, and the Companion app's notification
+# commands wake, dim and sleep the screen.
+
+input_select:
+  ramka_mode:
+    name: "Ramka mode"
+    icon: mdi:tablet-dashboard
+    # "off" quoted: bare off is a YAML boolean. calendar: the calendar screen, from a button on
+    # the controls; it ends like the controls do (leaving the zone, then the hold), a tap brings
+    # the controls back.
+    options: ["off", ambient, controls, calendar]
+  ramka_ambient:
+    name: "Ramka ambient page"
+    icon: mdi:image-multiple
+    # In the rotation's order: the swipes step through this list (select_next / select_previous).
+    options: [climate, air, plants, photos, status]
+  # The server's default theme, ramka-dark or ramka-light (automation ramka_theme_mode): every
+  # browser on "Backend-selected" follows it, not only the tablet (0.4.0).
+  ramka_theme_mode:
+    name: "Ramka theme mode"
+    icon: mdi:theme-light-dark
+    options:
+      - dark
+      - light
+  # SPEC-057: how many folders of a photo's path the caption names, from its own folder up (1: only
+  # its folder, as before; all: the whole path below the photo folder). photo-frame-card reads it.
+  ramka_photo_caption_levels:
+    name: "Ramka caption folder levels"
+    icon: mdi:file-tree
+    options: ["1", "2", "3", "all"]
+  # SPEC-054: how the now-playing card shares ambient while the player plays. takeover (the
+  # default, as before): it stays on the wall (input_boolean.ramka_ambient_music, the swipes);
+  # rotation: the rotation keeps running and the card is one more view of it, once per pass for
+  # input_number.ramka_music_turn_s (input_boolean.ramka_music_turn). The default first, so a
+  # fresh helper has it.
+  ramka_music_mode:
+    name: "Ramka music mode"
+    icon: mdi:music-box-multiple
+    options:
+      - takeover
+      - rotation
+  # SPEC-056 amendment 1: the weather banner (custom:weather-banner-card) and the Climate page's
+  # warning line: off (none, the default: a home that updates sees nothing new until it turns it
+  # on), or on: after its full text only its icon, nothing, or the text always. The default first,
+  # so a fresh helper has it.
+  ramka_weather_banner:
+    name: "Ramka weather banner"
+    icon: mdi:weather-cloudy-alert
+    # Quoted: a bare off is YAML's false.
+    options: ["off", "icon", "hide", "always"]
+  # What the now-playing card draws in its wave strip while input_boolean.ramka_music_live is on
+  # (0.4.0, SPEC-025 amendment 1): the room's music as audio-sensor's spectrum or level; with the
+  # switch off, the card's own classic wave. The input's visual comes first, so a fresh helper
+  # starts there; a restored state that is no option (SPEC-025's classic) takes the first one too. No
+  # `initial:`, which would undo the choice at every restart. The settings dashboard's Live
+  # visualization sub-view sets it, with the look below; the card reads every one of them live.
+  ramka_music_visual:
+    name: "Ramka music visual"
+    icon: mdi:waveform
+    options:
+      - spectrum
+      - level
+  ramka_music_palette:
+    name: "Ramka music palette"
+    icon: mdi:palette
+    options:
+      - series
+      - zones
+      - calm
+  ramka_music_spectrum_flavour:
+    name: "Ramka music spectrum flavour"
+    icon: mdi:equalizer
+    options:
+      - dune
+      - halo
+      - bars
+  ramka_music_level_flavour:
+    name: "Ramka music level flavour"
+    icon: mdi:waveform
+    options:
+      - centre
+  # The response profile (spec 4.1): Custom or a template; sensor.ramka_music_look reads the selected
+  # profile's own helpers, and the cards follow the sensor. Choosing a profile writes no helper.
+  ramka_music_template:
+    name: "Ramka response profile"
+    icon: mdi:palette-swatch
+    options:
+      - custom
+      - behind_speakers
+      - lively
+      - calm
+      - analyser
+  # An EQ preset to load into the selected profile's EQ (automation ramka_music_eq_load); it rests on
+  # —, no preset, and returns to it after each load.
+  ramka_music_eq:
+    name: "Ramka music EQ preset"
+    icon: mdi:tune-vertical-variant
+    options:
+      - —
+      - flat
+      - behind_speakers
+      - half_match
+      - wled_big_speakers
+      - wled_big_speakers_ics
+      - wled_pink
+      - bass_light
+      - voices
+      - sparkle
+      - fitted
+  # The Air page's colours (named colours, cards/lib/colours.js): good (the neutral one), fair and
+  # poor, read live by the air-card and by the Climate page's Air quality widgets.
+  ramka_air_color_good:
+    name: "Ramka air colour good"
+    icon: mdi:palette
+    options:
+      - green
+      - teal
+      - blue
+      - light blue
+      - purple
+      - pink
+      - magenta
+      - amber
+      - orange
+      - red
+      - grey
+  ramka_air_color_fair:
+    name: "Ramka air colour fair"
+    icon: mdi:palette
+    options:
+      - amber
+      - green
+      - teal
+      - blue
+      - light blue
+      - purple
+      - pink
+      - magenta
+      - orange
+      - red
+      - grey
+  ramka_air_color_poor:
+    name: "Ramka air colour poor"
+    icon: mdi:palette
+    options:
+      - red
+      - green
+      - teal
+      - blue
+      - light blue
+      - purple
+      - pink
+      - magenta
+      - amber
+      - orange
+      - grey
+  # The Climate page's neutral colour: a Temperature widget within its range and a Custom widget
+  # without a colour of its own, while the threshold-based colours are on (rooms-card).
+  ramka_climate_color_neutral:
+    name: "Ramka climate neutral colour"
+    icon: mdi:palette
+    options:
+      - green
+      - teal
+      - blue
+      - light blue
+      - purple
+      - pink
+      - magenta
+      - amber
+      - orange
+      - red
+      - grey
+
+# No `initial:` on any helper: HA would reset it to that value at every restart and throw away the
+# tuning. The starting values come from the seed automation (ramka_settings_seed) on the first
+# start, and from script.ramka_settings_reset later: near 100 cm for 1 s,
+# controls hold 5 s, off delay 300 s, brightness 16 to 204 with lux_max 200.
+# Ambient has two faces while the media player plays: the now-playing card (default) or the
+# home-info rotation. A swipe up on the controls picks the rotation, a swipe down the music, both
+# leave to ambient; the player starting from silence, or nobody at the Ramka any more (the near
+# zone left, the screen off), sets it back to the music. Read in the music mode takeover only
+# (SPEC-054); in rotation, input_boolean.ramka_music_turn decides.
+input_boolean:
+  ramka_ambient_music:
+    name: "Ramka ambient shows the music"
+    icon: mdi:music-note
+  # SPEC-054: the now-playing card's turn in the rotation (music mode rotation), on for
+  # input_number.ramka_music_turn_s while script.ramka_music_turn runs. State, not a setting:
+  # `initial: false`, so a restart never opens on a turn whose script is gone.
+  ramka_music_turn:
+    name: "Ramka music turn"
+    icon: mdi:album
+    initial: false
+  # Controls on approach (the radar's near zone). Off: only a tap shows them; leaving the zone
+  # still ends them. A tile on the controls panel flips it.
+  ramka_near_enabled:
+    name: "Ramka controls on approach"
+    icon: mdi:hand-wave
+  # The rotation paused (SPEC-026): the bottom-right corner of the rotation pauses and resumes it
+  # (corner-taps card, pause option). The page on screen and the view inside it stay; the screen
+  # going off ends the pause (automation ramka_pause_end).
+  ramka_paused:
+    name: "Ramka paused"
+    icon: mdi:pause
+  # The settings dashboard's Advanced parts show while this is on.
+  ramka_settings_advanced:
+    name: "Ramka advanced settings"
+    icon: mdi:tune-variant
+  # On once the seed has given every setting its starting value (automation ramka_settings_seed).
+  ramka_settings_seeded:
+    name: "Ramka settings seeded"
+    icon: mdi:sprout
+  # One switch per view: off takes the view out live, inside what the render configured (a view the
+  # render left out stays out whatever its switch says). Every home has all seven.
+  ramka_page_climate:
+    name: "Ramka page climate"
+    icon: mdi:eye
+  ramka_page_air:
+    name: "Ramka page air"
+    icon: mdi:eye
+  ramka_page_plants:
+    name: "Ramka page plants"
+    icon: mdi:eye
+  ramka_page_photos:
+    name: "Ramka page photos"
+    icon: mdi:eye
+  ramka_page_status:
+    name: "Ramka page status"
+    icon: mdi:eye
+  ramka_page_calendar:
+    name: "Ramka page calendar"
+    icon: mdi:eye
+  ramka_page_music:
+    name: "Ramka page music"
+    icon: mdi:eye
+  # Live visualization (SPEC-025 amendment 1): on, the now-playing card draws the selected visual;
+  # off, its own classic wave. No `initial:`: a fresh helper is off, Classic until the home turns it on.
+  ramka_music_live:
+    name: "Ramka music live visualization"
+    icon: mdi:waveform
+  # The level in dB in the strip's top right corner, in the palette's colour (ambient-wave-card's
+  # `loudness`), while the visual draws. No `initial:`: a fresh helper is off.
+  ramka_music_loudness:
+    name: "Ramka music loudness"
+    icon: mdi:volume-high
+  # SPEC-043: on, the music palette goes to audio-sensor's music strip. No `initial:`: a fresh
+  # helper is off.
+  ramka_music_strip_palette_sync:
+    name: "Ramka music strip palette sync"
+    icon: mdi:palette-swatch-variant
+  ramka_music_tilt:
+    name: "Ramka music tilt"
+    icon: mdi:slope-uphill
+  # Each template's own tilt (Custom's is the one above).
+  ramka_music_behind_speakers_tilt:
+    name: "Ramka music behind speakers tilt"
+    icon: mdi:slope-uphill
+  ramka_music_lively_tilt:
+    name: "Ramka music lively tilt"
+    icon: mdi:slope-uphill
+  ramka_music_calm_tilt:
+    name: "Ramka music calm tilt"
+    icon: mdi:slope-uphill
+  ramka_music_analyser_tilt:
+    name: "Ramka music analyser tilt"
+    icon: mdi:slope-uphill
+  # One per configured air reading: off leaves its tile out of the air page (air-card's `show:`).
+  ramka_air_score:
+    name: "Ramka air score"
+    icon: mdi:eye
+  ramka_air_co2:
+    name: "Ramka air co2"
+    icon: mdi:eye
+  ramka_air_pm2_5:
+    name: "Ramka air pm2_5"
+    icon: mdi:eye
+  ramka_air_voc:
+    name: "Ramka air voc"
+    icon: mdi:eye
+  ramka_air_nox:
+    name: "Ramka air nox"
+    icon: mdi:eye
+  # Threshold-based colours on the Climate page: on, the widgets' values are coloured by their
+  # comfort ranges and the Air page's limits (rooms-card); off, each in its series colour.
+  ramka_climate_thresholds:
+    name: "Ramka climate threshold colours"
+    icon: mdi:thermometer-lines
+  # On once the seed has given input_number.ramka_climate_slots its starting value: a fresh slider
+  # restores to its min (1), which a home may also choose, so the number alone cannot say untouched.
+  ramka_climate_slots_seeded:
+    name: "Ramka climate widgets seeded"
+    icon: mdi:sprout
+
+input_number:
+  ramka_near_cm:
+    name: "Ramka near (cm)"
+    icon: mdi:hand-wave
+    min: 10
+    max: 400
+    step: 10
+    unit_of_measurement: cm
+    mode: slider
+  ramka_near_s:
+    name: "Ramka near hold (s)"
+    icon: mdi:timer-sand-complete
+    min: 1
+    max: 10
+    step: 1
+    unit_of_measurement: s
+    mode: slider
+  ramka_controls_hold_s:
+    name: "Ramka controls hold (s)"
+    icon: mdi:timer-outline
+    min: 1
+    max: 600
+    step: 1
+    unit_of_measurement: s
+    mode: slider
+  # SPEC-056: how long the weather banner says its full text, each time it is about something new.
+  ramka_weather_banner_s:
+    name: "Ramka weather banner text"
+    icon: mdi:timer-outline
+    min: 5
+    max: 600
+    step: 5
+    unit_of_measurement: s
+    mode: box
+  # SPEC-054: rotation mode, how long the now-playing card stays, once per pass (script
+  # ramka_music_turn).
+  ramka_music_turn_s:
+    name: "Ramka music turn"
+    icon: mdi:timer-music-outline
+    min: 10
+    max: 600
+    step: 5
+    unit_of_measurement: s
+    mode: box
+  ramka_off_delay_s:
+    name: "Ramka off delay (s)"
+    icon: mdi:timer-sand
+    min: 10
+    max: 1800
+    step: 10
+    unit_of_measurement: s
+    mode: slider
+  # Auto brightness from the tablet's own light sensor (sensor.dining_tablet_light_sensor, lux, once a
+  # minute): brightness_min in the dark, brightness_max at lux_max and above, logarithmic in
+  # between (sensor.ramka_brightness_target below).
+  ramka_brightness_min:
+    name: "Ramka brightness, dark"
+    icon: mdi:brightness-4
+    min: 1
+    max: 255
+    step: 1
+    mode: slider
+  ramka_brightness_max:
+    name: "Ramka brightness, bright"
+    icon: mdi:brightness-7
+    min: 1
+    max: 255
+    step: 1
+    mode: slider
+  ramka_lux_max:
+    name: "Ramka lux for full brightness"
+    icon: mdi:white-balance-sunny
+    min: 20
+    max: 2000
+    step: 10
+    unit_of_measurement: lx
+    mode: slider
+  # The music visual's look, bound to ambient-wave-card's options; ranges are the card's console
+  # sliders (fps: the card's own check). The level is dB SPL too, so its pair takes the spectrum's range.
+  ramka_music_rise_ms:
+    name: "Ramka music rise (ms)"
+    icon: mdi:arrow-up-bold
+    min: 0
+    max: 2000
+    step: 10
+    unit_of_measurement: ms
+    mode: slider
+  ramka_music_fall_s:
+    name: "Ramka music fall (s)"
+    icon: mdi:arrow-down-bold
+    min: 0
+    max: 30
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_line_width_px:
+    name: "Ramka music line width (px)"
+    icon: mdi:format-line-weight
+    min: 0.5
+    max: 12
+    step: 0.1
+    unit_of_measurement: px
+    mode: slider
+  ramka_music_spectrum_neutral_db:
+    name: "Ramka music spectrum neutral (dB)"
+    icon: mdi:volume-low
+    min: 0
+    max: 130
+    step: 1
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_spectrum_hot_db:
+    name: "Ramka music spectrum hot (dB)"
+    icon: mdi:volume-high
+    min: 0
+    max: 130
+    step: 1
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_level_neutral_db:
+    name: "Ramka music level neutral (dB)"
+    icon: mdi:volume-low
+    min: 0
+    max: 130
+    step: 1
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_level_hot_db:
+    name: "Ramka music level hot (dB)"
+    icon: mdi:volume-high
+    min: 0
+    max: 130
+    step: 1
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_fps:
+    name: "Ramka music redraw rate (fps)"
+    icon: mdi:speedometer
+    min: 1
+    max: 60
+    step: 1
+    unit_of_measurement: fps
+    mode: slider
+  # Custom's EQ, one gain per range in the card's range order and limits (spec 3.1), and its hold.
+  ramka_music_eq_sub:
+    name: "Ramka music EQ sub (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_eq_bass:
+    name: "Ramka music EQ bass (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_eq_low_mid:
+    name: "Ramka music EQ low mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_eq_mid:
+    name: "Ramka music EQ mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_eq_presence:
+    name: "Ramka music EQ presence (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_eq_air:
+    name: "Ramka music EQ air (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_hold_s:
+    name: "Ramka music hold (s)"
+    icon: mdi:timer-sand
+    min: 0
+    max: 10
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  # Each template's own rise, fall, hold and EQ, with Custom's ranges.
+  ramka_music_behind_speakers_rise_ms:
+    name: "Ramka music behind speakers rise (ms)"
+    icon: mdi:arrow-up-bold
+    min: 0
+    max: 2000
+    step: 10
+    unit_of_measurement: ms
+    mode: slider
+  ramka_music_behind_speakers_fall_s:
+    name: "Ramka music behind speakers fall (s)"
+    icon: mdi:arrow-down-bold
+    min: 0
+    max: 30
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_behind_speakers_hold_s:
+    name: "Ramka music behind speakers hold (s)"
+    icon: mdi:timer-sand
+    min: 0
+    max: 10
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_behind_speakers_eq_sub:
+    name: "Ramka music behind speakers EQ sub (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_behind_speakers_eq_bass:
+    name: "Ramka music behind speakers EQ bass (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_behind_speakers_eq_low_mid:
+    name: "Ramka music behind speakers EQ low mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_behind_speakers_eq_mid:
+    name: "Ramka music behind speakers EQ mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_behind_speakers_eq_presence:
+    name: "Ramka music behind speakers EQ presence (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_behind_speakers_eq_air:
+    name: "Ramka music behind speakers EQ air (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_lively_rise_ms:
+    name: "Ramka music lively rise (ms)"
+    icon: mdi:arrow-up-bold
+    min: 0
+    max: 2000
+    step: 10
+    unit_of_measurement: ms
+    mode: slider
+  ramka_music_lively_fall_s:
+    name: "Ramka music lively fall (s)"
+    icon: mdi:arrow-down-bold
+    min: 0
+    max: 30
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_lively_hold_s:
+    name: "Ramka music lively hold (s)"
+    icon: mdi:timer-sand
+    min: 0
+    max: 10
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_lively_eq_sub:
+    name: "Ramka music lively EQ sub (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_lively_eq_bass:
+    name: "Ramka music lively EQ bass (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_lively_eq_low_mid:
+    name: "Ramka music lively EQ low mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_lively_eq_mid:
+    name: "Ramka music lively EQ mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_lively_eq_presence:
+    name: "Ramka music lively EQ presence (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_lively_eq_air:
+    name: "Ramka music lively EQ air (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_calm_rise_ms:
+    name: "Ramka music calm rise (ms)"
+    icon: mdi:arrow-up-bold
+    min: 0
+    max: 2000
+    step: 10
+    unit_of_measurement: ms
+    mode: slider
+  ramka_music_calm_fall_s:
+    name: "Ramka music calm fall (s)"
+    icon: mdi:arrow-down-bold
+    min: 0
+    max: 30
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_calm_hold_s:
+    name: "Ramka music calm hold (s)"
+    icon: mdi:timer-sand
+    min: 0
+    max: 10
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_calm_eq_sub:
+    name: "Ramka music calm EQ sub (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_calm_eq_bass:
+    name: "Ramka music calm EQ bass (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_calm_eq_low_mid:
+    name: "Ramka music calm EQ low mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_calm_eq_mid:
+    name: "Ramka music calm EQ mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_calm_eq_presence:
+    name: "Ramka music calm EQ presence (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_calm_eq_air:
+    name: "Ramka music calm EQ air (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_analyser_rise_ms:
+    name: "Ramka music analyser rise (ms)"
+    icon: mdi:arrow-up-bold
+    min: 0
+    max: 2000
+    step: 10
+    unit_of_measurement: ms
+    mode: slider
+  ramka_music_analyser_fall_s:
+    name: "Ramka music analyser fall (s)"
+    icon: mdi:arrow-down-bold
+    min: 0
+    max: 30
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_analyser_hold_s:
+    name: "Ramka music analyser hold (s)"
+    icon: mdi:timer-sand
+    min: 0
+    max: 10
+    step: 0.1
+    unit_of_measurement: s
+    mode: slider
+  ramka_music_analyser_eq_sub:
+    name: "Ramka music analyser EQ sub (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_analyser_eq_bass:
+    name: "Ramka music analyser EQ bass (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_analyser_eq_low_mid:
+    name: "Ramka music analyser EQ low mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_analyser_eq_mid:
+    name: "Ramka music analyser EQ mid (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_analyser_eq_presence:
+    name: "Ramka music analyser EQ presence (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_music_analyser_eq_air:
+    name: "Ramka music analyser EQ air (dB)"
+    icon: mdi:equalizer
+    min: -18
+    max: 12
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+  ramka_photo_count:
+    name: "Ramka photos per series"
+    icon: mdi:image-multiple
+    min: 1
+    max: 20
+    step: 1
+    mode: slider
+  ramka_photo_s:
+    name: "Ramka time per photo (s)"
+    icon: mdi:timer-outline
+    min: 3
+    max: 120
+    step: 1
+    unit_of_measurement: s
+    mode: slider
+  ramka_plants_per_page:
+    name: "Ramka plants per page"
+    icon: mdi:view-grid-outline
+    min: 1
+    max: 12
+    step: 1
+    mode: slider
+  ramka_plants_page_s:
+    name: "Ramka time per plants page (s)"
+    icon: mdi:timer-outline
+    min: 5
+    max: 30
+    step: 1
+    unit_of_measurement: s
+    mode: slider
+  # The plant page on screen, 0-based (SPEC-026): turned by the loop's plants stage and by the
+  # sideways swipes; plants-card shows it modulo its page count. State, not a setting.
+  ramka_plants_page:
+    name: "Ramka plants page"
+    icon: mdi:book-open-page-variant-outline
+    min: 0
+    max: 999
+    step: 1
+    mode: box
+  # How many widgets the Climate page has: rows of the settings page's picker, tiles on the Ramka.
+  ramka_climate_slots:
+    name: "Ramka climate widgets"
+    icon: mdi:view-grid-outline
+    min: 1
+    max: 20
+    step: 1
+    mode: slider
+  # The air-card's limits, read live; an unusable state keeps the card's literal default.
+  ramka_air_score_fair:
+    name: "Ramka air score fair"
+    icon: mdi:gauge
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+  ramka_air_score_poor:
+    name: "Ramka air score poor"
+    icon: mdi:gauge
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+  ramka_air_co2_raised:
+    name: "Ramka air co2 raised"
+    icon: mdi:gauge
+    min: 400
+    max: 5000
+    step: 50
+    unit_of_measurement: "ppm"
+    mode: box
+  ramka_air_co2_high:
+    name: "Ramka air co2 high"
+    icon: mdi:gauge
+    min: 400
+    max: 5000
+    step: 50
+    unit_of_measurement: "ppm"
+    mode: box
+  ramka_air_pm2_5_raised:
+    name: "Ramka air pm2_5 raised"
+    icon: mdi:gauge
+    min: 1
+    max: 250
+    step: 1
+    unit_of_measurement: "µg/m³"
+    mode: box
+  ramka_air_pm2_5_high:
+    name: "Ramka air pm2_5 high"
+    icon: mdi:gauge
+    min: 1
+    max: 250
+    step: 1
+    unit_of_measurement: "µg/m³"
+    mode: box
+  ramka_air_voc_raised:
+    name: "Ramka air voc raised"
+    icon: mdi:gauge
+    min: 1
+    max: 500
+    step: 1
+    mode: box
+  ramka_air_voc_high:
+    name: "Ramka air voc high"
+    icon: mdi:gauge
+    min: 1
+    max: 500
+    step: 1
+    mode: box
+  ramka_air_nox_raised:
+    name: "Ramka air nox raised"
+    icon: mdi:gauge
+    min: 1
+    max: 500
+    step: 1
+    mode: box
+  ramka_air_nox_high:
+    name: "Ramka air nox high"
+    icon: mdi:gauge
+    min: 1
+    max: 500
+    step: 1
+    mode: box
+# The kiosk user's person is the wall tablet's account, not someone who lives here: marked so a
+# phone's "Who is home" (Pocket's Safety) leaves it out. HA names a person person.<its name as a
+# slug>; a name with characters beyond letters, digits, spaces and hyphens may not match, and is
+# then simply not marked.
+homeassistant:
+  customize:
+    person.ramka:
+      person_role: kiosk
+
+timer:
+  ramka_controls:
+    name: "Ramka controls"
+    icon: mdi:timer-outline
+    duration: "00:01:00"  # overridden on every start from controls_hold_s
+  # Expires if the dashboard vanishes without closing the chart.
+  ramka_air_trend:
+    name: "Ramka air trend"
+    duration: "00:01:05"
+  # Expires if the dashboard vanishes without closing a status page chart.
+  ramka_status_trend:
+    name: "Ramka status trend"
+    duration: "00:01:05"
+
+# Reloads the tablet's page in place after a dashboard or card deploy: corner-taps-card's `reload`
+# option watches it. Not command_webview, which starts a new hidden copy of the Companion app on
+# every call (NEW_TASK | MULTIPLE_TASK, by design since 2024).
+input_button:
+  ramka_reload:
+    name: "Ramka reload page"
+    icon: mdi:reload
+
+input_text:
+  # The photo on screen, "<folder>/<file>" under the photo folder.
+  ramka_photo:
+    name: "Ramka photo"
+    icon: mdi:image
+    max: 255
+
+
+shell_command:
+  # The settings' About page (SPEC-023): what the home's Domosenso components use, read from Home
+  # Assistant's own registries and files by shell/domosenso_discover.py (read-only), as JSON on
+  # stdout for script.ramka_about_refresh.
+  ramka_discover: python3 /config/shell/domosenso_discover.py /config
+  # shell/ramka_index.py writes index.json (event and EXIF date per photo) into the photo folder for
+  # the photo card's caption; it runs at start and whenever the number of photos changes.
+  ramka_index: "python3 /config/shell/ramka_index.py /config/www/ramka"
+  # The next series: the next album, event and `count` photos of the rotation cycles (inside the
+  # chosen albums when there are any; shell/ramka_pick.py, its cycles in .ramka_rotation.json), as JSON on stdout for the loop's
+  # response_variable. A templated command runs without a shell, its arguments split like a shell's:
+  # each album is single-quoted, a quote in its name closed, escaped and reopened.
+  ramka_pick: >-
+    python3 /config/shell/ramka_pick.py /config/www/ramka {{ count | default(5) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
+  # The albums to choose from (sensor.ramka_photo_albums): every folder that holds photos at some depth (SPEC-057).
+  ramka_albums: "python3 /config/shell/ramka_pick.py /config/www/ramka --albums"
+
+# The About page's discovery is a snapshot for that page, not history: its state and its few kB of
+# attributes stay out of the database (SPEC-023).
+recorder:
+  exclude:
+    entities:
+      - sensor.ramka_discovery
+      - timer.ramka_air_trend
+      - timer.ramka_status_trend
+      # Turns every plants_page_s while the plants show; nothing reads its history.
+      - input_number.ramka_plants_page
+      # A new series with every visit of the photos page, a new index with every photo.
+      - sensor.ramka_photo_series
+      # The look follows input_select.ramka_music_template and the profiles' helpers, all recorded.
+      - sensor.ramka_music_look
+
+template:
+  - sensor:
+      # What the screen should be at, from the room's light. The sensor's state is what the
+      # auto-brightness automation and the screen_on script send.
+      - name: "Ramka brightness target"
+        unique_id: ramka_brightness_target
+        default_entity_id: sensor.ramka_brightness_target
+        icon: mdi:brightness-auto
+        state_class: measurement
+        availability: "{{ has_value('sensor.dining_tablet_light_sensor') }}"
+        state: >-
+          {% set lux = states('sensor.dining_tablet_light_sensor') | float(0) %}
+          {% set lo = states('input_number.ramka_brightness_min') | float(16) %}
+          {% set hi = states('input_number.ramka_brightness_max') | float(204) %}
+          {% set lux_max = states('input_number.ramka_lux_max') | float(200) %}
+          {% set k = [log(lux + 1, 10) / log(lux_max + 1, 10), 1] | min %}
+          {{ (lo + (hi - lo) * k) | round(0) | int }}
+      # The ambient pages in the rotation now: the rendered ones whose page switch is on, in
+      # rotation order (rendered here: climate, air, plants, photos, status). Never empty: with every switch off
+      # it lists the first page and all_off is true, which the settings page warns about. The loop
+      # and the swipes step through `pages`.
+      - name: "Ramka ambient pages"
+        unique_id: ramka_ambient_pages
+        default_entity_id: sensor.ramka_ambient_pages
+        icon: mdi:view-carousel
+        state: >-
+          {% set ns = namespace(on=[]) %}{% for page, switch in [["climate", "input_boolean.ramka_page_climate"], ["air", "input_boolean.ramka_page_air"], ["plants", "input_boolean.ramka_page_plants"], ["photos", "input_boolean.ramka_page_photos"], ["status", "input_boolean.ramka_page_status"]] if is_state(switch, 'on') %}{% set ns.on = ns.on + [page] %}{% endfor %}{{ [ns.on | count, 1] | max }}
+        attributes:
+          component: ramka
+          pages: >-
+            {% set ns = namespace(on=[]) %}{% for page, switch in [["climate", "input_boolean.ramka_page_climate"], ["air", "input_boolean.ramka_page_air"], ["plants", "input_boolean.ramka_page_plants"], ["photos", "input_boolean.ramka_page_photos"], ["status", "input_boolean.ramka_page_status"]] if is_state(switch, 'on') %}{% set ns.on = ns.on + [page] %}{% endfor %}{{ ns.on if ns.on else ["climate"] }}
+          all_off: >-
+            {% set ns = namespace(on=[]) %}{% for page, switch in [["climate", "input_boolean.ramka_page_climate"], ["air", "input_boolean.ramka_page_air"], ["plants", "input_boolean.ramka_page_plants"], ["photos", "input_boolean.ramka_page_photos"], ["status", "input_boolean.ramka_page_status"]] if is_state(switch, 'on') %}{% set ns.on = ns.on + [page] %}{% endfor %}{{ ns.on | count == 0 }}
+      # The screen content contract (SPEC-065): the Ramka as content a screen can show, its dashboard.
+      - name: "Ramka screen content"
+        unique_id: ramka_screen_content
+        default_entity_id: sensor.ramka_screen_content
+        icon: mdi:tablet-dashboard
+        state: "Ramka"
+        attributes:
+          screen_content: 1
+          component: ramka
+          label: "Ramka"
+          path: /dashboard-ramka
+          classes: "{{ [] }}"
+      # The screen contract (SPEC-026, amendment of 2026-12-05): what the Ramka shows and what it can be told to
+      # show, for a remote such as the knob. The state is the screen on the wall: an ambient page, or
+      # music while the now-playing card shows, else the tablet's mode (off, controls, calendar).
+      # `screens` is what script.ramka_screen_show accepts, in rotation order, music last while a
+      # player plays and its view is switched on. Labels are the page names of the settings pages.
+      - name: "Ramka screen"
+        unique_id: ramka_screen
+        default_entity_id: sensor.ramka_screen
+        icon: mdi:tablet-dashboard
+        state: >-
+          {% set mode = states('input_select.ramka_mode') %}
+          {% if mode == 'ambient' %}{{ 'music' if is_state('binary_sensor.ramka_music_view', 'on') else states('input_select.ramka_ambient') }}{% else %}{{ mode }}{% endif %}
+        attributes:
+          component: ramka
+          screen_contract: 1
+          label: "Ramka"
+          area: >-
+            {{ area_id('binary_sensor.dining_ble_proxy_dining_presence') }}
+          screens: >-
+            {% set labels = {'climate': 'Climate', 'air': 'Air', 'plants': 'Plants', 'photos': 'Photos', 'status': 'Status'} %}
+            {% set icons = {'climate': 'mdi:thermometer', 'air': 'mdi:air-filter', 'plants': 'mdi:flower', 'photos': 'mdi:image', 'status': 'mdi:information'} %}
+            {% set ns = namespace(l=[]) %}
+            {% for id in (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{% set ns.l = ns.l + [{'id': id, 'label': labels[id], 'icon': icons[id]}] %}{% endfor %}
+            {% if is_state('binary_sensor.ramka_media_playing', 'on') and is_state('input_boolean.ramka_page_music', 'on') %}{% set ns.l = ns.l + [{'id': 'music', 'label': 'Music', 'icon': 'mdi:music'}] %}{% endif %}
+            {{ ns.l | tojson }}
+          # Paused as the knob sees it: not while takeover music is the whole screen (the hidden
+          # page's pause stays, but nothing on the wall is paused).
+          paused: >-
+            {{ is_state('input_boolean.ramka_paused', 'on')
+               and (is_state('binary_sensor.ramka_music_view', 'off') or is_state('input_select.ramka_music_mode', 'rotation')) }}
+          # Pause means something: the rotation shows, or the music's turn in the music mode rotation
+          # (not the card that is the whole screen in takeover, nor off, controls, calendar).
+          pausable: >-
+            {{ is_state('input_select.ramka_mode', 'ambient')
+               and (is_state('binary_sensor.ramka_music_view', 'off') or is_state('input_select.ramka_music_mode', 'rotation')) }}
+          # The page on screen has views; never while the music card covers it.
+          views: >-
+            {% set here = states('input_select.ramka_ambient') %}
+            {% set n = 3 %}{% set per = states('input_number.ramka_plants_per_page') | int(6) %}{% set per = per if per > 0 else 6 %}{% set pages = (n + per - 1) // per + ((n + 6) // 7 if n > 4 else 0) %}
+            {{ is_state('binary_sensor.ramka_music_view', 'off') and (false
+               or (here == 'plants' and pages > 1)
+               or here == 'photos'
+               ) }}
+      # The response profile the cards bind (`look:`): the state is the entry on screen, a select state
+      # that is no entry id is Custom (spec 8); the attributes are the card's `look` shape, read from the
+      # selected profile's own helpers, each falling back to that profile's default while its helper is
+      # unavailable. No colour window: the cards bind the neutral and hot helpers themselves.
+      - name: "Ramka music look"
+        unique_id: ramka_music_look
+        default_entity_id: sensor.ramka_music_look
+        icon: mdi:palette-swatch
+        state: >-
+          {% set id = states('input_select.ramka_music_template') %}{{ id if id in ["custom", "behind_speakers", "lively", "calm", "analyser"] else 'custom' }}
+        attributes:
+          rise: >-
+            {% set id = states('input_select.ramka_music_template') %}
+            {%- if id == 'behind_speakers' %}{{ states('input_number.ramka_music_behind_speakers_rise_ms') | float(100) }}
+            {%- elif id == 'lively' %}{{ states('input_number.ramka_music_lively_rise_ms') | float(50) }}
+            {%- elif id == 'calm' %}{{ states('input_number.ramka_music_calm_rise_ms') | float(80) }}
+            {%- elif id == 'analyser' %}{{ states('input_number.ramka_music_analyser_rise_ms') | float(0) }}
+            {%- else %}{{ states('input_number.ramka_music_rise_ms') | float(200) }}{% endif %}
+          fall: >-
+            {% set id = states('input_select.ramka_music_template') %}
+            {%- if id == 'behind_speakers' %}{{ states('input_number.ramka_music_behind_speakers_fall_s') | float(2) }}
+            {%- elif id == 'lively' %}{{ states('input_number.ramka_music_lively_fall_s') | float(0.3) }}
+            {%- elif id == 'calm' %}{{ states('input_number.ramka_music_calm_fall_s') | float(4.2) }}
+            {%- elif id == 'analyser' %}{{ states('input_number.ramka_music_analyser_fall_s') | float(0.5) }}
+            {%- else %}{{ states('input_number.ramka_music_fall_s') | float(4) }}{% endif %}
+          hold: >-
+            {% set id = states('input_select.ramka_music_template') %}
+            {%- if id == 'behind_speakers' %}{{ states('input_number.ramka_music_behind_speakers_hold_s') | float(1.5) }}
+            {%- elif id == 'lively' %}{{ states('input_number.ramka_music_lively_hold_s') | float(0.5) }}
+            {%- elif id == 'calm' %}{{ states('input_number.ramka_music_calm_hold_s') | float(2.0) }}
+            {%- elif id == 'analyser' %}{{ states('input_number.ramka_music_analyser_hold_s') | float(1.0) }}
+            {%- else %}{{ states('input_number.ramka_music_hold_s') | float(1.5) }}{% endif %}
+          tilt: >-
+            {% set id = states('input_select.ramka_music_template') %}
+            {%- if id == 'behind_speakers' %}{{ not is_state('input_boolean.ramka_music_behind_speakers_tilt', 'off') }}
+            {%- elif id == 'lively' %}{{ is_state('input_boolean.ramka_music_lively_tilt', 'on') }}
+            {%- elif id == 'calm' %}{{ not is_state('input_boolean.ramka_music_calm_tilt', 'off') }}
+            {%- elif id == 'analyser' %}{{ is_state('input_boolean.ramka_music_analyser_tilt', 'on') }}
+            {%- else %}{{ not is_state('input_boolean.ramka_music_tilt', 'off') }}{% endif %}
+          eq: >-
+            {% set id = states('input_select.ramka_music_template') %}
+            {%- if id == 'behind_speakers' %}{{ {'sub': states('input_number.ramka_music_behind_speakers_eq_sub') | float(-5), 'bass': states('input_number.ramka_music_behind_speakers_eq_bass') | float(-10), 'low_mid': states('input_number.ramka_music_behind_speakers_eq_low_mid') | float(-3), 'mid': states('input_number.ramka_music_behind_speakers_eq_mid') | float(0), 'presence': states('input_number.ramka_music_behind_speakers_eq_presence') | float(3), 'air': states('input_number.ramka_music_behind_speakers_eq_air') | float(2)} }}
+            {%- elif id == 'lively' %}{{ {'sub': states('input_number.ramka_music_lively_eq_sub') | float(-3), 'bass': states('input_number.ramka_music_lively_eq_bass') | float(-4), 'low_mid': states('input_number.ramka_music_lively_eq_low_mid') | float(-4), 'mid': states('input_number.ramka_music_lively_eq_mid') | float(0), 'presence': states('input_number.ramka_music_lively_eq_presence') | float(2), 'air': states('input_number.ramka_music_lively_eq_air') | float(-1)} }}
+            {%- elif id == 'calm' %}{{ {'sub': states('input_number.ramka_music_calm_eq_sub') | float(-4), 'bass': states('input_number.ramka_music_calm_eq_bass') | float(-2), 'low_mid': states('input_number.ramka_music_calm_eq_low_mid') | float(-5), 'mid': states('input_number.ramka_music_calm_eq_mid') | float(0), 'presence': states('input_number.ramka_music_calm_eq_presence') | float(1), 'air': states('input_number.ramka_music_calm_eq_air') | float(2)} }}
+            {%- elif id == 'analyser' %}{{ {'sub': states('input_number.ramka_music_analyser_eq_sub') | float(0), 'bass': states('input_number.ramka_music_analyser_eq_bass') | float(0), 'low_mid': states('input_number.ramka_music_analyser_eq_low_mid') | float(0), 'mid': states('input_number.ramka_music_analyser_eq_mid') | float(0), 'presence': states('input_number.ramka_music_analyser_eq_presence') | float(0), 'air': states('input_number.ramka_music_analyser_eq_air') | float(0)} }}
+            {%- else %}{{ {'sub': states('input_number.ramka_music_eq_sub') | float(0), 'bass': states('input_number.ramka_music_eq_bass') | float(0), 'low_mid': states('input_number.ramka_music_eq_low_mid') | float(0), 'mid': states('input_number.ramka_music_eq_mid') | float(0), 'presence': states('input_number.ramka_music_eq_presence') | float(0), 'air': states('input_number.ramka_music_eq_air') | float(0)} }}{% endif %}
+  - binary_sensor:
+      # The media player playing, with track changes bridged. Between two tracks a player can
+      # report playing → buffering → playing (or paused for buffering), each gap 0.5-3 s, and
+      # every gap would take the now-playing card off the screen and flash the rotation. The delay
+      # sits here and not on the music view, so a swipe up still leaves the music at once. It is
+      # fixed: HA renders a templated delay_off after the state, with the old value, so after
+      # standby or a pause the music view stays the same 5 s.
+      - name: "Ramka media playing"
+        unique_id: ramka_media_playing
+        default_entity_id: binary_sensor.ramka_media_playing
+        icon: mdi:play-circle
+        delay_off:
+          seconds: 5
+        state: "{{ is_state('media_player.living_room_speaker', 'playing') }}"
+      # Ambient shows the now-playing card: the player plays, the music view is switched on
+      # (input_boolean.ramka_page_music; off, ambient keeps the rotation) and the card's time has
+      # come: in the music mode takeover (the default) the music face is chosen
+      # (input_boolean.ramka_ambient_music), in rotation it is the card's turn in the pass
+      # (input_boolean.ramka_music_turn, SPEC-054). Every view condition and the loop's start/stop
+      # read this one sensor. The marker lets every Ramka's music_watching automation see the
+      # others' music views.
+      - name: "Ramka music view"
+        unique_id: ramka_music_view
+        default_entity_id: binary_sensor.ramka_music_view
+        icon: mdi:album
+        state: >-
+          {{ is_state('binary_sensor.ramka_media_playing', 'on')
+             and is_state('input_boolean.ramka_page_music', 'on')
+             and (is_state('input_boolean.ramka_music_turn', 'on') if is_state('input_select.ramka_music_mode', 'rotation')
+                  else is_state('input_boolean.ramka_ambient_music', 'on')) }}
+        attributes:
+          component: ramka
+      # "Someone at the tablet", debounced. An LD2410's moving-target flag flickers off for a
+      # second or two every few seconds even with a person standing at the screen, and the
+      # detection distance jumps to a farther object or to 0 in those gaps, so a trigger that
+      # needs the raw reading to hold for 3 s almost never fires. This sensor is on while the
+      # radar sees a target whose distance is within near_cm, and delay_off keeps it on across
+      # gaps shorter than two seconds; the near automation then asks for it to be on for near_s.
+      # No still branch: within 1.5 m (gates 0-1) the module reports no still targets at all.
+      - name: "Ramka near"
+        unique_id: ramka_near
+        default_entity_id: binary_sensor.ramka_near
+        icon: mdi:hand-wave
+        device_class: occupancy
+        delay_off:
+          seconds: 2
+        state: >-
+          {% set d = states('sensor.dining_ble_proxy_dining_detection_distance') | float(0) %}
+          {{ is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on')
+             and 0 < d <= states('input_number.ramka_near_cm') | float(100) }}
+  # The photo named by input_text.ramka_photo, so a card can show a file that changes. HA
+  # fetches it from itself; /local/ needs no token. Each path segment is URL-encoded on its own
+  # (folder and file names can have spaces).
+  - image:
+      - name: "Ramka photo"
+        unique_id: ramka_photo
+        default_entity_id: image.ramka_photo
+        url: >-
+          http://127.0.0.1:8123/local/ramka/{{ states('input_text.ramka_photo').split('/') | map('urlencode') | join('/') }}
+        availability: "{{ states('input_text.ramka_photo') not in ['', 'unknown', 'unavailable'] }}"
+  # The photo albums (SPEC-021 amendments 1 and 2, SPEC-057): `available`, every folder with photos at some depth
+  # (from the photo index), `chosen`, the ticked ones, and `all`: every album, the ticks kept for
+  # later (the settings page's album card; none chosen is all too). The state is how many are
+  # chosen. A list of any length, which no helper holds; a trigger-based entity restores its
+  # attributes after a restart. Event ramka_photo_albums sets any of the keys and keeps the rest;
+  # without `all` ever set (0.4.0's sensor), all is none chosen.
+  - triggers:
+      - trigger: event
+        event_type: ramka_photo_albums
+    sensor:
+      - name: "Ramka photo albums"
+        unique_id: ramka_photo_albums
+        default_entity_id: sensor.ramka_photo_albums
+        icon: mdi:folder-image
+        state: >-
+          {{ (trigger.event.data.chosen if trigger.event.data.chosen is defined else this.attributes.chosen | default([])) | count }}
+        attributes:
+          available: >-
+            {{ trigger.event.data.available if trigger.event.data.available is defined else this.attributes.available | default([]) }}
+          chosen: >-
+            {{ trigger.event.data.chosen if trigger.event.data.chosen is defined else this.attributes.chosen | default([]) }}
+          all: >-
+            {% set chosen = trigger.event.data.chosen if trigger.event.data.chosen is defined else this.attributes.chosen | default([]) %}
+            {{ trigger.event.data.all if trigger.event.data.all is defined else this.attributes.all if this.attributes.all is defined else chosen | count == 0 }}
+  # The photo series (SPEC-026): `photos`, the series the loop shows, and `index`, the one on screen
+  # (equal to the count once the series is over). Kept so a sideways swipe can step back and a
+  # resumed pause continues the same series. Event ramka_photo_series sets either key and keeps
+  # the other; script.ramka_photo_series_new sets both.
+  - triggers:
+      - trigger: event
+        event_type: ramka_photo_series
+    sensor:
+      - name: "Ramka photo series"
+        unique_id: ramka_photo_series
+        default_entity_id: sensor.ramka_photo_series
+        icon: mdi:image-multiple
+        state: >-
+          {{ trigger.event.data.index if trigger.event.data.index is defined else this.attributes.index | default(0) }}
+        attributes:
+          photos: >-
+            {{ trigger.event.data.photos if trigger.event.data.photos is defined else this.attributes.photos | default([]) }}
+          index: >-
+            {{ trigger.event.data.index if trigger.event.data.index is defined else this.attributes.index | default(0) }}
+  # The Climate page's widgets (SPEC-021 amendments 2, 3): `rooms`, up to twenty in order, each a
+  # widget {type, label, main, extra, ...} (type temperature, air or custom; entity ids, main and
+  # extra may be empty; a temperature's temp_low, temp_high, hum_low, hum_high, a custom's color) or
+  # an empty one {type: empty, spacer: true}, an empty tile; never an empty one at the end. An entry
+  # without a type (before the types) reads as temperature or custom. The tiles and the 7-day charts
+  # follow it, the first input_number.ramka_climate_slots of it (colour n is the n-th widget with
+  # a reading). State: how many widgets have a reading. Set by the settings page's climate card through event
+  # ramka_climate_rooms; the seed gives it inputs.climate's first ten. Before that the cards show
+  # inputs.climate.
+  - triggers:
+      - trigger: event
+        event_type: ramka_climate_rooms
+    sensor:
+      - name: "Ramka climate rooms"
+        unique_id: ramka_climate_rooms
+        default_entity_id: sensor.ramka_climate_rooms
+        icon: mdi:home-thermometer
+        state: "{{ trigger.event.data.rooms | default([]) | rejectattr('spacer', 'defined') | selectattr('main') | list | count }}"
+        attributes:
+          rooms: "{{ trigger.event.data.rooms | default([]) }}"
+  # The About page's discovery (SPEC-023): the time of the last refresh, and as attributes what
+  # shell/domosenso_discover.py found (components, the entities each uses, their integrations, the
+  # home's declared links). Set by script.ramka_about_refresh through event ramka_discovery;
+  # a trigger-based entity keeps its last value over a restart. No device_class: the page shows the
+  # date itself, and the recorder leaves the entity out (below).
+  - triggers:
+      - trigger: event
+        event_type: ramka_discovery
+    sensor:
+      - name: "Ramka discovery"
+        unique_id: ramka_discovery
+        default_entity_id: sensor.ramka_discovery
+        icon: mdi:magnify-scan
+        state: "{{ trigger.event.data.refreshed }}"
+        attributes:
+          component: ramka
+          ha_version: "{{ trigger.event.data.ha_version | default('') }}"
+          found: "{{ trigger.event.data.found | default([]) }}"
+          uses: "{{ trigger.event.data.uses | default({}) }}"
+          integrations: "{{ trigger.event.data.integrations | default({}) }}"
+          declared_links: "{{ trigger.event.data.declared_links | default([]) }}"
+          links: "{{ trigger.event.data.links | default({}) }}"
+
+  # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.
+  # Its local push channel can die while its sensors keep arriving over the webhook; then every
+  # notify.mobile_app_* call raises and the screen cannot wake. Set by event ramka_screen_client
+  # {ok, source} from script.ramka_screen_on and script.ramka_screen_client_probe; unknown until
+  # the first of them runs, kept over a restart.
+  - triggers:
+      - trigger: event
+        event_type: ramka_screen_client
+    binary_sensor:
+      - name: "Ramka screen client problem"
+        unique_id: ramka_screen_client_problem
+        default_entity_id: binary_sensor.ramka_screen_client_problem
+        device_class: problem
+        state: "{{ not (trigger.event.data.ok | default(false)) }}"
+        attributes:
+          component: ramka
+          source: "{{ trigger.event.data.source | default('') }}"
+          last_ok: >-
+            {{ now().isoformat() if trigger.event.data.ok | default(false) else this.attributes.last_ok | default(none) }}
+          last_failure: >-
+            {{ this.attributes.last_failure | default(none) if trigger.event.data.ok | default(false) else now().isoformat() }}
+          failures: >-
+            {{ 0 if trigger.event.data.ok | default(false) else (this.attributes.failures | default(0) | int) + 1 }}
+
+# Screen scripts. Each step is one Companion notification command
+# (https://companion.home-assistant.io/docs/notifications/notification-commands). Both scripts
+# return quietly while the tablet is not registered yet (no battery sensor → no device).
+script:
+  # The guard every caller uses (SPEC-070): runs the send, records in
+  # binary_sensor.ramka_screen_client_problem whether the Companion app accepted it, and ends
+  # its own run with an error when it did not (the trace shows it). A caller carries on either
+  # way (HA 2026.9: a called script's stop with error does not stop the caller; checked on a
+  # mobile_app registration without a push channel); only a delivered send answers sent: true,
+  # which the startup retry waits for. A send skipped by its guard (no tablet registered yet)
+  # records nothing.
+  ramka_screen_on:
+    alias: "Ramka screen on"
+    icon: mdi:tablet
+    mode: single
+    sequence:
+      - variables:
+          screen_send_failed: true
+          screen_send_result: {}
+      - sequence:
+          - action: script.ramka_screen_send
+            response_variable: screen_send_response
+          - variables:
+              screen_send_failed: false
+              screen_send_result: "{{ screen_send_response if screen_send_response is mapping else {} }}"
+        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_failed or screen_send_result.get('sent', false) }}"
+        then:
+          - event: ramka_screen_client
+            event_data:
+              ok: "{{ not screen_send_failed }}"
+              source: screen_on
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_failed }}"
+        then:
+          - stop: "The screen client did not accept the screen policy"
+            error: true
+      - if:
+          - condition: template
+            value_template: "{{ screen_send_result.get('sent', false) }}"
+        then:
+          - stop: "Screen policy sent"
+            response_variable: screen_send_result
+
+  # The send itself; call script.ramka_screen_on, which records whether it arrived.
+  ramka_screen_send:
+    alias: "Ramka screen send"
+    icon: mdi:tablet
+    mode: single
+    sequence:
+      - condition: template
+        value_template: "{{ states.sensor.dining_tablet_battery_level is not none }}"
+      # The screen stays on through Android's own screen timeout, 24 h (never, in practice, yet
+      # bounded if a screen_off gets lost); screen_off puts it back to 15 s. Not through the
+      # Companion app's Keep screen on (command_screen_on keep_screen_on): the app applies that
+      # preference to the window only when the page resumes, so a screen woken with it on never
+      # slept again.
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_off_timeout
+          data:
+            command: 86400000
+      # The wake itself: a 30 s full wake lock that leaves the screen on when released. Any
+      # command other than keep_screen_on keeps the app's Keep screen on preference off.
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_on
+          data:
+            command: release
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_auto_screen_brightness
+          data:
+            command: turn_off
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_brightness_level
+          data:
+            command: "{{ states('sensor.ramka_brightness_target') | int(120) }}"
+
+      # Back on top, but only when the app is not on top any more. "foreground" is the app on a
+      # lit screen, "top_sleeping" the same app behind a sleeping screen; in both the screen simply
+      # lights up on whatever was shown. Anything else (cached, background, gone) means Android
+      # pushed the app away. command_launch_app sends the app's launcher intent, which brings the
+      # existing task forward with its page as it was, as a tap on the icon does; if Android
+      # killed the app, it starts on the tablet user's default dashboard. Not command_webview,
+      # which opens a new hidden copy of the app on every call and reloads the page.
+      - if:
+          - condition: not
+            conditions:
+              - condition: state
+                entity_id: sensor.dining_tablet_app_importance
+                state:
+                  - foreground
+                  - top_sleeping
+        then:
+          - action: notify.mobile_app_dining_tablet
+            data:
+              message: command_launch_app
+              data:
+                package_name: io.homeassistant.companion.android
+
+      # A busy single-mode script or an unmet client guard returns without sending a policy.
+      # Startup callers need this explicit receipt, not just a normal service return.
+      - variables:
+          screen_policy_response:
+            sent: true
+      - stop: "Screen policy sent"
+        response_variable: screen_policy_response
+  # Show the controls, or keep them up: the near automation and a tap on the screen (the
+  # corner-taps card's tap option) both land here. The hold timer counts from leaving the near
+  # zone, not from the last trigger, so while someone is within near_cm there is no timer at all;
+  # a tap with "near" off (a flicker, or a reach from farther away) starts it, so the controls
+  # never stay up on their own.
+  ramka_show_controls:
+    alias: "Ramka show controls"
+    icon: mdi:gesture-tap
+    mode: queued
+    sequence:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: controls
+      - if:
+          - condition: state
+            entity_id: binary_sensor.ramka_near
+            state: "on"
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: timer.ramka_controls
+        else:
+          - action: timer.start
+            target:
+              entity_id: timer.ramka_controls
+            data:
+              duration: "{{ states('input_number.ramka_controls_hold_s') | int(5) }}"
+  # Swipes on the rotation (ambient, music view off): up = the next page, down = the previous,
+  # round the pages; the loop restarts and the cycle begins on that page with its full time.
+  ramka_ambient_next:
+    alias: "Ramka ambient next page"
+    icon: mdi:chevron-up
+    mode: single
+    sequence:
+      # SPEC-054: a swipe up on the now-playing card's turn (music mode rotation) ends the turn: the
+      # music view goes and automation ramka_ambient_start runs the loop from the first page, the
+      # next one after the card. The page does not move here.
+      - if:
+          - condition: state
+            entity_id: input_boolean.ramka_music_turn
+            state: "on"
+        then:
+          - action: script.turn_off
+            target:
+              entity_id: script.ramka_music_turn
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_turn
+          - stop: The now-playing card's turn ended.
+      # The live list (sensor.ramka_ambient_pages): the pages this home has whose switch is on.
+      # From a page switched off, the next one on after it.
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_ambient
+        data:
+          option: >-
+            {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{% set order = ["climate", "air", "plants", "photos", "status"] %}{% set here = states('input_select.ramka_ambient') %}
+            {% if here in order %}{{ ((live | select('in', order[order.index(here) + 1:]) | list) or live) | first }}{% else %}{{ live | first }}{% endif %}
+      # Running: the loop restarts on the new page with its full time. Paused: it stays paused on
+      # the new page, which shows its view as it is (photos: the series' photo, a new series when
+      # it is over, since no loop picks one).
+      - if:
+          - condition: state
+            entity_id: input_boolean.ramka_paused
+            state: "off"
+        then:
+          - action: script.turn_on
+            target:
+              entity_id: script.ramka_ambient_loop
+        else:
+          - if:
+              - condition: state
+                entity_id: input_select.ramka_ambient
+                state: photos
+            then:
+              - action: script.ramka_photo_show
+  ramka_ambient_prev:
+    alias: "Ramka ambient previous page"
+    icon: mdi:chevron-down
+    mode: single
+    sequence:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_ambient
+        data:
+          option: >-
+            {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{% set order = ["climate", "air", "plants", "photos", "status"] %}{% set here = states('input_select.ramka_ambient') %}
+            {% if here in order %}{{ ((live | select('in', order[:order.index(here)]) | list) or live) | last }}{% else %}{{ live | first }}{% endif %}
+      # As ambient_next.
+      - if:
+          - condition: state
+            entity_id: input_boolean.ramka_paused
+            state: "off"
+        then:
+          - action: script.turn_on
+            target:
+              entity_id: script.ramka_ambient_loop
+        else:
+          - if:
+              - condition: state
+                entity_id: input_select.ramka_ambient
+                state: photos
+            then:
+              - action: script.ramka_photo_show
+  # Pause and resume (SPEC-026), from the bottom-right corner of the rotation (corner-taps card,
+  # pause option). Pausing stops the loop (automation ramka_ambient_stop) and keeps the page and
+  # its view; resuming starts it again (automation ramka_ambient_start), the page on screen with
+  # its full time.
+  ramka_pause:
+    alias: "Ramka pause"
+    icon: mdi:pause
+    mode: single
+    sequence:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      # The music view off, or the now-playing card's turn in the music mode rotation (the turn
+      # stops, the card stays; screen_show and the knob pause it the same way). In takeover the
+      # card is the whole screen: nothing to pause.
+      - condition: template
+        value_template: "{{ is_state('binary_sensor.ramka_music_view', 'off') or is_state('input_select.ramka_music_mode', 'rotation') }}"
+      - if:
+          - condition: state
+            entity_id: input_select.ramka_music_mode
+            state: rotation
+          - condition: state
+            entity_id: script.ramka_music_turn
+            state: "on"
+        then:
+          - action: script.turn_off
+            target:
+              entity_id: script.ramka_music_turn
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_paused
+  ramka_resume:
+    alias: "Ramka resume"
+    icon: mdi:play
+    mode: single
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ramka_paused
+      # A paused music turn (its script stopped, the card still shown) goes on as after a turn: the
+      # card's switch goes off and the rotation continues.
+      - if:
+          - condition: state
+            entity_id: input_boolean.ramka_music_turn
+            state: "on"
+          - condition: state
+            entity_id: script.ramka_music_turn
+            state: "off"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_turn
+  # Show one screen (the screen contract, sensor.ramka_screen): the page, paused on it, as the
+  # knob asks. Only while the rotation runs, and only a screen in the sensor's list. The page is
+  # chosen and paused before the music goes, so the loop does not start on the music's end.
+  ramka_screen_show:
+    alias: "Ramka screen show"
+    icon: mdi:monitor-eye
+    mode: queued
+    max: 3
+    fields:
+      screen:
+        description: An id from the screens attribute of sensor.ramka_screen.
+        example: air
+    sequence:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: template
+        value_template: "{{ screen in (state_attr('sensor.ramka_screen', 'screens') or []) | map(attribute='id') | list }}"
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ screen == 'music' }}"
+            sequence:
+              - if:
+                  - condition: state
+                    entity_id: input_select.ramka_music_mode
+                    state: rotation
+                then:
+                  - action: script.turn_off
+                    target:
+                      entity_id: script.ramka_music_turn
+                  # Paused first: ambient_stop then keeps the page, and the card's switch does not
+                  # make it reset the hidden page.
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.ramka_paused
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.ramka_music_turn
+                else:
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.ramka_ambient_music
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.ramka_paused
+        default:
+          # Paused before the page changes: a step from the last page to the first would start the
+          # music's turn (automation ramka_music_turn_start) while the rotation is not paused.
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_paused
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_ambient
+            data:
+              option: "{{ screen }}"
+          - if:
+              - condition: state
+                entity_id: input_select.ramka_music_mode
+                state: rotation
+            then:
+              - if:
+                  - condition: state
+                    entity_id: input_boolean.ramka_music_turn
+                    state: "on"
+                then:
+                  - action: script.turn_off
+                    target:
+                      entity_id: script.ramka_music_turn
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.ramka_music_turn
+            else:
+              - if:
+                  - condition: state
+                    entity_id: binary_sensor.ramka_music_view
+                    state: "on"
+                then:
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.ramka_ambient_music
+          # As ambient_next paused onto the photos: the series' photo, a new series when it is over.
+          - if:
+              - condition: template
+                value_template: "{{ screen == 'photos' }}"
+            then:
+              - action: script.ramka_photo_show
+  ramka_air_trend_open:
+    alias: "Ramka air trend open"
+    mode: queued
+    sequence:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: state
+        entity_id: binary_sensor.ramka_music_view
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.ramka_page_air
+        state: "on"
+      - action: timer.start
+        target:
+          entity_id: timer.ramka_air_trend
+      - action: script.turn_off
+        target:
+          entity_id: script.ramka_ambient_loop
+      # A page turn may have reached HA between the tile tap and this call.
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_ambient
+        data:
+          option: air
+  # Keep a Status chart or a dishwasher dialog open until timer.ramka_status_trend ends.
+  ramka_status_trend_open:
+    alias: "Ramka status trend open"
+    mode: queued
+    sequence:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: state
+        entity_id: binary_sensor.ramka_music_view
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.ramka_page_status
+        state: "on"
+      - action: timer.start
+        target:
+          entity_id: timer.ramka_status_trend
+      - action: script.turn_off
+        target:
+          entity_id: script.ramka_ambient_loop
+      # A page turn may have reached HA between the tile tap and this call.
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_ambient
+        data:
+          option: status
+
+  # Sideways swipes on the rotation (SPEC-026): finger to the left = the next view of the page on
+  # screen, to the right = the previous one, round. Plants: the plant pages; photos: the photos of
+  # the series. Climate, air and status have one view and ignore them. Running, the loop restarts on
+  # the page with its full time; paused, it stays paused.
+  ramka_view_next:
+    alias: "Ramka next view"
+    icon: mdi:chevron-left
+    mode: single
+    sequence:
+      - action: script.ramka_view_step
+        data:
+          step: 1
+  ramka_view_prev:
+    alias: "Ramka previous view"
+    icon: mdi:chevron-right
+    mode: single
+    sequence:
+      - action: script.ramka_view_step
+        data:
+          step: -1
+  ramka_view_step:
+    alias: "Ramka view step"
+    icon: mdi:swap-horizontal
+    mode: queued
+    max: 3
+    fields:
+      step:
+        description: 1 for the next view, -1 for the previous one.
+        example: 1
+      ticker:
+        description: Ignored since 0.37.0, when the pause stopped turning the views; accepted until 0.38.0.
+        example: false
+    sequence:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: state
+        entity_id: binary_sensor.ramka_music_view
+        state: "off"
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: input_select.ramka_ambient
+                state: plants
+            sequence:
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.ramka_plants_page
+                data:
+                  value: >-
+                    {% set n = 3 %}{% set per = states('input_number.ramka_plants_per_page') | int(6) %}{% set per = per if per > 0 else 6 %}{% set pages = (n + per - 1) // per + ((n + 6) // 7 if n > 4 else 0) %}{% set step = step | int(1) %}{{ ((states('input_number.ramka_plants_page') | int(0)) + step) % ([pages, 1] | max) }}
+              # Running: the page starts again with its full time; paused, it stays until the next swipe.
+              - if:
+                  - condition: state
+                    entity_id: input_boolean.ramka_paused
+                    state: "off"
+                then:
+                  - action: script.turn_on
+                    target:
+                      entity_id: script.ramka_ambient_loop
+          - conditions:
+              - condition: state
+                entity_id: input_select.ramka_ambient
+                state: photos
+            sequence:
+              - variables:
+                  photos: "{{ state_attr('sensor.ramka_photo_series', 'photos') or [] }}"
+                  index: "{{ state_attr('sensor.ramka_photo_series', 'index') | int(0) }}"
+              # A series that is over (or none yet) gets a new one in photo_show instead.
+              - if:
+                  - condition: template
+                    value_template: "{{ index < photos | count }}"
+                then:
+                  - event: ramka_photo_series
+                    event_data:
+                      index: "{{ (index + (step | int(1))) % (photos | count) }}"
+                  - wait_template: >-
+                      {{ state_attr('sensor.ramka_photo_series', 'index') | int(-1) == (index + (step | int(1))) % (photos | count) }}
+                    timeout: 5
+                    continue_on_timeout: true
+              - action: script.ramka_photo_show
+              # Running: the page starts again with its full time; paused, it stays until the next swipe.
+              - if:
+                  - condition: state
+                    entity_id: input_boolean.ramka_paused
+                    state: "off"
+                then:
+                  - action: script.turn_on
+                    target:
+                      entity_id: script.ramka_ambient_loop
+  # The series' photo on screen (SPEC-026), a new series first when it is over or empty: the photos
+  # stage starts here, and so do a sideways swipe on the photos and a vertical swipe onto them
+  # while paused.
+  ramka_photo_show:
+    alias: "Ramka photo show"
+    icon: mdi:image
+    mode: queued
+    max: 3
+    sequence:
+      - if:
+          - condition: template
+            value_template: >-
+              {% set s = 'sensor.ramka_photo_series' %}
+              {{ state_attr(s, 'index') | int(0) >= (state_attr(s, 'photos') or []) | count }}
+        then:
+          - action: script.ramka_photo_series_new
+      - variables:
+          photos: "{{ state_attr('sensor.ramka_photo_series', 'photos') or [] }}"
+          index: "{{ state_attr('sensor.ramka_photo_series', 'index') | int(0) }}"
+      - condition: template
+        value_template: "{{ index < photos | count }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.ramka_photo
+        data:
+          value: "{{ photos[index] }}"
+  # A new series (SPEC-026): shell/ramka_pick.py takes the next album of its cycle (inside the
+  # chosen albums), the next event in it, then up to `count` photos not yet shown from it. An
+  # empty folder tree gives an empty series. Returns once sensor.ramka_photo_series holds it.
+  ramka_photo_series_new:
+    alias: "Ramka photo series new"
+    icon: mdi:image-refresh
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - action: shell_command.ramka_pick
+        data:
+          count: "{{ states('input_number.ramka_photo_count') | int(5) }}"
+          # All albums ticked, none chosen, or the sensor not there yet: every album.
+          albums: >-
+            {{ [] if state_attr('sensor.ramka_photo_albums', 'all') else state_attr('sensor.ramka_photo_albums', 'chosen') or [] }}
+        response_variable: pick
+      - variables:
+          # The JSON is the last line of stdout; anything the script printed before it is ignored.
+          picks: >-
+            {% set lines = (pick.stdout | default('')).strip().splitlines() %}
+            {{ (lines | last | from_json).photos if lines else [] }}
+      - event: ramka_photo_series
+        event_data:
+          photos: "{{ picks }}"
+          index: 0
+      - wait_template: >-
+          {{ state_attr('sensor.ramka_photo_series', 'photos') == picks and state_attr('sensor.ramka_photo_series', 'index') | int(-1) == 0 }}
+        timeout: 5
+        continue_on_timeout: true
+  # Deprecated bridge (SPEC-026, amendment of 2026-12-07): a pause holds the page and its view, so
+  # nothing turns the views while paused. The script stays, doing nothing, until 0.38.0 removes it.
+  ramka_paused_views:
+    alias: "Ramka paused views"
+    icon: mdi:timer-sand
+    mode: restart
+    sequence:
+      - stop: Deprecated in 0.37.0; a pause holds the view.
+  # The calendar screen, from the calendar button on the controls. Same hold rules as the
+  # controls: no timer while someone is within near_cm, controls_hold_s after leaving. Not while the
+  # calendar view is switched off (its buttons hide then too).
+  ramka_show_calendar:
+    alias: "Ramka show calendar"
+    icon: mdi:calendar-month
+    mode: single
+    sequence:
+      - condition: state
+        entity_id: input_boolean.ramka_page_calendar
+        state: "on"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: calendar
+      - if:
+          - condition: state
+            entity_id: binary_sensor.ramka_near
+            state: "on"
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: timer.ramka_controls
+        else:
+          - action: timer.start
+            target:
+              entity_id: timer.ramka_controls
+            data:
+              duration: "{{ states('input_number.ramka_controls_hold_s') | int(5) }}"
+
+  # Swipes on the controls (corner-taps card, swipe option), both leave to ambient at once:
+  # up = the home-info rotation from the climate page, down = the music (the rotation anyway while
+  # the player is silent). Standing there changes nothing more; the next approach or tap brings
+  # the controls back.
+  ramka_swipe_up:
+    alias: "Ramka swipe up"
+    icon: mdi:gesture-swipe-up
+    mode: single
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ramka_ambient_music
+      # The rotation from its first page, so not paused (SPEC-026).
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ramka_paused
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_ambient
+        data:
+          option: >-
+            {{ (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) | first }}
+      - action: timer.cancel
+        target:
+          entity_id: timer.ramka_controls
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: ambient
+  ramka_swipe_down:
+    alias: "Ramka swipe down"
+    icon: mdi:gesture-swipe-down
+    mode: single
+    sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_ambient_music
+      - action: timer.cancel
+        target:
+          entity_id: timer.ramka_controls
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: ambient
+  # The screen client probe (SPEC-070): a harmless command (the Companion app refreshes its
+  # sensors) through the same channel as the screen commands, recorded like a screen_on.
+  ramka_screen_client_probe:
+    alias: "Ramka screen client probe"
+    icon: mdi:tablet-cellphone
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - condition: template
+        value_template: "{{ states.sensor.dining_tablet_battery_level is not none }}"
+      - variables:
+          probe_failed: true
+      - sequence:
+          - action: notify.mobile_app_dining_tablet
+            data:
+              message: command_update_sensors
+          - variables:
+              probe_failed: false
+        continue_on_error: true
+      - event: ramka_screen_client
+        event_data:
+          ok: "{{ not probe_failed }}"
+          source: probe
+
+  ramka_screen_off:
+    alias: "Ramka screen off"
+    icon: mdi:tablet-off
+    mode: single
+    sequence:
+      - condition: template
+        value_template: "{{ states.sensor.dining_tablet_battery_level is not none }}"
+      # command_screen_on with any value other than keep_screen_on keeps Keep screen on off (the
+      # screen is already on here, so the "on" part is a no-op). What sleeps the screen is the
+      # 15 s timeout below, counted from this command's wake lock.
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_on
+          data:
+            command: release
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_off_timeout
+          data:
+            command: 15000
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_brightness_level
+          data:
+            command: 0
+  # SPEC-054: the now-playing card's turn in the rotation (music mode rotation): the music view for
+  # input_number.ramka_music_turn_s, then the rotation again from the first page. Started by
+  # automation ramka_music_turn_start when the loop turns from the last live page to the first,
+  # or by the loop itself when one page is live; the music view coming stops the loop
+  # (ramka_ambient_stop), going restarts it (ramka_ambient_start). Ended early by a swipe up on
+  # the card (script ramka_ambient_next) and by automation ramka_music_turn_end, which turn the
+  # switch off themselves: a stopped script skips its last step.
+  ramka_music_turn:
+    alias: "Ramka music turn"
+    icon: mdi:album
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_music_turn
+      - delay:
+          seconds: "{{ states('input_number.ramka_music_turn_s') | int(30) }}"
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ramka_music_turn
+
+  # The ambient loop (see automation ramka_ambient_start). Each pass: climate page 30 s, air
+  # quality 15 s, plants 20 s, a series of photos from one folder drawn at random (the Photos
+  # page's count and time, five of 10 s by default), the status page 15 s: 130 s in all by default. With an empty folder the photos are skipped (an empty for_each runs
+  # nothing). The while-condition ends the loop by itself if the mode or the player changed and
+  # the stop automation did not get to it first.
+  ramka_ambient_loop:
+    alias: "Ramka ambient loop"
+    icon: mdi:play-box-multiple
+    mode: restart
+    sequence:
+      - repeat:
+          while:
+            - condition: state
+              entity_id: input_select.ramka_mode
+              state: ambient
+            # The music view is off: the player is silent, or the swipe chose the home info.
+            - condition: state
+              entity_id: binary_sensor.ramka_music_view
+              state: "off"
+            # Not paused (SPEC-026); pausing stops the loop anyway (automation ambient_stop).
+            - condition: state
+              entity_id: input_boolean.ramka_paused
+              state: "off"
+            - condition: state
+              entity_id: timer.ramka_air_trend
+              state: idle
+            - condition: state
+              entity_id: timer.ramka_status_trend
+              state: idle
+          # Five stages, each guarded by the page the frame is on, so a pass picks up wherever
+          # the page already is: a swipe (scripts ambient_next/prev) sets the page and restarts
+          # this script, and the cycle begins there with that page's full time. Left alone it runs
+          # climate → air → plants → photos → status → climate.
+          sequence:
+            # The live list: the pages this home has whose switch is on. A page not in it (switched
+            # off, or one the helper stands on after a restart) goes to the list's first, or no
+            # stage below would match. A switch turned off while its page shows takes effect at the
+            # end of that stage: each stage hands on to the next page that is on.
+            # Pages this home has: climate, air, plants, photos, status.
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ states('input_select.ramka_ambient') not in (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) }}
+              then:
+                - action: input_select.select_option
+                  target:
+                    entity_id: input_select.ramka_ambient
+                  data:
+                    option: >-
+                      {{ (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) | first }}
+            # 1. Climate, 30 s.
+            - if:
+                - condition: state
+                  entity_id: input_select.ramka_ambient
+                  state: climate
+              then:
+                - delay:
+                    seconds: 30
+                - action: input_select.select_option
+                  target:
+                    entity_id: input_select.ramka_ambient
+                  data:
+                    option: >-
+                      {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{{ ((live | select('in', ["air", "plants", "photos", "status"]) | list) or live) | first }}
+            # 2. Air quality, 15 s: a handful of numbers, read at a glance. With several rooms (0.19.0)
+            #    each room's page for air_page_s, from the one on screen to the last, then back to
+            #    the first for the next pass (the air_page helper; the dashboard shows it).
+            - if:
+                - condition: state
+                  entity_id: input_select.ramka_ambient
+                  state: air
+              then:
+                - delay:
+                    seconds: 15
+                - action: input_select.select_option
+                  target:
+                    entity_id: input_select.ramka_ambient
+                  data:
+                    option: >-
+                      {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{{ ((live | select('in', ["plants", "photos", "status"]) | list) or live) | first }}
+            # 3. Plants: the ones that need something first. The page on screen for plants_page_s,
+            #    the next, at most two pages a pass, then one turn more after leaving, so the next pass
+            #    continues (input_number.ramka_plants_page, SPEC-026; plants-card shows it). With
+            #    more than four plants the list pages of seven rows follow the tiles (0.8.0); no plants
+            #    found: 1 s, so a rotation of plants alone never runs without a pause.
+            - if:
+                - condition: state
+                  entity_id: input_select.ramka_ambient
+                  state: plants
+              then:
+                - variables:
+                    pages: >-
+                      {% set n = 3 %}{% set per = states('input_number.ramka_plants_per_page') | int(6) %}{% set per = per if per > 0 else 6 %}{% set pages = (n + per - 1) // per + ((n + 6) // 7 if n > 4 else 0) %}{{ pages }}
+                - if:
+                    - condition: template
+                      value_template: "{{ pages == 0 }}"
+                  then:
+                    - delay:
+                        seconds: 1
+                  else:
+                    - repeat:
+                        count: "{{ [pages, 2] | min }}"
+                        sequence:
+                          - delay:
+                              seconds: "{{ states('input_number.ramka_plants_page_s') | int(10) }}"
+                          - if:
+                              - condition: template
+                                value_template: "{{ repeat.index < [pages, 2] | min }}"
+                            then:
+                              - action: input_number.set_value
+                                target:
+                                  entity_id: input_number.ramka_plants_page
+                                data:
+                                  value: "{{ ((states('input_number.ramka_plants_page') | int(0)) + 1) % ([pages, 1] | max) }}"
+                - action: input_select.select_option
+                  target:
+                    entity_id: input_select.ramka_ambient
+                  data:
+                    option: >-
+                      {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{{ ((live | select('in', ["photos", "status"]) | list) or live) | first }}
+                - action: input_number.set_value
+                  target:
+                    entity_id: input_number.ramka_plants_page
+                  data:
+                    value: "{{ ((states('input_number.ramka_plants_page') | int(0)) + 1) % ([pages, 1] | max) }}"
+            # 4. Photos: from the plants page, or straight in when the page already is photos. The
+            #    series in sensor.ramka_photo_series from the photo on screen to its end, photo_s
+            #    each (SPEC-026: a pause or a swipe left it there); a new series when it is over
+            #    (script photo_show, which shows its first photo). An empty folder tree gives an empty
+            #    series: the photos are skipped after one slot.
+            - if:
+                - condition: state
+                  entity_id: input_select.ramka_ambient
+                  state: photos
+              then:
+                - action: script.ramka_photo_show
+                - repeat:
+                    while:
+                      - condition: template
+                        value_template: >-
+                          {% set s = 'sensor.ramka_photo_series' %}
+                          {{ state_attr(s, 'index') | int(0) < (state_attr(s, 'photos') or []) | count }}
+                    sequence:
+                      - variables:
+                          index: "{{ state_attr('sensor.ramka_photo_series', 'index') | int(0) }}"
+                      - action: input_text.set_value
+                        target:
+                          entity_id: input_text.ramka_photo
+                        data:
+                          value: "{{ state_attr('sensor.ramka_photo_series', 'photos')[index] }}"
+                      - action: input_select.select_option
+                        target:
+                          entity_id: input_select.ramka_ambient
+                        data:
+                          option: photos
+                      - delay:
+                          seconds: "{{ states('input_number.ramka_photo_s') | int(10) }}"
+                      - event: ramka_photo_series
+                        event_data:
+                          index: "{{ index + 1 }}"
+                      - wait_template: "{{ state_attr('sensor.ramka_photo_series', 'index') | int(0) == index + 1 }}"
+                        timeout: 5
+                        continue_on_timeout: true
+                # An empty series (no photos, or the folder not mounted) still takes one slot: with
+                # photos the only page switched on, the next page is photos again, and the loop
+                # would otherwise call the pick without a pause.
+                - if:
+                    - condition: template
+                      value_template: "{{ (state_attr('sensor.ramka_photo_series', 'photos') or []) | count == 0 }}"
+                  then:
+                    - delay:
+                        seconds: "{{ states('input_number.ramka_photo_s') | int(10) }}"
+                - action: input_select.select_option
+                  target:
+                    entity_id: input_select.ramka_ambient
+                  data:
+                    option: >-
+                      {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{{ ((live | select('in', ["status"]) | list) or live) | first }}
+            # 5. Status, 15 s, then round to the climate page.
+            - if:
+                - condition: state
+                  entity_id: input_select.ramka_ambient
+                  state: status
+              then:
+                - delay:
+                    seconds: 15
+                - action: input_select.select_option
+                  target:
+                    entity_id: input_select.ramka_ambient
+                  data:
+                    option: >-
+                      {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{{ ((live | select('in', []) | list) or live) | first }}
+            # SPEC-054: with one live page the loop's turn to the first page changes nothing, so
+            # automation ramka_music_turn_start never sees it: the pass's end gives the now-playing
+            # card its turn instead (music mode rotation, the player playing, its page switched on).
+            # Not waited for: the music view coming stops this loop.
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) | count == 1
+                       and is_state('input_select.ramka_music_mode', 'rotation')
+                       and is_state('binary_sensor.ramka_media_playing', 'on')
+                       and is_state('input_boolean.ramka_page_music', 'on')
+                       and is_state('input_select.ramka_mode', 'ambient')
+                       and is_state('input_boolean.ramka_paused', 'off')
+                       and is_state('binary_sensor.ramka_music_view', 'off') }}
+              then:
+                - action: script.turn_on
+                  target:
+                    entity_id: script.ramka_music_turn
+  # The albums the photo series come from. Called by the settings page's album card, always with
+  # both fields: all_albums keeps the ticks for when it is turned off again. Not `all`, a name
+  # Jinja code may know as a global.
+  ramka_photo_albums_set:
+    alias: "Ramka photo albums set"
+    icon: mdi:folder-image
+    mode: queued
+    fields:
+      chosen:
+        name: Albums
+        description: Folders of the photo folder (paths, such as 2025 or 2025/Lisbon), a list; none for all.
+        # No selector: HA 2026.9.2 refused `object: {}` here and disabled the script.
+        example: '["2025", "2026"]'
+      all_albums:
+        name: All albums
+        description: Every album, whatever is chosen; absent, all when none is chosen.
+        # No selector either: 2026.9.2 refused `boolean: {}` too ("Only one type can be specified").
+        example: "true"
+    sequence:
+      - variables:
+          picked: "{{ chosen if chosen is defined and chosen is not string and chosen is iterable else [] }}"
+      - event: ramka_photo_albums
+        event_data:
+          chosen: "{{ picked }}"
+          all: "{{ all_albums if all_albums is defined else picked | count == 0 }}"
+
+  # The Climate page's widgets, up to twenty: {type, label, main, extra} with the type's own values
+  # (a temperature's four comfort numbers, a custom's color: a named colour's id; a theme slot number,
+  # as the build before the named colours stored it, becomes its colour's id), or an empty one {type: empty, spacer:
+  # true}, which keeps its position (an empty tile); empty ones at the end are dropped. An entry
+  # without a type (before the types, or from an automation) is a temperature when its main sensor's
+  # device_class is temperature, else custom; without a sensor as its main reading, an empty one. A
+  # main reading that is no sensor is left empty. Called by the settings page's climate card.
+  ramka_climate_rooms_set:
+    alias: "Ramka climate rooms set"
+    icon: mdi:home-thermometer
+    mode: queued
+    fields:
+      rooms:
+        name: Rooms
+        description: "Up to twenty widgets, each {type, label, main, extra} (type temperature, air or custom; entity ids, may be empty; temperature: temp_low, temp_high, hum_low, hum_high; custom: color, a colour id: green, teal, blue, light blue, purple, pink, magenta, amber, orange, red, grey) or {type: empty}."
+        # No selector, as the albums' script: object: {} is refused.
+        example: '[{"type": "temperature", "label": "Kitchen", "main": "sensor.kitchen_temperature", "extra": "sensor.kitchen_humidity"}]'
+    sequence:
+      - event: ramka_climate_rooms
+        event_data:
+          rooms: >-
+            {% set given = rooms if rooms is defined and rooms is not string and rooms is iterable else [] %}
+            {% set kinds = ['temperature', 'air', 'custom'] %}
+            {% set kept = namespace(rooms=[]) %}
+            {% for r in given if r is mapping %}
+            {% set main = r.main | default('') | string %}
+            {% set main = main if main.startswith('sensor.') else '' %}
+            {% set kind = r.type | default('') | string %}
+            {% if r.spacer | default(false) or kind == 'empty' or (kind not in kinds and not main) %}
+            {% set kept.rooms = kept.rooms + [{'type': 'empty', 'spacer': true}] %}
+            {% else %}
+            {% if kind not in kinds %}{% set kind = 'temperature' if state_attr(main, 'device_class') == 'temperature' else 'custom' %}{% endif %}
+            {% set more = namespace(items=[('type', kind), ('label', r.label | default('') | string), ('main', main), ('extra', r.extra | default('') | string)]) %}
+            {% if kind == 'temperature' %}{% for k in ['temp_low', 'temp_high', 'hum_low', 'hum_high'] if r[k] is number and r[k] is not boolean %}{% set more.items = more.items + [(k, r[k] | float)] %}{% endfor %}{% endif %}
+            {% set color = r.color | default('') %}
+            {% if color is number and color is not boolean and color | int == color %}{% set color = {"1": "blue", "2": "amber", "3": "red", "4": "teal", "5": "purple", "6": "pink", "7": "orange", "8": "light blue", "9": "green", "10": "grey", "11": "magenta"}.get(color | int | string, '') %}{% endif %}
+            {% if kind == 'custom' and color is string and color in ["green", "teal", "blue", "light blue", "purple", "pink", "magenta", "amber", "orange", "red", "grey"] %}{% set more.items = more.items + [('color', color)] %}{% endif %}
+            {% set kept.rooms = kept.rooms + [dict(more.items)] %}
+            {% endif %}
+            {% endfor %}
+            {% set last = namespace(n=0) %}
+            {% for r in kept.rooms[:20] %}{% if r.type != 'empty' %}{% set last.n = loop.index %}{% endif %}{% endfor %}
+            {{ kept.rooms[:last.n] }}
+
+  # The About page's Refresh (SPEC-023): runs the discovery, publishes it to sensor.ramka_discovery
+  # and asks the HACS update entities it names to check for a newer version. Also at start and
+  # nightly (automation ramka_about_discover).
+  ramka_about_refresh:
+    alias: "Ramka about refresh"
+    icon: mdi:refresh
+    mode: single
+    sequence:
+      - action: shell_command.ramka_discover
+        response_variable: run
+      - if: "{{ run.returncode != 0 }}"
+        then:
+          - stop: "{{ 'discovery failed: ' ~ (run.stderr | default('') | string)[-300:] }}"
+            error: true
+      - variables:
+          found: "{{ run.stdout | from_json }}"
+          updates: "{{ found.integrations.values() | map(attribute='update_entity') | select | list }}"
+      - event: ramka_discovery
+        event_data:
+          refreshed: "{{ found.refreshed }}"
+          ha_version: "{{ found.ha_version }}"
+          found: "{{ found.found }}"
+          uses: "{{ found.uses }}"
+          integrations: "{{ found.integrations }}"
+          declared_links: "{{ found.declared_links }}"
+          links: "{{ found.links | default({}) }}"
+      - if: "{{ updates | count > 0 }}"
+        then:
+          - action: homeassistant.update_entity
+            target:
+              entity_id: "{{ updates }}"
+
+  # Loads an EQ preset's six gains into the selected profile's EQ (a select state that is no entry id
+  # is Custom, as the look sensor reads it); called by automation ramka_music_eq_load or, with the
+  # preset, by any script. The presets are rendered in
+  # (the catalog's, the home's music_eq_presets over its own three). An id that is no preset writes
+  # nothing and says so.
+  ramka_music_load_eq:
+    alias: "Ramka music load EQ preset"
+    icon: mdi:tune-vertical-variant
+    mode: restart
+    fields:
+      preset:
+        name: Preset
+        description: An EQ preset id, one of input_select.ramka_music_eq's options but —; without it, the select's state.
+        required: false
+        selector:
+          select:
+            options: ["flat", "behind_speakers", "half_match", "wled_big_speakers", "wled_big_speakers_ics", "wled_pink", "bass_light", "voices", "sparkle", "fitted"]
+    sequence:
+      - variables:
+          chosen: "{{ preset | default(states('input_select.ramka_music_eq')) }}"
+          profile: >-
+            {% set id = states('input_select.ramka_music_template') %}{{ id if id in ["custom", "behind_speakers", "lively", "calm", "analyser"] else 'custom' }}
+          helper: >-
+            {{ {"analyser": "music_analyser_", "behind_speakers": "music_behind_speakers_", "calm": "music_calm_", "custom": "music_", "lively": "music_lively_"}[profile] }}
+      - if:
+          - condition: template
+            value_template: >-
+              {{ chosen not in ["flat", "behind_speakers", "half_match", "wled_big_speakers", "wled_big_speakers_ics", "wled_pink", "bass_light", "voices", "sparkle", "fitted"] }}
+        then:
+          - action: system_log.write
+            data:
+              level: warning
+              logger: ramka.music_look
+              message: "no EQ preset '{{ chosen }}', so the {{ profile }} profile's EQ is unchanged"
+          - stop: No such EQ preset
+      - variables:
+          gains: >-
+            {{ {"bass_light": {"air": 0, "bass": -6, "low_mid": 0, "mid": 0, "presence": 0, "sub": -8}, "behind_speakers": {"air": 2, "bass": -10, "low_mid": -3, "mid": 0, "presence": 3, "sub": -5}, "fitted": {"air": 0, "bass": 0, "low_mid": 0, "mid": 0, "presence": 0, "sub": 0}, "flat": {"air": 0, "bass": 0, "low_mid": 0, "mid": 0, "presence": 0, "sub": 0}, "half_match": {"air": 1, "bass": -5, "low_mid": -1, "mid": 0, "presence": 2, "sub": -2}, "sparkle": {"air": 5, "bass": -3, "low_mid": 0, "mid": 0, "presence": 3, "sub": -3}, "voices": {"air": 0, "bass": -8, "low_mid": -2, "mid": 3, "presence": 4, "sub": -6}, "wled_big_speakers": {"air": 2, "bass": -2, "low_mid": -5, "mid": 0, "presence": 1, "sub": -4}, "wled_big_speakers_ics": {"air": -1, "bass": -4, "low_mid": -4, "mid": 0, "presence": 2, "sub": -3}, "wled_pink": {"air": 4, "bass": 1, "low_mid": 2, "mid": 0, "presence": 2, "sub": -2}}[chosen] }}
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.ramka_{{ helper }}eq_sub"
+        data:
+          value: "{{ gains.sub }}"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.ramka_{{ helper }}eq_bass"
+        data:
+          value: "{{ gains.bass }}"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.ramka_{{ helper }}eq_low_mid"
+        data:
+          value: "{{ gains.low_mid }}"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.ramka_{{ helper }}eq_mid"
+        data:
+          value: "{{ gains.mid }}"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.ramka_{{ helper }}eq_presence"
+        data:
+          value: "{{ gains.presence }}"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.ramka_{{ helper }}eq_air"
+        data:
+          value: "{{ gains.air }}"
+
+  # Sets the settings to this home's defaults (settings_defaults and music_visual_options over the
+  # catalog's). `page`: only that page's settings; `groups`: only those groups'; both: the settings
+  # in both; neither: every setting, ambient_music too. The seed automation calls it with groups,
+  # the settings dashboard's Reset buttons with a page or with nothing. It never touches
+  # audio-sensor's music source or calibration: a measurement is not a preference. The one
+  # audio-sensor helper it sets is the sensor update rate, the music sensor sub-view's (page
+  # music_sensor, SPEC-025), and only while it is there: a home without audio-sensor skips the step.
+  ramka_settings_reset:
+    alias: "Ramka reset settings"
+    icon: mdi:restore
+    mode: queued
+    fields:
+      page:
+        name: Page
+        description: Only the settings of this page.
+        selector:
+          select:
+            options: ["general", "climate", "air", "plants", "photos", "status", "calendar", "music", "controls", "music_live", "music_sensor"]
+      groups:
+        name: Groups
+        description: Only the settings of these groups.
+        selector:
+          select:
+            multiple: true
+            options: ["presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "plants", "air", "climate", "climate_slots"]
+    sequence:
+      - variables:
+          only_page: "{{ page | default('', true) }}"
+          only_groups: >-
+            {% set g = groups | default([], true) %}{{ [g] if g is string else g | list }}
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'controls'] and (not only_groups or 'presence_display' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_near_enabled
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'general'] and (not only_groups or 'presence_display' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_off_delay_s
+            data:
+              value: 300
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_brightness_min
+            data:
+              value: 16
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_brightness_max
+            data:
+              value: 204
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'controls'] and (not only_groups or 'presence_display' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_near_cm
+            data:
+              value: 100
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_near_s
+            data:
+              value: 1
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_controls_hold_s
+            data:
+              value: 5
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'general'] and (not only_groups or 'presence_display' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_lux_max
+            data:
+              value: 200
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page == '' and (not only_groups or 'presence_display' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_ambient_music
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'general'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_theme_mode
+            data:
+              option: "dark"
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_settings_advanced
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music'] and (not only_groups or 'music_turn' in only_groups) }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_mode
+            data:
+              option: "takeover"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_turn_s
+            data:
+              value: 30
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'general'] and (not only_groups or 'weather' in only_groups) }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_weather_banner
+            data:
+              option: "off"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_weather_banner_s
+            data:
+              value: 30
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'climate'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_climate
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'air'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_air
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'plants'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_plants
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'photos'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_photos
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'status'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_status
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'calendar'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_calendar
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music'] and (not only_groups or 'pages' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_page_music
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music'] and (not only_groups or 'music_visual' in only_groups) }}
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_live
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music_live'] and (not only_groups or 'music_visual' in only_groups) }}
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_loudness
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music_sensor'] and (not only_groups or 'music_visual' in only_groups) }}
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_strip_palette_sync
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music_live'] and (not only_groups or 'music_visual' in only_groups) }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_visual
+            data:
+              option: "spectrum"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_palette
+            data:
+              option: "series"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_spectrum_flavour
+            data:
+              option: "dune"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_spectrum_neutral_db
+            data:
+              value: 30
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_spectrum_hot_db
+            data:
+              value: 70
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_level_flavour
+            data:
+              option: "centre"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_level_neutral_db
+            data:
+              value: 30
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_level_hot_db
+            data:
+              value: 70
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_rise_ms
+            data:
+              value: 200
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_fall_s
+            data:
+              value: 4
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_line_width_px
+            data:
+              value: 2.8
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_fps
+            data:
+              value: 30
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_music_tilt
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music_live'] and (not only_groups or 'music_look' in only_groups) }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_template
+            data:
+              option: "custom"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_music_eq
+            data:
+              option: "—"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_eq_sub
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_eq_bass
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_eq_low_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_eq_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_eq_presence
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_eq_air
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_hold_s
+            data:
+              value: 1.5
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music_live'] and (not only_groups or 'music_profiles' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_rise_ms
+            data:
+              value: 100
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_fall_s
+            data:
+              value: 2
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_hold_s
+            data:
+              value: 1.5
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_eq_sub
+            data:
+              value: -5
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_eq_bass
+            data:
+              value: -10
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_eq_low_mid
+            data:
+              value: -3
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_eq_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_eq_presence
+            data:
+              value: 3
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_behind_speakers_eq_air
+            data:
+              value: 2
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_music_behind_speakers_tilt
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_rise_ms
+            data:
+              value: 50
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_fall_s
+            data:
+              value: 0.3
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_hold_s
+            data:
+              value: 0.5
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_eq_sub
+            data:
+              value: -3
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_eq_bass
+            data:
+              value: -4
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_eq_low_mid
+            data:
+              value: -4
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_eq_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_eq_presence
+            data:
+              value: 2
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_lively_eq_air
+            data:
+              value: -1
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_lively_tilt
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_rise_ms
+            data:
+              value: 80
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_fall_s
+            data:
+              value: 4.2
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_hold_s
+            data:
+              value: 2.0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_eq_sub
+            data:
+              value: -4
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_eq_bass
+            data:
+              value: -2
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_eq_low_mid
+            data:
+              value: -5
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_eq_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_eq_presence
+            data:
+              value: 1
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_calm_eq_air
+            data:
+              value: 2
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_music_calm_tilt
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_rise_ms
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_fall_s
+            data:
+              value: 0.5
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_hold_s
+            data:
+              value: 1.0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_eq_sub
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_eq_bass
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_eq_low_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_eq_mid
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_eq_presence
+            data:
+              value: 0
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_music_analyser_eq_air
+            data:
+              value: 0
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_music_analyser_tilt
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'plants'] and (not only_groups or 'plants' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_plants_per_page
+            data:
+              value: 6
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_plants_page_s
+            data:
+              value: 10
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'photos'] and (not only_groups or 'photos' in only_groups) }}
+        then:
+          - event: ramka_photo_albums
+            event_data: {"all": true}
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_photo_caption_levels
+            data:
+              option: "1"
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_photo_count
+            data:
+              value: 5
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_photo_s
+            data:
+              value: 10
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'air'] and (not only_groups or 'air' in only_groups) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_air_score
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_air_co2
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_air_pm2_5
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_air_voc
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ramka_air_nox
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_score_fair
+            data:
+              value: 80
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_score_poor
+            data:
+              value: 60
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_co2_raised
+            data:
+              value: 800
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_co2_high
+            data:
+              value: 1200
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_pm2_5_raised
+            data:
+              value: 15
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_pm2_5_high
+            data:
+              value: 35
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_voc_raised
+            data:
+              value: 150
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_voc_high
+            data:
+              value: 250
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_nox_raised
+            data:
+              value: 20
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_air_nox_high
+            data:
+              value: 150
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_air_color_good
+            data:
+              option: "green"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_air_color_fair
+            data:
+              option: "amber"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_air_color_poor
+            data:
+              option: "red"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'climate'] and (not only_groups or 'climate' in only_groups) }}
+        then:
+          - event: ramka_climate_rooms
+            event_data: {"rooms": [{"extra": "sensor.living_room_humidity", "label": "Living room", "main": "sensor.living_room_temperature", "type": "temperature"}, {"extra": "sensor.dining_air_humidity", "label": "Dining", "main": "sensor.dining_air_temperature", "type": "temperature"}, {"extra": "sensor.kitchen_humidity", "label": "Kitchen", "main": "sensor.kitchen_temperature", "type": "temperature"}, {"extra": "sensor.office_humidity", "label": "Office", "main": "sensor.office_temperature", "type": "temperature"}, {"extra": "sensor.bedroom_humidity", "label": "Bedroom", "main": "sensor.bedroom_temperature", "type": "temperature"}, {"extra": "sensor.kids_room_humidity", "label": "Kids\u0027 room", "main": "sensor.kids_room_temperature", "type": "temperature"}, {"extra": "sensor.hall_humidity", "label": "Hall", "main": "sensor.hall_temperature", "type": "temperature"}]}
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_climate_thresholds
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_climate_color_neutral
+            data:
+              option: "green"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'climate'] and (not only_groups or 'climate_slots' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_climate_slots
+            data:
+              value: 10
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'music_sensor'] and (not only_groups or 'music_visual' in only_groups)
+                 and states('input_select.audio_sensor_music_spectrum_rate') not in ['unknown', 'unavailable'] }}
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.audio_sensor_music_spectrum_rate
+            data:
+              option: normal
+
+# One automation per transition; none shares state with another, so no mode: restart races.
+automation:
+  # SPEC-043: the music palette to audio-sensor's music strip, through its script (the Ramka never
+  # writes a board's entity): on a change of the palette and when the sync turns on, while the
+  # selected music sensor has a strip.
+  - id: ramka_music_strip_palette_sync
+    alias: "Ramka music strip palette sync"
+    description: Push the Ramka's music palette to the music strip.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_music_palette
+      - trigger: state
+        entity_id: input_boolean.ramka_music_strip_palette_sync
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.ramka_music_strip_palette_sync
+        state: "on"
+      - condition: state
+        entity_id: binary_sensor.music_source_strip
+        state: "on"
+    actions:
+      - variables:
+          stops_by_palette:
+            zones: ["#03a9f4", "#51b47a", "#b2d460", "#ffb827", "#e53935"]
+            series: ["#03a9f4", "#4fd1b5", "#f5c542", "#ff9952", "#e53935"]
+            calm: ["#03a9f4", "#67c7fc", "#c2cca0", "#faa04f", "#e53935"]
+      - action: script.audio_sensor_music_strip_palette
+        data:
+          stops: >-
+            {{ stops_by_palette.get(states('input_select.ramka_music_palette'), stops_by_palette.series) }}
+  # The About page's discovery at start and nightly, so the list is current without a Refresh
+  # (SPEC-023). The registries are on disk before start ends; a minute lets HACS load first.
+  - id: ramka_about_discover
+    alias: "Ramka about discover"
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time
+        at: "04:10:00"
+    actions:
+      - delay: "00:01:00"
+      - action: script.ramka_about_refresh
+
+  # 1. Someone arrives while the tablet sleeps.
+  - id: ramka_presence_on
+    alias: "Ramka presence on"
+    description: "Radar presence while the tablet is off: show ambient and wake the screen."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.dining_ble_proxy_dining_presence
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: "off"
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: ambient
+      - action: script.ramka_screen_on
+
+  # 2. Nobody for off_delay_s. The `for` is rendered when presence drops, so a changed helper
+  #    takes effect on the next drop.
+  - id: ramka_presence_off
+    alias: "Ramka presence off"
+    description: "No radar presence for the configured delay: sleep the screen."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.dining_ble_proxy_dining_presence
+        to: "off"
+        for:
+          seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+    actions:
+      - action: timer.cancel
+        target:
+          entity_id: timer.ramka_controls
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: "off"
+      - action: script.ramka_screen_off
+
+  # 2b. After a start (#52). 1 and 2 fire on changes of presence, and a restart hides one: the radar
+  #    restores its state before the automations load, so a frame restored `off` stays dark in a
+  #    used room and one restored lit stays lit in an empty one. Once presence is known (a radar
+  #    integration may come up after the start), reapply the Android screen policy even when
+  #    the restored helper already matches it: the OS can retain a different timeout across a
+  #    power loss. Keep an active view; only an off view resumes ambient. Sleep waits off_delay_s
+  #    from the start, as if presence had dropped then; an arrival interrupts that wait so a
+  #    restored lit helper cannot hide a physically sleeping screen during startup.
+  - id: ramka_reconcile_after_start
+    alias: "Ramka reconcile after start"
+    description: "After a Home Assistant start: wake or sleep the screen for the presence the radar restored."
+    mode: restart
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - wait_template: "{{ states('binary_sensor.dining_ble_proxy_dining_presence') in ['on', 'off'] }}"
+        timeout: "00:02:00"
+        continue_on_timeout: false
+      - if:
+          - condition: state
+            entity_id: binary_sensor.dining_ble_proxy_dining_presence
+            state: "off"
+        then:
+          - wait_template: "{{ is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on') }}"
+            timeout:
+              seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+            continue_on_timeout: true
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                state: "on"
+            sequence:
+              - if:
+                  - condition: state
+                    entity_id: input_select.ramka_mode
+                    state: "off"
+                then:
+                  - action: input_select.select_option
+                    target:
+                      entity_id: input_select.ramka_mode
+                    data:
+                      option: ambient
+              # Registration can restore before Companion's local push socket reconnects.
+              # Retry only this startup delivery, ending at the first successful policy send.
+              - variables:
+                  screen_policy_delivered: false
+              - repeat:
+                  sequence:
+                    - if:
+                        - condition: state
+                          entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                          state: "on"
+                      then:
+                        - sequence:
+                            - action: script.ramka_screen_on
+                              response_variable: screen_policy_result
+                            - variables:
+                                screen_policy_delivered: "{{ screen_policy_result is mapping and screen_policy_result.get('sent', false) }}"
+                          continue_on_error: true
+                    - if:
+                        - condition: template
+                          value_template: "{{ not screen_policy_delivered }}"
+                      then:
+                        - delay: "00:00:05"
+                  until:
+                    - condition: template
+                      value_template: "{{ screen_policy_delivered or repeat.index >= 24 }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ not screen_policy_delivered and is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on') }}"
+                then:
+                  - stop: "The screen client did not accept the startup policy after 24 attempts"
+                    error: true
+          - conditions:
+              - condition: state
+                entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                state: "off"
+            sequence:
+              - condition: state
+                entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                state: "off"
+                for:
+                  seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+              - action: timer.cancel
+                target:
+                  entity_id: timer.ramka_controls
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.ramka_mode
+                data:
+                  option: "off"
+              - action: script.ramka_screen_off
+
+  # 3. Someone right at the tablet: binary_sensor.ramka_near (the radar's target within
+  #    near_cm, gaps under 2 s bridged) on for near_s. 100 cm for 1 s puts a person at the screen
+  #    (45-65 cm) inside and anyone at a table (180-260 cm) outside. The trigger fires again only
+  #    after the sensor has been off (the person stepped back), so each new approach restarts the
+  #    timer (timer.start on a running timer restarts it), and a hand on the screen is a target at
+  #    30 cm, so touching keeps the controls up.
+  - id: ramka_near
+    alias: "Ramka near movement"
+    description: Movement within the near distance shows the controls and (re)starts the hold timer.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_near
+        to: "on"
+        for:
+          seconds: "{{ states('input_number.ramka_near_s') | int(1) }}"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.ramka_near_enabled
+        state: "on"
+    actions:
+      # A wave can arrive before the presence automation has run: wake the screen here too.
+      - if:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+        then:
+          - action: script.ramka_screen_on
+      - action: script.ramka_show_controls
+
+  # Watchdog for the loop: it is the one piece that can die quietly (a script error ends it). If
+  # the tablet sits in ambient with the player silent and the loop off for a minute, start it
+  # again and say so in the logbook.
+  - id: ramka_ambient_watchdog
+    alias: "Ramka ambient watchdog"
+    description: "Loop off for a minute while the frame is in ambient: restart it."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: script.ramka_ambient_loop
+        to: "off"
+        for: "00:01:00"
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: state
+        entity_id: script.ramka_ambient_loop
+        state: "off"
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: state
+        entity_id: binary_sensor.ramka_music_view
+        state: "off"
+      # Paused on purpose (SPEC-026).
+      - condition: state
+        entity_id: input_boolean.ramka_paused
+        state: "off"
+      - condition: state
+        entity_id: timer.ramka_air_trend
+        state: idle
+      - condition: state
+        entity_id: timer.ramka_status_trend
+        state: idle
+    actions:
+      - action: logbook.log
+        data:
+          name: Ramka
+          message: "ambient loop was off, restarted by the watchdog"
+          entity_id: script.ramka_ambient_loop
+      - action: script.turn_on
+        target:
+          entity_id: script.ramka_ambient_loop
+
+  # The screen client check (SPEC-070). The probe runs every probe_minutes and two minutes after
+  # a start (Companion reconnects its push channel after Home Assistant is up).
+  - id: ramka_screen_client_probe
+    alias: "Ramka screen client probe"
+    description: "Every 5 minutes and after a start: check that the Companion app accepts commands."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: homeassistant
+        id: start
+        event: start
+    actions:
+      - if:
+          - condition: trigger
+            id: start
+        then:
+          - delay: "00:02:00"
+      - action: script.ramka_screen_client_probe
+
+  # Lost: probe every 30 s for retry_minutes, so a client that comes back is seen at once; after
+  # that the regular probe goes on.
+  - id: ramka_screen_client_recover
+    alias: "Ramka screen client recover"
+    description: "Screen client lost: probe every 30 s for 10 minutes."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_screen_client_problem
+        to: "on"
+    actions:
+      - repeat:
+          sequence:
+            - delay: "00:00:30"
+            - action: script.ramka_screen_client_probe
+          until:
+            - condition: template
+              value_template: >-
+                {{ is_state('binary_sensor.ramka_screen_client_problem', 'off')
+                   or repeat.index >= 20 }}
+
+  # Back: presence may have moved the frame out of off while the screen could not wake. Wake it now.
+  - id: ramka_screen_client_back
+    alias: "Ramka screen client back"
+    description: "Screen client back while the frame is not off: wake the screen."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_screen_client_problem
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+    actions:
+      - action: logbook.log
+        data:
+          name: Ramka
+          message: "screen client back, screen woken"
+          entity_id: binary_sensor.ramka_screen_client_problem
+      - action: script.ramka_screen_on
+        continue_on_error: true
+
+  # Auto brightness: follow the light sensor while the screen is on. The target changes only
+  #    when the lux reading does (once a minute at most), and small steps are skipped.
+  - id: ramka_auto_brightness
+    alias: "Ramka auto brightness"
+    description: "Light sensor moved: set the screen brightness to the target, unless the tablet is off."
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: sensor.ramka_brightness_target
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+      # Skip steps under 8; a manual run (no trigger object) always sends.
+      - condition: template
+        value_template: >-
+          {{ trigger is not defined or trigger.platform is none
+             or trigger.from_state is none
+             or trigger.from_state.state in ['unknown', 'unavailable']
+             or (trigger.to_state.state | int(0) - trigger.from_state.state | int(0)) | abs >= 8 }}
+    actions:
+      - action: notify.mobile_app_dining_tablet
+        data:
+          message: command_screen_brightness_level
+          data:
+            command: "{{ states('sensor.ramka_brightness_target') | int(120) }}"
+
+  # 4. The hold ran out.
+  # Leaving the near zone while the controls are up starts the hold; the timer's end is the way
+  # back to ambient. Coming back within the hold cancels it (the near automation above).
+  - id: ramka_near_left
+    alias: "Ramka near left"
+    description: "Nobody within near_cm any more: the controls (or the calendar) stay controls_hold_s longer."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_near
+        to: "off"
+    conditions:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state:
+          - controls
+          - calendar
+    actions:
+      - action: timer.start
+        target:
+          entity_id: timer.ramka_controls
+        data:
+          duration: "{{ states('input_number.ramka_controls_hold_s') | int(5) }}"
+
+  - id: ramka_controls_timeout
+    alias: "Ramka controls timeout"
+    description: "The controls hold timer finished: back to ambient."
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.ramka_controls
+    conditions:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state:
+          - controls
+          - calendar
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: ambient
+
+  # Rebuild the photo index (captions) at start, every 15 minutes (the folder sensor sees only
+  # one level, and photos sit deeper), and when that sensor sees a change anyway. The sensor
+  # (sensor.ramka) is the Folder integration's UI entry; without it only the first two run.
+  - id: ramka_photo_index
+    alias: "Ramka photo index"
+    description: "Rebuild /config/www/ramka/index.json: at start, every 15 min, on a folder change."
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/15"
+      - trigger: state
+        entity_id: sensor.ramka
+        attribute: number_of_files
+    actions:
+      - action: shell_command.ramka_index
+      # The albums to choose from, for sensor.ramka_photo_albums (the chosen ones stay).
+      - action: shell_command.ramka_albums
+        response_variable: albums
+      - event: ramka_photo_albums
+        event_data:
+          available: >-
+            {% set lines = (albums.stdout | default('')).strip().splitlines() %}
+            {{ (lines | last | from_json).albums if lines else [] }}
+
+  # 5. The ambient rhythm: climate 30 s, air 15 s, plants 20 s, a photo series (five of 10 s by
+  #    default), status 15 s, and again.
+  #    A looping script (mode restart) rather than a time_pattern, so the slots are exact. It
+  #    starts when the tablet enters ambient or the player stops, and is stopped when the mode
+  #    leaves ambient or the player starts (the dashboard shows now-playing then, and the photo
+  #    must not change underneath it).
+  - id: ramka_ambient_start
+    alias: "Ramka ambient start"
+    description: "Ambient entered, the music view gone, or resumed: run the climate/photos loop, unless paused."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_mode
+        to: ambient
+      - trigger: state
+        entity_id: binary_sensor.ramka_music_view
+        to: "off"
+      # Resumed (SPEC-026): the page on screen starts with its full time.
+      - trigger: state
+        entity_id: input_boolean.ramka_paused
+        to: "off"
+      - trigger: state
+        entity_id: timer.ramka_air_trend
+        to: idle
+      - trigger: state
+        entity_id: timer.ramka_status_trend
+        to: idle
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: state
+        entity_id: binary_sensor.ramka_music_view
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.ramka_paused
+        state: "off"
+      - condition: state
+        entity_id: timer.ramka_air_trend
+        state: idle
+      - condition: state
+        entity_id: timer.ramka_status_trend
+        state: idle
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.ramka_ambient_loop
+  - id: ramka_music_back
+    alias: "Ramka music back"
+    description: "The media player starts playing from silence: ambient shows the music again."
+    mode: single
+    triggers:
+      # Only from a silent state: a track change is buffering → paused → playing within a second
+      # and must not undo the swipe. A start can pass through buffering (off → on → buffering →
+      # playing when an amplifier wakes from standby), so the trigger takes the step out of
+      # silence into buffering too; with `to: playing` alone it can miss every start.
+      - trigger: state
+        entity_id: media_player.living_room_speaker
+        from: ["off", "on", "idle", "unavailable"]
+        to: [buffering, playing]
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_ambient_music
+  # SPEC-054, music mode rotation: the loop turned from the last live page to the first while the
+  # player plays, so the now-playing card has its turn before the first page (script
+  # ramka_music_turn). Only that step: ambient_stop resting on the first page after it, a page
+  # switched off or a restart change nothing or start elsewhere. A swipe up from the last page takes
+  # the same step and gets the card too, as it is the next view of the rotation. One live page
+  # makes no step at all: the loop's pass end starts the turn then.
+  - id: ramka_music_turn_start
+    alias: "Ramka music turn start"
+    description: "Rotation mode, the music playing: the loop went from the last page to the first, so the now-playing card has its turn."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_ambient
+        to: ~
+    conditions:
+      - condition: template
+        value_template: >-
+          {% set live = (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) %}{{ trigger.from_state is not none and trigger.to_state is not none and live | count > 1
+             and trigger.from_state.state == live | last and trigger.to_state.state == live | first }}
+      - condition: state
+        entity_id: input_select.ramka_music_mode
+        state: rotation
+      - condition: state
+        entity_id: binary_sensor.ramka_media_playing
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.ramka_page_music
+        state: "on"
+      - condition: state
+        entity_id: input_select.ramka_mode
+        state: ambient
+      - condition: state
+        entity_id: input_boolean.ramka_paused
+        state: "off"
+      - condition: state
+        entity_id: binary_sensor.ramka_music_view
+        state: "off"
+    actions:
+      - action: script.turn_on
+        target:
+          entity_id: script.ramka_music_turn
+  # The turn ends early when ambient is left, the player stops, the music view is switched off or
+  # the music mode changes (to takeover, ambient_music decides again; a new rotation waits for its
+  # pass). Stopping the script skips its last step, so the switch goes off here.
+  - id: ramka_music_turn_end
+    alias: "Ramka music turn end"
+    description: "Ambient left, the player stopped, the music page off or the music mode changed: the now-playing card's turn ends."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_mode
+        from: ambient
+      - trigger: state
+        entity_id: binary_sensor.ramka_media_playing
+        to: "off"
+      - trigger: state
+        entity_id: input_boolean.ramka_page_music
+        to: "off"
+      - trigger: state
+        entity_id: input_select.ramka_music_mode
+        to: ~
+    conditions:
+      - condition: template
+        value_template: "{{ is_state('input_boolean.ramka_music_turn', 'on') or is_state('script.ramka_music_turn', 'on') }}"
+    actions:
+      - action: script.turn_off
+        target:
+          entity_id: script.ramka_music_turn
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ramka_music_turn
+      # A paused turn (pause, or the knob's screen_show music) ends with the card: the rotation
+      # goes on. Leaving ambient is pause_end's, not this.
+      - if:
+          - condition: state
+            entity_id: input_boolean.ramka_paused
+            state: "on"
+          - condition: template
+            value_template: "{{ trigger.entity_id != 'input_select.ramka_mode' }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.ramka_paused
+  # audio-sensor sends its fast data only while someone can see it: the watching flag is on while
+  # this Ramka's music view is, or another Ramka's (one flag per home, never toggled). The grace
+  # before the board drops back to normal is audio-sensor's. A home without audio-sensor has no flag.
+  - id: ramka_music_watching
+    alias: "Ramka music watching"
+    description: "The music view on or off: audio-sensor's watching flag follows, on while any Ramka's music view is."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_music_view
+        to: ["on", "off"]
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: "{{ states('input_boolean.audio_sensor_music_watching') not in ['unknown', 'unavailable'] }}"
+    actions:
+      - if:
+          - condition: template
+            value_template: >-
+              {% set ns = namespace(on=false) %}{% for s in states.binary_sensor if s.entity_id.endswith('_music_view')
+                 and s.attributes.component == 'ramka' and s.state == 'on' %}{% set ns.on = true %}{% endfor %}{{ ns.on }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.audio_sensor_music_watching
+        else:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.audio_sensor_music_watching
+  # An EQ preset chosen loads into the selected profile's EQ (spec 5), and the select returns to
+  # —: one select serves every profile card, so it must not keep showing the preset loaded
+  # into another, and the same preset chosen again is a change. Not when the select appears at a start
+  # or a reload (no old state, or unavailable): that is the restored state, no choice, and would undo
+  # the profile's sliders; not for — itself (the return, a reset).
+  - id: ramka_music_eq_load
+    alias: "Ramka music EQ load"
+    description: "An EQ preset chosen: write its six gains into the selected profile's EQ."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_music_eq
+        to: ~
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.from_state is not none and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+      - condition: template
+        value_template: "{{ trigger.to_state.state != '—' }}"
+    actions:
+      - action: script.ramka_music_load_eq
+        data:
+          preset: "{{ trigger.to_state.state }}"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_music_eq
+        data:
+          option: "—"
+  # The screen off ends a pause (SPEC-026): whoever comes next gets the rotation.
+  - id: ramka_pause_end
+    alias: "Ramka pause end"
+    description: "The screen went off: the rotation is not paused any more and starts from its first page."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_mode
+        to: "off"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.ramka_paused
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ramka_paused
+      # What ambient_stop left standing while paused.
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_ambient
+        data:
+          option: >-
+            {{ (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) | first }}
+  # Leaving the Ramka gives the music back: a swipe up chose the rotation for whoever stood at
+  # it, and once nobody is within near_cm for the controls' hold, ambient is back to its default
+  # and shows the music whenever the player plays, however long it has played (ramka_music_back
+  # only sees a start). The radar keeps the screen awake while anyone is in the room, so the
+  # near zone and not the screen is what ends a choice; the screen off stays as a fallback. A
+  # restart hides the near zone's change (the sensor comes back off before this listens), so the
+  # start checks once the radar is back, as ramka_reconcile_after_start does for the screen.
+  - id: ramka_music_default
+    alias: "Ramka music default"
+    description: "Nobody at the Ramka any more: ambient shows the music again whenever the player plays."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ramka_near
+        to: "off"
+        for:
+          seconds: "{{ states('input_number.ramka_controls_hold_s') | int(5) }}"
+      - trigger: state
+        entity_id: input_select.ramka_mode
+        to: "off"
+      - trigger: homeassistant
+        event: start
+        id: start
+    actions:
+      - if:
+          - condition: trigger
+            id: start
+        then:
+          - wait_template: "{{ states('binary_sensor.dining_ble_proxy_dining_presence') in ['on', 'off'] }}"
+            timeout: "00:02:00"
+      - condition: state
+        entity_id: binary_sensor.ramka_near
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.ramka_ambient_music
+        state: "off"
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_ambient_music
+  - id: ramka_ambient_stop
+    alias: "Ramka ambient stop"
+    description: "Ambient left, the music view on, or paused: stop the loop; unless paused, rest on the first page."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_select.ramka_mode
+        from: ambient
+      - trigger: state
+        entity_id: binary_sensor.ramka_music_view
+        to: "on"
+      # Paused (SPEC-026): the loop stops, the page stays.
+      - trigger: state
+        entity_id: input_boolean.ramka_paused
+        to: "on"
+    actions:
+      - action: script.turn_off
+        target:
+          entity_id: script.ramka_ambient_loop
+      # While paused the page stays too, so the controls (or the music) give back the page as it was.
+      - if:
+          - condition: state
+            entity_id: input_boolean.ramka_paused
+            state: "off"
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_ambient
+            data:
+              option: >-
+                {{ (state_attr('sensor.ramka_ambient_pages', 'pages') or ["climate", "air", "plants", "photos", "status"]) | first }}
+  # ---- Live settings (0.4.0) -----------------------------------------------------------------
+  # The settings' starting values, once. The flag is new in 0.4.0, so it is off on the first start
+  # of every home, also one that has run the Ramka for months: a group is seeded only while it is
+  # untouched, each of its numbers `unknown`, `unavailable` or at its own minimum (what Home
+  # Assistant gives a helper without `initial:` and without a restored state). Per group, not per
+  # helper, so a home that set one value to its minimum on purpose keeps it.
+  # - presence_display: the seven numbers untouched (an upgraded home keeps them, and its
+  #   booleans, which cannot tell a fresh off from a chosen one); only while the flag is off;
+  # - pages (theme, the Advanced switch, the page switches): new in 0.4.0 in every home, so seeded
+  #   whenever the flag is off, or an upgraded home would find every page switched off;
+  # - music_visual: the four dB helpers untouched (0 dB); also after the flag is on, since a home
+  #   can add music_visual later;
+  # - music_look: Custom's six EQ gains and its hold untouched (-18 dB, 0 s); also after the flag is
+  #   on, so a home that had music_visual before the looks gets a flat EQ;
+  # - music_profiles: the templates' own rise, fall, hold and EQ untouched; also after the flag is
+  #   on, so a home that had the profiles before they were editable gets their values;
+  # - photos and air (SPEC-021 amendment 1): their numbers untouched; also after the flag is on, so
+  #   a home that ran 0.4.0 before them gets them at its next start.
+  # - climate: the rooms while sensor.<prefix>_climate_rooms has none; climate_slots: the number
+  #   until input_boolean.<prefix>_climate_slots_seeded is on, and only while it is the slider's min
+  #   (a fresh helper's state; a home that had another number keeps it), or whenever it is unknown.
+  #   Its own flag, since 1 is also a home's choice: after the first seed a 1 stays.
+  # - music_turn (SPEC-054, with a media player): the now-playing turn's seconds untouched (10 s,
+  #   the minimum); also after the flag is on, so a home that ran the Ramka before it gets 30 s.
+  # - weather (SPEC-056): the banner's seconds untouched (5 s, the minimum); also after the flag is
+  #   on, so a home that ran the Ramka before the banner gets 30 s.
+  # Home Assistant's start trigger fires after the restored states are in place.
+  - id: ramka_settings_seed
+    alias: "Ramka settings seed"
+    description: "Start: give untouched settings their starting values, once; a home's tuning stays."
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - variables:
+          seed_groups: >-
+            {% set untouched = namespace(presence=true, music_turn=true, weather=true, music=true, look=true, profiles=true, photos=true, plants=true, air=true, climate_slots=true) %}
+            {% set untouched_climate = state_attr('sensor.ramka_climate_rooms', 'rooms') is none %}
+            {% set turn_s = 'input_number.ramka_music_turn_s' %}{% set untouched.music_turn = states(turn_s) in ['unknown', 'unavailable'] or states(turn_s) | float(-1) == state_attr(turn_s, 'min') | float(-2) %}
+            {% set banner_s = 'input_number.ramka_weather_banner_s' %}{% set untouched.weather = states(banner_s) in ['unknown', 'unavailable'] or states(banner_s) | float(-1) == state_attr(banner_s, 'min') | float(-2) %}
+            {% for e in ['input_number.ramka_off_delay_s', 'input_number.ramka_brightness_min', 'input_number.ramka_brightness_max', 'input_number.ramka_near_cm', 'input_number.ramka_near_s', 'input_number.ramka_controls_hold_s', 'input_number.ramka_lux_max'] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.presence = false %}{% endfor %}
+            {% for e in ["input_number.ramka_photo_count", "input_number.ramka_photo_s"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.photos = false %}{% endfor %}
+            {% for e in ["input_number.ramka_plants_per_page", "input_number.ramka_plants_page_s"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.plants = false %}{% endfor %}
+            {% for e in ["input_number.ramka_air_score_fair", "input_number.ramka_air_score_poor", "input_number.ramka_air_co2_raised", "input_number.ramka_air_co2_high", "input_number.ramka_air_pm2_5_raised", "input_number.ramka_air_pm2_5_high", "input_number.ramka_air_voc_raised", "input_number.ramka_air_voc_high", "input_number.ramka_air_nox_raised", "input_number.ramka_air_nox_high"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.air = false %}{% endfor %}
+            {% set slots = 'input_number.ramka_climate_slots' %}
+            {% set untouched.climate_slots = states(slots) in ['unknown', 'unavailable'] or (not is_state('input_boolean.ramka_climate_slots_seeded', 'on') and states(slots) | float(-1) == state_attr(slots, 'min') | float(-2)) %}
+            {% for e in ['input_number.ramka_music_spectrum_neutral_db', 'input_number.ramka_music_spectrum_hot_db', 'input_number.ramka_music_level_neutral_db', 'input_number.ramka_music_level_hot_db'] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.music = false %}{% endfor %}
+            {% for e in ["input_number.ramka_music_eq_sub", "input_number.ramka_music_eq_bass", "input_number.ramka_music_eq_low_mid", "input_number.ramka_music_eq_mid", "input_number.ramka_music_eq_presence", "input_number.ramka_music_eq_air", "input_number.ramka_music_hold_s"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.look = false %}{% endfor %}
+            {% for e in ["input_number.ramka_music_behind_speakers_rise_ms", "input_number.ramka_music_behind_speakers_fall_s", "input_number.ramka_music_behind_speakers_hold_s", "input_number.ramka_music_behind_speakers_eq_sub", "input_number.ramka_music_behind_speakers_eq_bass", "input_number.ramka_music_behind_speakers_eq_low_mid", "input_number.ramka_music_behind_speakers_eq_mid", "input_number.ramka_music_behind_speakers_eq_presence", "input_number.ramka_music_behind_speakers_eq_air", "input_number.ramka_music_lively_rise_ms", "input_number.ramka_music_lively_fall_s", "input_number.ramka_music_lively_hold_s", "input_number.ramka_music_lively_eq_sub", "input_number.ramka_music_lively_eq_bass", "input_number.ramka_music_lively_eq_low_mid", "input_number.ramka_music_lively_eq_mid", "input_number.ramka_music_lively_eq_presence", "input_number.ramka_music_lively_eq_air", "input_number.ramka_music_calm_rise_ms", "input_number.ramka_music_calm_fall_s", "input_number.ramka_music_calm_hold_s", "input_number.ramka_music_calm_eq_sub", "input_number.ramka_music_calm_eq_bass", "input_number.ramka_music_calm_eq_low_mid", "input_number.ramka_music_calm_eq_mid", "input_number.ramka_music_calm_eq_presence", "input_number.ramka_music_calm_eq_air", "input_number.ramka_music_analyser_rise_ms", "input_number.ramka_music_analyser_fall_s", "input_number.ramka_music_analyser_hold_s", "input_number.ramka_music_analyser_eq_sub", "input_number.ramka_music_analyser_eq_bass", "input_number.ramka_music_analyser_eq_low_mid", "input_number.ramka_music_analyser_eq_mid", "input_number.ramka_music_analyser_eq_presence", "input_number.ramka_music_analyser_eq_air"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.profiles = false %}{% endfor %}
+            {% set first = not is_state('input_boolean.ramka_settings_seeded', 'on') %}
+            {{ ((['pages'] + (['presence_display'] if untouched.presence else [])) if first else []) + (['music_turn'] if untouched.music_turn else []) + (['weather'] if untouched.weather else []) + (['music_visual'] if untouched.music else []) + (['music_look'] if untouched.look else []) + (['music_profiles'] if untouched.profiles else []) + (['photos'] if untouched.photos else []) + (['plants'] if untouched.plants else []) + (['air'] if untouched.air else []) + (['climate'] if untouched_climate else []) + (['climate_slots'] if untouched.climate_slots else []) }}
+      - if:
+          - condition: template
+            value_template: "{{ seed_groups | count > 0 }}"
+        then:
+          - action: script.ramka_settings_reset
+            data:
+              groups: "{{ seed_groups }}"
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_settings_seeded
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ramka_climate_slots_seeded
+
+  # The server's default theme follows the theme mode, at start and on every change. Both of the
+  # server's default-theme slots get it (frontend.set_theme without mode and with mode: dark), so a
+  # browser shows it whatever its own dark-mode setting. It reaches every user whose profile theme is
+  # "Backend-selected", on every dashboard; a user who picks a theme in the profile keeps it.
+  - id: ramka_theme_mode
+    alias: "Ramka theme mode"
+    description: "Start, or the theme mode changed: set the server's default theme to ramka-<mode>."
+    mode: queued
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: input_select.ramka_theme_mode
+        to: ~
+    actions:
+      - variables:
+          theme: >-
+            {% set mode = states('input_select.ramka_theme_mode') %}ramka-{{ mode if mode in ['dark', 'light'] else 'dark' }}
+      - action: frontend.set_theme
+        data:
+          name: "{{ theme }}"
+      - action: frontend.set_theme
+        data:
+          name: "{{ theme }}"
+          mode: dark
+
+  # ---- Battery alerts ------------------------------------------------------------------------
+  # A tablet that holds its own charge limit (charges to 80 % and runs off the mains from there)
+  # needs no smart plug. What is left is the alerts: a tablet without a charger or draining is a
+  # charger or a cable that is gone, and a hot battery is something to hear about even though HA
+  # cannot cut the power.
+  - id: ramka_charger_failed
+    alias: "Ramka charger failed"
+    description: "No charger for 30 minutes, or the battery under 20 % for 30 minutes: send an alert."
+    mode: single
+    triggers:
+      - trigger: state
+        id: unplugged
+        entity_id: sensor.dining_tablet_charger_type
+        to: none
+        for: "00:30:00"
+      - trigger: numeric_state
+        id: low
+        entity_id: sensor.dining_tablet_battery_level
+        below: 20
+        for: "00:30:00"
+    actions:
+      - action: notify.mobile_app_alex_phone
+        data:
+          title: "Ramka"
+          message: >-
+            The tablet is at {{ states('sensor.dining_tablet_battery_level') }} %, charger
+            {{ states('sensor.dining_tablet_charger_type') }},
+            {{ 'charging' if is_state('binary_sensor.dining_tablet_is_charging', 'on') else 'not charging' }}.
+            Check the cable and the charger.
+  - id: ramka_battery_hot
+    alias: "Ramka battery hot"
+    description: "Battery above 42 °C: send an alert."
+    mode: single
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.dining_tablet_battery_temperature
+        above: 42
+    actions:
+      - action: notify.mobile_app_alex_phone
+        data:
+          title: "Ramka"
+          message: >-
+            Battery at {{ states('sensor.dining_tablet_battery_temperature') }} °C. Pull the charger
+            until it has cooled; HA has no plug to do it.
+  # The screen client lost for alert_minutes (SPEC-070), and back after such an alert.
+  - id: ramka_screen_client_failed
+    alias: "Ramka screen client failed"
+    description: "The tablet has not accepted screen commands for 15 minutes, or accepts them again: send an alert."
+    mode: single
+    triggers:
+      - trigger: state
+        id: lost
+        entity_id: binary_sensor.ramka_screen_client_problem
+        to: "on"
+        for:
+          minutes: 15
+      - trigger: state
+        id: back
+        entity_id: binary_sensor.ramka_screen_client_problem
+        from: "on"
+        to: "off"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'lost'
+             or trigger.from_state.last_changed <= now() - timedelta(minutes=15) }}
+    actions:
+      - action: notify.mobile_app_alex_phone
+        data:
+          title: "Ramka"
+          message: >-
+            {% if trigger.id == 'lost' %}
+            The tablet has not accepted screen commands since
+            {{ as_local(states.binary_sensor.ramka_screen_client_problem.last_changed).strftime('%H:%M') }}:
+            its screen cannot wake. Open the Companion app on the tablet or restart it.
+            {% else %}
+            The tablet accepts screen commands again.
+            {% endif %}

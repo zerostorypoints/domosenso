@@ -2,6 +2,9 @@ import {TimerBrowserSound} from './timer-browser-sound.js';
 
 const PREFIX = 'domosenso_frame/timer_browser_';
 const POLL_MS = 5000;
+// SPEC-073: the alarm repeats until dismissed, at most five minutes.
+export const SOUND_SECONDS = 300;
+const managedHost = host => host?.version === 1 && host.managed === true;
 export function remainingAt(sample, now) {
   if (!sample || !Number.isFinite(sample.remaining) || sample.remaining < 0) return null;
   return Math.max(0, Math.ceil(sample.remaining - (sample.state === 'active' ? Math.max(0, now - sample.at) / 1000 : 0)));
@@ -31,12 +34,17 @@ function recent(timer, asOf) {
 // One controller per badge; the server owns durable claims across cards, tabs and reloads.
 export class TimerBrowser {
   constructor(options = {}) {
+    // A browser's timer functions throw "Illegal invocation" when called as this.env's methods,
+    // so the defaults call them as plain functions.
     this.env = {
       now: () => performance.now(), window: globalThis.window, document: globalThis.document,
-      setInterval, clearInterval, setTimeout, clearTimeout, ...options,
+      setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: id => clearInterval(id),
+      setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id), ...options,
     };
     this.sound = options.sound ?? new TimerBrowserSound();
     this.onChange = options.onChange ?? (() => {});
+    // A quiet controller (a tile) reads the same facts but never claims or plays the alarm.
+    this.quiet = options.quiet === true;
     this.entities = [];
     this.samples = new Map();
     this.attempted = new Set();
@@ -54,7 +62,7 @@ export class TimerBrowser {
     this.busy = false;
     this.dirty = false;
     this.hostListener = event => {
-      if (event.detail?.version === 1 && event.detail.managed === true) this._manageHost();
+      if (managedHost(event.detail)) { this.host = event.detail; this._manageHost(); this.onChange(); }
     };
     this.visibilityListener = () => {
       this.audioEpoch++;
@@ -148,8 +156,20 @@ export class TimerBrowser {
   _foreground() { return this.env.document.visibilityState === 'visible'; }
   _checkHost() {
     const host = this.env.window.__domosensoFrameTimerHost;
-    if (host?.version === 1 && host.managed === true) this._manageHost();
+    if (managedHost(host)) { this.host = host; this._manageHost(); }
     return this.managed;
+  }
+  // SPEC-073: an older Frame draws its own badge; a Frame that offers `badgeHandoff` leaves it to the
+  // Ramka once the Ramka says it draws the pill (claimBadge).
+  nativeBadge() {
+    this._checkHost();
+    return this.managed && this.host?.badgeHandoff !== true;
+  }
+  claimBadge() {
+    if (!this.managed || this.host?.badgeHandoff !== true || this.claimedHost === this.host) return;
+    this.claimedHost = this.host;
+    const win = this.env.window;
+    win.dispatchEvent?.(new win.CustomEvent('domosenso-frame-timer-pill', {detail: {version: 1, drawn: true}}));
   }
   _manageHost() {
     if (this.managed) return;
@@ -161,7 +181,7 @@ export class TimerBrowser {
     this.onChange();
   }
   _canSound() {
-    return !this._checkHost() && this.attached && this._connected() && this.available && this.enabled && this._foreground();
+    return !this.quiet && !this._checkHost() && this.attached && this._connected() && this.available && this.enabled && this._foreground();
   }
   async enableSound() {
     if (this._checkHost() || !this.attached || !this._connected() || !this.available || !this._foreground()) return;
@@ -260,9 +280,9 @@ export class TimerBrowser {
       if (pending.audioEpoch !== this.audioEpoch || !current || !recent(current.timer, current.asOf) ||
           current.timer.outcome !== pending.timer.outcome) return;
       try {
-        if (this.sound.play(30) !== true) return;
+        if (this.sound.play(SOUND_SECONDS) !== true) return;
         this.playing = {subjectId: pending.subjectId, runId: pending.runId, key: pending.key};
-        this.stopTimer = this.env.setTimeout(() => { this._stop(); this.onChange(); }, 30000);
+        this.stopTimer = this.env.setTimeout(() => { this._stop(); this.onChange(); }, SOUND_SECONDS * 1000);
         this.onChange();
       } catch { this._stop(); }
       return;

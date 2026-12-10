@@ -1,0 +1,1636 @@
+# Rendered from the Domosenso catalog, component ramka (templates/ramka-settings.lang.yaml.j2),
+# language pl. Edit the inputs and render again rather than editing this file.
+#
+# The Ramka's live settings, for admins: every row is a helper the tablet reads at once. Each page
+# but About starts with a header (what its view shows and when); each view's page then has its
+# view's switch, and each page ends with its Reset; General's Reset sets every setting. The Advanced cards show while input_boolean.ramka_settings_advanced is on.
+title: "Ustawienia Ramki"
+views:
+  # ---- General: the tablet as a whole --------------------------------------------------------
+  - title: "Ogólne"
+    path: general
+    icon: mdi:tablet-dashboard
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Ogólne
+
+          Ramka to jedyny pulpit tabletu na ścianie: budzi się, gdy ktoś jest w pokoju, i pokazuje jeden ekran naraz: rotację ekranów, muzykę, gdy gra, kontrolki, gdy zbliża się dłoń, i wydarzenia z kalendarza po dotknięciu jego przycisku. Ta strona zawiera to, co dotyczy całego tabletu: motyw, opóźnienie wygaszenia i jasność.
+
+          [Otwórz podgląd Ramki](/ramka-preview/climate)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          # sensor.ramka_ambient_pages never empties the rotation: with every page off it keeps the
+          # first one and says so in all_off.
+          - type: markdown
+            show_empty: false
+            content: >-
+              {% if state_attr('sensor.ramka_ambient_pages', 'all_off') %}<ha-alert alert-type="warning">Wszystkie strony rotacji są wyłączone: tablet pokazuje pierwszą z nich.</ha-alert>{% endif %}
+          - type: entities
+            entities:
+              - entity: input_select.ramka_theme_mode
+                name: "Motyw"
+              - entity: input_number.ramka_off_delay_s
+                name: "Wyłącz ekran po"
+              - entity: input_number.ramka_brightness_min
+                name: "Jasność w ciemności"
+              - entity: input_number.ramka_brightness_max
+                name: "Jasność w pełnym świetle"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+          # The Ramka view in this browser, header and sidebar shown (kiosk-mode's ?disable_km).
+          - type: button
+            name: "Otwórz widok Ramki"
+            icon: mdi:open-in-app
+            show_state: false
+            tap_action:
+              action: navigate
+              navigation_path: "/dashboard-ramka/ramka?disable_km"
+            grid_options: {columns: full}
+          # The language is render-time: one Ramka dashboard per language. A live switch waits for the
+          # spike on the tablet (README, "Language").
+          - type: markdown
+            content: |-
+              **Język**
+              Każdy język to osobny dashboard Ramki: `/dashboard-ramka`. Tablet pokazuje język dashboardu, który otwiera: domyślny dashboard w profilu użytkownika tabletu albo stronę startową aplikacji Companion. Przełącznik na tej stronie pojawi się po teście na tablecie.
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Zaawansowane"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_lux_max
+                name: "Światło dla pełnej jasności"
+      # SPEC-056: the weather component's wind thresholds, which decide the clock line's level and
+      # the weather warning from the wind. Its helpers, not the Ramka's: neither on the Ramka's
+      # resets nor rendered by an input; the section hides while they are missing, as in a home
+      # without weather.
+      - type: grid
+        visibility: [ {condition: state, entity: input_number.weather_wind_strong, state_not: [unavailable, unknown]} ]
+        cards:
+          - type: heading
+            heading: "Pogoda"
+            icon: mdi:weather-windy
+          - type: entities
+            entities:
+              - entity: input_number.weather_wind_breezy
+                name: "Wietrznie od"
+              - entity: input_number.weather_wind_strong
+                name: "Silny wiatr od"
+              - entity: input_number.weather_wind_gale
+                name: "Wichura od"
+          # The weather banner's own settings (the Ramka's helpers, on General's reset), off first.
+          - type: entities
+            entities:
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_weather_banner
+                name: "Baner pogody"
+                descriptions:
+                  "off": "Bez wska\u017anika. Ostrze\u017cenia pozostaj\u0105 w kontrolkach."
+                  "icon": "Nad stronami ambient: pe\u0142ny tekst przez ustawiony czas, potem tylko ikona, a\u017c zmieni\u0105 si\u0119 ostrze\u017cenia albo wiatr."
+                  "hide": "Nad stronami ambient: pe\u0142ny tekst przez ustawiony czas, potem nic, a\u017c zmieni\u0105 si\u0119 ostrze\u017cenia albo wiatr."
+                  "always": "Nad stronami ambient: pe\u0142ny tekst, dop\u00f3ki baner jest widoczny."
+              - entity: input_number.ramka_weather_banner_s
+                name: "Tekst baneru pogody przez"
+          - type: markdown
+            content: "Średni wiatr w km/h (poryw liczy się od 1,5-krotności progu). Od poziomu „wietrznie” zegar podaje wiatr. Od silnego wiatru albo przy oficjalnym ostrzeżeniu dowolnego rodzaju kontrolki pokazują listę ostrzeżeń, a jeśli jest włączony, pojawia się baner pogody (na stronie Klimat w jej linii pogody). To ustawienia komponentu pogody: Pocket pokazuje te same poziomy."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Ekran | 1100 × 720 CSS px |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć wszystkie ustawienia domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              confirmation:
+                text: "Przywrócić domyślne wartości wszystkich ustawień Ramki?"
+            grid_options: {columns: full}
+
+  # ---- Climate: its switch and its render-time inputs, or "not configured" ----
+  - title: "Klimat"
+    path: climate
+    icon: mdi:home-thermometer
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Klimat
+
+          Zegar, pogoda i prognoza, temperatura i wilgotność każdego pomieszczenia dużą czcionką oraz ich wykresy z 7 dni. Na ekranie w rotacji, gdy przyjdzie jego kolej i nie jest pokazywana muzyka.
+
+          [Podgląd tego ekranu](/ramka-preview/climate)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_climate
+                name: "Klimat w rotacji"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_climate, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Zaawansowane"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_climate_slots
+                name: "Liczba widżetów"
+              - entity: input_boolean.ramka_climate_thresholds
+                name: "Kolory według progów"
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_climate_color_neutral
+                name: "Kolor neutralny"
+                lang: pl
+      # The widgets: one row per widget (climate_slots) of a type, a name and two sensor pickers, a
+      # settings dialog each, in an order changed by dragging or the up and down buttons
+      # (climate-rooms-card), SPEC-021 amendment 2. The tiles and the charts follow them. An Air
+      # quality widget's dialog edits the Air page's own limits, of the readings this home has.
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Widżety"
+            icon: mdi:home-thermometer
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            content: "Jeden wiersz na widżet (Liczba widżetów, w Zaawansowanych). Jego rodzaj, z listy w wierszu: Temperatura (temperatura i wilgotność), Jakość powietrza (CO₂ i PM2.5), Własny (dowolne dwa czujniki z jednostką) albo Pusty (pusty kafelek na Ramce, dzięki czemu pozostałe stoją tam, gdzie chcesz; puste wiersze na końcu są pomijane). Ustawienia, w każdym wierszu: komfortowe zakresy widżetu Temperatura, progi widżetu Jakość powietrza (te ze strony Powietrze), kolor widżetu Własny. Przeciągnij wiersz za uchwyt albo użyj strzałek, aby zmienić kolejność. N-ty widżet z pomiarem to n-ty kafelek i n-ta linia wykresów, w kolorze jego kropki. Pusta nazwa staje się obszarem czujnika."
+          - type: custom:climate-rooms-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entity: sensor.ramka_climate_rooms
+            slots: input_number.ramka_climate_slots
+            neutral_color: input_select.ramka_climate_color_neutral
+            air_limits:
+              co2: ['input_number.ramka_air_co2_raised', 'input_number.ramka_air_co2_high']
+              pm2_5: ['input_number.ramka_air_pm2_5_raised', 'input_number.ramka_air_pm2_5_high']
+            script: script.ramka_climate_rooms_set
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Pomieszczenia | Living room, Dining, Kitchen, Office, Bedroom, Kids' room, Hall |
+              | Kolumny pomieszczeń | 5 |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: climate
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Air: its switch and its render-time inputs, or "not configured" ----
+  - title: "Powietrze"
+    path: air
+    icon: mdi:air-filter
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Powietrze
+
+          Wskaźnik jakości powietrza i jego odczyty w kolorach: dobra, umiarkowana, zła, z CO₂ i PM2.5 z ostatnich 24 godzin. Na ekranie w rotacji, gdy przyjdzie jego kolej i nie jest pokazywana muzyka.
+
+          [Podgląd tego ekranu](/ramka-preview/air)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_air
+                name: "Powietrze w rotacji"
+              - entity: input_boolean.ramka_air_score
+                name: "Pokaż jakość powietrza"
+              - entity: input_boolean.ramka_air_co2
+                name: "Pokaż CO₂"
+              - entity: input_boolean.ramka_air_pm2_5
+                name: "Pokaż PM2.5"
+              - entity: input_boolean.ramka_air_voc
+                name: "Pokaż indeks VOC"
+              - entity: input_boolean.ramka_air_nox
+                name: "Pokaż indeks NOx"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_air, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Zaawansowane"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_air_score_fair
+                name: "Jakość powietrza średnia poniżej"
+              - entity: input_number.ramka_air_score_poor
+                name: "Jakość powietrza słaba poniżej"
+              - entity: input_number.ramka_air_co2_raised
+                name: "CO₂ umiarkowane od"
+              - entity: input_number.ramka_air_co2_high
+                name: "CO₂ złe od"
+              - entity: input_number.ramka_air_pm2_5_raised
+                name: "PM2.5 umiarkowane od"
+              - entity: input_number.ramka_air_pm2_5_high
+                name: "PM2.5 złe od"
+              - entity: input_number.ramka_air_voc_raised
+                name: "Indeks VOC umiarkowany od"
+              - entity: input_number.ramka_air_voc_high
+                name: "Indeks VOC zły od"
+              - entity: input_number.ramka_air_nox_raised
+                name: "Indeks NOx umiarkowany od"
+              - entity: input_number.ramka_air_nox_high
+                name: "Indeks NOx zły od"
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_air_color_good
+                name: "Kolor: dobra"
+                lang: pl
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_air_color_fair
+                name: "Kolor: umiarkowana"
+                lang: pl
+              - type: custom:ramka-colour-select-row
+                entity: input_select.ramka_air_color_poor
+                name: "Kolor: zła"
+                lang: pl
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              | Odczyty | |
+              |---|---|
+              | Jakość powietrza | sensor.dining_air_quality_score |
+              | CO₂ | sensor.dining_air_carbon_dioxide |
+              | PM2.5 | sensor.dining_air_pm2_5 |
+              | Indeks VOC | sensor.dining_air_voc_index |
+              | Indeks NOx | sensor.dining_air_nox_index |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: air
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Plants: its switch and its render-time inputs, or "not configured" ----
+  - title: "Rośliny"
+    path: plants
+    icon: mdi:flower
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Rośliny
+
+          Rośliny, najpierw te, które czegoś potrzebują, każda z wilgotnością gleby z ostatniego tygodnia. Na ekranie w rotacji, strona kafelków po stronie, gdy nie jest pokazywana muzyka.
+
+          [Podgląd tego ekranu](/ramka-preview/plants)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_plants
+                name: "Rośliny w rotacji"
+              - entity: input_number.ramka_plants_per_page
+                name: "Roślin na stronę"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_plants, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Zaawansowane"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_plants_page_s
+                name: "Czas na stronę roślin"
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Rośliny | Living room, Office, Kitchen |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: plants
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Photos: its switch and its render-time inputs, or "not configured" ----
+  - title: "Zdjęcia"
+    path: photos
+    icon: mdi:image-multiple
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Zdjęcia
+
+          Seria zdjęć z folderu zdjęć na cały ekran. Na ekranie w rotacji, gdy przyjdzie jego kolej i nie jest pokazywana muzyka.
+
+          [Podgląd tego ekranu](/ramka-preview/photos)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_photos
+                name: "Zdjęcia w rotacji"
+              - entity: input_number.ramka_photo_count
+                name: "Zdjęć w serii"
+              - entity: input_number.ramka_photo_s
+                name: "Czas na zdjęcie"
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_photo_caption_levels
+                name: "Poziomy folderów w podpisie"
+                descriptions:
+                  "1": "Tylko folder zdj\u0119cia: Dzie\u0144 1"
+                  "2": "Folder i ten nad nim: Lizbona \u203a Dzie\u0144 1"
+                  "3": "Trzy foldery: 2025 \u203a Lizbona \u203a Dzie\u0144 1"
+                  "all": "Ca\u0142a \u015bcie\u017cka w folderze zdj\u0119\u0107"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_photos, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      # The albums: a summary and the album picker, a dialog that filters, sorts and saves once
+      # (photo-albums-card). Its own section, the second: the right column next to Basic
+      # (max_columns 2); the rest below.
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Albumy"
+            icon: mdi:folder-image
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            content: "Serie zdjęć pochodzą z wybranych albumów: folderów w folderze zdjęć, pokazanych jako drzewo. Zaznaczenie folderu wybiera wszystko, co w nim jest. Wybierz albumy otwiera listę: przefiltruj ją po ścieżce folderu, posortuj po dacie w nazwie (w obrębie każdego folderu), zaznacz lub odznacz to, co pokazuje, i Zapisz. Wszystkie albumy obejmuje także albumy dodane później. Lista nadąża za folderem w ciągu 15 minut."
+          - type: custom:photo-albums-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entity: sensor.ramka_photo_albums
+            script: script.ramka_photo_albums_set
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Folder zdjęć | /config/www/ramka |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: photos
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Status: its switch and its render-time inputs, or "not configured" ----
+  - title: "Stan"
+    path: status
+    icon: mdi:list-status
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Stan
+
+          Co dzieje się w domu, tylko do podglądu: markizy, drzwi, światła, moc i zamki. Na ekranie w rotacji, gdy przyjdzie jego kolej i nie jest pokazywana muzyka.
+
+          [Podgląd tego ekranu](/ramka-preview/status)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_status
+                name: "Stan w rotacji"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_status, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Markizy | Living room, Kitchen |
+              | Czujniki otwarcia | Balcony door |
+              | Moc | Media power, Office desk |
+              | Zamki | Front door |
+              | Kolumny kafelków | 4 |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: status
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Calendar: its switch and its render-time inputs, or "not configured" ----
+  - title: "Kalendarz"
+    path: calendar
+    icon: mdi:calendar
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Kalendarz
+
+          Dzisiejsze wydarzenia po lewej, obok kolejne sześć dni. Na ekranie po dotknięciu przycisku kalendarza w kontrolkach, dopóki ktoś jest przy tablecie.
+
+          [Podgląd tego ekranu](/ramka-preview/calendar)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_calendar
+                name: "Przycisk kalendarza na kontrolkach"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_calendar, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      # A calendar by URL: Home Assistant's own add flows (a human enters the URL and any password),
+      # then the entity goes into the inputs; a calendar is an integration, not a helper.
+      - type: grid
+        cards:
+          - type: markdown
+            content: |-
+              **Kalendarz z adresu URL**
+              Bez logowania do konta: [link ICS](/config/integrations/dashboard/add?domain=remote_calendar) (Remote calendar, odświeżany raz dziennie) albo [konto CalDAV](/config/integrations/dashboard/add?domain=caldav) (adres serwera, użytkownik i hasło aplikacji, odświeżane co 15 minut). Potem wpisz nową encję `calendar.*` w `calendar` w `domosenso/ramka.inputs.yaml`, uruchom `domosenso render ramka` i wdróż.
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Kalendarze | calendar.family |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: calendar
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Controls: when the controls come up (on approach, how near, how long they stay) -------
+  # No page switch: the controls are no view of the rotation. The near rows were General's.
+  - title: "Kontrolki"
+    path: controls
+    icon: mdi:gesture-tap
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Kontrolki
+
+          Odtwarzacz, markizy i światła pomieszczeń do obsługi ręcznej. Na ekranie, gdy dłoń zbliża się do tabletu (z kontrolkami na podejście) lub po dotknięciu, i jeszcze chwilę po jej odejściu.
+
+          [Podgląd tego ekranu](/ramka-preview/controls)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_near_enabled
+                name: "Kontrolki na podejście"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Zaawansowane"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
+            entities:
+              - entity: input_number.ramka_near_cm
+                name: "Blisko w odległości"
+              - entity: input_number.ramka_near_s
+                name: "Blisko przez"
+              - entity: input_number.ramka_controls_hold_s
+                name: "Kontrolki widoczne przez"
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Radar | binary_sensor.dining_ble_proxy_dining_presence, sensor.dining_ble_proxy_dining_detection_distance |
+              | Odtwarzacz | media_player.living_room_speaker |
+              | Markizy | Living room, Kitchen |
+              | Światła | Living room, Dining, Kitchen, Office, Bedroom, Kids' room, Hall |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: controls
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Music: the now-playing view and, with music_visual, the way to its visual -------------
+  # SPEC-025 amendment 1: the page switch, the Live visualization switch (off: Classic) and the way
+  # to the Live visualization sub-view, which holds everything of the visual; no preview here.
+  - title: "Muzyka"
+    path: music
+    icon: mdi:music
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Muzyka
+
+          Co teraz gra, dużą czcionką: okładka, tytuł, wykonawca, postęp i, z wizualizacją muzyki, muzyka w pokoju na pasku. Na ekranie tylko wtedy, gdy odtwarzacz gra i ten widok jest włączony, zamiast rotacji.
+
+          [Podgląd tego ekranu](/ramka-preview/music)
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Podstawowe"
+            icon: mdi:tune
+          # The way to the sub-view shows with the switch off too, so the visual can be set up first.
+          - type: entities
+            entities:
+              - entity: input_boolean.ramka_page_music
+                name: "Odtwarzanie, gdy gra muzyka"
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_music_mode
+                name: "Teraz gra na ścianie"
+                descriptions:
+                  "takeover": "Gdy gra muzyka, widok Teraz gra zostaje na \u015bcianie; przesuni\u0119cie palcem na kontrolkach pokazuje rotacj\u0119."
+                  "rotation": "Gdy gra muzyka, rotacja trwa dalej, a widok Teraz gra jest jeszcze jednym jej widokiem, raz na ka\u017cde okr\u0105\u017cenie."
+              - entity: input_number.ramka_music_turn_s
+                name: "Czas widoku Teraz gra"
+              - entity: input_boolean.ramka_music_live
+                name: "Wizualizacja na żywo"
+              - type: button
+                name: "Wizualizacja na żywo"
+                icon: mdi:waveform
+                action_name: "›"
+                tap_action:
+                  action: navigate
+                  navigation_path: "/ramka-settings/music-live"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state_not: "on"} ]
+            content: "Wizualizacja na żywo jest wyłączona: Ramka pokazuje klasyczną falę."
+          # The same page-off note as switch_section's, inline because this Basic has more rows.
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_page_music, state: "off"} ]
+            content: "Wyłączone: tablet pomija ten widok."
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Ustalane przy renderowaniu"
+            icon: mdi:file-cog-outline
+          - type: markdown
+            content: |-
+              Z `domosenso/ramka.inputs.yaml`: zmiana wymaga renderowania i wdrożenia.
+
+              |  | |
+              |---|---|
+              | Wizualizacja przy pierwszym starcie | spectrum |
+              | Odtwarzacz | media_player.living_room_speaker |
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: music
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Live visualization: the music visual's settings (SPEC-025 amendment 1), a sub-view of Music
+  # No tab: Home Assistant shows a sub-view only by its path, with a back arrow to Music. The
+  # preview, the sensor (what makes Live possible), the visualization while Live is on, and with the
+  # Advanced switch and A the colour range and the response profile.
+  - title: "Wizualizacja na żywo"
+    path: music-live
+    icon: mdi:waveform
+    subview: true
+    back_path: "/ramka-settings/music"
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Wizualizacja na żywo
+
+          Muzyka w pokoju na pasku odtwarzania, tak jak mierzy ją czujnik muzyki: co potrafi czujnik, jak rysuje ją wizualizacja i jak podąża za muzyką. Na tablecie, gdy wizualizacja na żywo jest włączona; po wyłączeniu Ramka pokazuje klasyczną falę.
+
+          [Podgląd tego ekranu](/ramka-preview/music)
+    sections:
+      # The visual as the tablet draws it, at the strip's height, the width of the page, under the
+      # fallback notice (music_notice, music_preview); with Live off the classic note, no notice.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: "Podgląd"
+            icon: mdi:waveform
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown, "—"]} ]
+            content: "<ha-alert alert-type=\"info\">Nie wybrano czujnika: ta wizualizacja nie może działać. Ramka pokazuje klasyczną falę.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_spectrum, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">Ten czujnik nie daje danych widma. Ramka pokazuje klasyczną falę.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_level, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">Ten czujnik nie daje danych poziomu. Ramka pokazuje klasyczną falę.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}, {condition: state, entity: sensor.music_spectrum, state: unavailable}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}, {condition: state, entity: sensor.music_level, state: unavailable}]}]}]} ]
+            content: "<ha-alert alert-type=\"info\">Czujnik jest niedostępny: Ramka pokazuje klasyczną falę, dopóki nie nadejdą dane.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: or, conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state_not: "on"}, {condition: state, entity: input_select.ramka_music_visual, state_not: [spectrum, level]}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown]} ]} ]
+            content: "Klasyczna: karta odtwarzania rysuje własną falę."
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "spectrum", "entity": "sensor.music_spectrum", "offset": "sensor.music_spl_offset"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_spectrum_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_spectrum_neutral_db", "hot": "input_number.ramka_music_spectrum_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "scalar", "entity": "sensor.music_level"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_level_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_level_neutral_db", "hot": "input_number.ramka_music_level_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+      # The sensor, always: its select while audio-sensor provides it, what it can do
+      # (abilities_line), and the way to its own settings while it has some (an update rate or a
+      # calibration).
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Czujnik muzyki"
+            icon: mdi:microphone
+          - type: entities
+            entities:
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+                row:
+                  entity: input_select.audio_sensor_music_source
+                  name: "Czujnik muzyki"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]} ]
+            content: |-
+              {% set caps = state_attr('sensor.music_source', 'capabilities') or [] -%}
+              {%- if 'spectrum' in caps or 'level' in caps -%}
+              {{ "Ten czujnik:" }} {{ [["spectrum", "widmo"], ["level", "poziom"], ["rate", "częstotliwość odczytu"], ["calibration", "kalibracja"]] | selectattr(0, 'in', caps) | map(attribute=1) | join(', ') }}
+              {%- else -%}
+              {{ "Ten czujnik nie daje danych dla wizualizacji." }}
+              {%- endif -%}
+          - type: entities
+            visibility: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: or, conditions: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]} ]
+            entities:
+              - type: button
+                name: "Ustawienia czujnika"
+                icon: mdi:microphone-settings
+                action_name: "›"
+                tap_action:
+                  action: navigate
+                  navigation_path: "/ramka-settings/music-sensor"
+      # The visualization while Live is on: the mode (what each draws in its (i)), the spectrum's
+      # flavour with the spectrum (the level offers one only: no row), the level in dB in the strip's
+      # corner, and the Advanced switch for the parts below. The line width, the palette and the redraw rate are no rows: they stay at
+      # their defaults.
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Wizualizacja"
+            icon: mdi:waveform
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"} ]
+            entities:
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_music_visual
+                name: "Tryb"
+                descriptions:
+                  "spectrum": "Rysuje widmo muzyki w postaci s\u0142upk\u00f3w. Wymaga czujnika muzyki z danymi widma."
+                  "level": "Rysuje g\u0142o\u015bno\u015b\u0107 muzyki jako poziom. Wymaga czujnika muzyki z danymi poziomu."
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_select.ramka_music_spectrum_flavour
+                  name: "Styl widma"
+              - entity: input_boolean.ramka_music_loudness
+                name: "Głośność (dB) w rogu"
+              - entity: input_boolean.ramka_settings_advanced
+                name: "Pokaż ustawienia zaawansowane"
+      # The colour range: where the palette starts and where it is hot, the user's whichever profile is
+      # on; the current visual's pair only. Advanced, and only while the visual is active (A).
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+        cards:
+          - type: heading
+            heading: "Zakres kolorów"
+            icon: mdi:palette
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+            entities:
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_spectrum_neutral_db
+                  name: "Widmo neutralne od"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_spectrum_hot_db
+                  name: "Widmo gorące od"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: level} ]
+                row:
+                  entity: input_number.ramka_music_level_neutral_db
+                  name: "Poziom neutralny od"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_visual, state: level} ]
+                row:
+                  entity: input_number.ramka_music_level_hot_db
+                  name: "Poziom gorący od"
+      # The response profile: the select, then the selected profile's own values (profile_rows), in
+      # one card; Advanced, with A.
+      - type: grid
+        visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+        cards:
+          - type: heading
+            heading: "Zaawansowane: profil reakcji"
+            icon: mdi:tune-variant
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+          - type: entities
+            visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}]}]}]} ]
+            entities:
+              - type: custom:ramka-info-select-row
+                entity: input_select.ramka_music_template
+                name: "Profil reakcji"
+                descriptions:
+                  "custom": "Tw\u00f3j w\u0142asny profil; zaczyna od dotychczasowego projektu.\nNajlepiej do: Wszystko, gdy ju\u017c go dostroisz.\nDlaczego / kiedy: Gdy \u017caden szablon nie pasuje. Ka\u017cdy profil ma w\u0142asne warto\u015bci, wi\u0119c zmiana jednego nie zmienia innych."
+                  "behind_speakers": "Wygl\u0105da\u0107 tak, jak w miejscu ods\u0142uchu.\nNajlepiej do: Muzyka i telewizja z czujnikiem za g\u0142o\u015bnikami, blisko nich lub na wzmacniaczu.\nDlaczego / kiedy: Znosi r\u00f3\u017cnic\u0119 mi\u0119dzy miejscem czujnika a miejscem ods\u0142uchu: krzywa katalogu, zmierzona z czujnikiem na wzmacniaczu, dop\u00f3ki dom nie ustawi w\u0142asnej korekcji behind_speakers albo dopasowanej po kalibracji."
+                  "lively": "Wida\u0107 ka\u017cde uderzenie.\nNajlepiej do: Imprezy, muzyka elektroniczna i pop.\nDlaczego / kiedy: Szybki limiter WLED-MM (50 / 300 ms): szybki narost i szybkie wybrzmiewanie. Przy cichym materiale spodziewaj si\u0119 migotania."
+                  "calm": "Powolny i nastrojowy.\nNajlepiej do: Muzyka w tle, klasyka, wieczory.\nDlaczego / kiedy: \u201eLazy\u201d z WLED dla du\u017cej dynamiki: wybrzmiewanie 4,2 s sprawia, \u017ce g\u0142o\u015bne fragmenty nie skacz\u0105."
+                  "analyser": "Miernik do odczytu.\nNajlepiej do: Obserwowanie samego d\u017awi\u0119ku; najlepiej ze stylem `bars` lub `afterglow`.\nDlaczego / kiedy: Natychmiastowe narastanie i kr\u00f3tkie opadanie, jak w analizatorach widma MSGEQ7 z AliExpress i w szczytowych miernikach wysterowania w radiofonii."
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_number.ramka_music_rise_ms
+                  name: "Narastanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_number.ramka_music_fall_s
+                  name: "Opadanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_number.ramka_music_hold_s
+                  name: "Podtrzymanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]} ]
+                row:
+                  entity: input_boolean.ramka_music_tilt
+                  name: "Wyrównaj nachylenie muzyki"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Wczytaj ustawienie EQ"
+                  descriptions:
+                    "flat": "Bez korekcji: pasma tak, jak s\u0142yszy je czujnik.\nNajlepiej do: Czujnik w miejscu ods\u0142uchu albo punkt wyj\u015bcia przed strojeniem.\nDlaczego / kiedy: Gdy czujnik s\u0142yszy to, co ty, nie ma czego znosi\u0107; ka\u017cde inne ustawienie zaczyna si\u0119 st\u0105d.\nKrzywa: p\u0142aska, 0 dB w ka\u017cdym zakresie"
+                    "behind_speakers": "Znosi to, co miejsce czujnika dodaje w por\u00f3wnaniu z miejscem ods\u0142uchu.\nNajlepiej do: Czujnik za g\u0142o\u015bnikami, blisko nich lub na wzmacniaczu.\nDlaczego / kiedy: Blisko g\u0142o\u015bnika i \u015bciany bas jest o kilka dB g\u0142o\u015bniejszy, a g\u00f3ra brzmi inaczej; ta krzywa, zmierzona raz z czujnikiem na wzmacniaczu wzgl\u0119dem miejsca ods\u0142uchu, to cofa, a w\u0142asny pomiar domu w wej\u015bciu music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22125 dB, bas \u221210 dB, niski \u015brodek \u22123 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +2 dB"
+                    "half_match": "Po\u0142owa korekcji za g\u0142o\u015bnikami.\nNajlepiej do: Gdy pe\u0142na korekcja wygl\u0105da matowo albo czujnik stoi mi\u0119dzy g\u0142o\u015bnikami a miejscem ods\u0142uchu.\nDlaczego / kiedy: Krzywa bliskiego pola zmierzona z jednego nagrania zmienia si\u0119 mi\u0119dzy pomiarami; jej po\u0142owa zachowuje cz\u0119\u015b\u0107 wyrazisto\u015bci bezpo\u015bredniego d\u017awi\u0119ku g\u0142o\u015bnik\u00f3w. W\u0142asna krzywa w music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22122 dB, bas \u22125 dB, niski \u015brodek \u22121 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +1 dB"
+                    "wled_big_speakers": "Profil cz\u0119stotliwo\u015bci WLED-MM dla mikrofonu INMP441 przy du\u017cych g\u0142o\u015bnikach z mocnym basem, w sze\u015bciu zakresach.\nNajlepiej do: Muzyka z mocnym basem na du\u017cych g\u0142o\u015bnikach lub z subwooferem.\nDlaczego / kiedy: Du\u017ce g\u0142o\u015bniki zalewaj\u0105 niskie pasma; profil obni\u017ca subbas, bas i niski \u015brodek i lekko podnosi g\u00f3r\u0119, \u017ceby rusza\u0142o si\u0119 ca\u0142e widmo.\nKrzywa: subbas \u22124 dB, bas \u22122 dB, niski \u015brodek \u22125 dB, \u015brodek 0 dB, prezencja +1 dB, najwy\u017csze tony +2 dB"
+                    "wled_big_speakers_ics": "Profil cz\u0119stotliwo\u015bci WLED-MM \u201eICS-43434 \u2013 big speakers\u201d, w sze\u015bciu zakresach.\nNajlepiej do: Du\u017ce g\u0142o\u015bniki; mikrofon o p\u0142askiej charakterystyce, jak ICS-43434.\nDlaczego / kiedy: Jak profil INMP441 odejmuje basowi wagi i podnosi prezencj\u0119; najwy\u017csze tony, jak w profilu, zostawia nieco ni\u017cej.\nKrzywa: subbas \u22123 dB, bas \u22124 dB, niski \u015brodek \u22124 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony \u22121 dB"
+                    "wled_pink": "Korekcja r\u00f3\u017cowego szumu z WLED: g\u00f3ra podniesiona wzgl\u0119dem basu.\nNajlepiej do: Muzyka z talerzami, hi-hatami i syntezatorami, kt\u00f3rych g\u00f3ra ma by\u0107 widoczna.\nDlaczego / kiedy: Muzyka ma w g\u00f3rze mniej energii ni\u017c w basie, wi\u0119c wy\u017csze pasma wygl\u0105daj\u0105 blado; mno\u017cniki r\u00f3\u017cowego szumu z WLED je podnosz\u0105, tu \u0142agodnie, do +4 dB na samej g\u00f3rze.\nKrzywa: subbas \u22122 dB, bas +1 dB, niski \u015brodek +2 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +4 dB"
+                    "bass_light": "Mniej subbasu i basu, reszta bez zmian.\nNajlepiej do: Czujnik blisko subwoofera, \u015bciany lub naro\u017cnika; muzyka z mocnym basem.\nDlaczego / kiedy: Przy \u015bcianach i w naro\u017cnikach bas jest o kilka dB g\u0142o\u015bniejszy i niskie pasma wype\u0142niaj\u0105 obraz; to odejmuje im 6\u20138 dB.\nKrzywa: subbas \u22128 dB, bas \u22126 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja 0 dB, najwy\u017csze tony 0 dB"
+                    "voices": "Wydobywa zakres mowy: \u015brodek i prezencja w g\u00f3r\u0119, bas w d\u00f3\u0142.\nNajlepiej do: Telewizja, filmy, podcasty i wokal.\nDlaczego / kiedy: G\u0142osy le\u017c\u0105 mniej wi\u0119cej mi\u0119dzy 300 Hz a 4 kHz, sp\u00f3\u0142g\u0142oski przy 2\u20134 kHz; mniej basu nie pozwala, by podk\u0142ad muzyczny i wybuchy je zag\u0142uszy\u0142y.\nKrzywa: subbas \u22126 dB, bas \u22128 dB, niski \u015brodek \u22122 dB, \u015brodek +3 dB, prezencja +4 dB, najwy\u017csze tony 0 dB"
+                    "sparkle": "Szczeg\u00f3\u0142y w g\u00f3rze: prezencja i najwy\u017csze tony w g\u00f3r\u0119, troch\u0119 mniej basu.\nNajlepiej do: Muzyka akustyczna, jazz i klasyka, i ciche s\u0142uchanie.\nDlaczego / kiedy: Wysokie cz\u0119stotliwo\u015bci nios\u0105 ma\u0142o energii, a mikrofon w pokoju traci je z odleg\u0142o\u015bci\u0105; podbicie pokazuje struny, talerze i oddech.\nKrzywa: subbas \u22123 dB, bas \u22123 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +5 dB"
+                    "fitted": "Twoja skalibrowana krzywa: EQ, przy kt\u00f3rym r\u00f3\u017cowy szum w miejscu czujnika wygl\u0105da r\u00f3wno.\nNajlepiej do: Po kalibracji r\u00f3\u017cowym szumem (zobacz README).\nDlaczego / kiedy: Koryguje naraz mikrofon, pomieszczenie i ustawienie; ustawiana w music_eq_presets, do tego czasu p\u0142aska.\nKrzywa: p\u0142aska, dop\u00f3ki dom jej nie ustawi (wej\u015bcie music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_sub
+                  name: "EQ subbas (31,5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_bass
+                  name: "EQ bas (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_low_mid
+                  name: "EQ niski środek (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_mid
+                  name: "EQ środek (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_presence
+                  name: "EQ prezencja (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state_not: ["behind_speakers", "lively", "calm", "analyser"]}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_eq_air
+                  name: "EQ najwyższe tony (12,5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_rise_ms
+                  name: "Narastanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_fall_s
+                  name: "Opadanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_hold_s
+                  name: "Podtrzymanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers} ]
+                row:
+                  entity: input_boolean.ramka_music_behind_speakers_tilt
+                  name: "Wyrównaj nachylenie muzyki"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Wczytaj ustawienie EQ"
+                  descriptions:
+                    "flat": "Bez korekcji: pasma tak, jak s\u0142yszy je czujnik.\nNajlepiej do: Czujnik w miejscu ods\u0142uchu albo punkt wyj\u015bcia przed strojeniem.\nDlaczego / kiedy: Gdy czujnik s\u0142yszy to, co ty, nie ma czego znosi\u0107; ka\u017cde inne ustawienie zaczyna si\u0119 st\u0105d.\nKrzywa: p\u0142aska, 0 dB w ka\u017cdym zakresie"
+                    "behind_speakers": "Znosi to, co miejsce czujnika dodaje w por\u00f3wnaniu z miejscem ods\u0142uchu.\nNajlepiej do: Czujnik za g\u0142o\u015bnikami, blisko nich lub na wzmacniaczu.\nDlaczego / kiedy: Blisko g\u0142o\u015bnika i \u015bciany bas jest o kilka dB g\u0142o\u015bniejszy, a g\u00f3ra brzmi inaczej; ta krzywa, zmierzona raz z czujnikiem na wzmacniaczu wzgl\u0119dem miejsca ods\u0142uchu, to cofa, a w\u0142asny pomiar domu w wej\u015bciu music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22125 dB, bas \u221210 dB, niski \u015brodek \u22123 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +2 dB"
+                    "half_match": "Po\u0142owa korekcji za g\u0142o\u015bnikami.\nNajlepiej do: Gdy pe\u0142na korekcja wygl\u0105da matowo albo czujnik stoi mi\u0119dzy g\u0142o\u015bnikami a miejscem ods\u0142uchu.\nDlaczego / kiedy: Krzywa bliskiego pola zmierzona z jednego nagrania zmienia si\u0119 mi\u0119dzy pomiarami; jej po\u0142owa zachowuje cz\u0119\u015b\u0107 wyrazisto\u015bci bezpo\u015bredniego d\u017awi\u0119ku g\u0142o\u015bnik\u00f3w. W\u0142asna krzywa w music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22122 dB, bas \u22125 dB, niski \u015brodek \u22121 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +1 dB"
+                    "wled_big_speakers": "Profil cz\u0119stotliwo\u015bci WLED-MM dla mikrofonu INMP441 przy du\u017cych g\u0142o\u015bnikach z mocnym basem, w sze\u015bciu zakresach.\nNajlepiej do: Muzyka z mocnym basem na du\u017cych g\u0142o\u015bnikach lub z subwooferem.\nDlaczego / kiedy: Du\u017ce g\u0142o\u015bniki zalewaj\u0105 niskie pasma; profil obni\u017ca subbas, bas i niski \u015brodek i lekko podnosi g\u00f3r\u0119, \u017ceby rusza\u0142o si\u0119 ca\u0142e widmo.\nKrzywa: subbas \u22124 dB, bas \u22122 dB, niski \u015brodek \u22125 dB, \u015brodek 0 dB, prezencja +1 dB, najwy\u017csze tony +2 dB"
+                    "wled_big_speakers_ics": "Profil cz\u0119stotliwo\u015bci WLED-MM \u201eICS-43434 \u2013 big speakers\u201d, w sze\u015bciu zakresach.\nNajlepiej do: Du\u017ce g\u0142o\u015bniki; mikrofon o p\u0142askiej charakterystyce, jak ICS-43434.\nDlaczego / kiedy: Jak profil INMP441 odejmuje basowi wagi i podnosi prezencj\u0119; najwy\u017csze tony, jak w profilu, zostawia nieco ni\u017cej.\nKrzywa: subbas \u22123 dB, bas \u22124 dB, niski \u015brodek \u22124 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony \u22121 dB"
+                    "wled_pink": "Korekcja r\u00f3\u017cowego szumu z WLED: g\u00f3ra podniesiona wzgl\u0119dem basu.\nNajlepiej do: Muzyka z talerzami, hi-hatami i syntezatorami, kt\u00f3rych g\u00f3ra ma by\u0107 widoczna.\nDlaczego / kiedy: Muzyka ma w g\u00f3rze mniej energii ni\u017c w basie, wi\u0119c wy\u017csze pasma wygl\u0105daj\u0105 blado; mno\u017cniki r\u00f3\u017cowego szumu z WLED je podnosz\u0105, tu \u0142agodnie, do +4 dB na samej g\u00f3rze.\nKrzywa: subbas \u22122 dB, bas +1 dB, niski \u015brodek +2 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +4 dB"
+                    "bass_light": "Mniej subbasu i basu, reszta bez zmian.\nNajlepiej do: Czujnik blisko subwoofera, \u015bciany lub naro\u017cnika; muzyka z mocnym basem.\nDlaczego / kiedy: Przy \u015bcianach i w naro\u017cnikach bas jest o kilka dB g\u0142o\u015bniejszy i niskie pasma wype\u0142niaj\u0105 obraz; to odejmuje im 6\u20138 dB.\nKrzywa: subbas \u22128 dB, bas \u22126 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja 0 dB, najwy\u017csze tony 0 dB"
+                    "voices": "Wydobywa zakres mowy: \u015brodek i prezencja w g\u00f3r\u0119, bas w d\u00f3\u0142.\nNajlepiej do: Telewizja, filmy, podcasty i wokal.\nDlaczego / kiedy: G\u0142osy le\u017c\u0105 mniej wi\u0119cej mi\u0119dzy 300 Hz a 4 kHz, sp\u00f3\u0142g\u0142oski przy 2\u20134 kHz; mniej basu nie pozwala, by podk\u0142ad muzyczny i wybuchy je zag\u0142uszy\u0142y.\nKrzywa: subbas \u22126 dB, bas \u22128 dB, niski \u015brodek \u22122 dB, \u015brodek +3 dB, prezencja +4 dB, najwy\u017csze tony 0 dB"
+                    "sparkle": "Szczeg\u00f3\u0142y w g\u00f3rze: prezencja i najwy\u017csze tony w g\u00f3r\u0119, troch\u0119 mniej basu.\nNajlepiej do: Muzyka akustyczna, jazz i klasyka, i ciche s\u0142uchanie.\nDlaczego / kiedy: Wysokie cz\u0119stotliwo\u015bci nios\u0105 ma\u0142o energii, a mikrofon w pokoju traci je z odleg\u0142o\u015bci\u0105; podbicie pokazuje struny, talerze i oddech.\nKrzywa: subbas \u22123 dB, bas \u22123 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +5 dB"
+                    "fitted": "Twoja skalibrowana krzywa: EQ, przy kt\u00f3rym r\u00f3\u017cowy szum w miejscu czujnika wygl\u0105da r\u00f3wno.\nNajlepiej do: Po kalibracji r\u00f3\u017cowym szumem (zobacz README).\nDlaczego / kiedy: Koryguje naraz mikrofon, pomieszczenie i ustawienie; ustawiana w music_eq_presets, do tego czasu p\u0142aska.\nKrzywa: p\u0142aska, dop\u00f3ki dom jej nie ustawi (wej\u015bcie music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_sub
+                  name: "EQ subbas (31,5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_bass
+                  name: "EQ bas (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_low_mid
+                  name: "EQ niski środek (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_mid
+                  name: "EQ środek (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_presence
+                  name: "EQ prezencja (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: behind_speakers}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_behind_speakers_eq_air
+                  name: "EQ najwyższe tony (12,5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_number.ramka_music_lively_rise_ms
+                  name: "Narastanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_number.ramka_music_lively_fall_s
+                  name: "Opadanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_number.ramka_music_lively_hold_s
+                  name: "Podtrzymanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively} ]
+                row:
+                  entity: input_boolean.ramka_music_lively_tilt
+                  name: "Wyrównaj nachylenie muzyki"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Wczytaj ustawienie EQ"
+                  descriptions:
+                    "flat": "Bez korekcji: pasma tak, jak s\u0142yszy je czujnik.\nNajlepiej do: Czujnik w miejscu ods\u0142uchu albo punkt wyj\u015bcia przed strojeniem.\nDlaczego / kiedy: Gdy czujnik s\u0142yszy to, co ty, nie ma czego znosi\u0107; ka\u017cde inne ustawienie zaczyna si\u0119 st\u0105d.\nKrzywa: p\u0142aska, 0 dB w ka\u017cdym zakresie"
+                    "behind_speakers": "Znosi to, co miejsce czujnika dodaje w por\u00f3wnaniu z miejscem ods\u0142uchu.\nNajlepiej do: Czujnik za g\u0142o\u015bnikami, blisko nich lub na wzmacniaczu.\nDlaczego / kiedy: Blisko g\u0142o\u015bnika i \u015bciany bas jest o kilka dB g\u0142o\u015bniejszy, a g\u00f3ra brzmi inaczej; ta krzywa, zmierzona raz z czujnikiem na wzmacniaczu wzgl\u0119dem miejsca ods\u0142uchu, to cofa, a w\u0142asny pomiar domu w wej\u015bciu music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22125 dB, bas \u221210 dB, niski \u015brodek \u22123 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +2 dB"
+                    "half_match": "Po\u0142owa korekcji za g\u0142o\u015bnikami.\nNajlepiej do: Gdy pe\u0142na korekcja wygl\u0105da matowo albo czujnik stoi mi\u0119dzy g\u0142o\u015bnikami a miejscem ods\u0142uchu.\nDlaczego / kiedy: Krzywa bliskiego pola zmierzona z jednego nagrania zmienia si\u0119 mi\u0119dzy pomiarami; jej po\u0142owa zachowuje cz\u0119\u015b\u0107 wyrazisto\u015bci bezpo\u015bredniego d\u017awi\u0119ku g\u0142o\u015bnik\u00f3w. W\u0142asna krzywa w music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22122 dB, bas \u22125 dB, niski \u015brodek \u22121 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +1 dB"
+                    "wled_big_speakers": "Profil cz\u0119stotliwo\u015bci WLED-MM dla mikrofonu INMP441 przy du\u017cych g\u0142o\u015bnikach z mocnym basem, w sze\u015bciu zakresach.\nNajlepiej do: Muzyka z mocnym basem na du\u017cych g\u0142o\u015bnikach lub z subwooferem.\nDlaczego / kiedy: Du\u017ce g\u0142o\u015bniki zalewaj\u0105 niskie pasma; profil obni\u017ca subbas, bas i niski \u015brodek i lekko podnosi g\u00f3r\u0119, \u017ceby rusza\u0142o si\u0119 ca\u0142e widmo.\nKrzywa: subbas \u22124 dB, bas \u22122 dB, niski \u015brodek \u22125 dB, \u015brodek 0 dB, prezencja +1 dB, najwy\u017csze tony +2 dB"
+                    "wled_big_speakers_ics": "Profil cz\u0119stotliwo\u015bci WLED-MM \u201eICS-43434 \u2013 big speakers\u201d, w sze\u015bciu zakresach.\nNajlepiej do: Du\u017ce g\u0142o\u015bniki; mikrofon o p\u0142askiej charakterystyce, jak ICS-43434.\nDlaczego / kiedy: Jak profil INMP441 odejmuje basowi wagi i podnosi prezencj\u0119; najwy\u017csze tony, jak w profilu, zostawia nieco ni\u017cej.\nKrzywa: subbas \u22123 dB, bas \u22124 dB, niski \u015brodek \u22124 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony \u22121 dB"
+                    "wled_pink": "Korekcja r\u00f3\u017cowego szumu z WLED: g\u00f3ra podniesiona wzgl\u0119dem basu.\nNajlepiej do: Muzyka z talerzami, hi-hatami i syntezatorami, kt\u00f3rych g\u00f3ra ma by\u0107 widoczna.\nDlaczego / kiedy: Muzyka ma w g\u00f3rze mniej energii ni\u017c w basie, wi\u0119c wy\u017csze pasma wygl\u0105daj\u0105 blado; mno\u017cniki r\u00f3\u017cowego szumu z WLED je podnosz\u0105, tu \u0142agodnie, do +4 dB na samej g\u00f3rze.\nKrzywa: subbas \u22122 dB, bas +1 dB, niski \u015brodek +2 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +4 dB"
+                    "bass_light": "Mniej subbasu i basu, reszta bez zmian.\nNajlepiej do: Czujnik blisko subwoofera, \u015bciany lub naro\u017cnika; muzyka z mocnym basem.\nDlaczego / kiedy: Przy \u015bcianach i w naro\u017cnikach bas jest o kilka dB g\u0142o\u015bniejszy i niskie pasma wype\u0142niaj\u0105 obraz; to odejmuje im 6\u20138 dB.\nKrzywa: subbas \u22128 dB, bas \u22126 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja 0 dB, najwy\u017csze tony 0 dB"
+                    "voices": "Wydobywa zakres mowy: \u015brodek i prezencja w g\u00f3r\u0119, bas w d\u00f3\u0142.\nNajlepiej do: Telewizja, filmy, podcasty i wokal.\nDlaczego / kiedy: G\u0142osy le\u017c\u0105 mniej wi\u0119cej mi\u0119dzy 300 Hz a 4 kHz, sp\u00f3\u0142g\u0142oski przy 2\u20134 kHz; mniej basu nie pozwala, by podk\u0142ad muzyczny i wybuchy je zag\u0142uszy\u0142y.\nKrzywa: subbas \u22126 dB, bas \u22128 dB, niski \u015brodek \u22122 dB, \u015brodek +3 dB, prezencja +4 dB, najwy\u017csze tony 0 dB"
+                    "sparkle": "Szczeg\u00f3\u0142y w g\u00f3rze: prezencja i najwy\u017csze tony w g\u00f3r\u0119, troch\u0119 mniej basu.\nNajlepiej do: Muzyka akustyczna, jazz i klasyka, i ciche s\u0142uchanie.\nDlaczego / kiedy: Wysokie cz\u0119stotliwo\u015bci nios\u0105 ma\u0142o energii, a mikrofon w pokoju traci je z odleg\u0142o\u015bci\u0105; podbicie pokazuje struny, talerze i oddech.\nKrzywa: subbas \u22123 dB, bas \u22123 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +5 dB"
+                    "fitted": "Twoja skalibrowana krzywa: EQ, przy kt\u00f3rym r\u00f3\u017cowy szum w miejscu czujnika wygl\u0105da r\u00f3wno.\nNajlepiej do: Po kalibracji r\u00f3\u017cowym szumem (zobacz README).\nDlaczego / kiedy: Koryguje naraz mikrofon, pomieszczenie i ustawienie; ustawiana w music_eq_presets, do tego czasu p\u0142aska.\nKrzywa: p\u0142aska, dop\u00f3ki dom jej nie ustawi (wej\u015bcie music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_sub
+                  name: "EQ subbas (31,5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_bass
+                  name: "EQ bas (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_low_mid
+                  name: "EQ niski środek (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_mid
+                  name: "EQ środek (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_presence
+                  name: "EQ prezencja (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: lively}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_lively_eq_air
+                  name: "EQ najwyższe tony (12,5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_number.ramka_music_calm_rise_ms
+                  name: "Narastanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_number.ramka_music_calm_fall_s
+                  name: "Opadanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_number.ramka_music_calm_hold_s
+                  name: "Podtrzymanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm} ]
+                row:
+                  entity: input_boolean.ramka_music_calm_tilt
+                  name: "Wyrównaj nachylenie muzyki"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Wczytaj ustawienie EQ"
+                  descriptions:
+                    "flat": "Bez korekcji: pasma tak, jak s\u0142yszy je czujnik.\nNajlepiej do: Czujnik w miejscu ods\u0142uchu albo punkt wyj\u015bcia przed strojeniem.\nDlaczego / kiedy: Gdy czujnik s\u0142yszy to, co ty, nie ma czego znosi\u0107; ka\u017cde inne ustawienie zaczyna si\u0119 st\u0105d.\nKrzywa: p\u0142aska, 0 dB w ka\u017cdym zakresie"
+                    "behind_speakers": "Znosi to, co miejsce czujnika dodaje w por\u00f3wnaniu z miejscem ods\u0142uchu.\nNajlepiej do: Czujnik za g\u0142o\u015bnikami, blisko nich lub na wzmacniaczu.\nDlaczego / kiedy: Blisko g\u0142o\u015bnika i \u015bciany bas jest o kilka dB g\u0142o\u015bniejszy, a g\u00f3ra brzmi inaczej; ta krzywa, zmierzona raz z czujnikiem na wzmacniaczu wzgl\u0119dem miejsca ods\u0142uchu, to cofa, a w\u0142asny pomiar domu w wej\u015bciu music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22125 dB, bas \u221210 dB, niski \u015brodek \u22123 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +2 dB"
+                    "half_match": "Po\u0142owa korekcji za g\u0142o\u015bnikami.\nNajlepiej do: Gdy pe\u0142na korekcja wygl\u0105da matowo albo czujnik stoi mi\u0119dzy g\u0142o\u015bnikami a miejscem ods\u0142uchu.\nDlaczego / kiedy: Krzywa bliskiego pola zmierzona z jednego nagrania zmienia si\u0119 mi\u0119dzy pomiarami; jej po\u0142owa zachowuje cz\u0119\u015b\u0107 wyrazisto\u015bci bezpo\u015bredniego d\u017awi\u0119ku g\u0142o\u015bnik\u00f3w. W\u0142asna krzywa w music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22122 dB, bas \u22125 dB, niski \u015brodek \u22121 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +1 dB"
+                    "wled_big_speakers": "Profil cz\u0119stotliwo\u015bci WLED-MM dla mikrofonu INMP441 przy du\u017cych g\u0142o\u015bnikach z mocnym basem, w sze\u015bciu zakresach.\nNajlepiej do: Muzyka z mocnym basem na du\u017cych g\u0142o\u015bnikach lub z subwooferem.\nDlaczego / kiedy: Du\u017ce g\u0142o\u015bniki zalewaj\u0105 niskie pasma; profil obni\u017ca subbas, bas i niski \u015brodek i lekko podnosi g\u00f3r\u0119, \u017ceby rusza\u0142o si\u0119 ca\u0142e widmo.\nKrzywa: subbas \u22124 dB, bas \u22122 dB, niski \u015brodek \u22125 dB, \u015brodek 0 dB, prezencja +1 dB, najwy\u017csze tony +2 dB"
+                    "wled_big_speakers_ics": "Profil cz\u0119stotliwo\u015bci WLED-MM \u201eICS-43434 \u2013 big speakers\u201d, w sze\u015bciu zakresach.\nNajlepiej do: Du\u017ce g\u0142o\u015bniki; mikrofon o p\u0142askiej charakterystyce, jak ICS-43434.\nDlaczego / kiedy: Jak profil INMP441 odejmuje basowi wagi i podnosi prezencj\u0119; najwy\u017csze tony, jak w profilu, zostawia nieco ni\u017cej.\nKrzywa: subbas \u22123 dB, bas \u22124 dB, niski \u015brodek \u22124 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony \u22121 dB"
+                    "wled_pink": "Korekcja r\u00f3\u017cowego szumu z WLED: g\u00f3ra podniesiona wzgl\u0119dem basu.\nNajlepiej do: Muzyka z talerzami, hi-hatami i syntezatorami, kt\u00f3rych g\u00f3ra ma by\u0107 widoczna.\nDlaczego / kiedy: Muzyka ma w g\u00f3rze mniej energii ni\u017c w basie, wi\u0119c wy\u017csze pasma wygl\u0105daj\u0105 blado; mno\u017cniki r\u00f3\u017cowego szumu z WLED je podnosz\u0105, tu \u0142agodnie, do +4 dB na samej g\u00f3rze.\nKrzywa: subbas \u22122 dB, bas +1 dB, niski \u015brodek +2 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +4 dB"
+                    "bass_light": "Mniej subbasu i basu, reszta bez zmian.\nNajlepiej do: Czujnik blisko subwoofera, \u015bciany lub naro\u017cnika; muzyka z mocnym basem.\nDlaczego / kiedy: Przy \u015bcianach i w naro\u017cnikach bas jest o kilka dB g\u0142o\u015bniejszy i niskie pasma wype\u0142niaj\u0105 obraz; to odejmuje im 6\u20138 dB.\nKrzywa: subbas \u22128 dB, bas \u22126 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja 0 dB, najwy\u017csze tony 0 dB"
+                    "voices": "Wydobywa zakres mowy: \u015brodek i prezencja w g\u00f3r\u0119, bas w d\u00f3\u0142.\nNajlepiej do: Telewizja, filmy, podcasty i wokal.\nDlaczego / kiedy: G\u0142osy le\u017c\u0105 mniej wi\u0119cej mi\u0119dzy 300 Hz a 4 kHz, sp\u00f3\u0142g\u0142oski przy 2\u20134 kHz; mniej basu nie pozwala, by podk\u0142ad muzyczny i wybuchy je zag\u0142uszy\u0142y.\nKrzywa: subbas \u22126 dB, bas \u22128 dB, niski \u015brodek \u22122 dB, \u015brodek +3 dB, prezencja +4 dB, najwy\u017csze tony 0 dB"
+                    "sparkle": "Szczeg\u00f3\u0142y w g\u00f3rze: prezencja i najwy\u017csze tony w g\u00f3r\u0119, troch\u0119 mniej basu.\nNajlepiej do: Muzyka akustyczna, jazz i klasyka, i ciche s\u0142uchanie.\nDlaczego / kiedy: Wysokie cz\u0119stotliwo\u015bci nios\u0105 ma\u0142o energii, a mikrofon w pokoju traci je z odleg\u0142o\u015bci\u0105; podbicie pokazuje struny, talerze i oddech.\nKrzywa: subbas \u22123 dB, bas \u22123 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +5 dB"
+                    "fitted": "Twoja skalibrowana krzywa: EQ, przy kt\u00f3rym r\u00f3\u017cowy szum w miejscu czujnika wygl\u0105da r\u00f3wno.\nNajlepiej do: Po kalibracji r\u00f3\u017cowym szumem (zobacz README).\nDlaczego / kiedy: Koryguje naraz mikrofon, pomieszczenie i ustawienie; ustawiana w music_eq_presets, do tego czasu p\u0142aska.\nKrzywa: p\u0142aska, dop\u00f3ki dom jej nie ustawi (wej\u015bcie music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_sub
+                  name: "EQ subbas (31,5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_bass
+                  name: "EQ bas (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_low_mid
+                  name: "EQ niski środek (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_mid
+                  name: "EQ środek (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_presence
+                  name: "EQ prezencja (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: calm}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_calm_eq_air
+                  name: "EQ najwyższe tony (12,5 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_number.ramka_music_analyser_rise_ms
+                  name: "Narastanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_number.ramka_music_analyser_fall_s
+                  name: "Opadanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_number.ramka_music_analyser_hold_s
+                  name: "Podtrzymanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser} ]
+                row:
+                  entity: input_boolean.ramka_music_analyser_tilt
+                  name: "Wyrównaj nachylenie muzyki"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.ramka_music_eq
+                  name: "Wczytaj ustawienie EQ"
+                  descriptions:
+                    "flat": "Bez korekcji: pasma tak, jak s\u0142yszy je czujnik.\nNajlepiej do: Czujnik w miejscu ods\u0142uchu albo punkt wyj\u015bcia przed strojeniem.\nDlaczego / kiedy: Gdy czujnik s\u0142yszy to, co ty, nie ma czego znosi\u0107; ka\u017cde inne ustawienie zaczyna si\u0119 st\u0105d.\nKrzywa: p\u0142aska, 0 dB w ka\u017cdym zakresie"
+                    "behind_speakers": "Znosi to, co miejsce czujnika dodaje w por\u00f3wnaniu z miejscem ods\u0142uchu.\nNajlepiej do: Czujnik za g\u0142o\u015bnikami, blisko nich lub na wzmacniaczu.\nDlaczego / kiedy: Blisko g\u0142o\u015bnika i \u015bciany bas jest o kilka dB g\u0142o\u015bniejszy, a g\u00f3ra brzmi inaczej; ta krzywa, zmierzona raz z czujnikiem na wzmacniaczu wzgl\u0119dem miejsca ods\u0142uchu, to cofa, a w\u0142asny pomiar domu w wej\u015bciu music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22125 dB, bas \u221210 dB, niski \u015brodek \u22123 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +2 dB"
+                    "half_match": "Po\u0142owa korekcji za g\u0142o\u015bnikami.\nNajlepiej do: Gdy pe\u0142na korekcja wygl\u0105da matowo albo czujnik stoi mi\u0119dzy g\u0142o\u015bnikami a miejscem ods\u0142uchu.\nDlaczego / kiedy: Krzywa bliskiego pola zmierzona z jednego nagrania zmienia si\u0119 mi\u0119dzy pomiarami; jej po\u0142owa zachowuje cz\u0119\u015b\u0107 wyrazisto\u015bci bezpo\u015bredniego d\u017awi\u0119ku g\u0142o\u015bnik\u00f3w. W\u0142asna krzywa w music_eq_presets j\u0105 zast\u0119puje.\nKrzywa: subbas \u22122 dB, bas \u22125 dB, niski \u015brodek \u22121 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +1 dB"
+                    "wled_big_speakers": "Profil cz\u0119stotliwo\u015bci WLED-MM dla mikrofonu INMP441 przy du\u017cych g\u0142o\u015bnikach z mocnym basem, w sze\u015bciu zakresach.\nNajlepiej do: Muzyka z mocnym basem na du\u017cych g\u0142o\u015bnikach lub z subwooferem.\nDlaczego / kiedy: Du\u017ce g\u0142o\u015bniki zalewaj\u0105 niskie pasma; profil obni\u017ca subbas, bas i niski \u015brodek i lekko podnosi g\u00f3r\u0119, \u017ceby rusza\u0142o si\u0119 ca\u0142e widmo.\nKrzywa: subbas \u22124 dB, bas \u22122 dB, niski \u015brodek \u22125 dB, \u015brodek 0 dB, prezencja +1 dB, najwy\u017csze tony +2 dB"
+                    "wled_big_speakers_ics": "Profil cz\u0119stotliwo\u015bci WLED-MM \u201eICS-43434 \u2013 big speakers\u201d, w sze\u015bciu zakresach.\nNajlepiej do: Du\u017ce g\u0142o\u015bniki; mikrofon o p\u0142askiej charakterystyce, jak ICS-43434.\nDlaczego / kiedy: Jak profil INMP441 odejmuje basowi wagi i podnosi prezencj\u0119; najwy\u017csze tony, jak w profilu, zostawia nieco ni\u017cej.\nKrzywa: subbas \u22123 dB, bas \u22124 dB, niski \u015brodek \u22124 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony \u22121 dB"
+                    "wled_pink": "Korekcja r\u00f3\u017cowego szumu z WLED: g\u00f3ra podniesiona wzgl\u0119dem basu.\nNajlepiej do: Muzyka z talerzami, hi-hatami i syntezatorami, kt\u00f3rych g\u00f3ra ma by\u0107 widoczna.\nDlaczego / kiedy: Muzyka ma w g\u00f3rze mniej energii ni\u017c w basie, wi\u0119c wy\u017csze pasma wygl\u0105daj\u0105 blado; mno\u017cniki r\u00f3\u017cowego szumu z WLED je podnosz\u0105, tu \u0142agodnie, do +4 dB na samej g\u00f3rze.\nKrzywa: subbas \u22122 dB, bas +1 dB, niski \u015brodek +2 dB, \u015brodek 0 dB, prezencja +2 dB, najwy\u017csze tony +4 dB"
+                    "bass_light": "Mniej subbasu i basu, reszta bez zmian.\nNajlepiej do: Czujnik blisko subwoofera, \u015bciany lub naro\u017cnika; muzyka z mocnym basem.\nDlaczego / kiedy: Przy \u015bcianach i w naro\u017cnikach bas jest o kilka dB g\u0142o\u015bniejszy i niskie pasma wype\u0142niaj\u0105 obraz; to odejmuje im 6\u20138 dB.\nKrzywa: subbas \u22128 dB, bas \u22126 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja 0 dB, najwy\u017csze tony 0 dB"
+                    "voices": "Wydobywa zakres mowy: \u015brodek i prezencja w g\u00f3r\u0119, bas w d\u00f3\u0142.\nNajlepiej do: Telewizja, filmy, podcasty i wokal.\nDlaczego / kiedy: G\u0142osy le\u017c\u0105 mniej wi\u0119cej mi\u0119dzy 300 Hz a 4 kHz, sp\u00f3\u0142g\u0142oski przy 2\u20134 kHz; mniej basu nie pozwala, by podk\u0142ad muzyczny i wybuchy je zag\u0142uszy\u0142y.\nKrzywa: subbas \u22126 dB, bas \u22128 dB, niski \u015brodek \u22122 dB, \u015brodek +3 dB, prezencja +4 dB, najwy\u017csze tony 0 dB"
+                    "sparkle": "Szczeg\u00f3\u0142y w g\u00f3rze: prezencja i najwy\u017csze tony w g\u00f3r\u0119, troch\u0119 mniej basu.\nNajlepiej do: Muzyka akustyczna, jazz i klasyka, i ciche s\u0142uchanie.\nDlaczego / kiedy: Wysokie cz\u0119stotliwo\u015bci nios\u0105 ma\u0142o energii, a mikrofon w pokoju traci je z odleg\u0142o\u015bci\u0105; podbicie pokazuje struny, talerze i oddech.\nKrzywa: subbas \u22123 dB, bas \u22123 dB, niski \u015brodek 0 dB, \u015brodek 0 dB, prezencja +3 dB, najwy\u017csze tony +5 dB"
+                    "fitted": "Twoja skalibrowana krzywa: EQ, przy kt\u00f3rym r\u00f3\u017cowy szum w miejscu czujnika wygl\u0105da r\u00f3wno.\nNajlepiej do: Po kalibracji r\u00f3\u017cowym szumem (zobacz README).\nDlaczego / kiedy: Koryguje naraz mikrofon, pomieszczenie i ustawienie; ustawiana w music_eq_presets, do tego czasu p\u0142aska.\nKrzywa: p\u0142aska, dop\u00f3ki dom jej nie ustawi (wej\u015bcie music_eq_presets)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_sub
+                  name: "EQ subbas (31,5 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_bass
+                  name: "EQ bas (80 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_low_mid
+                  name: "EQ niski środek (315 Hz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_mid
+                  name: "EQ środek (1 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_presence
+                  name: "EQ prezencja (4 kHz)"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.ramka_music_template, state: analyser}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum} ]
+                row:
+                  entity: input_number.ramka_music_analyser_eq_air
+                  name: "EQ najwyższe tony (12,5 kHz)"
+      - type: grid
+        cards:
+          - type: button
+            name: "Przywróć domyślne"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: music_live
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- Music sensor: the selected board's own settings (SPEC-025), a sub-view of Music ----------
+  # No tab: Home Assistant shows a sub-view only by its path, with a back arrow to Live
+  # visualization, whose Sensor widget leads here while the sensor has an update rate or a
+  # calibration. A setting of the sensor itself comes here, with its ability; a setting of a
+  # visual stays on Live visualization.
+  - title: "Ustawienia czujnika muzyki"
+    path: music-sensor
+    icon: mdi:microphone-settings
+    subview: true
+    back_path: "/ramka-settings/music-live"
+    type: sections
+    max_columns: 2
+    # The header: the board's area and its abilities (abilities_line), or that no sensor is selected.
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          ## Ustawienia czujnika muzyki
+
+          {% set area = states('sensor.music_source') %}{% if area in ['none', 'unknown', 'unavailable'] %}Nie wybrano czujnika muzyki: wybierz go na stronie Wizualizacja na żywo.{% else %}Ustawienia samej płytki w **{{ area }}**, dla każdej wizualizacji, która z niej czyta. Kalibracja to pomiar: przywracanie domyślnych jej nie zmienia.
+
+          {% set caps = state_attr('sensor.music_source', 'capabilities') or [] -%}
+          {%- if 'spectrum' in caps or 'level' in caps -%}
+          {{ "Ten czujnik:" }} {{ [["spectrum", "widmo"], ["level", "poziom"], ["rate", "częstotliwość odczytu"], ["calibration", "kalibracja"]] | selectattr(0, 'in', caps) | map(attribute=1) | join(', ') }}
+          {%- else -%}
+          {{ "Ten czujnik nie daje danych dla wizualizacji." }}
+          {%- endif -%}{% endif %}
+
+          [Podgląd tego ekranu](/ramka-preview/music)
+    sections:
+      # The Live visualization sub-view's preview, its notice and the visual, across both columns.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: "Podgląd"
+            icon: mdi:waveform
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown, "—"]} ]
+            content: "<ha-alert alert-type=\"info\">Nie wybrano czujnika: ta wizualizacja nie może działać. Ramka pokazuje klasyczną falę.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_spectrum, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">Ten czujnik nie daje danych widma. Ramka pokazuje klasyczną falę.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: binary_sensor.music_source_level, state_not: "on"} ]
+            content: "<ha-alert alert-type=\"info\">Ten czujnik nie daje danych poziomu. Ramka pokazuje klasyczną falę.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: and, conditions: [{condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: or, conditions: [{condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: binary_sensor.music_source_spectrum, state: "on"}, {condition: state, entity: sensor.music_spectrum, state: unavailable}]}, {condition: and, conditions: [{condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: binary_sensor.music_source_level, state: "on"}, {condition: state, entity: sensor.music_level, state: unavailable}]}]}]} ]
+            content: "<ha-alert alert-type=\"info\">Czujnik jest niedostępny: Ramka pokazuje klasyczną falę, dopóki nie nadejdą dane.</ha-alert>"
+          - type: markdown
+            visibility: [ {condition: or, conditions: [ {condition: state, entity: input_boolean.ramka_music_live, state_not: "on"}, {condition: state, entity: input_select.ramka_music_visual, state_not: [spectrum, level]}, {condition: state, entity: input_select.audio_sensor_music_source, state: [unavailable, unknown]} ]} ]
+            content: "Klasyczna: karta odtwarzania rysuje własną falę."
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: spectrum}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "spectrum", "entity": "sensor.music_spectrum", "offset": "sensor.music_spl_offset"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_spectrum_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_spectrum_neutral_db", "hot": "input_number.ramka_music_spectrum_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+          - type: custom:ambient-wave-card
+            visibility: [ {condition: state, entity: input_boolean.ramka_music_live, state: "on"}, {condition: state, entity: input_select.ramka_music_visual, state: level}, {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown]} ]
+            source: {"kind": "scalar", "entity": "sensor.music_level"}
+            fallback: "classic"
+            flavour: "input_select.ramka_music_level_flavour"
+            fps: "input_number.ramka_music_fps"
+            colour: {"palette": "input_select.ramka_music_palette", "neutral": "input_number.ramka_music_level_neutral_db", "hot": "input_number.ramka_music_level_hot_db"}
+            dynamics: {"rise": "input_number.ramka_music_rise_ms", "fall": "input_number.ramka_music_fall_s", "tilt": "input_boolean.ramka_music_tilt", "hold": "input_number.ramka_music_hold_s", "eq": {"sub": "input_number.ramka_music_eq_sub", "bass": "input_number.ramka_music_eq_bass", "low_mid": "input_number.ramka_music_eq_low_mid", "mid": "input_number.ramka_music_eq_mid", "presence": "input_number.ramka_music_eq_presence", "air": "input_number.ramka_music_eq_air"}}
+            style: {"line_width": "input_number.ramka_music_line_width_px"}
+            look: "sensor.ramka_music_look"
+            loudness: {"entity": "sensor.music_level", "show": "input_boolean.ramka_music_loudness"}
+            height: 63px
+            grid_options: {columns: full, rows: auto}
+      # The board's update rate (how often it publishes, with what each choice does) with `rate`;
+      # its mic gain, read only, while it reads.
+      - type: grid
+        visibility: [ {condition: or, conditions: [{condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]}]}]} ]
+        cards:
+          - type: heading
+            heading: "Czujnik muzyki"
+            icon: mdi:microphone-settings
+            visibility: [ {condition: or, conditions: [{condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]}]}]} ]
+          - type: entities
+            visibility: [ {condition: or, conditions: [{condition: state, entity: binary_sensor.music_source_rate, state: "on"}, {condition: and, conditions: [{condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]}]}]} ]
+            entities:
+              - type: conditional
+                conditions: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"} ]
+                row:
+                  type: custom:ramka-info-select-row
+                  entity: input_select.audio_sensor_music_spectrum_rate
+                  name: "Częstotliwość odczytu czujnika"
+                  descriptions:
+                    normal: "ustawienie domy\u015blne"
+                    eco: "najrzadziej, najmniejsze obci\u0105\u017cenie sieci"
+                    fast: "ka\u017cdy nowy pomiar, tylko gdy tablet pokazuje odtwarzanie"
+              - type: conditional
+                conditions: [ {condition: state, entity: input_select.audio_sensor_music_source, state_not: [unavailable, unknown, "—"]}, {condition: state, entity: sensor.music_mic_gain, state_not: [unavailable, unknown]} ]
+                row:
+                  entity: sensor.music_mic_gain
+                  name: "Wzmocnienie mikrofonu"
+      # The calibration of the selected board, with `calibration`. A measurement, not a preference:
+      # no Reset touches it.
+      - type: grid
+        visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Kalibracja"
+            icon: mdi:tune-vertical
+            visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+          - type: markdown
+            visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+            content: |-
+              {% set calibration = states('sensor.music_spl_calibration') %}
+              | | |
+              |---|---|
+              | Używana poprawka | **{{ states('sensor.music_spl_offset') }} dB**, {{ "skalibrowana miernikiem referencyjnym" if calibration == 'calibrated' else "szacunkowa, bez kalibracji" if calibration == 'estimate' else calibration }} |
+              | Notatka | {{ state_attr('sensor.music_spl_calibration', 'note') or '—' }} |
+
+              Postaw miernik referencyjny obok płytki i odtwarzaj równy szum różowy albo muzykę na poziomie rozmowy. Odczytaj oba wskazania: zmierzona poprawka to wskazanie miernika minus poziom płytki bez poprawki. Wpisz ją poniżej z notatką i zastosuj.
+
+              <a href="https://github.com/zerostorypoints/domosenso/blob/audio-sensor/0.2.0/components/audio-sensor/README.md#the-music-source-and-calibration">README komponentu audio-sensor</a>
+          - type: entities
+            visibility: [ {condition: state, entity: binary_sensor.music_source_calibration, state: "on"} ]
+            entities:
+              - entity: input_number.audio_sensor_measured_offset
+                name: "Zmierzona poprawka"
+              - entity: input_text.audio_sensor_calibration_note
+                name: "Notatka do zapisania"
+              - type: button
+                icon: mdi:check-circle-outline
+                name: "Zastosuj kalibrację"
+                action_name: "Zastosuj"
+                tap_action:
+                  action: perform-action
+                  perform_action: script.audio_sensor_apply_calibration
+                  confirmation:
+                    text: "Zapisać zmierzoną poprawkę i notatkę w wybranej płytce?"
+      # SPEC-043: audio-sensor's music strip, while the selected sensor has one: its light (on/off,
+      # brightness, style in Home Assistant's own more-info), the palette sync, and the way to the
+      # board's device page for every other strip setting (the Ramka does not rebuild those).
+      - type: grid
+        visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+        cards:
+          - type: heading
+            heading: "Taśma muzyczna"
+            icon: mdi:led-strip-variant
+            visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+          - type: entities
+            visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+            entities:
+              - entity: light.music_strip
+                name: "Taśma muzyczna"
+              - entity: input_boolean.ramka_music_strip_palette_sync
+                name: "Taśma używa palety Ramki"
+          - type: markdown
+            visibility: [ {condition: state, entity: binary_sensor.music_source_strip, state: "on"} ]
+            content: |-
+              {% set light = state_attr('binary_sensor.music_source_strip', 'light') %}{% set device = device_id(light) if light else none %}{% if device %}[Wszystkie ustawienia taśmy na stronie urządzenia](/config/devices/device/{{ device }}){% endif %}
+      # The Reset: the update rate (with `rate`) and the strip's palette sync.
+      - type: grid
+        visibility: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"} ]
+        cards:
+          - type: button
+            visibility: [ {condition: state, entity: binary_sensor.music_source_rate, state: "on"} ]
+            name: "Przywróć częstotliwość odczytu"
+            icon: mdi:restore
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.ramka_settings_reset
+              data:
+                page: music_sensor
+              confirmation:
+                text: "Przywrócić domyślne wartości ustawień tej strony?"
+            grid_options: {columns: full}
+
+  # ---- About: Domosenso, every component the home runs, what they use (SPEC-023) ---------------
+  # A sections view like the other pages: the header is plain text over the page; Components and
+  # Related components in the first column, Devices (the longest list) in the second; one column on
+  # a narrow screen. sensor.domosenso_components is the lock's, written by the domosenso command;
+  # sensor.ramka_discovery is what shell/domosenso_discover.py found in Home Assistant, refreshed
+  # by the button, at start and nightly. Everything else is read live.
+  - title: "Informacje"
+    path: about
+    icon: mdi:information-outline
+    type: sections
+    max_columns: 2
+    # The discovery between the header and the tables: its date in the header's text, Refresh as the
+    # header's badge (a section spanning both columns stays in one on some widths).
+    header:
+      layout: start
+      badges_position: bottom
+      card:
+        type: markdown
+        text_only: true
+        content: |-
+          # <img src="/local/domosenso/ramka/0.39.2/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
+          Twój dom w Home Assistant, zbudowany z Claude lub Codex z części, które już działają w prawdziwym domu.
+
+          <a href="https://domosenso.org/">Strona</a> · <a href="https://domosenso.org/get-started/">Pierwsze kroki</a> · <a href="https://domosenso.org/components/">Komponenty</a> · <a href="https://domosenso.org/devices/">Urządzenia</a> · <a href="https://github.com/zerostorypoints/domosenso">GitHub</a>
+
+          {% set when = as_timestamp(states('sensor.ramka_discovery'), none) %}
+          Ostatnie wykrywanie: **{{ when | timestamp_custom('%Y-%m-%d %H:%M') if when else '—' }}** · Listy poniżej pochodzą z niego; Odśwież znajduje nowe komponenty, urządzenia i wersje.
+
+          <small>Licencja <a href="https://github.com/zerostorypoints/domosenso/blob/main/LICENSE">Apache-2.0</a> · © 2026 ZeroStoryPoints GmbH · Licencja kodu nie obejmuje nazw ani znaków towarowych DomoSenso i ZeroStoryPoints (<a href="https://github.com/zerostorypoints/domosenso/blob/main/NOTICE">NOTICE</a>, <a href="https://github.com/zerostorypoints/domosenso/blob/main/THIRD_PARTY_NOTICES.md">informacje o komponentach zewnętrznych</a>) · Home Assistant {{ state_attr('sensor.ramka_discovery', 'ha_version') or '—' }}</small>
+    badges:
+      - type: entity
+        entity: script.ramka_about_refresh
+        name: "Odśwież"
+        icon: mdi:refresh
+        show_name: true
+        show_state: false
+        show_icon: true
+        tap_action:
+          action: perform-action
+          perform_action: script.ramka_about_refresh
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Komponenty"
+            icon: mdi:package-variant-closed
+          - type: markdown
+            content: |-
+              {% set items = state_attr('sensor.domosenso_components', 'components') or [] %}
+              {% set found = state_attr('sensor.ramka_discovery', 'found') or [] %}
+              {% set ids = items | map(attribute='id') | list %}
+              {% set pages = (state_attr('sensor.ramka_discovery', 'links') or {}).get('components') or {} %}
+              {%- macro linked(cid) %}{{ '[' ~ cid ~ '](' ~ pages[cid] ~ ')' if cid in pages else cid }}{% endmacro %}
+              {%- if items or found %}
+              Wszystkie komponenty Domosenso w tym domu: z pliku lock, w stanie z ostatniego `domosenso render` lub `update`, oraz inne, które pokazuje Home Assistant. Wydano: data, w której katalog wydał tę wersję.
+
+              | Komponent | Wersja | Wydano |
+              |---|---|---|
+              {%- for c in items %}
+              {%- set mine = found | selectattr('id', 'eq', c.id) | list %}
+              {%- set boards = (mine[0].get('boards') or []) if mine else [] %}
+              {%- set other = boards | rejectattr('version', 'eq', c.version) | map(attribute='version') | unique | list %}
+              | {{ linked(c.id) }} | {{ c.version }}{{ ' (' ~ "wersja rozwojowa" ~ ')' if c.dev else '' }}{{ ' (' ~ "tylko pakiet ESPHome:" ~ ' `' ~ c.get('package') ~ '`)' if c.get('package') else '' }}{{ ' — ' ~ "płytka zgłasza" ~ ' ' ~ other | join(', ') if other else '' }} | {{ c.released or '—' }} |
+              {%- endfor %}
+              {%- for f in found if f.id not in ids %}
+              | {{ linked(f.id) }} | {{ f.version }} ({{ "znaleziony w Home Assistant" }}) | — |
+              {%- endfor %}
+              {%- else %}
+              | Komponent | Wersja |
+              |---|---|
+              | ramka | 0.39.2 |
+
+              Na liście jest tylko Ramka: brakuje `sensor.domosenso_components`. Tworzy go `domosenso render` w aktualnej wersji polecenia `domosenso`, ze wszystkimi komponentami domu.
+              {%- endif %}
+          - type: heading
+            heading: "Powiązane komponenty"
+            icon: mdi:puzzle-outline
+          - type: markdown
+            content: |-
+              {% set uses = state_attr('sensor.ramka_discovery', 'uses') or {} %}
+              {% set ints = state_attr('sensor.ramka_discovery', 'integrations') or {} %}
+              {% set docs = (state_attr('sensor.ramka_discovery', 'links') or {}).get('integrations') or {} %}
+              Integracje, których encji używają komponenty, ustalone z ich plików.
+
+              | Integracja | Rodzaj | Wersja | Używa |
+              |---|---|---|---|
+              {%- for domain, i in ints.items() %}
+              {%- set provided = integration_entities(domain) %}
+              {%- set ns = namespace(users=[]) %}
+              {%- for cid, ids in uses.items() if ids | select('in', provided) | list %}{% set ns.users = ns.users + [cid] %}{% endfor %}
+              {%- set installed = state_attr(i.update_entity, 'installed_version') if i.update_entity else i.version %}
+              {%- set latest = state_attr(i.update_entity, 'latest_version') if i.update_entity else none %}
+              | {{ '[' ~ i.name ~ '](' ~ docs[domain] ~ ')' if domain in docs else i.name }} | {{ i.kind }} | {{ installed }}{{ ' → ' ~ latest if latest and is_state(i.update_entity, 'on') else '' }} | {{ ns.users | join(', ') }} |
+              {%- endfor %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: "Urządzenia"
+            icon: mdi:devices
+          - type: markdown
+            content: |-
+              {% set uses = state_attr('sensor.ramka_discovery', 'uses') or {} %}
+              {% set declared_links = state_attr('sensor.ramka_discovery', 'declared_links') or [] %}
+              {% set catalog = (state_attr('sensor.ramka_discovery', 'links') or {}).get('devices') or {} %}
+              {%- set ns = namespace(used=[], devices=[]) %}
+              {%- for cid, ids in uses.items() %}{% set ns.used = ns.used + ids %}{% endfor %}
+              {%- for e in ns.used %}{% set d = device_id(e) %}{% if d and d not in ns.devices %}{% set ns.devices = ns.devices + [d] %}{% endif %}{% endfor %}
+              {%- for x in declared_links if x.via not in ns.devices %}{% set ns.devices = ns.devices + [x.via] %}{% endfor %}
+              {%- macro plain(d) %}{{ device_attr(d, 'name_by_user') or device_attr(d, 'name') }}{% endmacro %}
+              {#- A device the catalog knows links to its page; any other is listed as it is. #}
+              {%- macro name(d) %}{{ '[' ~ plain(d) ~ '](' ~ catalog[d].url ~ ')' if d in catalog else plain(d) }}{% endmacro %}
+              Urządzenia za tymi encjami; oprogramowanie i stan odczytywane na bieżąco.
+
+              | Urządzenie | Model | Oprogramowanie | Przez | Stan |
+              |---|---|---|---|---|
+              {%- for d in ns.devices %}
+              {%- set via = device_attr(d, 'via_device_id') %}
+              {%- set said = (declared_links | selectattr('device', 'eq', d) | map(attribute='via') | list + [none]) | first %}
+              {%- set mine = device_entities(d) | select('in', ns.used) | list %}
+              {%- set down = mine | select('is_state', 'unavailable') | list %}
+              {#- A device's own connection sensor (device_class connectivity) that is off says it is not
+                  connected, whatever its other entities show (an integration may keep them "off"). #}
+              {%- set cut = device_entities(d) | select('match', 'binary_sensor[.]') | select('is_state_attr', 'device_class', 'connectivity') | select('is_state', 'off') | map('state_attr', 'friendly_name') | list %}
+              {%- set gone = (mine and down | count == mine | count) or cut %}
+              | {{ name(d) }} | {{ [device_attr(d, 'manufacturer'), device_attr(d, 'model')] | select | join(' ') }} | {{ device_attr(d, 'sw_version') or '—' }} | {{ name(via) if via else (name(said) ~ ' (' ~ "zadeklarowane" ~ ')' if said else '—') }} | {{ ('<font color="#e53935">' ~ "niedostępne" ~ (' (' ~ cut | join(', ') ~ ')' if cut else '') ~ '</font>') if gone else ('<font color="#43a047">' ~ "działa" ~ '</font>') }} |
+              {%- endfor %}

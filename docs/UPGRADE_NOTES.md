@@ -3,6 +3,12 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## 2026-12-07: ramka 0.37.0, a pause holds the view
+
+Deprecation (SPEC-026, amendment of 2026-12-07): `script.<prefix>_paused_views` does nothing and goes
+in 0.38.0; its automation is removed. A pause no longer turns the plant pages, photos or air rooms.
+The steps: [components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md).
+
 ## 2026-12-06: ramka 0.33.0, energy and cost of metered devices
 
 Additive (SPEC-066): the home inputs gain `energy` (`price`, `loads`), which the Ramka passes to its

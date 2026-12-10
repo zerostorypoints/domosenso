@@ -1298,3 +1298,35 @@ def test_a_file_that_vanishes_during_the_backup_stops_the_deploy(tmp_path, monke
     with pytest.raises(DomosensoError, match="packages/mine.yaml, packages/stray.yaml vanished from the target"):
         run_apply(home, target, Resources([]).ha(), plan, remove_orphans=["packages/stray.yaml"])
     assert (home.target_dir / "packages/mine.yaml").read_text() == "b: 0\n"
+
+
+def _recorder_home(tmp_path) -> tuple[Home, HomeConfig]:
+    """A deploy-test home with a recorder policy (SPEC-071): a git work tree and one rule file."""
+    import subprocess
+    home = Home(tmp_path)
+    subprocess.run(["git", "init", "-q", str(home.root)], check=True)
+    (home.root / "rules.yaml").write_text("exclude:\n  entity_globs:\n    - sensor.*_g?_move_energy\n")
+    home.sync_inventory()
+    config = home.config_obj()
+    config.recorder = {"rules": ["rules.yaml"]}
+    return home, config
+
+
+def test_stale_recorder_package_blocks_the_plan(tmp_path):
+    from domosenso_cli import recorder
+    home, config = _recorder_home(tmp_path)
+    with pytest.raises(DomosensoError, match=r"recorder package out of date: run domosenso render"):
+        deploy.make_plan(config, home.lock, FakeTarget(home.target_dir), [])
+    recorder.write(config, home.lock, force=False)
+    (home.root / "rules.yaml").write_text("exclude: {entities: [sensor.other]}\n")
+    with pytest.raises(DomosensoError, match=r"recorder package out of date"):
+        deploy.make_plan(config, home.lock, FakeTarget(home.target_dir), [])
+
+
+def test_recorder_package_carried_as_managed(tmp_path):
+    from domosenso_cli import recorder
+    home, config = _recorder_home(tmp_path)
+    recorder.write(config, home.lock, force=False)
+    plan = deploy.make_plan(config, home.lock, FakeTarget(home.target_dir), [])
+    assert plan.record[recorder.PACKAGE] == {"sha256": sha256((home.config / recorder.PACKAGE).read_bytes()),
+                                             "layer": "managed", "component": None}

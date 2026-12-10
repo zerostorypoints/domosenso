@@ -19,6 +19,10 @@
 //                                            # this select is not off, the condition line says the
 //                                            # most severe warning in its level's colour (no icon),
 //                                            # and the condition moves to the line below it
+//   health: binary_sensor.ramka_screen_client_problem  # optional (SPEC-070): while it is on, the
+//                                            # condition line says the screen cannot wake, in the error
+//                                            # colour, ahead of a weather warning; since when leads the
+//                                            # line below
 //
 // After a Home Assistant restart an open page reconnects before the weather integration is back:
 // the subscription is refused or answers with no days. The card subscribes again on every
@@ -234,6 +238,16 @@ class ClockWeatherCard extends HTMLElement {
   // "+1" for more), no level word: the colour says the level. `about`: the value it concerns (wind,
   // temp, cond), coloured too. The wind level alone (strong, gale) has no text: its value is coloured.
   _warning() {
+    // The tablet's own health first (SPEC-070): a screen that cannot wake matters more here than
+    // the weather, and this line is the one place on the wall that says so.
+    const health = this._config.health && this._hass.states[this._config.health];
+    if (health?.state === "on") {
+      const since = new Date(health.last_changed);
+      const time = isNaN(since) ? "" : `${String(since.getHours()).padStart(2, "0")}:${String(since.getMinutes()).padStart(2, "0")}`;
+      // The line stays short enough for the now-playing card; since when leads the line below.
+      return { text: t(this._hass, "card.clock.screen_client"), colour: "var(--error-color)", about: null,
+               detail: time ? t(this._hass, "card.clock.screen_client_since", { time }) : null };
+    }
     const select = this._config.warnings;
     if (!select) return null;
     if (!["icon", "hide", "always"].includes(this._hass.states[select]?.state)) return null;
@@ -280,6 +294,7 @@ class ClockWeatherCard extends HTMLElement {
     if (!warning?.text) paint(line, "cond");
     const wind = w.attributes.wind_speed;
     const parts = [];
+    if (warning?.detail) parts.push([warning.detail, ""]);
     if (warning?.text) parts.push([this._conditionName(w), "cond"]);
     const judged = this._windLevel();
     if (judged) parts.push([judged, "wind"]);

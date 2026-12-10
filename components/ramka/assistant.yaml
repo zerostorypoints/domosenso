@@ -39,6 +39,24 @@ capabilities:
     source:
       relation: provides
       id: input_boolean.<prefix>_near_enabled
+  - role: ng_ui
+    type: state
+    units: []
+    source:
+      relation: provides
+      id: input_select.<prefix>_ng_<s>_ui
+  - role: ng_page
+    type: state
+    units: []
+    source:
+      relation: provides
+      id: input_text.<prefix>_ng_<s>_page
+  - role: frontend
+    type: state
+    units: []
+    source:
+      relation: provides
+      id: input_select.<prefix>_ng_<s>_frontend
   policy:
     evaluator: ramka.status
   freshness:
