@@ -1132,7 +1132,8 @@
         "air_room": "{room} lüften",
         "water_plant": "{name} giessen",
         "open": "{name} ist offen",
-        "no_plan": "Noch kein Grundriss"
+        "no_plan": "Noch kein Grundriss",
+        "plants": "Nach {count} Pflanzen sehen"
       }
     },
     "settings": {

@@ -1132,7 +1132,8 @@
         "air_room": "Przewietrz: {room}",
         "water_plant": "Podlej: {name}",
         "open": "{name}: otwarte",
-        "no_plan": "Brak planu mieszkania"
+        "no_plan": "Brak planu mieszkania",
+        "plants": "Zadbaj o rośliny: {count}"
       }
     },
     "settings": {

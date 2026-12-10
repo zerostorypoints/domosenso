@@ -1132,7 +1132,8 @@
         "air_room": "Air the {room}",
         "water_plant": "Water the {name}",
         "open": "{name} is open",
-        "no_plan": "No floor plan yet"
+        "no_plan": "No floor plan yet",
+        "plants": "Look after {count} plants"
       }
     },
     "settings": {

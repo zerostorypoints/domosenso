@@ -181,7 +181,9 @@ export function planSvg(doc, states, w, h, { floor = null, hass = null } = {}) {
   return shapes + marks + labels;
 }
 
-// "Needs doing", in words, from Ramka's own sources: [{kind: high | plant | open, text}].
+// "Needs doing", in words, from Ramka's own sources: [{kind: high | open | plant, text}], the air
+// first, then the windows, then the plants. One plant is named; several make one line ("Look after
+// 3 plants"): the drops on the plan say where, and a home with many plants would fill the list.
 export function todoOf(ctx) {
   const cfg = ctx.config ?? {};
   const items = [];
@@ -190,14 +192,14 @@ export function todoOf(ctx) {
     if (!r.co2) continue;
     if (co2Level(numberOf(ctx.state(r.co2)), limits) === "high") items.push({ kind: "high", text: ctx.t("ng.ambient.plan.air_room", { room: r.name || r.id }) });
   }
-  if (cfg.plants) {
-    for (const { p, r } of plantRowsOf(ctx)) if (r.state === "need") items.push({ kind: "plant", text: ctx.t("ng.ambient.plan.water_plant", { name: plantName(ctx.hass, p, r.a) }) });
-  }
   for (const it of cfg.status?.items ?? []) {
     if (!String(it.entity).startsWith("binary_sensor.")) continue;
     const s = ctx.state(it.entity);
     if (s.value === "on" && OPEN_CLASSES.has(s.attrs?.device_class)) items.push({ kind: "open", text: ctx.t("ng.ambient.plan.open", { name: it.name || s.attrs?.friendly_name || it.entity }) });
   }
+  const plants = cfg.plants ? plantRowsOf(ctx).filter((x) => x.r.state === "need") : [];
+  if (plants.length === 1) items.push({ kind: "plant", text: ctx.t("ng.ambient.plan.water_plant", { name: plantName(ctx.hass, plants[0].p, plants[0].r.a) }) });
+  else if (plants.length > 1) items.push({ kind: "plant", text: ctx.t("ng.ambient.plan.plants", { count: plants.length }) });
   return items;
 }
 

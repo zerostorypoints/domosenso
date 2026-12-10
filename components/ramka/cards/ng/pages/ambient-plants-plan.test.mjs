@@ -191,3 +191,15 @@ test("the home's floor is the one drawn; a plan of a newer schema is not read", 
   handle.destroy();
   assert.equal(planDocOf({ floorplan: { config: { plan: { ...two, schema: 2 } } } }), null);
 });
+
+test("Needs doing names one plant, but several plants make one line, after the air and the windows", () => {
+  const plant = (name, moisture, extra = {}) => st("ok", { friendly_name: name, moisture, conductivity: 800, brightness: 2000, ...extra });
+  const config = (entities) => ({ ...planCtx().config, plants: { defaults: { min_moisture: 15, max_moisture: 60, min_conductivity: 350, max_conductivity: 2000, min_brightness: 500 },
+    plants: entities.map((entity) => ({ entity })) } });
+  const hass = demoHass({ "sensor.office_co2": st("640"), "sensor.lr_co2": st("1240"), "binary_sensor.window": st("on", { device_class: "window" }),
+    "plant.monstera": plant("Monstera", 9), "plant.calathea": plant("Calathea", 40, { brightness: 300 }), "plant.pilea": plant("Pilea", 8), "plant.basil": plant("Basil", 45) });
+  const one = todoOf(ctxOf(hass, config(["plant.monstera", "plant.basil"])));
+  assert.deepEqual(one.map((x) => [x.kind, x.text]), [["high", "Air the Living room"], ["open", "Bedroom window is open"], ["plant", "Water the Monstera"]]);
+  const many = todoOf(ctxOf(hass, config(["plant.monstera", "plant.calathea", "plant.pilea", "plant.basil"])));
+  assert.deepEqual(many.map((x) => [x.kind, x.text]), [["high", "Air the Living room"], ["open", "Bedroom window is open"], ["plant", "Look after 3 plants"]]);
+});
