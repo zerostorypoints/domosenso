@@ -1,0 +1,58 @@
+# Domosenso component manifest: the notices hub (SPEC-077), the home's one list of notices after
+# its policy and people's responses, and the one way to respond.
+id: notices
+version: 0.1.0
+summary: The home's notices in one place, with its policy and people's responses
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: template, source: core, setup: "none: the package's template sensors"}
+  - {name: script, source: core, setup: "none: the package's scripts"}
+
+inputs:
+  # The first values of the policy helpers; afterwards the helpers, tuned in Home Assistant, decide.
+  quiet_hours:
+    type: "{enabled, from, until}"   # from and until HH:MM; the window may span midnight
+    default: {enabled: false, from: "22:00", until: "07:00"}
+  interrupts_per_day: {type: int, default: 6}
+  receipts_kept: {type: int, default: 200}
+  # A kind with this many dismiss and not_useful receipts is silent until the policy says otherwise.
+  strikes: {type: int, default: 3}
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2   # -> packages/notices.yaml (SPEC-077)
+  ha_packages: []
+  services: []
+
+provides:
+  entities:
+    - {id: sensor.domosenso_notice_receipts, stability: additive-only, note: "state the number of receipts kept; attributes component, receipts (newest last, at most receipts_kept), strikes {kind: count of dismiss and not_useful}, presented {date, count} of the home's local date"}
+    - {id: sensor.domosenso_notice_policy, stability: additive-only, note: "state the number of kinds with an override; attributes component, kinds {kind: {attention, quiet_exempt}}"}
+    - {id: script.domosenso_notice_respond, stability: additive-only, note: "fields id, response, occurrence?, revision?, value?, until?, surface?; fires domosenso_notice_response"}
+    - {id: script.domosenso_notice_set_policy, stability: additive-only, note: "fields kind, attention?, quiet_exempt?; fires domosenso_notice_policy with only the fields given"}
+    - {id: script.domosenso_notices_reset_policy, stability: stable, note: "seeds the policy helpers from the inputs again"}
+    - {id: input_boolean.domosenso_notices_quiet_hours, stability: stable, note: "quiet hours on; seeded once"}
+    - {id: "input_datetime.domosenso_notices_quiet_{from,until}", stability: stable, note: "time only; the window may span midnight; seeded once"}
+    - {id: input_number.domosenso_notices_interrupts_per_day, stability: stable, note: "the daily cap on interrupts, 0-100; seeded once"}
+
+consumes: []
+
+tested:
+  ha: ["2026.9.2"]
+  homes: 0
+local_only: true

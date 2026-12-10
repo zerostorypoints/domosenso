@@ -56,6 +56,10 @@
    "notices": [],
    "page": true
   },
+  "notices": {
+   "notices": [],
+   "page": false
+  },
   "plants": {
    "notices": [],
    "page": true

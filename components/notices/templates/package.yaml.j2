@@ -1,0 +1,360 @@
+[#
+  The notices hub's Home Assistant package (SPEC-077): the receipts people's responses leave, the
+  home's per-kind policy, the policy helpers and the one way to respond. Rendered once per home by
+  tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
+  Assistant. Inputs: component.yaml `inputs:`.
+
+  The two memory sensors are trigger-based: a block's conditions let only a valid payload through,
+  so anything else leaves the entity as it was; each entity template rebuilds its content from
+  `this` (the entity before the trigger), because `this` is not available to a block's variables.
+  Their states are numbers, so Home Assistant restores them with their attributes after a restart.
+#]
+[#- The catalog's vocabularies, held once: schemas/receipt.schema.json's responses (RESPONSE_CLASSES
+    of tools/notices.py plus presented and mute) and tools/notices.py's ATTENTION, lowest first.
+    tests/test_notices_hub.py keeps them equal. -#]
+[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer'] -%]
+[%- set ATTENTION = ['silent', 'glance', 'interrupt', 'alarm'] -%]
+[#- An ISO 8601 timestamp with a time zone offset, as a Home Assistant string literal. -#]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
+[%- set given = inputs.quiet_hours | default({}) -%]
+[%- if given is not mapping -%][[ fail('notices: quiet_hours must be a mapping {enabled, from, until}') ]][%- endif -%]
+[%- set quiet = {'enabled': given.enabled | default(false), 'from': given['from'] | default('22:00'), 'until': given['until'] | default('07:00')} -%]
+[%- if quiet.enabled is not boolean -%][[ fail('notices: quiet_hours.enabled must be true or false') ]][%- endif -%]
+[%- set switch = 'on' if quiet.enabled else 'off' -%]
+[%- set times = {} -%]
+[%- for key in ['from', 'until'] -%]
+[%- set parts = (quiet[key] | string).split(':') -%]
+[%- if parts | length != 2 or not parts[0].isdigit() or not parts[1].isdigit() or parts[1] | length != 2 or parts[0] | int > 23 or parts[1] | int > 59 -%][[ fail('notices: quiet_hours.' ~ key ~ ' must be "HH:MM" (quoted)') ]][%- endif -%]
+[%- set _ = times.update({key: '%02d:%02d:00' | format(parts[0] | int, parts[1] | int)}) -%]
+[%- endfor -%]
+[%- set interrupts = inputs.interrupts_per_day | default(6) -%]
+[%- set kept = inputs.receipts_kept | default(200) -%]
+[%- set strikes = inputs.strikes | default(3) -%]
+[%- if interrupts is not integer or interrupts < 0 or interrupts > 100 -%][[ fail('notices: interrupts_per_day must be a whole number from 0 to 100') ]][%- endif -%]
+[%- if kept is not integer or kept < 1 or kept > 1000 -%][[ fail('notices: receipts_kept must be a whole number from 1 to 1000') ]][%- endif -%]
+[%- if strikes is not integer or strikes < 1 -%][[ fail('notices: strikes must be a whole number from 1') ]][%- endif -%]
+[#- Home Assistant template: sets `d` (the event's data) and `ok`, whether the payload may be stored. -#]
+[%- macro valid() -%]
+{%- set d = trigger.event.data -%}
+{%- if trigger.event.event_type == 'domosenso_notice_policy' -%}
+{%- set ok = d is mapping and d.get('kind') is string and d.get('kind') != ''
+    and (d.get('attention') is none or d.get('attention') in [[ ATTENTION ]])
+    and (d.get('quiet_exempt') is none or d.get('quiet_exempt') is boolean) -%}
+{%- else -%}
+{%- set until = d.get('until') if d is mapping else none -%}
+{%- set ok = d is mapping and d.get('id') is string and d.get('response') in [[ RESPONSES ]]
+    and d.get('revision') is integer and d.get('revision') >= 1 and d.get('surface') is string
+    and (until is none or (until is string and until is match([[ TIMESTAMP ]])
+      and as_datetime(until, none) is not none and as_datetime(until) >= now())) -%}
+{%- endif -%}
+[%- endmacro -%]
+[#- Home Assistant template: sets `receipts`, `strikes`, `today` and `count` after the trigger. -#]
+[%- macro receipts_after() -%]
+{%- set d = trigger.event.data -%}
+{%- set was = this.attributes if this is defined else {} -%}
+{%- set receipts = was.get('receipts') or [] -%}
+{%- set strikes = was.get('strikes') or {} -%}
+{%- set presented = was.get('presented') or {} -%}
+{%- set today = now().date().isoformat() -%}
+{%- set count = presented.get('count', 0) if presented.get('date') == today else 0 -%}
+{%- if trigger.event.event_type == 'domosenso_notice_policy' -%}
+{%- set strikes = dict(strikes, **{d.get('kind'): 0}) -%}
+{%- else -%}
+{%- set at = d.get('at') -%}
+{%- set at = at if at is string and at is match([[ TIMESTAMP ]]) and as_datetime(at, none) is not none
+    else trigger.event.time_fired.isoformat() -%}
+{%- set until = d.get('until') -%}
+{%- if d.get('response') == 'snooze' and until is none -%}
+{%- set until = (as_datetime(at) + timedelta(minutes=15)).isoformat() -%}
+{%- endif -%}
+{%- set kind = d.get('id').split('/')[0] -%}
+{%- set receipt = {'id': d.get('id'), 'occurrence': d.get('occurrence'), 'revision': d.get('revision'),
+    'response': d.get('response'), 'value': d.get('value'), 'until': until, 'surface': d.get('surface'),
+    'person': d.get('person'), 'at': at} -%}
+{%- set receipts = (receipts + [receipt])[-[[ kept ]]:] -%}
+{%- if d.get('response') in ['dismiss', 'not_useful'] -%}
+{%- set strikes = dict(strikes, **{kind: strikes.get(kind, 0) + 1}) -%}
+{%- endif -%}
+{%- if d.get('response') == 'presented' -%}
+{%- set count = count + 1 -%}
+{%- endif -%}
+{%- endif -%}
+[%- endmacro -%]
+[#- Home Assistant template: sets `kinds` after the trigger. -#]
+[%- macro policy_after() -%]
+{%- set d = trigger.event.data -%}
+{%- set was = this.attributes if this is defined else {} -%}
+{%- set kinds = was.get('kinds') or {} -%}
+{%- if trigger.event.event_type == 'domosenso_notice_response' -%}
+{%- set kind = d.get('id').split('/')[0] -%}
+{%- set entry = {'attention': 'silent', 'quiet_exempt': (kinds.get(kind) or {}).get('quiet_exempt')} -%}
+{%- else -%}
+{%- set kind = d.get('kind') -%}
+{%- set current = kinds.get(kind) or {} -%}
+{%- set entry = {'attention': d.get('attention') if 'attention' in d else current.get('attention'),
+    'quiet_exempt': d.get('quiet_exempt') if 'quiet_exempt' in d else current.get('quiet_exempt')} -%}
+{%- endif -%}
+{%- set others = kinds.items() | rejectattr(0, 'eq', kind) | list -%}
+{%- set keep = [(kind, entry)] if entry['attention'] is not none or entry['quiet_exempt'] is not none else [] -%}
+{%- set kinds = dict(others + keep) -%}
+[%- endmacro -%]
+# The notices hub's memory and the way to respond, from the Domosenso catalog (component notices,
+# SPEC-077). Edit the inputs and render again rather than editing this file; quiet hours and the
+# daily cap are helpers, tuned in Home Assistant.
+
+input_boolean:
+  domosenso_notices_quiet_hours:
+    name: Notices quiet hours
+    icon: mdi:sleep
+  # On once the seed has given the policy helpers their first values: a value a person set stays.
+  domosenso_notices_seeded:
+    name: Notices policy seeded
+    icon: mdi:check-all
+
+input_datetime:
+  domosenso_notices_quiet_from:
+    name: Notices quiet from
+    icon: mdi:weather-night
+    has_date: false
+    has_time: true
+  domosenso_notices_quiet_until:
+    name: Notices quiet until
+    icon: mdi:weather-sunset-up
+    has_date: false
+    has_time: true
+
+input_number:
+  domosenso_notices_interrupts_per_day:
+    name: Notices interrupts per day
+    icon: mdi:bell-ring-outline
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+
+automation:
+  - id: domosenso_notices_policy_seed
+    alias: Notices policy seed
+    description: "Start or automation reload: give the policy helpers their first values once; a value a person set stays."
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: automation_reloaded
+    conditions:
+      - condition: state
+        entity_id: input_boolean.domosenso_notices_seeded
+        state: "off"
+    actions:
+      - action: script.domosenso_notices_reset_policy
+      - action: input_boolean.turn_on
+        target: {entity_id: input_boolean.domosenso_notices_seeded}
+
+script:
+  domosenso_notices_reset_policy:
+    alias: Notices policy reset
+    description: Set quiet hours and the daily cap on interrupts back to the home's inputs.
+    mode: single
+    sequence:
+      - action: input_boolean.turn_[[ switch ]]
+        target: {entity_id: input_boolean.domosenso_notices_quiet_hours}
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.domosenso_notices_quiet_from}
+        data: {time: "[[ times['from'] ]]"}
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.domosenso_notices_quiet_until}
+        data: {time: "[[ times['until'] ]]"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.domosenso_notices_interrupts_per_day}
+        data: {value: [[ interrupts ]]}
+
+  # The one way to respond. A surface may fire domosenso_notice_response itself; this fills in what a
+  # caller leaves out. An optional field the caller does not give goes out as null.
+  domosenso_notice_respond:
+    alias: Respond to a notice
+    description: Record a person's response to a notice (fires domosenso_notice_response).
+    mode: queued
+    max: 50
+    fields:
+      id:
+        name: Notice
+        description: The notice's id.
+        required: true
+        example: plants.dry/plant:fern
+        selector: {text: {}}
+      response:
+        name: Response
+        required: true
+        selector:
+          select:
+            options: [[ RESPONSES ]]
+      occurrence:
+        name: Occurrence
+        description: The notice's occurrence, for a repeating notice.
+        selector: {text: {}}
+      revision:
+        name: Revision
+        description: The kind's revision; left out, the live notice's.
+        selector: {number: {min: 1, max: 1000000, mode: box}}
+      value:
+        name: Value
+        description: The chosen option of an answer.
+        selector: {text: {}}
+      until:
+        name: Until
+        description: The end of a snooze, ISO 8601 with a time zone offset; left out, 15 minutes.
+        example: "2026-12-10T10:00:00+01:00"
+        selector: {text: {}}
+      surface:
+        name: Surface
+        description: Where the person responded; left out, script.
+        selector: {text: {}}
+    sequence:
+      - variables:
+          notice_revision: >-
+            {%- if revision is defined and revision is not none -%}{{ revision }}
+            {%- else -%}{{ (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
+              | selectattr('id', 'eq', id) | map(attribute='revision') | first | default(none) }}
+            {%- endif -%}
+          caller: >-
+            {%- if context.user_id -%}{{ states.person | selectattr('attributes.user_id', 'eq', context.user_id)
+              | map(attribute='entity_id') | first | default(none) }}
+            {%- else -%}{{ none }}{%- endif -%}
+      # Without the live notice and without a revision there is nothing to stand behind: no event.
+      - condition: template
+        value_template: "{{ notice_revision is not none }}"
+      - event: domosenso_notice_response
+        event_data:
+          id: "{{ id }}"
+          occurrence: "{{ occurrence | default(none) }}"
+          revision: "{{ notice_revision }}"
+          response: "{{ response }}"
+          value: "{{ value | default(none) }}"
+          until: "{{ until | default(none) }}"
+          surface: "{{ surface if surface is defined and surface else 'script' }}"
+          person: "{{ caller }}"
+          at: "{{ now().isoformat() }}"
+
+  # A kind's override. Only the fields given go into the event; null resets that key to the kind's own.
+  domosenso_notice_set_policy:
+    alias: Set a notice kind's policy
+    description: Change how much attention a kind of notice may ask for (fires domosenso_notice_policy).
+    mode: queued
+    max: 50
+    fields:
+      kind:
+        name: Kind
+        description: The kind's id, the notice's id up to the first /.
+        required: true
+        example: plants.dry
+        selector: {text: {}}
+      attention:
+        name: Attention
+        description: The most the kind may ask for; null for the kind's own.
+        selector:
+          select:
+            options: [[ ATTENTION ]]
+      quiet_exempt:
+        name: Quiet exempt
+        description: Whether quiet hours leave the kind alone; null for the kind's own.
+        selector: {boolean: {}}
+    sequence:
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ attention is defined and quiet_exempt is defined }}"
+            sequence:
+              - event: domosenso_notice_policy
+                event_data:
+                  kind: "{{ kind }}"
+                  attention: "{{ attention }}"
+                  quiet_exempt: "{{ quiet_exempt }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ attention is defined }}"
+            sequence:
+              - event: domosenso_notice_policy
+                event_data:
+                  kind: "{{ kind }}"
+                  attention: "{{ attention }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ quiet_exempt is defined }}"
+            sequence:
+              - event: domosenso_notice_policy
+                event_data:
+                  kind: "{{ kind }}"
+                  quiet_exempt: "{{ quiet_exempt }}"
+        default:
+          - event: domosenso_notice_policy
+            event_data:
+              kind: "{{ kind }}"
+
+template:
+  # The receipts: every valid response, newest last, at most [[ kept ]]; the strikes per kind (dismiss
+  # and not_useful; a policy event for the kind clears them) and the presented count of the local date.
+  - triggers:
+      - trigger: event
+        event_type: domosenso_notice_response
+      - trigger: event
+        event_type: domosenso_notice_policy
+    conditions:
+      - condition: template
+        value_template: >-
+          [[ valid() | indent(10) ]]
+          {{ ok }}
+    sensor:
+      - name: Notice receipts
+        unique_id: domosenso_notice_receipts
+        default_entity_id: sensor.domosenso_notice_receipts
+        icon: mdi:message-reply-text-outline
+        state: >-
+          [[ receipts_after() | indent(10) ]]
+          {{ receipts | count }}
+        attributes:
+          component: notices
+          receipts: >-
+            [[ receipts_after() | indent(12) ]]
+            {{ receipts }}
+          strikes: >-
+            [[ receipts_after() | indent(12) ]]
+            {{ strikes }}
+          presented: >-
+            [[ receipts_after() | indent(12) ]]
+            {{ {'date': today, 'count': count} }}
+  # The per-kind overrides: a policy event, or a mute response that silences the notice's kind.
+  - triggers:
+      - trigger: event
+        event_type: domosenso_notice_policy
+      - trigger: event
+        event_type: domosenso_notice_response
+    conditions:
+      - condition: template
+        value_template: >-
+          [[ valid() | indent(10) ]]
+          {{ ok and (trigger.event.event_type == 'domosenso_notice_policy' or d.get('response') == 'mute') }}
+    sensor:
+      - name: Notice policy
+        unique_id: domosenso_notice_policy
+        default_entity_id: sensor.domosenso_notice_policy
+        icon: mdi:tune-variant
+        state: >-
+          [[ policy_after() | indent(10) ]]
+          {{ kinds | count }}
+        attributes:
+          component: notices
+          kinds: >-
+            [[ policy_after() | indent(12) ]]
+            {{ kinds }}
+
+# The hub's sensors are its working memory and the index, not history; receipts alone can reach
+# tens of kB of attributes. sensor.domosenso_notices and sensor.domosenso_notice_kinds come from the
+# rest of the hub and the index.
+recorder:
+  exclude:
+    entities:
+      - sensor.domosenso_notices
+      - sensor.domosenso_notice_receipts
+      - sensor.domosenso_notice_policy
+      - sensor.domosenso_notice_kinds
