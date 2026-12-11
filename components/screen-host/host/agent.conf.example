@@ -24,3 +24,7 @@ devtools_port = 9222
 # The backlight over DDC/CI (input_number.<prefix>_brightness), written with ddcutil. Empty: the
 # screen keeps its own brightness (a screen without DDC/CI).
 brightness_entity = input_number.screen_host_brightness
+# The frame watchdog: when the lit page draws no frame on two heartbeats in a row (cage stopped
+# presenting after a failed DRM commit, so the picture freezes), the agent restarts the kiosk, at
+# most once per 10 minutes. Needs devtools_port; `no` turns it off.
+frame_watchdog = yes
