@@ -59,7 +59,7 @@ Out, each a later piece: more kinds from the same owners (PM2.5, VOC and NOx ove
 
 ### Task 0: Base
 
-- [ ] **Step 1:** In the worktree `/Users/piotrdziubecki/Projects/.worktrees/domosenso-notices-producers` (branch `claude/notices-first-producers`, cut from `claude/notices-hub`), run `git fetch origin && git merge --no-edit origin/main`. Expected: `components/ramka/component.yaml` says `version: 0.40.0`.
+- [ ] **Step 1:** In the worktree of branch `claude/notices-first-producers` (cut from `claude/notices-hub`), run `git fetch origin && git merge --no-edit origin/main`. Expected: `components/ramka/component.yaml` says `version: 0.40.0`.
 - [ ] **Step 2:** `uv run pytest -q -n auto` and `uv run tools/catalog_check.py --strict` → all pass, 0 errors. Commit the merge.
 
 ### Task 1: SPEC-078 and the design amendment
@@ -217,7 +217,7 @@ Branch `claude/notices-ng-centre`, cut from the head of Part A.
 
 ### Task 12: Home staging (private repository)
 
-Needs a worktree of `domosenso-zollweg12`, chosen with the owner when this task starts.
+Needs a worktree of the private home repository, chosen with the owner when this task starts.
 
 - [ ] **Step 1:** `domosenso render <home> --catalog-dev <this worktree>` with the `notices` component added to the home's declaration; staging screenshots of Ramka NG with: no notice, one CO2 notice, a weather warning with the sheet open, the centre with a dismissed notice.
 - [ ] **Step 2:** Compare the home's `input_number.climate_air_co2_poor` with its `input_number.<p>_air_co2_high` and record both in the rollout record, with what each installation needs (NAS and standalone tablet: `notices` 0.1.0, `climate-air` 0.4.0, `plants` 0.7.0, `weather` 0.4.0, `ramka` 0.41.0) and that neither is deployed.

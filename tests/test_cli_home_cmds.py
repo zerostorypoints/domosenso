@@ -1,8 +1,10 @@
 """`domosenso init`, `add`, `update` and `status` against a temporary catalog repository and home."""
+import dataclasses
 import hashlib
 import json
 import re
 import subprocess
+import types
 from pathlib import Path
 
 import pytest
@@ -144,6 +146,75 @@ def test_init_refuses_existing(home, catalog, capsys):
     assert code == 1
     assert out.splitlines()[-1] == f"FAIL domosenso.yaml exists: {home / 'domosenso.yaml'}"
     assert (home / "domosenso.yaml").read_text() == before
+
+
+# --- init with a target (SPEC-055) --------------------------------------------------------------
+
+
+TARGET_ARGS = ["--target", "production", "--host", "alex@nas", "--docker", "sudo docker", "--container", "hass",
+               "--config", "/srv/ha/config", "--url", "http://http://ha.example:8123/", "--token-file", "~/ha.token"]
+
+
+@pytest.fixture
+def checked(monkeypatch):
+    """`check-target` as `init` runs it, answered here: the reason it gives, and the targets it saw."""
+    from domosenso_cli import check_target
+    box = types.SimpleNamespace(reason=None, seen=[])
+
+    def check(target, rep):
+        box.seen.append(target)
+        rep.line("ok", "api")
+        return box.reason
+
+    monkeypatch.setattr(check_target, "check", check)
+    return box
+
+
+def test_init_writes_a_target_with_the_normalised_url_and_checks_it(tmp_path, catalog, checked, capsys):
+    root = tmp_path / "home"
+    code, out = run(root, "init", "--catalog", str(catalog), *TARGET_ARGS, capsys=capsys)
+    assert (code, out.splitlines()) == (0, ["write domosenso.yaml", "write domosenso.lock", "ok api", "ok"])
+    raw = yaml.safe_load((root / "domosenso.yaml").read_text())["targets"]
+    assert raw == {"production": {
+        "kind": "ssh-docker", "host": "alex@nas", "docker": "sudo docker", "container": "hass",
+        "config": "/srv/ha/config", "url": "http://ha.example:8123", "token_file": "~/ha.token",
+    }}
+    [target] = checked.seen
+    assert HomeConfig.load(root).targets["production"] == dataclasses.replace(target, url="http://ha.example:8123")
+    assert target.url == "http://http://ha.example:8123/"  # as typed, so the check prints what it normalised
+
+
+def test_init_without_a_host_writes_a_local_docker_target(tmp_path, catalog, checked, capsys):
+    root = tmp_path / "home"
+    code, out = run(root, "init", "--catalog", str(catalog), "--target", "staging", "--container", "ha-staging",
+                    "--config", "staging/config", "--url", "127.0.0.1:8124", "--token-file", "token", capsys=capsys)
+    assert code == 0, out
+    target = HomeConfig.load(root).targets["staging"]
+    assert (target.kind, target.host, target.docker, target.url) == ("local-docker", None, "docker", "http://127.0.0.1:8124")
+    assert target.config == root / "staging/config"
+
+
+def test_init_keeps_what_it_wrote_when_the_target_fails_its_check(tmp_path, catalog, checked, capsys):
+    checked.reason = "docker needs a password"
+    root = tmp_path / "home"
+    code, out = run(root, "init", "--catalog", str(catalog), *TARGET_ARGS, capsys=capsys)
+    assert (code, out.splitlines()) == (
+        1, ["write domosenso.yaml", "write domosenso.lock", "ok api", "FAIL docker needs a password"])
+    assert "production" in HomeConfig.load(root).targets and Lock.load(root).components == {}
+
+
+@pytest.mark.parametrize("argv, reason", [
+    (["--url", "http://ha.example:8123"], "--url needs --target <name>"),
+    (["--target", "production", "--container", "hass", "--url", "http://ha.example:8123"],
+     "--target needs --config, --token-file"),
+    (["--target", "production", "--docker", " ", "--container", "hass", "--config", "c", "--url", "u",
+      "--token-file", "t"], "--docker is empty"),
+])
+def test_init_refuses_half_a_target_before_writing(tmp_path, catalog, checked, capsys, argv, reason):
+    root = tmp_path / "home"
+    code, out = run(root, "init", "--catalog", str(catalog), *argv, capsys=capsys)
+    assert (code, out.splitlines()) == (1, [f"FAIL {reason}"])
+    assert not (root / "domosenso.yaml").exists() and checked.seen == []
 
 
 # --- add --------------------------------------------------------------------------------------

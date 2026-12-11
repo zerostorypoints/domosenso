@@ -560,3 +560,218 @@ def test_ssh_options_are_worked_out_once(stubs, monkeypatch):
     ssh.delete(["a.yaml"])
     ssh.hashes(["a.yaml"])
     assert calls == ["nas"]
+
+
+# --- check-target (SPEC-055) ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("given, normalised", [
+    ("http://http://ha.example:8123/", "http://ha.example:8123"),  # the doubled scheme of issue #59
+    ("https://http://ha.example:8123", "http://ha.example:8123"),  # the scheme next to the host wins
+    ("http://ha.example:8123/", "http://ha.example:8123"),
+    ("ha.example:8123", "http://ha.example:8123"),
+    (" https://ha.example/ha// ", "https://ha.example/ha"),
+    ("HTTP://ha.example:8123", "http://ha.example:8123"),
+    ("http://ha.example:8123", "http://ha.example:8123"),
+])
+def test_normalise_url(given, normalised):
+    assert targets.normalise_url(given) == normalised
+
+
+# The remote side of `check-target`: `ssh <options> <host> <string>` answers from the first rule
+# whose text is in the string (`[text, exit code, stdout, stderr]`), and with exit 0 when none is.
+RULES_SSH_STUB = """#!{python}
+import json, os, sys
+argv = sys.argv[1:]
+if argv[:1] == ["-G"]:
+    sys.stdout.write("hostname " + argv[-1] + "\\naddressfamily any\\n")
+    sys.exit(0)
+with open(os.environ["STUB_LOG"], "a") as log:
+    log.write(json.dumps(["ssh", argv, ""]) + "\\n")
+for text, code, out, err in json.loads(os.environ["STUB_RULES"]):
+    if text in argv[-1]:
+        sys.stdout.write(out)
+        sys.stderr.write(err)
+        sys.exit(code)
+"""
+SUDO_PROMPT = "sudo: a terminal is required to read the password; either use the -S option to read from " \
+              "standard input or configure an askpass helper\nsudo: a password is required\n"
+SOCKET_DENIED = "permission denied while trying to connect to the Docker daemon socket at " \
+                "unix:///var/run/docker.sock: Get \"http://%2Fvar%2Frun%2Fdocker.sock/v1.47/containers/json\": " \
+                "dial unix /var/run/docker.sock: connect: permission denied\n"
+WHO = ["id -un", 0, "alex\n/usr/local/bin/docker\n", ""]  # the login and where docker is, in one call
+
+
+@pytest.fixture
+def remote(tmp_path, monkeypatch, capsys):
+    """A home with one ssh-docker target, `ssh` answered by rules, Home Assistant by a FakeHA."""
+    from domosenso_cli import check_target, main as cli
+    from fakes import FakeHA
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    ssh = bin_dir / "ssh"
+    ssh.write_text(RULES_SSH_STUB.format(python=sys.executable))
+    ssh.chmod(ssh.stat().st_mode | stat.S_IXUSR)
+    log = tmp_path / "calls.jsonl"
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("STUB_LOG", str(log))
+    monkeypatch.setenv("STUB_RULES", "[]")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    box = SimpleNamespace(statuses={}, urls=[], home=tmp_path / "repo", bin=bin_dir, log=log)
+    monkeypatch.setattr(check_target.HA, "for_target", classmethod(
+        lambda cls, t: box.urls.append(t.url) or FakeHA(http_statuses=box.statuses)))
+
+    def declare(url="http://ha.example:8123", docker="docker", kind="ssh-docker", config="/srv/ha/config"):
+        box.home.mkdir(exist_ok=True)
+        fields = {"kind": kind, "container": "hass", "config": config, "url": url, "token_file": "token",
+                  "docker": docker}
+        if kind == "ssh-docker":
+            fields["host"] = "alex@nas"
+        (box.home / "domosenso.yaml").write_text(json.dumps({
+            "catalog": "c", "config_dir": "home-assistant", "esphome_dir": "esphome",
+            "targets": {"production": fields}, "components": {},
+        }))
+
+    def run(*rules, json_mode=False):
+        monkeypatch.setenv("STUB_RULES", json.dumps(list(rules)))
+        capsys.readouterr()
+        code = cli.main(["--home", str(box.home), "check-target", "production", *(["--json"] if json_mode else [])])
+        return code, capsys.readouterr().out
+
+    def remote_commands():
+        rows = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        return [argv[-1] for _tool, argv, _mark in rows]
+
+    box.declare, box.run, box.remote_commands = declare, run, remote_commands
+    declare()
+    return box
+
+
+def test_check_target_success_is_one_ok_line_per_check(remote):
+    code, out = remote.run()
+    assert (code, out.splitlines()) == (0, ["ok api", "ok ssh", "ok config", "ok docker", "ok"])
+    assert remote.remote_commands() == ["true", "test -f /srv/ha/config/configuration.yaml", "docker ps"]
+    assert remote.urls == ["http://ha.example:8123"]
+
+
+def test_check_target_normalises_the_url_and_goes_on(remote):
+    remote.declare(url="http://http://ha.example:8123/")
+    before = (remote.home / "domosenso.yaml").read_text()
+    code, out = remote.run()
+    assert (code, out.splitlines()) == (0, [
+        "normalised url http://http://ha.example:8123/ -> http://ha.example:8123",
+        "ok api", "ok ssh", "ok config", "ok docker", "ok",
+    ])
+    assert remote.urls == ["http://ha.example:8123"]  # the API was asked at the normalised URL
+    assert (remote.home / "domosenso.yaml").read_text() == before  # an existing home is only told
+
+
+def test_check_target_sudo_password_prompt(remote):
+    remote.declare(docker="sudo docker")
+    code, out = remote.run(["sudo docker ps", 1, "", SUDO_PROMPT], WHO)
+    assert (code, out.splitlines()) == (1, [
+        "ok api", "ok ssh", "ok config",
+        "sudoers alex ALL=(root) NOPASSWD: /usr/local/bin/docker",
+        "docker: sudo -n /usr/local/bin/docker",
+        "FAIL docker needs a password",
+    ])
+    who = remote.remote_commands()[-1]  # docker's full path is asked of the host, for the binary configured
+    assert "command -v" in who and who.endswith(" sh docker")
+
+
+def test_check_target_old_sudo_without_a_tty(remote):
+    remote.declare(docker="sudo docker")
+    code, out = remote.run(["sudo docker ps", 1, "", "sudo: no tty present and no askpass program specified\n"], WHO)
+    assert (code, out.splitlines()[-1]) == (1, "FAIL docker needs a password")
+
+
+def test_check_target_sudo_n_without_a_rule_names_the_rule(remote):
+    remote.declare(docker="sudo -n /usr/local/bin/docker")
+    code, out = remote.run(["sudo -n /usr/local/bin/docker ps", 1, "", "sudo: a password is required\n"], WHO)
+    assert (code, out.splitlines()[-3:]) == (1, [
+        "sudoers alex ALL=(root) NOPASSWD: /usr/local/bin/docker",
+        "docker: sudo -n /usr/local/bin/docker",
+        "FAIL docker needs a password",
+    ])
+
+
+def test_check_target_docker_not_on_path(remote):
+    code, out = remote.run(["docker ps", 127, "", "sh: docker: command not found\n"], WHO)
+    assert (code, out.splitlines()) == (1, [
+        "ok api", "ok ssh", "ok config",
+        "docker: /usr/local/bin/docker",
+        "FAIL docker is not on PATH",
+    ])
+
+
+def test_check_target_docker_nowhere_on_the_host(remote):
+    code, out = remote.run(["docker ps", 127, "", "sh: docker: command not found\n"], ["id -un", 0, "alex\n", ""])
+    assert (code, out.splitlines()) == (1, ["ok api", "ok ssh", "ok config", "FAIL docker is not on PATH"])
+
+
+def test_check_target_socket_permission_error(remote):
+    code, out = remote.run(["docker ps", 1, "", SOCKET_DENIED], WHO)
+    assert (code, out.splitlines()) == (1, [
+        "ok api", "ok ssh", "ok config",
+        "sudoers alex ALL=(root) NOPASSWD: /usr/local/bin/docker",
+        "docker: sudo -n /usr/local/bin/docker",
+        "FAIL docker socket permission denied",
+    ])
+
+
+def test_check_target_other_docker_failure_is_quoted(remote):
+    code, out = remote.run(["docker ps", 1, "", "Cannot connect to the Docker daemon. Is the docker daemon running?\n"])
+    assert (code, out.splitlines()[-1]) == (
+        1, "FAIL docker ps exited 1: Cannot connect to the Docker daemon. Is the docker daemon running?")
+
+
+def test_check_target_api_refuses_the_token(remote):
+    remote.statuses["/api/"] = 401
+    code, out = remote.run()
+    assert (code, out.splitlines()) == (1, ["FAIL api: HTTP 401 (the token was refused)"])
+    assert remote.remote_commands() == []
+
+
+def test_check_target_ssh_fails(remote):
+    code, out = remote.run(["true", 255, "", "alex@nas: Permission denied (publickey,password).\n"])
+    assert (code, out.splitlines()) == (1, ["ok api", "FAIL ssh: alex@nas: Permission denied (publickey,password)."])
+
+
+def test_check_target_config_without_configuration_yaml(remote):
+    code, out = remote.run(["test -f", 1, "", ""])
+    assert (code, out.splitlines()) == (
+        1, ["ok api", "ok ssh", "FAIL config: no configuration.yaml in /srv/ha/config"])
+
+
+def test_check_target_unknown_target(remote, capsys):
+    from domosenso_cli import main as cli
+    assert cli.main(["--home", str(remote.home), "check-target", "staging"]) == 1
+    assert capsys.readouterr().out == "FAIL no target staging in domosenso.yaml\n"
+
+
+def test_check_target_local_docker_checks_this_machine(remote):
+    """No ssh for a staging container on this machine: the config directory and docker are checked here."""
+    docker = remote.bin / "docker"
+    docker.write_text(f"#!{sys.executable}\nimport sys\nopen({str(remote.log)!r}, 'a').write('docker ' + ' '.join(sys.argv[1:]) + '\\n')\n")
+    docker.chmod(docker.stat().st_mode | stat.S_IXUSR)
+    (remote.home / "staging").mkdir(parents=True)
+    remote.declare(kind="local-docker", config="staging")
+    code, out = remote.run()
+    assert (code, out.splitlines()) == (1, ["ok api", "skip ssh local-docker",
+                                            "FAIL config: no configuration.yaml in " + str(remote.home / "staging")])
+    (remote.home / "staging" / "configuration.yaml").write_text("")
+    code, out = remote.run()
+    assert (code, out.splitlines()) == (0, ["ok api", "skip ssh local-docker", "ok config", "ok docker", "ok"])
+    assert remote.log.read_text() == "docker ps\n"  # and no ssh call
+
+
+def test_check_target_json_keeps_the_fix_in_one_field_each(remote):
+    remote.declare(docker="sudo docker")
+    code, out = remote.run(["sudo docker ps", 1, "", SUDO_PROMPT], WHO, json_mode=True)
+    assert json.loads(out) == {
+        "lines": [["ok", "api"], ["ok", "ssh"], ["ok", "config"],
+                  ["sudoers", "alex ALL=(root) NOPASSWD: /usr/local/bin/docker"],
+                  ["docker:", "sudo -n /usr/local/bin/docker"]],
+        "result": "FAIL", "reason": "docker needs a password",
+    }

@@ -20,3 +20,22 @@ def save_state(path: Path, state: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(state + "\n")
     os.replace(tmp, path)
+
+
+def _restart_file(state_path: Path) -> Path:
+    return Path(state_path).with_name("watchdog-restart")
+
+
+def load_restart(state_path: Path) -> float | None:
+    """When the frame watchdog last restarted the kiosk (epoch seconds), next to the state file."""
+    try:
+        return float(_restart_file(state_path).read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def save_restart(state_path: Path, at: float) -> None:
+    try:
+        save_state(_restart_file(state_path), f"{at:.0f}")
+    except OSError:
+        pass   # an unwritable state directory must not stop the restart itself

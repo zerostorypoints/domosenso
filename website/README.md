@@ -250,3 +250,9 @@ width, height and SHA-256 of the saved file. Set the device's `photo` path, rege
 content with `uv run tools/export_website.py`, then build and inspect desktop/mobile output.
 Keep the original rights notice; product photographs are not Apache-2.0. See
 [photo sources and terms](public/hardware/SOURCES.md) before reusing or publishing the images.
+
+### Cookie consent button style
+
+- On domosenso.org and domosenso.com/domosenso.ch, acceptance is the primary button: use a filled background in the site's primary action colour and contrasting text.
+- Refusal is a neutral secondary button: use a transparent or neutral background, readable dark text and a subtle border. Do not give it the same filled emphasis as acceptance.
+- Keep both choices enabled, clearly labelled, keyboard accessible and easy to click, with visible hover and focus states. Apply this hierarchy in every language, on desktop and mobile, and when reopening consent settings. Styling must not change consent behaviour.
