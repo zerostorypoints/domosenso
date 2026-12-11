@@ -185,3 +185,40 @@ test("the button's taps and swipes are its own", async () => {
   const card = mount(hass({ mode: "controls" }));
   assert.ok(card.hasAttribute("data-own-tap") && card.hasAttribute("data-own-swipe"));
 });
+
+test("the banner replaces the pill; OK acknowledges; Show opens the page", async () => {
+  await loaded();
+  const h = hass({ notices: [RED, CO2] });
+  const card = mount(h);
+  const banner = card.top.querySelector(".banner");
+  assert.deepEqual([banner.hidden, card.top.querySelector(".pill").hidden], [false, true]);
+  assert.deepEqual([banner.querySelector(".title").textContent, banner.querySelector(".body").textContent, banner.querySelector(".more").textContent],
+    ["Severe thunderstorm", "Official weather warning: Severe thunderstorm.", "+1"]);
+  const ok = banner.querySelector('[data-respond="acknowledge"]');
+  assert.equal(ok.textContent, "OK");
+  ok.click(); ok.click();
+  assert.deepEqual(h.calls, [["script", "domosenso_notice_respond", { id: "weather.warning", response: "acknowledge", revision: 1, surface: "ramka" }]]);
+  assert.equal(ok.disabled, true);
+  banner.querySelector('[data-open="climate"]').click();
+  assert.deepEqual(h.calls.at(-1), ["script", "ramka_notice_open", { page: "climate" }]);
+  // Answered: the hub lowers it, the pill counts it.
+  card.hass = hass({ notices: [CO2, { ...RED, hub: { ...RED.hub, attention: "glance", acknowledged: true } }] });
+  assert.deepEqual([banner.hidden, card.top.querySelector(".pill .text").textContent], [true, "2 alerts"]);
+});
+test("a tap on the banner's text or its count opens the centre", async () => {
+  await loaded();
+  const h = hass({ notices: [RED, CO2] });
+  const card = mount(h);
+  card.top.querySelector(".banner .text").click();
+  assert.deepEqual([h.calls.at(-1), card.centreOpen], [["script", "ramka_show_controls", {}], true]);
+});
+test("a rejected OK gives the button back and says so", async () => {
+  await loaded();
+  const h = hass({ notices: [RED] });
+  h.reply = () => Promise.reject(new Error("no"));
+  const card = mount(h);
+  card.top.querySelector('.banner [data-respond="acknowledge"]').click();
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(card.top.querySelector('.banner [data-respond="acknowledge"]').disabled, false);
+  assert.equal(card.top.querySelector(".banner .said").textContent, "Answer not sent");
+});

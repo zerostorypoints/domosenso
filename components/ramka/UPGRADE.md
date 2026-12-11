@@ -27,6 +27,13 @@ line waits up to 30 s for the hub, and a rejected call or a timeout is said in t
 centre closes by its Close button, by Show and Details, and when the mode leaves the controls; opened
 from the pill, it waits up to 3 s for the controls. Every tap in it keeps the controls up.
 
+A notice at attention `interrupt` shows as a banner instead of the pill: full width at the top of the
+ambient pages (72 px, in the pill's body layer), bordered in the notice's severity colour, with its
+icon, title and body, "+N" for the other active notices, Show {page} when the screen has its page, and
+OK. OK sends `acknowledge`; the hub (notices 0.2.0) lowers the notice one level per acknowledgement, so
+it becomes the pill. OK waits for the hub as a centre line does (30 s, a failure said for 6 s); a tap on
+the text or on "+N" acts as the pill.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

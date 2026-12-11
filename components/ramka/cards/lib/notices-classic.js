@@ -10,6 +10,9 @@
 //   modeOf(hass, config) -> string|null       the state of config.mode
 //   topPlace(ctx, hass, config)               "none" | "pill" | "banner": what the top layer shows
 //   pillView(ctx, hass, config)               null | {icon, text, count}
+//   bannerView(ctx, hass, config)             null | {item, more, page}: the first notice at `interrupt`,
+//                                             the count of the other active ones (banner and pill), its
+//                                             page when this screen has it (pageOf), else null
 //   buttonView(ctx, hass, config)             null | {count, alert, compact}
 //   pageOf(item, hass, config) -> string|null the item's page when the screens of config.screens have it
 //   lineButtons(ctx, item, part, hass, config) the centre line's buttons: "open", "details", "snooze",
@@ -72,6 +75,13 @@ export function pillView(ctx, hass, config = {}) {
   const {pill} = ladder(ctx);
   if (pill.length === 1) return {icon: pill[0].icon, text: pill[0].label, count: 1};
   return {icon: 'mdi:alert', text: ctx.t('card.notices.alerts', {count: pill.length}), count: pill.length};
+}
+
+export function bannerView(ctx, hass, config = {}) {
+  if (topPlace(ctx, hass, config) !== 'banner') return null;
+  const {banner, pill} = ladder(ctx);
+  const item = banner[0];
+  return {item, more: banner.length - 1 + pill.length, page: pageOf(item, hass, config)};
 }
 
 export function buttonView(ctx, hass, config = {}) {

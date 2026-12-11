@@ -4,6 +4,11 @@
 //   - Pill: on the ambient pages (mode `ambient`) while a notice at attention `glance` is active and
 //     none at `interrupt`: top left, one notice by its icon and short text, several as "N alerts".
 //     A tap runs `keep` (the controls come up) and asks for the centre.
+//   - Banner: on the ambient pages while a notice at attention `interrupt` is active, instead of the pill:
+//     full width at the top (72 px), bordered in the notice's severity colour: its icon, title and body,
+//     "+N" for the other active notices, Show {page} when this screen has the page, and OK. OK sends
+//     `acknowledge` (the hub lowers the notice one level: it becomes the pill) and waits for the hub as a
+//     centre line does (card.presses); Show runs `open`; a tap on the text or on "+N" acts as the pill.
 //   - Button: on the controls (mode `controls`, not while `hide_when` holds, the plan): top right, a
 //     bell and "Notices"; with the count of active notices in the alert colour, grey and without a
 //     count when nothing needs attention. Compact (no text) beside the weather warnings button, while
@@ -18,7 +23,7 @@
 //
 // It draws only in hub mode (SPEC-078: the hub's state, a numeric kinds_index, the strings of the
 // card's language loaded); otherwise nothing, and a home without the hub sees the Ramka as before.
-// The pill lives in a layer of the page body (data-ramka-notices="top", z-index LAYERS.noticesTop),
+// The pill and the banner live in a layer of the page body (data-ramka-notices="top", z-index LAYERS.noticesTop),
 // above the music view and the weather banner, under the timer: inside Home Assistant's dashboard no
 // z-index beats a body layer. The layer and the button carry data-own-tap and data-own-swipe, so corner-taps-card
 // leaves its taps alone. The centre has its own body layer (data-ramka-notices="centre", z-index
@@ -39,7 +44,7 @@
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 
 import {LAYERS} from './lib/layers.js';
-import {classicCtx, syncStrings, pillView, buttonView, modeOf, pressesOf, t} from './lib/notices-classic.js';
+import {classicCtx, syncStrings, pillView, bannerView, buttonView, modeOf, pressesOf, t} from './lib/notices-classic.js';
 import {centreParts, hubMode, respond} from './lib/notices.js';
 import {centreOf} from './lib/notices-centre.js';
 
@@ -47,6 +52,8 @@ const ALERT = '#ff6b5f';
 // Opened from the pill, the centre waits this long for the mode to reach `controls`.
 const WAIT_MS = 3000;
 const GREY = 'var(--secondary-text-color,#9e9e9e)';
+// The banner's border and icon by the notice's severity; any other severity: the alert colour.
+const SEVERITY = {critical: ALERT, warning: '#ffb74d', info: '#64b5f6'};
 
 const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
@@ -55,11 +62,32 @@ const TOP_STYLE = `<style>
     background:rgba(0,0,0,.72);border:2px solid currentColor;color:${ALERT};
     font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden}
   .pill[hidden],.count[hidden]{display:none}
-  .text{overflow:hidden;text-overflow:ellipsis;color:var(--primary-text-color,#fff)}
+  .pill .text{overflow:hidden;text-overflow:ellipsis;color:var(--primary-text-color,#fff)}
+  .banner{pointer-events:auto;position:fixed;top:0;left:0;right:0;min-height:72px;box-sizing:border-box;
+    display:flex;align-items:center;gap:16px;padding:10px 20px;background:rgba(0,0,0,.86);
+    border-bottom:3px solid currentColor;color:${ALERT}}
+  .banner[hidden],.banner .said[hidden],.banner .body[hidden],.banner button[hidden]{display:none}
+  .banner ha-icon{--mdc-icon-size:32px}
+  .banner .text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;cursor:pointer;
+    color:var(--primary-text-color,#fff)}
+  .banner .title,.banner .body,.banner .said{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .banner .title{font-size:22px;font-weight:600}
+  .banner .body{font-size:17px;color:var(--secondary-text-color,#9e9e9e)}
+  .banner .said{font-size:17px;color:${ALERT}}
+  .banner button{flex:none;min-height:44px;padding:0 18px;border-radius:999px;border:0;
+    background:rgba(255,255,255,.14);color:var(--primary-text-color,#fff);font-size:18px;white-space:nowrap}
+  .banner .more{padding:0 14px;background:transparent;border:2px solid currentColor;color:inherit;font-weight:600}
+  .banner [data-respond]{min-width:88px;background:var(--primary-text-color,#fff);color:#000;font-weight:600}
+  .banner button:disabled{opacity:.5;cursor:default}
   .count{min-width:26px;padding:0 6px;border-radius:13px;background:currentColor;box-sizing:border-box;
     text-align:center;color:#000;font-weight:600}
   ha-icon{--mdc-icon-size:26px;flex:none}
-</style><button type="button" class="pill" hidden><ha-icon></ha-icon><span class="text"></span><span class="count" hidden></span></button>`;
+</style><button type="button" class="pill" hidden><ha-icon></ha-icon><span class="text"></span><span class="count" hidden></span></button>
+<div class="banner" role="alert" hidden><ha-icon></ha-icon>
+  <div class="text"><div class="title"></div><div class="body"></div><div class="said" role="status" hidden></div></div>
+  <button type="button" class="more" hidden></button><button type="button" data-open hidden></button>
+  <button type="button" data-respond="acknowledge"></button>
+</div>`;
 
 const OWN_STYLE = `<style>
   :host{position:fixed;top:14px;right:16px;z-index:6}
@@ -131,6 +159,7 @@ class NoticesCard extends HTMLElement {
       layer.attachShadow({mode: 'open'});
       layer.shadowRoot.innerHTML = TOP_STYLE;
       layer.shadowRoot.querySelector('.pill').addEventListener('click', () => { this._keep(); this.openCentre(); });
+      layer.shadowRoot.querySelector('.banner').addEventListener('click', (e) => this._onBanner(e));
       this._layer = layer;
     }
     if (!this._centreLayer) {
@@ -180,6 +209,22 @@ class NoticesCard extends HTMLElement {
       this._hass.callService(domain, name, {page});
     }
     this.closeCentre();
+  }
+
+  // OK sends `acknowledge` through card.presses; Show runs `open`; the text and "+N" act as the pill.
+  _onBanner(e) {
+    const target = e.target;
+    const ok = target?.closest?.('[data-respond="acknowledge"]');
+    const show = target?.closest?.('[data-open]');
+    if (ok) {
+      const v = this._hass && this._config ? bannerView(classicCtx(this._hass, this._config), this._hass, this._config) : null;
+      if (!ok.disabled && v) this.presses.press(v.item, 'acknowledge');
+    } else if (show) {
+      this._open(show.dataset.open);
+    } else if (target?.closest?.('.text, .more')) {
+      this._keep();
+      this.openCentre();
+    }
   }
 
   // Details: the sheet's own card (weather-warnings-card for `warnings`) opens its list.
@@ -233,6 +278,7 @@ class NoticesCard extends HTMLElement {
 
     const top = this.top;
     if (!top) return;
+    this._renderBanner(top, ctx);
     const pill = top.querySelector('.pill');
     const p = hass ? pillView(ctx, hass, this._config) : null;
     pill.hidden = !p;
@@ -243,6 +289,36 @@ class NoticesCard extends HTMLElement {
     // One notice says its own text; several say their count in the text already.
     count.hidden = true;
     count.textContent = '';
+  }
+
+  _renderBanner(top, ctx) {
+    const hass = this._hass;
+    const banner = top.querySelector('.banner');
+    const v = hass ? bannerView(ctx, hass, this._config) : null;
+    banner.hidden = !v;
+    if (!v) return;
+    const {item, more, page} = v;
+    banner.style.color = SEVERITY[item.notice?.severity] ?? ALERT;
+    const icon = banner.querySelector('ha-icon');
+    if (item.icon) icon.setAttribute('icon', item.icon); else icon.removeAttribute('icon');
+    banner.querySelector('.title').textContent = item.title || item.label || '';
+    const body = banner.querySelector('.body');
+    body.textContent = item.body || '';
+    body.hidden = !item.body;
+    const saidKey = this.presses.said(item.key);
+    const said = banner.querySelector('.said');
+    said.textContent = saidKey ? ctx.t(`card.notices.${saidKey}`) : '';
+    said.hidden = !saidKey;
+    const plus = banner.querySelector('.more');
+    plus.hidden = !more;
+    plus.textContent = more ? `+${more}` : '';
+    const show = banner.querySelector('[data-open]');
+    show.hidden = !page;
+    show.dataset.open = page ?? '';
+    show.textContent = page ? ctx.t('card.notices.open', {page: ctx.t(`card.notices.page.${page}`)}) : '';
+    const ok = banner.querySelector('[data-respond="acknowledge"]');
+    ok.textContent = ctx.t('card.notices.ok');
+    ok.disabled = this.presses.busy(item.key);
   }
 }
 

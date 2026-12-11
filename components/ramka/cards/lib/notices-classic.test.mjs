@@ -1,7 +1,7 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { clearStrings, loadStrings, centreParts } from "./notices.js";
-import { classicCtx, topPlace, pillView, buttonView, syncStrings, lineButtons, pageOf, pressesOf, PRESS_MS, SAY_MS } from "./notices-classic.js";
+import { classicCtx, topPlace, pillView, bannerView, buttonView, syncStrings, lineButtons, pageOf, pressesOf, PRESS_MS, SAY_MS } from "./notices-classic.js";
 import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "../testing/notices-fixtures.mjs";
 
 let restore;
@@ -112,4 +112,15 @@ test("a press is busy until the hub answers, 30 s pass or the call is rejected",
   p.press(item, "dismiss"); p.sync([]); assert.equal(p.busy(CO2.id), false);
   assert.ok(redraws >= 4);
   p.destroy();
+});
+test("the banner: the first interrupt on the ambient pages, the rest counted", async () => {
+  await loaded();
+  assert.equal(view(bannerView, hass({ notices: [CO2] })), null);
+  const v = view(bannerView, hass({ notices: [RED, CO2, DRY] }));
+  assert.deepEqual([v.item.key, v.more, v.page], ["weather.warning", 2, "climate"]);
+  assert.equal(view(bannerView, hass({ notices: [RED], mode: "controls" })), null);
+  assert.equal(view(bannerView, hass({ notices: [{ ...RED, hub: { ...RED.hub, hidden: true } }] })), null);
+  // An alarm acknowledged once is the banner.
+  const acked = { ...SMOKE, hub: { ...SMOKE.hub, attention: "interrupt", acknowledged: true } };
+  assert.deepEqual([view(bannerView, hass({ notices: [acked] })).item.key, view(bannerView, hass({ notices: [acked] })).page], [SMOKE.id, null]);
 });
