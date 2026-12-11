@@ -21,6 +21,7 @@ import { attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 import { attachGestures } from "./shell/gestures.js";
+import { pagerHtml, PAGER_CSS } from "./shell/pager.js";
 // The pages register themselves on import.
 import "./pages/ambient.js";
 import "./pages/home.js";
@@ -70,7 +71,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
-${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}`;
+${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
 // over the screen's look helper, which wins over the card config's optional `look`.
@@ -245,11 +246,13 @@ class RamkaApp extends HTMLElement {
     root.innerHTML = `<style data-tokens></style><style data-app>${APP_CSS}</style>
       <div class="stage"><div class="side"></div>
         <section class="page"><header class="top"></header><div class="body"></div></section>
-        <div class="toasts"></div><div class="sheet"></div></div>`;
+        <div class="pager" aria-hidden="true"></div><div class="toasts"></div><div class="sheet"></div></div>`;
     const $ = (s) => root.querySelector(s);
-    this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet") };
+    this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet"), pager: $(".pager") };
     this._toasts = createToasts($(".toasts"));
     root.addEventListener("click", (e) => this._onClick(e));
+    // A screen that stepped its own view (a swipe, a tap, its own timer): the pager follows.
+    for (const ev of ["ramka-view", "ramka-pager"]) root.addEventListener(ev, () => this._drawPager());
     // One gesture listener per app; the gestures layer swallows the click that ends a swipe.
     this._detach = attachGestures(root, { onSwipe: (dir) => this._onSwipe(dir) });
   }
@@ -329,6 +332,23 @@ class RamkaApp extends HTMLElement {
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
     }
     Object.assign(shown, { ui, missing, page: pageId, sub: s.route.sub ?? null });
+    this._drawPager();
+  }
+
+  // Ambient's pager (shell/pager.js): the screens and the views of the one on show, as the page says.
+  _drawPager() {
+    const ctx = this._ctxNow, el = this._el?.pager;
+    if (!el) return;
+    const page = ctx && this._shown.missing === false && ctx.ui === "ambient" && this._page ? pageOf(this._page.id) : null;
+    let state = {};
+    if (page) {
+      // The views row only where the screen says which view is on show (the photo's caption has its own place).
+      const views = page.views?.(ctx) ?? 1, at = page.view?.(ctx) ?? -1;
+      state = { screens: page.screens?.(ctx) ?? null, views: views > 1 && at >= 0 ? { n: views, at } : null };
+    }
+    const html = pagerHtml(state);
+    if (html !== el.innerHTML) el.innerHTML = html;
+    this._el.stage.toggleAttribute("data-screens", !!state.screens && state.screens.n > 1);
   }
 
   _drawChrome(ctx, page) {
