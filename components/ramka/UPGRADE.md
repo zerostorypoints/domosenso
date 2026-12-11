@@ -63,13 +63,18 @@ The dashboard renders `custom:notices-card` once, in its first section, with the
 and `notices_strings`. The preview dashboard renders none of them and is unchanged. The package gains
 `script.<prefix>_notice_open` (field `page`: only while the tablet shows the classic Ramka and the page
 is among the `screens` of `sensor.<prefix>_screen`, it cancels the controls' hold timer, turns the music
-face off, selects mode `ambient` and calls `script.<prefix>_screen_show`), `sensor.<prefix>_notice_demand`
+face off, selects mode `ambient` and calls `script.<prefix>_screen_show`, once more if a controls call
+landed in between), `sensor.<prefix>_notice_demand`
 (`none`, `interrupt` or `alarm`: the highest `hub.attention` among the hub's notices that are not hidden;
 attributes `component` and `count`, the notices at `interrupt` or above) and the automation
 `<prefix>_notice_wake`: when the demand rises or `count` grows, while the tablet shows the classic Ramka,
-mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. `<prefix>_presence_off`
-does not sleep the screen while the demand is `alarm`, and sleeps it `off_delay_s` after the demand
-leaves `alarm` when nobody is present. A banner does not hold the screen lit; it is there at the next wake.
+mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A Home Assistant start or
+a template reload is no rise and wakes nothing. When nobody comes within `off_delay_s` and the demand is
+not `alarm`, the screen sleeps again with `<prefix>_presence_off`'s own steps, so a banner lights an empty
+room for that delay and then waits for the next wake. On the classic Ramka a notice at `alarm` holds the
+screen lit: `<prefix>_presence_off` and `<prefix>_reconcile_after_start` do not sleep it, and
+`<prefix>_presence_off` sleeps it `off_delay_s` after the demand leaves `alarm` when nobody is present.
+Under Ramka NG an alarm notice holds nothing.
 
 Known gap: the Ramka's own three kinds (`ramka.charger`, `ramka.contact_open`,
 `ramka.dishwasher_rinse_aid`) are produced only with the `ng` input. A home that runs only the classic
@@ -78,22 +83,25 @@ sends no `presented` receipts, so the hub's daily cap does not count its banners
 
 ### What a home does
 
+- Upgrade order: notices 0.2.0 and weather 0.5.0 before ramka 0.42.0 or in the same `update`. With a hub
+  of 0.1.0 the centre offers no Show again and an acknowledged alarm drops straight to the pill; with
+  weather 0.4.0 a red warning stays at `glance`.
 - `update`, `render` and deploy; the installer adds the Lovelace resource of `cards/notices-card.js`.
   Without the `notices` component nothing else changes: the card draws nothing, the weather cards are
   as before and `sensor.<prefix>_notice_demand` stays `none`.
 - With the hub, nothing else is needed. While `weather` (0.5.0) produces notices, the weather banner's
   helper `input_select.<prefix>_weather_banner` has no effect: the hub's notices replace the banner, and
   the warnings list opens only from a weather notice's Details in the centre.
-- A red weather warning is now a banner and lights a dark screen (weather 0.5.0, attention
-  `interrupt`). A home that does not want that lowers it with the hub's quiet hours or with
+- A red weather warning is now a banner and lights a dark screen for `off_delay_s` when nobody is
+  there (weather 0.5.0, attention `interrupt`). A home that does not want that lowers it with the hub's quiet hours or with
   `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
 - Sound has limits a browser sets. Nothing plays before the first touch after a page load, so after a
   deploy or reload the screen stays silent until someone touches it; nothing plays in a hidden page; a
   page cannot choose the alarm's volume stream. After Home Assistant rebuilds the dashboard the new card's
   sound is locked until the next touch, and the full screen says "Sound is off on this screen. Touch it
   to turn the sound on." Check on the device, after a reload without a touch, in the Companion app's
-  WebView and in Frame's; check that an `interrupt` and an `alarm` light a dark screen and that an alarm
-  keeps it lit.
+  WebView and in Frame's; check that an `interrupt` and an `alarm` light a dark screen, that the screen sleeps
+  again after `off_delay_s` in an empty room for an `interrupt`, and that an alarm keeps it lit.
 
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 

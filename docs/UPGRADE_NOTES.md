@@ -5,14 +5,17 @@ has to act on; the steps are in the component's own `UPGRADE.md`.
 
 ## The classic Ramka reads the notices hub (SPEC-080, development)
 
-Three versions go together: ramka 0.42.0, notices 0.2.0 and weather 0.5.0.
+Three versions go together: ramka 0.42.0, notices 0.2.0 and weather 0.5.0. Update notices and weather
+before ramka or in the same `update`.
 
 - **ramka 0.42.0.** The classic dashboard gains `custom:notices-card` (a new Lovelace resource), which
   draws the hub's notices in five places: a pill on the ambient pages, a button on the controls, a
   notice centre, a banner for attention `interrupt` and a full screen with sound for attention
   `alarm`. The package gains `script.<prefix>_notice_open`, `sensor.<prefix>_notice_demand` and the
-  automation `<prefix>_notice_wake`, which lights a dark screen for an `interrupt` or `alarm` notice;
-  `<prefix>_presence_off` keeps the screen lit while a notice is at `alarm`. The two weather cards get
+  automation `<prefix>_notice_wake`, which lights a dark screen for a new `interrupt` or `alarm` notice
+  (not at a start or a template reload) and sleeps it again after `off_delay_s` when nobody comes and
+  the notice is not an `alarm`. On the classic Ramka an `alarm` keeps the screen lit
+  (`<prefix>_presence_off`, `<prefix>_reconcile_after_start`). The two weather cards get
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
   Details in the centre, and `input_select.<prefix>_weather_banner` has no effect.
@@ -22,8 +25,9 @@ Three versions go together: ramka 0.42.0, notices 0.2.0 and weather 0.5.0.
   acknowledgement the pill. With a hub of 0.1.0 the Ramka offers no Show again and an acknowledged alarm
   becomes the pill.
 - **weather 0.5.0.** `weather.warning` moves to revision 2 with ceiling `interrupt`: a red warning is a
-  banner on the classic Ramka and lights a dark screen. A home lowers it with the hub's quiet hours or
-  `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
+  banner on the classic Ramka and lights a dark screen for `off_delay_s` when nobody is there. A home
+  lowers it with the hub's quiet hours or `script.domosenso_notice_set_policy` (`kind: weather.warning`,
+  `attention: glance`).
 - **Sound has a browser's limits.** Nothing plays before the first touch after a page load (a deploy or
   reload leaves the screen silent until touched), nor in a hidden page; after Home Assistant rebuilds the
   dashboard the new card's sound stays locked until the next touch, and the full screen says so. Check

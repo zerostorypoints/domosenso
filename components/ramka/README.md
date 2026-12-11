@@ -961,6 +961,7 @@ without it, nothing.
 - Show {page} calls `script.<prefix>_notice_open` with the page: it leaves the controls (hold timer
   cancelled, the music face off, mode `ambient`) and calls `script.<prefix>_screen_show`, only while the
   tablet shows the classic Ramka and only for a page among the `screens` of `sensor.<prefix>_screen`.
+  When a queued `script.<prefix>_show_controls` lands between the mode and the page, it runs once more.
 - While a press waits for the hub (up to 30 s) only its response button is disabled; Show stays
   enabled. A rejected call or a timeout is said in the place for 6 s. Close, Show and Details in the
   centre do not restart the controls' hold; the centre closes when the hub mode is lost. The classic
@@ -968,9 +969,12 @@ without it, nothing.
 - The wake: `sensor.<prefix>_notice_demand` is `none`, `interrupt` or `alarm`, the highest `hub.attention`
   among the hub's notices that are not hidden (attribute `count`: those at `interrupt` or above).
   Automation `<prefix>_notice_wake` turns mode `off` into `ambient` and runs `script.<prefix>_screen_on`
-  when it rises or `count` grows; `<prefix>_presence_off` keeps the screen lit while it is `alarm` and
-  sleeps it `off_delay_s` after it leaves `alarm` when nobody is present. A banner does not hold the
-  screen lit.
+  when it rises or `count` grows (a start or a template reload is no rise). If nobody comes within
+  `off_delay_s` and the demand is not `alarm`, it sleeps the screen again with `<prefix>_presence_off`'s
+  steps: a banner lights an empty room for that long. On the classic Ramka an `alarm` holds the screen:
+  `<prefix>_presence_off` and `<prefix>_reconcile_after_start` do not sleep it, and `<prefix>_presence_off`
+  sleeps it `off_delay_s` after the demand leaves `alarm` when nobody is present. Under Ramka NG an alarm
+  notice holds nothing.
 - The weather cards step aside per family: when the hub's strings have a `weather` entry the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
@@ -992,7 +996,8 @@ in runs of 300 s while the page is visible. What a browser cannot do, so a devic
 - wake a sleeping screen: the package's automation `<prefix>_notice_wake` does that.
 
 On a device, check that the sound comes after a reload without a touch in the Companion app's WebView
-and in Frame's, that a notice at `interrupt` or `alarm` lights a dark screen, and that an alarm keeps it
+and in Frame's, that a notice at `interrupt` or `alarm` lights a dark screen, that an `interrupt` lets an
+empty room's screen sleep again after `off_delay_s`, and that an alarm keeps it
 lit.
 
 ### Photos
