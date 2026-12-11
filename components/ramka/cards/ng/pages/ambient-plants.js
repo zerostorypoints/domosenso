@@ -8,7 +8,7 @@
 // glow; nothing else carries colour. Hydroculture plants have no moisture line.
 //
 // Six tiles a page (three by two, fewer plants fewer columns); more plants turn pages every
-// `page_s` seconds and on a swipe left or right (`views`, `step`), with dots under the grid. The
+// `page_s` seconds and on a swipe left or right (`views`, `step`, `view`), the app's pager under the grid. The
 // data is the Plants page's (cards/lib/plants.js through pages/plants.js); a tap opens Plants.
 import { registerPage } from "../shell/pages.js";
 import { esc, value } from "../widgets/base.js";
@@ -43,9 +43,6 @@ ${tileCss("asp")}
 .asp-tile .band svg.ml { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .asp-tile .pct { position: absolute; right: calc(var(--pad) + 4px); bottom: calc(min(96px, 34cqh) + 4px); font-size: var(--t-scr-min); color: var(--muted); }
 .asp-tile.need .pct { color: var(--tungsten); }
-.asp-dots { flex: none; display: flex; justify-content: center; gap: 12px; }
-.asp-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); opacity: .5; }
-.asp-dots i.on { width: 28px; border-radius: 5px; background: var(--text); opacity: 1; }
 `;
 
 // The plant drawing of the Plants page (a pot and two leaves) for a plant without a photo.
@@ -80,16 +77,16 @@ export const AMBIENT_PLANTS = {
   title: (ctx) => ctx.t("ng.rail.plants"),
   views: (ctx) => pagesOf(rowsOf(ctx).length),
   step(dir) { LIVE?.step(dir); },
+  view: (ctx) => PAGE.get(ctx.config ?? {}) ?? 0,
   mount(host, ctx) {
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");
     root.className = "asp";
     root.dataset.go = "plants";
-    root.innerHTML = `<div class="asp-grid"></div><div class="asp-dots"></div>`;
+    root.innerHTML = `<div class="asp-grid"></div>`;
     host.append(style, root);
     const grid = root.querySelector(".asp-grid");
-    const dots = root.querySelector(".asp-dots");
     const config = ctx.config ?? {};
     let stats = null, statsKey = null, shown = [], timer = null, every = null, drawn = null;
 
@@ -126,8 +123,6 @@ export const AMBIENT_PLANTS = {
         grid.style.gridTemplateRows = `repeat(${Math.max(1, Math.ceil(n / cols))}, minmax(0, 1fr))`;
         grid.innerHTML = html;
       }
-      dots.hidden = pages < 2;
-      dots.innerHTML = pages < 2 ? "" : Array.from({ length: pages }, (_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("");
       const ids = statisticIds(ctx.hass, rows.map((x) => x.p));
       const key = ids.join(",");
       if (key !== statsKey) {
@@ -142,6 +137,8 @@ export const AMBIENT_PLANTS = {
       if (pages < 2) return;
       PAGE.set(config, ((PAGE.get(config) ?? 0) + (dir < 0 ? -1 : 1) + pages) % pages);
       draw();
+      // The app's pager follows the page on show.
+      root.dispatchEvent(new Event("ramka-pager", { bubbles: true, composed: true }));
     }
 
     function schedule() {

@@ -49,7 +49,7 @@ const PLAN = { schema: 1, floors: [{ floor_id: null, points: [], rooms: [
   { area_id: "bedroom", polygon: [[0, 5], [6, 5], [6, 9], [0, 9]] },
   { area_id: "closet", polygon: [[6, 5], [7.2, 5], [7.2, 6.2], [6, 6.2]] },
   { polygon: [[10, 5], [11, 5], [11, 6]] },
-], openings: [{ kind: "window", rooms: ["bedroom"], at: [3, 9], width: 1.4 }, { kind: "door", rooms: ["office", "living_room"], at: [6, 2], width: 0.8 }] }] };
+], openings: [{ kind: "window", rooms: ["bedroom", null], at: [3, 9], width: 1.4, entity: "binary_sensor.bed_window" }, { kind: "door", rooms: ["office", "living_room"], at: [6, 2], width: 0.8 }] }] };
 
 function farCtx(over = {}, { plan = PLAN } = {}) {
   const hass = demoHass({
@@ -101,7 +101,9 @@ test("the far plan: a line plan, each room in its shape, its name and a large va
   assert.deepEqual([...host.querySelectorAll(".apl-name")].map((n) => n.textContent), ["Living room", "Office", "Bedroom"], "the closet is too small for a name");
   assert.deepEqual([...host.querySelectorAll(".apl-val")].map((n) => n.textContent), ["21.7°", "21.4°"]);
   assert.deepEqual([...host.querySelectorAll(".apl-val")].map((n) => n.getAttribute("class")), ["apl-val", "apl-val high"], "the office's value in coral (.apl-val.high)");
-  assert.equal(host.querySelectorAll(".apl-open").length, 1, "the bedroom's window, not the office door");
+  assert.equal(host.querySelectorAll(".apl-op.window .pane").length, 2, "the bedroom's window as the floorplan card draws it: two panes");
+  assert.equal(host.querySelectorAll(".apl-op.door").length, 1, "the office door");
+  assert.equal(host.querySelectorAll(".apl-op.linked.open").length, 1, "the bedroom's window is open by its sensor: in --out");
   assert.equal(host.querySelectorAll(".apl-ic.music").length, 1);
   assert.equal(host.querySelectorAll(".apl-ic.plant").length, 0);
   const words = host.querySelector(".apl-map").textContent;
@@ -114,7 +116,8 @@ test("the plan redraws with the state: the light goes off, the window closes", (
   const { host, handle } = mountPlan(farCtx());
   handle.update(farCtx({ "light.lr": st("off"), "binary_sensor.bed_window": st("off", { device_class: "window" }) }));
   assert.equal(host.querySelector('g[data-area="living_room"]').getAttribute("class"), "apl-rm");
-  assert.equal(host.querySelectorAll(".apl-open").length, 0);
+  assert.equal(host.querySelectorAll(".apl-op.linked.open").length, 0);
+  assert.equal(host.querySelectorAll(".apl-op.window.closed").length, 1);
   handle.destroy();
 });
 
@@ -150,7 +153,7 @@ test("a failed or empty plan read is not kept: the next mount reads again", asyn
   clearPlan();
 });
 
-test("a window with its own sensor shows only when that sensor is open; the area's sensor stands in for the others", () => {
+test("a window with its own sensor is drawn open only when that sensor is on", () => {
   const plan = structuredClone(PLAN);
   plan.floors[0].openings = [
     { kind: "window", rooms: ["bedroom", null], at: [1, 9], width: 1, entity: "binary_sensor.bed_w1" },
@@ -160,7 +163,7 @@ test("a window with its own sensor shows only when that sensor is open; the area
   const ctx = farCtx({ "binary_sensor.bed_w1": st("on", { device_class: "window" }), "binary_sensor.bed_w2": st("off", { device_class: "window" }),
     "binary_sensor.office_w": st("on", { device_class: "window" }) }, { plan });
   const { host, handle } = mountPlan(ctx);
-  assert.equal(host.querySelectorAll(".apl-open").length, 2, "bedroom's first window and the office's, not the closed one");
+  assert.equal(host.querySelectorAll(".apl-op.linked.open").length, 2, "bedroom's first window and the office's, not the closed one");
   for (const id of ["binary_sensor.bed_w1", "binary_sensor.office_w"]) assert.ok(handle.entities.includes(id), id);
   handle.destroy();
 });
@@ -209,4 +212,39 @@ test("Needs doing names one plant, but several plants make one line, after the a
   assert.deepEqual(one.map((x) => [x.kind, x.text]), [["high", "Air the Living room"], ["open", "Bedroom window is open"], ["plant", "Water the Monstera"]]);
   const many = todoOf(ctxOf(hass, config(["plant.monstera", "plant.calathea", "plant.pilea", "plant.basil"])));
   assert.deepEqual(many.map((x) => [x.kind, x.text]), [["high", "Air the Living room"], ["open", "Bedroom window is open"], ["plant", "Look after 3 plants"]]);
+});
+
+test("the floorplan card's plan, unchanged: not turned, doors with their swing, a doorway's gap, an open space's dashed wall", () => {
+  const plan = structuredClone(PLAN);
+  plan.floors[0].rooms = [
+    { area_id: "living_room", polygon: [[0, 0], [6, 0.5], [6, 4.5], [0, 4]] },          // a traced plan leans a little
+    { area_id: "office", polygon: [[6, 0.5], [10, 0.5], [10, 4.5], [6, 4.5]] },
+  ];
+  plan.floors[0].open_spaces = [["living_room", "office"]];
+  plan.floors[0].openings = [
+    { kind: "door", rooms: ["living_room", null], at: [0, 2], width: 0.9, state: "open" },
+    { kind: "door", rooms: ["office", null], at: [10, 2], width: 0.9, sliding: true },
+    { kind: "opening", rooms: ["office", "living_room"], at: [6, 1.5], width: 1 },
+  ];
+  const { host, handle } = mountPlan(farCtx({}, { plan }));
+  const edge = host.querySelector('g[data-area="living_room"] path.apl-edge').getAttribute("d").match(/-?[\d.]+,-?[\d.]+/g).map((p) => p.split(",").map(Number));
+  assert.ok(Math.abs(edge[1][1] - edge[0][1]) > 10, "the leaning wall still leans: the plan is not straightened");
+  assert.equal(host.querySelectorAll(".apl-op.door.open .swing").length, 1, "an open door shows its swing");
+  assert.equal(host.querySelectorAll(".apl-op.door.sliding .track").length, 1, "a sliding door its track");
+  assert.equal(host.querySelectorAll(".apl-op.opening .gap").length, 1, "a doorway is a gap");
+  assert.equal(host.querySelectorAll(".apl-op.opening .jamb").length, 0, "with no jambs");
+  assert.ok(host.querySelectorAll(".apl-face").length >= 1, "the wall inside the open space, dashed");
+  handle.destroy();
+  clearPlan();
+});
+
+test("a window with no sensor of its own shows open by its room's window sensor, when none of the room's windows has one", () => {
+  const plan = structuredClone(PLAN);
+  plan.floors[0].openings = [{ kind: "window", rooms: ["bedroom", null], at: [3, 9], width: 1.4 }];
+  const { host, handle } = mountPlan(farCtx({}, { plan }));
+  assert.equal(host.querySelectorAll(".apl-op.window.linked.open").length, 1, "the bedroom's area sensor is on");
+  handle.update(farCtx({ "binary_sensor.bed_window": st("off", { device_class: "window" }) }, { plan }));
+  assert.equal(host.querySelectorAll(".apl-op.window.linked.open").length, 0);
+  handle.destroy();
+  clearPlan();
 });
