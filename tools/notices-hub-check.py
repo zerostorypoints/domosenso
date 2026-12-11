@@ -123,7 +123,12 @@ PRODUCERS = [CLIMATE, PLANTS, WEATHER, RAMKA]
 KINDS = sorted(['climate-air.co2_high', 'plants.dry', 'weather.warning', 'weather.wind',
                 'ramka.charger', 'ramka.contact_open', 'ramka.dishwasher_rinse_aid'])
 KIND_INDEX = 'sensor.domosenso_notice_kinds'
-ATTENTION = f"sensor.{yaml.safe_load((DEMO / 'inputs/ramka.yaml').read_text())['prefix']}_attention"
+PREFIX = yaml.safe_load((DEMO / 'inputs/ramka.yaml').read_text())['prefix']
+ATTENTION, AIR_HIGH = f'sensor.{PREFIX}_attention', f'input_number.{PREFIX}_air_co2_high'
+# A fictional dishwasher the check gives the Ramka's copy of the inputs: the rinse aid rule has no delay.
+DISH = {'entity': 'sensor.check_dishwasher_state', 'claimable': 'binary_sensor.check_dishwasher_claimable',
+        'cycles': 'sensor.check_dishwasher_cycles', 'rinse_aid': 'binary_sensor.check_dishwasher_rinse_aid'}
+DISH_ID = 'ramka.dishwasher_rinse_aid/device:dishwasher'
 POOR = 'input_number.climate_air_co2_poor'
 WIND_LEVEL = 'sensor.weather_wind_level'
 WIND = 'weather.wind'
@@ -617,6 +622,7 @@ def build_demo_home(work: Path) -> tuple[Path, dict]:
     ramka = yaml.safe_load((DEMO / 'inputs/ramka.yaml').read_text())
     ramka['air'] = [{'label': 'Dining', **ramka['air']},
                     {'label': room.get('name') or room['id'], 'room': room['id'], 'co2': room['air']['co2']}]
+    ramka.setdefault('status', {})['dishwasher'] = dict(DISH)
     (home / 'domosenso/ramka.inputs.yaml').write_text(yaml.safe_dump(ramka, sort_keys=False, allow_unicode=True))
     (home / 'domosenso.yaml').write_text(yaml.safe_dump({
         'catalog': str(ROOT), 'config_dir': 'config', 'esphome_dir': 'esphome', 'targets': {},
@@ -637,6 +643,7 @@ def build_demo_home(work: Path) -> tuple[Path, dict]:
     attributes = {k: v for k, v in baseline['attributes'].items() if not k.startswith('plant.')}
     states[room['air']['co2']] = HIGH_CO2
     attributes[room['air']['co2']] = {'unit_of_measurement': 'ppm', 'device_class': 'carbon_dioxide'}
+    states.update({DISH['entity']: 'in_use', DISH['claimable']: 'off', DISH['cycles']: 3, DISH['rinse_aid']: 'off'})
     states[plant['sensors']['moisture']] = MOIST
     attributes[plant['sensors']['moisture']] = {'unit_of_measurement': '%', 'device_class': 'moisture'}
     weather = yaml.safe_load((DEMO / 'inputs/weather.yaml').read_text())['weather']
@@ -713,8 +720,8 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
     c.until('P0 the index names the seven kinds of four producers',
             lambda: (sorted((ha.attr(KIND_INDEX, 'kinds') or {})), sorted(ha.attr(KIND_INDEX, 'producers') or [])),
             lambda v: v == (KINDS, sorted(PRODUCERS)), f'{len(KINDS)} kinds, producers {sorted(PRODUCERS)}', timeout=60)
-    c.result('P0 the hub carries the index and the file kinds.json lists the same kinds',
-             bool(ha.attr(HUB, 'kinds_index')) and sorted(kinds) == KINDS, 'same seven kinds',
+    c.result('P0 the hub carries the index (its count) and kinds.json lists the same seven kinds',
+             str(ha.attr(HUB, 'kinds_index')) == str(len(KINDS)) and sorted(kinds) == KINDS, f'kinds_index {len(KINDS)}, same kinds',
              (ha.attr(HUB, 'kinds_index'), sorted(kinds)))
     c.until('P0 the Ramka producer is its own: component ramka, a list', lambda: (ha.attr(RAMKA, 'component'), ha.attr(RAMKA, 'notices')),
             lambda v: v == ('ramka', []), "component ramka, notices []", timeout=60)
@@ -730,9 +737,9 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
             lambda i: i and i.get('vars', {}).get('value') == HIGH_CO2 and i.get('page') == 'air',
             f'{air_key} with the value {HIGH_CO2}', timeout=60)
     c.result('C1b both limits at their default: the Ramka high limit and the climate-air poor limit',
-             float(ha.get('input_number.ramka_air_co2_high')['state']) == 1200 and float(ha.get(POOR)['state']) == 1200,
+             float(ha.get(AIR_HIGH)['state']) == 1200 and float(ha.get(POOR)['state']) == 1200,
              'ramka co2 high 1200, climate-air poor 1200',
-             (ha.get('input_number.ramka_air_co2_high'), ha.get(POOR)))
+             (ha.get(AIR_HIGH), ha.get(POOR)))
     c.result('C2 the co2_high notice validates against its kind', not valid(CLIMATE, co2_id), 'no problems', valid(CLIMATE, co2_id))
     since = (produced_one(ha, CLIMATE, co2_id) or {}).get('since')
     c.until('C3 the hub lists it at glance, nothing dropped', lambda: (c.hub(co2_id), ha.attr(HUB, 'dropped')),
@@ -780,13 +787,25 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
                      WIND in [n['id'] for n in c.notices()]),
             lambda v: wind_since is not None and v == (wind_since, [WIND], True), f'since {wind_since} kept, held [{WIND}], listed by the hub')
 
-    # The Ramka's producer is a real one here (ng on) but each of its kinds waits for a delay (the charger
-    # 30 minutes, a contact its open_limit, the dishwasher needs a rinse aid entity): it holds no notice
-    # while the tablet charges, and the hub reads it all the same.
+    # The Ramka's producer is a real one here (ng on). The tablet is charging and the dishwasher is running:
+    # no notice, and the hub reads it all the same. Then the dishwasher finishes with its rinse aid low (its
+    # rule has no delay), raising ramka.dishwasher_rinse_aid through the hub; ending the cause removes it.
     c.until('R1 the Ramka producer is read by the hub with no notice: the tablet is charging',
             lambda: (ha.attr(RAMKA, 'component'), ha.attr(RAMKA, 'notices'), ha.attr(HUB, 'dropped'),
                      [n['id'] for n in c.notices() if n.get('id', '').startswith('ramka.')]),
             lambda v: v == ('ramka', [], [], []), 'component ramka, notices [], nothing dropped, no ramka notice in the hub')
+    set_state(DISH['entity'], 'program_ended')
+    set_state(DISH['rinse_aid'], 'on')
+    c.until('R2 the dishwasher finished with its rinse aid low: ramka.dishwasher_rinse_aid',
+            lambda: [n.get('id') for n in produced(ha, RAMKA)], lambda ids: ids == [DISH_ID], f'[{DISH_ID}]')
+    c.result('R3 the ramka notice validates against its kind', not valid(RAMKA, DISH_ID), 'no problems', valid(RAMKA, DISH_ID))
+    c.until('R4 the hub lists it at glance, nothing dropped', lambda: (c.hub(DISH_ID), ha.attr(HUB, 'dropped')),
+            lambda v: v[0] is not None and v[0]['attention'] == 'glance' and v[0]['hidden'] is False and v[1] == [],
+            'hub attention glance, shown, dropped []')
+    set_state(DISH['rinse_aid'], 'off')
+    c.until('R5 the cause ends: the notice leaves the producer and the hub',
+            lambda: ([n.get('id') for n in produced(ha, RAMKA)], DISH_ID in [n['id'] for n in c.notices()]),
+            lambda v: v == ([], False), 'gone from both')
 
     # Every notice the hub shows is valid; every producer is read.
     problems = [p for n in c.notices() for p in validate_notice(n, kinds)]
