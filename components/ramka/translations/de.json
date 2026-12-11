@@ -1039,7 +1039,9 @@
       "quiet_title": "Leise",
       "until": "bis {time}",
       "until_end": "Ausgeblendet, bis es vorbei ist",
-      "stale": "Daten veraltet"
+      "stale": "Daten veraltet",
+      "respond_failed": "Antwort nicht gesendet",
+      "respond_timeout": "Keine Antwort vom Mitteilungsdienst"
     },
     "ambient": {
       "controls": "Bedienung",
@@ -1353,7 +1355,7 @@
   "notice": {
     "charger": {
       "title": "Tablet lädt nicht",
-      "body": "Das Tablet lädt seit 30 Minuten nicht, oder sein Akku ist unter 20 %. Akku {battery} %.",
+      "body": "Das Tablet hat seit 30 Minuten kein Ladegerät angeschlossen, oder sein Akku ist so lange unter 20 %. Akku {battery} %.",
       "short": "Ladegerät, {battery} %"
     },
     "contact_open": {

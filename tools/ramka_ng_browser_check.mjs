@@ -83,10 +83,11 @@ export function matrix() {
   // The centre's five notices are taller than the wall tablet's WebView: its card shows the scroll
   // cue (.card.more) there, and none in portrait, where it fits.
   const CUE = ".sheet.on .card.more";
+  // The wind notice's line names its reason (`because`, translated by the hub's strings) in its meta.
+  const PARTS = '[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale,.wl[data-key="weather.wind"] .tm .rs';
   for (const s of CENTRE_SIZES) {
     const [width, height] = size(s);
-    const cue = height < 1000 ? { expect: `[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale,${CUE}` }
-      : { expect: "[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale", absent: CUE };
+    const cue = height < 1000 ? { expect: `${PARTS},${CUE}` } : { expect: PARTS, absent: CUE };
     const centre = { sheet: "attn", ...cue };
     for (const [mode, theme] of Object.entries(THEMES)) {
       cases.push({ name: `centre-hub-${mode}-${s}`, query: { ...dash, theme, ...hub("centre"), ...centre }, width, height });

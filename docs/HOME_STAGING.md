@@ -193,8 +193,8 @@ Ramka NG's notice centre (SPEC-078) has its scenes in the catalog's browser chec
 each at 1100x680 and 820x1180 with a fictional hub:
 
 - `centre-hub-{night,day}`, `centre-hub-pl-night`, `centre-legacy-{night,day}`: the centre open in hub
-  mode (three active notices from three components, one with a long title, one stale; one quiet; one
-  hidden), in Polish, and in legacy mode;
+  mode (three active notices from three components, one with a long title, one stale and naming its
+  reason; one quiet; one hidden), in Polish, and in legacy mode;
 - `centre-hub-pressed`: a line right after a tap on Later, its buttons disabled;
 - `warnings-sheet-hub`: the weather notice tapped, the `warnings` sheet with the wind and two warnings;
 - `header-hub-{one,many,bell}`: the pill with one and with several notices, the bell with only a hidden

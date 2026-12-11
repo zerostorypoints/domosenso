@@ -10,7 +10,7 @@
     "notice.dry.title": "{plant} wymaga podlania"
   },
   "ramka": {
-    "notice.charger.body": "Tablet nie ładuje się od 30 minut albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
+    "notice.charger.body": "Od 30 minut tablet nie ma podłączonej ładowarki albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
     "notice.charger.short": "Ładowarka, {battery} %",
     "notice.charger.title": "Tablet się nie ładuje",
     "notice.contact_open.body": "{name}: otwarte od ponad {minutes} min.",

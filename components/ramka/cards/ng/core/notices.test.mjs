@@ -1,7 +1,7 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "./context.js";
-import { loadStrings, stringsNow, stringsUrl, hubMode, textOf, hubItems, centreParts, respond, clearStrings } from "./notices.js";
+import { loadStrings, stringsNow, stringsUrl, hubMode, textOf, hubItems, centreParts, respond, clearStrings, coveredFamilies, legacyFamily } from "./notices.js";
 
 const URL_TEMPLATE = "/local/domosenso/notices/<lang>.json";
 const EN = {
@@ -45,12 +45,12 @@ const notice = (id, o = {}) => {
 const CO2 = notice("climate-air.co2_high/room:living_room", { text: { title_key: "notice.co2_high.title", body_key: "notice.co2_high.body", short_key: "notice.co2_high.short", vars: { room: "Living room", value: 1240, limit: 1200 } } });
 const DRY = notice("plants.dry/plant:monstera", { severity: "info", actions: [{ id: "open", type: "open", page: "plants" }], text: { title_key: "notice.dry.title", body_key: "notice.dry.body", vars: { plant: "Monstera" } } });
 
-const ctxOf = (notices, { lang = "en", index = 7, state = String(notices.length), config = {}, calls } = {}) => makeContext({
+const ctxOf = (notices, { lang = "en", index = 7, state = String(notices.length), config = {}, calls, items = [] } = {}) => makeContext({
   hass: {
     language: lang,
     states: {
       "sensor.domosenso_notices": { state, attributes: { component: "notices", notices, dropped: [], kinds_index: index } },
-      "sensor.r_attention": { state: "0", attributes: { items: [] } },
+      "sensor.r_attention": { state: String(items.length), attributes: { items } },
     },
     callService: (d, s, data) => { calls?.push([d, s, data]); return Promise.resolve(); },
   },
@@ -135,7 +135,7 @@ test("the pill's items are the notices not hidden and at least glance, in the hu
   assert.deepEqual(items.map((i) => i.key), [loud.id, CO2.id, DRY.id]);
   const [, co2] = items;
   assert.deepEqual({ ...co2, notice: undefined }, {
-    key: CO2.id, icon: "mdi:molecule-co2", label: "Living room CO₂ 1240", title: "CO₂ is high in Living room", body: "Living room: 1240 ppm, limit 1200.",
+    key: CO2.id, icon: "mdi:molecule-co2", label: "Living room CO₂ 1240", title: "CO₂ is high in Living room", body: "Living room: 1240 ppm, limit 1200.", reasons: [],
     page: "air", sheet: undefined, since: CO2.since, stale: false, until: null, cls: "condition", notice: undefined,
   });
   assert.equal(co2.notice, CO2);
@@ -239,7 +239,8 @@ test("a new index version fetches the strings again; a failed fetch gives null",
   failing = true;
   assert.equal(await loadStrings(url, 8), null);
   assert.equal(fetched.length, 2);
-  assert.equal(stringsNow(url, 8), null);
+  assert.equal(stringsNow(url, 8), a, "a failed newer load keeps the last loaded strings");
+  assert.equal(stringsNow("/local/domosenso/notices/pl.json", 8), null, "a URL never loaded: none");
   assert.equal(await loadStrings(url, 8), null, "a failure is not fetched again at once");
   assert.equal(fetched.length, 2);
   failing = false;
@@ -308,8 +309,65 @@ test("while a newer index's strings load, the last loaded strings stay in use; a
   loadStrings(never, 8);
   assert.equal(stringsNow(never, 8), null);
   assert.equal(hubMode(ctxOf([CO2], { lang: "pl", index: 8 })), false);
-  // A failed newer load is legacy mode (SPEC-078: a failed load is legacy mode).
+  // A failed newer load keeps the last loaded strings: still hub mode, not legacy.
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
   assert.equal(await loadStrings(url, 9), null);
-  assert.equal(stringsNow(url, 9), null);
+  assert.equal(stringsNow(url, 9), NEXT);
+  assert.equal(hubMode(ctxOf([CO2], { index: 9 })), true);
+  // A first load that fails, with nothing loaded before for the URL: legacy mode.
+  assert.equal(await loadStrings(never, 9), null);
+  assert.equal(hubMode(ctxOf([CO2], { lang: "pl", index: 9 })), false);
+});
+
+// SPEC-078, "The legacy items a producer does not yet stand for": in hub mode a legacy attention item
+// stays while the hub's strings hold no entry for the component that owns its family.
+const LEGACY = {
+  air: { key: "air_office", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Office", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T18:30:00Z" },
+  plant: { key: "plant_fern", icon: "mdi:watering-can", label_key: "ng.attention.plant", vars: { plant: "Fern", room: "" }, page: "plants", sheet: null, since: "2026-12-06T18:00:00Z" },
+  weather: { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.weather", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T17:00:00Z" },
+  charger: { key: "charger", icon: "mdi:battery-alert", label_key: "ng.attention.charger", vars: { battery: 12 }, page: null, sheet: "status", since: "2026-12-06T16:00:00Z" },
+  contact: { key: "contact_terrace_door", icon: "mdi:door-open", label_key: "ng.attention.contact", vars: { name: "Terrace door", minutes: 10 }, page: "status", sheet: null, since: "2026-12-06T16:30:00Z" },
+  dish: { key: "dishwasher", icon: "mdi:dishwasher-alert", label_key: "ng.attention.dishwasher", vars: {}, page: "status", sheet: null, since: "2026-12-06T16:40:00Z" },
+};
+
+test("a legacy item's family is the component whose producer stands for it", () => {
+  assert.deepEqual(Object.values(LEGACY).map((i) => legacyFamily(i.key)), ["climate-air", "plants", "weather", "ramka", "ramka", "ramka"]);
+  assert.equal(legacyFamily("weatherish"), null);
+  assert.equal(legacyFamily(undefined), null);
+  assert.deepEqual([...coveredFamilies({ "climate-air": {}, plants: {}, weather: {}, ramka: {} })].sort(), ["climate-air", "plants", "ramka", "weather"]);
+  assert.deepEqual([...coveredFamilies({ plants: {}, other: {} })], ["plants"]);
+  assert.deepEqual([...coveredFamilies(null)], []);
+});
+
+test("hub mode keeps the legacy items of a family whose owner has no strings at the hub, after the hub's", async () => {
+  const items = Object.values(LEGACY);
+  // All four owners present: the hub only.
+  const all = await ready(ctxOf([CO2], { items }));
+  const FOUR = { ...EN, weather: { "notice.wind.title": "Wind" } };
+  clearStrings();
+  globalThis.fetch = async () => ({ ok: true, json: async () => FOUR });
+  await ready(all);
+  assert.deepEqual(hubItems(all).map((i) => i.key), [CO2.id]);
+  // EN has climate-air, plants and ramka but no weather: the legacy weather item is kept, not the others.
+  clearStrings();
+  globalThis.fetch = async () => ({ ok: true, json: async () => EN });
+  const some = await ready(ctxOf([CO2, DRY], { items }));
+  const active = hubItems(some);
+  assert.deepEqual(active.map((i) => i.key), [CO2.id, DRY.id, "weather"]);
+  const kept = active[2];
+  assert.equal(kept.label, "Weather warning");
+  assert.equal(kept.title, "Weather warning");
+  assert.equal(kept.sheet, "warnings");
+  assert.equal(kept.since, LEGACY.weather.since);
+  assert.equal(kept.cls, undefined, "drawn as a legacy item: no Later or Dismiss");
+  assert.equal(kept.notice, null);
+  assert.deepEqual(centreParts(some).active.map((i) => i.key), [CO2.id, DRY.id, "weather"]);
+  // None present: every legacy item, in the order they started, after the hub's.
+  clearStrings();
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ other: {} }) });
+  const none = await ready(ctxOf([CO2], { items }));
+  assert.deepEqual(hubItems(none).map((i) => i.key), [CO2.id, "charger", "contact_terrace_door", "dishwasher", "weather", "plant_fern", "air_office"]);
+  assert.equal(hubItems(none)[1].label, "Charger");
+  // Legacy mode is unchanged: no hub items at all.
+  assert.deepEqual(hubItems(ctxOf([CO2], { items, index: null })), []);
 });

@@ -921,9 +921,28 @@ and `weather` from their own limits.
 - `sensor.<p>_attention` is unchanged and keeps serving homes without the hub.
 - With the hub, Ramka NG's pill, rail dots and attention list read the hub (config keys `notices`,
   `notices_respond`, `notices_strings`): the list becomes the notice centre with active, quiet and
-  hidden notices, and a condition offers Later (the hub's 15-minute snooze) and Dismiss. Without the
-  hub nothing changes, except that the weather attention item now opens the `warnings` sheet (the
-  wind level, then the official warnings), which it named before and nothing registered.
+  hidden notices, and a condition offers Later (the hub's 15-minute snooze) and Dismiss. A line names
+  its reasons (`because`, translated). A response the hub rejects or does not show within 30 seconds
+  gives the line its buttons back and says so in a toast.
+- Dismiss counts as a strike at the hub (as does `not_useful`; Later does not). When a kind's strikes
+  reach the hub's `strikes` input (default 3), the kind is `silent` for good: its notices no longer
+  light the pill or a rail dot and stand in the centre's Quiet part, under the bell when no pill shows,
+  until `script.domosenso_notice_set_policy` is called for the kind, which clears its strikes. A
+  `critical` notice is not lowered by strikes (`components/notices/README.md`).
+- While the hub's strings hold no entry for the component that owns a family of legacy items, those
+  items stay in hub mode, after the hub's notices and without Later or Dismiss: the CO₂ items
+  (`climate-air`), the plant items (`plants`), the weather item (`weather`), the charger, contact and
+  dishwasher items (`ramka`).
+- The producers judge their owners' lists: a room the Ramka's `air` list watches but whose home room
+  gives no `air.co2`, or a plant the Ramka lists but the plants component has no `min_moisture` for,
+  raises nothing once its owner's producer is present. Check both lists when adding the hub.
+- Without the hub, Ramka NG changes only here: the weather attention item opens the `warnings` sheet
+  (the wind level, then the official warnings), which it named before and nothing registered; the
+  plant item's icon is the leaf, not the alert triangle; an item whose page is not available on that
+  screen has no Show button, and alone in the pill it opens the list; the list's buttons are 44 px tall
+  (they were about 43).
+- During the weather producer's 15-minute hold the `warnings` sheet, with neither a wind line nor a
+  warning, shows the hub's weather notices (title and body).
 
 ### Photos
 

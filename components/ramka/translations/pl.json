@@ -1039,7 +1039,9 @@
       "quiet_title": "Ciche",
       "until": "do {time}",
       "until_end": "Ukryte, dopóki nie minie",
-      "stale": "dane nieaktualne"
+      "stale": "dane nieaktualne",
+      "respond_failed": "Nie wysłano odpowiedzi",
+      "respond_timeout": "Brak odpowiedzi systemu powiadomień"
     },
     "ambient": {
       "controls": "Kontrolki",
@@ -1353,7 +1355,7 @@
   "notice": {
     "charger": {
       "title": "Tablet się nie ładuje",
-      "body": "Tablet nie ładuje się od 30 minut albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
+      "body": "Od 30 minut tablet nie ma podłączonej ładowarki albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
       "short": "Ładowarka, {battery} %"
     },
     "contact_open": {

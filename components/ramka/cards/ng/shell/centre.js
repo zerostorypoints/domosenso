@@ -1,13 +1,16 @@
 // The notice centre (SPEC-078): the attention list (`attn` sheet) in hub mode. Three parts, each with
 // its title and left out when empty: active (the pill's notices), quiet (silent) and hidden
-// (dismissed or snoozed). A line is a chip with the icon, the title, the body under it, the time it
-// started (a stale notice marked), then its buttons: what leads to it (its page, or its sheet when
-// registered) and, for a notice of class `condition` that is not hidden, Later (`snooze`, the hub's
-// 15 minutes) and Dismiss (`dismiss`). A hidden line has no buttons and says until when: the
+// (dismissed or snoozed). A line is a chip with the icon, the title, the body under it, its reasons
+// (`because`, translated) and the time it started (a stale notice marked), then its buttons: what
+// leads to it (its page, or its sheet when registered) and, for a notice of class `condition` that is
+// not hidden, Later (`snooze`, the hub's 15 minutes) and Dismiss (`dismiss`). A legacy item kept in
+// hub mode (core/notices.js) is a line without Later and Dismiss. A hidden line has no buttons and says until when: the
 // snooze's end, or that it is hidden until it ends.
 //
 // A tapped line's buttons are disabled at once, until that notice's hub block changes, the notice
-// leaves the list, the call is rejected, or PRESS_MS pass. Everything from Home Assistant (the texts, the icon, the ids) is escaped here.
+// leaves the list, the call is rejected, or PRESS_MS pass; a rejected call and one the hub did not
+// show by then each say so in a toast (the app's, ctx.toast). Everything from Home Assistant (the
+// texts, the icon, the ids) is escaped here.
 import { formatDate } from "../../lib/i18n.js";
 import { esc } from "../widgets/base.js";
 import { mdiIcon } from "./icons.js";
@@ -46,7 +49,7 @@ function lineHtml(ctx, item, part, { busy, hasSheet, hasPage }) {
   const meta = [whenText(ctx, item.since)];
   if (hidden) meta.push(item.until ? ctx.t("ng.attention.until", { time: whenText(ctx, item.until) }) : ctx.t("ng.attention.until_end"));
   const stale = item.stale ? `<span class="stale">${esc(ctx.t("ng.attention.stale"))}</span>` : "";
-  const tm = meta.filter(Boolean).map(esc).join(" · ");
+  const tm = [...(item.reasons ?? []).map((r) => `<span class="rs">${esc(r)}</span>`), ...meta.filter(Boolean).map(esc)].join(" · ");
   const off = busy.has(item.key) ? " disabled" : "";
   const buttons = hidden ? "" : openButton(ctx, item, { hasSheet, hasPage }) + (item.cls === "condition"
     ? RESPONSES.map(([r, key]) => `<button class="btn" data-respond="${r}"${off}>${esc(ctx.t(key))}</button>`).join("") : "");
@@ -63,6 +66,9 @@ export function centreHtml(ctx, opts) {
 
 // A tapped line waits this long at most for the hub to show the response; then its buttons come back.
 export const PRESS_MS = 30000;
+// How long the toast that a response failed stays.
+const TOAST_MS = 6000;
+const tell = (ctx, key) => ctx.toast?.({ key: "notice-respond", icon: "alert", text: ctx.t(key), ms: TOAST_MS });
 
 // The centre in `host`: draw(ctx) redraws; the host's clicks on Later and Dismiss respond.
 export function centreOf(host, { hasSheet, hasPage, getCtx }) {
@@ -79,12 +85,17 @@ export function centreOf(host, { hasSheet, hasPage, getCtx }) {
     const { active, quiet } = centreParts(ctx);
     const item = [...active, ...quiet].find((i) => i.key === key);
     if (!item) return;
-    const timer = setTimeout(() => { if (busy.get(key)?.timer === timer) { busy.delete(key); draw(); } }, PRESS_MS);
+    const timer = setTimeout(() => {
+      if (busy.get(key)?.timer !== timer) return;
+      busy.delete(key);
+      draw();
+      tell(getCtx(), "ng.attention.respond_timeout");
+    }, PRESS_MS);
     busy.set(key, { hub: hubText(item), timer });
     draw();
     let call;
     try { call = respond(ctx, item, b.dataset.respond); } catch (err) { call = Promise.reject(err); }
-    call.catch(() => { if (busy.get(key)?.timer === timer) { release(key); draw(); } });
+    call.catch(() => { if (busy.get(key)?.timer === timer) { release(key); draw(); tell(getCtx(), "ng.attention.respond_failed"); } });
   };
   host.addEventListener("click", onClick);
   return {

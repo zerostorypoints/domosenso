@@ -637,9 +637,9 @@ test("the notices strings: loaded for the hub's kinds_index, again when it chang
 const HUB_CONFIG = { ...CONFIG, notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
   notices_strings: "/local/domosenso/notices/<lang>.json" };
 const hubState = (notices) => st(notices.filter((n) => !n.hub.hidden).length, { component: "notices", notices, dropped: [], kinds_index: NOTICES_INDEX });
-async function hubApp(notices, { ui = "dashboard", page = "home", items = [] } = {}) {
+async function hubApp(notices, { ui = "dashboard", page = "home", items = [], strings = NOTICES_EN } = {}) {
   clearStrings();
-  globalThis.fetch = async () => ({ ok: true, json: async () => NOTICES_EN });
+  globalThis.fetch = async () => ({ ok: true, json: async () => strings });
   const hass = hassOf({ ui, page, items, over: { "sensor.domosenso_notices": hubState(notices) } });
   const app = appOf(hass, HUB_CONFIG);
   await new Promise((r) => setTimeout(r, 0));
@@ -665,6 +665,20 @@ test("the pill and the rail dots come from the hub in hub mode", async () => {
   assert.equal($(one.app, ".attn .lbl").textContent, "Living room CO₂ 1240");
   click($(one.app, ".attn"));
   assert.deepEqual(writes(one.hass), [["input_text.r_page", "air"]]);
+});
+
+test("hub mode: a legacy item whose owner has no producer here is counted beside the hub's notices", async () => {
+  // The strings without climate-air: the legacy CO2 item stays; the legacy weather item does not (weather is there).
+  const { "climate-air": _, ...noAir } = NOTICES_EN;
+  const { app } = await hubApp([WIND_N], { items: [CO2, WIND], strings: noAir });
+  assert.equal($(app, ".attn .lbl").textContent, "2 alerts");
+  click($(app, ".attn"));
+  assert.deepEqual([...app.shadowRoot.querySelectorAll('.sheet [data-part="active"] .wl')].map((l) => l.dataset.key), ["weather.wind", "air_office"]);
+  assert.equal($(app, '.sheet .wl[data-key="air_office"] [data-respond]'), null, "a legacy line: no Later or Dismiss");
+  app.remove();
+  const all = await hubApp([WIND_N], { items: [CO2, WIND] });
+  assert.equal($(all.app, ".attn .lbl").textContent, "Wind 64 km/h", "every owner present: the hub only");
+  all.app.remove();
 });
 
 test("without a hub the header's markup is today's", () => {

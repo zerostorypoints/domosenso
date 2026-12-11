@@ -132,6 +132,57 @@ test("a tapped line comes back after 30 s when the hub never shows the response"
   assert.equal(PRESS_MS, 30000);
 });
 
+test("a rejected response and one the hub never shows each say so in a toast; one the hub shows does not", async (t) => {
+  const toasts = [];
+  const withToast = (hass) => Object.assign(ctxOf(hass), { toast: (x) => toasts.push(x) });
+  let fail;
+  const rejecting = mount("attn", withToast(hassOf(NOTICES, { callService: () => new Promise((_, r) => { fail = r; }) }))).host;
+  lineOf(rejecting, CO2).querySelector('[data-respond="dismiss"]').click();
+  assert.deepEqual(toasts, []);
+  fail(new Error("no"));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].text, "Answer not sent");
+  assert.ok(toasts[0].ms > 0 && toasts[0].key, "a keyed toast that goes by itself");
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  toasts.length = 0;
+  const hass = hassOf(NOTICES);
+  const { host, handle } = mount("attn", withToast(hass));
+  lineOf(host, CO2).querySelector('[data-respond="snooze"]').click();
+  t.mock.timers.tick(PRESS_MS);
+  assert.deepEqual(toasts.map((x) => x.text), ["No answer from the notices hub"]);
+  // Shown by the hub before the time is up: no toast.
+  toasts.length = 0;
+  lineOf(host, WIND).querySelector('[data-respond="snooze"]').click();
+  const shown = NOTICES.map((n) => (n.id === WIND ? { ...n, hub: { ...n.hub, hidden: true, hidden_until: "2026-12-06T21:00:00Z" } } : n));
+  handle.update(withToast({ ...hass, states: { ...hass.states, "sensor.domosenso_notices": st(shown.length, { ...hass.states["sensor.domosenso_notices"].attributes, notices: shown }) } }));
+  t.mock.timers.tick(PRESS_MS);
+  assert.deepEqual(toasts, []);
+});
+
+test("a line's meta names its reasons from the hub's strings; a reason without a string shows nothing", () => {
+  const meta = (notices) => lineOf(mount("attn", ctxOf(hassOf(notices))).host, WIND).querySelector(".tm").textContent;
+  const ctx = ctxOf(hassOf());
+  const when = whenText(ctx, NOTICES.find((n) => n.id === WIND).since);
+  assert.equal(meta(NOTICES), `Strong wind · ${when} · data out of date`);
+  const gale = NOTICES.map((n) => (n.id === WIND ? { ...n, because: ["gale"], hub: { ...n.hub, stale: false } } : n));
+  assert.equal(meta(gale), `Gale · ${when}`);
+  const unknown = NOTICES.map((n) => (n.id === WIND ? { ...n, because: ["hurricane", 5], hub: { ...n.hub, stale: false } } : n));
+  assert.equal(meta(unknown), when);
+  const none = NOTICES.map((n) => (n.id === WIND ? { ...n, because: undefined, hub: { ...n.hub, stale: false } } : n));
+  assert.equal(meta(none), when);
+  // Escaped like every text from Home Assistant.
+  const evil = { ...EN, weather: { ...EN.weather, "notice.wind.because.gale": "<img src=x>" } };
+  globalThis.fetch = async () => ({ ok: true, json: async () => evil });
+  clearStrings();
+  return loadStrings(URL_EN, NOTICES_INDEX).then(() => {
+    const line = lineOf(mount("attn", ctxOf(hassOf(gale))).host, WIND);
+    assert.equal(line.querySelector("img"), null);
+    assert.ok(line.querySelector(".tm").textContent.startsWith("<img src=x>"));
+  });
+});
+
 test("a hidden line shows until when, and no buttons", () => {
   const ctx = ctxOf(hassOf());
   const { host } = mount("attn", ctx);
@@ -196,10 +247,31 @@ test("the warnings sheet lists every warning with its level's colour and end", (
   assert.match(lines[2].querySelector(".chip").getAttribute("style"), /--c: #f5c542/i);
   assert.match(lines[1].querySelector(".tm").textContent, /^until (\S+ )?\d\d:\d\d$/);
   assert.equal(lines[2].querySelector(".tm"), null, "no end, no line for it");
-  assert.deepEqual(handle.entities.sort(), ["sensor.weather_warnings", "sensor.weather_wind_level"]);
+  assert.deepEqual(handle.entities.sort(), ["sensor.domosenso_notices", "sensor.weather_warnings", "sensor.weather_wind_level"]);
   // A breezy wind has no line; legacy mode (no hub) still lists the warnings.
   const calm = mount("warnings", ctxOf(hassOf(NOTICES, { hub: false, over: { ...over, "sensor.weather_wind_level": st("breezy", { speed: 20 }) } }))).host;
   assert.deepEqual([...calm.querySelectorAll(".wl b")].map((b) => b.textContent), ["Thunderstorm", "Heavy rain"]);
+});
+
+test("the warnings sheet during the weather producer's hold: empty sources, the hub's weather notice as its line", () => {
+  // The wind level back to breezy and no warning listed, while the hub still holds weather.wind.
+  const over = { "sensor.weather_warnings": st("0", { warnings: [] }), "sensor.weather_wind_level": st("breezy", { speed: 20 }) };
+  const ctx = ctxOf(hassOf(NOTICES, { over }));
+  const { host, handle } = mount("warnings", ctx);
+  const wind = hubItems(ctx).find((i) => i.key === WIND);
+  const lines = [...host.querySelectorAll(".wl")];
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].dataset.kind, "notice");
+  assert.equal(lines[0].querySelector("b").textContent, wind.title);
+  assert.equal(lines[0].querySelector(".bd").textContent, wind.body);
+  assert.ok(handle.entities.includes("sensor.domosenso_notices"), "it follows the hub too");
+  // A source line present: the notice is not drawn twice.
+  const gale = mount("warnings", ctxOf(hassOf(NOTICES, { over: { ...over, "sensor.weather_wind_level": st("gale", { speed: 64 }) } }))).host;
+  assert.deepEqual([...gale.querySelectorAll(".wl")].map((l) => l.dataset.kind), ["wind"]);
+  // Without the hub, or without a weather notice in it: empty as before.
+  assert.equal(mount("warnings", ctxOf(hassOf(NOTICES, { hub: false, over }))).host.querySelectorAll(".wl").length, 0);
+  const noWeather = NOTICES.filter((n) => !n.kind.startsWith("weather."));
+  assert.equal(mount("warnings", ctxOf(hassOf(noWeather, { over }))).host.querySelectorAll(".wl").length, 0);
 });
 
 test("a sheet's buttons are at least the touch size; the icons of a plant notice and the weather warnings are drawn", () => {
