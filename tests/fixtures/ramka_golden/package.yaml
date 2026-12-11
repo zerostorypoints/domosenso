@@ -1276,19 +1276,22 @@ template:
   # the hub's notices that are not hidden: alarm, else interrupt, else none (glance and silent wake
   # nothing); `count` is the notices at interrupt or above. automation.ramka_notice_wake lights a
   # dark screen when it rises or grows; ramka_presence_off keeps the screen lit while it is alarm.
-  # Without the notices hub it stays none. Plain Jinja only (state_attr, mapping tests): a notice
-  # that is no mapping, or has no hub block, counts as nothing.
+  # Without the notices hub it stays none. While the hub entity exists but is unavailable or unknown
+  # (a restart of the hub, an outage) it keeps its last state and count, so an alarm the card keeps
+  # on screen through the outage keeps the screen lit too; on its first evaluation it is none. Plain
+  # Jinja only (states, state_attr, this, mapping tests): a notice that is no mapping, or has no hub
+  # block, counts as nothing.
   - sensor:
       - name: "Ramka notice demand"
         unique_id: ramka_notice_demand
         default_entity_id: sensor.ramka_notice_demand
         icon: mdi:bell-ring-outline
         state: >-
-          {% set ns = namespace(alarm=0, interrupt=0) %}{% set notices = state_attr('sensor.domosenso_notices', 'notices') %}{% if notices is iterable and notices is not string and notices is not mapping %}{% for n in notices %}{% if n is mapping and n.hub is mapping and n.hub.hidden is not true %}{% if n.hub.attention == 'alarm' %}{% set ns.alarm = ns.alarm + 1 %}{% elif n.hub.attention == 'interrupt' %}{% set ns.interrupt = ns.interrupt + 1 %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ 'alarm' if ns.alarm else ('interrupt' if ns.interrupt else 'none') }}
+          {% if states.sensor.domosenso_notices is not none and states('sensor.domosenso_notices') in ['unavailable', 'unknown'] and this is defined and this.state in ['none', 'interrupt', 'alarm'] %}{{ this.state }}{% else %}{% set ns = namespace(alarm=0, interrupt=0) %}{% set notices = state_attr('sensor.domosenso_notices', 'notices') %}{% if notices is iterable and notices is not string and notices is not mapping %}{% for n in notices %}{% if n is mapping and n.hub is mapping and n.hub.hidden is not true %}{% if n.hub.attention == 'alarm' %}{% set ns.alarm = ns.alarm + 1 %}{% elif n.hub.attention == 'interrupt' %}{% set ns.interrupt = ns.interrupt + 1 %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ 'alarm' if ns.alarm else ('interrupt' if ns.interrupt else 'none') }}{% endif %}
         attributes:
           component: ramka
           count: >-
-            {% set ns = namespace(alarm=0, interrupt=0) %}{% set notices = state_attr('sensor.domosenso_notices', 'notices') %}{% if notices is iterable and notices is not string and notices is not mapping %}{% for n in notices %}{% if n is mapping and n.hub is mapping and n.hub.hidden is not true %}{% if n.hub.attention == 'alarm' %}{% set ns.alarm = ns.alarm + 1 %}{% elif n.hub.attention == 'interrupt' %}{% set ns.interrupt = ns.interrupt + 1 %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ ns.alarm + ns.interrupt }}
+            {% if states.sensor.domosenso_notices is not none and states('sensor.domosenso_notices') in ['unavailable', 'unknown'] and this is defined and this.state in ['none', 'interrupt', 'alarm'] %}{{ this.attributes.count | default(0) | int(0) }}{% else %}{% set ns = namespace(alarm=0, interrupt=0) %}{% set notices = state_attr('sensor.domosenso_notices', 'notices') %}{% if notices is iterable and notices is not string and notices is not mapping %}{% for n in notices %}{% if n is mapping and n.hub is mapping and n.hub.hidden is not true %}{% if n.hub.attention == 'alarm' %}{% set ns.alarm = ns.alarm + 1 %}{% elif n.hub.attention == 'interrupt' %}{% set ns.interrupt = ns.interrupt + 1 %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ ns.alarm + ns.interrupt }}{% endif %}
 
   # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.
   # Its local push channel can die while its sensors keep arriving over the webhook; then every
@@ -1944,7 +1947,8 @@ script:
   # Ramka, and only a page among the screens of sensor.ramka_screen; anything else does nothing.
   # screen_show acts only in mode ambient, so a show_controls queued between the mode change and
   # screen_show (the near zone, a tap) would leave the page unshown: the leave and the show run
-  # again, once, when input_select.ramka_ambient is not the page afterwards.
+  # again, once, unless the mode is ambient and the page shows afterwards (input_select.ramka_ambient;
+  # for music what screen_show sets for it, the music turn or the music face).
   ramka_notice_open:
     alias: "Ramka notice open"
     icon: mdi:bell-ring-outline
@@ -1975,7 +1979,11 @@ script:
                 screen: "{{ page }}"
           until:
             - condition: template
-              value_template: "{{ is_state('input_select.ramka_ambient', page) or repeat.index >= 2 }}"
+              value_template: >-
+                {{ repeat.index >= 2 or (is_state('input_select.ramka_mode', 'ambient') and (
+                   (is_state('input_boolean.ramka_music_turn', 'on') or is_state('input_boolean.ramka_ambient_music', 'on'))
+                   if page == 'music' else
+                   is_state('input_select.ramka_ambient', page))) }}
   ramka_swipe_down:
     alias: "Ramka swipe down"
     icon: mdi:gesture-swipe-down
@@ -3292,8 +3300,10 @@ automation:
               option: ambient
       - action: script.ramka_screen_on
         continue_on_error: true
-      # Nobody came within off_delay_s: sleep again as ramka_presence_off does (same conditions,
-      # same steps). Someone arriving ends the wait and leaves the screen to ramka_presence_off.
+      # Nobody came within off_delay_s: sleep again as ramka_presence_off does (its conditions and
+      # steps). Its trigger's `for` is here the radar condition's: nobody since before the wake; someone
+      # who left during the wait leaves the screen to ramka_presence_off's own timing. Never on the
+      # controls: someone is using them whom the radar misses.
       - wait_for_trigger:
           - trigger: state
             entity_id: binary_sensor.dining_ble_proxy_dining_presence
@@ -3314,6 +3324,13 @@ automation:
       - condition: state
         entity_id: binary_sensor.dining_ble_proxy_dining_presence
         state: "off"
+        for:
+          seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: controls
       - action: timer.cancel
         target:
           entity_id: timer.ramka_controls
@@ -3343,20 +3360,34 @@ automation:
       - wait_template: "{{ states('binary_sensor.dining_ble_proxy_dining_presence') in ['on', 'off'] }}"
         timeout: "00:02:00"
         continue_on_timeout: false
+      # Nobody: wait off_delay_s for an arrival, as if presence had dropped at the start; not under a
+      # notice at attention alarm on the classic Ramka (SPEC-080), which is woken at once below.
       - if:
           - condition: state
             entity_id: binary_sensor.dining_ble_proxy_dining_presence
             state: "off"
+          - condition: not
+            conditions:
+              - condition: state
+                entity_id: sensor.ramka_notice_demand
+                state: alarm
         then:
           - wait_template: "{{ is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on') }}"
             timeout:
               seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
             continue_on_timeout: true
+      # Wake for someone present, or (SPEC-080) for a notice at attention alarm on the classic Ramka:
+      # an alarm that rose across the restart is no rise for ramka_notice_wake.
       - choose:
           - conditions:
-              - condition: state
-                entity_id: binary_sensor.dining_ble_proxy_dining_presence
-                state: "on"
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                    state: "on"
+                  - condition: state
+                    entity_id: sensor.ramka_notice_demand
+                    state: alarm
             sequence:
               - if:
                   - condition: state
@@ -3375,9 +3406,14 @@ automation:
               - repeat:
                   sequence:
                     - if:
-                        - condition: state
-                          entity_id: binary_sensor.dining_ble_proxy_dining_presence
-                          state: "on"
+                        - condition: or
+                          conditions:
+                            - condition: state
+                              entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                              state: "on"
+                            - condition: state
+                              entity_id: sensor.ramka_notice_demand
+                              state: alarm
                       then:
                         - sequence:
                             - action: script.ramka_screen_on
@@ -3395,7 +3431,15 @@ automation:
                       value_template: "{{ screen_policy_delivered or repeat.index >= 24 }}"
               - if:
                   - condition: template
-                    value_template: "{{ not screen_policy_delivered and is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on') }}"
+                    value_template: "{{ not screen_policy_delivered }}"
+                  - condition: or
+                    conditions:
+                      - condition: state
+                        entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                        state: "on"
+                      - condition: state
+                        entity_id: sensor.ramka_notice_demand
+                        state: alarm
                 then:
                   - stop: "The screen client did not accept the startup policy after 24 attempts"
                     error: true

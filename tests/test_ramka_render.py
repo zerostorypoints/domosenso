@@ -41,12 +41,21 @@ def without_frontend_condition(package):
     for automation in package.get("automation") or []:
         if first(automation.get("conditions")):
             automation["conditions"] = automation["conditions"][1:]
-    # SPEC-080's alarm hold (macro no_alarm_hold): with a tablet NG screen an `and` of the `_frontend`
-    # condition and the demand's alarm; without one, the demand's alarm alone.
+    # SPEC-080's alarm hold (macro alarm_held): with a tablet NG screen an `and` of exactly the classic
+    # `_frontend` condition and the demand's alarm; without one, the demand's alarm alone. Nothing else
+    # is folded away.
+    classic = re.compile(r"\{\{ not is_state\('input_select\.\w+_ng_\w+_frontend', 'ng'\) \}\}")
+    alarm = re.compile(r"sensor\.\w+_notice_demand")
+
     def collapse(node):
         if isinstance(node, dict):
             inner = node.get("conditions")
-            if node.get("condition") == "and" and isinstance(inner, list) and len(inner) == 2 and first(inner):
+            if (node.get("condition") == "and" and isinstance(inner, list) and len(inner) == 2
+                    and isinstance(inner[0], dict) and set(inner[0]) == {"condition", "value_template"}
+                    and inner[0]["condition"] == "template" and classic.fullmatch(str(inner[0]["value_template"]))
+                    and isinstance(inner[1], dict) and set(inner[1]) == {"condition", "entity_id", "state"}
+                    and inner[1]["condition"] == "state" and inner[1]["state"] == "alarm"
+                    and alarm.fullmatch(str(inner[1]["entity_id"]))):
                 return collapse(inner[1])
             return {k: collapse(v) for k, v in node.items()}
         if isinstance(node, list):
@@ -328,8 +337,22 @@ def test_notice_open_leaves_the_controls_and_shows_the_page(demo):
         {"action": "input_select.select_option", "target": {"entity_id": "input_select.ramka_mode"}, "data": {"option": "ambient"}},
         {"action": "script.ramka_screen_show", "data": {"screen": "{{ page }}"}}]
     # Once more when a queued show_controls left screen_show nothing to do; never a third time.
-    assert loop["repeat"]["until"] == [{"condition": "template", "value_template":
-                                        "{{ is_state('input_select.ramka_ambient', page) or repeat.index >= 2 }}"}]
+    [until] = loop["repeat"]["until"]
+    assert until["condition"] == "template"
+    shown = {"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "air"}
+    cases = [("air", shown, 1, "True"),
+             ("air", {**shown, "input_select.ramka_mode": "controls"}, 1, "False"),  # page already set, mode lost
+             ("air", {**shown, "input_select.ramka_ambient": "climate"}, 1, "False"),
+             ("air", {"input_select.ramka_mode": "controls"}, 2, "True"),             # never a third pass
+             ("music", {"input_select.ramka_mode": "ambient", "input_boolean.ramka_ambient_music": "on"}, 1, "True"),
+             ("music", {"input_select.ramka_mode": "ambient", "input_boolean.ramka_music_turn": "on"}, 1, "True"),
+             ("music", {"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "music"}, 1, "False"),
+             ("music", {"input_select.ramka_mode": "controls", "input_boolean.ramka_ambient_music": "on"}, 1, "False")]
+    from types import SimpleNamespace
+    for page, states, index, expected in cases:
+        got = jinja2.Environment().from_string(until["value_template"]).render(
+            page=page, repeat=SimpleNamespace(index=index), is_state=lambda e, v: states.get(e) == v).strip()
+        assert got == expected, (page, states, index)
 
 
 def test_notice_open_without_a_player_still_turns_the_music_face_off(tmp_path):
@@ -346,10 +369,27 @@ def _demand(package):
     return sensor
 
 
-def _value(template, notices):
+class _HubStates:
+    """`states('id')` and `states.sensor.<object id>` (None for an entity that does not exist)."""
+
+    def __init__(self, hub_state):
+        self.hub_state = hub_state
+
+    def __call__(self, entity_id):
+        return self.hub_state if entity_id == "sensor.domosenso_notices" and self.hub_state else "unknown"
+
+    @property
+    def sensor(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(domosenso_notices=SimpleNamespace(state=self.hub_state) if self.hub_state else None)
+
+
+def _value(template, notices, hub_state="3", this=None):
     env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
     hub = {("sensor.domosenso_notices", "notices"): notices}
-    return env.from_string(template).render(state_attr=lambda e, a: hub.get((e, a)), states=lambda e: "unknown").strip()
+    extra = {} if this is None else {"this": this}
+    return env.from_string(template).render(state_attr=lambda e, a: hub.get((e, a)), states=_HubStates(hub_state),
+                                            **extra).strip()
 
 
 def test_the_demand_is_the_highest_attention_not_hidden(demo):
@@ -368,6 +408,28 @@ def test_the_demand_is_the_highest_attention_not_hidden(demo):
         assert _value(sensor["state"], notices) == state, notices
         assert _value(sensor["attributes"]["count"], notices) == count, notices
     assert sensor["attributes"]["component"] == "ramka"
+
+
+def test_the_demand_holds_through_a_hub_outage(demo):
+    """While the hub entity exists but is unavailable or unknown, the demand keeps its last state and
+    count (the card keeps an unacknowledged alarm on screen then); a missing hub, or a first evaluation
+    with the hub down, is none."""
+    from types import SimpleNamespace
+    sensor = _demand(demo["package.yaml"])
+    was = lambda state, count: SimpleNamespace(state=state, attributes={"count": count})
+    for down in ("unavailable", "unknown"):
+        for last, count in (("alarm", 2), ("interrupt", 1), ("none", 0)):
+            assert _value(sensor["state"], None, down, was(last, count)) == last, (down, last)
+            assert _value(sensor["attributes"]["count"], None, down, was(last, count)) == str(count), (down, last)
+        # the first evaluation: no previous state of its own
+        assert _value(sensor["state"], None, down, was("unknown", None)) == "none"
+        assert _value(sensor["attributes"]["count"], None, down, was("unknown", None)) == "0"
+        assert _value(sensor["state"], None, down) == "none"
+    # no hub entity at all: none, whatever it said before
+    assert _value(sensor["state"], None, None, was("alarm", 2)) == "none"
+    assert _value(sensor["attributes"]["count"], None, None, was("alarm", 2)) == "0"
+    # the hub back: computed again
+    assert _value(sensor["state"], [], "0", was("alarm", 2)) == "none"
 
 
 def _wake_condition(template, old, new):
@@ -409,9 +471,16 @@ def test_the_wake_sleeps_again_with_presence_offs_own_steps(demo):
     assert actions[2] == {"wait_for_trigger": [{"trigger": "state", "entity_id": radar, "to": "on"}],
                           "timeout": {"seconds": "{{ states('input_number.ramka_off_delay_s') | int(300) }}"},
                           "continue_on_timeout": True}
-    # The same conditions and the same steps as presence_off: nobody, not off, not an alarm.
-    assert actions[3:6] == off["conditions"]
-    assert actions[6:] == off["actions"]
+    # presence_off's conditions and steps: not off, not an alarm, nobody. The one difference: the radar
+    # condition carries presence_off's trigger `for` (nobody since before the wake). Then never on the
+    # controls.
+    not_off, hold, nobody, controls = actions[3:7]
+    assert [not_off, hold] == off["conditions"][:2]
+    assert {k: v for k, v in nobody.items() if k != "for"} == off["conditions"][2]
+    assert nobody["for"] == off["triggers"][0]["for"]
+    assert controls == {"condition": "not", "conditions": [
+        {"condition": "state", "entity_id": "input_select.ramka_mode", "state": "controls"}]}
+    assert actions[7:] == off["actions"]
     assert off["actions"][-1] == {"action": "script.ramka_screen_off"}
 
 
@@ -427,12 +496,24 @@ def test_presence_off_waits_for_an_alarm_and_for_nobody(demo):
         {"condition": "state", "entity_id": radar, "state": "off"}]
 
 
-def test_reconcile_after_start_keeps_an_alarm_lit(demo):
+def test_reconcile_after_start_wakes_for_an_alarm(demo):
+    """An alarm that rose across the restart is no rise for the wake: the start wakes the screen for it
+    as for someone present, with the same retry, skips the absence wait, and does not sleep under it."""
     reconcile = {a["id"]: a for a in demo["package.yaml"]["automation"]}["ramka_reconcile_after_start"]
-    [nobody] = [c["sequence"] for c in reconcile["actions"][2]["choose"] if c["conditions"][0].get("state") == "off"]
-    assert nobody[1] == {"condition": "not", "conditions": [
-        {"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]}
-    assert nobody[-1] == {"action": "script.ramka_screen_off"}
+    presence = demo_inputs()["radar"]["presence"]
+    someone_or_alarm = {"condition": "or", "conditions": [
+        {"condition": "state", "entity_id": presence, "state": "on"}, {"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}] }
+    no_alarm = {"condition": "not", "conditions": [{"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]}
+    _, absence_wait, choose = reconcile["actions"]
+    assert absence_wait["if"] == [{"condition": "state", "entity_id": presence, "state": "off"}, no_alarm]
+    wake, sleep = choose["choose"]
+    assert wake["conditions"] == [someone_or_alarm]
+    [retry] = [n["repeat"] for n in wake["sequence"] if "repeat" in n]
+    assert retry["sequence"][0]["if"] == [someone_or_alarm]
+    assert wake["sequence"][-1]["if"] == [{"condition": "template", "value_template": "{{ not screen_policy_delivered }}"},
+                                          someone_or_alarm]
+    assert sleep["sequence"][1] == no_alarm
+    assert sleep["sequence"][-1] == {"action": "script.ramka_screen_off"}
 
 
 def test_under_ng_an_alarm_holds_nothing_and_the_wake_is_classic_only(tmp_path):
@@ -449,9 +530,11 @@ def test_under_ng_an_alarm_holds_nothing_and_the_wake_is_classic_only(tmp_path):
     assert wake["conditions"][0] == classic
     assert automations["ramka_presence_off"]["conditions"][1] == hold
     assert wake["actions"][4] == hold
-    [nobody] = [c["sequence"] for c in automations["ramka_reconcile_after_start"]["actions"][2]["choose"]
-                if c["conditions"][0].get("state") == "off"]
-    assert nobody[1] == hold
+    reconcile = automations["ramka_reconcile_after_start"]["actions"]
+    assert reconcile[1]["if"][1] == hold
+    start_wake, nobody = reconcile[2]["choose"]
+    assert start_wake["conditions"][0]["conditions"][1] == hold["conditions"][0]
+    assert nobody["sequence"][1] == hold
     assert pkg["script"]["ramka_notice_open"]["sequence"][0] == classic
 
 
@@ -4860,8 +4943,9 @@ def test_reconcile_after_start_wakes_or_sleeps_the_restored_frame(demo):
 
     wake, sleep = choose["choose"]
     on, off = automation(package, "presence_on"), automation(package, "presence_off")
-    assert {"condition": "state", "entity_id": presence, "state": "on"} in wake["conditions"]
-    assert wake["conditions"] == [{"condition": "state", "entity_id": presence, "state": "on"}]
+    # SPEC-080: someone present, or a notice at attention alarm (test_reconcile_after_start_wakes_for_an_alarm)
+    assert wake["conditions"] == [{"condition": "or", "conditions": [
+        {"condition": "state", "entity_id": presence, "state": "on"}, off["conditions"][1]["conditions"][0]]}]
     resume = wake["sequence"][0]
     assert resume["if"] == on["conditions"], "only an off view switches to ambient"
     assert resume["then"] == on["actions"][:-1], "preserve controls/calendar when already active"
@@ -4870,7 +4954,7 @@ def test_reconcile_after_start_wakes_or_sleeps_the_restored_frame(demo):
     held, alarm, *actions = sleep["sequence"]
     assert alarm == off["conditions"][1], "SPEC-080: not under a notice at attention alarm (presence_off's hold)"
     assert sleep["conditions"] == [{"condition": "state", "entity_id": presence, "state": "off"}]
-    assert absence_wait["if"] == sleep["conditions"]
+    assert absence_wait["if"] == [*sleep["conditions"], off["conditions"][1]], "SPEC-080: not under an alarm"
     assert absence_wait["then"][0]["timeout"] == off["triggers"][0]["for"], "off_delay_s, counted from the start"
     assert held == {"condition": "state", "entity_id": presence, "state": "off", "for": off["triggers"][0]["for"]}
     assert actions == off["actions"], "an off helper does not prove the physical screen is asleep"
@@ -4882,7 +4966,8 @@ def test_start_wakes_present_room_despite_restored_lit_mode(demo, restored_mode)
     presence = demo_inputs()["radar"]["presence"]
     wake = automation(demo["package.yaml"], "reconcile_after_start")["actions"][-1]["choose"][0]
     states = {presence: "on", "input_select.ramka_mode": restored_mode}
-    assert all(states[c["entity_id"]] == c["state"] for c in wake["conditions"])
+    [either] = wake["conditions"]
+    assert either["condition"] == "or" and any(states.get(c["entity_id"]) == c["state"] for c in either["conditions"])
     assert any(s.get("action") == "script.ramka_screen_on" for s in walk(wake["sequence"]))
 
 

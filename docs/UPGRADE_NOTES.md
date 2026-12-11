@@ -13,8 +13,9 @@ before ramka or in the same `update`.
   notice centre, a banner for attention `interrupt` and a full screen with sound for attention
   `alarm`. The package gains `script.<prefix>_notice_open`, `sensor.<prefix>_notice_demand` and the
   automation `<prefix>_notice_wake`, which lights a dark screen for a new `interrupt` or `alarm` notice
-  (not at a start or a template reload) and sleeps it again after `off_delay_s` when nobody comes and
-  the notice is not an `alarm`. On the classic Ramka an `alarm` keeps the screen lit
+  (not at a template reload) and sleeps it again after `off_delay_s` when nobody comes, the controls are
+  not up and the notice is not an `alarm`. On the classic Ramka an `alarm` keeps the screen lit, also
+  through an outage of the hub, and a Home Assistant start wakes the screen for one
   (`<prefix>_presence_off`, `<prefix>_reconcile_after_start`). The two weather cards get
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's

@@ -969,12 +969,14 @@ without it, nothing.
 - The wake: `sensor.<prefix>_notice_demand` is `none`, `interrupt` or `alarm`, the highest `hub.attention`
   among the hub's notices that are not hidden (attribute `count`: those at `interrupt` or above).
   Automation `<prefix>_notice_wake` turns mode `off` into `ambient` and runs `script.<prefix>_screen_on`
-  when it rises or `count` grows (a start or a template reload is no rise). If nobody comes within
-  `off_delay_s` and the demand is not `alarm`, it sleeps the screen again with `<prefix>_presence_off`'s
-  steps: a banner lights an empty room for that long. On the classic Ramka an `alarm` holds the screen:
-  `<prefix>_presence_off` and `<prefix>_reconcile_after_start` do not sleep it, and `<prefix>_presence_off`
-  sleeps it `off_delay_s` after the demand leaves `alarm` when nobody is present. Under Ramka NG an alarm
-  notice holds nothing.
+  when it rises or `count` grows (a template reload is no rise). If nobody has been present for
+  `off_delay_s` at the end of that delay, the mode is not `controls` and the demand is not `alarm`, it
+  sleeps the screen again with `<prefix>_presence_off`'s steps: a banner lights an empty room for that
+  long. On the classic Ramka an `alarm` holds the screen: `<prefix>_presence_off` does not sleep it and
+  sleeps it `off_delay_s` after the demand leaves `alarm` when nobody is present; after a start
+  `<prefix>_reconcile_after_start` wakes the screen for it as for someone present (an `interrupt` from
+  before the start wakes nothing). While the hub entity is unavailable or unknown the demand keeps its
+  last state and count; a missing hub gives `none`. Under Ramka NG an alarm notice holds nothing.
 - The weather cards step aside per family: when the hub's strings have a `weather` entry the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
