@@ -350,13 +350,26 @@ def test_several_boards_in_one_area_with_labels(tmp_path):
         assert found[uid]["name"] == f"{label} SPL offset"
     assert package["input_boolean"]["living_room_right_spl_calibrated"]["name"] == "Living room · behind right SPL calibrated"
     # The aliases read the board the label names; the music source reports its label and its area.
-    right = "sensor.living_room_audio_sensor_living_room_right_spectrum"
+    right = "sensor.living_room_audio_sensor_living_room_behind_right_spectrum"
     spectrum = found["audio_sensor_music_spectrum"]["state"]
     assert evaluate(spectrum, {SELECT: "Living room · behind right", right: "-3"}) == "-3"
     source = found["audio_sensor_music_source"]
     assert evaluate(source["state"], {SELECT: "Living room · behind left"}) == "Living room · behind left"
     assert evaluate(source["attributes"]["area"], {SELECT: "Living room · behind left"}) == "Living room"
     assert evaluate(source["attributes"]["area"], {SELECT: NONE}) == "none"
+
+
+def test_labelled_board_ids_follow_its_device_name(tmp_path):
+    # SPEC-079: HA builds the ids from the device name "Audio sensor <label>" (observed on a PDM board,
+    # 2026-12-11: sensor.living_room_audio_sensor_living_room_behind_left_spectrum).
+    package = render(tmp_path, labelled_living_room())
+    spectrum = templates(package)["audio_sensor_music_spectrum"]["state"]
+    assert "sensor.living_room_audio_sensor_living_room_behind_right_spectrum" in spectrum
+    # A board with its own friendly_name keeps the hostname-based guess, as before.
+    inputs = labelled_living_room()
+    inputs["sensors"][2]["friendly_name"] = "Right mic"
+    spectrum = templates(render(tmp_path / "named", inputs))["audio_sensor_music_spectrum"]["state"]
+    assert "sensor.living_room_audio_sensor_living_room_right_spectrum" in spectrum
 
 
 def test_labels_default_to_the_area(demo):
