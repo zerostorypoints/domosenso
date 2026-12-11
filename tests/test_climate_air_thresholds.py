@@ -1,10 +1,14 @@
-"""climate-air: comfort and air limit helpers per room from the home inputs, seeded once."""
+"""climate-air: comfort and air limit helpers per room from the home inputs, seeded once; the notices producer."""
+import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 import yaml
 
 from domosenso_render import RenderError, render_component
+from notices import load_notices, validate_notice
+from test_notices_hub import NOW, entity, evaluate  # the hub's Home Assistant template harness
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = ROOT / "components/climate-air"
@@ -154,10 +158,11 @@ def test_partial_comfort_defaults_render(tmp_path):
     assert groups["living_room"] == {"living_room_temp_low": 18, "living_room_temp_high": 24}
 
 def test_no_derived_entities(tmp_path):
+    # The thresholds derive no flags; the one template entity of climate_air_ ids is the notices producer.
     package = _package(tmp_path)
     for block in package["template"]:
         for e in block.get("binary_sensor", []) + block.get("sensor", []):
-            assert not e.get("unique_id", "").startswith("climate_air_")
+            assert e.get("unique_id") == "climate_air_notices" or not e.get("unique_id", "").startswith("climate_air_")
 
 
 def test_room_with_neither_climate_nor_air_leaves_no_null_keys(tmp_path):
@@ -275,3 +280,122 @@ def test_component_defaults_match_the_ramka_widget_range():
     given = manifest["inputs"]["outside_comfort_defaults"]["default"]
     assert given == {"temp_low": int(ramka["temp_low"]), "temp_high": int(ramka["temp_high"]),
                      "humidity_low": int(ramka["hum_low"]), "humidity_high": int(ramka["hum_high"])}
+
+
+# The producer of home notices (SPEC-078): climate-air.co2_high per room whose CO2 is above the poor limit.
+
+NOTICES = "sensor.climate_air_notices"
+POOR = "input_number.climate_air_co2_poor"
+AIR_HOME = {"rooms": [
+    {"id": "living_room", "name": "Living room", "climate": {"temperature": "sensor.living_room_temperature"},
+     "air": {"score": "sensor.living_room_air_quality_score", "co2": "sensor.living_room_co2"}},
+    {"id": "workshop", "name": "Workshop", "air": {"co2": "sensor.workshop_co2"}},
+]}
+STAMP = NOW.isoformat()
+
+
+def _producer(package):
+    """The template block and the sensor whose unique id is climate_air_notices."""
+    found = [(block, sensor) for block in package["template"] for sensor in block.get("sensor", [])
+             if sensor.get("unique_id") == "climate_air_notices"]
+    assert len(found) == 1
+    return found[0]
+
+
+def _produce(package, states, this=None, stamp=STAMP):
+    """One evaluation of the producer: (state, notices, started) as Home Assistant stores them."""
+    _, sensor = _producer(package)
+    values = dict(this=this if this is not None else entity(), stamp=stamp)
+    state = evaluate(sensor["state"], NOW, states, **values)
+    notices = evaluate(sensor["attributes"]["notices"], NOW, states, **values)
+    started = evaluate(sensor["attributes"]["started"], NOW, states, **values)
+    return state, notices, started
+
+
+def _kinds():
+    manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text(encoding="utf-8"))
+    return load_notices(COMPONENT, manifest, ROOT)
+
+
+def test_the_producer_judges_each_air_room_with_co2_against_the_poor_helper(tmp_path):
+    block, sensor = _producer(_package(tmp_path, AIR_HOME))
+    assert sensor["default_entity_id"] == NOTICES
+    assert sensor["attributes"]["component"] == "climate-air"
+    assert {"trigger": "homeassistant", "event": "start"} in block["triggers"]
+    assert {"trigger": "time_pattern", "minutes": "/1"} in block["triggers"]
+    watched = [t for t in block["triggers"] if t["trigger"] == "state"]
+    assert len(watched) == 1
+    assert set(watched[0]["entity_id"]) == {"sensor.living_room_co2", "sensor.workshop_co2", POOR}
+    text = yaml.safe_dump(block)
+    named = set(re.findall(r"\b(?:sensor|binary_sensor|input_number|input_text|input_boolean|plant|weather|"
+                           r"automation|script|switch|light|cover)\.[a-z0-9_]+", text))
+    assert named - {NOTICES} == {"sensor.living_room_co2", "sensor.workshop_co2", POOR}
+    states = {"sensor.living_room_co2": ("1500", {}), "sensor.workshop_co2": ("900", {}), POOR: ("1200.0", {})}
+    state, notices, started = _produce(_package(tmp_path, AIR_HOME), states)
+    assert state == 1
+    assert [n["id"] for n in notices] == ["climate-air.co2_high/room:living_room"]
+    notice = notices[0]
+    assert notice["subject"] == {"type": "room", "key": "living_room"}
+    assert notice["text"]["vars"] == {"room": "Living room", "value": 1500, "limit": 1200}
+    assert notice["group"] == "climate-air.co2_high"
+    assert notice["updated"] == STAMP and notice["since"] == STAMP
+    assert notice["time"]["stale_after"] == (NOW + timedelta(minutes=10)).isoformat()
+    assert {f["role"]: f.get("entity") for f in notice["facts"]} == {"co2": "sensor.living_room_co2", "limit": POOR}
+    assert started == {"climate-air.co2_high/room:living_room": STAMP}
+    assert validate_notice(notice, _kinds()) == []
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "high", ""])
+def test_a_reading_that_is_not_a_number_raises_nothing(tmp_path, reading):
+    states = {"sensor.living_room_co2": (reading, {}), "sensor.workshop_co2": ("1300", {}), POOR: ("1200", {})}
+    state, notices, _ = _produce(_package(tmp_path, AIR_HOME), states)
+    assert state == 1 and [n["subject"]["key"] for n in notices] == ["workshop"]
+
+
+def test_without_a_number_for_the_limit_nothing_is_raised(tmp_path):
+    states = {"sensor.living_room_co2": ("2500", {}), POOR: ("unavailable", {})}
+    assert _produce(_package(tmp_path, AIR_HOME), states) == (0, [], {})
+
+
+@pytest.mark.parametrize("home", [None, {"rooms": [{"id": "workshop", "name": "Workshop", "air": {"pm2_5": "sensor.workshop_pm2_5"}}]}],
+                         ids=["no home inputs", "no co2 room"])
+def test_the_producer_is_empty_without_thresholds(tmp_path, home):
+    block, sensor = _producer(_package(tmp_path, home))
+    assert sensor["default_entity_id"] == NOTICES
+    assert sensor["attributes"]["notices"].strip() == "{{ [] }}"
+    assert not [t for t in block["triggers"] if t["trigger"] == "state"]
+    assert _produce(_package(tmp_path, home), {}) == (0, [], {})
+
+
+def test_since_comes_from_started(tmp_path):
+    package = _package(tmp_path, AIR_HOME)
+    earlier = "2026-12-10T08:15:00+01:00"
+    this = entity("1", {"started": {"climate-air.co2_high/room:living_room": earlier,
+                                    "climate-air.co2_high/room:workshop": "2026-12-10T07:00:00+01:00"}})
+    states = {"sensor.living_room_co2": ("1500", {}), "sensor.workshop_co2": ("700", {}), POOR: ("1200", {})}
+    _, notices, started = _produce(package, states, this)
+    assert [(n["subject"]["key"], n["since"], n["updated"]) for n in notices] == [("living_room", earlier, STAMP)]
+    # The workshop's cause ended: its entry is dropped, and a new rise starts afresh.
+    assert started == {"climate-air.co2_high/room:living_room": earlier}
+    states["sensor.workshop_co2"] = ("1600", {})
+    _, notices, started = _produce(package, states, entity("1", {"started": started}))
+    assert started == {"climate-air.co2_high/room:living_room": earlier, "climate-air.co2_high/room:workshop": STAMP}
+
+
+@pytest.mark.parametrize("stored", [None, "garbage", ["a"], {"climate-air.co2_high/room:living_room": "not a time"}])
+def test_nothing_restored_wrongly_fails_the_producer(tmp_path, stored):
+    states = {"sensor.living_room_co2": ("1500", {}), POOR: ("1200", {})}
+    _, notices, _ = _produce(_package(tmp_path, AIR_HOME), states, entity("1", {"started": stored}))
+    assert [n["since"] for n in notices] == [STAMP]
+
+
+def test_the_producer_is_kept_out_of_the_recorder(tmp_path):
+    assert NOTICES in _package(tmp_path, AIR_HOME)["recorder"]["exclude"]["entities"]
+
+
+def test_a_room_name_cannot_open_a_template_of_its_own(tmp_path):
+    name = 'Workshop "east" {{ 1 + 1 }} 100% {% raw %}'
+    home = {"rooms": [{"id": "workshop", "name": name, "air": {"co2": "sensor.workshop_co2"}}]}
+    states = {"sensor.workshop_co2": ("1300", {}), POOR: ("1200", {})}
+    _, notices, _ = _produce(_package(tmp_path, home), states)
+    assert notices[0]["text"]["vars"]["room"] == name

@@ -25,7 +25,14 @@
    "page": true
   },
   "climate-air": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "climate-air.co2_high",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "floorplan": {

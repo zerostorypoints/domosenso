@@ -67,7 +67,27 @@ them nothing below is rendered.
   `outside_comfort_defaults` (or sets the helpers once), as the helpers do not read the Ramka.
 - **Air defaults** (fair / poor): score 80 / 60 (lower is worse), co2 800 / 1200, pm2_5 15 / 35,
   voc 150 / 250, nox 20 / 150.
-- **Levels.** The helpers are the shared thresholds; nothing is derived from them here. The cards
-  that show a reading compute its level: good, fair or poor, and a comfort reading outside its
-  range is poor with a side, low or high.
+- **Levels.** The helpers are the shared thresholds; apart from the notice below nothing is derived
+  from them here. The cards that show a reading compute its level: good, fair or poor, and a comfort
+  reading outside its range is poor with a side, low or high.
 - **Reset.** `script.climate_air_thresholds_reset` sets every helper back to its default.
+
+## Notices (0.4.0)
+
+climate-air raises one kind of home notice (SPEC-076, SPEC-078), declared in `notices.yaml`; the
+notices hub (component `notices`) reads it from `sensor.climate_air_notices`.
+
+- **`climate-air.co2_high`**, one per room (`climate-air.co2_high/room:<room id>`), while the room's
+  CO₂ reading is above `input_number.climate_air_co2_poor`. Severity `warning`, attention `glance`;
+  it opens the Air page. Its text has the room's name, the reading and the limit; its facts are the
+  reading (`co2`) and the helper (`limit`).
+- A reading or a limit that is `unavailable` or not a number raises nothing. A notice whose reading
+  falls back to the limit or below leaves the list.
+- `since` survives a restart: the sensor keeps the start of each notice in its attribute `started`.
+  It re-evaluates on start, every minute and when a CO₂ reading or the limit changes; each
+  evaluation sets `updated`, and `stale_after` is ten minutes later.
+- Without the home inputs, or without a room whose `air` names `co2`, the sensor is still there,
+  with `0` and an empty list, so the hub does not report it as missing.
+- **Two CO₂ limits.** The notice follows this helper; the Ramka's attention item and Air page follow
+  the Ramka's `input_number.<p>_air_co2_high`. Both default to 1200 ppm.
+- The sensor is excluded from the Recorder: its notices change every minute.
