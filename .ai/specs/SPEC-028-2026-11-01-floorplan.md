@@ -756,7 +756,7 @@ line between them and hatched those of them without a sensor of their own.
 - **Pattern** per third-octave band b, `F_b(x)`: the model's energy at x relative to the space's
   mean, computed once per plan, speakers, sensors, heights and options (not per frame). A blend of
   - **modes** of a box fitted to the space (x along its longest wall, the extent of its rooms, the
-    height `floors[].ceiling`, default 2.5 m), all speakers driving them in phase at 0.9 m, each mode
+    height `floors[].ceiling`, default 2.6 m), all speakers driving them in phase at 0.9 m, each mode
     damped by the band's decay (δ = 6.91/T), the band's mean |p|² over five frequencies; and
   - the **statistical** field: each speaker's direct sound, half the power each, beaming forward
     (none at 200 Hz, 85 % of a cardioid from 4 kHz) towards the centre of the room it stands in,
@@ -806,7 +806,7 @@ line between them and hatched those of them without a sensor of their own.
 
 - **Document** (`schema: 1`, new optional keys, ADDITIVE-ONLY):
   - `floors[].speakers`: a list of `{x, y}` in metres, the floor's loudspeakers;
-  - `floors[].ceiling`: metres, > 0, the floor's ceiling height (default 2.5 for the model);
+  - `floors[].ceiling`: metres, > 0, the floor's ceiling height (default 2.6 for the model);
   - `points[].z`: metres, > 0, a point's height above the floor (default 0.8; read only by the sound
     maps; whether it stays under the ceiling is not checked).
   A `domosenso` command older than this catalog refuses a plan that uses them, as with earlier
