@@ -13,6 +13,8 @@
 //   bannerView(ctx, hass, config)             null | {item, more, page}: the first notice at `interrupt`,
 //                                             the count of the other active ones (banner and pill), its
 //                                             page when this screen has it (pageOf), else null
+//   alarmView(ctx, hass, config)              null | {item, more, page}: the first notice at `alarm`, in any
+//                                             mode; more: the other notices at `alarm`; its page as the banner's
 //   buttonView(ctx, hass, config)             null | {count, alert, compact}
 //   pageOf(item, hass, config) -> string|null the item's page when the screens of config.screens have it
 //                                             and it has a name (pageLabel)
@@ -22,10 +24,15 @@
 //                                             one of them changes (compared by identity)
 //   lineButtons(ctx, item, part, hass, config) the centre line's buttons: "open", "details", "snooze",
 //                                             "dismiss", "restore", in that order
-//   pressesOf({send, redraw})                 one tracker of the card's pressed places: a pressed notice
-//                                             is busy until its hub block changes, it leaves, the call is
-//                                             rejected or PRESS_MS pass; a rejection or a timeout is said
-//                                             for SAY_MS
+//   pressesOf({send, redraw, store})          one tracker of the card's pressed places: a pressed notice
+//                                             is busy until the part of its hub block the response changes
+//                                             does (attention or acknowledged for acknowledge; hidden or
+//                                             hidden_until for snooze, dismiss and restore), it leaves, the
+//                                             call is rejected or PRESS_MS pass; a rejection or a timeout is
+//                                             said for SAY_MS. Trackers on one store (pressStore()) share their
+//                                             presses: a notice pressed through one is busy in all, also after
+//                                             its tracker detach()es (a rebuilt dashboard's new card)
+//   SOUND_SECONDS                             one run of the full screen's sound
 //   t                                         the cards' translator
 
 import en from '../../translations/en.json' with { type: 'json' };
@@ -40,6 +47,8 @@ export const t = createT({en, de, pl});
 // A pressed place waits this long at most for the hub to show the response; a failure is said this long.
 export const PRESS_MS = 30000;
 export const SAY_MS = 6000;
+// One run of the full screen's sound; it runs again while the alarm lasts.
+export const SOUND_SECONDS = 300;
 
 const GONE = new Set(['unknown', 'unavailable']);
 
@@ -87,6 +96,14 @@ export function bannerView(ctx, hass, config = {}) {
   const {banner, pill} = ladder(ctx);
   const item = banner[0];
   return {item, more: banner.length - 1 + pill.length, page: pageOf(item, hass, config)};
+}
+
+export function alarmView(ctx, hass, config = {}) {
+  if (!hubMode(ctx)) return null;
+  const {alarm} = ladder(ctx);
+  if (!alarm.length) return null;
+  const item = alarm[0];
+  return {item, more: alarm.length - 1, page: pageOf(item, hass, config)};
 }
 
 export function buttonView(ctx, hass, config = {}) {
@@ -139,17 +156,33 @@ export function lineButtons(ctx, item, part, hass, config = {}) {
   return out;
 }
 
-const hubText = (item) => JSON.stringify(item?.notice?.hub ?? null);
+// The part of a notice's hub block a response is meant to change; any other response: the whole block.
+const WATCH = {acknowledge: ['attention', 'acknowledged'], snooze: ['hidden', 'hidden_until'],
+  dismiss: ['hidden', 'hidden_until'], restore: ['hidden', 'hidden_until']};
+function watchText(item, response) {
+  const hub = item?.notice?.hub;
+  const block = hub && typeof hub === 'object' ? hub : null;
+  if (!block || !Object.hasOwn(WATCH, response)) return JSON.stringify(block);
+  return JSON.stringify(WATCH[response].map((k) => block[k] ?? null));
+}
 
-export function pressesOf({send, redraw}) {
-  const busy = new Map();     // key -> {hub: the notice's hub block as text when pressed, timer}
-  const said = new Map();     // key -> {text, timer}
+export const pressStore = () => ({busy: new Map(), said: new Map(), redraws: new Set()});
+
+export function pressesOf({send, redraw, store = pressStore()}) {
+  const {busy, said, redraws} = store;   // busy: key -> {response, watch, timer}; said: key -> {text, timer}
+  redraws.add(redraw);
+  const notify = () => {
+    for (const fn of [...redraws]) {
+      try { fn(); } catch (err) { console.error('notices: a redraw failed', err); }
+    }
+  };
   const release = (key) => { clearTimeout(busy.get(key)?.timer); busy.delete(key); };
   const say = (key, text) => {
     clearTimeout(said.get(key)?.timer);
-    const timer = setTimeout(() => { if (said.get(key)?.timer === timer) { said.delete(key); redraw(); } }, SAY_MS);
+    const timer = setTimeout(() => { if (said.get(key)?.timer === timer) { said.delete(key); notify(); } }, SAY_MS);
     said.set(key, {text, timer});
   };
+  const unsay = () => { for (const {timer} of said.values()) clearTimeout(timer); said.clear(); };
   return {
     busy: (key) => busy.has(key),
     said: (key) => said.get(key)?.text ?? null,
@@ -161,30 +194,42 @@ export function pressesOf({send, redraw}) {
         if (busy.get(key)?.timer !== timer) return;
         busy.delete(key);
         say(key, 'respond_timeout');
-        redraw();
+        notify();
       }, PRESS_MS);
-      busy.set(key, {hub: hubText(item), timer});
-      redraw();
+      busy.set(key, {response, watch: watchText(item, response), timer});
+      notify();
       let call;
       try { call = Promise.resolve(send(item, response)); } catch (err) { call = Promise.reject(err); }
       call.catch(() => {
         if (busy.get(key)?.timer !== timer) return;
         release(key);
         say(key, 'respond_failed');
-        redraw();
+        notify();
       });
     },
-    // What the hub made of a response: the notice's own hub block changed, or it left.
+    // What the hub made of a response: the part of the notice's hub block it changes changed, or it left.
     sync(items) {
-      const now = new Map((items ?? []).map((i) => [i.key, hubText(i)]));
+      const now = new Map((items ?? []).map((i) => [i.key, i]));
       let changed = false;
-      for (const [key, w] of [...busy]) if (now.get(key) !== w.hub) { release(key); changed = true; }
-      if (changed) redraw();
+      for (const [key, w] of [...busy]) {
+        const item = now.get(key);
+        if (!item || watchText(item, w.response) !== w.watch) { release(key); changed = true; }
+      }
+      if (changed) notify();
     },
+    attach() { redraws.add(redraw); },
+    // The card left the page: it is told nothing more. A pressed notice stays busy (its own timer, at
+    // most PRESS_MS) so a new card on the same store does not send again; what was said goes with the
+    // last tracker.
+    detach() {
+      redraws.delete(redraw);
+      if (!redraws.size) unsay();
+    },
+    // Everything goes, for every tracker on the store.
     destroy() {
+      redraws.delete(redraw);
       for (const key of [...busy.keys()]) release(key);
-      for (const {timer} of said.values()) clearTimeout(timer);
-      said.clear();
+      unsay();
     },
   };
 }

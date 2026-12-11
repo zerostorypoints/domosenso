@@ -944,6 +944,21 @@ and `weather` from their own limits.
 - During the weather producer's 15-minute hold the `warnings` sheet, with neither a wind line nor a
   warning, shows the hub's weather notices (title and body).
 
+### The full-screen notice on the classic Ramka (0.42.0)
+
+`custom:notices-card` shows a notice at attention `alarm` over every page, with the timer alarm's beeps
+in runs of 300 s while the page is visible. What a browser cannot do, so a device check stays manual:
+
+- play before the first touch after a page load: a reload after a deploy leaves the screen silent until
+  it is touched (the full screen says so);
+- play while the page is hidden;
+- choose the volume stream of an alarm;
+- wake a sleeping screen.
+
+On a device, check that the sound comes after a reload without a touch in the Companion app's WebView
+and in Frame's, that a notice at `interrupt` or `alarm` lights a dark screen, and that an alarm keeps it
+lit.
+
 ### Photos
 
 Ramka NG shows today's photo series: the picker (`photo_dir`, the albums on the settings dashboard),

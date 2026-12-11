@@ -130,7 +130,7 @@ test("every tap in the centre keeps the controls up, once a second", async (t) =
   t.mock.timers.tick(1001); panel.click();
   assert.equal(h.calls.filter(([, s]) => s === "ramka_show_controls").length, 2);
 });
-test("a title with markup is drawn as text", async () => {
+test("a title with markup is drawn as text in the centre", async () => {
   const evil = { ...SMOKE, id: "demo-sensor.note", kind: "demo-sensor.note", attention: "glance", hub: { ...SMOKE.hub, attention: "glance" }, text: { title: "<img src=x onerror=alert(1)>", body: "<b>bold</b>" } };
   const card = await open(hass({ mode: "controls", notices: [evil] }));
   assert.equal(card.centre.querySelector("img"), null);
@@ -250,8 +250,11 @@ test("a pressed line's buttons come back when the hub answers", async () => {
   const card = await open(hass({ mode: "controls", notices: [CO2] }));
   line(card, CO2.id).querySelector('[data-respond="snooze"]').click();
   assert.equal(line(card, CO2.id).querySelector('[data-respond="dismiss"]').disabled, true);
-  card.hass = hass({ mode: "controls", notices: [{ ...CO2, hub: { ...CO2.hub, acknowledged: true } }] });
-  assert.equal(line(card, CO2.id).querySelector('[data-respond="dismiss"]').disabled, false);
+  // Later waits for hidden or hidden_until; another change of the hub block is not its answer.
+  card.hass = hass({ mode: "controls", notices: [{ ...CO2, hub: { ...CO2.hub, stale: true } }] });
+  assert.equal(line(card, CO2.id).querySelector('[data-respond="dismiss"]').disabled, true);
+  card.hass = hass({ mode: "controls", notices: [{ ...CO2, hub: { ...CO2.hub, hidden: true } }] });
+  assert.equal(line(card, CO2.id).querySelector('[data-respond="restore"]').disabled, false);
 });
 test("a rejected and a timed-out answer are said in the line", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -341,4 +344,257 @@ test("a screen's page without a string is named by the screen's label, else not 
   const card = await open(hass({ mode: "controls", notices: [n("music", "a"), n("garage", "b")], extra: screens }));
   assert.equal(card.centre.querySelector('[data-open="music"]').textContent, "Show Music");
   assert.equal(card.centre.querySelector('[data-open="garage"]'), null);
+});
+
+// The banner's open review items.
+test("two notices at interrupt: the first in the hub's order, +N counts the rest and the pill's", async () => {
+  await loaded();
+  const hail = { ...RED, id: "weather.warning/zone:north", text: { title: "Hail", body: "" } };
+  const card = mount(hass({ notices: [RED, hail, CO2, DRY] }));
+  const banner = card.top.querySelector(".banner");
+  assert.deepEqual([banner.querySelector(".title").textContent, banner.querySelector(".more").textContent], ["Severe thunderstorm", "+3"]);
+});
+test("the banner without others hides +N; without a page it offers no Show", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [{ ...RED, actions: [] }] }));
+  const banner = card.top.querySelector(".banner");
+  assert.deepEqual([banner.querySelector(".more").hidden, banner.querySelector("[data-open]").hidden], [true, true]);
+});
+test("a tap on the banner's +N opens the centre", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [RED, CO2] }));
+  card.top.querySelector(".banner .more").click();
+  assert.equal(card.centreOpen, true);
+});
+test("an OK without an answer says so after 30 s", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await loaded();
+  const h = hass({ notices: [RED] });
+  h.reply = () => new Promise(() => {});
+  const card = mount(h);
+  card.top.querySelector('.banner [data-respond="acknowledge"]').click();
+  t.mock.timers.tick(30000);
+  assert.deepEqual([card.top.querySelector(".banner .said").textContent, card.top.querySelector('.banner [data-respond="acknowledge"]').disabled], ["No answer from the notices hub", false]);
+});
+test("a title with markup is drawn as text in the banner", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [{ ...RED, text: { title: "<img src=x onerror=alert(1)>", body: "<b>bold</b>" } }] }));
+  assert.deepEqual([card.top.querySelector("img"), card.top.querySelector("b")], [null, null]);
+  assert.equal(card.top.querySelector(".banner .title").textContent, "<img src=x onerror=alert(1)>");
+});
+test("the banner's notice leaving while OK waits releases the press", async () => {
+  await loaded();
+  const h = hass({ notices: [RED] });
+  h.reply = () => new Promise(() => {});
+  const card = mount(h);
+  card.top.querySelector('.banner [data-respond="acknowledge"]').click();
+  card.hass = hass({ notices: [CO2] });
+  assert.deepEqual([card.presses.busy(RED.id), card.top.querySelector(".banner").hidden, card.top.querySelector(".pill").hidden], [false, true, false]);
+});
+test("the banner's colour reads only its own severities", async () => {
+  await loaded();
+  const colour = (severity) => { const card = mount(hass({ notices: [{ ...RED, severity }] })); const c = card.top.querySelector(".banner").style.color; document.body.replaceChildren(); return c; };
+  assert.equal(colour("constructor"), colour("unknown"));
+  assert.notEqual(colour("warning"), colour("unknown"));
+});
+test("a rejected keep or open is caught", async () => {
+  await loaded();
+  const h = hass({ notices: [RED, CO2] });
+  h.reply = () => Promise.reject(new Error("no"));
+  const seen = [];
+  const listen = (e) => seen.push(e);
+  process.on("unhandledRejection", listen);
+  const card = mount(h);
+  card.top.querySelector(".banner .text").click();
+  card.top.querySelector('.banner [data-open="climate"]').click();
+  await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0));
+  process.off("unhandledRejection", listen);
+  assert.deepEqual([h.calls.map(([, s]) => s), seen.length], [["ramka_show_controls", "ramka_notice_open"], 0]);
+});
+
+// The full screen.
+function fakeSound(running = true) {
+  const s = { context: { state: running ? "running" : "suspended" }, played: [], stopped: 0, closed: 0, unlocks: 0,
+    async unlockAudioContext() { s.unlocks += 1; s.context.state = "running"; return true; },
+    play(seconds) { if (s.context.state !== "running") return false; s.played.push(seconds); return true; },
+    stop() { s.stopped += 1; }, close() { s.closed += 1; } };
+  return s;
+}
+function mountAlarm(h, sound = fakeSound()) {
+  const card = document.createElement("notices-card");
+  card.sound = sound; card.setConfig(CONFIG); card.hass = h; document.body.append(card);
+  mounted.push(card);
+  return card;
+}
+const layers = () => [...document.querySelectorAll("[data-ramka-notices]")].map((l) => l.getAttribute("data-ramka-notices")).sort();
+test("the alarm is over everything, with sound, without Dismiss", async () => {
+  await loaded();
+  const sound = fakeSound();
+  const card = mountAlarm(hass({ notices: [SMOKE, RED], mode: "controls" }), sound);
+  const host = layer("alarm");
+  assert.equal(host.style.zIndex, String(LAYERS.noticesAlarm));
+  assert.ok(LAYERS.noticesAlarm > LAYERS.timer && LAYERS.noticesAlarm > LAYERS.corners);
+  assert.ok(host.hasAttribute("data-own-tap") && host.hasAttribute("data-own-swipe"));
+  assert.equal(host.style.pointerEvents, "auto");
+  assert.equal(card.alarm.querySelector(".veil").hidden, false);
+  const dialog = card.alarm.querySelector(".alarm");
+  assert.deepEqual([dialog.getAttribute("role"), dialog.getAttribute("aria-modal")], ["alertdialog", "true"]);
+  assert.equal(card.alarm.querySelector(".alarm .title").textContent, "Smoke in the hall");
+  assert.equal(card.alarm.querySelector(".alarm .body").textContent, "The hall detector reports smoke.");
+  assert.match(card.alarm.querySelector(".alarm .since").textContent, /^since (\w+ )?07:00$/);
+  assert.equal(card.alarm.querySelector(".alarm .more").hidden, true);
+  assert.deepEqual([...card.alarm.querySelectorAll(".alarm button:not([hidden])")].map((b) => b.textContent), ["Acknowledge"]);
+  assert.deepEqual(sound.played, [300]);
+  assert.equal(card.alarm.querySelector(".sound-off").hidden, true);
+});
+test("without an alarm the full screen is hidden and lets taps through", async () => {
+  await loaded();
+  const sound = fakeSound();
+  const card = mountAlarm(hass({ notices: [RED] }), sound);
+  assert.deepEqual([card.alarm.querySelector(".veil").hidden, layer("alarm").style.pointerEvents, sound.played], [true, "none", []]);
+});
+test("two alarms: the first, +1 for the other", async () => {
+  await loaded();
+  const card = mountAlarm(hass({ notices: [SMOKE, { ...SMOKE, id: "demo-sensor.smoke/device:kitchen_detector", text: { title: "Smoke in the kitchen", body: "" } }] }));
+  assert.deepEqual([card.alarm.querySelector(".alarm .title").textContent, card.alarm.querySelector(".alarm .more").hidden, card.alarm.querySelector(".alarm .more").textContent], ["Smoke in the hall", false, "+1"]);
+});
+test("a second tap on Acknowledge sends nothing", async () => {
+  await loaded();
+  const h = hass({ notices: [SMOKE] });
+  const card = mountAlarm(h);
+  const ack = card.alarm.querySelector('[data-respond="acknowledge"]');
+  ack.click(); ack.click();
+  assert.deepEqual(h.calls, [["script", "domosenso_notice_respond", { id: SMOKE.id, response: "acknowledge", revision: 1, surface: "ramka" }]]);
+  assert.equal(ack.disabled, true);
+});
+test("acknowledged, it gives way to the banner and the sound stops", async () => {
+  await loaded();
+  const sound = fakeSound();
+  const card = mountAlarm(hass({ notices: [SMOKE] }), sound);
+  card.hass = hass({ notices: [{ ...SMOKE, hub: { ...SMOKE.hub, attention: "interrupt", acknowledged: true } }] });
+  assert.deepEqual([card.alarm.querySelector(".veil").hidden, card.top.querySelector(".banner").hidden], [true, false]);
+  assert.ok(sound.stopped >= 1);
+  assert.deepEqual(card.top.querySelector(".banner .title").textContent, "Smoke in the hall");
+});
+test("locked sound says so; a touch of the full screen unlocks and plays", async () => {
+  await loaded();
+  const sound = fakeSound(false);
+  const card = mountAlarm(hass({ notices: [SMOKE] }), sound);
+  assert.equal(card.alarm.querySelector(".sound-off").hidden, false);
+  assert.equal(card.alarm.querySelector(".sound-off").textContent, "Sound is off on this screen. Touch it to turn the sound on.");
+  card.alarm.querySelector(".veil").dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([sound.played, card.alarm.querySelector(".sound-off").hidden], [[300], true]);
+});
+test("the page's first touch unlocks the sound, once", async () => {
+  await loaded();
+  const sound = fakeSound(false);
+  const card = mountAlarm(hass({ notices: [SMOKE] }), sound);
+  document.dispatchEvent(new window.Event("pointerdown"));
+  await flush();
+  document.dispatchEvent(new window.Event("pointerdown"));
+  await flush();
+  assert.deepEqual([sound.unlocks, sound.played, card.alarm.querySelector(".sound-off").hidden], [1, [300], true]);
+});
+test("the sound runs again after 300 s while the alarm lasts", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await loaded();
+  const sound = fakeSound();
+  mountAlarm(hass({ notices: [SMOKE] }), sound);
+  t.mock.timers.tick(300000);
+  assert.deepEqual(sound.played, [300, 300]);
+});
+test("a hidden page stops the sound; visible again, it plays", async () => {
+  await loaded();
+  const sound = fakeSound();
+  mountAlarm(hass({ notices: [SMOKE] }), sound);
+  const see = (state) => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state }); document.dispatchEvent(new window.Event("visibilitychange")); };
+  try {
+    see("hidden");
+    assert.deepEqual([sound.stopped, sound.played], [1, [300]]);
+    see("visible");
+    assert.deepEqual(sound.played, [300, 300]);
+  } finally { delete document.visibilityState; }
+});
+test("Show acknowledges, then opens the page", async () => {
+  await loaded();
+  const paged = { ...SMOKE, actions: [{ id: "open", type: "open", page: "status" }] };
+  const h = hass({ notices: [paged] });
+  const card = mountAlarm(h);
+  const show = card.alarm.querySelector('[data-open="status"]');
+  assert.equal(show.textContent, "Show Status");
+  show.click();
+  assert.deepEqual(h.calls.map(([, s, d]) => [s, d.response ?? d.page]), [["domosenso_notice_respond", "acknowledge"], ["ramka_notice_open", "status"]]);
+  assert.equal(show.disabled, false);
+});
+test("a disconnected card removes its three layers and stops the sound", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await loaded();
+  const sound = fakeSound();
+  const card = mountAlarm(hass({ notices: [SMOKE] }), sound);
+  card.remove();
+  assert.equal(document.querySelectorAll("[data-ramka-notices]").length, 0);
+  assert.ok(sound.stopped >= 1 && sound.closed === 1);
+  assert.deepEqual([card.top, card.centre, card.alarm], [null, null, null]);
+  // No timer, listener or render outlives it.
+  t.mock.timers.tick(300000);
+  document.dispatchEvent(new window.Event("pointerdown"));
+  document.dispatchEvent(new window.Event("visibilitychange"));
+  await flush();
+  assert.deepEqual([sound.played, sound.unlocks, sound.closed], [[300], 0, 1]);
+});
+test("a card disconnected while its strings load does not draw when they arrive", async () => {
+  const card = mount(hass({ notices: [CO2] }));
+  let renders = 0;
+  card._render = () => { renders += 1; };
+  card.remove();
+  await tick();
+  assert.equal(renders, 0);
+});
+test("a second card on the page leaves one set of layers", async () => {
+  await loaded();
+  const oldSound = fakeSound();
+  const old = mountAlarm(hass({ notices: [SMOKE] }), oldSound);
+  const fresh = mountAlarm(hass({ notices: [SMOKE] }));   // Home Assistant rebuilt the dashboard
+  assert.deepEqual(layers(), ["alarm", "centre", "top"]);
+  assert.ok(oldSound.stopped >= 1);                        // the old card's sound gave way
+  old.remove();
+  assert.deepEqual(layers(), ["alarm", "centre", "top"]);
+  assert.equal(fresh.alarm.querySelector(".veil").hidden, false);
+});
+test("the old card disconnected first: the new one draws its own layers", async () => {
+  await loaded();
+  const old = mountAlarm(hass({ notices: [SMOKE] }));
+  old.remove();
+  const fresh = mountAlarm(hass({ notices: [SMOKE] }));
+  assert.deepEqual(layers(), ["alarm", "centre", "top"]);
+  assert.equal(fresh.alarm.querySelector(".veil").hidden, false);
+});
+test("an Acknowledge on the old card holds the new card's for 30 s", async () => {
+  await loaded();
+  for (const order of ["old-first", "new-first"]) {
+    const h = hass({ notices: [SMOKE] });
+    const old = mountAlarm(h);
+    old.alarm.querySelector('[data-respond="acknowledge"]').click();
+    let fresh;
+    if (order === "old-first") { old.remove(); fresh = mountAlarm(h); } else { fresh = mountAlarm(h); old.remove(); }
+    const ack = fresh.alarm.querySelector('[data-respond="acknowledge"]');
+    assert.equal(ack.disabled, true, order);
+    ack.click();
+    assert.equal(responded(h).length, 1, order);
+    settle(); document.body.replaceChildren();
+  }
+});
+test("a title with markup is drawn as text", async () => {
+  await loaded();
+  const card = mountAlarm(hass({ notices: [{ ...SMOKE, text: { title: "<img src=x onerror=alert(1)>", body: "" } }] }));
+  assert.equal(card.alarm.querySelector("img"), null);
+  assert.equal(card.alarm.querySelector(".alarm .title").textContent, "<img src=x onerror=alert(1)>");
+});
+test("the full screen in German", async () => {
+  restore(); restore = stubFetch({ ...STRINGS, de: STRINGS.en });
+  await loaded("de");
+  const card = mountAlarm(hass({ lang: "de", notices: [SMOKE] }), fakeSound(false));
+  assert.deepEqual([card.alarm.querySelector('[data-respond="acknowledge"]').textContent, card.alarm.querySelector(".sound-off").textContent],
+    ["Bestätigen", "Der Ton ist auf diesem Bildschirm aus. Zum Einschalten berühren."]);
 });

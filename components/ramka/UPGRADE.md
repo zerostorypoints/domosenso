@@ -34,6 +34,19 @@ OK. OK sends `acknowledge`; the hub (notices 0.2.0) lowers the notice one level 
 it becomes the pill. OK waits for the hub as a centre line does (30 s, a failure said for 6 s); a tap on
 the text or on "+N" acts as the pill.
 
+A notice at attention `alarm` takes the whole screen, in any mode, in its own body layer
+(`data-ramka-notices="alarm"`, z-index 10010, above the timer and the corners): a red flashing veil with
+the notice's title, body and start, "+N" for the other alarms, Show {page} when the screen has its page,
+and Acknowledge; there is no Dismiss. Acknowledge sends `acknowledge` (the hub lowers the alarm one level,
+to the banner) and waits for the hub as OK does; Show sends `acknowledge`, then opens the page. While it
+shows on a visible page the timer alarm's three beeps play in runs of 300 s; they stop when the alarm is
+acknowledged or ends, when the page is hidden and when the card leaves the page. A browser plays only
+after a touch: the page's first touch and any touch of the full screen unlock the sound, and until then
+the full screen says "Sound is off on this screen. Touch it to turn the sound on." When Home Assistant
+rebuilds the dashboard, the new card takes over the layers and an Acknowledge already sent keeps the new
+card's button waiting, so one alarm is never lowered twice by a double tap. No component raises an
+`alarm` notice yet.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

@@ -461,6 +461,7 @@
       "ok": "OK",
       "dismiss": "Odrzuć",
       "restore": "Pokaż ponownie",
+      "acknowledge": "Potwierdź",
       "open": "Pokaż: {page}",
       "details": "Szczegóły",
       "close": "Zamknij",
@@ -470,6 +471,7 @@
       "stale": "dane nieaktualne",
       "respond_failed": "Nie wysłano odpowiedzi",
       "respond_timeout": "Brak odpowiedzi systemu powiadomień",
+      "sound_off": "Dźwięk na tym ekranie jest wyłączony. Dotknij ekranu, aby go włączyć.",
       "page": {
         "climate": "Klimat",
         "air": "Powietrze",

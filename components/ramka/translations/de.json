@@ -461,6 +461,7 @@
       "ok": "OK",
       "dismiss": "Ausblenden",
       "restore": "Wieder anzeigen",
+      "acknowledge": "Bestätigen",
       "open": "{page} zeigen",
       "details": "Details",
       "close": "Schliessen",
@@ -470,6 +471,7 @@
       "stale": "Daten veraltet",
       "respond_failed": "Antwort nicht gesendet",
       "respond_timeout": "Keine Antwort vom Mitteilungsdienst",
+      "sound_off": "Der Ton ist auf diesem Bildschirm aus. Zum Einschalten berühren.",
       "page": {
         "climate": "Klima",
         "air": "Luft",

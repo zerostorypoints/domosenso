@@ -461,6 +461,7 @@
       "ok": "OK",
       "dismiss": "Dismiss",
       "restore": "Show again",
+      "acknowledge": "Acknowledge",
       "open": "Show {page}",
       "details": "Details",
       "close": "Close",
@@ -470,6 +471,7 @@
       "stale": "data out of date",
       "respond_failed": "Answer not sent",
       "respond_timeout": "No answer from the notices hub",
+      "sound_off": "Sound is off on this screen. Touch it to turn the sound on.",
       "page": {
         "climate": "Climate",
         "air": "Air",

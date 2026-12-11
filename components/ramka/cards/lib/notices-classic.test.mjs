@@ -1,7 +1,7 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { clearStrings, loadStrings, centreParts } from "./notices.js";
-import { classicCtx, topPlace, pillView, bannerView, buttonView, syncStrings, lineButtons, pageOf, pageLabel, watched, pressesOf, PRESS_MS, SAY_MS } from "./notices-classic.js";
+import { classicCtx, topPlace, pillView, bannerView, buttonView, alarmView, syncStrings, lineButtons, pageOf, pageLabel, watched, pressesOf, pressStore, PRESS_MS, SAY_MS, SOUND_SECONDS } from "./notices-classic.js";
 import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "../testing/notices-fixtures.mjs";
 
 let restore;
@@ -140,4 +140,47 @@ test("watched: what the card reads, by identity", () => {
   assert.equal(w.length, 5);
   assert.equal(w[1], h.states["sensor.domosenso_notices"]);
   assert.deepEqual(watched({ ...h, states: { ...h.states, "light.unrelated": { state: "on" } } }, plan), w);
+});
+
+test("the full screen: the first alarm, in any mode", async () => {
+  await loaded();
+  for (const mode of ["ambient", "controls", "calendar", "off"]) assert.equal(view(alarmView, hass({ notices: [SMOKE, RED], mode })).item.key, SMOKE.id);
+  assert.equal(view(alarmView, hass({ notices: [RED, CO2] })), null);
+  assert.equal(view(alarmView, hass({ notices: [{ ...SMOKE, hub: { ...SMOKE.hub, attention: "interrupt", acknowledged: true } }] })), null);
+  assert.equal(view(alarmView, hass({ notices: [SMOKE], hub: false })), null);
+  const second = { ...SMOKE, id: "demo-sensor.smoke/device:kitchen_detector" };
+  assert.deepEqual([view(alarmView, hass({ notices: [SMOKE, second, CO2] })).more, view(alarmView, hass({ notices: [SMOKE] })).more], [1, 0]);
+  assert.equal(SOUND_SECONDS, 300);
+});
+test("a press waits for the part of the hub block its response changes", () => {
+  const p = pressesOf({ send: () => new Promise(() => {}), redraw: () => {} });
+  const item = (hub) => ({ key: SMOKE.id, notice: { ...SMOKE, hub: { ...SMOKE.hub, ...hub } } });
+  p.press(item({}), "acknowledge");
+  p.sync([item({ stale: true })]); assert.equal(p.busy(SMOKE.id), true);
+  p.sync([item({ hidden_until: "2026-12-11T09:00:00+01:00" })]); assert.equal(p.busy(SMOKE.id), true);
+  p.sync([item({ attention: "interrupt", acknowledged: true })]); assert.equal(p.busy(SMOKE.id), false);
+  p.press(item({}), "snooze");
+  p.sync([item({ stale: true, acknowledged: true })]); assert.equal(p.busy(SMOKE.id), true);
+  p.sync([item({ hidden: true })]); assert.equal(p.busy(SMOKE.id), false);
+  for (const r of ["dismiss", "restore"]) {
+    p.press(item({}), r);
+    p.sync([item({ stale: true })]); assert.equal(p.busy(SMOKE.id), true);
+    p.sync([item({ hidden_until: "2026-12-11T09:00:00+01:00" })]); assert.equal(p.busy(SMOKE.id), false);
+  }
+  p.destroy();
+});
+test("trackers on one store share their presses; a detached one keeps the lock", () => {
+  const store = pressStore(); const sent = [];
+  let redrawsA = 0, redrawsB = 0;
+  const a = pressesOf({ send: () => { sent.push("a"); return new Promise(() => {}); }, redraw: () => { redrawsA += 1; }, store });
+  const b = pressesOf({ send: () => { sent.push("b"); return new Promise(() => {}); }, redraw: () => { redrawsB += 1; }, store });
+  const item = { key: SMOKE.id, notice: SMOKE };
+  a.press(item, "acknowledge");
+  a.detach();
+  b.press(item, "acknowledge");
+  assert.deepEqual([sent, b.busy(SMOKE.id), redrawsB >= 1], [["a"], true, true]);
+  const before = redrawsA;
+  b.sync([]);
+  assert.deepEqual([b.busy(SMOKE.id), redrawsA], [false, before]);
+  b.destroy();
 });

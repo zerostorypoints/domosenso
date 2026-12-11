@@ -20,6 +20,15 @@
 //     ({sheet: "warnings"}), weather-warnings-card opens its list, and the centre closes. It closes by
 //     its Close button and when the mode leaves `controls`; opened from the pill, it waits up to 3 s for
 //     the mode to reach `controls`. Every tap in it runs `keep`, at most once a second.
+//   - Full screen: in any mode while a notice at attention `alarm` is active, over everything (its own
+//     body layer, data-ramka-notices="alarm", z-index LAYERS.noticesAlarm, above the timer and the
+//     corners): a red flashing veil, the notice's title, body and start, "+N" for the other alarms,
+//     Show {page} and Acknowledge; no Dismiss. Acknowledge sends `acknowledge` through card.presses
+//     (the hub lowers it one level: it becomes the banner); Show sends the same, then runs `open`.
+//     Sound: card.sound (TimerBrowserSound) plays runs of SOUND_SECONDS while the full screen shows and
+//     the page is visible, and stops when it goes, when the page hides and when the card leaves. A
+//     browser plays only after a touch: the page's first touch and any touch of the full screen unlock
+//     it; until then the full screen says the sound is off.
 //
 // It draws only in hub mode (SPEC-078: the hub's state, a numeric kinds_index, the strings of the
 // card's language loaded); otherwise nothing, and a home without the hub sees the Ramka as before.
@@ -29,6 +38,13 @@
 // leaves its taps alone. The centre has its own body layer (data-ramka-notices="centre", z-index
 // LAYERS.noticesCentre), over the pill and under the timer. Text from Home Assistant is written with
 // textContent only.
+//
+// Home Assistant rebuilds a dashboard by building a new card, and may disconnect the old one before or
+// after the new one connects. A connecting card removes the notices layers another card left in the
+// body (and silences that card) and creates its own; a disconnecting card removes only the layers it
+// still owns, its centre, its listeners, its timers and its sound. The cards of a page share their
+// presses (one store): an Acknowledge on the old card keeps the new card's waiting for the same answer
+// (PRESS_MS at most), so a second tap cannot lower an alarm twice.
 //
 //   - type: custom:notices-card
 //     notices: sensor.domosenso_notices
@@ -44,9 +60,10 @@
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 
 import {LAYERS} from './lib/layers.js';
-import {classicCtx, syncStrings, pillView, bannerView, buttonView, modeOf, pressesOf, pageLabel, watched, t} from './lib/notices-classic.js';
+import {classicCtx, syncStrings, pillView, bannerView, alarmView, buttonView, modeOf, pressesOf, pressStore, pageLabel, watched, t, SOUND_SECONDS} from './lib/notices-classic.js';
 import {centreParts, hubMode, hubStrings, stringsNow, respond} from './lib/notices.js';
-import {centreOf} from './lib/notices-centre.js';
+import {centreOf, whenText} from './lib/notices-centre.js';
+import {TimerBrowserSound} from './timer-browser-sound.js';
 
 const ALERT = '#ff6b5f';
 // Opened from the pill, the centre waits this long for the mode to reach `controls`.
@@ -54,6 +71,11 @@ const WAIT_MS = 3000;
 const GREY = 'var(--secondary-text-color,#9e9e9e)';
 // The banner's border and icon by the notice's severity; any other severity: the alert colour.
 const SEVERITY = {critical: ALERT, warning: '#ffb74d', info: '#64b5f6'};
+const severityColour = (severity) => (typeof severity === 'string' && Object.hasOwn(SEVERITY, severity) ? SEVERITY[severity] : ALERT);
+// The presses of every notices card on the page: a rebuilt dashboard's new card sees the old one's.
+const PRESSES = pressStore();
+// The property of a notices layer that names the card which created it.
+const OWNER = Symbol('notices-card');
 
 const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
@@ -89,6 +111,34 @@ const TOP_STYLE = `<style>
   <button type="button" data-respond="acknowledge"></button>
 </div>`;
 
+// The timer alarm's veil (timer-status-card.js) in red, with its 500 ms dim flash.
+const ALARM_STYLE = `<style>
+  button{font:inherit;cursor:pointer;touch-action:manipulation}
+  [hidden]{display:none!important}
+  .veil{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(150,0,0,.78);animation:veil 1s steps(1,end) infinite}
+  .alarm{box-sizing:border-box;width:min(640px,92vw);max-height:92vh;overflow-y:auto;padding:32px 36px;
+    border-radius:24px;border:3px solid ${ALERT};background:#b00020;color:#fff;display:flex;flex-direction:column;
+    align-items:center;gap:12px;text-align:center;animation:alarm 1s steps(1,end) infinite}
+  @keyframes veil{50%{background:rgba(0,0,0,.78)}}
+  @keyframes alarm{50%{background:#5c0010}}
+  @media (prefers-reduced-motion:reduce){.veil,.alarm{animation:none}}
+  .alarm ha-icon{--mdc-icon-size:60px}
+  .title{font-size:44px;line-height:1.1;font-weight:700;overflow-wrap:anywhere}
+  .body{font-size:22px;overflow-wrap:anywhere}
+  .since,.more{font-size:19px;color:#ffd6d6}
+  .sound-off,.said{font-size:19px;font-weight:600;color:#fff;background:rgba(0,0,0,.35);border-radius:12px;padding:8px 14px}
+  .actions{display:flex;gap:14px;width:100%;margin-top:8px}
+  .actions button{flex:1 1 0;min-height:72px;border-radius:14px;font-size:24px;padding:0 16px}
+  [data-open]{border:2px solid #ffd6d6;background:transparent;color:#fff;font-weight:500}
+  [data-respond]{flex:2 1 0;border:0;background:#fff;color:#8a0016;font-weight:700}
+  button:disabled{opacity:.5;cursor:default}
+</style><div class="veil" hidden><div class="alarm" role="alertdialog" aria-modal="true"><ha-icon icon="mdi:bell-ring"></ha-icon>
+  <div class="title"></div><div class="body"></div><div class="since"></div><div class="more"></div>
+  <div class="sound-off" role="status" hidden></div><div class="said" role="status" hidden></div>
+  <div class="actions"><button type="button" data-open hidden></button><button type="button" data-respond="acknowledge"></button></div>
+</div></div>`;
+
 const OWN_STYLE = `<style>
   :host{position:fixed;top:14px;right:16px;z-index:6}
   button{font:inherit;cursor:pointer}
@@ -110,10 +160,19 @@ class NoticesCard extends HTMLElement {
     this.attachShadow({mode: 'open'});
     this._layer = null;
     this._centreLayer = null;
+    this._alarmLayer = null;
     this._centre = null;
     this._kept = -Infinity;
-    // One stable callback: asked on every hass update while the strings load, it runs once.
-    this._onStrings = () => this._render();
+    // One stable callback: asked on every hass update while the strings load, it runs once. A card no
+    // longer on the page does not draw (it draws when it connects again).
+    this._onStrings = () => { if (this.isConnected) this._render(); };
+    // The full screen's sound; a test or a host may set its own before the card connects.
+    this.sound = new TimerBrowserSound();
+    this._ringing = false;
+    this._soundOff = false;
+    this._soundTimer = null;
+    this._onUnlock = () => this._unlock();
+    this._onVisibility = () => this._render();
     this.centreOpen = false;
     this._openedAt = 0;
     this._sawControls = false;
@@ -126,12 +185,15 @@ class NoticesCard extends HTMLElement {
         return respond(classicCtx(this._hass, this._config ?? {}), item, response);
       },
       redraw: () => this._render(),
+      store: PRESSES,
     });
   }
   // The shadow root of the top body layer (the pill); null before the card is on the page.
   get top() { return this._layer?.shadowRoot ?? null; }
   // The shadow root of the centre's body layer; null before the card is on the page.
   get centre() { return this._centreLayer?.shadowRoot ?? null; }
+  // The shadow root of the full screen's body layer; null before the card is on the page.
+  get alarm() { return this._alarmLayer?.shadowRoot ?? null; }
   setConfig(config) {
     this._config = {...config};
     this._seen = null;
@@ -171,25 +233,23 @@ class NoticesCard extends HTMLElement {
   connectedCallback() {
     this.setAttribute('data-own-tap', '');
     this.setAttribute('data-own-swipe', '');
+    this.presses.attach();
+    // Layers another notices card left in the body (Home Assistant built this card before removing
+    // that one): they go, and that card falls silent.
+    for (const el of [...document.body.children]) {
+      if (!el.hasAttribute('data-ramka-notices') || el[OWNER] === this) continue;
+      el[OWNER]?._yield?.();
+      el.remove();
+    }
     if (!this._layer) {
-      const layer = document.createElement('div');
-      layer.setAttribute('data-ramka-notices', 'top');
-      layer.setAttribute('data-own-tap', '');
-      layer.setAttribute('data-own-swipe', '');
-      Object.assign(layer.style, {position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(LAYERS.noticesTop)});
-      layer.attachShadow({mode: 'open'});
+      const layer = this._newLayer('top', LAYERS.noticesTop);
       layer.shadowRoot.innerHTML = TOP_STYLE;
       layer.shadowRoot.querySelector('.pill').addEventListener('click', () => { this._keep(); this.openCentre(); });
       layer.shadowRoot.querySelector('.banner').addEventListener('click', (e) => this._onBanner(e));
       this._layer = layer;
     }
     if (!this._centreLayer) {
-      const layer = document.createElement('div');
-      layer.setAttribute('data-ramka-notices', 'centre');
-      layer.setAttribute('data-own-tap', '');
-      layer.setAttribute('data-own-swipe', '');
-      Object.assign(layer.style, {position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(LAYERS.noticesCentre)});
-      layer.attachShadow({mode: 'open'});
+      const layer = this._newLayer('centre', LAYERS.noticesCentre);
       this._centreLayer = layer;
       this._centre = centreOf(layer.shadowRoot, {
         ctx: () => (this._hass && this._config ? classicCtx(this._hass, this._config) : null),
@@ -202,12 +262,49 @@ class NoticesCard extends HTMLElement {
         sheet: (name) => this._sheet(name),
       });
     }
-    document.body.append(this._layer, this._centreLayer);
+    if (!this._alarmLayer) {
+      const layer = this._newLayer('alarm', LAYERS.noticesAlarm);
+      layer.shadowRoot.innerHTML = ALARM_STYLE;
+      layer.shadowRoot.addEventListener('click', (e) => this._onAlarm(e));
+      // Any touch of the full screen unlocks the sound.
+      layer.shadowRoot.querySelector('.veil').addEventListener('pointerdown', this._onUnlock);
+      this._alarmLayer = layer;
+    }
+    // The page's first touch unlocks the sound; the listener goes after its first run.
+    document.addEventListener('pointerdown', this._onUnlock, {capture: true, once: true});
+    document.addEventListener('visibilitychange', this._onVisibility);
+    document.body.append(this._layer, this._centreLayer, this._alarmLayer);
     this._render();
   }
   disconnectedCallback() {
-    this._layer?.remove();
-    this._centreLayer?.remove();
+    document.removeEventListener('pointerdown', this._onUnlock, {capture: true});
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    this._yield();
+    try { this.sound?.close?.(); } catch (err) { console.error('notices: the sound did not close', err); }
+    this.presses.detach();
+  }
+
+  // A notices layer of this card, in the page body, empty and letting taps through.
+  _newLayer(name, z) {
+    const layer = document.createElement('div');
+    layer.setAttribute('data-ramka-notices', name);
+    layer.setAttribute('data-own-tap', '');
+    layer.setAttribute('data-own-swipe', '');
+    Object.assign(layer.style, {position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(z)});
+    layer.attachShadow({mode: 'open'});
+    layer[OWNER] = this;
+    return layer;
+  }
+
+  // The card gives up its layers (it left the page, or another card took them): the sound stops, its
+  // timer goes, the centre stops listening, and the layers it still owns leave the body.
+  _yield() {
+    this._silence();
+    this._soundOff = false;
+    this._centre?.destroy();
+    this._centre = null;
+    for (const layer of [this._layer, this._centreLayer, this._alarmLayer]) if (layer?.[OWNER] === this) layer.remove();
+    this._layer = this._centreLayer = this._alarmLayer = null;
   }
 
   openCentre() {
@@ -227,9 +324,61 @@ class NoticesCard extends HTMLElement {
     const script = this._config?.open;
     if (script && page && this._hass?.callService) {
       const [domain, name] = script.split('.');
-      this._hass.callService(domain, name, {page});
+      this._call(domain, name, {page});
     }
     this.closeCentre();
+  }
+
+  // A service call whose failure is logged, never left as an unhandled rejection.
+  _call(domain, name, data) {
+    try {
+      Promise.resolve(this._hass.callService(domain, name, data)).catch((err) => console.warn(`notices: ${domain}.${name} failed`, err));
+    } catch (err) { console.warn(`notices: ${domain}.${name} failed`, err); }
+  }
+
+  // Acknowledge sends `acknowledge` through card.presses; Show sends it too (unless it waits already),
+  // then runs `open`.
+  _onAlarm(e) {
+    const target = e.target;
+    const ack = target?.closest?.('[data-respond="acknowledge"]');
+    const show = target?.closest?.('[data-open]');
+    if (!ack && !show) return;
+    const v = this._hass && this._config ? alarmView(classicCtx(this._hass, this._config), this._hass, this._config) : null;
+    if (!v) return;
+    if (ack) {
+      if (!ack.disabled) this.presses.press(v.item, 'acknowledge');
+    } else {
+      this.presses.press(v.item, 'acknowledge');
+      this._open(show.dataset.open);
+    }
+  }
+
+  // A touch: the browser lets the audio context run; the full screen then plays if it shows.
+  async _unlock() {
+    const sound = this.sound;
+    try { await sound?.unlockAudioContext?.(); } catch (err) { console.warn('notices: the sound stays locked', err); }
+    if (this.isConnected && this.sound === sound && !this._ringing) this._render();
+  }
+
+  // While the full screen shows on a visible page: one run of SOUND_SECONDS, again when it ends.
+  _syncSound(shown) {
+    if (!shown || !this._alarmLayer?.isConnected || document.visibilityState !== 'visible') { this._silence(); return; }
+    if (this._ringing) return;
+    let ok = false;
+    try { ok = this.sound?.play(SOUND_SECONDS) === true; } catch (err) { console.warn('notices: the sound did not play', err); }
+    this._ringing = ok;
+    this._soundOff = !ok;
+    clearTimeout(this._soundTimer);
+    this._soundTimer = ok ? setTimeout(() => { this._soundTimer = null; this._ringing = false; this._render(); }, SOUND_SECONDS * 1000) : null;
+  }
+
+  _silence() {
+    clearTimeout(this._soundTimer);
+    this._soundTimer = null;
+    if (this._ringing) {
+      this._ringing = false;
+      try { this.sound?.stop(); } catch (err) { console.warn('notices: the sound did not stop', err); }
+    }
   }
 
   // OK sends `acknowledge` through card.presses; Show runs `open`; the text and "+N" act as the pill.
@@ -262,7 +411,7 @@ class NoticesCard extends HTMLElement {
     if (now - this._kept < 1000) return;
     this._kept = now;
     const [domain, name] = script.split('.');
-    this._hass.callService(domain, name, {});
+    this._call(domain, name, {});
   }
 
   _build() {
@@ -297,6 +446,8 @@ class NoticesCard extends HTMLElement {
       if (shown) this._centre.update();
     }
 
+    this._renderAlarm(ctx);
+
     const top = this.top;
     if (!top) return;
     this._renderBanner(top, ctx);
@@ -319,7 +470,7 @@ class NoticesCard extends HTMLElement {
     banner.hidden = !v;
     if (!v) return;
     const {item, more, page} = v;
-    banner.style.color = SEVERITY[item.notice?.severity] ?? ALERT;
+    banner.style.color = severityColour(item.notice?.severity);
     const icon = banner.querySelector('ha-icon');
     if (item.icon) icon.setAttribute('icon', item.icon); else icon.removeAttribute('icon');
     banner.querySelector('.title').textContent = item.title || item.label || '';
@@ -340,6 +491,42 @@ class NoticesCard extends HTMLElement {
     const ok = banner.querySelector('[data-respond="acknowledge"]');
     ok.textContent = ctx.t('card.notices.ok');
     ok.disabled = this.presses.busy(item.key);
+  }
+
+  _renderAlarm(ctx) {
+    const hass = this._hass;
+    const root = this.alarm;
+    const v = root && hass ? alarmView(ctx, hass, this._config) : null;
+    if (root) {
+      this._alarmLayer.style.pointerEvents = v ? 'auto' : 'none';
+      root.querySelector('.veil').hidden = !v;
+    }
+    this._syncSound(!!v);
+    if (!v) return;
+    const {item, more, page} = v;
+    const $ = (sel) => root.querySelector(sel);
+    const title = item.title || item.label || '';
+    $('.title').textContent = title;
+    $('.alarm').setAttribute('aria-label', title);
+    $('.body').textContent = item.body || '';
+    $('.body').hidden = !item.body;
+    const since = whenText(hass, item.since);
+    $('.since').textContent = since ? ctx.t('card.notices.since', {time: since}) : '';
+    $('.since').hidden = !since;
+    $('.more').textContent = more ? `+${more}` : '';
+    $('.more').hidden = !more;
+    $('.sound-off').textContent = ctx.t('card.notices.sound_off');
+    $('.sound-off').hidden = !this._soundOff;
+    const saidKey = this.presses.said(item.key);
+    $('.said').textContent = saidKey ? ctx.t(`card.notices.${saidKey}`) : '';
+    $('.said').hidden = !saidKey;
+    const show = $('[data-open]');
+    show.hidden = !page;
+    show.dataset.open = page ?? '';
+    show.textContent = page ? ctx.t('card.notices.open', {page: pageLabel(page, hass, this._config)}) : '';
+    const ack = $('[data-respond="acknowledge"]');
+    ack.textContent = ctx.t('card.notices.acknowledge');
+    ack.disabled = this.presses.busy(item.key);
   }
 }
 
