@@ -240,19 +240,28 @@ def _sky(level="calm", judged=12.0, count=None, warnings=()):
     return states
 
 
+class Produced(tuple):
+    """(state, notices, started, held), compared as a plain tuple; `.levels` is the fifth attribute."""
+    levels = {}
+
+
 def _produce(package, states, this=None, stamp=STAMP):
-    """One evaluation: (state, notices, started, held) as Home Assistant stores them."""
+    """One evaluation: (state, notices, started, held) as Home Assistant stores them, `.levels` beside."""
     _, sensor = _producer(package)
     values = dict(this=this if this is not None else entity(), stamp=stamp)
     attrs = sensor["attributes"]
-    return tuple(run_template(t, HUB_NOW, states, **values)
-                 for t in (sensor["state"], attrs["notices"], attrs["started"], attrs["held"]))
+    *four, levels = (run_template(t, HUB_NOW, states, **values)
+                     for t in (sensor["state"], attrs["notices"], attrs["started"], attrs["held"], attrs["levels"]))
+    produced = Produced(four)
+    produced.levels = levels
+    return produced
 
 
 def _after(previous):
     """`this` after an evaluation that returned `previous`."""
     state, notices, started, held = previous
-    return entity(str(state), {"component": "weather", "notices": notices, "started": started, "held": held})
+    return entity(str(state), {"component": "weather", "notices": notices, "started": started, "held": held,
+                               "levels": getattr(previous, "levels", {})})
 
 
 def _at(minutes):
@@ -371,6 +380,65 @@ def test_since_comes_from_started(tmp_path):
     assert [(n["id"], n["since"], n["updated"]) for n in notices] == [
         ("weather.warning", EARLIER, STAMP), ("weather.wind", "2026-12-10T07:00:00+01:00", STAMP)]
     assert started == {"weather.warning": EARLIER, "weather.wind": "2026-12-10T07:00:00+01:00"} and held == {}
+
+
+def _since(produced):
+    return {n["id"]: n["since"] for n in produced[1]}
+
+
+def test_a_rising_level_starts_a_new_since(tmp_path):
+    """The hub keeps a dismissal while `since` is unchanged: a rise (yellow, orange, red; strong, gale)
+    starts a new `since`, so a dismissed yellow warning does not hide an orange or a red one."""
+    package = render(tmp_path, **FEED)
+    yellow = _produce(package, _sky("strong", 45.0, "1", [BREEZE]))
+    assert _since(yellow) == {"weather.warning": STAMP, "weather.wind": STAMP}
+    assert yellow.levels == {"weather.warning": "yellow", "weather.wind": "strong"}
+    orange = _produce(package, _sky("gale", 70.0, "1", [STORM]), _after(yellow), stamp=_at(5))
+    assert _since(orange) == {"weather.warning": _at(5), "weather.wind": _at(5)}
+    assert orange[2] == {"weather.warning": _at(5), "weather.wind": _at(5)}
+    assert orange.levels == {"weather.warning": "orange", "weather.wind": "gale"}
+    red = _produce(package, _sky("gale", 75.0, "1", [{**STORM, "level": "red"}]), _after(orange), stamp=_at(9))
+    assert _since(red) == {"weather.warning": _at(9), "weather.wind": _at(5)}
+    assert red.levels == {"weather.warning": "red", "weather.wind": "gale"} and _valid(red[1])
+
+
+def test_a_falling_level_keeps_since(tmp_path):
+    package = render(tmp_path, **FEED)
+    red = _produce(package, _sky("gale", 70.0, "1", [{**STORM, "level": "red"}]))
+    fell = _produce(package, _sky("strong", 45.0, "1", [BREEZE]), _after(red), stamp=_at(5))
+    assert _since(fell) == {"weather.warning": STAMP, "weather.wind": STAMP}
+    assert fell.levels == {"weather.warning": "yellow", "weather.wind": "strong"}
+    # The last level is the one compared: up again from yellow is a rise.
+    up = _produce(package, _sky("strong", 45.0, "1", [STORM]), _after(fell), stamp=_at(8))
+    assert _since(up) == {"weather.warning": _at(8), "weather.wind": STAMP}
+    # A level the kind does not declare keeps `since` and the last known level.
+    odd = _produce(package, _sky("strong", 45.0, "1", [{**STORM, "level": "purple"}]), _after(up), stamp=_at(9))
+    assert _since(odd)["weather.warning"] == _at(8) and odd.levels["weather.warning"] == "orange"
+
+
+def test_a_rise_after_a_hold_starts_a_new_since(tmp_path):
+    package = render(tmp_path, **FEED)
+    strong = _produce(package, _sky("strong", 45.0, "1", [BREEZE]))
+    calm = _sky("calm", 10.0, "0", [])
+    held = _produce(package, calm, _after(strong), stamp=_at(1))
+    assert held.levels == strong.levels and held[3] == {"weather.warning": _at(1), "weather.wind": _at(1)}
+    # Back within the hold at the same level: the first since; at a higher one: a new since.
+    same = _produce(package, _sky("strong", 45.0, "1", [BREEZE]), _after(held), stamp=_at(5))
+    assert _since(same) == {"weather.warning": STAMP, "weather.wind": STAMP}
+    higher = _produce(package, _sky("gale", 70.0, "1", [STORM]), _after(held), stamp=_at(5))
+    assert _since(higher) == {"weather.warning": _at(5), "weather.wind": _at(5)} and higher[3] == {}
+    # After the hold the level goes with the other entries.
+    over = _produce(package, calm, _after(held), stamp=_at(16))
+    assert over == (0, [], {}, {}) and over.levels == {}
+
+
+@pytest.mark.parametrize("stored", [None, "garbage", ["a"], {"weather.wind": "hurricane"}, {"weather.wind": 2},
+                                    {"weather.wind": "yellow"}])
+def test_a_malformed_level_restored_keeps_since(tmp_path, stored):
+    package = render(tmp_path)
+    this = entity("1", {"started": {"weather.wind": EARLIER}, "levels": stored})
+    produced = _produce(package, _sky("gale", 70.0), this)
+    assert _since(produced) == {"weather.wind": EARLIER} and produced.levels == {"weather.wind": "gale"}
 
 
 def test_a_notice_is_held_15_minutes_after_its_cause_ends(tmp_path):

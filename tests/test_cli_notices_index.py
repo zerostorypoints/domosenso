@@ -365,6 +365,18 @@ def test_the_demo_home_indexes_the_first_producers(tmp_path, capsys):
         "sensor.climate_air_notices", "sensor.plants_notices", "sensor.weather_notices"]
     assert list(evaluated(package, "kinds")) == [
         "climate-air.co2_high", "plants.dry", "weather.warning", "weather.wind"]
-    pl = json.loads((config / notices_index.WWW / "pl.json").read_text())
-    own = json.loads((ROOT / "components/climate-air/translations/pl.json").read_text())["notice"]["co2_high"]["short"]
-    assert pl["climate-air"]["notice.co2_high.short"] == own
+    for lang in ("en", "de", "pl"):
+        indexed = json.loads((config / notices_index.WWW / f"{lang}.json").read_text())
+        for cid in PRODUCERS[1:]:
+            own = json.loads((ROOT / f"components/{cid}/translations/{lang}.json").read_text())["notice"]
+            flat = dict(_flatten(own, "notice"))
+            assert flat and {k: indexed[cid].get(k) for k in flat} == flat, (lang, cid)
+
+
+def _flatten(tree, prefix):
+    """Nested strings as dotted keys: {"a": {"b": "x"}} under "notice" is ("notice.a.b", "x")."""
+    for key, value in tree.items():
+        if isinstance(value, dict):
+            yield from _flatten(value, f"{prefix}.{key}")
+        else:
+            yield f"{prefix}.{key}", value

@@ -84,9 +84,11 @@ notices hub (component `notices`) reads it from `sensor.climate_air_notices`.
 - A reading or a limit that is `unavailable` or not a number raises nothing. A notice whose reading
   falls back to the limit or below leaves the list.
 - `since` survives a restart: the sensor keeps the start of each notice in its attribute `started`,
-  and keeps it while the room's reading is not a number (a dropout, or a sensor still unavailable
-  after a restart). It leaves when a reading is back at the limit or below; a stored start that is
-  not a time with a zone is not used, and the notice starts at the evaluation. It re-evaluates on start, every minute and when a CO₂ reading or the limit changes; each
+  and keeps it while the room's reading or the limit is not a number (a dropout, a sensor or the
+  helper still unavailable after a restart): nothing is raised then, and each room's stored start
+  stays. It leaves when a reading is back at the limit or below; a stored start that is not a time
+  with a zone is not used, and the notice starts at the evaluation.
+- It re-evaluates on start, every minute and when a CO₂ reading or the limit changes; each
   evaluation sets `updated`, and `stale_after` is ten minutes later.
 - Without the home inputs, or without a room whose `air` names `co2`, the sensor is still there,
   with `0` and an empty list, so the hub does not report it as missing.
