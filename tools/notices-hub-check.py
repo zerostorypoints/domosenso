@@ -99,6 +99,7 @@ ALARM_TEXT = {'title': 'Timer finished', 'body': 'The workshop timer has finishe
 
 CONDITION = 'demo-sensor.sensor_stale/device:sensor.workshop_co2'
 STRUCK = 'demo-sensor.co2_high/room:living_room'
+CRITICAL = 'demo-sensor.co2_high/room:workshop'
 EVENT = 'demo-sensor.cycle_finished/device:workshop_machine'
 EXPIRING = 'demo-sensor.cycle_finished/device:workshop_dryer'
 SUGGESTION = 'demo-sensor.air_now/room:living_room'
@@ -240,8 +241,8 @@ def fixture(name: str) -> dict:
 
 
 def producer_notices(now: datetime) -> list[dict]:
-    """One notice of each class from the fixtures, the demo-sensor example of a second condition, an
-    alarm reminder and one of a kind the index does not have."""
+    """One notice of each class from the fixtures, the demo-sensor example of a second condition, a
+    critical notice of the condition's kind, an alarm reminder and one of a kind the index does not have."""
     updated = now - timedelta(minutes=1)
     out = [moved(fixture(name), updated) for name in
            ('condition', 'event', 'reminder', 'activity', 'suggestion', 'question')]
@@ -254,6 +255,10 @@ def producer_notices(now: datetime) -> list[dict]:
                   'time': {'due': stamp(updated), 'expires': stamp(updated + timedelta(hours=1)), 'stale_after': None},
                   'text': {'title_key': 'notice.timer_finished.title', 'body_key': 'notice.timer_finished.body', 'vars': {}}})
     out.append(alarm)
+
+    critical = moved(fixture('condition'), updated)
+    critical.update({'id': CRITICAL, 'subject': {'type': 'room', 'key': 'workshop'}, 'severity': 'critical'})
+    out.append(critical)
 
     unknown = moved(fixture('condition'), updated)
     unknown.update({'id': UNKNOWN, 'kind': 'demo-sensor.not_declared', 'subject': {'type': 'room', 'key': 'workshop'}})
@@ -395,6 +400,16 @@ def cases(ha: HA, kinds: dict) -> Check:
             lambda d: {'id': UNKNOWN, 'producer': 'sensor.demo_sensor_notices', 'reason': 'unknown_kind'} in d,
             f'dropped has {UNKNOWN} with unknown_kind')
 
+    # 14. A daily cap of 0 is no interrupt at all, before any presented receipt exists.
+    cap = 'input_number.domosenso_notices_interrupts_per_day'
+    ha.service('input_number', 'set_value', entity_id=cap, value=0)
+    c.until('14 a cap of 0 with no presented receipt: interrupt lowered, alarm kept',
+            lambda: (c.hub(EVENT)['attention'], c.hub(ALARM)['attention'], ha.attr(RECEIPTS, 'presented')),
+            lambda v: v[:2] == ('glance', 'alarm') and v[2] is None, 'event glance, timer alarm, no presented yet')
+    ha.service('input_number', 'set_value', entity_id=cap, value=6)
+    c.until('14 a cap of 6: the interrupt is back', lambda: c.hub(EVENT)['attention'],
+            lambda v: v == 'interrupt', 'event interrupt')
+
     # 11. The very first response the receipts sensor sees (`this` has no attributes yet), called with
     # this check's user: the payload as Home Assistant types it and the person the lookup finds.
     question = c.notice(QUESTION)
@@ -470,6 +485,8 @@ def cases(ha: HA, kinds: dict) -> Check:
         c.receipt_count_after(before)
     c.until('7 three dismissals silence the kind', lambda: (c.hub(STRUCK)['attention'], ha.attr(RECEIPTS, 'strikes')),
             lambda v: v[0] == 'silent' and v[1]['demo-sensor.co2_high'] == 3, 'co2_high silent, strikes 3')
+    c.result('15 strikes leave a critical notice of the kind alone', (c.hub(CRITICAL) or {}).get('attention') == 'glance',
+             'the critical co2_high notice glance', c.hub(CRITICAL))
 
     # 8. mute sets the kind to silent in the policy sensor.
     # Before its first event the policy sensor has no attributes: no kinds is no override.
@@ -477,8 +494,15 @@ def cases(ha: HA, kinds: dict) -> Check:
             lambda v: 'demo-sensor.what_is_this' not in v[0] and v[1] == 'glance', 'no policy for the kind, question glance')
     c.respond(id=QUESTION, response='mute')
     c.until('8 mute silences the kind in the policy', lambda: (ha.attr(POLICY, 'kinds'), c.hub(QUESTION)['attention']),
-            lambda v: v[0].get('demo-sensor.what_is_this') == {'attention': 'silent', 'quiet_exempt': None}
-            and v[1] == 'silent', "policy {'demo-sensor.what_is_this': {attention: silent, quiet_exempt: None}}, question silent")
+            lambda v: v[0].get('demo-sensor.what_is_this') == {'attention': 'silent', 'quiet_exempt': None, 'source': 'mute'}
+            and v[1] == 'silent',
+            "policy {'demo-sensor.what_is_this': {attention: silent, quiet_exempt: None, source: mute}}, question silent")
+    # 15. A mute on the critical notice silences its kind, but not the critical notice itself.
+    c.respond(id=CRITICAL, response='mute')
+    c.until('15 mute leaves a critical notice alone', lambda: (ha.attr(POLICY, 'kinds'), c.hub(CRITICAL)['attention'],
+                                                               c.hub(STRUCK)['attention']),
+            lambda v: v[0].get('demo-sensor.co2_high', {}).get('source') == 'mute' and v[1:] == ('glance', 'silent'),
+            'co2_high muted, the critical notice glance, the warning silent')
 
     # 3 and 9 across a restart: the receipts, the strikes and the policy survive.
     before = {'receipts': len(c.receipts()), 'strikes': ha.attr(RECEIPTS, 'strikes'), 'kinds': ha.attr(POLICY, 'kinds')}
@@ -488,13 +512,21 @@ def cases(ha: HA, kinds: dict) -> Check:
             lambda v: v == before, f'{before}', timeout=60)
     c.until('3 dismissed condition still hidden after the restart', lambda: c.hub(CONDITION),
             lambda h: h['hidden'] is True, 'hidden', timeout=60)
-    c.until('9 silenced kind still silent after the restart', lambda: c.hub(STRUCK),
-            lambda h: h['attention'] == 'silent', 'co2_high silent', timeout=30)
+    c.until('9 silenced kind still silent after the restart', lambda: (c.hub(STRUCK)['attention'], c.hub(CRITICAL)['attention']),
+            lambda v: v == ('silent', 'glance'), 'co2_high silent, the critical one glance', timeout=30)
 
-    # 7. The policy script for the kind clears its strikes.
-    ha.service('script', 'domosenso_notice_set_policy', kind='demo-sensor.co2_high')
-    c.until('7 set_policy for the kind brings it back', lambda: (c.hub(STRUCK)['attention'], ha.attr(RECEIPTS, 'strikes')),
-            lambda v: v[0] == 'glance' and v[1]['demo-sensor.co2_high'] == 0, 'co2_high glance, strikes 0')
+    # 7. The policy script for the kind clears its strikes; attention null clears the mute's override.
+    ha.service('script', 'domosenso_notice_set_policy', kind='demo-sensor.co2_high', attention=None)
+    c.until('7 set_policy for the kind brings it back',
+            lambda: (c.hub(STRUCK)['attention'], ha.attr(RECEIPTS, 'strikes'), ha.attr(POLICY, 'kinds')),
+            lambda v: v[0] == 'glance' and v[1]['demo-sensor.co2_high'] == 0 and 'demo-sensor.co2_high' not in v[2],
+            'co2_high glance, strikes 0, no override')
+    # 15. An explicit override lowers the critical notice too.
+    ha.service('script', 'domosenso_notice_set_policy', kind='demo-sensor.co2_high', attention='silent')
+    c.until('15 set_policy silences the critical notice', lambda: (c.hub(CRITICAL)['attention'], ha.attr(POLICY, 'kinds')),
+            lambda v: v[0] == 'silent' and v[1]['demo-sensor.co2_high'] == {'attention': 'silent', 'quiet_exempt': None},
+            'the critical notice silent, the override without source')
+    ha.service('script', 'domosenso_notice_set_policy', kind='demo-sensor.co2_high', attention=None)
 
     # 4. A snooze of one minute hides the suggestion until then; the minute tick brings it back. An
     # event that expires a minute from now leaves the list on a tick, with no state change to wake it.
