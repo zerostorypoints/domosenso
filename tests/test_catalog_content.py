@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parent.parent
 DEMO = REPO / "examples" / "demo-home"
 MEDIA = DEMO / "media"
 
-COMPONENTS = ["audio-sensor", "awnings", "backup", "bermuda-presence", "ble-reception", "calendar", "climate-air", "floorplan", "gate-remote", "knob", "lights", "media", "media-screen", "music-bar", "plants", "pocket", "ramka", "remote-access", "roon", "screen-host", "timers", "weather"]
+COMPONENTS = ["audio-sensor", "awnings", "backup", "bermuda-presence", "ble-reception", "calendar", "climate-air", "floorplan", "gate-remote", "knob", "lights", "media", "media-screen", "music-bar", "notices", "plants", "pocket", "ramka", "remote-access", "roon", "screen-host", "timers", "weather"]
 KINDS = ["air-quality-sensor", "android-tablet", "ble-proxy", "esp32-board", "knob-display", "led-strip", "mains-meter", "mqtt-broker", "music-bar-display",
          "network-audio-player", "plant-sensor", "roon-core", "rts-awning", "sound-sensor", "temperature-humidity-sensor", "wind-sensor"]
 DEVICES = ["cc1101", "esp32-p4-nano-wifi6-db", "esp32-s3-im73d122", "guition-jc3636k718c", "hegel-h400", "hlk-ld2410c", "hue-bridge", "m5stack-atom-echos3r", "m5stack-atom-lite", "m5stack-led-strip-sk6812", "m5stack-module-cc1101", "m5stack-unit-co2l", "mi-flora", "roon-core", "ruuvi-air", "shelly-pm-mini-gen3", "tapo-t315", "tcl-9469x"]
@@ -454,7 +454,7 @@ FORBIDDEN = [
         ("koryt", "arz"), ("pral", "nia"), ("zoll", "weg"), ("tablet_", "jadal"), (r"192\.", r"168"),
     )
 ]
-SCANNED = ["components", "devices", "kinds", "categories", "scenes", "examples", "tools", "tests", "schemas", "docs", ".ai",
+SCANNED = ["components", "devices", "kinds", "categories", "quantities", "scenes", "examples", "tools", "tests", "schemas", "docs", ".ai",
            "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", ".github", "website", "SECURITY.md"]
 SKIPPED = {"node_modules", "__pycache__", ".venv", ".esphome", ".next", "out", "test-results", "playwright-report"}
 # The framework's documents may name its author and the first outside user (Ruling 32), as whole

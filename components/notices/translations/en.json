@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "The home's notices in one place: every screen shows the same list after the home's policy (quiet hours, a daily cap on interrupts, muted kinds) and people's responses, and a response given on one screen holds on all of them. No device needed.",
+    "assistant": {
+      "explain": {
+        "title": "About the notices hub",
+        "description": "The notices hub keeps the home's notices in one list for every screen, after people's responses and the home's policy: quiet hours, a daily cap on interrupts, muted kinds. Installed metadata does not show which notices are active now.",
+        "examples": [
+          "What does the notices hub do?"
+        ]
+      }
+    }
+  }
+}

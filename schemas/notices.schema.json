@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://domosenso.example/schemas/notices.schema.json",
+  "title": "Domosenso notices.yaml: the kinds of notice a component can emit (SPEC-076)",
+  "type": "object",
+  "required": ["kinds"],
+  "additionalProperties": false,
+  "properties": {
+    "kinds": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/kind"}}
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "text_key": {"type": "string", "pattern": "^notice\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$"},
+    "duration": {"type": ["string", "null"], "pattern": "^P(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?)?$"},
+    "kind": {
+      "type": "object",
+      "required": ["id", "stability", "revision", "class", "subject", "severity", "attention", "certainty", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z][a-z0-9_]*$"},
+        "stability": {"enum": ["stable", "additive-only", "experimental"]},
+        "revision": {"type": "integer", "minimum": 1},
+        "class": {"enum": ["condition", "event", "reminder", "activity", "suggestion", "question"]},
+        "subject": {"enum": ["room", "device", "plant", "person", "home"]},
+        "severity": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["info", "warning", "critical"]}},
+        "attention": {"enum": ["silent", "glance", "interrupt", "alarm"]},
+        "certainty": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["observed", "inferred", "hypothesis"]}},
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role"],
+            "additionalProperties": false,
+            "properties": {"role": {"$ref": "#/$defs/name"}, "quantity": {"$ref": "#/$defs/name"}}
+          }
+        },
+        "reasons": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/action"}},
+        "expires_after": {"$ref": "#/$defs/duration"},
+        "stale_after": {"$ref": "#/$defs/duration"},
+        "text": {
+          "type": "object",
+          "required": ["title_key", "body_key"],
+          "additionalProperties": false,
+          "properties": {
+            "title_key": {"$ref": "#/$defs/text_key"},
+            "body_key": {"$ref": "#/$defs/text_key"},
+            "short_key": {"$ref": "#/$defs/text_key"},
+            "speech_key": {"$ref": "#/$defs/text_key"},
+            "reasons_prefix": {"$ref": "#/$defs/text_key"}
+          }
+        },
+        "attention_legacy": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["key", "label_key", "icon"],
+              "additionalProperties": false,
+              "properties": {
+                "key": {"type": "string", "pattern": "^[a-z0-9_]+(<[a-z0-9_ ]+>[a-z0-9_]*)*$|^(<[a-z0-9_ ]+>[a-z0-9_]*)+$"},
+                "label_key": {"type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$"},
+                "icon": {"type": "string", "minLength": 1}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["id", "type", "page"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"$ref": "#/$defs/name"},
+            "type": {"const": "open"},
+            "page": {"type": "string", "minLength": 1},
+            "sheet": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"$ref": "#/$defs/name"},
+            "type": {"const": "act"},
+            "action": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z][a-z0-9_]*$"},
+            "run": {"type": "string", "pattern": "^script\\.[a-z0-9_]+$"},
+            "confirmation": {"enum": ["none", "confirm"], "description": "confirm: the surface asks before sending; none when absent"},
+            "style": {"enum": ["default", "positive", "destructive"]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "type", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"$ref": "#/$defs/name"},
+            "type": {"const": "answer"},
+            "options": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["value", "label_key"],
+                "additionalProperties": false,
+                "properties": {"value": {"$ref": "#/$defs/name"}, "label_key": {"$ref": "#/$defs/text_key"}}
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

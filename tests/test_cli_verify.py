@@ -5,6 +5,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from domosenso_cli import main as cli
 from domosenso_cli import verify as verify_cmd
 from domosenso_cli.home import HomeConfig
@@ -361,6 +363,134 @@ def test_scene_from_files_going_missing_fails(tmp_path):
     ]
 
 
+# --- notices (SPEC-077) -----------------------------------------------------------------------
+
+INDEX_KINDS = {
+    "plants.dry": {"id": "plants.dry", "class": "action", "revision": 2, "component": "plants", "version": "1.0.0"},
+    "awnings.stuck": {"id": "awnings.stuck", "class": "fault", "revision": 1, "component": "awnings", "version": "1.0.0"},
+}
+
+
+def write_index(tmp_path: Path, kinds: dict | None = None) -> None:
+    from domosenso_cli import notices_index
+    target = tmp_path / "home-assistant" / notices_index.WWW / "kinds.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({"notice": 1, "kinds": INDEX_KINDS if kinds is None else kinds}))
+
+
+def notice_states(**sensors) -> list[dict]:
+    """The standard states plus the index sensor, the two producers, each overridable by entity id."""
+    index = {k: {"revision": v["revision"], "class": v["class"], "component": v["component"]}
+             for k, v in INDEX_KINDS.items()}
+    extra = {
+        "sensor.domosenso_notice_kinds": {"state": "2", "attributes": {"kinds": index}},
+        "sensor.plants_notices": {"state": "1", "attributes": {"notices": [
+            {"id": "n1", "kind": "plants.dry", "class": "action"}]}},
+        "sensor.awnings_notices": {"state": "0", "attributes": {"notices": []}},
+    }
+    extra.update(sensors)
+    return states() + [{"entity_id": e, "state": s["state"], "attributes": s["attributes"],
+                        "last_updated": "2026-10-22T06:00:00+00:00"} for e, s in extra.items() if s is not None]
+
+
+def notice_diffs(tmp_path, state_list):
+    return run_verify(tmp_path, FakeHA(responses(state_list)), baseline=BASELINE)
+
+
+def details(diffs) -> list[str]:
+    return [f"{d.id}: {d.detail}" for d in diffs if d.part == "notices"]
+
+
+def test_notices_clean(tmp_path):
+    write_index(tmp_path)
+    assert notice_diffs(tmp_path, notice_states()) == []
+
+
+def test_notices_no_index_reports_nothing(tmp_path):
+    # No rendered index: the part is silent even though producers run.
+    home = make_home(tmp_path)
+    _, sizes = asyncio.run(verify_cmd.check(FakeHA(responses(notice_states())), BASELINE, home, False, now=NOW))
+    assert sizes["notices"] == 0
+    assert notice_diffs(tmp_path, notice_states()) == []
+
+
+def test_notices_size_counts_producers(tmp_path):
+    write_index(tmp_path)
+    home = make_home(tmp_path)
+    _, sizes = asyncio.run(verify_cmd.check(FakeHA(responses(notice_states())), BASELINE, home, False, now=NOW))
+    assert sizes["notices"] == 2
+
+
+def test_notice_kind_not_in_index(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.plants_notices": {"state": "1", "attributes": {"notices": [
+        {"id": "n7", "kind": "plants.gone", "class": "action"}]}}})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.plants_notices: n7: kind plants.gone not in the index"]
+
+
+def test_notice_class_differs(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.plants_notices": {"state": "1", "attributes": {"notices": [
+        {"id": "n1", "kind": "plants.dry", "class": "fault"}]}}})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.plants_notices: n1: class fault, index says action"]
+
+
+def test_notice_without_kind(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.plants_notices": {"state": "2", "attributes": {"notices": [
+        "oops", {"id": "n2", "class": "action"}, {"id": "n3", "kind": 5}]}}})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.plants_notices: notice without a kind"] * 3
+
+
+def test_producer_without_notices_list(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.awnings_notices": {"state": "0", "attributes": {"notices": "none"}}})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.awnings_notices: no notices list"]
+
+
+def test_producer_missing(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.awnings_notices": None})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.awnings_notices: does not exist in Home Assistant"]
+
+
+def test_producer_unavailable(tmp_path):
+    write_index(tmp_path)
+    for state in ("unavailable", "unknown"):
+        s = notice_states(**{"sensor.awnings_notices": {"state": state, "attributes": {}}})
+        assert details(notice_diffs(tmp_path, s)) == ["sensor.awnings_notices: unavailable"]
+
+
+def test_index_in_ha_differs(tmp_path):
+    write_index(tmp_path)
+    expected = ["sensor.domosenso_notice_kinds: index in Home Assistant differs from the rendered one: deploy"]
+    stale = {k: {"revision": v["revision"]} for k, v in INDEX_KINDS.items()}
+    stale["plants.dry"]["revision"] = 1  # another revision
+    for attributes in ({"kinds": stale}, {"kinds": {"plants.dry": {"revision": 2}}}, {}):
+        s = notice_states(**{"sensor.domosenso_notice_kinds": {"state": "2", "attributes": attributes}})
+        assert details(notice_diffs(tmp_path, s)) == expected
+    s = notice_states(**{"sensor.domosenso_notice_kinds": None})
+    assert details(notice_diffs(tmp_path, s)) == expected
+
+
+@pytest.mark.parametrize("text", ["{not json", "[]", '{"notice": 1}', '{"notice": 1, "kinds": []}'])
+def test_an_unreadable_index_is_reported(tmp_path, text):
+    from domosenso_cli import notices_index
+    target = tmp_path / "home-assistant" / notices_index.WWW / "kinds.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    assert details(notice_diffs(tmp_path, notice_states())) == [
+        f"home-assistant/{notices_index.WWW}/kinds.json: index unreadable: run domosenso render"]
+
+
+def test_a_notice_without_an_id_is_named_by_a_question_mark(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.plants_notices": {"state": "1", "attributes": {"notices": [
+        {"kind": "plants.gone", "class": "action"}, {"id": None, "kind": "plants.dry", "class": "fault"}]}}})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.plants_notices: ?: kind plants.gone not in the index",
+                                                  "sensor.plants_notices: ?: class fault, index says action"]
+
+
 # --- waiting for the restart to finish (SPEC-055, #49) -----------------------------------------
 
 
@@ -511,6 +641,7 @@ def test_settle_0_is_the_output_from_before(tmp_path, monkeypatch, capsys):
         "ok resources (2)",
         "ok profiles (0)",
         "ok silent (0)",
+        "ok notices (0)",
         "FAIL not verified: 1 failed",
     ]
 
