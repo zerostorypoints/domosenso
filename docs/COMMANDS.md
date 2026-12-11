@@ -31,7 +31,8 @@ tools/check-all.sh                              # everything
 It installs, renders, deploys and compares a home from a home repository
 (its `AGENTS.md` starts from `examples/home-template/AGENTS.md`). From the home's root:
 `uv run --project <catalog checkout> domosenso <command>`. Every command prints one line per action
-and ends with `ok` or `FAIL <reason>` (`--json`: one document); the lines are STABLE
+and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
+`schemas/report.schema.json`); the lines are STABLE
 (`docs/COMPATIBILITY.md`). Specified in `.ai/specs/SPEC-002-*`.
 
 - `init`, `add <id>@<version>`, `adopt <id>@<version>`: start a home, add a component at a tag (with
@@ -41,6 +42,11 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document); the lines are ST
   renders a working tree, stamps get `-dirty`, its files and resources go to `.domosenso/dev-render.json` for `deploy`
   until a render from the tag). Each of them also writes `packages/domosenso.yaml`, the inventory sensor
   `sensor.domosenso_components` (SPEC-023).
+- `init --target <name> [--host <user@host>] [--docker <command>] --container <name> --config <dir>
+  --url <url> --token-file <file>`: writes a first target into `domosenso.yaml` and tests it.
+  `check-target <target>`: tests a target read-only (API, ssh, the config folder, docker) and prints
+  the `sudoers` or `docker:` line to fix a refusal; it does not rewrite the URL in `domosenso.yaml`
+  (SPEC-055).
 - `deploy <target> --plan | --apply`, `rollback <target>`: copy the home to a target declared in
   `domosenso.yaml` (`local-docker` staging, `ssh-docker` production), `check_config`, restart,
   Lovelace resources; an `orphan` blocks `--apply`. `deploy production` refuses `dev-render` files unless
