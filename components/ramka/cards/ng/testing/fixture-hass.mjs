@@ -25,6 +25,32 @@ function calendarEvents(none) {
   return [ev("Dinner with friends", 6, 19, 0, 3), ev("Night walk", 6, 22, 30, 1), ev("School run", 7, 8, 0, 1), ev("Piano lesson", 7, 17, 0, 1), ...later];
 }
 
+// The notices hub's list (SPEC-077), in its order (attention, severity, since): an active CO₂ notice,
+// a stale wind notice, a snoozed plant (hidden until), a dismissed door (hidden, no until) and a quiet
+// (silent) dishwasher. Texts come from fixture-notices.<lang>.json, which make_fixture.py writes.
+const iso = (minutes) => new Date(NOW.getTime() + minutes * 60e3).toISOString();
+const hubOf = (o = {}) => ({ attention: "glance", hidden: false, hidden_until: null, acknowledged: false, stale: false, ...o });
+const noticeOf = (id, severity, since, open, vars, hub, more = {}) => {
+  const kind = id.split("/")[0];
+  const name = kind.split(".")[1];
+  return {
+    notice: 1, id, kind, class: "condition", status: "active", revision: 1, since: iso(since), updated: iso(-1),
+    time: { stale_after: iso(hub.stale ? -5 : 9) }, severity, attention: "glance", certainty: "observed", group: kind,
+    subject: { type: id.includes("/") ? id.split("/")[1].split(":")[0] : "home", id: id.includes("/") ? id.split(":")[1] : "home" },
+    text: { title_key: `notice.${name}.title`, body_key: `notice.${name}.body`, short_key: `notice.${name}.short`, vars },
+    actions: [{ id: "open", type: "open", ...open }], hub: hubOf(hub), ...more,
+  };
+};
+export const NOTICES = [
+  noticeOf("climate-air.co2_high/room:living_room", "warning", -133, { page: "air" }, { room: "Living room", value: 1240, limit: 1200 }, {}),
+  noticeOf("weather.wind", "warning", -43, { page: "climate", sheet: "warnings" }, { value: 64 }, { stale: true }, { because: ["strong"] }),
+  noticeOf("plants.dry/plant:monstera", "info", -300, { page: "plants" }, { plant: "Monstera", room: "Living room", value: 11, limit: 15 },
+    { hidden: true, hidden_until: iso(12) }),
+  noticeOf("ramka.contact_open/device:terrace_door", "info", -25, { page: "status" }, { name: "Terrace door", minutes: 10 }, { hidden: true }),
+  noticeOf("ramka.dishwasher_rinse_aid/device:dishwasher", "info", -90, { page: "status" }, {}, { attention: "silent" }),
+];
+export const NOTICES_INDEX = 7;
+
 // Every entity id (domain.object) a config names, in any depth.
 export function entityIds(config) {
   const ids = new Set();
@@ -68,6 +94,10 @@ export function statesFor(config, o) {
     else if (id === config.photo?.series) states[id] = st("Summer by the sea");
     else if (id === config.photo?.path) states[id] = st("Albums/2025-07-12 Summer by the sea/IMG_0001.jpg");
     else if (id === config.attention) states[id] = st(0, { items: [] });
+    // `notices: "none"`: a home without the hub (the card stays in legacy mode).
+    else if (id === config.notices) {
+      if (o.notices !== "none") states[id] = st(NOTICES.filter((n) => !n.hub.hidden).length, { component: "notices", notices: NOTICES, dropped: [], kinds_index: NOTICES_INDEX });
+    } else if (id === config.notices_respond) states[id] = st("off");
     else if (id === config.air_limits?.raised) states[id] = st("800");
     else if (id === config.air_limits?.high) states[id] = st("1200");
     else if (domain === "input_button") states[id] = st("unknown");

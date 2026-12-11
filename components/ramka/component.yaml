@@ -491,6 +491,12 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   - {component: weather, id: binary_sensor.weather_warning}
   - {component: weather, id: sensor.weather_warnings}
   - {component: weather, id: "input_number.weather_wind_{breezy,strong,gale}"}
+  # SPEC-078, with notices: Ramka NG's pill and notice centre read the hub and respond through its
+  # script, with the strings file of the card's language (www/domosenso/notices/<lang>.json, the
+  # command's notices index). Without the hub's state, a numeric kinds_index or the file, the card
+  # reads sensor.<prefix>_attention as before.
+  - {component: notices, id: sensor.domosenso_notices}
+  - {component: notices, id: script.domosenso_notice_respond}
 # Not a component's: the settings dashboard's About page reads sensor.domosenso_components, which the
 # `domosenso` command writes from the home's lock (SPEC-023); without it the page lists the Ramka alone.
 

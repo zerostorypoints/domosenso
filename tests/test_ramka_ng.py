@@ -516,7 +516,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
 HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look"}
 APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
-            "media", "calendar", "reload", "classic_path", "start_path", "devices"}
+            "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notices_respond", "notices_strings"}
 
 
 def render_all(tmp_path, inputs, home=None) -> dict[str, object]:
@@ -575,6 +575,9 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert card["helpers"]["ui"] == f"input_select.{p}_ng_{sid}_ui"
             assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
             assert card["attention"] == f"sensor.{p}_attention"
+            # the notices hub (SPEC-078): named whatever the home has; the card checks for it
+            assert (card["notices"], card["notices_respond"], card["notices_strings"]) == (
+                "sensor.domosenso_notices", "script.domosenso_notice_respond", "/local/domosenso/notices/<lang>.json")
             assert card["weather"] == inputs["weather"]
             assert card["reload"] == f"input_button.{p}_reload"
             assert card["classic_path"] == "/dashboard-ramka/ramka"
@@ -785,7 +788,9 @@ def test_every_ng_key_is_in_every_language():
 PAGE_KEYS = {"lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
              "plants", "status", "energy", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
-FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level"}
+FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
+           # the notices component's (SPEC-077); the card reads them only while the hub is there
+           "sensor.domosenso_notices", "script.domosenso_notice_respond"}
 
 
 def _cards(node, kind):
@@ -1497,3 +1502,18 @@ def test_a_notice_s_since_and_delay_are_the_attention_item_s(tmp_path):
         keys = {"charger": "ramka.charger/device:tablet", "dishwasher": "ramka.dishwasher_rinse_aid/device:dishwasher",
                 "contact_balcony_door_contact": "ramka.contact_open/device:balcony_door_contact"}
         assert {keys[i["key"]]: i["since"] for i in items} == {n["id"]: n["since"] for n in produced[1]}, minutes
+
+
+def test_ng_fixtures_follow_the_catalog(tmp_path):
+    """The card's test fixtures are what make_fixture.py writes: the demo wall screen's config, and the
+    notices strings files the CLI's index folds from every component that declares notices."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ramka_make_fixture", COMP / "cards" / "ng" / "testing" / "make_fixture.py")
+    mf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mf)
+    testing = COMP / "cards" / "ng" / "testing"
+    assert json.loads((testing / "fixture-config.json").read_text(encoding="utf-8")) == mf.build(tmp_path / "out")
+    for lang, text in mf.notices_strings().items():
+        assert (testing / f"fixture-notices.{lang}.json").read_text(encoding="utf-8") == text, lang
+    en = json.loads(mf.notices_strings()["en"])
+    assert {"climate-air", "plants", "weather", "ramka"} <= set(en)

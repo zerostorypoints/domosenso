@@ -1,0 +1,36 @@
+{
+  "climate-air": {
+    "notice.co2_high.body": "{room}: {value} ppm CO₂, above the limit of {limit} ppm. Air the room.",
+    "notice.co2_high.short": "{room} CO₂ {value}",
+    "notice.co2_high.title": "CO₂ is high in {room}"
+  },
+  "plants": {
+    "notice.dry.body": "{plant} ({room}): soil moisture {value} %, below its minimum of {limit} %. Water it.",
+    "notice.dry.short": "{plant} {value} %",
+    "notice.dry.title": "{plant} needs water"
+  },
+  "ramka": {
+    "notice.charger.body": "The tablet has not been charging for 30 minutes, or its battery is below 20 %. Battery {battery} %.",
+    "notice.charger.short": "Charger, {battery} %",
+    "notice.charger.title": "Tablet not charging",
+    "notice.contact_open.body": "{name} has been open for over {minutes} min.",
+    "notice.contact_open.short": "{name} open",
+    "notice.contact_open.title": "{name} open",
+    "notice.dishwasher_rinse_aid.body": "The dishes are done and the dishwasher's rinse aid is low. Refill it.",
+    "notice.dishwasher_rinse_aid.short": "Rinse aid low",
+    "notice.dishwasher_rinse_aid.title": "Rinse aid low"
+  },
+  "weather": {
+    "notice.warning.because.orange": "Orange warning",
+    "notice.warning.because.red": "Red warning",
+    "notice.warning.because.yellow": "Yellow warning",
+    "notice.warning.body": "Official weather warning: {event}.",
+    "notice.warning.short": "{event}",
+    "notice.warning.title": "{event}",
+    "notice.wind.because.gale": "Gale",
+    "notice.wind.because.strong": "Strong wind",
+    "notice.wind.body": "The wind, gusts counted, reaches {value} km/h.",
+    "notice.wind.short": "Wind {value} km/h",
+    "notice.wind.title": "Wind at {value} km/h"
+  }
+}
