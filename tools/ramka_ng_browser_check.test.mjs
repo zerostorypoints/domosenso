@@ -135,7 +135,7 @@ test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed
 
 test("the classic notice layers have their cases on their own harness", () => {
   const classic = matrix().filter((c) => c.name.startsWith("classic-"));
-  const states = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music", "alarm", "alarm-timer", "alarm-acked", "beside", "beside-controls", "legacy"];
+  const states = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-controls", "legacy"];
   assert.deepEqual(classic.map((c) => c.name).sort(), states.flatMap((s) => CLASSIC_SIZES.map((z) => `classic-${s}-${z}`)).sort());
   assert.deepEqual(CLASSIC_SIZES, ["1100x720", "1280x800"]);
   for (const c of classic) {

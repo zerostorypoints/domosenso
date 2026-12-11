@@ -217,7 +217,8 @@ view and the pause corner), each at 1100x720 and 1280x800
 `classic-centre-hidden`, `classic-centre-pl` (the centre with its parts, a Show again, in Polish),
 `classic-banner`, `classic-banner-music` (the notice banner, over the music view), `classic-alarm`,
 `classic-alarm-timer`, `classic-alarm-acked` (the full screen, over the ringing timer, and once
-acknowledged the banner under the timer's alarm), `classic-beside`, `classic-beside-controls` (the
+acknowledged the banner under the timer's alarm), `classic-alarm-outage` (the full screen kept through
+a hub outage, saying the data is out of date, without Show), `classic-beside`, `classic-beside-controls` (the
 weather banner under the pill, the weather button beside the compact notices button) and
 `classic-legacy` (no hub: the weather banner as before, no notice layer). Each case fails when the
 element its state names is not the topmost at its point (`document.elementFromPoint`, followed into

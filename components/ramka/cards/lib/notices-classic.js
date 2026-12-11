@@ -27,11 +27,13 @@
 //   pressesOf({send, redraw, store})          one tracker of the card's pressed places: a pressed notice
 //                                             is busy until the part of its hub block the response changes
 //                                             does (attention or acknowledged for acknowledge; hidden or
-//                                             hidden_until for snooze, dismiss and restore), it leaves, the
-//                                             call is rejected or PRESS_MS pass; a rejection or a timeout is
+//                                             hidden_until for snooze, dismiss and restore), it leaves or
+//                                             comes back with a new `since` (a new episode), the call is
+//                                             rejected or PRESS_MS pass; a rejection or a timeout is
 //                                             said for SAY_MS. Trackers on one store (pressStore()) share their
 //                                             presses: a notice pressed through one is busy in all, also after
-//                                             its tracker detach()es (a rebuilt dashboard's new card)
+//                                             its tracker detach()es (a rebuilt dashboard's new card). A
+//                                             tracker is told of changes (redraw) only while attach()ed
 //   SOUND_SECONDS                             one run of the full screen's sound
 //   t                                         the cards' translator
 
@@ -169,8 +171,7 @@ function watchText(item, response) {
 export const pressStore = () => ({busy: new Map(), said: new Map(), redraws: new Set()});
 
 export function pressesOf({send, redraw, store = pressStore()}) {
-  const {busy, said, redraws} = store;   // busy: key -> {response, watch, timer}; said: key -> {text, timer}
-  redraws.add(redraw);
+  const {busy, said, redraws} = store;   // busy: key -> {response, watch, since, timer}; said: key -> {text, timer}
   const notify = () => {
     for (const fn of [...redraws]) {
       try { fn(); } catch (err) { console.error('notices: a redraw failed', err); }
@@ -196,7 +197,7 @@ export function pressesOf({send, redraw, store = pressStore()}) {
         say(key, 'respond_timeout');
         notify();
       }, PRESS_MS);
-      busy.set(key, {response, watch: watchText(item, response), timer});
+      busy.set(key, {response, watch: watchText(item, response), since: item.since ?? null, timer});
       notify();
       let call;
       try { call = Promise.resolve(send(item, response)); } catch (err) { call = Promise.reject(err); }
@@ -207,13 +208,14 @@ export function pressesOf({send, redraw, store = pressStore()}) {
         notify();
       });
     },
-    // What the hub made of a response: the part of the notice's hub block it changes changed, or it left.
+    // What the hub made of a response: the part of the notice's hub block it changes changed, or it left
+    // (also: it is a new episode of the same id).
     sync(items) {
       const now = new Map((items ?? []).map((i) => [i.key, i]));
       let changed = false;
       for (const [key, w] of [...busy]) {
         const item = now.get(key);
-        if (!item || watchText(item, w.response) !== w.watch) { release(key); changed = true; }
+        if (!item || (item.since ?? null) !== w.since || watchText(item, w.response) !== w.watch) { release(key); changed = true; }
       }
       if (changed) notify();
     },

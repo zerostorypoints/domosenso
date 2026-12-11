@@ -44,7 +44,10 @@ acknowledged or ends, when the page is hidden and when the card leaves the page.
 after a touch: the page's first touch and any touch of the full screen unlock the sound, and until then
 the full screen says "Sound is off on this screen. Touch it to turn the sound on." When Home Assistant
 rebuilds the dashboard, the new card takes over the layers and an Acknowledge already sent keeps the new
-card's button waiting, so one alarm is never lowered twice by a double tap. No component raises an
+card's buttons waiting, so one alarm is never lowered twice by a double tap; a card the editor previews
+hands the layers back when it closes, and a page already touched keeps its sound. While the hub's entity
+is unavailable or unknown, an alarm already on the full screen stays with "data out of date" and its
+sound; Acknowledge then only hides it on that screen until the hub is back. No component raises an
 `alarm` notice yet.
 
 The two weather cards step aside per family. Given the hub's `notices` and `notices_strings` (the same
@@ -68,13 +71,16 @@ landed in between), `sensor.<prefix>_notice_demand`
 (`none`, `interrupt` or `alarm`: the highest `hub.attention` among the hub's notices that are not hidden;
 attributes `component` and `count`, the notices at `interrupt` or above) and the automation
 `<prefix>_notice_wake`: when the demand rises or `count` grows, while the tablet shows the classic Ramka,
-mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A Home Assistant start or
-a template reload is no rise and wakes nothing. When nobody comes within `off_delay_s` and the demand is
-not `alarm`, the screen sleeps again with `<prefix>_presence_off`'s own steps, so a banner lights an empty
-room for that delay and then waits for the next wake. On the classic Ramka a notice at `alarm` holds the
-screen lit: `<prefix>_presence_off` and `<prefix>_reconcile_after_start` do not sleep it, and
-`<prefix>_presence_off` sleeps it `off_delay_s` after the demand leaves `alarm` when nobody is present.
-Under Ramka NG an alarm notice holds nothing.
+mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A template reload is no
+rise and wakes nothing. When nobody has been present for `off_delay_s` at the end of that delay, the mode
+is not `controls` and the demand is not `alarm`, the screen sleeps again with `<prefix>_presence_off`'s own
+steps, so a banner lights an empty room for that delay and then waits for the next wake; someone who
+leaves during it leaves the screen to `<prefix>_presence_off`. On the classic Ramka a notice at `alarm`
+holds the screen lit: `<prefix>_presence_off` does not sleep it and sleeps it `off_delay_s` after the
+demand leaves `alarm` when nobody is present. After a Home Assistant start, `<prefix>_reconcile_after_start`
+wakes the screen for an `alarm` as for someone present (an `interrupt` that was there before the start
+wakes nothing). While the hub entity is unavailable or unknown the demand keeps its last state, so an
+outage of the hub does not sleep the screen under an alarm. Under Ramka NG an alarm notice holds nothing.
 
 Known gap: the Ramka's own three kinds (`ramka.charger`, `ramka.contact_open`,
 `ramka.dishwasher_rinse_aid`) are produced only with the `ng` input. A home that runs only the classic

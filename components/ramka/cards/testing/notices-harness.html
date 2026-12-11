@@ -18,7 +18,7 @@
   states pass notices-strings-no-weather.json).
 
   States: none, one, many, button-none, centre, centre-hidden, centre-pl, banner, banner-music, alarm,
-  alarm-timer, alarm-acked, beside, beside-controls, legacy (the table in SCENES below).
+  alarm-timer, alarm-acked, alarm-outage, beside, beside-controls, legacy (the table in SCENES below).
 
   When the strings have loaded and two animation frames passed, the page writes its verdict into the
   title: "OK", or "ERR: ..." for a logged error, an element the state names that is not the topmost at
@@ -91,7 +91,8 @@
       hub: { hidden: true, hidden_until: "2026-12-11T09:45:00+00:00" } });
     const ACKED = { ...SMOKE, hub: { ...SMOKE.hub, attention: "interrupt", acknowledged: true } };
     const centre = { notices: [RED, CO2, QUIET_DRY], mode: "controls", centre: true };
-    // state -> {notices, mode, lang, hub (false: no hub entity), centre (opened), music, timer (ringing)}
+    // state -> {notices, mode, lang, hub (false: no hub entity), centre (opened), music, timer (ringing),
+    //          outage (the hub's entity goes unavailable once the alarm shows)}
     const SCENES = {
       none: { notices: [] },
       one: { notices: [CO2] },
@@ -105,6 +106,7 @@
       alarm: { notices: [SMOKE, RED], mode: "controls" },
       "alarm-timer": { notices: [SMOKE, RED], mode: "controls", timer: true },
       "alarm-acked": { notices: [ACKED], timer: true },
+      "alarm-outage": { notices: [SMOKE, RED], outage: true },
       beside: { notices: [CO2] },
       "beside-controls": { notices: [CO2], mode: "controls" },
       legacy: { hub: false },
@@ -157,6 +159,13 @@
     if (scene.centre) notices.openCentre();
     await new Promise((r) => setTimeout(r, 300));
     for (const card of cards) card.hass = makeHass();
+    if (scene.outage) {
+      for (const card of cards) {
+        const h = makeHass();
+        h.states[F.HUB] = { state: "unavailable", attributes: { restored: true } };
+        card.hass = h;
+      }
+    }
     // Two animation frames; under the runner's virtual time headless Chrome may run none, so each
     // frame gives up after 100 ms (reading a box lays the page out anyway).
     const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 100); });
@@ -235,6 +244,11 @@
       top("the alarm layer at the screen's centre", veil, mid);
       top("the alarm layer at the bottom right corner", veil, [W - 20, H - 20]);
       if (state === "alarm-timer" && !shown(timerVeil)) out.push("the timer's veil is hidden");
+    } else if (state === "alarm-outage") {
+      top("the alarm layer at the screen's centre", veil, mid);
+      if (!shown(inLayer("alarm", ".stale"))) out.push("the full screen does not say the data is out of date");
+      hidden("the full screen's Show", inLayer("alarm", "[data-open]"));
+      hidden(".banner", banner);
     } else if (state === "alarm-acked") {
       top("the timer's veil at the screen's centre", timerVeil, mid);
       if (!shown(banner)) out.push("the notice banner is hidden");

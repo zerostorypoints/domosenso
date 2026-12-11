@@ -94,3 +94,11 @@ test("whenStrings: a callback that throws does not stop the others or reject the
   const value = await loadStrings(EN, 3);
   assert.deepEqual([b, value, errors.mock.callCount()], [1, file, 1]);
 });
+
+test("hubOutage: the hub's entity there, unavailable or unknown", () => {
+  assert.equal(lib.hubOutage(ctxOf([], {}, "unavailable")), true);
+  assert.equal(lib.hubOutage(ctxOf([], {}, "unknown")), true);
+  assert.equal(lib.hubOutage(ctxOf([], {}, "1")), false);
+  assert.equal(lib.hubOutage({ config: { notices: HUB }, hass: { states: {} } }), false);
+  assert.equal(lib.hubOutage({ config: {}, hass: { states: { [HUB]: { state: "unavailable" } } } }), false);
+});

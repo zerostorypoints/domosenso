@@ -47,7 +47,7 @@ export const CENTRE_SIZES = ["1100x680", "820x1180"];
 // The classic notice layers' scenes: the wall tablet's WebView and the 1280x800 tablet.
 export const CLASSIC_SIZES = ["1100x720", "1280x800"];
 export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
-  "alarm", "alarm-timer", "alarm-acked", "beside", "beside-controls", "legacy"];
+  "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-controls", "legacy"];
 // The hub's strings without a weather entry: the weather cards stand beside the notices.
 const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
 export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];

@@ -14,6 +14,7 @@
 //   stringsUrl(ctx) -> string|null                      notices_strings with the card's language
 //   hubStrings(ctx) -> {url, version}                   what the app loads when kinds_index changes
 //   hubMode(ctx) -> boolean                             the hub's state, a numeric kinds_index, the strings
+//   hubOutage(ctx) -> boolean                           the hub's entity is there with state unavailable or unknown
 //   textOf(strings, notice, which) -> string            which: "short" | "title" | "body"
 //   centreParts(ctx) -> {active, quiet, hidden}         Item[] each, in the hub's order; active ends with
 //                                                       the kept legacy items (below)
@@ -132,6 +133,12 @@ function hubState(ctx) {
   const id = ctx?.config?.notices;
   const s = id ? ctx.hass?.states?.[id] : null;
   return s && !GONE.has(s.state) ? s : null;
+}
+
+export function hubOutage(ctx) {
+  const id = ctx?.config?.notices;
+  const s = id ? ctx.hass?.states?.[id] : null;
+  return !!s && GONE.has(s.state);
 }
 
 // kinds_index is the state of sensor.domosenso_notice_kinds: a number, or text that reads as one.

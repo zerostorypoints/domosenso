@@ -103,7 +103,7 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 | **Button** | mode `controls` (not on the plan) | top right: a bell and "Notices"; in the alert colour with the count of active notices, grey without a count when there is none | opens the centre |
 | **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
 | **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
-| **Full screen** | any mode, `ladder.alarm` not empty | over everything: the first such notice's title, body and start; "+N"; sound | Acknowledge: `acknowledge`; Show: `acknowledge`, then `open`. No Dismiss, no `act` action |
+| **Full screen** | any mode, `ladder.alarm` not empty; also through a hub outage (below) | over everything: the first such notice's title, body and start; "+N"; sound | Acknowledge: `acknowledge`; Show: `acknowledge`, then `open`; both wait while the press does. No Dismiss, no `act` action |
 
 - **The centre's lines.** Active and quiet lines of class `condition` whose own `attention` is not `alarm`
   offer Later (`snooze`, the hub's 15 minutes) and Dismiss (`dismiss`); a notice whose own attention is
@@ -117,8 +117,10 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   `controls` (the controls' idle timeout, a swipe). Every tap in it runs `keep`, at most once a second.
   Opened from the pill, it waits up to 3 s for the mode to reach `controls`.
 - **Responses** go through `respond(ctx, item, response)`. A tapped line, banner or alarm disables its
-  response button (Show stays enabled) until that notice's `hub` block changes, the notice leaves, the
-  call is rejected, or 30 s pass;
+  response button (Show stays enabled, except on the full screen) until the part of that notice's `hub`
+  block the response changes does change (`attention` or `acknowledged` for `acknowledge`; `hidden` or
+  `hidden_until` for `snooze`, `dismiss` and `restore`), the notice leaves or returns with a new `since`,
+  the call is rejected, or 30 s pass;
   a rejected call and a timeout say so in the place for 6 s (`respond_failed`, `respond_timeout`).
 - **`script.<p>_notice_open`** (field `page`, new in the package): only while the tablet shows the
   classic Ramka and `page` is among the `screens` of `sensor.<p>_screen`; it leaves the controls as
@@ -148,8 +150,12 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 
 ## Without the hub, and the per-family rule
 
+- **A hub outage during an alarm**: while the hub entity's state is `unavailable` or `unknown` and an
+  unacknowledged alarm was on the full screen, the full screen stays with "data out of date" and its sound
+  goes on; Show is not offered, and Acknowledge sends nothing and hides it on this screen until the hub is
+  available again, when the hub's list decides afresh. Nothing else is kept through an outage.
 - **Not hub mode** (the hub entity, a numeric `kinds_index` or the strings missing): `notices-card` draws
-  nothing; `weather-banner-card` and `weather-warnings-card` are as today (`weatherPlace` `legacy`).
+  nothing (but for the outage rule above); `weather-banner-card` and `weather-warnings-card` are as today (`weatherPlace` `legacy`).
 - **Hub mode, `weather` in the strings** (`replaced`): the weather banner draws nothing and the warnings
   button is hidden; its list opens only by Details.
 - **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays, at 16 px from
@@ -242,7 +248,7 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
   the real `notices-card`, `timer-status-card` and the two weather cards over a fake hass, and a stand-in
   for the music view at its z-index. Cases `classic-<state>` at 1100x720 and 1280x800: `none`, `one`,
   `many`, `button-none`, `centre`, `centre-hidden`, `centre-pl`, `banner`, `banner-music`, `alarm`,
-  `alarm-timer`, `alarm-acked`, `beside`, `beside-controls`, `legacy`. Each fails when the element the case
+  `alarm-timer`, `alarm-acked`, `alarm-outage`, `beside`, `beside-controls`, `legacy`. Each fails when the element the case
   names is not the topmost at its centre point, a text is cut without an ellipsis, or a button is under 44 px.
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with

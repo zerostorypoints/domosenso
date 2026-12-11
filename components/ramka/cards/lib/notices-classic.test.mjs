@@ -98,6 +98,7 @@ test("a press is busy until the hub answers, 30 s pass or the call is rejected",
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const sent = []; let redraws = 0; let fail = false;
   const p = pressesOf({ send: (item, r) => { sent.push([item.key, r]); return fail ? Promise.reject(new Error("no")) : Promise.resolve(); }, redraw: () => { redraws += 1; } });
+  p.attach();
   const item = { key: CO2.id, notice: CO2 };
   p.press(item, "snooze"); p.press(item, "dismiss");
   assert.deepEqual(sent, [[CO2.id, "snooze"]]);
@@ -174,6 +175,7 @@ test("trackers on one store share their presses; a detached one keeps the lock",
   let redrawsA = 0, redrawsB = 0;
   const a = pressesOf({ send: () => { sent.push("a"); return new Promise(() => {}); }, redraw: () => { redrawsA += 1; }, store });
   const b = pressesOf({ send: () => { sent.push("b"); return new Promise(() => {}); }, redraw: () => { redrawsB += 1; }, store });
+  a.attach(); b.attach();
   const item = { key: SMOKE.id, notice: SMOKE };
   a.press(item, "acknowledge");
   a.detach();
@@ -183,4 +185,39 @@ test("trackers on one store share their presses; a detached one keeps the lock",
   b.sync([]);
   assert.deepEqual([b.busy(SMOKE.id), redrawsA], [false, before]);
   b.destroy();
+});
+
+test("a tracker not attached is never told", () => {
+  let redraws = 0;
+  const p = pressesOf({ send: () => new Promise(() => {}), redraw: () => { redraws += 1; } });
+  p.press({ key: SMOKE.id, notice: SMOKE }, "acknowledge");
+  assert.equal(redraws, 0);
+  p.attach(); p.sync([]);
+  assert.equal(redraws, 1);
+  p.destroy();
+});
+test("a new episode of the same notice is not held by the last one's press", () => {
+  const p = pressesOf({ send: () => new Promise(() => {}), redraw: () => {} });
+  p.press({ key: SMOKE.id, since: SMOKE.since, notice: SMOKE }, "acknowledge");
+  p.sync([{ key: SMOKE.id, since: SMOKE.since, notice: SMOKE }]); assert.equal(p.busy(SMOKE.id), true);
+  p.sync([{ key: SMOKE.id, since: "2026-12-11T09:00:00+01:00", notice: { ...SMOKE, since: "2026-12-11T09:00:00+01:00" } }]);
+  assert.equal(p.busy(SMOKE.id), false);
+  p.destroy();
+});
+test("what was said goes with the last tracker; one failing redraw does not stop the others", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = pressStore(); let told = 0;
+  const err = console.error; console.error = () => {};
+  try {
+    const a = pressesOf({ send: () => new Promise(() => {}), redraw: () => { throw new Error("boom"); }, store });
+    const b = pressesOf({ send: () => new Promise(() => {}), redraw: () => { told += 1; }, store });
+    a.attach(); b.attach();
+    a.press({ key: SMOKE.id, notice: SMOKE }, "acknowledge");
+    assert.equal(told, 1);
+    t.mock.timers.tick(PRESS_MS);
+    assert.equal(b.said(SMOKE.id), "respond_timeout");
+    a.detach(); assert.equal(b.said(SMOKE.id), "respond_timeout");
+    b.detach(); assert.equal(b.said(SMOKE.id), null);
+    b.destroy();
+  } finally { console.error = err; }
 });

@@ -23,7 +23,7 @@ const RESPOND = {snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
 
 const STYLE = `<style>
   button{font:inherit;cursor:pointer}
-  .backdrop{pointer-events:auto;position:fixed;inset:0;background:rgba(0,0,0,.92);color:var(--primary-text-color,#fff)}
+  .backdrop{pointer-events:auto;position:fixed;inset:0;background:#000;color:var(--primary-text-color,#fff)}
   .backdrop[hidden],.none[hidden],.said[hidden],.body[hidden]{display:none}
   .panel{box-sizing:border-box;height:100%;overflow-y:auto;padding:24px 32px 72px;max-width:1100px;margin:0 auto}
   header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}

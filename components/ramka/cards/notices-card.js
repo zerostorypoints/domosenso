@@ -40,11 +40,18 @@
 // textContent only.
 //
 // Home Assistant rebuilds a dashboard by building a new card, and may disconnect the old one before or
-// after the new one connects. A connecting card removes the notices layers another card left in the
-// body (and silences that card) and creates its own; a disconnecting card removes only the layers it
-// still owns, its centre, its listeners, its timers and its sound. The cards of a page share their
-// presses (one store): an Acknowledge on the old card keeps the new card's waiting for the same answer
-// (PRESS_MS at most), so a second tap cannot lower an alarm twice.
+// after the new one connects; its card editor connects a preview card and removes it again. Exactly one
+// connected card owns the layers: the last one that connected takes them (the one before falls
+// silent), and when the owner leaves, the most recently connected card still on the page takes them
+// back and redraws. A disconnecting card removes only the layers it still owns, its centre, its
+// listeners and its timers. The cards of a page share their presses (one store): an Acknowledge on the
+// old card keeps the new card's waiting for the same answer (PRESS_MS at most), so a second tap cannot
+// lower an alarm twice. They share one sound too, closed when the last card that uses it leaves; a card
+// that connects on a page already touched unlocks it at once (navigator.userActivation).
+//
+// A hub outage during an alarm: while the hub's entity is unavailable or unknown, an alarm that was on
+// the full screen stays, with "data out of date" and its sound; Show is not offered, and Acknowledge
+// sends nothing and hides it on this screen until the hub is back, when the hub's list decides again.
 //
 //   - type: custom:notices-card
 //     notices: sensor.domosenso_notices
@@ -61,7 +68,7 @@
 
 import {LAYERS} from './lib/layers.js';
 import {classicCtx, syncStrings, pillView, bannerView, alarmView, buttonView, modeOf, pressesOf, pressStore, pageLabel, watched, t, SOUND_SECONDS} from './lib/notices-classic.js';
-import {centreParts, hubMode, hubStrings, stringsNow, respond} from './lib/notices.js';
+import {centreParts, hubMode, hubOutage, hubStrings, stringsNow, respond} from './lib/notices.js';
 import {centreOf, whenText} from './lib/notices-centre.js';
 import {TimerBrowserSound} from './timer-browser-sound.js';
 
@@ -76,6 +83,11 @@ const severityColour = (severity) => (typeof severity === 'string' && Object.has
 const PRESSES = pressStore();
 // The property of a notices layer that names the card which created it.
 const OWNER = Symbol('notices-card');
+// The connected notices cards of the page, in the order they connected; the one that owns the layers.
+const CARDS = [];
+let owner = null;
+// The page's sound, made when a card first needs it.
+let pageSound = null;
 
 const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
@@ -115,6 +127,7 @@ const TOP_STYLE = `<style>
 const ALARM_STYLE = `<style>
   button{font:inherit;cursor:pointer;touch-action:manipulation}
   [hidden]{display:none!important}
+  .stale{font-size:19px;font-weight:600;color:#fff}
   .veil{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
     background:rgba(150,0,0,.78);animation:veil 1s steps(1,end) infinite}
   .alarm{box-sizing:border-box;width:min(640px,92vw);max-height:92vh;overflow-y:auto;padding:32px 36px;
@@ -134,7 +147,7 @@ const ALARM_STYLE = `<style>
   [data-respond]{flex:2 1 0;border:0;background:#fff;color:#8a0016;font-weight:700}
   button:disabled{opacity:.5;cursor:default}
 </style><div class="veil" hidden><div class="alarm" role="alertdialog" aria-modal="true"><ha-icon icon="mdi:bell-ring"></ha-icon>
-  <div class="title"></div><div class="body"></div><div class="since"></div><div class="more"></div>
+  <div class="title"></div><div class="body"></div><div class="since"></div><div class="stale" hidden></div><div class="more"></div>
   <div class="sound-off" role="status" hidden></div><div class="said" role="status" hidden></div>
   <div class="actions"><button type="button" data-open hidden></button><button type="button" data-respond="acknowledge"></button></div>
 </div></div>`;
@@ -167,9 +180,13 @@ class NoticesCard extends HTMLElement {
     // One stable callback: asked on every hass update while the strings load, it runs once. A card no
     // longer on the page does not draw (it draws when it connects again).
     this._onStrings = () => { if (this.isConnected) this._render(); };
-    // The full screen's sound; a test or a host may set its own before the card connects.
-    this.sound = new TimerBrowserSound();
+    this._sound = null;
     this._ringing = false;
+    // The last alarm the full screen showed from the hub, kept through a hub outage; heldOff: its
+    // Acknowledge was tapped during the outage.
+    this._held = null;
+    this._heldOff = false;
+    this._alarmShown = null;
     this._soundOff = false;
     this._soundTimer = null;
     this._onUnlock = () => this._unlock();
@@ -195,6 +212,10 @@ class NoticesCard extends HTMLElement {
   get centre() { return this._centreLayer?.shadowRoot ?? null; }
   // The shadow root of the full screen's body layer; null before the card is on the page.
   get alarm() { return this._alarmLayer?.shadowRoot ?? null; }
+  // The full screen's sound: the page's TimerBrowserSound, unless a test or a host set its own before
+  // the card connects.
+  get sound() { return this._sound ?? (pageSound ??= new TimerBrowserSound()); }
+  set sound(sound) { this._sound = sound; }
   setConfig(config) {
     this._config = {...config};
     this._seen = null;
@@ -235,8 +256,39 @@ class NoticesCard extends HTMLElement {
     this.setAttribute('data-own-tap', '');
     this.setAttribute('data-own-swipe', '');
     this.presses.attach();
-    // Layers another notices card left in the body (Home Assistant built this card before removing
-    // that one): they go, and that card falls silent.
+    const at = CARDS.indexOf(this);
+    if (at >= 0) CARDS.splice(at, 1);
+    CARDS.push(this);
+    // The page's first touch unlocks the sound; the listener goes after its first run.
+    document.addEventListener('pointerdown', this._onUnlock, {capture: true, once: true});
+    document.addEventListener('visibilitychange', this._onVisibility);
+    this._take();
+    // The page was touched already (a rebuilt dashboard, a moved card): the browser lets it play now.
+    if (globalThis.navigator?.userActivation?.hasBeenActive) this._unlock();
+  }
+  disconnectedCallback() {
+    document.removeEventListener('pointerdown', this._onUnlock, {capture: true});
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    const at = CARDS.indexOf(this);
+    if (at >= 0) CARDS.splice(at, 1);
+    const owned = owner === this;
+    this._yield();
+    // The owner left: the most recently connected card still on the page takes the layers back.
+    if (owned) [...CARDS].reverse().find((card) => card.isConnected)?._take();
+    // Closed once no connected card uses it; a card moved in the page connects again before this runs.
+    const sound = this.sound;
+    queueMicrotask(() => {
+      if (CARDS.some((card) => card.sound === sound)) return;
+      try { sound?.close?.(); } catch (err) { console.error('notices: the sound did not close', err); }
+    });
+    this.presses.detach();
+  }
+
+  // This card takes the layers: the owner before it falls silent, layers left in the body by any other
+  // card go, and its own are made (again) and drawn.
+  _take() {
+    if (owner && owner !== this) owner._yield();
+    owner = this;
     for (const el of [...document.body.children]) {
       if (!el.hasAttribute('data-ramka-notices') || el[OWNER] === this) continue;
       el[OWNER]?._yield?.();
@@ -271,18 +323,8 @@ class NoticesCard extends HTMLElement {
       layer.shadowRoot.querySelector('.veil').addEventListener('pointerdown', this._onUnlock);
       this._alarmLayer = layer;
     }
-    // The page's first touch unlocks the sound; the listener goes after its first run.
-    document.addEventListener('pointerdown', this._onUnlock, {capture: true, once: true});
-    document.addEventListener('visibilitychange', this._onVisibility);
     document.body.append(this._layer, this._centreLayer, this._alarmLayer);
     this._render();
-  }
-  disconnectedCallback() {
-    document.removeEventListener('pointerdown', this._onUnlock, {capture: true});
-    document.removeEventListener('visibilitychange', this._onVisibility);
-    this._yield();
-    try { this.sound?.close?.(); } catch (err) { console.error('notices: the sound did not close', err); }
-    this.presses.detach();
   }
 
   // A notices layer of this card, in the page body, empty and letting taps through.
@@ -306,6 +348,8 @@ class NoticesCard extends HTMLElement {
     this._centre = null;
     for (const layer of [this._layer, this._centreLayer, this._alarmLayer]) if (layer?.[OWNER] === this) layer.remove();
     this._layer = this._centreLayer = this._alarmLayer = null;
+    this._alarmShown = null;
+    if (owner === this) owner = null;
   }
 
   openCentre() {
@@ -337,28 +381,31 @@ class NoticesCard extends HTMLElement {
     } catch (err) { console.warn(`notices: ${domain}.${name} failed`, err); }
   }
 
-  // Acknowledge sends `acknowledge` through card.presses; Show sends it too (unless it waits already),
-  // then runs `open`.
+  // Acknowledge sends `acknowledge` through card.presses; Show sends it too, then runs `open`; both
+  // wait while that press does. During a hub outage Acknowledge only hides the full screen here.
   _onAlarm(e) {
     const target = e.target;
     const ack = target?.closest?.('[data-respond="acknowledge"]');
     const show = target?.closest?.('[data-open]');
-    if (!ack && !show) return;
-    const v = this._hass && this._config ? alarmView(classicCtx(this._hass, this._config), this._hass, this._config) : null;
-    if (!v) return;
-    if (ack) {
-      if (!ack.disabled) this.presses.press(v.item, 'acknowledge');
-    } else {
-      this.presses.press(v.item, 'acknowledge');
-      this._open(show.dataset.open);
+    const v = this._alarmShown;
+    if ((!ack && !show) || !v) return;
+    if (v.outage) {
+      if (ack) { this._heldOff = true; this._render(); }
+      return;
     }
+    if ((ack ?? show).disabled) return;
+    this.presses.press(v.item, 'acknowledge');
+    if (show) this._open(show.dataset.open);
   }
 
-  // A touch: the browser lets the audio context run; the full screen then plays if it shows.
+  // A touch, or a page touched before: the browser lets the audio context run; the full screen then
+  // plays if it shows.
   async _unlock() {
     const sound = this.sound;
     try { await sound?.unlockAudioContext?.(); } catch (err) { console.warn('notices: the sound stays locked', err); }
-    if (this.isConnected && this.sound === sound && !this._ringing) this._render();
+    // The card that owns the full screen plays, if it shows (with the page's sound, that may be another card).
+    const card = owner;
+    if (card?.isConnected && card.sound === sound && !card._ringing) card._render();
   }
 
   // While the full screen shows on a visible page: one run of SOUND_SECONDS, again when it ends.
@@ -497,14 +544,28 @@ class NoticesCard extends HTMLElement {
   _renderAlarm(ctx) {
     const hass = this._hass;
     const root = this.alarm;
-    const v = root && hass ? alarmView(ctx, hass, this._config) : null;
+    let v = hass ? alarmView(ctx, hass, this._config) : null;
+    let outage = false;
+    if (v) {
+      this._held = v;
+      this._heldOff = false;
+    } else if (hass && hubOutage(ctx)) {
+      // The hub is out: the alarm it last showed stays, unless Acknowledge hid it here.
+      if (this._held && !this._heldOff) { v = this._held; outage = true; }
+    } else {
+      this._held = null;
+      this._heldOff = false;
+    }
+    if (!root) v = null;
+    this._alarmShown = v ? {item: v.item, outage} : null;
     if (root) {
       this._alarmLayer.style.pointerEvents = v ? 'auto' : 'none';
       root.querySelector('.veil').hidden = !v;
     }
     this._syncSound(!!v);
     if (!v) return;
-    const {item, more, page} = v;
+    const {item, more} = v;
+    const page = outage ? null : v.page;
     const $ = (sel) => root.querySelector(sel);
     const title = item.title || item.label || '';
     $('.title').textContent = title;
@@ -514,6 +575,8 @@ class NoticesCard extends HTMLElement {
     const since = whenText(hass, item.since);
     $('.since').textContent = since ? ctx.t('card.notices.since', {time: since}) : '';
     $('.since').hidden = !since;
+    $('.stale').textContent = outage ? ctx.t('card.notices.stale') : '';
+    $('.stale').hidden = !outage;
     $('.more').textContent = more ? `+${more}` : '';
     $('.more').hidden = !more;
     $('.sound-off').textContent = ctx.t('card.notices.sound_off');
@@ -525,9 +588,11 @@ class NoticesCard extends HTMLElement {
     show.hidden = !page;
     show.dataset.open = page ?? '';
     show.textContent = page ? ctx.t('card.notices.open', {page: pageLabel(page, hass, this._config)}) : '';
+    const waits = !outage && this.presses.busy(item.key);
+    show.disabled = waits;
     const ack = $('[data-respond="acknowledge"]');
     ack.textContent = ctx.t('card.notices.acknowledge');
-    ack.disabled = this.presses.busy(item.key);
+    ack.disabled = waits;
   }
 }
 
