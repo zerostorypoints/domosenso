@@ -5,7 +5,8 @@
 //   classicCtx(hass, config) -> ctx           {hass, lang, t, config: {notices, notices_respond,
 //                                             notices_strings, screen: {id: surface}}, state}; no
 //                                             `attention`: the classic dashboard draws no legacy items
-//   syncStrings(ctx, done)                    loads the strings of hubStrings(ctx); done() when a load ends
+//   syncStrings(ctx, done)                    loads the strings of hubStrings(ctx); done() once when a load ends
+//                                             (pass one stable done per card)
 //   modeOf(hass, config) -> string|null       the state of config.mode
 //   topPlace(ctx, hass, config)               "none" | "pill" | "banner": what the top layer shows
 //   pillView(ctx, hass, config)               null | {icon, text, count}
@@ -23,7 +24,7 @@ import en from '../../translations/en.json' with { type: 'json' };
 import de from '../../translations/de.json' with { type: 'json' };
 import pl from '../../translations/pl.json' with { type: 'json' };
 import {createT, language} from './i18n.js';
-import {hubMode, hubStrings, loadStrings, stringsNow, ladder, weatherPlace, canRestore} from './notices.js';
+import {hubMode, hubStrings, whenStrings, ladder, weatherPlace, canRestore} from './notices.js';
 import {allHold} from './weather-warnings.js';
 
 export const t = createT({en, de, pl});
@@ -48,26 +49,10 @@ export function classicCtx(hass, config = {}) {
   };
 }
 
-// (url, version) -> {pending, ok, at, dones}: one load per strings version, whichever card asks.
-const SYNCED = new Map();
-const RETRY_MS = 60000;
-
+// The strings' load itself, its retry gate and its waiting callbacks are lib/notices.js's (whenStrings).
 export function syncStrings(ctx, done) {
   const {url, version} = hubStrings(ctx);
-  if (!url || version == null) return;
-  const key = `${url}\n${version}`;
-  const entry = SYNCED.get(key);
-  if (entry?.pending) { entry.dones.push(done); return; }
-  if (entry?.ok && stringsNow(url, version) != null) return;
-  if (entry && !entry.ok && Date.now() - entry.at < RETRY_MS) return;
-  const next = {pending: true, ok: false, at: 0, dones: [done]};
-  SYNCED.set(key, next);
-  loadStrings(url, version).then((value) => {
-    next.pending = false;
-    next.ok = value != null;
-    next.at = Date.now();
-    for (const fn of next.dones.splice(0)) fn();
-  });
+  if (version != null) whenStrings(url, version, done);
 }
 
 export function modeOf(hass, config = {}) {

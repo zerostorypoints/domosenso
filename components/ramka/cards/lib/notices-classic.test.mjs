@@ -56,6 +56,14 @@ test("syncStrings loads once per index and tells when it ends", async () => {
   assert.equal(done, 1);
   assert.equal(view(topPlace, h), "pill");
 });
+test("syncStrings: one callback, asked many times during one load, runs once", async () => {
+  const h = hass({ notices: [CO2] });
+  let done = 0;
+  const once = () => { done += 1; };
+  for (let i = 0; i < 50; i += 1) syncStrings(classicCtx(h, CONFIG), once);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(done, 1);
+});
 
 const first = (h, part = "active") => centreParts(classicCtx(h, CONFIG))[part][0];
 const buttons = (h, part = "active") => lineButtons(classicCtx(h, CONFIG), first(h, part), part, h, CONFIG);

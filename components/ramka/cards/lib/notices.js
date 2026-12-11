@@ -8,6 +8,9 @@
 //   loadStrings(url, version) -> Promise<object|null>   once per (url, version); null on any failure
 //   stringsNow(url, version) -> object|null             what loadStrings has, without fetching; while that
 //                                                       version loads or after it failed, the last loaded strings
+//   whenStrings(url, version, done)                     loads (url, version) unless loaded, or failed under
+//                                                       a minute ago; done() once when that load ends, however
+//                                                       often the same done was passed meanwhile
 //   stringsUrl(ctx) -> string|null                      notices_strings with the card's language
 //   hubStrings(ctx) -> {url, version}                   what the app loads when kinds_index changes
 //   hubMode(ctx) -> boolean                             the hub's state, a numeric kinds_index, the strings
@@ -63,7 +66,8 @@ export function loadStrings(url, version) {
   const key = keyOf(url, version);
   const hit = STRINGS.get(key);
   if (hit && !(hit.failedAt != null && Date.now() - hit.failedAt >= RETRY_MS)) return hit.promise;
-  const entry = { value: null, failedAt: null, promise: null };
+  // waiting: the callbacks of whenStrings, each run once when the load ends.
+  const entry = { value: null, failedAt: null, promise: null, waiting: new Set() };
   entry.promise = (async () => {
     try {
       if (typeof fetch !== "function") throw new Error("no fetch");
@@ -78,9 +82,28 @@ export function loadStrings(url, version) {
       entry.failedAt = Date.now();
       return null;
     }
-  })();
+  })().then((value) => {
+    const waiting = [...entry.waiting];
+    entry.waiting.clear();
+    for (const fn of waiting) fn();
+    return value;
+  });
   STRINGS.set(key, entry);
   return entry.promise;
+}
+
+// For a card that draws once its strings are there: pass one stable `done` per card, so a card asking
+// on every hass update while the file loads is told once. The retry gate is loadStrings' own, and
+// clearStrings() resets it.
+export function whenStrings(url, version, done) {
+  if (!url) return;
+  const key = keyOf(url, version);
+  const hit = STRINGS.get(key);
+  if (hit?.value) return;
+  if (hit && hit.failedAt == null) { hit.waiting.add(done); return; }
+  if (hit && Date.now() - hit.failedAt < RETRY_MS) return;
+  loadStrings(url, version);
+  STRINGS.get(key).waiting.add(done);
 }
 
 // The strings of (url, version); while that version is still loading, or when its load failed, the

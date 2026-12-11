@@ -20,7 +20,7 @@
 // card's language loaded); otherwise nothing, and a home without the hub sees the Ramka as before.
 // The pill lives in a layer of the page body (data-ramka-notices="top", z-index LAYERS.noticesTop),
 // above the music view and the weather banner, under the timer: inside Home Assistant's dashboard no
-// z-index beats a body layer. The layer carries data-own-tap and data-own-swipe, so corner-taps-card
+// z-index beats a body layer. The layer and the button carry data-own-tap and data-own-swipe, so corner-taps-card
 // leaves its taps alone. The centre has its own body layer (data-ramka-notices="centre", z-index
 // LAYERS.noticesCentre), over the pill and under the timer. Text from Home Assistant is written with
 // textContent only.
@@ -84,6 +84,8 @@ class NoticesCard extends HTMLElement {
     this._centreLayer = null;
     this._centre = null;
     this._kept = -Infinity;
+    // One stable callback: asked on every hass update while the strings load, it runs once.
+    this._onStrings = () => this._render();
     this.centreOpen = false;
     this._openedAt = 0;
     this._sawControls = false;
@@ -104,7 +106,7 @@ class NoticesCard extends HTMLElement {
     this._hass = hass;
     if (this._config) {
       const ctx = classicCtx(hass, this._config);
-      syncStrings(ctx, () => this._render());
+      syncStrings(ctx, this._onStrings);
       if (this.centreOpen) {
         // The mode left the controls (their idle timeout, a swipe), or never came within WAIT_MS.
         if (modeOf(hass, this._config) === 'controls') this._sawControls = true;
@@ -119,6 +121,7 @@ class NoticesCard extends HTMLElement {
   getGridOptions() { return {columns: 'full', rows: 0}; }
   connectedCallback() {
     this.setAttribute('data-own-tap', '');
+    this.setAttribute('data-own-swipe', '');
     if (!this._layer) {
       const layer = document.createElement('div');
       layer.setAttribute('data-ramka-notices', 'top');

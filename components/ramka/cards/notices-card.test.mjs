@@ -4,7 +4,7 @@ import "./testing/dom-env.mjs";
 import "./notices-card.js";
 import { clearStrings, loadStrings } from "./lib/notices.js";
 import { LAYERS } from "./lib/layers.js";
-import { CONFIG, CO2, DRY, RED, SMOKE, hass, stubFetch } from "./testing/notices-fixtures.mjs";
+import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "./testing/notices-fixtures.mjs";
 
 let restore;
 // A pressed line's 30 s wait must not keep node --test alive after the test.
@@ -142,4 +142,46 @@ test("the centre in Polish", async () => {
   const card = await open(hass({ mode: "controls", lang: "pl", notices: [CO2] }));
   assert.equal(card.centre.querySelector('[data-open="air"]').textContent, "Pokaż: Powietrze");
   assert.equal(card.centre.querySelector('section[data-part="active"] .pt').textContent, "Wymaga uwagi");
+});
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("the card loads its own strings and draws when they arrive", async () => {
+  const card = mount(hass({ notices: [CO2] }));
+  assert.equal(card.top.querySelector(".pill").hidden, true);
+  await tick();
+  assert.equal(card.top.querySelector(".pill").hidden, false);
+  assert.equal(card.top.querySelector(".pill .text").textContent, "Living room CO₂ 1420");
+});
+test("hass updates during one load: one render when it ends", async () => {
+  const card = mount(hass({ notices: [CO2] }));
+  let renders = 0;
+  const render = card._render.bind(card);
+  card._render = () => { renders += 1; render(); };
+  for (let i = 0; i < 50; i += 1) card.hass = hass({ notices: [CO2] });
+  renders = 0;
+  await tick();
+  assert.equal(renders, 1);
+});
+test("the button keeps the controls up, once a second", async () => {
+  await loaded();
+  const h = hass({ mode: "controls" });
+  const card = mount(h);
+  const button = card.shadowRoot.querySelector(".button");
+  button.click(); button.click();
+  assert.deepEqual(h.calls, [["script", "ramka_show_controls", {}]]);
+});
+test("the button is compact exactly beside the weather warnings button", async () => {
+  await loaded();
+  const card = mount(hass({ mode: "controls", notices: [CO2] }));
+  assert.equal(card.shadowRoot.querySelector(".button").classList.contains("compact"), false);
+  clearStrings(); restore(); restore = stubFetch({ en: { "climate-air": STRINGS.en["climate-air"] } });
+  await loaded();
+  card.hass = hass({ mode: "controls", notices: [CO2] });
+  assert.equal(card.shadowRoot.querySelector(".button").classList.contains("compact"), true);
+});
+test("the button's taps and swipes are its own", async () => {
+  await loaded();
+  const card = mount(hass({ mode: "controls" }));
+  assert.ok(card.hasAttribute("data-own-tap") && card.hasAttribute("data-own-swipe"));
 });

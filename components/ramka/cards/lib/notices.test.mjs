@@ -2,7 +2,7 @@ import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import * as lib from "./notices.js";
 import * as ng from "../ng/core/notices.js";
-const { loadStrings, clearStrings, attentionOf, ladder, canRestore, weatherPlace } = lib;
+const { loadStrings, clearStrings, whenStrings, stringsNow, attentionOf, ladder, canRestore, weatherPlace } = lib;
 
 const HUB = "sensor.domosenso_notices", URL = "/local/domosenso/notices/<lang>.json";
 const WITH_WEATHER = { "climate-air": { "notice.co2_high.title": "CO₂ is high in {room}" }, weather: { "notice.warning.title": "{event}" } };
@@ -53,4 +53,35 @@ test("weatherPlace: legacy without hub mode, beside without a weather entry, rep
   assert.equal(weatherPlace(ctxOf([], {}, "unavailable")), "legacy");
   clearStrings(); file = { "climate-air": {} }; await load();
   assert.equal(weatherPlace(ctxOf([])), "beside");
+});
+
+const EN = "/local/domosenso/notices/en.json";
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("whenStrings: each waiting callback once when the load ends, nothing once it has loaded", async () => {
+  let a = 0, b = 0;
+  const fa = () => { a += 1; }, fb = () => { b += 1; };
+  for (let i = 0; i < 50; i += 1) whenStrings(EN, 3, fa);
+  whenStrings(EN, 3, fb);
+  await tick();
+  assert.deepEqual([a, b, stringsNow(EN, 3) != null], [1, 1, true]);
+  whenStrings(EN, 3, fa);
+  await tick();
+  assert.equal(a, 1);
+});
+test("whenStrings: a failed load waits before it is asked again, until clearStrings", async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  let calls = 0;
+  const done = () => { calls += 1; };
+  whenStrings(EN, 3, done);
+  await tick();
+  assert.equal(calls, 1);
+  whenStrings(EN, 3, done);
+  await tick();
+  assert.equal(calls, 1);
+  clearStrings();
+  globalThis.fetch = async () => ({ ok: true, json: async () => file });
+  whenStrings(EN, 3, done);
+  await tick();
+  assert.deepEqual([calls, stringsNow(EN, 3) != null], [2, true]);
 });
