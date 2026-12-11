@@ -141,7 +141,7 @@ is STABLE.
 | surface | level |
 |---|---|
 | `schemas/notice.schema.json`: the fields of a notice and their meaning, version field `notice: 1`; a consumer ignores fields it does not know; a breaking change is `notice: 2` with the old shape served beside it for one version | ADDITIVE-ONLY |
-| The enumerations: class (`condition`, `event`, `reminder`, `activity`, `suggestion`, `question`), status, severity, attention, certainty, subject type, action type, action style, confirmation (`none`, `confirm`), action state status (`pending`, `completed`, `failed`), response | STABLE |
+| The enumerations: class (`condition`, `event`, `reminder`, `activity`, `suggestion`, `question`), status, severity, attention, certainty, subject type, action type, action style, confirmation (`none`, `confirm`), action state status (`pending`, `completed`, `failed`), response (including `restore`, added by SPEC-080) | STABLE |
 | `quantities/<id>.yaml` ids (`temperature`, `humidity`, `co2`, `pm2_5`, `voc`, `nox`, `noise`, `illuminance`, `power`, `soil_moisture`, `wind`) | STABLE; new ids are free |
 | Optional manifest `notices: {version, definition}` and the shape of `notices.yaml` (`schemas/notices.schema.json`); version 1 | ADDITIVE-ONLY |
 | Optional `quantity` and `subject` on entries of `provides.entities` and `consumes` (typed `provides` and `consumes`, `schemas/component.schema.json`) | ADDITIVE-ONLY |

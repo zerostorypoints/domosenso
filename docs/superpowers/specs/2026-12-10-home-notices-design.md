@@ -243,10 +243,11 @@ Standard responses need no declaration; the class decides which apply:
 | response | applies to | effect |
 |---|---|---|
 | `presented` | any, at `interrupt` or `alarm` | sent by a surface when it actually interrupted someone; this is what the daily cap counts |
-| `acknowledge` | event, reminder, activity end, alarm | recorded; stops sound on every surface |
+| `acknowledge` | event, reminder, activity end, interrupt, alarm | recorded; stops sound on every surface |
 | `snooze` | condition, reminder, suggestion | hidden until `until`; default 15 min, as Home Status defers today |
 | `dismiss` | condition, suggestion | hidden until it resolves and starts again, or re-alerts |
 | `useful` / `not_useful` / `wrong` | suggestion | recorded for the source; `wrong` also asks the source to withdraw |
+| `restore` | condition, reminder, suggestion | undoes a dismiss or snooze; the strikes stay (added by SPEC-080) |
 | `mute` | any kind the home may mute | the kind drops to `silent` in the home's policy until turned back up |
 | `answer` | question | recorded with `value` |
 

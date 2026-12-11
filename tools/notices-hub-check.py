@@ -512,11 +512,18 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.result('10 the alarm is not lowered by the cap', (c.hub(ALARM) or {}).get('attention') == 'alarm',
              'timer alarm', c.hub(ALARM))
 
-    # 5. Acknowledging the alarm reminder lowers it to glance.
+    # 5. Each acknowledgement of the alarm reminder lowers it one level: alarm, interrupt, glance. The cap
+    # is reached above, which lowers an interrupt to glance, so it is raised for this step.
+    ha.service('input_number', 'set_value', entity_id='input_number.domosenso_notices_interrupts_per_day', value=50)
     c.respond(id=ALARM, occurrence=(c.notice(ALARM) or {}).get('occurrence'), response='acknowledge')
-    c.until('5 acknowledge on the alarm reminder', lambda: c.hub(ALARM),
+    c.until('5 first acknowledge on the alarm reminder', lambda: c.hub(ALARM),
+            lambda h: h['attention'] == 'interrupt' and h['acknowledged'] is True and h['hidden'] is False,
+            'timer interrupt, acknowledged, shown')
+    c.respond(id=ALARM, occurrence=(c.notice(ALARM) or {}).get('occurrence'), response='acknowledge')
+    c.until('5 second acknowledge on the alarm reminder', lambda: c.hub(ALARM),
             lambda h: h['attention'] == 'glance' and h['acknowledged'] is True and h['hidden'] is False,
             'timer glance, acknowledged, shown')
+    ha.service('input_number', 'set_value', entity_id='input_number.domosenso_notices_interrupts_per_day', value=2)
 
     # 3. Dismissing a condition hides it.
     c.until('3 before dismiss: the condition is shown', lambda: c.hub(CONDITION),
@@ -524,6 +531,14 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.respond(id=CONDITION, response='dismiss')
     c.until('3 dismiss hides the condition', lambda: c.hub(CONDITION),
             lambda h: h['hidden'] is True and h['hidden_until'] is None, 'hidden, hidden_until null')
+    strikes = ha.attr(RECEIPTS, 'strikes')
+    c.respond(id=CONDITION, response='restore')
+    c.until('3 restore shows the condition again', lambda: (c.hub(CONDITION), ha.attr(RECEIPTS, 'strikes')),
+            lambda v: v[0]['hidden'] is False and v[0]['hidden_until'] is None and v[1] == strikes,
+            'shown, strikes unchanged')
+    c.respond(id=CONDITION, response='dismiss')
+    c.until('3 dismiss again hides the condition', lambda: c.hub(CONDITION),
+            lambda h: h['hidden'] is True, 'hidden')
 
     # 7. Three dismissals of one kind silence it.
     for _ in range(3):

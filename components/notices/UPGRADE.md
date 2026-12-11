@@ -1,5 +1,20 @@
 # notices: upgrade notes
 
+## 0.2.0 (2026-12-11): Show again, and an alarm acknowledged in two steps
+
+- `script.domosenso_notice_respond` accepts `response: restore` (SPEC-080). It undoes the notice's
+  earlier `dismiss` and `snooze` receipts: `hub.hidden` is false and `hub.hidden_until` null again. The
+  strikes of the kind stay as they are.
+- `sensor.domosenso_notices` gains the attribute `responses`, the list of response values the hub stores,
+  `restore` among them. A surface reads it to know whether an older hub offers Show again.
+- Each counted `acknowledge` lowers the notice by one level: an `alarm` is an `interrupt` after one and
+  a `glance` after two. Quiet hours and the daily cap act on the lowered level. Before, one
+  acknowledgement went straight to `glance`.
+
+### What a home does
+
+`update`; nothing else.
+
 ## 0.1.0 (development)
 
 New opt-in component (SPEC-077), the notices hub: `packages/notices.yaml` with
