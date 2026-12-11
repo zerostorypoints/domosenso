@@ -8,7 +8,9 @@ import yaml
 
 from domosenso_render import RenderError, render_component
 from notices import load_notices, validate_notice
-from test_notices_hub import NOW, entity, evaluate, event, run  # the hub's Home Assistant template harness
+from types import SimpleNamespace
+
+from test_notices_hub import NOW, entity, environment, evaluate, event, parse, run  # the hub's Home Assistant template harness
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = ROOT / "components/climate-air"
@@ -191,11 +193,10 @@ def test_the_seeded_sensor_takes_its_list_from_the_seed_event(tmp_path):
     ids = ["living_room", "living_room.humidity", "air.co2"]
     out = run(block, sensor, event(SEEDED_EVENT, {"ids": ids}), entity())
     assert out.state == "3" and out.attributes["ids"] == ids
-    assert run(block, sensor, event(SEEDED_EVENT, {"ids": []}), out).attributes["ids"] == []
 
 
 @pytest.mark.parametrize("data", [{}, {"ids": "living_room"}, {"ids": 3}, {"ids": ["a", 1]}, {"ids": None},
-                                  {"ids": {"a": 1}}])
+                                  {"ids": {"a": 1}}, {"ids": []}])
 def test_a_malformed_seed_event_changes_nothing(tmp_path, data):
     block, sensor = _seeded(_package(tmp_path))
     before = entity("1", {"component": "climate-air", "ids": ["bedroom"]})
@@ -264,8 +265,87 @@ def test_thirty_rooms_render_and_the_seed_carries_every_id(tmp_path):
     assert _fired(seed, {}) == ids
 
 
-def test_the_seeded_sensor_is_kept_out_of_the_recorder(tmp_path):
-    assert SEEDED in _package(tmp_path)["recorder"]["exclude"]["entities"]
+def test_the_seeded_sensor_and_its_event_are_kept_out_of_the_recorder(tmp_path):
+    exclude = _package(tmp_path)["recorder"]["exclude"]
+    assert SEEDED in exclude["entities"]
+    assert exclude["event_types"] == [SEEDED_EVENT]
+
+
+class _States:
+    """`states(...)`, and `states.<domain>.<object id>`: the state object, None when the entity does not exist."""
+
+    def __init__(self, states):
+        self._states = states
+
+    def __call__(self, entity_id):
+        return self._states.get(entity_id, ("unknown", {}))[0]
+
+    def __getattr__(self, domain):
+        known = self._states
+
+        class Domain:
+            def __getattr__(self, object_id):
+                entity_id = f"{domain}.{object_id}"
+                if entity_id not in known:
+                    return None
+                state, attributes = known[entity_id]
+                return SimpleNamespace(entity_id=entity_id, state=state, attributes=attributes)
+        return Domain()
+
+
+def _run_seed(seed, states):
+    """One run of the seed automation: (the helpers it sets, the events it fires). A condition action
+    that is not true stops the run, as in Home Assistant."""
+    env, glob = environment(NOW, states)
+    glob["states"] = _States(states)
+
+    def ev(template, **scope):
+        return parse(env.from_string(template).render(**{**glob, **scope}).strip())
+
+    scope, helpers, events = {}, [], []
+    for action in seed["actions"]:
+        if "variables" in action:
+            for key, value in action["variables"].items():
+                scope[key] = ev(value, **scope) if isinstance(value, str) else value
+        elif action.get("condition") == "template":
+            if ev(action["value_template"], **scope) is not True:
+                break
+        elif "if" in action:
+            if ev(action["if"][0]["value_template"], **scope) is True:
+                helpers += [a["target"]["entity_id"] for a in action["then"]]
+        elif "event" in action:
+            events.append((action["event"], {k: ev(v, **scope) for k, v in action["event_data"].items()}))
+        else:
+            raise AssertionError(f"unexpected seed action {action}")
+    return helpers, events
+
+
+def test_without_the_seeded_entity_the_seed_does_nothing(tmp_path):
+    # The template integration failed to load, or the entity was deleted: "never seeded" cannot be told
+    # from "the list is gone", so nothing is set and no event is fired.
+    seed = _seed(tmp_path)
+    assert _run_seed(seed, {LEGACY: ("", {})}) == ([], [])
+    assert _run_seed(seed, {}) == ([], [])
+    # Home Assistant writes a registered entity whose platform did not load as unavailable, restored.
+    assert _run_seed(seed, {SEEDED: ("unavailable", {"restored": True}), LEGACY: ("", {})}) == ([], [])
+
+
+def test_a_new_home_seeds_every_group(tmp_path):
+    # The template platform loaded, the sensor has never had an event: state unknown, no ids.
+    package = _package(tmp_path)
+    seed = [a for a in package["automation"] if a["id"] == "climate_air_thresholds_seed"][0]
+    helpers, events = _run_seed(seed, {SEEDED: ("unknown", {"component": "climate-air"}), LEGACY: ("", {})})
+    assert sorted(helpers) == sorted(f"input_number.{k}" for k in package["input_number"])
+    assert events == [(SEEDED_EVENT, {"ids": seed["actions"][0]["variables"]["ids"]})]
+
+
+def test_a_home_from_0_3_seeds_only_new_groups(tmp_path):
+    seed = _seed(tmp_path)
+    ids = seed["actions"][0]["variables"]["ids"]
+    legacy = ",".join(t for t in ids if t != "air.co2")
+    helpers, events = _run_seed(seed, {SEEDED: ("unknown", {}), LEGACY: (legacy, {})})
+    assert helpers == ["input_number.climate_air_co2_fair", "input_number.climate_air_co2_poor"]
+    assert events == [(SEEDED_EVENT, {"ids": [t for t in ids if t != "air.co2"] + ["air.co2"]})]
 
 
 def test_partial_comfort_defaults_render(tmp_path):

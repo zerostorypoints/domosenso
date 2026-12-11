@@ -17,7 +17,12 @@ Recorder.
 with the sensor's and no longer writes it. It must stay now because the sensor is empty at the
 first start of 0.4.1: without the input_text, that start would give every group its defaults again
 and overwrite the values a person set. A later version removes it, once a home's sensor has the
-list.
+list; that version must still read it once, or require one start on 0.4.1 or later first, so a home
+coming straight from 0.4.0 or earlier does not lose the list it migrates from.
+
+When `sensor.climate_air_seeded` does not exist or is `unavailable` (the template integration did
+not load), the seed sets nothing and fires no event. The sensor and the event `climate_air_seeded`
+are excluded from the Recorder.
 
 ### What a home does
 

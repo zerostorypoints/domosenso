@@ -299,7 +299,7 @@ template:
   # The helper groups the seed has given their defaults (0.4.1), in the attribute `ids`, which has no
   # length limit: an input_text holds 255 characters, less than a home with a dozen rooms needs. The
   # seed fires climate_air_seeded with the whole list on every run; Home Assistant restores the
-  # attribute across a restart. An event whose `ids` is not a list of texts changes nothing.
+  # attribute across a restart. An event whose `ids` is not a non-empty list of texts changes nothing.
   - triggers:
       - trigger: event
         event_type: climate_air_seeded
@@ -307,7 +307,8 @@ template:
       - condition: template
         value_template: >-
           {%- set ids = trigger.event.data.get('ids') -%}
-          {{ ids is sequence and ids is not string and ids is not mapping and ids | reject('string') | list | count == 0 }}
+          {{ ids is sequence and ids is not string and ids is not mapping and ids | count > 0
+             and ids | reject('string') | list | count == 0 }}
     sensor:
       - name: Climate air seeded
         unique_id: climate_air_seeded
@@ -393,7 +394,9 @@ input_number:
 input_text:
   # Legacy, read only: where 0.3.1 to 0.4.0 kept the seeded ids ("living_room,bedroom,air.co2"). The
   # seed still reads it, so a home seeded then is not seeded again, and no longer writes it; the list
-  # lives in sensor.climate_air_seeded. It goes in a later version (UPGRADE.md 0.4.1).
+  # lives in sensor.climate_air_seeded. It goes in a later version (UPGRADE.md 0.4.1); that version
+  # still reads it once, or requires one start on 0.4.1 first, else a home coming from 0.4.0 or
+  # earlier loses the list it migrates from.
   climate_air_seeded:
     name: Climate air thresholds seeded (legacy)
     icon: mdi:check-all
@@ -420,6 +423,14 @@ automation:
                 and kept | reject('string') | list | count == 0 else [] -%}
             {%- set legacy = states('input_text.climate_air_seeded').split(',') | map('trim') | list -%}
             {{ (kept + legacy) | select('in', ids) | unique | list }}
+      # Without the sensor (the template integration did not load, the entity was deleted; a
+      # registered entity whose platform did not load is unavailable) "never seeded" cannot be told
+      # from "the list is gone": seed nothing rather than overwrite values a person set. A new home's
+      # sensor exists, state unknown, once the template platform has loaded.
+      - condition: template
+        value_template: >-
+          {{ states.sensor.climate_air_seeded is not none
+             and not is_state('sensor.climate_air_seeded', 'unavailable') }}
 [%- for id, key, _, humid, start, _ in groups %]
       - if:
           - condition: template
@@ -503,4 +514,6 @@ recorder:
 [%- if seed_ids is defined and seed_ids %]
       # The seed's bookkeeping, not history.
       - sensor.climate_air_seeded
+    event_types:
+      - climate_air_seeded
 [%- endif %]

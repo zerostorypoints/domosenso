@@ -16,8 +16,8 @@ examples/demo-home) from this catalog's working tree and runs them with the demo
 (custom_components/domosenso_demo, its states from demo.json as the dev home has them): the real
 producers judge a CO2 reading, a plant's moisture and the wind level, and their notices go through the
 hub. The same pass checks climate-air's seeded list (sensor.climate_air_seeded): the seed hands it
-its ids, a 0.3.x list in the input_text alone seeds nothing again, and after the restart the ids are
-restored and a helper set by hand keeps its value. Talks to no other Home Assistant and always removes
+its ids, a 0.3.x list in the input_text alone seeds nothing again, and after the restart and after a
+template and automation reload the ids are restored and a helper set by hand keeps its value. Talks to no other Home Assistant and always removes
 its containers.
 
     uv run tools/notices-hub-check.py
@@ -669,7 +669,8 @@ def seed_plan(config: Path) -> tuple[list, str]:
     """The ids the rendered climate-air seed tracks, and the first helper it seeds."""
     package = yaml.safe_load((config / 'packages/climate_air.yaml').read_text())
     seed = next(a for a in package['automation'] if a['id'] == 'climate_air_thresholds_seed')
-    return seed['actions'][0]['variables']['ids'], seed['actions'][1]['then'][0]['target']['entity_id']
+    first = next(a for a in seed['actions'] if 'if' in a)
+    return seed['actions'][0]['variables']['ids'], first['then'][0]['target']['entity_id']
 
 
 def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
@@ -703,13 +704,16 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
             lambda d: d == [], 'dropped empty', timeout=60)
 
     # climate-air's seeded list lives in a sensor; a home seeded under 0.3.x (only the input_text) is
-    # not seeded again. The input_text is emptied afterwards, so the restart below rests on the sensor.
+    # not seeded again. The sensor is given one id no render knows, which the seed prunes: it then
+    # contributes nothing, as a sensor without a list. The input_text is emptied afterwards, so the
+    # restart and the reloads below rest on the sensor.
     ids, comfort = seed_plan(config)
     seeded = lambda: ((ha.get(SEEDED) or {}).get('state'), ha.attr(SEEDED, 'ids'))
     c.until('S1 the seed hands its ids to sensor.climate_air_seeded', seeded,
             lambda v: v == (str(len(ids)), ids), f'{len(ids)}, {ids}', timeout=60)
-    ha.fire('climate_air_seeded', {'ids': []})
-    c.until('S2 the sensor emptied', seeded, lambda v: v == ('0', []), "0, []")
+    ha.fire('climate_air_seeded', {'ids': ['gone_room']})
+    c.until('S2 the sensor holds only an id no render knows', seeded, lambda v: v == ('1', ['gone_room']),
+            "1, ['gone_room']")
     ha.service('input_text', 'set_value', entity_id=LEGACY, value=','.join(ids))
     ha.service('input_number', 'set_value', entity_id=comfort, value=BY_HAND)
     ha.fire('automation_reloaded', {})
@@ -739,6 +743,13 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
     c.until('S4 after the restart the seed ran again, the ids restored, the value set by hand kept',
             lambda: (run_at() is not None and datetime.fromisoformat(run_at()) >= datetime.fromisoformat(started(ha)),
                      seeded(), float(ha.get(comfort)['state'])),
+            lambda v: v == (True, (str(len(ids)), ids), BY_HAND), f'ran, {len(ids)} ids, {comfort} {BY_HAND}', timeout=60)
+    # A template reload re-creates the sensor; the automation reload that follows runs the seed again.
+    before = run_at()
+    ha.service('template', 'reload')
+    ha.service('automation', 'reload')
+    c.until('S5 after template.reload and automation.reload the seed ran, the ids and the value set by hand kept',
+            lambda: (run_at() not in (None, before), seeded(), float(ha.get(comfort)['state'])),
             lambda v: v == (True, (str(len(ids)), ids), BY_HAND), f'ran, {len(ids)} ids, {comfort} {BY_HAND}', timeout=60)
 
     # dismiss hides it; raising the helper above the reading removes it.
