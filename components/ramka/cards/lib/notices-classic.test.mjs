@@ -1,7 +1,7 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { clearStrings, loadStrings } from "./notices.js";
-import { classicCtx, topPlace, pillView, buttonView, syncStrings } from "./notices-classic.js";
+import { clearStrings, loadStrings, centreParts } from "./notices.js";
+import { classicCtx, topPlace, pillView, buttonView, syncStrings, lineButtons, pageOf, pressesOf, PRESS_MS, SAY_MS } from "./notices-classic.js";
 import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "../testing/notices-fixtures.mjs";
 
 let restore;
@@ -55,4 +55,53 @@ test("syncStrings loads once per index and tells when it ends", async () => {
   await new Promise((r) => syncStrings(classicCtx(h, CONFIG), () => { done += 1; r(); }));
   assert.equal(done, 1);
   assert.equal(view(topPlace, h), "pill");
+});
+
+const first = (h, part = "active") => centreParts(classicCtx(h, CONFIG))[part][0];
+const buttons = (h, part = "active") => lineButtons(classicCtx(h, CONFIG), first(h, part), part, h, CONFIG);
+
+test("a line's buttons by its notice", async () => {
+  await loaded();
+  assert.deepEqual(buttons(hass({ notices: [CO2] })), ["open", "snooze", "dismiss"]);
+  assert.deepEqual(buttons(hass({ notices: [RED] })), ["open", "details", "snooze", "dismiss"]);
+  assert.deepEqual(buttons(hass({ notices: [{ ...CO2, hub: { ...CO2.hub, attention: "silent" } }] }), "quiet"), ["open", "snooze", "dismiss"]);
+  // An alarm, also acknowledged down to the banner or the pill, lasts until its cause ends.
+  assert.deepEqual(buttons(hass({ notices: [{ ...SMOKE, hub: { ...SMOKE.hub, attention: "interrupt", acknowledged: true } }] })), []);
+  assert.deepEqual(buttons(hass({ notices: [{ ...CO2, class: "event" }] })), ["open"]);
+  // A page this screen does not have, a sheet the card was not given.
+  assert.deepEqual(buttons(hass({ notices: [{ ...CO2, actions: [{ id: "open", type: "open", page: "controls" }] }] })), ["snooze", "dismiss"]);
+  const h = hass({ notices: [RED] });
+  assert.deepEqual(lineButtons(classicCtx(h, CONFIG), first(h), "active", h, { ...CONFIG, sheets: [] }), ["open", "snooze", "dismiss"]);
+});
+test("pageOf: the item's page when this screen has it", async () => {
+  await loaded();
+  const h = hass({ notices: [CO2] });
+  assert.equal(pageOf(first(h), h, CONFIG), "air");
+  assert.equal(pageOf({ ...first(h), page: "controls" }, h, CONFIG), null);
+  assert.equal(pageOf(first(h), h, { ...CONFIG, screens: undefined }), null);
+});
+test("a hidden line offers Show again; an older hub offers no Show again", async () => {
+  await loaded();
+  const hidden = { ...CO2, hub: { ...CO2.hub, hidden: true } };
+  assert.deepEqual(buttons(hass({ notices: [hidden] }), "hidden"), ["restore"]);
+  assert.deepEqual(buttons(hass({ notices: [hidden], responses: null }), "hidden"), []);
+});
+test("a press is busy until the hub answers, 30 s pass or the call is rejected", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sent = []; let redraws = 0; let fail = false;
+  const p = pressesOf({ send: (item, r) => { sent.push([item.key, r]); return fail ? Promise.reject(new Error("no")) : Promise.resolve(); }, redraw: () => { redraws += 1; } });
+  const item = { key: CO2.id, notice: CO2 };
+  p.press(item, "snooze"); p.press(item, "dismiss");
+  assert.deepEqual(sent, [[CO2.id, "snooze"]]);
+  assert.equal(p.busy(CO2.id), true);
+  p.sync([item]); assert.equal(p.busy(CO2.id), true);
+  p.sync([{ key: CO2.id, notice: { ...CO2, hub: { ...CO2.hub, hidden: true } } }]); assert.equal(p.busy(CO2.id), false);
+  p.press(item, "snooze"); t.mock.timers.tick(PRESS_MS);
+  assert.deepEqual([p.busy(CO2.id), p.said(CO2.id)], [false, "respond_timeout"]);
+  t.mock.timers.tick(SAY_MS); assert.equal(p.said(CO2.id), null);
+  fail = true; p.press(item, "dismiss"); await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([p.busy(CO2.id), p.said(CO2.id)], [false, "respond_failed"]);
+  p.press(item, "dismiss"); p.sync([]); assert.equal(p.busy(CO2.id), false);
+  assert.ok(redraws >= 4);
+  p.destroy();
 });

@@ -8,13 +8,22 @@
 //     bell and "Notices"; with the count of active notices in the alert colour, grey and without a
 //     count when nothing needs attention. Compact (no text) beside the weather warnings button, while
 //     the weather component's notices are not the hub's yet. A tap opens the centre.
+//   - Centre: while it is open and the mode is `controls`, full screen: the hub's notices in three parts
+//     (lib/notices-centre.js). Later (`snooze`), Dismiss (`dismiss`) and Show again (`restore`) go
+//     through the hub's script; a pressed line's buttons wait for the hub (card.presses). Show {page}
+//     runs `open` and closes; Details sends the window event `domosenso-ramka-sheet`
+//     ({sheet: "warnings"}), weather-warnings-card opens its list, and the centre closes. It closes by
+//     its Close button and when the mode leaves `controls`; opened from the pill, it waits up to 3 s for
+//     the mode to reach `controls`. Every tap in it runs `keep`, at most once a second.
 //
 // It draws only in hub mode (SPEC-078: the hub's state, a numeric kinds_index, the strings of the
 // card's language loaded); otherwise nothing, and a home without the hub sees the Ramka as before.
 // The pill lives in a layer of the page body (data-ramka-notices="top", z-index LAYERS.noticesTop),
 // above the music view and the weather banner, under the timer: inside Home Assistant's dashboard no
 // z-index beats a body layer. The layer carries data-own-tap and data-own-swipe, so corner-taps-card
-// leaves its taps alone. Text from Home Assistant is written with textContent only.
+// leaves its taps alone. The centre has its own body layer (data-ramka-notices="centre", z-index
+// LAYERS.noticesCentre), over the pill and under the timer. Text from Home Assistant is written with
+// textContent only.
 //
 //   - type: custom:notices-card
 //     notices: sensor.domosenso_notices
@@ -30,9 +39,13 @@
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 
 import {LAYERS} from './lib/layers.js';
-import {classicCtx, syncStrings, pillView, buttonView, t} from './lib/notices-classic.js';
+import {classicCtx, syncStrings, pillView, buttonView, modeOf, pressesOf, t} from './lib/notices-classic.js';
+import {centreParts, hubMode, respond} from './lib/notices.js';
+import {centreOf} from './lib/notices-centre.js';
 
 const ALERT = '#ff6b5f';
+// Opened from the pill, the centre waits this long for the mode to reach `controls`.
+const WAIT_MS = 3000;
 const GREY = 'var(--secondary-text-color,#9e9e9e)';
 
 const TOP_STYLE = `<style>
@@ -68,18 +81,38 @@ class NoticesCard extends HTMLElement {
     super();
     this.attachShadow({mode: 'open'});
     this._layer = null;
-    this._kept = 0;
+    this._centreLayer = null;
+    this._centre = null;
+    this._kept = -Infinity;
     this.centreOpen = false;
+    this._openedAt = 0;
+    this._sawControls = false;
+    this.presses = pressesOf({
+      send: (item, response) => respond(classicCtx(this._hass, this._config ?? {}), item, response),
+      redraw: () => this._render(),
+    });
   }
   // The shadow root of the top body layer (the pill); null before the card is on the page.
   get top() { return this._layer?.shadowRoot ?? null; }
+  // The shadow root of the centre's body layer; null before the card is on the page.
+  get centre() { return this._centreLayer?.shadowRoot ?? null; }
   setConfig(config) {
     this._config = {...config};
     this._render();
   }
   set hass(hass) {
     this._hass = hass;
-    if (this._config) syncStrings(classicCtx(hass, this._config), () => this._render());
+    if (this._config) {
+      const ctx = classicCtx(hass, this._config);
+      syncStrings(ctx, () => this._render());
+      if (this.centreOpen) {
+        // The mode left the controls (their idle timeout, a swipe), or never came within WAIT_MS.
+        if (modeOf(hass, this._config) === 'controls') this._sawControls = true;
+        else if (this._sawControls || Date.now() - this._openedAt >= WAIT_MS) this.centreOpen = false;
+      }
+      const {active, quiet, hidden} = centreParts(ctx);
+      this.presses.sync([...active, ...quiet, ...hidden]);
+    }
     this._render();
   }
   getCardSize() { return 0; }
@@ -97,16 +130,59 @@ class NoticesCard extends HTMLElement {
       layer.shadowRoot.querySelector('.pill').addEventListener('click', () => { this._keep(); this.openCentre(); });
       this._layer = layer;
     }
-    document.body.append(this._layer);
+    if (!this._centreLayer) {
+      const layer = document.createElement('div');
+      layer.setAttribute('data-ramka-notices', 'centre');
+      layer.setAttribute('data-own-tap', '');
+      layer.setAttribute('data-own-swipe', '');
+      Object.assign(layer.style, {position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(LAYERS.noticesCentre)});
+      layer.attachShadow({mode: 'open'});
+      this._centreLayer = layer;
+      this._centre = centreOf(layer.shadowRoot, {
+        ctx: () => (this._hass && this._config ? classicCtx(this._hass, this._config) : null),
+        hass: () => this._hass,
+        config: () => this._config ?? {},
+        presses: this.presses,
+        close: () => this.closeCentre(),
+        keep: () => this._keep(),
+        open: (page) => this._open(page),
+        sheet: (name) => this._sheet(name),
+      });
+    }
+    document.body.append(this._layer, this._centreLayer);
     this._render();
   }
   disconnectedCallback() {
     this._layer?.remove();
+    this._centreLayer?.remove();
   }
 
   openCentre() {
     this.centreOpen = true;
+    this._openedAt = Date.now();
+    this._sawControls = false;
     this._render();
+  }
+
+  closeCentre() {
+    this.centreOpen = false;
+    this._render();
+  }
+
+  // Show {page}: the package's script leaves the controls and shows the page.
+  _open(page) {
+    const script = this._config?.open;
+    if (script && page && this._hass?.callService) {
+      const [domain, name] = script.split('.');
+      this._hass.callService(domain, name, {page});
+    }
+    this.closeCentre();
+  }
+
+  // Details: the sheet's own card (weather-warnings-card for `warnings`) opens its list.
+  _sheet(name) {
+    window.dispatchEvent(new window.CustomEvent('domosenso-ramka-sheet', {detail: {sheet: name}}));
+    this.closeCentre();
   }
 
   // Any tap counts as a touch of the controls: their hold timer restarts. At most once a second.
@@ -143,6 +219,13 @@ class NoticesCard extends HTMLElement {
       const count = button.querySelector('.count');
       count.hidden = !b.count;
       count.textContent = b.count ? String(b.count) : '';
+    }
+
+    const centre = this.centre;
+    if (centre) {
+      const shown = !!hass && this.centreOpen && modeOf(hass, this._config) === 'controls' && hubMode(ctx);
+      centre.querySelector('.backdrop').hidden = !shown;
+      if (shown) this._centre.update();
     }
 
     const top = this.top;

@@ -452,7 +452,30 @@
     },
     "notices": {
       "centre": "Notices",
-      "alerts": "{count} alerts"
+      "alerts": "{count} alerts",
+      "active": "Needs attention",
+      "quiet": "Quiet",
+      "hidden": "Hidden",
+      "none": "Nothing needs attention",
+      "later": "Later",
+      "dismiss": "Dismiss",
+      "restore": "Show again",
+      "open": "Show {page}",
+      "details": "Details",
+      "close": "Close",
+      "since": "since {time}",
+      "until": "until {time}",
+      "until_end": "Hidden until it ends",
+      "stale": "data out of date",
+      "respond_failed": "Answer not sent",
+      "respond_timeout": "No answer from the notices hub",
+      "page": {
+        "climate": "Climate",
+        "air": "Air",
+        "plants": "Plants",
+        "photos": "Photos",
+        "status": "Status"
+      }
     }
   },
   "ui": {

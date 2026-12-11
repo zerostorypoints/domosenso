@@ -15,6 +15,18 @@ weather banner, under the timer; the layers' order is `cards/lib/layers.js`. The
 the hub mode of SPEC-078 (the hub's state, a numeric `kinds_index`, the strings of the card's language
 loaded): a home without the hub sees nothing new.
 
+The pill and the button open the notice centre: full screen over the controls, in its own body layer
+(`data-ramka-notices="centre"`, z-index 9870), the hub's notices in three parts (Needs attention,
+Quiet, Hidden), an empty part left out. A line offers Show {page} when the screen has the notice's page
+(`script.<prefix>_notice_open`), Details when it names the `warnings` sheet (the window event
+`domosenso-ramka-sheet`, which hands over to the weather warnings list), and, for a notice of class
+`condition` whose own attention is not `alarm`, Later (`snooze`) and Dismiss (`dismiss`); a hidden line
+says until when and offers Show again (`restore`) on a hub that has it (notices 0.2.0, attribute
+`responses`). The answers go through `script.domosenso_notice_respond` with the surface; a pressed
+line waits up to 30 s for the hub, and a rejected call or a timeout is said in the line for 6 s. The
+centre closes by its Close button, by Show and Details, and when the mode leaves the controls; opened
+from the pill, it waits up to 3 s for the controls. Every tap in it keeps the controls up.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

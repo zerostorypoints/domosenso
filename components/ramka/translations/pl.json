@@ -452,7 +452,30 @@
     },
     "notices": {
       "centre": "Powiadomienia",
-      "alerts": "Alerty: {count}"
+      "alerts": "Alerty: {count}",
+      "active": "Wymaga uwagi",
+      "quiet": "Ciche",
+      "hidden": "Ukryte",
+      "none": "Nic nie wymaga uwagi",
+      "later": "Później",
+      "dismiss": "Odrzuć",
+      "restore": "Pokaż ponownie",
+      "open": "Pokaż: {page}",
+      "details": "Szczegóły",
+      "close": "Zamknij",
+      "since": "od {time}",
+      "until": "do {time}",
+      "until_end": "Ukryte, dopóki nie minie",
+      "stale": "dane nieaktualne",
+      "respond_failed": "Nie wysłano odpowiedzi",
+      "respond_timeout": "Brak odpowiedzi systemu powiadomień",
+      "page": {
+        "climate": "Klimat",
+        "air": "Powietrze",
+        "plants": "Rośliny",
+        "photos": "Zdjęcia",
+        "status": "Stan"
+      }
     }
   },
   "ui": {

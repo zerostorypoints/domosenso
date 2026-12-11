@@ -10,16 +10,27 @@
 //   topPlace(ctx, hass, config)               "none" | "pill" | "banner": what the top layer shows
 //   pillView(ctx, hass, config)               null | {icon, text, count}
 //   buttonView(ctx, hass, config)             null | {count, alert, compact}
+//   pageOf(item, hass, config) -> string|null the item's page when the screens of config.screens have it
+//   lineButtons(ctx, item, part, hass, config) the centre line's buttons: "open", "details", "snooze",
+//                                             "dismiss", "restore", in that order
+//   pressesOf({send, redraw})                 one tracker of the card's pressed places: a pressed notice
+//                                             is busy until its hub block changes, it leaves, the call is
+//                                             rejected or PRESS_MS pass; a rejection or a timeout is said
+//                                             for SAY_MS
 //   t                                         the cards' translator
 
 import en from '../../translations/en.json' with { type: 'json' };
 import de from '../../translations/de.json' with { type: 'json' };
 import pl from '../../translations/pl.json' with { type: 'json' };
 import {createT, language} from './i18n.js';
-import {hubMode, hubStrings, loadStrings, stringsNow, ladder, weatherPlace} from './notices.js';
+import {hubMode, hubStrings, loadStrings, stringsNow, ladder, weatherPlace, canRestore} from './notices.js';
 import {allHold} from './weather-warnings.js';
 
 export const t = createT({en, de, pl});
+
+// A pressed place waits this long at most for the hub to show the response; a failure is said this long.
+export const PRESS_MS = 30000;
+export const SAY_MS = 6000;
 
 const GONE = new Set(['unknown', 'unavailable']);
 
@@ -84,4 +95,80 @@ export function buttonView(ctx, hass, config = {}) {
   const {alarm, banner, pill} = ladder(ctx);
   const count = alarm.length + banner.length + pill.length;
   return {count, alert: count > 0, compact: weatherPlace(ctx) === 'beside'};
+}
+
+// The ids of the pages this screen has: the attribute `screens` of config.screens, a list of
+// {id, ...} (or of ids).
+function screenIds(hass, config) {
+  const list = config.screens ? hass?.states?.[config.screens]?.attributes?.screens : null;
+  return Array.isArray(list) ? list.map((s) => (typeof s === 'string' ? s : s?.id)).filter((id) => typeof id === 'string') : [];
+}
+
+export function pageOf(item, hass, config = {}) {
+  const page = item?.page;
+  return typeof page === 'string' && page && screenIds(hass, config).includes(page) ? page : null;
+}
+
+// A hidden line offers only Show again, and only when the hub has it. Any other line: Show {page} when
+// this screen has the page, Details when the card was given the sheet, Later and Dismiss for a notice
+// of class `condition` whose own attention is not `alarm` (an alarm lasts until its cause ends, also
+// once acknowledged down to the banner or the pill).
+export function lineButtons(ctx, item, part, hass, config = {}) {
+  if (part === 'hidden') return canRestore(ctx) ? ['restore'] : [];
+  const out = [];
+  if (pageOf(item, hass, config)) out.push('open');
+  const sheets = Array.isArray(config.sheets) ? config.sheets : [];
+  if (item?.sheet && sheets.includes(item.sheet)) out.push('details');
+  if (item?.cls === 'condition' && item.notice?.attention !== 'alarm') out.push('snooze', 'dismiss');
+  return out;
+}
+
+const hubText = (item) => JSON.stringify(item?.notice?.hub ?? null);
+
+export function pressesOf({send, redraw}) {
+  const busy = new Map();     // key -> {hub: the notice's hub block as text when pressed, timer}
+  const said = new Map();     // key -> {text, timer}
+  const release = (key) => { clearTimeout(busy.get(key)?.timer); busy.delete(key); };
+  const say = (key, text) => {
+    clearTimeout(said.get(key)?.timer);
+    const timer = setTimeout(() => { if (said.get(key)?.timer === timer) { said.delete(key); redraw(); } }, SAY_MS);
+    said.set(key, {text, timer});
+  };
+  return {
+    busy: (key) => busy.has(key),
+    said: (key) => said.get(key)?.text ?? null,
+    press(item, response) {
+      const key = item?.key;
+      if (key == null || busy.has(key)) return;
+      if (said.has(key)) { clearTimeout(said.get(key).timer); said.delete(key); }
+      const timer = setTimeout(() => {
+        if (busy.get(key)?.timer !== timer) return;
+        busy.delete(key);
+        say(key, 'respond_timeout');
+        redraw();
+      }, PRESS_MS);
+      busy.set(key, {hub: hubText(item), timer});
+      redraw();
+      let call;
+      try { call = Promise.resolve(send(item, response)); } catch (err) { call = Promise.reject(err); }
+      call.catch(() => {
+        if (busy.get(key)?.timer !== timer) return;
+        release(key);
+        say(key, 'respond_failed');
+        redraw();
+      });
+    },
+    // What the hub made of a response: the notice's own hub block changed, or it left.
+    sync(items) {
+      const now = new Map((items ?? []).map((i) => [i.key, hubText(i)]));
+      let changed = false;
+      for (const [key, w] of [...busy]) if (now.get(key) !== w.hub) { release(key); changed = true; }
+      if (changed) redraw();
+    },
+    destroy() {
+      for (const key of [...busy.keys()]) release(key);
+      for (const {timer} of said.values()) clearTimeout(timer);
+      said.clear();
+    },
+  };
 }
