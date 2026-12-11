@@ -1,5 +1,19 @@
 # weather: upgrade notes
 
+## 0.5.0 (2026-12-11): a red weather warning interrupts
+
+The kind `weather.warning` moves to `revision` 2 and its attention ceiling to `interrupt`.
+`sensor.weather_notices` raises it at attention `interrupt` while the most severe warning's level is
+`red`, and at `glance` for any other level. `weather.wind` is unchanged (`glance`, revision 1).
+
+A surface shows an `interrupt` notice as a banner on the classic Ramka with the notices hub, and as
+the pill on Ramka NG. A home that finds a red warning too loud lowers it with
+`script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
+
+### What a home does
+
+- `update`, `render` and deploy. Nothing else changes.
+
 ## 0.4.0 (2026-12-11): weather warnings and strong wind as home notices
 
 weather raises its first home notices (SPEC-076, SPEC-078). It declares two kinds in `notices.yaml`
