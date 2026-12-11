@@ -699,7 +699,7 @@ line between them and hatched those of them without a sensor of their own.
   audio wave, while it only records the room response … I am still interested in how to visualize
   the room response for the played music". A first draft (2026-11-02, one sensor per space) was
   built as a prototype on branch `claude/floorplan-sound-map` and run on a real home with one audio
-  sensor; it was shelved before review. This draft replaces it, after SPEC-079 let a home place
+  sensor; it was shelved before review. This draft replaces it, after SPEC-080 let a home place
   several audio-sensor boards in one area: the map is now driven by every sensor of the space at
   once, and the model is fitted to them.
 - A feasibility study behind it (sparse microphones are below spatial Nyquist above ~63 Hz;
@@ -733,7 +733,7 @@ line between them and hatched those of them without a sensor of their own.
   entity whose state is 31 comma-separated third-octave levels in dBFS (audio-sensor's spectrum).
   A point outside every room of the space is not in its fit.
 - **Offset to dB SPL:** the `sensor.*_spl_offset` with `attributes.component: audio-sensor` whose
-  `attributes.spectrum` is that spectrum entity's id (SPEC-079 Amendment 1); one board, one offset,
+  `attributes.spectrum` is that spectrum entity's id (SPEC-080 Amendment 1); one board, one offset,
   however many boards share an area. **Decision:** no lookup by area (five boards in one area
   would share the first offset found). Without a match, or at 0, the README's estimate of 95 dB, and
   the sensor's marker and the legend say "estimated SPL". `attributes.calibrated: true` drops the
@@ -820,7 +820,7 @@ line between them and hatched those of them without a sensor of their own.
 ### Consumes
 
 - audio-sensor: `sensor.*_spectrum` (31 third-octave dBFS levels), `sensor.<prefix>_spl_offset` with
-  attributes `component`, `spectrum`, `calibrated` (SPEC-079 and its Amendment 1). Read only.
+  attributes `component`, `spectrum`, `calibrated` (SPEC-080 and its Amendment 1). Read only.
 
 ### Versions, compatibility
 
@@ -828,7 +828,7 @@ line between them and hatched those of them without a sensor of their own.
   COMPATIBILITY's schema row gains `speakers`, `ceiling` and `z`; the floorplan command row the push
   line `sound change`; the card's config `sound_rt60`. All additive: a plan without them reads as
   before, and the media layer without an audio sensor shows no map.
-- Needs an audio-sensor that sets `spectrum` on its offset sensors (SPEC-079 Amendment 1) for a
+- Needs an audio-sensor that sets `spectrum` on its offset sensors (SPEC-080 Amendment 1) for a
   calibrated reading; with an older audio-sensor the maps run on the estimate. `UPGRADE.md` says so.
 - README: placing the speakers, the ceiling and the sensors' heights; calibrating each board's
   offset against a reference meter with pink noise.

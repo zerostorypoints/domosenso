@@ -15,7 +15,7 @@ Newest first. Each entry says what changed and what a home that already runs the
   its height (`"z": 1.2` on its point), then `floorplan push`. A `domosenso` command older than
   this catalog refuses a plan with these keys. Calibrate each board's SPL offset against a
   reference meter with pink noise (README, "Sound maps"); the maps need an audio-sensor whose
-  offset sensors carry the `spectrum` attribute (SPEC-079 Amendment 1) for a calibrated reading,
+  offset sensors carry the `spectrum` attribute (SPEC-080 Amendment 1) for a calibrated reading,
   and run on the 95 dB estimate with an older one.
 
 ## 0.7.0 (SPEC-062): Household reception
