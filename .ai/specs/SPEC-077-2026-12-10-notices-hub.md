@@ -169,11 +169,12 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
      and starts again (a new `since`), or when it has `realert: true` and its `updated` is after the receipt.
    - `snooze`: hidden while now is before the receipt's `until`; `hub.hidden_until` is that moment. A
      `snooze` without `until` gets `at` plus 15 minutes when it is stored.
-   - `acknowledge`: `hub.acknowledged` is true and `hub.attention` is at most `glance`, when the
-     receipt's `at` is not before the notice's `since`; so one acknowledgement does not cover a later
-     episode of a notice without `occurrence`. (Added by SPEC-080: each counted `acknowledge` lowers the
-     attention by one level, so an `alarm` is an `interrupt` after one and `glance` after two; the
-     lowered level is then subject to quiet hours and the daily cap.)
+   - `acknowledge`: counted when the receipt's `at` is not before the notice's `since`, so one
+     acknowledgement does not cover a later episode of a notice without `occurrence`; `hub.acknowledged` is
+     true, and (SPEC-080) each counted one lowers `hub.attention` by one level from the level shown before
+     quiet hours and the cap (the lower of the kind's ceiling and the policy's override), never below
+     `glance`: an `alarm` is an `interrupt` after one and `glance` after two, and the lowered level is then
+     subject to quiet hours and the daily cap.
    - `restore` (added by SPEC-080): undoes the notice's earlier `dismiss` and `snooze` receipts, so
      `hub.hidden` is false and `hub.hidden_until` null again; it leaves the strikes of the kind as they are.
    - `presented`, `useful`, `not_useful`, `wrong` and `answer` are kept for the source and the policy
@@ -196,7 +197,7 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
      count is 0, so a cap of 0 lowers every `interrupt`; a helper that is not a number (`unknown`,
      `unavailable`) sets no cap.
 
-   An `alarm` is not lowered by quiet hours or by the daily cap. Policy lowers and never raises. A notice
+   An `alarm` is not lowered by quiet hours or by the daily cap until it is acknowledged. Policy lowers and never raises. A notice
    of severity `critical` is not lowered by strikes, nor by an override that a `mute` response made
    (`source: mute`); only an override set by a policy event lowers it.
 7. **Order.** By `hub.attention` descending, then severity descending, then `since` ascending.

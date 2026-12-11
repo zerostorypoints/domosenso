@@ -7,7 +7,8 @@
   strikes of the kind stay as they are.
 - `sensor.domosenso_notices` gains the attribute `responses`, the list of response values the hub stores,
   `restore` among them. A surface reads it to know whether an older hub offers Show again.
-- Each counted `acknowledge` lowers the notice by one level: an `alarm` is an `interrupt` after one and
+- Each counted `acknowledge` lowers the notice by one level, from the lower of the kind's ceiling and the
+  policy's override for the kind, never below `glance`: an `alarm` is an `interrupt` after one and
   a `glance` after two. Quiet hours and the daily cap act on the lowered level. Before, one
   acknowledgement went straight to `glance`.
 

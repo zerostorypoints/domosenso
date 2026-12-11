@@ -147,7 +147,7 @@ is STABLE.
 | Optional `quantity` and `subject` on entries of `provides.entities` and `consumes` (typed `provides` and `consumes`, `schemas/component.schema.json`) | ADDITIVE-ONLY |
 | `schemas/receipt.schema.json`: the fields of a receipt; no version field of its own, it follows `notice: 1` | ADDITIVE-ONLY |
 | A kind of a component (`stability`: `stable`, `additive-only` or `experimental`; integer `revision`) | its own `stability`; a breaking change needs a higher `revision` |
-| The hub ([SPEC-077](../.ai/specs/SPEC-077-2026-12-10-notices-hub.md); draft): entity ids `sensor.domosenso_notices`, `sensor.domosenso_notice_receipts`, `sensor.domosenso_notice_policy`, `sensor.domosenso_notice_kinds`, `script.domosenso_notice_respond`, `script.domosenso_notice_set_policy` and their attributes | ADDITIVE-ONLY |
+| The hub ([SPEC-077](../.ai/specs/SPEC-077-2026-12-10-notices-hub.md); draft): entity ids `sensor.domosenso_notices` (attributes `notices`, `dropped`, `kinds_index`, `responses`), `sensor.domosenso_notice_receipts`, `sensor.domosenso_notice_policy`, `sensor.domosenso_notice_kinds`, `script.domosenso_notice_respond`, `script.domosenso_notice_set_policy` and their attributes | ADDITIVE-ONLY |
 | The events `domosenso_notice_response` (a receipt) and `domosenso_notice_policy` (`{kind, attention, quiet_exempt}`) and their payloads | ADDITIVE-ONLY |
 | The optional `hub` object of a notice read from the hub: `{attention, hidden, hidden_until, acknowledged, stale}` | ADDITIVE-ONLY |
 | `www/domosenso/notices/kinds.json` and `www/domosenso/notices/<lang>.json` | ADDITIVE-ONLY |

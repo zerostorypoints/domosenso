@@ -60,8 +60,9 @@ attention items: the classic dashboard never drew them). NG gains no banner and 
 2. `sensor.domosenso_notices` gains the attribute **`responses`**, the list the hub stores, so a surface
    offers Show again only to a hub that has it.
 3. **`acknowledge` lowers one level per receipt.** With *n* counted `acknowledge` receipts (rule 5: `at`
-   not before `since`), `hub.attention` is at most the notice's attention after the kind's ceiling,
-   lowered *n* levels, never below `glance`. One receipt: `alarm` to `interrupt`, `interrupt` to `glance`
+   not before `since`), `hub.attention` is the level the hub would otherwise show before quiet hours
+   and the cap (the lower of the notice's attention, the kind's ceiling and the policy's override for the
+   kind), lowered *n* levels, never below `glance`. One receipt: `alarm` to `interrupt`, `interrupt` to `glance`
    (as today); two: `alarm` to `glance`. Today any acknowledgement lowers to `glance`; only an `alarm`
    notice changes, and no kind is one. `hub.acknowledged` stays true from the first. Quiet hours and the
    daily cap then apply to an acknowledged alarm as to any `interrupt`.

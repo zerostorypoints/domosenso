@@ -820,6 +820,26 @@ def test_each_acknowledgement_lowers_one_level(pkg):
     assert hubs(full)[STORM["id"]]["attention"] == "glance"
 
 
+def test_an_acknowledgement_lowers_from_the_policys_override(pkg):
+    one = [response(STORM["id"], "acknowledge", T("08:45:00"))]
+    policy = {STORM["kind"]: {"attention": "interrupt", "quiet_exempt": None}}
+    assert hubs(hub(pkg, {AIR: [STORM]}, policy=policy))[STORM["id"]]["attention"] == "interrupt"
+    assert hubs(hub(pkg, {AIR: [STORM]}, policy=policy, receipts=one))[STORM["id"]]["attention"] == "glance"
+    # No override: one acknowledgement takes the alarm to interrupt, as before.
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=one))[STORM["id"]]["attention"] == "interrupt"
+
+
+def test_a_snooze_after_a_restore_hides_again_and_a_tie_goes_to_the_restore(pkg):
+    restored = [response(CO2["id"], "dismiss", T("08:45:00")), response(CO2["id"], "restore", T("08:50:00"))]
+    snoozed = restored + [response(CO2["id"], "snooze", T("08:55:00"), until=T("09:30:00"))]
+    out = hubs(hub(pkg, {SENSORS: [CO2]}, receipts=snoozed))[CO2["id"]]
+    assert out["hidden"] is True and out["hidden_until"] == T("09:30:00")
+    # A dismiss with the restore's own `at` is undone by it: the receipts carry no order of their own
+    # beyond `at`, and Show again is the person's last word when the moments tie.
+    tie = [response(CO2["id"], "dismiss", T("08:50:00")), response(CO2["id"], "restore", T("08:50:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=tie))[CO2["id"]] == shown("glance")
+
+
 def test_the_hub_names_the_responses_it_stores(pkg):
     out = hub(pkg, {SENSORS: [CO2]})
     assert out.attributes["responses"] == ["presented", "acknowledge", "snooze", "dismiss", "useful",

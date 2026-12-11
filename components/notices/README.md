@@ -58,7 +58,12 @@ same `occurrence`; an `occurrence` that is a number is compared as its text, as 
 A `dismiss` hides it when its `at` is not before the notice's `since`, until the
 notice starts again (a new `since`) or, with `realert: true`, is updated after the receipt. A
 `snooze` hides it until its `until`. An `acknowledge` whose `at` is not before the notice's `since`
-sets `acknowledged` and lowers `attention` to `glance` at most, an `alarm` included.
+sets `acknowledged`, and each counted `acknowledge` lowers `attention` one level from the level the hub would
+otherwise show before quiet hours and the cap (the lower of the notice, the kind's ceiling and the policy's
+override), never below `glance`: an `alarm` is an `interrupt` after one and a `glance` after two. A `restore`
+undoes the notice's earlier `dismiss` and `snooze` receipts (a later `dismiss` or `snooze` hides it again) and
+leaves the strikes alone. `sensor.domosenso_notices` also carries `responses`, the response values the hub
+stores, `restore` among them; an older hub lacks it.
 
 `hub.attention` is the lowest of the notice's `attention`, the kind's ceiling in the index, the
 kind's `attention` in the policy sensor, `silent` when the kind's strikes have reached the `strikes`
@@ -66,7 +71,7 @@ input and the policy sets no `attention` for the kind, `glance` for a `hypothesi
 hours unless the policy marks the kind `quiet_exempt`, and `glance` for an `interrupt` once today's
 `presented` count has reached `input_number.domosenso_notices_interrupts_per_day`. With no
 `presented` receipt today the count is 0, so a cap of 0 lowers every `interrupt`; a helper without a
-number sets no cap. Quiet hours and the cap leave an `alarm` alone. A `critical` notice is not lowered
+number sets no cap. Quiet hours and the cap leave an `alarm` alone until it is acknowledged. A `critical` notice is not lowered
 by strikes or by a `mute`; only an `attention` set through `script.domosenso_notice_set_policy` (or a
 policy event) lowers it. Quiet hours run from `quiet_from` to `quiet_until` in
 local time while `input_boolean.domosenso_notices_quiet_hours` is on; a window with `from` after

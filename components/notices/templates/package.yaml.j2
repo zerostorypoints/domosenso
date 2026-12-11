@@ -274,7 +274,9 @@
 {#- A critical notice: strikes and a mute's override do not lower it; an explicit override does. -#}
 {%- set critical = n.get('severity') == 'critical' -%}
 {%- set overrides = override in att and not (critical and own.get('source') == 'mute') -%}
-{%- set base = ([att.index(n.get('attention'))] + ([att.index(ceiling)] if ceiling in att else [])) | min -%}
+{#- An acknowledgement lowers from the level shown before quiet hours and the cap: the lower of the notice, the kind's ceiling and the policy's override. -#}
+{%- set base = ([att.index(n.get('attention'))] + ([att.index(ceiling)] if ceiling in att else [])
+    + ([att.index(override)] if overrides else [])) | min -%}
 {%- set level = ([att.index(n.get('attention'))]
     + ([att.index(ceiling)] if ceiling in att else [])
     + ([ ([base - h.acks, 1] | max) ] if h.acks > 0 else [])
