@@ -382,8 +382,8 @@ automation:
         value_template: "{{ trigger.from_state is not none and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
     variables:
       new: >
-        {% set before = (trigger.from_state.attributes.sensors or []) | map(attribute='entity') | list %}
-        {{ (trigger.to_state.attributes.sensors or []) | rejectattr('entity', 'in', before) | list }}
+        {% set before = (trigger.from_state.attributes.get('sensors') or []) | map(attribute='entity') | list %}
+        {{ (trigger.to_state.attributes.get('sensors') or []) | rejectattr('entity', 'in', before) | list }}
       text: >
         {% set ns = namespace(out=[]) %}
         {% for s in new %}{% set ns.out = ns.out + [s.device ~ ': ' ~ s.value ~ ' %'] %}{% endfor %}

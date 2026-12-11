@@ -121,6 +121,21 @@ def test_unplaced_list_is_rebuilt_every_minute(demo):
     assert next(t for t in block["triggers"] if t["trigger"] == "time_pattern")["minutes"] == "/1"
 
 
+def test_a_new_sensor_reads_the_sensors_attribute_with_get(demo):
+    """At a start the unplaced list can come without its `sensors` attribute: reading it directly logs
+    a template variable warning, so both sides go through .get('sensors')."""
+    inputs, package = demo
+    automation = next(a for a in package["automation"] if a["id"] == "plants_sensor_new")
+    new = automation["variables"]["new"]
+    assert "from_state.attributes.get('sensors')" in new and "to_state.attributes.get('sensors')" in new
+    assert "attributes.sensors" not in new
+    added = {"entity": "sensor.flora_2_moisture", "device": "Flora 2", "value": 31}
+    for before, after, expected in (({}, {}, []), ({}, {"sensors": [added]}, [added]),
+                                    ({"sensors": [added]}, {}, []), ({"sensors": None}, {"sensors": [added]}, [added])):
+        trigger = {"from_state": entity("1", before), "to_state": entity("1", after)}
+        assert evaluate(new, trigger=trigger) == expected
+
+
 def test_water_in_uses_the_rate_per_second(demo):
     inputs, package = demo
     _, water_in = template_sensors(package)["monstera_water_in_days"]
