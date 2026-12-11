@@ -7,3 +7,7 @@ marker: circle
 kinds: [android-tablet, network-audio-player]
 match:
   - entity_domain: media_player
+  # A room sound sensor: an ESPHome board with a third-octave spectrum (audio-sensor). It wins over
+  # radio when the board is also a Bluetooth proxy, because media is read first.
+  - integration: esphome
+    entity_names: [Spectrum]
