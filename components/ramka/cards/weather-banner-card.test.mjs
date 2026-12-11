@@ -238,3 +238,77 @@ test('the card sets its top from the place, and redraws when the strings arrive'
   back();
   el.remove();
 });
+
+const AIR_ONLY = {en: {'climate-air': STRINGS.en['climate-air']}};
+
+test('replaced: the banner is hidden, its timer cleared, and the message clock keeps running', async (t) => {
+  await strings(AIR_ONLY);
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: NOW});
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  t.after(() => el.remove());
+  const banner = () => el.layer.querySelector('.banner');
+  const h = () => withHub([], {seconds: '10', warnings: [THUNDER]});
+  el.hass = h();
+  assert.equal(banner().hidden, false);
+  assert.equal(banner().classList.contains('compact'), false);
+  t.mock.timers.tick(5000);
+  await strings(STRINGS);
+  el.hass = h();
+  assert.equal(banner().hidden, true);
+  assert.equal(el._timer, null);
+  t.mock.timers.tick(4000);
+  await strings(AIR_ONLY);
+  el.hass = h();
+  assert.equal(banner().hidden, false);
+  assert.equal(banner().classList.contains('compact'), false, 'still inside the original 10 s');
+  t.mock.timers.tick(1500);
+  el.hass = h();
+  assert.equal(banner().classList.contains('compact'), true, 'the clock was not restarted');
+});
+
+test('legacy on the card: a failed load, a bad kinds_index, no hub entity, and replaced back to legacy', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: NOW});
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  t.after(() => el.remove());
+  const banner = () => el.layer.querySelector('.banner');
+  const top = () => el.layer.host.style.top;
+  const h = (rest = {}) => withHub([CO2], {warnings: [THUNDER], ...rest});
+  clearStrings();                                  // never loaded
+  el.hass = h();
+  assert.deepEqual([banner().hidden, top()], [false, '16px']);
+  const back = stubFetch({});                       // the load fails
+  await loadStrings('/local/domosenso/notices/en.json', 7);
+  back();
+  el.hass = h();
+  assert.deepEqual([banner().hidden, top()], [false, '16px']);
+  await strings(STRINGS);
+  const bad = h();
+  bad.states[HUB].attributes.kinds_index = 'x';
+  el.hass = bad;
+  assert.deepEqual([banner().hidden, top()], [false, '16px'], 'non-numeric kinds_index');
+  const none = h();
+  delete none.states[HUB];
+  el.hass = none;
+  assert.deepEqual([banner().hidden, top()], [false, '16px'], 'no hub entity');
+  el.hass = h();
+  assert.equal(banner().hidden, true, 'replaced');
+  clearStrings();
+  el.hass = bad;
+  assert.deepEqual([banner().hidden, top()], [false, '16px'], 'back to legacy');
+});
+
+test('a setConfig that drops notices puts the top back', async () => {
+  await strings(AIR_ONLY);
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  el.hass = withHub([CO2]);
+  assert.equal(el.layer.host.style.top, '72px');
+  el.setConfig(config);
+  assert.equal(el.layer.host.style.top, '');
+  el.remove();
+});

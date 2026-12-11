@@ -184,6 +184,7 @@ class WeatherBannerCard extends HTMLElement {
     const banner = this._root.querySelector('.banner');
     // The layer's host in the page, the card's own in a preview frame.
     if (this._config?.notices) this._root.host.style.top = `${bannerTop(this._hass, this._config)}px`;
+    else this._root.host.style.removeProperty('top');
     const style = styleOf(this._hass, this._config);
     const now = Date.now();
     // The message's clock follows the warning, whether or not this copy shows it now. Forgotten

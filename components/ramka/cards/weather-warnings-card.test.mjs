@@ -188,3 +188,121 @@ test('the sheet event opens nothing outside the controls or for another sheet', 
   assert.equal(card.shadowRoot.querySelector('.backdrop').hidden, true);
   card.remove();
 });
+
+const AIR_ONLY = {en: {'climate-air': STRINGS.en['climate-air']}};
+function hubCard(h) {
+  const el = document.createElement('weather-warnings-card');
+  el.setConfig({...HUBBED, keep: 'script.ramka_show_controls'});
+  el.hass = h;
+  document.body.append(el);
+  return {el, q: (s) => el.shadowRoot.querySelector(s)};
+}
+
+test('a removed card takes its listener off: the event does nothing, in the controls too', async () => {
+  await strings(STRINGS);
+  const h = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  const {el, q} = hubCard(h);
+  el.remove();
+  sheet();
+  assert.deepEqual(h.calls, []);
+  assert.equal(el.hasAttribute('open'), false);
+  assert.equal(q('.backdrop').hidden, true);
+});
+
+test('the event outside the controls or inside hide_when: no keep, never open', async () => {
+  await strings(STRINGS);
+  for (const rest of [{mode: 'ambient'}, {mode: 'controls', plan: 'on'}]) {
+    const h = withHub([], {warnings: [THUNDER], ...rest});
+    const {el, q} = hubCard(h);
+    el.setConfig({...HUBBED, hide_when: [{entity: PLAN, state: 'on'}], keep: 'script.ramka_show_controls'});
+    let opened = false;
+    new window.MutationObserver(() => { opened ||= el.hasAttribute('open'); }).observe(el, {attributes: true});
+    sheet();
+    assert.deepEqual(h.calls, [], JSON.stringify(rest));
+    assert.equal(el.hasAttribute('open'), false);
+    assert.equal(opened, false);
+    assert.equal(q('.backdrop').hidden, true);
+    el.remove();
+  }
+});
+
+test('replaced: the list opened by Details outlives the warning and leaves with the controls; twice is one list, one keep', async () => {
+  await strings(STRINGS);
+  const h = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  const {el, q} = hubCard(h);
+  sheet(); sheet();
+  assert.equal(h.calls.length, 1);
+  assert.equal(q('.backdrop').hidden, false);
+  assert.equal(q('ul').children.length, 1);
+  el.hass = withHub([], {mode: 'controls', on: 'off'});
+  assert.equal(q('.backdrop').hidden, false);
+  assert.equal(q('ul').children.length, 0);
+  assert.equal(q('.none').hidden, false);
+  el.hass = withHub([], {mode: 'ambient', on: 'off'});
+  assert.equal(q('.backdrop').hidden, true);
+  el.remove();
+});
+
+test('replaced: Details with no active warning opens the list with the empty text', async () => {
+  await strings(STRINGS);
+  const {el, q} = hubCard(withHub([], {mode: 'controls', on: 'off'}));
+  sheet();
+  assert.equal(q('.backdrop').hidden, false);
+  assert.equal(q('.none').hidden, false);
+  el.remove();
+});
+
+test('beside: the event opens the list as the button does; it closes when the warning ends', async () => {
+  await strings(AIR_ONLY);
+  const h = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  const {el, q} = hubCard(h);
+  sheet();
+  assert.equal(q('.backdrop').hidden, false);
+  el.hass = withHub([], {mode: 'controls', on: 'off'});
+  assert.equal(q('.backdrop').hidden, true);
+  el.remove();
+});
+
+test('legacy: the list closes when the warning ends; the event with the warning off opens nothing', async () => {
+  clearStrings();
+  const h = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  const {el, q} = hubCard(h);
+  q('.open').click();
+  assert.equal(q('.backdrop').hidden, false);
+  el.hass = withHub([], {mode: 'controls', on: 'off'});
+  assert.equal(q('.backdrop').hidden, true);
+  sheet();
+  assert.equal(q('.backdrop').hidden, true);
+  el.remove();
+});
+
+test('legacy cases: a failed load, a bad kinds_index, no hub entity, and replaced back to legacy', async () => {
+  clearStrings();
+  const el = document.createElement('weather-warnings-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  const state = () => [el.shadowRoot.querySelector('.open').hidden, el.hasAttribute('beside')];
+  const h = () => withHub([], {mode: 'controls', warnings: [THUNDER]});
+  el.hass = h();
+  assert.deepEqual(state(), [false, false], 'strings not loaded');
+  const back = stubFetch({});
+  await loadStrings('/local/domosenso/notices/en.json', 7);
+  back();
+  el.hass = h();
+  assert.deepEqual(state(), [false, false], 'failed load');
+  await strings(STRINGS);
+  const bad = h();
+  bad.states[HUB].attributes.kinds_index = 'x';
+  el.hass = bad;
+  assert.deepEqual(state(), [false, false], 'bad kinds_index');
+  const none = h();
+  delete none.states[HUB];
+  el.hass = none;
+  assert.deepEqual(state(), [false, false], 'no hub entity');
+  el.hass = h();
+  assert.deepEqual(state(), [true, false], 'replaced');
+  clearStrings();
+  el.hass = bad;
+  assert.deepEqual(state(), [false, false], 'replaced back to legacy');
+  el.remove();
+});
