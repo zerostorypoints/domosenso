@@ -14,12 +14,15 @@ export const STYLE = `
   /* A host on a phone asks for finger-sized targets (--floorplan-target: 44px); unset, as before. */
   .bar button, .chip { min-width: var(--floorplan-target, auto); min-height: var(--floorplan-target, auto); }
   select, input { font: inherit; }
-  .body { flex: 1; display: flex; min-height: 280px; position: relative; }
+  /* isolation: the svg's and the sound layer's z-index stay inside the card, under a host's popups. */
+  .body { flex: 1; display: flex; min-height: 280px; position: relative; isolation: isolate; }
   svg { flex: 1; min-width: 0; height: 100%; min-height: 280px; touch-action: none; user-select: none;
         position: relative; z-index: 1; }
   /* The sound maps' field, on a canvas behind the plan: the sounding rooms let it through. */
   .sound-layer { position: absolute; pointer-events: none; z-index: 0; }
   .sound-layer[hidden] { display: none; }
+  /* An audio sensor out of the fit (stale, unavailable): greyed, without a reading. */
+  .marker.off-fit { opacity: 0.45; filter: grayscale(1); }
   /* zoom: false: the plan stays as fitted and a finger on it scrolls the page. */
   .fixed svg { touch-action: pan-y; }
   .room { fill: var(--secondary-background-color, #f2f2f2); stroke: var(--primary-text-color);

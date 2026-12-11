@@ -32,7 +32,24 @@ export const SOUND = {
   // The bass alone (to 160 Hz): where the room's modes pile it up and where they cancel it.
   bass: { weights: THIRD_OCTAVE.map((f) => (f <= 160 ? 0 : -200)), lo: -10, hi: 10, unit: "dB", relative: true,
     ramp: DIVERGING },
+  // One octave j (its three third-octaves 2+3j−1 … 2+3j+1, summed by energy) against the space's mean
+  // in that octave. `weights` is a function of the octave here: `mapWeights` gives the array.
+  band: { weights: (j) => THIRD_OCTAVE.map((_, b) => (Math.abs(b - (2 + 3 * j)) <= 1 ? 0 : -200)), lo: -10, hi: 10,
+    unit: "dB", relative: true, ramp: DIVERGING },
 };
+
+// The Band map's octaves (Hz): 31.5 Hz to 16 kHz, the centres of the third-octaves 2, 5, … 29.
+export const OCTAVES = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+export const DEFAULT_OCTAVE = 2;     // 125 Hz
+
+const OCTAVE_WEIGHTS = OCTAVES.map((_, j) => SOUND.band.weights(j));
+
+// A map's band weights (dB): its array, or on the Band map the chosen octave's.
+export const mapWeights = (scale, octave) => (typeof scale.weights === "function"
+  ? OCTAVE_WEIGHTS[octave] ?? OCTAVE_WEIGHTS[DEFAULT_OCTAVE] : scale.weights);
+
+// An octave's regime: its centre third-octave's.
+export const octaveRegime = (grid, j) => grid.regime[2 + 3 * j];
 
 export const SOUND_STEP_M = 0.15;    // the field's cell
 const C = 343;                       // speed of sound, m/s, at about 20 °C
@@ -431,62 +448,91 @@ const CONFIDENCE_FLOOR = 0.15; // inside the space, the model alone is still wor
 // kernel around each sensor in the fit, k_i = exp(−(d_i/r_b)²), r_b a quarter wavelength clamped to
 // 0.5 m and the space's longest side; db = Σ k_i r_ib / (Σ k_i + 0.5), which fades to 0 away from the
 // sensors; confidence = Σ k_i / (Σ k_i + 0.5) times the band's regime's trust, floored at 0.15
-// inside the space, 0 outside it.
-export function correction(grid, sensorsAt, fit) {
+// inside the space, 0 outside it. Into `out` ({db, confidence}) when given: a frame allocates
+// nothing; the kernels themselves are worked out once per grid and sensors' places.
+export function correction(grid, sensorsAt, fit, out = null) {
   const nb = THIRD_OCTAVE.length;
   const ns = sensorsAt.length;
   const n = grid.cols * grid.rows;
-  const db = new Float32Array(n * nb);
-  const confidence = new Float32Array(n * nb);
+  const db = out?.db ?? new Float32Array(n * nb);
+  const confidence = out?.confidence ?? new Float32Array(n * nb);
+  const { radiusOf, nr, kernels } = kernelsOf(grid, sensorsAt);
+  for (let cell = 0; cell < n; cell++) {
+    if (!grid.inside[cell]) {
+      for (let b = 0; b < nb; b++) db[cell * nb + b] = confidence[cell * nb + b] = 0;
+      continue;
+    }
+    for (let b = 0; b < nb; b++) {
+      const k = (cell * nr + radiusOf[b]) * ns;
+      let sk = 0;
+      let skr = 0;
+      for (let s = 0; s < ns; s++) {
+        const res = fit.residualDb[s * nb + b];
+        if (Number.isNaN(res)) continue;
+        sk += kernels[k + s];
+        skr += kernels[k + s] * res;
+      }
+      db[cell * nb + b] = skr / (sk + KERNEL_REST);
+      confidence[cell * nb + b] = Math.max(CONFIDENCE_FLOOR, (sk / (sk + KERNEL_REST)) * REGIME_TRUST[grid.regime[b]]);
+    }
+  }
+  return out ?? { db, confidence };
+}
+
+// Each cell's kernel per sensor and per distinct radius (the bands above about 170 Hz share the
+// 0.5 m one), kept per grid and sensors' places.
+const KERNELS = new WeakMap();
+function kernelsOf(grid, sensorsAt) {
+  const key = JSON.stringify(sensorsAt);
+  let byPlaces = KERNELS.get(grid);
+  if (!byPlaces) KERNELS.set(grid, (byPlaces = new Map()));
+  const kept = byPlaces.get(key);
+  if (kept) return kept;
   const radius = THIRD_OCTAVE.map((f) => Math.min(grid.span, Math.max(0.5, C / (4 * f))));
-  const d2 = new Float64Array(ns);
-  const k = new Float64Array(ns);
+  const radii = [...new Set(radius)];
+  const radiusOf = Uint8Array.from(radius, (r) => radii.indexOf(r));
+  const ns = sensorsAt.length;
+  const nr = radii.length;
+  const kernels = new Float32Array(grid.cols * grid.rows * nr * ns);
   for (let j = 0; j < grid.rows; j++) {
     for (let i = 0; i < grid.cols; i++) {
       const cell = j * grid.cols + i;
       if (!grid.inside[cell]) continue;
       const x = grid.x0 + (i + 0.5) * grid.step;
       const y = grid.y0 + (j + 0.5) * grid.step;
-      for (let s = 0; s < ns; s++) d2[s] = (x - sensorsAt[s][0]) ** 2 + (y - sensorsAt[s][1]) ** 2;
-      let r = -1;
-      for (let b = 0; b < nb; b++) {
-        // The bands above about 170 Hz share the 0.5 m radius: their kernels are computed once.
-        if (radius[b] !== r) {
-          r = radius[b];
-          for (let s = 0; s < ns; s++) k[s] = Math.exp(-d2[s] / (r * r));
-        }
-        let sk = 0;
-        let skr = 0;
-        for (let s = 0; s < ns; s++) {
-          const res = fit.residualDb[s * nb + b];
-          if (Number.isNaN(res)) continue;
-          sk += k[s];
-          skr += k[s] * res;
-        }
-        db[cell * nb + b] = skr / (sk + KERNEL_REST);
-        confidence[cell * nb + b] = Math.max(CONFIDENCE_FLOOR, (sk / (sk + KERNEL_REST)) * REGIME_TRUST[grid.regime[b]]);
+      for (let s = 0; s < ns; s++) {
+        const d2 = (x - sensorsAt[s][0]) ** 2 + (y - sensorsAt[s][1]) ** 2;
+        radii.forEach((r, q) => (kernels[(cell * nr + q) * ns + s] = Math.exp(-d2 / (r * r))));
       }
     }
   }
-  return { db, confidence };
+  const made = { radiusOf, nr, kernels };
+  byPlaces.set(key, made);
+  return made;
 }
 
 // The level (dB) of every cell from the fit and its correction, the bands weighted by a map's
 // weights (dB): L_b = S_b · F_b · 10^(db/10). With `relative`, against the space's mean energy. Bands
 // without a level drop out; with none, every cell is NaN (no field). Into `out` when given (a frame
-// allocates nothing).
-export function fieldLevels(grid, fit, corr, weightsDb, relative = false, out = new Float32Array(grid.cols * grid.rows)) {
+// allocates nothing). With `confidenceOut`, each cell's confidence on this map: its bands' confidence
+// weighted by their energy there.
+export function fieldLevels(grid, fit, corr, weightsDb, relative = false, out = new Float32Array(grid.cols * grid.rows),
+  confidenceOut = null) {
   const nb = THIRD_OCTAVE.length;
   let sum = 0;
   let n = 0;
   for (let k = 0; k < out.length; k++) {
     let e = 0;
+    let ec = 0;
     for (let b = 0; b < nb; b++) {
       const s = fit.level[b];
       if (!(s > 0)) continue;
-      e += 10 ** ((weightsDb[b] + corr.db[k * nb + b]) / 10) * s * grid.pattern[k * nb + b];
+      const eb = 10 ** ((weightsDb[b] + corr.db[k * nb + b]) / 10) * s * grid.pattern[k * nb + b];
+      e += eb;
+      if (confidenceOut) ec += eb * corr.confidence[k * nb + b];
     }
     out[k] = e > 0 ? 10 * Math.log10(e) : Number.NaN;
+    if (confidenceOut) confidenceOut[k] = e > 0 ? ec / e : 0;
     if (grid.inside[k] && e > 0) (sum += e), n++;
   }
   if (relative && n) {
@@ -496,10 +542,40 @@ export function fieldLevels(grid, fit, corr, weightsDb, relative = false, out = 
   return out;
 }
 
-// The weighted level at the sensors themselves (every factor there is 1 on average).
+// The weighted level at the sensors themselves (every factor there is 1 on average); NaN in silence.
 export function sensorLevel(energy, weights) {
   const e = weights.reduce((s, dB, b) => s + 10 ** (dB / 10) * energy[b], 0);
-  return e > 0 ? 10 * Math.log10(e) : -Infinity;
+  return e > 0 ? 10 * Math.log10(e) : Number.NaN;
+}
+
+// The fit on a map: the RMS residual (dB) of its bands, each weighted by the map's share of the
+// fitted energy in it; NaN when no band has a level.
+export function fitRms(fit, weightsDb) {
+  let sw = 0;
+  let s = 0;
+  for (let b = 0; b < fit.level.length; b++) {
+    const e = fit.level[b] * 10 ** (weightsDb[b] / 10);
+    if (!(e > 0) || !Number.isFinite(fit.rmsDb[b])) continue;
+    sw += e;
+    s += e * fit.rmsDb[b] ** 2;
+  }
+  return sw ? Math.sqrt(s / sw) : Number.NaN;
+}
+
+// Sensor i's residual on a map (dB): its weighted reading over the model's weighted level at it,
+// S_b · A_ib; NaN without a level or a reading.
+export function mapResidual(grid, fit, i, energy, weightsDb) {
+  const nb = THIRD_OCTAVE.length;
+  let read = 0;
+  let model = 0;
+  for (let b = 0; b < nb; b++) {
+    const s = fit.level[b];
+    if (!(s > 0) || !(energy?.[b] > 0)) continue;
+    const w = 10 ** (weightsDb[b] / 10);
+    read += w * energy[b];
+    model += w * s * Math.max(SENSOR_FLOOR, grid.atSensors[i * nb + b]);
+  }
+  return read > 0 && model > 0 ? 10 * Math.log10(read / model) : Number.NaN;
 }
 
 const hex = (c) => [16, 8, 0].map((s) => (parseInt(c.slice(1), 16) >> s) & 255);
@@ -518,8 +594,8 @@ export function lut(ramp) {
 }
 
 // RGBA pixels of the field into `out` (a new buffer without one), transparent outside the room and
-// where the field has no level (NaN).
-export function paint(grid, levels, scale, table, out = new Uint8ClampedArray(grid.cols * grid.rows * 4)) {
+// where the field has no level (NaN); with `confidence` (0…1 per cell) each pixel's alpha follows it.
+export function paint(grid, levels, scale, table, out = new Uint8ClampedArray(grid.cols * grid.rows * 4), confidence = null) {
   const span = scale.hi - scale.lo;
   for (let k = 0; k < levels.length; k++) {
     const o = k * 4;
@@ -532,23 +608,9 @@ export function paint(grid, levels, scale, table, out = new Uint8ClampedArray(gr
     out[o] = table[i];
     out[o + 1] = table[i + 1];
     out[o + 2] = table[i + 2];
-    out[o + 3] = 255;
+    out[o + 3] = confidence ? Math.round(255 * confidence[k]) : 255;
   }
   return out;
-}
-
-// Ballistics on band energies: a fast rise, a slower fall, so the field breathes with the music
-// between the sensor's frames rather than stepping.
-// Returns the largest step relative to its band's energy: near zero once the field has settled.
-export function approach(current, target, dtMs, riseMs = 60, fallMs = 350) {
-  let most = 0;
-  for (let b = 0; b < target.length; b++) {
-    const tau = target[b] > current[b] ? riseMs : fallMs;
-    const step = (target[b] - current[b]) * (1 - Math.exp(-dtMs / tau));
-    current[b] += step;
-    if (current[b] > 0) most = Math.max(most, Math.abs(step) / current[b]);
-  }
-  return most;
 }
 
 // Mean band energies over the sensors' readings.

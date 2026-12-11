@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, SpectrumWindow, roomConstants, soundGrid, fieldLevels, sensorLevel,
-  sensorWeight, meanEnergy, approach, soundSpaces, fitBands, correction, paint, lut,
+  sensorWeight, meanEnergy, soundSpaces, fitBands, correction, paint, lut, OCTAVES, mapWeights, fitRms, mapResidual,
+  octaveRegime,
 } from "./sound.js";
 
 const ROOM = [[0, 0], [6, 0], [6, 5], [0, 5]];
@@ -174,12 +175,6 @@ test("near a speaker, half weight", () => {
   assert.equal(sensorWeight([3, 4], SPEAKERS), 1);
 });
 
-test("ballistics rise fast and fall slowly", () => {
-  const cur = Float64Array.from([1, 1]);
-  approach(cur, [2, 0], 60);
-  assert.ok(cur[0] - 1 > 1 - cur[1]);
-});
-
 test("a sensor's space is its room, or every room of its open space", () => {
   const polys = [ROOM, [[0, 5], [6, 5], [6, 7], [0, 7]], [[10, 0], [12, 0], [12, 2], [10, 2]]];
   assert.deepEqual(soundSpaces(polys, [], [{ at: [1, 1] }, { at: [20, 20] }]).map((s) => s.rooms), [[0]]);
@@ -306,4 +301,79 @@ test("half weight pulls the level less", () => {
     assert.ok(Math.abs(fit.residualDb[b] + 2) < 1e-4);
     assert.ok(Math.abs(fit.residualDb[NB + b] - 4) < 1e-4);
   }
+});
+
+// The Band map and the card's legend and markers (SPEC-028 Amendment 8).
+test("the Band map: ten octaves, each the energy sum of its three third-octaves", () => {
+  assert.deepEqual(OCTAVES, [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);
+  const w = SOUND.band.weights(2);
+  assert.deepEqual(THIRD_OCTAVE.filter((_, b) => w[b] === 0), [100, 125, 160]);
+  assert.ok(w.every((v) => v === 0 || v === -200));
+  assert.deepEqual(THIRD_OCTAVE.filter((_, b) => SOUND.band.weights(9)[b] === 0), [12500, 16000, 20000]);
+  assert.deepEqual([SOUND.band.lo, SOUND.band.hi, SOUND.band.unit, SOUND.band.relative], [-10, 10, "dB", true]);
+  // A map's weights: the array, or the octave's for the Band map (one array per octave, kept).
+  assert.equal(mapWeights(SOUND.spl, 4), SOUND.spl.weights);
+  assert.equal(mapWeights(SOUND.band, 4), mapWeights(SOUND.band, 4));
+  assert.deepEqual(mapWeights(SOUND.band, 4), SOUND.band.weights(4));
+});
+
+test("an octave's regime is its centre band's", () => {
+  const grid = soundGrid([ROOM], SPEAKERS, [{ at: SENSOR }], {}, 0.5);
+  assert.deepEqual(OCTAVES.map((_, j) => octaveRegime(grid, j)).slice(0, 6),
+    ["modal", "modal", "modal", "blend", "statistical", "statistical"]);
+});
+
+test("silence at the sensor: its level is NaN, never minus infinity", () => {
+  assert.ok(Number.isNaN(sensorLevel(new Float64Array(NB), SOUND.spl.weights)));
+  assert.ok(Math.abs(sensorLevel(Float64Array.from(THIRD_OCTAVE, () => 1e6 / NB), SOUND.spl.weights) - 60) < 1e-9);
+});
+
+test("the correction into kept buffers: the same values, no new arrays", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [6, 0, -3, 0, 2]), [1, 1, 1, 1, 1]);
+  const fresh = correction(grid, FIVE, fit);
+  const out = { db: new Float32Array(fresh.db.length), confidence: new Float32Array(fresh.db.length) };
+  const kept = { db: out.db, confidence: out.confidence };
+  const got = correction(grid, FIVE, fit, out);
+  assert.equal(got.db, kept.db);
+  assert.equal(got.confidence, kept.confidence);
+  assert.deepEqual([...got.db], [...fresh.db]);
+  assert.deepEqual([...got.confidence], [...fresh.confidence]);
+  // Asked again (kernels kept for the grid), still the same.
+  assert.deepEqual([...correction(grid, FIVE, fit, out).db], [...fresh.db]);
+});
+
+test("the map's confidence per cell: its bands' confidence weighted by their energy there; it sets the alpha", () => {
+  const grid = soundGrid([ROOM], SPEAKERS, [{ at: [0.625, 2.625] }], {}, 0.25);
+  const fit = fitBands(grid, modelled(grid, 1e-3, [0]), [1]);
+  const corr = correction(grid, [[0.625, 2.625]], fit);
+  const conf = new Float32Array(grid.cols * grid.rows);
+  const levels = fieldLevels(grid, fit, corr, SOUND.spl.weights, false, undefined, conf);
+  const near = cellOf(grid, [0.625, 2.625]);
+  const far = cellOf(grid, [5.375, 2.625]);
+  assert.ok(conf[near] > conf[far] && conf[far] >= 0.15 - 1e-6 && conf[near] <= 1);
+  // The bass alone: the modal regime's factor (0.6) caps it.
+  const bass = new Float32Array(conf.length);
+  fieldLevels(grid, fit, corr, SOUND.bass.weights, true, undefined, bass);
+  assert.ok(bass[near] <= 0.6 / 1.5 + 1e-3);
+  const px = paint(grid, levels, SOUND.spl, lut(SOUND.spl.ramp), undefined, conf);
+  assert.equal(px[near * 4 + 3], Math.round(255 * conf[near]));
+  assert.ok(px[far * 4 + 3] < px[near * 4 + 3]);
+});
+
+test("the fit on a map: its bands' RMS residual by energy; a sensor's residual is its reading over the model", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [0, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
+  assert.ok(fitRms(fit, SOUND.spl.weights) < 1e-4);
+  const lifted = modelled(grid, 3e-4, [4, -4, 0, 0, 0]);
+  const off = fitBands(grid, lifted, [1, 1, 1, 1, 1]);
+  const rms = fitRms(off, SOUND.spl.weights);
+  assert.ok(Math.abs(rms - Math.sqrt(32 / 5)) < 1e-3, String(rms));
+  assert.ok(Math.abs(fitRms(off, SOUND.band.weights(2)) - rms) < 1e-3);
+  assert.ok(Math.abs(mapResidual(grid, off, 0, lifted[0], SOUND.spl.weights) - 4) < 1e-3);
+  assert.ok(Math.abs(mapResidual(grid, off, 1, lifted[1], SOUND.bass.weights) + 4) < 1e-3);
+  // No level, no residual: NaN.
+  const silent = fitBands(grid, FIVE.map(() => new Float64Array(NB)), [1, 1, 1, 1, 1]);
+  assert.ok(Number.isNaN(fitRms(silent, SOUND.spl.weights)));
+  assert.ok(Number.isNaN(mapResidual(grid, silent, 0, new Float64Array(NB), SOUND.spl.weights)));
 });

@@ -101,13 +101,19 @@ back to Home Assistant by `domosenso floorplan pull | push`.
   hinged or sliding, and two buttons swap its hinge (left/right) and the side it opens into.
   **Fixed glass** is a window or glass wall that never opens; **Whole wall** stretches an opening
   across its wall. Stored as `openings` on the floor.
-- **Sound maps** (SPEC-028 Amendment 8, draft, in progress): with Audio and media shown alone, a
-  room (or open space) with a placed audio sensor gets live maps: **Sound level** (dB SPL),
-  **Loudness** (dB(A)), **Room effect** (each spot against the space's average) and **Bass** (the
-  same up to 160 Hz). The sensors only measure: the floor's `speakers` are the sources of a room
-  model (modes of a box around the space for the bass, forward-beaming direct sound plus
-  reverberation above), and the sensor's live spectrum sets each band's level. Set the speakers and
-  the `ceiling` in `domosenso/floorplan.json` and push.
+- **Sound maps** (SPEC-028 Amendment 8): with Audio and media shown alone, a room (or open space)
+  with a placed audio sensor gets live maps: **Sound level** (dB SPL), **Loudness** (dB(A)),
+  **Room effect** (each spot against the space's average), **Bass** (the same up to 160 Hz) and
+  **Band** (one octave, 31.5 Hz to 16 kHz, chosen beside the map; 125 Hz by default). The sensors
+  only measure: the floor's `speakers` are the sources of a room model (modes of a box around the
+  space for the bass, forward-beaming direct sound plus reverberation above), fitted to **every**
+  audio sensor of the space at once; what the model misses at a sensor (its residual) is spread
+  around it, and the field fades where no sensor is near. Each sensor's marker shows its reading
+  on the map and its residual (`68 dB · +2.1`); one that has not reported for 5 s is greyed. The
+  legend gives the fit (`fit ±2.1 dB`, the RMS residual, with two sensors or more), on the Band
+  map whether the octave is modal, blend or statistical, and "estimated SPL" while a board has no
+  calibrated offset. Without speakers on the floor there is no field: the sensors' readings and a
+  hint to place the speakers. See [Sound maps: speakers, heights, calibration](#sound-maps-speakers-heights-calibration).
 - Zoom with the wheel, two fingers, or the + / − / fit buttons; drag the background to pan. Nothing
   else reacts to a tap, so the card can sit on a wall tablet (the Ramka embeds it with `edit: false`);
   a tap on a room only tells a host page which room it was (`room-tap`, below).
@@ -518,6 +524,36 @@ domosenso floorplan preview production        # --port <n> (default 8130), --no-
   newest of <n> rendered, no lock entry`.
 - Lines: `read <target>: areas <n> devices <n> entities <n> states <n>`, `preview <url>`, `wrote
   domosenso/floorplan.json` per save, `refused <type>`, `stopped` (Ctrl-C).
+
+## Sound maps: speakers, heights, calibration
+
+The sound maps read three things from the plan in `domosenso/floorplan.json`, set by hand and sent
+with `floorplan push` (`push --plan` lists them as `sound change <floor>`):
+
+- **Speakers:** on the floor, `"speakers": [{"x": 1.5, "y": 0.4}, {"x": 3.5, "y": 0.4}]`, in metres
+  like the points: the acoustic centre of each loudspeaker (a subwoofer counts as one). They face
+  the centre of the room they stand in. Without them the space has no field.
+- **Ceiling:** on the floor, `"ceiling": 2.5` (metres; 2.6 when left out). It sets the vertical
+  modes and the room's volume.
+- **Heights:** on an audio sensor's point, `"z": 1.2` (metres above the floor; 0.8 when left out).
+  A board on the floor, a shelf or near the ceiling hears a different bass; the model takes it at
+  its own height. The map itself is a slice at 1.1 m, a seated listener's ears.
+
+**Calibration.** A board reports dBFS; its `sensor.<id_prefix>_spl_offset` (audio-sensor) turns it
+into dB SPL, one offset per board. Until it is measured the maps use an estimate of 95 dB and say
+"estimated SPL". To measure it: put a reference sound level meter (Z- or C-weighted, slow) next to
+the board's microphone, play steady pink noise through the speakers at a comfortable level (70 to
+80 dB), wait 10 s and read both; the offset is the meter's level minus the board's level without
+offset. Type it into `input_number.<id_prefix>_spl_offset` and turn on
+`input_boolean.<id_prefix>_spl_calibrated` (or, for the board the music source selects, use
+`script.audio_sensor_apply_calibration`, as the audio-sensor README describes). Do it for each
+board: five boards in one room have five offsets. A board whose offset sensor lacks the
+`spectrum` attribute (an audio-sensor older than SPEC-079 Amendment 1) stays on the estimate.
+
+**Reading the fit.** `fit ±x dB` is how far the sensors disagree with the model after its level is
+set; a few dB is normal. A large value on the bass or one octave says the box model misses that
+room's modes there (an L-shaped room, a big sofa, an open door), or a speaker or sensor is not
+where the plan puts it.
 
 ## Limits
 
