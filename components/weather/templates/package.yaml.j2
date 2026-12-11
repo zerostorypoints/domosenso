@@ -46,9 +46,11 @@
 [%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
 [#- How long a notice stays after its cause ends, as binary_sensor.weather_warning's delay_off. -#]
 [%- set HOLD = 900 -%]
-[#- One notice's bookkeeping in Home Assistant, after `id`, `readable` and `active` are set: it sets
-    `since` (none: no entry), `hold` (none: not held) and `shown` (the last notice is shown again).
-    Readable and active: `since` is the kept start or `stamp`, no hold. Otherwise, with a kept start:
+[#- One notice's bookkeeping in Home Assistant, after `id`, `readable`, `active`, `grades` (the kind's
+    levels, lowest first) and `grade` (the level now) are set: it sets `since` (none: no entry), `hold`
+    (none: not held) and `shown` (the last notice is shown again). Readable and active: `since` is the
+    kept start or `stamp`, no hold; a level above the kept one starts a new `since` (the hub keeps a
+    dismissal while `since` is unchanged), a lower one keeps it. Otherwise, with a kept start:
     the hold starts now unless it already runs; readable and the hold over, both entries go; not
     readable, both are kept (no new judgement) and the notice is shown only within the hold. A shown
     held notice is the last one with a new `updated` and `stale_after` and no `time.expires`: the hub
@@ -58,10 +60,14 @@
 {%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
 {%- set was = previous_held.get(id) -%}
 {%- set was = was if was is string and was is match([[ TIMESTAMP ]]) and as_datetime(was, none) is not none else none -%}
+{%- set mark = previous_levels.get(id) -%}
+{%- set mark = mark if mark is string and mark in grades else none -%}
 {%- set since = none -%}
 {%- set hold = none -%}
 {%- if active -%}
-{%- set since = kept if kept is not none else stamp -%}
+{%- set rose = mark is not none and grade in grades and grades.index(grade) > grades.index(mark) -%}
+{%- set since = stamp if kept is none or rose else kept -%}
+{%- set mark = grade if grade in grades else mark -%}
 {%- elif kept is not none -%}
 {%- set hold = was if was is not none else stamp -%}
 {%- set within = (as_datetime(stamp) - as_datetime(hold)).total_seconds() < [[ HOLD ]] -%}
@@ -74,6 +80,9 @@
 {%- set shown = hold is not none and (as_datetime(stamp) - as_datetime(hold)).total_seconds() < [[ HOLD ]] -%}
 {%- if since is not none -%}
 {%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- if mark is not none -%}
+{%- set ns.levels = dict(ns.levels, **{id: mark}) -%}
+{%- endif -%}
 {%- endif -%}
 {%- if hold is not none -%}
 {%- set ns.held = dict(ns.held, **{id: hold}) -%}
@@ -243,9 +252,11 @@ template:
 {%- set previous_started = o if o is mapping else {} -%}
 {%- set o = a.get('held') -%}
 {%- set previous_held = o if o is mapping else {} -%}
+{%- set o = a.get('levels') -%}
+{%- set previous_levels = o if o is mapping else {} -%}
 {%- set o = a.get('notices') -%}
 {%- set previous_notices = o if o is sequence and o is not string and o is not mapping else [] -%}
-{%- set ns = namespace(notices=[], started={}, held={}) -%}
+{%- set ns = namespace(notices=[], started={}, held={}, levels={}) -%}
 {%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
 {%- set open = [{'id': 'open', 'type': 'open', 'page': 'climate', 'sheet': 'warnings'}] -%}
 [%- if feed %]
@@ -256,12 +267,14 @@ template:
 {%- set count = states('sensor.weather_warnings') -%}
 {%- set readable = is_number(count) -%}
 {%- set active = readable and count | float > 0 -%}
-[[ keep() ]]
-{%- if active -%}
 {%- set listed = state_attr('sensor.weather_warnings', 'warnings') -%}
 {%- set first = listed[0] if listed is sequence and listed is not string and listed is not mapping and listed | count > 0 else {} -%}
 {%- set first = first if first is mapping else {} -%}
 {%- set level = (first.get('level') or '') | string -%}
+{%- set grades = ['yellow', 'orange', 'red'] -%}
+{%- set grade = level -%}
+[[ keep() ]]
+{%- if active -%}
 {%- set event = ((first.get('event') or first.get('headline') or first.get('type') or '') | string)[:200] -%}
 {%- set ends = first.get('expires') -%}
 {%- set ends = ends if ends is string and ends is match([[ TIMESTAMP ]]) and as_datetime(ends, none) is not none
@@ -285,6 +298,8 @@ template:
 {%- set speed = state_attr('sensor.weather_wind_level', 'judged') -%}
 {%- set readable = level in ['calm', 'breezy'] or (level in ['strong', 'gale'] and is_number(speed)) -%}
 {%- set active = readable and level in ['strong', 'gale'] -%}
+{%- set grades = ['strong', 'gale'] -%}
+{%- set grade = level -%}
 [[ keep() ]]
 {%- if active -%}
 {%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': id, 'class': 'condition',
@@ -299,14 +314,17 @@ template:
 {%- set notices = ns.notices -%}
 {%- set started = ns.started -%}
 {%- set held = ns.held -%}
+{%- set levels = ns.levels -%}
 [%- endset %]
   # The notices weather raises (notices.yaml): weather.warning while an official warning is in effect
   # (with the warnings input), weather.wind while the wind level is strong or gale. As the warning
   # binary sensor's delay_off, a notice stays 15 minutes after its cause ends, with its last text and
   # facts: `held` remembers when the cause ended, and a cause back within that time keeps the first
-  # `since`. While a source is not readable nothing new is judged: the notice's `started` entry stays,
-  # and a notice that was active is held from that evaluation, so a dropout shows it at most 15
-  # minutes. `started` and `held` are read back through `this`; Home Assistant renders a block's
+  # `since`. A rise in level (yellow, orange, red; strong, gale) starts a new `since`, so a notice
+  # dismissed at the hub comes back higher; `levels` keeps the last level, and a fall keeps `since`.
+  # While a source is not readable nothing new is judged: the notice's `started` entry stays, and a
+  # notice that was active is held from that evaluation, so a dropout shows it at most 15 minutes.
+  # `started`, `held` and `levels` are read back through `this`; Home Assistant renders a block's
   # `variables` without `this`, so each template renders the same definitions. `stamp`, one time per
   # trigger, is `updated` and a new notice's `since`.
   - triggers:
@@ -337,6 +355,8 @@ template:
             [[ judged | trim | indent(12) ]]{{ started }}
           held: >-
             [[ judged | trim | indent(12) ]]{{ held }}
+          levels: >-
+            [[ judged | trim | indent(12) ]]{{ levels }}
 [%- if feed %]
 
 # Every official warning in effect for the region, most severe first (shell/weather_warnings.py

@@ -420,6 +420,21 @@ def test_started_survives_a_reading_that_is_not_a_number(tmp_path, reading):
     assert _produce(package, states, entity("1", {"started": {LIVING: "2026-12-10T08:15:00"}})) == (0, [], {})
 
 
+@pytest.mark.parametrize("limit", ["unavailable", "unknown"])
+def test_started_survives_a_limit_that_is_not_a_number(tmp_path, limit):
+    package = _package(tmp_path, AIR_HOME)
+    earlier = "2026-12-10T08:15:00+01:00"
+    # The limit helper unavailable: nothing is raised, each room's valid start stays, a malformed one goes.
+    states = {"sensor.living_room_co2": ("1500", {}), "sensor.workshop_co2": ("1400", {}), POOR: (limit, {})}
+    this = entity("1", {"started": {LIVING: earlier, "climate-air.co2_high/room:workshop": "2026-12-10T08:15:00"}})
+    assert _produce(package, states, this) == (0, [], {LIVING: earlier})
+    # The limit back and the reading still above it: the old since.
+    states[POOR] = ("1200", {})
+    _, notices, started = _produce(package, states, entity("0", {"started": {LIVING: earlier}}))
+    assert [(n["subject"]["key"], n["since"]) for n in notices] == [("living_room", earlier), ("workshop", STAMP)]
+    assert started == {LIVING: earlier, "climate-air.co2_high/room:workshop": STAMP}
+
+
 @pytest.mark.parametrize("reading", ["1200", "900"])
 def test_a_numeric_reading_at_or_below_the_limit_drops_the_start(tmp_path, reading):
     states = {"sensor.living_room_co2": (reading, {}), POOR: ("1200", {})}

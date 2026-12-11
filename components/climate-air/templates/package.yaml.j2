@@ -183,15 +183,15 @@ template:
 {%- set previous = o if o is mapping else {} -%}
 {%- set ns = namespace(notices=[], started={}) -%}
 {%- set limit = states('input_number.climate_air_co2_poor') -%}
-{%- if is_number(limit) -%}
-{%- set limit = limit | float -%}
+{%- set judging = is_number(limit) -%}
+{%- set limit = limit | float if judging else none -%}
 {%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
 [%- for room in co2_rooms %]
 {%- set id = 'climate-air.co2_high/room:[[ room.id ]]' -%}
 {%- set kept = previous.get(id) -%}
 {%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
 {%- set v = states('[[ room.air.co2 ]]') -%}
-{%- if is_number(v) and v | float > limit -%}
+{%- if judging and is_number(v) and v | float > limit -%}
 {%- set since = kept if kept is not none else stamp -%}
 {%- set ns.started = dict(ns.started, **{id: since}) -%}
 {%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'climate-air.co2_high', 'class': 'condition',
@@ -205,12 +205,12 @@ template:
     'facts': [{'role': 'co2', 'quantity': 'co2', 'value': v | float, 'unit': 'ppm', 'entity': '[[ room.air.co2 ]]'},
       {'role': 'limit', 'value': limit, 'unit': 'ppm', 'entity': 'input_number.climate_air_co2_poor'}],
     'actions': [{'id': 'open', 'type': 'open', 'page': 'air'}]}] -%}
-{#- No number: nothing is raised, but a start that was kept stays, so `since` outlives a dropout or a restart with a slow sensor. -#}
-{%- elif not is_number(v) and kept is not none -%}
+{#- The reading or the limit no number: nothing is raised, but a start that was kept stays, so `since`
+    outlives a dropout or a restart with a slow sensor or helper. -#}
+{%- elif not (judging and is_number(v)) and kept is not none -%}
 {%- set ns.started = dict(ns.started, **{id: kept}) -%}
 {%- endif -%}
 [%- endfor %]
-{%- endif -%}
 {%- set notices = ns.notices -%}
 {%- set started = ns.started -%}
 [%- endset %]
@@ -218,8 +218,9 @@ template:
   # The notices climate-air raises (notices.yaml): climate-air.co2_high for each room whose CO2
   # reading is above input_number.climate_air_co2_poor; a reading or limit that is not a number
   # raises nothing. Each notice keeps the time it started (`since`) while the reading changes:
-  # `started` remembers it, read back through `this`. An entry stays while the reading is not a number
-  # and goes when a number is at the limit or below; a restored entry counts only as a time with a zone.
+  # `started` remembers it, read back through `this`. An entry stays while the reading or the limit is
+  # not a number and goes when a number is at the limit or below; a restored entry counts only as a time
+  # with a zone.
   # Home Assistant renders a block's `variables` without `this`, so each template renders the same
   # definitions; `stamp`, one time per trigger, is `updated` and a new notice's `since` in all of them.
   - triggers:

@@ -13,7 +13,9 @@ German and Polish. The package gains `sensor.weather_notices`, the producer the 
   `because: [strong]` or `[gale]` and the judged speed (km/h) as its `wind` fact.
 
 Both are at attention `glance` and open the Ramka's Climate page on its `warnings` sheet. As
-`binary_sensor.weather_warning`, a notice stays 15 minutes after its cause ends. The sensor is always
+`binary_sensor.weather_warning`, a notice stays 15 minutes after its cause ends. A rise in level
+(`yellow` to `orange` to `red`, `strong` to `gale`) starts a new `since`, so a notice dismissed at the
+hub comes back at the higher level; a fall keeps `since` (the sensor's attribute `levels`). The sensor is always
 rendered (without the `warnings` input it judges the wind only) and is excluded from the Recorder.
 The manifest names the wind level sensor's quantity (`wind`, its `judged` attribute). The wind level,
 `binary_sensor.weather_warning` and `sensor.weather_warnings` render as before. The rules are in the

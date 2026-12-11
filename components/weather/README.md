@@ -27,6 +27,13 @@ hub (component `notices`) reads them from `sensor.weather_notices`. Both are abo
   it past the warning's own end. The sensor's attribute `held` records when
   the cause ended. A cause back within the hold drops the `held` entry and keeps the first `since`;
   after the hold the notice leaves and both entries go.
+- **A rise in level starts a new `since`.** All official warnings share the id `weather.warning`, and
+  `strong` and `gale` share `weather.wind`; the hub keeps a dismissal while a notice's `since` is
+  unchanged. So while a notice is active or held, a level above the last one (`yellow` < `orange` <
+  `red`; `strong` < `gale`) starts a new `since`, and a dismissed yellow warning or strong wind does
+  not hide an orange or red warning or a gale. A lower level keeps `since`; the attribute `levels`
+  records the last level of each notice, and goes with its `started` entry. A level the kind does not
+  declare keeps `since` and the last known level.
 - **A source that is not readable**: `sensor.weather_wind_level` not one of its four levels (for
   example `unavailable` or `unknown`) or `strong`/`gale` without a numeric `judged`, and
   `sensor.weather_warnings` not a number. Then no new judgement is made: the notice's `started` entry
@@ -36,7 +43,7 @@ hub (component `notices`) reads them from `sensor.weather_notices`. Both are abo
   with its first `since`; an ended one after the hold drops both entries.
 - `since` survives a restart: the sensor keeps the start of each notice in its attribute `started`, read
   back through `this`. A restored `started` or `held` entry counts only when it is a time with a time
-  zone that parses. A held notice is shown again from the sensor's own last `notices`; without one
+  zone that parses, a restored `levels` entry only when it is one of the kind's levels. A held notice is shown again from the sensor's own last `notices`; without one
   there it is not shown, and its entries run out with the hold.
 - The sensor re-evaluates on start, every minute, and when the wind level or the warnings sensor
   changes; each evaluation sets `updated`, and `stale_after` is ten minutes later. It reads only the

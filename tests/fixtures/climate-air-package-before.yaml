@@ -152,8 +152,9 @@ template:
   # The notices climate-air raises (notices.yaml): climate-air.co2_high for each room whose CO2
   # reading is above input_number.climate_air_co2_poor; a reading or limit that is not a number
   # raises nothing. Each notice keeps the time it started (`since`) while the reading changes:
-  # `started` remembers it, read back through `this`. An entry stays while the reading is not a number
-  # and goes when a number is at the limit or below; a restored entry counts only as a time with a zone.
+  # `started` remembers it, read back through `this`. An entry stays while the reading or the limit is
+  # not a number and goes when a number is at the limit or below; a restored entry counts only as a time
+  # with a zone.
   # Home Assistant renders a block's `variables` without `this`, so each template renders the same
   # definitions; `stamp`, one time per trigger, is `updated` and a new notice's `since` in all of them.
   - triggers:
