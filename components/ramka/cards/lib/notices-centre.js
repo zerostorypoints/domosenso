@@ -4,6 +4,8 @@
 // line (its reasons, since when, "data out of date" when stale, until when for a hidden line), what a
 // press said (a failure or a timeout, lib/notices-classic.js pressesOf), then its buttons
 // (lineButtons): Show {page}, Details, Later, Dismiss, Show again.
+// The list scrolls in an area that ends 72 px above the screen's bottom: the timer's sound button and
+// the pause corner stay above the centre there, so no line may rest under them (SPEC-080, Layers).
 //
 //   centreOf(root, api) -> {update(), destroy()}
 //     root  where the centre draws (the shadow root of the card's centre layer)
@@ -25,7 +27,7 @@ const STYLE = `<style>
   button{font:inherit;cursor:pointer}
   .backdrop{pointer-events:auto;position:fixed;inset:0;background:#000;color:var(--primary-text-color,#fff)}
   .backdrop[hidden],.none[hidden],.said[hidden],.body[hidden]{display:none}
-  .panel{box-sizing:border-box;height:100%;overflow-y:auto;padding:24px 32px 72px;max-width:1100px;margin:0 auto}
+  .panel{box-sizing:border-box;height:calc(100% - 72px);overflow-y:auto;padding:24px 32px 16px;max-width:1100px;margin:0 auto}
   header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
   h2{margin:0;font-size:30px;font-weight:600}
   .close{min-height:44px;padding:0 20px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px}

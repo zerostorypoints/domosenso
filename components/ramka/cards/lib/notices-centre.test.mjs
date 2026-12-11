@@ -19,3 +19,19 @@ test("destroy removes the centre's listeners", () => {
   root.querySelector(".panel").click();
   assert.deepEqual(called, []);
 });
+
+// Found in the browser (classic-centre-hidden-1100x720): the list scrolled down to the screen's edge, so
+// a line rested under the timer's sound button and the pause corner. The scroll area ends 72 px above
+// the bottom (SPEC-080: the centre keeps its last 72 px free of lines); the list scrolls inside it.
+test("the list's scroll area ends 72 px above the screen's bottom", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = host.attachShadow({ mode: "open" });
+  const api = { ctx: () => null, hass: () => null, config: () => ({}), presses: { busy: () => false, said: () => null, press() {} },
+    close() {}, keep() {}, open() {}, sheet() {} };
+  centreOf(root, api);
+  const panel = getComputedStyle(root.querySelector(".panel"));
+  assert.equal(panel.height, "calc(100% - 72px)");
+  assert.equal(panel.overflowY, "auto");
+  host.remove();
+});

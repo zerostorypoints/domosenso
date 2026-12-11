@@ -22,9 +22,12 @@
 // ellipsis, a sheet scrolling sideways, a button under the touch size or covered, a row's overlap.
 // The classic Ramka's notice layers (SPEC-080) on their own harness (cards/testing/notices-harness.html:
 // the real notices-card, timer-status-card and weather cards over a fake hass, stand-ins for the
-// music view and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state> one of
-// CLASSIC_STATES. Each fails when the element its state names is not the topmost at its centre point,
-// a text is cut off without an ellipsis, a button is under 44 px high, or the page logged an error.
+// music view, the tap shield and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state>
+// one of CLASSIC_STATES. Each fails when an element its state names is not the topmost at its point
+// (every pair of layers that can meet, hit-tested where both cover), an element that must be hidden
+// shows or is missing, a centre line rests in the bottom 72 px, a text is cut off (sideways without an
+// ellipsis, at the bottom, or past the screen's edge), a button is under 44 px high, or the page
+// logged an error.
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -47,9 +50,11 @@ export const CENTRE_SIZES = ["1100x680", "820x1180"];
 // The classic notice layers' scenes: the wall tablet's WebView and the 1280x800 tablet.
 export const CLASSIC_SIZES = ["1100x720", "1280x800"];
 export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
-  "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-controls", "legacy"];
-// The hub's strings without a weather entry: the weather cards stand beside the notices.
+  "centre-long", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
+// The hub's strings without a weather entry: the weather cards stand beside the notices. The beside
+// states and centre-long (the weather button under the open centre) use them.
 const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
+const NO_WEATHER_STATES = new Set(["beside", "beside-banner", "beside-controls", "centre-long"]);
 export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 
@@ -119,7 +124,7 @@ export function matrix() {
   for (const state of CLASSIC_STATES) {
     for (const s of CLASSIC_SIZES) {
       const [width, height] = size(s);
-      const query = { state, ...(state.startsWith("beside") ? { notices_strings: NO_WEATHER } : {}) };
+      const query = { state, size: s, ...(NO_WEATHER_STATES.has(state) ? { notices_strings: NO_WEATHER } : {}) };
       cases.push({ name: `classic-${state}-${s}`, query, width, height, harness: CLASSIC_HARNESS });
     }
   }
@@ -253,6 +258,17 @@ function chrome(bin, args, profile) {
   });
 }
 
+// Headless Chrome's --dump-dom run lays the page out shorter than --window-size (its window keeps
+// room for a frame: 87 px on macOS), while --screenshot uses the full size. A case on its own harness
+// (the classic layers, whose page checks its viewport against `size`) gets its verdict at the
+// screenshot's size: the dump runs this many pixels taller. NG's cases keep the plain size.
+export async function domPad(bin, profile, height = 720) {
+  const probe = `data:text/html,<title>x</title><script>document.title="vh"+innerHeight</script>`;
+  const r = await chrome(bin, ["--dump-dom", `--window-size=1100,${height}`, probe], profile);
+  const m = /<title>vh(\d+)<\/title>/.exec(r.stdout ?? "");
+  return m ? Math.max(0, height - Number(m[1])) : 0;
+}
+
 export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   if (!bin) throw new Error("Chrome not found (set CHROME_BIN or --chrome)");
   const cases = selectCases(matrix(), args.only);
@@ -263,11 +279,12 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   const failures = [];
   const headers = [];
   try {
+    const pad = cases.some((c) => c.harness) ? await domPad(bin, profile) : 0;
     for (const c of cases) {
       const url = caseUrl(base, c);
       const size = `--window-size=${c.width},${c.height}`;
       const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
-      const dom = await chrome(bin, ["--dump-dom", size, url], profile);
+      const dom = await chrome(bin, ["--dump-dom", c.harness ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
       const verdict = dom.status === 0 ? parseVerdict(dom.stdout) : { ok: false, message: `chrome exited ${dom.status}: ${(dom.stderr || dom.error?.message || "").slice(-200)}` };
       const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
       const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;

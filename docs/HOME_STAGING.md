@@ -210,22 +210,44 @@ one after the run.
 
 The classic Ramka's notice layers (SPEC-080) have their cases in the same runner, on their own page
 (`components/ramka/cards/testing/notices-harness.html`: the real `notices-card`, `timer-status-card`,
-`weather-banner-card` and `weather-warnings-card` over a fictional hub, with stand-ins for the music
-view and the pause corner), each at 1100x720 and 1280x800
-(`node tools/ramka_ng_browser_check.mjs --out <dir> --only classic`): `classic-none`, `classic-one`,
-`classic-many` (the pill), `classic-button-none` (the controls' button, grey), `classic-centre`,
-`classic-centre-hidden`, `classic-centre-pl` (the centre with its parts, a Show again, in Polish),
-`classic-banner`, `classic-banner-music` (the notice banner, over the music view), `classic-alarm`,
-`classic-alarm-timer`, `classic-alarm-acked` (the full screen, over the ringing timer, and once
-acknowledged the banner under the timer's alarm), `classic-alarm-outage` (the full screen kept through
-a hub outage, saying the data is out of date, without Show), `classic-beside`, `classic-beside-controls` (the
-weather banner under the pill, the weather button beside the compact notices button) and
-`classic-legacy` (no hub: the weather banner as before, no notice layer). Each case fails when the
-element its state names is not the topmost at its point (`document.elementFromPoint`, followed into
-shadow roots), an element that must be absent shows, two places that must stand apart overlap, a body
-layer is off its z-index, a visible text is cut off without an ellipsis, a visible button is under
-44 px high, or the page logged an error. They stand in for neither the staging scenes of a real home
-nor the device checks of sound and wake.
+`weather-banner-card` and `weather-warnings-card` over a fictional hub and a weather warning), each at
+1100x720 and 1280x800 (`node tools/ramka_ng_browser_check.mjs --out <dir> --only classic`):
+
+- `classic-none`, `classic-one`, `classic-many`: no notice, the pill with one and with two;
+- `classic-button-none`: the controls' button, grey;
+- `classic-centre`, `classic-centre-hidden`, `classic-centre-pl`, `classic-centre-long`: the centre with
+  its parts, with two hidden lines and Show again, in Polish, and with more lines than the screen holds
+  over the weather button;
+- `classic-banner`, `classic-banner-music`: the notice banner, and with a long title over the music view;
+- `classic-alarm`: the full screen raised over an open centre and the tap shield;
+- `classic-alarm-timer`: the full screen with a long title over the ringing timer;
+- `classic-alarm-acked`: once acknowledged, the notice banner under the timer's alarm;
+- `classic-alarm-outage`: the full screen kept through a hub outage over the music view, saying the data
+  is out of date, without Show;
+- `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
+  notices, the weather banner 72 px under the pill and 96 px under the notice banner, the weather button
+  beside the compact notices button;
+- `classic-legacy`: no hub, the weather banner as before, no notice layer.
+
+Each case fails when the hub's strings or a notices layer are missing; an element its state names is not
+the topmost at its point (`document.elementFromPoint`, followed into shadow roots), each pair of layers
+that can meet hit-tested at a point both cover; an element that must be hidden shows or is missing; a
+weather card shows where the hub's strings cover weather; two places that must stand apart overlap; the
+centre is not opaque, or a line of it rests in the bottom 72 px once scrolled to its end; a body layer is
+off its z-index; a visible text is cut off (sideways without an ellipsis, at the bottom, or past the
+screen's edge); a visible button is under 44 px high; or the page logged an error.
+
+The page has stand-ins, and the scenes prove nothing about what they replace:
+
+- `ha-icon` is a ring of `--mdc-icon-size`: the icons take their space, not Home Assistant's glyphs;
+- the timer's WebSocket call is a fake snapshot (the Kitchen timer ringing, or none): not Frame's
+  integration, its claims or its sound;
+- the tap shield, the HiFiSync music view and the pause corner are plain divs at their z-index
+  (`LAYERS`): not `corner-taps-card`'s gestures or HiFiSync's own view and tabs;
+- the page is a block with a clock, not the Ramka's pages and Home Assistant's dashboard, and its fonts
+  are the browser's.
+
+They stand in for neither the staging scenes of a real home nor the device checks of sound and wake.
 
 ## Stop or remove this preview
 
