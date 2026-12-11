@@ -545,9 +545,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.3.1",
-      "sourceTag": "climate-air/0.3.1",
-      "sourceCommit": "ba7e298f44abc806b31aa450f2a2433f3a44a3cb",
+      "version": "0.3.2",
+      "sourceTag": "climate-air/0.3.2",
+      "sourceCommit": "d83188d366fb0796f140563e9fe38c6bfc40197a",
       "summary": "Temperature and humidity per room from Tapo sensors; CO2, fine dust, VOC and NOx from a Ruuvi Air, or CO2 alone from an M5Stack Unit CO2L",
       "requirements": [
         {
@@ -656,8 +656,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/ba7e298f44abc806b31aa450f2a2433f3a44a3cb/components/climate-air",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/ba7e298f44abc806b31aa450f2a2433f3a44a3cb/components/climate-air/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d83188d366fb0796f140563e9fe38c6bfc40197a/components/climate-air",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d83188d366fb0796f140563e9fe38c6bfc40197a/components/climate-air/UPGRADE.md"
     },
     {
       "id": "floorplan",
