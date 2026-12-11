@@ -101,7 +101,7 @@ const TOP_STYLE = `<style>
   .banner .more{padding:0 14px;background:transparent;border:2px solid currentColor;color:inherit;font-weight:600}
   .banner [data-respond]{min-width:88px;background:var(--primary-text-color,#fff);color:#000;font-weight:600}
   .banner button:disabled{opacity:.5;cursor:default}
-  .count{min-width:26px;padding:0 6px;border-radius:13px;background:currentColor;box-sizing:border-box;
+  .count{min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};box-sizing:border-box;
     text-align:center;color:#000;font-weight:600}
   ha-icon{--mdc-icon-size:26px;flex:none}
 </style><button type="button" class="pill" hidden><ha-icon></ha-icon><span class="text"></span><span class="count" hidden></span></button>
@@ -145,11 +145,12 @@ const OWN_STYLE = `<style>
   .button{display:flex;align-items:center;gap:10px;height:44px;min-height:44px;padding:0 16px;border-radius:999px;
     background:rgba(0,0,0,.72);border:2px solid currentColor;color:${GREY};font-size:20px;white-space:nowrap}
   .button.alert{color:${ALERT}}
-  .button.compact{padding:0 10px}
+  .button.compact{position:relative;width:44px;padding:0;justify-content:center}
   .button.compact .label{display:none}
+  .button.compact .count{position:absolute;top:-8px;right:-10px;font-size:15px;line-height:22px}
   .button[hidden],.count[hidden]{display:none}
   .label{color:var(--primary-text-color,#fff)}
-  .count{min-width:26px;padding:0 6px;border-radius:13px;background:currentColor;box-sizing:border-box;
+  .count{min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};box-sizing:border-box;
     text-align:center;color:#000;font-weight:600}
   ha-icon{--mdc-icon-size:26px;flex:none}
 </style><button type="button" class="button" hidden><ha-icon icon="mdi:bell"></ha-icon><span class="label"></span><span class="count" hidden></span></button>`;

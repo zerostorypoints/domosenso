@@ -20,6 +20,11 @@
 // header-hub-{one,many,bell}-<W>x<H> (the pill, the bell) and ambient-hub-many-<W>x<H> (no bell).
 // On the top layer (an open sheet, else the header) the harness fails a text cut off without its
 // ellipsis, a sheet scrolling sideways, a button under the touch size or covered, a row's overlap.
+// The classic Ramka's notice layers (SPEC-080) on their own harness (cards/testing/notices-harness.html:
+// the real notices-card, timer-status-card and weather cards over a fake hass, stand-ins for the
+// music view and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state> one of
+// CLASSIC_STATES. Each fails when the element its state names is not the topmost at its centre point,
+// a text is cut off without an ellipsis, a button is under 44 px high, or the page logged an error.
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,6 +34,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = "/components/ramka/cards/ng/testing/harness.html";
+const CLASSIC_HARNESS = "/components/ramka/cards/testing/notices-harness.html";
 export const SIZES = ["1100x720", "1280x800", "1180x820", "820x1180"];
 export const SHORT_SIZES = ["1100x640", "1100x680"];
 export const THEMES = { night: "dark", day: "light" };
@@ -38,10 +44,16 @@ export const HEADER_SIZES = ["1100x680", "820x1180"];
 export const HEADER_SCREENS = ["overview", "climate", "air", "photos", "calendar", "music"];
 // The notice centre's scenes: the wall tablet's WebView and portrait.
 export const CENTRE_SIZES = ["1100x680", "820x1180"];
+// The classic notice layers' scenes: the wall tablet's WebView and the 1280x800 tablet.
+export const CLASSIC_SIZES = ["1100x720", "1280x800"];
+export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
+  "alarm", "alarm-timer", "alarm-acked", "beside", "beside-controls", "legacy"];
+// The hub's strings without a weather entry: the weather cards stand beside the notices.
+const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
 export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 
-// Every case: {name, query, width, height}.
+// Every case: {name, query, width, height}; a case on another harness than NG's carries `harness`.
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
@@ -103,6 +115,14 @@ export function matrix() {
     cases.push({ name: `header-hub-bell-${s}`, query: { ...dash, theme: "dark", ...hub("bell"), expect: ".top .bell", absent: ".top .attn" }, width, height });
     cases.push({ name: `ambient-hub-many-${s}`, query: { ui: "ambient", placement: "far", theme: "dark", music: "paused", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
   }
+  // The classic Ramka's notice layers (SPEC-080) and every pair of layers that can meet.
+  for (const state of CLASSIC_STATES) {
+    for (const s of CLASSIC_SIZES) {
+      const [width, height] = size(s);
+      const query = { state, ...(state.startsWith("beside") ? { notices_strings: NO_WEATHER } : {}) };
+      cases.push({ name: `classic-${state}-${s}`, query, width, height, harness: CLASSIC_HARNESS });
+    }
+  }
   for (const [mode, theme] of Object.entries(THEMES)) {
     for (const s of SIZES) {
       const [width, height] = size(s);
@@ -142,7 +162,7 @@ export function selectCases(all, only) {
 }
 
 export const fileName = (c) => `${c.name}.png`;
-export const caseUrl = (base, c) => `${base}${HARNESS}?${new URLSearchParams(c.query)}`;
+export const caseUrl = (base, c) => `${base}${c.harness ?? HARNESS}?${new URLSearchParams(c.query)}`;
 
 // The verdict the harness wrote into the title, read from a --dump-dom output.
 export function parseVerdict(dom) {

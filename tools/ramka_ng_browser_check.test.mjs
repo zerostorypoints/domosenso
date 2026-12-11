@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES } from "./ramka_ng_browser_check.mjs";
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);
@@ -131,4 +131,18 @@ test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed
   assert.equal(amb.get("ui"), "ambient"); assert.match(amb.get("absent"), /bell/);
   assert.equal(selectCases(matrix(), ["centre"]).length, 5 * CENTRE_SIZES.length + 1 * CENTRE_SIZES.length);
   assert.equal(selectCases(matrix(), ["header-hub"]).length, 3 * CENTRE_SIZES.length);
+});
+
+test("the classic notice layers have their cases on their own harness", () => {
+  const classic = matrix().filter((c) => c.name.startsWith("classic-"));
+  const states = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music", "alarm", "alarm-timer", "alarm-acked", "beside", "beside-controls", "legacy"];
+  assert.deepEqual(classic.map((c) => c.name).sort(), states.flatMap((s) => CLASSIC_SIZES.map((z) => `classic-${s}-${z}`)).sort());
+  assert.deepEqual(CLASSIC_SIZES, ["1100x720", "1280x800"]);
+  for (const c of classic) {
+    assert.equal(c.harness, "/components/ramka/cards/testing/notices-harness.html");
+    assert.ok(caseUrl("http://x", c).startsWith("http://x/components/ramka/cards/testing/notices-harness.html?"));
+    assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("state"), c.name.replace(/^classic-/, "").replace(/-\d+x\d+$/, ""));
+  }
+  assert.ok(matrix().filter((c) => !c.name.startsWith("classic-")).every((c) => !c.harness));
+  assert.equal(selectCases(matrix(), ["classic"]).length, classic.length);
 });

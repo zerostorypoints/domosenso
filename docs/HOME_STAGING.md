@@ -208,6 +208,24 @@ spill tests. At 1100x680 the centre is taller than the screen and must show its 
 fade, `.card.more`); in portrait it fits and must not. The screenshots are not committed: open each
 one after the run.
 
+The classic Ramka's notice layers (SPEC-080) have their cases in the same runner, on their own page
+(`components/ramka/cards/testing/notices-harness.html`: the real `notices-card`, `timer-status-card`,
+`weather-banner-card` and `weather-warnings-card` over a fictional hub, with stand-ins for the music
+view and the pause corner), each at 1100x720 and 1280x800
+(`node tools/ramka_ng_browser_check.mjs --out <dir> --only classic`): `classic-none`, `classic-one`,
+`classic-many` (the pill), `classic-button-none` (the controls' button, grey), `classic-centre`,
+`classic-centre-hidden`, `classic-centre-pl` (the centre with its parts, a Show again, in Polish),
+`classic-banner`, `classic-banner-music` (the notice banner, over the music view), `classic-alarm`,
+`classic-alarm-timer`, `classic-alarm-acked` (the full screen, over the ringing timer, and once
+acknowledged the banner under the timer's alarm), `classic-beside`, `classic-beside-controls` (the
+weather banner under the pill, the weather button beside the compact notices button) and
+`classic-legacy` (no hub: the weather banner as before, no notice layer). Each case fails when the
+element its state names is not the topmost at its point (`document.elementFromPoint`, followed into
+shadow roots), an element that must be absent shows, two places that must stand apart overlap, a body
+layer is off its z-index, a visible text is cut off without an ellipsis, a visible button is under
+44 px high, or the page logged an error. They stand in for neither the staging scenes of a real home
+nor the device checks of sound and wake.
+
 ## Stop or remove this preview
 
 ```sh

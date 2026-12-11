@@ -180,6 +180,22 @@ test("the button is compact exactly beside the weather warnings button", async (
   card.hass = hass({ mode: "controls", notices: [CO2] });
   assert.equal(card.shadowRoot.querySelector(".button").classList.contains("compact"), true);
 });
+// Found in the browser (classic-beside-controls): the count was black on black, and the compact
+// button, 86 px wide with its count, ran under the weather button 72 px from the right edge.
+test("the button's count is readable; compact, it is 44 px wide with the count on the bell", async () => {
+  await loaded();
+  const card = mount(hass({ mode: "controls", notices: [CO2] }));
+  const count = card.shadowRoot.querySelector(".button .count");
+  const cs = getComputedStyle(count);
+  assert.notEqual(cs.backgroundColor, "currentcolor");
+  assert.notEqual(cs.backgroundColor, cs.color);
+  clearStrings(); restore(); restore = stubFetch({ en: { "climate-air": STRINGS.en["climate-air"] } });
+  await loaded();
+  card.hass = hass({ mode: "controls", notices: [CO2] });
+  const button = card.shadowRoot.querySelector(".button");
+  assert.equal(getComputedStyle(button).width, "44px");
+  assert.equal(getComputedStyle(button.querySelector(".count")).position, "absolute");
+});
 test("the button's taps and swipes are its own", async () => {
   await loaded();
   const card = mount(hass({ mode: "controls" }));
