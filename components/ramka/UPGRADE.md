@@ -2,6 +2,72 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
+
+The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It
+declares three kinds in `notices.yaml` (stability `experimental`), with their `notice.charger.*`,
+`notice.contact_open.*` and `notice.dishwasher_rinse_aid.*` texts in English, German and Polish. The
+package gains `sensor.ramka_notices`, the producer the notices hub reads; its id is the hub's
+carrier, `sensor.<component id>_notices`, whatever the home's `prefix`. With `ng` it sits in the
+trigger block of `sensor.<prefix>_attention` and runs the same rules with the same delays, so a
+notice starts and shows with its attention item:
+
+- `ramka.charger` (device `tablet`, severity `warning`): no charger or under 20 %, after 30 minutes.
+  Text var `battery`; facts the battery level and the charger type, as states.
+- `ramka.contact_open` (device, the contact's object id, severity `info`): a `status.contacts` item
+  with `open_limit`, open that many minutes. Text vars `name` (the contact's label) and `minutes`;
+  fact the contact's state.
+- `ramka.dishwasher_rinse_aid` (device `dishwasher`, severity `info`): finished with its `rinse_aid`
+  entity low (only with one). Fact the rinse aid entity's state.
+
+All are at attention `glance` and open the Status page. A notice whose cause ended leaves the list.
+CO₂ in a room, a dry plant and the weather are not Ramka notices: `climate-air`, `plants` and
+`weather` raise them from their own limits. Without `ng` the Ramka has no such rules: the sensor is
+still rendered, with an empty list, so the hub does not report it missing. The sensor is excluded
+from the Recorder. `sensor.<prefix>_attention` renders exactly as before and keeps serving homes
+without the hub.
+
+With the hub, the CO₂ notice fires at climate-air's `input_number.climate_air_co2_poor`, not at the
+Ramka's `input_number.<prefix>_air_co2_high`; both default to 1200 ppm, so a home that changed one
+sees the pill at the other value. The Ramka's Air page still colours by its own helper. A dry plant's
+notice follows the plant's `min_moisture` in `domosenso_bands`, while a Ramka that lists plants in
+its own inputs judges its attention item by the `min_moisture` given there.
+
+With the notices hub, Ramka NG's pill, rail dots and attention list read the hub: the list becomes the
+notice centre (active, quiet and hidden notices), where a condition offers Later (the hub's 15-minute
+snooze) and Dismiss, and a line names its reasons (a red warning reads differently from a yellow one).
+A response the hub rejects or does not show within 30 seconds says so in a toast.
+
+- **Dismiss counts as a strike** at the hub (as does a `not_useful` response; Later does not). Once a
+  kind's strikes reach the hub's `strikes` input (default 3), the kind is `silent`: its notices no
+  longer light the pill or a rail dot and stand in the centre's Quiet part, reached by the bell when no
+  pill shows, until `script.domosenso_notice_set_policy` is called for the kind (a policy event clears
+  its strikes). A `critical` notice is not lowered by strikes.
+- **A family whose owner is missing keeps its legacy items.** In hub mode, while the hub's strings
+  hold no entry for `climate-air`, `plants`, `weather` or `ramka`, that component's legacy attention
+  items stay (the CO₂ items, the plant items, the weather item; the charger, contact and dishwasher
+  items), counted by the pill and listed after the hub's notices, without Later or Dismiss.
+- **The producers judge their owners' lists.** A room the Ramka's `air` list watches but whose home
+  room gives no `air.co2`, or a plant the Ramka lists but the plants component has no `min_moisture`
+  for, raises nothing once its owner's producer is present. Check both lists when adding the hub.
+
+Without the hub, Ramka NG changes in these places only:
+
+- the weather attention item opens the `warnings` sheet (the wind level, then the official warnings),
+  which it named before and nothing registered;
+- the plant item's icon is the leaf, not the alert triangle;
+- an item whose page is not available on that screen has no Show button, and alone in the pill it
+  opens the list;
+- the list's buttons are 44 px tall (they were about 43).
+
+### What a home does
+
+- `update`, `render` and deploy. Without the `notices` component nothing reads the new sensor.
+- A home with the hub that wants the CO₂ notice at the Ramka's value sets
+  `input_number.climate_air_co2_poor` to it.
+- A home adding the hub checks that the rooms and plants the Ramka watches are also its owners'
+  (a room's `air.co2` in the home inputs, a plant's `min_moisture` in plants).
+
 ## 0.40.0 (2026-12-11): the timer tile fits the Home group; Ramka NG Plants, Plan and TV logos
 
 ### The timer tile fits its place

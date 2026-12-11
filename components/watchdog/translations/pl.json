@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "description": "Co godzinę sprawdza wszystkie czujniki domu i zgłasza jako powiadomienia urządzenie, które przestało podawać odczyty, takie, które pozostaje niedostępne, słabą baterię i każdą encję wskazaną przez dom jako sygnał stanu systemu. Nie wymaga urządzenia; powiadomienia pokazuje centrum powiadomień.",
+    "assistant": {
+      "explain": {
+        "title": "O strażniku",
+        "description": "Strażnik sprawdza wszystkie czujniki domu: odczyty, które przestały przychodzić, encje długo niedostępne, słabe baterie i sygnały stanu wskazane przez dom, i zgłasza je jako powiadomienia. Zainstalowane metadane nie pokazują, które powiadomienia są teraz aktywne.",
+        "examples": [
+          "Co robi strażnik?"
+        ]
+      }
+    }
+  },
+  "notice": {
+    "silent": {
+      "title": "{device} przestało podawać odczyty",
+      "body": "{device}: {count} odczytów nie przyszło dłużej, niż powinno.",
+      "short": "{device} bez odczytów"
+    },
+    "unavailable": {
+      "title": "{device} jest niedostępne",
+      "body": "{device}: {count} encji jest niedostępnych dłużej niż {hours} h.",
+      "short": "{device} niedostępne"
+    },
+    "battery_low": {
+      "title": "{device}: słaba bateria",
+      "body": "{device}: bateria {value} %, poniżej {limit} %. Wymień ją albo naładuj.",
+      "short": "{device} bateria {value} %"
+    },
+    "watched": {
+      "title": "{label}",
+      "body": "{label}: {entity} ma stan {state}.",
+      "short": "{label}"
+    }
+  }
+}

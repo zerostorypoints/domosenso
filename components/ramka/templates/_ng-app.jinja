@@ -291,6 +291,12 @@ helpers:
   frontend: input_select.[[ p ]]_[[ h ]]frontend
 [%- endif %]
 attention: sensor.[[ p ]]_attention
+[#- The notices hub (SPEC-078): always named, as a render does not know the home's other components;
+    the card is in hub mode only while the hub has a state, a numeric kinds_index and the strings
+    file of the card's language (<lang>) loads, and draws from the attention sensor otherwise. #]
+notices: sensor.domosenso_notices
+notices_respond: script.domosenso_notice_respond
+notices_strings: /local/domosenso/notices/<lang>.json
 weather: [[ inputs.weather if inputs.weather is defined else 'null' ]]
 rooms:[% if not rooms %] [][% endif %]
 [%- for r in rooms %]

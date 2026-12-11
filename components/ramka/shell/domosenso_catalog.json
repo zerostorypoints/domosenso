@@ -83,7 +83,26 @@
    "page": true
   },
   "ramka": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "ramka.charger",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "ramka.contact_open",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "ramka.dishwasher_rinse_aid",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "remote-access": {
@@ -101,6 +120,35 @@
   "timers": {
    "notices": [],
    "page": true
+  },
+  "watchdog": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "watchdog.silent",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.unavailable",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.battery_low",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.watched",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
+   "page": false
   },
   "weather": {
    "notices": [

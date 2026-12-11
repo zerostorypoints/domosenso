@@ -1,0 +1,27 @@
+{
+  "notice": 1,
+  "id": "ramka.charger/device:tablet",
+  "kind": "ramka.charger",
+  "class": "condition",
+  "subject": {"type": "device", "key": "tablet"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T13:10:00.204512+01:00",
+  "updated": "2026-12-10T13:41:00.003118+01:00",
+  "time": {"stale_after": "2026-12-10T13:51:00.003118+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "ramka.charger",
+  "text": {
+    "title_key": "notice.charger.title",
+    "body_key": "notice.charger.body",
+    "short_key": "notice.charger.short",
+    "vars": {"battery": 54}
+  },
+  "facts": [
+    {"role": "battery", "value": "54", "entity": "sensor.dining_tablet_battery_level"},
+    {"role": "charger", "value": "none", "entity": "sensor.dining_tablet_charger_type"}
+  ],
+  "actions": [{"id": "open", "type": "open", "page": "status"}]
+}

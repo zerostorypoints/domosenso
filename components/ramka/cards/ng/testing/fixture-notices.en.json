@@ -1,0 +1,50 @@
+{
+  "climate-air": {
+    "notice.co2_high.body": "{room}: {value} ppm CO₂, above the limit of {limit} ppm. Air the room.",
+    "notice.co2_high.short": "{room} CO₂ {value}",
+    "notice.co2_high.title": "CO₂ is high in {room}"
+  },
+  "plants": {
+    "notice.dry.body": "{plant} ({room}): soil moisture {value} %, below its minimum of {limit} %. Water it.",
+    "notice.dry.short": "{plant} {value} %",
+    "notice.dry.title": "{plant} needs water"
+  },
+  "ramka": {
+    "notice.charger.body": "The tablet has had no charger connected, or its battery has been below 20 %, for 30 minutes. Battery {battery} %.",
+    "notice.charger.short": "Charger, {battery} %",
+    "notice.charger.title": "Tablet not charging",
+    "notice.contact_open.body": "{name} has been open for over {minutes} min.",
+    "notice.contact_open.short": "{name} open",
+    "notice.contact_open.title": "{name} open",
+    "notice.dishwasher_rinse_aid.body": "The dishes are done and the dishwasher's rinse aid is low. Refill it.",
+    "notice.dishwasher_rinse_aid.short": "Rinse aid low",
+    "notice.dishwasher_rinse_aid.title": "Rinse aid low"
+  },
+  "watchdog": {
+    "notice.battery_low.body": "{device}: battery at {value} %, below {limit} %. Replace or charge it.",
+    "notice.battery_low.short": "{device} battery {value} %",
+    "notice.battery_low.title": "{device}: battery low",
+    "notice.silent.body": "{device}: {count} readings have not reported for longer than expected.",
+    "notice.silent.short": "{device} silent",
+    "notice.silent.title": "{device} stopped reporting",
+    "notice.unavailable.body": "{device}: {count} entities have been unavailable for more than {hours} h.",
+    "notice.unavailable.short": "{device} unavailable",
+    "notice.unavailable.title": "{device} is unavailable",
+    "notice.watched.body": "{label}: {entity} is {state}.",
+    "notice.watched.short": "{label}",
+    "notice.watched.title": "{label}"
+  },
+  "weather": {
+    "notice.warning.because.orange": "Orange warning",
+    "notice.warning.because.red": "Red warning",
+    "notice.warning.because.yellow": "Yellow warning",
+    "notice.warning.body": "Official weather warning: {event}.",
+    "notice.warning.short": "{event}",
+    "notice.warning.title": "{event}",
+    "notice.wind.because.gale": "Gale",
+    "notice.wind.because.strong": "Strong wind",
+    "notice.wind.body": "The wind, gusts counted, reaches {value} km/h.",
+    "notice.wind.short": "Wind {value} km/h",
+    "notice.wind.title": "Wind at {value} km/h"
+  }
+}

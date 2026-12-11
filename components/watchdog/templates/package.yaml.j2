@@ -1,0 +1,271 @@
+[#
+  The watchdog's Home Assistant package (SPEC-079): one trigger-based template sensor,
+  sensor.watchdog_notices, the producer of the kinds in notices.yaml. Rendered once per home (lang en)
+  by tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
+  Assistant. Inputs: component.yaml `inputs:`, every one optional.
+#]
+[%- set every = inputs.every | default(60) -%]
+[%- set silent = inputs.silent | default({}) -%]
+[%- set silent_after = silent.after | default(6) -%]
+[%- set rules = silent.rules | default([]) -%]
+[%- set unavailable_after = inputs.unavailable_after | default(6) -%]
+[%- set unknown = inputs.unknown | default([]) -%]
+[%- set battery_below = inputs.battery_below | default(15) -%]
+[%- set ignore = inputs.ignore | default([]) -%]
+[%- set watch = inputs.watch | default([]) -%]
+[#- Render-time checks: a number in its range, a name or glob made of the characters an entity id,
+    an integration or a device id can hold, so nothing the home writes can open a template or a
+    regular expression of its own. -#]
+[%- macro number(name, value, low, high) -%]
+[%- if value is not integer or value < low or value > high %][[ fail('watchdog: ' ~ name ~ ' must be a whole number from ' ~ low ~ ' to ' ~ high ~ ', not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro chars(name, value, allowed) -%]
+[%- if value is not string or not value or (value | list | reject('in', allowed) | list | length) > 0 %][[ fail('watchdog: ' ~ name ~ ' may hold only ' ~ allowed ~ ', not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- set NAME = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
+[%- set GLOB = NAME ~ '.*?' -%]
+[#- A glob over entity ids as an anchored regular expression; `[.]` rather than a backslash, which a
+    Home Assistant string literal would read as an escape. -#]
+[%- macro glob(g) -%][[ g | replace('.', '[.]') | replace('*', '.*') | replace('?', '.') ]][%- endmacro -%]
+[%- macro globs(list) -%]^(?:[% for g in list %][% if not loop.first %]|[% endif %][[ glob(g) ]][% endfor %])$[%- endmacro -%]
+[#- A Home Assistant string literal of a text: JSON, with braces and percent signs escaped so the text
+    cannot open a template of its own. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[%- set checks %]
+[[ number('every', every, 15, 1440) ]]
+[[ number('silent.after', silent_after, 1, 168) ]]
+[[ number('unavailable_after', unavailable_after, 1, 168) ]]
+[[ number('battery_below', battery_below, 0, 50) ]]
+[%- if rules is not sequence or rules is string %][[ fail('watchdog: silent.rules must be a list') ]][% endif -%]
+[%- for r in rules -%]
+[%- if r is not mapping or not (r.integration is defined or r.device_class is defined or r.entity is defined) %][[ fail('watchdog: silent.rules[' ~ loop.index0 ~ '] needs integration, device_class or entity') ]][% endif -%]
+[[ number('silent.rules[' ~ loop.index0 ~ '].after', r.after, 0, 168) ]]
+[%- if r.integration is defined %][[ chars('silent.rules[' ~ loop.index0 ~ '].integration', r.integration, NAME) ]][% endif -%]
+[%- if r.device_class is defined %][[ chars('silent.rules[' ~ loop.index0 ~ '].device_class', r.device_class, NAME) ]][% endif -%]
+[%- if r.entity is defined %][[ chars('silent.rules[' ~ loop.index0 ~ '].entity', r.entity, GLOB) ]][% endif -%]
+[%- endfor -%]
+[%- if unknown is not sequence or unknown is string %][[ fail('watchdog: unknown must be a list of entity globs') ]][% endif -%]
+[%- for g in unknown %][[ chars('unknown[' ~ loop.index0 ~ ']', g, GLOB) ]][% endfor -%]
+[%- if ignore is not sequence or ignore is string %][[ fail('watchdog: ignore must be a list') ]][% endif -%]
+[%- for i in ignore -%]
+[%- if i is not mapping or (i.keys() | list | length) != 1 or (i.keys() | list)[0] not in ['entity', 'integration', 'device'] %][[ fail('watchdog: ignore[' ~ loop.index0 ~ '] must be one of {entity: glob}, {integration: name}, {device: id}') ]][% endif -%]
+[[ chars('ignore[' ~ loop.index0 ~ ']', i.values() | first, GLOB if i.entity is defined else NAME) ]]
+[%- endfor -%]
+[%- if watch is not sequence or watch is string %][[ fail('watchdog: watch must be a list') ]][% endif -%]
+[%- for w in watch -%]
+[%- if w is not mapping or w.entity is not defined or w.ok is not defined %][[ fail('watchdog: watch[' ~ loop.index0 ~ '] needs entity and ok') ]][% endif -%]
+[[ chars('watch[' ~ loop.index0 ~ '].entity', w.entity, NAME ~ '.') ]]
+[%- if (w.entity.split('.') | length) != 2 or not w.entity.split('.')[0] or not w.entity.split('.')[1] %][[ fail('watchdog: watch[' ~ loop.index0 ~ '].entity must be an entity id') ]][% endif -%]
+[[ number('watch[' ~ loop.index0 ~ '].after', w.after | default(10), 1, 1440) ]]
+[%- set ok = [w.ok] if w.ok is string else w.ok -%]
+[%- if ok is string or ok is not sequence or not ok or (ok | reject('string') | list) or (ok | select('string') | map('length') | select('gt', 100) | list) %][[ fail('watchdog: watch[' ~ loop.index0 ~ '].ok must be a state or a list of states') ]][% endif -%]
+[%- if (w.severity | default('warning')) not in ['warning', 'critical'] %][[ fail('watchdog: watch[' ~ loop.index0 ~ '].severity must be warning or critical') ]][% endif -%]
+[%- if w.label is defined and (w.label is not string or not w.label or w.label | length > 120) %][[ fail('watchdog: watch[' ~ loop.index0 ~ '].label must be a text of 1 to 120 characters') ]][% endif -%]
+[%- endfor -%]
+[%- endset %]
+[#- The integrations a rule or an ignore names: their entities are read once per evaluation. -#]
+[%- set integrations = ((rules | selectattr('integration', 'defined') | map(attribute='integration') | list)
+    + (ignore | selectattr('integration', 'defined') | map(attribute='integration') | list)) | unique | list -%]
+[%- set ignored_integrations = ignore | selectattr('integration', 'defined') | map(attribute='integration') | list -%]
+[%- set ignored_entities = ignore | selectattr('entity', 'defined') | map(attribute='entity') | list -%]
+[%- set ignored_devices = ignore | selectattr('device', 'defined') | map(attribute='device') | list -%]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
+[#- What every template of the sensor renders first: the memory restored through `this`, whether a
+    full pass is due, the times. A restored time counts only as a time with a zone. -#]
+[%- set head %]
+{%- set m = this.attributes.get('memory') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set m = m if m is mapping else {} -%}
+{%- set platform = trigger.platform if trigger is defined and trigger is not none else none -%}
+{%- set now_t = as_datetime(stamp) -%}
+{%- set b = m.get('boot') -%}
+{%- set boot = stamp if platform == 'homeassistant' else (b if b is string and b is match([[ TIMESTAMP ]]) and as_datetime(b, none) is not none else none) -%}
+{%- set boot_t = as_datetime(boot) if boot is not none else none -%}
+{%- set c = m.get('checked') -%}
+{%- set checked = c if c is string and c is match([[ TIMESTAMP ]]) and as_datetime(c, none) is not none else none -%}
+{%- set due = platform == 'homeassistant' or checked is none or now_t - as_datetime(checked) >= timedelta(minutes=[[ every - 1 ]]) -%}
+{%- set restored = {'silent': m.get('silent'), 'held': m.get('held'), 'started': m.get('started')} -%}
+{%- set mem_silent = restored.silent if restored.silent is mapping else {} -%}
+{%- set mem_held = restored.held if restored.held is mapping else {} -%}
+{%- set mem_started = restored.started if restored.started is mapping else {} -%}
+{%- set stale = (now_t + timedelta(minutes=[[ every * 2 ]])).isoformat() -%}
+[%- endset %]
+[#- One full pass over every sensor and binary_sensor: the kinds silent, unavailable and battery_low,
+    grouped per device. Between passes the restored notices of those kinds stand. -#]
+[%- set full %]
+{%- set ns = namespace(groups={}, silent={}, held={}) -%}
+[%- for name in integrations %]
+{%- set int_[[ loop.index0 ]] = integration_entities('[[ name ]]') -%}
+[%- endfor %]
+{%- set ignored = [] [% for name in ignored_integrations %] + int_[[ integrations.index(name) ]][% endfor %] -%}
+{%- for s in (states.sensor | list) + (states.binary_sensor | list) -%}
+{%- set e = s.entity_id -%}
+{%- set dev = device_id(e) -%}
+{%- if e != 'sensor.watchdog_notices' and e not in ignored
+    [%- if ignored_entities %] and e is not match('[[ globs(ignored_entities) ]]')[% endif %]
+    [%- if ignored_devices %] and dev not in [[ ignored_devices | tojson | replace('"', "'") ]][% endif %] -%}
+{%- set key = dev if dev is string and dev is match('^[a-z0-9_.]+$') else e -%}
+{%- set dc = s.attributes.get('device_class') -%}
+{%- set bad = s.state == 'unavailable'[% if unknown %] or (s.state == 'unknown' and e is match('[[ globs(unknown) ]]'))[% endif %] -%}
+{%- if bad -%}
+{%- set hk = 'watchdog.unavailable/' ~ e -%}
+{%- set h = mem_held.get(hk) -%}
+{%- set h = h if h is string and h is match([[ TIMESTAMP ]]) and as_datetime(h, none) is not none else none -%}
+{%- set since = as_datetime(h) if h is not none and boot_t is not none and s.last_changed <= boot_t else s.last_changed -%}
+{%- set ns.held = dict(ns.held, **{hk: since.isoformat()}) -%}
+{%- if now_t - since >= timedelta(hours=[[ unavailable_after ]]) -%}
+{%- set gk = 'watchdog.unavailable|' ~ key -%}
+{%- set g = ns.groups.get(gk, {'facts': [], 'count': 0, 'device': dev, 'entity': e}) -%}
+{%- set ns.groups = dict(ns.groups, **{gk: dict(g, facts=(g.facts + [{'role': 'reading', 'entity': e, 'value': s.state, 'at': since.isoformat()}])[:12], count=g.count + 1)}) -%}
+{%- endif -%}
+{%- elif s.state != 'unknown' -%}
+[%- if battery_below > 0 %]
+{%- if dc == 'battery' and s.domain == 'sensor' and is_number(s.state) and s.state | float < [[ battery_below ]] -%}
+{%- set gk = 'watchdog.battery_low|' ~ key -%}
+{%- set g = ns.groups.get(gk, {'facts': [], 'count': 0, 'device': dev, 'entity': e, 'value': 100}) -%}
+{%- set ns.groups = dict(ns.groups, **{gk: dict(g, facts=(g.facts + [{'role': 'battery', 'entity': e, 'value': s.state | float, 'unit': '%'}])[:12], count=g.count + 1, value=[g.value, s.state | float] | min)}) -%}
+{%- endif -%}
+[%- endif %]
+{%- set ns2 = namespace(after=none) -%}
+[%- for r in rules %]
+{%- if ns2.after is none[% if r.integration is defined %] and e in int_[[ integrations.index(r.integration) ]][% endif %][% if r.device_class is defined %] and dc == '[[ r.device_class ]]'[% endif %][% if r.entity is defined %] and e is match('^[[ glob(r.entity) ]]$')[% endif %] -%}
+{%- set ns2.after = [[ r.after ]] -%}
+{%- endif -%}
+[%- endfor %]
+{%- set after = ns2.after if ns2.after is not none else ([[ silent_after ]] if s.domain == 'sensor' and s.attributes.get('state_class') is not none else 0) -%}
+{%- if after > 0 -%}
+{%- set o = s.attributes.get('observed_at') -%}
+{%- set o = as_datetime(o | string, none) if o is not none else none -%}
+{%- set mem = mem_silent.get(e) -%}
+{%- set mem = mem if mem is string and mem is match([[ TIMESTAMP ]]) and as_datetime(mem, none) is not none else none -%}
+{%- set reading = o if o is not none and o.tzinfo is not none
+    else as_datetime(mem) if mem is not none and boot_t is not none and s.last_reported <= boot_t
+    else s.last_reported -%}
+{%- set age = now_t - reading -%}
+{%- if age > timedelta(hours=after / 2) -%}
+{%- set ns.silent = dict(ns.silent, **{e: reading.isoformat()}) -%}
+{%- endif -%}
+{%- if age > timedelta(hours=after) -%}
+{%- set gk = 'watchdog.silent|' ~ key -%}
+{%- set g = ns.groups.get(gk, {'facts': [], 'count': 0, 'device': dev, 'entity': e}) -%}
+{%- set ns.groups = dict(ns.groups, **{gk: dict(g, facts=(g.facts + [{'role': 'reading', 'entity': e, 'value': s.state[:200], 'at': reading.isoformat()}])[:12], count=g.count + 1)}) -%}
+{%- endif -%}
+{%- endif -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set ns.notices = [] -%}
+{%- set ns.started = {} -%}
+{%- for gk, g in ns.groups | dictsort -%}
+{%- set kind, key = gk.split('|') -%}
+{%- set id = kind ~ '/device:' ~ key -%}
+{%- set kept = mem_started.get(id) -%}
+{%- set since = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else stamp -%}
+{%- set name = (device_attr(g.device, 'name_by_user') or device_attr(g.device, 'name')) if g.device is string else none -%}
+{%- set name = (name or state_attr(g.entity, 'friendly_name') or g.entity) | string -%}
+{%- set short = kind.split('.')[1] -%}
+{%- set vars = {'device': name[:200], 'count': g.count, 'more': [g.count - 12, 0] | max} -%}
+{%- set vars = dict(vars, hours=[[ unavailable_after ]]) if short == 'unavailable' else dict(vars, value=g.value | round(0) | int, limit=[[ battery_below ]]) if short == 'battery_low' else vars -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': kind, 'class': 'condition',
+    'subject': {'type': 'device', 'key': key}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'warning', 'attention': 'glance', 'certainty': 'observed', 'group': kind,
+    'text': {'title_key': 'notice.' ~ short ~ '.title', 'body_key': 'notice.' ~ short ~ '.body',
+      'short_key': 'notice.' ~ short ~ '.short', 'vars': vars},
+    'facts': g.facts}] -%}
+{%- endfor -%}
+{%- set judged = {'notices': ns.notices, 'started': ns.started, 'silent': ns.silent, 'held': ns.held, 'checked': stamp} -%}
+[%- endset %]
+[#- Between passes: the restored notices of the three device kinds, with their memory. -#]
+[%- set between %]
+{%- set n = this.attributes.get('notices') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set kept = (n | select('mapping') | selectattr('kind', 'in', ['watchdog.silent', 'watchdog.unavailable', 'watchdog.battery_low']) | list) if n is sequence and n is not string and n is not mapping else [] -%}
+{%- set ids = kept | map(attribute='id') | list -%}
+{%- set ns = namespace(started={}, held={}) -%}
+{%- for id, t in mem_started.items() if id in ids -%}{%- set ns.started = dict(ns.started, **{id: t}) -%}{%- endfor -%}
+{%- for hk, t in mem_held.items() if hk is string and hk.startswith('watchdog.unavailable/') -%}{%- set ns.held = dict(ns.held, **{hk: t}) -%}{%- endfor -%}
+{%- set judged = {'notices': kept, 'started': ns.started, 'silent': mem_silent, 'held': ns.held, 'checked': checked} -%}
+[%- endset %]
+[#- On every trigger: the entities of `watch`, each out of its good state for its `after` minutes. -#]
+[%- set watched %]
+{%- set ns = namespace(notices=judged.notices, started=judged.started, held=judged.held) -%}
+[%- for w in watch %]
+[%- set ok = [w.ok] if w.ok is string else w.ok %]
+{%- set e = '[[ w.entity ]]' -%}
+{%- set so = states.[[ w.entity ]] -%}
+{%- set st = so.state if so is not none else 'unknown' -%}
+{%- if st not in ([% for v in ok %][[ ha_string(v) ]], [% endfor %]) -%}
+{%- set hk = 'watchdog.watched/' ~ e -%}
+{%- set h = mem_held.get(hk) -%}
+{%- set h = h if h is string and h is match([[ TIMESTAMP ]]) and as_datetime(h, none) is not none else none -%}
+{#- A missing entity has no last change: it is out of its good state since it was first found missing. -#}
+{%- set out = (as_datetime(h) if h is not none else now_t) if so is none
+    else as_datetime(h) if h is not none and boot_t is not none and so.last_changed <= boot_t else so.last_changed -%}
+{%- set ns.held = dict(ns.held, **{hk: out.isoformat()}) -%}
+{%- if now_t - out >= timedelta(minutes=[[ w.after | default(10) ]]) -%}
+{%- set id = 'watchdog.watched/device:' ~ e -%}
+{%- set kept = mem_started.get(id) -%}
+{%- set since = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else stamp -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'watchdog.watched', 'class': 'condition',
+    'subject': {'type': 'device', 'key': e}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': '[[ w.severity | default('warning') ]]', 'attention': 'glance', 'certainty': 'observed', 'group': 'watchdog.watched',
+    'text': {'title_key': 'notice.watched.title', 'body_key': 'notice.watched.body', 'short_key': 'notice.watched.short',
+      'vars': {'label': [% if w.label is defined %][[ ha_string(w.label) ]][% else %]((state_attr(e, 'friendly_name') or e) | string)[:200][% endif %], 'entity': e, 'state': st[:200]}},
+    'facts': [{'role': 'state', 'entity': e, 'value': st[:200], 'at': out.isoformat()}]}] -%}
+{%- endif -%}
+{%- endif -%}
+[%- endfor %]
+{%- set notices = ns.notices -%}
+{%- set memory = {'boot': boot, 'checked': judged.checked, 'silent': judged.silent, 'held': ns.held, 'started': ns.started} -%}
+[%- endset %]
+[%- set judge %][[ head | trim ]]
+{%- if due -%}
+[[ full | trim ]]
+{%- else -%}
+[[ between | trim ]]
+{%- endif -%}
+[[ watched | trim ]][%- endset %]
+# The watchdog, from the Domosenso catalog (component watchdog, SPEC-079). Edit the inputs and render
+# again rather than editing this file.
+#
+# sensor.watchdog_notices raises home notices for the hub (component notices):
+#   watchdog.silent        a sensor whose last reading is older than its `after` (default [[ silent_after ]] h for
+#                          sensors with a state_class; silent.rules for others and exceptions)
+#   watchdog.unavailable   an entity unavailable for more than [[ unavailable_after ]] h
+#   watchdog.battery_low   a battery sensor below [[ battery_below ]] % (0: off)
+#   watchdog.watched       an entity of `watch` out of its good state for its `after` minutes
+# A full pass over every sensor and binary_sensor runs every [[ every ]] minutes and at each start; the
+# watched entities are judged on every trigger (5 minutes). Home Assistant resets last_reported and
+# last_changed at start, so the sensor remembers in its attribute `memory` the last reading of each
+# suspect entity, the start of each unavailable or watched state, the start of each notice and the
+# time of the start itself (`boot`), and reads them back through `this`.
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/5"
+    variables:
+      stamp: "{{ now().isoformat() }}"
+    sensor:
+      - name: Watchdog notices
+        unique_id: watchdog_notices
+        default_entity_id: sensor.watchdog_notices
+        icon: mdi:shield-search
+        state: >-
+          [[ judge | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: watchdog
+          notices: >-
+            [[ judge | trim | indent(12) ]]{{ notices }}
+          memory: >-
+            [[ judge | trim | indent(12) ]]{{ memory }}
+
+# The producer's notices and memory change on every pass: kept out of the recorder (SPEC-071).
+recorder:
+  exclude:
+    entities:
+      - sensor.watchdog_notices

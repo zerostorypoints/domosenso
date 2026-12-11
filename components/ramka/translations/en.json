@@ -1031,7 +1031,17 @@
       "details": "Details",
       "plant": "{plant} needs water",
       "contact": "{name} open over {minutes} min",
-      "dishwasher": "Dishes done, rinse aid low"
+      "dishwasher": "Dishes done, rinse aid low",
+      "centre": "Notices",
+      "later": "Later",
+      "dismiss": "Dismiss",
+      "hidden_title": "Hidden",
+      "quiet_title": "Quiet",
+      "until": "until {time}",
+      "until_end": "Hidden until it ends",
+      "stale": "data out of date",
+      "respond_failed": "Answer not sent",
+      "respond_timeout": "No answer from the notices hub"
     },
     "ambient": {
       "controls": "Controls",
@@ -1340,6 +1350,23 @@
           "What time is it?"
         ]
       }
+    }
+  },
+  "notice": {
+    "charger": {
+      "title": "Tablet not charging",
+      "body": "The tablet has had no charger connected, or its battery has been below 20 %, for 30 minutes. Battery {battery} %.",
+      "short": "Charger, {battery} %"
+    },
+    "contact_open": {
+      "title": "{name} open",
+      "body": "{name} has been open for over {minutes} min.",
+      "short": "{name} open"
+    },
+    "dishwasher_rinse_aid": {
+      "title": "Rinse aid low",
+      "body": "The dishes are done and the dishwasher's rinse aid is low. Refill it.",
+      "short": "Rinse aid low"
     }
   }
 }

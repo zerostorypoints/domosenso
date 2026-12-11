@@ -1,0 +1,69 @@
+# The notices the watchdog raises (SPEC-076, SPEC-079), from its own limits: how long a sensor may be
+# silent or unavailable, the battery level that counts as low, and the home's named health signals.
+# The producer is sensor.watchdog_notices in the package; the hub (components/notices) reads it.
+kinds:
+  # A device whose readings stopped: its last reading is older than the rule's `after`.
+  - id: watchdog.silent
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: reading}
+    text:
+      title_key: notice.silent.title
+      body_key: notice.silent.body
+      short_key: notice.silent.short
+    attention_legacy: null
+  # A device with entities `unavailable` (or `unknown`, where the home lists them) for longer than
+  # `unavailable_after`.
+  - id: watchdog.unavailable
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: reading}
+    text:
+      title_key: notice.unavailable.title
+      body_key: notice.unavailable.body
+      short_key: notice.unavailable.short
+    attention_legacy: null
+  # A device whose battery reading is below `battery_below`.
+  - id: watchdog.battery_low
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: battery}
+    text:
+      title_key: notice.battery_low.title
+      body_key: notice.battery_low.body
+      short_key: notice.battery_low.short
+    attention_legacy: null
+  # An entity of the input `watch` out of its good state for `after` minutes.
+  - id: watchdog.watched
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning, critical]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: state}
+    text:
+      title_key: notice.watched.title
+      body_key: notice.watched.body
+      short_key: notice.watched.short
+    attention_legacy: null

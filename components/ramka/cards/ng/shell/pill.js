@@ -1,26 +1,32 @@
-// Attention: one pill, first on the right of the header, on every page. The items come from the
-// attention sensor's `items` attribute ({key, icon, label_key, vars, page, sheet, since}), in the
-// order they started. One item names itself and leads to its page or its sheet; more read
-// "n alerts" and open the list.
+// Attention: one pill, first on the right of the header, on every page. In hub mode (SPEC-078) the
+// items are the hub's active notices (core/notices.js hubItems: not hidden, at least glance), in the
+// hub's order, each with its own `label`, then the legacy items of a family whose owner has no
+// producer in this home. Otherwise they come from the attention sensor's `items` attribute ({key,
+// icon, label_key, vars, page, sheet, since}), in the order they started. One item names itself and
+// leads to its page or its sheet; more read "n alerts" and open the list.
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
+import { hubMode, hubItems, attentionSensorItems } from "../core/notices.js";
 
 export function attentionItems(ctx) {
-  const s = ctx.config?.attention ? ctx.state(ctx.config.attention) : null;
-  const items = Array.isArray(s?.attrs?.items) ? s.attrs.items.filter((i) => i && i.label_key) : [];
-  const at = (i) => { const d = Date.parse(i.since); return Number.isFinite(d) ? d : Infinity; };
-  return items.map((item, n) => ({ item, n })).sort((a, b) => at(a.item) - at(b.item) || a.n - b.n).map((x) => x.item);
+  return hubMode(ctx) ? hubItems(ctx) : attentionSensorItems(ctx);
 }
 
-export const labelOf = (ctx, item) => ctx.t(item.label_key, item.vars ?? {});
+// A hub item carries its text (`label`); a legacy item a translation key.
+export const labelOf = (ctx, item) => (typeof item.label === "string" ? item.label : ctx.t(item.label_key, item.vars ?? {}));
 
-// Where a tap on the pill leads: {page} or {sheet}; nothing without items.
-export function pillAction(items) {
+// Where a tap on the pill leads: {page}, {sheet} or both (the page, with its sheet open over it);
+// nothing without items. `can.page(id)` and `can.sheet(id)` say whether the page is available and
+// the sheet registered (both yes when not given). One item goes to its page when available, and
+// opens its sheet when registered; with neither, and with several items, the list opens.
+export function pillAction(items, can = {}) {
   if (!items.length) return null;
   if (items.length > 1) return { sheet: "attn" };
   const [one] = items;
-  if (one.page) return { page: one.page };
-  return { sheet: one.sheet || "attn" };
+  const page = one.page && (can.page?.(one.page) ?? true) ? one.page : null;
+  const sheet = one.sheet && (can.sheet?.(one.sheet) ?? true) ? one.sheet : null;
+  if (page) return sheet ? { page, sheet } : { page };
+  return { sheet: sheet || "attn" };
 }
 
 // A label longer than this is no short name: the pill shows its icon and the count instead.
@@ -66,7 +72,7 @@ export const PILL_CSS = `
   font: inherit; font-size: var(--t-body); font-weight: 600; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
   background: var(--alert); color: var(--on-alert); }
 .attn svg.i { width: 18px; height: 18px; }
-.attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; }
+.attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; line-height: 1.25; }
 .attn .n { display: none; font-variant-numeric: tabular-nums; }
 .attn[data-compact] { flex: none; }
 .attn[data-compact] .lbl { display: none; }

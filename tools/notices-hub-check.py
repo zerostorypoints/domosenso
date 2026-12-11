@@ -11,14 +11,18 @@ policy through `script.domosenso_notice_set_policy`, the helpers through their s
 `homeassistant.restart`. Prints `ok` or `FAIL` per assertion with what it expected and saw; exits 1 on
 any failure.
 
-A second pass renders the demo home's `notices`, `climate-air`, `plants` and `weather` (its inputs in
-examples/demo-home) from this catalog's working tree and runs them with the demo's fictional integration
-(custom_components/domosenso_demo, its states from demo.json as the dev home has them): the real
-producers judge a CO2 reading, a plant's moisture and the wind level, and their notices go through the
-hub. The same pass checks climate-air's seeded list (sensor.climate_air_seeded): the seed hands it
-its ids, a 0.3.x list in the input_text alone seeds nothing again, and after the restart and after a
-template and automation reload the ids are restored and a helper set by hand keeps its value. Talks to no other Home Assistant and always removes
-its containers.
+A second pass renders the demo home's `notices`, `climate-air`, `plants`, `weather`, `ramka` and `watchdog`
+(its inputs in examples/demo-home) from this catalog's working tree and runs them with the demo's
+fictional integration (custom_components/domosenso_demo, its states from demo.json as the dev home has
+them): the real producers judge a CO2 reading, a plant's moisture and the wind level, and their notices
+go through the hub; the Ramka's own producer (`sensor.ramka_notices`) is read by the hub, and the Ramka's
+attention sensor shows the same CO2 reading as an `air_<room>` item beside the hub's `climate-air.co2_high`.
+The watchdog judges a low battery, a sensor whose last reading is ten hours old and a watched entity that
+is missing; its `unavailable` needs at least an hour and is left to tests/test_watchdog.py. The same pass
+checks climate-air's seeded list (sensor.climate_air_seeded): the seed hands it its ids, a 0.3.x list in
+the input_text alone seeds nothing again, and after the restart and after a template and automation
+reload the ids are restored and a helper set by hand keeps its value. Talks to no other Home Assistant
+and always removes its containers.
 
     uv run tools/notices-hub-check.py
 """
@@ -118,9 +122,25 @@ UNKNOWN = 'demo-sensor.not_declared/room:workshop'
 
 # --- the second pass: the demo home's producers (SPEC-078) ---
 DEMO = ROOT / 'examples/demo-home'
-DEMO_COMPONENTS = ['notices', 'climate-air', 'plants', 'weather']
+DEMO_COMPONENTS = ['notices', 'climate-air', 'plants', 'weather', 'ramka', 'watchdog']
 CLIMATE, PLANTS, WEATHER = 'sensor.climate_air_notices', 'sensor.plants_notices', 'sensor.weather_notices'
-PRODUCERS = [CLIMATE, PLANTS, WEATHER]
+RAMKA = 'sensor.ramka_notices'
+WATCHDOG = 'sensor.watchdog_notices'
+PRODUCERS = [CLIMATE, PLANTS, WEATHER, RAMKA, WATCHDOG]
+KINDS = sorted(['climate-air.co2_high', 'plants.dry', 'weather.warning', 'weather.wind',
+                'ramka.charger', 'ramka.contact_open', 'ramka.dishwasher_rinse_aid',
+                'watchdog.silent', 'watchdog.unavailable', 'watchdog.battery_low', 'watchdog.watched'])
+KIND_INDEX = 'sensor.domosenso_notice_kinds'
+PREFIX = yaml.safe_load((DEMO / 'inputs/ramka.yaml').read_text())['prefix']
+ATTENTION, AIR_HIGH = f'sensor.{PREFIX}_attention', f'input_number.{PREFIX}_air_co2_high'
+# A fictional dishwasher the check gives the Ramka's copy of the inputs: the rinse aid rule has no delay.
+DISH = {'entity': 'sensor.check_dishwasher_state', 'claimable': 'binary_sensor.check_dishwasher_claimable',
+        'cycles': 'sensor.check_dishwasher_cycles', 'rinse_aid': 'binary_sensor.check_dishwasher_rinse_aid'}
+DISH_ID = 'ramka.dishwasher_rinse_aid/device:dishwasher'
+# The watchdog's subjects, the check's own: a battery under the limit (15 %), a measurement whose last
+# reading (`observed_at`, as the Android BLE bridge gives it) is older than the default 6 h, and a watched
+# entity that does not exist, out of its good state after a minute. No device: the subject is the entity.
+LOW_BATTERY, OLD_READING, WATCHED = 'sensor.check_battery', 'sensor.check_old_temperature', 'binary_sensor.check_receiver_scanning'
 POOR = 'input_number.climate_air_co2_poor'
 WIND_LEVEL = 'sensor.weather_wind_level'
 WIND = 'weather.wind'
@@ -129,6 +149,8 @@ WIND = 'weather.wind'
 DEMO_CONFIG = CONFIG + """domosenso_demo:
 weather:
   - platform: domosenso_demo
+frontend:
+  themes: !include_dir_merge_named themes
 """
 STARTED_SENSOR = """template:
   - triggers:
@@ -608,6 +630,17 @@ def build_demo_home(work: Path) -> tuple[Path, dict]:
     shutil.copy(DEMO / 'home.inputs.yaml', home / 'domosenso/home.inputs.yaml')
     for cid in DEMO_COMPONENTS:
         shutil.copy(DEMO / f'inputs/{cid}.yaml', home / f'domosenso/{cid}.inputs.yaml')
+    # The demo's Ramka reads the dining room's air; the check also gives it the room climate-air judges (this
+    # copy only, the demo's file is untouched), so both components look at one reading.
+    room = demo_subjects()[0]
+    ramka = yaml.safe_load((DEMO / 'inputs/ramka.yaml').read_text())
+    ramka['air'] = [{'label': 'Dining', **ramka['air']},
+                    {'label': room.get('name') or room['id'], 'room': room['id'], 'co2': room['air']['co2']}]
+    ramka.setdefault('status', {})['dishwasher'] = dict(DISH)
+    (home / 'domosenso/ramka.inputs.yaml').write_text(yaml.safe_dump(ramka, sort_keys=False, allow_unicode=True))
+    watchdog = yaml.safe_load((DEMO / 'inputs/watchdog.yaml').read_text())
+    watchdog['watch'] = [{'entity': WATCHED, 'ok': 'on', 'after': 1, 'label': 'The check receiver is not scanning'}]
+    (home / 'domosenso/watchdog.inputs.yaml').write_text(yaml.safe_dump(watchdog))
     (home / 'domosenso.yaml').write_text(yaml.safe_dump({
         'catalog': str(ROOT), 'config_dir': 'config', 'esphome_dir': 'esphome', 'targets': {},
         'home_inputs': 'domosenso/home.inputs.yaml',
@@ -616,6 +649,7 @@ def build_demo_home(work: Path) -> tuple[Path, dict]:
     (config / 'packages').mkdir(parents=True)
     (config / 'configuration.yaml').write_text(DEMO_CONFIG)
     (config / 'packages/check_started.yaml').write_text(STARTED_SENSOR)
+    (config / 'www/ramka').mkdir(parents=True)  # the Ramka's photo folder (photo_dir), empty
     shutil.copytree(DEMO / 'custom_components/domosenso_demo', config / 'custom_components/domosenso_demo',
                     ignore=shutil.ignore_patterns('__pycache__'))
     # The demo's baseline, without the plants: here the plant integration the plants package configures
@@ -626,8 +660,14 @@ def build_demo_home(work: Path) -> tuple[Path, dict]:
     attributes = {k: v for k, v in baseline['attributes'].items() if not k.startswith('plant.')}
     states[room['air']['co2']] = HIGH_CO2
     attributes[room['air']['co2']] = {'unit_of_measurement': 'ppm', 'device_class': 'carbon_dioxide'}
+    states.update({DISH['entity']: 'in_use', DISH['claimable']: 'off', DISH['cycles']: 3, DISH['rinse_aid']: 'off'})
     states[plant['sensors']['moisture']] = MOIST
     attributes[plant['sensors']['moisture']] = {'unit_of_measurement': '%', 'device_class': 'moisture'}
+    states[LOW_BATTERY] = 9
+    attributes[LOW_BATTERY] = {'unit_of_measurement': '%', 'device_class': 'battery', 'friendly_name': 'Check battery'}
+    states[OLD_READING] = 21.4
+    attributes[OLD_READING] = {'unit_of_measurement': '°C', 'device_class': 'temperature', 'state_class': 'measurement',
+                               'observed_at': (datetime.now(timezone.utc) - timedelta(hours=10)).isoformat()}
     weather = yaml.safe_load((DEMO / 'inputs/weather.yaml').read_text())['weather']
     scenes = {name: {'states': {}, 'attributes': {weather: {'wind_speed': speed}}} for name, speed in WIND_SCENES.items()}
     (config / 'demo.json').write_text(json.dumps({'baseline': {'states': states, 'attributes': attributes}, 'scenes': scenes}))
@@ -637,7 +677,8 @@ def build_demo_home(work: Path) -> tuple[Path, dict]:
     if code:
         raise Failure(f'domosenso render exited {code}:\n{out.getvalue()}')
     for needed in ('packages/notices.yaml', 'packages/climate_air.yaml', 'packages/plants.yaml', 'packages/weather.yaml',
-                   'packages/domosenso_notice_kinds.yaml', 'www/domosenso/notices/kinds.json'):
+                   'packages/ramka.yaml', 'packages/watchdog.yaml', 'packages/domosenso_notice_kinds.yaml',
+                   'www/domosenso/notices/kinds.json'):
         if not (config / needed).is_file():
             raise Failure(f'render left no {needed}')
     return config, json.loads((config / 'www/domosenso/notices/kinds.json').read_text())['kinds']
@@ -659,10 +700,11 @@ def log_lines(config: Path) -> list[str]:
 
 
 def producer_log_lines(config: Path) -> list[str]:
-    """Warnings and errors that name a producer or one of its kinds: a template that failed to render."""
-    names = [p.split('.', 1)[1] for p in PRODUCERS] + ['climate-air.co2_high', 'plants.dry', 'weather.wind', 'weather.warning']
-    return [line for line in log_lines(config) if (' ERROR ' in line or ' WARNING ' in line)
-            and any(name in line for name in names)]
+    """Errors that name a producer or one of its kinds, and warnings that name one or a template at all:
+    a template that failed to render."""
+    names = [p.split('.', 1)[1] for p in PRODUCERS] + KINDS
+    return [line for line in log_lines(config) if (' ERROR ' in line and any(name in line for name in names))
+            or (' WARNING ' in line and ('Template' in line or any(name in line for name in names)))]
 
 
 def seed_plan(config: Path) -> tuple[list, str]:
@@ -680,6 +722,12 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
     co2_id = f"climate-air.co2_high/room:{room['id']}"
     moisture, plant_key = plant['sensors']['moisture'], plant['entity'].split('.', 1)[1]
     dry_id = f'plants.dry/plant:{plant_key}'
+    battery_id, silent_id = f'watchdog.battery_low/device:{LOW_BATTERY}', f'watchdog.silent/device:{OLD_READING}'
+    watched_id = f'watchdog.watched/device:{WATCHED}'
+    attention, air_key = ATTENTION, f"air_{room['id']}"
+
+    def air_item():
+        return next((i for i in ha.attr(attention, 'items') or [] if i.get('key') == air_key), None)
 
     def set_state(entity, value, **attributes):
         ha.call(f'/api/states/{entity}', {'state': str(value), 'attributes': attributes})
@@ -692,7 +740,7 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
         ha.service('domosenso_demo', 'scenario', scene=name)
 
     # The producers start: a number of notices and a list, no template error in the log.
-    c.until('P0 the three producers evaluate at start',
+    c.until(f'P0 the {len(PRODUCERS)} producers evaluate at start',
             lambda: {p: ((ha.get(p) or {}).get('state'), type(ha.attr(p, 'notices')).__name__) for p in PRODUCERS},
             lambda v: all(state not in (None, 'unknown', 'unavailable') and state.isdigit() and kind == 'list'
                           for state, kind in v.values()), 'each a count and a notices list', timeout=90)
@@ -700,8 +748,30 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
              producer_log_lines(config)[:10])
     c.until('P0 the thresholds are seeded', lambda: (ha.get(POOR)['state'], ha.get('input_boolean.weather_wind_seeded')['state']),
             lambda v: float(v[0]) == 1200 and v[1] == 'on', 'co2 poor 1200, wind seeded', timeout=60)
-    c.until('P0 the hub reads the three producers', lambda: ha.attr(HUB, 'dropped'),
+    c.until(f'P0 the hub reads the {len(PRODUCERS)} producers', lambda: ha.attr(HUB, 'dropped'),
             lambda d: d == [], 'dropped empty', timeout=60)
+    c.until(f'P0 the index names the {len(KINDS)} kinds of {len(PRODUCERS)} producers',
+            lambda: (sorted((ha.attr(KIND_INDEX, 'kinds') or {})), sorted(ha.attr(KIND_INDEX, 'producers') or [])),
+            lambda v: v == (KINDS, sorted(PRODUCERS)), f'{len(KINDS)} kinds, producers {sorted(PRODUCERS)}', timeout=60)
+    c.result('P0 the hub carries the index (its count) and kinds.json lists the same seven kinds',
+             str(ha.attr(HUB, 'kinds_index')) == str(len(KINDS)) and sorted(kinds) == KINDS, f'kinds_index {len(KINDS)}, same kinds',
+             (ha.attr(HUB, 'kinds_index'), sorted(kinds)))
+    c.until('P0 the Ramka producer is its own: component ramka, a list', lambda: (ha.attr(RAMKA, 'component'), ha.attr(RAMKA, 'notices')),
+            lambda v: v == ('ramka', []), "component ramka, notices []", timeout=60)
+
+    # The watchdog's full pass at start: the low battery and the old reading.
+    c.until('K1 the start pass gives battery_low and silent', lambda: sorted(n.get('id') for n in produced(ha, WATCHDOG)),
+            lambda ids: battery_id in ids and silent_id in ids, f'{battery_id} and {silent_id}', timeout=60)
+    c.result('K2 the battery_low notice validates against its kind', not valid(WATCHDOG, battery_id), 'no problems',
+             valid(WATCHDOG, battery_id))
+    c.result('K2 the silent notice validates against its kind', not valid(WATCHDOG, silent_id), 'no problems',
+             valid(WATCHDOG, silent_id))
+    vars_ = ((produced_one(ha, WATCHDOG, battery_id) or {}).get('text') or {}).get('vars') or {}
+    c.result('K3 battery_low says 9 % under 15 %', (vars_.get('value'), vars_.get('limit')) == (9, 15), '(9, 15)',
+             (vars_.get('value'), vars_.get('limit')))
+    c.until('K4 the hub lists both at glance', lambda: (c.hub(battery_id), c.hub(silent_id)),
+            lambda v: all(h['attention'] == 'glance' and h['hidden'] is False for h in v), 'glance, shown')
+    battery_since = (produced_one(ha, WATCHDOG, battery_id) or {}).get('since')
 
     # climate-air's seeded list lives in a sensor; a home seeded under 0.3.x (only the input_text) is
     # not seeded again. The sensor is given one id no render knows, which the seed prunes: it then
@@ -729,16 +799,42 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
     set_state(co2, HIGH_CO2, unit_of_measurement='ppm', device_class='carbon_dioxide')
     c.until('C1 CO2 above the poor limit: one co2_high notice', lambda: [n.get('id') for n in produced(ha, CLIMATE)],
             lambda ids: ids == [co2_id], f'[{co2_id}]')
+    # The Ramka's own attention sensor shows the same reading (both limits at their default, 1200 ppm).
+    c.until('C1b the Ramka attention sensor has the air item for the same room', air_item,
+            lambda i: i and i.get('vars', {}).get('value') == HIGH_CO2 and i.get('page') == 'air',
+            f'{air_key} with the value {HIGH_CO2}', timeout=60)
+    c.result('C1b both limits at their default: the Ramka high limit and the climate-air poor limit',
+             float(ha.get(AIR_HIGH)['state']) == 1200 and float(ha.get(POOR)['state']) == 1200,
+             'ramka co2 high 1200, climate-air poor 1200',
+             (ha.get(AIR_HIGH), ha.get(POOR)))
     c.result('C2 the co2_high notice validates against its kind', not valid(CLIMATE, co2_id), 'no problems', valid(CLIMATE, co2_id))
     since = (produced_one(ha, CLIMATE, co2_id) or {}).get('since')
     c.until('C3 the hub lists it at glance, nothing dropped', lambda: (c.hub(co2_id), ha.attr(HUB, 'dropped')),
             lambda v: v[0]['attention'] == 'glance' and v[0]['hidden'] is False and v[1] == [], 'hub attention glance, dropped []')
 
     # since survives a restart (the reading is the demo's baseline, above the limit, before the start).
+    # The watched entity has been missing since the first evaluation; past its minute, the start pass after
+    # the restart reads that time back from the memory and reports it.
+    missing = ((ha.attr(WATCHDOG, 'memory') or {}).get('held') or {}).get(f'watchdog.watched/{WATCHED}')
+    c.result('K5 the missing watched entity is remembered', isinstance(missing, str), 'a time', missing)
+    if isinstance(missing, str):
+        wait = 65 - (ha_now(ha) - datetime.fromisoformat(missing)).total_seconds()
+        if wait > 0:
+            time.sleep(wait)
     restart(ha, c)
     c.until('C4 after the restart the notice keeps its since',
             lambda: ((produced_one(ha, CLIMATE, co2_id) or {}).get('since'), (c.notice(co2_id) or {}).get('since')),
-            lambda v: v == (since, since), f'since {since} in the producer and the hub', timeout=60)
+            lambda v: since is not None and v == (since, since), f'since {since} in the producer and the hub', timeout=60)
+
+    c.until('K6 after the restart the watched entity is reported', lambda: [n.get('id') for n in produced(ha, WATCHDOG)],
+            lambda ids: watched_id in ids, watched_id, timeout=60)
+    c.result('K6 the watched notice validates against its kind', not valid(WATCHDOG, watched_id), 'no problems',
+             valid(WATCHDOG, watched_id))
+    c.result('K7 battery_low keeps its since over the restart',
+             (produced_one(ha, WATCHDOG, battery_id) or {}).get('since') == battery_since, battery_since,
+             (produced_one(ha, WATCHDOG, battery_id) or {}).get('since'))
+    c.until('K8 the hub lists the watched notice', lambda: c.hub(watched_id),
+            lambda h: h['attention'] == 'glance' and h['hidden'] is False, 'glance, shown')
     run_at = lambda: ha.attr('automation.climate_air_thresholds_seed', 'last_triggered')
     c.until('S4 after the restart the seed ran again, the ids restored, the value set by hand kept',
             lambda: (run_at() is not None and datetime.fromisoformat(run_at()) >= datetime.fromisoformat(started(ha)),
@@ -786,7 +882,27 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
     c.until('W5 after the gale the notice is held',
             lambda: ((produced_one(ha, WEATHER, WIND) or {}).get('since'), sorted(ha.attr(WEATHER, 'held') or {}),
                      WIND in [n['id'] for n in c.notices()]),
-            lambda v: v == (wind_since, [WIND], True), f'since {wind_since} kept, held [{WIND}], listed by the hub')
+            lambda v: wind_since is not None and v == (wind_since, [WIND], True), f'since {wind_since} kept, held [{WIND}], listed by the hub')
+
+    # The Ramka's producer is a real one here (ng on). The tablet is charging and the dishwasher is running:
+    # no notice, and the hub reads it all the same. Then the dishwasher finishes with its rinse aid low (its
+    # rule has no delay), raising ramka.dishwasher_rinse_aid through the hub; ending the cause removes it.
+    c.until('R1 the Ramka producer is read by the hub with no notice: the tablet is charging',
+            lambda: (ha.attr(RAMKA, 'component'), ha.attr(RAMKA, 'notices'), ha.attr(HUB, 'dropped'),
+                     [n['id'] for n in c.notices() if n.get('id', '').startswith('ramka.')]),
+            lambda v: v == ('ramka', [], [], []), 'component ramka, notices [], nothing dropped, no ramka notice in the hub')
+    set_state(DISH['entity'], 'program_ended')
+    set_state(DISH['rinse_aid'], 'on')
+    c.until('R2 the dishwasher finished with its rinse aid low: ramka.dishwasher_rinse_aid',
+            lambda: [n.get('id') for n in produced(ha, RAMKA)], lambda ids: ids == [DISH_ID], f'[{DISH_ID}]')
+    c.result('R3 the ramka notice validates against its kind', not valid(RAMKA, DISH_ID), 'no problems', valid(RAMKA, DISH_ID))
+    c.until('R4 the hub lists it at glance, nothing dropped', lambda: (c.hub(DISH_ID), ha.attr(HUB, 'dropped')),
+            lambda v: v[0] is not None and v[0]['attention'] == 'glance' and v[0]['hidden'] is False and v[1] == [],
+            'hub attention glance, shown, dropped []')
+    set_state(DISH['rinse_aid'], 'off')
+    c.until('R5 the cause ends: the notice leaves the producer and the hub',
+            lambda: ([n.get('id') for n in produced(ha, RAMKA)], DISH_ID in [n['id'] for n in c.notices()]),
+            lambda v: v == ([], False), 'gone from both')
 
     # Every notice the hub shows is valid; every producer is read.
     problems = [p for n in c.notices() for p in validate_notice(n, kinds)]
@@ -847,7 +963,7 @@ def main():
         run_pass('pass 1: the hub with a stub producer', build_home, lambda ha, kinds, config: cases(ha, kinds),
                  [HUB, RECEIPTS, POLICY, 'sensor.demo_sensor_notices']),
         run_pass("pass 2: the demo home's producers", build_demo_home, demo_cases,
-                 [HUB, *PRODUCERS, WIND_LEVEL, POOR, SEEDED, LEGACY]),
+                 [HUB, *PRODUCERS, ATTENTION, WIND_LEVEL, POOR, LOW_BATTERY, OLD_READING, SEEDED, LEGACY]),
     ]
     failures, count = sum(r[1] for r in results), sum(r[2] for r in results)
     if any(r[0] for r in results):

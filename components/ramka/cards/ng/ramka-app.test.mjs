@@ -4,6 +4,11 @@ import "../testing/dom-env.mjs";
 import { registerPage, clearPages, pageOf } from "./shell/pages.js";
 import { registerSheet, clearSheets } from "./shell/sheets.js";
 import "./ramka-app.js";
+import { clearStrings, hubMode } from "./core/notices.js";
+import { makeContext } from "./core/context.js";
+import { NOTICES, NOTICES_INDEX } from "./testing/fixture-hass.mjs";
+import NOTICES_EN from "./testing/fixture-notices.en.json" with { type: "json" };
+import LEGACY_SNAPSHOT from "./testing/legacy-attention.snapshot.json" with { type: "json" };
 
 // The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
 const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
@@ -60,7 +65,8 @@ function stubPage(name, { switch: sw } = {}) {
 }
 
 // A connected app's clock timer would keep the test process alive: the last test's app leaves the page.
-after(() => document.body.replaceChildren());
+const realFetch = globalThis.fetch;
+after(() => { document.body.replaceChildren(); globalThis.fetch = realFetch; clearStrings(); });
 
 let pages;
 beforeEach(() => {
@@ -593,4 +599,197 @@ test("a page entity's change leaves the header and the rail markup alone", () =>
   app.hass = changed(app._hass, "sensor.p", "2");
   assert.equal($(app, ".top h1"), top);
   assert.equal($(app, ".rail"), rail);
+});
+
+test("the notices strings: loaded for the hub's kinds_index, again when it changes, and drawn once they arrive", async () => {
+  clearStrings();
+  const real = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async (u) => { fetched.push(String(u)); return { ok: true, json: async () => ({ ramka: {} }) }; };
+  try {
+    const config = { ...CONFIG, notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
+      notices_strings: "/local/domosenso/notices/<lang>.json" };
+    const hub = (index) => st(0, { notices: [], dropped: [], kinds_index: index });
+    const hass = hassOf({ over: { "sensor.domosenso_notices": hub(7) } });
+    const app = appOf(hass, config);
+    const before = pages.ambient.updates;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(fetched, ["/local/domosenso/notices/en.json?v=7"]);
+    assert.ok(pages.ambient.updates > before, "drawn again once the strings arrive");
+    const ctxOf = (h) => makeContext({ hass: h, config, navigate() {}, openSheet() {}, size: { w: 1180, h: 820 } });
+    assert.equal(hubMode(ctxOf(hass)), true);
+    app.hass = changed(hass, "input_text.r_page", "home");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(fetched.length, 1, "the same index: no new fetch");
+    const next = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": hub(8) } };
+    app.hass = next;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(fetched.slice(1), ["/local/domosenso/notices/en.json?v=8"]);
+    app.hass = hassOf();                                   // no hub: nothing fetched
+    assert.equal(fetched.length, 2);
+  } finally {
+    globalThis.fetch = real;
+    clearStrings();
+  }
+});
+
+// Hub mode (SPEC-078): the hub's notices with the catalog's strings (testing/fixture-*).
+const HUB_CONFIG = { ...CONFIG, notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
+  notices_strings: "/local/domosenso/notices/<lang>.json" };
+const hubState = (notices) => st(notices.filter((n) => !n.hub.hidden).length, { component: "notices", notices, dropped: [], kinds_index: NOTICES_INDEX });
+async function hubApp(notices, { ui = "dashboard", page = "home", items = [], strings = NOTICES_EN } = {}) {
+  clearStrings();
+  globalThis.fetch = async () => ({ ok: true, json: async () => strings });
+  const hass = hassOf({ ui, page, items, over: { "sensor.domosenso_notices": hubState(notices) } });
+  const app = appOf(hass, HUB_CONFIG);
+  await new Promise((r) => setTimeout(r, 0));
+  return { app, hass };
+}
+const ACTIVE = NOTICES.filter((n) => !n.hub.hidden && n.hub.attention !== "silent");
+const NOT_ACTIVE = NOTICES.filter((n) => n.hub.hidden || n.hub.attention === "silent");
+
+test("the pill and the rail dots come from the hub in hub mode", async () => {
+  stubPage("climate");
+  stubPage("plants");
+  // The attention sensor's own item is not drawn while the hub leads.
+  const { app, hass } = await hubApp(NOTICES, { items: [WIND] });
+  assert.equal($(app, ".attn .lbl").textContent, "2 alerts");
+  const dots = [...app.shadowRoot.querySelectorAll(".rail .dot")].map((b) => b.dataset.page).sort();
+  assert.deepEqual(dots, ["air", "climate"], "the pages of the active notices' first open actions; not the hidden plant's");
+  click($(app, ".attn"));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.ok($(app, '.sheet [data-part="active"]'));
+  assert.deepEqual(writes(hass), []);
+  // One active notice leads to its page.
+  const one = await hubApp([ACTIVE[0], ...NOT_ACTIVE]);
+  assert.equal($(one.app, ".attn .lbl").textContent, "Living room CO₂ 1240");
+  click($(one.app, ".attn"));
+  assert.deepEqual(writes(one.hass), [["input_text.r_page", "air"]]);
+});
+
+test("hub mode: a legacy item whose owner has no producer here is counted beside the hub's notices", async () => {
+  // The strings without climate-air: the legacy CO2 item stays; the legacy weather item does not (weather is there).
+  const { "climate-air": _, ...noAir } = NOTICES_EN;
+  const { app } = await hubApp([WIND_N], { items: [CO2, WIND], strings: noAir });
+  assert.equal($(app, ".attn .lbl").textContent, "2 alerts");
+  click($(app, ".attn"));
+  assert.deepEqual([...app.shadowRoot.querySelectorAll('.sheet [data-part="active"] .wl')].map((l) => l.dataset.key), ["weather.wind", "air_office"]);
+  assert.equal($(app, '.sheet .wl[data-key="air_office"] [data-respond]'), null, "a legacy line: no Later or Dismiss");
+  app.remove();
+  const all = await hubApp([WIND_N], { items: [CO2, WIND] });
+  assert.equal($(all.app, ".attn .lbl").textContent, "Wind 64 km/h", "every owner present: the hub only");
+  all.app.remove();
+});
+
+test("without a hub the header's markup is today's", () => {
+  const top = (app) => $(app, ".top").innerHTML.replace(/<b class="time">[^<]*<\/b>/, '<b class="time"></b>');
+  for (const config of [CONFIG, HUB_CONFIG]) {        // no notices key; the key but no hub entity
+    for (const [name, ui, items] of [["dash2", "dashboard", [CO2, WIND]], ["dash1", "dashboard", [CO2]], ["dash0", "dashboard", []], ["amb2", "ambient", [CO2, WIND]]]) {
+      const app = appOf(hassOf({ ui, items }), config);
+      assert.equal(top(app), LEGACY_SNAPSHOT[name], `${name}, notices key ${!!config.notices}`);
+      if (name === "dash2") {
+        app._openSheet("attn");
+        assert.equal($(app, ".sheet").innerHTML, LEGACY_SNAPSHOT.sheet);
+      }
+      app.remove();
+    }
+  }
+});
+
+test("the bell shows in the Dashboard header only with quiet or hidden notices and no pill; never in Ambient", async () => {
+  const quiet = await hubApp(NOT_ACTIVE);
+  assert.equal($(quiet.app, ".attn"), null);
+  const bell = $(quiet.app, ".top [data-centre]");
+  assert.ok(bell, "the bell");
+  assert.equal(bell.getAttribute("aria-label"), "Notices");
+  click(bell);
+  assert.equal($(quiet.app, ".sheet").dataset.sheet, "attn");
+  assert.ok($(quiet.app, '.sheet [data-part="hidden"]'));
+  quiet.app.remove();
+  const withPill = await hubApp(NOTICES);
+  assert.equal($(withPill.app, ".top [data-centre]"), null, "not beside a pill");
+  withPill.app.remove();
+  const ambient = await hubApp(NOT_ACTIVE, { ui: "ambient" });
+  assert.equal($(ambient.app, ".top [data-centre]"), null, "never in Ambient");
+  ambient.app.remove();
+  const none = await hubApp([]);
+  assert.equal($(none.app, ".top [data-centre]"), null, "nothing to open");
+  none.app.remove();
+  assert.equal($(appOf(hassOf({ ui: "dashboard" }), HUB_CONFIG), ".top [data-centre]"), null, "legacy mode");
+});
+
+test("the header updates when the hub entity changes", async () => {
+  const { app, hass } = await hubApp(NOTICES);
+  assert.equal($(app, ".attn .lbl").textContent, "2 alerts");
+  app.hass = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": hubState([ACTIVE[1], ...NOT_ACTIVE]) } };
+  assert.equal($(app, ".attn .lbl").textContent, "Wind 64 km/h");
+  app.hass = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": hubState(NOT_ACTIVE) } };
+  assert.equal($(app, ".attn"), null);
+  assert.ok($(app, ".top [data-centre]"));
+});
+
+// SPEC-078: "The sheet `warnings`, which both weather kinds open". A weather notice opens
+// {page: climate, sheet: warnings}.
+const warningsStub = () => registerSheet("warnings", { title: () => "Warnings", mount: (host) => { host.textContent = "warnings body"; return { entities: [], destroy() {} }; } });
+const WIND_N = ACTIVE.find((n) => n.id === "weather.wind");
+const CO2_N = ACTIVE.find((n) => n.id.startsWith("climate-air."));
+
+test("a weather notice with Climate available goes to Climate and opens the warnings over it, from the pill and the centre", async () => {
+  stubPage("climate");
+  warningsStub();
+  const { app, hass } = await hubApp([WIND_N]);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), [["input_text.r_page", "climate"]]);
+  assert.equal($(app, ".sheet").dataset.sheet, "warnings");
+  app.remove();
+  const many = await hubApp(NOTICES);
+  click($(many.app, ".attn"));
+  const button = $(many.app, '.sheet .wl[data-key="weather.wind"] .btn[data-go]');
+  assert.equal(button.textContent, "Show Climate");
+  click(button);
+  assert.deepEqual(writes(many.hass), [["input_text.r_page", "climate"]]);
+  assert.equal($(many.app, ".sheet").dataset.sheet, "warnings");
+});
+
+test("a weather notice without the Climate page (no climate rooms) opens the warnings alone", async () => {
+  warningsStub();                                            // no climate page registered or available
+  const { app, hass } = await hubApp([WIND_N]);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), []);
+  assert.equal($(app, ".sheet").dataset.sheet, "warnings");
+  app.remove();
+  const many = await hubApp(NOTICES);
+  click($(many.app, ".attn"));
+  const button = $(many.app, '.sheet .wl[data-key="weather.wind"] .btn[data-open]');
+  assert.equal(button.textContent, "Details");
+  assert.equal(button.dataset.go, undefined);
+  click(button);
+  assert.deepEqual(writes(many.hass), []);
+  assert.equal($(many.app, ".sheet").dataset.sheet, "warnings");
+});
+
+test("a notice whose page is not available and that has no sheet: no Show button; alone in the pill it opens the centre", async () => {
+  const lost = { ...CO2_N, actions: [{ id: "open", type: "open", page: "status" }] };   // status not registered
+  const { app, hass } = await hubApp([lost]);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), []);
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.equal($(app, `.sheet .wl[data-key="${lost.id}"] .btn[data-go], .sheet .wl[data-key="${lost.id}"] .btn[data-open]`), null);
+  assert.ok($(app, `.sheet .wl[data-key="${lost.id}"] [data-respond]`), "its responses stay");
+});
+
+test("the centre's title follows the mode when it flips while the sheet is open", async () => {
+  clearStrings();
+  let release;
+  globalThis.fetch = () => new Promise((r) => { release = () => r({ ok: true, json: async () => NOTICES_EN }); });
+  const app = appOf(hassOf({ ui: "dashboard", items: [CO2, WIND], over: { "sensor.domosenso_notices": hubState(NOTICES) } }), HUB_CONFIG);
+  click($(app, ".attn"));
+  assert.equal($(app, ".sheet .sh b").textContent, "Needs attention");
+  assert.equal($(app, ".sheet .sh span").textContent, "in the order it started");
+  release();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.equal($(app, ".sheet .sh b").textContent, "Notices");
+  assert.equal($(app, ".sheet .sh span").textContent, "");
+  assert.ok($(app, '.sheet [data-part="active"]'));
 });
