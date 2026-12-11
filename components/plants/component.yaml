@@ -71,7 +71,7 @@ provides:
   entities:
     - {id: "plant.<plant>", stability: stable, note: "state ok or problem; attributes moisture, conductivity, brightness, temperature, problem; from 0.3.0 domosenso_plant, domosenso_room, domosenso_bands, entity_picture (with photo)"}
     - {id: "sensor.<plant>_{moisture,conductivity,illuminance,temperature,battery}", stability: stable}
-    - {id: "sensor.<plant>_moisture", quantity: soil_moisture, subject: plant, stability: stable, note: "%, the soil moisture the plants.dry notice judges (the plant's moisture sensor)"}
+    - {id: "sensor.<plant>_moisture", quantity: soil_moisture, subject: plant, stability: stable, note: "%, the soil moisture the plants.dry notice judges: the sensor named by the plant's sensors.moisture (default sensor.<plant>_moisture; sensor.<plant>_reading_moisture with sources)"}
     - {id: "sensor.<plant>_reading_{moisture,conductivity,illuminance,temperature}", stability: stable, note: "Opt-in numeric measurement with a stable ID across provider changes"}
     - {id: "sensor.<plant>_reading_status", stability: additive-only, note: "Opt-in metadata with readings by metric including last valid HA report at, value and availability"}
     - {id: "plant.<plant> attributes domosenso_reading_status and domosenso_legacy_moisture_history", stability: additive-only}

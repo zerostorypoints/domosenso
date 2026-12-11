@@ -382,11 +382,49 @@ def test_since_comes_from_started(tmp_path):
     assert started == {"climate-air.co2_high/room:living_room": earlier, "climate-air.co2_high/room:workshop": STAMP}
 
 
-@pytest.mark.parametrize("stored", [None, "garbage", ["a"], {"climate-air.co2_high/room:living_room": "not a time"}])
+LIVING = "climate-air.co2_high/room:living_room"
+
+
+@pytest.mark.parametrize("stored", [None, "garbage", ["a"], {LIVING: "not a time"}, {LIVING: "2026-12-10T08:15:00"},
+                                    {LIVING: 5}, {LIVING: ["2026-12-10T08:15:00+01:00"]}],
+                         ids=["none", "garbage", "list", "not a time", "naive time", "number", "list entry"])
 def test_nothing_restored_wrongly_fails_the_producer(tmp_path, stored):
+    # A restored start counts only as a time with a zone, as the notice schema requires; else it is now.
     states = {"sensor.living_room_co2": ("1500", {}), POOR: ("1200", {})}
-    _, notices, _ = _produce(_package(tmp_path, AIR_HOME), states, entity("1", {"started": stored}))
-    assert [n["since"] for n in notices] == [STAMP]
+    _, notices, started = _produce(_package(tmp_path, AIR_HOME), states, entity("1", {"started": stored}))
+    assert [n["since"] for n in notices] == [STAMP] and started == {LIVING: STAMP}
+    assert validate_notice(notices[0], _kinds()) == []
+
+
+@pytest.mark.parametrize("earlier", ["2026-12-10T08:15:00+01:00", "2026-12-10T07:15:00Z", "2026-12-10T08:15:00.123456+01:00"])
+def test_a_restored_zoned_time_is_kept(tmp_path, earlier):
+    states = {"sensor.living_room_co2": ("1500", {}), POOR: ("1200", {})}
+    _, notices, started = _produce(_package(tmp_path, AIR_HOME), states, entity("1", {"started": {LIVING: earlier}}))
+    assert [n["since"] for n in notices] == [earlier] and started == {LIVING: earlier}
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown"])
+def test_started_survives_a_reading_that_is_not_a_number(tmp_path, reading):
+    package = _package(tmp_path, AIR_HOME)
+    earlier = "2026-12-10T08:15:00+01:00"
+    this = entity("1", {"started": {LIVING: earlier}})
+    # A dropout, or a sensor still unavailable at the first evaluation after a restart: no notice, the start stays.
+    states = {"sensor.living_room_co2": (reading, {}), POOR: ("1200", {})}
+    assert _produce(package, states, this) == (0, [], {LIVING: earlier})
+    # Back above the limit: the notice comes back with its old since.
+    states["sensor.living_room_co2"] = ("1500", {})
+    _, notices, _ = _produce(package, states, entity("0", {"started": {LIVING: earlier}}))
+    assert [n["since"] for n in notices] == [earlier]
+    # A start that is not a time with a zone is not kept while the reading is not a number.
+    states["sensor.living_room_co2"] = (reading, {})
+    assert _produce(package, states, entity("1", {"started": {LIVING: "2026-12-10T08:15:00"}})) == (0, [], {})
+
+
+@pytest.mark.parametrize("reading", ["1200", "900"])
+def test_a_numeric_reading_at_or_below_the_limit_drops_the_start(tmp_path, reading):
+    states = {"sensor.living_room_co2": (reading, {}), POOR: ("1200", {})}
+    this = entity("1", {"started": {LIVING: "2026-12-10T08:15:00+01:00"}})
+    assert _produce(_package(tmp_path, AIR_HOME), states, this) == (0, [], {})
 
 
 def test_the_producer_is_kept_out_of_the_recorder(tmp_path):
