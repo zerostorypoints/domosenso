@@ -44,5 +44,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "dry": {
+      "title": "{plant} needs water",
+      "body": "{plant} ({room}): soil moisture {value} %, below its minimum of {limit} %. Water it.",
+      "short": "{plant} {value} %"
+    }
   }
 }

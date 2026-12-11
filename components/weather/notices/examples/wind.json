@@ -1,0 +1,25 @@
+{
+  "notice": 1,
+  "id": "weather.wind",
+  "kind": "weather.wind",
+  "class": "condition",
+  "subject": {"type": "home", "key": "home"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T14:05:00.104118+01:00",
+  "updated": "2026-12-10T15:20:00.002917+01:00",
+  "time": {"stale_after": "2026-12-10T15:30:00.002917+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "weather.wind",
+  "because": ["gale"],
+  "text": {
+    "title_key": "notice.wind.title",
+    "body_key": "notice.wind.body",
+    "short_key": "notice.wind.short",
+    "vars": {"value": 68}
+  },
+  "facts": [{"role": "wind", "quantity": "wind", "value": 67.5, "unit": "km/h", "entity": "sensor.weather_wind_level"}],
+  "actions": [{"id": "open", "type": "open", "page": "climate", "sheet": "warnings"}]
+}

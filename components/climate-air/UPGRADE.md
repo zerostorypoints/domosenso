@@ -3,6 +3,27 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.4.0 (2026-12-11): CO₂ above the poor limit as a home notice
+
+climate-air raises its first home notice (SPEC-076, SPEC-078). It declares the kind
+`climate-air.co2_high` in `notices.yaml` (stability `experimental`) with its `notice.co2_high.*`
+texts in English, German and Polish. The package gains `sensor.climate_air_notices`, the producer
+the notices hub reads. It holds one notice per room whose CO₂ reading is above
+`input_number.climate_air_co2_poor`, at attention `glance` and severity `warning`, and it opens
+the Ramka's Air page. A reading or limit that is not a number raises nothing. The sensor is always
+rendered. Without the home inputs, or without a room whose `air` names `co2`, its list is empty. It
+is excluded from the Recorder. No other entity changes.
+
+The notice follows climate-air's own limit (default 1200 ppm), not the Ramka's
+`input_number.<p>_air_co2_high`: a home that changed one of the two sees the notice and the Ramka's
+own attention item at different values.
+
+### What a home does
+
+- `update`, `render` and deploy. Without the `notices` component nothing reads the new sensor.
+- A home with the hub that wants the notice at the Ramka's value sets
+  `input_number.climate_air_co2_poor` to it.
+
 ## 0.3.2 (2026-12-10): entities say what they measure
 
 The manifest's `provides.entities` now carry `quantity` and `subject` (SPEC-076): the room

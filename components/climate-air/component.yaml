@@ -2,7 +2,7 @@
 # a Ruuvi Air or CO2 alone from an M5Stack Unit CO2L; from 0.2.0 a package with whole-home figures
 # (SPEC-004).
 id: climate-air
-version: 0.3.2
+version: 0.4.0
 summary: Temperature and humidity per room from Tapo sensors; CO2, fine dust, VOC and NOx from a Ruuvi Air, or CO2 alone from an M5Stack Unit CO2L
 description_key: meta.description
 photo: null
@@ -63,6 +63,10 @@ assistant:
   definition: assistant.yaml
   bindings: templates/assistant-bindings.yaml.j2
 
+notices:                        # the kinds of notice this component raises (SPEC-076, SPEC-078)
+  version: 1
+  definition: notices.yaml
+
 artifacts:
   templates:
     - templates/assistant-bindings.yaml.j2
@@ -95,6 +99,8 @@ provides:
     - {id: sensor.most_humid_room, unique_id: climate_most_humid_room, stability: additive-only, note: "the room's label, '—' when no room has a value"}
     - {id: sensor.lowest_sensor_battery, unique_id: climate_lowest_sensor_battery, stability: stable, note: "%, with a battery on any room"}
     - {id: binary_sensor.bathroom_humidity_high, unique_id: climate_bathroom_humidity_high, stability: stable, note: "with a bathroom room"}
+    # The notices producer (0.4.0, SPEC-078), always rendered; the hub reads it. Kept out of the recorder.
+    - {id: sensor.climate_air_notices, unique_id: climate_air_notices, stability: additive-only, note: "state the number of notices; attributes component (climate-air), notices (climate-air.co2_high per room whose CO2 is above input_number.climate_air_co2_poor; an empty list without the thresholds), started (the producer's own bookkeeping, not a contract)"}
     # Thresholds (with the home inputs): helpers, the seed and the reset script.
     - {id: "input_number.climate_air_<room>_{temp_low,temp_high}", stability: additive-only, feature: thresholds, note: "°C, per room with climate"}
     - {id: "input_number.climate_air_<room>_{humidity_low,humidity_high}", stability: additive-only, feature: thresholds, note: "%, per room with humidity"}

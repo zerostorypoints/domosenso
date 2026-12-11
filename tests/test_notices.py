@@ -1065,3 +1065,38 @@ def test_the_notice_id_and_timestamp_patterns_are_equal_in_notice_and_receipt():
     assert notice["notice_id"] == receipt["notice_id"]
     assert notice["timestamp"] == receipt["timestamp"]
     assert schema("notice")["properties"]["id"] == schema("receipt")["properties"]["id"] == {"$ref": "#/$defs/notice_id"}
+
+
+# --- the catalog's producers (SPEC-078): every kind a component declares has an example that validates ---
+
+def _declared_kinds():
+    found = []
+    for path in sorted((REPO / "components").glob("*/component.yaml")):
+        manifest = yaml.safe_load(path.read_text())
+        if "notices" in manifest:
+            kinds = load_notices(path.parent, manifest, REPO)
+            found += [(path.parent, kind_id, kinds) for kind_id in kinds]
+    return found
+
+
+def test_every_declared_kind_has_an_example_that_validates():
+    seen = set()
+    for component, kind_id, kinds in _declared_kinds():
+        examples = [json.loads(f.read_text()) for f in sorted((component / "notices/examples").glob("*.json"))]
+        mine = [e for e in examples if e.get("kind") == kind_id]
+        assert mine, f"{component.name}: no example notice of {kind_id} in notices/examples/"
+        for example in mine:
+            assert validate_notice(example, kinds) == [], example["id"]
+        seen.add(kind_id)
+    assert {"climate-air.co2_high", "plants.dry", "weather.warning", "weather.wind"} <= seen
+
+
+def test_the_climate_air_co2_example_is_the_producers_shape():
+    example = json.loads((REPO / "components/climate-air/notices/examples/co2_high.json").read_text())
+    assert example["id"] == "climate-air.co2_high/room:living_room"
+    assert (example["class"], example["severity"], example["attention"], example["certainty"]) == (
+        "condition", "warning", "glance", "observed")
+    assert example["group"] == "climate-air.co2_high"
+    assert set(example["text"]["vars"]) == {"room", "value", "limit"}
+    assert {f["role"] for f in example["facts"]} == {"co2", "limit"}
+    assert example["actions"] == [{"id": "open", "type": "open", "page": "air"}]

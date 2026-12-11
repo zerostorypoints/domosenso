@@ -3,6 +3,24 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## First producers of notices (SPEC-078, development)
+
+climate-air 0.4.0, plants 0.7.0 and weather 0.4.0 each gain one sensor that carries the notices the
+component raises from its own readings and limits:
+
+- `sensor.climate_air_notices`: `climate-air.co2_high` per room whose CO2 is above
+  `input_number.climate_air_co2_poor`.
+- `sensor.plants_notices`: `plants.dry` per plant in soil whose moisture is below its `min_moisture`.
+- `sensor.weather_notices`: `weather.wind` while the wind level is `strong` or `gale`, and
+  `weather.warning` for an official warning when the home has the `warnings` input. Both stay 15
+  minutes after their cause ends.
+
+No existing entity, helper, notification or automation changes. A home without the `notices`
+component has three more sensors and nothing else; with it, `sensor.domosenso_notices` lists these
+notices. The CO2 notice uses climate-air's limit, not the Ramka's `input_number.<prefix>_air_co2_high`:
+a home that set the two apart sees the notice and the Ramka's attention entry at different readings
+until the Ramka reads the hub. A home has nothing to do beyond `update`.
+
 ## Notices hub (SPEC-077, development)
 
 A new component, `notices`, which a home adds with `domosenso add notices`: `sensor.domosenso_notices`,

@@ -1,0 +1,352 @@
+# The weather package rendered before the notices producer (0.3.0), for tests/test_weather_render.py:
+# the producer is added beside these blocks and must leave them as they were.
+full:
+  automation:
+  - actions:
+    - action: input_number.set_value
+      data:
+        value: 29
+      target:
+        entity_id: input_number.weather_wind_breezy
+    - action: input_number.set_value
+      data:
+        value: 39
+      target:
+        entity_id: input_number.weather_wind_strong
+    - action: input_number.set_value
+      data:
+        value: 62
+      target:
+        entity_id: input_number.weather_wind_gale
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.weather_wind_seeded
+    alias: Weather wind thresholds seed
+    conditions:
+    - condition: state
+      entity_id: input_boolean.weather_wind_seeded
+      state: 'off'
+    description: 'Start or automation reload: give the wind thresholds their defaults once; a value a person set stays.'
+    id: weather_wind_thresholds_seed
+    mode: single
+    triggers:
+    - event: start
+      trigger: homeassistant
+    - event_type: automation_reloaded
+      trigger: event
+  command_line:
+  - sensor:
+      command: python3 /config/shell/weather_warnings.py "switzerland" "Lakeside" "en"
+      command_timeout: 30
+      icon: mdi:alert-outline
+      json_attributes:
+      - warnings
+      name: Weather warnings
+      scan_interval: 900
+      unique_id: weather_warnings
+      value_template: '{{ value_json.count }}'
+  input_boolean:
+    weather_wind_seeded:
+      icon: mdi:check-all
+      name: Wind thresholds seeded
+  input_number:
+    weather_wind_breezy:
+      icon: mdi:weather-windy
+      max: 120
+      min: 10
+      mode: box
+      name: Wind breezy from
+      step: 1
+      unit_of_measurement: km/h
+    weather_wind_gale:
+      icon: mdi:weather-windy-variant
+      max: 120
+      min: 10
+      mode: box
+      name: Wind gale from
+      step: 1
+      unit_of_measurement: km/h
+    weather_wind_strong:
+      icon: mdi:weather-windy
+      max: 120
+      min: 10
+      mode: box
+      name: Wind strong from
+      step: 1
+      unit_of_measurement: km/h
+  rest:
+  - resource_template: https://api.open-meteo.com/v1/forecast?latitude={{ state_attr('zone.home', 'latitude') | round(2) }}&longitude={{ state_attr('zone.home', 'longitude') | round(2) }}&current=wind_gusts_10m&daily=wind_gusts_10m_max&forecast_days=3&timezone=auto&wind_speed_unit=kmh
+    scan_interval: 900
+    sensor:
+    - icon: mdi:weather-windy-variant
+      json_attributes:
+      - daily
+      name: Weather wind gust
+      state_class: measurement
+      unique_id: weather_wind_gust
+      unit_of_measurement: km/h
+      value_template: '{{ value_json.current.wind_gusts_10m | float(none) }}'
+    timeout: 20
+  script:
+    weather_wind_thresholds_reset:
+      alias: Weather wind thresholds reset
+      description: Set the wind thresholds back to their defaults.
+      mode: single
+      sequence:
+      - action: input_number.set_value
+        data:
+          value: 29
+        target:
+          entity_id: input_number.weather_wind_breezy
+      - action: input_number.set_value
+        data:
+          value: 39
+        target:
+          entity_id: input_number.weather_wind_strong
+      - action: input_number.set_value
+        data:
+          value: 62
+        target:
+          entity_id: input_number.weather_wind_gale
+  template:
+  - sensor:
+    - attributes:
+        bearing: '{{ state_attr(''weather.home'', ''wind_bearing'') }}'
+        below_since: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw
+          = state_attr(''weather.home'', ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1)
+          if raw is number else none -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none
+          -%} {%- if gust is none and states(''sensor.weather_wind_gust'') | is_number -%}{%- set gust = states(''sensor.weather_wind_gust'') | float | round(1) -%}{%- endif -%} {%- set candidates = [speed,
+          (gust / 1.5) if gust is not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'')
+          | float(29), states(''input_number.weather_wind_strong'') | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in
+          order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor
+          -%} {%- set since = this.attributes.get(''below_since'') if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since
+          is not none and (now() - as_datetime(since)).total_seconds() >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ none if new != pi or not low else (since or now().isoformat())
+          }}'
+        direction: '{%- set b = state_attr(''weather.home'', ''wind_bearing'') -%} {{ [''N'', ''NE'', ''E'', ''SE'', ''S'', ''SW'', ''W'', ''NW''][((b | float + 22.5) // 45) | int % 8] if b is number else
+          none }}'
+        gust: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+          ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none
+          -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- if gust is none and
+          states(''sensor.weather_wind_gust'') | is_number -%}{%- set gust = states(''sensor.weather_wind_gust'') | float | round(1) -%}{%- endif -%} {%- set candidates = [speed, (gust / 1.5) if gust is
+          not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'') | float(29), states(''input_number.weather_wind_strong'')
+          | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in order else ''calm'' -%} {%- set pi = order.index(prev) -%}
+          {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor -%} {%- set since = this.attributes.get(''below_since'')
+          if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since is not none and (now() - as_datetime(since)).total_seconds()
+          >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ gust }}'
+        judged: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+          ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none
+          -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- if gust is none and
+          states(''sensor.weather_wind_gust'') | is_number -%}{%- set gust = states(''sensor.weather_wind_gust'') | float | round(1) -%}{%- endif -%} {%- set candidates = [speed, (gust / 1.5) if gust is
+          not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'') | float(29), states(''input_number.weather_wind_strong'')
+          | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in order else ''calm'' -%} {%- set pi = order.index(prev) -%}
+          {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor -%} {%- set since = this.attributes.get(''below_since'')
+          if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since is not none and (now() - as_datetime(since)).total_seconds()
+          >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ judged | round(1) if judged is not none else none }}'
+        speed: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+          ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none
+          -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- if gust is none and
+          states(''sensor.weather_wind_gust'') | is_number -%}{%- set gust = states(''sensor.weather_wind_gust'') | float | round(1) -%}{%- endif -%} {%- set candidates = [speed, (gust / 1.5) if gust is
+          not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'') | float(29), states(''input_number.weather_wind_strong'')
+          | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in order else ''calm'' -%} {%- set pi = order.index(prev) -%}
+          {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor -%} {%- set since = this.attributes.get(''below_since'')
+          if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since is not none and (now() - as_datetime(since)).total_seconds()
+          >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ speed }}'
+      availability: '{{ state_attr(''weather.home'', ''wind_speed'') is number and is_state(''input_boolean.weather_wind_seeded'', ''on'') }}'
+      default_entity_id: sensor.weather_wind_level
+      icon: mdi:weather-windy
+      name: Weather wind level
+      state: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+        ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none -%}
+        {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- if gust is none and states(''sensor.weather_wind_gust'')
+        | is_number -%}{%- set gust = states(''sensor.weather_wind_gust'') | float | round(1) -%}{%- endif -%} {%- set candidates = [speed, (gust / 1.5) if gust is not none else none] | reject(''none'')
+        | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'') | float(29), states(''input_number.weather_wind_strong'') |
+        float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%-
+        set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor -%} {%- set since = this.attributes.get(''below_since'') if this
+        is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since is not none and (now() - as_datetime(since)).total_seconds() >= 900
+        -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ [''calm'', ''breezy'', ''strong'', ''gale''][new] }}'
+      unique_id: weather_wind_level
+    triggers:
+    - event: start
+      trigger: homeassistant
+    - event_type: event_template_reloaded
+      trigger: event
+    - entity_id:
+      - weather.home
+      - input_number.weather_wind_breezy
+      - input_number.weather_wind_strong
+      - input_number.weather_wind_gale
+      - input_boolean.weather_wind_seeded
+      - sensor.weather_wind_gust
+      trigger: state
+    - minutes: /1
+      trigger: time_pattern
+  - binary_sensor:
+    - default_entity_id: binary_sensor.weather_warning
+      delay_off:
+        minutes: 15
+      device_class: safety
+      icon: mdi:alert
+      name: Weather warning
+      state: '{{ states(''sensor.weather_wind_level'') in [''strong'', ''gale''] or states(''sensor.weather_warnings'') | int(0) > 0 }}'
+      unique_id: weather_warning
+plain:
+  automation:
+  - actions:
+    - action: input_number.set_value
+      data:
+        value: 29
+      target:
+        entity_id: input_number.weather_wind_breezy
+    - action: input_number.set_value
+      data:
+        value: 39
+      target:
+        entity_id: input_number.weather_wind_strong
+    - action: input_number.set_value
+      data:
+        value: 62
+      target:
+        entity_id: input_number.weather_wind_gale
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.weather_wind_seeded
+    alias: Weather wind thresholds seed
+    conditions:
+    - condition: state
+      entity_id: input_boolean.weather_wind_seeded
+      state: 'off'
+    description: 'Start or automation reload: give the wind thresholds their defaults once; a value a person set stays.'
+    id: weather_wind_thresholds_seed
+    mode: single
+    triggers:
+    - event: start
+      trigger: homeassistant
+    - event_type: automation_reloaded
+      trigger: event
+  input_boolean:
+    weather_wind_seeded:
+      icon: mdi:check-all
+      name: Wind thresholds seeded
+  input_number:
+    weather_wind_breezy:
+      icon: mdi:weather-windy
+      max: 120
+      min: 10
+      mode: box
+      name: Wind breezy from
+      step: 1
+      unit_of_measurement: km/h
+    weather_wind_gale:
+      icon: mdi:weather-windy-variant
+      max: 120
+      min: 10
+      mode: box
+      name: Wind gale from
+      step: 1
+      unit_of_measurement: km/h
+    weather_wind_strong:
+      icon: mdi:weather-windy
+      max: 120
+      min: 10
+      mode: box
+      name: Wind strong from
+      step: 1
+      unit_of_measurement: km/h
+  script:
+    weather_wind_thresholds_reset:
+      alias: Weather wind thresholds reset
+      description: Set the wind thresholds back to their defaults.
+      mode: single
+      sequence:
+      - action: input_number.set_value
+        data:
+          value: 29
+        target:
+          entity_id: input_number.weather_wind_breezy
+      - action: input_number.set_value
+        data:
+          value: 39
+        target:
+          entity_id: input_number.weather_wind_strong
+      - action: input_number.set_value
+        data:
+          value: 62
+        target:
+          entity_id: input_number.weather_wind_gale
+  template:
+  - sensor:
+    - attributes:
+        bearing: '{{ state_attr(''weather.home'', ''wind_bearing'') }}'
+        below_since: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw
+          = state_attr(''weather.home'', ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1)
+          if raw is number else none -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none
+          -%} {%- set candidates = [speed, (gust / 1.5) if gust is not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'')
+          | float(29), states(''input_number.weather_wind_strong'') | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in
+          order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor
+          -%} {%- set since = this.attributes.get(''below_since'') if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since
+          is not none and (now() - as_datetime(since)).total_seconds() >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ none if new != pi or not low else (since or now().isoformat())
+          }}'
+        direction: '{%- set b = state_attr(''weather.home'', ''wind_bearing'') -%} {{ [''N'', ''NE'', ''E'', ''SE'', ''S'', ''SW'', ''W'', ''NW''][((b | float + 22.5) // 45) | int % 8] if b is number else
+          none }}'
+        gust: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+          ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none
+          -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- set candidates = [speed,
+          (gust / 1.5) if gust is not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'')
+          | float(29), states(''input_number.weather_wind_strong'') | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in
+          order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor
+          -%} {%- set since = this.attributes.get(''below_since'') if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since
+          is not none and (now() - as_datetime(since)).total_seconds() >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ gust }}'
+        judged: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+          ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none
+          -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- set candidates = [speed,
+          (gust / 1.5) if gust is not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'')
+          | float(29), states(''input_number.weather_wind_strong'') | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in
+          order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor
+          -%} {%- set since = this.attributes.get(''below_since'') if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since
+          is not none and (now() - as_datetime(since)).total_seconds() >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ judged | round(1) if judged is not none else none
+          }}'
+        speed: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+          ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none
+          -%} {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- set candidates = [speed,
+          (gust / 1.5) if gust is not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'')
+          | float(29), states(''input_number.weather_wind_strong'') | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in
+          order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor
+          -%} {%- set since = this.attributes.get(''below_since'') if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since
+          is not none and (now() - as_datetime(since)).total_seconds() >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ speed }}'
+      availability: '{{ state_attr(''weather.home'', ''wind_speed'') is number and is_state(''input_boolean.weather_wind_seeded'', ''on'') }}'
+      default_entity_id: sensor.weather_wind_level
+      icon: mdi:weather-windy
+      name: Weather wind level
+      state: '{%- set order = [''calm'', ''breezy'', ''strong'', ''gale''] -%} {%- set factors = {''km/h'': 1, ''m/s'': 3.6, ''mph'': 1.609344, ''kn'': 1.852, ''ft/s'': 1.09728} -%} {%- set raw = state_attr(''weather.home'',
+        ''wind_speed'') -%} {%- set unit = state_attr(''weather.home'', ''wind_speed_unit'') or ''km/h'' -%} {%- set speed = (raw | float * factors.get(unit, 1)) | round(1) if raw is number else none -%}
+        {%- set graw = state_attr(''weather.home'', ''wind_gust_speed'') -%} {%- set gust = (graw | float * factors.get(unit, 1)) | round(1) if graw is number else none -%} {%- set candidates = [speed,
+        (gust / 1.5) if gust is not none else none] | reject(''none'') | list -%} {%- set judged = candidates | max if candidates else none -%} {%- set t = [0, states(''input_number.weather_wind_breezy'')
+        | float(29), states(''input_number.weather_wind_strong'') | float(39), states(''input_number.weather_wind_gale'') | float(62)] -%} {%- set prev = this.state if this is defined and this.state in
+        order else ''calm'' -%} {%- set pi = order.index(prev) -%} {%- set ns = namespace(up = 0) -%} {%- for i in range(1, 4) if judged is not none and judged >= t[i] -%}{%- set ns.up = i -%}{%- endfor
+        -%} {%- set since = this.attributes.get(''below_since'') if this is defined else none -%} {%- set low = judged is not none and pi > 0 and judged < t[pi] * 0.9 -%} {%- set waited = low and since
+        is not none and (now() - as_datetime(since)).total_seconds() >= 900 -%} {%- set new = ns.up if ns.up >= pi else (pi - 1 if waited else pi) -%} {{ [''calm'', ''breezy'', ''strong'', ''gale''][new]
+        }}'
+      unique_id: weather_wind_level
+    triggers:
+    - event: start
+      trigger: homeassistant
+    - event_type: event_template_reloaded
+      trigger: event
+    - entity_id:
+      - weather.home
+      - input_number.weather_wind_breezy
+      - input_number.weather_wind_strong
+      - input_number.weather_wind_gale
+      - input_boolean.weather_wind_seeded
+      trigger: state
+    - minutes: /1
+      trigger: time_pattern
+  - binary_sensor:
+    - default_entity_id: binary_sensor.weather_warning
+      delay_off:
+        minutes: 15
+      device_class: safety
+      icon: mdi:alert
+      name: Weather warning
+      state: '{{ states(''sensor.weather_wind_level'') in [''strong'', ''gale''] }}'
+      unique_id: weather_warning
