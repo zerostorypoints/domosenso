@@ -68,7 +68,14 @@
    "page": false
   },
   "plants": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "plants.dry",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "pocket": {

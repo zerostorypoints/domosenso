@@ -1,11 +1,15 @@
 """The plants component's package (SPEC-022): what the Ramka reads off each plant, the derived
 sensors and the watch for a new sensor in a pot."""
+import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 import yaml
 
 from domosenso_render import RenderError, render_component
+from notices import load_notices, validate_notice
+from test_notices_hub import NOW, entity, evaluate  # the hub's Home Assistant template harness
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -261,7 +265,8 @@ def test_only_hydroculture_plants_render_valid_yaml(tmp_path):
     package, _ = render_plants(tmp_path, [HYDRO])
     assert all(block for block in package["template"])
     assert not any(a["id"] == "plants_water_reminder" for a in package["automation"])
-    assert set(template_sensors(package)) == {"plants_unplaced_in_soil"}
+    # The notices producer is always rendered (SPEC-078), with an empty list here.
+    assert set(template_sensors(package)) == {"plants_unplaced_in_soil", "plants_notices"}
 
 
 @pytest.mark.parametrize("change, error", [
@@ -283,3 +288,151 @@ def test_hydroculture_with_sources_keeps_the_stable_readings(tmp_path):
         "brightness": "sensor.dragon_tree_reading_illuminance",
         "temperature": "sensor.dragon_tree_reading_temperature"}
     assert "dragon_tree_reading_moisture" in template_sensors(package)
+
+
+# The producer of home notices (SPEC-078): plants.dry per plant in soil below its own min_moisture.
+
+NOTICES = "sensor.plants_notices"
+PALM = {"entity": "plant.palm", "label": "Living room", "name": "Palm", "min_moisture": 25,
+        "sensors": {"moisture": "sensor.palm_pot_moisture", "conductivity": "sensor.palm_pot_conductivity",
+                    "brightness": "sensor.palm_pot_illuminance", "temperature": "sensor.palm_pot_temperature"}}
+STAMP = NOW.isoformat()
+DRY_ID = "plants.dry/plant:"
+
+
+def _producer(package):
+    found = [(block, sensor) for block in package["template"] for sensor in block.get("sensor", [])
+             if sensor.get("unique_id") == "plants_notices"]
+    assert len(found) == 1
+    return found[0]
+
+
+def _produce(package, states, this=None, stamp=STAMP):
+    """One evaluation of the producer: (state, notices, started) as Home Assistant stores them."""
+    _, sensor = _producer(package)
+    values = dict(this=this if this is not None else entity(), stamp=stamp)
+    return (evaluate(sensor["state"], NOW, states, **values),
+            evaluate(sensor["attributes"]["notices"], NOW, states, **values),
+            evaluate(sensor["attributes"]["started"], NOW, states, **values))
+
+
+def _kinds():
+    manifest = yaml.safe_load((REPO / "components/plants/component.yaml").read_text(encoding="utf-8"))
+    return load_notices(REPO / "components/plants", manifest, REPO)
+
+
+def test_the_producer_judges_each_plant_in_soil_against_its_own_minimum(tmp_path):
+    package, _ = render_plants(tmp_path, [HYDRO, SOIL, PALM])
+    block, sensor = _producer(package)
+    assert sensor["default_entity_id"] == NOTICES
+    assert sensor["attributes"]["component"] == "plants"
+    assert {"trigger": "homeassistant", "event": "start"} in block["triggers"]
+    assert {"trigger": "time_pattern", "minutes": "/1"} in block["triggers"]
+    watched = [t for t in block["triggers"] if t["trigger"] == "state"]
+    assert len(watched) == 1 and set(watched[0]["entity_id"]) == {"sensor.fern_moisture", "sensor.palm_pot_moisture"}
+    text = yaml.safe_dump(block)
+    named = set(re.findall(r"\b(?:sensor|binary_sensor|input_number|input_text|input_boolean|plant|weather|"
+                           r"automation|script|switch|light|cover)\.[a-z0-9_]+", text))
+    assert named - {NOTICES} == {"sensor.fern_moisture", "sensor.palm_pot_moisture", "plant.fern", "plant.palm"}
+    # The fern (minimum 15) is above its limit at 20; the palm (minimum 25) is below its own at 20.
+    states = {"sensor.fern_moisture": ("20", {}), "sensor.palm_pot_moisture": ("20.4", {})}
+    state, notices, started = _produce(package, states)
+    assert state == 1 and [n["id"] for n in notices] == [DRY_ID + "palm"]
+    notice = notices[0]
+    assert notice["subject"] == {"type": "plant", "key": "palm"}
+    assert (notice["severity"], notice["attention"], notice["certainty"], notice["group"]) == (
+        "info", "glance", "observed", "plants.dry")
+    assert notice["text"]["vars"] == {"plant": "Palm", "room": "Living room", "value": 20, "limit": 25}
+    assert notice["updated"] == STAMP and notice["since"] == STAMP
+    assert notice["time"]["stale_after"] == (NOW + timedelta(minutes=10)).isoformat()
+    assert {f["role"]: f.get("entity") for f in notice["facts"]} == {
+        "moisture": "sensor.palm_pot_moisture", "limit": "plant.palm"}
+    assert started == {DRY_ID + "palm": STAMP}
+    assert validate_notice(notice, _kinds()) == []
+    # Both below their own minimum.
+    states["sensor.fern_moisture"] = ("10", {})
+    state, notices, _ = _produce(package, states)
+    assert state == 2 and [n["subject"]["key"] for n in notices] == ["fern", "palm"]
+    assert all(validate_notice(n, _kinds()) == [] for n in notices)
+
+
+def test_a_hydroculture_plant_raises_nothing(tmp_path):
+    package, _ = render_plants(tmp_path, [HYDRO])
+    block, sensor = _producer(package)
+    assert not [t for t in block["triggers"] if t["trigger"] == "state"]
+    assert "dragon_tree" not in yaml.safe_dump(block)
+    assert _produce(package, {"sensor.dragon_tree_moisture": ("0", {})}) == (0, [], {})
+
+
+def test_the_producer_is_empty_without_plants_in_soil(tmp_path):
+    package, _ = render_plants(tmp_path, [HYDRO])
+    _, sensor = _producer(package)
+    assert sensor["attributes"]["notices"].strip() == "{{ [] }}"
+    assert not [a for a in package.get("automation", []) if a["id"] == "plants_water_reminder"]
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "high", ""])
+def test_a_reading_that_is_not_a_number_raises_nothing(tmp_path, reading):
+    package, _ = render_plants(tmp_path, [SOIL, PALM])
+    states = {"sensor.fern_moisture": (reading, {}), "sensor.palm_pot_moisture": ("5", {})}
+    state, notices, _ = _produce(package, states)
+    assert state == 1 and [n["subject"]["key"] for n in notices] == ["palm"]
+
+
+def test_since_comes_from_started_and_ends_with_the_cause(tmp_path):
+    package, _ = render_plants(tmp_path, [SOIL, PALM])
+    earlier = "2026-12-10T08:15:00+01:00"
+    this = entity("1", {"started": {DRY_ID + "palm": earlier, DRY_ID + "fern": "2026-12-10T07:00:00+01:00"}})
+    states = {"sensor.fern_moisture": ("40", {}), "sensor.palm_pot_moisture": ("5", {})}
+    _, notices, started = _produce(package, states, this)
+    assert [(n["subject"]["key"], n["since"], n["updated"]) for n in notices] == [("palm", earlier, STAMP)]
+    assert started == {DRY_ID + "palm": earlier}
+    states["sensor.fern_moisture"] = ("3", {})
+    _, notices, started = _produce(package, states, entity("1", {"started": started}))
+    assert started == {DRY_ID + "palm": earlier, DRY_ID + "fern": STAMP}
+
+
+def test_started_survives_an_unavailable_reading_and_ends_with_a_numeric_one_at_the_minimum(tmp_path):
+    package, _ = render_plants(tmp_path, [SOIL])
+    earlier = "2026-12-10T08:15:00+01:00"
+    this = entity("1", {"started": {DRY_ID + "fern": earlier}})
+    # A slow sensor or a short dropout: no notice, and the start is kept.
+    for reading in ("unavailable", "unknown"):
+        state, notices, started = _produce(package, {"sensor.fern_moisture": (reading, {})}, this)
+        assert (state, notices, started) == (0, [], {DRY_ID + "fern": earlier})
+    # Back below the minimum: the notice comes back with its old since.
+    _, notices, _ = _produce(package, {"sensor.fern_moisture": ("9", {})}, entity("0", {"started": started}))
+    assert [n["since"] for n in notices] == [earlier]
+    # A reading at the minimum ends the cause: the entry goes.
+    assert _produce(package, {"sensor.fern_moisture": ("15", {})}, this) == (0, [], {})
+    # An entry that is not a time with a zone is not kept while the reading is unavailable.
+    bad = entity("1", {"started": {DRY_ID + "fern": "2026-12-10T08:15:00"}})
+    assert _produce(package, {"sensor.fern_moisture": ("unavailable", {})}, bad) == (0, [], {})
+
+
+@pytest.mark.parametrize("stored", [None, "garbage", ["a"], {DRY_ID + "fern": "not a time"},
+                                    {DRY_ID + "fern": "2026-12-10T08:15:00"}, {DRY_ID + "fern": 5}])
+def test_nothing_restored_wrongly_fails_the_producer(tmp_path, stored):
+    package, _ = render_plants(tmp_path, [SOIL])
+    _, notices, started = _produce(package, {"sensor.fern_moisture": ("3", {})}, entity("1", {"started": stored}))
+    assert [n["since"] for n in notices] == [STAMP] and started == {DRY_ID + "fern": STAMP}
+
+
+def test_the_producer_is_kept_out_of_the_recorder(tmp_path):
+    package, _ = render_plants(tmp_path, [HYDRO])
+    assert NOTICES in package["recorder"]["exclude"]["entities"]
+
+
+def test_a_plant_name_cannot_open_a_template_of_its_own(tmp_path):
+    name = 'Fern "east" {{ 1 + 1 }} 100% {% raw %}'
+    package, _ = render_plants(tmp_path, [{**SOIL, "name": name, "label": name}])
+    _, notices, _ = _produce(package, {"sensor.fern_moisture": ("3", {})})
+    assert notices[0]["text"]["vars"]["plant"] == name and notices[0]["text"]["vars"]["room"] == name
+
+
+def test_the_water_reminder_is_unchanged(tmp_path):
+    # The fixture is the automation rendered from the same plants before the producer was added.
+    package, _ = render_plants(tmp_path, [HYDRO, SOIL, PALM])
+    automation = next(a for a in package["automation"] if a["id"] == "plants_water_reminder")
+    expected = yaml.safe_load((REPO / "tests/fixtures/plants-water-reminder-before.yaml").read_text(encoding="utf-8"))
+    assert automation == expected

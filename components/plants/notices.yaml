@@ -1,0 +1,23 @@
+# The notices plants raises (SPEC-076, SPEC-078), from its own limits. The producer is
+# sensor.plants_notices in the package; the hub (components/notices) reads it.
+kinds:
+  # A plant in soil with moisture below its min_moisture (domosenso_bands); never hydroculture.
+  - id: plants.dry
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: plant
+    severity: [info]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: moisture, quantity: soil_moisture}
+      - {role: limit}
+    actions:
+      - {id: open, type: open, page: plants}
+    stale_after: PT10M
+    text:
+      title_key: notice.dry.title
+      body_key: notice.dry.body
+      short_key: notice.dry.short
+    attention_legacy: null

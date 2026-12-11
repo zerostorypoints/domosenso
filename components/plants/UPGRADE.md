@@ -2,6 +2,27 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## 0.7.0 (2026-12-11): a dry plant as a home notice
+
+plants raises its first home notice (SPEC-076, SPEC-078). It declares the kind `plants.dry`
+in `notices.yaml` (stability `experimental`) with its `notice.dry.*` texts in English, German and
+Polish. The package gains `sensor.plants_notices`, the producer the notices hub reads. It holds one
+notice per plant in soil whose moisture is below its own `min_moisture` (the plants the water
+reminder judges), at attention `glance` and severity `info`, and it opens the Ramka's Plants page.
+The notice is immediate: it does not wait for `dry_for` or the hours of `notify_from` and
+`notify_until`, which still govern the push of `automation.plants_need_water`. A plant in
+hydroculture raises nothing. A reading that is not a number raises nothing. The sensor is always
+rendered, with an empty list when no plant is in soil, and is excluded from the Recorder. The
+manifest names the moisture sensor's quantity (`soil_moisture`). No other entity changes, and the
+rendered `plants_water_reminder` automation is the same as before.
+
+The notice follows the plant's `min_moisture` in `domosenso_bands`; a Ramka that lists plants in its
+own inputs judges its attention item by the `min_moisture` given there.
+
+### What a home does
+
+- `update`, `render` and deploy. Without the `notices` component nothing reads the new sensor.
+
 ## 0.6.0 (2026-11-15): plants in hydroculture (SPEC-048)
 
 New optional key per plant, `medium: soil | hydroculture` (default `soil`). A hydroculture plant is
