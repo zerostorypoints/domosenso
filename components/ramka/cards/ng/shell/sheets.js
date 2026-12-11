@@ -68,5 +68,6 @@ export const SHEET_CSS = `
 .wl b { flex: 1; font-size: var(--t-title); font-weight: 500; min-width: 0; }
 .wl .chip { width: 44px; height: 44px; border-radius: var(--r-ctl); display: grid; place-items: center; flex: none;
   background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
-.btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap; }
+.btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap;
+  min-height: var(--h-ctl); }
 ${CENTRE_CSS}`;

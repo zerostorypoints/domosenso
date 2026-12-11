@@ -135,7 +135,7 @@ test("the pill's items are the notices not hidden and at least glance, in the hu
   assert.deepEqual(items.map((i) => i.key), [loud.id, CO2.id, DRY.id]);
   const [, co2] = items;
   assert.deepEqual({ ...co2, notice: undefined }, {
-    key: CO2.id, icon: "mdi:molecule-co2", label: "Living room CO₂ 1240", body: "Living room: 1240 ppm, limit 1200.",
+    key: CO2.id, icon: "mdi:molecule-co2", label: "Living room CO₂ 1240", title: "CO₂ is high in Living room", body: "Living room: 1240 ppm, limit 1200.",
     page: "air", sheet: undefined, since: CO2.since, stale: false, until: null, cls: "condition", notice: undefined,
   });
   assert.equal(co2.notice, CO2);

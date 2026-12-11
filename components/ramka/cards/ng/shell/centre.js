@@ -51,7 +51,7 @@ function lineHtml(ctx, item, part, { busy, hasSheet, hasPage }) {
   const buttons = hidden ? "" : openButton(ctx, item, { hasSheet, hasPage }) + (item.cls === "condition"
     ? RESPONSES.map(([r, key]) => `<button class="btn" data-respond="${r}"${off}>${esc(ctx.t(key))}</button>`).join("") : "");
   return `<div class="wl nl${part === "active" ? "" : " q"}" data-key="${esc(item.key)}"><div class="chip">${mdiIcon(item.icon)}</div>`
-    + `<div class="tx"><b>${esc(item.label)}</b>${item.body ? `<span class="bd">${esc(item.body)}</span>` : ""}`
+    + `<div class="tx"><b>${esc(item.title ?? item.label)}</b>${item.body ? `<span class="bd">${esc(item.body)}</span>` : ""}`
     + `<span class="tm">${tm}${tm && stale ? " · " : ""}${stale}</span></div>${buttons}</div>`;
 }
 

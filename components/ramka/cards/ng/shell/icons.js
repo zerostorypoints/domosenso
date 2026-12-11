@@ -45,6 +45,10 @@ const MDI = {
   "mdi:molecule-co2": "air", "mdi:air-filter": "air", "mdi:weather-windy": "wind", "mdi:weather-windy-variant": "wind",
   "mdi:battery-alert": "battery", "mdi:battery-alert-variant-outline": "battery", "mdi:thermometer": "climate",
   "mdi:leaf": "plants", "mdi:sprout": "plants", "mdi:calendar": "calendar", "mdi:music": "music",
+  // The notices' and attention items' own (a plant to water) and the weather warnings' types
+  // (cards/lib/weather-warnings.js TYPE_ICONS) that have a drawn neighbour.
+  "mdi:watering-can": "plants", "mdi:flower": "plants", "mdi:weather-pouring": "rain", "mdi:weather-lightning": "bolt",
+  "mdi:weather-fog": "fog", "mdi:snowflake-alert": "snow", "mdi:snowflake-thermometer": "snow", "mdi:thermometer-high": "climate",
 };
 export const mdiIcon = (mdi) => icon(MDI[mdi] ?? "alert");
 

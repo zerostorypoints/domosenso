@@ -75,7 +75,7 @@ export const PILL_CSS = `
   font: inherit; font-size: var(--t-body); font-weight: 600; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
   background: var(--alert); color: var(--on-alert); }
 .attn svg.i { width: 18px; height: 18px; }
-.attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; }
+.attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; line-height: 1.25; }
 .attn .n { display: none; font-variant-numeric: tabular-nums; }
 .attn[data-compact] { flex: none; }
 .attn[data-compact] .lbl { display: none; }

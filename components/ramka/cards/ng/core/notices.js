@@ -15,7 +15,8 @@
 //   hubItems(ctx) -> Item[]                             the pill's: centreParts(ctx).active
 //   respond(ctx, item, response) -> Promise             through the script of notices_respond
 //
-//   Item = {key, icon, label, body, page, sheet, since, stale, until, cls, notice}
+//   Item = {key, icon, label, title, body, page, sheet, since, stale, until, cls, notice}
+//          label: the short text (the pill's); title: the full one (the centre's line)
 //
 // Outside hub mode (no hub, its index missing or the strings not loaded) every list is empty and the
 // card draws from the attention sensor as before.
@@ -143,7 +144,7 @@ function labelText(strings, n) {
 function itemOf(strings, n) {
   const open = Array.isArray(n.actions) ? n.actions.find((a) => a && a.type === "open") : undefined;
   return {
-    key: n.id, icon: iconOf(n), label: labelText(strings, n), body: textOf(strings, n, "body"),
+    key: n.id, icon: iconOf(n), label: labelText(strings, n), title: textOf(strings, n, "title") || labelText(strings, n), body: textOf(strings, n, "body"),
     page: open?.page, sheet: open?.sheet, since: n.since, stale: n.hub?.stale === true, until: n.hub?.hidden_until ?? null,
     cls: n.class, notice: n,
   };

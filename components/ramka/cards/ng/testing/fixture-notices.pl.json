@@ -13,7 +13,7 @@
     "notice.charger.body": "Tablet nie ładuje się od 30 minut albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
     "notice.charger.short": "Ładowarka, {battery} %",
     "notice.charger.title": "Tablet się nie ładuje",
-    "notice.contact_open.body": "{name} jest otwarte od ponad {minutes} min.",
+    "notice.contact_open.body": "{name}: otwarte od ponad {minutes} min.",
     "notice.contact_open.short": "{name} otwarte",
     "notice.contact_open.title": "{name} otwarte",
     "notice.dishwasher_rinse_aid.body": "Naczynia są gotowe, a w zmywarce jest mało nabłyszczacza. Uzupełnij go.",

@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
 import { loadStrings, clearStrings, hubItems } from "../core/notices.js";
-import { sheetOf } from "./sheets.js";
+import { sheetOf, SHEET_CSS } from "./sheets.js";
+import { icon, mdiIcon } from "./icons.js";
 import { pillHtml } from "./pill.js";
 import { whenText, PRESS_MS } from "./centre.js";
 import "../widgets/warnings-sheet.js";
@@ -55,9 +56,10 @@ test("the centre lists active, quiet and hidden parts with their titles; an empt
   assert.deepEqual(part("active"), [CO2, WIND]);
   assert.deepEqual(part("quiet"), [DISH]);
   assert.deepEqual(part("hidden"), [PLANT, DOOR]);
-  // A line: the chip with its icon, the title, the body under it, the time it started.
+  // A line: the chip with its icon, the title (the full one; the short is the pill's), the body
+  // under it, the time it started.
   const co2 = lineOf(host, CO2);
-  assert.equal(co2.querySelector("b").textContent, "Living room CO₂ 1240");
+  assert.equal(co2.querySelector("b").textContent, "CO₂ is high in Living room");
   assert.match(co2.querySelector(".bd").textContent, /Living room: 1240 ppm CO₂/);
   assert.ok(co2.querySelector(".tm").textContent.includes(whenText(ctx, NOTICES[0].since)));
   // Only the active part's chips are in the alert colour.
@@ -198,4 +200,14 @@ test("the warnings sheet lists every warning with its level's colour and end", (
   // A breezy wind has no line; legacy mode (no hub) still lists the warnings.
   const calm = mount("warnings", ctxOf(hassOf(NOTICES, { hub: false, over: { ...over, "sensor.weather_wind_level": st("breezy", { speed: 20 }) } }))).host;
   assert.deepEqual([...calm.querySelectorAll(".wl b")].map((b) => b.textContent), ["Thunderstorm", "Heavy rain"]);
+});
+
+test("a sheet's buttons are at least the touch size; the icons of a plant notice and the weather warnings are drawn", () => {
+  // .btn was 43 px tall (its padding and type) under --h-ctl, 44 (the browser scenes centre-*).
+  const btn = SHEET_CSS.match(/(^|\})\s*\.btn\s*\{([^}]*)\}/m)?.[2] ?? "";
+  assert.match(btn, /min-height:\s*var\(--h-ctl\)/);
+  // These fell back to the alert triangle (the scenes centre-hub-* and warnings-sheet-hub-*).
+  for (const [mdi, name] of [["mdi:watering-can", "plants"], ["mdi:flower", "plants"], ["mdi:weather-pouring", "rain"], ["mdi:weather-lightning", "bolt"],
+    ["mdi:weather-fog", "fog"], ["mdi:snowflake-alert", "snow"], ["mdi:thermometer-high", "climate"]]) assert.equal(mdiIcon(mdi), icon(name), mdi);
+  assert.equal(mdiIcon("mdi:door-open"), icon("alert"));
 });

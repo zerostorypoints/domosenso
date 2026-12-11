@@ -1358,7 +1358,7 @@
     },
     "contact_open": {
       "title": "{name} otwarte",
-      "body": "{name} jest otwarte od ponad {minutes} min.",
+      "body": "{name}: otwarte od ponad {minutes} min.",
       "short": "{name} otwarte"
     },
     "dishwasher_rinse_aid": {
