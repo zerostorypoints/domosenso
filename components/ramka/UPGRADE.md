@@ -47,6 +47,16 @@ rebuilds the dashboard, the new card takes over the layers and an Acknowledge al
 card's button waiting, so one alarm is never lowered twice by a double tap. No component raises an
 `alarm` notice yet.
 
+The two weather cards step aside per family. Given the hub's `notices` and `notices_strings` (the same
+keys as the notices card), `weather-banner-card` and `weather-warnings-card` read the hub's strings:
+while they are not loaded, or without the keys, both behave as before. When the strings hold an entry
+for `weather` (its producer is the hub's), the banner draws nothing and the warnings button is gone;
+the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
+(`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
+`hide_when`. When the strings lack `weather`, both stay: the banner moves to 72 px under the notices pill
+or 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
+notices button.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

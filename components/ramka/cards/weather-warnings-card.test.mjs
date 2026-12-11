@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import './testing/dom-env.mjs';
 import {buttonShown, warningRows} from './weather-warnings-card.js';
 import {hass as base, NOW, THUNDER, WIND, RED_RAIN} from './testing/weather-fixtures.mjs';
+import {clearStrings, loadStrings} from './lib/notices.js';
+import {HUB, STRINGS, stubFetch} from './testing/notices-fixtures.mjs';
 
 const MODE = 'input_select.ramka_mode';
 const PLAN = 'input_boolean.ramka_controls_plan';
@@ -137,4 +139,52 @@ test('German and Polish labels', (t) => {
   el.hass = hass({language: 'pl', warnings: [THUNDER]});
   assert.equal(q('h2').textContent, 'Ostrzeżenia pogodowe');
   assert.equal(q('.close').textContent, 'Zamknij');
+});
+
+const HUBBED = {mode: MODE, modes: ['controls'], notices: HUB, notices_strings: '/local/domosenso/notices/<lang>.json'};
+const withHub = (notices, rest = {}) => {
+  const h = hass(rest);
+  h.states[HUB] = {state: String(notices.length), attributes: {kinds_index: 7, notices}};
+  return h;
+};
+const strings = async (files) => { clearStrings(); const back = stubFetch(files); await loadStrings('/local/domosenso/notices/en.json', 7); back(); };
+const sheet = (name = 'warnings') => window.dispatchEvent(new window.CustomEvent('domosenso-ramka-sheet', {detail: {sheet: name}}));
+
+test('replaced: the button is hidden and the list opens by the sheet event', async () => {
+  await strings(STRINGS);
+  const h = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  assert.equal(buttonShown(h, HUBBED), false);
+  const card = document.createElement('weather-warnings-card');
+  card.setConfig(HUBBED); card.hass = h; document.body.append(card);
+  assert.equal(card.shadowRoot.querySelector('.open').hidden, true);
+  sheet();
+  assert.equal(card.shadowRoot.querySelector('.backdrop').hidden, false);
+  assert.equal(card.shadowRoot.querySelectorAll('li').length, 1);
+  card.hass = withHub([], {mode: 'ambient', warnings: [THUNDER]});
+  assert.equal(card.shadowRoot.querySelector('.backdrop').hidden, true);
+  card.remove();
+  sheet();
+  assert.equal(card.shadowRoot.querySelector('.backdrop').hidden, true);
+});
+
+test('beside: the button stays, 72 px from the edge; legacy: where it was', async () => {
+  await strings({en: {'climate-air': STRINGS.en['climate-air']}});
+  const card = document.createElement('weather-warnings-card');
+  card.setConfig(HUBBED); card.hass = withHub([], {mode: 'controls', warnings: [THUNDER]}); document.body.append(card);
+  assert.deepEqual([card.shadowRoot.querySelector('.open').hidden, card.hasAttribute('beside')], [false, true]);
+  clearStrings();
+  card.hass = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  assert.equal(card.hasAttribute('beside'), false);
+  card.remove();
+});
+
+test('the sheet event opens nothing outside the controls or for another sheet', async () => {
+  await strings(STRINGS);
+  const card = document.createElement('weather-warnings-card');
+  card.setConfig(HUBBED); card.hass = withHub([], {mode: 'ambient', warnings: [THUNDER]}); document.body.append(card);
+  sheet();
+  card.hass = withHub([], {mode: 'controls', warnings: [THUNDER]});
+  sheet('other');
+  assert.equal(card.shadowRoot.querySelector('.backdrop').hidden, true);
+  card.remove();
 });

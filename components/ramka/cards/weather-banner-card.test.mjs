@@ -1,10 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import './testing/dom-env.mjs';
-import {weatherBanner, styleOf, secondsOf, STYLES, forgetBanner} from './weather-banner-card.js';
+import {weatherBanner, bannerTop, styleOf, secondsOf, STYLES, forgetBanner} from './weather-banner-card.js';
 import {beforeEach} from 'node:test';
 beforeEach(() => forgetBanner());
 import {hass as base, NOW, THUNDER, WIND} from './testing/weather-fixtures.mjs';
+import {clearStrings, loadStrings} from './lib/notices.js';
+import {HUB, CO2, RED, STRINGS, stubFetch} from './testing/notices-fixtures.mjs';
 
 const MODE = 'input_select.ramka_mode';
 const AMBIENT = 'input_select.ramka_ambient';
@@ -190,4 +192,49 @@ test('in a preview frame the banner stays in the frame (its fixed position is he
   assert.equal(el.layer, el.shadowRoot);
   assert.equal(el.shadowRoot.querySelector('.banner').hidden, false);
   assert.equal([...document.body.children].some(e => e !== frame && e.shadowRoot?.querySelector('.banner')), false);
+});
+
+const HUBBED = {...config, notices: HUB, notices_strings: '/local/domosenso/notices/<lang>.json'};
+const withHub = (notices, rest = {}) => {
+  const h = hass(rest);
+  h.states[HUB] = {state: String(notices.length), attributes: {kinds_index: 7, notices}};
+  return h;
+};
+const strings = async (files) => { clearStrings(); const back = stubFetch(files); await loadStrings('/local/domosenso/notices/en.json', 7); back(); };
+
+test('while the strings load the weather cards are as today', () => {
+  clearStrings();
+  assert.ok(weatherBanner(withHub([RED]), HUBBED));
+  assert.equal(bannerTop(withHub([RED]), HUBBED), 16);
+});
+
+test('replaced: with weather in the hub\'s strings the banner draws nothing', async () => {
+  await strings(STRINGS);
+  assert.equal(weatherBanner(withHub([]), HUBBED), null);
+  assert.ok(weatherBanner(withHub([]), config));            // without the key: as today
+});
+
+test('beside: it stays, under the pill or the notice banner', async () => {
+  await strings({en: {'climate-air': STRINGS.en['climate-air']}});
+  assert.ok(weatherBanner(withHub([CO2]), HUBBED));
+  assert.equal(bannerTop(withHub([]), HUBBED), 16);
+  assert.equal(bannerTop(withHub([CO2]), HUBBED), 72);
+  assert.equal(bannerTop(withHub([RED, CO2]), HUBBED), 96);
+  assert.equal(bannerTop(withHub([CO2], {mode: 'controls'}), HUBBED), 16);
+});
+
+test('the card sets its top from the place, and redraws when the strings arrive', async () => {
+  clearStrings();
+  const back = stubFetch({en: {'climate-air': STRINGS.en['climate-air']}});
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  el.hass = withHub([CO2]);
+  const host = el.layer.host;
+  assert.equal(host.style.top, '16px');
+  await loadStrings('/local/domosenso/notices/en.json', 7);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(host.style.top, '72px');
+  back();
+  el.remove();
 });

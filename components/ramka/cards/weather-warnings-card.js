@@ -21,18 +21,37 @@
 //     hide_when:                             # optional: hidden while all of these hold (the plan)
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 //     keep: script.ramka_show_controls       # optional: run on each tap on the button or the list
+//     notices: sensor.domosenso_notices      # optional (SPEC-080): the notices hub. With it and its strings:
+//     notices_strings: /local/domosenso/notices/<lang>.json   # weather in them (replaced): no button, the
+//                                            # list opens by the window event domosenso-ramka-sheet
+//                                            # ({sheet: "warnings"}); not in them (beside): the button stays,
+//                                            # 72 px from the right edge (host attribute `beside`)
 
 import en from '../translations/en.json' with { type: 'json' };
 import de from '../translations/de.json' with { type: 'json' };
 import pl from '../translations/pl.json' with { type: 'json' };
 import {createT} from './lib/i18n.js';
+import {weatherPlace} from './lib/notices.js';
+import {classicCtx, syncStrings} from './lib/notices-classic.js';
 import {warningOn, warningsOf, windText, iconOf, colourOf, warningTitle, untilText, allHold, inModes,
   WIND_ICON, weatherStatus} from './lib/weather-warnings.js';
 
 const t = createT({en, de, pl});
 
+// "legacy" without the hub key or outside hub mode; else "beside" or "replaced".
+function placeOf(hass, config) {
+  return config?.notices && hass ? weatherPlace(classicCtx(hass, config)) : 'legacy';
+}
+
+// May the list be open? Where the hub replaced the button: in its modes, outside hide_when; else with the button.
+function listAllowed(hass, config = {}) {
+  if (placeOf(hass, config) !== 'replaced') return buttonShown(hass, config);
+  return inModes(hass, config, ['controls']) && !(config.hide_when && allHold(hass, config.hide_when));
+}
+
 // Is the button shown?
 export function buttonShown(hass, config = {}) {
+  if (placeOf(hass, config) === 'replaced') return false;
   return warningOn(hass) && inModes(hass, config, ['controls']) && !(config.hide_when && allHold(hass, config.hide_when));
 }
 
@@ -54,6 +73,13 @@ class WeatherWarningsCard extends HTMLElement {
     this.attachShadow({mode: 'open'});
     this._open = false;
     this._kept = 0;
+    this._onStrings = () => { if (this.isConnected) this._render(); };
+    this._onSheet = (ev) => {
+      if (ev?.detail?.sheet !== 'warnings' || !this._config || !listAllowed(this._hass, this._config)) return;
+      this._open = true;
+      this._keep();
+      this._render();
+    };
   }
   setConfig(config) {
     this._config = {...config};
@@ -61,6 +87,7 @@ class WeatherWarningsCard extends HTMLElement {
   }
   set hass(hass) {
     this._hass = hass;
+    if (this._config?.notices && hass) syncStrings(classicCtx(hass, this._config), this._onStrings);
     this._render();
   }
   getCardSize() { return 0; }
@@ -68,7 +95,11 @@ class WeatherWarningsCard extends HTMLElement {
   connectedCallback() {
     this.setAttribute('data-own-tap', '');
     this.setAttribute('data-own-swipe', '');
+    window.addEventListener('domosenso-ramka-sheet', this._onSheet);
     this._render();
+  }
+  disconnectedCallback() {
+    window.removeEventListener('domosenso-ramka-sheet', this._onSheet);
   }
 
   _keep() {
@@ -85,6 +116,7 @@ class WeatherWarningsCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
       :host{position:fixed;top:14px;right:16px;z-index:6}
       :host([open]){z-index:9000}
+      :host([beside]){right:72px}
       button{font:inherit;color:inherit;cursor:pointer}
       .open{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;border-radius:999px;
         background:rgba(0,0,0,.72);border:2px solid currentColor;font-size:20px;white-space:nowrap}
@@ -125,16 +157,17 @@ class WeatherWarningsCard extends HTMLElement {
     const q = (s) => this.shadowRoot.querySelector(s);
     const hass = this._hass;
     const shown = buttonShown(hass, this._config);
-    if (!shown) this._open = false;
+    this.toggleAttribute('beside', placeOf(hass, this._config) === 'beside');
+    if (!listAllowed(hass, this._config)) this._open = false;
     q('.open').hidden = !shown || this._open;
     q('.backdrop').hidden = !this._open;
     this.toggleAttribute('open', this._open);
-    if (!shown) return;
+    if (!shown && !this._open) return;
     const status = weatherStatus(hass);
     const list = warningsOf(hass);
     const button = q('.open');
     button.style.color = status?.colour || 'var(--primary-text-color,#fff)';
-    button.querySelector('ha-icon').setAttribute('icon', list.length ? status.icon : WIND_ICON);
+    button.querySelector('ha-icon').setAttribute('icon', list.length && status ? status.icon : WIND_ICON);
     button.querySelector('span').textContent = t(hass, 'card.weather.button');
     q('.count').hidden = !list.length;
     q('.count b').textContent = String(list.length);

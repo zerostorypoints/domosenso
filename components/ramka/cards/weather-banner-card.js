@@ -29,17 +29,37 @@
 //                                                 # shows instead ("Wind: awnings rolled in")
 //     style: input_select.ramka_weather_banner    # optional; without it, or unknown: off
 //     seconds: input_number.ramka_weather_banner_s  # optional; without it: 30
+//     notices: sensor.domosenso_notices           # optional (SPEC-080): the notices hub; with it and the
+//     notices_strings: /local/domosenso/notices/<lang>.json   # strings, the banner steps aside for the
+//                                                 # notices card per family: hidden when the hub's strings
+//                                                 # cover weather (replaced), else it stays, under the notice
+//                                                 # pill or banner (beside); without the key: as always
 //
 // Nothing is drawn while the warning is off, the mode is another one, or the entities do not exist
 // (a home without the weather component).
 
 import {weatherStatus, allHold, inModes, WARNING} from './lib/weather-warnings.js';
+import {weatherPlace} from './lib/notices.js';
+import {classicCtx, syncStrings, topPlace} from './lib/notices-classic.js';
+
+// "legacy" without the hub key or outside hub mode; else the notices' place for the weather: "beside" or "replaced".
+function placeOf(hass, config) {
+  return config?.notices && hass ? weatherPlace(classicCtx(hass, config)) : 'legacy';
+}
+
+// The banner's top: 16 px; beside the notices, 72 px under their pill, 96 px under their banner.
+export function bannerTop(hass, config = {}) {
+  if (placeOf(hass, config) !== 'beside') return 16;
+  const top = topPlace(classicCtx(hass, config), hass, config);
+  return top === 'banner' ? 96 : top === 'pill' ? 72 : 16;
+}
 
 export const STYLES = ['off', 'icon', 'hide', 'always'];
 export const DEFAULT_SECONDS = 30;
 
 // {text, icon, colour, key} or null: what the indicator says now, whatever its style.
 export function weatherBanner(hass, config = {}, now = new Date()) {
+  if (placeOf(hass, config) === 'replaced') return null;
   if (!inModes(hass, config, ['ambient'])) return null;
   if (config.hide_when && allHold(hass, config.hide_when)) return null;
   if (config.awnings && hass?.states?.[config.awnings]?.state === 'on') return null;
@@ -110,6 +130,7 @@ class WeatherBannerCard extends HTMLElement {
     this._root = this.shadowRoot;
     this._layer = null;
     this._timer = null;
+    this._onStrings = () => { if (this.isConnected) this._render(); };
   }
   // Where the banner is drawn: the card's own shadow root in a preview frame, else its body layer's.
   get layer() { return this._root; }
@@ -119,6 +140,7 @@ class WeatherBannerCard extends HTMLElement {
   }
   set hass(hass) {
     this._hass = hass;
+    if (this._config?.notices && hass) syncStrings(classicCtx(hass, this._config), this._onStrings);
     this._render();
   }
   getCardSize() { return 0; }
@@ -160,6 +182,8 @@ class WeatherBannerCard extends HTMLElement {
       </style><div class="banner" hidden><ha-icon></ha-icon><span></span></div>`;
     }
     const banner = this._root.querySelector('.banner');
+    // The layer's host in the page, the card's own in a preview frame.
+    if (this._config?.notices) this._root.host.style.top = `${bannerTop(this._hass, this._config)}px`;
     const style = styleOf(this._hass, this._config);
     const now = Date.now();
     // The message's clock follows the warning, whether or not this copy shows it now. Forgotten
