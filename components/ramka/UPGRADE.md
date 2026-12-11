@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.42.0 (2026-12-11): the classic Ramka reads the notices hub
+
+A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
+notices from the notices hub on the classic Ramka (SPEC-080). On the ambient pages a pill at the top
+left names the one active notice at attention `glance` by its icon and short text, or says "N alerts"
+for several; a tap brings up the controls and asks for the centre. On the controls a "Notices" button
+at the top right carries the count of active notices in the alert colour, grey without a count when
+nothing needs attention; beside the weather warnings button it shows only its bell. The pill draws in
+a layer of the page body (`data-ramka-notices="top"`, z-index 9860), above the music view and the
+weather banner, under the timer; the layers' order is `cards/lib/layers.js`. The card draws only in
+the hub mode of SPEC-078 (the hub's state, a numeric `kinds_index`, the strings of the card's language
+loaded): a home without the hub sees nothing new.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

@@ -449,6 +449,10 @@
     },
     "trend": {
       "days": "{days} Tage"
+    },
+    "notices": {
+      "centre": "Mitteilungen",
+      "alerts": "{count} Hinweise"
     }
   },
   "ui": {
