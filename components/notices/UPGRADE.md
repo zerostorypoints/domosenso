@@ -11,10 +11,15 @@
   policy's override for the kind, never below `glance`: an `alarm` is an `interrupt` after one and
   a `glance` after two. Quiet hours and the daily cap act on the lowered level. Before, one
   acknowledgement went straight to `glance`.
+- A producer's notice whose `id` the receipts would refuse (not the receipt schema's notice id, or
+  longer than 200 characters) is dropped as `malformed` and listed in `dropped`. Before, the hub listed
+  it and every answer to it was lost: a surface's buttons waited and timed out. The rule is held once
+  in the package for both checks; the README says what an id must look like.
 
 ### What a home does
 
-`update`; nothing else.
+`update`. Check `dropped` of `sensor.domosenso_notices` once for `malformed` lines: a notice listed
+there comes from a producer whose ids the hub now refuses (the catalog's producers make valid ids).
 
 ## 0.1.0 (development)
 

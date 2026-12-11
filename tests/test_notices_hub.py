@@ -662,6 +662,25 @@ def _without(notice, key):
     return {k: v for k, v in notice.items() if k != key}
 
 
+def test_one_rule_for_a_notice_id_in_the_receipts_and_the_notices():
+    """The id rule is held once (NOTICE_ID, NOTICE_ID_MAX and the macro id_ok) and is the receipt schema's;
+    the receipts' check and the notices' check both use it, so a notice the hub lists can be answered."""
+    src = (COMPONENT / "templates/package.yaml.j2").read_text(encoding="utf-8")
+    [pattern] = re.findall(r"""set NOTICE_ID = "'(.*?)'" """.strip(), src)
+    [longest] = re.findall(r"set NOTICE_ID_MAX = (\d+)", src)
+    schema = json.loads((ROOT / "schemas/receipt.schema.json").read_text())["$defs"]["notice_id"]
+    assert (pattern.replace("[.]", r"\."), int(longest)) == (schema["pattern"], schema["maxLength"])
+    assert src.count("NOTICE_ID ]]") == 1 and src.count("NOTICE_ID_MAX ]]") == 1
+    assert len(re.findall(r"\[\[ id_ok\(", src)) == 2
+
+
+def test_an_id_200_long_is_listed_and_201_is_malformed(pkg):
+    head = "demo-sensor.co2_high/room:"
+    fits, over = {**CO2, "id": head + "a" * (200 - len(head))}, {**CO2, "id": head + "a" * (201 - len(head))}
+    out = hub(pkg, {SENSORS: [fits, over]})
+    assert ids(out) == [fits["id"]] and reasons(out) == [(over["id"], SENSORS, "malformed")]
+
+
 @pytest.mark.parametrize("bad, reason, nid", [
     ("not a notice", "malformed", None),
     (["demo-sensor.co2_high/room:living_room"], "malformed", None),
@@ -674,6 +693,11 @@ def _without(notice, key):
     ({**CO2, "notice": True}, "version", CO2["id"]),
     ({**CO2, "occurrence": True}, "malformed", CO2["id"]),
     ({**CO2, "occurrence": ["2026-12-10"]}, "malformed", CO2["id"]),
+    # An id the receipt store would reject: a surface's answer to it could never be stored.
+    ({**CO2, "id": "demo-sensor.co2_high/room:Living_Room"}, "malformed", "demo-sensor.co2_high/room:Living_Room"),
+    ({**CO2, "id": "demo-sensor.co2_high/room:living-room"}, "malformed", "demo-sensor.co2_high/room:living-room"),
+    ({**CO2, "id": "demo-sensor.co2_high/home:living_room"}, "malformed", "demo-sensor.co2_high/home:living_room"),
+    ({**CO2, "id": "demo-sensor.co2_high/room:" + "a" * 175}, "malformed", "demo-sensor.co2_high/room:" + "a" * 175),
     ({**CO2, "kind": "demo-sensor.unheard_of"}, "unknown_kind", CO2["id"]),
     ({**CO2, "kind": 5}, "unknown_kind", CO2["id"]),
     (STORM, "unknown_kind", STORM["id"]),               # demo-air's kind from demo-sensor's producer

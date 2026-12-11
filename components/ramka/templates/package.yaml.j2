@@ -7,6 +7,10 @@
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
 [%- set p = inputs.prefix -%]
+[#- SPEC-080: how long the notice demand must have read `none` before a rise from it wakes the screen.
+    A template reload re-creates the demand, which reads `none` for a moment and then rises again: that
+    is no new notice. -#]
+[%- set NOTICE_SETTLED_S = 10 -%]
 [#- SPEC-072, the `_frontend` condition: the first condition of each classic automation or script that
     moves the tablet past ambient (controls, calendar, the loop, the page steps, the music turn, the
     pause), so it does nothing while the tablet screen opens Ramka NG. Placed right after `sequence:` or
@@ -3299,8 +3303,9 @@ automation:
   #    demand rises (none to interrupt, interrupt to alarm) or a further such notice comes, while the
   #    tablet shows the classic Ramka: off becomes ambient and the screen is woken. A page cannot
   #    wake a sleeping screen; this automation can. Not from a missing, unknown or unavailable state
-  #    (a start, a template reload): those are no new notice. screen_on lifts the Android screen
-  #    timeout, so if nobody comes within off_delay_s the screen sleeps again with
+  #    (a start), and not from a `none` that lasted under [[ NOTICE_SETTLED_S ]] s (a template reload
+  #    re-creates the demand, which reads none for a moment): those are no new notice. screen_on
+  #    lifts the Android screen timeout, so if nobody comes within off_delay_s the screen sleeps again with
   #    [[ p ]]_presence_off's own steps, unless the demand is alarm: an alarm holds the screen lit
   #    (and [[ p ]]_presence_off sleeps it off_delay_s after it leaves alarm). A banner does not.
   - id: [[ p ]]_notice_wake
@@ -3315,14 +3320,16 @@ automation:
         entity_id: sensor.[[ p ]]_notice_demand
         attribute: count
     conditions:[[ classic_only() ]]
-      # A rise or a further notice, not a fall, and not from a missing, unknown or unavailable state.
+      # A rise or a further notice, not a fall, not from a missing, unknown or unavailable state, and
+      # from none only when none had lasted (a template reload's none is a moment long).
       - condition: template
         value_template: >-
           {% set rank = {'none': 0, 'interrupt': 1, 'alarm': 2} %}
           {% set new = trigger.to_state %}{% set old = trigger.from_state %}
           {{ new is not none and old is not none and old.state in rank and new.state in ['interrupt', 'alarm']
              and (rank[new.state] > rank[old.state]
-                  or (new.attributes.count | int(0)) > (old.attributes.count | int(0))) }}
+                  or (new.attributes.count | int(0)) > (old.attributes.count | int(0)))
+             and (old.state != 'none' or (new.last_changed - old.last_changed).total_seconds() >= [[ NOTICE_SETTLED_S ]]) }}
     actions:
       - if:
           - condition: state

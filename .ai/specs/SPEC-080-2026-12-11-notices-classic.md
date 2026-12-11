@@ -68,6 +68,10 @@ attention items: the classic dashboard never drew them). NG gains no banner and 
    daily cap then apply to an acknowledged alarm as to any `interrupt`.
 4. `tools/notices.py::validate_receipt`: `acknowledge` also applies to any notice at `interrupt` (today:
    `event`, `reminder`, `activity`, or attention `alarm`). The hub already applies it whatever the class.
+5. **A notice whose `id` the receipts would refuse is `malformed`**: not the receipt schema's
+   `notice_id`, or longer than 200 characters. It is dropped and listed in `dropped` as any other
+   malformed notice; before, the hub listed it and a surface's answers to it were never stored (the
+   buttons timed out after 30 s). The package holds the id rule once, for receipts and notices alike.
 
 ## The first users of the higher levels
 
@@ -140,9 +144,12 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 
 - **Sound** (full screen only): `TimerBrowserSound`, the timer alarm's three beeps every 1.2 s, played in
   runs of 300 s for as long as the full screen shows and the page is visible; it stops when the alarm is
-  acknowledged or ends. Its audio context is unlocked by the page's first touch after a load and by any
-  touch of the full screen; while it is locked the full screen says "Sound is off on this screen. Touch it
-  to turn the sound on." With the timer's alarm ringing too, both sound.
+  acknowledged or ends. The page has one sound, shared by its notices cards (a rebuilt dashboard's new
+  card and the old one) and closed when the last of them leaves. Its audio context is unlocked by the
+  page's first touch after a load, by any touch of the full screen, and at once when a card connects on
+  a page already touched (`navigator.userActivation.hasBeenActive`: a rebuilt dashboard plays without a
+  new touch); while it is locked the full screen says "Sound is off on this screen. Touch it to turn the
+  sound on." With the timer's alarm ringing too, both sound.
 - **What a browser cannot do:** play before the first touch after a page load (a reload after a deploy
   leaves the screen silent until touched); play in a hidden page; choose the alarm volume stream; wake a
   sleeping screen. To check on a device: sound after a reload without a touch in the Companion app's
@@ -151,7 +158,10 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   `hub.attention` among the hub's notices with `hub.hidden` false, attributes `component: ramka` and
   `count` (those at `interrupt` or above). Automation `<p>_notice_wake`: when the state rises or `count`
   grows, while the tablet shows the classic Ramka, mode `off` becomes `ambient` and
-  `script.<p>_screen_on` runs. `<p>_presence_off` does not sleep the screen while the state is `alarm`,
+  `script.<p>_screen_on` runs. From `none` only when `none` had lasted 10 s (`NOTICE_SETTLED_S`, the
+  previous state's `last_changed`): a template reload re-creates the sensor, which reads `none` for a
+  moment and rises again, and wakes nothing; a new notice within 10 s of the last one leaving does not
+  wake either. `<p>_presence_off` does not sleep the screen while the state is `alarm`,
   and runs when it leaves `alarm` with nobody present. A banner does not hold the screen: it is there at
   the next wake. Without the hub the sensor is `none` and nothing changes.
 
@@ -160,7 +170,10 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 - **A hub outage during an alarm**: while the hub entity's state is `unavailable` or `unknown` and an
   unacknowledged alarm was on the full screen, the full screen stays with "data out of date" and its sound
   goes on; Show is not offered, and Acknowledge sends nothing and hides it on this screen until the hub is
-  available again, when the hub's list decides afresh. Nothing else is kept through an outage.
+  available again, when the hub's list decides afresh. Nothing else is kept through an outage. The
+  demand sensor keeps its last state through the outage with no time limit: under an alarm the screen
+  stays lit until the hub returns, Home Assistant restarts or the template entities reload, also after
+  Acknowledge on that screen.
 - **Not hub mode** (the hub entity, a numeric `kinds_index` or the strings missing): `notices-card` draws
   nothing (but for the outage rule above); `weather-banner-card` and `weather-warnings-card` are as today (`weatherPlace` `legacy`).
 - **Hub mode, `weather` in the strings** (`replaced`): the weather banner draws nothing and the warnings

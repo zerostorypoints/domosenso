@@ -98,9 +98,9 @@ export function loadStrings(url, version) {
 
 // For a card that draws once its strings are there: pass one stable `done` per card, so a card asking
 // on every hass update while the file loads is told once. The retry gate is loadStrings' own, and
-// clearStrings() resets it.
+// clearStrings() resets it. Without a version (no kinds_index yet) there is nothing to load.
 export function whenStrings(url, version, done) {
-  if (!url) return;
+  if (!url || version == null) return;
   const key = keyOf(url, version);
   const hit = STRINGS.get(key);
   if (hit?.value) return;

@@ -22,8 +22,11 @@
 [%- set SEVERITY = ['info', 'warning', 'critical'] -%]
 [%- set CERTAINTY = ['observed', 'inferred', 'hypothesis'] -%]
 [%- set SUBJECTS = ['room', 'device', 'plant', 'person', 'home'] -%]
-[#- schemas/receipt.schema.json's notice id and SPEC-076's kind id, as Home Assistant string literals. -#]
+[#- schemas/receipt.schema.json's notice id (pattern and length) and SPEC-076's kind id, as Home
+    Assistant string literals. The id is checked only through id_ok below, the same for a receipt and
+    for a producer's notice: a notice the hub lists can always be answered. -#]
 [%- set NOTICE_ID = "'^[a-z0-9-]+[.][a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$'" -%]
+[%- set NOTICE_ID_MAX = 200 -%]
 [%- set KIND_ID = "'^[a-z0-9]+(-[a-z0-9]+)*[.][a-z][a-z0-9_]*$'" -%]
 [#- The most kinds the policy sensor keeps: a kind beyond them is ignored. -#]
 [%- set POLICY_KINDS = 200 -%]
@@ -63,6 +66,10 @@
 {%- set value = none if value == '' else value -%}
 {%- set until = none if raw.get('until') == '' else raw.get('until') -%}
 [%- endmacro -%]
+[#- Home Assistant expression: `x` is a notice id the receipts accept. -#]
+[%- macro id_ok(x) -%]
+([[ x ]] is string and [[ x ]] | length <= [[ NOTICE_ID_MAX ]] and [[ x ]] is match([[ NOTICE_ID ]]))
+[%- endmacro -%]
 [#- Home Assistant template: sets `d` (the event's data) and `ok`, whether the payload may be stored. -#]
 [%- macro valid() -%]
 [[ payload() ]]
@@ -74,7 +81,7 @@
 {%- else -%}
 {#- The types and lengths of schemas/receipt.schema.json: a boolean is not an integer nor text here. -#}
 {%- set person = d.get('person') if d is mapping else none -%}
-{%- set ok = d is mapping and d.get('id') is string and d.get('id') | length <= 200 and d.get('id') is match([[ NOTICE_ID ]])
+{%- set ok = d is mapping and [[ id_ok("d.get('id')") ]]
     and d.get('response') is string and d.get('response') in [[ RESPONSES ]]
     and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
     and surface is string and surface != '' and surface | length <= 100
@@ -213,7 +220,8 @@
 {%- set occurrence = n.get('occurrence') if named else none -%}
 {%- set occurrence = occurrence | string if occurrence is number and occurrence is not boolean else occurrence -%}
 {%- set occurrence = none if occurrence == '' else occurrence -%}
-{%- set reason = 'malformed' if not named
+{#- An id the receipts would not accept is malformed: a surface's answer to it could not be stored. -#}
+{%- set reason = 'malformed' if not named or not [[ id_ok("n.get('id')") ]]
     else 'version' if not (n.get('notice') is integer and n.get('notice') == 1)
     else 'malformed' if since is none or updated is none or not (n.get('revision') is integer and n.get('revision') >= 1)
       or (occurrence is not none and occurrence is not string)

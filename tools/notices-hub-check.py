@@ -113,6 +113,8 @@ SUGGESTION = 'demo-sensor.air_now/room:living_room'
 QUESTION = 'demo-sensor.what_is_this/device:workshop_unknown'
 ALARM = 'demo-sensor.timer_finished/device:workshop_timer'
 UNKNOWN = 'demo-sensor.not_declared/room:workshop'
+# An id the receipts would refuse (upper case): the hub drops the notice as malformed.
+BAD_ID = 'demo-sensor.co2_high/room:Workshop'
 
 # --- the second pass: the demo home's producers (SPEC-078) ---
 DEMO = ROOT / 'examples/demo-home'
@@ -289,7 +291,8 @@ def fixture(name: str) -> dict:
 
 def producer_notices(now: datetime) -> list[dict]:
     """One notice of each class from the fixtures, the demo-sensor example of a second condition, a
-    critical notice of the condition's kind, an alarm reminder and one of a kind the index does not have."""
+    critical notice of the condition's kind, an alarm reminder, one of a kind the index does not have
+    and one whose id the receipts would refuse."""
     updated = now - timedelta(minutes=1)
     out = [moved(fixture(name), updated) for name in
            ('condition', 'event', 'reminder', 'activity', 'suggestion', 'question')]
@@ -310,6 +313,10 @@ def producer_notices(now: datetime) -> list[dict]:
     unknown = moved(fixture('condition'), updated)
     unknown.update({'id': UNKNOWN, 'kind': 'demo-sensor.not_declared', 'subject': {'type': 'room', 'key': 'workshop'}})
     out.append(unknown)
+
+    bad = moved(fixture('condition'), updated)
+    bad.update({'id': BAD_ID, 'subject': {'type': 'room', 'key': 'Workshop'}})
+    out.append(bad)
     return out
 
 
@@ -431,7 +438,7 @@ def cases(ha: HA, kinds: dict) -> Check:
     sent = producer_notices(now)
     ha.fire('demo_notices_set', {'notices': sent})
     c.until('producer read through the index', lambda: len(c.notices()),
-            lambda n: n == len(sent) - 1, f'{len(sent) - 1} notices (all but the unknown kind)')
+            lambda n: n == len(sent) - 2, f'{len(sent) - 2} notices (all but the unknown kind and the bad id)')
 
     # 1. One notice of each class, each with a hub object of five keys.
     def classes():
@@ -446,6 +453,11 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.until('2 undeclared kind dropped', lambda: ha.attr(HUB, 'dropped'),
             lambda d: {'id': UNKNOWN, 'producer': 'sensor.demo_sensor_notices', 'reason': 'unknown_kind'} in d,
             f'dropped has {UNKNOWN} with unknown_kind')
+
+    # 2a. An id the receipts would refuse is dropped as malformed, not listed with buttons no answer reaches.
+    c.until('2a an id the receipts refuse dropped as malformed', lambda: (ha.attr(HUB, 'dropped'), c.notice(BAD_ID)),
+            lambda v: {'id': BAD_ID, 'producer': 'sensor.demo_sensor_notices', 'reason': 'malformed'} in v[0] and v[1] is None,
+            f'dropped has {BAD_ID} with malformed, not listed')
 
     # 14. A daily cap of 0 is no interrupt at all, before any presented receipt exists.
     cap = 'input_number.domosenso_notices_interrupts_per_day'

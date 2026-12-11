@@ -74,16 +74,16 @@ landed in between), `sensor.<prefix>_notice_demand`
 (`none`, `interrupt` or `alarm`: the highest `hub.attention` among the hub's notices that are not hidden;
 attributes `component` and `count`, the notices at `interrupt` or above) and the automation
 `<prefix>_notice_wake`: when the demand rises or `count` grows, while the tablet shows the classic Ramka,
-mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A template reload is no
-rise and wakes nothing. When nobody has been present for `off_delay_s` at the end of that delay, the mode
+mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A rise from `none` counts
+only when `none` had lasted 10 s: a template reload re-creates the demand, which reads `none` for a moment
+and then rises again, and wakes nothing; neither does a new notice within 10 s of the last one leaving. When nobody has been present for `off_delay_s` at the end of that delay, the mode
 is not `controls` and the demand is not `alarm`, the screen sleeps again with `<prefix>_presence_off`'s own
 steps, so a banner lights an empty room for that delay and then waits for the next wake; someone who
 leaves during it leaves the screen to `<prefix>_presence_off`. On the classic Ramka a notice at `alarm`
 holds the screen lit: `<prefix>_presence_off` does not sleep it and sleeps it `off_delay_s` after the
 demand leaves `alarm` when nobody is present. After a Home Assistant start, `<prefix>_reconcile_after_start`
 wakes the screen for an `alarm` as for someone present (an `interrupt` that was there before the start
-wakes nothing). While the hub entity is unavailable or unknown the demand keeps its last state, so an
-outage of the hub does not sleep the screen under an alarm. Under Ramka NG an alarm notice holds nothing.
+wakes nothing). While the hub entity is unavailable or unknown the demand keeps its last state and count, with no time limit: under an alarm the screen stays lit until the hub returns, Home Assistant restarts or the template entities reload, also after Acknowledge on that screen (which sends nothing during the outage). Under Ramka NG an alarm notice holds nothing.
 
 Known gap: the Ramka's own three kinds (`ramka.charger`, `ramka.contact_open`,
 `ramka.dishwasher_rinse_aid`) are produced only with the `ng` input. A home that runs only the classic
@@ -106,9 +106,9 @@ sends no `presented` receipts, so the hub's daily cap does not count its banners
   `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
 - Sound has limits a browser sets. Nothing plays before the first touch after a page load, so after a
   deploy or reload the screen stays silent until someone touches it; nothing plays in a hidden page; a
-  page cannot choose the alarm's volume stream. After Home Assistant rebuilds the dashboard the new card's
-  sound is locked until the next touch, and the full screen says "Sound is off on this screen. Touch it
-  to turn the sound on." Check on the device, after a reload without a touch, in the Companion app's
+  page cannot choose the alarm's volume stream. Until the first touch the full screen says "Sound is off
+  on this screen. Touch it to turn the sound on." The page has one sound for all its notices cards: after
+  Home Assistant rebuilds the dashboard on a page already touched, the new card plays at once. Check on the device, after a reload without a touch, in the Companion app's
   WebView and in Frame's; check that an `interrupt` and an `alarm` light a dark screen, that the screen sleeps
   again after `off_delay_s` in an empty room for an `interrupt`, and that an alarm keeps it lit.
 

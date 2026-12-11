@@ -432,11 +432,14 @@ def test_the_demand_holds_through_a_hub_outage(demo):
     assert _value(sensor["state"], [], "0", was("alarm", 2)) == "none"
 
 
-def _wake_condition(template, old, new):
-    """The wake's rise condition against fake trigger states: (state, count) or None."""
+def _wake_condition(template, old, new, held=60):
+    """The wake's rise condition against fake trigger states: (state, count) or None. `held`: seconds the
+    old state had lasted when the new one came (its last_changed that long before the new one's)."""
+    from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace
-    as_state = lambda v: None if v is None else SimpleNamespace(state=v[0], attributes={"count": v[1]})
-    trigger = SimpleNamespace(from_state=as_state(old), to_state=as_state(new))
+    at = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+    as_state = lambda v, changed: None if v is None else SimpleNamespace(state=v[0], attributes={"count": v[1]}, last_changed=changed)
+    trigger = SimpleNamespace(from_state=as_state(old, at - timedelta(seconds=held)), to_state=as_state(new, at))
     return jinja2.Environment().from_string(template).render(trigger=trigger).strip()
 
 
@@ -457,6 +460,26 @@ def test_the_wake_lights_a_dark_screen_on_a_rise_only(demo):
              (("unavailable", None), ("alarm", 1), "False")]
     for old, new, expected in cases:
         assert _wake_condition(rise["value_template"], old, new) == expected, (old, new)
+
+
+def test_a_template_reload_wakes_nothing(demo):
+    """A template reload re-creates the demand: it reads none for a moment, then rises again. A rise or a
+    count's growth from none counts only when none had lasted NOTICE_SETTLED_S (10 s); from interrupt
+    nothing changes."""
+    [rise] = {a["id"]: a for a in demo["package.yaml"]["automation"]}["ramka_notice_wake"]["conditions"]
+    template = rise["value_template"]
+    for new in (("interrupt", 1), ("alarm", 1), ("alarm", 2)):
+        assert _wake_condition(template, ("none", 0), new, held=1) == "False", new
+        assert _wake_condition(template, ("none", 0), new, held=9.9) == "False", new
+        assert _wake_condition(template, ("none", 0), new, held=10) == "True", new
+        assert _wake_condition(template, ("none", 0), new, held=3600) == "True", new
+    # Not from none: a rise or a further notice wakes however short the state before it lasted.
+    assert _wake_condition(template, ("interrupt", 1), ("alarm", 2), held=1) == "True"
+    assert _wake_condition(template, ("interrupt", 1), ("interrupt", 2), held=0) == "True"
+    src = (COMP / "templates/package.yaml.j2").read_text(encoding="utf-8")
+    assert re.search(r"\[%- set NOTICE_SETTLED_S = 10 -%\]", src)
+    assert src.count("set NOTICE_SETTLED_S") == 1
+    assert "total_seconds() >= [[ NOTICE_SETTLED_S ]]" in src
 
 
 def test_the_wake_sleeps_again_with_presence_offs_own_steps(demo):

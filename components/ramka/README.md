@@ -975,14 +975,18 @@ without it, nothing.
 - The wake: `sensor.<prefix>_notice_demand` is `none`, `interrupt` or `alarm`, the highest `hub.attention`
   among the hub's notices that are not hidden (attribute `count`: those at `interrupt` or above).
   Automation `<prefix>_notice_wake` turns mode `off` into `ambient` and runs `script.<prefix>_screen_on`
-  when it rises or `count` grows (a template reload is no rise). If nobody has been present for
+  when it rises or `count` grows; from `none` only when `none` had lasted 10 s (a template reload
+  re-creates the demand at `none` for a moment: no wake; nor a new notice within 10 s of the last one
+  leaving). If nobody has been present for
   `off_delay_s` at the end of that delay, the mode is not `controls` and the demand is not `alarm`, it
   sleeps the screen again with `<prefix>_presence_off`'s steps: a banner lights an empty room for that
   long. On the classic Ramka an `alarm` holds the screen: `<prefix>_presence_off` does not sleep it and
   sleeps it `off_delay_s` after the demand leaves `alarm` when nobody is present; after a start
   `<prefix>_reconcile_after_start` wakes the screen for it as for someone present (an `interrupt` from
   before the start wakes nothing). While the hub entity is unavailable or unknown the demand keeps its
-  last state and count; a missing hub gives `none`. Under Ramka NG an alarm notice holds nothing.
+  last state and count, with no time limit: under an alarm the screen stays lit until the hub returns,
+  Home Assistant restarts or the template entities reload, also after Acknowledge on that screen; a
+  missing hub gives `none`. Under Ramka NG an alarm notice holds nothing.
 - The weather cards step aside per family: when the hub's strings have a `weather` entry the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
@@ -997,11 +1001,12 @@ in runs of 300 s while the page is visible. What a browser cannot do, so a devic
 
 - play before the first touch after a page load: a reload after a deploy leaves the screen silent until
   it is touched (the full screen says so);
-- play again after Home Assistant rebuilds the dashboard: the new card's sound stays locked until the
-  next touch, and the full screen says so;
 - play while the page is hidden;
 - choose the volume stream of an alarm;
 - wake a sleeping screen: the package's automation `<prefix>_notice_wake` does that.
+
+The page has one sound for its notices cards: after Home Assistant rebuilds the dashboard on a page
+already touched, the new card plays at once.
 
 On a device, check that the sound comes after a reload without a touch in the Companion app's WebView
 and in Frame's, that a notice at `interrupt` or `alarm` lights a dark screen, that an `interrupt` lets an

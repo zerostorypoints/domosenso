@@ -2,7 +2,7 @@ import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import * as lib from "./notices.js";
 import * as ng from "../ng/core/notices.js";
-const { loadStrings, clearStrings, whenStrings, stringsNow, attentionOf, ladder, canRestore, weatherPlace } = lib;
+const { loadStrings, clearStrings, whenStrings, stringsNow, attentionOf, ladder, canRestore, weatherPlace, centreParts } = lib;
 
 const HUB = "sensor.domosenso_notices", URL = "/local/domosenso/notices/<lang>.json";
 const WITH_WEATHER = { "climate-air": { "notice.co2_high.title": "CO₂ is high in {room}" }, weather: { "notice.warning.title": "{event}" } };
@@ -101,4 +101,37 @@ test("hubOutage: the hub's entity there, unavailable or unknown", () => {
   assert.equal(lib.hubOutage(ctxOf([], {}, "1")), false);
   assert.equal(lib.hubOutage({ config: { notices: HUB }, hass: { states: {} } }), false);
   assert.equal(lib.hubOutage({ config: {}, hass: { states: { [HUB]: { state: "unavailable" } } } }), false);
+});
+
+test("ladder keeps the hub's order inside each level", async () => {
+  await load();
+  const ctx = ctxOf([n("plants.dry/plant:fern", "glance"), n("weather.warning", "interrupt"), n("climate-air.co2_high/room:kitchen", "glance"),
+    n("demo-sensor.smoke/device:attic", "alarm"), n("climate-air.co2_high/room:hall", "interrupt"), n("demo-sensor.smoke/device:hall", "alarm")]);
+  const keys = (items) => items.map((i) => i.key);
+  const l = ladder(ctx);
+  assert.deepEqual([keys(l.alarm), keys(l.banner), keys(l.pill)], [
+    ["demo-sensor.smoke/device:attic", "demo-sensor.smoke/device:hall"],
+    ["weather.warning", "climate-air.co2_high/room:hall"],
+    ["plants.dry/plant:fern", "climate-air.co2_high/room:kitchen"]]);
+});
+test("ladder leaves out the kept legacy items the centre's active part ends with", async () => {
+  await load();
+  const ATT = "sensor.ramka_attention";
+  const ctx = ctxOf([n("climate-air.co2_high/room:kitchen", "glance")]);
+  ctx.config.attention = ATT;
+  ctx.hass.states[ATT] = { state: "1", attributes: { items: [{ key: "charger", label_key: "ng.attention.charger", since: "2026-12-11T07:00:00+01:00" }] } };
+  ctx.state = (id) => { const s = ctx.hass.states[id]; return s ? { state: s.state, attrs: s.attributes } : null; };
+  assert.deepEqual(centreParts(ctx).active.map((i) => i.key), ["climate-air.co2_high/room:kitchen", "charger"]);
+  assert.deepEqual(ladder(ctx).pill.map((i) => i.key), ["climate-air.co2_high/room:kitchen"]);
+});
+test("whenStrings without a version neither throws, fetches nor caches", async () => {
+  let fetched = 0;
+  globalThis.fetch = async () => { fetched += 1; return { ok: true, json: async () => file }; };
+  let calls = 0;
+  for (const version of [null, undefined]) assert.doesNotThrow(() => whenStrings(EN, version, () => { calls += 1; }));
+  await tick();
+  assert.deepEqual([fetched, calls, stringsNow(EN, undefined), stringsNow(EN, null)], [0, 0, null, null]);
+  whenStrings(EN, 3, () => { calls += 1; });
+  await tick();
+  assert.deepEqual([fetched, calls], [1, 1]);
 });

@@ -35,10 +35,19 @@ notices:
 | reason | when |
 |---|---|
 | `producer_unavailable` | the producer is `unavailable` or `unknown`, or its `notices` is not a list (`id: null`) |
-| `malformed` | not a mapping or no string `id` (`id: null`); or `since` or `updated` not a timestamp with an offset, `revision` not a whole number from 1, or `occurrence` neither text, a number nor `null` (with the notice's `id`) |
+| `malformed` | not a mapping or no string `id` (`id: null`); or an `id` that is not a notice id as below, `since` or `updated` not a timestamp with an offset, `revision` not a whole number from 1, or `occurrence` neither text, a number nor `null` (with the notice's `id`) |
 | `version` | `notice` is not `1` |
 | `unknown_kind` | the `kind` is not in the index, or the index names another component for it than the producer's (the producer's entity id is `sensor.<component, - as _>_notices`) |
 | `unknown_value` | `class`, `status`, `severity`, `attention`, `certainty` or `subject.type` outside its enumeration (a `subject` that is not a mapping has no type), or `class` not the kind's |
+
+**A notice id** is the one the receipt schema accepts (`schemas/receipt.schema.json`, `notice_id`), at most
+200 characters: the kind's id, then optionally `/` and the subject as `<type>:<key>`, with `<type>` one
+of `room`, `device`, `plant`, `person` (a notice about the home has no subject part) and `<key>` of
+lowercase letters, digits, `_` and `.`. So `climate-air.co2_high/room:living_room` and
+`weather.warning` are ids; `plants.dry/plant:Fern`, `plants.dry/plant:fern-2` and an id of 201
+characters are not. The hub drops a notice with any other id as `malformed`, because the receipts
+sensor would refuse every answer to it: a surface would offer buttons whose answers never arrive.
+The template holds the rule once (`NOTICE_ID`, `NOTICE_ID_MAX`, `id_ok`) for both checks.
 
 The hub checks those six enumerations; action type, action style, confirmation and action state
 status are left to the surface that draws actions. Dropped notices are listed here and not written to

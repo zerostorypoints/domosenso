@@ -13,9 +13,10 @@ before ramka or in the same `update`.
   notice centre, a banner for attention `interrupt` and a full screen with sound for attention
   `alarm`. The package gains `script.<prefix>_notice_open`, `sensor.<prefix>_notice_demand` and the
   automation `<prefix>_notice_wake`, which lights a dark screen for a new `interrupt` or `alarm` notice
-  (not at a template reload) and sleeps it again after `off_delay_s` when nobody comes, the controls are
+  (from `none` only when `none` had lasted 10 s, so not at a template reload) and sleeps it again after `off_delay_s` when nobody comes, the controls are
   not up and the notice is not an `alarm`. On the classic Ramka an `alarm` keeps the screen lit, also
-  through an outage of the hub, and a Home Assistant start wakes the screen for one
+  through an outage of the hub with no time limit (until the hub returns, a restart or a template reload,
+  also after Acknowledge on that screen), and a Home Assistant start wakes the screen for one
   (`<prefix>_presence_off`, `<prefix>_reconcile_after_start`). The two weather cards get
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
@@ -24,14 +25,16 @@ before ramka or in the same `update`.
   strikes stay as counted. `sensor.domosenso_notices` gains the attribute `responses`. Each counted
   `acknowledge` lowers a notice one level: an acknowledged `alarm` becomes the banner, a second
   acknowledgement the pill. With a hub of 0.1.0 the Ramka offers no Show again and an acknowledged alarm
-  becomes the pill.
+  becomes the pill. A producer's notice whose `id` the receipts would refuse is dropped as `malformed`, so no surface
+  offers buttons whose answers are lost.
 - **weather 0.5.0.** `weather.warning` moves to revision 2 with ceiling `interrupt`: a red warning is a
   banner on the classic Ramka and lights a dark screen for `off_delay_s` when nobody is there. A home
   lowers it with the hub's quiet hours or `script.domosenso_notice_set_policy` (`kind: weather.warning`,
   `attention: glance`).
 - **Sound has a browser's limits.** Nothing plays before the first touch after a page load (a deploy or
-  reload leaves the screen silent until touched), nor in a hidden page; after Home Assistant rebuilds the
-  dashboard the new card's sound stays locked until the next touch, and the full screen says so. Check
+  reload leaves the screen silent until touched, and the full screen says so), nor in a hidden page.
+  The page has one sound: after Home Assistant rebuilds the dashboard on a page already touched, the
+  new card plays at once. Check
   sound and wake on the device.
 - **Known gaps.** The Ramka's own three kinds (charger, open contact, rinse aid) are produced only with
   the `ng` input: a home with only the classic Ramka gets none of them from the hub. The classic Ramka
