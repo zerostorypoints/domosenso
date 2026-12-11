@@ -1,0 +1,268 @@
+# SPEC-080: The classic Ramka as a surface of the notices hub
+
+- **Status:** draft, awaiting the maintainer's approval
+- **Source:** [SPEC-076](SPEC-076-2026-12-10-home-notices.md) (the notice), [SPEC-077](SPEC-077-2026-12-10-notices-hub.md)
+  (the hub), [SPEC-078](SPEC-078-2026-12-11-notices-first-producers.md) (the first producers, the Ramka NG
+  centre and the fallback rule), the contracts this spec builds on; the owner's decisions of 2026-12-11
+  on the five places and the ladder. Plan: `docs/superpowers/plans/2026-12-11-notices-classic.md`.
+
+## Goal
+
+The classic Ramka (the Lovelace dashboard of custom cards, `dashboard.<lang>.yaml`) reads the notices hub
+in five places: a pill on the ambient pages, a button on the controls, a centre, a banner for attention
+`interrupt` and a full screen for attention `alarm`. The ladder: an alarm, acknowledged, becomes the
+banner; the banner, answered with Later, becomes the pill; a notice leaves when its cause ends. A home
+without the hub sees the classic Ramka exactly as today.
+
+Placement test (`docs/PRINCIPLES.md`): Home Assistant has no surface that draws a notice by its attention
+and returns the answer to the hub; every home with a classic Ramka and the hub needs the same, so it is
+the `ramka` component's; the home keeps its policy, the hub's. No device, integration or input is new.
+
+## Decisions
+
+| decision | reason |
+|---|---|
+| One card, `custom:notices-card`, draws all five places | they share one reading of the hub and exclude each other (banner or pill, never both) |
+| The rules live in `components/ramka/cards/lib/notices.js`; `cards/ng/core/notices.js` becomes `export * from "../../lib/notices.js";` | the installer copies all of `cards/` into one version directory, and NG already imports `cards/lib/i18n.js`; one module instance, so one strings cache, serves NG and the classic cards. NG's files and tests keep their imports |
+| The centre lives in mode `controls`; the pill opens it by running `script.<p>_show_controls` | the controls' hold timer and its near rule already close an overlay there (the weather warnings list); no second idle timer |
+| The banner's Later sends `acknowledge`, not `snooze` | the owner's ladder lowers the banner to the pill; `snooze` hides a notice for 15 minutes and brings the banner back (SPEC-077 rule 5) |
+| An acknowledgement lowers one level per receipt | the hub lowers an acknowledged alarm straight to `glance`, which skips the banner |
+| The wake is an automation of the Ramka's package | a page cannot wake a sleeping screen; `script.<p>_screen_on` can |
+
+## The shared module
+
+`cards/lib/notices.js` holds what `cards/ng/core/notices.js` holds today, unchanged, and gains:
+
+| export | meaning |
+|---|---|
+| `attentionOf(item)` | `item.notice.hub.attention`, else the notice's `attention`, else `glance` (a kept legacy item) |
+| `ladder(ctx) -> {alarm, banner, pill}` | the active part of `centreParts(ctx)` split by `attentionOf`: `alarm`, `interrupt`, `glance`; the hub's order |
+| `canRestore(ctx)` | the hub's attribute `responses` is a list that has `restore` |
+| `weatherPlace(ctx) -> "legacy" \| "beside" \| "replaced"` | not hub mode; hub mode and no `weather` entry in the strings; hub mode with one |
+
+`ctx` is `{hass, config: {notices, notices_respond, notices_strings, attention?, screen?: {id}}, lang,
+t(key, vars), state?(id)}`. The classic cards build it with `classicCtx(hass, config)` of
+`cards/lib/notices-classic.js` (`screen.id` from the card's `surface`; no `attention`, so no legacy
+attention items: the classic dashboard never drew them). NG gains no banner and no alarm here: it draws an
+`interrupt` or `alarm` notice in its pill and centre as an active one, a known gap.
+
+## Additions to the hub (`notices` 0.2.0)
+
+1. **`restore`**, a new response (`schemas/receipt.schema.json`, `tools/notices.py`: applies to `condition`,
+   `reminder`, `suggestion`; SPEC-076's enumeration is STABLE and additions are free). For a notice, a
+   `dismiss` or `snooze` receipt counts only when its `at` is after the latest `restore` receipt that
+   counts for the notice (same `id` and `occurrence`). So after `restore`, `hub.hidden` is false and
+   `hub.hidden_until` is `null` until the next `dismiss` or `snooze`. **Strikes are not changed**: a strike
+   records that a person sent the kind away, which is what the home's policy counts, and the hub cannot
+   pair a `restore` with the `dismiss` it undoes once receipts are cut at `receipts_kept` or a policy
+   event has reset the count. A mistaken dismissal costs one strike; `script.domosenso_notice_set_policy`
+   resets them, as before. A hub that does not know `restore` ignores it (SPEC-077, storage).
+2. `sensor.domosenso_notices` gains the attribute **`responses`**, the list the hub stores, so a surface
+   offers Show again only to a hub that has it.
+3. **`acknowledge` lowers one level per receipt.** With *n* counted `acknowledge` receipts (rule 5: `at`
+   not before `since`), `hub.attention` is at most the notice's attention after the kind's ceiling,
+   lowered *n* levels, never below `glance`. One receipt: `alarm` to `interrupt`, `interrupt` to `glance`
+   (as today); two: `alarm` to `glance`. Today any acknowledgement lowers to `glance`; only an `alarm`
+   notice changes, and no kind is one. `hub.acknowledged` stays true from the first. Quiet hours and the
+   daily cap then apply to an acknowledged alarm as to any `interrupt`.
+4. `tools/notices.py::validate_receipt`: `acknowledge` also applies to any notice at `interrupt` (today:
+   `event`, `reminder`, `activity`, or attention `alarm`). The hub already applies it whatever the class.
+
+## The first users of the higher levels
+
+- **`weather.warning` at level red is `interrupt`** (`weather` 0.5.0). The kind's ceiling rises from
+  `glance` to `interrupt`, its `revision` to 2 (a louder ceiling is a breaking change of a kind,
+  `tools/notices.py::breaking_changes`); the producer sets `attention: interrupt` for a red warning and
+  `glance` for yellow and orange. This is SPEC-076's rule, not an exception to it: the source sets the
+  ceiling, the home's policy still only lowers it (`script.domosenso_notice_set_policy` with `kind:
+  weather.warning`, `attention: glance`). A rise to red already starts a new `since` (SPEC-078), so an
+  answer to the orange warning does not cover the red one. `weather.wind` stays `glance`.
+- **No `alarm` kind exists** (the catalog has no leak, smoke or flood component). The full screen is built
+  and proven with fixtures, the browser harness and staging scenes; no producer uses it yet.
+
+## The places
+
+`custom:notices-card`, rendered once in the dashboard's first section, draws in hub mode (SPEC-078: the
+hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise. Config keys:
+
+| key | rendered as | use |
+|---|---|---|
+| `notices`, `notices_respond`, `notices_strings` | as Ramka NG's (SPEC-078) | the hub, its script, its strings |
+| `surface` | the prefix (`ramka`) | the receipt's `surface` |
+| `mode` | `input_select.<p>_mode` | which place shows |
+| `keep` | `script.<p>_show_controls` | opens the controls, restarts their hold timer |
+| `open` | `script.<p>_notice_open` | shows a notice's page |
+| `screens` | `sensor.<p>_screen` | the pages this screen has (attribute `screens`) |
+| `sheets` | `[warnings]` | the sheets a line may open |
+| `hide_when` | the plan's condition, with `floorplan` | hides the button, as the warnings button today |
+
+| place | shown while | shows | taps |
+|---|---|---|---|
+| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top left: one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
+| **Button** | mode `controls` (not on the plan) | top right: a bell and "Notices"; in the alert colour with the count of active notices, grey without a count when there is none | opens the centre |
+| **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
+| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, over the page: the first such notice's icon, title and body; "+N" for the other active notices | Later: `acknowledge`; Show: `open`; the text or "+N": as the pill |
+| **Full screen** | any mode, `ladder.alarm` not empty | over everything: the first such notice's title, body and start; "+N"; sound | Acknowledge: `acknowledge`; Show: `acknowledge`, then `open`. No Dismiss, no `act` action |
+
+- **The centre's lines.** Active and quiet lines of class `condition` whose own `attention` is not `alarm`
+  offer Later (`snooze`, the hub's 15 minutes) and Dismiss (`dismiss`); a notice whose own attention is
+  `alarm` offers neither anywhere: it lasts until its cause ends. A hidden line says until when
+  (`hub.hidden_until`, or "Hidden until it ends") and offers Show again (`restore`) when `canRestore`. A
+  line offers Show {page} when its first `open` action names a page among `screens`, and Details when it
+  names the sheet `warnings` (a window event `domosenso-ramka-sheet`, `{sheet: "warnings"}`; the centre
+  closes and `weather-warnings-card` opens its list, so the list of every official warning stays
+  reachable). Stale notices and `because` reasons are marked as in NG.
+- **Closing.** The centre closes by its Close button, by Show and Details, and when the mode leaves
+  `controls` (the controls' idle timeout, a swipe). Every tap in it runs `keep`, at most once a second.
+  Opened from the pill, it waits up to 3 s for the mode to reach `controls`.
+- **Responses** go through `respond(ctx, item, response)`. A tapped line, banner or alarm disables its
+  buttons until that notice's `hub` block changes, the notice leaves, the call is rejected, or 30 s pass;
+  a rejected call and a timeout say so in the place for 6 s (`respond_failed`, `respond_timeout`).
+- **`script.<p>_notice_open`** (field `page`, new in the package): only while the tablet shows the
+  classic Ramka and `page` is among the `screens` of `sensor.<p>_screen`; it leaves the controls as
+  `script.<p>_swipe_up` does (hold timer cancelled, the music face off, mode `ambient`) and calls
+  `script.<p>_screen_show` with that page.
+- The pill, the banner and the full screen carry `data-own-tap` and `data-own-swipe` (`corner-taps-card`
+  leaves their taps alone). Modes `calendar` and `off` show neither pill nor banner, as the weather banner.
+
+## Sound and wake
+
+- **Sound** (full screen only): `TimerBrowserSound`, the timer alarm's three beeps every 1.2 s, played in
+  runs of 300 s for as long as the full screen shows and the page is visible; it stops when the alarm is
+  acknowledged or ends. Its audio context is unlocked by the page's first touch after a load and by any
+  touch of the full screen; while it is locked the full screen says "Sound is off on this screen. Touch it
+  to turn the sound on." With the timer's alarm ringing too, both sound.
+- **What a browser cannot do:** play before the first touch after a page load (a reload after a deploy
+  leaves the screen silent until touched); play in a hidden page; choose the alarm volume stream; wake a
+  sleeping screen. To check on a device: sound after a reload without a touch in the Companion app's
+  WebView and in Frame's; that an `interrupt` and an `alarm` light a dark screen; that an alarm keeps it lit.
+- **Wake** (package): `sensor.<p>_notice_demand`, state `none`, `interrupt` or `alarm`, the highest
+  `hub.attention` among the hub's notices with `hub.hidden` false, attributes `component: ramka` and
+  `count` (those at `interrupt` or above). Automation `<p>_notice_wake`: when the state rises or `count`
+  grows, while the tablet shows the classic Ramka, mode `off` becomes `ambient` and
+  `script.<p>_screen_on` runs. `<p>_presence_off` does not sleep the screen while the state is `alarm`,
+  and runs when it leaves `alarm` with nobody present. A banner does not hold the screen: it is there at
+  the next wake. Without the hub the sensor is `none` and nothing changes.
+
+## Without the hub, and the per-family rule
+
+- **Not hub mode** (the hub entity, a numeric `kinds_index` or the strings missing): `notices-card` draws
+  nothing; `weather-banner-card` and `weather-warnings-card` are as today (`weatherPlace` `legacy`).
+- **Hub mode, `weather` in the strings** (`replaced`): the weather banner draws nothing and the warnings
+  button is hidden; its list opens only by Details.
+- **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays, at 16 px from
+  the top with no pill or notice banner, 72 px under the pill, 96 px under the notice banner; the warnings
+  button stays, 72 px from the right edge, and the notices button beside it is compact (bell and count,
+  44 px). Both weather cards get the keys `notices` and `notices_strings` to decide this; the preview
+  dashboard renders neither those keys nor `notices-card` and is unchanged.
+
+## Layers
+
+Body layers beat everything inside the dashboard; among themselves the z-index decides. The table is
+`cards/lib/layers.js`; a test pins the other cards' literals to it. Each pair that can meet follows.
+
+| layer | where | z-index | shown |
+|---|---|---|---|
+| the ambient page, the controls, the calendar | dashboard | | by mode |
+| notices button, weather warnings button | dashboard, fixed | 6 | controls |
+| weather warnings list | dashboard, fixed | 9000 | controls, open |
+| music view, its tabs | body | 9800, 9801 | ambient, playing |
+| weather banner | body | 9850 | ambient; `legacy` and `beside` |
+| notice pill, notice banner (`data-ramka-notices="top"`) | body | 9860 | ambient |
+| notice centre (`data-ramka-notices="centre"`) | body | 9870 | controls, open |
+| timer pill and sound button, timer alarm | body | 9900 | pill not on the controls; alarm everywhere |
+| the tap shield, the pause corner | body | 9998, 9999 | up to 3 s after a tap that opens the controls; ambient |
+| notice full screen (`data-ramka-notices="alarm"`) | body | 10010 | everywhere |
+
+- pill or notice banner over the music view and its tabs: above them; the banner covers the top 72 px.
+- pill and notice banner: never both; the banner carries the count. With the weather banner they meet
+  only in `beside`, where the weather banner moves down (above).
+- pill or notice banner and the timer pill: top against bottom left; no overlap at 1024 px width and up.
+- timer alarm over the pill, the notice banner and the centre: it hides them; they return when it ends.
+- centre over the controls, both buttons and the plan: it hides them. The timer's sound button (bottom
+  left) stays above the centre, so the centre keeps its last 72 px free of lines.
+- centre and the weather warnings list: never both; Details closes the centre first. The list hides both
+  buttons, as it hides the warnings button today.
+- centre and the tap shield: a tap on the pill raises no shield (`data-own-tap`); a tap on the page does,
+  and the centre is not open then.
+- full screen over the timer alarm, the shield, the pause corner, the centre and every page: it hides
+  them all and takes every touch. Acknowledged, it gives way to the timer alarm when that still rings.
+- Home Assistant's dialogs open under every body layer: Show closes the centre before the page changes.
+
+## Texts
+
+Notice texts come from the hub's strings file. The card's own are `card.notices.*` in `en`, `de`, `pl`:
+`centre`, `alerts`, `active`, `quiet`, `hidden`, `none`, `later`, `dismiss`, `restore`, `acknowledge`,
+`open`, `details`, `close`, `since`, `until`, `until_end`, `stale`, `respond_failed`, `respond_timeout`,
+`sound_off`, `page.{climate,air,plants,photos,status}`. German is Swiss Standard German. Polish puts a
+name or a number after a colon, so no form depends on gender or case: „Pokaż: {page}", „Alerty:
+{count}", as the Ramka's „Otwarte: {name}".
+
+## Artifacts and layers
+
+| Artifact | Layer | Rendered when |
+|---|---|---|
+| `cards/lib/notices.js`, `cards/lib/notices-classic.js`, `cards/lib/notices-centre.js`, `cards/lib/layers.js`, `cards/notices-card.js` | managed | the home installs `ramka` |
+| `weather-banner-card`, `weather-warnings-card`: keys `notices`, `notices_strings` | managed | the dashboard, not the preview |
+| `script.<p>_notice_open`, `sensor.<p>_notice_demand`, automation `<p>_notice_wake`, the two changes to `<p>_presence_off` | managed | the home installs `ramka` |
+| `card.notices.*` translations | catalog | always |
+| the hub's `restore`, `responses` and acknowledgement rule; `weather.warning` revision 2 | managed | the home installs `notices`, `weather` |
+| `cards/testing/notices-harness.html` and the `classic-*` cases of `tools/ramka_ng_browser_check.mjs` | catalog | always |
+
+## Compatibility and versions
+
+Additive for a home without the hub: its dashboard gains one card that draws nothing. Versions, each with
+an `UPGRADE.md` heading, a section in `docs/UPGRADE_NOTES.md` and rows in `docs/COMPATIBILITY.md`:
+
+| component | version | contract change |
+|---|---|---|
+| `ramka` | 0.42.0 (0.41.0 is the pending NG release) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand` |
+| `notices` | 0.2.0 | response `restore`; attribute `responses`; `acknowledge` lowers an alarm to `interrupt` first |
+| `weather` | 0.5.0 | `weather.warning` revision 2: ceiling `interrupt`, a red warning interrupts |
+
+Stability: the card's and the weather cards' config keys STABLE; `script.<p>_notice_open`,
+`sensor.<p>_notice_demand` and the hub's attributes ADDITIVE-ONLY; the response enumeration stays STABLE,
+one value added. With a hub of 0.1.0 Show again is not offered and an acknowledged alarm becomes the pill.
+
+## Verification
+
+- **Unit** (`node --test`): the shared module through NG's unchanged suites and its own
+  (`ladder`, `canRestore`, `weatherPlace`); each place's rule per hub state; the centre's buttons per
+  line; busy and failure; the weather cards in `legacy`, `beside`, `replaced`; `layers.test.mjs`.
+- **Hub and producers** (pytest, the harness of `tests/test_notices_hub.py` and
+  `tests/test_weather_render.py`): `restore` after `dismiss` and after `snooze`, strikes unchanged, the
+  levels after one and two acknowledgements, a red warning at `interrupt`; `tools/notices-hub-check.py`
+  in a running Home Assistant: dismiss, restore, the alarm's two steps.
+- **Render** (pytest, `tools/ha-check.sh ramka`): the card and its keys in every language's dashboard
+  and not in the preview; the package's script, sensor and automations.
+- **Browser, in the catalog.** The classic Ramka has no browser check of its own; only NG has one.
+  `tools/ramka_ng_browser_check.mjs` gains cases on a second harness, `cards/testing/notices-harness.html`:
+  the real `notices-card`, `timer-status-card` and the two weather cards over a fake hass, and a stand-in
+  for the music view at its z-index. Cases `classic-<state>` at 1100x720 and 1280x800: `none`, `one`,
+  `many`, `button-none`, `centre`, `centre-hidden`, `centre-pl`, `banner`, `banner-music`, `alarm`,
+  `alarm-timer`, `alarm-acked`, `beside`, `beside-controls`, `legacy`. Each fails when the element the case
+  names is not the topmost at its centre point, a text is cut without an ellipsis, or a button is under 44 px.
+- **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
+  scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
+  hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing
+  timer; the alarm acknowledged; the hub without the weather producer. Every layer on each screen is checked.
+- **Device**, after staging: the three checks under *Sound and wake*. **Both installations of a home**
+  (the server with the web app, the standalone tablet) are assessed; a gap goes into its rollout record.
+
+## Out of scope
+
+- Executing an `act` action from a surface; an `answer`. Changing the hub's strikes rule.
+- Ramka NG gaining a banner or an alarm. The Frame app's native side (sound, the alarm stream, a wake).
+- `presented` receipts: the classic Ramka sends none, so the daily cap does not count its banners
+  (open question 2). The preview dashboard. A producer of an `alarm` kind.
+- The Ramka's own three kinds in a home without `ng`: `sensor.ramka_notices` is empty there (SPEC-078).
+
+## Open questions
+
+1. The banner's Later (`acknowledge`: the pill until the cause ends) and the centre's Later (`snooze`:
+   hidden for 15 minutes) share one word. Keep it, or name the banner's button differently ("OK")?
+2. `presented`: the hub lowers every `interrupt` once the day's count reaches the cap, the one just
+   presented included, so a banner that reported itself could drop to the pill unanswered. Proposed for
+   the hub's next change: the cap does not lower a notice that has its own `presented` receipt. Accept
+   that until then the cap has no effect on the classic Ramka?
+3. Show on the full screen acknowledges first, since the alarm would cover the page it opens. Accept?
