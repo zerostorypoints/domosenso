@@ -13,6 +13,7 @@
   "attention": "glance",
   "certainty": "observed",
   "group": "weather.warning",
+  "because": ["orange"],
   "text": {
     "title_key": "notice.warning.title",
     "body_key": "notice.warning.body",

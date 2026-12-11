@@ -7,8 +7,8 @@ weather raises its first home notices (SPEC-076, SPEC-078). It declares two kind
 German and Polish. The package gains `sensor.weather_notices`, the producer the notices hub reads:
 
 - `weather.warning`, with the `warnings` input, while `sensor.weather_warnings` is above 0. Its text
-  (`event`, `level`) and `time.expires` come from the most severe warning; severity `critical` for a
-  red warning, otherwise `warning`.
+  (`event`, `level`), `because` (`yellow`, `orange` or `red`) and `time.expires` (while still ahead)
+  come from the most severe warning; severity `critical` for a red warning, otherwise `warning`.
 - `weather.wind` while `sensor.weather_wind_level` is `strong` or `gale`, severity `warning`, with
   `because: [strong]` or `[gale]` and the judged speed (km/h) as its `wind` fact.
 

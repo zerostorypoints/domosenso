@@ -36,8 +36,13 @@
   "notice": {
     "warning": {
       "title": "{event}",
-      "body": "Official weather warning, level {level}: {event}.",
-      "short": "{event}"
+      "body": "Official weather warning: {event}.",
+      "short": "{event}",
+      "because": {
+        "yellow": "Yellow warning",
+        "orange": "Orange warning",
+        "red": "Red warning"
+      }
     },
     "wind": {
       "title": "Wind at {value} km/h",

@@ -2,7 +2,7 @@
 # sensor.weather_notices in the package; the hub (components/notices) reads it.
 kinds:
   # An official warning in effect: sensor.weather_warnings above 0 (only with the warnings input).
-  # Text and end from the most severe warning; critical for a red one.
+  # Text, end and `because` (its level) from the most severe warning; critical for a red one.
   - id: weather.warning
     stability: experimental
     revision: 1
@@ -11,6 +11,7 @@ kinds:
     severity: [warning, critical]
     attention: glance
     certainty: [observed]
+    reasons: [yellow, orange, red]
     actions:
       - {id: open, type: open, page: climate, sheet: warnings}
     stale_after: PT10M
@@ -18,6 +19,7 @@ kinds:
       title_key: notice.warning.title
       body_key: notice.warning.body
       short_key: notice.warning.short
+      reasons_prefix: notice.warning.because
     attention_legacy: null
   # The judged wind level strong or gale (sensor.weather_wind_level); `because` names the level.
   - id: weather.wind

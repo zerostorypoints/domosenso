@@ -101,7 +101,8 @@ id>`, `ramka.dishwasher_rinse_aid/device:dishwasher`.
   friendly name), `room` (empty for a plant without a room), `value`, `limit`.
 - `weather.warning` takes its text vars (`event`, `level`) and `time.expires` from the most severe
   warning, the first of `warnings`. Its severity is `critical` when that warning's level is `red`,
-  otherwise `warning`; the kind declares both.
+  otherwise `warning`; the kind declares both. It carries `because` the level (`yellow`, `orange`,
+  `red`), like the wind's; the kind declares the three reasons.
 - `weather.wind` carries `because: [strong]` or `[gale]`; the kind declares both reasons. Its `wind`
   fact is the judged speed in km/h.
 - The Ramka's kinds take the vars of today's attention item.

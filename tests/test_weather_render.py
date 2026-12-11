@@ -322,8 +322,9 @@ def test_a_warning_takes_the_most_severe_first(tmp_path):
     warning = notices[0]
     assert warning["subject"] == {"type": "home", "key": "home"} and warning["severity"] == "warning"
     assert warning["text"]["vars"] == {"event": "Thunderstorm", "level": "orange"}
+    assert warning["because"] == ["orange"]
     assert warning["time"] == {"stale_after": _at(10), "expires": "2026-12-10T20:00:00+00:00"}
-    assert "facts" not in warning and "because" not in warning
+    assert "facts" not in warning
     assert warning["actions"] == [{"id": "open", "type": "open", "page": "climate", "sheet": "warnings"}]
     assert started == {"weather.warning": STAMP, "weather.wind": STAMP}
     assert _valid(notices)
@@ -335,11 +336,12 @@ def test_a_red_warning_is_critical(tmp_path):
     _, notices, _, _ = _produce(package, _sky("calm", count="2", warnings=[red, BREEZE]))
     assert [(n["id"], n["severity"]) for n in notices] == [("weather.warning", "critical")]
     assert notices[0]["text"]["vars"] == {"event": "Severe thunderstorm", "level": "red"}
+    assert notices[0]["because"] == ["red"]
     assert _valid(notices)
-    # Any other level, known or not, is a warning.
-    for level in ("yellow", "orange", "purple", None):
+    # Any other level, known or not, is a warning; `because` names only a level the kind declares.
+    for level, because in (("yellow", ["yellow"]), ("orange", ["orange"]), ("purple", None), (None, None)):
         _, notices, _, _ = _produce(package, _sky("calm", count="1", warnings=[{**STORM, "level": level}]))
-        assert notices[0]["severity"] == "warning" and _valid(notices)
+        assert notices[0]["severity"] == "warning" and notices[0].get("because") == because and _valid(notices)
 
 
 @pytest.mark.parametrize("first, event, expires", [
@@ -348,7 +350,8 @@ def test_a_red_warning_is_critical(tmp_path):
     ({**STORM, "expires": None}, "Thunderstorm", None),
     ({**STORM, "expires": "2026-12-10T20:00:00"}, "Thunderstorm", None),                 # no time zone
     ({**STORM, "expires": "tomorrow"}, "Thunderstorm", None),
-    ({**STORM, "expires": "2026-12-10T07:00:00+00:00"}, "Thunderstorm", None),           # before since
+    ({**STORM, "expires": "2026-12-10T07:00:00+00:00"}, "Thunderstorm", None),           # already past
+    ({**STORM, "expires": "2026-12-10T08:00:00+00:00"}, "Thunderstorm", None),           # exactly now: past
     ({**STORM, "event": "x" * 300}, "x" * 200, "2026-12-10T20:00:00+00:00"),
     ("garbage", "", None),
 ])
@@ -386,7 +389,7 @@ def test_a_notice_is_held_15_minutes_after_its_cause_ends(tmp_path):
     assert wind["time"]["stale_after"] == _at(11)
     assert {k: wind[k] for k in ("because", "facts", "text", "severity")} == {
         k: first_wind[k] for k in ("because", "facts", "text", "severity")}
-    assert held[1][0]["time"]["expires"] == STORM["expires"]
+    assert "expires" not in held[1][0]["time"]  # a held notice carries no end of its own
     assert _valid(held[1])
     # 14 minutes after the cause ended: still there.
     later = _produce(package, calm, _after(held), stamp=_at(15))
@@ -398,6 +401,44 @@ def test_a_notice_is_held_15_minutes_after_its_cause_ends(tmp_path):
     assert back[3] == {} and [(n["since"], n["updated"]) for n in back[1]] == [(STAMP, _at(15))] * 2
     assert back[1][0]["text"]["vars"] == {"event": "Gale force wind", "level": "yellow"}
     assert back[1][1]["because"] == ["strong"]
+    # ... and ends again: a fresh hold starts then, not at the first end.
+    again = _produce(package, calm, _after(back), stamp=_at(20))
+    assert again[0] == 2 and again[3] == {"weather.warning": _at(20), "weather.wind": _at(20)}
+    assert _produce(package, calm, _after(again), stamp=_at(34))[0] == 2
+
+
+def test_a_dropout_during_a_hold_does_not_extend_it(tmp_path):
+    package = render(tmp_path, **FEED)
+    active = _produce(package, _sky("gale", 70.0, "1", [STORM]))
+    held = _produce(package, _sky("calm", 10.0, "0", []), _after(active), stamp=_at(1))
+    gone = {"sensor.weather_wind_level": ("unavailable", {}), "sensor.weather_warnings": ("unknown", {})}
+    dropout = _produce(package, gone, _after(held), stamp=_at(10))
+    assert dropout[0] == 2 and dropout[3] == held[3] and dropout[2] == held[2]
+    # Past the first hold: not shown, though the entries stay while the sources are unreadable.
+    late = _produce(package, gone, _after(dropout), stamp=_at(16))
+    assert late[:2] == (0, []) and late[3] == held[3]
+
+
+def test_an_expired_warning_still_listed_keeps_the_notice_without_an_end(tmp_path):
+    """The feed is read every 15 minutes: its first warning may have ended already. The notice stays,
+    without `time.expires`, so the hub does not drop it while sensor.weather_warnings is above 0."""
+    package = render(tmp_path, **FEED)
+    ended = {**STORM, "expires": "2026-12-10T07:55:00+00:00"}  # 08:55 here, before NOW
+    this = entity("1", {"started": {"weather.warning": EARLIER}})
+    _, notices, _, _ = _produce(package, _sky("calm", count="2", warnings=[ended, BREEZE]), this)
+    (notice,) = notices
+    assert notice["since"] == EARLIER and "expires" not in notice["time"] and _valid(notices)
+
+
+def test_a_hold_outlasts_the_warning_s_end(tmp_path):
+    package = render(tmp_path, **FEED)
+    short = {**STORM, "expires": _at(5)}
+    active = _produce(package, _sky("calm", count="1", warnings=[short]))
+    assert active[1][0]["time"]["expires"] == _at(5)
+    held = _produce(package, _sky("calm", count="0", warnings=[]), _after(active), stamp=_at(1))
+    later = _produce(package, _sky("calm", count="0", warnings=[]), _after(held), stamp=_at(12))
+    (notice,) = later[1]
+    assert notice["id"] == "weather.warning" and "expires" not in notice["time"] and _valid(later[1])
 
 
 @pytest.mark.parametrize("dropout", [

@@ -36,8 +36,13 @@
   "notice": {
     "warning": {
       "title": "{event}",
-      "body": "Oficjalne ostrzeżenie pogodowe, poziom {level}: {event}.",
-      "short": "{event}"
+      "body": "Oficjalne ostrzeżenie pogodowe: {event}.",
+      "short": "{event}",
+      "because": {
+        "yellow": "Ostrzeżenie żółte",
+        "orange": "Ostrzeżenie pomarańczowe",
+        "red": "Ostrzeżenie czerwone"
+      }
     },
     "wind": {
       "title": "Wiatr {value} km/h",

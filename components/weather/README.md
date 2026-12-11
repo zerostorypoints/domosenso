@@ -13,15 +13,18 @@ hub (component `notices`) reads them from `sensor.weather_notices`. Both are abo
 - **`weather.warning`**, only with the `warnings` input, while `sensor.weather_warnings` is above 0.
   The most severe warning, the first of the attribute `warnings`, gives the text vars `event` (its
   event, else its headline, else its type; at most 200 characters) and `level` (as the feed names it:
-  `yellow`, `orange`, `red`), and `time.expires` (its `expires`, when that is a time with a time zone
-  and not before the notice's `since`; otherwise none). Severity `critical` for a red warning, `warning`
-  for any other level.
+  `yellow`, `orange`, `red`); `because` is `[<level>]` for one of those three (none for another level),
+  translated under `notice.warning.because`; and `time.expires`, its `expires` when that is a time with
+  a time zone still ahead of the evaluation, otherwise none. The feed is read every 15 minutes and can
+  still list a warning that has ended; the hub drops a notice whose end has passed, so such a notice
+  carries no end. Severity `critical` for a red warning, `warning` for any other level.
 - **`weather.wind`** while `sensor.weather_wind_level` is `strong` or `gale`. Severity `warning`;
   `because` is `[strong]` or `[gale]`; its text var `value` and its `wind` fact are the level's
   `judged` speed in km/h (gusts counted).
 - **The hold.** As `binary_sensor.weather_warning` with its `delay_off`, a notice stays 15 minutes
   (900 s) after its cause ends. It keeps `status: active`, its `since`, its last text, facts and
-  `time.expires`; its `updated` and `stale_after` move on. The sensor's attribute `held` records when
+  `because`; its `updated` and `stale_after` move on, and it carries no `time.expires`, so the hub keeps
+  it past the warning's own end. The sensor's attribute `held` records when
   the cause ended. A cause back within the hold drops the `held` entry and keeps the first `since`;
   after the hold the notice leaves and both entries go.
 - **A source that is not readable**: `sensor.weather_wind_level` not one of its four levels (for
@@ -40,6 +43,4 @@ hub (component `notices`) reads them from `sensor.weather_notices`. Both are abo
   weather component's own `sensor.weather_wind_level` and `sensor.weather_warnings`.
 - Without the `warnings` input the sensor is still there and judges the wind only, so the hub does not
   report it as missing.
-- The hub drops a notice whose `time.expires` is past, so a `weather.warning` that carries the
-  warning's end leaves at that end, also within the hold.
 - The sensor is excluded from the Recorder: its notices change every minute.
