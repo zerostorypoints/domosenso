@@ -8,7 +8,7 @@ import { loadStrings, clearStrings, hubItems } from "../core/notices.js";
 import { sheetOf, SHEET_CSS } from "./sheets.js";
 import { icon, mdiIcon } from "./icons.js";
 import { pillHtml } from "./pill.js";
-import { whenText, PRESS_MS } from "./centre.js";
+import { whenText, PRESS_MS, CENTRE_CSS } from "./centre.js";
 import "../widgets/warnings-sheet.js";
 import { NOTICES, NOTICES_INDEX } from "../testing/fixture-hass.mjs";
 import EN from "../testing/fixture-notices.en.json" with { type: "json" };
@@ -203,11 +203,36 @@ test("the warnings sheet lists every warning with its level's colour and end", (
 });
 
 test("a sheet's buttons are at least the touch size; the icons of a plant notice and the weather warnings are drawn", () => {
-  // .btn was 43 px tall (its padding and type) under --h-ctl, 44 (the browser scenes centre-*).
+  // .btn was 43 px tall (its padding and type) under --h-ctl, 44 (the browser scenes centre-*). The
+  // rule is the centre's and the warnings sheet's only: the shared .btn (the Status page's sheets, its
+  // power range and meter chips) keeps no min-height, as before.
   const btn = SHEET_CSS.match(/(^|\})\s*\.btn\s*\{([^}]*)\}/m)?.[2] ?? "";
-  assert.match(btn, /min-height:\s*var\(--h-ctl\)/);
+  assert.doesNotMatch(btn, /min-height/);
+  const scoped = CENTRE_CSS.match(/([^{}]*)\{\s*min-height:\s*var\(--h-ctl\);\s*\}/)?.[1].replace(/\/\*[\s\S]*?\*\//g, "").trim();
+  assert.equal(scoped, '.sheet[data-sheet="attn"] .btn, .sheet[data-sheet="warnings"] .btn');
+  assert.equal([...SHEET_CSS.matchAll(/min-height:\s*var\(--h-ctl\)/g)].length, 1);
   // These fell back to the alert triangle (the scenes centre-hub-* and warnings-sheet-hub-*).
   for (const [mdi, name] of [["mdi:watering-can", "plants"], ["mdi:flower", "plants"], ["mdi:weather-pouring", "rain"], ["mdi:weather-lightning", "bolt"],
     ["mdi:weather-fog", "fog"], ["mdi:snowflake-alert", "snow"], ["mdi:thermometer-high", "climate"]]) assert.equal(mdiIcon(mdi), icon(name), mdi);
   assert.equal(mdiIcon("mdi:door-open"), icon("alert"));
+});
+
+test("the centre's card is marked `more` while it can scroll further down, and not at the end", () => {
+  const card = document.createElement("div");
+  card.className = "card";
+  const host = document.createElement("div");
+  card.append(host);
+  document.body.append(card);
+  const box = { scrollTop: 0, clientHeight: 600, scrollHeight: 900 };
+  for (const k of Object.keys(box)) Object.defineProperty(card, k, { configurable: true, get: () => box[k] });
+  const handle = sheetOf("attn").mount(host, ctxOf(hassOf()));
+  assert.ok(card.classList.contains("more"));
+  box.scrollTop = 300;
+  card.dispatchEvent(new Event("scroll"));
+  assert.ok(!card.classList.contains("more"));
+  box.scrollHeight = 600; box.scrollTop = 0;
+  handle.update(ctxOf(hassOf()));
+  assert.ok(!card.classList.contains("more"));
+  handle.destroy();
+  card.remove();
 });

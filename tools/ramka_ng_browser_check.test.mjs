@@ -119,6 +119,8 @@ test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed
   const legacy = q("centre-legacy-night-1100x680");
   assert.equal(legacy.get("notices"), null); assert.equal(legacy.get("attn"), "centre"); assert.match(legacy.get("absent"), /data-respond/);
   assert.equal(q("centre-hub-pl-night-1100x680").get("lang"), "pl");
+  assert.match(q("centre-hub-night-1100x680").get("expect"), /\.card\.more/);
+  assert.match(q("centre-hub-night-820x1180").get("absent"), /\.card\.more/);
   assert.match(q("centre-hub-pressed-1100x680").get("tap"), /data-respond="snooze"/);
   assert.match(q("warnings-sheet-hub-1100x680").get("tap"), /data-open="warnings"/);
   assert.equal(q("header-hub-bell-1100x680").get("hub"), "bell");

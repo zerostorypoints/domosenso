@@ -1357,9 +1357,9 @@
       "short": "Ładowarka, {battery} %"
     },
     "contact_open": {
-      "title": "{name} otwarte",
+      "title": "Otwarte: {name}",
       "body": "{name}: otwarte od ponad {minutes} min.",
-      "short": "{name} otwarte"
+      "short": "Otwarte: {name}"
     },
     "dishwasher_rinse_aid": {
       "title": "Mało nabłyszczacza",

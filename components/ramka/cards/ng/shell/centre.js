@@ -115,6 +115,11 @@ export const CENTRE_CSS = `
 .wl.q .chip { background: var(--chip); color: var(--muted); }
 .wl .chip.lv { background: color-mix(in oklab, var(--c) 18%, transparent); color: var(--c); }
 .btn:disabled { opacity: .5; cursor: default; }
+/* The centre's and the warnings sheet's buttons are touch-sized; other sheets (Status) keep their own. */
+.sheet[data-sheet="attn"] .btn, .sheet[data-sheet="warnings"] .btn { min-height: var(--h-ctl); }
+/* While the centre's card can scroll further down, its bottom fades into the surface (class more). */
+.sheet[data-sheet="attn"] .card.more::after { content: ""; position: sticky; bottom: -24px; flex: none; height: 96px; margin-top: -96px;
+  margin-bottom: -24px; background: linear-gradient(to bottom, transparent, var(--surface) 80%); pointer-events: none; }
 .bell { display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--muted);
   width: var(--h-ctl); height: var(--h-ctl); padding: 0; cursor: pointer; flex: none; }
 .bell svg.i { width: 20px; height: 20px; }

@@ -145,8 +145,9 @@
     for (const b of top.querySelectorAll("button")) {
       if (!shown(b)) continue;
       const r = b.getBoundingClientRect();
-      // A segment of a switch ([role=group], the header's .seg) is as tall as its group.
-      const g = b.parentElement?.closest('[role="group"]')?.getBoundingClientRect();
+      // A segment of the header's page switch (.top .seg) is as tall as its group: the switch is
+      // the touch target (44 px) and its segments sit 3.5 px inside it by design. No other button.
+      const g = b.parentElement?.matches(".top .seg") ? b.parentElement.getBoundingClientRect() : null;
       const h = g ? Math.max(r.height, g.height) : r.height;
       if (r.width < touch - 0.5 || h < touch - 0.5) out.push(`${where}: ${name(b)} ${Math.round(r.width)}x${Math.round(r.height)} under the touch size ${touch} px`);
       const x = r.left + r.width / 2, y = r.top + r.height / 2;

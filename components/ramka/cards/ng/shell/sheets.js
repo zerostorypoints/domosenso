@@ -40,8 +40,16 @@ const ATTN = {
       host.innerHTML = attentionItems(ctx).map((item) =>
         `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${openButton(ctx, item, can)}</div>`).join("");
     };
-    draw(ctx);
-    return { update: draw, destroy() { centre.destroy(); host.replaceChildren(); }, entities: [ctx.config?.attention, ctx.config?.notices].filter(Boolean) };
+    // The scroll cue: the card is marked `more` while it can scroll further down (CENTRE_CSS).
+    const card = host.closest?.(".card");
+    const cue = () => { if (card) card.classList.toggle("more", card.scrollTop + card.clientHeight < card.scrollHeight - 1); };
+    card?.addEventListener("scroll", cue, { passive: true });
+    const resize = typeof ResizeObserver === "function" && card ? new ResizeObserver(cue) : null;
+    resize?.observe(card);
+    const drawn = (c) => { draw(c); cue(); };
+    drawn(ctx);
+    return { update: drawn, destroy() { card?.removeEventListener("scroll", cue); resize?.disconnect(); centre.destroy(); host.replaceChildren(); },
+      entities: [ctx.config?.attention, ctx.config?.notices].filter(Boolean) };
   },
 };
 
@@ -68,6 +76,5 @@ export const SHEET_CSS = `
 .wl b { flex: 1; font-size: var(--t-title); font-weight: 500; min-width: 0; }
 .wl .chip { width: 44px; height: 44px; border-radius: var(--r-ctl); display: grid; place-items: center; flex: none;
   background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
-.btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap;
-  min-height: var(--h-ctl); }
+.btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap; }
 ${CENTRE_CSS}`;

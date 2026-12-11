@@ -80,12 +80,17 @@ export function matrix() {
   // with one and with several notices, the bell with only a hidden one, and Ambient with several.
   const dash = { ui: "dashboard", page: "home", placement: "near" };
   const hub = (variant) => ({ notices: "hub", hub: variant });
-  const centre = { sheet: "attn", expect: "[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale" };
+  // The centre's five notices are taller than the wall tablet's WebView: its card shows the scroll
+  // cue (.card.more) there, and none in portrait, where it fits.
+  const CUE = ".sheet.on .card.more";
   for (const s of CENTRE_SIZES) {
     const [width, height] = size(s);
+    const cue = height < 1000 ? { expect: `[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale,${CUE}` }
+      : { expect: "[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale", absent: CUE };
+    const centre = { sheet: "attn", ...cue };
     for (const [mode, theme] of Object.entries(THEMES)) {
       cases.push({ name: `centre-hub-${mode}-${s}`, query: { ...dash, theme, ...hub("centre"), ...centre }, width, height });
-      cases.push({ name: `centre-legacy-${mode}-${s}`, query: { ...dash, theme, attn: "centre", sheet: "attn", expect: ".sheet.on .wl", absent: "[data-respond],[data-part]" }, width, height });
+      cases.push({ name: `centre-legacy-${mode}-${s}`, query: { ...dash, theme, attn: "centre", sheet: "attn", expect: ".sheet.on .wl", absent: `[data-respond],[data-part],${CUE}` }, width, height });
     }
     cases.push({ name: `centre-hub-pl-night-${s}`, query: { ...dash, theme: "dark", lang: "pl", ...hub("centre"), ...centre }, width, height });
     cases.push({ name: `centre-hub-pressed-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), sheet: "attn",

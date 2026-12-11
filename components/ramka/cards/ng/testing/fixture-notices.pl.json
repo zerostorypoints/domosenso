@@ -14,8 +14,8 @@
     "notice.charger.short": "Ładowarka, {battery} %",
     "notice.charger.title": "Tablet się nie ładuje",
     "notice.contact_open.body": "{name}: otwarte od ponad {minutes} min.",
-    "notice.contact_open.short": "{name} otwarte",
-    "notice.contact_open.title": "{name} otwarte",
+    "notice.contact_open.short": "Otwarte: {name}",
+    "notice.contact_open.title": "Otwarte: {name}",
     "notice.dishwasher_rinse_aid.body": "Naczynia są gotowe, a w zmywarce jest mało nabłyszczacza. Uzupełnij go.",
     "notice.dishwasher_rinse_aid.short": "Mało nabłyszczacza",
     "notice.dishwasher_rinse_aid.title": "Mało nabłyszczacza"

@@ -202,7 +202,11 @@ each at 1100x680 and 820x1180 with a fictional hub:
 
 On the top layer (an open sheet, else the header) every case fails a text cut off without its ellipsis,
 a sheet scrolling sideways, a button under the touch size (`--h-ctl`) or covered by another layer, and
-two parts of a row overlapping. The screenshots are not committed: open each one after the run.
+two parts of a row overlapping. The overlap test compares the children of a line (chip, texts,
+buttons) and of the header's right side; part titles and whole lines are covered only by the cover and
+spill tests. At 1100x680 the centre is taller than the screen and must show its scroll cue (a bottom
+fade, `.card.more`); in portrait it fits and must not. The screenshots are not committed: open each
+one after the run.
 
 ## Stop or remove this preview
 
