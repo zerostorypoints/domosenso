@@ -411,3 +411,78 @@ def test_heading_scroll_on_the_host(tmp_path):
     subprocess.run([cxx, "-std=c++17", "-o", str(tmp_path / "scroll"), str(src)], check=True)
     result = subprocess.run([str(tmp_path / "scroll")], capture_output=True, text=True)
     assert result.returncode == 0 and result.stdout.strip() == "0", result.stdout
+
+
+# --- component drawings (SPEC-063 "Component drawings", amendment 2026-12-10) -------------------
+
+DRAWING_URL_CHECK = r"""
+#include <cstdio>
+#include <string>
+%s
+int main() {
+  int bad = 0;
+  const char *ok[] = {"https://hifisync.com/api/component-drawing/v1/abc", "http://192.0.2.1:8765/a.svg"};
+  const char *no[] = {"", "ftp://x/a.svg", "https://", "https:///a.svg", "/api/x.svg", "https://a b/x.svg",
+                      "javascript:alert(1)"};
+  for (auto u : ok) bad += !esphome::bar_ui::drawing_url_usable(u);
+  for (auto u : no) bad += esphome::bar_ui::drawing_url_usable(u);
+  bad += esphome::bar_ui::drawing_url_usable("https://h/" + std::string(600, 'a'));
+  printf("%%d\n", bad);
+  return 0;
+}
+"""
+
+
+def _drawing_url_source() -> str:
+    text = (BAR_UI / "drawing.h").read_text(encoding="utf-8")
+    match = re.search(r"// drawing-url-begin\n(.*?)// drawing-url-end", text, re.S)
+    assert match, "drawing_url_usable between the drawing-url markers in drawing.h"
+    return "namespace esphome::bar_ui {\n" + match.group(1) + "}\n"
+
+
+def test_drawing_url_on_the_host(tmp_path):
+    import shutil
+    import subprocess
+
+    cxx = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+    if cxx is None:
+        pytest.skip("no host C++ compiler")
+    src = tmp_path / "url.cpp"
+    src.write_text(DRAWING_URL_CHECK % _drawing_url_source(), encoding="utf-8")
+    subprocess.run([cxx, "-std=c++17", "-o", str(tmp_path / "url"), str(src)], check=True)
+    result = subprocess.run([str(tmp_path / "url")], capture_output=True, text=True)
+    assert result.returncode == 0 and result.stdout.strip() == "0", result.stdout
+
+
+def test_lvgl_draws_svg_with_thorvg():
+    ui = parse(ESPHOME / "ui.yaml")
+    flags = set(ui["esphome"]["build_flags"])
+    assert {"-DLV_USE_THORVG=1", "-DLV_USE_THORVG_INTERNAL=1", "-DLV_USE_VECTOR_GRAPHIC=1",
+            "-DLV_USE_FLOAT=1", "-DLV_USE_MATRIX=1", "-DLV_USE_CANVAS=1"} <= flags
+    drawing = (BAR_UI / "drawing.cpp").read_text(encoding="utf-8")
+    assert "tvg::SwCanvas::gen()" in drawing and 'picture->load(entry.svg.get(), entry.size, "svg", true)' in drawing
+    assert "MALLOC_CAP_SPIRAM" in drawing and "esp_crt_bundle_attach" in drawing
+
+
+def test_drawing_size_cap_and_box():
+    header = (BAR_UI / "drawing.h").read_text(encoding="utf-8")
+    assert "MAX_SVG = 64 * 1024" in header
+    room = (BAR_UI / "room.h").read_text(encoding="utf-8")
+    for name in ("X", "Y", "W", "H"):
+        value = re.search(rf"static constexpr int {name} = (\d+);", header).group(1)
+        assert f"ROOM_BOX_{name} = {value};" in room, name  # the drawing sits where the top view does
+
+
+def test_system_page_takes_the_drawing_from_the_model():
+    rotation = (BAR_UI / "rotation.cpp").read_text(encoding="utf-8")
+    assert 'part.drawing = str_of(c["drawing"]);' in rotation
+    system = rotation.split("void RightHalf::render_system_")[1].split("void RightHalf::render_room_")[0]
+    # The overview has no drawing; a component's copy narrows only while its drawing is usable.
+    assert system.index('this->drawing_->want("");') < system.index("return;")
+    assert "this->drawing_->want(url) ? ROOM_COPY_W : FULL_W" in system
+    assert "this->cells_(cells, width);" in system
+    render = rotation.split("void RightHalf::render(")[1].split("void RightHalf::render_system_")[0]
+    assert "playlist.page() != Page::SYSTEM" in render and 'this->drawing_->want("")' in render
+    bar = (BAR_UI / "bar_ui.cpp").read_text(encoding="utf-8")
+    assert "this->right_view_.set_drawing_urls(drawings);" in bar
+    assert "if (this->right_view_.drawing_loop())\n    this->render_right_();" in bar

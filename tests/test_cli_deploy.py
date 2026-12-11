@@ -848,13 +848,16 @@ def test_rollback_round_trip(tmp_path, fakes, capsys, monkeypatch):
     assert store.urls() != start_urls
     capsys.readouterr()
 
-    fakes["ha"].responses["/api/config"] = {"state": "STARTING"}
+    # HTTP 200 on /api/ is not "ready": Home Assistant answers it while it is still starting (#49).
+    ready = iter([{"state": "NOT_RUNNING"}, {"state": "STARTING"}])
+    fakes["ha"].responses["/api/config"] = lambda _: next(ready, {"state": "RUNNING", "recovery_mode": False})
+    fakes["ha"].calls.clear()
     assert cli(home, "rollback", "staging") == 0
     assert target_files(home.target_dir) == start_files
     assert sorted(store.urls().values()) == sorted(start_urls.values())
     assert store.urls()["r1"] == start_urls["r1"]  # updated back in place, under its id
     assert target.restarts == 1  # rollback can recover even when the Core restart action is unavailable
-    assert ("http_status", {"path": "/api/"}) in fakes["ha"].calls
+    assert [key for key, _ in fakes["ha"].calls].count("/api/config") == 3
 
 
 def test_rollback_restores_the_previous_record(tmp_path):

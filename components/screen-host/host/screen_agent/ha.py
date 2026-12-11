@@ -31,6 +31,7 @@ class Config:
     brightness_entity: str = ""  # input_number.<prefix>_brightness; empty: not followed
     page_base: str = ""          # empty: ha_url
     devtools_port: int = 9222
+    frame_watchdog: bool = True  # restart the kiosk when the lit page draws no frame (agent.py)
     kiosk_env: Path = Path("/etc/screen-host/kiosk.env")
     heartbeat: float = 60.0
     backoff_start: float = 5.0
@@ -54,6 +55,7 @@ def load_config(path: Path) -> Config:
         brightness_entity=a.get("brightness_entity", ""),
         page_base=a.get("page_base", "").rstrip("/"),
         devtools_port=a.getint("devtools_port", 9222),
+        frame_watchdog=a.getboolean("frame_watchdog", True),
         kiosk_env=Path(a.get("kiosk_env", "/etc/screen-host/kiosk.env")),
     )
 

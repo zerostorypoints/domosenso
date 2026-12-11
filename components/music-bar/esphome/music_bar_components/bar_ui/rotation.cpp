@@ -6,6 +6,7 @@
 
 #include "palette.h"
 #include "room.h"
+#include "drawing.h"
 
 namespace esphome::bar_ui {
 
@@ -43,6 +44,7 @@ void parse_right_model(JsonObjectConst root, RightModel &out) {
       part.id = str_of(c["id"]);
       part.label = str_of(c["label"]);
       part.role = str_of(c["role"]);
+      part.drawing = str_of(c["drawing"]);
       part.index = c["index"] | 0;
       out.components.push_back(std::move(part));
     }
@@ -438,7 +440,7 @@ std::string single_spaced(const std::string &text) {
 // heading-scroll-end
 
 static constexpr int X0 = 45;
-static constexpr int FULL_W = HALF_W - 2 * X0;  // 870: System and readings (no drawing in 0.1.0)
+static constexpr int FULL_W = HALF_W - 2 * X0;  // 870: System without a drawing, and readings
 static constexpr int ROOM_COPY_W = RoomView::ROOM_BOX_X - X0 - 25;  // 400
 static constexpr int EYEBROW_Y = 56;
 static constexpr int HEADING_Y = 86;
@@ -493,6 +495,8 @@ void RightHalf::build(lv_obj_t *parent, const RightFonts &fonts) {
 
   this->room_ = new RoomView();  // NOLINT: lives as long as the screen
   this->room_->build(parent, fonts.label);
+  this->drawing_ = new DrawingView();  // NOLINT: lives as long as the screen
+  this->drawing_->build(parent);
 
   this->eyebrow_ = label(parent, fonts.label, H_EYEBROW);
   lv_obj_set_style_text_letter_space(this->eyebrow_, 3, 0);
@@ -662,11 +666,20 @@ void RightHalf::footer_(const std::string &left, int count, int current, const s
   }
 }
 
+void RightHalf::set_drawing_urls(const std::vector<std::string> &urls) {
+  if (this->drawing_ != nullptr)
+    this->drawing_->set_urls(urls);
+}
+
+bool RightHalf::drawing_loop() { return this->drawing_ != nullptr && this->drawing_->loop(); }
+
 void RightHalf::render(const Playlist &playlist, const RightContext &ctx) {
   if (this->root_ == nullptr)
     return;
   this->ctx_ = ctx;
   this->room_->set_visible(ctx.ready && playlist.page() == Page::ROOM);
+  if (!ctx.ready || playlist.page() != Page::SYSTEM)
+    this->drawing_->want("");
   if (!ctx.ready) {
     this->copy_("", "", "", FULL_W);
     this->cells_({}, FULL_W);
@@ -710,6 +723,7 @@ void RightHalf::render_system_(const Playlist &playlist) {
   const int count = (int) playlist.turns().size() + 1;
   const Turn *turn = playlist.focused();
   if (turn == nullptr) {
+    this->drawing_->want("");
     this->copy_(upper_utf8(system), m.system_name.empty() ? system : m.system_name, "", FULL_W);
     this->cells_({}, FULL_W);
     this->footer_(system + " · " + this->str_("overview_system", "Whole system"), count, 0, dwell_text(playlist, this->scroll_ms_));
@@ -730,7 +744,11 @@ void RightHalf::render_system_(const Playlist &playlist) {
   if (members == 1 && quantity > 1 && !pairable(turn->role))
     role += " · " + std::to_string(m.components[turn->members[0]].index + 1);
   const std::string eyebrow = upper_utf8(m.system_name.empty() ? system : system + " · " + m.system_name);
-  this->copy_(eyebrow, turn->label.empty() ? role : turn->label, turn->label.empty() ? "" : role, FULL_W);
+  // The component's drawing beside the copy (SPEC-063 "Component drawings"), where the Room page
+  // has its top view; without one, or when it failed, the copy takes the whole width.
+  const std::string url = turn->members.empty() ? std::string() : m.components[turn->members[0]].drawing;
+  const int width = this->drawing_->want(url) ? ROOM_COPY_W : FULL_W;
+  this->copy_(eyebrow, turn->label.empty() ? role : turn->label, turn->label.empty() ? "" : role, width);
   // The component's live readings, where the home bound entities to it (bars.readings.<id>).
   std::vector<std::pair<std::string, std::string>> cells;
   auto it = this->ctx_.values->readings.find(turn->component_id);
@@ -738,7 +756,7 @@ void RightHalf::render_system_(const Playlist &playlist) {
     for (const auto &r : it->second)
       cells.emplace_back(r.label, r.value.empty() ? "–" : r.value);
   }
-  this->cells_(cells, FULL_W);
+  this->cells_(cells, width);
   this->footer_(system + " · " + turn_position(playlist, this->str_("of", "of")), count, playlist.focus() + 1,
                 dwell_text(playlist, this->scroll_ms_));
 }

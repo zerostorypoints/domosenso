@@ -59,7 +59,7 @@ def render_ids(home: HomeConfig, lock: Lock, ids: list[str], force: bool, dev: P
             dev_render.record(home.root, cid, version, f"{head}-dirty",
                               {o.dest: {"sha256": sha256(o.content), "layer": o.layer} for o in outputs},
                               resource_urls(component_dir), git_head_date(dev),
-                              home_inputs=_home_digest(home, component_dir))
+                              home_inputs=_home_digest(home, component_dir), catalog=dev)
             continue
         locked = lock.components[cid]
         component_dir = catalog.checkout(cid, locked.version, locked.commit)
