@@ -134,10 +134,16 @@ export function textOf(strings, notice, which) {
 
 const iconOf = (n) => (typeof n.icon === "string" && n.icon) || KIND_ICONS[n.kind] || SEVERITY_ICONS[n.severity] || "mdi:alert";
 
+// The pill never shows an empty label: a key the strings lack falls back to the notice's own title
+// text, else its kind id.
+function labelText(strings, n) {
+  return textOf(strings, n, "short") || (typeof n.text?.title === "string" && n.text.title) || String(n.kind ?? n.id);
+}
+
 function itemOf(strings, n) {
   const open = Array.isArray(n.actions) ? n.actions.find((a) => a && a.type === "open") : undefined;
   return {
-    key: n.id, icon: iconOf(n), label: textOf(strings, n, "short"), body: textOf(strings, n, "body"),
+    key: n.id, icon: iconOf(n), label: labelText(strings, n), body: textOf(strings, n, "body"),
     page: open?.page, sheet: open?.sheet, since: n.since, stale: n.hub?.stale === true, until: n.hub?.hidden_until ?? null,
     cls: n.class, notice: n,
   };

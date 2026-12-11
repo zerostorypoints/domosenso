@@ -18,13 +18,18 @@ export function attentionItems(ctx) {
 // A hub item carries its text (`label`); a legacy item a translation key.
 export const labelOf = (ctx, item) => (typeof item.label === "string" ? item.label : ctx.t(item.label_key, item.vars ?? {}));
 
-// Where a tap on the pill leads: {page} or {sheet}; nothing without items.
-export function pillAction(items) {
+// Where a tap on the pill leads: {page}, {sheet} or both (the page, with its sheet open over it);
+// nothing without items. `can.page(id)` and `can.sheet(id)` say whether the page is available and
+// the sheet registered (both yes when not given). One item goes to its page when available, and
+// opens its sheet when registered; with neither, and with several items, the list opens.
+export function pillAction(items, can = {}) {
   if (!items.length) return null;
   if (items.length > 1) return { sheet: "attn" };
   const [one] = items;
-  if (one.page) return { page: one.page };
-  return { sheet: one.sheet || "attn" };
+  const page = one.page && (can.page?.(one.page) ?? true) ? one.page : null;
+  const sheet = one.sheet && (can.sheet?.(one.sheet) ?? true) ? one.sheet : null;
+  if (page) return sheet ? { page, sheet } : { page };
+  return { sheet: sheet || "attn" };
 }
 
 // A label longer than this is no short name: the pill shows its icon and the count instead.

@@ -919,6 +919,11 @@ and `weather` from their own limits.
 - Without `ng` there are no attention rules: the sensor is still rendered, with an empty list, so
   the hub does not report it missing.
 - `sensor.<p>_attention` is unchanged and keeps serving homes without the hub.
+- With the hub, Ramka NG's pill, rail dots and attention list read the hub (config keys `notices`,
+  `notices_respond`, `notices_strings`): the list becomes the notice centre with active, quiet and
+  hidden notices, and a condition offers Later (the hub's 15-minute snooze) and Dismiss. Without the
+  hub nothing changes, except that the weather attention item now opens the `warnings` sheet (the
+  wind level, then the official warnings), which it named before and nothing registered.
 
 ### Photos
 

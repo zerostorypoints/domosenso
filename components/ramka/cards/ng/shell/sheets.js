@@ -10,6 +10,7 @@ import { icon, mdiIcon } from "./icons.js";
 import { attentionItems, labelOf } from "./pill.js";
 import { centreOf, openButton, CENTRE_CSS } from "./centre.js";
 import { hubMode } from "../core/notices.js";
+import { hasPage } from "./pages.js";
 
 const SHEETS = new Map();
 export function registerSheet(id, sheet) { SHEETS.set(id, sheet); }
@@ -23,12 +24,21 @@ const ATTN = {
   sub: (ctx) => (hubMode(ctx) ? "" : ctx.t("ng.attention.list_sub")),
   mount(host, ctx) {
     const hasSheet = (id) => SHEETS.has(id);
-    const centre = centreOf(host, { hasSheet, getCtx: () => ctx });
+    const can = { hasSheet, hasPage: (id) => hasPage(id, ctx) };
+    const centre = centreOf(host, { ...can, getCtx: () => ctx });
+    // The title and the sentence follow the mode, also when it flips while the sheet is open.
+    const head = () => {
+      const sh = host.closest?.(".card")?.querySelector(".sh");
+      if (!sh) return;
+      sh.querySelector("b").textContent = ATTN.title(ctx);
+      sh.querySelector("span").textContent = ATTN.sub(ctx);
+    };
     const draw = (c) => {
       ctx = c;
+      head();
       if (hubMode(ctx)) { centre.update(ctx); return; }
       host.innerHTML = attentionItems(ctx).map((item) =>
-        `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${openButton(ctx, item, hasSheet)}</div>`).join("");
+        `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${openButton(ctx, item, can)}</div>`).join("");
     };
     draw(ctx);
     return { update: draw, destroy() { centre.destroy(); host.replaceChildren(); }, entities: [ctx.config?.attention, ctx.config?.notices].filter(Boolean) };

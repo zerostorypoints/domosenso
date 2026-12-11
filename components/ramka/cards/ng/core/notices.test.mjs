@@ -182,13 +182,15 @@ test("a notice without an open action: page and sheet undefined, no throw", asyn
   assert.deepEqual(items.map((i) => [i.page, i.sheet]), [[undefined, undefined], [undefined, undefined], ["climate", "warnings"]]);
 });
 
-test("a notice whose component has no strings is still listed, its label empty", async () => {
+test("a notice whose component has no strings is still listed, its label its kind id (never empty)", async () => {
   const other = notice("timers.done/device:oven", { text: { title_key: "notice.done.title", body_key: "notice.done.body" } });
   const ctx = await ready(ctxOf([other]));
   const [item] = hubItems(ctx);
   assert.equal(item.key, other.id);
-  assert.equal(item.label, "");
+  assert.equal(item.label, "timers.done");
   assert.equal(item.body, "");
+  const titled = notice("timers.done/device:oven", { text: { title_key: "notice.done.title", title: "Oven done" } });
+  assert.equal(hubItems(await ready(ctxOf([titled])))[0].label, "Oven done", "its literal title before the kind id");
 });
 
 test("malformed entries are skipped; a notices attribute that is no list gives nothing", async () => {

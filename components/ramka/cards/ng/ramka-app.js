@@ -442,6 +442,11 @@ class RamkaApp extends HTMLElement {
     if ((page?.views?.(this._ctxNow) ?? 1) > 1) page.step?.(dir === "left" ? 1 : -1);
   }
 
+  // What a pill tap may lead to on this screen: an available page, a registered sheet.
+  _can() {
+    return { page: (id) => hasPage(id, this._ctxNow), sheet: (id) => id === "attn" || !!sheetOf(id) };
+  }
+
   _onClick(e) {
     const hass = this._hass;
     if (!hass || this._shown.missing || this._shown.missing === undefined) return;
@@ -452,7 +457,7 @@ class RamkaApp extends HTMLElement {
       // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
       let target = "home", sheet = null;
       if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";
-      else if (hit("[data-attn]")) { const a = pillAction(this._items); if (a?.page) target = a.page; else sheet = a?.sheet ?? null; }
+      else if (hit("[data-attn]")) { const a = pillAction(this._items, this._can()); if (a?.page) target = a.page; sheet = a?.sheet ?? null; }
       else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go, this._ctxNow)) target = g.dataset.go; }
       this._store.setUi(hass, "dashboard");
       this._go(target);
@@ -466,8 +471,9 @@ class RamkaApp extends HTMLElement {
     if (el.matches("[data-centre]")) {
       this._openSheet("attn");
     } else if (el.matches("[data-attn]")) {
-      const a = pillAction(this._items);
-      if (a?.page) this._go(a.page); else if (a?.sheet) this._openSheet(a.sheet);
+      const a = pillAction(this._items, this._can());
+      if (a?.page) this._go(a.page);
+      if (a?.sheet) this._openSheet(a.sheet);
     } else if (el.matches("[data-ambient]")) {
       this._closeSheet(false);
       this._store.setUi(hass, "ambient");
@@ -477,6 +483,8 @@ class RamkaApp extends HTMLElement {
     } else if (el.matches("[data-sub]")) {
       this._go({ page: this._shown.page, sub: el.dataset.sub });
     } else if (el.matches("[data-open]")) {
+      // A line that leads to a page and its sheet (a weather notice: Climate, then the warnings).
+      if (el.dataset.go && hasPage(el.dataset.go, this._ctxNow)) this._go(el.dataset.go);
       this._openSheet(el.dataset.open);
     } else if (hasPage(el.dataset.go, this._ctxNow)) {
       this._go(el.dataset.go);

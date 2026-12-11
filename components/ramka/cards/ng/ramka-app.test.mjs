@@ -713,3 +713,69 @@ test("the header updates when the hub entity changes", async () => {
   assert.equal($(app, ".attn"), null);
   assert.ok($(app, ".top [data-centre]"));
 });
+
+// SPEC-078: "The sheet `warnings`, which both weather kinds open". A weather notice opens
+// {page: climate, sheet: warnings}.
+const warningsStub = () => registerSheet("warnings", { title: () => "Warnings", mount: (host) => { host.textContent = "warnings body"; return { entities: [], destroy() {} }; } });
+const WIND_N = ACTIVE.find((n) => n.id === "weather.wind");
+const CO2_N = ACTIVE.find((n) => n.id.startsWith("climate-air."));
+
+test("a weather notice with Climate available goes to Climate and opens the warnings over it, from the pill and the centre", async () => {
+  stubPage("climate");
+  warningsStub();
+  const { app, hass } = await hubApp([WIND_N]);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), [["input_text.r_page", "climate"]]);
+  assert.equal($(app, ".sheet").dataset.sheet, "warnings");
+  app.remove();
+  const many = await hubApp(NOTICES);
+  click($(many.app, ".attn"));
+  const button = $(many.app, '.sheet .wl[data-key="weather.wind"] .btn[data-go]');
+  assert.equal(button.textContent, "Show Climate");
+  click(button);
+  assert.deepEqual(writes(many.hass), [["input_text.r_page", "climate"]]);
+  assert.equal($(many.app, ".sheet").dataset.sheet, "warnings");
+});
+
+test("a weather notice without the Climate page (no climate rooms) opens the warnings alone", async () => {
+  warningsStub();                                            // no climate page registered or available
+  const { app, hass } = await hubApp([WIND_N]);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), []);
+  assert.equal($(app, ".sheet").dataset.sheet, "warnings");
+  app.remove();
+  const many = await hubApp(NOTICES);
+  click($(many.app, ".attn"));
+  const button = $(many.app, '.sheet .wl[data-key="weather.wind"] .btn[data-open]');
+  assert.equal(button.textContent, "Details");
+  assert.equal(button.dataset.go, undefined);
+  click(button);
+  assert.deepEqual(writes(many.hass), []);
+  assert.equal($(many.app, ".sheet").dataset.sheet, "warnings");
+});
+
+test("a notice whose page is not available and that has no sheet: no Show button; alone in the pill it opens the centre", async () => {
+  const lost = { ...CO2_N, actions: [{ id: "open", type: "open", page: "status" }] };   // status not registered
+  const { app, hass } = await hubApp([lost]);
+  click($(app, ".attn"));
+  assert.deepEqual(writes(hass), []);
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.equal($(app, `.sheet .wl[data-key="${lost.id}"] .btn[data-go], .sheet .wl[data-key="${lost.id}"] .btn[data-open]`), null);
+  assert.ok($(app, `.sheet .wl[data-key="${lost.id}"] [data-respond]`), "its responses stay");
+});
+
+test("the centre's title follows the mode when it flips while the sheet is open", async () => {
+  clearStrings();
+  let release;
+  globalThis.fetch = () => new Promise((r) => { release = () => r({ ok: true, json: async () => NOTICES_EN }); });
+  const app = appOf(hassOf({ ui: "dashboard", items: [CO2, WIND], over: { "sensor.domosenso_notices": hubState(NOTICES) } }), HUB_CONFIG);
+  click($(app, ".attn"));
+  assert.equal($(app, ".sheet .sh b").textContent, "Needs attention");
+  assert.equal($(app, ".sheet .sh span").textContent, "in the order it started");
+  release();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.equal($(app, ".sheet .sh b").textContent, "Notices");
+  assert.equal($(app, ".sheet .sh span").textContent, "");
+  assert.ok($(app, '.sheet [data-part="active"]'));
+});

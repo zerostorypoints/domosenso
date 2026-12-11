@@ -7,7 +7,7 @@ import { makeContext } from "../core/context.js";
 import { loadStrings, clearStrings, hubItems } from "../core/notices.js";
 import { sheetOf } from "./sheets.js";
 import { pillHtml } from "./pill.js";
-import { whenText } from "./centre.js";
+import { whenText, PRESS_MS } from "./centre.js";
 import "../widgets/warnings-sheet.js";
 import { NOTICES, NOTICES_INDEX } from "../testing/fixture-hass.mjs";
 import EN from "../testing/fixture-notices.en.json" with { type: "json" };
@@ -82,12 +82,25 @@ test("a condition offers Later and Dismiss; a tap calls respond with snooze / di
   assert.ok(!lineOf(host, WIND).querySelector("[data-respond]").disabled, "other lines stay");
   handle.update(ctxOf(hass));                                 // the same hub state: still waiting
   assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled);
-  hass = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": { ...hass.states["sensor.domosenso_notices"] } } };
-  handle.update(ctxOf(hass));                                 // the hub changed: the line is live again
+  // Another change of the hub's entity (the minute's re-render, another notice): still waiting.
+  const withHub = (notices) => ({ ...hass, states: { ...hass.states, "sensor.domosenso_notices": st(notices.length, { ...hass.states["sensor.domosenso_notices"].attributes, notices }) } });
+  hass = withHub(NOTICES.map((n) => (n.id === WIND ? { ...n, hub: { ...n.hub, stale: false } } : n)));
+  handle.update(ctxOf(hass));
+  assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled, "not released by another notice's change");
+  lineOf(host, CO2).querySelector('[data-respond="dismiss"]').click();
+  assert.equal(calls.length, 1, "no second call while it waits");
+  // Its own hub block changed: live again.
+  hass = withHub(NOTICES.map((n) => (n.id === CO2 ? { ...n, hub: { ...n.hub, acknowledged: true } } : n)));
+  handle.update(ctxOf(hass));
   assert.ok(!lineOf(host, CO2).querySelector("[data-respond]").disabled);
   lineOf(host, WIND).querySelector('[data-respond="dismiss"]').click();
   assert.equal(calls[1][2].response, "dismiss");
   assert.equal(calls[1][2].id, WIND);
+  hass = withHub(NOTICES.filter((n) => n.id !== WIND));          // the notice left the list: released
+  handle.update(ctxOf(hass));
+  hass = withHub(NOTICES);
+  handle.update(ctxOf(hass));
+  assert.ok(!lineOf(host, WIND).querySelector("[data-respond]").disabled);
 
   // A rejected call: the buttons come back.
   let fail;
@@ -102,6 +115,19 @@ test("a condition offers Later and Dismiss; a tap calls respond with snooze / di
   // Another class: no responses.
   const event = NOTICES.map((n) => (n.id === CO2 ? { ...n, class: "event" } : n));
   assert.equal(lineOf(mount("attn", ctxOf(hassOf(event))).host, CO2).querySelector("[data-respond]"), null);
+});
+
+test("a tapped line comes back after 30 s when the hub never shows the response", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const calls = [];
+  const { host } = mount("attn", ctxOf(hassOf(NOTICES, { calls })));
+  lineOf(host, CO2).querySelector('[data-respond="snooze"]').click();
+  assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled);
+  t.mock.timers.tick(PRESS_MS - 1);
+  assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled);
+  t.mock.timers.tick(1);
+  assert.ok(!lineOf(host, CO2).querySelector("[data-respond]").disabled);
+  assert.equal(PRESS_MS, 30000);
 });
 
 test("a hidden line shows until when, and no buttons", () => {

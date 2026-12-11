@@ -33,6 +33,11 @@ sees the pill at the other value. The Ramka's Air page still colours by its own 
 notice follows the plant's `min_moisture` in `domosenso_bands`, while a Ramka that lists plants in
 its own inputs judges its attention item by the `min_moisture` given there.
 
+With the notices hub, Ramka NG's pill, rail dots and attention list read the hub: the list becomes the
+notice centre (active, quiet and hidden notices), where a condition offers Later (the hub's 15-minute
+snooze) and Dismiss. Without the hub nothing changes, except that the weather attention item now opens
+the `warnings` sheet, which it named before and nothing registered.
+
 ### What a home does
 
 - `update`, `render` and deploy. Without the `notices` component nothing reads the new sensor.
