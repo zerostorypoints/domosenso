@@ -294,7 +294,30 @@ template:
 [%- set seed_ids = [] -%]
 [%- for g in groups %][% set _ = seed_ids.append(g[0]) %][% if g[3] %][% set _ = seed_ids.append(g[0] ~ '.humidity') %][% endif %][% endfor -%]
 [%- for reading in readings %][% set _ = seed_ids.append('air.' ~ reading) %][% endfor -%]
-[%- if (seed_ids | join(',') | length) > 255 %][[ fail('climate-air: the seed list is ' ~ (seed_ids | join(',') | length) ~ ' characters, input_text holds 255: fewer rooms or readings') ]][% endif %]
+[%- if seed_ids %]
+
+  # The helper groups the seed has given their defaults (0.4.1), in the attribute `ids`, which has no
+  # length limit: an input_text holds 255 characters, less than a home with a dozen rooms needs. The
+  # seed fires climate_air_seeded with the whole list on every run; Home Assistant restores the
+  # attribute across a restart. An event whose `ids` is not a list of texts changes nothing.
+  - triggers:
+      - trigger: event
+        event_type: climate_air_seeded
+    conditions:
+      - condition: template
+        value_template: >-
+          {%- set ids = trigger.event.data.get('ids') -%}
+          {{ ids is sequence and ids is not string and ids is not mapping and ids | reject('string') | list | count == 0 }}
+    sensor:
+      - name: Climate air seeded
+        unique_id: climate_air_seeded
+        default_entity_id: sensor.climate_air_seeded
+        icon: mdi:check-all
+        state: "{{ trigger.event.data.ids | count }}"
+        attributes:
+          component: climate-air
+          ids: "{{ trigger.event.data.ids | list }}"
+[%- endif %]
 
 # Comfort ranges per room and outside, and air limits (home inputs). The helpers carry no initial
 # value: the seed automation gives each helper group its defaults once (groups: <room>,
@@ -368,9 +391,11 @@ input_number:
 [%- if seed_ids %]
 
 input_text:
-  # The ids ("living_room,bedroom,air") whose helpers the seed has already given their defaults.
+  # Legacy, read only: where 0.3.1 to 0.4.0 kept the seeded ids ("living_room,bedroom,air.co2"). The
+  # seed still reads it, so a home seeded then is not seeded again, and no longer writes it; the list
+  # lives in sensor.climate_air_seeded. It goes in a later version (UPGRADE.md 0.4.1).
   climate_air_seeded:
-    name: Climate air thresholds seeded
+    name: Climate air thresholds seeded (legacy)
     icon: mdi:check-all
     max: 255
 
@@ -387,8 +412,14 @@ automation:
     actions:
       - variables:
           ids: [[ seed_ids | tojson ]]
-          # Only tokens this render knows: a removed room or reading drops out of the stored list.
-          done: "{{ states('input_text.climate_air_seeded').split(',') | map('trim') | select('in', ids) | list }}"
+          # The sensor's list when it is a list of texts, plus the legacy input_text's (a home seeded
+          # under 0.3.x). Only tokens this render knows: a removed room or reading drops out.
+          done: >-
+            {%- set kept = state_attr('sensor.climate_air_seeded', 'ids') -%}
+            {%- set kept = kept | list if kept is sequence and kept is not string and kept is not mapping
+                and kept | reject('string') | list | count == 0 else [] -%}
+            {%- set legacy = states('input_text.climate_air_seeded').split(',') | map('trim') | list -%}
+            {{ (kept + legacy) | select('in', ids) | unique | list }}
 [%- for id, key, _, humid, start, _ in groups %]
       - if:
           - condition: template
@@ -425,10 +456,11 @@ automation:
             target: {entity_id: input_number.climate_air_[[ reading ]]_poor}
             data: {value: [[ air_defaults[reading][1] ]]}
 [%- endfor %]
-      - action: input_text.set_value
-        target: {entity_id: input_text.climate_air_seeded}
-        data:
-          value: "{{ (done + (ids | reject('in', done) | list)) | join(',') }}"
+      # The whole list on every run, also when nothing was seeded: a sensor that missed an event or
+      # lost its attribute gets the list back.
+      - event: climate_air_seeded
+        event_data:
+          ids: "{{ done + (ids | reject('in', done) | list) }}"
 
 script:
   climate_air_thresholds_reset:
@@ -468,3 +500,7 @@ recorder:
   exclude:
     entities:
       - sensor.climate_air_notices
+[%- if seed_ids is defined and seed_ids %]
+      # The seed's bookkeeping, not history.
+      - sensor.climate_air_seeded
+[%- endif %]

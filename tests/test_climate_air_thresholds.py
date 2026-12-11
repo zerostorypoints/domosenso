@@ -8,7 +8,7 @@ import yaml
 
 from domosenso_render import RenderError, render_component
 from notices import load_notices, validate_notice
-from test_notices_hub import NOW, entity, evaluate  # the hub's Home Assistant template harness
+from test_notices_hub import NOW, entity, evaluate, event, run  # the hub's Home Assistant template harness
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = ROOT / "components/climate-air"
@@ -120,7 +120,8 @@ def test_reset_script_sets_every_helper(tmp_path):
     assert reset["input_number.climate_air_co2_poor"] == 1200
 
 
-def test_seeded_list_is_input_text_with_max_255(tmp_path):
+def test_the_legacy_input_text_stays_for_this_version(tmp_path):
+    # 0.4.1 reads it, no longer writes it; it goes in a later version (UPGRADE.md).
     assert _package(tmp_path)["input_text"]["climate_air_seeded"]["max"] == 255
 
 
@@ -141,16 +142,130 @@ def test_stored_list_is_pruned_to_known_tokens(tmp_path):
     seed = _seed(tmp_path)
     variables = seed["actions"][0]["variables"]
     assert "select('in', ids)" in variables["done"]
-    assert "unknown" not in variables["done"]  # 'unknown' is not a token, so the filter drops it
     assert variables["ids"] == ["living_room", "living_room.humidity", "bedroom", "bedroom.humidity",
                                 "outside", "outside.humidity", "air.score", "air.co2"]
-    assert seed["actions"][-1]["data"]["value"].startswith("{{ (done + (ids | reject('in', done)")
+    # A removed room ("den") and Home Assistant's "unknown" are no tokens: neither stays in the list.
+    states = {SEEDED: ("2", {"ids": ["den", "bedroom"]}), LEGACY: ("unknown", {})}
+    assert _done(seed, states) == ["bedroom"]
 
 
-def test_too_many_tokens_fail_the_render(tmp_path):
-    rooms = [{"id": f"room_number_{n:02d}", "name": f"R{n}", "climate": {"temperature": "sensor.t", "humidity": "sensor.h"}} for n in range(10)]
-    with pytest.raises(RenderError, match="255"):
-        _render(tmp_path, {"rooms": rooms})
+# The seeded list (0.4.1): sensor.climate_air_seeded keeps it in an attribute, which has no length
+# limit; the 0.3.x input_text is read once more so a home seeded under 0.3.x is not seeded again.
+
+SEEDED, LEGACY, SEEDED_EVENT = "sensor.climate_air_seeded", "input_text.climate_air_seeded", "climate_air_seeded"
+
+
+def _seeded(package):
+    """The template block and the sensor whose default_entity_id is sensor.climate_air_seeded."""
+    found = [(block, sensor) for block in package["template"] for sensor in block.get("sensor", [])
+             if sensor.get("default_entity_id") == SEEDED]
+    assert len(found) == 1
+    return found[0]
+
+
+def _done(seed, states):
+    variables = seed["actions"][0]["variables"]
+    return evaluate(variables["done"], NOW, states, ids=variables["ids"])
+
+
+def _fired(seed, states):
+    """The ids the seed's closing event carries."""
+    variables = seed["actions"][0]["variables"]
+    done = _done(seed, states)
+    final = seed["actions"][-1]
+    assert final["event"] == SEEDED_EVENT
+    return evaluate(final["event_data"]["ids"], NOW, states, ids=variables["ids"], done=done)
+
+
+def _seeded_now(seed, states):
+    """The groups the seed would give their defaults with these states."""
+    done = _done(seed, states)
+    return {token for token in _groups(seed) if token not in done}
+
+
+def test_the_seeded_sensor_takes_its_list_from_the_seed_event(tmp_path):
+    block, sensor = _seeded(_package(tmp_path))
+    assert block["triggers"] == [{"trigger": "event", "event_type": SEEDED_EVENT}]
+    assert sensor["unique_id"] == "climate_air_seeded"
+    assert sensor["attributes"]["component"] == "climate-air"
+    ids = ["living_room", "living_room.humidity", "air.co2"]
+    out = run(block, sensor, event(SEEDED_EVENT, {"ids": ids}), entity())
+    assert out.state == "3" and out.attributes["ids"] == ids
+    assert run(block, sensor, event(SEEDED_EVENT, {"ids": []}), out).attributes["ids"] == []
+
+
+@pytest.mark.parametrize("data", [{}, {"ids": "living_room"}, {"ids": 3}, {"ids": ["a", 1]}, {"ids": None},
+                                  {"ids": {"a": 1}}])
+def test_a_malformed_seed_event_changes_nothing(tmp_path, data):
+    block, sensor = _seeded(_package(tmp_path))
+    before = entity("1", {"component": "climate-air", "ids": ["bedroom"]})
+    assert run(block, sensor, event(SEEDED_EVENT, data), before) is before
+
+
+def test_the_seed_no_longer_writes_the_input_text(tmp_path):
+    text = yaml.safe_dump(_seed(tmp_path))
+    assert "input_text.set_value" not in text
+
+
+def test_done_comes_from_the_sensor(tmp_path):
+    seed = _seed(tmp_path)
+    states = {SEEDED: ("3", {"ids": ["living_room", "bedroom.humidity", "air.co2"]})}
+    assert _done(seed, states) == ["living_room", "bedroom.humidity", "air.co2"]
+    assert _seeded_now(seed, states) == {"living_room.humidity", "bedroom", "outside", "outside.humidity", "air.score"}
+
+
+def test_a_home_seeded_under_0_3_is_not_seeded_again(tmp_path):
+    # Migration: the sensor does not exist yet (unknown, no attributes); the 0.3.x list is complete.
+    seed = _seed(tmp_path)
+    legacy = "living_room,living_room.humidity,bedroom,bedroom.humidity,outside,outside.humidity,air.score,air.co2"
+    states = {LEGACY: (legacy, {})}
+    assert _seeded_now(seed, states) == set()
+    assert _fired(seed, states) == legacy.split(",")
+
+
+def test_done_is_the_union_of_the_sensor_and_the_legacy_list(tmp_path):
+    seed = _seed(tmp_path)
+    states = {SEEDED: ("2", {"ids": ["living_room", "air.co2"]}), LEGACY: ("air.co2, bedroom", {})}
+    assert _done(seed, states) == ["living_room", "air.co2", "bedroom"]
+    assert _seeded_now(seed, states) == {"living_room.humidity", "bedroom.humidity", "outside", "outside.humidity",
+                                         "air.score"}
+
+
+@pytest.mark.parametrize("restored", ["living_room,bedroom", 5, ["living_room", 1], [None], None, {"living_room": 1}],
+                         ids=["string", "number", "list with a number", "list with none", "none", "mapping"])
+def test_a_malformed_restored_list_falls_back_to_the_legacy_list(tmp_path, restored):
+    seed = _seed(tmp_path)
+    states = {SEEDED: ("2", {"ids": restored}), LEGACY: ("bedroom,air.co2", {})}
+    assert _done(seed, states) == ["bedroom", "air.co2"]
+    # Without a legacy list either, nothing counts as seeded: every group is seeded, nothing fails.
+    assert _done(seed, {SEEDED: ("2", {"ids": restored})}) == []
+
+
+def test_the_event_carries_done_and_the_new_ids_pruned_to_known_tokens(tmp_path):
+    seed = _seed(tmp_path)
+    states = {SEEDED: ("2", {"ids": ["air.co2", "den", "den.humidity"]}), LEGACY: ("bedroom,unknown_room", {})}
+    assert _fired(seed, states) == ["air.co2", "bedroom", "living_room", "living_room.humidity", "bedroom.humidity",
+                                    "outside", "outside.humidity", "air.score"]
+    # Fired with the full list on every run, so a run that seeds nothing still hands the sensor its list.
+    full = {SEEDED: ("8", {"ids": seed["actions"][0]["variables"]["ids"]})}
+    assert _seeded_now(seed, full) == set()
+    assert _fired(seed, full) == seed["actions"][0]["variables"]["ids"]
+
+
+def test_thirty_rooms_render_and_the_seed_carries_every_id(tmp_path):
+    # 0.3.1 to 0.4.0 failed the render past 255 characters of joined ids; a home must not drop rooms.
+    rooms = [{"id": f"room_number_{n:02d}", "name": f"Room {n}",
+              "climate": {"temperature": f"sensor.t{n}", "humidity": f"sensor.h{n}"},
+              "air": {"co2": f"sensor.c{n}"}} for n in range(30)]
+    seed = _seed(tmp_path, {"rooms": rooms})
+    ids = seed["actions"][0]["variables"]["ids"]
+    assert len(ids) == 61 and len(",".join(ids)) > 255
+    assert len(_groups(seed)) == 61
+    assert _fired(seed, {}) == ids
+
+
+def test_the_seeded_sensor_is_kept_out_of_the_recorder(tmp_path):
+    assert SEEDED in _package(tmp_path)["recorder"]["exclude"]["entities"]
 
 
 def test_partial_comfort_defaults_render(tmp_path):
@@ -158,11 +273,13 @@ def test_partial_comfort_defaults_render(tmp_path):
     assert groups["living_room"] == {"living_room_temp_low": 18, "living_room_temp_high": 24}
 
 def test_no_derived_entities(tmp_path):
-    # The thresholds derive no flags; the one template entity of climate_air_ ids is the notices producer.
+    # The thresholds derive no flags; the template entities of climate_air_ ids are the notices producer
+    # and the seed's bookkeeping.
     package = _package(tmp_path)
     for block in package["template"]:
         for e in block.get("binary_sensor", []) + block.get("sensor", []):
-            assert e.get("unique_id") == "climate_air_notices" or not e.get("unique_id", "").startswith("climate_air_")
+            assert e.get("unique_id") in ("climate_air_notices", "climate_air_seeded") \
+                or not e.get("unique_id", "").startswith("climate_air_")
 
 
 def test_room_with_neither_climate_nor_air_leaves_no_null_keys(tmp_path):
@@ -172,6 +289,7 @@ def test_room_with_neither_climate_nor_air_leaves_no_null_keys(tmp_path):
     assert not _null_paths(package)
     assert all(b for b in package["template"])
     assert not {"input_text", "automation", "script"} & set(package)
+    assert not [s for b in package["template"] for s in b.get("sensor", []) if s.get("unique_id") == "climate_air_seeded"]
 
 
 def _null_paths(value, path=""):
@@ -225,6 +343,9 @@ def test_manifest_provides_every_rendered_entity(tmp_path):
     ids += [f"input_text.{k}" for k in package["input_text"]]
     ids += [f"automation.{a['id']}" for a in package["automation"]]
     ids += [f"script.{k}" for k in package["script"]]
+    ids += [e["default_entity_id"] for block in package["template"] for e in block.get("sensor", [])
+            if e.get("unique_id", "").startswith("climate_air_")]
+    assert SEEDED in ids
     assert ids
     assert not [i for i in ids if not matches(i)]
 

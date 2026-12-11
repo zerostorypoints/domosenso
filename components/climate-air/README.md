@@ -71,6 +71,19 @@ them nothing below is rendered.
   from them here. The cards that show a reading compute its level: good, fair or poor, and a comfort
   reading outside its range is poor with a side, low or high.
 - **Reset.** `script.climate_air_thresholds_reset` sets every helper back to its default.
+- **The seeded list (0.4.1).** The seed remembers which groups it has seeded in
+  `sensor.climate_air_seeded`: state the number of groups, attribute `ids` the list. The seed fires
+  the event `climate_air_seeded` with the whole list at the end of every run, and Home Assistant
+  restores the attribute after a restart. The list has no length limit, so any number of rooms
+  renders (0.3.1 to 0.4.0 kept it in an input_text of 255 characters and failed the render past
+  it). An id no longer in the inputs drops out of the list at the next run.
+- **What counts as seeded:** the sensor's `ids` when it is a list of texts, plus the ids in the
+  legacy `input_text.climate_air_seeded` (the 0.3.x list, read but no longer written). A restored
+  `ids` that is anything else counts as empty.
+- **A lost list seeds again.** If both are lost (the sensor removed from the entity registry,
+  Home Assistant's restore-state file lost or reset), the next start gives every group its
+  defaults again and overwrites the values a person set, as 0.3.x did when its input_text was
+  lost. Note values that differ from the defaults, or restore them after such a loss.
 
 ## Notices (0.4.0)
 
