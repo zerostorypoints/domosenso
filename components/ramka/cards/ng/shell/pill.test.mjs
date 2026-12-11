@@ -90,6 +90,9 @@ test("proportions: a filled coral pill, dark text; in Ambient its icon and count
   assert.match(rule(PILL_CSS, ".attn"), /color:\s*var\(--on-alert\)/);
   assert.match(rule(PILL_CSS, ".attn"), /font-weight:\s*600/);
   assert.match(rule(PILL_CSS, ".attn svg.i"), /width:\s*18px;\s*height:\s*18px/);
+  // The label clips sideways only: its line is taller than the type, so a descender (the g of
+  // "Living room") is never cut at the bottom (the browser scene header-hub-one).
+  assert.match(rule(PILL_CSS, ".attn .lbl"), /line-height:\s*1\.25/);
   const amb = rule(PILL_CSS, '.stage[data-ui="ambient"] .attn');
   assert.equal(height(amb), "var(--h-amb-alert)");
   assert.match(amb, /font-size:\s*var\(--t-amb-alert\)/);

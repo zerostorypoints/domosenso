@@ -3,6 +3,27 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## Ramka NG reads the notices hub (SPEC-078, development)
+
+ramka 0.41.0 raises the Ramka's own three notices (`sensor.ramka_notices`: the tablet's charger, a
+contact open past its limit, the dishwasher's rinse aid) and Ramka NG reads the hub.
+
+- **With the hub** the pill, the rail dots and the attention list show the hub's notices; the list is
+  the notice centre (active, quiet, hidden), where a condition offers Later (15 minutes) and Dismiss.
+  Dismiss counts as a strike at the hub (Later does not): after the hub's `strikes` (default 3) the
+  kind is quiet for good, with no pill and no rail dot, listed in the Quiet part and under the bell,
+  until `script.domosenso_notice_set_policy` is called for the kind. While the hub's strings hold no
+  entry for `climate-air`, `plants`, `weather` or `ramka`, that component's legacy attention items stay
+  beside the hub's notices.
+- **The producers judge their owners' lists.** A room the Ramka's `air` list watches but whose home
+  room gives no `air.co2`, or a plant the Ramka lists but the plants component has no `min_moisture`
+  for, raises nothing once its owner's producer is present. Check both lists when adding the hub.
+- **Without the hub** Ramka NG is as before, except that the weather item opens the `warnings` sheet,
+  the plant item has the leaf icon, an item whose page is not available on that screen has no Show
+  button (alone in the pill it opens the list), and the list's buttons are 44 px tall.
+
+`sensor.<prefix>_attention` is unchanged. The steps: [components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md).
+
 ## First producers of notices (SPEC-078, development)
 
 climate-air 0.4.0, plants 0.7.0 and weather 0.4.0 each gain one sensor that carries the notices the
@@ -13,13 +34,15 @@ component raises from its own readings and limits:
 - `sensor.plants_notices`: `plants.dry` per plant in soil whose moisture is below its `min_moisture`.
 - `sensor.weather_notices`: `weather.wind` while the wind level is `strong` or `gale`, and
   `weather.warning` for an official warning when the home has the `warnings` input. Both stay 15
-  minutes after their cause ends.
+  minutes after their cause ends; a rise in level starts the notice anew, so one dismissed at the hub
+  comes back higher.
 
 No existing entity, helper, notification or automation changes. A home without the `notices`
 component has three more sensors and nothing else; with it, `sensor.domosenso_notices` lists these
 notices. The CO2 notice uses climate-air's limit, not the Ramka's `input_number.<prefix>_air_co2_high`:
-a home that set the two apart sees the notice and the Ramka's attention entry at different readings
-until the Ramka reads the hub. A home has nothing to do beyond `update`.
+a home that set the two apart sees the notice and the Ramka's attention entry at different readings.
+With ramka 0.41.0 and the hub, the Ramka's pill shows the notice, at climate-air's limit. A home has
+nothing to do beyond `update`.
 
 ## Notices hub (SPEC-077, development)
 

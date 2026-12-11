@@ -14,6 +14,12 @@
 // header-ambient-<screen>-<W>x<H> and header-dash-<page>-<W>x<H> every Ambient screen and Dashboard
 // page with two alerts: the harness fails when the title, the clock or the content is off the mode's
 // inset, and the run fails when the title's or the clock's offset differs between screens of a mode.
+// The notice centre (SPEC-078), at CENTRE_SIZES: centre-{hub,legacy}-{night,day}-<W>x<H> (the centre
+// open in hub and legacy mode), centre-hub-pl-night-<W>x<H> (in Polish), centre-hub-pressed-<W>x<H>
+// (a line right after Later), warnings-sheet-hub-<W>x<H> (the weather notice tapped),
+// header-hub-{one,many,bell}-<W>x<H> (the pill, the bell) and ambient-hub-many-<W>x<H> (no bell).
+// On the top layer (an open sheet, else the header) the harness fails a text cut off without its
+// ellipsis, a sheet scrolling sideways, a button under the touch size or covered, a row's overlap.
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -30,6 +36,8 @@ export const THEMES = { night: "dark", day: "light" };
 // takeover, the others with the player paused) and every Dashboard page.
 export const HEADER_SIZES = ["1100x680", "820x1180"];
 export const HEADER_SCREENS = ["overview", "climate", "air", "photos", "calendar", "music"];
+// The notice centre's scenes: the wall tablet's WebView and portrait.
+export const CENTRE_SIZES = ["1100x680", "820x1180"];
 export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 
@@ -64,6 +72,36 @@ export function matrix() {
     for (const page of HEADER_PAGES) {
       cases.push({ name: `header-dash-${page}-${s}`, query: { ui: "dashboard", page, placement: "near", theme: "dark", attn: "2" }, width, height });
     }
+  }
+  // The notice centre (SPEC-078) on the wall tablet's WebView and in portrait: open over the
+  // Dashboard in hub mode (three active notices from three components, one with a long title, one
+  // stale; one quiet; one hidden), in Polish too, and in legacy mode (the attention items); a line
+  // right after a tap on Later; the weather notice tapped (the `warnings` sheet); the header's pill
+  // with one and with several notices, the bell with only a hidden one, and Ambient with several.
+  const dash = { ui: "dashboard", page: "home", placement: "near" };
+  const hub = (variant) => ({ notices: "hub", hub: variant });
+  // The centre's five notices are taller than the wall tablet's WebView: its card shows the scroll
+  // cue (.card.more) there, and none in portrait, where it fits.
+  const CUE = ".sheet.on .card.more";
+  // The wind notice's line names its reason (`because`, translated by the hub's strings) in its meta.
+  const PARTS = '[data-part=active],[data-part=quiet],[data-part=hidden],.wl .stale,.wl[data-key="weather.wind"] .tm .rs';
+  for (const s of CENTRE_SIZES) {
+    const [width, height] = size(s);
+    const cue = height < 1000 ? { expect: `${PARTS},${CUE}` } : { expect: PARTS, absent: CUE };
+    const centre = { sheet: "attn", ...cue };
+    for (const [mode, theme] of Object.entries(THEMES)) {
+      cases.push({ name: `centre-hub-${mode}-${s}`, query: { ...dash, theme, ...hub("centre"), ...centre }, width, height });
+      cases.push({ name: `centre-legacy-${mode}-${s}`, query: { ...dash, theme, attn: "centre", sheet: "attn", expect: ".sheet.on .wl", absent: `[data-respond],[data-part],${CUE}` }, width, height });
+    }
+    cases.push({ name: `centre-hub-pl-night-${s}`, query: { ...dash, theme: "dark", lang: "pl", ...hub("centre"), ...centre }, width, height });
+    cases.push({ name: `centre-hub-pressed-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), sheet: "attn",
+      tap: '.wl[data-key^="climate-air"] [data-respond="snooze"]', expect: '.wl[data-key^="climate-air"] [data-respond="snooze"][disabled]' }, width, height });
+    cases.push({ name: `warnings-sheet-hub-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), sheet: "attn",
+      tap: '.wl[data-key="weather.wind"] [data-open="warnings"]', expect: '.sheet.on .wl[data-kind="wind"] ~ .wl[data-kind="warning"] ~ .wl[data-kind="warning"]' }, width, height });
+    cases.push({ name: `header-hub-one-${s}`, query: { ...dash, theme: "dark", ...hub("one"), expect: ".top .attn:not([data-compact])", absent: ".top .bell" }, width, height });
+    cases.push({ name: `header-hub-many-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
+    cases.push({ name: `header-hub-bell-${s}`, query: { ...dash, theme: "dark", ...hub("bell"), expect: ".top .bell", absent: ".top .attn" }, width, height });
+    cases.push({ name: `ambient-hub-many-${s}`, query: { ui: "ambient", placement: "far", theme: "dark", music: "paused", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
   }
   for (const [mode, theme] of Object.entries(THEMES)) {
     for (const s of SIZES) {
@@ -161,10 +199,18 @@ export function findChrome(env = process.env, exists = fs.existsSync, platform =
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css",
   ".jpg": "image/jpeg", ".png": "image/png", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 
+// Home Assistant's /local/domosenso/notices/<lang>.json (the notices strings the card loads in hub
+// mode, SPEC-078) is answered with the catalog's fixture of that language; a language without one is
+// not found, as a home without the file.
+const NOTICES_STRINGS = /^\/local\/domosenso\/notices\/([a-z]{2})\.json$/;
+const NOTICES_FIXTURE = (lang) => `/components/ramka/cards/ng/testing/fixture-notices.${lang}.json`;
+
 // A static server rooted at the repository (the harness reaches ../../../../examples/...).
 export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
-    const file = path.join(root, path.normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
+    const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const strings = NOTICES_STRINGS.exec(asked);
+    const file = path.join(root, path.normalize(strings ? NOTICES_FIXTURE(strings[1]) : asked));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end("not found"); return; }
     res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-store" });
     fs.createReadStream(file).pipe(res);

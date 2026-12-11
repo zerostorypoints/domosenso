@@ -83,7 +83,26 @@
    "page": true
   },
   "ramka": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "ramka.charger",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "ramka.contact_open",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "ramka.dishwasher_rinse_aid",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "remote-access": {
