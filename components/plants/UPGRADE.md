@@ -13,8 +13,9 @@ The notice is immediate: it does not wait for `dry_for` or the hours of `notify_
 `notify_until`, which still govern the push of `automation.plants_need_water`. A plant in
 hydroculture raises nothing. A reading that is not a number raises nothing. The sensor is always
 rendered, with an empty list when no plant is in soil, and is excluded from the Recorder. The
-manifest names the moisture sensor's quantity (`soil_moisture`). No other entity changes, and the
-rendered `plants_water_reminder` automation is the same as before.
+manifest names the moisture sensor's quantity (`soil_moisture`). The automation "Plant sensor new"
+reads the `sensors` attribute with `get`, which ends a template warning at start. No other entity
+changes, and the rendered `plants_water_reminder` automation is the same as before.
 
 The notice follows the plant's `min_moisture` in `domosenso_bands`; a Ramka that lists plants in its
 own inputs judges its attention item by the `min_moisture` given there.
