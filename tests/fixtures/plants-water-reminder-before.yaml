@@ -1,0 +1,45 @@
+id: plants_water_reminder
+alias: Plants need water
+description: Push a notification when a plant's soil moisture is below its minimum.
+mode: queued
+triggers:
+- trigger: numeric_state
+  entity_id:
+  - sensor.fern_moisture
+  below: 15
+  for: 01:00:00
+  id: dried_out
+- trigger: numeric_state
+  entity_id:
+  - sensor.palm_pot_moisture
+  below: 25
+  for: 01:00:00
+  id: dried_out
+- trigger: time
+  at: 08:00:00
+  id: morning
+conditions:
+- condition: or
+  conditions:
+  - condition: trigger
+    id: morning
+  - condition: time
+    after: 08:00:00
+    before: '21:00:00'
+variables:
+  sensors: "{{ [trigger.entity_id] if trigger.id == 'dried_out' else\n   ['sensor.fern_moisture',\
+    \ 'sensor.palm_pot_moisture'] }}\n"
+  dry: "{% set limits = {'sensor.fern_moisture': 15, 'sensor.palm_pot_moisture': 25}\
+    \ %} {% set plants = {'sensor.fern_moisture': 'plant.fern', 'sensor.palm_pot_moisture':\
+    \ 'plant.palm'} %} {% set ns = namespace(out=[]) %} {% for s in sensors if has_value(s)\
+    \ and states(s) | float(100) < limits[s] %}\n  {% set plant = plants[s] %}\n \
+    \ {% set name = state_attr(plant, 'friendly_name') or plant.replace('plant.',\
+    \ '') %}\n  {% set ns.out = ns.out + [name ~ ' (' ~ states(s) ~ ' %)'] %}\n{%\
+    \ endfor %} {{ ns.out }}\n"
+actions:
+- condition: template
+  value_template: '{{ dry | count > 0 }}'
+- action: notify.fixture
+  data:
+    title: Plants need water
+    message: '{{ dry | join('', '') }}'

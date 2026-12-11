@@ -1,0 +1,23 @@
+# The notices climate-air raises (SPEC-076, SPEC-078), from its own limits. The producer is
+# sensor.climate_air_notices in the package; the hub (components/notices) reads it.
+kinds:
+  # A room's CO2 reading above input_number.climate_air_co2_poor (helpers with the home inputs).
+  - id: climate-air.co2_high
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: room
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: co2, quantity: co2}
+      - {role: limit}
+    actions:
+      - {id: open, type: open, page: air}
+    stale_after: PT10M
+    text:
+      title_key: notice.co2_high.title
+      body_key: notice.co2_high.body
+      short_key: notice.co2_high.short
+    attention_legacy: null

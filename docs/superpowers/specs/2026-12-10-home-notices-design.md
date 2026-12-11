@@ -96,6 +96,8 @@ its notices in one declared shape; a small `notices` component joins them, appli
 policy and records responses; surfaces read the hub. More work than A, but it is the only one where
 a new producer (the assistant) and a new surface need no change in each other. A and B remain: the
 attention sensor becomes a view of the hub, and the hub can forward to `notify`.
+*Amended 2026-12-11 ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)):
+the attention sensor does not become a view; it stays as it is for homes without the hub.*
 
 ## The notice
 
@@ -289,6 +291,9 @@ My call on the carrier; the builder may change it if the contract above holds.
   today's keys, label keys and icons come out unchanged, including `dishwasher`; `vars`, `page`,
   `sheet` and `since` are copied. Delays that exist today (the charger's 30 minutes) stay in the
   producer. The sensor is then deprecated and removed by the protocol of `docs/COMPATIBILITY.md`.
+  *Amended 2026-12-11 ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)):
+  not built. The attention sensor stays as it is for homes without the hub and is deprecated later;
+  every kind has `attention_legacy: null`.*
 - All three sensors are excluded from the Recorder. History of resolved notices, if a surface
   wants one, is a bounded list in the hub (last 50), not the Recorder.
 
@@ -419,16 +424,14 @@ Three pieces, each a pull request of its own in the catalog, then the consumers.
    No behaviour changes.
 2. **Hub.** The `notices` component: union, policy, receipts, the response event. Staging scenes
    for each class.
-3. **First producers, no change in behaviour.** The ramka emits as notices exactly what it
-   computes for the attention sensor today (air, plant, contact, dishwasher, charger), with its
-   own limits and room lists, so nothing fires at a different value after the upgrade; `weather`
-   emits the warning and the wind level, `timers` the running and finished timer; the ramka also
-   emits its on-screen health conditions (SPEC-075: `ramka.screen_client`, `ramka.stale_readings`,
-   `ramka.watched_problem`), whose facts are observed states; the attention
-   sensor becomes a view. Ramka NG's alert centre and the classic Ramka read the hub.
-3a. **Producers move to their domain.** climate-air and plants take over their notices, one
-   component at a time, each with its own decision on limits (open question below) and an
-   `UPGRADE.md` entry. Only then does a home without a Ramka get a CO2 notice.
+3. **First producers, in their domain.** *Amended 2026-12-11 by the maintainer's ruling
+   ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)); it replaces the
+   former items 3 (the ramka emits every attention item first, with its own limits) and 3a (the domain
+   components take over later).* The component that owns a measurement and its limit raises the
+   notice: climate-air the CO2 of a room, plants a dry plant, weather the warning and the wind level.
+   The ramka raises only its own kinds (charger, contact open past its limit, dishwasher rinse aid)
+   and Ramka NG's alert centre reads the hub. The attention sensor stays as it is for homes without
+   the hub. `timers`, the ramka's health conditions and the classic Ramka reading the hub follow.
 4. Kinds: `activity`, `effects`, levers, the `3d-printer` and `opening` kinds.
 5. Outside the catalog: the Frame bridge as producer and consumer; the knowledge base; the
    assistant.
@@ -446,6 +449,11 @@ matches the shared-home-metadata design ("household settings: domain helpers for
 and is what I would do; it can change when an alert fires in a home whose two values differ.
 The same question exists for plant moisture. It does not block pieces 1 to 3.
 
+*Answered 2026-12-11 ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)):
+both limits stay and the notice follows climate-air's `input_number.climate_air_co2_poor`; the dry
+plant notice follows the plant's own `min_moisture`. The Ramka's Air page still colours by its own
+helper. A home that changed one CO2 value sees the pill at the other.*
+
 ## Decisions that are mine, for review
 
 - The name `notice`, and `notices` for the hub component.
@@ -459,6 +467,8 @@ The same question exists for plant moisture. It does not block pieces 1 to 3.
 - `act` has two forms: an assistant action (bridge only) or a script of the producing component.
 - The hub decides home-wide policy; a surface decides by presence and reports `presented`.
 - The ramka is the first producer of what it computes today; domain components take over later.
+  *Amended 2026-12-11 ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)):
+  the owning components produce from the start; see "Order of work".*
 - `occurrence` distinguishes repeats of one notice.
 
 ## Left to the builder

@@ -107,3 +107,27 @@ and temperature mean anything, and step 4 gives it `medium: hydroculture`.
   recorder at a start.
 - **Silent automations** add `automation.plant_sensor_new` (`loaded_on`): it fires only when a new
   sensor goes into soil.
+
+## Notices (0.7.0)
+
+plants raises one kind of home notice (SPEC-076, SPEC-078), declared in `notices.yaml`; the notices
+hub (component `notices`) reads it from `sensor.plants_notices`.
+
+- **`plants.dry`**, one per plant in soil (`plants.dry/plant:<object id>`), while the plant's moisture
+  is below its own `min_moisture`: the plants the water reminder judges. Severity `info`, attention
+  `glance`; it opens the Plants page. Its text has the plant's name, its room, the reading and the
+  limit; its facts are the reading (`moisture`) and the plant carrying the limit (`limit`). A plant in
+  hydroculture has no such limit and raises nothing.
+- The notice is immediate, as the plant's own `problem` state is. The push of
+  `automation.plants_need_water` keeps its `dry_for` and its hours.
+- A reading that is `unavailable` or not a number raises nothing. `since` survives a restart: the
+  sensor keeps the start of each notice in its attribute `started`, and keeps it through a short
+  dropout of the sensor. It leaves when a reading is back at the minimum or above. The sensor
+  re-evaluates on start, every minute and when a moisture reading changes; each evaluation sets
+  `updated`, and `stale_after` is ten minutes later.
+- Without a plant in soil the sensor is still there, with `0` and an empty list, so the hub does not
+  report it as missing.
+- A Ramka that lists plants in its own inputs judges its attention item by the `min_moisture` given
+  there; the notice follows the plant's `min_moisture` in `domosenso_bands`.
+- The sensor is excluded from the Recorder: its notices change every minute.
+

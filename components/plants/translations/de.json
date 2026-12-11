@@ -44,5 +44,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "dry": {
+      "title": "{plant} braucht Wasser",
+      "body": "{plant} ({room}): Bodenfeuchtigkeit {value} %, unter dem Minimum von {limit} %. Bitte giessen.",
+      "short": "{plant} {value} %"
+    }
   }
 }

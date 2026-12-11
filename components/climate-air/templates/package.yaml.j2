@@ -14,6 +14,11 @@
 [%- set bath_limit = inputs.bathroom_humidity | default(65) -%]
 [%- from '_thresholds.jinja' import air_defaults, comfort_defaults, outside_comfort_defaults, outside_helper_ranges, comfort_rooms, air_rooms, air_readings -%]
 [%- macro quoted(text) -%]'[[ text | replace("\\", "\\\\") | replace("'", "\\'") ]]'[%- endmacro -%]
+[#- A Home Assistant string literal of a text: JSON, with braces and percent signs escaped so the text
+    cannot open a template of its own. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[#- The timestamp a restored `started` entry must match: a time with a time zone, as in the notice schema. -#]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
 # Whole-home climate figures, from the Domosenso catalog (component climate-air). Edit the inputs and
 # render again rather than editing this file.
 #
@@ -168,6 +173,91 @@ template:
              or [% endif %]states('[[ room.humidity ]]') | float(0) >= [[ bath_limit ]][% endfor %] }}
         attributes:
           component: climate-air
+[%- endif %]
+[#- The notices producer (SPEC-076, SPEC-078), rendered whenever the component is: the hub reports a
+    missing producer as producer_unavailable. With no room CO2 to judge (no home inputs, or no room
+    whose air names co2) its list is the literal empty one. -#]
+[%- set co2_rooms = (home.rooms | selectattr('air', 'defined') | selectattr('air.co2', 'defined') | list) if home else [] %]
+[%- set judged %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(notices=[], started={}) -%}
+{%- set limit = states('input_number.climate_air_co2_poor') -%}
+{%- set judging = is_number(limit) -%}
+{%- set limit = limit | float if judging else none -%}
+{%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
+[%- for room in co2_rooms %]
+{%- set id = 'climate-air.co2_high/room:[[ room.id ]]' -%}
+{%- set kept = previous.get(id) -%}
+{%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
+{%- set v = states('[[ room.air.co2 ]]') -%}
+{%- if judging and is_number(v) and v | float > limit -%}
+{%- set since = kept if kept is not none else stamp -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'climate-air.co2_high', 'class': 'condition',
+    'subject': {'type': 'room', 'key': '[[ room.id ]]'}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'warning', 'attention': 'glance', 'certainty': 'observed', 'group': 'climate-air.co2_high',
+    'text': {'title_key': 'notice.co2_high.title', 'body_key': 'notice.co2_high.body',
+      'short_key': 'notice.co2_high.short',
+      'vars': {'room': [[ ha_string(room_name(room) if room.name is defined else room.id) ]],
+        'value': v | float | round(0) | int, 'limit': limit | round(0) | int}},
+    'facts': [{'role': 'co2', 'quantity': 'co2', 'value': v | float, 'unit': 'ppm', 'entity': '[[ room.air.co2 ]]'},
+      {'role': 'limit', 'value': limit, 'unit': 'ppm', 'entity': 'input_number.climate_air_co2_poor'}],
+    'actions': [{'id': 'open', 'type': 'open', 'page': 'air'}]}] -%}
+{#- The reading or the limit no number: nothing is raised, but a start that was kept stays, so `since`
+    outlives a dropout or a restart with a slow sensor or helper. -#}
+{%- elif not (judging and is_number(v)) and kept is not none -%}
+{%- set ns.started = dict(ns.started, **{id: kept}) -%}
+{%- endif -%}
+[%- endfor %]
+{%- set notices = ns.notices -%}
+{%- set started = ns.started -%}
+[%- endset %]
+
+  # The notices climate-air raises (notices.yaml): climate-air.co2_high for each room whose CO2
+  # reading is above input_number.climate_air_co2_poor; a reading or limit that is not a number
+  # raises nothing. Each notice keeps the time it started (`since`) while the reading changes:
+  # `started` remembers it, read back through `this`. An entry stays while the reading or the limit is
+  # not a number and goes when a number is at the limit or below; a restored entry counts only as a time
+  # with a zone.
+  # Home Assistant renders a block's `variables` without `this`, so each template renders the same
+  # definitions; `stamp`, one time per trigger, is `updated` and a new notice's `since` in all of them.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+[%- if co2_rooms %]
+      - trigger: state
+        entity_id:
+          - input_number.climate_air_co2_poor
+[%- for room in co2_rooms %]
+          - [[ room.air.co2 ]]
+[%- endfor %]
+[%- endif %]
+    variables:
+      stamp: "{{ now().isoformat() }}"
+    sensor:
+      - name: Climate air notices
+        unique_id: climate_air_notices
+        default_entity_id: sensor.climate_air_notices
+        icon: mdi:bell-outline
+[%- if co2_rooms %]
+        state: >-
+          [[ judged | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: climate-air
+          notices: >-
+            [[ judged | trim | indent(12) ]]{{ notices }}
+          started: >-
+            [[ judged | trim | indent(12) ]]{{ started }}
+[%- else %]
+        state: "{{ 0 }}"
+        attributes:
+          component: climate-air
+          notices: "{{ [] }}"
+          started: "{{ {} }}"
 [%- endif %]
 [%- if home %]
 [%- set comfort_ids = comfort_rooms(home).split(',') | select | list -%]
@@ -372,3 +462,9 @@ script:
 [%- endfor %]
 [%- endif %]
 [%- endif %]
+
+# The notices producer is working memory for the hub, not history: its notices change every minute.
+recorder:
+  exclude:
+    entities:
+      - sensor.climate_air_notices

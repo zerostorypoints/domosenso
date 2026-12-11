@@ -214,4 +214,6 @@ gets its own spec or amendment.
 
 - CO2 limit and plant moisture limit exist twice (the Ramka's inputs and climate-air's helpers).
   Which becomes the one limit is decided when climate-air becomes a producer; it does not block the
-  contract. Design, *Open question for the maintainer*.
+  contract. Design, *Open question for the maintainer*. *Answered 2026-12-11 in
+  [SPEC-078](SPEC-078-2026-12-11-notices-first-producers.md): both limits stay and the notice follows
+  the producing component's own limit.*
