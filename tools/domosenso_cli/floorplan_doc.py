@@ -375,9 +375,11 @@ def _openings(floor: dict) -> list:
 
 
 def _sound(floor: dict) -> tuple:
-    """A floor's speakers (rounded like points, order left out) and ceiling height: the sound maps' room."""
+    """A floor's speakers (rounded like points, order left out), ceiling height and the heights of its
+    points: the sound maps' room (a point's `z` shows here, not as a point change)."""
     speakers = sorted((_round(s["x"]), _round(s["y"])) for s in floor.get("speakers", []))
-    return speakers, floor.get("ceiling")
+    heights = sorted((point_key(p), _round(p["z"])) for p in floor["points"] if "z" in p)
+    return speakers, floor.get("ceiling"), heights
 
 
 def _open(floor: dict) -> list:

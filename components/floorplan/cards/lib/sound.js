@@ -246,14 +246,25 @@ function statistical(at, z, speakers, facing, R, b) {
 const modalShare = (f) => (f <= MODAL_ONLY_HZ ? 1 : f >= MODAL_TOP_HZ ? 0
   : Math.log(MODAL_TOP_HZ / f) / Math.log(MODAL_TOP_HZ / MODAL_ONLY_HZ));
 
-// The field's geometry for one space (its rooms' polygons): its cells and, per cell and band, the factor that carries the
-// sensors' energy there (the model's value at the cell over its value at the sensors). Computed
-// once per room, speakers and sensors; a frame is then a weighted sum. Without speakers the sensors
-// stand in for them.
-export function soundGrid(polys, speakers, sensorsAt, opts = {}, step = SOUND_STEP_M) {
+// A sensor within this distance of a speaker reads that speaker's near field, not the room's.
+const NEAR_SPEAKER_M = 1.0;
+
+// How much a sensor counts in the fit: half when it stands within a metre of a speaker.
+export const sensorWeight = (at, speakers) => (speakers.some((s) => Math.hypot(s[0] - at[0], s[1] - at[1]) < NEAR_SPEAKER_M) ? 0.5 : 1);
+
+// The regime of a band: the modes alone, the log blend, or the statistical model alone.
+const regimeOf = (f) => { const m = modalShare(f); return m >= 1 ? "modal" : m <= 0 ? "statistical" : "blend"; };
+
+// The field's geometry for one space (its rooms' polygons): its cells and, per band, the model's
+// pattern F_b (relative to the room's mean) over the cells and at each sensor, the sensor at its own
+// height `z`. Computed once per room, speakers and sensors; a frame is then a weighted sum. Without
+// speakers there is no field: null.
+export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP_M) {
+  if (!speakers.length) return null;
   const height = opts.height ?? 2.6;
   const rt60 = opts.rt60 ?? 0.45;
-  const sources = speakers.length ? speakers : sensorsAt;
+  const sources = speakers;
+  const sensorsAt = sensors.map((s) => s.at);
   const R = roomConstants(polys, { height, rt60 });
   const rts = bandRt(rt60);
   const nb = THIRD_OCTAVE.length;
@@ -287,9 +298,17 @@ export function soundGrid(polys, speakers, sensorsAt, opts = {}, step = SOUND_ST
   const src = sources.map(box.local);
   const modalRts = modalBands.map((b) => rts[b]);
   const modalCells = modalResponse(box, height, modes, src, cells.map(box.local), EAR_M, modalBands, modalRts);
-  const modalSensors = modalResponse(box, height, modes, src, sensorsAt.map(box.local), SENSOR_Z_M, modalBands, modalRts);
+  // Sensors at the same height share one pass of the modes.
+  const heights = sensors.map((s) => s.z ?? SENSOR_Z_M);
+  const modalSensors = sensors.map(() => null);
+  for (const z of new Set(heights)) {
+    const idx = heights.flatMap((h, k) => (h === z ? [k] : []));
+    const resp = modalResponse(box, height, modes, src, idx.map((k) => box.local(sensorsAt[k])), z, modalBands, modalRts);
+    idx.forEach((k, n) => (modalSensors[k] = resp.map((band) => band[n])));
+  }
 
-  const factors = new Float32Array(cols * rows * nb);
+  const pattern = new Float32Array(cols * rows * nb);
+  const atSensors = new Float32Array(sensors.length * nb);
   const meanInside = (vals) => {
     let s = 0;
     let n = 0;
@@ -299,35 +318,41 @@ export function soundGrid(polys, speakers, sensorsAt, opts = {}, step = SOUND_ST
   for (let b = 0; b < nb; b++) {
     const share = modalShare(THIRD_OCTAVE[b]);
     const cellsB = new Float64Array(cells.length);
-    let atSensors = 0;
+    const sensB = new Float64Array(sensors.length);
     if (share < 1) {
       const stat = cells.map((c) => statistical(c, EAR_M, sources, facing, R, b));
       const mean = meanInside(stat);
       stat.forEach((v, k) => (cellsB[k] += ((1 - share) * v) / mean));
-      for (const s of sensorsAt) atSensors += ((1 - share) * statistical(s, SENSOR_Z_M, sources, facing, R, b)) / mean / sensorsAt.length;
+      sensorsAt.forEach((s, i) => (sensB[i] += ((1 - share) * statistical(s, heights[i], sources, facing, R, b)) / mean));
     }
     if (share > 0) {
       const i = modalBands.indexOf(b);
       const mean = meanInside(modalCells[i]) || 1;
       modalCells[i].forEach((v, k) => (cellsB[k] += (share * v) / mean));
-      atSensors += modalSensors[i].reduce((s, v) => s + v, 0) / sensorsAt.length * share / mean;
+      sensors.forEach((_, n) => (sensB[n] += (share * modalSensors[n][i]) / mean));
     }
-    const at = Math.max(SENSOR_FLOOR, atSensors);
-    for (let k = 0; k < cells.length; k++) factors[k * nb + b] = cellsB[k] / at;
+    for (let k = 0; k < cells.length; k++) pattern[k * nb + b] = cellsB[k];
+    sensB.forEach((v, n) => (atSensors[n * nb + b] = Math.max(SENSOR_FLOOR, v)));
   }
-  return { x0, y0, cols, rows, step, inside, factors };
+  return { x0, y0, cols, rows, step, inside, pattern, atSensors, regime: THIRD_OCTAVE.map(regimeOf) };
 }
 
 // The level (dB) of every cell from the sensors' mean band energies and a map's weights; with
 // `relative`, against the room's mean energy. Into `out` when given (a frame allocates nothing).
 export function fieldLevels(grid, energy, weights, relative = false, out = new Float32Array(grid.cols * grid.rows)) {
   const nb = THIRD_OCTAVE.length;
-  const w = weights.map((dB, b) => 10 ** (dB / 10) * energy[b]);
+  // The sensors' energy sets the level where the sensors stand: the pattern over their mean factor.
+  const ns = grid.atSensors.length / nb;
+  const w = weights.map((dB, b) => {
+    let at = 0;
+    for (let i = 0; i < ns; i++) at += grid.atSensors[i * nb + b] / ns;
+    return (10 ** (dB / 10) * energy[b]) / at;
+  });
   let sum = 0;
   let n = 0;
   for (let k = 0; k < out.length; k++) {
     let e = 0;
-    for (let b = 0; b < nb; b++) e += w[b] * grid.factors[k * nb + b];
+    for (let b = 0; b < nb; b++) e += w[b] * grid.pattern[k * nb + b];
     out[k] = e > 0 ? 10 * Math.log10(e) : -Infinity;
     if (grid.inside[k] && e > 0) (sum += e), n++;
   }

@@ -2196,9 +2196,12 @@ ${STYLE}
       const own = speakers.filter((s) => shapes.some((poly) => pointInPolygon(s, poly)));
       // The model takes a few hundred milliseconds: kept for the page, so a card made again (another
       // view, the Ramka's swipe) does not pay it twice.
-      const gridKey = JSON.stringify([shapes, own, space.sensors.map((s) => s.at), opts]);
+      const gridSensors = space.sensors.map((s) => ({ at: s.at, z: s.z }));
+      const gridKey = JSON.stringify([shapes, own, gridSensors, opts]);
       let grid = GRIDS.get(gridKey);
-      if (!grid) GRIDS.set(gridKey, (grid = soundGrid(shapes, own, space.sensors.map((s) => s.at), opts)));
+      if (!grid) GRIDS.set(gridKey, (grid = soundGrid(shapes, own, gridSensors, opts)));
+      // No speakers, no field: the space stays unlit (its hint comes with the card work).
+      if (!grid) return;
       const canvas = document.createElement("canvas");
       canvas.width = grid.cols;
       canvas.height = grid.rows;

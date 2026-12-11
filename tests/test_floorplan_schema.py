@@ -315,6 +315,24 @@ def test_speakers_and_ceiling_valid_and_refused():
         validate(bad)
 
 
+def test_point_height_valid_and_refused():
+    plan = demo()
+    plan["floors"][0]["points"][0]["z"] = 1.2
+    validate(plan)
+    for bad_z in (0, -1, "x"):
+        bad = copy.deepcopy(plan)
+        bad["floors"][0]["points"][0]["z"] = bad_z
+        with pytest.raises(DomosensoError):
+            validate(bad)
+
+
+def test_diff_point_height_is_a_sound_line():
+    old = demo()
+    new = copy.deepcopy(old)
+    new["floors"][0]["points"][0]["z"] = 1.2
+    assert diff(old, new) == [("sound", "change", "ground")]
+
+
 def test_diff_speakers_and_ceiling_are_one_sound_line():
     old = demo()
     new = copy.deepcopy(old)
