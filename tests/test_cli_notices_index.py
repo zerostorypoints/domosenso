@@ -1,6 +1,7 @@
 """The home's index of notice kinds and strings (SPEC-077): `notices_index`, `render`, `deploy` and `status`."""
 import ast
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -334,3 +335,36 @@ def test_status_reports_a_stale_index_and_classifies_the_files(tmp_path, capsys)
     assert code == 1
     assert "stale notices index out of date: run domosenso render" in out.splitlines()
     assert f"managed-modified {CONFIG}/{notices_index.WWW}/kinds.json" in out.splitlines()
+
+
+# --- the demo home: the first producers (SPEC-078) ---------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+DEMO = ROOT / "examples/demo-home"
+PRODUCERS = ["notices", "climate-air", "plants", "weather"]
+
+
+def test_the_demo_home_indexes_the_first_producers(tmp_path, capsys):
+    """The demo home's inputs, rendered from this catalog's working tree, give the index the three
+    producers, their four kinds and their strings in every language."""
+    home = tmp_path / "home"
+    (home / "domosenso").mkdir(parents=True)
+    shutil.copy(DEMO / "home.inputs.yaml", home / "domosenso/home.inputs.yaml")
+    for cid in PRODUCERS:
+        shutil.copy(DEMO / f"inputs/{cid}.yaml", home / f"domosenso/{cid}.inputs.yaml")
+    (home / "domosenso.yaml").write_text(yaml.safe_dump({
+        "catalog": str(ROOT), "config_dir": CONFIG, "esphome_dir": "esphome", "targets": {},
+        "home_inputs": "domosenso/home.inputs.yaml",
+        "components": {cid: {"inputs": f"domosenso/{cid}.inputs.yaml", "langs": ["en", "de", "pl"]}
+                       for cid in PRODUCERS}}))
+    code = main(["--home", str(home), "render", "--catalog-dev", str(ROOT), *PRODUCERS])
+    assert code == 0, capsys.readouterr().out
+    config = home / CONFIG
+    package = (config / notices_index.PACKAGE).read_text()
+    assert evaluated(package, "producers") == [
+        "sensor.climate_air_notices", "sensor.plants_notices", "sensor.weather_notices"]
+    assert list(evaluated(package, "kinds")) == [
+        "climate-air.co2_high", "plants.dry", "weather.warning", "weather.wind"]
+    pl = json.loads((config / notices_index.WWW / "pl.json").read_text())
+    own = json.loads((ROOT / "components/climate-air/translations/pl.json").read_text())["notice"]["co2_high"]["short"]
+    assert pl["climate-air"]["notice.co2_high.short"] == own
