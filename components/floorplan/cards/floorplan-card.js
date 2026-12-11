@@ -73,7 +73,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, soundGrid, fieldLevels, sensorLevel, lut, paint, soundSpaces,
-  sensorWeight, fitBands, correction, OCTAVES, DEFAULT_OCTAVE, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
+  sensorWeight, fitBands, correction, OCTAVES, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -98,6 +98,7 @@ const CHOSEN_KEY = "domosenso.floorplan.chosen";   // localStorage: the one laye
 const MAP_KEY = "domosenso.floorplan.map";         // localStorage: the map chosen per layer
 const AGG_KEY = "domosenso.floorplan.day";         // localStorage: true while the maps show the last 24 hours
 const BAND_KEY = "domosenso.floorplan.band";       // localStorage: the Serving map's band
+const LIVE_KEY = "domosenso.floorplan.sound_live";   // localStorage: the sound maps follow the last second
 const OCTAVE_KEY = "domosenso.floorplan.octave";   // localStorage: the sound Band map's octave (0 = 31.5 Hz)
 const OFFER_KEY = "domosenso.floorplan.ap_offered"; // localStorage: points already offered as access points
 const CALIB_KEY = "domosenso.floorplan.calibrated"; // localStorage: "predicted" or "calibrated" on the Wi-Fi maps
@@ -267,6 +268,7 @@ class FloorplanCard extends HTMLElement {
     this._band = load(BAND_KEY, null);             // the Serving map's band, while some access point serves it
     const octave = load(OCTAVE_KEY, DEFAULT_OCTAVE);
     this._octave = Number.isInteger(octave) && OCTAVES[octave] ? octave : DEFAULT_OCTAVE;   // the sound Band map's octave
+    this._live = load(LIVE_KEY, false) === true;   // the sound maps follow the last second instead of ten
     this._soundMarks = new Map();  // an audio sensor's marker (point key) -> {text, off}: its reading and residual, live
     this._wifiMemo = new Map();    // cache key -> a Wi-Fi prediction {cells, aps, hint}
     this._wifiKey = null;          // the last cache key and what it was computed from
@@ -1031,6 +1033,8 @@ ${STYLE}
       html += `<span class="maps">${map.bands.map((b) => chip(`data-action="band" data-band="${b}"`, b === map.band,
         t(h, "card.floorplan.wifi.bands", { bands: bandsText([b], (x) => this._bandNumber(x)) }))).join("")}</span>`;
     }
+    // Live: the sound maps follow the last second instead of the room's 10 s mean.
+    if (SOUND[map.cls]) html += `<span class="maps">${chip('data-action="live"', this._live, t(h, "card.floorplan.maps.live"))}</span>`;
     // The Band map's octave, a chooser like the Serving map's band.
     if (map.cls === "band") {
       html += `<span class="maps">${OCTAVES.map((hz, j) => chip(`data-action="octave" data-octave="${j}"`, j === this._octave,
@@ -2287,7 +2291,7 @@ ${STYLE}
     this._startSound();
   }
 
-  // Each sensor's target band energies: the mean of its last 10 s (a SpectrumWindow kept per sensor
+  // Each sensor's target band energies: the mean of its last 10 s, or 1 s in Live (a SpectrumWindow kept per sensor
   // entity on the card), null without a fresh reading. hass is set for every state change in Home
   // Assistant; a reading joins its window only when its own state changed, and the windows are
   // asked again on every frame (the window slides, a reading goes stale). A window whose entity is
@@ -2305,6 +2309,7 @@ ${STYLE}
         if (!r) return null;
         let w = windows.get(s.spectrum);
         if (!w) windows.set(s.spectrum, (w = new SpectrumWindow()));
+        w.windowMs = this._live ? WINDOW_MS.live : WINDOW_MS.steady;
         if (st !== room.seen[i]) {
           room.seen[i] = st;
           w.push(r.bands, Date.parse(st.last_reported ?? st.last_updated));
@@ -2898,6 +2903,9 @@ ${STYLE}
     } else if (action === "band") {
       this._band = button.getAttribute("data-band");
       save(BAND_KEY, this._band);
+    } else if (action === "live") {
+      this._live = !this._live;
+      save(LIVE_KEY, this._live);
     } else if (action === "octave") {
       this._octave = Number(button.getAttribute("data-octave"));
       save(OCTAVE_KEY, this._octave);

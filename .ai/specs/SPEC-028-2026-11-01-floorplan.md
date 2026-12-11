@@ -741,7 +741,9 @@ line between them and hatched those of them without a sensor of their own.
 - **Readings:** per sensor, the card keeps a **10 s window** of the spectra it received and averages
   them **by energy, weighted by time** (each spectrum counts until the next one arrives, the newest
   until now): the map moves slowly whatever the board's Spectrum rate select says (the Ramka sets it
-  to fast while its music view is open; the card never changes it). A sensor is **fresh** while its
+  to fast while its music view is open; the card never changes it). A **Live** chip on every sound
+  map shortens the window to **1 s**, so the levels follow the programme (a film's effects); the
+  spatial pattern stays the model's. The choice is kept in the browser. A sensor is **fresh** while its
   newest spectrum is **under 5 s** old (`last_reported`, else `last_updated`); a stale sensor, one
   that is `unavailable`, or one whose state is not 31 numbers leaves the fit, and the map draws from
   the rest. With no fresh sensor in a space, no field, and the legend says so.
@@ -775,7 +777,7 @@ line between them and hatched those of them without a sensor of their own.
      position or aim costs most.
   2. **Residual:** `r_ib = dB E_ib − dB(S_b · A_ib)`, spread over the space with a Gaussian kernel
      around each sensor, `k_i(x) = exp(−(d_i/ρ_b)²)`, `ρ_b ≈ c/(4 f_b)` (a quarter wavelength,
-     c = 343 m/s), clamped to 0.5 m and the space's longest side: `R_b(x) = Σ k_i r_ib / (Σ k_i + 0.5)`,
+     c = 343 m/s), clamped to 0.5 m and to 1.5 m or the space's longest side, whichever is shorter (one board must not colour half the room): `R_b(x) = Σ k_i r_ib / (Σ k_i + 0.5)`,
      which fades to 0 away from the sensors.
   3. **Field:** `dB L_b(x) = dB S_b + dB F_b(x) + R_b(x)`; each map weights and sums the bands as
      before (Z, A-weighting, the bass bands, one octave), absolute or against the space's mean.

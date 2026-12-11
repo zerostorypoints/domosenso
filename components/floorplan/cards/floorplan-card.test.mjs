@@ -4007,6 +4007,32 @@ test("sound maps: no speakers: the measured points and a hint, no canvas field",
   window.localStorage.clear();
 });
 
+test("sound maps: Live follows the last second, on every sound map, remembered", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  const live = $(card, ".bar [data-action=live]");
+  assert.ok(live, "a Live chip on the sound maps");
+  assert.equal(live.textContent, EN("card.floorplan.maps.live"));
+  assert.equal(live.getAttribute("aria-pressed"), "false", "steady by default");
+  card._soundReadings();
+  assert.equal([...card._soundWindows.values()][0].windowMs, 10000);
+  click(live);
+  await settle();
+  assert.equal($(card, ".bar [data-action=live]").getAttribute("aria-pressed"), "true");
+  card._soundReadings();
+  assert.equal([...card._soundWindows.values()][0].windowMs, 1000);
+  click($(card, '.bar [data-map="band"]'));
+  await settle();
+  assert.ok($(card, ".bar [data-action=live]"), "also on the Band map");
+  const again = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  assert.equal($(again, ".bar [data-action=live]").getAttribute("aria-pressed"), "true", "the browser remembers Live");
+  window.localStorage.clear();
+});
+
 test("sound maps: the Band map offers ten octaves, 125 Hz by default, remembered", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3)]);

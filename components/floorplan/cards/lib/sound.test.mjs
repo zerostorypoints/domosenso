@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  kernelRadius, WINDOW_MS,
   SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, SpectrumWindow, roomConstants, soundGrid, fieldLevels, sensorLevel,
   sensorWeight, meanEnergy, soundSpaces, fitBands, correction, paint, lut, OCTAVES, mapWeights, fitRms, mapResidual,
   octaveRegime,
@@ -407,4 +408,22 @@ test("two sensors at the same spot: a finite fit, equal residuals", () => {
   const corr = correction(grid, [[1, 4], [1, 4]], fit);
   assert.ok(corr.db.every(Number.isFinite));
   assert.ok(fieldLevels(grid, fit, corr, SOUND.spl.weights).filter((_, k) => grid.inside[k]).every(Number.isFinite));
+});
+
+test("the residual spreads at most 1.5 m, at least 0.5 m, never past the space", () => {
+  assert.equal(kernelRadius(31.5, 6), 1.5);
+  assert.equal(kernelRadius(125, 6), 343 / 500);
+  assert.equal(kernelRadius(1000, 6), 0.5);
+  assert.equal(kernelRadius(31.5, 1.2), 1.2);
+});
+
+test("live follows the last second, steady the last ten", () => {
+  assert.deepEqual(WINDOW_MS, { steady: 10000, live: 1000 });
+  const w = new SpectrumWindow(WINDOW_MS.live);
+  w.push(Array(31).fill(0), 0);
+  w.push(Array(31).fill(20), 9000);
+  assert.ok(Math.abs(10 * Math.log10(w.energy(10000)[0]) - 20) < 0.01, "a loud last second is all live shows");
+  w.windowMs = WINDOW_MS.steady;
+  w.push(Array(31).fill(20), 10000);
+  assert.ok(10 * Math.log10(w.energy(11000)[0]) > 19.9, "switching back keeps what is left");
 });
