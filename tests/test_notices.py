@@ -330,6 +330,47 @@ def test_a_consumer_ignores_fields_it_does_not_know():
     assert validate_notice(notice, demo()) == []
 
 
+def hub_object(**change):
+    hub = {"attention": "glance", "hidden": False, "hidden_until": None, "acknowledged": False, "stale": False}
+    hub.update(change)
+    return hub
+
+
+def test_a_notice_read_from_the_hub_carries_a_full_hub_object():
+    notice = good("condition")
+    notice["hub"] = hub_object(hidden=True, hidden_until="2026-12-10T19:30:00+01:00")
+    assert validate_notice(notice, demo()) == []
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"attention": "loud"}, "hub.attention"),
+    ({"hidden": "no"}, "hub.hidden"),
+    ({"hidden_until": "tomorrow"}, "hub.hidden_until"),
+])
+def test_a_wrong_hub_object_is_refused(change, message):
+    notice = good("condition")
+    notice["hub"] = hub_object(**change)
+    assert any(message in e for e in validate_notice(notice, demo()))
+
+
+def test_a_hub_object_without_one_of_its_five_keys_is_refused():
+    notice = good("condition")
+    notice["hub"] = hub_object()
+    del notice["hub"]["stale"]
+    assert any("hub: 'stale' is a required" in e for e in validate_notice(notice, demo()))
+
+
+def test_a_notice_without_a_hub_object_is_still_valid():
+    assert "hub" not in good("condition")
+    assert validate_notice(good("condition"), demo()) == []
+
+
+def test_a_hub_object_with_an_unknown_key_is_valid():
+    notice = good("condition")
+    notice["hub"] = hub_object(future="anything")
+    assert validate_notice(notice, demo()) == []
+
+
 def test_schema_errors_come_alone():
     notice = good("condition")
     notice.update(updated="yesterday", attention="interrupt")

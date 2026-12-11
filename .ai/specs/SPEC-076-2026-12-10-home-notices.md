@@ -92,6 +92,9 @@ default when absent) or `confirm`: the surface asks before sending. A notice's a
 kind's declaration for the same `id`: `type`, `action`, `run`, `page`, `sheet` and `confirmation`
 are equal to it.
 
+A notice read from the hub carries one more optional object, `hub`, set by the hub and never by a
+producer; [SPEC-077](SPEC-077-2026-12-10-notices-hub.md) defines it.
+
 Rules of behaviour that producers, the hub and surfaces follow (the design carries the reasons;
 no schema checks them): a status is ended only by the source, never by a response; an update is
 silent unless `realert` is true.

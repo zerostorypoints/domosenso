@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import yaml
 
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, private, recorder
+from domosenso_cli import dev_render, inventory, notices_index, private, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_short_head, is_dashboard_template, load_manifest, open_catalog, parse_spec,
     plan_outputs, sha256,
@@ -404,6 +404,13 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
     listing = inventory.path(home)
     listing_sha = file_sha(listing) if listing.is_file() else None
     wanted = inventory.expected(home, lock)
+    try:
+        index = {(home.config_dir / rel): sha256(text.encode("utf-8")) for rel, text in notices_index.expected(home, lock).items()}
+        index_files = {home.config_dir / rel for rel in notices_index.present(home)}
+    except DomosensoError:
+        # A malformed notices file: the index's files read as unclassified here, and `status` then fails
+        # naming the file, as `render` does.
+        index, index_files = {}, set()
     policy_file = recorder.path(home)
     try:
         policy_wanted = recorder.expected(home, lock)
@@ -427,6 +434,8 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
                 developed = dev.get(from_root)
                 if path == listing:
                     kind = "managed" if wanted is not None and listing_sha == sha256(wanted) else "managed-modified"
+                elif path in index_files:
+                    kind = "managed" if index.get(path) == file_sha(path) else "managed-modified"
                 elif path == policy_file and (policy_wanted is not None or recorder.is_stamped(path)):
                     kind = "managed" if policy_wanted is not None and file_sha(path) == sha256(policy_wanted) else "managed-modified"
                 elif record is not None and record.layer == "instance":
@@ -477,6 +486,9 @@ def _status_run(args: argparse.Namespace, rep: Reporter) -> int:
         rep.line("stale", cid, "(home inputs changed)")
     unclassified = sum(1 for kind in classes.values() if kind == "unclassified")
     problems = [f"{unclassified} unclassified"] if unclassified else []
+    if notices_index.is_stale(home, lock):  # SPEC-077
+        rep.line("stale", notices_index.STALE)
+        problems.append(notices_index.STALE)
     if stale:
         problems.append(f"{len(stale)} stale render{'s' if len(stale) > 1 else ''}")
     return rep.fail(", ".join(problems)) if problems else rep.ok()

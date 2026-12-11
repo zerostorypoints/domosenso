@@ -78,6 +78,8 @@ def _literal(value) -> str:
     """A Jinja literal (not JSON: Jinja has no `null`). Only the item's own types occur."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, list):

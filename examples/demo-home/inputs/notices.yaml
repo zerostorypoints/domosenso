@@ -1,0 +1,6 @@
+# The notices hub (SPEC-077). Every input is optional; these are the first values of the policy
+# helpers, tuned in Home Assistant afterwards.
+quiet_hours: {enabled: true, from: "22:00", until: "07:00"}
+interrupts_per_day: 6
+receipts_kept: 200
+strikes: 3

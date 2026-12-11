@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from domosenso_cli import dev_render, home_inputs, inventory, recorder
+from domosenso_cli import dev_render, home_inputs, inventory, notices_index, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_head_date, git_short_head, load_manifest, open_catalog, own_dev_files, plan_outputs, resource_urls,
     sha256,
@@ -80,6 +80,8 @@ def write_inventory(home: HomeConfig, lock: Lock, rep: Reporter, catalog=None, f
     done = inventory.write(home, lock)
     if done is not None:
         rep.line(*done)
+    for dest in notices_index.write(home, lock):  # the index of notice kinds and strings (SPEC-077)
+        rep.line("write" if (home.root / dest).is_file() else "remove", dest)
     for line in recorder.write(home, lock, force):  # the recorder policy's package (SPEC-071)
         rep.line(*line)
 

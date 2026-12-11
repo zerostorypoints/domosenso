@@ -217,6 +217,18 @@ def test_home_rule_repeating_component_rule_is_dup(tmp_path):
     assert recorder.check(home, lock, recorder.load(home)) == [("dup", "sensor.t", "r.yaml", "(component ramka)")]
 
 
+def test_the_notices_index_package_is_the_commands_own(tmp_path):
+    """SPEC-077: packages/domosenso_notice_kinds.yaml keeps its sensor out of the Recorder; it is the
+    command's own package, not a hand-written block, and its exclusion counts like a component's."""
+    from domosenso_cli import notices_index
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {}})
+    local(home, notices_index.PACKAGE, {"template": [], "recorder": {"exclude": {"entities": ["sensor.domosenso_notice_kinds"]}}})
+    assert recorder.check(home, Lock(), recorder.load(home)) == []
+    home = make_home(tmp_path, rules=["r.yaml"], files={"r.yaml": {"keep": ["sensor.domosenso_notice_kinds"]}})
+    with pytest.raises(DomosensoError, match=r"sensor\.domosenso_notice_kinds.*\(notices index\)"):
+        recorder.check(home, Lock(), recorder.load(home))
+
+
 # --- render (SPEC-071 A) ---
 
 def _package(home: HomeConfig) -> Path:

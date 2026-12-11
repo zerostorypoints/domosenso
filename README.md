@@ -116,6 +116,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **media** — a network audio player as a media player; tested with a Hegel H400. Tested in 1 home.
 - **media-screen** — what is playing, shown calmly on a screen across the room: the cover, the room's sound as a slow shape, volume and room level apart, today's listening; colours from the cover; five layouts chosen in Home Assistant. Content for any browser screen. Tested in 1 home as a prototype.
 - **calendar** — events from a CalDAV server such as iCloud. Tested in 1 home.
+- **notices** — the home's notices in one place: the responses people give on any screen and the home's policy per kind of notice (quiet hours, a daily cap on interrupts, muted kinds), kept in Home Assistant. Development; no production home acceptance yet.
 - **timers** — shared countdown helpers with restore enabled, classic Ramka controls and separate assistant command metadata. Development; no production home acceptance yet.
 - **weather** — current weather and forecast from Met.no. Tested in 1 home.
 - **backup** — nightly full backup, catch-up after a restart, retention and a stale-backup alert. Tested in 1 home.

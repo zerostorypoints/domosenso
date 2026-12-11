@@ -130,7 +130,19 @@
     },
     "group": {"type": "string", "maxLength": 200},
     "relevance": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-    "audience": {"type": "object"}
+    "audience": {"type": "object"},
+    "hub": {
+      "description": "Set by the hub (SPEC-077) on a notice read from sensor.domosenso_notices; a producer never sets it. A consumer ignores keys it does not know.",
+      "type": "object",
+      "required": ["attention", "hidden", "hidden_until", "acknowledged", "stale"],
+      "properties": {
+        "attention": {"$ref": "#/properties/attention"},
+        "hidden": {"type": "boolean"},
+        "hidden_until": {"$ref": "#/$defs/optional_timestamp"},
+        "acknowledged": {"type": "boolean"},
+        "stale": {"type": "boolean"}
+      }
+    }
   },
   "$defs": {
     "notice_id": {"type": "string", "maxLength": 200, "pattern": "^[a-z0-9-]+\\.[a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$"},
