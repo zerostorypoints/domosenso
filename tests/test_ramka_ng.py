@@ -270,10 +270,12 @@ def test_classic_package_is_unchanged_under_ng_but_for_the_condition(tmp_path):
         return pkg
 
     def strip_contract(pkg):
-        # The NG-only sensor, and the screen sensor's state and screens (the NG branches, tested below).
+        # The NG-only sensor, the notices producer (built from the NG attention rules with ng, empty
+        # without; tested below) and the screen sensor's state and screens (the NG branches).
         blocks = []
         for block in pkg["template"]:
-            sensors = [dict(x) for x in block.get("sensor", []) if not x["unique_id"].endswith("_attention")]
+            sensors = [dict(x) for x in block.get("sensor", [])
+                       if not x["unique_id"].endswith("_attention") and x["unique_id"] != "ramka_notices"]
             for x in sensors:
                 if x["unique_id"].endswith("_screen"):
                     x.pop("state")
@@ -1267,3 +1269,231 @@ def test_preview_without_ng_is_unchanged(tmp_path):
     inputs.pop("ng")
     files = render_files(tmp_path, inputs)
     assert files["ramka-preview.en.yaml"] == golden()["ramka-preview.en.yaml"]
+
+
+# --- the producer of home notices (SPEC-078): the Ramka's own three kinds -------------------------
+
+from datetime import timedelta as _td  # noqa: E402
+
+from notices import load_notices, validate_notice  # noqa: E402
+from test_notices_hub import NOW as HUB_NOW, entity as hub_entity, evaluate as run_template  # noqa: E402
+
+NOTICES = "sensor.ramka_notices"
+STAMP = HUB_NOW.isoformat()
+BEFORE = REPO / "tests" / "fixtures" / "ramka-attention-before.yaml"
+TABLET = {"sensor.dining_tablet_charger_type": ("ac", {}), "sensor.dining_tablet_battery_level": ("80", {})}
+
+
+def _at(minutes):
+    return (HUB_NOW + _td(minutes=minutes)).isoformat()
+
+
+def _attention_cases():
+    yield "demo", demo_inputs()
+    yield "contacts_dishwasher", attention_inputs()
+    inputs = attention_inputs()
+    inputs["plants"] = "discover"
+    yield "discovered_plants", inputs
+    inputs = demo_inputs()
+    inputs.pop("air", None)
+    yield "without_air", inputs
+
+
+def _producer(pkg):
+    found = [(b, x) for b in pkg["template"] for x in b.get("sensor", []) if x.get("unique_id") == "ramka_notices"]
+    assert len(found) == 1
+    return found[0]
+
+
+def _produce(pkg, states, this=None, stamp=STAMP, now=HUB_NOW):
+    """One evaluation: (state, notices, started) as Home Assistant stores them."""
+    _, sensor = _producer(pkg)
+    values = dict(this=this if this is not None else hub_entity(), stamp=stamp)
+    attrs = sensor["attributes"]
+    return tuple(run_template(t, now, states, **values) for t in (sensor["state"], attrs["notices"], attrs["started"]))
+
+
+def _after(previous):
+    state, notices, started = previous
+    return hub_entity(str(state), {"component": "ramka", "notices": notices, "started": started})
+
+
+def _kinds():
+    manifest = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))
+    return load_notices(COMP, manifest, REPO)
+
+
+def _valid(notices):
+    kinds = _kinds()
+    return all(validate_notice(n, kinds) == [] for n in notices)
+
+
+def _everything_on():
+    """Every source of the attention sensor active, the Ramka's own and the others'."""
+    return {**TABLET,
+            "sensor.dining_tablet_charger_type": ("none", {}), "sensor.dining_tablet_battery_level": ("15", {}),
+            "binary_sensor.weather_warning": ("on", {}),
+            "sensor.dining_air_carbon_dioxide": ("2400", {}),
+            "input_number.ramka_air_co2_high": ("1200", {}),
+            "plant.monstera": ("problem", {"moisture": "3", "friendly_name": "Monstera"}),
+            "binary_sensor.balcony_door_contact": ("on", {}),
+            "sensor.dishwasher_state": ("program_ended", {}), "binary_sensor.dishwasher_rinse_aid": ("on", {})}
+
+
+def test_attention_sensor_is_unchanged(tmp_path):
+    """sensor.<p>_attention and its block's triggers and variables render as ramka 0.40.0 rendered them."""
+    before = yaml.safe_load(BEFORE.read_text(encoding="utf-8"))
+    for name, inputs in _attention_cases():
+        block, sensor = _attention(ng_package(tmp_path / name, inputs))
+        now = {"triggers": block["triggers"], "variables": block.get("variables"), "attention": sensor}
+        assert now == before[name], name
+
+
+def test_the_producer_sits_in_the_attention_trigger_block(tmp_path):
+    pkg = ng_package(tmp_path, attention_inputs())
+    block, sensor = _attention(pkg)
+    producer_block, producer = _producer(pkg)
+    assert producer_block is block and [x["unique_id"] for x in block["sensor"]] == ["ramka_attention", "ramka_notices"]
+    assert producer["default_entity_id"] == NOTICES and producer["attributes"]["component"] == "ramka"
+    assert set(producer["attributes"]) == {"component", "notices", "started"}
+    assert NOTICES in pkg["recorder"]["exclude"]["entities"]
+    # The hub's carrier rule: sensor.<component id>_notices, whatever the home's prefix.
+    inputs = attention_inputs()
+    inputs["prefix"] = "hall"
+    pkg = ng_package(tmp_path / "hall", inputs)
+    block, sensor = _attention(pkg)
+    assert sensor["default_entity_id"] == "sensor.hall_attention"
+    producer_block, producer = _producer(pkg)
+    assert producer_block is block and producer["default_entity_id"] == NOTICES
+    assert producer["unique_id"] == "ramka_notices" and NOTICES in pkg["recorder"]["exclude"]["entities"]
+
+
+def test_without_ng_the_producer_is_empty(tmp_path):
+    """A component that declares notices always renders its producer; without Ramka NG there is no
+    attention block and the Ramka judges nothing of its own."""
+    inputs = attention_inputs()
+    inputs.pop("ng")
+    pkg = ng_package(tmp_path, inputs)
+    _, producer = _producer(pkg)
+    assert producer["default_entity_id"] == NOTICES
+    assert run_template(producer["state"], HUB_NOW, _everything_on()) == 0
+    assert run_template(producer["attributes"]["notices"], HUB_NOW, _everything_on()) == []
+    assert producer["attributes"]["component"] == "ramka"
+    assert NOTICES in pkg["recorder"]["exclude"]["entities"]
+
+
+def test_only_the_ramkas_own_sources_become_notices(tmp_path):
+    pkg = ng_package(tmp_path, attention_inputs())
+    block, producer = _producer(pkg)
+    text = yaml.safe_dump(producer)
+    for other in ("air_", "plant_", "plant.", "weather", "co2"):
+        assert other not in text, other
+    # It names no entity beyond what the attention block already reads.
+    named = set(re.findall(r"\b(?:sensor|binary_sensor|input_number|input_boolean|plant|automation|script)\.[a-z0-9_]+", text))
+    watched = set(next(t for t in block["triggers"] if t["trigger"] == "state")["entity_id"])
+    assert named - {NOTICES} <= watched and named
+    # Every source on, long enough: only the charger, the contact and the dishwasher become notices.
+    state, notices, started = _produce(pkg, _everything_on(), hub_entity("3", {"started": {
+        "ramka.charger/device:tablet": _at(-40), "ramka.contact_open/device:balcony_door_contact": _at(-25)}}))
+    assert state == 3 and sorted(n["id"] for n in notices) == [
+        "ramka.charger/device:tablet", "ramka.contact_open/device:balcony_door_contact",
+        "ramka.dishwasher_rinse_aid/device:dishwasher"]
+    assert set(started) == {n["id"] for n in notices}
+    assert _valid(notices)
+
+
+def test_the_charger_waits_its_30_minutes_and_keeps_its_start(tmp_path):
+    pkg = ng_package(tmp_path, attention_inputs())
+    states = {**TABLET, "sensor.dining_tablet_charger_type": ("none", {}), "sensor.dining_tablet_battery_level": ("54", {})}
+    first = _produce(pkg, states)
+    assert first == (0, [], {"ramka.charger/device:tablet": STAMP})
+    waiting = _produce(pkg, states, _after(first), stamp=_at(29), now=HUB_NOW + _td(minutes=29))
+    assert waiting[:2] == (0, []) and waiting[2] == first[2]
+    shown = _produce(pkg, states, _after(waiting), stamp=_at(30), now=HUB_NOW + _td(minutes=30))
+    (notice,) = shown[1]
+    assert shown[0] == 1 and notice == {
+        "notice": 1, "id": "ramka.charger/device:tablet", "kind": "ramka.charger", "class": "condition",
+        "subject": {"type": "device", "key": "tablet"}, "status": "active", "revision": 1,
+        "since": STAMP, "updated": _at(30), "time": {"stale_after": _at(40)},
+        "severity": "warning", "attention": "glance", "certainty": "observed", "group": "ramka.charger",
+        "text": {"title_key": "notice.charger.title", "body_key": "notice.charger.body",
+                 "short_key": "notice.charger.short", "vars": {"battery": 54}},
+        "facts": [{"role": "battery", "value": "54", "entity": "sensor.dining_tablet_battery_level"},
+                  {"role": "charger", "value": "none", "entity": "sensor.dining_tablet_charger_type"}],
+        "actions": [{"id": "open", "type": "open", "page": "status"}]}
+    assert _valid(shown[1])
+    # The cause ends: the notice leaves the list, and its start is forgotten.
+    assert _produce(pkg, TABLET, _after(shown), stamp=_at(31), now=HUB_NOW + _td(minutes=31)) == (0, [], {})
+
+
+def test_a_contact_open_past_its_limit(tmp_path):
+    inputs = attention_inputs()
+    inputs["status"]["contacts"][0]["label"] = "Door {{ states('x') }} {% if %}"
+    pkg = ng_package(tmp_path, inputs)
+    states = {**TABLET, "binary_sensor.balcony_door_contact": ("on", {}), "binary_sensor.window": ("on", {})}
+    first = _produce(pkg, states)
+    assert first == (0, [], {"ramka.contact_open/device:balcony_door_contact": STAMP})
+    later = _produce(pkg, states, _after(first), stamp=_at(20), now=HUB_NOW + _td(minutes=20))
+    (notice,) = later[1]
+    assert notice["id"] == "ramka.contact_open/device:balcony_door_contact" and notice["severity"] == "info"
+    assert notice["subject"] == {"type": "device", "key": "balcony_door_contact"}
+    # The home's label is text, never a template.
+    assert notice["text"]["vars"] == {"name": "Door {{ states('x') }} {% if %}", "minutes": 20}
+    assert notice["facts"] == [{"role": "state", "value": "on", "entity": "binary_sensor.balcony_door_contact"}]
+    assert notice["actions"] == [{"id": "open", "type": "open", "page": "status"}]
+    assert (notice["since"], notice["updated"], notice["group"]) == (STAMP, _at(20), "ramka.contact_open")
+    assert _valid(later[1])
+
+
+def test_the_dishwasher_s_rinse_aid_at_once(tmp_path):
+    pkg = ng_package(tmp_path, attention_inputs())
+    states = {**TABLET, "sensor.dishwasher_state": ("program_ended", {}), "binary_sensor.dishwasher_rinse_aid": ("on", {})}
+    state, notices, started = _produce(pkg, states)
+    (notice,) = notices
+    assert state == 1 and started == {"ramka.dishwasher_rinse_aid/device:dishwasher": STAMP}
+    assert notice["subject"] == {"type": "device", "key": "dishwasher"} and notice["severity"] == "info"
+    assert notice["text"] == {"title_key": "notice.dishwasher_rinse_aid.title",
+                              "body_key": "notice.dishwasher_rinse_aid.body",
+                              "short_key": "notice.dishwasher_rinse_aid.short", "vars": {}}
+    assert notice["facts"] == [{"role": "state", "value": "on", "entity": "binary_sensor.dishwasher_rinse_aid"}]
+    assert notice["time"] == {"stale_after": _at(10)} and _valid(notices)
+
+
+@pytest.mark.parametrize("kept, since", [
+    ("2026-12-10T08:15:00+01:00", "2026-12-10T08:15:00+01:00"),
+    ("2026-12-10T07:15:00Z", "2026-12-10T07:15:00Z"),
+    ("2026-12-10T08:15:00", STAMP),          # no time zone
+    ("yesterday", STAMP),
+    ("2026-13-40T08:15:00+01:00", STAMP),    # the pattern, but not a time
+    (7, STAMP),
+])
+def test_since_comes_from_started_only_with_a_time_zone(tmp_path, kept, since):
+    pkg = ng_package(tmp_path, attention_inputs())
+    states = {**TABLET, "sensor.dishwasher_state": ("program_ended", {}), "binary_sensor.dishwasher_rinse_aid": ("on", {})}
+    this = hub_entity("1", {"started": {"ramka.dishwasher_rinse_aid/device:dishwasher": kept}})
+    _, notices, started = _produce(pkg, states, this)
+    assert notices[0]["since"] == since and started == {"ramka.dishwasher_rinse_aid/device:dishwasher": since}
+    assert _valid(notices)
+
+
+def test_a_notice_s_since_and_delay_are_the_attention_item_s(tmp_path):
+    """Run the attention sensor and the producer through the same triggers: each notice has the since of
+    its attention item, and appears with it."""
+    import datetime as _dt
+    from types import SimpleNamespace
+    pkg = ng_package(tmp_path, attention_inputs())
+    block, sensor = _attention(pkg)
+    flat = {**TABLET, "sensor.dining_tablet_charger_type": ("none", {}), "binary_sensor.balcony_door_contact": ("on", {}),
+            "sensor.dishwasher_state": ("program_ended", {}), "binary_sensor.dishwasher_rinse_aid": ("on", {}),
+            "binary_sensor.weather_warning": ("off", {})}
+    attention_this = SimpleNamespace(state="unknown", attributes={})
+    produced = None
+    for minutes in (0, 10, 20, 29, 30, 45):
+        now = HUB_NOW + _dt.timedelta(minutes=minutes)
+        count, items, started = run_attention_attrs(block, sensor, {e: s for e, (s, _) in flat.items()}, {},
+                                                    attention_this, now)
+        attention_this = SimpleNamespace(state=count, attributes={"items": items, "started": started})
+        produced = _produce(pkg, flat, _after(produced) if produced else None, stamp=now.isoformat(), now=now)
+        keys = {"charger": "ramka.charger/device:tablet", "dishwasher": "ramka.dishwasher_rinse_aid/device:dishwasher",
+                "contact_balcony_door_contact": "ramka.contact_open/device:balcony_door_contact"}
+        assert {keys[i["key"]]: i["since"] for i in items} == {n["id"]: n["since"] for n in produced[1]}, minutes

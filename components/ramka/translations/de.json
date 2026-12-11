@@ -1341,5 +1341,22 @@
         ]
       }
     }
+  },
+  "notice": {
+    "charger": {
+      "title": "Tablet lädt nicht",
+      "body": "Das Tablet lädt seit 30 Minuten nicht, oder sein Akku ist unter 20 %. Akku {battery} %.",
+      "short": "Ladegerät, {battery} %"
+    },
+    "contact_open": {
+      "title": "{name} offen",
+      "body": "{name} ist seit über {minutes} Min. offen.",
+      "short": "{name} offen"
+    },
+    "dishwasher_rinse_aid": {
+      "title": "Klarspüler fast leer",
+      "body": "Das Geschirr ist fertig und der Klarspüler der Spülmaschine fast leer. Bitte nachfüllen.",
+      "short": "Klarspüler fast leer"
+    }
   }
 }

@@ -893,6 +893,33 @@ pages with an item. Sources:
 
 Coral is used for these and for nothing else.
 
+### Notices (0.41.0)
+
+The Ramka raises three kinds of home notice (SPEC-076, SPEC-078), declared in `notices.yaml`; the
+notices hub (component `notices`) reads them from `sensor.ramka_notices`. The entity id is the hub's
+carrier, `sensor.<component id>_notices`, whatever the home's `prefix`. Only the Ramka's own sources
+become notices; the CO₂ in a room, a dry plant and the weather are raised by `climate-air`, `plants`
+and `weather` from their own limits.
+
+| kind | rule | subject | severity | text vars | facts |
+|---|---|---|---|---|---|
+| `ramka.charger` | the `charger` item: no charger or under 20 %, after 30 minutes | device `tablet` | warning | `battery` | `battery`, `charger` (states of the tablet's sensors) |
+| `ramka.contact_open` | a `contact_<id>` item: a `status.contacts` item with `open_limit`, open that many minutes | device, the contact's object id | info | `name`, `minutes` | `state` (the contact) |
+| `ramka.dishwasher_rinse_aid` | the `dishwasher` item: finished, its `rinse_aid` entity low | device `dishwasher` | info | none | `state` (the rinse aid entity) |
+
+- Every notice is at attention `glance` and opens the Status page (`open` action, page `status`).
+- With `ng` the producer sits in the trigger block of `sensor.<p>_attention` and runs the same rules
+  with the same delays, so a notice's `since` is its attention item's and it shows when the item
+  does. It keeps the start of each cause in its attribute `started` (notice id: time), read back
+  through `this`; a restored entry counts only when it is a time with a time zone that parses,
+  otherwise the evaluation's time. A notice whose cause ended leaves the list and its entry goes.
+- Each evaluation (on start, every minute, and when a source of the attention sensor changes) sets
+  `updated`; `stale_after` is ten minutes later.
+- A contact's label is the home's text and stays text: it cannot open a template.
+- Without `ng` there are no attention rules: the sensor is still rendered, with an empty list, so
+  the hub does not report it missing.
+- `sensor.<p>_attention` is unchanged and keeps serving homes without the hub.
+
 ### Photos
 
 Ramka NG shows today's photo series: the picker (`photo_dir`, the albums on the settings dashboard),

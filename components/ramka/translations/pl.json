@@ -1341,5 +1341,22 @@
         ]
       }
     }
+  },
+  "notice": {
+    "charger": {
+      "title": "Tablet się nie ładuje",
+      "body": "Tablet nie ładuje się od 30 minut albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
+      "short": "Ładowarka, {battery} %"
+    },
+    "contact_open": {
+      "title": "{name} otwarte",
+      "body": "{name} jest otwarte od ponad {minutes} min.",
+      "short": "{name} otwarte"
+    },
+    "dishwasher_rinse_aid": {
+      "title": "Mało nabłyszczacza",
+      "body": "Naczynia są gotowe, a w zmywarce jest mało nabłyszczacza. Uzupełnij go.",
+      "short": "Mało nabłyszczacza"
+    }
   }
 }
