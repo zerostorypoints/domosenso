@@ -598,3 +598,78 @@ test("the full screen in German", async () => {
   assert.deepEqual([card.alarm.querySelector('[data-respond="acknowledge"]').textContent, card.alarm.querySelector(".sound-off").textContent],
     ["Bestätigen", "Der Ton ist auf diesem Bildschirm aus. Zum Einschalten berühren."]);
 });
+
+// Fix round 2: the centre, the banner and the full screen update in place.
+const nodesOf = (card) => [...card.centre.querySelectorAll(".line, .line button")];
+
+test("a hub change to one notice's text keeps every line and button node and updates the text", async () => {
+  const card = await open(hass({ mode: "controls", notices: [CO2, RED, { ...DRY, hub: { ...DRY.hub, hidden: true } }] }));
+  const before = nodesOf(card);
+  const pt = card.centre.querySelector('section[data-part="active"] .pt');
+  const reading = { ...CO2, updated: "2026-12-11T08:31:00+01:00", text: { ...CO2.text, vars: { ...CO2.text.vars, value: 1500 } } };
+  card.hass = hass({ mode: "controls", notices: [reading, RED, { ...DRY, hub: { ...DRY.hub, hidden: true } }] });
+  const after = nodesOf(card);
+  assert.equal(after.length, before.length);
+  assert.ok(after.every((n, i) => n === before[i]));
+  assert.equal(card.centre.querySelector('section[data-part="active"] .pt'), pt);
+  assert.equal(line(card, CO2.id).querySelector(".body").textContent, "Living room: 1500 ppm, limit 1200.");
+});
+test("a notice added or removed leaves the other lines' nodes; a reorder follows the hub", async () => {
+  const card = await open(hass({ mode: "controls", notices: [CO2, DRY] }));
+  const co2 = [line(card, CO2.id), ...line(card, CO2.id).querySelectorAll("button")];
+  const dry = [line(card, DRY.id), ...line(card, DRY.id).querySelectorAll("button")];
+  const same = (nodes, key) => { const now = [line(card, key), ...line(card, key).querySelectorAll("button")]; return now.length === nodes.length && now.every((n, i) => n === nodes[i]); };
+  card.hass = hass({ mode: "controls", notices: [CO2, RED, DRY] });
+  assert.deepEqual([lines(card, "active"), same(co2, CO2.id), same(dry, DRY.id)], [[CO2.id, RED.id, DRY.id], true, true]);
+  card.hass = hass({ mode: "controls", notices: [CO2, DRY] });
+  assert.deepEqual([lines(card, "active"), same(co2, CO2.id), same(dry, DRY.id)], [[CO2.id, DRY.id], true, true]);
+  card.hass = hass({ mode: "controls", notices: [DRY, CO2] });
+  assert.deepEqual([lines(card, "active"), same(co2, CO2.id), same(dry, DRY.id)], [[DRY.id, CO2.id], true, true]);
+});
+test("a line hidden moves to the Hidden part with its buttons rebuilt; the others stay", async () => {
+  const card = await open(hass({ mode: "controls", notices: [CO2, DRY] }));
+  const node = line(card, CO2.id), dry = line(card, DRY.id).querySelector('[data-respond="snooze"]');
+  card.hass = hass({ mode: "controls", notices: [{ ...CO2, hub: { ...CO2.hub, hidden: true } }, DRY] });
+  assert.deepEqual([lines(card, "active"), lines(card, "hidden")], [[DRY.id], [CO2.id]]);
+  assert.equal(line(card, CO2.id), node);
+  assert.deepEqual([...node.querySelectorAll("button")].map((b) => b.dataset.respond), ["restore"]);
+  assert.equal(line(card, DRY.id).querySelector('[data-respond="snooze"]'), dry);
+  card.hass = hass({ mode: "controls", notices: [DRY] });
+  assert.equal(card.centre.querySelector('section[data-part="hidden"]'), null);
+});
+test("the full screen's Acknowledge stays the same node through a hub change", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [SMOKE] }));
+  const ack = card.alarm.querySelector('[data-respond="acknowledge"]');
+  card.hass = hass({ notices: [{ ...SMOKE, text: { title: "Smoke in the kitchen", body: "" } }] });
+  assert.equal(card.alarm.querySelector('[data-respond="acknowledge"]'), ack);
+  assert.equal(card.alarm.querySelector(".title").textContent, "Smoke in the kitchen");
+});
+test("the banner says a rejected and a timed-out OK in its shown .said line", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await loaded();
+  const h = hass({ notices: [RED] });
+  let reply = () => Promise.reject(new Error("no"));
+  h.reply = (d, service) => (service === "domosenso_notice_respond" ? reply() : Promise.resolve());
+  const card = mount(h);
+  const said = card.top.querySelector(".banner .said");
+  card.top.querySelector('.banner [data-respond="acknowledge"]').click();
+  await flush();
+  assert.deepEqual([said.hidden, said.textContent], [false, "Answer not sent"]);
+  reply = () => new Promise(() => {});
+  card.top.querySelector('.banner [data-respond="acknowledge"]').click();
+  assert.equal(said.hidden, true);
+  t.mock.timers.tick(30000);
+  assert.deepEqual([said.hidden, said.textContent], [false, "No answer from the notices hub"]);
+});
+test("the banner's Show names a page without a string by the screen's label", async () => {
+  await loaded();
+  const screens = { "sensor.ramka_screen": { state: "ambient", attributes: { screens: [{ id: "music", label: "Music" }] } } };
+  const card = mount(hass({ notices: [{ ...RED, actions: [{ id: "open", type: "open", page: "music" }] }], extra: screens }));
+  assert.equal(card.top.querySelector('.banner [data-open="music"]').textContent, "Show Music");
+});
+test("a null entry in hide_when holds nothing: the button shows", async () => {
+  await loaded();
+  const card = mount(hass({ mode: "controls" }), { ...CONFIG, hide_when: [null] });
+  assert.equal(card.shadowRoot.querySelector(".button").hidden, false);
+});

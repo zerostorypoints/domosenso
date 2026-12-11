@@ -74,21 +74,32 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-function lineOf(api, ctx, item, part) {
-  const hass = api.hass(), config = api.config(), presses = api.presses;
-  const line = el('div', 'line');
-  line.dataset.key = item.key;
+// A line's nodes, made once per notice key; update() changes their text, attributes and disabled state.
+function newLine(key) {
+  const node = el('div', 'line');
+  node.dataset.key = key;
   const chip = el('div', 'chip');
   const icon = document.createElement('ha-icon');
-  if (item.icon) icon.setAttribute('icon', item.icon);
   chip.append(icon);
-
   const tx = el('div', 'tx');
-  tx.append(el('div', 'title', item.title || item.label || ''));
-  const body = el('div', 'body', item.body || '');
-  body.hidden = !item.body;
-  tx.append(body);
-  const meta = el('div', 'meta');
+  const title = el('div', 'title'), body = el('div', 'body'), meta = el('div', 'meta'), said = el('div', 'said');
+  said.setAttribute('role', 'status');
+  tx.append(title, body, meta, said);
+  const buttons = el('div', 'buttons');
+  node.append(chip, tx, buttons);
+  return {node, icon, title, body, meta, said, buttons, names: '', metaText: null};
+}
+
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+function updateLine(line, api, ctx, item, part) {
+  const hass = api.hass(), config = api.config(), presses = api.presses;
+  if (item.icon) { if (line.icon.getAttribute('icon') !== item.icon) line.icon.setAttribute('icon', item.icon); }
+  else line.icon.removeAttribute('icon');
+  setText(line.title, item.title || item.label || '');
+  setText(line.body, item.body || '');
+  line.body.hidden = !item.body;
+
   const bits = [...(item.reasons ?? [])];
   const since = whenText(hass, item.since);
   if (since) bits.push(ctx.t('card.notices.since', {time: since}));
@@ -97,39 +108,52 @@ function lineOf(api, ctx, item, part) {
     bits.push(until ? ctx.t('card.notices.until', {time: until}) : ctx.t('card.notices.until_end'));
   }
   if (item.stale) bits.push(null);
-  bits.forEach((bit, n) => {
-    if (n) meta.append(' · ');
-    if (bit === null) meta.append(el('span', 'stale', ctx.t('card.notices.stale')));
-    else meta.append(bit);
-  });
-  tx.append(meta);
-  const saidKey = presses.said(item.key);
-  const said = el('div', 'said', saidKey ? ctx.t(`card.notices.${saidKey}`) : '');
-  said.hidden = !saidKey;
-  said.setAttribute('role', 'status');
-  tx.append(said);
+  const stale = ctx.t('card.notices.stale');
+  const metaText = JSON.stringify([bits, stale]);
+  if (metaText !== line.metaText) {
+    line.metaText = metaText;
+    line.meta.replaceChildren();
+    bits.forEach((bit, n) => {
+      if (n) line.meta.append(' · ');
+      if (bit === null) line.meta.append(el('span', 'stale', stale));
+      else line.meta.append(bit);
+    });
+  }
 
-  const buttons = el('div', 'buttons');
+  const saidKey = presses.said(item.key);
+  setText(line.said, saidKey ? ctx.t(`card.notices.${saidKey}`) : '');
+  line.said.hidden = !saidKey;
+
+  // The same set of buttons keeps its nodes; another set rebuilds this line's buttons alone.
+  const names = lineButtons(ctx, item, part, hass, config);
+  if (names.join() !== line.names) {
+    line.names = names.join();
+    line.buttons.replaceChildren(...names.map(() => { const b = el('button'); b.type = 'button'; return b; }));
+  }
   const off = presses.busy(item.key);
-  for (const name of lineButtons(ctx, item, part, hass, config)) {
-    const b = el('button');
-    b.type = 'button';
+  names.forEach((name, n) => {
+    const b = line.buttons.children[n];
     if (name === 'open') {
       const page = pageOf(item, hass, config);
-      b.dataset.open = page;
-      b.textContent = ctx.t('card.notices.open', {page: pageLabel(page, hass, config)});
+      if (b.dataset.open !== page) b.dataset.open = page;
+      setText(b, ctx.t('card.notices.open', {page: pageLabel(page, hass, config)}));
     } else if (name === 'details') {
-      b.dataset.sheet = item.sheet;
-      b.textContent = ctx.t('card.notices.details');
+      if (b.dataset.sheet !== item.sheet) b.dataset.sheet = item.sheet;
+      setText(b, ctx.t('card.notices.details'));
     } else {
-      b.dataset.respond = name;
-      b.textContent = ctx.t(`card.notices.${RESPOND[name]}`);
+      if (b.dataset.respond !== name) b.dataset.respond = name;
+      setText(b, ctx.t(`card.notices.${RESPOND[name]}`));
       b.disabled = off;
     }
-    buttons.append(b);
-  }
-  line.append(chip, tx, buttons);
-  return line;
+  });
+}
+
+// Puts `nodes` into `parent` from position `from` on, in order, moving only what is out of place.
+function order(parent, nodes, from = 0) {
+  nodes.forEach((node, n) => {
+    const at = parent.children[from + n];
+    if (at !== node) parent.insertBefore(node, at ?? null);
+  });
 }
 
 export function centreOf(root, api) {
@@ -158,24 +182,54 @@ export function centreOf(root, api) {
   };
   root.addEventListener('click', onClick);
 
+  // Kept between updates, so a hub change (a producer writes its value on every reading) does not
+  // replace the node under a finger: lines by notice key, sections by part.
+  const lines = new Map();     // key -> line (newLine)
+  const sections = new Map();  // part -> {node, pt}
+
   return {
     update() {
       const ctx = api.ctx();
       if (!ctx) return;
-      root.querySelector('h2').textContent = ctx.t('card.notices.centre');
-      const close = root.querySelector('.close');
-      close.textContent = ctx.t('card.notices.close');
+      setText(root.querySelector('h2'), ctx.t('card.notices.centre'));
+      setText(root.querySelector('.close'), ctx.t('card.notices.close'));
       const parts = centreParts(ctx);
       const holder = root.querySelector('.parts');
-      holder.replaceChildren(...PARTS.filter((p) => parts[p].length).map((p) => {
-        const section = el('section');
-        section.dataset.part = p;
-        section.append(el('div', 'pt', ctx.t(`card.notices.${p}`)), ...parts[p].map((item) => lineOf(api, ctx, item, p)));
-        return section;
-      }));
+      const seen = new Set();
+      const shown = [];
+      for (const p of PARTS) {
+        if (!parts[p].length) { sections.get(p)?.node.remove(); continue; }
+        let section = sections.get(p);
+        if (!section) {
+          const node = el('section');
+          node.dataset.part = p;
+          const pt = el('div', 'pt');
+          node.append(pt);
+          section = {node, pt};
+          sections.set(p, section);
+        }
+        setText(section.pt, ctx.t(`card.notices.${p}`));
+        const nodes = parts[p].map((item) => {
+          seen.add(item.key);
+          let line = lines.get(item.key);
+          if (!line) { line = newLine(item.key); lines.set(item.key, line); }
+          updateLine(line, api, ctx, item, p);
+          return line.node;
+        });
+        order(section.node, nodes, 1);
+        shown.push(section.node);
+      }
+      for (const [key, line] of [...lines]) if (!seen.has(key)) { line.node.remove(); lines.delete(key); }
+      // Lines that moved to another part already left their old section; anything after the lines goes.
+      for (const {node} of sections.values()) {
+        const want = 1 + parts[node.dataset.part].length;
+        while (node.children.length > want) node.lastElementChild.remove();
+      }
+      order(holder, shown);
+      while (holder.children.length > shown.length) holder.lastElementChild.remove();
       const none = root.querySelector('.none');
       none.hidden = PARTS.some((p) => parts[p].length);
-      none.textContent = none.hidden ? '' : ctx.t('card.notices.none');
+      setText(none, none.hidden ? '' : ctx.t('card.notices.none'));
       panel.setAttribute('aria-label', ctx.t('card.notices.centre'));
     },
     destroy() {
