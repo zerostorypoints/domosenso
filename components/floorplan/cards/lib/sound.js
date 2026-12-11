@@ -126,6 +126,10 @@ export function readSensor(hass, sensor, nowMs = Date.now()) {
 // The last windowMs of a sensor's spectrum as a time-weighted energy mean: each sample counts for
 // the time until the next one (the last until the moment asked), so a burst of frames weighs no
 // more than the same span of slow ones.
+// How long a sensor's window is: steady shows the room's character (the 10 s mean), live follows
+// the programme (the last second); the spatial pattern is the model's either way.
+export const WINDOW_MS = { steady: 10000, live: 1000 };
+
 export class SpectrumWindow {
   constructor(windowMs = 10000) {
     this.windowMs = windowMs;
@@ -486,13 +490,16 @@ export function correction(grid, sensorsAt, fit, out = null) {
 // Each cell's kernel per sensor and per distinct radius (the bands above about 170 Hz share the
 // 0.5 m one), kept per grid and sensors' places.
 const KERNELS = new WeakMap();
+const KERNEL_MAX_M = 1.5;      // a sensor's residual reaches no further: one board must not colour half the room
+// A band's kernel radius: a quarter wavelength, 0.5 m at least, at most KERNEL_MAX_M and the space.
+export const kernelRadius = (f, span) => Math.min(span, KERNEL_MAX_M, Math.max(0.5, C / (4 * f)));
 function kernelsOf(grid, sensorsAt) {
   const key = JSON.stringify(sensorsAt);
   let byPlaces = KERNELS.get(grid);
   if (!byPlaces) KERNELS.set(grid, (byPlaces = new Map()));
   const kept = byPlaces.get(key);
   if (kept) return kept;
-  const radius = THIRD_OCTAVE.map((f) => Math.min(grid.span, Math.max(0.5, C / (4 * f))));
+  const radius = THIRD_OCTAVE.map((f) => kernelRadius(f, grid.span));
   const radii = [...new Set(radius)];
   const radiusOf = Uint8Array.from(radius, (r) => radii.indexOf(r));
   const ns = sensorsAt.length;

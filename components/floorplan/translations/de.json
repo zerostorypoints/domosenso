@@ -148,6 +148,7 @@
         "bass": "Bass",
         "average": "Raummittel",
         "band": "Oktavband",
+        "live": "Live",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
         "fit_rms": "Abweichung ±{db} dB",

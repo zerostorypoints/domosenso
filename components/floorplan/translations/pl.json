@@ -148,6 +148,7 @@
         "bass": "Bas",
         "average": "średnia pokoju",
         "band": "Pasmo",
+        "live": "Na żywo",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
         "fit_rms": "odchyłka ±{db} dB",

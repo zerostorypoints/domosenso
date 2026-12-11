@@ -148,6 +148,7 @@
         "bass": "Bass",
         "average": "room average",
         "band": "Band",
+        "live": "Live",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
         "fit_rms": "fit ±{db} dB",
