@@ -13,7 +13,10 @@ import sys
 from dataclasses import asdict
 from types import SimpleNamespace
 
-from domosenso_cli.deploy import PRODUCTION, Plan, apply, make_plan, plan_lines, rollback as rollback_target
+from domosenso_cli import target_state
+from domosenso_cli.deploy import (
+    PRODUCTION, Plan, apply, make_plan, plan_lines, refuse_missing, rollback as rollback_target,
+)
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HA
 from domosenso_cli.home import HomeConfig, Target
@@ -71,16 +74,22 @@ async def _deploy(args: argparse.Namespace, rep: Reporter) -> int:
     t = _target(home, args.target)
     io = open_target(t)
     async with connect(t) as ha:
-        plan = make_plan(home, lock, io, await ha.call("lovelace/resources"), args.prune_resources)
+        # The last point before a write, and the only one with both the inputs and the target
+        # (SPEC-055). A home whose inputs name no entity or action asks the target nothing more.
+        wanted, unchecked = target_state.checks(home, lock)
+        missing = target_state.missing(wanted, await target_state.read(ha)) if wanted else []
+        plan = make_plan(home, lock, io, await ha.call("lovelace/resources"), args.prune_resources, missing, unchecked)
         for line in plan_lines(plan):
             rep.line(*line)
         rep.data.append({"plan": {
             "add": plan.add, "change": plan.change, "remove": plan.remove, "orphan": plan.orphan,
             "keep": plan.keep, "dirty": plan.dirty, "resources": [asdict(a) for a in plan.resources],
             "prune": plan.prune, "restart": plan.restart, "hash": plan.hash,
+            "missing": [asdict(m) for m in plan.missing],
         }})
         if args.plan:
             return rep.ok()
+        refuse_missing(plan)  # before the confirmation: nobody is asked to confirm a plan that cannot run
         if args.target == PRODUCTION and plan.dirty and args.allow_dirty and args.confirm is None:
             # the hash binds the exact files the human read; typing `production` is not enough
             raise DomosensoError(f"dev render needs --confirm {plan.hash}")

@@ -3,6 +3,27 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## 2026-12-10: the target's state in the plan, a verify that waits (SPEC-055)
+
+No component changes. What a home notices in the `domosenso` command:
+
+- **`deploy --apply` refuses a missing required input.** `deploy --plan` now prints
+  `missing-entity <input path> <entity id>` and `missing-action <input path> <action>` for an input
+  that names what the target's Home Assistant does not have, with `did-you-mean <id>` when one id
+  there has the same ending. A required one stops `--apply` with `FAIL missing entities: <n>` before
+  anything is copied, where the deploy used to go through and the feature failed after the restart.
+  Correct the inputs file, render, plan again. An optional input only prints the line.
+- **The first `verify` after a deploy can take up to 180 s longer.** It reads nothing until Home
+  Assistant reports `RUNNING` and gives an entity that is `unknown` or `unavailable` a settle window
+  (`--settle <seconds>`; by default 180 when the last deploy began less than 180 s ago, else 0).
+  `--settle 0` is the behaviour from before; `--no-wait` prints `pending` lines and ends
+  `FAIL <n> pending`. Remove wait loops written around `verify`.
+- **`rollback` waits for `RUNNING` too**, as `deploy` does: it fails with `Home Assistant did not
+  reach RUNNING within 180 s` where it used to pass on an answer from `/api/`.
+- Additive: `domosenso check-target <target>` tests a target read-only, `init --target ...` writes a
+  first target and tests it, and `schemas/report.schema.json` describes the `--json` document. A
+  `normalised url <from> -> <to>` line means: write the second value as `url:`.
+
 ## 2026-12-07: ramka 0.37.0, a pause holds the view
 
 Deprecation (SPEC-026, amendment of 2026-12-07): `script.<prefix>_paused_views` does nothing and goes

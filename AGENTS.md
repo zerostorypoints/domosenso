@@ -15,22 +15,17 @@ Required human approval and CI apply. Never bypass them.
 
 ## Local session workspaces
 
-Every local session must use its own linked Git worktree with a named branch checked out.
-This applies to Codex, Claude Code, coordinators, implementation and read-only review sessions.
-The primary checkout is only for reading setup instructions and creating/selecting worktrees;
-do not perform task work there. A detached HEAD is not a session workspace.
+Every local session (Codex, Claude Code; coordinator, implementation or read-only review) works in
+its own linked Git worktree with a named branch checked out. The primary checkout is only for
+reading setup instructions and creating worktrees; a detached HEAD is not a workspace. Never share
+a worktree or branch between concurrent sessions; a reviewer creates a review branch at the exact
+commit under review. A resumed session may reuse its own pair.
 
-The trusted SessionStart hook saves repository/worktree identity in local Git metadata and injects
-it into the session. Briefly state the actual repo name, branch and worktree at startup; never infer
-identity from an app project label. Report a missing/failed hook record rather than claiming it ran.
-Before task work, run `python3 tools/agent_workspace.py check` and verify the path and branch.
-For new CLI sessions use `tools/agent-session.py`; for desktop use native worktree setup.
-Review/trust the project hooks on each machine; never bypass hook trust or disable a failing guard.
-A detached native worktree may first perform only the branch-creation bootstrap.
-A resumed session may reuse its own existing pair. Never share a worktree or
-branch between concurrent sessions. A reviewer creates a separate review branch at the exact
-commit under review. Keep that session's demo state in its own worktree. If workspace setup fails,
-report the blocker instead of silently working in the primary checkout or on `main`.
+Create one with `tools/agent-session.py` (CLI) or the desktop app's worktree setup. Before task
+work run `python3 tools/agent_workspace.py check` and state the actual repository, branch and
+worktree; never infer them from an app project label. Report a missing or failed hook record or a
+failed setup instead of working in the primary checkout or on `main`. Never bypass hook trust or
+disable a failing guard. Hooks and activation: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md).
 
 ## What this repository is
 
@@ -54,16 +49,10 @@ do the work, people approve it.
   deploy scripts, and its own `AGENTS.md`), and the commercial website. Work for a home happens in its
   repository; work on the catalog, tools, schemas and the demo home happens here.
 
-Background documents, read before larger changes:
-
-- `docs/research/2026-10-20-domosenso-architecture.md` — the Open Mercato findings and the design;
-- `docs/2026-10-20-domosenso-validation-notes.md` — decisions and open requirements (cut-over of a
-  home, AI-first, extension points);
-- `docs/pilot-bermuda-presence.md` — the manifest format tried on one component;
-- `docs/2026-10-20-domosenso-stage1-catalog-foundation.md` — the stage 1 plan, done;
-- `docs/COMPATIBILITY.md`, `docs/UPGRADE_NOTES.md` — the contract surface and what changed;
-- `docs/home-assistant-notes.md`, `docs/integration-notes.md` — field notes that belong to no
-  component.
+Read before a larger change: `docs/PRINCIPLES.md`; `docs/COMPATIBILITY.md` and `docs/UPGRADE_NOTES.md`
+(the contract surface and what changed); `docs/home-assistant-notes.md` and
+`docs/integration-notes.md` (field notes that belong to no component). The dated files under
+`docs/` are the design history.
 
 ## Layout
 
@@ -159,94 +148,37 @@ configs, compose services), never Home Assistant's `.storage` or the recorder da
 ## Tools
 
 Run everything from the repository root. Dependencies: `uv sync`, `npm install` (node 22 or newer),
-Docker for `ha-check`.
-
-### Opt-in demo acceptance
-
-The expensive runtime/browser demo is **off by default**. The implementing agent decides whether
-the PR needs it and records `Demo: skip|run`, a concrete reason and, when running, the scenario
-and tested revision in the PR's Verification section.
-
-- Add the PR label **`run-demo`** only for a concrete risk covered by the demo: HA startup/restart,
-  restored state, component interactions, actual HA cards/reconnect, or changes to demo isolation,
-  its runner or CI gating. Use the smallest relevant test first; do not run demo "just in case".
-- Skip for website content/layout, docs, photos, catalog descriptions and agent instructions, or
-  logic adequately covered by focused tests without a runtime/browser risk. The demo does not
-  validate physical hardware or every integration; do not select it for uncovered risks.
-- Reassess when scope changes. A reviewer may require the label. While it remains present,
-  new commits, reopening and label changes rerun the full demo. Do not remove it to conceal a
-  failed applicable check; fix the failure or record why the scenario no longer applies.
-- Without the label, CI reports **demo skipped / not tested**. This is not runtime
-  acceptance evidence. `framework` and `website` keep their ordinary checks; `tools/check-all.sh`
-  no longer launches demo. Run the dedicated demo command locally only when useful, and avoid
-  repeating equivalent verification for an unchanged revision merely to complete a checklist.
-- `workflow_dispatch` runs demo on a selected ref (including main); there is no
-  automatic demo rerun after merge. Read live branch protection separately; do not change it or
-  bypass required checks as part of a demo decision. Contributors without label rights ask a
-  maintainer to apply `run-demo`.
-
-Commands, evidence and limitations: [Local catalog demo](docs/LOCAL_DEVELOPMENT.md).
+Docker for `ha-check`. Every tool, the `domosenso` command's subcommands and the renderer's rules
+(delimiters `[[ ]]`, `[% %]`, `[# #]`; `*.lang.yaml.j2`; `templates/instance/`):
+[docs/COMMANDS.md](docs/COMMANDS.md).
 
 ```bash
+tools/check-all.sh                              # everything; before every commit
+uv run pytest -q -n auto                        # the tools, the catalog's data, the privacy scan
+npm test                                        # every card
 uv run tools/catalog_check.py --strict          # manifests, artifact paths, translations, devices, scenes
-uv run tools/domosenso_render.py components/<id> --inputs <inputs.yaml> --out <dir> [--lang en,de,pl] [--stamp]
-uv run tools/domosenso_install.py components/<id> --config <config dir> [--dry-run]   # cards, shell, themes
 tools/ha-check.sh <id>                          # check_config on a fresh home with the component
-tools/esphome-check.sh <id> [compile <file>...] # ESPHome config (and compile) of the demo device files
-uv run tools/agents_check.py                    # AGENTS.md budget, CLAUDE.md, skills
-uv run tools/install_skills.py [--check]        # skill links for every agent
+tools/esphome-check.sh <id>                     # ESPHome config of the demo device files
+uv run tools/agents_check.py                    # AGENTS.md budget, CLAUDE.md, skills, hooks
 uv run tools/issue_check.py <draft.md | --issue n>  # an issue against docs/ISSUES.md
-uv run tools/release_status.py [--hold <id>]    # components on main waiting for a tag or the website
-uv run tools/publish_release.py <id>            # the website's mechanical update for the newest tag
-uv run tools/catalog_index.py [--check]         # the Ramka's catalog index (shell/domosenso_catalog.json)
-uv run tools/category_index.py [--check]        # the floor plan's lib/categories.json
-uv run tools/make_demo_media.py                 # regenerates examples/demo-home/media/
-tools/check-all.sh                              # everything
+uv run tools/release_status.py                  # components on main waiting for a tag or the website
+uv run tools/website_changes.py --base origin/main  # the website pages a PR changes
 ```
 
-**The `domosenso` command** installs, renders, deploys and compares a home from a home repository
-(its `AGENTS.md` starts from `examples/home-template/AGENTS.md`). From the home's root:
-`uv run --project <catalog checkout> domosenso <command>`. Every command prints one line per action
-and ends with `ok` or `FAIL <reason>` (`--json`: one document); the lines are STABLE
-(`docs/COMPATIBILITY.md`). Specified in `.ai/specs/SPEC-002-*`.
+**The `domosenso` command** installs, renders, deploys and compares a home from a home repository:
+`uv run --project <catalog checkout> domosenso <command>` from the home's root. Every command
+prints one line per action and ends with `ok` or `FAIL <reason>` (`--json`: one document). The
+catalog is read at a tag, never the working tree; `render --catalog-dev <path>` renders a working
+tree, and `deploy production` refuses such files unless `--allow-dirty --confirm <hash>`. Changing
+a command line, an output line or a file format is a change to a STABLE surface
+(`docs/COMPATIBILITY.md`): spec first. Tests of the command: `tests/test_cli_*.py`.
 
-- `init`, `add <id>@<version>`, `adopt <id>@<version>`: start a home, add a component at a tag (with
-  its instance files: ESPHome device files, the files of its container services; SPEC-015), take
-  over files rendered by hand. `render [<id>]`, `update <id> [--to <version>]`, `status`: managed
-  files from the lock (the catalog is read at a tag, never the working tree; `--catalog-dev <path>`
-  renders a working tree, stamps get `-dirty`, its files and resources go to `.domosenso/dev-render.json` for `deploy`
-  until a render from the tag). Each of them also writes `packages/domosenso.yaml`, the inventory sensor
-  `sensor.domosenso_components` (SPEC-023).
-- `deploy <target> --plan | --apply`, `rollback <target>`: copy the home to a target declared in
-  `domosenso.yaml` (`local-docker` staging, `ssh-docker` production), `check_config`, restart,
-  Lovelace resources; an `orphan` blocks `--apply`. `deploy production` refuses `dev-render` files unless
-  `--apply --allow-dirty --confirm <hash>` of the plan read (SPEC-019).
-- `snapshot <target>`, `compare <a> <b>`, `verify <target> --baseline <snapshot>`: record a running
-  home, compare two snapshots against `domosenso/equivalence.yaml`, check a target after a change
-  against `domosenso/silent.yaml`.
-- `recommend [--catalog <path or URL>] [--from-ha <target or URL> [--token-file <file>]] --have <device
-  ids or kinds>`: which components the devices satisfy, read at their newest tags; `--from-ha` scans a
-  running Home Assistant read-only and matches its devices by the rules in `devices/` and `kinds/` at
-  the catalog's HEAD; runs before `init` too (SPEC-009, SPEC-010).
-- `discover --from-ha <target or URL> [--token-file <file>] [--domain <domain>...]`: what Home Assistant
-  discovered on the network and has set up, and whether it has the integrations named (read-only,
-  SPEC-011).
-- `probe <target> --install | --read | --remove`: a temporary page a wall tablet opens to report its
-  viewport, pixel ratio and WebView (SPEC-011); install and remove write to Home Assistant.
-- `http <target> --plan | --apply --confirm <hash> | --promote`: Home Assistant's HTTP settings for a
-  reverse proxy, which since 2026.9 are not YAML (SPEC-012); apply and promote write.
-
-Tests of the command: `tests/test_cli_*.py`. Changing a command line, an output line or a file format
-is a change to a STABLE surface (spec first).
-
-Renderer: `templates/**/*.j2`; `*.lang.yaml.j2` renders once per language to `<name>.<lang>.yaml`, a
-dashboard in a home: `dashboards/<id>.<lang>.yaml` for `dashboard`, else `dashboards/<name>.<lang>.yaml`.
-Delimiters are `[[ ... ]]`, `[% ... %]`, `[# ... #]`, so Home Assistant's own `{{ }}` and `{% %}`
-pass through untouched; `[[ ]]` still substitutes inside them. Globals `t(key)`, `inputs`, `lang`,
-`component` (`id`, `version`);
-filter `yaml` (a YAML-safe scalar). Inputs are `StrictUndefined`: a missing input is an error naming
-it; an input set to `null` counts as absent. A nested YAML flow list needs spaces, `[ [ 80 ] ]`.
-`templates/instance/**.j2` is the home's own layer: `domosenso add` renders it once (never overwrites) and the lock records it as `instance`.
+**The runtime/browser demo is off by default.** Record `Demo: skip|run` with a concrete reason in
+the PR's Verification section. Add the label `run-demo` only for a risk the demo covers (HA startup
+or restart, restored state, component interactions, real HA cards, the demo's own isolation, runner
+or CI gating); never remove it to hide a failure. Without the label CI reports **demo skipped / not
+tested**, which is not runtime evidence. When to run it and how:
+[docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md#when-a-pull-request-needs-the-demo).
 
 ## Validation
 
@@ -256,14 +188,10 @@ it; an input set to `null` counts as absent. A nested YAML flow list needs space
 CPU and the Docker steps `CHECK_JOBS` at a time (default 4). Run it before every commit; the
 skill `check` explains how to read it. Card tests do no layout: [screen changes](docs/HOME_STAGING.md#screen-changes).
 
-| step | checks | a failure means |
-|---|---|---|
-| `agents_check` | AGENTS.md ≤ 32,768 bytes, CLAUDE.md is `@AGENTS.md`, skill front matter, skill links | this file grew past the budget (move detail into docs or a skill), or a skill is malformed or not linked (`uv run tools/install_skills.py`) |
-| `pytest` | the tools, the catalog's data (scenes, demo states, media sources), the privacy scan | a tool regressed, catalog data disagrees with itself, or a household word is in the repository |
-| `npm test` | every card: rendering, translations per language, no literals | a card regressed or a string is not translated |
-| `catalog_check --strict` | manifests against the schema, artifact paths, translation completeness, scene and device references | `--strict` makes a key missing in `de` or `pl` fail as well |
-| `ha-check <id>` | renders the component from `examples/demo-home/inputs/<id>.yaml`, installs it into a fresh minimal config and runs `check_config` in the `homeassistant/home-assistant:2026.9.2` image | the line `fresh: N errors (K from blueprint log lines)` is above 0; read the `error [...]` lines |
-| `esphome-check <id>` | the demo home's device files against a throwaway git remote tagged `<id>/<version>`, and the factory image, with `esphome config` | a `config FAIL` line names the file and its output |
+Steps: `agents_check`, `pytest`, `npm test`, `catalog_check --strict`, `ha-check <id>`,
+`esphome-check <id>`; what each checks and what a failure means:
+[docs/COMMANDS.md](docs/COMMANDS.md#what-each-step-of-check-allsh-checks). In `ha-check`, read the
+line `fresh: N errors (K from blueprint log lines)` and the `error [...]` lines.
 
 **`check_config` exits 0 on a broken automation-blueprint input.** An invalid template-blueprint
 instance is counted as an error, but an invalid automation-blueprint instance is only a log line
@@ -387,25 +315,13 @@ first.
 
 ## Plans that span several pull requests
 
-When a session writes a plan that will land as more than one pull request, that session becomes
-the plan's **coordinator**:
-
-- It creates the plan's **feature branch** from `main` (`feature/<topic>`), pushes it once the human
-  has approved the plan, and keeps the plan's task list in the plan file up to date (done, in
-  progress, waiting, by which session).
-- Work is split into **sub-sessions**, each in its own worktree on a branch cut from the feature
-  branch, touching only the files its task names. Each sub-session opens a pull request **into the
-  feature branch**, never into `main`.
-- The coordinator may do tasks itself, but its first job is checking: before merging a sub-session's
-  pull request it reads the diff against the plan and the spec (scope, the files named, the
-  interfaces promised, tests and `tools/check-all.sh` green) and sends back what does not match.
-  It merges into the feature branch in the order the plan gives and keeps the branch green.
-- When the plan is done, the coordinator opens one pull request from the feature branch into
-  `main` for the human, with a summary per task.
-- The human's approval of the plan covers pushing work branches and opening and merging pull
-  requests into that feature branch. Merging the feature branch into `main`, production, flashing
-  and anything else under Boundaries still need the go-ahead typed in the session doing it — a
-  consent relayed from another session is not accepted.
+The session that writes such a plan is its **coordinator**: it creates `feature/<topic>` from
+`main`, splits the work into sub-sessions (own worktree, branch cut from the feature branch, only
+the files the task names), reads each diff against the plan and the spec before merging it into the
+feature branch, keeps that branch green, and opens one pull request into `main` with a summary per
+task. The human's approval of the plan covers pushes and merges into the feature branch; merging
+into `main`, production and flashing still need the go-ahead typed in the session doing it. The
+full rules: [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md#plans-that-span-several-pull-requests).
 
 ## Skills
 
@@ -416,30 +332,12 @@ commit its links in `.agents/skills/` (Codex, Cursor) and `.claude/skills/` (Cla
 For printable parts, enclosures or mounts, follow [3D-print setup](docs/3D_PRINTING.md): check for
 `3d-print-designer`, install if needed within task authorization, and read it before modelling.
 
-| skill | use it to |
-|---|---|
-| `domosenso-website-audit` | audit domosenso.org at PR merges/releases; prepare content updates with evidence |
-| `onboard-home` | new home: interview, recommend, init, add backup; stop at `deploy production --plan` |
-| `add-component` | add to a home: integrations, services, firmware, render, deploy, verify |
-| `check` | run `tools/check-all.sh` and report pass or fail per step |
-| `check-home-upgrades` | audit released home updates |
-| `stage-home-update` | stage a chosen home update and preserve customizations |
-| `preview-pr` | prepare an exact-revision local demo, leave it running and hand it to a human for acceptance |
-| `new-component` | scaffold `components/<id>/` and get the checker and tests passing |
-| `new-integration` | bring a device the catalog lacks: find or write its integration, add it to the catalog in a PR |
-| `floorplan-from-image` | trace a floor plan image into `domosenso/floorplan.json`, match rooms to areas, `floorplan push` |
-| `write-component-spec` | write a spec in `.ai/specs/` and stop for approval |
-| `write-issue` | draft issues and user stories per `docs/ISSUES.md`, check them with `tools/issue_check.py`, file after a go-ahead |
-| `review-issue` | check an issue against `docs/ISSUES.md` and give the verdict ready, needs changes or split |
-| `triage-issues` | close what landed, group and rank the open issues, lay out the next scope; work it after a go-ahead |
-| `set-up-ramka-ng` | try or switch on Ramka NG in a home |
-| `render-and-stage` | try a changed component in a home (`render --catalog-dev`, staging), release it, `update` the home |
-
-## Cookie consent button style
-
-- On domosenso.org and domosenso.com/domosenso.ch, acceptance is the primary button: use a filled background in the site's primary action colour and contrasting text.
-- Refusal is a neutral secondary button: use a transparent or neutral background, readable dark text and a subtle border. Do not give it the same filled emphasis as acceptance.
-- Keep both choices enabled, clearly labelled, keyboard accessible and easy to click, with visible hover and focus states. Apply this hierarchy in every language, on desktop and mobile, and when reopening consent settings. Styling must not change consent behaviour.
+Each agent lists the skills with their descriptions at session start; read a skill before the work
+it names:
+`add-component`, `check`, `check-home-upgrades`, `domosenso-website-audit`, `floorplan-from-image`,
+`new-component`, `new-integration`, `onboard-home`, `preview-pr`, `render-and-stage`, `review-
+issue`, `set-up-areas`, `set-up-ramka-ng`, `stage-home-update`, `triage-issues`, `write-component-
+spec`, `write-issue`.
 
 ## Conventions
 
@@ -455,3 +353,4 @@ For printable parts, enclosures or mounts, follow [3D-print setup](docs/3D_PRINT
 - A new component or device id also goes into `COMPONENTS` / `DEVICES` in
   `tests/test_catalog_content.py`, the components table in `CONTRIBUTING.md` and a line in the
   README's "What's in the box".
+- Website rules, among them the cookie consent buttons: `website/README.md`.
