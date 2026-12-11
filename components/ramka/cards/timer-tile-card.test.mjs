@@ -71,6 +71,7 @@ test('active: large remaining time, end time, progress, +1 min restarts with a m
 test('paused: fixed remaining, Resume instead of Pause, no +1 min',t=>{
   const x=mount(t,{'timer.demo':{state:'paused',attributes:{duration:'0:10:00',remaining:'0:06:11'}}});
   assert.equal(x.$('.time').textContent,'6:11');assert.equal(x.$('ha-card').className,'paused');
+  assert.equal(x.$('.note').textContent,'Paused'); // the narrow tile's word for the state, under the time
   assert.equal(x.$('.status').textContent,'Paused');
   assert.equal(x.$('.pause').hidden,true);assert.equal(x.$('.resume').hidden,false);assert.equal(x.$('.plus').hidden,true);
   assert.equal(x.$('.ends').textContent,'');
@@ -102,4 +103,13 @@ test('the tile never sounds and renders in German and Polish',t=>{
 test('a bad entity is refused',()=>{
   const card=document.createElement('timer-tile-card');
   assert.throws(()=>card.setConfig({entity:'light.x'}));
+});
+test('a hidden control stays hidden whatever its own display, and the tile adapts to its width',t=>{
+  const x=mount(t,{'timer.demo':{state:'active',attributes:{duration:'0:05:00',finishes_at:new Date(Date.now()+60000).toISOString()}}});
+  const css=x.$('style').textContent;
+  assert.match(css,/\[hidden\]\{display:none!important\}/);
+  assert.match(css,/container-type:inline-size/);
+  assert.match(css,/@container \(max-width:469px\)/);
+  assert.match(css,/button\.square\.primary\{padding:0\}/);
+  assert.equal(x.$('.resume').hidden,true);assert.equal(x.$('.note').textContent,'');
 });
