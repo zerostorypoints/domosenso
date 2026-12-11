@@ -86,3 +86,22 @@ test("the header's figures are read from the page and compared per mode and size
   assert.match(bad[0], /ambient 1100x680 title: .*a 24.*b 28/);
   assert.match(bad[1], /clock/);
 });
+
+test("the server answers the card's notices strings with the fixture files; other paths as they are", async () => {
+  const { serve } = await import("./ramka_ng_browser_check.mjs");
+  const { server, base } = await serve();
+  try {
+    for (const lang of ["en", "pl"]) {
+      const r = await fetch(`${base}/local/domosenso/notices/${lang}.json?v=7`);
+      assert.equal(r.status, 200, lang);
+      assert.equal(r.headers.get("content-type"), "application/json");
+      const file = new URL(`../components/ramka/cards/ng/testing/fixture-notices.${lang}.json`, import.meta.url);
+      assert.deepEqual(await r.json(), JSON.parse(await (await import("node:fs/promises")).readFile(file, "utf8")));
+    }
+    assert.equal((await fetch(`${base}/local/domosenso/notices/de.json`)).status, 404, "no fixture: legacy mode");
+    assert.equal((await fetch(`${base}/local/domosenso/notices/..%2F..%2Fpackage.json`)).status, 404);
+    assert.equal((await fetch(`${base}/components/ramka/cards/ng/testing/harness.html`)).status, 200);
+  } finally {
+    server.close();
+  }
+});

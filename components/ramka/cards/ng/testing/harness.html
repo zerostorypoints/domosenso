@@ -19,6 +19,9 @@
       &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
       &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
       those screens; default the seed's overview,climate,air,photos)
+      &notices=hub (the notices hub's entity from fixture-hass.mjs: the card in hub mode, its strings
+      the fixture-notices.<lang>.json the browser check serves as /local/domosenso/notices/<lang>.json;
+      without it no hub entity, so the card stays in legacy mode as before)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
   error, a horizontal overflow, a text cut off by its card across the room (the overview's
   Inside and Air), or a header off the mode's inset or crowded (its title, clock and the content's
@@ -61,6 +64,7 @@
     rotation: q.get("screen") || "",
     list: q.get("rotation") || "",
     calendar: q.get("calendar") || "",
+    notices: q.get("notices") === "hub" ? "hub" : "none",
   };
   // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
   // and the clock's right edge from the screen's right edge, both the mode's inset token, and the

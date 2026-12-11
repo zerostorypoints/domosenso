@@ -161,10 +161,18 @@ export function findChrome(env = process.env, exists = fs.existsSync, platform =
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css",
   ".jpg": "image/jpeg", ".png": "image/png", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 
+// Home Assistant's /local/domosenso/notices/<lang>.json (the notices strings the card loads in hub
+// mode, SPEC-078) is answered with the catalog's fixture of that language; a language without one is
+// not found, as a home without the file.
+const NOTICES_STRINGS = /^\/local\/domosenso\/notices\/([a-z]{2})\.json$/;
+const NOTICES_FIXTURE = (lang) => `/components/ramka/cards/ng/testing/fixture-notices.${lang}.json`;
+
 // A static server rooted at the repository (the harness reaches ../../../../examples/...).
 export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
-    const file = path.join(root, path.normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
+    const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const strings = NOTICES_STRINGS.exec(asked);
+    const file = path.join(root, path.normalize(strings ? NOTICES_FIXTURE(strings[1]) : asked));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end("not found"); return; }
     res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-store" });
     fs.createReadStream(file).pipe(res);
