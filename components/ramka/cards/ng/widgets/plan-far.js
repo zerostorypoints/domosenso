@@ -1,55 +1,9 @@
-// The far plan (Ambient's Plan screen, design 2026-12-10): the floorplan component's plan drawn
-// simply enough to read from across the room. Pure functions, no DOM: the plan straightened by its
-// dominant wall angle (a plan traced from a photo is often a few degrees off), fitted into the tile,
-// a label point inside each room; and each room's one state, from Home Assistant's registries.
+// The far plan (Ambient's Plan screen, design 2026-12-10): the floorplan component's plan read from
+// across the room. Pure functions, no DOM: the plan fitted into its box as it is (not turned: it stays
+// the floorplan card's plan), a label point and a label box inside each room; and each room's one
+// state, from Home Assistant's registries.
 
 import { numberOf, limitsOf, co2Level } from "./base.js";
-
-const DEG = Math.PI / 180;
-
-// The length-weighted mode of the walls' angles, folded into (−45°, 45°], in 1° bins smoothed over
-// ±1°: the angle most walls share, so a few odd walls do not pull it.
-export function dominantAngle(rooms) {
-  const bins = new Map();
-  for (const { polygon: p } of rooms) {
-    for (let i = 0; i < p.length; i++) {
-      const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length];
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      if (!len) continue;
-      let t = ((Math.atan2(y1 - y0, x1 - x0) / DEG) % 90 + 90) % 90;
-      if (t > 45) t -= 90;
-      const k = Math.round(t) === -45 ? 45 : Math.round(t);
-      bins.set(k, (bins.get(k) ?? 0) + len);
-    }
-  }
-  let best = null, bestW = 0;
-  for (const k of bins.keys()) {
-    const w = (bins.get(k - 1) ?? 0) + bins.get(k) + (bins.get(k + 1) ?? 0);
-    if (w > bestW) { best = k; bestW = w; }
-  }
-  if (best == null) return 0;
-  // Within the winning bin, the weighted mean of the walls near it, so the result is not rounded.
-  let sum = 0, wsum = 0;
-  for (const { polygon: p } of rooms) {
-    for (let i = 0; i < p.length; i++) {
-      const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length];
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      let t = ((Math.atan2(y1 - y0, x1 - x0) / DEG) % 90 + 90) % 90;
-      if (t > 45) t -= 90;
-      if (Math.abs(t - best) <= 1.5) { sum += t * len; wsum += len; }
-    }
-  }
-  return (wsum ? sum / wsum : best) * DEG;
-}
-
-// A point turned by −angle, as straighten turns the rooms (for the plan's other points: openings).
-export const turnBy = (a) => ([x, y]) => [x * Math.cos(-a) - y * Math.sin(-a), x * Math.sin(-a) + y * Math.cos(-a)];
-
-// Every room's polygon turned by −angle (its other fields kept).
-export function straighten(rooms, angle) {
-  const t = turnBy(angle);
-  return rooms.map((r) => ({ ...r, polygon: r.polygon.map(t) }));
-}
 
 export function inside([x, y], poly) {
   let c = false;

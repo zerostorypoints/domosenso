@@ -25,7 +25,14 @@
    "page": true
   },
   "climate-air": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "climate-air.co2_high",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "floorplan": {
@@ -61,7 +68,14 @@
    "page": false
   },
   "plants": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "plants.dry",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "pocket": {
@@ -89,7 +103,20 @@
    "page": true
   },
   "weather": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "weather.warning",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "weather.wind",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   }
  },

@@ -9,7 +9,13 @@ Home Assistant image in docker on a free local port, sends the fixture notices w
 moved to now, and drives the hub through REST: responses through `script.domosenso_notice_respond`,
 policy through `script.domosenso_notice_set_policy`, the helpers through their services, and one
 `homeassistant.restart`. Prints `ok` or `FAIL` per assertion with what it expected and saw; exits 1 on
-any failure. Talks to no other Home Assistant and always removes its container.
+any failure.
+
+A second pass renders the demo home's `notices`, `climate-air`, `plants` and `weather` (its inputs in
+examples/demo-home) from this catalog's working tree and runs them with the demo's fictional integration
+(custom_components/domosenso_demo, its states from demo.json as the dev home has them): the real
+producers judge a CO2 reading, a plant's moisture and the wind level, and their notices go through the
+hub. Talks to no other Home Assistant and always removes its containers.
 
     uv run tools/notices-hub-check.py
 """
@@ -106,6 +112,34 @@ SUGGESTION = 'demo-sensor.air_now/room:living_room'
 QUESTION = 'demo-sensor.what_is_this/device:workshop_unknown'
 ALARM = 'demo-sensor.timer_finished/device:workshop_timer'
 UNKNOWN = 'demo-sensor.not_declared/room:workshop'
+
+# --- the second pass: the demo home's producers (SPEC-078) ---
+DEMO = ROOT / 'examples/demo-home'
+DEMO_COMPONENTS = ['notices', 'climate-air', 'plants', 'weather']
+CLIMATE, PLANTS, WEATHER = 'sensor.climate_air_notices', 'sensor.plants_notices', 'sensor.weather_notices'
+PRODUCERS = [CLIMATE, PLANTS, WEATHER]
+POOR = 'input_number.climate_air_co2_poor'
+WIND_LEVEL = 'sensor.weather_wind_level'
+WIND = 'weather.wind'
+# The demo's integration publishes its baseline states before Home Assistant starts, and again after a
+# restart; the weather entity is its platform's, changed by a scene (its `scenario` service).
+DEMO_CONFIG = CONFIG + """domosenso_demo:
+weather:
+  - platform: domosenso_demo
+"""
+STARTED_SENSOR = """template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+    sensor:
+      - name: Check started
+        unique_id: check_started
+        default_entity_id: sensor.check_started
+        state: "{{ now().isoformat() }}"
+"""
+HIGH_CO2, LOW_CO2, MOIST, DRY = 1500, 600, 40, 12
+# The scenes this check gives the demo's integration: a gale, the wind speed gone, a calm.
+WIND_SCENES = {'check_gale': 80, 'check_no_wind': None, 'check_calm': 5}
 
 
 class Failure(Exception):
@@ -550,14 +584,181 @@ def cases(ha: HA, kinds: dict) -> Check:
     return c
 
 
-def main():
-    if subprocess.run(['docker', 'image', 'inspect', IMAGE], capture_output=True).returncode:
-        print(f'FAIL image {IMAGE} is not present (docker pull it first)')
-        return 1
+# --- the second pass: the demo home's real producers -----------------------------------------------
+
+def demo_subjects() -> tuple[dict, dict]:
+    """The demo's first room with a CO2 reading and its first plant in soil with a moisture minimum."""
+    rooms = yaml.safe_load((DEMO / 'home.inputs.yaml').read_text())['rooms']
+    room = next(r for r in rooms if (r.get('air') or {}).get('co2'))
+    plants = yaml.safe_load((DEMO / 'inputs/plants.yaml').read_text())['plants']
+    plant = next(p for p in plants if 'min_moisture' in p and (p.get('sensors') or {}).get('moisture'))
+    return room, plant
+
+
+def build_demo_home(work: Path) -> tuple[Path, dict]:
+    """Renders the demo home's notices producers and the hub into a temporary home, with the demo's
+    integration and its states (demo.json, from examples/demo-home/states.yaml) beside them."""
+    home = work / 'home'
+    (home / 'domosenso').mkdir(parents=True)
+    shutil.copy(DEMO / 'home.inputs.yaml', home / 'domosenso/home.inputs.yaml')
+    for cid in DEMO_COMPONENTS:
+        shutil.copy(DEMO / f'inputs/{cid}.yaml', home / f'domosenso/{cid}.inputs.yaml')
+    (home / 'domosenso.yaml').write_text(yaml.safe_dump({
+        'catalog': str(ROOT), 'config_dir': 'config', 'esphome_dir': 'esphome', 'targets': {},
+        'home_inputs': 'domosenso/home.inputs.yaml',
+        'components': {cid: {'inputs': f'domosenso/{cid}.inputs.yaml', 'langs': ['en']} for cid in DEMO_COMPONENTS}}))
+    config = home / 'config'
+    (config / 'packages').mkdir(parents=True)
+    (config / 'configuration.yaml').write_text(DEMO_CONFIG)
+    (config / 'packages/check_started.yaml').write_text(STARTED_SENSOR)
+    shutil.copytree(DEMO / 'custom_components/domosenso_demo', config / 'custom_components/domosenso_demo',
+                    ignore=shutil.ignore_patterns('__pycache__'))
+    # The demo's baseline, without the plants: here the plant integration the plants package configures
+    # owns them. The CO2 reading starts above the poor limit's default (1200 ppm), the soil moist.
+    room, plant = demo_subjects()
+    baseline = yaml.safe_load((DEMO / 'states.yaml').read_text())
+    states = {k: v for k, v in baseline['states'].items() if not k.startswith('plant.')}
+    attributes = {k: v for k, v in baseline['attributes'].items() if not k.startswith('plant.')}
+    states[room['air']['co2']] = HIGH_CO2
+    attributes[room['air']['co2']] = {'unit_of_measurement': 'ppm', 'device_class': 'carbon_dioxide'}
+    states[plant['sensors']['moisture']] = MOIST
+    attributes[plant['sensors']['moisture']] = {'unit_of_measurement': '%', 'device_class': 'moisture'}
+    weather = yaml.safe_load((DEMO / 'inputs/weather.yaml').read_text())['weather']
+    scenes = {name: {'states': {}, 'attributes': {weather: {'wind_speed': speed}}} for name, speed in WIND_SCENES.items()}
+    (config / 'demo.json').write_text(json.dumps({'baseline': {'states': states, 'attributes': attributes}, 'scenes': scenes}))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cli.main(['--home', str(home), 'render', '--catalog-dev', str(ROOT), *DEMO_COMPONENTS])
+    if code:
+        raise Failure(f'domosenso render exited {code}:\n{out.getvalue()}')
+    for needed in ('packages/notices.yaml', 'packages/climate_air.yaml', 'packages/plants.yaml', 'packages/weather.yaml',
+                   'packages/domosenso_notice_kinds.yaml', 'www/domosenso/notices/kinds.json'):
+        if not (config / needed).is_file():
+            raise Failure(f'render left no {needed}')
+    return config, json.loads((config / 'www/domosenso/notices/kinds.json').read_text())['kinds']
+
+
+def produced(ha: HA, producer: str) -> list:
+    found = ha.attr(producer, 'notices')
+    return found if isinstance(found, list) else []
+
+
+def produced_one(ha: HA, producer: str, nid: str):
+    return next((n for n in produced(ha, producer) if n.get('id') == nid), None)
+
+
+def log_lines(config: Path) -> list[str]:
+    # Home Assistant moves the log of the run before a restart to home-assistant.log.1.
+    return [line for log in ('home-assistant.log.1', 'home-assistant.log') if (config / log).is_file()
+            for line in (config / log).read_text().splitlines()]
+
+
+def producer_log_lines(config: Path) -> list[str]:
+    """Warnings and errors that name a producer or one of its kinds: a template that failed to render."""
+    names = [p.split('.', 1)[1] for p in PRODUCERS] + ['climate-air.co2_high', 'plants.dry', 'weather.wind', 'weather.warning']
+    return [line for line in log_lines(config) if (' ERROR ' in line or ' WARNING ' in line)
+            and any(name in line for name in names)]
+
+
+def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
+    c = Check(ha)
+    room, plant = demo_subjects()
+    co2 = room['air']['co2']
+    co2_id = f"climate-air.co2_high/room:{room['id']}"
+    moisture, plant_key = plant['sensors']['moisture'], plant['entity'].split('.', 1)[1]
+    dry_id = f'plants.dry/plant:{plant_key}'
+
+    def set_state(entity, value, **attributes):
+        ha.call(f'/api/states/{entity}', {'state': str(value), 'attributes': attributes})
+
+    def valid(producer, nid):
+        found = produced_one(ha, producer, nid)
+        return validate_notice(found, kinds) if found else [f'{nid} not in {producer}']
+
+    def scene(name):
+        ha.service('domosenso_demo', 'scenario', scene=name)
+
+    # The producers start: a number of notices and a list, no template error in the log.
+    c.until('P0 the three producers evaluate at start',
+            lambda: {p: ((ha.get(p) or {}).get('state'), type(ha.attr(p, 'notices')).__name__) for p in PRODUCERS},
+            lambda v: all(state not in (None, 'unknown', 'unavailable') and state.isdigit() and kind == 'list'
+                          for state, kind in v.values()), 'each a count and a notices list', timeout=90)
+    c.result('P0 no producer template error in the log at start', not producer_log_lines(config), 'none',
+             producer_log_lines(config)[:10])
+    c.until('P0 the thresholds are seeded', lambda: (ha.get(POOR)['state'], ha.get('input_boolean.weather_wind_seeded')['state']),
+            lambda v: float(v[0]) == 1200 and v[1] == 'on', 'co2 poor 1200, wind seeded', timeout=60)
+    c.until('P0 the hub reads the three producers', lambda: ha.attr(HUB, 'dropped'),
+            lambda d: d == [], 'dropped empty', timeout=60)
+
+    # climate-air.co2_high: CO2 under, then above the poor helper.
+    set_state(co2, LOW_CO2, unit_of_measurement='ppm', device_class='carbon_dioxide')
+    c.until('C1 CO2 under the poor limit: no climate notice', lambda: produced(ha, CLIMATE), lambda v: v == [], 'no notices')
+    set_state(co2, HIGH_CO2, unit_of_measurement='ppm', device_class='carbon_dioxide')
+    c.until('C1 CO2 above the poor limit: one co2_high notice', lambda: [n.get('id') for n in produced(ha, CLIMATE)],
+            lambda ids: ids == [co2_id], f'[{co2_id}]')
+    c.result('C2 the co2_high notice validates against its kind', not valid(CLIMATE, co2_id), 'no problems', valid(CLIMATE, co2_id))
+    since = (produced_one(ha, CLIMATE, co2_id) or {}).get('since')
+    c.until('C3 the hub lists it at glance, nothing dropped', lambda: (c.hub(co2_id), ha.attr(HUB, 'dropped')),
+            lambda v: v[0]['attention'] == 'glance' and v[0]['hidden'] is False and v[1] == [], 'hub attention glance, dropped []')
+
+    # since survives a restart (the reading is the demo's baseline, above the limit, before the start).
+    restart(ha, c)
+    c.until('C4 after the restart the notice keeps its since',
+            lambda: ((produced_one(ha, CLIMATE, co2_id) or {}).get('since'), (c.notice(co2_id) or {}).get('since')),
+            lambda v: v == (since, since), f'since {since} in the producer and the hub', timeout=60)
+
+    # dismiss hides it; raising the helper above the reading removes it.
+    c.respond(id=co2_id, response='dismiss')
+    c.until('C5 dismiss hides the co2_high notice', lambda: c.hub(co2_id), lambda h: h['hidden'] is True, 'hidden')
+    ha.service('input_number', 'set_value', entity_id=POOR, value=HIGH_CO2 + 50)
+    c.until('C6 the poor limit above the reading removes it',
+            lambda: ([n.get('id') for n in produced(ha, CLIMATE)], [n['id'] for n in c.notices()]),
+            lambda v: v[0] == [] and co2_id not in v[1], 'gone from the producer and the hub')
+
+    # plants.dry: the soil under the plant's minimum.
+    set_state(moisture, DRY, unit_of_measurement='%', device_class='moisture')
+    c.until('D1 moisture under the minimum: plants.dry', lambda: [n.get('id') for n in produced(ha, PLANTS)],
+            lambda ids: ids == [dry_id], f'[{dry_id}]')
+    c.result('D2 the plants.dry notice validates against its kind', not valid(PLANTS, dry_id), 'no problems', valid(PLANTS, dry_id))
+    c.until('D3 the hub lists plants.dry at glance', lambda: c.hub(dry_id),
+            lambda h: h['attention'] == 'glance' and h['hidden'] is False, 'glance, shown')
+
+    # weather.wind: a gale, then held after the level leaves it. The level falls one step per 15 minutes,
+    # so it leaves gale through no reading (unavailable), after which it is judged anew: calm.
+    scene('check_gale')
+    c.until('W1 a gale: the wind level', lambda: ha.get(WIND_LEVEL)['state'], lambda v: v == 'gale', 'gale', timeout=60)
+    c.until('W1 a gale gives weather.wind', lambda: [(n.get('id'), n.get('because')) for n in produced(ha, WEATHER)],
+            lambda v: v == [(WIND, ['gale'])], f"[({WIND}, ['gale'])]")
+    c.result('W2 the weather.wind notice validates against its kind', not valid(WEATHER, WIND), 'no problems', valid(WEATHER, WIND))
+    wind_since = (produced_one(ha, WEATHER, WIND) or {}).get('since')
+    c.until('W3 the hub lists weather.wind at glance', lambda: c.hub(WIND),
+            lambda h: h['attention'] == 'glance' and h['hidden'] is False, 'glance, shown')
+    scene('check_no_wind')
+    c.until('W4 no wind reading: the level is unavailable', lambda: ha.get(WIND_LEVEL)['state'],
+            lambda v: v == 'unavailable', 'unavailable', timeout=60)
+    scene('check_calm')
+    c.until('W4 then a calm: the level is calm', lambda: ha.get(WIND_LEVEL)['state'], lambda v: v == 'calm', 'calm', timeout=60)
+    c.until('W5 after the gale the notice is held',
+            lambda: ((produced_one(ha, WEATHER, WIND) or {}).get('since'), sorted(ha.attr(WEATHER, 'held') or {}),
+                     WIND in [n['id'] for n in c.notices()]),
+            lambda v: v == (wind_since, [WIND], True), f'since {wind_since} kept, held [{WIND}], listed by the hub')
+
+    # Every notice the hub shows is valid; every producer is read.
+    problems = [p for n in c.notices() for p in validate_notice(n, kinds)]
+    c.result('V every notice the hub shows validates', not problems and len(c.notices()) > 0,
+             f'{len(c.notices())} notices, no problems', problems)
+    c.result('V nothing dropped', ha.attr(HUB, 'dropped') == [], 'dropped []', ha.attr(HUB, 'dropped'))
+    return c
+
+
+def run_pass(title: str, build, run_cases, show: list[str]) -> tuple[bool, int, int]:
+    """One container: build the home, start Home Assistant, run the cases, check the log, remove it.
+    Returns (failed, failures, assertions)."""
+    print(f'== {title}')
     work = Path(tempfile.mkdtemp(prefix='notices-hub-'))
     port, name = free_port(), f'notices-hub-check-{secrets.token_hex(6)}'
     try:
-        config, kinds = build_home(work)
+        config, kinds = build(work)
         subprocess.run(['docker', 'run', '-d', '--pull=never', '--name', name,
                         '--user', f'{os.getuid()}:{os.getgid()}', '-p', f'127.0.0.1:{port}:8123',
                         '-v', f'{config}:/config', '--entrypoint', 'sh', IMAGE, '-c', RUN], check=True, capture_output=True)
@@ -565,16 +766,14 @@ def main():
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True)
         shutil.rmtree(work, ignore_errors=True)
         print(f'FAIL {exc}')
-        return 1
+        return True, 1, 1
     ha, check = HA(f'http://127.0.0.1:{port}'), None
     try:
         ha.wait_ready()
         ha.onboard()
         wait_running(ha, 'after onboarding')
-        check = cases(ha, kinds)
-        # Home Assistant moves the log of the run before the restart to home-assistant.log.1.
-        errors = [line for log in ('home-assistant.log.1', 'home-assistant.log') if (config / log).is_file()
-                  for line in (config / log).read_text().splitlines() if ' ERROR ' in line]
+        check = run_cases(ha, kinds, config)
+        errors = [line for line in log_lines(config) if ' ERROR ' in line]
         check.result('no errors in the Home Assistant log', not errors, 'none', errors[:10])
     except Exception as exc:  # any failure, a bug of this check included, is a FAIL line, not a traceback
         print(f'FAIL {type(exc).__name__}: {exc}')
@@ -583,18 +782,33 @@ def main():
         failed = check is None or bool(check.failures)
         try:
             if failed:
-                for entity in (HUB, RECEIPTS, POLICY, 'sensor.demo_sensor_notices'):
+                for entity in show:
                     print(f'  {entity}: {ha.get(entity)}')
                 log = subprocess.run(['docker', 'logs', name], capture_output=True, text=True)
                 (work / 'ha.log').write_text(log.stdout + log.stderr)
                 print(f'log: {work / "ha.log"}')
         finally:
             subprocess.run(['docker', 'rm', '-f', name], capture_output=True)
-    if failed:
-        print(f'FAIL {len(check.failures) if check else "?"} of {check.count if check else "?"} assertions')
+    if not failed:
+        shutil.rmtree(work, ignore_errors=True)
+    return failed, len(check.failures) if check else 1, check.count if check else 1
+
+
+def main():
+    if subprocess.run(['docker', 'image', 'inspect', IMAGE], capture_output=True).returncode:
+        print(f'FAIL image {IMAGE} is not present (docker pull it first)')
         return 1
-    shutil.rmtree(work, ignore_errors=True)
-    print(f'ok   all {check.count} assertions')
+    results = [
+        run_pass('pass 1: the hub with a stub producer', build_home, lambda ha, kinds, config: cases(ha, kinds),
+                 [HUB, RECEIPTS, POLICY, 'sensor.demo_sensor_notices']),
+        run_pass("pass 2: the demo home's producers", build_demo_home, demo_cases,
+                 [HUB, *PRODUCERS, WIND_LEVEL, POOR]),
+    ]
+    failures, count = sum(r[1] for r in results), sum(r[2] for r in results)
+    if any(r[0] for r in results):
+        print(f'FAIL {failures} of {count} assertions')
+        return 1
+    print(f'ok   all {count} assertions')
     return 0
 
 
