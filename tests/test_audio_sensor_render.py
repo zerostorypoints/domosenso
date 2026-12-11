@@ -312,6 +312,15 @@ def test_duplicate_label_fails_across_areas(tmp_path):
         render_text(tmp_path, inputs)
 
 
+def test_hostname_over_31_characters_fails(tmp_path):
+    inputs = demo_inputs()
+    inputs["sensors"][1]["room"] = "living-room-behind-left"  # audio-sensor-living-room-behind-left: 36
+    with pytest.raises(dr.RenderError, match=r"hostname audio-sensor-living-room-behind-left is 36 characters; ESPHome allows 31"):
+        render_text(tmp_path, inputs)
+    inputs["sensors"][1]["name"] = "audio-sensor-rear-left"
+    render_text(tmp_path / "named", inputs)
+
+
 def test_label_cannot_be_the_none_option(tmp_path):
     inputs = demo_inputs()
     inputs["sensors"][1]["label"] = NONE

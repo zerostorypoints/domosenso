@@ -38,7 +38,7 @@ inputs:
       - {room: living-room, area: Living room, music: true}
       - {room: kids-room, area: "Kids' room"}
     item:
-      room: {type: slug, note: "the board's hostname part (audio-sensor-<room>), words joined by -"}
+      room: {type: slug, note: "the board's hostname part (audio-sensor-<room>, at most 31 characters in all: ESPHome's limit), words joined by -"}
       area: {type: area_name, note: "the Home Assistant area; several boards may share one (SPEC-079)"}
       label: {type: str, default: "the item's area", note: "SPEC-079: names the board in the music source select, sensor.music_source and its helper names; unique across sensors, not \u2014; a board with a label and no friendly_name gets the device name 'Audio sensor <label>'"}
       music: {type: bool, default: false, note: "this board is the default music source (the select's first option); at most one item"}
