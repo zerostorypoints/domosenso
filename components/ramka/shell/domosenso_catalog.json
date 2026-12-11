@@ -103,7 +103,20 @@
    "page": true
   },
   "weather": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "weather.warning",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "weather.wind",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   }
  },

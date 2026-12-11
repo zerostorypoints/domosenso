@@ -32,5 +32,21 @@
       "strong": "Strong wind",
       "gale": "Gale"
     }
+  },
+  "notice": {
+    "warning": {
+      "title": "{event}",
+      "body": "Official weather warning, level {level}: {event}.",
+      "short": "{event}"
+    },
+    "wind": {
+      "title": "Wind at {value} km/h",
+      "body": "The wind, gusts counted, reaches {value} km/h.",
+      "short": "Wind {value} km/h",
+      "because": {
+        "strong": "Strong wind",
+        "gale": "Gale"
+      }
+    }
   }
 }

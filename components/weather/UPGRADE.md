@@ -1,5 +1,28 @@
 # weather: upgrade notes
 
+## 0.4.0 (2026-12-11): weather warnings and strong wind as home notices
+
+weather raises its first home notices (SPEC-076, SPEC-078). It declares two kinds in `notices.yaml`
+(stability `experimental`), with their `notice.warning.*` and `notice.wind.*` texts in English,
+German and Polish. The package gains `sensor.weather_notices`, the producer the notices hub reads:
+
+- `weather.warning`, with the `warnings` input, while `sensor.weather_warnings` is above 0. Its text
+  (`event`, `level`) and `time.expires` come from the most severe warning; severity `critical` for a
+  red warning, otherwise `warning`.
+- `weather.wind` while `sensor.weather_wind_level` is `strong` or `gale`, severity `warning`, with
+  `because: [strong]` or `[gale]` and the judged speed (km/h) as its `wind` fact.
+
+Both are at attention `glance` and open the Ramka's Climate page on its `warnings` sheet. As
+`binary_sensor.weather_warning`, a notice stays 15 minutes after its cause ends. The sensor is always
+rendered (without the `warnings` input it judges the wind only) and is excluded from the Recorder.
+The manifest names the wind level sensor's quantity (`wind`, its `judged` attribute). The wind level,
+`binary_sensor.weather_warning` and `sensor.weather_warnings` render as before. The rules are in the
+new `README.md`.
+
+### What a home does
+
+- `update`, `render` and deploy. Without the `notices` component nothing reads the new sensor.
+
 ## 0.3.0 (2026-11-21): the wind status and official weather warnings
 
 Adds a package, `packages/weather.yaml`, and a script, `shell/weather_warnings.py`:

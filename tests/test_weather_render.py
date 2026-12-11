@@ -5,6 +5,7 @@ Home Assistant's template functions (states, state_attr, is_state, now, as_datet
 is_number filters), so the judgement itself is tested: units, gusts, thresholds, the way down, the
 official warning.
 """
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -207,3 +208,258 @@ def test_direction(pkg):
     assert evaluate(level_sensor(pkg)["attributes"]["direction"], states) == "SW"
     states["weather.home"][1]["wind_bearing"] = 350
     assert evaluate(level_sensor(pkg)["attributes"]["direction"], states) == "N"
+
+
+# --- the producer of home notices (SPEC-078): weather.warning and weather.wind ---------------------
+
+from test_notices_hub import NOW as HUB_NOW, entity, evaluate as run_template  # noqa: E402  the hub's harness
+from notices import load_notices, validate_notice  # noqa: E402
+
+NOTICES = "sensor.weather_notices"
+STAMP = HUB_NOW.isoformat()
+FEED = {"warnings": {"country": "switzerland", "region": "Lakeside"}}
+EARLIER = "2026-12-10T08:15:00+01:00"
+STORM = {"type": "thunderstorm", "level": "orange", "severity": 3, "event": "Thunderstorm", "headline": "Thunderstorm",
+         "onset": "2026-12-10T06:00:00+00:00", "expires": "2026-12-10T20:00:00+00:00"}
+BREEZE = {"type": "wind", "level": "yellow", "severity": 2, "event": "Gale force wind", "headline": "Gale force wind",
+          "onset": "2026-12-10T06:00:00+00:00", "expires": "2026-12-11T06:00:00+00:00"}
+
+
+def _producer(package):
+    found = [(block, sensor) for block in package["template"] for sensor in block.get("sensor", [])
+             if sensor.get("unique_id") == "weather_notices"]
+    assert len(found) == 1
+    return found[0]
+
+
+def _sky(level="calm", judged=12.0, count=None, warnings=()):
+    """The weather component's own entities as the producer reads them."""
+    states = {"sensor.weather_wind_level": (level, {"speed": judged, "gust": None, "judged": judged})}
+    if count is not None:
+        states["sensor.weather_warnings"] = (count, {"warnings": list(warnings)})
+    return states
+
+
+def _produce(package, states, this=None, stamp=STAMP):
+    """One evaluation: (state, notices, started, held) as Home Assistant stores them."""
+    _, sensor = _producer(package)
+    values = dict(this=this if this is not None else entity(), stamp=stamp)
+    attrs = sensor["attributes"]
+    return tuple(run_template(t, HUB_NOW, states, **values)
+                 for t in (sensor["state"], attrs["notices"], attrs["started"], attrs["held"]))
+
+
+def _after(previous):
+    """`this` after an evaluation that returned `previous`."""
+    state, notices, started, held = previous
+    return entity(str(state), {"component": "weather", "notices": notices, "started": started, "held": held})
+
+
+def _at(minutes):
+    return (HUB_NOW + timedelta(minutes=minutes)).isoformat()
+
+
+def _kinds():
+    manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text(encoding="utf-8"))
+    return load_notices(COMPONENT, manifest, ROOT)
+
+
+def _valid(notices):
+    kinds = _kinds()
+    return all(validate_notice(n, kinds) == [] for n in notices)
+
+
+def test_the_producer_exists_with_and_without_a_feed(tmp_path):
+    for inputs, watched in (({}, {"sensor.weather_wind_level"}),
+                            (FEED, {"sensor.weather_wind_level", "sensor.weather_warnings"})):
+        out = tmp_path / str(len(watched))
+        package = render(out, **inputs)
+        block, sensor = _producer(package)
+        assert sensor["default_entity_id"] == NOTICES and sensor["attributes"]["component"] == "weather"
+        assert {"trigger": "homeassistant", "event": "start"} in block["triggers"]
+        assert {"trigger": "time_pattern", "minutes": "/1"} in block["triggers"]
+        (state_trigger,) = [t for t in block["triggers"] if t["trigger"] == "state"]
+        assert set(state_trigger["entity_id"]) == watched
+        # It reads only the weather component's own entities.
+        named = set(re.findall(r"\b(?:sensor|binary_sensor|input_number|input_boolean|weather|automation|script)\.[a-z0-9_]+",
+                               yaml.safe_dump(block)))
+        assert named - {NOTICES, "weather.warning", "weather.wind"} == watched  # less its own kind ids
+        assert _produce(package, _sky("breezy", count="0" if inputs else None)) == (0, [], {}, {})
+    # Without a feed only the wind branch exists: a warnings sensor left over in Home Assistant is not read.
+    package = render(tmp_path / "plain", **{})
+    state, notices, _, _ = _produce(package, _sky("calm", count="2", warnings=[STORM]))
+    assert (state, notices) == (0, [])
+
+
+@pytest.mark.parametrize("level", ["strong", "gale"])
+def test_strong_wind_or_a_gale_raises_weather_wind(tmp_path, level):
+    package = render(tmp_path)
+    state, notices, started, held = _produce(package, _sky(level, judged=47.6))
+    assert state == 1 and started == {"weather.wind": STAMP} and held == {}
+    (notice,) = notices
+    assert notice["id"] == "weather.wind" and notice["subject"] == {"type": "home", "key": "home"}
+    assert (notice["severity"], notice["attention"], notice["certainty"], notice["group"], notice["status"]) == (
+        "warning", "glance", "observed", "weather.wind", "active")
+    assert notice["because"] == [level]
+    assert notice["text"]["vars"] == {"value": 48}
+    assert notice["facts"] == [{"role": "wind", "quantity": "wind", "value": 47.6, "unit": "km/h",
+                                "entity": "sensor.weather_wind_level"}]
+    assert notice["actions"] == [{"id": "open", "type": "open", "page": "climate", "sheet": "warnings"}]
+    assert notice["since"] == notice["updated"] == STAMP
+    assert notice["time"] == {"stale_after": _at(10)}
+    assert _valid(notices)
+
+
+@pytest.mark.parametrize("level", ["calm", "breezy"])
+def test_a_lighter_wind_raises_nothing(tmp_path, level):
+    assert _produce(render(tmp_path), _sky(level, judged=30.0)) == (0, [], {}, {})
+
+
+def test_a_warning_takes_the_most_severe_first(tmp_path):
+    package = render(tmp_path, **FEED)
+    state, notices, started, _ = _produce(package, _sky("strong", 41.0, "2", [STORM, BREEZE]))
+    assert state == 2 and [n["id"] for n in notices] == ["weather.warning", "weather.wind"]
+    warning = notices[0]
+    assert warning["subject"] == {"type": "home", "key": "home"} and warning["severity"] == "warning"
+    assert warning["text"]["vars"] == {"event": "Thunderstorm", "level": "orange"}
+    assert warning["time"] == {"stale_after": _at(10), "expires": "2026-12-10T20:00:00+00:00"}
+    assert "facts" not in warning and "because" not in warning
+    assert warning["actions"] == [{"id": "open", "type": "open", "page": "climate", "sheet": "warnings"}]
+    assert started == {"weather.warning": STAMP, "weather.wind": STAMP}
+    assert _valid(notices)
+
+
+def test_a_red_warning_is_critical(tmp_path):
+    package = render(tmp_path, **FEED)
+    red = {**STORM, "level": "red", "severity": 4, "event": "Severe thunderstorm"}
+    _, notices, _, _ = _produce(package, _sky("calm", count="2", warnings=[red, BREEZE]))
+    assert [(n["id"], n["severity"]) for n in notices] == [("weather.warning", "critical")]
+    assert notices[0]["text"]["vars"] == {"event": "Severe thunderstorm", "level": "red"}
+    assert _valid(notices)
+    # Any other level, known or not, is a warning.
+    for level in ("yellow", "orange", "purple", None):
+        _, notices, _, _ = _produce(package, _sky("calm", count="1", warnings=[{**STORM, "level": level}]))
+        assert notices[0]["severity"] == "warning" and _valid(notices)
+
+
+@pytest.mark.parametrize("first, event, expires", [
+    ({**STORM, "event": None}, "Thunderstorm", "2026-12-10T20:00:00+00:00"),            # the headline
+    ({**STORM, "event": None, "headline": None}, "thunderstorm", "2026-12-10T20:00:00+00:00"),  # the type
+    ({**STORM, "expires": None}, "Thunderstorm", None),
+    ({**STORM, "expires": "2026-12-10T20:00:00"}, "Thunderstorm", None),                 # no time zone
+    ({**STORM, "expires": "tomorrow"}, "Thunderstorm", None),
+    ({**STORM, "expires": "2026-12-10T07:00:00+00:00"}, "Thunderstorm", None),           # before since
+    ({**STORM, "event": "x" * 300}, "x" * 200, "2026-12-10T20:00:00+00:00"),
+    ("garbage", "", None),
+])
+def test_a_warning_s_text_and_end_come_from_the_first_warning_when_usable(tmp_path, first, event, expires):
+    package = render(tmp_path, **FEED)
+    _, notices, _, _ = _produce(package, _sky("calm", count="1", warnings=[first]))
+    (notice,) = notices
+    assert notice["text"]["vars"]["event"] == event
+    assert notice["time"].get("expires") == expires
+    assert _valid(notices)
+
+
+def test_since_comes_from_started(tmp_path):
+    package = render(tmp_path, **FEED)
+    this = entity("2", {"started": {"weather.warning": EARLIER, "weather.wind": "2026-12-10T07:00:00+01:00"}})
+    _, notices, started, held = _produce(package, _sky("gale", 70.0, "1", [STORM]), this)
+    assert [(n["id"], n["since"], n["updated"]) for n in notices] == [
+        ("weather.warning", EARLIER, STAMP), ("weather.wind", "2026-12-10T07:00:00+01:00", STAMP)]
+    assert started == {"weather.warning": EARLIER, "weather.wind": "2026-12-10T07:00:00+01:00"} and held == {}
+
+
+def test_a_notice_is_held_15_minutes_after_its_cause_ends(tmp_path):
+    package = render(tmp_path, **FEED)
+    _, sensor = _producer(package)
+    assert "900" in sensor["attributes"]["notices"]
+    active = _produce(package, _sky("gale", 70.0, "1", [STORM]))
+    first_wind = active[1][1]
+    # The causes end: both stay, held from now, with their last text and facts, still active.
+    calm = _sky("calm", 10.0, "0", [])
+    held = _produce(package, calm, _after(active), stamp=_at(1))
+    assert held[0] == 2 and held[3] == {"weather.warning": _at(1), "weather.wind": _at(1)}
+    assert held[2] == active[2]
+    wind = held[1][1]
+    assert wind["status"] == "active" and wind["since"] == STAMP and wind["updated"] == _at(1)
+    assert wind["time"]["stale_after"] == _at(11)
+    assert {k: wind[k] for k in ("because", "facts", "text", "severity")} == {
+        k: first_wind[k] for k in ("because", "facts", "text", "severity")}
+    assert held[1][0]["time"]["expires"] == STORM["expires"]
+    assert _valid(held[1])
+    # 14 minutes after the cause ended: still there.
+    later = _produce(package, calm, _after(held), stamp=_at(15))
+    assert later[0] == 2 and later[3] == held[3] and _valid(later[1])
+    # 15 minutes after: gone, and so is their bookkeeping.
+    assert _produce(package, calm, _after(later), stamp=_at(16)) == (0, [], {}, {})
+    # The cause back within the hold: the held entry goes and `since` is the original one.
+    back = _produce(package, _sky("strong", 45.0, "1", [BREEZE]), _after(later), stamp=_at(15))
+    assert back[3] == {} and [(n["since"], n["updated"]) for n in back[1]] == [(STAMP, _at(15))] * 2
+    assert back[1][0]["text"]["vars"] == {"event": "Gale force wind", "level": "yellow"}
+    assert back[1][1]["because"] == ["strong"]
+
+
+@pytest.mark.parametrize("dropout", [
+    {"sensor.weather_wind_level": ("unavailable", {})},
+    {"sensor.weather_wind_level": ("unknown", {})},
+    {"sensor.weather_wind_level": ("gale", {"judged": None})},
+    {"sensor.weather_warnings": ("unknown", {})},
+    {"sensor.weather_warnings": ("unavailable", {"warnings": [STORM]})},
+])
+def test_an_unreadable_source_keeps_a_notice_no_longer_than_the_hold(tmp_path, dropout):
+    """While a source is not readable no new judgement is made: `started` is kept; an active notice is
+    held from the first unreadable evaluation and shown for at most the hold."""
+    package = render(tmp_path, **FEED)
+    readable = _sky("gale", 70.0, "1", [STORM])
+    which = "weather.wind" if "sensor.weather_wind_level" in dropout else "weather.warning"
+    other = ({"weather.warning", "weather.wind"} - {which}).pop()
+    active = _produce(package, readable)
+    gone = {**readable, **dropout}
+    one = _produce(package, gone, _after(active), stamp=_at(1))
+    assert {n["id"] for n in one[1]} == {which, other} and one[3] == {which: _at(1)}
+    assert one[2] == active[2] and _valid(one[1])
+    # Past the hold the notice leaves, but its start and hold are kept while the source stays unreadable.
+    long = _produce(package, gone, _after(one), stamp=_at(30))
+    assert [n["id"] for n in long[1]] == [other] and long[2] == active[2] and long[3] == {which: _at(1)}
+    # Readable again and still active: the original since, no hold.
+    again = _produce(package, readable, _after(long), stamp=_at(31))
+    assert {n["id"]: n["since"] for n in again[1]} == {which: STAMP, other: STAMP} and again[3] == {}
+    # Readable again and over, after the hold: its entries go (the other notice's own hold starts).
+    over = _produce(package, {**readable, **_sky("calm", 10.0, "0", [])}, _after(long), stamp=_at(31))
+    assert [n["id"] for n in over[1]] == [other] and over[2] == {other: STAMP} and over[3] == {other: _at(31)}
+
+
+def test_an_unreadable_source_without_a_notice_raises_nothing(tmp_path):
+    package = render(tmp_path, **FEED)
+    states = {"sensor.weather_wind_level": ("unavailable", {}), "sensor.weather_warnings": ("unknown", {})}
+    assert _produce(package, states) == (0, [], {}, {})
+
+
+@pytest.mark.parametrize("stored", [None, "garbage", ["a"], {"weather.wind": "not a time"},
+                                    {"weather.wind": "2026-12-10T08:15:00"}, {"weather.wind": 5}])
+def test_nothing_restored_wrongly_fails_the_producer(tmp_path, stored):
+    package = render(tmp_path)
+    this = entity("1", {"started": stored, "held": stored, "notices": stored})
+    _, notices, started, held = _produce(package, _sky("gale", 70.0), this)
+    assert [n["since"] for n in notices] == [STAMP] and started == {"weather.wind": STAMP} and held == {}
+    # A held entry that is no zoned time starts the hold afresh; one without its last notice shows nothing.
+    this = entity("1", {"started": {"weather.wind": EARLIER}, "held": stored, "notices": stored})
+    state, notices, started, held = _produce(package, _sky("calm"), this)
+    assert (state, notices, started, held) == (0, [], {"weather.wind": EARLIER}, {"weather.wind": STAMP})
+
+
+def test_the_producer_is_kept_out_of_the_recorder(tmp_path):
+    assert NOTICES in render(tmp_path)["recorder"]["exclude"]["entities"]
+
+
+def test_the_existing_blocks_are_unchanged(tmp_path):
+    """The package as it was before the producer (0.3.0): the wind level, the warning binary sensor,
+    the warnings sensor and the rest render as they did."""
+    before = yaml.safe_load((ROOT / "tests/fixtures/weather-package-before.yaml").read_text(encoding="utf-8"))
+    for name, inputs in (("plain", {}), ("full", {**FEED, "gusts": "open_meteo"})):
+        package = render(tmp_path / name, **inputs)
+        package.pop("recorder")
+        package["template"] = [b for b in package["template"]
+                               if not any(s.get("unique_id") == "weather_notices" for s in b.get("sensor", []))]
+        assert package == before[name], name
