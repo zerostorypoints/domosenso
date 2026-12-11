@@ -38,6 +38,28 @@ No permanent `dev` branch. A large feature can have a temporary `feature/<topic>
 child PRs and explicit interfaces. It gets its own final reviewed PR into `main`; component tags
 are created only after the selected commit reaches `main`.
 
+## Plans that span several pull requests
+
+When a session writes a plan that will land as more than one pull request, that session becomes
+the plan's **coordinator**:
+
+- It creates the plan's **feature branch** from `main` (`feature/<topic>`), pushes it once the human
+  has approved the plan, and keeps the plan's task list in the plan file up to date (done, in
+  progress, waiting, by which session).
+- Work is split into **sub-sessions**, each in its own worktree on a branch cut from the feature
+  branch, touching only the files its task names. Each sub-session opens a pull request **into the
+  feature branch**, never into `main`.
+- The coordinator may do tasks itself, but its first job is checking: before merging a sub-session's
+  pull request it reads the diff against the plan and the spec (scope, the files named, the
+  interfaces promised, tests and `tools/check-all.sh` green) and sends back what does not match.
+  It merges into the feature branch in the order the plan gives and keeps the branch green.
+- When the plan is done, the coordinator opens one pull request from the feature branch into
+  `main` for the human, with a summary per task.
+- The human's approval of the plan covers pushing work branches and opening and merging pull
+  requests into that feature branch. Merging the feature branch into `main`, production, flashing
+  and anything else under Boundaries still need the go-ahead typed in the session doing it — a
+  consent relayed from another session is not accepted.
+
 ## Roles and decisions
 
 Both core members can direct agents and accept results. Agents author changes and conduct technical
