@@ -11,7 +11,7 @@
 The classic Ramka (the Lovelace dashboard of custom cards, `dashboard.<lang>.yaml`) reads the notices hub
 in five places: a pill on the ambient pages, a button on the controls, a centre, a banner for attention
 `interrupt` and a full screen for attention `alarm`. The ladder: an alarm, acknowledged, becomes the
-banner; the banner, answered with Later, becomes the pill; a notice leaves when its cause ends. A home
+banner; the banner, answered with OK, becomes the pill; a notice leaves when its cause ends. A home
 without the hub sees the classic Ramka exactly as today.
 
 Placement test (`docs/PRINCIPLES.md`): Home Assistant has no surface that draws a notice by its attention
@@ -25,7 +25,7 @@ the `ramka` component's; the home keeps its policy, the hub's. No device, integr
 | One card, `custom:notices-card`, draws all five places | they share one reading of the hub and exclude each other (banner or pill, never both) |
 | The rules live in `components/ramka/cards/lib/notices.js`; `cards/ng/core/notices.js` becomes `export * from "../../lib/notices.js";` | the installer copies all of `cards/` into one version directory, and NG already imports `cards/lib/i18n.js`; one module instance, so one strings cache, serves NG and the classic cards. NG's files and tests keep their imports |
 | The centre lives in mode `controls`; the pill opens it by running `script.<p>_show_controls` | the controls' hold timer and its near rule already close an overlay there (the weather warnings list); no second idle timer |
-| The banner's Later sends `acknowledge`, not `snooze` | the owner's ladder lowers the banner to the pill; `snooze` hides a notice for 15 minutes and brings the banner back (SPEC-077 rule 5) |
+| The banner's button is OK and sends `acknowledge`, not `snooze` | the owner's ladder lowers the banner to the pill; `snooze` hides a notice for 15 minutes and brings the banner back (SPEC-077 rule 5) |
 | An acknowledgement lowers one level per receipt | the hub lowers an acknowledged alarm straight to `glance`, which skips the banner |
 | The wake is an automation of the Ramka's package | a page cannot wake a sleeping screen; `script.<p>_screen_on` can |
 
@@ -101,7 +101,7 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 | **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top left: one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
 | **Button** | mode `controls` (not on the plan) | top right: a bell and "Notices"; in the alert colour with the count of active notices, grey without a count when there is none | opens the centre |
 | **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
-| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, over the page: the first such notice's icon, title and body; "+N" for the other active notices | Later: `acknowledge`; Show: `open`; the text or "+N": as the pill |
+| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
 | **Full screen** | any mode, `ladder.alarm` not empty | over everything: the first such notice's title, body and start; "+N"; sound | Acknowledge: `acknowledge`; Show: `acknowledge`, then `open`. No Dismiss, no `act` action |
 
 - **The centre's lines.** Active and quiet lines of class `condition` whose own `attention` is not `alarm`
@@ -192,7 +192,7 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 ## Texts
 
 Notice texts come from the hub's strings file. The card's own are `card.notices.*` in `en`, `de`, `pl`:
-`centre`, `alerts`, `active`, `quiet`, `hidden`, `none`, `later`, `dismiss`, `restore`, `acknowledge`,
+`centre`, `alerts`, `active`, `quiet`, `hidden`, `none`, `later`, `ok`, `dismiss`, `restore`, `acknowledge`,
 `open`, `details`, `close`, `since`, `until`, `until_end`, `stale`, `respond_failed`, `respond_timeout`,
 `sound_off`, `page.{climate,air,plants,photos,status}`. German is Swiss Standard German. Polish puts a
 name or a number after a colon, so no form depends on gender or case: „Pokaż: {page}", „Alerty:
@@ -254,15 +254,20 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
 - Executing an `act` action from a surface; an `answer`. Changing the hub's strikes rule.
 - Ramka NG gaining a banner or an alarm. The Frame app's native side (sound, the alarm stream, a wake).
 - `presented` receipts: the classic Ramka sends none, so the daily cap does not count its banners
-  (open question 2). The preview dashboard. A producer of an `alarm` kind.
+  (a stated limit). The preview dashboard. A producer of an `alarm` kind.
 - The Ramka's own three kinds in a home without `ng`: `sensor.ramka_notices` is empty there (SPEC-078).
+
+## Deviations from the owner's brief
+
+1. The banner's button is OK and sends `acknowledge`: `snooze` would hide the notice for 15 minutes, not lower it.
+2. "Acknowledge lowers the alarm to the banner" needs the hub's change to one level per acknowledgement.
+3. Show again is a new response, `restore`; the strikes stay as counted. `responses` keeps it from a 0.1.0 hub.
+4. A red warning at `interrupt` raises the kind's ceiling: `weather.warning` revision 2, `weather` 0.5.0.
+5. The classic Ramka had no browser check: a second harness and `classic-*` cases in NG's runner stand in.
+6. The centre closes on the controls' idle timeout (it lives in mode `controls`), not on a timer of its own.
+7. No `presented` receipts: the cap would lower the banner just presented, so the cap does not count them.
+8. No `alarm` kind exists and none is invented; fixtures, the harness and a staging stub prove the full screen.
 
 ## Open questions
 
-1. The banner's Later (`acknowledge`: the pill until the cause ends) and the centre's Later (`snooze`:
-   hidden for 15 minutes) share one word. Keep it, or name the banner's button differently ("OK")?
-2. `presented`: the hub lowers every `interrupt` once the day's count reaches the cap, the one just
-   presented included, so a banner that reported itself could drop to the pill unanswered. Proposed for
-   the hub's next change: the cap does not lower a notice that has its own `presented` receipt. Accept
-   that until then the cap has no effect on the classic Ramka?
-3. Show on the full screen acknowledges first, since the alarm would cover the page it opens. Accept?
+None.

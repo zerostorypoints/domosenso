@@ -21,7 +21,7 @@
 - Body layers, attribute and z-index: `data-ramka-notices="top"` 9860, `data-ramka-notices="centre"` 9870, `data-ramka-notices="alarm"` 10010. Existing: music view 9800 and 9801, weather banner 9850, timer 9900, tap shield 9998, corners 9999. The notices button is inside the dashboard, `position: fixed; top: 14px; right: 16px; z-index: 6`.
 - Times: a pressed place waits 30 s (`PRESS_MS = 30000`), a failure is said for 6 s (`SAY_MS = 6000`), the centre opened from the pill waits 3 s for mode `controls`, `keep` runs at most once a second, one run of sound is 300 s.
 - Sizes: every button at least 44 px high; the weather banner's top is 16 px, 72 px under the pill, 96 px under the notice banner; in `beside` the warnings button is 72 px from the right edge.
-- Responses sent: centre Later `snooze`, Dismiss `dismiss`, Show again `restore`; banner Later `acknowledge`; full screen Acknowledge `acknowledge`. No place sends `presented`. No place offers an `act` action.
+- Responses sent: centre Later `snooze`, Dismiss `dismiss`, Show again `restore`; banner OK `acknowledge`; full screen Acknowledge `acknowledge`. No place sends `presented`. No place offers an `act` action.
 - Card text comes from `card.notices.*` through `cards/lib/i18n.js` (`createT`); `cards/no-literals.test.mjs` fails on a German or Polish literal in a card. Everything from Home Assistant is written with `textContent`, never `innerHTML`.
 - Texts, verbatim (`en` / `de` / `pl`), all under `card.notices`:
 
@@ -34,6 +34,7 @@
 | `hidden` | Hidden | Ausgeblendet | Ukryte |
 | `none` | Nothing needs attention | Nichts braucht Aufmerksamkeit | Nic nie wymaga uwagi |
 | `later` | Later | Später | Później |
+| `ok` | OK | OK | OK |
 | `dismiss` | Dismiss | Ausblenden | Odrzuć |
 | `restore` | Show again | Wieder anzeigen | Pokaż ponownie |
 | `acknowledge` | Acknowledge | Bestätigen | Potwierdź |
@@ -648,10 +649,10 @@ test("the centre in Polish", async () => {
 ### Task 6: The banner
 
 **Files:**
-- Modify: `components/ramka/cards/lib/notices-classic.js` (+ test), `components/ramka/cards/notices-card.js` (+ test), `components/ramka/UPGRADE.md`
+- Modify: `components/ramka/cards/lib/notices-classic.js` (+ test), `components/ramka/cards/notices-card.js` (+ test), `components/ramka/translations/{en,de,pl}.json` (`ok`), `components/ramka/UPGRADE.md`
 
 **Interfaces:**
-- Consumes: Task 1's `ladder`; Task 4's `topPlace`, `card.top`, `card.openCentre()`; Task 5's `pageOf`, `card.presses`, the keys `card.notices.later`, `card.notices.open`, `card.notices.page.*`.
+- Consumes: Task 1's `ladder`; Task 4's `topPlace`, `card.top`, `card.openCentre()`; Task 5's `pageOf`, `card.presses`, the keys `card.notices.open`, `card.notices.page.*`; its own key `card.notices.ok`.
 - Produces: `bannerView(ctx, hass, config) -> null | {item, more, page}` (`more`: the other items of `ladder.banner` and `ladder.pill`; `page`: `pageOf` or `null`); CSS hooks in `card.top`: `.banner`, `.banner .text`, `.banner .title`, `.banner .body`, `.banner .more`, `.banner .said`, `.banner [data-respond="acknowledge"]`, `.banner [data-open]`.
 
 - [ ] **Step 1: Write the failing tests.** In `lib/notices-classic.test.mjs` (import `bannerView`):
@@ -673,7 +674,7 @@ test("the banner: the first interrupt on the ambient pages, the rest counted", a
   In `notices-card.test.mjs`:
 
 ```js
-test("the banner replaces the pill; Later acknowledges; Show opens the page", async () => {
+test("the banner replaces the pill; OK acknowledges; Show opens the page", async () => {
   await loaded();
   const h = hass({ notices: [RED, CO2] });
   const card = mount(h);
@@ -681,11 +682,11 @@ test("the banner replaces the pill; Later acknowledges; Show opens the page", as
   assert.deepEqual([banner.hidden, card.top.querySelector(".pill").hidden], [false, true]);
   assert.deepEqual([banner.querySelector(".title").textContent, banner.querySelector(".body").textContent, banner.querySelector(".more").textContent],
     ["Severe thunderstorm", "Official weather warning: Severe thunderstorm.", "+1"]);
-  const later = banner.querySelector('[data-respond="acknowledge"]');
-  assert.equal(later.textContent, "Later");
-  later.click(); later.click();
+  const ok = banner.querySelector('[data-respond="acknowledge"]');
+  assert.equal(ok.textContent, "OK");
+  ok.click(); ok.click();
   assert.deepEqual(h.calls, [["script", "domosenso_notice_respond", { id: "weather.warning", response: "acknowledge", revision: 1, surface: "ramka" }]]);
-  assert.equal(later.disabled, true);
+  assert.equal(ok.disabled, true);
   banner.querySelector('[data-open="climate"]').click();
   assert.deepEqual(h.calls.at(-1), ["script", "ramka_notice_open", { page: "climate" }]);
   // Answered: the hub lowers it, the pill counts it.
@@ -699,7 +700,7 @@ test("a tap on the banner's text or its count opens the centre", async () => {
   card.top.querySelector(".banner .text").click();
   assert.deepEqual([h.calls.at(-1), card.centreOpen], [["script", "ramka_show_controls", {}], true]);
 });
-test("a rejected Later gives the button back and says so", async () => {
+test("a rejected OK gives the button back and says so", async () => {
   await loaded();
   const h = hass({ notices: [RED] });
   h.reply = () => Promise.reject(new Error("no"));
@@ -712,9 +713,9 @@ test("a rejected Later gives the button back and says so", async () => {
 ```
 
 - [ ] **Step 2: Run them.** `node --test components/ramka/cards/lib/notices-classic.test.mjs components/ramka/cards/notices-card.test.mjs` → the four new tests fail (`bannerView is not a function`, `.banner` is `null`).
-- [ ] **Step 3: Implement.** `bannerView` is `null` unless `topPlace` is `"banner"`. In the `top` layer: `div.banner` (`pointer-events: auto; position: fixed; top: 0; left: 0; right: 0; min-height: 72px`, the notice's severity colour as its border) with `ha-icon`, `div.text` (`.title`, `.body`, each one line with an ellipsis, `.said`), `button.more` (hidden when `more` is 0), `button[data-open]` (hidden without a page; text `card.notices.open` with the page's `card.notices.page.<id>`), `button[data-respond="acknowledge"]` (text `card.notices.later`). Later goes through `card.presses.press(item, "acknowledge")`; both buttons are disabled while `presses.busy(key)`.
+- [ ] **Step 3: Implement.** `bannerView` is `null` unless `topPlace` is `"banner"`. In the `top` layer: `div.banner` (`pointer-events: auto; position: fixed; top: 0; left: 0; right: 0; min-height: 72px`, the notice's severity colour as its border) with `ha-icon`, `div.text` (`.title`, `.body`, each one line with an ellipsis, `.said`), `button.more` (hidden when `more` is 0), `button[data-open]` (hidden without a page; text `card.notices.open` with the page's `card.notices.page.<id>`), `button[data-respond="acknowledge"]` (text `card.notices.ok`). OK goes through `card.presses.press(item, "acknowledge")`; both buttons are disabled while `presses.busy(key)`.
 - [ ] **Step 4: Run to pass.** The two files → pass; `npm test --silent` → pass.
-- [ ] **Step 5: Commit.** `git add components/ramka/cards/lib/notices-classic.js components/ramka/cards/lib/notices-classic.test.mjs components/ramka/cards/notices-card.js components/ramka/cards/notices-card.test.mjs components/ramka/UPGRADE.md` · `feat(ramka): the classic notice banner for attention interrupt (SPEC-080)`
+- [ ] **Step 5: Commit.** `git add components/ramka/cards/lib/notices-classic.js components/ramka/cards/lib/notices-classic.test.mjs components/ramka/cards/notices-card.js components/ramka/cards/notices-card.test.mjs components/ramka/translations components/ramka/UPGRADE.md` · `feat(ramka): the classic notice banner for attention interrupt (SPEC-080)`
 
 ### Task 7: The full screen and its sound
 
@@ -1095,7 +1096,7 @@ This task runs in a home's own repository (private; its `AGENTS.md` and `docs/HO
 
 - [ ] **Step 1: Render and deploy to staging**, and confirm hub mode: the notices button shows on the controls.
 - [ ] **Step 2: Shoot every state**, checking every layer on each screenshot, not only the changed one: no notice (ambient and controls); one notice; several; the centre open; the centre with a dismissed and a snoozed line, then Show again on each; the banner (a red warning posted to staging); the banner with the real music view playing; the alarm; the alarm over the ringing timer alarm; the alarm acknowledged (the banner, the timer alarm above it); the hub without the weather producer (the weather banner under the pill, the two buttons side by side); the hub removed (exactly as today's screenshots).
-- [ ] **Step 3: Answer on one screen, look at the other** where the home has two surfaces: Later on the banner, Acknowledge on the alarm, Dismiss and Show again in the centre.
+- [ ] **Step 3: Answer on one screen, look at the other** where the home has two surfaces: OK on the banner, Acknowledge on the alarm, Dismiss and Show again in the centre.
 - [ ] **Step 4: Commit the scenes** in the home's repository; leave staging as found.
 - [ ] **Step 5: The device, after staging and with the owner's go-ahead for that deploy:** sound after a page reload without a touch, in the Companion app's WebView and in Frame's; an `interrupt` and an `alarm` light a dark screen; an alarm keeps it lit and the screen sleeps again after it ends with nobody present.
 - [ ] **Step 6: Both installations.** Assess the server with the web app and the standalone tablet (the catalog's `docs/` checklist for feature parity in the ecosystem the home belongs to); record any gap, with its reason and next step, in the home's rollout record. Report: the screenshots, the overlaps, the device results, the gaps.
