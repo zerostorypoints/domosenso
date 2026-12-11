@@ -135,7 +135,7 @@ test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed
 
 test("the classic notice layers have their cases on their own harness", () => {
   const classic = matrix().filter((c) => c.name.startsWith("classic-"));
-  const states = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music", "centre-long", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
+  const states = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music", "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
   assert.deepEqual(classic.map((c) => c.name).sort(), states.flatMap((s) => CLASSIC_SIZES.map((z) => `classic-${s}-${z}`)).sort());
   assert.deepEqual(CLASSIC_SIZES, ["1100x720", "1280x800"]);
   for (const c of classic) {
@@ -147,7 +147,7 @@ test("the classic notice layers have their cases on their own harness", () => {
   assert.ok(matrix().filter((c) => !c.name.startsWith("classic-")).every((c) => !c.harness));
   assert.equal(selectCases(matrix(), ["classic"]).length, classic.length);
   // The weather family not the hub's: the beside states and the long centre over the weather button.
-  const noWeather = ["beside", "beside-banner", "beside-controls", "centre-long"];
+  const noWeather = ["beside", "beside-banner", "beside-controls", "centre-long", "centre-long-end"];
   for (const c of classic) {
     const strings = new URL(caseUrl("http://x", c)).searchParams.get("notices_strings");
     assert.equal(strings, noWeather.includes(c.query.state) ? "/components/ramka/cards/testing/notices-strings-no-weather.json" : null, c.name);

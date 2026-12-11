@@ -7,9 +7,12 @@ Newest first. Each entry says what changed and what a home that already runs the
 A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
 notices from the notices hub on the classic Ramka (SPEC-080). On the ambient pages a pill at the top
 left names the one active notice at attention `glance` by its icon and short text, or says "N alerts"
-for several; a tap brings up the controls and asks for the centre. On the controls a "Notices" button
-at the top right carries the count of active notices in the alert colour, grey without a count when
-nothing needs attention; beside the weather warnings button it shows only its bell. The pill draws in
+for several; a tap brings up the controls and asks for the centre. On the controls a 44 px bell button
+at the top right carries the count of active notices as a badge in the alert colour, grey without a
+count when nothing needs attention; it is this compact button with or without the weather warnings
+button beside it (a labelled one covered a header tile's text), and its accessible name says "Notices"
+and the count. The pill and the notice banner are opaque black, so a page title or the music view's
+logo under them does not show through. The pill draws in
 a layer of the page body (`data-ramka-notices="top"`, z-index 9860), above the music view and the
 weather banner, under the timer; the layers' order is `cards/lib/layers.js`. The card draws only in
 the hub mode of SPEC-078 (the hub's state, a numeric `kinds_index`, the strings of the card's language

@@ -32,16 +32,18 @@ test("the pill is the ambient pages' and gives way to the banner", async () => {
 });
 test("the button: on the controls in hub mode, grey without a count when nothing needs attention", async () => {
   await loaded();
-  assert.deepEqual(view(buttonView, hass({ mode: "controls" })), { count: 0, alert: false, compact: false });
-  assert.deepEqual(view(buttonView, hass({ mode: "controls", notices: [SMOKE, RED, CO2, { ...DRY, hub: { ...DRY.hub, hidden: true } }] })), { count: 3, alert: true, compact: false });
+  assert.deepEqual(view(buttonView, hass({ mode: "controls" })), { count: 0, alert: false });
+  assert.deepEqual(view(buttonView, hass({ mode: "controls", notices: [SMOKE, RED, CO2, { ...DRY, hub: { ...DRY.hub, hidden: true } }] })), { count: 3, alert: true });
   assert.equal(view(buttonView, hass({ notices: [CO2] })), null);
   const plan = { ...CONFIG, hide_when: [{ entity: "input_boolean.ramka_controls_plan", state: "on" }] };
   assert.equal(view(buttonView, hass({ mode: "controls", extra: { "input_boolean.ramka_controls_plan": { state: "on", attributes: {} } } }), plan), null);
 });
-test("the button is compact beside the weather warnings button", async () => {
-  restore(); restore = stubFetch({ en: { "climate-air": STRINGS.en["climate-air"] } });
+test("the button's view is the same with or without the weather warnings button beside it", async () => {
   await loaded();
-  assert.equal(view(buttonView, hass({ mode: "controls", notices: [CO2] })).compact, true);
+  const replaced = view(buttonView, hass({ mode: "controls", notices: [CO2] }));
+  clearStrings(); restore(); restore = stubFetch({ en: { "climate-air": STRINGS.en["climate-air"] } });
+  await loaded();
+  assert.deepEqual([replaced, view(buttonView, hass({ mode: "controls", notices: [CO2] }))], [{ count: 1, alert: true }, { count: 1, alert: true }]);
 });
 test("outside hub mode every view is empty", async () => {
   for (const h of [hass({ notices: [CO2] }), hass({ notices: [CO2], mode: "controls" })]) for (const fn of [pillView, buttonView]) assert.equal(view(fn, h), null);

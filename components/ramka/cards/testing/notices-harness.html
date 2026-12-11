@@ -8,18 +8,19 @@
   The classic Ramka's notice layers in a real browser (SPEC-080), for tools/ramka_ng_browser_check.mjs
   (cases classic-<state>-<W>x<H>). Serve the repository root over http (ES modules) and open
     components/ramka/cards/testing/notices-harness.html?state=<state>[&size=<W>x<H>][&notices_strings=<path>]
-  A black page of the window's size with a block standing for the ambient page; in it the real
+  A black page of the window's size with a block standing for the ambient page (a page title at the top
+  left, as the real ambient pages have, and a clock); in it the real
   notices-card, weather-banner-card, weather-warnings-card and timer-status-card over a fake hass
   (testing/notices-fixtures.mjs, testing/weather-fixtures.mjs), with the dashboard's config keys.
-  Stand-ins: the HiFiSync music view (a body div with data-ramka-hifisync at LAYERS.music) in
-  banner-music and alarm-outage, the tap shield (data-ramka-shield, transparent, inset 0,
+  Stand-ins: the HiFiSync music view (a body div with data-ramka-hifisync at LAYERS.music, its logo at
+  the top left) in banner-music and alarm-outage, the tap shield (data-ramka-shield, transparent, inset 0,
   LAYERS.shield) in alarm, the pause corner (bottom right, 72 px, LAYERS.corners) always, ha-icon (a
   ring of --mdc-icon-size, so the icons take their place as in Home Assistant) and the timer's
   WebSocket call (a snapshot with the Kitchen timer ringing in the alarm-timer and alarm-acked states,
   else none). notices_strings: the hub's strings (default the served /local/domosenso/notices/<lang>.json,
-  which cover weather; the beside states and centre-long pass notices-strings-no-weather.json).
+  which cover weather; the beside states and centre-long[-end] pass notices-strings-no-weather.json).
 
-  States: none, one, many, button-none, centre, centre-hidden, centre-pl, centre-long, banner,
+  States: none, one, many, button-none, centre, centre-hidden, centre-pl, centre-long, centre-long-end, banner,
   banner-music, alarm, alarm-timer, alarm-acked, alarm-outage, beside, beside-banner, beside-controls,
   legacy (the table in SCENES below).
 
@@ -27,8 +28,11 @@
   title: "OK", or "ERR: ..." for a logged error, the strings or a notices layer missing, an element the
   state names that is not the topmost at its point (document.elementFromPoint, followed into shadow
   roots; a pair of layers is hit-tested at a point both cover), an element that must be hidden and
-  shows or is missing, a weather card showing where the hub's strings cover weather, a centre that is
-  not opaque or whose line rests in the bottom 72 px once scrolled to its end, a body layer off its
+  shows or is missing, a weather card showing where the hub's strings cover weather, a pill or notice
+  banner that is not opaque (the page title or the music logo under it would show through), a notices
+  button that is not 44 px wide, a centre that is not opaque, whose line rests in the bottom 72 px at
+  rest or once scrolled to its end, whose Close is not topmost at rest and at the end, or whose scroll
+  cue (.list.more) is wrong (shown at rest when the list scrolls, none at its end), a body layer off its
   z-index (LAYERS), a visible text cut off (wider than its box without text-overflow: ellipsis, cut at
   the bottom, or past the screen's edge), or a visible button under 44 px high.
 -->
@@ -40,6 +44,8 @@
   .page .clock { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; font-size: 140px;
     font-weight: 200; color: rgba(255,255,255,.8); }
   .page .date { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; font-size: 28px; color: rgba(255,255,255,.6); }
+  .page .title { position: absolute; top: 18px; left: 24px; font-size: 34px; font-weight: 500; color: rgba(255,255,255,.85); }
+  [data-ramka-hifisync] .logo { position: absolute; top: 20px; left: 24px; font-size: 30px; font-weight: 700; letter-spacing: .08em; color: #fff; }
   [data-ramka-hifisync] { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: linear-gradient(135deg, #3a1c71, #1a2a6c); font-size: 48px; color: rgba(255,255,255,.7); }
   [data-ramka-corner] { position: fixed; right: 0; bottom: 0; width: 72px; height: 72px; outline: 1px dashed rgba(255,255,255,.35); outline-offset: -1px; }
@@ -70,7 +76,7 @@
 </script>
 </head>
 <body>
-<div class="page"><div class="clock">10:30</div><div class="date">Friday, 11 December</div></div>
+<div class="page"><div class="title">Climate in the living room</div><div class="clock">10:30</div><div class="date">Friday, 11 December</div></div>
 <div data-ramka-corner aria-hidden="true"></div>
 <script type="module">
   const finish = (extra = []) => {
@@ -124,6 +130,9 @@
       // More lines than the screen holds (the list scrolls), the weather button under the open centre.
       "centre-long": { notices: [LONG_BANNER, CO2, room("kitchen", "Kitchen", 1310), room("hall", "Hall", 1250), room("bedroom", "Bedroom", 1290),
         room("office", "Office", 1330), DRY, plant("basil", "Basil", 9), plant("ivy", "Ivy", 11)], mode: "controls", centre: true },
+      // The same, left scrolled to the list's end for its screenshot (centre-long's is at rest).
+      "centre-long-end": { notices: [LONG_BANNER, CO2, room("kitchen", "Kitchen", 1310), room("hall", "Hall", 1250), room("bedroom", "Bedroom", 1290),
+        room("office", "Office", 1330), DRY, plant("basil", "Basil", 9), plant("ivy", "Ivy", 11)], mode: "controls", centre: true, end: true },
       // The centre open, then the alarm raised over it and over the tap shield.
       alarm: { before: [RED], notices: [SMOKE, RED], mode: "controls", centre: true, shield: true },
       "alarm-timer": { notices: [LONG_ALARM, RED], mode: "controls", timer: true },
@@ -173,6 +182,10 @@
       music.setAttribute("data-ramka-hifisync", "");
       music.style.zIndex = String(LAYERS.music);
       music.textContent = "Music view";
+      const logo = document.createElement("div");
+      logo.className = "logo";
+      logo.textContent = "HIFISYNC";
+      music.append(logo);
       document.body.append(music);
     }
     // The tap shield (corner-taps-card): transparent, over the whole screen.
@@ -256,12 +269,14 @@
       if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0)
         out.push(`${label} overlap (${Math.round(r.left)}..${Math.round(r.right)} and ${Math.round(s.left)}..${Math.round(s.right)})`);
     };
+    const wide44 = (label, el) => { if (shown(el) && Math.abs(el.getBoundingClientRect().width - 44) > 0.5) out.push(`${label}: ${Math.round(el.getBoundingClientRect().width)} px wide, not 44 (compact)`); };
     const topPx = (label, el, want) => { if (shown(el) && Math.abs(el.getBoundingClientRect().top - want) > 1) out.push(`${label}: top ${Math.round(el.getBoundingClientRect().top)} px, not ${want}`); };
 
     const pill = inLayer("top", ".pill"), banner = inLayer("top", ".banner"), veil = inLayer("alarm", ".veil");
     const ack = inLayer("alarm", '[data-respond="acknowledge"]');
     const button = notices.shadowRoot.querySelector(".button");
-    const backdrop = inLayer("centre", ".backdrop"), panel = inLayer("centre", ".panel");
+    const backdrop = inLayer("centre", ".backdrop"), panel = inLayer("centre", ".panel"), list = inLayer("centre", ".list");
+    const close = inLayer("centre", ".close");
     const weatherBanner = weatherLayer?.shadowRoot?.querySelector(".banner");
     const weatherButton = warnings.shadowRoot.querySelector(".open");
     const timerVeil = timerLayer?.shadowRoot?.querySelector(".veil");
@@ -286,6 +301,7 @@
       hidden(".banner", banner);
     } else if (state === "button-none") {
       top("notices-card's button", button);
+      wide44("notices-card's button", button);
       if (button?.classList.contains("alert")) out.push("the button is .alert with no notice");
     } else if (isCentre) {
       top("the centre's panel", panel);
@@ -293,30 +309,44 @@
       if (alpha(bg) !== 1) out.push(`the centre's backdrop is not opaque (${bg})`);
       over("the centre over the notices button", backdrop, button);
       // The weather button where it shows (centre-long), else its place beside the notices button.
-      if (state === "centre-long") over("the centre over the weather button", backdrop, weatherButton);
+      // centre-long: where the weather button shows. Elsewhere: where it would stand beside the notices
+      // button (an expected point, not a measured one).
+      if (state.startsWith("centre-long")) over("the centre over the weather button", backdrop, weatherButton);
       else top("the centre over the weather button's place", backdrop, [W - 72 - 80, 36]);
       if (state === "centre-hidden") {
         const again = inLayer("centre", '[data-respond="restore"]');
         again?.scrollIntoView({ block: "nearest" });
         top("the centre's Show again", again);
       }
-      if (state === "centre-long" && !(panel.scrollHeight > panel.clientHeight + 1)) out.push("centre-long: the list does not scroll");
+      const scrolls = list.scrollHeight > list.clientHeight + 1;
+      if (state.startsWith("centre-long") && !scrolls) out.push(`${state}: the list does not scroll`);
       // At rest and scrolled to its end: no visible part of a line in the bottom 72 px (the timer's sound
-      // button and the pause corner stay above the centre there), and the last line's buttons take a tap.
-      const lines = [...panel.querySelectorAll(".line")];
+      // button and the pause corner stay above the centre there), Close stays topmost (the header does
+      // not scroll), the cue shows while more lines follow and not at the end, and at the end the last
+      // line's buttons take a tap.
+      const lines = [...list.querySelectorAll(".line")];
       const band = (where) => {
-        const p = panel.getBoundingClientRect();
+        const p = list.getBoundingClientRect();
         for (const line of lines) {
           const r = line.getBoundingClientRect();
           const top = Math.max(r.top, p.top), bottom = Math.min(r.bottom, p.bottom);
           if (bottom > top && bottom > H - 72 + 0.5) out.push(`centre line "${line.querySelector(".title")?.textContent.slice(0, 24)}" in the bottom 72 px ${where} (${Math.round(top)}..${Math.round(bottom)})`);
         }
       };
-      panel.scrollTop = 0;
+      // The browser sends its scroll event with the next rendered frame, which headless Chrome under the
+      // runner's virtual time may not render: the event is sent here as the browser would.
+      const scrollTo = async (y) => { list.scrollTop = y; list.dispatchEvent(new Event("scroll")); await frame(); };
+      await scrollTo(0);
       band("at rest");
-      panel.scrollTop = panel.scrollHeight;
+      top("the centre's Close at rest", close);
+      if (list.classList.contains("more") !== scrolls) out.push(`the scroll cue at rest is ${list.classList.contains("more") ? "shown" : "missing"}`);
+      await scrollTo(list.scrollHeight);
       band("scrolled to the end");
+      top("the centre's Close at the end", close);
+      if (list.classList.contains("more")) out.push("the scroll cue shows at the list's end");
       for (const b of lines.at(-1)?.querySelectorAll("button") ?? []) top(`the last line's "${b.textContent}"`, b);
+      // The screenshot: at rest (what a person sees first), or at the end for centre-long-end.
+      await scrollTo(scene.end ? list.scrollHeight : 0);
     } else if (state === "banner" || state === "banner-music") {
       top("the top layer's banner", banner);
       hidden(".pill", pill);
@@ -367,13 +397,21 @@
     } else if (state === "beside-controls") {
       top("weather-warnings-card's button", weatherButton);
       top("notices-card's compact button", button);
-      if (!button?.classList.contains("compact")) out.push("the notices button is not compact");
+      wide44("notices-card's button", button);
       apart("the weather button and the notices button", weatherButton, button);
     } else if (state === "legacy") {
       top("the weather banner", weatherBanner);
       topPx("the weather banner", weatherBanner, 16);
       for (const n of ["top", "centre", "alarm"]) for (const el of layer(n)?.shadowRoot?.children ?? []) if (el.localName !== "style") hidden(`${n} layer's ${name(el)}`, el);
       hidden("notices-card's button", button);
+    }
+
+    // The pill and the notice banner are opaque: the page title and the music view's logo under them
+    // must not show through.
+    for (const [label, el] of [["the pill", pill], ["the notice banner", banner]]) {
+      if (!shown(el)) continue;
+      const bg = getComputedStyle(el).backgroundColor;
+      if (alpha(bg) !== 1) out.push(`${label} is not opaque (${bg})`);
     }
 
     // The body layers at their z-index.

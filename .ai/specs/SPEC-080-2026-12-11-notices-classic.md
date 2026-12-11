@@ -99,10 +99,10 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 
 | place | shown while | shows | taps |
 |---|---|---|---|
-| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top left: one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
-| **Button** | mode `controls` (not on the plan) | top right: a bell and "Notices"; in the alert colour with the count of active notices, grey without a count when there is none | opens the centre |
+| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top left, opaque black: one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
+| **Button** | mode `controls` (not on the plan) | top right, always compact (44 px): a bell with the count of active notices as a badge, in the alert colour; grey without a count when there is none; its accessible name "Notices" and the count | opens the centre |
 | **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
-| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
+| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, opaque black, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
 | **Full screen** | any mode, `ladder.alarm` not empty; also through a hub outage (below) | over everything: the first such notice's title, body and start; "+N"; sound | Acknowledge: `acknowledge`; Show: `acknowledge`, then `open`; both wait while the press does. No Dismiss, no `act` action |
 
 - **The centre's lines.** Active and quiet lines of class `condition` whose own `attention` is not `alarm`
@@ -113,6 +113,13 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   names the sheet `warnings` (a window event `domosenso-ramka-sheet`, `{sheet: "warnings"}`; the centre
   closes and `weather-warnings-card` opens its list, so the list of every official warning stays
   reachable). Stale notices and `because` reasons are marked as in NG.
+- **Layout.** The title and Close stay at the top; only the list scrolls, and while more lines follow
+  its lower end fades into the backdrop (as Ramka NG's centre). An active line's chip takes the
+  notice's severity colour as the banner does: `critical` red, `warning` amber, `info` neutral (another
+  severity red); quiet and hidden lines grey. The centre's colours are pinned, white on black, whatever
+  Home Assistant's theme; so are the pill's and the banner's.
+- **The button is always compact**, with or without the weather warnings button beside it: on a real
+  controls view a labelled button covered a header tile's text.
 - **Closing.** The centre closes by its Close button, by Show and Details, and when the mode leaves
   `controls` (the controls' idle timeout, a swipe). Every tap in it runs `keep`, at most once a second.
   Opened from the pill, it waits up to 3 s for the mode to reach `controls`.
@@ -160,8 +167,7 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   button is hidden; its list opens only by Details.
 - **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays, at 16 px from
   the top with no pill or notice banner, 72 px under the pill, 96 px under the notice banner; the warnings
-  button stays, 72 px from the right edge, and the notices button beside it is compact (bell and count,
-  44 px). Both weather cards get the keys `notices` and `notices_strings` to decide this; the preview
+  button stays, 72 px from the right edge, left of the notices button (compact, 44 px, as everywhere). Both weather cards get the keys `notices` and `notices_strings` to decide this; the preview
   dashboard renders neither those keys nor `notices-card` and is unchanged.
 
 ## Layers
@@ -247,9 +253,12 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
   `tools/ramka_ng_browser_check.mjs` gains cases on a second harness, `cards/testing/notices-harness.html`:
   the real `notices-card`, `timer-status-card` and the two weather cards over a fake hass, and a stand-in
   for the music view at its z-index. Cases `classic-<state>` at 1100x720 and 1280x800: `none`, `one`,
-  `many`, `button-none`, `centre`, `centre-hidden`, `centre-pl`, `banner`, `banner-music`, `alarm`,
-  `alarm-timer`, `alarm-acked`, `alarm-outage`, `beside`, `beside-controls`, `legacy`. Each fails when the element the case
-  names is not the topmost at its centre point, a text is cut without an ellipsis, or a button is under 44 px.
+  `many`, `button-none`, `centre`, `centre-hidden`, `centre-pl`, `centre-long`, `centre-long-end`, `banner`,
+  `banner-music`, `alarm`, `alarm-timer`, `alarm-acked`, `alarm-outage`, `beside`, `beside-banner`,
+  `beside-controls`, `legacy`. Each fails when the element the case names is not the topmost at its centre
+  point, a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
+  the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
+  end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
   hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing

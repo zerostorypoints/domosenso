@@ -25,7 +25,9 @@
 // music view, the tap shield and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state>
 // one of CLASSIC_STATES. Each fails when an element its state names is not the topmost at its point
 // (every pair of layers that can meet, hit-tested where both cover), an element that must be hidden
-// shows or is missing, a centre line rests in the bottom 72 px, a text is cut off (sideways without an
+// shows or is missing, the pill or the notice banner is not opaque, the notices button is not the
+// compact 44 px one, a centre line rests in the bottom 72 px, the centre's Close is not topmost at rest
+// and scrolled to the end, its scroll cue is wrong, a text is cut off (sideways without an
 // ellipsis, at the bottom, or past the screen's edge), a button is under 44 px high, or the page
 // logged an error.
 import http from "node:http";
@@ -50,11 +52,11 @@ export const CENTRE_SIZES = ["1100x680", "820x1180"];
 // The classic notice layers' scenes: the wall tablet's WebView and the 1280x800 tablet.
 export const CLASSIC_SIZES = ["1100x720", "1280x800"];
 export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
-  "centre-long", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
+  "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
 // The hub's strings without a weather entry: the weather cards stand beside the notices. The beside
-// states and centre-long (the weather button under the open centre) use them.
+// states and centre-long[-end] (the weather button under the open centre) use them.
 const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
-const NO_WEATHER_STATES = new Set(["beside", "beside-banner", "beside-controls", "centre-long"]);
+const NO_WEATHER_STATES = new Set(["beside", "beside-banner", "beside-controls", "centre-long", "centre-long-end"]);
 export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 

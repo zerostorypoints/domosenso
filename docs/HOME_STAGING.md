@@ -214,10 +214,11 @@ The classic Ramka's notice layers (SPEC-080) have their cases in the same runner
 1100x720 and 1280x800 (`node tools/ramka_ng_browser_check.mjs --out <dir> --only classic`):
 
 - `classic-none`, `classic-one`, `classic-many`: no notice, the pill with one and with two;
-- `classic-button-none`: the controls' button, grey;
+- `classic-button-none`: the controls' button, grey, compact;
 - `classic-centre`, `classic-centre-hidden`, `classic-centre-pl`, `classic-centre-long`: the centre with
   its parts, with two hidden lines and Show again, in Polish, and with more lines than the screen holds
-  over the weather button;
+  over the weather button; `classic-centre-long-end` the same scrolled to the list's end (the others'
+  screenshots are at rest, what a person sees first);
 - `classic-banner`, `classic-banner-music`: the notice banner, and with a long title over the music view;
 - `classic-alarm`: the full screen raised over an open centre and the tap shield;
 - `classic-alarm-timer`: the full screen with a long title over the ringing timer;
@@ -226,14 +227,17 @@ The classic Ramka's notice layers (SPEC-080) have their cases in the same runner
   is out of date, without Show;
 - `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
   notices, the weather banner 72 px under the pill and 96 px under the notice banner, the weather button
-  beside the compact notices button;
+  beside the notices button (compact, as in every state);
 - `classic-legacy`: no hub, the weather banner as before, no notice layer.
 
 Each case fails when the hub's strings or a notices layer are missing; an element its state names is not
 the topmost at its point (`document.elementFromPoint`, followed into shadow roots), each pair of layers
 that can meet hit-tested at a point both cover; an element that must be hidden shows or is missing; a
 weather card shows where the hub's strings cover weather; two places that must stand apart overlap; the
-centre is not opaque, or a line of it rests in the bottom 72 px once scrolled to its end; a body layer is
+pill or the notice banner is not opaque (the page's title stand-in, and in the music states the music
+view's logo, sit under them); the notices button is not 44 px wide; the centre is not opaque, a line of
+it rests in the bottom 72 px at rest or once scrolled to its end, its Close is not topmost at rest and
+at the end, or its scroll cue is shown at the end or missing at rest while the list scrolls; a body layer is
 off its z-index; a visible text is cut off (sideways without an ellipsis, at the bottom, or past the
 screen's edge); a visible button is under 44 px high; or the page logged an error.
 
@@ -244,8 +248,10 @@ The page has stand-ins, and the scenes prove nothing about what they replace:
   integration, its claims or its sound;
 - the tap shield, the HiFiSync music view and the pause corner are plain divs at their z-index
   (`LAYERS`): not `corner-taps-card`'s gestures or HiFiSync's own view and tabs;
-- the page is a block with a clock, not the Ramka's pages and Home Assistant's dashboard, and its fonts
-  are the browser's.
+- the page is a block with a title and a clock, not the Ramka's pages and Home Assistant's dashboard,
+  and its fonts are the browser's; the page's clock (`Date`) is pinned to one moment, so times repeat;
+- in the centre states without the weather button (all but `centre-long`), the point checked for "the
+  centre over the weather button" is where that button would stand, not a measured button.
 
 They stand in for neither the staging scenes of a real home nor the device checks of sound and wake.
 

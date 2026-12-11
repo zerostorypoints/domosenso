@@ -5,14 +5,15 @@
 //     none at `interrupt`: top left, one notice by its icon and short text, several as "N alerts".
 //     A tap runs `keep` (the controls come up) and asks for the centre.
 //   - Banner: on the ambient pages while a notice at attention `interrupt` is active, instead of the pill:
-//     full width at the top (72 px), bordered in the notice's severity colour: its icon, title and body,
+//     full width at the top (72 px), opaque black, bordered in the notice's severity colour: its icon, title and body,
 //     "+N" for the other active notices, Show {page} when this screen has the page, and OK. OK sends
 //     `acknowledge` (the hub lowers the notice one level: it becomes the pill) and waits for the hub as a
 //     centre line does (card.presses); Show runs `open`; a tap on the text or on "+N" acts as the pill.
-//   - Button: on the controls (mode `controls`, not while `hide_when` holds, the plan): top right, a
-//     bell and "Notices"; with the count of active notices in the alert colour, grey and without a
-//     count when nothing needs attention. Compact (no text) beside the weather warnings button, while
-//     the weather component's notices are not the hub's yet. A tap opens the centre.
+//   - Button: on the controls (mode `controls`, not while `hide_when` holds, the plan): top right, 44 px,
+//     the bell with the count of active notices as a badge, in the alert colour; grey and without a
+//     count when nothing needs attention. Always this compact one, with or without the weather warnings
+//     button beside it: a labelled button covered a header tile's text on a real controls view. Its
+//     accessible name carries the label and the count. A tap opens the centre.
 //   - Centre: while it is open and the mode is `controls`, full screen: the hub's notices in three parts
 //     (lib/notices-centre.js). Later (`snooze`), Dismiss (`dismiss`) and Show again (`restore`) go
 //     through the hub's script; a pressed line's buttons wait for the hub (card.presses). Show {page}
@@ -76,6 +77,8 @@ const ALERT = '#ff6b5f';
 // Opened from the pill, the centre waits this long for the mode to reach `controls`.
 const WAIT_MS = 3000;
 const GREY = 'var(--secondary-text-color,#9e9e9e)';
+// The pill's and the banner's text on their opaque black: pinned, whatever Home Assistant's theme.
+const WHITE = '#fff', DIM = '#9e9e9e';
 // The banner's border and icon by the notice's severity; any other severity: the alert colour.
 const SEVERITY = {critical: ALERT, warning: '#ffb74d', info: '#64b5f6'};
 const severityColour = (severity) => (typeof severity === 'string' && Object.hasOwn(SEVERITY, severity) ? SEVERITY[severity] : ALERT);
@@ -93,25 +96,25 @@ const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
   .pill{pointer-events:auto;position:fixed;top:16px;left:16px;min-height:44px;max-width:calc(50vw - 32px);
     box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;
-    background:rgba(0,0,0,.72);border:2px solid currentColor;color:${ALERT};
+    background:#000;border:2px solid currentColor;color:${ALERT};
     font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden}
   .pill[hidden],.count[hidden]{display:none}
-  .pill .text{overflow:hidden;text-overflow:ellipsis;color:var(--primary-text-color,#fff)}
+  .pill .text{overflow:hidden;text-overflow:ellipsis;color:${WHITE}}
   .banner{pointer-events:auto;position:fixed;top:0;left:0;right:0;min-height:72px;box-sizing:border-box;
-    display:flex;align-items:center;gap:16px;padding:10px 20px;background:rgba(0,0,0,.86);
+    display:flex;align-items:center;gap:16px;padding:10px 20px;background:#000;
     border-bottom:3px solid currentColor;color:${ALERT}}
   .banner[hidden],.banner .said[hidden],.banner .body[hidden],.banner button[hidden]{display:none}
   .banner ha-icon{--mdc-icon-size:32px}
   .banner .text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;cursor:pointer;
-    color:var(--primary-text-color,#fff)}
+    color:${WHITE}}
   .banner .title,.banner .body,.banner .said{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .banner .title{font-size:22px;font-weight:600}
-  .banner .body{font-size:17px;color:var(--secondary-text-color,#9e9e9e)}
+  .banner .body{font-size:17px;color:${DIM}}
   .banner .said{font-size:17px;color:${ALERT}}
   .banner button{flex:none;min-height:44px;padding:0 18px;border-radius:999px;border:0;
-    background:rgba(255,255,255,.14);color:var(--primary-text-color,#fff);font-size:18px;white-space:nowrap}
+    background:rgba(255,255,255,.14);color:${WHITE};font-size:18px;white-space:nowrap}
   .banner .more{padding:0 14px;background:transparent;border:2px solid currentColor;color:inherit;font-weight:600}
-  .banner [data-respond]{min-width:88px;background:var(--primary-text-color,#fff);color:#000;font-weight:600}
+  .banner [data-respond]{min-width:88px;background:${WHITE};color:#000;font-weight:600}
   .banner button:disabled{opacity:.5;cursor:default}
   .count{min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};box-sizing:border-box;
     text-align:center;color:#000;font-weight:600}
@@ -155,18 +158,15 @@ const ALARM_STYLE = `<style>
 const OWN_STYLE = `<style>
   :host{position:fixed;top:14px;right:16px;z-index:6}
   button{font:inherit;cursor:pointer}
-  .button{display:flex;align-items:center;gap:10px;height:44px;min-height:44px;padding:0 16px;border-radius:999px;
-    background:rgba(0,0,0,.72);border:2px solid currentColor;color:${GREY};font-size:20px;white-space:nowrap}
+  .button{position:relative;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+    width:44px;height:44px;min-height:44px;padding:0;border-radius:999px;
+    background:rgba(0,0,0,.72);border:2px solid currentColor;color:${GREY}}
   .button.alert{color:${ALERT}}
-  .button.compact{position:relative;width:44px;padding:0;justify-content:center}
-  .button.compact .label{display:none}
-  .button.compact .count{position:absolute;top:-8px;right:-10px;font-size:15px;line-height:22px}
   .button[hidden],.count[hidden]{display:none}
-  .label{color:var(--primary-text-color,#fff)}
-  .count{min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};box-sizing:border-box;
-    text-align:center;color:#000;font-weight:600}
+  .count{position:absolute;top:-8px;right:-10px;min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};
+    box-sizing:border-box;text-align:center;color:#000;font-size:15px;line-height:22px;font-weight:600}
   ha-icon{--mdc-icon-size:26px;flex:none}
-</style><button type="button" class="button" hidden><ha-icon icon="mdi:bell"></ha-icon><span class="label"></span><span class="count" hidden></span></button>`;
+</style><button type="button" class="button" hidden><ha-icon icon="mdi:bell"></ha-icon><span class="count" hidden></span></button>`;
 
 class NoticesCard extends HTMLElement {
   constructor() {
@@ -478,9 +478,7 @@ class NoticesCard extends HTMLElement {
     button.hidden = !b;
     if (b) {
       button.classList.toggle('alert', b.alert);
-      button.classList.toggle('compact', b.compact);
       const label = t(hass, 'card.notices.centre');
-      button.querySelector('.label').textContent = label;
       button.setAttribute('aria-label', b.count ? `${label} (${b.count})` : label);
       const count = button.querySelector('.count');
       count.hidden = !b.count;

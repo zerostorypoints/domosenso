@@ -15,7 +15,8 @@
 //                                             page when this screen has it (pageOf), else null
 //   alarmView(ctx, hass, config)              null | {item, more, page}: the first notice at `alarm`, in any
 //                                             mode; more: the other notices at `alarm`; its page as the banner's
-//   buttonView(ctx, hass, config)             null | {count, alert, compact}
+//   buttonView(ctx, hass, config)             null | {count, alert}; the button is always the compact one
+//                                             (bell, count as a badge), with or without the weather button
 //   pageOf(item, hass, config) -> string|null the item's page when the screens of config.screens have it
 //                                             and it has a name (pageLabel)
 //   pageLabel(page, hass, config) -> string|null  card.notices.page.<id>, else the screen's own label
@@ -41,7 +42,7 @@ import en from '../../translations/en.json' with { type: 'json' };
 import de from '../../translations/de.json' with { type: 'json' };
 import pl from '../../translations/pl.json' with { type: 'json' };
 import {createT, language} from './i18n.js';
-import {hubMode, hubStrings, whenStrings, ladder, weatherPlace, canRestore} from './notices.js';
+import {hubMode, hubStrings, whenStrings, ladder, canRestore} from './notices.js';
 import {allHold} from './weather-warnings.js';
 
 export const t = createT({en, de, pl});
@@ -113,7 +114,7 @@ export function buttonView(ctx, hass, config = {}) {
   if (config.hide_when && allHold(hass, config.hide_when)) return null;
   const {alarm, banner, pill} = ladder(ctx);
   const count = alarm.length + banner.length + pill.length;
-  return {count, alert: count > 0, compact: weatherPlace(ctx) === 'beside'};
+  return {count, alert: count > 0};
 }
 
 // The ids of the pages this screen has: the attribute `screens` of config.screens, a list of

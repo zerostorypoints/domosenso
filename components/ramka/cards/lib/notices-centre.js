@@ -4,10 +4,16 @@
 // line (its reasons, since when, "data out of date" when stale, until when for a hidden line), what a
 // press said (a failure or a timeout, lib/notices-classic.js pressesOf), then its buttons
 // (lineButtons): Show {page}, Details, Later, Dismiss, Show again.
-// The list scrolls in an area that ends 72 px above the screen's bottom: the timer's sound button and
-// the pause corner stay above the centre there, so no line may rest under them (SPEC-080, Layers).
+// The panel ends 72 px above the screen's bottom: the timer's sound button and the pause corner stay
+// above the centre there, so no line may rest under them (SPEC-080, Layers). In it the header (title
+// and Close) stays in place and only the list scrolls; while the list can scroll further down its lower
+// end fades into the backdrop (class `more`, moreBelow), as Ramka NG's centre does. Each active line's
+// chip takes its notice's severity colour (critical red, warning amber, info neutral; another severity:
+// red, as the banner), quiet and hidden lines grey. Colours are pinned: white on black whatever Home
+// Assistant's theme.
 //
 //   centreOf(root, api) -> {update(), destroy()}
+//   moreBelow(el) -> boolean   el (the list) can scroll further down
 //     root  where the centre draws (the shadow root of the card's centre layer)
 //     api   {ctx(), hass(), config(), presses, close(), keep(), open(page), sheet(name)}
 //
@@ -19,41 +25,54 @@ import {centreParts} from './notices.js';
 import {lineButtons, pageOf, pageLabel} from './notices-classic.js';
 import {formatDate} from './i18n.js';
 
-const ALERT = '#ff6b5f';
+const ALERT = '#ff6b5f', AMBER = '#ffb74d', WHITE = '#fff', DIM = '#9e9e9e';
+// The chip's severities; any other severity draws as critical, as the banner's colour does.
+const SEVERITIES = new Set(['info', 'warning', 'critical']);
 const PARTS = ['active', 'quiet', 'hidden'];
 const RESPOND = {snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
 
 const STYLE = `<style>
   button{font:inherit;cursor:pointer}
-  .backdrop{pointer-events:auto;position:fixed;inset:0;background:#000;color:var(--primary-text-color,#fff)}
+  .backdrop{pointer-events:auto;position:fixed;inset:0;background:#000;color:${WHITE}}
   .backdrop[hidden],.none[hidden],.said[hidden],.body[hidden]{display:none}
-  .panel{box-sizing:border-box;height:calc(100% - 72px);overflow-y:auto;padding:24px 32px 16px;max-width:1100px;margin:0 auto}
-  header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+  .panel{box-sizing:border-box;height:calc(100% - 72px);display:flex;flex-direction:column;overflow-y:hidden;
+    padding:24px 32px 0;max-width:1100px;margin:0 auto}
+  header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px}
+  .list{flex:1;min-height:0;overflow-y:auto;padding-bottom:16px}
+  .list.more::after{content:"";position:sticky;bottom:0;display:block;height:72px;margin-top:-72px;
+    background:linear-gradient(to bottom,transparent,#000 85%);pointer-events:none}
   h2{margin:0;font-size:30px;font-weight:600}
   .close{min-height:44px;padding:0 20px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px}
   section + section{margin-top:22px}
-  .pt{font-size:18px;font-weight:600;color:var(--secondary-text-color,#9e9e9e);padding-bottom:6px}
+  .pt{font-size:18px;font-weight:600;color:${DIM};padding-bottom:6px}
   .line{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid rgba(255,255,255,.12)}
   .pt + .line{border-top:0}
   .chip{flex:none;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;
-    background:rgba(255,107,95,.18);color:${ALERT}}
-  section[data-part="quiet"] .chip,section[data-part="hidden"] .chip{background:rgba(255,255,255,.1);color:var(--secondary-text-color,#9e9e9e)}
+    background:rgba(255,255,255,.1);color:${DIM}}
+  .line[data-severity="warning"] .chip{background:rgba(255,183,77,.18);color:${AMBER}}
+  .line[data-severity="critical"] .chip{background:rgba(255,107,95,.18);color:${ALERT}}
+  section[data-part="quiet"] .line .chip,section[data-part="hidden"] .line .chip{background:rgba(255,255,255,.1);color:${DIM}}
   .chip ha-icon{--mdc-icon-size:28px}
   .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
   .title{font-size:22px;font-weight:600}
-  .body,.meta{font-size:17px;color:var(--secondary-text-color,#9e9e9e)}
+  .body,.meta{font-size:17px;color:${DIM}}
   .meta:empty{display:none}
-  .stale{color:var(--primary-text-color,#fff);font-weight:600}
+  .stale{color:${WHITE};font-weight:600}
   .said{font-size:17px;color:${ALERT}}
   .buttons{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
   .buttons button{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.14);
     color:inherit;font-size:18px;white-space:nowrap}
   .buttons button:disabled{opacity:.5;cursor:default}
-  .none{padding:48px 0;text-align:center;font-size:22px;color:var(--secondary-text-color,#9e9e9e)}
+  .none{padding:48px 0;text-align:center;font-size:22px;color:${DIM}}
 </style><div class="backdrop" hidden><div class="panel" role="dialog" aria-modal="true">
   <header><h2></h2><button type="button" class="close"></button></header>
-  <div class="parts"></div><div class="none" hidden></div>
+  <div class="list"><div class="parts"></div><div class="none" hidden></div></div>
 </div></div>`;
+
+// The list can scroll further down (half a pixel is the end: a zoomed screen scrolls in fractions).
+export function moreBelow(el) {
+  return !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 1;
+}
 
 // "08:00" today, "Fri 08:00" on another day: the card's language, the hub's time zone; "" without a time.
 export function whenText(hass, iso, now = new Date()) {
@@ -96,6 +115,8 @@ const setText = (node, text) => { if (node.textContent !== text) node.textConten
 
 function updateLine(line, api, ctx, item, part) {
   const hass = api.hass(), config = api.config(), presses = api.presses;
+  const severity = SEVERITIES.has(item.notice?.severity) ? item.notice.severity : 'critical';
+  if (line.node.dataset.severity !== severity) line.node.dataset.severity = severity;
   if (item.icon) { if (line.icon.getAttribute('icon') !== item.icon) line.icon.setAttribute('icon', item.icon); }
   else line.icon.removeAttribute('icon');
   setText(line.title, item.title || item.label || '');
@@ -161,6 +182,11 @@ function order(parent, nodes, from = 0) {
 export function centreOf(root, api) {
   root.innerHTML = STYLE;
   const panel = root.querySelector('.panel');
+  const list = root.querySelector('.list');
+  const cue = () => list.classList.toggle('more', moreBelow(list));
+  list.addEventListener('scroll', cue, {passive: true});
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(cue) : null;
+  resize?.observe(list);
 
   const onClick = (e) => {
     const target = e.target;
@@ -233,9 +259,12 @@ export function centreOf(root, api) {
       none.hidden = PARTS.some((p) => parts[p].length);
       setText(none, none.hidden ? '' : ctx.t('card.notices.none'));
       panel.setAttribute('aria-label', ctx.t('card.notices.centre'));
+      cue();
     },
     destroy() {
       root.removeEventListener('click', onClick);
+      list.removeEventListener('scroll', cue);
+      resize?.disconnect();
     },
   };
 }

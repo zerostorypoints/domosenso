@@ -467,7 +467,7 @@
       "close": "Schliessen",
       "since": "seit {time}",
       "until": "bis {time}",
-      "until_end": "Ausgeblendet, bis es vorbei ist",
+      "until_end": "Ausgeblendet, bis das Problem vorbei ist",
       "stale": "Daten veraltet",
       "respond_failed": "Antwort nicht gesendet",
       "respond_timeout": "Keine Antwort vom Mitteilungsdienst",

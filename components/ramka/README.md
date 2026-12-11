@@ -958,6 +958,12 @@ without it, nothing.
 | banner, top | mode `ambient`, a notice at `interrupt` | OK (`acknowledge`: the notice becomes the pill), Show {page} |
 | full screen | any mode, a notice at `alarm` | Acknowledge (`acknowledge`: it becomes the banner), Show {page} (acknowledges first) |
 
+- The pill and the banner are opaque black, so a page title or the music view's logo under them does not
+  show through. The button is always compact (44 px, the bell with the count as a badge), with or without
+  the weather warnings button beside it; its accessible name says "Notices" and the count. In the centre
+  the title and Close stay while the list scrolls, a fade at its lower end says more lines follow, and an
+  active line's chip takes the notice's severity colour (critical red, warning amber, info neutral). Their
+  text is white whatever Home Assistant's theme.
 - Show {page} calls `script.<prefix>_notice_open` with the page: it leaves the controls (hold timer
   cancelled, the music face off, mode `ambient`) and calls `script.<prefix>_screen_show`, only while the
   tablet shows the classic Ramka and only for a page among the `screens` of `sensor.<prefix>_screen`.

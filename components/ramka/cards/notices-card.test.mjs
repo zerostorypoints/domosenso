@@ -55,9 +55,10 @@ test("the button on the controls: grey without a count, in the alert colour with
   const card = mount(hass({ mode: "controls" }));
   const button = card.shadowRoot.querySelector(".button");
   assert.deepEqual([button.hidden, button.classList.contains("alert"), button.querySelector(".count").hidden], [false, false, true]);
-  assert.equal(button.textContent.trim(), "Notices");
+  assert.equal(button.getAttribute("aria-label"), "Notices");
   card.hass = hass({ mode: "controls", notices: [CO2, DRY] });
   assert.deepEqual([button.classList.contains("alert"), button.querySelector(".count").textContent], [true, "2"]);
+  assert.equal(button.getAttribute("aria-label"), "Notices (2)");
   button.click();
   assert.equal(card.centreOpen, true);
   card.hass = hass({ notices: [CO2] });
@@ -172,30 +173,23 @@ test("the button keeps the controls up, once a second", async () => {
   button.click(); button.click();
   assert.deepEqual(h.calls, [["script", "ramka_show_controls", {}]]);
 });
-test("the button is compact exactly beside the weather warnings button", async () => {
-  await loaded();
-  const card = mount(hass({ mode: "controls", notices: [CO2] }));
-  assert.equal(card.shadowRoot.querySelector(".button").classList.contains("compact"), false);
-  clearStrings(); restore(); restore = stubFetch({ en: { "climate-air": STRINGS.en["climate-air"] } });
-  await loaded();
-  card.hass = hass({ mode: "controls", notices: [CO2] });
-  assert.equal(card.shadowRoot.querySelector(".button").classList.contains("compact"), true);
-});
-// Found in the browser (classic-beside-controls): the count was black on black, and the compact
-// button, 86 px wide with its count, ran under the weather button 72 px from the right edge.
-test("the button's count is readable; compact, it is 44 px wide with the count on the bell", async () => {
-  await loaded();
-  const card = mount(hass({ mode: "controls", notices: [CO2] }));
-  const count = card.shadowRoot.querySelector(".button .count");
-  const cs = getComputedStyle(count);
-  assert.notEqual(cs.backgroundColor, "currentcolor");
-  assert.notEqual(cs.backgroundColor, cs.color);
-  clearStrings(); restore(); restore = stubFetch({ en: { "climate-air": STRINGS.en["climate-air"] } });
-  await loaded();
-  card.hass = hass({ mode: "controls", notices: [CO2] });
-  const button = card.shadowRoot.querySelector(".button");
-  assert.equal(getComputedStyle(button).width, "44px");
-  assert.equal(getComputedStyle(button.querySelector(".count")).position, "absolute");
+// Found in a home's staging: on a real controls view the labelled button covered a header tile's text.
+// The ruling (SPEC-080): the button is always the compact one, with or without the weather button.
+test("the button is always compact: 44 px, the bell, the count as a badge; its name carries label and count", async () => {
+  for (const files of [STRINGS, { en: { "climate-air": STRINGS.en["climate-air"] } }]) {
+    clearStrings(); restore(); restore = stubFetch(files);
+    await loaded();
+    const card = mount(hass({ mode: "controls", notices: [CO2] }));
+    const button = card.shadowRoot.querySelector(".button");
+    assert.equal(getComputedStyle(button).width, "44px");
+    assert.equal(button.querySelector(".label"), null);
+    assert.equal(button.querySelector("ha-icon").getAttribute("icon"), "mdi:bell");
+    const count = button.querySelector(".count");
+    assert.deepEqual([count.textContent, getComputedStyle(count).position], ["1", "absolute"]);
+    assert.notEqual(getComputedStyle(count).backgroundColor, getComputedStyle(count).color);
+    assert.equal(button.getAttribute("aria-label"), "Notices (1)");
+    document.body.replaceChildren();
+  }
 });
 test("the button's taps and swipes are its own", async () => {
   await loaded();
@@ -316,7 +310,29 @@ test("the meta line: reasons, since when, stale; a hidden line without an end", 
   const meta = line(card, RED.id).querySelector(".meta");
   assert.equal(meta.textContent, "Red warning · since 07:00 · data out of date");
   assert.equal(meta.querySelector(".stale").textContent, "data out of date");
-  assert.match(line(card, CO2.id).querySelector(".meta").textContent, /Hidden until it ends$/);
+  assert.match(line(card, CO2.id).querySelector(".meta").textContent, /Hidden until the problem clears$/);
+});
+// Found in a home's staging: every active line's chip was red, an info notice too. It follows the
+// severity as the banner does: critical red, warning amber, info neutral; quiet and hidden lines grey.
+test("the chip's colour follows the severity", async () => {
+  const quiet = { ...RED, id: "weather.quiet", hub: { ...RED.hub, attention: "silent" } };
+  const card = await open(hass({ mode: "controls", notices: [RED, CO2, DRY, { ...SMOKE, attention: "glance", hub: { ...SMOKE.hub, attention: "glance" }, severity: "dire" }, quiet] }));
+  const chip = (key) => getComputedStyle(line(card, key).querySelector(".chip")).color;
+  assert.deepEqual([line(card, RED.id).dataset.severity, line(card, CO2.id).dataset.severity, line(card, DRY.id).dataset.severity, line(card, SMOKE.id).dataset.severity],
+    ["critical", "warning", "info", "critical"]);
+  const [red, amber, grey] = [chip(RED.id), chip(CO2.id), chip(DRY.id)];
+  assert.equal(new Set([red, amber, grey]).size, 3);
+  assert.equal(chip("weather.quiet"), grey);
+});
+// Found in a home's staging: the Polish line read unfinished ("Ukryte, dopóki nie minie").
+test("a hidden line without an end reads as a whole sentence in Polish and German", async () => {
+  const hidden = { ...CO2, hub: { ...CO2.hub, hidden: true, hidden_until: null } };
+  restore(); restore = stubFetch({ ...STRINGS, de: STRINGS.en });
+  for (const [lang, want] of [["pl", /Ukryte, dopóki problem nie ustąpi$/], ["de", /Ausgeblendet, bis das Problem vorbei ist$/]]) {
+    const card = await open(hass({ mode: "controls", lang, notices: [hidden] }));
+    assert.match(line(card, CO2.id).querySelector(".meta").textContent, want);
+    document.body.replaceChildren();
+  }
 });
 test("the centre is a modal dialog, shown only in hub mode", async () => {
   await loaded();
@@ -805,6 +821,19 @@ test("a new episode of an alarm is not held by the last one's Acknowledge", asyn
   card.alarm.querySelector('[data-respond="acknowledge"]').click();
   card.hass = hass({ notices: [{ ...SMOKE, since: "2026-12-11T09:30:00+01:00" }] });
   assert.equal(card.alarm.querySelector('[data-respond="acknowledge"]').disabled, false);
+});
+// Found in a home's staging: the page's title and the music view's logo showed through the pill and
+// the banner and collided with the notice's text.
+test("the pill and the banner are opaque black and keep their borders; their text is pinned white", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [CO2] }));
+  const css = card.top.querySelector("style").textContent;
+  for (const [sel, border] of [["pill", /border:2px solid currentColor/], ["banner", /border-bottom:3px solid currentColor/]]) {
+    const rule = css.match(new RegExp(`\\.${sel}\\{([^}]*)\\}`))[1];
+    assert.match(rule, /background:#000(;|$)/, sel);
+    assert.match(rule, border, sel);
+  }
+  assert.doesNotMatch(css, /var\(--primary-text-color/);
 });
 test("the centre covers the controls: its backdrop is opaque", async () => {
   const card = await open(hass({ mode: "controls", notices: [CO2] }));
