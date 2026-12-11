@@ -7,6 +7,8 @@
 // Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
 // updates only those whose state objects changed. A new size, route or mode updates them all.
 import { makeContext } from "./core/context.js";
+import { hubStrings, loadStrings } from "./core/notices.js";
+import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
 import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
@@ -119,7 +121,24 @@ class RamkaApp extends HTMLElement {
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
+    this._maybeLoadNotices(hass);
     this._render(prev);
+  }
+
+  // The notices strings of the card's language, again whenever the hub's kinds_index changes; drawn
+  // once they arrive (core/notices.js: hub mode needs them).
+  _maybeLoadNotices(hass) {
+    const { url, version } = hubStrings({ config: this._config, hass, lang: language(hass) });
+    const key = url ? `${url}\n${version}` : null;
+    if (key === this._noticesKey) return;
+    this._noticesKey = key;
+    if (!key) return;
+    loadStrings(url, version).then((strings) => {
+      if (this._noticesKey !== key) return;
+      // A failed load is asked for again at a later update (loadStrings fetches again after a minute).
+      if (!strings) { this._noticesKey = null; return; }
+      if (this._hass) this._render(this._hass, { force: true });
+    });
   }
 
   // Leaving the screen for its start page (/ramka-start-<lang>/<screen>, config `start_path`), which

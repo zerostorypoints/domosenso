@@ -4,6 +4,8 @@ import "../testing/dom-env.mjs";
 import { registerPage, clearPages, pageOf } from "./shell/pages.js";
 import { registerSheet, clearSheets } from "./shell/sheets.js";
 import "./ramka-app.js";
+import { clearStrings, hubMode } from "./core/notices.js";
+import { makeContext } from "./core/context.js";
 
 // The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
 const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
@@ -593,4 +595,36 @@ test("a page entity's change leaves the header and the rail markup alone", () =>
   app.hass = changed(app._hass, "sensor.p", "2");
   assert.equal($(app, ".top h1"), top);
   assert.equal($(app, ".rail"), rail);
+});
+
+test("the notices strings: loaded for the hub's kinds_index, again when it changes, and drawn once they arrive", async () => {
+  clearStrings();
+  const real = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async (u) => { fetched.push(String(u)); return { ok: true, json: async () => ({ ramka: {} }) }; };
+  try {
+    const config = { ...CONFIG, notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
+      notices_strings: "/local/domosenso/notices/<lang>.json" };
+    const hub = (index) => st(0, { notices: [], dropped: [], kinds_index: index });
+    const hass = hassOf({ over: { "sensor.domosenso_notices": hub(7) } });
+    const app = appOf(hass, config);
+    const before = pages.ambient.updates;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(fetched, ["/local/domosenso/notices/en.json?v=7"]);
+    assert.ok(pages.ambient.updates > before, "drawn again once the strings arrive");
+    const ctxOf = (h) => makeContext({ hass: h, config, navigate() {}, openSheet() {}, size: { w: 1180, h: 820 } });
+    assert.equal(hubMode(ctxOf(hass)), true);
+    app.hass = changed(hass, "input_text.r_page", "home");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(fetched.length, 1, "the same index: no new fetch");
+    const next = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": hub(8) } };
+    app.hass = next;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(fetched.slice(1), ["/local/domosenso/notices/en.json?v=8"]);
+    app.hass = hassOf();                                   // no hub: nothing fetched
+    assert.equal(fetched.length, 2);
+  } finally {
+    globalThis.fetch = real;
+    clearStrings();
+  }
 });
