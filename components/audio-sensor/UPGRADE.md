@@ -9,6 +9,8 @@ A board may name itself with `label`; several boards can then share a Home Assis
 select's options, `sensor.music_source`'s state and the helper names use the label, which defaults
 to the area. Additive: `sensor.music_source` gets attribute `area`, `sensor.<id_prefix>_spl_offset`
 attribute `label`. The render error `duplicate area` is now `duplicate label`.
+`sensor.<id_prefix>_spl_offset` also gets attribute `spectrum`, the entity id of that board's
+spectrum sensor (SPEC-079 Amendment 1); a consumer finds a board's offset by it.
 
 ### What a home does
 

@@ -306,6 +306,7 @@ template:
           component: audio-sensor
           area: [[ b.area | yaml ]]
           label: [[ b.tag | yaml ]]
+          spectrum: [[ b.spectrum | yaml ]]
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.[[ b.prefix ]]_spl_calibrated', 'on') }}"
 [%- endfor %]

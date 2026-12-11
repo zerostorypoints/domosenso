@@ -103,6 +103,7 @@ template:
           component: audio-sensor
           area: "Living room"
           label: "Living room"
+          spectrum: "sensor.living_room_audio_sensor_living_room_spectrum"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.living_room_spl_calibrated', 'on') }}"
       - name: "Kids' room SPL offset"
@@ -115,6 +116,7 @@ template:
           component: audio-sensor
           area: "Kids' room"
           label: "Kids' room"
+          spectrum: "sensor.kids_room_audio_sensor_kids_room_spectrum"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.kids_room_spl_calibrated', 'on') }}"
       # The music sensor, under names that do not depend on the room. Each alias looks up the board

@@ -138,6 +138,15 @@ def test_offset_sensor_per_board(demo):
     assert "input_number.kids_room_spl_offset" in sensor["state"]
 
 
+def test_offset_sensor_names_its_spectrum(tmp_path):
+    # SPEC-079 Amendment 1: a consumer finds a board's offset by the board's spectrum entity.
+    inputs = demo_inputs()
+    inputs["sensors"][0]["entities"] = {"spectrum": "sensor.lounge_spectrum"}
+    found = templates(render(tmp_path, inputs))
+    assert found["audio_sensor_living_room_spl_offset"]["attributes"]["spectrum"] == "sensor.lounge_spectrum"
+    assert found["audio_sensor_kids_room_spl_offset"]["attributes"]["spectrum"] == KIDS
+
+
 def test_offset_sensor_carries_the_boards_calibrated_flag(demo):
     """room-meter-card drops its "estimated" note only for an offset entity with `calibrated: true`."""
     sensor = templates(demo)["audio_sensor_kids_room_spl_offset"]
