@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://domosenso.example/schemas/report.schema.json",
+  "title": "Domosenso command report (the one document `domosenso <command> --json` prints)",
+  "description": "What the command printed as text, as data: every output line in order, then the last line as `result` and `reason`. The document is one object, never a list; the exit code is 0 for `ok` and 1 for `FAIL`. Which lines and `data` a command gives is in docs/COMPATIBILITY.md.",
+  "type": "object",
+  "required": ["lines", "result"],
+  "properties": {
+    "lines": {
+      "description": "One item per output line, in the order printed: the line's words, the first being its kind (`add packages/a.yaml` is [\"add\", \"packages/a.yaml\"]). A field can hold spaces; joined with single spaces the fields give the text line. The closing `ok` or `FAIL <reason>` is not among them.",
+      "type": "array",
+      "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+    },
+    "data": {
+      "description": "Structured results, only in this document and only when the command has some. A list of objects for most commands (`deploy`: one object with `plan`; `verify`: one with `failed`); `discover` gives one object instead.",
+      "oneOf": [
+        {"type": "array", "minItems": 1, "items": {"type": "object"}},
+        {"type": "object"}
+      ]
+    },
+    "result": {"enum": ["ok", "FAIL"]},
+    "reason": {"description": "The text after `FAIL`; present exactly when `result` is `FAIL`.", "type": "string"}
+  },
+  "if": {"properties": {"result": {"const": "FAIL"}}, "required": ["result"]},
+  "then": {"required": ["reason"]},
+  "else": {"not": {"required": ["reason"]}},
+  "additionalProperties": {
+    "description": "A command may add top-level keys of its own (`recommend --from-ha`: `scan`)."
+  }
+}

@@ -204,7 +204,22 @@ uv run --project ~/path/to/domosenso domosenso status
 ```
 
 Describe your Home Assistant as the `production` target in `domosenso.yaml` (SSH host, container,
-config path, URL, token file). Rendered packages load only through
+config path, URL, token file), then test what you wrote; it only reads:
+
+```bash
+uv run --project ~/path/to/domosenso domosenso check-target production
+```
+
+It prints `ok api`, `ok ssh`, `ok config`, `ok docker` and ends with `ok`, or stops at the first
+check that fails with `FAIL <reason>`. `normalised url <from> -> <to>`: write the second value as
+`url:`. `FAIL docker needs a password`: the deploy runs unattended, so the docker command must not
+ask. The lines before it are the fix for your host: `sudoers <rule>` is the rule to add on the host
+(a file under `/etc/sudoers.d/`, edited with `visudo -f`; it names docker's full path, a rule for
+`docker` alone does not match) and `docker: <value>` is what to write as `docker:`. `init` takes the
+same answers as options (`--target production --host <user@host> --container <name> --config <dir>
+--url <url> --token-file <file> [--docker <command>]`), writes the target and runs these checks.
+
+Rendered packages load only through
 `homeassistant: packages: !include_dir_named packages`: copy your `configuration.yaml` from Home
 Assistant into `home-assistant/configuration.yaml`, add that line if it is missing, and the deploy
 carries it from then on (`secrets.yaml` and `.storage/` stay where they are). Then:
@@ -216,6 +231,9 @@ uv run --project ~/path/to/domosenso domosenso deploy production --apply --confi
 uv run --project ~/path/to/domosenso domosenso verify production --baseline before.json
 uv run --project ~/path/to/domosenso domosenso rollback production                      # if needed
 ```
+
+`verify` waits for Home Assistant to finish starting and, right after a deploy, gives entities up to
+180 seconds to come back before it reports them (`--settle <seconds>` for a longer window).
 
 `deploy --plan` lists what would change, and files on your HA that the home repository does not know
 about ("orphans"); decide each before `--apply`. The deploy backs up what it replaces and restores it
