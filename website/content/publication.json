@@ -201,6 +201,17 @@
       ]
     },
     {
+      "id": "watchdog",
+      "version": "0.1.0",
+      "tag": "watchdog/0.1.0",
+      "commit": "f7063be116adde39a6d41784cc475a8666a99a9a",
+      "limitations": [
+        "Not field-tested: no home is recorded yet; checked on Home Assistant 2026.9.2. Its four notice kinds are experimental (revision 1) and can still change.",
+        "Shows nothing on its own: it needs the notices hub, component notices 0.1.0, which has no page on this site yet. Ramka NG reads the hub from Ramka 0.41.0.",
+        "Not covered: an integration that failed to set up or a Repairs issue (templates cannot read config entry states), a binary battery sensor, and notifications off the wall, which the hub’s policy decides. A sensor that went silent shortly before a restart and was not yet remembered is judged from the start, so frequent restarts delay its notice."
+      ]
+    },
+    {
       "id": "weather",
       "version": "0.4.0",
       "tag": "weather/0.4.0",

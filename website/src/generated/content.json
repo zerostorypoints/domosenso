@@ -2051,6 +2051,114 @@
       }
     },
     {
+      "outcome": "Find out when a sensor stops reporting, stays unavailable or runs low on battery, instead of trusting a reading that quietly froze.",
+      "categories": [
+        "utilities"
+      ],
+      "hardware": "none",
+      "ui": "consumer",
+      "deviceIds": [],
+      "views": [],
+      "setup": [
+        "Install the notices hub (component notices 0.1.0) first: the watchdog only produces notices, and the hub is what screens read. On a Ramka, Ramka NG 0.41.0 or later shows them in its notice centre.",
+        "Before adding it, read what the defaults judge and set ignore and silent.rules. Phones and tablets are often unavailable while off or away: ignore: [{integration: mobile_app}]. A sensor that reports rarely needs a rule, for example a plant sensor’s battery read over Bluetooth once a day: {integration: xiaomi_ble, device_class: battery, after: 26}.",
+        "Add it with domosenso add watchdog@0.1.0, then render and deploy: Home Assistant gets packages/watchdog.yaml with sensor.watchdog_notices, kept out of the Recorder. A full pass runs at every start of Home Assistant and then every 60 minutes by default.",
+        "List in watch the entities that mean the system is broken, each with its ok state, such as a Bluetooth receiver’s scanning sensor that must stay on; they are judged every 5 minutes. After the first day, look at the notices and tune the inputs."
+      ],
+      "id": "watchdog",
+      "version": "0.1.0",
+      "sourceCommit": "f7063be116adde39a6d41784cc475a8666a99a9a",
+      "evidencePaths": [
+        "components/watchdog/component.yaml",
+        "components/watchdog/README.md",
+        "components/watchdog/UPGRADE.md"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Silent",
+            "headline": "A sensor stopped reporting",
+            "detail": "A sensor with a state class whose last reading is older than its limit (after, 6 hours by default) raises one notice for its device, though it still shows its last value. A binary sensor is judged silent only when a rule names it.",
+            "values": [
+              {
+                "label": "Device",
+                "value": "Balcony plant sensor"
+              },
+              {
+                "label": "Last reading",
+                "value": "27 h ago"
+              },
+              {
+                "label": "Notice",
+                "value": "Stopped reporting"
+              }
+            ],
+            "level": 80
+          },
+          {
+            "label": "Unavailable",
+            "headline": "Unavailable for more than 6 hours",
+            "detail": "Entities that stay unavailable longer than unavailable_after are grouped per device, at most 12 listed. Unknown counts only for entities the home lists in unknown.",
+            "values": [
+              {
+                "label": "Device",
+                "value": "Hall motion sensor"
+              },
+              {
+                "label": "Entities",
+                "value": "3 unavailable"
+              },
+              {
+                "label": "For",
+                "value": "7 h"
+              }
+            ],
+            "level": 60
+          },
+          {
+            "label": "Battery low",
+            "headline": "A battery below 15 %",
+            "detail": "A numeric battery sensor below battery_below raises a notice for its device. The notice leaves at the next pass after the battery is replaced.",
+            "values": [
+              {
+                "label": "Device",
+                "value": "Bedroom window contact"
+              },
+              {
+                "label": "Battery",
+                "value": "12 %"
+              },
+              {
+                "label": "Limit",
+                "value": "15 %"
+              }
+            ],
+            "level": 12
+          },
+          {
+            "label": "Watched",
+            "headline": "A health signal out of its good state",
+            "detail": "An entity listed in watch that stays out of its ok state for its after (10 minutes by default) is reported within 5 minutes after that, as a warning or, where the home says so, as critical.",
+            "values": [
+              {
+                "label": "Signal",
+                "value": "Bluetooth receiver not scanning"
+              },
+              {
+                "label": "State",
+                "value": "off"
+              },
+              {
+                "label": "For",
+                "value": "12 min"
+              }
+            ],
+            "level": 40
+          }
+        ]
+      }
+    },
+    {
       "outcome": "Use a Home Assistant forecast to show wind strength and add official regional warnings.",
       "categories": [
         "climate",
