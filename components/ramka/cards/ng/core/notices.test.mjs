@@ -287,3 +287,27 @@ test("the demo fixture: the rendered config's keys, the hub's notices and the ca
     FILES["/local/domosenso/notices/pl.json"] = PL;
   }
 });
+
+test("while a newer index's strings load, the last loaded strings stay in use; a URL never loaded is legacy", async () => {
+  const url = "/local/domosenso/notices/en.json";
+  const v7 = await loadStrings(url, 7);
+  let release;
+  const NEXT = { ...EN, ramka: { ...EN.ramka, "notice.charger.title": "Tablet off its charger" } };
+  globalThis.fetch = (u) => { fetched.push(String(u)); return new Promise((r) => { release = () => r({ ok: true, json: async () => NEXT }); }); };
+  const pending = loadStrings(url, 8);
+  assert.equal(stringsNow(url, 8), v7, "the last loaded strings while 8 loads");
+  assert.equal(hubMode(ctxOf([CO2], { index: 8 })), true, "no flicker to legacy while 8 loads");
+  release();
+  assert.deepEqual(await pending, NEXT);
+  assert.equal(stringsNow(url, 8), NEXT);
+  // Never loaded: legacy, also while loading.
+  const never = "/local/domosenso/notices/pl.json";
+  globalThis.fetch = () => new Promise(() => {});
+  loadStrings(never, 8);
+  assert.equal(stringsNow(never, 8), null);
+  assert.equal(hubMode(ctxOf([CO2], { lang: "pl", index: 8 })), false);
+  // A failed newer load is legacy mode (SPEC-078: a failed load is legacy mode).
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  assert.equal(await loadStrings(url, 9), null);
+  assert.equal(stringsNow(url, 9), null);
+});

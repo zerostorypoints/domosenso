@@ -5,7 +5,8 @@
 // {<component id>: {"notice.<name>.<title|body|short>": text}}, written by the CLI's notices index.
 //
 //   loadStrings(url, version) -> Promise<object|null>   once per (url, version); null on any failure
-//   stringsNow(url, version) -> object|null             what loadStrings has, without fetching
+//   stringsNow(url, version) -> object|null             what loadStrings has, without fetching; while that
+//                                                       version loads, the last loaded strings
 //   stringsUrl(ctx) -> string|null                      notices_strings with the card's language
 //   hubStrings(ctx) -> {url, version}                   what the app loads when kinds_index changes
 //   hubMode(ctx) -> boolean                             the hub's state, a numeric kinds_index, the strings
@@ -68,7 +69,18 @@ export function loadStrings(url, version) {
   return entry.promise;
 }
 
-export const stringsNow = (url, version) => (url ? STRINGS.get(keyOf(url, version))?.value ?? null : null);
+// The strings of (url, version); while that version is still loading, the URL's last strings that
+// did load, so a new kinds_index does not flip the pill to legacy items and back. A version not
+// asked for, a failed one, or a URL never loaded: null.
+export function stringsNow(url, version) {
+  if (!url) return null;
+  const entry = STRINGS.get(keyOf(url, version));
+  if (!entry) return null;
+  if (entry.value || entry.failedAt != null) return entry.value;
+  let last = null;
+  for (const [key, e] of STRINGS) if (e.value && key.startsWith(`${url}\n`)) last = e.value;
+  return last;
+}
 
 export function stringsUrl(ctx) {
   const path = ctx?.config?.notices_strings;
