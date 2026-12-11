@@ -188,6 +188,22 @@ The notices hub (SPEC-077) has no card, so it has no scenes; its evidence is
 `tools/notices-hub-check.py`, which drives it in a running Home Assistant. A surface that draws notices
 starts its scenes with the first producer and the first view that shows them.
 
+Ramka NG's notice centre (SPEC-078) has its scenes in the catalog's browser check
+(`node tools/ramka_ng_browser_check.mjs --out <dir> --only centre,header-hub,warnings-sheet,ambient-hub`),
+each at 1100x680 and 820x1180 with a fictional hub:
+
+- `centre-hub-{night,day}`, `centre-hub-pl-night`, `centre-legacy-{night,day}`: the centre open in hub
+  mode (three active notices from three components, one with a long title, one stale; one quiet; one
+  hidden), in Polish, and in legacy mode;
+- `centre-hub-pressed`: a line right after a tap on Later, its buttons disabled;
+- `warnings-sheet-hub`: the weather notice tapped, the `warnings` sheet with the wind and two warnings;
+- `header-hub-{one,many,bell}`: the pill with one and with several notices, the bell with only a hidden
+  one; `ambient-hub-many`: Ambient with several notices and no bell.
+
+On the top layer (an open sheet, else the header) every case fails a text cut off without its ellipsis,
+a sheet scrolling sideways, a button under the touch size (`--h-ctl`) or covered by another layer, and
+two parts of a row overlapping. The screenshots are not committed: open each one after the run.
+
 ## Stop or remove this preview
 
 ```sh
