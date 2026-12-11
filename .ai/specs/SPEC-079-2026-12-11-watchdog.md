@@ -1,6 +1,6 @@
 # SPEC-079: watchdog, the home's sensors checked and reported as notices
 
-- **Status:** draft, 2026-12-11, awaiting the maintainer's approval.
+- **Status:** approved 2026-12-11 (the maintainer, open questions left at the defaults written here).
 - **Source:** the maintainer, 2026-12-11: "a watchdog that runs every check of the available sensors,
   for example every 24 hours, and sends whatever is wrong to the notice centre". He chose a separate
   component over extending the Ramka's on-screen health (SPEC-075, amendment 1). Builds on
