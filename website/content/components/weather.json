@@ -31,8 +31,8 @@
     "Update Weather before Ramka. Ramka adds wind details and the warning controls when the corresponding Home Assistant entities are available."
   ],
   "id": "weather",
-  "version": "0.3.0",
-  "sourceCommit": "4c8c5418b9904e9d2de3d5b986eba2eca8edcc2e",
+  "version": "0.4.0",
+  "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
   "evidencePaths": [
     "components/weather/component.yaml"
   ],
