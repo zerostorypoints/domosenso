@@ -490,6 +490,7 @@ def test_a_notice_without_an_id_is_named_by_a_question_mark(tmp_path):
     assert details(notice_diffs(tmp_path, s)) == ["sensor.plants_notices: ?: kind plants.gone not in the index",
                                                   "sensor.plants_notices: ?: class fault, index says action"]
 
+
 # --- waiting for the restart to finish (SPEC-055, #49) -----------------------------------------
 
 
