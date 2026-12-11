@@ -139,7 +139,7 @@ def test_offset_sensor_per_board(demo):
 
 
 def test_offset_sensor_names_its_spectrum(tmp_path):
-    # SPEC-079 Amendment 1: a consumer finds a board's offset by the board's spectrum entity.
+    # SPEC-080 Amendment 1: a consumer finds a board's offset by the board's spectrum entity.
     inputs = demo_inputs()
     inputs["sensors"][0]["entities"] = {"spectrum": "sensor.lounge_spectrum"}
     found = templates(render(tmp_path, inputs))
