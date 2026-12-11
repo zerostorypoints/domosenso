@@ -116,7 +116,9 @@ Static, during every render that writes the package (a failure stops the render 
   - a managed package setting a recorder scalar that `domosenso.yaml` also sets is an error;
   - managed packages' `exclude` lists are read into every check below and into `traffic`, each
     attributed to its component (`excluded by <rule> (component <id>)`). A home rule repeating
-    one is reported as `dup <rule> (component <id>)`, not an error.
+    one is reported as `dup <rule> (component <id>)`, not an error. The command's own index of
+    notice kinds (`packages/domosenso_notice_kinds.yaml`, SPEC-077) counts as such a package, its
+    rules attributed to `notices index`.
 - **Kept history.** No entity in any rule file's `keep` matches an exclusion. The error names the
   entity and the rule.
 - **History components and local files read.** Every entity id a component's rendered inputs name (the inputs

@@ -184,6 +184,10 @@ Ramka 0.39.0 set this rule: its timer pill and alarm drew under the HiFiSync mus
 under 9800), passed every node test, and were found on a tablet after release; the fix took a second
 release (0.39.1).
 
+The notices hub (SPEC-077) has no card, so it has no scenes; its evidence is
+`tools/notices-hub-check.py`, which drives it in a running Home Assistant. A surface that draws notices
+starts its scenes with the first producer and the first view that shows them.
+
 ## Stop or remove this preview
 
 ```sh

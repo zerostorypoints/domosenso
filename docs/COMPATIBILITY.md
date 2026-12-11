@@ -136,6 +136,36 @@ values as text: `t`, `ssid`, `bssid`, `rssi`, `noise`, `channel`, `standard`, `r
 Shortcuts' names and input JSON `{code, n, mode, return}` are ADDITIVE-ONLY; the route `#/wifi-survey`
 is STABLE.
 
+### Notices ([SPEC-076](../.ai/specs/SPEC-076-2026-12-10-home-notices.md); draft)
+
+| surface | level |
+|---|---|
+| `schemas/notice.schema.json`: the fields of a notice and their meaning, version field `notice: 1`; a consumer ignores fields it does not know; a breaking change is `notice: 2` with the old shape served beside it for one version | ADDITIVE-ONLY |
+| The enumerations: class (`condition`, `event`, `reminder`, `activity`, `suggestion`, `question`), status, severity, attention, certainty, subject type, action type, action style, confirmation (`none`, `confirm`), action state status (`pending`, `completed`, `failed`), response | STABLE |
+| `quantities/<id>.yaml` ids (`temperature`, `humidity`, `co2`, `pm2_5`, `voc`, `nox`, `noise`, `illuminance`, `power`, `soil_moisture`, `wind`) | STABLE; new ids are free |
+| Optional manifest `notices: {version, definition}` and the shape of `notices.yaml` (`schemas/notices.schema.json`); version 1 | ADDITIVE-ONLY |
+| Optional `quantity` and `subject` on entries of `provides.entities` and `consumes` (typed `provides` and `consumes`, `schemas/component.schema.json`) | ADDITIVE-ONLY |
+| `schemas/receipt.schema.json`: the fields of a receipt; no version field of its own, it follows `notice: 1` | ADDITIVE-ONLY |
+| A kind of a component (`stability`: `stable`, `additive-only` or `experimental`; integer `revision`) | its own `stability`; a breaking change needs a higher `revision` |
+| The hub ([SPEC-077](../.ai/specs/SPEC-077-2026-12-10-notices-hub.md); draft): entity ids `sensor.domosenso_notices`, `sensor.domosenso_notice_receipts`, `sensor.domosenso_notice_policy`, `sensor.domosenso_notice_kinds`, `script.domosenso_notice_respond`, `script.domosenso_notice_set_policy` and their attributes | ADDITIVE-ONLY |
+| The events `domosenso_notice_response` (a receipt) and `domosenso_notice_policy` (`{kind, attention, quiet_exempt}`) and their payloads | ADDITIVE-ONLY |
+| The optional `hub` object of a notice read from the hub: `{attention, hidden, hidden_until, acknowledged, stale}` | ADDITIVE-ONLY |
+| `www/domosenso/notices/kinds.json` and `www/domosenso/notices/<lang>.json` | ADDITIVE-ONLY |
+| Hub helper ids `input_boolean.domosenso_notices_quiet_hours`, `input_datetime.domosenso_notices_quiet_from`, `input_datetime.domosenso_notices_quiet_until`, `input_number.domosenso_notices_interrupts_per_day` | STABLE |
+
+A consumer ignores fields of a notice or a receipt it does not know. A consumer drops and logs a
+notice or a receipt that carries an enumeration value it does not know (class, status, severity, attention, certainty, subject type, action type, action style, confirmation, action state status, response), as it does a
+notice of an unknown kind. The hub (SPEC-077) is such a consumer for the notices: it checks class, status,
+severity, attention, certainty and subject type, and lists what it drops under `dropped` of
+`sensor.domosenso_notices` instead of logging it; action type, action style, confirmation and action
+state status are checked by the surface that draws actions. A `notice.*` key is resolved within the translations of the component named by the
+notice's `kind`. Entries of `provides.entities` are mappings with a string `id`; entries of
+`consumes` are mappings. Breaking for a kind that is not `experimental`, besides removals and changed
+keys: lowering its `stability` to `experimental`; on an action kept, a changed `type`, `action`,
+`run`, `page` or `sheet`, a `confirmation` weakened from `confirm`, a removed answer option or a
+changed `label_key`. Raising `additive-only` to `stable` or `confirmation` from `none` to `confirm`
+is not.
+
 ### Cards (Lovelace resources)
 
 | surface | level |
@@ -151,7 +181,7 @@ is STABLE.
 | surface | level |
 |---|---|
 | Layout `translations/<lang>.json`, `en` as source and fallback, languages `en`, `de`, `pl` | FROZEN |
-| Namespaces `meta.*` (catalog text), `ui.*` (rendered dashboards), `card.*` (card runtime) | FROZEN |
+| Namespaces `meta.*` (catalog text), `ui.*` (rendered dashboards), `card.*` (card runtime), `notice.*` (notice text, [SPEC-076](../.ai/specs/SPEC-076-2026-12-10-home-notices.md)) | FROZEN |
 | Keys a card or template uses | STABLE (renaming one breaks a home's override); new keys ADDITIVE-ONLY |
 | The English wording | free; it is text, not a contract |
 

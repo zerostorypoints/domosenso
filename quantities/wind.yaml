@@ -1,0 +1,8 @@
+id: wind
+units: [m/s, km/h]
+device_class: wind_speed
+index: false
+names:
+  en: Wind speed
+  de: Windgeschwindigkeit
+  pl: Prędkość wiatru

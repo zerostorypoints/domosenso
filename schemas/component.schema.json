@@ -34,6 +34,7 @@
       "additionalProperties": false
     },
     "assistant": {"type": "object", "properties": {"version": {"const": 1}, "definition": {"type": "string", "minLength": 1, "maxLength": 200}, "bindings": {"type": "string", "minLength": 1, "maxLength": 200}}, "required": ["version", "definition", "bindings"], "additionalProperties": false},
+    "notices": {"type": "object", "properties": {"version": {"const": 1}, "definition": {"type": "string", "minLength": 1, "maxLength": 200}}, "required": ["version", "definition"], "additionalProperties": false},
     "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
     "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
     "summary": {"type": "string", "minLength": 1},
@@ -93,8 +94,13 @@
         "services": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"$ref": "#/$defs/service"}]}}
       }
     },
-    "provides": {"type": "object"},
-    "consumes": {"type": "array"},
+    "provides": {
+      "type": "object",
+      "properties": {
+        "entities": {"type": "array", "items": {"$ref": "#/$defs/meaning_entry", "required": ["id"], "properties": {"id": {"type": "string"}}}}
+      }
+    },
+    "consumes": {"type": "array", "items": {"$ref": "#/$defs/meaning_entry"}},
     "tested": {
       "type": "object",
       "required": ["ha"],
@@ -107,6 +113,13 @@
     "local_only": {"type": "boolean"}
   },
   "$defs": {
+    "meaning_entry": {
+      "type": "object",
+      "properties": {
+        "quantity": {"type": "string"},
+        "subject": {"enum": ["room", "device", "plant", "person", "home"]}
+      }
+    },
     "service": {
       "type": "object",
       "required": ["name", "kind"],

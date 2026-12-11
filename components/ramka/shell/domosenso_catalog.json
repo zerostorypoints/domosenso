@@ -1,69 +1,95 @@
 {
  "components": {
   "audio-sensor": {
+   "notices": [],
    "page": true
   },
   "awnings": {
+   "notices": [],
    "page": true
   },
   "backup": {
+   "notices": [],
    "page": true
   },
   "bermuda-presence": {
+   "notices": [],
    "page": true
   },
   "ble-reception": {
+   "notices": [],
    "page": true
   },
   "calendar": {
+   "notices": [],
    "page": true
   },
   "climate-air": {
+   "notices": [],
    "page": true
   },
   "floorplan": {
+   "notices": [],
    "page": true
   },
   "gate-remote": {
+   "notices": [],
    "page": true
   },
   "knob": {
+   "notices": [],
    "page": true
   },
   "lights": {
+   "notices": [],
    "page": true
   },
   "media": {
+   "notices": [],
    "page": true
   },
   "media-screen": {
+   "notices": [],
    "page": true
   },
   "music-bar": {
+   "notices": [],
    "page": true
   },
+  "notices": {
+   "notices": [],
+   "page": false
+  },
   "plants": {
+   "notices": [],
    "page": true
   },
   "pocket": {
+   "notices": [],
    "page": true
   },
   "ramka": {
+   "notices": [],
    "page": true
   },
   "remote-access": {
+   "notices": [],
    "page": false
   },
   "roon": {
+   "notices": [],
    "page": true
   },
   "screen-host": {
+   "notices": [],
    "page": true
   },
   "timers": {
+   "notices": [],
    "page": true
   },
   "weather": {
+   "notices": [],
    "page": true
   }
  },

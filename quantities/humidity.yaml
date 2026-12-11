@@ -1,0 +1,8 @@
+id: humidity
+units: ['%']
+device_class: humidity
+index: false
+names:
+  en: Relative humidity
+  de: Relative Luftfeuchtigkeit
+  pl: Wilgotność względna

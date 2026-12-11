@@ -3,6 +3,22 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## Notices hub (SPEC-077, development)
+
+A new component, `notices`, which a home adds with `domosenso add notices`: `sensor.domosenso_notices`,
+the receipts and policy sensors, the policy helpers, `script.domosenso_notice_respond` and
+`script.domosenso_notice_set_policy`. Nothing
+produces notices until the first producers are released, so the hub shows an empty list. For a home
+that has a component with notices, `render` now writes `domosenso/notices/`,
+`packages/domosenso_notice_kinds.yaml` and `www/domosenso/notices/`. No existing entity changes.
+
+## Home notices contract (SPEC-076, development)
+
+The catalog gains optional manifest surfaces: a `notices` entry pointing at `notices.yaml`, and
+`quantity` and `subject` on entries of `provides.entities` and `consumes`, plus a `quantities/`
+vocabulary. Nothing emits or shows a notice yet; the hub and the first producers come in later
+releases. climate-air 0.3.2 only annotates its entities. A home has nothing to do beyond `update`.
+
 ## 2026-12-10: the target's state in the plan, a verify that waits (SPEC-055)
 
 No component changes. What a home notices in the `domosenso` command:

@@ -1,7 +1,55 @@
 {
   "meta": {
     "description": "Zgłasza wartość demonstracyjną.",
-    "device": {"description": "Węzeł demonstracyjny.", "does": "Wysyła wartość demonstracyjną."}
+    "device": {
+      "description": "Węzeł demonstracyjny.",
+      "does": "Wysyła wartość demonstracyjną."
+    }
   },
-  "ui": {"title": "Demo"}
+  "ui": {
+    "title": "Demo"
+  },
+  "notice": {
+    "co2_high": {
+      "title": "Wysokie CO2 w pomieszczeniu {room}",
+      "body": "{value} ppm w pomieszczeniu {room}.",
+      "short": "CO2",
+      "speech": "Wysokie CO2 w pomieszczeniu {room}.",
+      "reason": {
+        "above_limit": "Powyżej limitu",
+        "rising": "Nadal rośnie"
+      }
+    },
+    "cycle_finished": {
+      "title": "Cykl zakończony",
+      "body": "Maszyna w warsztacie skończyła pracę."
+    },
+    "filter_due": {
+      "title": "Czas na filtr",
+      "body": "Filtr maszyny w warsztacie wymaga wymiany."
+    },
+    "cycle_running": {
+      "title": "Cykl trwa",
+      "body": "Maszyna w warsztacie pracuje."
+    },
+    "air_now": {
+      "title": "Przewietrz teraz",
+      "body": "Powietrze w pomieszczeniu {room} jest zużyte, a na zewnątrz jest chłodniej.",
+      "reason": {
+        "above_limit": "CO2 przekracza limit"
+      }
+    },
+    "what_is_this": {
+      "title": "Czym jest to urządzenie?",
+      "body": "Nowe urządzenie w warsztacie zgłasza temperaturę.",
+      "option": {
+        "printer": "Drukarka 3D",
+        "heater": "Grzejnik"
+      }
+    },
+    "sensor_stale": {
+      "title": "Czujnik nie odpowiada",
+      "body": "{entity} jest niedostępny od {since}."
+    }
+  }
 }

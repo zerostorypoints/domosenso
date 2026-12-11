@@ -1,0 +1,8 @@
+id: power
+units: [W]
+device_class: power
+index: false
+names:
+  en: Power
+  de: Leistung
+  pl: Moc
