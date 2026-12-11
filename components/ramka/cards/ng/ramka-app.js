@@ -1,12 +1,14 @@
 // Ramka NG: the app shell, custom element `ramka-app` (SPEC-072). One card fills a screen's panel
 // view and hosts every page. It owns the two modes, Ambient (no rail, the larger header, a tap
 // anywhere opens the Dashboard) and Dashboard (the rail and the pages), the header, the attention
-// pill, toasts and sheets. Its state lives in the screen's helpers (core/store.js); pages register
-// in shell/pages.js and appear once they exist.
+// pill (in hub mode the notices hub's, SPEC-078), toasts and sheets. Its state lives in the
+// screen's helpers (core/store.js); pages register in shell/pages.js and appear once they exist.
 //
 // Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
 // updates only those whose state objects changed. A new size, route or mode updates them all.
 import { makeContext } from "./core/context.js";
+import { hubStrings, loadStrings } from "./core/notices.js";
+import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
 import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
@@ -32,6 +34,8 @@ import "./pages/status.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
 import "./pages/calendar.js";
+// The sheets that are no page's own register on import too.
+import "./widgets/warnings-sheet.js";
 
 const APP_CSS = `
 :host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
@@ -120,7 +124,24 @@ class RamkaApp extends HTMLElement {
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
+    this._maybeLoadNotices(hass);
     this._render(prev);
+  }
+
+  // The notices strings of the card's language, again whenever the hub's kinds_index changes; drawn
+  // once they arrive (core/notices.js: hub mode needs them).
+  _maybeLoadNotices(hass) {
+    const { url, version } = hubStrings({ config: this._config, hass, lang: language(hass) });
+    const key = url ? `${url}\n${version}` : null;
+    if (key === this._noticesKey) return;
+    this._noticesKey = key;
+    if (!key) return;
+    loadStrings(url, version).then((strings) => {
+      if (this._noticesKey !== key) return;
+      // A failed load is asked for again at a later update (loadStrings fetches again after a minute).
+      if (!strings) { this._noticesKey = null; return; }
+      if (this._hass) this._render(this._hass, { force: true });
+    });
   }
 
   // Leaving the screen for its start page (/ramka-start-<lang>/<screen>, config `start_path`), which
@@ -305,7 +326,7 @@ class RamkaApp extends HTMLElement {
     st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
-    const own = [this._config.attention, this._config.weather, ...Object.values(this._config.helpers)];
+    const own = [this._config.attention, this._config.notices, this._config.weather, ...Object.values(this._config.helpers)];
     if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
       this._items = missing ? [] : attentionItems(ctx);
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
@@ -441,6 +462,11 @@ class RamkaApp extends HTMLElement {
     if ((page?.views?.(this._ctxNow) ?? 1) > 1) page.step?.(dir === "left" ? 1 : -1);
   }
 
+  // What a pill tap may lead to on this screen: an available page, a registered sheet.
+  _can() {
+    return { page: (id) => hasPage(id, this._ctxNow), sheet: (id) => id === "attn" || !!sheetOf(id) };
+  }
+
   _onClick(e) {
     const hass = this._hass;
     if (!hass || this._shown.missing || this._shown.missing === undefined) return;
@@ -451,7 +477,7 @@ class RamkaApp extends HTMLElement {
       // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
       let target = "home", sheet = null;
       if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";
-      else if (hit("[data-attn]")) { const a = pillAction(this._items); if (a?.page) target = a.page; else sheet = a?.sheet ?? null; }
+      else if (hit("[data-attn]")) { const a = pillAction(this._items, this._can()); if (a?.page) target = a.page; sheet = a?.sheet ?? null; }
       else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go, this._ctxNow)) target = g.dataset.go; }
       this._store.setUi(hass, "dashboard");
       this._go(target);
@@ -460,11 +486,14 @@ class RamkaApp extends HTMLElement {
     }
 
     if (path[0] === this._el.sheet || hit(".sheet .x")) { this._closeSheet(); return; }
-    const el = hit("[data-attn], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
+    const el = hit("[data-attn], [data-centre], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
     if (!el) return;
-    if (el.matches("[data-attn]")) {
-      const a = pillAction(this._items);
-      if (a?.page) this._go(a.page); else if (a?.sheet) this._openSheet(a.sheet);
+    if (el.matches("[data-centre]")) {
+      this._openSheet("attn");
+    } else if (el.matches("[data-attn]")) {
+      const a = pillAction(this._items, this._can());
+      if (a?.page) this._go(a.page);
+      if (a?.sheet) this._openSheet(a.sheet);
     } else if (el.matches("[data-ambient]")) {
       this._closeSheet(false);
       this._store.setUi(hass, "ambient");
@@ -474,6 +503,8 @@ class RamkaApp extends HTMLElement {
     } else if (el.matches("[data-sub]")) {
       this._go({ page: this._shown.page, sub: el.dataset.sub });
     } else if (el.matches("[data-open]")) {
+      // A line that leads to a page and its sheet (a weather notice: Climate, then the warnings).
+      if (el.dataset.go && hasPage(el.dataset.go, this._ctxNow)) this._go(el.dataset.go);
       this._openSheet(el.dataset.open);
     } else if (hasPage(el.dataset.go, this._ctxNow)) {
       this._go(el.dataset.go);

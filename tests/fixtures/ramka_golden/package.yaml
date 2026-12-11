@@ -969,6 +969,8 @@ recorder:
   exclude:
     entities:
       - sensor.ramka_discovery
+      # The notices producer is working memory for the notices hub, not history (SPEC-078).
+      - sensor.ramka_notices
       - timer.ramka_air_trend
       - timer.ramka_status_trend
       # Turns every plants_page_s while the plants show; nothing reads its history.
@@ -1257,6 +1259,18 @@ template:
           integrations: "{{ trigger.event.data.integrations | default({}) }}"
           declared_links: "{{ trigger.event.data.declared_links | default([]) }}"
           links: "{{ trigger.event.data.links | default({}) }}"
+  # The notices the Ramka raises itself (SPEC-078) come from its Ramka NG attention rules; without
+  # Ramka NG it raises none. The producer exists all the same, empty, so the notices hub does not
+  # report it missing.
+  - sensor:
+      - name: Ramka notices
+        unique_id: ramka_notices
+        default_entity_id: sensor.ramka_notices
+        icon: mdi:bell-outline
+        state: "0"
+        attributes:
+          component: ramka
+          notices: "{{ [] }}"
 
   # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.
   # Its local push channel can die while its sensors keep arriving over the webhook; then every

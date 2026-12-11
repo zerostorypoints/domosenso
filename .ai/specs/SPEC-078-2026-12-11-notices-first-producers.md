@@ -56,8 +56,13 @@ Assistant start, every minute, and when a reading or limit it judges changes.
   nothing to judge (no thresholds, no plant in soil, no `warnings` input and calm wind): the hub reports a missing
   producer as `producer_unavailable`.
 - `since` of an active notice survives a restart: the producer keeps `started: {<notice id>: <iso
-  time>}` in its own attributes and reads it through `this`, as `sensor.<p>_attention` does.
-- A reading that is `unavailable` or not a number raises nothing.
+  time>}` in its own attributes and reads it through `this`, as `sensor.<p>_attention` does. A restored
+  entry counts only when it is a string that matches the notice schema's timestamp with a time zone and
+  parses; otherwise the notice starts at the evaluation.
+- A reading or limit that is `unavailable` or not a number raises nothing. While it is not a number the
+  producer judges nothing new: a kept `started` entry stays (so `since` outlives a dropout or a sensor
+  or helper still unavailable after a restart), and it goes only when a readable value says the cause
+  ended.
 - Every notice carries `notice: 1`, `revision: 1`, `status: active`, `attention: glance`,
   `certainty: observed` and `group: <kind id>`. `updated` is the time of the evaluation (the trigger's
   stamp); `time.stale_after` is `updated` plus the kind's `stale_after`. A producer that evaluates every
@@ -65,13 +70,20 @@ Assistant start, every minute, and when a reading or limit it judges changes.
   and 4).
 - A notice whose cause ended leaves the list and its `started` entry is dropped; it is not emitted as
   `resolved`.
-- `sensor.ramka_notices` sits in the trigger block of `sensor.<p>_attention` and is built from the same
-  delayed entries, so `since` and the delays are the attention item's. Only the entries with keys
-  `charger`, `contact_*` and `dishwasher` become notices.
+- `sensor.ramka_notices` sits in the trigger block of `sensor.<p>_attention` and runs the same rules
+  with the same delays. Only the entries with keys `charger`, `contact_*` and `dishwasher` become
+  notices. It keeps its own `started`, not the attention sensor's, so at the first deploy a cause
+  already running restarts its clock once (its delay counts again from then).
 - As `binary_sensor.weather_warning` (`delay_off` 15 min), a weather notice stays 15 minutes after its
   cause ends; the producer keeps `held: {<notice id>: <iso time its cause ended>}`.
+- All official warnings share the notice id `weather.warning`, and `strong` and `gale` share
+  `weather.wind`, while the hub keeps a dismissal as long as `since` is unchanged. So a rise in level
+  (`yellow` < `orange` < `red`; `strong` < `gale`) starts a new `since`, and a fall keeps it; the
+  producer keeps `levels: {<notice id>: <last level>}`, restored only when it is one of the kind's
+  levels.
+- Every producer is excluded from the Recorder: its notices change every minute.
 
-`started` and `held` are the producer's own bookkeeping, not a contract.
+`started`, `held` and `levels` are the producer's own bookkeeping, not a contract.
 
 ## The kinds
 
@@ -130,13 +142,23 @@ The card is in hub mode when all of these hold:
 3. the strings file of the card's language is loaded.
 
 Otherwise it is in legacy mode and draws from `sensor.<p>_attention` exactly as today. The card loads
-the strings file again when `kinds_index` changes; a failed load is legacy mode.
+the strings file again when `kinds_index` changes; while that load runs, and when it fails, the card
+keeps the strings it loaded last. A first load that fails, with no strings loaded before, is legacy
+mode.
+
+In hub mode a legacy attention item stays while the hub's strings hold no entry for the component that
+owns its family: the CO2 items (`air_*`) `climate-air`, the plant items (`plant_*`) `plants`, the
+weather item (`weather`) `weather`, the charger, contact and dishwasher items (`charger`, `contact_*`,
+`dishwasher`) `ramka`. Such an item is counted by the pill, marks its rail dot and is listed in the
+active part after the hub's notices, as a legacy item (no Later or Dismiss). So a home that adds the hub
+before one of the owners loses no item.
 
 ### The centre's rules, in hub mode
 
 - **The pill** counts the notices with `hub.hidden` false and `hub.attention` at least `glance`, in the
-  hub's order. With one such notice the pill leads to its page, or to its sheet when it has no page, as
-  one attention item does today; with several it opens the list.
+  hub's order. With one such notice the pill leads to its page and opens its sheet over it when both
+  exist, to the sheet alone when the page is not available on that screen, and to the list with
+  neither; with several it opens the list.
 - **A rail dot** marks the page of the first `open` action of such a notice; dots do not count.
 - **The list** has three parts, each with its title, an empty part without one:
   - active: `hub.hidden` false and `hub.attention` at least `glance`;
@@ -147,13 +169,19 @@ the strings file again when `kinds_index` changes; a failed load is legacy mode.
 - **Responses** offered for a notice of class `condition`: `snooze` (the hub's 15 minutes) and
   `dismiss`, sent through the script of `notices_respond` with `id`, `response`, `occurrence` when the
   notice has one, `revision`, and `surface` the screen's id.
-- A notice with `hub.stale` true is marked.
+- A notice with `hub.stale` true is marked. A line's meta names its `because` reasons, translated by
+  `notice.<name>.because.<reason>` of the kind's component (the kinds' `reasons_prefix` by the
+  catalog's convention; the card reads the strings, not the kinds); a reason without a string shows
+  nothing.
+- A response the hub rejects, or one it has not shown after 30 seconds, gives the line its buttons
+  back and says so in a toast.
 - **Entry without a pill**: a bell button in the Dashboard header, in the chip colour, shown only while
   the quiet or the hidden part is not empty and the pill is not shown. Never in Ambient.
 
 The sheet `warnings`, which both weather kinds open, lists the wind level's line first when the level
-is `strong` or `gale`, then every official warning; so it is not empty while a weather notice exists,
-also in a home without the `warnings` input.
+is `strong` or `gale`, then every official warning, also in a home without the `warnings` input. With
+neither (the producer holds a notice 15 minutes after its cause ended), in hub mode, its lines are the
+hub's weather notices, each its title and body; so it is not empty while a weather notice exists.
 
 Text comes from the strings file: a key is resolved within the strings of the component named by the
 notice's `kind`; `short` falls back to `title`. A line's `open` target is the notice's first `open`
@@ -168,6 +196,11 @@ The same holds for a dry plant: the notice follows the plant's `min_moisture` in
 while a Ramka that lists plants in its own inputs judges its attention item by the `min_moisture` given
 there.
 
+The producers judge their owners' lists, not the Ramka's. A room the Ramka's `air` list watches but
+whose home room gives no `air.co2`, or a plant the Ramka lists but the plants component has no
+`min_moisture` for, raises nothing once its owner's producer is present (its legacy item is no longer
+drawn, see the fallback above). A home adding the hub checks both lists.
+
 ## Artifacts and layers
 
 | Artifact | Layer | Rendered when |
@@ -176,6 +209,7 @@ there.
 | the producer sensor in the component's package | managed | the home installs the component |
 | `domosenso/notices/<component id>.json` and the index (SPEC-077) | managed | the home installs one of these components |
 | the NG card's config keys above | managed | the home renders Ramka NG |
+| the Recorder exclusion of each producer (`recorder: exclude: entities:` in its package) | managed | with the producer |
 
 ## Compatibility
 
@@ -186,7 +220,8 @@ later by the protocol of `docs/COMPATIBILITY.md`. No `ramka.air_co2` or `ramka.p
 created.
 
 A home that renders one of these components gets the index of SPEC-077 for the first time. A home
-without the `notices` component, or whose index is stale, sees Ramka NG as today.
+without the `notices` component sees Ramka NG as today. The card cannot tell a stale index: it falls
+back to legacy mode only when the hub entity, a numeric `kinds_index` or the strings are missing.
 
 Versions, each with an `UPGRADE.md` entry: `climate-air` 0.4.0, `plants` 0.7.0, `weather` 0.4.0,
 `ramka` 0.41.0.
