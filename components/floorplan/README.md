@@ -546,8 +546,8 @@ the board's microphone, play steady pink noise through the speakers at a comfort
 80 dB), wait 10 s and read both; the offset is the meter's level minus the board's level without
 offset. Type it into `input_number.<id_prefix>_spl_offset` and turn on
 `input_boolean.<id_prefix>_spl_calibrated` (or, for the board the music source selects, use
-`script.audio_sensor_apply_calibration`, as the audio-sensor README describes). Do it for each
-board: five boards in one room have five offsets. A board whose offset sensor lacks the
+`script.audio_sensor_apply_calibration`, as the audio-sensor README describes). Do it for every
+board, since each board has its own offset. A board whose offset sensor lacks the
 `spectrum` attribute (an audio-sensor older than SPEC-079 Amendment 1) stays on the estimate.
 
 **Reading the fit.** `fit ±x dB` is how far the sensors disagree with the model after its level is

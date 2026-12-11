@@ -791,9 +791,9 @@ line between them and hatched those of them without a sensor of their own.
 
 ### Drawing and legend
 
-- One canvas per space, 0.15 m cells, painted at most 25 times a second into an SVG `image`
-  clipped to the space's rooms. The plan's SVG is not rebuilt per frame; sound entities stay out of
-  its value stamp. Speakers are drawn as small squares.
+- One field per space, 0.15 m cells, painted at most 25 times a second onto a canvas behind the
+  plan, clipped to the space's rooms, which let it show through. The plan's SVG is not rebuilt
+  per frame; sound entities stay out of its value stamp. Speakers are drawn as small squares.
 - **Sensor markers** show the sensor's reading on the shown map and its residual against the model
   (e.g. `68 dB · +2.1`); a sensor out of the fit (stale, unavailable) is drawn greyed, without a
   reading.
