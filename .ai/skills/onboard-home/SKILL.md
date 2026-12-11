@@ -374,6 +374,11 @@ into `<home>/.domosenso/cache`.)
      stop and ask why.
    - Done when `git -C <home> remote -v` shows `origin`. From now on every change in the home goes on
      a branch, pushed with a pull request that they merge (the home's AGENTS.md).
+   - Create each work branch without an upstream: `git -C <home> switch -c <branch> --no-track`. A
+     branch that tracks `origin/master` sends a plain `git push` to `master`. Before its first push,
+     `git -C <home> rev-parse --abbrev-ref <branch>@{upstream}` must fail with `no upstream
+     configured`; if it names a branch, `git -C <home> branch --unset-upstream <branch>`. Push with
+     `git -C <home> push -u origin <branch>`.
    On "later" or "no", go on; the home stays on this machine.
 
 ## 7. First component: backup

@@ -115,6 +115,9 @@ after a change: without it the index still rebuilds at start and every 15 minute
   charger type reads `none` or the battery is under 20 % for 30 minutes.
 - The Companion app has no camera or microphone; a camera needs another app (the free IP Webcam
   serves only while it is on screen).
+- **Lux behind glass is low.** The tested tablet's light sensor reads 0–1 in the dark, 2–6 under
+  lamps and 5–12 in daylight (0.2.2–0.3.0, Home Assistant 2026.9.2). A 50 lux "daylight" threshold
+  never fires.
 - The tested tablet is 1100 × 720 CSS pixels at device pixel ratio 2 (`devices/tcl-9469x.yaml`). Judge a
   layout from screenshots at that size on staging; a desktop browser pane is not a faithful tablet.
 - **Screen sizes (0.2.0).** The `screen` input takes the tablet's CSS viewport from `domosenso probe`.
@@ -1144,6 +1147,11 @@ The links come from `shell/domosenso_catalog.json`, which ships with the Ramka
   shows its lights and covers, and that has no doors, power or locks to list, gains nothing from it
   in the rotation.
 
+- **The `off` view is a black page that ignores taps** (seen on 0.2.2–0.3.0, Home Assistant
+  2026.9.2; the dashboard's tap rule still covers only `ambient`, `controls` and `calendar`). The
+  radar's presence wakes it. With no radar behind the `radar` input, the tablet's power button is
+  the only way to light the screen, and the page stays black until the home's stand-in for the radar
+  reports presence ([#54](https://github.com/zerostorypoints/domosenso/issues/54)).
 - **`off_delay_s`**: the radar loses people who sit still, so a short delay sends the screen off
   and back on many times a day. In the first home 120 s gave 40 to 50 such offs a day; 300 s cut
   the short offs by 40 % and the median ambient stretch went from 2.3 to 9.6 minutes.
