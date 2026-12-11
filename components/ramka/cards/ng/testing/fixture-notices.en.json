@@ -20,6 +20,20 @@
     "notice.dishwasher_rinse_aid.short": "Rinse aid low",
     "notice.dishwasher_rinse_aid.title": "Rinse aid low"
   },
+  "watchdog": {
+    "notice.battery_low.body": "{device}: battery at {value} %, below {limit} %. Replace or charge it.",
+    "notice.battery_low.short": "{device} battery {value} %",
+    "notice.battery_low.title": "{device}: battery low",
+    "notice.silent.body": "{device}: {count} readings have not reported for longer than expected.",
+    "notice.silent.short": "{device} silent",
+    "notice.silent.title": "{device} stopped reporting",
+    "notice.unavailable.body": "{device}: {count} entities have been unavailable for more than {hours} h.",
+    "notice.unavailable.short": "{device} unavailable",
+    "notice.unavailable.title": "{device} is unavailable",
+    "notice.watched.body": "{label}: {entity} is {state}.",
+    "notice.watched.short": "{label}",
+    "notice.watched.title": "{label}"
+  },
   "weather": {
     "notice.warning.because.orange": "Orange warning",
     "notice.warning.because.red": "Red warning",

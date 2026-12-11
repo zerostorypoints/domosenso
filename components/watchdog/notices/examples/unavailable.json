@@ -1,0 +1,26 @@
+{
+  "notice": 1,
+  "id": "watchdog.unavailable/device:0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "kind": "watchdog.unavailable",
+  "class": "condition",
+  "subject": {"type": "device", "key": "0f1e2d3c4b5a69788796a5b4c3d2e1f0"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T08:00:00.002517+01:00",
+  "updated": "2026-12-10T09:00:00.001904+01:00",
+  "time": {"stale_after": "2026-12-10T11:00:00.001904+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "watchdog.unavailable",
+  "text": {
+    "title_key": "notice.unavailable.title",
+    "body_key": "notice.unavailable.body",
+    "short_key": "notice.unavailable.short",
+    "vars": {"device": "Hallway sensor", "count": 2, "more": 0, "hours": 6}
+  },
+  "facts": [
+    {"role": "reading", "entity": "sensor.hallway_temperature", "value": "unavailable", "at": "2026-12-10T01:47:31.220000+00:00"},
+    {"role": "reading", "entity": "sensor.hallway_humidity", "value": "unavailable", "at": "2026-12-10T01:47:31.220000+00:00"}
+  ]
+}
