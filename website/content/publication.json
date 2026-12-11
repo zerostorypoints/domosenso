@@ -60,9 +60,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.3.2",
-      "tag": "climate-air/0.3.2",
-      "commit": "d83188d366fb0796f140563e9fe38c6bfc40197a",
+      "version": "0.4.0",
+      "tag": "climate-air/0.4.0",
+      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -141,9 +141,9 @@
     },
     {
       "id": "plants",
-      "version": "0.6.0",
-      "tag": "plants/0.6.0",
-      "commit": "d9da47444ed0db3a8f1f9a317234e7bbf6df8664",
+      "version": "0.7.0",
+      "tag": "plants/0.7.0",
+      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -202,9 +202,9 @@
     },
     {
       "id": "weather",
-      "version": "0.3.0",
-      "tag": "weather/0.3.0",
-      "commit": "4c8c5418b9904e9d2de3d5b986eba2eca8edcc2e",
+      "version": "0.4.0",
+      "tag": "weather/0.4.0",
+      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]

@@ -32,8 +32,8 @@
     "Map each plant and its thresholds, optionally with a photo; Ramka 0.7.0 or later finds the plants itself with plants: discover. A plant in hydroculture takes medium: hydroculture (plants 0.6.0) and is judged on light and temperature only."
   ],
   "id": "plants",
-  "version": "0.6.0",
-  "sourceCommit": "d9da47444ed0db3a8f1f9a317234e7bbf6df8664",
+  "version": "0.7.0",
+  "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
   "evidencePaths": [
     "components/plants/component.yaml"
   ],
