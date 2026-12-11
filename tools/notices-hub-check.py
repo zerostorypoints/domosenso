@@ -18,8 +18,11 @@ them): the real producers judge a CO2 reading, a plant's moisture and the wind l
 go through the hub; the Ramka's own producer (`sensor.ramka_notices`) is read by the hub, and the Ramka's
 attention sensor shows the same CO2 reading as an `air_<room>` item beside the hub's `climate-air.co2_high`.
 The watchdog judges a low battery, a sensor whose last reading is ten hours old and a watched entity that
-is missing; its `unavailable` needs at least an hour and is left to tests/test_watchdog.py. Talks to no
-other Home Assistant and always removes its containers.
+is missing; its `unavailable` needs at least an hour and is left to tests/test_watchdog.py. The same pass
+checks climate-air's seeded list (sensor.climate_air_seeded): the seed hands it its ids, a 0.3.x list in
+the input_text alone seeds nothing again, and after the restart and after a template and automation
+reload the ids are restored and a helper set by hand keeps its value. Talks to no other Home Assistant
+and always removes its containers.
 
     uv run tools/notices-hub-check.py
 """
@@ -160,6 +163,8 @@ STARTED_SENSOR = """template:
         state: "{{ now().isoformat() }}"
 """
 HIGH_CO2, LOW_CO2, MOIST, DRY = 1500, 600, 40, 12
+# climate-air's seeded list (0.4.1): the sensor, the 0.3.x input_text, a value a person sets.
+SEEDED, LEGACY, BY_HAND = 'sensor.climate_air_seeded', 'input_text.climate_air_seeded', 17.5
 # The scenes this check gives the demo's integration: a gale, the wind speed gone, a calm.
 WIND_SCENES = {'check_gale': 80, 'check_no_wind': None, 'check_calm': 5}
 
@@ -702,6 +707,14 @@ def producer_log_lines(config: Path) -> list[str]:
             or (' WARNING ' in line and ('Template' in line or any(name in line for name in names)))]
 
 
+def seed_plan(config: Path) -> tuple[list, str]:
+    """The ids the rendered climate-air seed tracks, and the first helper it seeds."""
+    package = yaml.safe_load((config / 'packages/climate_air.yaml').read_text())
+    seed = next(a for a in package['automation'] if a['id'] == 'climate_air_thresholds_seed')
+    first = next(a for a in seed['actions'] if 'if' in a)
+    return seed['actions'][0]['variables']['ids'], first['then'][0]['target']['entity_id']
+
+
 def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
     c = Check(ha)
     room, plant = demo_subjects()
@@ -760,6 +773,26 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
             lambda v: all(h['attention'] == 'glance' and h['hidden'] is False for h in v), 'glance, shown')
     battery_since = (produced_one(ha, WATCHDOG, battery_id) or {}).get('since')
 
+    # climate-air's seeded list lives in a sensor; a home seeded under 0.3.x (only the input_text) is
+    # not seeded again. The sensor is given one id no render knows, which the seed prunes: it then
+    # contributes nothing, as a sensor without a list. The input_text is emptied afterwards, so the
+    # restart and the reloads below rest on the sensor.
+    ids, comfort = seed_plan(config)
+    seeded = lambda: ((ha.get(SEEDED) or {}).get('state'), ha.attr(SEEDED, 'ids'))
+    c.until('S1 the seed hands its ids to sensor.climate_air_seeded', seeded,
+            lambda v: v == (str(len(ids)), ids), f'{len(ids)}, {ids}', timeout=60)
+    ha.fire('climate_air_seeded', {'ids': ['gone_room']})
+    c.until('S2 the sensor holds only an id no render knows', seeded, lambda v: v == ('1', ['gone_room']),
+            "1, ['gone_room']")
+    ha.service('input_text', 'set_value', entity_id=LEGACY, value=','.join(ids))
+    ha.service('input_number', 'set_value', entity_id=comfort, value=BY_HAND)
+    ha.fire('automation_reloaded', {})
+    c.until('S3 with the 0.3.x list only, the seed keeps a value set by hand and refills the sensor',
+            lambda: (float(ha.get(comfort)['state']), seeded()), lambda v: v == (BY_HAND, (str(len(ids)), ids)),
+            f'{comfort} {BY_HAND}, the sensor {len(ids)} ids')
+    ha.service('input_text', 'set_value', entity_id=LEGACY, value='')
+    c.until('S3 the 0.3.x list emptied', lambda: (ha.get(LEGACY) or {}).get('state'), lambda v: v == '', "''")
+
     # climate-air.co2_high: CO2 under, then above the poor helper.
     set_state(co2, LOW_CO2, unit_of_measurement='ppm', device_class='carbon_dioxide')
     c.until('C1 CO2 under the poor limit: no climate notice', lambda: produced(ha, CLIMATE), lambda v: v == [], 'no notices')
@@ -802,6 +835,18 @@ def demo_cases(ha: HA, kinds: dict, config: Path) -> Check:
              (produced_one(ha, WATCHDOG, battery_id) or {}).get('since'))
     c.until('K8 the hub lists the watched notice', lambda: c.hub(watched_id),
             lambda h: h['attention'] == 'glance' and h['hidden'] is False, 'glance, shown')
+    run_at = lambda: ha.attr('automation.climate_air_thresholds_seed', 'last_triggered')
+    c.until('S4 after the restart the seed ran again, the ids restored, the value set by hand kept',
+            lambda: (run_at() is not None and datetime.fromisoformat(run_at()) >= datetime.fromisoformat(started(ha)),
+                     seeded(), float(ha.get(comfort)['state'])),
+            lambda v: v == (True, (str(len(ids)), ids), BY_HAND), f'ran, {len(ids)} ids, {comfort} {BY_HAND}', timeout=60)
+    # A template reload re-creates the sensor; the automation reload that follows runs the seed again.
+    before = run_at()
+    ha.service('template', 'reload')
+    ha.service('automation', 'reload')
+    c.until('S5 after template.reload and automation.reload the seed ran, the ids and the value set by hand kept',
+            lambda: (run_at() not in (None, before), seeded(), float(ha.get(comfort)['state'])),
+            lambda v: v == (True, (str(len(ids)), ids), BY_HAND), f'ran, {len(ids)} ids, {comfort} {BY_HAND}', timeout=60)
 
     # dismiss hides it; raising the helper above the reading removes it.
     c.respond(id=co2_id, response='dismiss')
@@ -918,7 +963,7 @@ def main():
         run_pass('pass 1: the hub with a stub producer', build_home, lambda ha, kinds, config: cases(ha, kinds),
                  [HUB, RECEIPTS, POLICY, 'sensor.demo_sensor_notices']),
         run_pass("pass 2: the demo home's producers", build_demo_home, demo_cases,
-                 [HUB, *PRODUCERS, ATTENTION, WIND_LEVEL, POOR, LOW_BATTERY, OLD_READING]),
+                 [HUB, *PRODUCERS, ATTENTION, WIND_LEVEL, POOR, LOW_BATTERY, OLD_READING, SEEDED, LEGACY]),
     ]
     failures, count = sum(r[1] for r in results), sum(r[2] for r in results)
     if any(r[0] for r in results):
