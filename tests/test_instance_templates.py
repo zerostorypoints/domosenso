@@ -75,3 +75,24 @@ def test_device_template_sets_name_gain_only_when_given():
     kept = substitutions("audio-sensor-hall.yaml")
     assert kept == {"room": "hall", "area": "Hall", "name": "audio-sensor",
                     "friendly_name": "Audio sensor", "mic_gain": "18DB"}
+
+
+def test_device_template_names_a_labelled_board_by_its_label():
+    """SPEC-079: boards sharing an area get their device name from the label; friendly_name still wins."""
+    from domosenso_render import render_device_files
+
+    comp = REPO / "components" / "audio-sensor"
+    sensors = [
+        {"room": "den-left", "area": "Den", "label": "Den left", "board": "esp32-s3-im73d122"},
+        {"room": "den-right", "area": "Den", "label": "Den right", "friendly_name": "Right mic"},
+    ]
+    files = dict(render_device_files(comp, {"sensors": sensors}))
+
+    class Loader(yaml.SafeLoader):
+        pass
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    left = yaml.load(files["audio-sensor-den-left.yaml"], Loader=Loader)["substitutions"]
+    right = yaml.load(files["audio-sensor-den-right.yaml"], Loader=Loader)["substitutions"]
+    assert left == {"room": "den-left", "area": "Den", "friendly_name": "Audio sensor Den left"}
+    assert right["friendly_name"] == "Right mic" and right["area"] == "Den"
+    assert "(Den left)" in files["audio-sensor-den-left.yaml"].splitlines()[0]

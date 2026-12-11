@@ -293,15 +293,69 @@ def test_one_board_one_option(tmp_path):
     assert "sensor.music_spectrum" in package["recorder"]["exclude"]["entities"]
 
 
-def test_duplicate_area_fails(tmp_path):
+def test_two_boards_in_one_area_without_labels_fail(tmp_path):
+    # SPEC-079: the label (default: the area) keys the select, so two unlabelled boards in one area collide.
     inputs = demo_inputs()
     inputs["sensors"][1]["area"] = "Living room"
-    with pytest.raises(dr.RenderError, match=r"duplicate area: Living room"):
+    with pytest.raises(dr.RenderError, match=r"duplicate label: Living room \(set label"):
         render_text(tmp_path, inputs)
     # The select exists with or without a music board, so the collision is refused either way.
     inputs["sensors"][0]["music"] = False
-    with pytest.raises(dr.RenderError, match=r"duplicate area: Living room"):
+    with pytest.raises(dr.RenderError, match=r"duplicate label: Living room"):
         render_text(tmp_path / "none", inputs)
+
+
+def test_duplicate_label_fails_across_areas(tmp_path):
+    inputs = demo_inputs()
+    inputs["sensors"][1]["label"] = "Living room"
+    with pytest.raises(dr.RenderError, match=r"duplicate label: Living room"):
+        render_text(tmp_path, inputs)
+
+
+def test_label_cannot_be_the_none_option(tmp_path):
+    inputs = demo_inputs()
+    inputs["sensors"][1]["label"] = NONE
+    with pytest.raises(dr.RenderError, match=r"label cannot be"):
+        render_text(tmp_path, inputs)
+
+
+def labelled_living_room() -> dict:
+    """SPEC-079: three boards in one area, each with its own label."""
+    inputs = demo_inputs()
+    inputs["sensors"][0]["label"] = "Living room · centre"
+    inputs["sensors"][1].update({"area": "Living room", "label": "Living room · behind left"})
+    inputs["sensors"].append({"room": "living-room-right", "area": "Living room",
+                              "board": "esp32-s3-im73d122", "label": "Living room · behind right"})
+    return inputs
+
+
+def test_several_boards_in_one_area_with_labels(tmp_path):
+    package = render(tmp_path, labelled_living_room())
+    assert package["input_select"]["audio_sensor_music_source"]["options"] == [
+        "Living room · centre", "Living room · behind left", "Living room · behind right", NONE]
+    found = templates(package)
+    for uid, label in (("audio_sensor_living_room_spl_offset", "Living room · centre"),
+                       ("audio_sensor_living_room_right_spl_offset", "Living room · behind right")):
+        attrs = found[uid]["attributes"]
+        assert attrs["area"] == "Living room" and attrs["label"] == label
+        assert found[uid]["name"] == f"{label} SPL offset"
+    assert package["input_boolean"]["living_room_right_spl_calibrated"]["name"] == "Living room · behind right SPL calibrated"
+    # The aliases read the board the label names; the music source reports its label and its area.
+    right = "sensor.living_room_audio_sensor_living_room_right_spectrum"
+    spectrum = found["audio_sensor_music_spectrum"]["state"]
+    assert evaluate(spectrum, {SELECT: "Living room · behind right", right: "-3"}) == "-3"
+    source = found["audio_sensor_music_source"]
+    assert evaluate(source["state"], {SELECT: "Living room · behind left"}) == "Living room · behind left"
+    assert evaluate(source["attributes"]["area"], {SELECT: "Living room · behind left"}) == "Living room"
+    assert evaluate(source["attributes"]["area"], {SELECT: NONE}) == "none"
+
+
+def test_labels_default_to_the_area(demo):
+    found = templates(demo)
+    assert found["audio_sensor_kids_room_spl_offset"]["attributes"]["label"] == "Kids' room"
+    source = found["audio_sensor_music_source"]
+    assert evaluate(source["state"], {SELECT: "Kids' room"}) == "Kids' room"
+    assert evaluate(source["attributes"]["area"], {SELECT: "Kids' room"}) == "Kids' room"
 
 
 def test_calibration_helpers_per_board(demo):
