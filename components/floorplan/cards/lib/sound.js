@@ -334,26 +334,120 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
     for (let k = 0; k < cells.length; k++) pattern[k * nb + b] = cellsB[k];
     sensB.forEach((v, n) => (atSensors[n * nb + b] = Math.max(SENSOR_FLOOR, v)));
   }
-  return { x0, y0, cols, rows, step, inside, pattern, atSensors, regime: THIRD_OCTAVE.map(regimeOf) };
+  // `span`: the longest side of the space's bounding box, the largest a residual's kernel may grow.
+  const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
+  return { x0, y0, cols, rows, step, span, inside, pattern, atSensors, regime: THIRD_OCTAVE.map(regimeOf) };
 }
 
-// The level (dB) of every cell from the sensors' mean band energies and a map's weights; with
-// `relative`, against the room's mean energy. Into `out` when given (a frame allocates nothing).
-export function fieldLevels(grid, energy, weights, relative = false, out = new Float32Array(grid.cols * grid.rows)) {
+// The fit of the model to the space's sensors, per band b over the sensors i with energy E_ib > 0
+// (`energies[i]` null for a sensor out of the fit): the level S_b, the weighted least-squares fit
+// in dB of S_b·A_ib to the readings, A_ib the model's floored factor at the sensor; each sensor's
+// residual against it (dB, NaN without energy) and their RMS (NaN without any). `used`: the sensors
+// that set at least one band. A band no sensor hears has no level (NaN), never −∞.
+export function fitBands(grid, energies, weights) {
   const nb = THIRD_OCTAVE.length;
-  // The sensors' energy sets the level where the sensors stand: the pattern over their mean factor.
   const ns = grid.atSensors.length / nb;
-  const w = weights.map((dB, b) => {
-    let at = 0;
-    for (let i = 0; i < ns; i++) at += grid.atSensors[i * nb + b] / ns;
-    return (10 ** (dB / 10) * energy[b]) / at;
-  });
+  const level = new Float64Array(nb);
+  const residualDb = new Float32Array(ns * nb).fill(Number.NaN);
+  const rmsDb = new Float32Array(nb);
+  const heard = new Uint8Array(ns);
+  const dbA = (i, b) => 10 * Math.log10(Math.max(SENSOR_FLOOR, grid.atSensors[i * nb + b]));
+  for (let b = 0; b < nb; b++) {
+    let sw = 0;
+    let s = 0;
+    for (let i = 0; i < ns; i++) {
+      const e = energies[i]?.[b];
+      if (!(e > 0) || !(weights[i] > 0)) continue;
+      sw += weights[i];
+      s += weights[i] * (10 * Math.log10(e) - dbA(i, b));
+    }
+    if (!sw) {
+      level[b] = Number.NaN;
+      rmsDb[b] = Number.NaN;
+      continue;
+    }
+    const dbS = s / sw;
+    level[b] = 10 ** (dbS / 10);
+    let sq = 0;
+    let n = 0;
+    for (let i = 0; i < ns; i++) {
+      const e = energies[i]?.[b];
+      if (!(e > 0) || !(weights[i] > 0)) continue;
+      const r = 10 * Math.log10(e) - dbS - dbA(i, b);
+      residualDb[i * nb + b] = r;
+      sq += r * r;
+      n++;
+      heard[i] = 1;
+    }
+    rmsDb[b] = Math.sqrt(sq / n);
+  }
+  return { level, residualDb, rmsDb, used: heard.reduce((a, v) => a + v, 0) };
+}
+
+const REGIME_TRUST = { statistical: 1, blend: 0.8, modal: 0.6 };
+const KERNEL_REST = 0.5;       // the kernels' sum against which a lone sensor's residual fades
+const CONFIDENCE_FLOOR = 0.15; // inside the space, the model alone is still worth that much
+
+// The residuals spread over the space, and the map's confidence, per cell and band: a Gaussian
+// kernel around each sensor in the fit, k_i = exp(−(d_i/r_b)²), r_b a quarter wavelength clamped to
+// 0.5 m and the space's longest side; db = Σ k_i r_ib / (Σ k_i + 0.5), which fades to 0 away from the
+// sensors; confidence = Σ k_i / (Σ k_i + 0.5) times the band's regime's trust, floored at 0.15
+// inside the space, 0 outside it.
+export function correction(grid, sensorsAt, fit) {
+  const nb = THIRD_OCTAVE.length;
+  const ns = sensorsAt.length;
+  const n = grid.cols * grid.rows;
+  const db = new Float32Array(n * nb);
+  const confidence = new Float32Array(n * nb);
+  const radius = THIRD_OCTAVE.map((f) => Math.min(grid.span, Math.max(0.5, C / (4 * f))));
+  const d2 = new Float64Array(ns);
+  const k = new Float64Array(ns);
+  for (let j = 0; j < grid.rows; j++) {
+    for (let i = 0; i < grid.cols; i++) {
+      const cell = j * grid.cols + i;
+      if (!grid.inside[cell]) continue;
+      const x = grid.x0 + (i + 0.5) * grid.step;
+      const y = grid.y0 + (j + 0.5) * grid.step;
+      for (let s = 0; s < ns; s++) d2[s] = (x - sensorsAt[s][0]) ** 2 + (y - sensorsAt[s][1]) ** 2;
+      let r = -1;
+      for (let b = 0; b < nb; b++) {
+        // The bands above about 170 Hz share the 0.5 m radius: their kernels are computed once.
+        if (radius[b] !== r) {
+          r = radius[b];
+          for (let s = 0; s < ns; s++) k[s] = Math.exp(-d2[s] / (r * r));
+        }
+        let sk = 0;
+        let skr = 0;
+        for (let s = 0; s < ns; s++) {
+          const res = fit.residualDb[s * nb + b];
+          if (Number.isNaN(res)) continue;
+          sk += k[s];
+          skr += k[s] * res;
+        }
+        db[cell * nb + b] = skr / (sk + KERNEL_REST);
+        confidence[cell * nb + b] = Math.max(CONFIDENCE_FLOOR, (sk / (sk + KERNEL_REST)) * REGIME_TRUST[grid.regime[b]]);
+      }
+    }
+  }
+  return { db, confidence };
+}
+
+// The level (dB) of every cell from the fit and its correction, the bands weighted by a map's
+// weights (dB): L_b = S_b · F_b · 10^(db/10). With `relative`, against the space's mean energy. Bands
+// without a level drop out; with none, every cell is NaN (no field). Into `out` when given (a frame
+// allocates nothing).
+export function fieldLevels(grid, fit, corr, weightsDb, relative = false, out = new Float32Array(grid.cols * grid.rows)) {
+  const nb = THIRD_OCTAVE.length;
   let sum = 0;
   let n = 0;
   for (let k = 0; k < out.length; k++) {
     let e = 0;
-    for (let b = 0; b < nb; b++) e += w[b] * grid.pattern[k * nb + b];
-    out[k] = e > 0 ? 10 * Math.log10(e) : -Infinity;
+    for (let b = 0; b < nb; b++) {
+      const s = fit.level[b];
+      if (!(s > 0)) continue;
+      e += 10 ** ((weightsDb[b] + corr.db[k * nb + b]) / 10) * s * grid.pattern[k * nb + b];
+    }
+    out[k] = e > 0 ? 10 * Math.log10(e) : Number.NaN;
     if (grid.inside[k] && e > 0) (sum += e), n++;
   }
   if (relative && n) {
@@ -384,12 +478,13 @@ export function lut(ramp) {
   return out;
 }
 
-// RGBA pixels of the field into `out` (a new buffer without one), transparent outside the room.
+// RGBA pixels of the field into `out` (a new buffer without one), transparent outside the room and
+// where the field has no level (NaN).
 export function paint(grid, levels, scale, table, out = new Uint8ClampedArray(grid.cols * grid.rows * 4)) {
   const span = scale.hi - scale.lo;
   for (let k = 0; k < levels.length; k++) {
     const o = k * 4;
-    if (!grid.inside[k]) {
+    if (!grid.inside[k] || Number.isNaN(levels[k])) {
       out[o + 3] = 0;
       continue;
     }

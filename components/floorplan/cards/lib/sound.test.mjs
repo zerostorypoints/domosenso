@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, roomConstants, soundGrid, fieldLevels, sensorLevel,
-  sensorWeight, meanEnergy, approach, soundSpaces,
+  sensorWeight, meanEnergy, approach, soundSpaces, fitBands, correction, paint, lut,
 } from "./sound.js";
 
 const ROOM = [[0, 0], [6, 0], [6, 5], [0, 5]];
@@ -56,11 +56,17 @@ test("the bass reverberates longer: a smaller room constant than the treble", ()
 const SPEAKERS = [[2, 1.2], [4, 1.2]];
 const SENSOR = [3, 0.3];
 const at = (grid, levels, x, y) => levels[Math.floor((y - grid.y0) / grid.step) * grid.cols + Math.floor((x - grid.x0) / grid.step)];
+const cellOf = (grid, [x, y]) => Math.floor((y - grid.y0) / grid.step) * grid.cols + Math.floor((x - grid.x0) / grid.step);
+// The map of one space whose sensors all read `energy` (the single-sensor map when there is one).
+const levelsOf = (grid, sensorsAt, energy, weights, relative = false) => {
+  const fit = fitBands(grid, sensorsAt.map(() => energy), sensorsAt.map(() => 1));
+  return fieldLevels(grid, fit, correction(grid, sensorsAt, fit), weights, relative);
+};
 
 test("the speakers drive the field: the treble is loudest in front of them, not at the sensor behind", () => {
   const grid = soundGrid([ROOM], SPEAKERS, [{ at: SENSOR }], { height: 2.5, rt60: 0.5 }, 0.25);
   const treble = meanEnergy([{ bands: THIRD_OCTAVE.map((f) => (f >= 2000 ? 70 : 0)) }]);
-  const levels = fieldLevels(grid, treble, SOUND.spl.weights);
+  const levels = levelsOf(grid, [SENSOR], treble, SOUND.spl.weights);
   assert.ok(at(grid, levels, 3, 2.5) > at(grid, levels, 3, 0.3));
   assert.ok(at(grid, levels, 3, 2.5) > at(grid, levels, 3, 4.8));
   // The reverberant field holds the far end up: a few dB down, not 20.
@@ -70,7 +76,7 @@ test("the speakers drive the field: the treble is loudest in front of them, not 
 test("the bass map has peaks and nulls around the room's average", () => {
   const grid = soundGrid([ROOM], SPEAKERS, [{ at: SENSOR }], { height: 2.5 }, 0.25);
   const kick = meanEnergy([{ bands: THIRD_OCTAVE.map((f) => (f === 50 || f === 63 ? 80 : 40)) }]);
-  const levels = [...fieldLevels(grid, kick, SOUND.bass.weights, true)].filter((v, k) => grid.inside[k]);
+  const levels = [...levelsOf(grid, [SENSOR], kick, SOUND.bass.weights, true)].filter((v, k) => grid.inside[k]);
   assert.ok(Math.min(...levels) < -3 && Math.max(...levels) > 2);
   const mean = 10 * Math.log10(levels.reduce((s, v) => s + 10 ** (v / 10), 0) / levels.length);
   assert.ok(Math.abs(mean) < 0.01);
@@ -80,7 +86,7 @@ test("the A-weighted map falls off faster than the unweighted one when bass domi
   const grid = soundGrid([ROOM], SPEAKERS, [{ at: SENSOR }], {}, 0.25);
   const energy = meanEnergy([{ bands: THIRD_OCTAVE.map((f) => (f < 200 ? 80 : 60)) }]);
   const drop = (w) => {
-    const l = fieldLevels(grid, energy, w);
+    const l = levelsOf(grid, [SENSOR], energy, w);
     return at(grid, l, 3, 2) - at(grid, l, 3, 4.8);
   };
   assert.ok(drop(SOUND.loudness.weights) > drop(SOUND.spl.weights));
@@ -127,7 +133,120 @@ test("a sensor's space is its room, or every room of its open space", () => {
 test("an open space is one field: the kitchen beyond the living room gets the music too", () => {
   const kitchen = [[0, 5], [6, 5], [6, 7], [0, 7]];
   const grid = soundGrid([ROOM, kitchen], SPEAKERS, [{ at: SENSOR }], {}, 0.25);
-  const levels = fieldLevels(grid, meanEnergy([{ bands: flat(70) }]), SOUND.spl.weights);
+  const levels = levelsOf(grid, [SENSOR], meanEnergy([{ bands: flat(70) }]), SOUND.spl.weights);
   const v = at(grid, levels, 3, 6.5);
   assert.ok(Number.isFinite(v) && v > 50);
+});
+
+// The fit (SPEC-028 Amendment 8): the model's level per band from every sensor, the residual spread
+// around each, and how far the map can be trusted.
+const NB = THIRD_OCTAVE.length;
+const FIVE = [[0.625, 0.625], [5.375, 0.625], [0.625, 4.375], [5.375, 4.375], [3.125, 3.375]];   // cell centres
+const fiveGrid = () => soundGrid([ROOM], SPEAKERS, FIVE.map((p) => ({ at: p })), { height: 2.5 }, 0.25);
+// Each sensor reading S·A_ib (the model exactly), times 10^(lift_i/10).
+const modelled = (grid, S, lifts) => lifts.map((lift, i) => Float64Array.from(THIRD_OCTAVE,
+  (_, b) => S * grid.atSensors[i * NB + b] * 10 ** (lift / 10)));
+
+test("one sensor reproduces the single-sensor map", () => {
+  const grid = soundGrid([ROOM], SPEAKERS, [{ at: SENSOR }], { height: 2.5, rt60: 0.5 }, 0.25);
+  const energy = meanEnergy([{ bands: THIRD_OCTAVE.map((f, b) => 50 + (b % 7) * 3) }]);
+  const fit = fitBands(grid, [energy], [1]);
+  assert.equal(fit.used, 1);
+  for (let b = 0; b < NB; b++) assert.ok(Math.abs(fit.residualDb[b]) < 1e-9);
+  for (const [weights, relative] of [[SOUND.spl.weights, false], [SOUND.loudness.weights, false], [SOUND.bass.weights, true]]) {
+    const levels = fieldLevels(grid, fit, correction(grid, [SENSOR], fit), weights, relative);
+    // The first draft's map: each band's pattern scaled by the reading over the sensor's factor.
+    const ref = new Float64Array(grid.cols * grid.rows);
+    let sum = 0;
+    let n = 0;
+    for (let k = 0; k < ref.length; k++) {
+      let e = 0;
+      for (let b = 0; b < NB; b++) e += (10 ** (weights[b] / 10) * energy[b] * grid.pattern[k * NB + b]) / grid.atSensors[b];
+      ref[k] = 10 * Math.log10(e);
+      if (grid.inside[k]) (sum += e), n++;
+    }
+    const mean = relative ? 10 * Math.log10(sum / n) : 0;
+    for (let k = 0; k < ref.length; k++) assert.ok(Math.abs(levels[k] - (ref[k] - mean)) < 0.01, `cell ${k}`);
+  }
+});
+
+test("a sensor that agrees with the model leaves no correction", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [0, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
+  assert.equal(fit.used, 5);
+  for (const r of fit.residualDb) assert.ok(Math.abs(r) < 1e-4);
+  for (const r of fit.rmsDb) assert.ok(Math.abs(r) < 1e-4);
+  for (let b = 0; b < NB; b++) assert.ok(Math.abs(fit.level[b] / 3e-4 - 1) < 1e-4);
+  const corr = correction(grid, FIVE, fit);
+  assert.equal(corr.db.length, grid.cols * grid.rows * NB);
+  for (const v of corr.db) assert.ok(Math.abs(v) < 1e-4);
+});
+
+test("a loud corner lifts its neighbourhood, not the far side", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [6, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
+  assert.ok(fit.rmsDb[THIRD_OCTAVE.indexOf(1000)] > 1);
+  const corr = correction(grid, FIVE, fit);
+  const far = cellOf(grid, [5.9, 4.9]);
+  for (const f of [63, 125, 1000]) {
+    const b = THIRD_OCTAVE.indexOf(f);
+    assert.ok(corr.db[cellOf(grid, FIVE[0]) * NB + b] > 3, `${f} Hz at the sensor`);
+    assert.ok(corr.db[far * NB + b] < 0.5, `${f} Hz far away`);
+  }
+});
+
+test("confidence is 1-ish at a sensor and fades with distance", () => {
+  const sensor = [0.625, 2.625];
+  const grid = soundGrid([ROOM], SPEAKERS, [{ at: sensor }], {}, 0.25);
+  const fit = fitBands(grid, modelled(grid, 1e-3, [0]), [1]);
+  const corr = correction(grid, [sensor], fit);
+  for (const f of [40, 250, 1000]) {
+    const b = THIRD_OCTAVE.indexOf(f);
+    const line = [];
+    for (let x = 0.625; x < 6; x += 0.25) line.push(corr.confidence[cellOf(grid, [x, 2.625]) * NB + b]);
+    // At the sensor: Σk/(Σk + 0.5) = 1/1.5, times the regime's factor.
+    const factor = grid.regime[b] === "statistical" ? 1 : grid.regime[b] === "blend" ? 0.8 : 0.6;
+    assert.ok(Math.abs(line[0] - factor / 1.5) < 1e-3, `${f} Hz at the sensor`);
+    for (let k = 1; k < line.length; k++) assert.ok(line[k] <= line[k - 1] + 1e-6, `${f} Hz monotone`);
+    assert.ok(line[line.length - 1] < line[0]);
+  }
+  for (let k = 0; k < grid.cols * grid.rows; k++) {
+    for (let b = 0; b < NB; b++) {
+      const c = corr.confidence[k * NB + b];
+      if (grid.inside[k]) assert.ok(c >= 0.15 && c <= 1);
+      else assert.equal(c, 0);
+    }
+  }
+});
+
+test("silence gives no level, not minus infinity", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, FIVE.map(() => new Float64Array(NB)), [1, 1, 1, 1, 1]);
+  assert.ok(fit.level.every(Number.isNaN));
+  assert.ok(fit.residualDb.every(Number.isNaN));
+  assert.equal(fit.used, 0);
+  const corr = correction(grid, FIVE, fit);
+  for (const v of corr.db) assert.ok(!Number.isNaN(v) && Number.isFinite(v));
+  for (const relative of [false, true]) {
+    const levels = fieldLevels(grid, fit, corr, SOUND.spl.weights, relative);
+    assert.ok(levels.every(Number.isNaN));
+    // NaN cells paint transparent.
+    const px = paint(grid, levels, SOUND.spl, lut(SOUND.spl.ramp));
+    for (let k = 0; k < levels.length; k++) assert.equal(px[k * 4 + 3], 0);
+  }
+  // A sensor without a reading leaves the fit; the others still set it.
+  const some = fitBands(grid, [null, ...modelled(grid, 1e-3, [0, 0, 0, 0]).slice(0, 4)], [1, 1, 1, 1, 1]);
+  assert.equal(some.used, 4);
+  assert.ok(some.residualDb.slice(0, NB).every(Number.isNaN));
+});
+
+test("half weight pulls the level less", () => {
+  const grid = soundGrid([ROOM], SPEAKERS, [{ at: [1, 4] }, { at: [5, 4] }], {}, 0.25);
+  const fit = fitBands(grid, modelled(grid, 1e-3, [0, 6]), [1, 0.5]);
+  for (let b = 0; b < NB; b++) {
+    // Weighted mean of 0 and 6 dB with weights 1 and 0.5: 2 dB above the first sensor's.
+    assert.ok(Math.abs(10 * Math.log10(fit.level[b] / 1e-3) - 2) < 1e-4);
+    assert.ok(Math.abs(fit.residualDb[b] + 2) < 1e-4);
+    assert.ok(Math.abs(fit.residualDb[NB + b] - 4) < 1e-4);
+  }
 });

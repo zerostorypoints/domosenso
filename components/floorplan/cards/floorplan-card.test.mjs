@@ -5,6 +5,8 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
+import { SOUND } from "./lib/sound.js";
+const SOUND_SPL = SOUND.spl;
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -3891,5 +3893,38 @@ test("sound maps: a space with an audio sensor shows through to the field's canv
   assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .no-sensor").length, 1, "the kitchen is hatched");
   assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .speaker").length, 2);
   assert.equal(card.shadowRoot.querySelectorAll(".heat image").length, 0, "no SVG image per frame");
+  window.localStorage.clear();
+});
+
+test("sound maps: a frame fits the model to every sensor of the space; a silent sensor leaves no NaN colour", async () => {
+  window.localStorage.clear();
+  const hass = mapsHass();
+  for (const [id, dB] of [["a", "-50"], ["b", "-44"]]) {
+    hass.entities[`sensor.${id}_spectrum`] = { entity_id: `sensor.${id}_spectrum`, device_id: `d_${id}` };
+    hass.states[`sensor.${id}_spectrum`] = { state: Array(31).fill(dB).join(","), attributes: {} };
+    hass.devices[`d_${id}`] = { id: `d_${id}`, name: "Audio sensor" };
+  }
+  const plan = planOf([{ ...pt("d_a", 1, 3), category: "media" }, { ...pt("d_b", 4, 3), category: "media" }]);
+  plan.floors[0].speakers = [{ x: 1.5, y: 0.5 }, { x: 3.5, y: 0.5 }];
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  click($(card, '.bar [data-map="spl"]'));
+  await settle();
+  // A test DOM has no 2D context: a stub lets the frame through.
+  const noop = () => {};
+  card._soundLayer.getContext = () => ({ setTransform: noop, clearRect: noop, save: noop, restore: noop, clip: noop, drawImage: noop });
+  card._soundReadings();
+  card._paintSound(SOUND_SPL, "spl", 40);
+  const [room] = card._sound.rooms;
+  assert.equal(room.energies.filter(Boolean).length, 2, "both sensors in the fit");
+  const inside = [...room.levels].filter((v, k) => room.grid.inside[k]);
+  assert.ok(inside.every(Number.isFinite));
+  assert.ok(Math.max(...inside) - Math.min(...inside) > 1, "the field is not flat");
+  // Silence: no level, transparent cells, never a colour from NaN.
+  room.energies = room.energies.map(() => null);
+  room.targets = room.targets.map(() => new Float64Array(31));
+  card._paintSound(SOUND_SPL, "spl", 40);
+  assert.ok([...room.levels].every(Number.isNaN));
+  for (let k = 0; k < room.levels.length; k++) assert.equal(room.image.data[k * 4 + 3], 0);
   window.localStorage.clear();
 });

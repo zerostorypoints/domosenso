@@ -40,7 +40,8 @@
 // With the Audio and media layer shown alone (Amendment 8), it offers the sound maps, live over each
 // room with an audio sensor: the music's level, its A-weighted loudness, the room's effect on it
 // (each spot against the room's average) and the same for the bass alone. The floor's speakers drive
-// a room model; the sensor's spectrum sets its level (lib/sound.js). The speakers and the ceiling
+// a room model, fitted to the spectra of every audio sensor of the space, their residuals spread
+// around each (lib/sound.js). The speakers and the ceiling
 // height come from the plan (floor `speakers`, `ceiling`).
 
 import { createT, formatDate } from "./lib/i18n.js";
@@ -70,8 +71,8 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
   STEERING_DBM } from "./lib/wifi.js";
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
-import { SOUND, soundSensors, readSensor, soundGrid, fieldLevels, sensorLevel, lut, paint, approach, meanEnergy,
-  soundSpaces } from "./lib/sound.js";
+import { SOUND, soundSensors, readSensor, soundGrid, fieldLevels, sensorLevel, lut, paint, approach, soundSpaces,
+  sensorWeight, fitBands, correction } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -118,6 +119,7 @@ const OBS_DB = 0.5;                // dB: readings closer than this to the last 
 const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
 const SOUND_ALPHA = 0.86;          // the field under the plan's markers
 const SETTLED = 0.002;             // band energies within 0.2 % of their targets: nothing to repaint
+const SOUND_BANDS = 31;            // third-octave bands of an audio sensor's spectrum
 const GRIDS = new Map();           // sound model grids by their inputs, for the page's lifetime
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
@@ -2208,8 +2210,12 @@ ${STYLE}
       // The space's outline, to clip the field to it (a test DOM has no Path2D).
       const path = typeof Path2D === "function" ? new Path2D() : null;
       for (const poly of shapes) path?.addPath(new Path2D(`M${poly.map((p) => p.join(" ")).join("L")}Z`));
+      // Per sensor: its band energies (moving towards `targets` with the ballistics) and its weight in
+      // the fit, half within a metre of a speaker.
       rooms.push({ indices: space.rooms, sensors: space.sensors, speakers: own.length, grid, canvas, path,
-        image: typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(grid.cols * grid.rows * 4) }, levels: new Float32Array(grid.cols * grid.rows), energy: null, target: null, seen: [], calibrated: false });
+        image: typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(grid.cols * grid.rows * 4) }, levels: new Float32Array(grid.cols * grid.rows),
+        at: space.sensors.map((s) => s.at), weights: space.sensors.map((s) => sensorWeight(s.at, own)),
+        energies: space.sensors.map(() => null), targets: null, mean: new Float64Array(SOUND_BANDS), seen: [], calibrated: false });
     });
     const lit = new Set(rooms.flatMap((r) => r.indices));
     polys.forEach((poly, i) => {
@@ -2233,7 +2239,7 @@ ${STYLE}
     this._startSound();
   }
 
-  // Each space's target band energies from its sensors' latest spectra. hass is set for every
+  // Each sensor's target band energies from its latest spectrum (null without one). hass is set for every
   // state change in Home Assistant; a spectrum is parsed only when its own state changed.
   _soundReadings() {
     if (!this._sound || !SOUND[this._map()?.cls]) return;
@@ -2241,10 +2247,10 @@ ${STYLE}
       const states = room.sensors.map((s) => this._hass.states?.[s.spectrum]);
       if (states.every((st, i) => st === room.seen[i])) continue;
       room.seen = states;
-      const readings = room.sensors.map((s) => readSensor(this._hass, s)).filter(Boolean);
-      if (!readings.length) continue;
-      room.target = meanEnergy(readings);
-      room.calibrated = readings.every((r) => r.calibrated);
+      const readings = room.sensors.map((s) => readSensor(this._hass, s));
+      if (!readings.some(Boolean)) continue;
+      room.targets = readings.map((r) => (r ? Float64Array.from(r.bands, (dB) => 10 ** (dB / 10)) : null));
+      room.calibrated = readings.every((r) => !r || r.calibrated);
       this._soundDirty = true;
     }
   }
@@ -2292,11 +2298,16 @@ ${STYLE}
     const view = `${cls} ${this._view.x} ${this._view.y} ${this._view.w} ${this._view.h} ${rect.width}x${rect.height} ${dpr}`;
     let moving = false;
     for (const room of this._sound.rooms) {
-      if (!room.target) continue;
-      if (!room.energy) {
-        room.energy = Float64Array.from(room.target);
-        moving = true;
-      } else if (approach(room.energy, room.target, dt) > SETTLED) moving = true;
+      if (!room.targets) continue;
+      room.targets.forEach((target, i) => {
+        if (!target) {
+          if (room.energies[i]) moving = true;
+          room.energies[i] = null;       // a sensor without a reading leaves the fit
+        } else if (!room.energies[i]) {
+          room.energies[i] = Float64Array.from(target);
+          moving = true;
+        } else if (approach(room.energies[i], target, dt) > SETTLED) moving = true;
+      });
     }
     if (!moving && !this._soundDirty && view === this._soundView) return;
     this._soundDirty = false;
@@ -2320,8 +2331,11 @@ ${STYLE}
     const { s, ox, oy } = frame(this._view, rect);
     const live = [];
     for (const room of this._sound.rooms) {
-      if (!room.energy) continue;
-      const levels = fieldLevels(room.grid, room.energy, scale.weights, scale.relative, room.levels);
+      const heard = room.energies.filter(Boolean);
+      if (!heard.length) continue;
+      // The model fitted to every sensor of the space, its residuals spread around them.
+      const fit = fitBands(room.grid, room.energies, room.weights);
+      const levels = fieldLevels(room.grid, fit, correction(room.grid, room.at, fit), scale.weights, scale.relative, room.levels);
       paint(room.grid, levels, scale, table, room.image.data);
       room.canvas.getContext("2d")?.putImageData(room.image, 0, 0);
       // Plan metres to device pixels, as the SVG's viewBox does; the browser scales the cells smoothly.
@@ -2332,7 +2346,9 @@ ${STYLE}
       ctx.globalAlpha = SOUND_ALPHA;
       ctx.drawImage(room.canvas, room.grid.x0, room.grid.y0, room.grid.cols * room.grid.step, room.grid.rows * room.grid.step);
       ctx.restore();
-      live.push({ level: sensorLevel(room.energy, SOUND.spl.weights), calibrated: room.calibrated, speakers: room.speakers });
+      room.mean.fill(0);
+      for (const e of heard) for (let b = 0; b < SOUND_BANDS; b++) room.mean[b] += e[b] / heard.length;
+      live.push({ level: sensorLevel(room.mean, SOUND.spl.weights), calibrated: room.calibrated, speakers: room.speakers });
     }
     const box = this.shadowRoot.querySelector(".legend .live");
     if (!box || !live.length) return;
