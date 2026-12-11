@@ -295,6 +295,8 @@ def diff(old: dict | None, new: dict) -> list[tuple[str, ...]]:
             lines.append(("open", "change", label))
         if _openings(old_floor) != _openings(new_floor):
             lines.append(("openings", "change", label))
+        if _sound(old_floor) != _sound(new_floor):
+            lines.append(("sound", "change", label))
         if _wifi(old_floor, _outdoor(old), _steering(old)) != _wifi(new_floor, _outdoor(new), _steering(new)):
             lines.append(("wifi", "change", label))
     if _samples(old) != _samples(new):
@@ -370,6 +372,12 @@ def _openings(floor: dict) -> list:
     """A floor's openings, order left out, positions rounded like points."""
     return sorted(json.dumps({**o, "at": [_round(v) for v in o["at"]]}, sort_keys=True)
                   for o in floor.get("openings", []))
+
+
+def _sound(floor: dict) -> tuple:
+    """A floor's speakers (rounded like points, order left out) and ceiling height: the sound maps' room."""
+    speakers = sorted((_round(s["x"]), _round(s["y"])) for s in floor.get("speakers", []))
+    return speakers, floor.get("ceiling")
 
 
 def _open(floor: dict) -> list:

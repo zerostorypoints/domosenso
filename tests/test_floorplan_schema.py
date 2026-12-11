@@ -299,6 +299,35 @@ def test_diff_open_spaces_is_one_line_per_floor():
     assert diff(new, same) == [], "the order inside and between groups does not matter"
 
 
+def test_speakers_and_ceiling_valid_and_refused():
+    plan = demo()
+    plan["floors"][0]["speakers"] = [{"x": 1.0, "y": 0.5}, {"x": 4.0, "y": 0.5}]
+    plan["floors"][0]["ceiling"] = 2.6
+    validate(plan)
+    for bad_ceiling in (0, -1, "2.6"):
+        bad = copy.deepcopy(plan)
+        bad["floors"][0]["ceiling"] = bad_ceiling
+        with pytest.raises(DomosensoError):
+            validate(bad)
+    bad = copy.deepcopy(plan)
+    bad["floors"][0]["speakers"] = [{"x": 1.0}]
+    with pytest.raises(DomosensoError):
+        validate(bad)
+
+
+def test_diff_speakers_and_ceiling_are_one_sound_line():
+    old = demo()
+    new = copy.deepcopy(old)
+    new["floors"][0]["speakers"] = [{"x": 1.0, "y": 0.5}, {"x": 4.0, "y": 0.5}]
+    assert diff(old, new) == [("sound", "change", "ground")]
+    same = copy.deepcopy(new)
+    same["floors"][0]["speakers"] = [{"x": 4.0, "y": 0.5}, {"x": 1.0, "y": 0.5}]
+    assert diff(new, same) == [], "the speakers' order does not matter"
+    taller = copy.deepcopy(new)
+    taller["floors"][0]["ceiling"] = 2.8
+    assert diff(new, taller) == [("sound", "change", "ground")]
+
+
 def test_dashboard_config_carries_the_home_rooms():
     from domosenso_cli.floorplan_doc import card_rooms
     home = {"rooms": [{"id": "living_room", "name": {"en": "Living room", "de": "Wohnzimmer"}, "lights": "light.x",

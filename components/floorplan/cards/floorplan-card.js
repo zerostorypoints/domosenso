@@ -16,7 +16,8 @@
 //   values: true                       # false: points without their readings
 //   layers: [climate, plants]          # optional: only these categories, no layer chips
 //   layer_choice: one                  # with layers: a chip each, one layer shown at a time (the Ramka)
-//   maps: true                         # false: no maps on the plants, climate, light and radio layers
+//   maps: true                         # false: no maps on the plants, climate, light, radio and media layers
+//   sound_rt60: 0.45                   # optional: the rooms' mid-band reverberation time, seconds (sound maps)
 //   wifi: true                         # false: no Wi-Fi maps on the radio layer (SPEC-044)
 //   traffic: true                      # false: no traffic maps on the radio layer (SPEC-047)
 //   fill: true                         # optional: as tall as the screen below the card's top (the Ramka)
@@ -36,6 +37,11 @@
 // offers the predicted Wi-Fi signal per band its access points serve, which access point serves
 // each spot, and how far to trust the map (Confidence). With devices reporting their Wi-Fi signal on
 // the plan, a Predicted / Calibrated switch: calibrated, the model is fitted to their 24-hour means.
+// With the Audio and media layer shown alone (Amendment 8), it offers the sound maps, live over each
+// room with an audio sensor: the music's level, its A-weighted loudness, the room's effect on it
+// (each spot against the room's average) and the same for the bass alone. The floor's speakers drive
+// a room model; the sensor's spectrum sets its level (lib/sound.js). The speakers and the ceiling
+// height come from the plan (floor `speakers`, `ceiling`).
 
 import { createT, formatDate } from "./lib/i18n.js";
 import { STYLE } from "./lib/style.js";
@@ -64,6 +70,8 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
   STEERING_DBM } from "./lib/wifi.js";
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
+import { SOUND, soundSensors, readSensor, soundGrid, fieldLevels, sensorLevel, lut, paint, approach, meanEnergy,
+  soundSpaces } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -107,6 +115,10 @@ const TRAFFIC_MS = 1000;           // the traffic heat is rebuilt at most this o
 const TRAFFIC_BUCKET_MS = 5000;    // the clients are read again at least this often: staleness moves with the clock
 const WIFI_MEMO = 8;               // Wi-Fi predictions kept: the bands, and a door or two open or closed
 const OBS_DB = 0.5;                // dB: readings closer than this to the last fit's do not fit again
+const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
+const SOUND_ALPHA = 0.86;          // the field under the plan's markers
+const SETTLED = 0.002;             // band energies within 0.2 % of their targets: nothing to repaint
+const GRIDS = new Map();           // sound model grids by their inputs, for the page's lifetime
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
 const PHONE_APART_M = 4;           // at least this far apart; a phone walk is coarser than the laptop's 2 m grid
@@ -241,6 +253,7 @@ class FloorplanCard extends HTMLElement {
     this._statIds = "";
     this._statsAt = 0;
     this._heatCache = null;
+    this._sound = null;            // the sound maps' spaces, grids and drawing (lib/sound.js)
     this._trafficCache = null;     // the last traffic heat group {key, at, g}, kept for a second
     this._trafficMemo = null;
     this._trafficIdsMemo = null;
@@ -346,6 +359,7 @@ class FloorplanCard extends HTMLElement {
     this._trafficTimer = null;
     this._tickTimer = null;
     this._tickMs = 0;
+    this._stopSound();
   }
 
   // `fill`: as tall as the screen below the card's top; true when the height changed.
@@ -371,6 +385,7 @@ class FloorplanCard extends HTMLElement {
     // hass is set for every state change in Home Assistant: redraw only what changed. A new reading
     // redraws the plan alone, so a half-typed area name or an open select survives it.
     this._wantStats();
+    this._soundReadings();
     this._refresh();
   }
 
@@ -454,6 +469,16 @@ class FloorplanCard extends HTMLElement {
     if (ids.length !== 1 || !MAPS[ids[0]]) return null;
     // `wifi` is on unless false, and left out of the stored config: a host such as Pocket checks it.
     return ids[0] === "radio" && this._config.wifi === false ? null : ids[0];
+  }
+
+  // Maps show with one layer alone: while the chips show several and one of them has maps, the bar
+  // says so instead of offering none.
+  _mapHint() {
+    if (this._bleOpen && this._bleReport()) return false;
+    if (!this._config.maps || this._mode === "edit" || this._status !== "ready" || !this._floor) return false;
+    if (this._one || this._config.layers) return false;
+    const shown = [...new Set(this._floor.points.flatMap((p) => this._cat(p).roles))].filter((id) => this._visible(id));
+    return shown.length > 1 && shown.some((id) => MAPS[id]);
   }
 
   // The map shown: {layer, cls, rule, maps (the layer's offered)}; null without one. On the radio
@@ -645,7 +670,7 @@ class FloorplanCard extends HTMLElement {
       if (!map.cls) return;
       ids = this._planSignalIds().join(",");
     } else {
-      if (!this._day || map.cls === "lamps") return;
+      if (!this._day || !map.rule) return;
       // Every point's: an unplaced one's label shows its figure too; only the heat leaves it out. And
       // the rooms' own sensors, which give a room its value placed or not.
       const own = this._roomSensors(map).filter(Boolean);
@@ -799,12 +824,13 @@ ${STYLE}
         <div class="bar"></div>
         <div class="survey"></div>
         <div class="area-panel"></div>
-        <div class="body"><svg xmlns="${SVG_NS}" preserveAspectRatio="xMidYMid meet"></svg><div class="tray"></div><div class="cluster-list" hidden></div><div class="tip" hidden></div></div>
+        <div class="body"><canvas class="sound-layer" hidden></canvas><svg xmlns="${SVG_NS}" preserveAspectRatio="xMidYMid meet"></svg><div class="tray"></div><div class="cluster-list" hidden></div><div class="tip" hidden></div></div>
         <div class="hint"></div>
         <div class="message"></div>
       </ha-card>`;
     const card = this.shadowRoot.querySelector("ha-card");
     this._svg = this.shadowRoot.querySelector("svg");
+    this._soundLayer = this.shadowRoot.querySelector(".sound-layer");
     card.addEventListener("click", (e) => this._onClick(e));
     card.addEventListener("change", (e) => this._onChange(e));
     card.addEventListener("pointerdown", (e) => this._onDown(e));
@@ -980,8 +1006,8 @@ ${STYLE}
   // some device reports its signal.
   _mapsHtml() {
     const map = this._map();
-    if (!map) return "";
     const h = this._hass;
+    if (!map) return this._mapHint() ? `<span class="map-hint">${esc(t(h, "card.floorplan.maps.one_layer"))}</span>` : "";
     if (map.hint) return `<span class="legend">${esc(t(h, `card.floorplan.wifi.hint.${map.hint}`))}</span>`;
     const chip = (attrs, on, text) => `<button ${attrs} aria-pressed="${on}" class="chip">${esc(text)}</button>`;
     let html = `<span class="maps">${map.maps.map(([cls]) =>
@@ -1038,6 +1064,19 @@ ${STYLE}
     if (TRAFFIC_MAPS.includes(map.cls)) return this._trafficLegendHtml(map);
     if (map.layer === "radio") return this._wifiLegendHtml(map);
     if (map.cls === "lamps") return `<span class="legend">${esc(t(h, "card.floorplan.maps.lamps_legend"))}</span>`;
+    if (SOUND[map.cls]) {
+      // Sound maps: the scale, the level at the sensor (live, see _paintSound) and the hatch.
+      const s = SOUND[map.cls];
+      const end = (v) => `${s.relative && v > 0 ? "+" : ""}${s.relative && v < 0 ? "−" : ""}${Math.abs(v)} ${s.unit}`;
+      const title = `${t(h, `card.floorplan.maps.${map.cls}`)}, ${t(h, "card.floorplan.maps.sound_legend")}`
+        + (s.relative ? ` (0 = ${t(h, "card.floorplan.maps.average")})` : "");
+      return `<span class="legend" title="${esc(title)}">`
+        + `<span>${esc(end(s.lo))}</span>`
+        + `<span class="scale" style="background: linear-gradient(90deg, ${s.ramp.join(", ")})"></span>`
+        + `<span>${esc(end(s.hi))}</span>`
+        + `<span class="live">${esc(this._soundLive ?? "")}</span>`
+        + `<span class="hatch"></span><span>${esc(t(h, "card.floorplan.maps.no_audio"))}</span></span>`;
+    }
     const s = SCALES[map.cls];
     const figureKey = map.rule === "mean" ? "mean" : `${map.cls}_${map.rule}`;
     const when = this._day ? t(h, "card.floorplan.maps.day_legend", { figure: t(h, `card.floorplan.maps.figure.${figureKey}`) })
@@ -1426,20 +1465,24 @@ ${STYLE}
     this._mapNow = map;
     this._syncTick(map, Boolean(latest || householdFresh));
     this._drawContext(svg, px);
-    for (const room of floor.rooms) {
+    const sound = map && SOUND[map.cls] ? this._soundRooms(floor) : null;
+    if (!sound) this._clearSoundLayer();
+    floor.rooms.forEach((room, i) => {
       const cls = ["room"];
+      if (sound?.lit.has(i)) cls.push("sounding");     // the field on the canvas behind shows through
       if (room.area_id === this._selected) cls.push("selected");
       if (this._picks.includes(room.area_id)) cls.push("picked");
       if (this._wifiOn) cls.push("walled");      // its edges drawn as walls, by weight
       el("polygon", { class: cls.join(" "), "data-kind": "room", "data-area": room.area_id,
         points: room.polygon.map((p) => p.join(",")).join(" ") }, svg);
-    }
+    });
     if (map || reception || household) this._defs(svg, px);
     if (household) this._drawHousehold(svg, floor, household, householdFresh);
     if (reception) this._drawReception(svg, floor, reception, latest?.peak ?? report.max[mode]);
     if (map?.layer === "radio") {
       if (map.cls) (TRAFFIC_MAPS.includes(map.cls) ? this._drawTraffic(svg, floor, map) : this._drawWifi(svg, floor, map));
-    } else if (map && map.cls !== "lamps") this._drawHeat(svg, floor, map);
+    } else if (sound) this._drawSound(svg);
+    else if (map && map.cls !== "lamps") this._drawHeat(svg, floor, map);
     if (this._wifiOn) {
       this._drawWalls(svg);
       if (map?.layer === "radio" && map.ranges) this._drawRanges(svg, map, px);
@@ -2119,6 +2162,184 @@ ${STYLE}
     svg.appendChild(this._heatCache.g);
   }
 
+  // ---- sound maps ---------------------------------------------------------------------------
+
+  // The spaces with an audio sensor, each with its model grid and a small canvas of its cells, plus
+  // the SVG over them (hatching, walls, speakers). Kept while the floor, the sensors and the options
+  // are the same. The field itself is drawn on a canvas behind the plan (`_paintSound`): a frame is
+  // one scaled, clipped image, and the plan's SVG is not touched between frames.
+  _soundRooms(floor) {
+    const c = this._config;
+    const h = this._hass;
+    // The sensors only change with the registry or the plan: not worked out on every redraw. The
+    // plan's floor, not the drawn one: a linked door sensor's spot makes a new drawn floor every time.
+    const plan = this._floor;
+    if (this._soundSensors?.entities !== h.entities || this._soundSensors.points !== plan.points) {
+      this._soundSensors = { entities: h.entities, points: plan.points, list: soundSensors(h, floor.points) };
+    }
+    const sensors = this._soundSensors.list;
+    const speakers = (floor.speakers || []).map((s) => [s.x, s.y]);
+    const key = JSON.stringify([floor.rooms, sensors, speakers, floor.ceiling ?? null, floor.open_spaces ?? null,
+      c.sound_rt60 ?? null]);
+    if (this._sound?.key === key && this._sound.floor === plan) return this._sound;
+    const polys = floor.rooms.map((r) => r.polygon);
+    const opts = {};
+    if (Number.isFinite(c.sound_rt60) && c.sound_rt60 > 0) opts.rt60 = c.sound_rt60;
+    if (Number.isFinite(floor.ceiling) && floor.ceiling > 0) opts.height = floor.ceiling;
+    // Rooms of one open space are one acoustic room.
+    const index = new Map(floor.rooms.map((r, i) => [r.area_id, i]));
+    const groups = openSpaces(floor).map((grp) => grp.map((area) => index.get(area)));
+    const g = el("g", { class: "heat sound" });
+    const rooms = [];
+    soundSpaces(polys, groups, sensors).forEach((space) => {
+      const shapes = space.rooms.map((i) => polys[i]);
+      const own = speakers.filter((s) => shapes.some((poly) => pointInPolygon(s, poly)));
+      // The model takes a few hundred milliseconds: kept for the page, so a card made again (another
+      // view, the Ramka's swipe) does not pay it twice.
+      const gridKey = JSON.stringify([shapes, own, space.sensors.map((s) => s.at), opts]);
+      let grid = GRIDS.get(gridKey);
+      if (!grid) GRIDS.set(gridKey, (grid = soundGrid(shapes, own, space.sensors.map((s) => s.at), opts)));
+      const canvas = document.createElement("canvas");
+      canvas.width = grid.cols;
+      canvas.height = grid.rows;
+      // The space's outline, to clip the field to it (a test DOM has no Path2D).
+      const path = typeof Path2D === "function" ? new Path2D() : null;
+      for (const poly of shapes) path?.addPath(new Path2D(`M${poly.map((p) => p.join(" ")).join("L")}Z`));
+      rooms.push({ indices: space.rooms, sensors: space.sensors, speakers: own.length, grid, canvas, path,
+        image: typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(grid.cols * grid.rows * 4) }, levels: new Float32Array(grid.cols * grid.rows), energy: null, target: null, seen: [], calibrated: false });
+    });
+    const lit = new Set(rooms.flatMap((r) => r.indices));
+    polys.forEach((poly, i) => {
+      if (!lit.has(i)) el("polygon", { class: "no-sensor", points: poly.map((p) => p.join(",")).join(" ") }, g);
+    });
+    // The walls again, over the field (with Wi-Fi on, the wall lines are drawn over every map instead).
+    if (!this._wifiOn) for (const poly of polys) el("polygon", { class: "wall", points: poly.map((p) => p.join(",")).join(" ") }, g);
+    // The speakers: the field's sources. The sensors keep their own markers: they only measure.
+    for (const [x, y] of speakers) {
+      el("rect", { class: "speaker", x: fmt(x - 0.13), y: fmt(y - 0.13), width: 0.26, height: 0.26, rx: 0.04 }, g);
+    }
+    this._sound = { key, floor: plan, g, rooms, lit };
+    this._soundDirty = true;
+    this._soundReadings();
+    return this._sound;
+  }
+
+  _drawSound(svg) {
+    svg.appendChild(this._sound.g);
+    this._soundDirty = true;      // the view may have moved
+    this._startSound();
+  }
+
+  // Each space's target band energies from its sensors' latest spectra. hass is set for every
+  // state change in Home Assistant; a spectrum is parsed only when its own state changed.
+  _soundReadings() {
+    if (!this._sound || !SOUND[this._map()?.cls]) return;
+    for (const room of this._sound.rooms) {
+      const states = room.sensors.map((s) => this._hass.states?.[s.spectrum]);
+      if (states.every((st, i) => st === room.seen[i])) continue;
+      room.seen = states;
+      const readings = room.sensors.map((s) => readSensor(this._hass, s)).filter(Boolean);
+      if (!readings.length) continue;
+      room.target = meanEnergy(readings);
+      room.calibrated = readings.every((r) => r.calibrated);
+      this._soundDirty = true;
+    }
+  }
+
+  _startSound() {
+    if (this._soundFrame || typeof requestAnimationFrame !== "function") return;     // no frames in a test DOM
+    this._soundLast = 0;
+    const step = (now) => {
+      const map = this._map();
+      if (!this.isConnected || !this._sound || !SOUND[map?.cls]) {
+        this._soundFrame = null;
+        this._clearSoundLayer();
+        return;
+      }
+      this._soundFrame = requestAnimationFrame(step);
+      if (document.hidden || now - this._soundLast < SOUND_FRAME_MS) return;
+      const dt = this._soundLast ? Math.min(500, now - this._soundLast) : SOUND_FRAME_MS;
+      this._soundLast = now;
+      this._paintSound(SOUND[map.cls], map.cls, dt);
+    };
+    this._soundFrame = requestAnimationFrame(step);
+  }
+
+  _stopSound() {
+    if (this._soundFrame) cancelAnimationFrame(this._soundFrame);
+    this._soundFrame = null;
+  }
+
+  _clearSoundLayer() {
+    const layer = this._soundLayer;
+    if (!layer || layer.hidden) return;
+    layer.getContext("2d")?.clearRect(0, 0, layer.width, layer.height);
+    layer.hidden = true;
+    this._soundView = null;
+  }
+
+  // One frame: the band energies move towards their targets, and the field is painted only when
+  // they moved, a reading arrived, the map changed or the view moved; a still room costs nothing.
+  _paintSound(scale, cls, dt) {
+    const table = (this._soundLut ??= new Map()).get(scale) ?? lut(scale.ramp);
+    this._soundLut.set(scale, table);
+    const svg = this._svg;
+    const rect = this._rect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const view = `${cls} ${this._view.x} ${this._view.y} ${this._view.w} ${this._view.h} ${rect.width}x${rect.height} ${dpr}`;
+    let moving = false;
+    for (const room of this._sound.rooms) {
+      if (!room.target) continue;
+      if (!room.energy) {
+        room.energy = Float64Array.from(room.target);
+        moving = true;
+      } else if (approach(room.energy, room.target, dt) > SETTLED) moving = true;
+    }
+    if (!moving && !this._soundDirty && view === this._soundView) return;
+    this._soundDirty = false;
+    this._soundView = view;
+    const layer = this._soundLayer;
+    const width = Math.round(rect.width * dpr);
+    const height = Math.round(rect.height * dpr);
+    if (layer.width !== width || layer.height !== height) {
+      layer.width = width;
+      layer.height = height;
+    }
+    layer.style.left = `${svg.offsetLeft}px`;
+    layer.style.top = `${svg.offsetTop}px`;
+    layer.style.width = `${rect.width}px`;
+    layer.style.height = `${rect.height}px`;
+    layer.hidden = false;
+    const ctx = layer.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const { s, ox, oy } = frame(this._view, rect);
+    const live = [];
+    for (const room of this._sound.rooms) {
+      if (!room.energy) continue;
+      const levels = fieldLevels(room.grid, room.energy, scale.weights, scale.relative, room.levels);
+      paint(room.grid, levels, scale, table, room.image.data);
+      room.canvas.getContext("2d")?.putImageData(room.image, 0, 0);
+      // Plan metres to device pixels, as the SVG's viewBox does; the browser scales the cells smoothly.
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
+      ctx.save();
+      if (room.path) ctx.clip(room.path);
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = SOUND_ALPHA;
+      ctx.drawImage(room.canvas, room.grid.x0, room.grid.y0, room.grid.cols * room.grid.step, room.grid.rows * room.grid.step);
+      ctx.restore();
+      live.push({ level: sensorLevel(room.energy, SOUND.spl.weights), calibrated: room.calibrated, speakers: room.speakers });
+    }
+    const box = this.shadowRoot.querySelector(".legend .live");
+    if (!box || !live.length) return;
+    const h = this._hass;
+    const text = live.map((l) => t(h, l.calibrated ? "card.floorplan.maps.at_sensor" : "card.floorplan.maps.at_sensor_estimate",
+      { level: `${Math.round(l.level)} dB` }) + (l.speakers ? "" : ` · ${t(h, "card.floorplan.maps.no_speakers")}`)).join(" · ");
+    this._soundLive = text;     // a legend drawn again keeps it until the next frame
+    if (box.textContent !== text) box.textContent = text;
+  }
+
   // The predicted (or calibrated) Wi-Fi of the floor's rooms, drawn like the heat: a band map in the
   // dBm ramp, the Serving map in each access point's colour with handover cells hatched, Confidence
   // in its three fills. Cells are 0.3 m on a narrow card. Kept while the prediction and the map are the same.
@@ -2389,6 +2610,7 @@ ${STYLE}
       if (own.length) return own.map((o) => ({ text: this._sourceText(o), main: true }));
       return this._values(point).map((text) => ({ text, main: false }));
     }
+    if (SOUND[map.cls]) return [];       // the legend gives the level at the sensor, live
     if (map.cls === "lamps") {
       const lamp = point.device_id && lampOf(h, this._lamps, [point.device_id, ...(point.also || [])]);
       return lamp ? [{ text: lamp.on ? `${lamp.brightness} %` : t(h, "card.floorplan.maps.off"), main: false }] : [];

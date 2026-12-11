@@ -15,7 +15,11 @@ export const STYLE = `
   .bar button, .chip { min-width: var(--floorplan-target, auto); min-height: var(--floorplan-target, auto); }
   select, input { font: inherit; }
   .body { flex: 1; display: flex; min-height: 280px; position: relative; }
-  svg { flex: 1; min-width: 0; height: 100%; min-height: 280px; touch-action: none; user-select: none; }
+  svg { flex: 1; min-width: 0; height: 100%; min-height: 280px; touch-action: none; user-select: none;
+        position: relative; z-index: 1; }
+  /* The sound maps' field, on a canvas behind the plan: the sounding rooms let it through. */
+  .sound-layer { position: absolute; pointer-events: none; z-index: 0; }
+  .sound-layer[hidden] { display: none; }
   /* zoom: false: the plan stays as fitted and a finger on it scrolls the page. */
   .fixed svg { touch-action: pan-y; }
   .room { fill: var(--secondary-background-color, #f2f2f2); stroke: var(--primary-text-color);
@@ -117,14 +121,18 @@ export const STYLE = `
   .tip-name { font-weight: 500; }
   .tip-value { color: var(--secondary-text-color); }
   .maps { display: inline-flex; gap: 4px; margin-right: 8px; }
+  .map-hint { color: var(--secondary-text-color); font-size: 12px; }
   .heat { pointer-events: none; opacity: 0.8; }
   .heat .no-sensor, .heat .handover { fill: url(#fp-hatch); }
+  .room.sounding { fill: transparent; }
+  .heat .speaker { fill: #263238; stroke: var(--primary-text-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .heat .wall { fill: none; stroke: var(--primary-text-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .hatch-line { stroke: var(--divider-color, #888); }
   .marker .glow { fill: url(#fp-glow); stroke: none; pointer-events: none; }
   .marker text.value.main { font-weight: 600; }
   .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .legend .scale { position: relative; width: 90px; height: 8px; border-radius: 4px; }
+  .legend .live { min-width: 9ch; font-variant-numeric: tabular-nums; }   /* no jitter as it changes */
   .ble-controls { flex-wrap: wrap; }
   .household-legend, .household-room { flex-wrap: wrap; }
   .household-person { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

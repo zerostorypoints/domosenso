@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## Unreleased: sound maps on the Audio and media layer
+
+- **Sound maps** (SPEC-028 Amendment 8, draft, in progress): with Audio and media shown alone and an
+  audio sensor (audio-sensor) placed, the bar offers Sound level, Loudness, Room effect and Bass,
+  live over the sensor's room or open space. The speakers drive a room model; the sensors set its
+  level. With several layers shown, the bar says to show one alone for its maps.
+- **What a home does:** add the speakers and the ceiling height to `domosenso/floorplan.json`
+  (`"speakers": [{"x": …, "y": …}], "ceiling": 2.5` on the floor), then `floorplan push`. A
+  `domosenso` command older than this catalog refuses a plan with these keys.
+
 ## 0.7.0 (SPEC-062): Household reception
 
 - The BLE layer can show the configured household together with softer colour fills and ranges of

@@ -139,7 +139,18 @@
         "serving": "Serving",
         "confidence": "Confidence",
         "traffic_heat": "Traffic heat",
-        "traffic_links": "Traffic links"
+        "traffic_links": "Traffic links",
+        "spl": "Sound level",
+        "loudness": "Loudness",
+        "sound_legend": "live: the speakers through a room model, its level measured at the sensor",
+        "at_sensor": "{level} at the sensor",
+        "at_sensor_estimate": "{level} at the sensor (estimated SPL)",
+        "no_audio": "no audio sensor in the room",
+        "effect": "Room effect",
+        "bass": "Bass",
+        "average": "room average",
+        "no_speakers": "speakers not placed: the sensor stands in",
+        "one_layer": "Maps: show one layer alone"
       },
       "opening": {
         "kind": "Kind",

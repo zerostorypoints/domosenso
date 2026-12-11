@@ -101,6 +101,13 @@ back to Home Assistant by `domosenso floorplan pull | push`.
   hinged or sliding, and two buttons swap its hinge (left/right) and the side it opens into.
   **Fixed glass** is a window or glass wall that never opens; **Whole wall** stretches an opening
   across its wall. Stored as `openings` on the floor.
+- **Sound maps** (SPEC-028 Amendment 8, draft, in progress): with Audio and media shown alone, a
+  room (or open space) with a placed audio sensor gets live maps: **Sound level** (dB SPL),
+  **Loudness** (dB(A)), **Room effect** (each spot against the space's average) and **Bass** (the
+  same up to 160 Hz). The sensors only measure: the floor's `speakers` are the sources of a room
+  model (modes of a box around the space for the bass, forward-beaming direct sound plus
+  reverberation above), and the sensor's live spectrum sets each band's level. Set the speakers and
+  the `ceiling` in `domosenso/floorplan.json` and push.
 - Zoom with the wheel, two fingers, or the + / − / fit buttons; drag the background to pan. Nothing
   else reacts to a tap, so the card can sit on a wall tablet (the Ramka embeds it with `edit: false`);
   a tap on a room only tells a host page which room it was (`room-tap`, below).
@@ -114,6 +121,7 @@ values: true                       # false: markers without readings
 layers: [climate, plants]          # optional: only these categories, no chips
 layer_choice: one                  # with layers: a chip each, one layer at a time (the Ramka)
 maps: true                         # false: no maps
+sound_rt60: 0.45                   # optional: mid-band RT60 of the sound maps' room model, seconds
 wifi: true                         # false: no Wi-Fi maps on the radio layer
 fill: true                         # optional: as tall as the screen below the card's top
 area: living_room                  # optional: that area's room alone, fitted to the card; no Edit
@@ -517,5 +525,7 @@ domosenso floorplan preview production        # --port <n> (default 8130), --no-
   non-goals).
 - A corner added on a wall shared with another room belongs to that room only: dragging it off the
   wall opens a gap the neighbour does not follow.
+- The sound maps' bass is a box model: an L-shaped room, furniture and doors move the real peaks and
+  nulls. RT60 is assumed (0.45 s mid-band; `sound_rt60` changes it).
 - Pinch zoom has no automated test (the test DOM has no multi-touch) and has not been tried on a
   device yet; the tests cover the wheel and the buttons.
