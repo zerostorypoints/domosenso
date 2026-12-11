@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, roomConstants, soundGrid, fieldLevels, sensorLevel,
+  SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, SpectrumWindow, roomConstants, soundGrid, fieldLevels, sensorLevel,
   sensorWeight, meanEnergy, approach, soundSpaces, fitBands, correction, paint, lut,
 } from "./sound.js";
 
@@ -16,35 +16,91 @@ test("a spectrum is exactly 31 numbers", () => {
   assert.equal(parseSpectrum(undefined), null);
 });
 
+const spectrumState = (dB, ago = 0) => ({ state: csv(dB), last_updated: new Date(NOW - ago).toISOString() });
+const NOW = Date.parse("2026-12-11T10:00:00Z");
+const offsetState = (v, spectrum, calibrated = "False") => ({ state: v,
+  attributes: { component: "audio-sensor", area: "Living room", spectrum, calibrated } });
 const hass = {
   entities: {
     "sensor.board_spectrum": { device_id: "board" },
     "sensor.board_sound_level": { device_id: "board" },
+    "sensor.second_spectrum": { device_id: "second" },
     "sensor.other_temperature": { device_id: "other" },
   },
-  devices: { board: { area_id: "living" } },
+  devices: { board: { area_id: "living" }, second: { area_id: "living" } },
   areas: { living: { name: "Living room" } },
   states: {
-    "sensor.board_spectrum": { state: csv(-50) },
-    "sensor.living_room_spl_offset": { state: "95.0", attributes: { component: "audio-sensor", area: "Living room", calibrated: "False" } },
+    "sensor.board_spectrum": spectrumState(-50),
+    "sensor.second_spectrum": spectrumState(-50),
+    "sensor.board_spl_offset": offsetState("95.0", "sensor.board_spectrum"),
+    "sensor.second_spl_offset": offsetState("101.5", "sensor.second_spectrum", "True"),
   },
 };
 
-test("an audio sensor is a placed point whose device has a spectrum, with its area's offset", () => {
-  const points = [{ device_id: "board", x: 1, y: 1, placed: true }, { device_id: "other", x: 2, y: 2, placed: true },
+test("an audio sensor is a placed point whose device has a spectrum; z comes from the point", () => {
+  const points = [{ device_id: "board", x: 1, y: 1, z: 1.2, placed: true }, { device_id: "other", x: 2, y: 2, placed: true },
     { device_id: "board", x: 3, y: 3, placed: false }];
-  assert.deepEqual(soundSensors(hass, points), [{ at: [1, 1], spectrum: "sensor.board_spectrum", offset: "sensor.living_room_spl_offset" }]);
-  // A device joined to the point counts too.
-  assert.equal(soundSensors(hass, [{ device_id: "other", also: ["board"], x: 0, y: 0, placed: true }]).length, 1);
+  assert.deepEqual(soundSensors(hass, points), [{ at: [1, 1], z: 1.2, device_id: "board", spectrum: "sensor.board_spectrum",
+    offset: "sensor.board_spl_offset" }]);
+  // A device joined to the point counts too; no usable z leaves the default to soundGrid.
+  const joined = soundSensors(hass, [{ device_id: "other", also: ["board"], x: 0, y: 0, z: 0, placed: true }]);
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].z, undefined);
 });
 
-test("a reading adds the offset; a missing or zero offset falls back to the estimate", () => {
-  const sensor = { spectrum: "sensor.board_spectrum", offset: "sensor.living_room_spl_offset" };
-  const r = readSensor(hass, sensor);
+test("the offset is the board's, found by its spectrum", () => {
+  const out = soundSensors(hass, [{ device_id: "board", x: 1, y: 1, placed: true }, { device_id: "second", x: 4, y: 1, placed: true }]);
+  assert.deepEqual(out.map((s) => s.offset), ["sensor.board_spl_offset", "sensor.second_spl_offset"]);
+  assert.equal(readSensor(hass, out[0], NOW).bands[0], 45);
+  assert.equal(readSensor(hass, out[1], NOW).bands[0], 51.5);
+  assert.equal(readSensor(hass, out[1], NOW).calibrated, true);
+});
+
+test("a reading adds the offset; without one, the estimate and calibrated false", () => {
+  const sensor = { spectrum: "sensor.board_spectrum", offset: "sensor.board_spl_offset" };
+  const r = readSensor(hass, sensor, NOW);
   assert.equal(r.bands[0], 45);
   assert.equal(r.calibrated, false);
-  assert.equal(readSensor(hass, { ...sensor, offset: null }).bands[0], 45);
-  assert.equal(readSensor(hass, { spectrum: "sensor.none", offset: null }), null);
+  assert.equal(r.fresh, true);
+  const bare = readSensor(hass, { ...sensor, offset: null }, NOW);
+  assert.equal(bare.bands[0], 45);
+  assert.equal(bare.calibrated, false);
+  assert.equal(readSensor(hass, { spectrum: "sensor.none", offset: null }, NOW), null);
+});
+
+test("a stale or unavailable sensor leaves the fit", () => {
+  const sensor = { spectrum: "sensor.board_spectrum", offset: null };
+  const old = { ...hass, states: { ...hass.states, "sensor.board_spectrum": spectrumState(-50, 6000) } };
+  assert.equal(readSensor(old, sensor, NOW).fresh, false);
+  const reported = { ...hass, states: { ...hass.states, "sensor.board_spectrum": { ...spectrumState(-50, 6000),
+    last_reported: new Date(NOW - 1000).toISOString() } } };
+  assert.equal(readSensor(reported, sensor, NOW).fresh, true);
+  for (const state of ["unavailable", "unknown", "1,2,3"]) {
+    const gone = { ...hass, states: { ...hass.states, "sensor.board_spectrum": { state, last_updated: new Date(NOW).toISOString() } } };
+    assert.equal(readSensor(gone, sensor, NOW), null);
+  }
+});
+
+const dbOf = (e) => 10 * Math.log10(e[0]);
+const seconds = (win, from, to, hz, dB) => { for (let t = from; t < to; t += 1000 / hz) win.push(flat(dB), t); };
+
+test("the window averages by time, not by frame count", () => {
+  const w = new SpectrumWindow();
+  seconds(w, 0, 1000, 12, 0);
+  seconds(w, 1000, 10000, 2, 10);
+  assert.ok(Math.abs(dbOf(w.energy(10000)) - 10 * Math.log10(0.1 * 1 + 0.9 * 10)) < 0.2);
+  assert.equal(new SpectrumWindow().energy(0), null);
+});
+
+test("the window forgets after 10 s", () => {
+  const w = new SpectrumWindow();
+  seconds(w, 0, 5000, 2, 60);
+  seconds(w, 5000, 15000, 2, 40);
+  assert.ok(Math.abs(dbOf(w.energy(15000)) - 40) < 0.1);
+  // a lone sample, long ago: its level still stands for the time since, within the window's end
+  const one = new SpectrumWindow();
+  one.push(flat(50), 0);
+  assert.ok(Math.abs(dbOf(one.energy(4000)) - 50) < 1e-6);
 });
 
 test("the bass reverberates longer: a smaller room constant than the treble", () => {
@@ -187,11 +243,12 @@ test("a loud corner lifts its neighbourhood, not the far side", () => {
   const fit = fitBands(grid, modelled(grid, 3e-4, [6, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
   assert.ok(fit.rmsDb[THIRD_OCTAVE.indexOf(1000)] > 1);
   const corr = correction(grid, FIVE, fit);
-  const far = cellOf(grid, [5.9, 4.9]);
+  // Away from every sensor (the nearest is 2.25 m off), so a neighbour cannot pass it.
+  const far = cellOf(grid, [3.125, 0.625]);
   for (const f of [63, 125, 1000]) {
     const b = THIRD_OCTAVE.indexOf(f);
     assert.ok(corr.db[cellOf(grid, FIVE[0]) * NB + b] > 3, `${f} Hz at the sensor`);
-    assert.ok(corr.db[far * NB + b] < 0.5, `${f} Hz far away`);
+    assert.ok(Math.abs(corr.db[far * NB + b]) < 0.5, `${f} Hz far away`);
   }
 });
 

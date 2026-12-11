@@ -59,8 +59,9 @@ export function parseSpectrum(state) {
 }
 
 // The audio sensors among the placed points: a point whose device (or a device joined to it) has a
-// 31-band spectrum sensor. The offset (dB SPL = dBFS + offset) is the audio-sensor package's offset
-// sensor of the device's area; without one, the README's estimate.
+// 31-band spectrum sensor. The offset (dB SPL = dBFS + offset) is that board's own offset sensor,
+// found by the `spectrum` attribute it carries (two boards in one area keep their own); without one,
+// the README's estimate. z is the plan point's height when it has one, else soundGrid's default.
 export function soundSensors(hass, points) {
   const byDevice = new Map();
   for (const [id, entry] of Object.entries(hass.entities || {})) {
@@ -68,8 +69,8 @@ export function soundSensors(hass, points) {
   }
   const offsets = new Map();
   for (const [id, st] of Object.entries(hass.states || {})) {
-    if (st?.attributes?.component === "audio-sensor" && id.endsWith("_spl_offset") && st.attributes.area) {
-      offsets.set(st.attributes.area, id);
+    if (st?.attributes?.component === "audio-sensor" && id.endsWith("_spl_offset") && st.attributes.spectrum) {
+      offsets.set(st.attributes.spectrum, id);
     }
   }
   const out = [];
@@ -77,22 +78,60 @@ export function soundSensors(hass, points) {
     if (!p.placed) continue;
     const did = [p.device_id, ...(p.also || [])].find((d) => d && byDevice.has(d));
     if (!did) continue;
-    const area = hass.areas?.[hass.devices?.[did]?.area_id]?.name;
-    out.push({ at: [p.x, p.y], spectrum: byDevice.get(did), offset: (area && offsets.get(area)) || null });
+    const spectrum = byDevice.get(did);
+    const z = Number.isFinite(p.z) && p.z > 0 ? p.z : undefined;
+    out.push({ at: [p.x, p.y], z, device_id: did, spectrum, offset: offsets.get(spectrum) || null });
   }
   return out;
 }
 
-// A sensor's spectrum in dB SPL and whether its offset was measured; null without a reading.
-export function readSensor(hass, sensor) {
-  const bands = parseSpectrum(hass.states?.[sensor.spectrum]?.state);
+const FRESH_MS = 5000;     // a board reports about ten times a second; older than this it is gone quiet
+
+// A sensor's spectrum in dB SPL, whether its offset was measured and whether the reading is fresh;
+// null when the state is not 31 numbers.
+export function readSensor(hass, sensor, nowMs = Date.now()) {
+  const state = hass.states?.[sensor.spectrum];
+  const bands = parseSpectrum(state?.state);
   if (!bands) return null;
   const st = sensor.offset && hass.states?.[sensor.offset];
   const v = Number.parseFloat(st?.state);
   const measured = Number.isFinite(v) && v > 0;
   const offset = measured ? v : SPL_ESTIMATE;
-  const calibrated = measured && String(st.attributes?.calibrated) === "True";
-  return { bands: bands.map((b) => b + offset), calibrated };
+  const calibrated = measured && String(st.attributes?.calibrated).toLowerCase() === "true";
+  const at = Date.parse(state.last_reported ?? state.last_updated);
+  return { bands: bands.map((b) => b + offset), calibrated, fresh: nowMs - at < FRESH_MS };
+}
+
+// The last windowMs of a sensor's spectrum as a time-weighted energy mean: each sample counts for
+// the time until the next one (the last until the moment asked), so a burst of frames weighs no
+// more than the same span of slow ones.
+export class SpectrumWindow {
+  constructor(windowMs = 10000) {
+    this.windowMs = windowMs;
+    this.samples = [];     // { t, e: Float64Array of energies }
+  }
+
+  push(bandsDb, tMs) {
+    this.samples.push({ t: tMs, e: Float64Array.from(bandsDb, (dB) => 10 ** (dB / 10)) });
+  }
+
+  energy(tMs) {
+    const from = tMs - this.windowMs;
+    // Keep the one sample that began before the window: it still stands at the window's start.
+    while (this.samples.length > 1 && this.samples[1].t <= from) this.samples.shift();
+    const out = new Float64Array(THIRD_OCTAVE.length);
+    let total = 0;
+    this.samples.forEach((s, i) => {
+      const begin = Math.max(s.t, from);
+      const end = Math.min(this.samples[i + 1]?.t ?? tMs, tMs);
+      if (end <= begin) return;
+      for (let b = 0; b < out.length; b++) out[b] += s.e[b] * (end - begin);
+      total += end - begin;
+    });
+    if (!total) return this.samples.length ? this.samples[this.samples.length - 1].e.slice() : null;
+    for (let b = 0; b < out.length; b++) out[b] /= total;
+    return out;
+  }
 }
 
 const polygonArea = (poly) => Math.abs(poly.reduce((s, [x, y], i) => {

@@ -71,7 +71,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
   STEERING_DBM } from "./lib/wifi.js";
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
-import { SOUND, soundSensors, readSensor, soundGrid, fieldLevels, sensorLevel, lut, paint, approach, soundSpaces,
+import { SOUND, soundSensors, readSensor, SpectrumWindow, soundGrid, fieldLevels, sensorLevel, lut, paint, approach, soundSpaces,
   sensorWeight, fitBands, correction } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
@@ -2239,19 +2239,29 @@ ${STYLE}
     this._startSound();
   }
 
-  // Each sensor's target band energies from its latest spectrum (null without one). hass is set for every
-  // state change in Home Assistant; a spectrum is parsed only when its own state changed.
+  // Each sensor's target band energies: the mean of its last 10 s (a SpectrumWindow kept per sensor
+  // entity on the card), null without a fresh reading. hass is set for every state change in Home
+  // Assistant; a reading joins its window only when its own state changed, and the windows are
+  // asked again on every frame (the window slides, a reading goes stale).
   _soundReadings() {
     if (!this._sound || !SOUND[this._map()?.cls]) return;
+    const now = Date.now();
+    const windows = (this._soundWindows ??= new Map());
     for (const room of this._sound.rooms) {
-      const states = room.sensors.map((s) => this._hass.states?.[s.spectrum]);
-      if (states.every((st, i) => st === room.seen[i])) continue;
-      room.seen = states;
-      const readings = room.sensors.map((s) => readSensor(this._hass, s));
-      if (!readings.some(Boolean)) continue;
-      room.targets = readings.map((r) => (r ? Float64Array.from(r.bands, (dB) => 10 ** (dB / 10)) : null));
+      const readings = room.sensors.map((s, i) => {
+        const st = this._hass.states?.[s.spectrum];
+        const r = readSensor(this._hass, s, now);
+        if (!r) return null;
+        let w = windows.get(s.spectrum);
+        if (!w) windows.set(s.spectrum, (w = new SpectrumWindow()));
+        if (st !== room.seen[i]) {
+          room.seen[i] = st;
+          w.push(r.bands, Date.parse(st.last_reported ?? st.last_updated));
+        }
+        return r.fresh ? { ...r, energy: w.energy(now) } : null;
+      });
+      room.targets = readings.map((r) => r?.energy ?? null);
       room.calibrated = readings.every((r) => !r || r.calibrated);
-      this._soundDirty = true;
     }
   }
 
@@ -2269,6 +2279,7 @@ ${STYLE}
       if (document.hidden || now - this._soundLast < SOUND_FRAME_MS) return;
       const dt = this._soundLast ? Math.min(500, now - this._soundLast) : SOUND_FRAME_MS;
       this._soundLast = now;
+      this._soundReadings();
       this._paintSound(SOUND[map.cls], map.cls, dt);
     };
     this._soundFrame = requestAnimationFrame(step);

@@ -3901,7 +3901,7 @@ test("sound maps: a frame fits the model to every sensor of the space; a silent 
   const hass = mapsHass();
   for (const [id, dB] of [["a", "-50"], ["b", "-44"]]) {
     hass.entities[`sensor.${id}_spectrum`] = { entity_id: `sensor.${id}_spectrum`, device_id: `d_${id}` };
-    hass.states[`sensor.${id}_spectrum`] = { state: Array(31).fill(dB).join(","), attributes: {} };
+    hass.states[`sensor.${id}_spectrum`] = { state: Array(31).fill(dB).join(","), attributes: {}, last_updated: new Date().toISOString() };
     hass.devices[`d_${id}`] = { id: `d_${id}`, name: "Audio sensor" };
   }
   const plan = planOf([{ ...pt("d_a", 1, 3), category: "media" }, { ...pt("d_b", 4, 3), category: "media" }]);
