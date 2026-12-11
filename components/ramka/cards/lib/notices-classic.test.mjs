@@ -1,7 +1,7 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { clearStrings, loadStrings, centreParts } from "./notices.js";
-import { classicCtx, topPlace, pillView, bannerView, buttonView, syncStrings, lineButtons, pageOf, pressesOf, PRESS_MS, SAY_MS } from "./notices-classic.js";
+import { classicCtx, topPlace, pillView, bannerView, buttonView, syncStrings, lineButtons, pageOf, pageLabel, watched, pressesOf, PRESS_MS, SAY_MS } from "./notices-classic.js";
 import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "../testing/notices-fixtures.mjs";
 
 let restore;
@@ -123,4 +123,21 @@ test("the banner: the first interrupt on the ambient pages, the rest counted", a
   // An alarm acknowledged once is the banner.
   const acked = { ...SMOKE, hub: { ...SMOKE.hub, attention: "interrupt", acknowledged: true } };
   assert.deepEqual([view(bannerView, hass({ notices: [acked] })).item.key, view(bannerView, hass({ notices: [acked] })).page], [SMOKE.id, null]);
+});
+
+test("a page's name: the card's string, else the screen's label; with neither no Show", async () => {
+  await loaded();
+  const screens = { "sensor.ramka_screen": { state: "controls", attributes: { screens: [{ id: "air", label: "air" }, { id: "music", label: "Music" }, { id: "garage" }] } } };
+  const h = (page) => hass({ notices: [{ ...CO2, actions: [{ id: "open", type: "open", page }] }], extra: screens });
+  assert.deepEqual([pageLabel("air", h("air"), CONFIG), pageLabel("music", h("music"), CONFIG), pageLabel("garage", h("garage"), CONFIG)], ["Air", "Music", null]);
+  assert.equal(pageOf(first(h("music")), h("music"), CONFIG), "music");
+  assert.deepEqual(buttons(h("garage")), ["snooze", "dismiss"]);
+});
+test("watched: what the card reads, by identity", () => {
+  const h = hass({ notices: [CO2] });
+  const plan = { ...CONFIG, hide_when: [{ entity: "input_boolean.plan", state: "on" }] };
+  const w = watched(h, plan);
+  assert.equal(w.length, 5);
+  assert.equal(w[1], h.states["sensor.domosenso_notices"]);
+  assert.deepEqual(watched({ ...h, states: { ...h.states, "light.unrelated": { state: "on" } } }, plan), w);
 });

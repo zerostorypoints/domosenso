@@ -85,7 +85,10 @@ export function loadStrings(url, version) {
   })().then((value) => {
     const waiting = [...entry.waiting];
     entry.waiting.clear();
-    for (const fn of waiting) fn();
+    // One callback that throws neither skips the others nor rejects the shared promise.
+    for (const fn of waiting) {
+      try { fn(); } catch (err) { console.error("notices: a strings callback failed", err); }
+    }
     return value;
   });
   STRINGS.set(key, entry);

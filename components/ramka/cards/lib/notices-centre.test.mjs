@@ -10,7 +10,9 @@ test("destroy removes the centre's listeners", () => {
     close: () => called.push("close"), keep: () => called.push("keep"), open: () => called.push("open"), sheet: () => called.push("sheet") };
   const centre = centreOf(root, api);
   root.querySelector(".close").click();
-  assert.deepEqual(called, ["keep", "close"]);
+  root.querySelector(".backdrop").click();
+  // Close only closes; a tap anywhere else in the centre, also the backdrop, keeps the controls up.
+  assert.deepEqual(called, ["close", "keep"]);
   called.length = 0;
   centre.destroy();
   root.querySelector(".close").click();

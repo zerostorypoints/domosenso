@@ -9,11 +9,12 @@
 //     root  where the centre draws (the shadow root of the card's centre layer)
 //     api   {ctx(), hass(), config(), presses, close(), keep(), open(page), sheet(name)}
 //
-// Every tap in the centre runs api.keep() (the card limits it to once a second), then its action.
+// Every tap in the centre runs api.keep() (the card limits it to once a second), then its action;
+// Close, Show and Details only close (their own script, if any, leaves the controls).
 // Everything from Home Assistant is written with textContent or as an attribute, never as markup.
 
 import {centreParts} from './notices.js';
-import {lineButtons, pageOf} from './notices-classic.js';
+import {lineButtons, pageOf, pageLabel} from './notices-classic.js';
 import {formatDate} from './i18n.js';
 
 const ALERT = '#ff6b5f';
@@ -116,7 +117,7 @@ function lineOf(api, ctx, item, part) {
     if (name === 'open') {
       const page = pageOf(item, hass, config);
       b.dataset.open = page;
-      b.textContent = ctx.t('card.notices.open', {page: ctx.t(`card.notices.page.${page}`)});
+      b.textContent = ctx.t('card.notices.open', {page: pageLabel(page, hass, config)});
     } else if (name === 'details') {
       b.dataset.sheet = item.sheet;
       b.textContent = ctx.t('card.notices.details');
@@ -144,10 +145,11 @@ export function centreOf(root, api) {
     const open = target.closest('[data-open]');
     const sheet = target.closest('[data-sheet]');
     const key = target.closest('.line')?.dataset.key;
-    api.keep();
+    // A tap that closes the centre does not keep the controls up: keep and the open script would race.
     if (close) { api.close(); return; }
     if (open) { api.open(open.dataset.open); return; }
     if (sheet) { api.sheet(sheet.dataset.sheet); return; }
+    api.keep();
     if (respond && !respond.disabled && key != null) {
       const {active, quiet, hidden} = centreParts(api.ctx());
       const item = [...active, ...quiet, ...hidden].find((i) => i.key === key);

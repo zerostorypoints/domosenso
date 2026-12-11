@@ -85,3 +85,12 @@ test("whenStrings: a failed load waits before it is asked again, until clearStri
   await tick();
   assert.deepEqual([calls, stringsNow(EN, 3) != null], [2, true]);
 });
+
+test("whenStrings: a callback that throws does not stop the others or reject the load", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  let b = 0;
+  whenStrings(EN, 3, () => { throw new Error("boom"); });
+  whenStrings(EN, 3, () => { b += 1; });
+  const value = await loadStrings(EN, 3);
+  assert.deepEqual([b, value, errors.mock.callCount()], [1, file, 1]);
+});

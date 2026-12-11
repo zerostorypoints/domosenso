@@ -44,8 +44,8 @@
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 
 import {LAYERS} from './lib/layers.js';
-import {classicCtx, syncStrings, pillView, bannerView, buttonView, modeOf, pressesOf, t} from './lib/notices-classic.js';
-import {centreParts, hubMode, respond} from './lib/notices.js';
+import {classicCtx, syncStrings, pillView, bannerView, buttonView, modeOf, pressesOf, pageLabel, watched, t} from './lib/notices-classic.js';
+import {centreParts, hubMode, hubStrings, stringsNow, respond} from './lib/notices.js';
 import {centreOf} from './lib/notices-centre.js';
 
 const ALERT = '#ff6b5f';
@@ -117,8 +117,14 @@ class NoticesCard extends HTMLElement {
     this.centreOpen = false;
     this._openedAt = 0;
     this._sawControls = false;
+    this._seen = null;
     this.presses = pressesOf({
-      send: (item, response) => respond(classicCtx(this._hass, this._config ?? {}), item, response),
+      send: (item, response) => {
+        // Without the hub's script nothing can answer: said at once, not as a timeout.
+        const script = this._config?.notices_respond;
+        if (typeof script !== 'string' || !script.startsWith('script.')) return Promise.reject(new Error('no notices_respond'));
+        return respond(classicCtx(this._hass, this._config ?? {}), item, response);
+      },
       redraw: () => this._render(),
     });
   }
@@ -128,18 +134,33 @@ class NoticesCard extends HTMLElement {
   get centre() { return this._centreLayer?.shadowRoot ?? null; }
   setConfig(config) {
     this._config = {...config};
+    this._seen = null;
     this._render();
   }
+  // Home Assistant sets hass on any entity change, often several times a second. The card redraws only
+  // when something it shows changed (watched(), the strings, compared by identity), so a pressed
+  // button is not replaced under the finger; its own changes (presses, open, close) redraw themselves.
   set hass(hass) {
     this._hass = hass;
-    if (this._config) {
-      const ctx = classicCtx(hass, this._config);
-      syncStrings(ctx, this._onStrings);
-      if (this.centreOpen) {
-        // The mode left the controls (their idle timeout, a swipe), or never came within WAIT_MS.
-        if (modeOf(hass, this._config) === 'controls') this._sawControls = true;
-        else if (this._sawControls || Date.now() - this._openedAt >= WAIT_MS) this.centreOpen = false;
-      }
+    if (!this._config) return;
+    const ctx = classicCtx(hass, this._config);
+    syncStrings(ctx, this._onStrings);
+    const hub = hubMode(ctx);
+    let closed = false;
+    if (this.centreOpen) {
+      // The hub is gone, the mode left the controls (their idle timeout, a swipe), or never came within WAIT_MS.
+      if (!hub) closed = true;
+      else if (modeOf(hass, this._config) === 'controls') this._sawControls = true;
+      else if (this._sawControls || Date.now() - this._openedAt >= WAIT_MS) closed = true;
+      if (closed) this.centreOpen = false;
+    }
+    const {url, version} = hubStrings(ctx);
+    const seen = [...watched(hass, this._config), stringsNow(url, version)];
+    const same = this._seen && this._seen.length === seen.length && seen.every((v, n) => v === this._seen[n]);
+    if (same && !closed) return;
+    this._seen = seen;
+    // Outside hub mode the hub's answer cannot be seen: a pressed place keeps waiting.
+    if (hub) {
       const {active, quiet, hidden} = centreParts(ctx);
       this.presses.sync([...active, ...quiet, ...hidden]);
     }
@@ -315,7 +336,7 @@ class NoticesCard extends HTMLElement {
     const show = banner.querySelector('[data-open]');
     show.hidden = !page;
     show.dataset.open = page ?? '';
-    show.textContent = page ? ctx.t('card.notices.open', {page: ctx.t(`card.notices.page.${page}`)}) : '';
+    show.textContent = page ? ctx.t('card.notices.open', {page: pageLabel(page, hass, this._config)}) : '';
     const ok = banner.querySelector('[data-respond="acknowledge"]');
     ok.textContent = ctx.t('card.notices.ok');
     ok.disabled = this.presses.busy(item.key);

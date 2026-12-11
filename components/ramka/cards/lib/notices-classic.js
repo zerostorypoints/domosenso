@@ -15,6 +15,11 @@
 //                                             page when this screen has it (pageOf), else null
 //   buttonView(ctx, hass, config)             null | {count, alert, compact}
 //   pageOf(item, hass, config) -> string|null the item's page when the screens of config.screens have it
+//                                             and it has a name (pageLabel)
+//   pageLabel(page, hass, config) -> string|null  card.notices.page.<id>, else the screen's own label
+//   watched(hass, config) -> any[]            what the card reads from hass: the hub, mode, screens and
+//                                             hide_when states, the language; the card redraws only when
+//                                             one of them changes (compared by identity)
 //   lineButtons(ctx, item, part, hass, config) the centre line's buttons: "open", "details", "snooze",
 //                                             "dismiss", "restore", in that order
 //   pressesOf({send, redraw})                 one tracker of the card's pressed places: a pressed notice
@@ -94,14 +99,30 @@ export function buttonView(ctx, hass, config = {}) {
 
 // The ids of the pages this screen has: the attribute `screens` of config.screens, a list of
 // {id, ...} (or of ids).
-function screenIds(hass, config) {
+function screensOf(hass, config) {
   const list = config.screens ? hass?.states?.[config.screens]?.attributes?.screens : null;
-  return Array.isArray(list) ? list.map((s) => (typeof s === 'string' ? s : s?.id)).filter((id) => typeof id === 'string') : [];
+  return Array.isArray(list) ? list.map((s) => (typeof s === 'string' ? {id: s} : s)).filter((s) => typeof s?.id === 'string') : [];
+}
+
+// A page's name: the card's own string, else the label the screen gives it; null with neither.
+export function pageLabel(page, hass, config = {}) {
+  const key = `card.notices.page.${page}`;
+  const own = t(hass, key);
+  if (own !== key) return own;
+  const label = screensOf(hass, config).find((s) => s.id === page)?.label;
+  return typeof label === 'string' && label.trim() ? label : null;
 }
 
 export function pageOf(item, hass, config = {}) {
   const page = item?.page;
-  return typeof page === 'string' && page && screenIds(hass, config).includes(page) ? page : null;
+  if (typeof page !== 'string' || !page || !screensOf(hass, config).some((s) => s.id === page)) return null;
+  return pageLabel(page, hass, config) ? page : null;
+}
+
+export function watched(hass, config = {}) {
+  const st = (id) => (id ? hass?.states?.[id] : undefined);
+  const hide = Array.isArray(config.hide_when) ? config.hide_when.map((c) => st(c?.entity)) : [];
+  return [language(hass), st(config.notices), st(config.mode), st(config.screens), ...hide];
 }
 
 // A hidden line offers only Show again, and only when the hub has it. Any other line: Show {page} when
