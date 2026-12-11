@@ -545,9 +545,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.3.2",
-      "sourceTag": "climate-air/0.3.2",
-      "sourceCommit": "d83188d366fb0796f140563e9fe38c6bfc40197a",
+      "version": "0.4.0",
+      "sourceTag": "climate-air/0.4.0",
+      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "summary": "Temperature and humidity per room from Tapo sensors; CO2, fine dust, VOC and NOx from a Ruuvi Air, or CO2 alone from an M5Stack Unit CO2L",
       "requirements": [
         {
@@ -656,8 +656,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d83188d366fb0796f140563e9fe38c6bfc40197a/components/climate-air",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d83188d366fb0796f140563e9fe38c6bfc40197a/components/climate-air/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/climate-air",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/climate-air/UPGRADE.md"
     },
     {
       "id": "floorplan",
@@ -1253,9 +1253,9 @@
     },
     {
       "id": "plants",
-      "version": "0.6.0",
-      "sourceTag": "plants/0.6.0",
-      "sourceCommit": "d9da47444ed0db3a8f1f9a317234e7bbf6df8664",
+      "version": "0.7.0",
+      "sourceTag": "plants/0.7.0",
+      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "summary": "Soil moisture, conductivity, light and temperature of houseplants from Mi Flora sensors",
       "requirements": [
         {
@@ -1349,8 +1349,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d9da47444ed0db3a8f1f9a317234e7bbf6df8664/components/plants",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d9da47444ed0db3a8f1f9a317234e7bbf6df8664/components/plants/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/plants",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/plants/UPGRADE.md"
     },
     {
       "id": "pocket",
@@ -2041,9 +2041,9 @@
     },
     {
       "id": "weather",
-      "version": "0.3.0",
-      "sourceTag": "weather/0.3.0",
-      "sourceCommit": "4c8c5418b9904e9d2de3d5b986eba2eca8edcc2e",
+      "version": "0.4.0",
+      "sourceTag": "weather/0.4.0",
+      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "summary": "Current weather and forecast from the Norwegian Meteorological Institute (Met.no)",
       "requirements": [],
       "integrations": [
@@ -2115,8 +2115,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/4c8c5418b9904e9d2de3d5b986eba2eca8edcc2e/components/weather",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/4c8c5418b9904e9d2de3d5b986eba2eca8edcc2e/components/weather/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/weather",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/weather/UPGRADE.md"
     }
   ]
 }
