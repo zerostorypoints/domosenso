@@ -1,0 +1,66 @@
+# Domosenso component manifest: the watchdog (SPEC-079). Every sensor of the home checked for
+# readings that stopped, entities that stay unavailable, low batteries and named health signals,
+# reported as home notices.
+id: watchdog
+version: 0.1.0
+summary: Every sensor of the home checked for silence, unavailability and low batteries, reported as notices
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: template, source: core, setup: "none: the package's template sensor"}
+
+inputs:
+  every: {type: int, default: 60}                 # minutes between evaluations, 15..1440, rounded up to 5
+  silent:                                          # a sensor that has not reported for longer than `after` hours
+    type: "{after?, rules?: list[{integration?, device_class?, entity?, after}]}"
+    default: {after: 6, rules: []}
+    example: {after: 6, rules: [{integration: xiaomi_ble, device_class: battery, after: 26}, {entity: "sensor.outdoor_*", after: 3}]}
+  unavailable_after: {type: int, default: 6}       # hours, 1..168
+  unknown:                                         # entity globs for which `unknown` counts as `unavailable`
+    type: "list[str]"
+    default: []
+  battery_below: {type: int, default: 15}          # percent, 1..50; 0 turns the rule off
+  ignore:                                          # left out of every rule
+    type: "list[{entity?, integration?, device?}]"
+    default: []
+    example: [{integration: mobile_app}, {entity: "binary_sensor.*_update_available"}]
+  watch:                                           # entities that mean "the system is broken"
+    type: "list[{entity, ok, after?, severity?, label?}]"
+    default: []
+    example: [{entity: binary_sensor.ble_receiver_scanning, ok: "on", after: 10, label: The BLE receiver is not scanning}]
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+notices:                        # the kinds of notice this component raises (SPEC-076, SPEC-079)
+  version: 1
+  definition: notices.yaml
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2   # -> packages/watchdog.yaml
+  ha_packages: []
+  services: []
+
+provides:
+  entities:
+    # The notices producer, always rendered; the hub reads it. Kept out of the recorder.
+    - {id: sensor.watchdog_notices, unique_id: watchdog_notices, stability: stable, note: "state the number of notices; attributes component (watchdog), notices (watchdog.silent, watchdog.unavailable and watchdog.battery_low per device, watchdog.watched per watched entity), memory (the producer's own bookkeeping, not a contract)"}
+
+consumes: []
+
+tested:
+  ha: ["2026.9.2"]
+  homes: 0
+local_only: true

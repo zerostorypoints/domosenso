@@ -71,6 +71,26 @@ them nothing below is rendered.
   from them here. The cards that show a reading compute its level: good, fair or poor, and a comfort
   reading outside its range is poor with a side, low or high.
 - **Reset.** `script.climate_air_thresholds_reset` sets every helper back to its default.
+- **The seeded list (0.4.1).** The seed remembers which groups it has seeded in
+  `sensor.climate_air_seeded`: state the number of groups, attribute `ids` the list. The seed fires
+  the event `climate_air_seeded` with the whole list at the end of every run, and Home Assistant
+  restores the attribute after a restart. The list has no length limit, so any number of rooms
+  renders (0.3.1 to 0.4.0 kept it in an input_text of 255 characters and failed the render past
+  it). An id no longer in the inputs drops out of the list at the next run. The sensor and the
+  event are excluded from the Recorder.
+- **What counts as seeded:** the sensor's `ids` when it is a list of texts, plus the ids in the
+  legacy `input_text.climate_air_seeded` (the 0.3.x list, read but no longer written). A restored
+  `ids` that is anything else counts as empty.
+- **A lost list seeds again.** When the sensor exists but its stored list is lost (Home Assistant's
+  restore-state file lost or reset), the next run seeds every group not in the legacy list and
+  overwrites the values a person set there. A home that began on 0.3.0 or on 0.4.1 has an empty
+  legacy list, so every group is seeded again; a home upgraded from 0.3.1 to 0.4.0 keeps its
+  groups from then and loses only those added since that upgrade. Note values that differ from
+  the defaults, or restore them after such a loss.
+- **Without the sensor nothing is seeded.** When `sensor.climate_air_seeded` does not exist (the
+  template integration did not load, the entity was deleted) or is `unavailable`, the seed stops
+  before setting any helper and fires no event. A new home seeds: its sensor exists, `unknown`,
+  once the template platform has loaded.
 
 ## Notices (0.4.0)
 

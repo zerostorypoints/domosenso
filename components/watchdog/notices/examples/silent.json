@@ -1,0 +1,26 @@
+{
+  "notice": 1,
+  "id": "watchdog.silent/device:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "kind": "watchdog.silent",
+  "class": "condition",
+  "subject": {"type": "device", "key": "a1b2c3d4e5f60718293a4b5c6d7e8f90"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T09:00:00.004211+01:00",
+  "updated": "2026-12-10T11:00:00.003118+01:00",
+  "time": {"stale_after": "2026-12-10T13:00:00.003118+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "watchdog.silent",
+  "text": {
+    "title_key": "notice.silent.title",
+    "body_key": "notice.silent.body",
+    "short_key": "notice.silent.short",
+    "vars": {"device": "Fern sensor", "count": 2, "more": 0}
+  },
+  "facts": [
+    {"role": "reading", "entity": "sensor.fern_moisture", "value": "33", "at": "2026-12-10T00:41:12.512000+00:00"},
+    {"role": "reading", "entity": "sensor.fern_temperature", "value": "21.4", "at": "2026-12-10T00:41:12.512000+00:00"}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "notice": 1,
+  "id": "watchdog.battery_low/device:9a8b7c6d5e4f30211203f4e5d6c7b8a9",
+  "kind": "watchdog.battery_low",
+  "class": "condition",
+  "subject": {"type": "device", "key": "9a8b7c6d5e4f30211203f4e5d6c7b8a9"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-09T21:00:00.003310+01:00",
+  "updated": "2026-12-10T09:00:00.001904+01:00",
+  "time": {"stale_after": "2026-12-10T11:00:00.001904+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "watchdog.battery_low",
+  "text": {
+    "title_key": "notice.battery_low.title",
+    "body_key": "notice.battery_low.body",
+    "short_key": "notice.battery_low.short",
+    "vars": {"device": "Basil sensor", "count": 1, "more": 0, "value": 9, "limit": 15}
+  },
+  "facts": [
+    {"role": "battery", "entity": "sensor.basil_battery", "value": 9.0, "unit": "%"}
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "description": "Prüft jede Stunde alle Sensoren des Hauses und meldet als Hinweise ein Gerät, dessen Messwerte ausbleiben, eines, das nicht erreichbar bleibt, eine schwache Batterie und jede Entität, die das Haus als Zustandssignal nennt. Kein Gerät nötig; die Hinweiszentrale zeigt die Hinweise.",
+    "assistant": {
+      "explain": {
+        "title": "Über den Wächter",
+        "description": "Der Wächter prüft alle Sensoren des Hauses auf ausbleibende Messwerte, dauerhaft nicht erreichbare Entitäten und schwache Batterien sowie die Zustandssignale, die das Haus nennt, und meldet sie als Hinweise. Installierte Metadaten zeigen nicht, welche Hinweise gerade aktiv sind.",
+        "examples": [
+          "Was macht der Wächter?"
+        ]
+      }
+    }
+  },
+  "notice": {
+    "silent": {
+      "title": "{device} meldet sich nicht mehr",
+      "body": "{device}: {count} Messwerte sind länger als erwartet ausgeblieben.",
+      "short": "{device} stumm"
+    },
+    "unavailable": {
+      "title": "{device} ist nicht erreichbar",
+      "body": "{device}: {count} Entitäten sind seit mehr als {hours} h nicht erreichbar.",
+      "short": "{device} nicht erreichbar"
+    },
+    "battery_low": {
+      "title": "{device}: Batterie schwach",
+      "body": "{device}: Batterie bei {value} %, unter {limit} %. Ersetzen oder laden.",
+      "short": "{device} Batterie {value} %"
+    },
+    "watched": {
+      "title": "{label}",
+      "body": "{label}: {entity} ist {state}.",
+      "short": "{label}"
+    }
+  }
+}
