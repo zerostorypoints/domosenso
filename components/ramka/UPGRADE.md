@@ -2,7 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## Unreleased: Ramka NG Ambient Plants and Plan screens (design v15)
+## 0.40.0 (2026-12-11): the timer tile fits the Home group; Ramka NG Plants, Plan and TV logos
+
+### The timer tile fits its place
+
+- In the Home group the tile has half a section, about 170 px on a tablet, and its one row
+  (▼, the duration, ▲, Start) was cut after the first arrow: no ▲ and no Start, the name shortened
+  to "Mi…". Below 470 px the tile now lays its controls in two columns: ▲ over ▼ (Pause or Resume
+  over Cancel while it runs) beside the value over Start (+1 min, or "Paused"). Ringing, +1 min and
+  Turn off share the foot. Wider places keep the one-row layout.
+- Resume showed a dot instead of its play icon (the primary button's padding squeezed it), and a
+  hidden button could still show; both fixed in every width.
+- What a home does: render and deploy. No new inputs or entities.
+
+### Ramka NG Ambient Plants and Plan screens (design v15)
 
 - Two new Ambient screens for the rotation, each offered on the Settings page only when the home
   has its source:
@@ -16,7 +29,7 @@ Newest first. Each entry says what changed and what a home that already runs the
 - What a home does: render and deploy, then tick Plants or Plan under "Turn through screens" on
   the Ramka's Settings page. No new inputs or entities.
 
-## Unreleased: Ramka NG shows the home's logo for a TV app
+### Ramka NG shows the home's logo for a TV app
 
 - In Ramka NG, a track without a cover (Netflix on the TV input) shows media-screen's picture for its
   app or source (its `source_logos`, read from `sensor.<prefix>_listening`) in Music, Ambient's music

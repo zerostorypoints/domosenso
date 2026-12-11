@@ -34,7 +34,8 @@ const PLAY='<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><pat
 const PAUSE='<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
 const CLOSE='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-const STYLE=`:host{display:block;height:100%}
+const STYLE=`:host{display:block;height:100%;container-type:inline-size}
+[hidden]{display:none!important}
 ha-card{box-sizing:border-box;height:100%;min-height:150px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;overflow:hidden;
  background:var(--ha-card-background,var(--card-background-color));border:2px solid transparent;transition:background .2s}
 ha-card.alarm{background:#b33c00;border-color:#ff9100;color:#fff}
@@ -60,6 +61,7 @@ button{height:52px;min-width:52px;border:0;border-radius:12px;background:var(--s
 button svg{width:24px;height:24px}
 button.square{padding:0;width:56px;height:56px}
 button.primary{background:var(--primary-color,#039be5);color:#fff;font-weight:700;font-size:19px;padding:0 24px}
+button.square.primary{padding:0}
 button.off{background:#fff;color:#8a2d00;font-weight:700;font-size:20px;height:58px;padding:0 26px}
 button.ghost{background:transparent;border:2px solid #ffd0a8;color:#fff;height:58px}
 button:focus-visible{outline:3px solid var(--primary-color,#03a9f4);outline-offset:2px}
@@ -68,7 +70,29 @@ button:disabled{opacity:.5}
 .bar{height:6px;border-radius:3px;background:var(--divider-color,#3a3a3a);overflow:hidden;flex:none}
 .bar>div{height:100%;border-radius:3px;background:var(--primary-color,#039be5);width:0}
 .paused .bar>div{background:var(--warning-color,#ffb74d)}
-.hint{font-size:13px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;
+.hint{font-size:13px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note{display:none}
+/* The Home group gives the tile half a section (about 170 px on the tablet): two columns of
+   controls, the arrows or Pause and Cancel stacked on the left, the value over the main action. */
+@container (max-width:469px){
+ ha-card{padding:10px;gap:6px}
+ .head{gap:8px}.icon{width:22px;height:22px}.name{font-size:17px}.status{display:none}
+ .row{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:52px 52px;gap:6px 8px;align-items:center;align-content:center}
+ .end{display:contents}
+ button.square{width:52px;height:52px}
+ .up,.pause,.resume{grid-area:1/1}.down,.cancel{grid-area:2/1}
+ .set,.time{grid-area:1/2;min-width:0;text-align:center}
+ .start,.plus,.note{grid-area:2/2}
+ .set{font-size:30px}.set.long{font-size:20px;line-height:1.1;white-space:normal}
+ .time{font-size:32px}.time.long{font-size:22px}
+ .start,.plus{width:100%;min-width:0;padding:0 6px}.plus{font-size:16px}
+ .run .meta{display:none}
+ .paused .note{display:block;text-align:center;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .ring{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 52px}
+ .ring .meta{grid-column:1/-1;white-space:normal}
+ .times-up{font-size:22px}.sub{font-size:13px}
+ .ring button{height:52px;width:100%;min-width:0;padding:0;font-size:16px;white-space:nowrap}
+}`;
 
 class TimerTileCard extends HTMLElement{
   constructor(){
@@ -143,6 +167,7 @@ class TimerTileCard extends HTMLElement{
           <button type="button" class="square resume primary">${PLAY}</button>
           <button type="button" class="square cancel">${CLOSE}</button>
         </span>
+        <span class="note"></span>
       </div>
       <div class="row ring">
         <span class="meta"><span class="times-up"></span><span class="sub"></span></span>
@@ -206,6 +231,7 @@ class TimerTileCard extends HTMLElement{
     $('.pause').hidden=v.mode!=='active';$('.pause').setAttribute('aria-label',t(h,'card.timers.pause'));
     $('.resume').hidden=v.mode!=='paused';$('.resume').setAttribute('aria-label',t(h,'card.timers.resume'));
     $('.cancel').setAttribute('aria-label',t(h,'card.timers.cancel'));
+    $('.note').textContent=v.mode==='paused'?t(h,'card.timers.paused'):'';
     // finished
     if(v.mode==='alarm'){
       $('.times-up').textContent=t(h,v.fact.outcome==='inferred_completed'?'card.timers.inferred_completed':'card.timers.times_up');
