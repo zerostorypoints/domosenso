@@ -1,6 +1,6 @@
 # SPEC-079: Several audio-sensor boards in one area
 
-- **Status:** draft, awaiting the maintainer's approval
+- **Status:** approved 2026-12-11 (the owner, in session)
 - **Source:** a home owner, 2026-12-11: five boards in one listening room (one between the
   speakers, one behind each speaker, one at each side wall's first-reflection point). audio-sensor
   0.5.0 refuses the second board with `duplicate area: <area>` (`templates/package.yaml.j2`).
@@ -81,10 +81,9 @@ music sensor in **{area}**": with a label it prints the label. Wording stays; a 
 | `templates/package.yaml.j2` | managed (rendered package) | key by label, new checks, attributes |
 | `templates/music-strip.lang.yaml.j2` | managed | section titles use the label |
 | `templates/assistant-bindings.yaml.j2` | managed | label in the name fallback |
-| `esphome/device.yaml.j2` | instance, written once by `add` | header comment names the label; `area:` stays the HA area |
+| `esphome/device.yaml.j2` | instance, written once by `add` | header comment names the label; `area:` stays the HA area; with a label and no `friendly_name`: `friendly_name: Audio sensor <label>` (amended, below) |
 | `component.yaml` | catalog | `label` input; provides notes |
 | `README.md`, `UPGRADE.md` | catalog | several boards per area; the error message changed |
-| `examples/demo-home` | catalog | two boards in one area, so the demo render covers it |
 
 ## Compatibility
 
@@ -122,3 +121,12 @@ under audio-sensor: the select's options are labels, defaulting to areas.
   others stay at their own select, `normal` after a boot, so the spectrum sensors of four boards
   publish about five times a second each. Whether the recorder exclusion and the HA event bus take
   that without notice is inference; the prototype measures it.
+
+## Amendments during implementation (2026-12-11)
+
+- The device template sets `friendly_name: Audio sensor <label>` for a labelled board without a
+  `friendly_name`: otherwise five boards in one area would all be named "Audio sensor <area>" in
+  Home Assistant. Existing thin files are not rewritten.
+- The demo home keeps one board per area: its inputs feed many other tests and the demo's
+  dashboards. Several boards in one area are covered by pytest (`labelled_living_room` in
+  `tests/test_audio_sensor_render.py`, the device test in `tests/test_instance_templates.py`).

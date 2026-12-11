@@ -46,7 +46,8 @@ title: [[ t('ui.strip.title') | yaml ]]
 views:
 [%- for b in ns.boards %]
 [%- set prefix = b.id_prefix | default(to_slug(b.room)) %]
-  - title: [[ b.area | yaml ]]
+[%- set title = b.get('label') or b.area %]
+  - title: [[ title | yaml ]]
     path: [[ prefix | replace('_', '-') ]]
     icon: mdi:led-strip-variant
     type: sections

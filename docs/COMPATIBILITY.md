@@ -328,3 +328,10 @@ are unchanged. `sensors[].board` defaults to `m5stack-atom-echos3r`; `esp32-s3-i
 `oled` are additive inputs. Null remains absent. Unsupported board/feature combinations fail
 rendering. The default factory remains Atom and PDM has a separate explicit factory file.
 Owner-managed thin files are never overwritten to implement a board selection change.
+
+### Audio-sensor boards per area (SPEC-079, unreleased)
+
+`sensors[].label` (default: the area) is additive. `input_select.audio_sensor_music_source`'s
+options and `sensor.music_source`'s state are the boards' labels; for a home without labels they
+equal the areas, as before. New attributes: `sensor.music_source.area`,
+`sensor.<id_prefix>_spl_offset.label`. Labels are unique; areas need not be.
