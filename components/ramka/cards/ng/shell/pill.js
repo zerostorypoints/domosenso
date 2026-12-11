@@ -1,18 +1,22 @@
-// Attention: one pill, first on the right of the header, on every page. The items come from the
-// attention sensor's `items` attribute ({key, icon, label_key, vars, page, sheet, since}), in the
-// order they started. One item names itself and leads to its page or its sheet; more read
-// "n alerts" and open the list.
+// Attention: one pill, first on the right of the header, on every page. In hub mode (SPEC-078) the
+// items are the hub's active notices (core/notices.js hubItems: not hidden, at least glance), in the
+// hub's order, each with its own `label`. Otherwise they come from the attention sensor's `items`
+// attribute ({key, icon, label_key, vars, page, sheet, since}), in the order they started. One item
+// names itself and leads to its page or its sheet; more read "n alerts" and open the list.
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
+import { hubMode, hubItems } from "../core/notices.js";
 
 export function attentionItems(ctx) {
+  if (hubMode(ctx)) return hubItems(ctx);
   const s = ctx.config?.attention ? ctx.state(ctx.config.attention) : null;
   const items = Array.isArray(s?.attrs?.items) ? s.attrs.items.filter((i) => i && i.label_key) : [];
   const at = (i) => { const d = Date.parse(i.since); return Number.isFinite(d) ? d : Infinity; };
   return items.map((item, n) => ({ item, n })).sort((a, b) => at(a.item) - at(b.item) || a.n - b.n).map((x) => x.item);
 }
 
-export const labelOf = (ctx, item) => ctx.t(item.label_key, item.vars ?? {});
+// A hub item carries its text (`label`); a legacy item a translation key.
+export const labelOf = (ctx, item) => (typeof item.label === "string" ? item.label : ctx.t(item.label_key, item.vars ?? {}));
 
 // Where a tap on the pill leads: {page} or {sheet}; nothing without items.
 export function pillAction(items) {

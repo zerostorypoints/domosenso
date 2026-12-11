@@ -1,5 +1,6 @@
 // Sheets: one card over the page, on a blurred backdrop, closed by its X or a tap beside it. The
-// attention list ("attn") is built in; other sheets (weather warnings, a device's detail) register:
+// attention list ("attn", the notice centre in hub mode) is built in; other sheets (weather warnings,
+// widgets/warnings-sheet.js; a device's detail) register:
 //
 //   registerSheet(id, { title(ctx), sub?(ctx), mount(host, ctx) -> {update(ctx), destroy(), entities} })
 //
@@ -7,29 +8,30 @@
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
 import { attentionItems, labelOf } from "./pill.js";
+import { centreOf, openButton, CENTRE_CSS } from "./centre.js";
+import { hubMode } from "../core/notices.js";
 
 const SHEETS = new Map();
 export function registerSheet(id, sheet) { SHEETS.set(id, sheet); }
 export const sheetOf = (id) => (id === "attn" ? ATTN : SHEETS.get(id) ?? null);
 export const clearSheets = () => SHEETS.clear();
 
-// The attention list: each item with what leads to it, a page ("Show Air") or its sheet ("Details").
+// The attention list: in hub mode the notice centre (shell/centre.js); otherwise each attention
+// item with what leads to it, a page ("Show Air") or its sheet ("Details"), and no responses.
 const ATTN = {
-  title: (ctx) => ctx.t("ng.attention.list_title"),
-  sub: (ctx) => ctx.t("ng.attention.list_sub"),
+  title: (ctx) => ctx.t(hubMode(ctx) ? "ng.attention.centre" : "ng.attention.list_title"),
+  sub: (ctx) => (hubMode(ctx) ? "" : ctx.t("ng.attention.list_sub")),
   mount(host, ctx) {
+    const hasSheet = (id) => SHEETS.has(id);
+    const centre = centreOf(host, { hasSheet, getCtx: () => ctx });
     const draw = (c) => {
       ctx = c;
-      host.innerHTML = attentionItems(ctx).map((item) => {
-        const action = item.page
-          ? `<button class="btn" data-go="${esc(item.page)}">${esc(ctx.t("ng.attention.show", { page: ctx.t(`ng.rail.${item.page}`) }))}</button>`
-          : item.sheet && SHEETS.has(item.sheet)
-            ? `<button class="btn" data-open="${esc(item.sheet)}">${esc(ctx.t("ng.attention.details"))}</button>` : "";
-        return `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${action}</div>`;
-      }).join("");
+      if (hubMode(ctx)) { centre.update(ctx); return; }
+      host.innerHTML = attentionItems(ctx).map((item) =>
+        `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${openButton(ctx, item, hasSheet)}</div>`).join("");
     };
     draw(ctx);
-    return { update: draw, destroy() { host.replaceChildren(); }, entities: [ctx.config?.attention].filter(Boolean) };
+    return { update: draw, destroy() { centre.destroy(); host.replaceChildren(); }, entities: [ctx.config?.attention, ctx.config?.notices].filter(Boolean) };
   },
 };
 
@@ -57,4 +59,4 @@ export const SHEET_CSS = `
 .wl .chip { width: 44px; height: 44px; border-radius: var(--r-ctl); display: grid; place-items: center; flex: none;
   background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
 .btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap; }
-`;
+${CENTRE_CSS}`;

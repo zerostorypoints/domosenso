@@ -1031,7 +1031,15 @@
       "details": "Details",
       "plant": "{plant} needs water",
       "contact": "{name} open over {minutes} min",
-      "dishwasher": "Dishes done, rinse aid low"
+      "dishwasher": "Dishes done, rinse aid low",
+      "centre": "Notices",
+      "later": "Later",
+      "dismiss": "Dismiss",
+      "hidden_title": "Hidden",
+      "quiet_title": "Quiet",
+      "until": "until {time}",
+      "until_end": "Hidden until it ends",
+      "stale": "data out of date"
     },
     "ambient": {
       "controls": "Controls",

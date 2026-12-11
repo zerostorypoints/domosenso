@@ -1031,7 +1031,15 @@
       "details": "Szczegóły",
       "plant": "{plant}: podlej",
       "contact": "{name} otwarte ponad {minutes} min",
-      "dishwasher": "Naczynia gotowe, mało nabłyszczacza"
+      "dishwasher": "Naczynia gotowe, mało nabłyszczacza",
+      "centre": "Powiadomienia",
+      "later": "Później",
+      "dismiss": "Odrzuć",
+      "hidden_title": "Ukryte",
+      "quiet_title": "Ciche",
+      "until": "do {time}",
+      "until_end": "Ukryte, dopóki nie minie",
+      "stale": "dane nieaktualne"
     },
     "ambient": {
       "controls": "Kontrolki",

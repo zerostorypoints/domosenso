@@ -1,8 +1,8 @@
 // Ramka NG: the app shell, custom element `ramka-app` (SPEC-072). One card fills a screen's panel
 // view and hosts every page. It owns the two modes, Ambient (no rail, the larger header, a tap
 // anywhere opens the Dashboard) and Dashboard (the rail and the pages), the header, the attention
-// pill, toasts and sheets. Its state lives in the screen's helpers (core/store.js); pages register
-// in shell/pages.js and appear once they exist.
+// pill (in hub mode the notices hub's, SPEC-078), toasts and sheets. Its state lives in the
+// screen's helpers (core/store.js); pages register in shell/pages.js and appear once they exist.
 //
 // Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
 // updates only those whose state objects changed. A new size, route or mode updates them all.
@@ -33,6 +33,8 @@ import "./pages/status.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
 import "./pages/calendar.js";
+// The sheets that are no page's own register on import too.
+import "./widgets/warnings-sheet.js";
 
 const APP_CSS = `
 :host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
@@ -321,7 +323,7 @@ class RamkaApp extends HTMLElement {
     st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
-    const own = [this._config.attention, this._config.weather, ...Object.values(this._config.helpers)];
+    const own = [this._config.attention, this._config.notices, this._config.weather, ...Object.values(this._config.helpers)];
     if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
       this._items = missing ? [] : attentionItems(ctx);
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
@@ -459,9 +461,11 @@ class RamkaApp extends HTMLElement {
     }
 
     if (path[0] === this._el.sheet || hit(".sheet .x")) { this._closeSheet(); return; }
-    const el = hit("[data-attn], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
+    const el = hit("[data-attn], [data-centre], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
     if (!el) return;
-    if (el.matches("[data-attn]")) {
+    if (el.matches("[data-centre]")) {
+      this._openSheet("attn");
+    } else if (el.matches("[data-attn]")) {
       const a = pillAction(this._items);
       if (a?.page) this._go(a.page); else if (a?.sheet) this._openSheet(a.sheet);
     } else if (el.matches("[data-ambient]")) {

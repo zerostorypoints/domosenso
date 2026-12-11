@@ -1031,7 +1031,15 @@
       "details": "Details",
       "plant": "{plant} braucht Wasser",
       "contact": "{name} über {minutes} Min. offen",
-      "dishwasher": "Geschirr fertig, Klarspüler fast leer"
+      "dishwasher": "Geschirr fertig, Klarspüler fast leer",
+      "centre": "Mitteilungen",
+      "later": "Später",
+      "dismiss": "Ausblenden",
+      "hidden_title": "Ausgeblendet",
+      "quiet_title": "Leise",
+      "until": "bis {time}",
+      "until_end": "Ausgeblendet, bis es vorbei ist",
+      "stale": "Daten veraltet"
     },
     "ambient": {
       "controls": "Bedienung",

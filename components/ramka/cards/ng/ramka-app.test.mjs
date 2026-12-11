@@ -6,6 +6,9 @@ import { registerSheet, clearSheets } from "./shell/sheets.js";
 import "./ramka-app.js";
 import { clearStrings, hubMode } from "./core/notices.js";
 import { makeContext } from "./core/context.js";
+import { NOTICES, NOTICES_INDEX } from "./testing/fixture-hass.mjs";
+import NOTICES_EN from "./testing/fixture-notices.en.json" with { type: "json" };
+import LEGACY_SNAPSHOT from "./testing/legacy-attention.snapshot.json" with { type: "json" };
 
 // The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
 const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
@@ -62,7 +65,8 @@ function stubPage(name, { switch: sw } = {}) {
 }
 
 // A connected app's clock timer would keep the test process alive: the last test's app leaves the page.
-after(() => document.body.replaceChildren());
+const realFetch = globalThis.fetch;
+after(() => { document.body.replaceChildren(); globalThis.fetch = realFetch; clearStrings(); });
 
 let pages;
 beforeEach(() => {
@@ -627,4 +631,85 @@ test("the notices strings: loaded for the hub's kinds_index, again when it chang
     globalThis.fetch = real;
     clearStrings();
   }
+});
+
+// Hub mode (SPEC-078): the hub's notices with the catalog's strings (testing/fixture-*).
+const HUB_CONFIG = { ...CONFIG, notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
+  notices_strings: "/local/domosenso/notices/<lang>.json" };
+const hubState = (notices) => st(notices.filter((n) => !n.hub.hidden).length, { component: "notices", notices, dropped: [], kinds_index: NOTICES_INDEX });
+async function hubApp(notices, { ui = "dashboard", page = "home", items = [] } = {}) {
+  clearStrings();
+  globalThis.fetch = async () => ({ ok: true, json: async () => NOTICES_EN });
+  const hass = hassOf({ ui, page, items, over: { "sensor.domosenso_notices": hubState(notices) } });
+  const app = appOf(hass, HUB_CONFIG);
+  await new Promise((r) => setTimeout(r, 0));
+  return { app, hass };
+}
+const ACTIVE = NOTICES.filter((n) => !n.hub.hidden && n.hub.attention !== "silent");
+const NOT_ACTIVE = NOTICES.filter((n) => n.hub.hidden || n.hub.attention === "silent");
+
+test("the pill and the rail dots come from the hub in hub mode", async () => {
+  stubPage("climate");
+  stubPage("plants");
+  // The attention sensor's own item is not drawn while the hub leads.
+  const { app, hass } = await hubApp(NOTICES, { items: [WIND] });
+  assert.equal($(app, ".attn .lbl").textContent, "2 alerts");
+  const dots = [...app.shadowRoot.querySelectorAll(".rail .dot")].map((b) => b.dataset.page).sort();
+  assert.deepEqual(dots, ["air", "climate"], "the pages of the active notices' first open actions; not the hidden plant's");
+  click($(app, ".attn"));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  assert.ok($(app, '.sheet [data-part="active"]'));
+  assert.deepEqual(writes(hass), []);
+  // One active notice leads to its page.
+  const one = await hubApp([ACTIVE[0], ...NOT_ACTIVE]);
+  assert.equal($(one.app, ".attn .lbl").textContent, "Living room CO₂ 1240");
+  click($(one.app, ".attn"));
+  assert.deepEqual(writes(one.hass), [["input_text.r_page", "air"]]);
+});
+
+test("without a hub the header's markup is today's", () => {
+  const top = (app) => $(app, ".top").innerHTML.replace(/<b class="time">[^<]*<\/b>/, '<b class="time"></b>');
+  for (const config of [CONFIG, HUB_CONFIG]) {        // no notices key; the key but no hub entity
+    for (const [name, ui, items] of [["dash2", "dashboard", [CO2, WIND]], ["dash1", "dashboard", [CO2]], ["dash0", "dashboard", []], ["amb2", "ambient", [CO2, WIND]]]) {
+      const app = appOf(hassOf({ ui, items }), config);
+      assert.equal(top(app), LEGACY_SNAPSHOT[name], `${name}, notices key ${!!config.notices}`);
+      if (name === "dash2") {
+        app._openSheet("attn");
+        assert.equal($(app, ".sheet").innerHTML, LEGACY_SNAPSHOT.sheet);
+      }
+      app.remove();
+    }
+  }
+});
+
+test("the bell shows in the Dashboard header only with quiet or hidden notices and no pill; never in Ambient", async () => {
+  const quiet = await hubApp(NOT_ACTIVE);
+  assert.equal($(quiet.app, ".attn"), null);
+  const bell = $(quiet.app, ".top [data-centre]");
+  assert.ok(bell, "the bell");
+  assert.equal(bell.getAttribute("aria-label"), "Notices");
+  click(bell);
+  assert.equal($(quiet.app, ".sheet").dataset.sheet, "attn");
+  assert.ok($(quiet.app, '.sheet [data-part="hidden"]'));
+  quiet.app.remove();
+  const withPill = await hubApp(NOTICES);
+  assert.equal($(withPill.app, ".top [data-centre]"), null, "not beside a pill");
+  withPill.app.remove();
+  const ambient = await hubApp(NOT_ACTIVE, { ui: "ambient" });
+  assert.equal($(ambient.app, ".top [data-centre]"), null, "never in Ambient");
+  ambient.app.remove();
+  const none = await hubApp([]);
+  assert.equal($(none.app, ".top [data-centre]"), null, "nothing to open");
+  none.app.remove();
+  assert.equal($(appOf(hassOf({ ui: "dashboard" }), HUB_CONFIG), ".top [data-centre]"), null, "legacy mode");
+});
+
+test("the header updates when the hub entity changes", async () => {
+  const { app, hass } = await hubApp(NOTICES);
+  assert.equal($(app, ".attn .lbl").textContent, "2 alerts");
+  app.hass = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": hubState([ACTIVE[1], ...NOT_ACTIVE]) } };
+  assert.equal($(app, ".attn .lbl").textContent, "Wind 64 km/h");
+  app.hass = { ...hass, states: { ...hass.states, "sensor.domosenso_notices": hubState(NOT_ACTIVE) } };
+  assert.equal($(app, ".attn"), null);
+  assert.ok($(app, ".top [data-centre]"));
 });
