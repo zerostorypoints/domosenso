@@ -15,8 +15,9 @@ from .touch import watch_taps
 
 async def main(conf: Path) -> None:
     cfg = load_config(conf)
-    # SPEC-064 Amendment 1: with content_entity set, the agent also opens the chosen content.
-    browser = Browser(cfg.devtools_port) if cfg.content_entity else None
+    # SPEC-064 Amendment 1: with content_entity set, the agent also opens the chosen content. The
+    # browser's DevTools also serve the frame watchdog, so it is there whenever the port is open.
+    browser = Browser(cfg.devtools_port) if cfg.devtools_port and (cfg.content_entity or cfg.frame_watchdog) else None
     agent = Agent(cfg, set_power=set_power, outputs=output_status,
                   post=lambda payload: post_webhook(cfg.ha_url, cfg.webhook_id, payload),
                   browser=browser, home=lambda: read_kiosk_url(cfg.kiosk_env),
@@ -29,7 +30,7 @@ async def main(conf: Path) -> None:
             await asyncio.sleep(cfg.heartbeat)
             await agent.tick()
 
-    await asyncio.gather(follow(cfg, agent.apply, agent.show if browser else None,
+    await asyncio.gather(follow(cfg, agent.apply, agent.show if cfg.content_entity else None,
                                 agent.dim if cfg.brightness_entity else None), heartbeats(), watch_taps(cfg.touch_device, agent.on_tap))
 
 
