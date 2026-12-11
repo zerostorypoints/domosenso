@@ -1,7 +1,8 @@
 """The home's index of notice kinds and strings (SPEC-077), what the notices hub and every screen read.
 
 Each installed component that declares notices leaves `domosenso/notices/<id>.json` in the config
-directory (`tools/notices.py` `home_file_text`). This module folds those files and the lock into
+directory (`tools/notices.py` `home_file_text`). This module folds those of the files the lock or a dev
+render records (a file nothing records is left out, and `status` lists it as unclassified) into
 `packages/domosenso_notice_kinds.yaml` (`sensor.domosenso_notice_kinds`) and the JSON files under
 `www/domosenso/notices/` (`kinds.json`, one `<lang>.json` per language). The index is a pure function
 of those files, the lock and `.domosenso/dev-render.json`, so `status` and `deploy` check it without
@@ -40,11 +41,34 @@ template:
           component: domosenso
           kinds: {kinds}
           producers: {producers}
+
+# The index is what the components declare, not history, and above 16 kB of attributes the Recorder
+# warns at each start: kept out of it here, so a home with a producer and no hub keeps it out too.
+recorder:
+  exclude:
+    entities:
+      - sensor.domosenso_notice_kinds
 """
 
 
-def _files(home: HomeConfig) -> list[Path]:
-    return sorted((home.config_dir / SOURCES).glob("*.json"))
+def _files(home: HomeConfig, lock: Lock, dev: dict[str, dict]) -> list[Path]:
+    """The components' notices files that the lock or a dev render records: a file a component left
+    behind (taken out by hand, or rendered to a version without notices) does not count."""
+    recorded = {rel for entry in lock.components.values() for rel in entry.files}
+    recorded |= {rel for entry in dev.values() for rel in entry.get("files", {})}
+    return [file for file in sorted((home.config_dir / SOURCES).glob("*.json"))
+            if file.is_relative_to(home.root) and file.relative_to(home.root).as_posix() in recorded]
+
+
+def _carried(value) -> bool:
+    """Whether the attribute's Jinja literal can carry `value` (`inventory._literal`'s types)."""
+    if isinstance(value, (bool, int, str)):
+        return True
+    if isinstance(value, list):
+        return all(_carried(v) for v in value)
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _carried(v) for k, v in value.items())
+    return False
 
 
 def _read(home: HomeConfig, file: Path) -> dict:
@@ -62,6 +86,11 @@ def _read(home: HomeConfig, file: Path) -> dict:
                      for texts in data["strings"].values())
     if not kinds_ok or not strings_ok:
         raise DomosensoError(f"{rel}: not a component's notices file (kinds need ids, strings need texts)")
+    for kind in data["kinds"]:
+        for name in _ATTRIBUTE:
+            if name in kind and not _carried(kind[name]):
+                raise DomosensoError(f"{rel}: kind {kind['id']!r}: {name} is not text, a whole number, true or false, "
+                                     f"or a list or mapping of them: {kind[name]!r}")
     return data
 
 
@@ -70,7 +99,7 @@ def _components(home: HomeConfig, lock: Lock) -> list[dict]:
     for the lock's entry, as in the inventory; a file's own version is the last resort."""
     dev = dev_render.load(home.root)
     found = []
-    for file in _files(home):
+    for file in _files(home, lock, dev):
         data = _read(home, file)
         cid = data["component"]
         if cid in dev:
@@ -101,6 +130,13 @@ def _json(data) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
 
 
+def _scalar(template: str) -> str:
+    """The template as a YAML double-quoted scalar: JSON, with the characters YAML reads as line breaks
+    (NEL, LINE SEPARATOR, PARAGRAPH SEPARATOR) escaped, which JSON leaves as they are."""
+    text = json.dumps(template, ensure_ascii=False)
+    return text.replace("\u0085", "\\u0085").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
 def expected(home: HomeConfig, lock: Lock) -> dict[str, str]:
     """Path relative to config_dir -> content; empty when no component declares notices."""
     components = _components(home, lock)
@@ -120,13 +156,14 @@ def expected(home: HomeConfig, lock: Lock) -> dict[str, str]:
     # JSON string, which is a valid YAML double-quoted scalar.
     package = STAMP + _TEMPLATE.format(
         count=len(kinds),
-        kinds=json.dumps("{{ " + _literal(attribute) + " }}", ensure_ascii=False),
-        producers=json.dumps("{{ " + _literal(producers) + " }}", ensure_ascii=False))
+        kinds=_scalar("{{ " + _literal(attribute) + " }}"),
+        producers=_scalar("{{ " + _literal(producers) + " }}"))
     out = {PACKAGE: package, f"{WWW}/kinds.json": _json({"notice": 1, "kinds": kinds})}
+    # Every key falls back to en on its own: a language file has every key the en file has.
     for lang in sorted({lang for c in components for lang in c["strings"]}):
         texts = {}
         for comp in components:
-            chosen = comp["strings"].get(lang, comp["strings"].get("en"))
+            chosen = {**comp["strings"].get("en", {}), **comp["strings"].get(lang, {})}
             if chosen:
                 texts[comp["component"]] = chosen
         out[f"{WWW}/{lang}.json"] = _json(texts)
@@ -145,10 +182,6 @@ def is_stale(home: HomeConfig, lock: Lock) -> bool:
     if sorted(wanted) != present(home):
         return True
     return any((home.config_dir / rel).read_bytes() != text.encode("utf-8") for rel, text in wanted.items())
-
-
-def is_dev(home: HomeConfig) -> bool:
-    return bool(dev_render.load(home.root))
 
 
 def write(home: HomeConfig, lock: Lock) -> list[str]:

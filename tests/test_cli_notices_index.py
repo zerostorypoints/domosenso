@@ -1,4 +1,5 @@
 """The home's index of notice kinds and strings (SPEC-077): `notices_index`, `render`, `deploy` and `status`."""
+import ast
 import json
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from domosenso_cli import deploy, notices_index
 from domosenso_cli.build import sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
-from domosenso_cli.lock import Lock, LockEntry
+from domosenso_cli.lock import FileRecord, Lock, LockEntry
 from domosenso_cli.main import main
 from fakes import FakeTarget
 
@@ -43,18 +44,25 @@ def give(home: HomeConfig, cid: str, version: str = "1.0.0", kinds=None, strings
                                ensure_ascii=False, sort_keys=True, indent=2) + "\n")
 
 
+def source(cid: str) -> str:
+    """The component's notices file, relative to the home root, as the lock records it."""
+    return f"{CONFIG}/{notices_index.SOURCES}/{cid}.json"
+
+
 def lock_of(**versions: str) -> Lock:
+    """A lock whose entries record each component's notices file, as a render leaves them."""
     lock = Lock()
     for cid, version in versions.items():
-        lock.components[cid] = LockEntry(version, f"{cid.replace('_', '-')}/{version}", COMMIT)
+        lock.components[cid] = LockEntry(version, f"{cid.replace('_', '-')}/{version}", COMMIT,
+                                         files={source(cid): FileRecord("0" * 64, "notices.yaml")})
     return lock
 
 
 def evaluated(package_text: str, name: str):
-    env = Environment()
+    """The attribute as Home Assistant has it: the template through Jinja's lexer, the result parsed."""
     doc = yaml.safe_load(package_text)
     template = doc["template"][0]["sensor"][0]["attributes"][name]
-    return env.compile_expression(template.removeprefix("{{ ").removesuffix(" }}"))()
+    return ast.literal_eval(Environment().from_string(template).render())
 
 
 def test_two_components_fold_into_one_package(tmp_path):
@@ -71,6 +79,8 @@ def test_two_components_fold_into_one_package(tmp_path):
     assert sensor["unique_id"] == "domosenso_notice_kinds"
     assert sensor["state"] == "3"
     assert sensor["attributes"]["component"] == "domosenso"
+    # Kept out of the Recorder by the index package itself, with or without the hub.
+    assert yaml.safe_load(text)["recorder"] == {"exclude": {"entities": ["sensor.domosenso_notice_kinds"]}}
     assert evaluated(text, "producers") == ["sensor.demo_sensor_notices", "sensor.plants_notices"]
     kinds = evaluated(text, "kinds")
     assert list(kinds) == ["demo-sensor.b", "demo-sensor.co2", "plants.dry"]
@@ -86,11 +96,19 @@ def test_two_components_fold_into_one_package(tmp_path):
         "demo-sensor": {"notice.t": "demo-sensor title"}, "plants": {"notice.t": "plants title"}}
 
 
-def test_the_file_version_stands_in_for_a_component_missing_from_the_lock(tmp_path):
+def test_a_file_neither_the_lock_nor_a_dev_render_records_is_left_out(tmp_path):
+    """F4: a component taken out of the home by hand, or rendered to a version that no longer declares
+    notices (the lock forgets the file), takes its kinds with it."""
     home = make_home(tmp_path)
     give(home, "plants", "0.3.0")
-    assert json.loads(notices_index.expected(home, Lock())[f"{notices_index.WWW}/kinds.json"])["kinds"][
-        "plants.alpha"]["version"] == "0.3.0"
+    give(home, "awnings")
+    assert notices_index.expected(home, Lock()) == {}
+    kinds = json.loads(notices_index.expected(home, lock_of(awnings="1.0.0"))[f"{notices_index.WWW}/kinds.json"])["kinds"]
+    assert list(kinds) == ["awnings.alpha"]
+    forgot = lock_of(plants="0.4.0", awnings="1.0.0")
+    forgot.components["plants"].files = {}
+    kinds = json.loads(notices_index.expected(home, forgot)[f"{notices_index.WWW}/kinds.json"])["kinds"]
+    assert list(kinds) == ["awnings.alpha"]
 
 
 def test_a_dev_render_stands_in_for_the_lock_version(tmp_path):
@@ -98,9 +116,11 @@ def test_a_dev_render_stands_in_for_the_lock_version(tmp_path):
     give(home, "plants", "0.3.0")
     (home.root / ".domosenso").mkdir()
     (home.root / ".domosenso/dev-render.json").write_text(json.dumps(
-        {"plants": {"version": "0.9.0", "commit": "abc-dirty", "released": "", "files": {}, "resources": []}}))
-    kinds = json.loads(notices_index.expected(home, lock_of(plants="0.4.0"))[f"{notices_index.WWW}/kinds.json"])["kinds"]
-    assert kinds["plants.alpha"]["version"] == "0.9.0"
+        {"plants": {"version": "0.9.0", "commit": "abc-dirty", "released": "",
+                    "files": {source("plants"): {"sha256": "0" * 64, "layer": "managed"}}, "resources": []}}))
+    for lock in (lock_of(plants="0.4.0"), Lock()):
+        kinds = json.loads(notices_index.expected(home, lock)[f"{notices_index.WWW}/kinds.json"])["kinds"]
+        assert kinds["plants.alpha"]["version"] == "0.9.0"
 
 
 def test_languages_are_the_union_and_a_missing_one_falls_back_to_en(tmp_path):
@@ -110,6 +130,15 @@ def test_languages_are_the_union_and_a_missing_one_falls_back_to_en(tmp_path):
     files = notices_index.expected(home, lock_of(a="1.0.0", b="1.0.0"))
     assert json.loads(files[f"{notices_index.WWW}/de.json"]) == {"a": {"notice.t": "A de"}, "b": {"notice.t": "B"}}
     assert json.loads(files[f"{notices_index.WWW}/en.json"]) == {"a": {"notice.t": "A"}, "b": {"notice.t": "B"}}
+
+
+def test_the_fallback_to_en_is_per_key(tmp_path):
+    """F10: a language file has every key the en file has; a key its language lacks is en's."""
+    home = make_home(tmp_path)
+    give(home, "a", strings={"en": {"notice.t": "A", "notice.b": "A body"}, "de": {"notice.t": "A de"}, "pl": {}})
+    files = notices_index.expected(home, lock_of(a="1.0.0"))
+    assert json.loads(files[f"{notices_index.WWW}/de.json"]) == {"a": {"notice.t": "A de", "notice.b": "A body"}}
+    assert json.loads(files[f"{notices_index.WWW}/pl.json"]) == {"a": {"notice.t": "A", "notice.b": "A body"}}
 
 
 def test_expected_is_deterministic_and_sorted(tmp_path):
@@ -162,7 +191,7 @@ def test_a_malformed_file_is_an_error_naming_it(tmp_path, text):
     path.parent.mkdir(parents=True)
     path.write_text(text)
     with pytest.raises(DomosensoError, match=r"^home-assistant/domosenso/notices/x\.json: "):
-        notices_index.expected(home, Lock())
+        notices_index.expected(home, lock_of(x="1"))
 
 
 def test_the_literal_survives_quotes_and_unusual_ids(tmp_path):
@@ -173,6 +202,25 @@ def test_the_literal_survives_quotes_and_unusual_ids(tmp_path):
     kinds = evaluated(files[notices_index.PACKAGE], "kinds")
     assert list(kinds) == [odd] and kinds[odd]["component"] == "x"
     assert json.loads(files[f"{notices_index.WWW}/en.json"])["x"]["notice.t"] == 'He said "hi" \'there\' {{ x }}'
+
+
+@pytest.mark.parametrize("field, value", [("revision", 1.5), ("revision", None), ("attention", None),
+                                          ("severity", ["warning", None])])
+def test_a_field_the_attribute_cannot_carry_is_an_error_naming_the_file(tmp_path, field, value):
+    home = make_home(tmp_path)
+    give(home, "x", kinds=[kind("x.alpha", **{field: value})])
+    with pytest.raises(DomosensoError, match=rf"^home-assistant/domosenso/notices/x\.json: kind 'x.alpha': {field} "):
+        notices_index.expected(home, lock_of(x="1.0.0"))
+
+
+def test_line_separators_survive_the_yaml_scalar(tmp_path):
+    """U+2028, U+2029 and U+0085 are line breaks to YAML; in the double-quoted scalar they are escaped."""
+    home = make_home(tmp_path)
+    odd = "x.a\u2028b\u2029c\u0085d"
+    give(home, "x", kinds=[kind(odd)])
+    package = notices_index.expected(home, lock_of(x="1.0.0"))[notices_index.PACKAGE]
+    assert "\u2028" not in package and "\u2029" not in package and "\u0085" not in package
+    assert list(evaluated(package, "kinds")) == [odd]
 
 
 def test_the_demo_sensor_fixture_folds(tmp_path):
@@ -205,6 +253,8 @@ def synced(tmp_path: Path, **versions: str):
     for cid in versions:
         give(home, cid)
     lock = lock_of(**versions)
+    for cid in versions:  # the lock records the file as the render wrote it
+        lock.components[cid].files[source(cid)].sha256 = sha256((home.root / source(cid)).read_bytes())
     declared(home, tmp_path)
     lock.save(home.root)
     inventory.write(home, lock)
@@ -242,10 +292,27 @@ def test_a_stale_index_blocks_the_deploy(tmp_path, damage):
 
 
 def test_an_index_left_after_the_component_is_gone_blocks_the_deploy(tmp_path):
-    home, lock = synced(tmp_path, plants="0.4.0")
+    from domosenso_cli import inventory
+    home, lock = synced(tmp_path, plants="0.4.0", awnings="1.0.0")
     (home.config_dir / notices_index.SOURCES / "plants.json").unlink()
+    del lock.components["plants"]
+    lock.save(home.root)
+    inventory.write(home, lock)
     with pytest.raises(DomosensoError, match="notices index out of date: run domosenso render"):
         plan(home, lock, tmp_path)
+
+
+def test_status_reports_a_notices_file_nothing_records(tmp_path, capsys):
+    """F4: a file of a component neither the lock nor a dev render records is left out of the index,
+    and `status` reports it as it reports any file nothing records."""
+    home, lock = synced(tmp_path, plants="0.4.0")
+    give(home, "awnings")
+    assert not notices_index.is_stale(home, lock)
+    code = main(["--home", str(home.root), "status"])
+    out = capsys.readouterr().out.splitlines()
+    assert code == 1
+    assert f"unclassified {CONFIG}/{notices_index.SOURCES}/awnings.json" in out
+    assert "stale notices index out of date: run domosenso render" not in out
 
 
 def test_a_home_without_notices_deploys_without_an_index(tmp_path):

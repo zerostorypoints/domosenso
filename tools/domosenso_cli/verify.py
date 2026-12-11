@@ -27,7 +27,7 @@ from domosenso_cli.cmd_home import _named_dashboard_files
 from domosenso_cli.compare import EQUIVALENCE_FILE, Diff, report
 from domosenso_cli.ha_api import HA
 from domosenso_cli.home import HomeConfig
-from domosenso_cli.notices_index import producer, rendered_kinds
+from domosenso_cli.notices_index import WWW, producer, rendered_kinds
 from domosenso_cli.report import Reporter
 from domosenso_cli.schema import load_validated
 from domosenso_cli.snapshot import build, load, pick_target, read_raw, target_profiles
@@ -189,8 +189,15 @@ def _silent(entries: list[dict], current: dict, states: dict[str, dict], day_aft
 
 def _notices(home: HomeConfig, states: dict[str, dict]) -> tuple[list[Diff], int]:
     """SPEC-077: the running producers and index against the home's rendered index of kinds, and how many
-    producers were checked. A home without an index has nothing to compare."""
+    producers were checked. A home without an index has nothing to compare; one whose `kinds.json` is
+    there but does not read as an index is reported."""
     index = rendered_kinds(home)
+    if index is None:
+        path = home.config_dir / WWW / "kinds.json"
+        if path.exists():
+            rel = path.relative_to(home.root).as_posix() if path.is_relative_to(home.root) else str(path)
+            return [Diff("notices", rel, "index-unreadable", "index unreadable: run domosenso render")], 0
+        return [], 0
     if not index:
         return [], 0
     out = []
@@ -213,7 +220,7 @@ def _notices(home: HomeConfig, states: dict[str, dict]) -> tuple[list[Diff], int
             if not isinstance(kind, str):
                 out.append(Diff("notices", eid, "notice-without-kind", "notice without a kind"))
                 continue
-            name = notice.get("id")
+            name = notice.get("id") if notice.get("id") is not None else "?"
             if kind not in index:
                 out.append(Diff("notices", eid, "kind-not-in-index", f"{name}: kind {kind} not in the index"))
             elif notice.get("class") != index[kind].get("class"):

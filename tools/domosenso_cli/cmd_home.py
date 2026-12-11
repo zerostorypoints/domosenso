@@ -408,7 +408,9 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
         index = {(home.config_dir / rel): sha256(text.encode("utf-8")) for rel, text in notices_index.expected(home, lock).items()}
         index_files = {home.config_dir / rel for rel in notices_index.present(home)}
     except DomosensoError:
-        index, index_files = {}, set()  # a malformed notices file: render reports it; the files read as modified
+        # A malformed notices file: the index's files read as unclassified here, and `status` then fails
+        # naming the file, as `render` does.
+        index, index_files = {}, set()
     policy_file = recorder.path(home)
     try:
         policy_wanted = recorder.expected(home, lock)

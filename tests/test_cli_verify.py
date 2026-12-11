@@ -5,6 +5,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from domosenso_cli import main as cli
 from domosenso_cli import verify as verify_cmd
 from domosenso_cli.home import HomeConfig
@@ -468,3 +470,21 @@ def test_index_in_ha_differs(tmp_path):
         assert details(notice_diffs(tmp_path, s)) == expected
     s = notice_states(**{"sensor.domosenso_notice_kinds": None})
     assert details(notice_diffs(tmp_path, s)) == expected
+
+
+@pytest.mark.parametrize("text", ["{not json", "[]", '{"notice": 1}', '{"notice": 1, "kinds": []}'])
+def test_an_unreadable_index_is_reported(tmp_path, text):
+    from domosenso_cli import notices_index
+    target = tmp_path / "home-assistant" / notices_index.WWW / "kinds.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    assert details(notice_diffs(tmp_path, notice_states())) == [
+        f"home-assistant/{notices_index.WWW}/kinds.json: index unreadable: run domosenso render"]
+
+
+def test_a_notice_without_an_id_is_named_by_a_question_mark(tmp_path):
+    write_index(tmp_path)
+    s = notice_states(**{"sensor.plants_notices": {"state": "1", "attributes": {"notices": [
+        {"kind": "plants.gone", "class": "action"}, {"id": None, "kind": "plants.dry", "class": "fault"}]}}})
+    assert details(notice_diffs(tmp_path, s)) == ["sensor.plants_notices: ?: kind plants.gone not in the index",
+                                                  "sensor.plants_notices: ?: class fault, index says action"]
