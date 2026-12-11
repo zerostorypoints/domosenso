@@ -61,6 +61,9 @@ const MODAL_TOP_HZ = 400;            // above this band the modes are left to th
 const MODAL_ONLY_HZ = 160;           // up to this band the modes alone
 const SENSOR_FLOOR = 0.1;            // a sensor in a null reads no less than a tenth of the room's mean
 const SPL_ESTIMATE = 95;             // dB SPL at 0 dBFS when a board has no offset yet (the README's estimate)
+// A board clamps a silent band to −120 dBFS, never to nothing: at or below this the band is silence
+// (energy 0), read before the offset is added, so a silent room is not fitted as a quiet one.
+const SILENT_DBFS = -119.5;
 
 // Reverberation time per band relative to the mid band: a furnished living room rings longer in
 // the bass. Scaled by the configured mid-band RT60.
@@ -104,8 +107,8 @@ export function soundSensors(hass, points) {
 
 const FRESH_MS = 5000;     // a board reports about ten times a second; older than this it is gone quiet
 
-// A sensor's spectrum in dB SPL, whether its offset was measured and whether the reading is fresh;
-// null when the state is not 31 numbers.
+// A sensor's spectrum in dB SPL (a silent band −∞: energy 0), whether its offset was measured and
+// whether the reading is fresh; null when the state is not 31 numbers.
 export function readSensor(hass, sensor, nowMs = Date.now()) {
   const state = hass.states?.[sensor.spectrum];
   const bands = parseSpectrum(state?.state);
@@ -116,7 +119,8 @@ export function readSensor(hass, sensor, nowMs = Date.now()) {
   const offset = measured ? v : SPL_ESTIMATE;
   const calibrated = measured && String(st.attributes?.calibrated).toLowerCase() === "true";
   const at = Date.parse(state.last_reported ?? state.last_updated);
-  return { bands: bands.map((b) => b + offset), calibrated, fresh: nowMs - at < FRESH_MS };
+  return { bands: bands.map((b) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : b + offset)), calibrated,
+    fresh: nowMs - at < FRESH_MS };
 }
 
 // The last windowMs of a sensor's spectrum as a time-weighted energy mean: each sample counts for

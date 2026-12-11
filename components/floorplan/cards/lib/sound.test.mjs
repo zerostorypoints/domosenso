@@ -377,3 +377,34 @@ test("the fit on a map: its bands' RMS residual by energy; a sensor's residual i
   assert.ok(Number.isNaN(fitRms(silent, SOUND.spl.weights)));
   assert.ok(Number.isNaN(mapResidual(grid, silent, 0, new Float64Array(NB), SOUND.spl.weights)));
 });
+
+test("silence at the board's floor (−120 dBFS, where it clamps a silent band) is no energy, whatever the offset", () => {
+  const silent = { ...hass, states: { ...hass.states,
+    "sensor.board_spectrum": { state: Array(31).fill("-120.0").join(","), last_updated: new Date(NOW).toISOString() } } };
+  const r = readSensor(silent, { spectrum: "sensor.board_spectrum", offset: "sensor.board_spl_offset" }, NOW);
+  const w = new SpectrumWindow();
+  w.push(r.bands, NOW);
+  const e = w.energy(NOW + 1000);
+  assert.ok(e.every((v) => v === 0), "every band silent");
+  assert.ok(Number.isNaN(sensorLevel(e, SOUND.spl.weights)));
+  assert.ok(meanEnergy([r]).every((v) => v === 0));
+  // Just above the floor is a reading.
+  const quiet = { ...hass, states: { ...hass.states,
+    "sensor.board_spectrum": { state: Array(31).fill("-119.0").join(","), last_updated: new Date(NOW).toISOString() } } };
+  assert.equal(readSensor(quiet, { spectrum: "sensor.board_spectrum", offset: "sensor.board_spl_offset" }, NOW).bands[0], -24);
+});
+
+test("two sensors at the same spot: a finite fit, equal residuals", () => {
+  const grid = soundGrid([ROOM], SPEAKERS, [{ at: [1, 4], z: 1.2 }, { at: [1, 4], z: 1.2 }], {}, 0.25);
+  const [e] = modelled(grid, 1e-3, [3]);
+  const fit = fitBands(grid, [e, e], [1, 1]);
+  assert.equal(fit.used, 2);
+  for (let b = 0; b < NB; b++) {
+    assert.ok(Number.isFinite(fit.level[b]) && fit.level[b] > 0);
+    assert.ok(Number.isFinite(fit.residualDb[b]));
+    assert.equal(fit.residualDb[b], fit.residualDb[NB + b]);
+  }
+  const corr = correction(grid, [[1, 4], [1, 4]], fit);
+  assert.ok(corr.db.every(Number.isFinite));
+  assert.ok(fieldLevels(grid, fit, corr, SOUND.spl.weights).filter((_, k) => grid.inside[k]).every(Number.isFinite));
+});

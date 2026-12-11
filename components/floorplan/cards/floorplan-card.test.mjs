@@ -4087,6 +4087,66 @@ test("sound maps: a sensor's marker shows its reading and its residual; a stale 
   window.localStorage.clear();
 });
 
+test("sound maps: a media layer without an audio sensor offers no map and hatches no room", async () => {
+  window.localStorage.clear();
+  const hass = categoryHass();
+  hass.devices.d_player = { id: "d_player", name: "Player", area_id: "living_room" };
+  hass.entities["media_player.player"] = { entity_id: "media_player.player", device_id: "d_player", platform: "cast" };
+  hass.states["media_player.player"] = { state: "idle", attributes: {} };
+  const plan = planOf([pt("d_player", 2, 1)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  assert.equal(card.shadowRoot.querySelectorAll(".bar [data-action=map]").length, 0, "no map chips");
+  assert.equal(card.shadowRoot.querySelectorAll(".no-sensor").length, 0, "no room hatched");
+  assert.equal(card._mapLayer(), null);
+  // Several layers shown, media among them: no hint to show one alone for maps it has not.
+  const all = await make({ plan }, hass);
+  await settle();
+  assert.equal($(all, ".bar .map-hint"), null);
+  window.localStorage.clear();
+});
+
+test("sound maps: every board at its floor (−120 dBFS) is silence: no level, no colour", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const hass = audioHass([["a", -50], ["b", -44]]);
+  for (const id of ["a", "b"]) hass.states[`sensor.${id}_spectrum`].state = Array(31).fill("-120.0").join(",");
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  for (const cls of ["spl", "effect"]) {
+    click($(card, `.bar [data-map="${cls}"]`));
+    await settle();
+    frameOf(card, cls);
+    const [room] = card._sound.rooms;
+    assert.ok($(card, ".bar .legend .live").textContent.includes(EN("card.floorplan.maps.no_level")), cls);
+    assert.ok([...room.levels].every(Number.isNaN), `${cls}: NaN cells`);
+  }
+  window.localStorage.clear();
+});
+
+test("sound maps: the markers' labels are laid out with their reading once it is known", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
+  await settle();
+  const laid = [];
+  const lines = card._lines.bind(card);
+  card._lines = (p) => {
+    const out = lines(p);
+    if (p.device_id === "d_b") laid.push(out.map((l) => l.text).join("|"));
+    return out;
+  };
+  frameOf(card);
+  assert.match(laid.at(-1) ?? "", /^\d+ dB/, "a layout ran with the reading");
+  const before = laid.length;
+  frameOf(card);
+  assert.equal(laid.length, before, "a frame with the same text lays nothing out again");
+  window.localStorage.clear();
+});
+
 test("maps: the one-layer hint leaves out the radio layer with wifi false", async () => {
   window.localStorage.clear();
   const plan = planOf([pt("d_mesh", 6.5, 2), { ...pt("d_dimmer", 2, 1), category: "security" }]);

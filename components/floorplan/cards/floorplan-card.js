@@ -464,8 +464,8 @@ class FloorplanCard extends HTMLElement {
       ? this._bleData : null;
   }
 
-  // The layer whose maps the bar offers: the one shown of plants, climate, light and (with `wifi`)
-  // radio, outside edit mode.
+  // The layer whose maps the bar offers: the one shown of plants, climate, light, (with `wifi`)
+  // radio and (with an audio sensor on the floor) media, outside edit mode.
   _mapLayer() {
     if (this._bleOpen && this._bleReport()) return null;
     if (!this._config.maps || this._mode === "edit" || this._status !== "ready" || !this._floor) return null;
@@ -473,9 +473,17 @@ class FloorplanCard extends HTMLElement {
     if (this._one) ids = [this._chosen];
     else if (this._config.layers) ids = this._config.layers;
     else ids = [...new Set(this._floor.points.flatMap((p) => this._cat(p).roles))].filter((id) => this._visible(id));
-    if (ids.length !== 1 || !MAPS[ids[0]]) return null;
-    // `wifi` is on unless false, and left out of the stored config: a host such as Pocket checks it.
-    return ids[0] === "radio" && this._config.wifi === false ? null : ids[0];
+    if (ids.length !== 1 || !this._hasMaps(ids[0])) return null;
+    return ids[0];
+  }
+
+  // Whether a layer has maps here: `wifi` is on unless false, and left out of the stored config (a
+  // host such as Pocket checks it); the media layer's sound maps need an audio sensor on the floor.
+  _hasMaps(id) {
+    if (!MAPS[id]) return false;
+    if (id === "radio") return this._config.wifi !== false;
+    if (id === "media") return this._floorSoundSensors().length > 0;
+    return true;
   }
 
   // Maps show with one layer alone: while the chips show several and one of them has maps, the bar
@@ -485,7 +493,7 @@ class FloorplanCard extends HTMLElement {
     if (!this._config.maps || this._mode === "edit" || this._status !== "ready" || !this._floor) return false;
     if (this._one || this._config.layers) return false;
     const shown = [...new Set(this._floor.points.flatMap((p) => this._cat(p).roles))].filter((id) => this._visible(id));
-    return shown.length > 1 && shown.some((id) => MAPS[id] && !(id === "radio" && this._config.wifi === false));
+    return shown.length > 1 && shown.some((id) => this._hasMaps(id));
   }
 
   // The map shown: {layer, cls, rule, maps (the layer's offered)}; null without one. On the radio
@@ -2190,16 +2198,24 @@ ${STYLE}
   // the SVG over them (hatching, walls, speakers). Kept while the floor, the sensors and the options
   // are the same. The field itself is drawn on a canvas behind the plan (`_paintSound`): a frame is
   // one scaled, clipped image, and the plan's SVG is not touched between frames.
+  // The floor's audio sensors (lib/sound.js soundSensors), on the drawn floor. They only change with
+  // the registry or the plan: not worked out on every redraw. Keyed on the plan's floor, not the
+  // drawn one: a linked door sensor's spot makes a new drawn floor every time.
+  _floorSoundSensors(floor = null) {
+    const h = this._hass;
+    const plan = this._floor;
+    if (!h || !plan) return [];
+    if (this._soundSensors?.entities !== h.entities || this._soundSensors.points !== plan.points) {
+      this._soundSensors = { entities: h.entities, points: plan.points, list: soundSensors(h, (floor ?? this._drawnFloor()).points) };
+    }
+    return this._soundSensors.list;
+  }
+
   _soundRooms(floor) {
     const c = this._config;
     const h = this._hass;
-    // The sensors only change with the registry or the plan: not worked out on every redraw. The
-    // plan's floor, not the drawn one: a linked door sensor's spot makes a new drawn floor every time.
     const plan = this._floor;
-    if (this._soundSensors?.entities !== h.entities || this._soundSensors.points !== plan.points) {
-      this._soundSensors = { entities: h.entities, points: plan.points, list: soundSensors(h, floor.points) };
-    }
-    const sensors = this._soundSensors.list;
+    const sensors = this._floorSoundSensors(floor);
     const speakers = (floor.speakers || []).map((s) => [s.x, s.y]);
     const key = JSON.stringify([floor.rooms, sensors, speakers, floor.ceiling ?? null, floor.open_spaces ?? null,
       c.sound_rt60 ?? null]);
@@ -2388,6 +2404,10 @@ ${STYLE}
     }
     this._soundMarkers(scale, weights);
     this._soundLegend(cls, weights);
+    if (this._soundRelayout) {
+      this._soundRelayout = false;
+      this._render();
+    }
   }
 
   // The canvas behind the plan, sized to it; null (and hidden) while no space has a field.
@@ -2429,6 +2449,8 @@ ${STYLE}
         const r = e && room.grid && room.fit?.level ? mapResidual(room.grid, room.fit, i, e, weights) : Number.NaN;
         const text = Number.isNaN(level) ? ""
           : `${Math.round(level)} ${scale.unit}${Number.isNaN(r) ? "" : ` · ${r < 0 ? "\u2212" : "+"}${numberText(h, Math.abs(r), 1)}`}`;
+        // A reading that appears where the labels were laid out without one: lay them out again.
+        if (text && !this._soundMarks.get(key)?.text) this._soundRelayout = true;
         this._soundMarks.set(key, { text, off: !e });
         const g = drawn.get(key);
         if (!g) return;
