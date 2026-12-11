@@ -216,7 +216,7 @@ template:
         attributes:
           component: audio-sensor
           interface: 1
-          # SPEC-079: the selected board's Home Assistant area; the state is its label.
+          # SPEC-080: the selected board's Home Assistant area; the state is its label.
           area: >-
             {{ {"Living room": "Living room", "Kids' room": "Kids' room", "—": ""}.get(states("input_select.audio_sensor_music_source"), "Living room") or 'none' }}
           capabilities: >-

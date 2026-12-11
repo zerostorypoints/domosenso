@@ -64,7 +64,7 @@
   [%- set level = (board.entities | default({})).level | default(guess(board, 'sensor', 'sound_level')) -%]
   [%- set ns.rooms = ns.rooms + [board.room] -%]
   [%- set ns.prefixes = ns.prefixes + [prefix] -%]
-  [#- SPEC-079: the board's label names it wherever the area did (the select, the music source, helper names); it defaults to the area. -#]
+  [#- SPEC-080: the board's label names it wherever the area did (the select, the music source, helper names); it defaults to the area. -#]
   [%- set tag = board.label | default(board.area, true) -%]
   [%- if tag == '\u2014' -%][[ fail('label cannot be \u2014 (the no-sensor option): ' ~ board.room) ]][%- endif -%]
   [%- set item = {
@@ -413,7 +413,7 @@ template:
         attributes:
           component: audio-sensor
           interface: 1
-          # SPEC-079: the selected board's Home Assistant area; the state is its label.
+          # SPEC-080: the selected board's Home Assistant area; the state is its label.
           area: >-
             {{ [[ lookup('area') ]] or 'none' }}
           capabilities: >-

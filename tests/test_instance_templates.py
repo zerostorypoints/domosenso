@@ -78,7 +78,7 @@ def test_device_template_sets_name_gain_only_when_given():
 
 
 def test_device_template_names_a_labelled_board_by_its_label():
-    """SPEC-079: boards sharing an area get their device name from the label; friendly_name still wins."""
+    """SPEC-080: boards sharing an area get their device name from the label; friendly_name still wins."""
     from domosenso_render import render_device_files
 
     comp = REPO / "components" / "audio-sensor"

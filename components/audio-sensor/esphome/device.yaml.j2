@@ -22,7 +22,7 @@ substitutions:
 [%- if item.get('friendly_name') %]
   friendly_name: [[ item.friendly_name | yaml ]]
 [%- elif item.get('label') %]
-  # SPEC-079: several boards may share an area; the label keeps their device names apart.
+  # SPEC-080: several boards may share an area; the label keeps their device names apart.
 [%- set labelled = 'Audio sensor ' ~ item.label %]
   friendly_name: [[ labelled | yaml ]]
 [%- endif %]

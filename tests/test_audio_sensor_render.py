@@ -294,7 +294,7 @@ def test_one_board_one_option(tmp_path):
 
 
 def test_two_boards_in_one_area_without_labels_fail(tmp_path):
-    # SPEC-079: the label (default: the area) keys the select, so two unlabelled boards in one area collide.
+    # SPEC-080: the label (default: the area) keys the select, so two unlabelled boards in one area collide.
     inputs = demo_inputs()
     inputs["sensors"][1]["area"] = "Living room"
     with pytest.raises(dr.RenderError, match=r"duplicate label: Living room \(set label"):
@@ -329,7 +329,7 @@ def test_label_cannot_be_the_none_option(tmp_path):
 
 
 def labelled_living_room() -> dict:
-    """SPEC-079: three boards in one area, each with its own label."""
+    """SPEC-080: three boards in one area, each with its own label."""
     inputs = demo_inputs()
     inputs["sensors"][0]["label"] = "Living room · centre"
     inputs["sensors"][1].update({"area": "Living room", "label": "Living room · behind left"})
@@ -360,7 +360,7 @@ def test_several_boards_in_one_area_with_labels(tmp_path):
 
 
 def test_labelled_board_ids_follow_its_device_name(tmp_path):
-    # SPEC-079: HA builds the ids from the device name "Audio sensor <label>" (observed on a PDM board,
+    # SPEC-080: HA builds the ids from the device name "Audio sensor <label>" (observed on a PDM board,
     # 2026-12-11: sensor.living_room_audio_sensor_living_room_behind_left_spectrum).
     package = render(tmp_path, labelled_living_room())
     spectrum = templates(package)["audio_sensor_music_spectrum"]["state"]

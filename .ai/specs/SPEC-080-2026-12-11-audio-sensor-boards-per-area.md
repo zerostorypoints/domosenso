@@ -1,4 +1,4 @@
-# SPEC-079: Several audio-sensor boards in one area
+# SPEC-080: Several audio-sensor boards in one area
 
 - **Status:** approved 2026-12-11 (the owner, in session)
 - **Source:** a home owner, 2026-12-11: five boards in one listening room (one between the

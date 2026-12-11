@@ -195,7 +195,7 @@ select holds, so another board can feed a music visual without a render. With `â
 `unavailable` (and `binary_sensor.music_sensor_online` is off): a home can choose to have no music
 source. A select that is `unknown` (a first start) or unavailable reads the `music: true` board, or
 nothing when no board is marked, so the aliases never depend on the helper being there.
-Several boards can share an area (SPEC-079): give each a `label`, which the select, the music
+Several boards can share an area (SPEC-080): give each a `label`, which the select, the music
 source and the helper names show instead of the area. Labels are unique; without them two boards
 in one area fail to render (`duplicate label`). `sensor.music_source` holds the label and carries
 the area as its `area` attribute. Example, one listening room measured from three places:

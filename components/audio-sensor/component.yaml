@@ -13,7 +13,7 @@ devices:
   requires:
     - kind: sound-sensor
       recommend: [m5stack-atom-echos3r, esp32-s3-im73d122]
-      count: "1 or more"                  # one or more per room (SPEC-079: a `label` each when they share an area); at most one marks `music: true`
+      count: "1 or more"                  # one or more per room (SPEC-080: a `label` each when they share an area); at most one marks `music: true`
       power: "5 V USB"
   optional:
     - kind: led-strip                     # SPEC-043: the music strip on a board's Grove port
@@ -39,8 +39,8 @@ inputs:
       - {room: kids-room, area: "Kids' room"}
     item:
       room: {type: slug, note: "the board's hostname part (audio-sensor-<room>, at most 31 characters in all: ESPHome's limit), words joined by -"}
-      area: {type: area_name, note: "the Home Assistant area; several boards may share one (SPEC-079)"}
-      label: {type: str, default: "the item's area", note: "SPEC-079: names the board in the music source select, sensor.music_source and its helper names; unique across sensors, not \u2014; a board with a label and no friendly_name gets the device name 'Audio sensor <label>'"}
+      area: {type: area_name, note: "the Home Assistant area; several boards may share one (SPEC-080)"}
+      label: {type: str, default: "the item's area", note: "SPEC-080: names the board in the music source select, sensor.music_source and its helper names; unique across sensors, not \u2014; a board with a label and no friendly_name gets the device name 'Audio sensor <label>'"}
       music: {type: bool, default: false, note: "this board is the default music source (the select's first option); at most one item"}
       id_prefix: {type: slug, default: "the room slug with _", note: "prefix of the ids this component creates for the board"}
       name: {type: str, default: "audio-sensor-<room>", note: "ESPHome substitution"}
@@ -131,7 +131,7 @@ provides:                                 # contract surface; placeholders in <>
   entities:
     # The Home Assistant package (templates/package.yaml.j2).
     - {id: "input_number.<id_prefix>_spl_offset", stability: stable, note: "0-140 dB, step 0.1, no initial: a fresh helper starts at 0 and the README's calibration sets it"}
-    - {id: "sensor.<id_prefix>_spl_offset", stability: stable, note: "the offset as a sensor; attribute calibrated (true while input_boolean.<id_prefix>_spl_calibrated is on); attributes area and label (SPEC-079)"}
+    - {id: "sensor.<id_prefix>_spl_offset", stability: stable, note: "the offset as a sensor; attribute calibrated (true while input_boolean.<id_prefix>_spl_calibrated is on); attributes area and label (SPEC-080)"}
     - {id: "sensor.music_spectrum", stability: stable, note: "the selected board's Spectrum CSV, dBFS, unchanged; excluded from the recorder"}
     - {id: "sensor.music_spl_offset", stability: stable, note: "that board's offset, dB; attribute calibrated, from that board's flag"}
     - {id: "sensor.music_level", stability: stable, note: "its 1 s Sound level plus the offset, dB SPL; none while the source has no number"}
@@ -139,7 +139,7 @@ provides:                                 # contract surface; placeholders in <>
 
     # The music source and the calibration helpers (SPEC-021). The aliases above follow the select; a
     # select state that is no option reads the `music: true` board, or nothing when none is marked.
-    - {id: "input_select.audio_sensor_music_source", stability: stable, note: "options: the boards' labels (default: their areas, SPEC-079), the music board first then input order, then \u2014 (no sensor); without a `music: true` board \u2014 comes first; always rendered; no initial:"}
+    - {id: "input_select.audio_sensor_music_source", stability: stable, note: "options: the boards' labels (default: their areas, SPEC-080), the music board first then input order, then \u2014 (no sensor); without a `music: true` board \u2014 comes first; always rendered; no initial:"}
     - {id: "sensor.music_mic_gain", stability: stable, note: "the selected board's Mic gain text, unchanged"}
     - {id: "sensor.music_spl_calibration", stability: stable, note: "calibrated or estimate, from the selected board's flag; attribute note"}
     - {id: "input_boolean.<id_prefix>_spl_calibrated", stability: stable, note: "per board; off = the offset is an estimate; no initial:"}
@@ -150,7 +150,7 @@ provides:                                 # contract surface; placeholders in <>
 
     # The music source contract (SPEC-025, 0.3.0): which board feeds the aliases and what it can
     # do. A trigger-based template (HA start, a change of the select, every minute), never on the spectrum.
-    - {id: "sensor.music_source", stability: additive-only, note: "SPEC-025, 0.3.0; the selected board's label (its area unless the home sets one, SPEC-079), or none; attributes interface (1), area (SPEC-079, the board's area or none) and capabilities, a list of spectrum, level, rate, calibration, gain in that order"}
+    - {id: "sensor.music_source", stability: additive-only, note: "SPEC-025, 0.3.0; the selected board's label (its area unless the home sets one, SPEC-080), or none; attributes interface (1), area (SPEC-080, the board's area or none) and capabilities, a list of spectrum, level, rate, calibration, gain in that order"}
     - {id: "binary_sensor.music_source_spectrum", stability: additive-only, note: "SPEC-025, 0.3.0; on while the selected board has a spectrum entity that is unavailable, unknown or 31 numbers; never unavailable"}
     - {id: "binary_sensor.music_source_level", stability: additive-only, note: "SPEC-025, 0.3.0; on while the selected board has a level entity that is unavailable, unknown or a number"}
     - {id: "binary_sensor.music_source_rate", stability: additive-only, note: "SPEC-025, 0.3.0; on while the selected board has a spectrum-rate select offering eco, normal and fast"}
