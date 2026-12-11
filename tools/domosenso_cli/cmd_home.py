@@ -13,12 +13,13 @@ import os
 import posixpath
 import re
 from pathlib import Path
+from dataclasses import replace
 from types import SimpleNamespace
 
 import yaml
 
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, private, recorder
+from domosenso_cli import check_target, dev_render, inventory, private, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_short_head, is_dashboard_template, load_manifest, open_catalog, parse_spec,
     plan_outputs, sha256,
@@ -29,6 +30,7 @@ from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HOME_FILE, ComponentEntry, HomeConfig
 from domosenso_cli.lock import LOCK_FILE, Lock, LockEntry
 from domosenso_cli.report import Reporter
+from domosenso_cli.targets import normalise_url
 from domosenso_cli.upgrade_notes import sections_between, version_key
 
 COMPONENT_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -51,11 +53,7 @@ esphome_dir: esphome
 # The rooms and sensors every component of this home shares (schemas/home-inputs.schema.json).
 # Only components that declare `uses_home` read it. Uncomment once the file exists.
 # home_inputs: domosenso/home.inputs.yaml
-targets: {{}}
-# To declare targets, replace `targets: {{}}` with the block below, filled in. `staging` is a
-# Home Assistant container whose config directory is on this machine; `production` is one on another
-# host, reached over ssh. Each needs every field shown for its kind.
-#
+{targets}#
 # targets:
 #   staging:
 #     kind: local-docker
@@ -73,6 +71,20 @@ targets: {{}}
 #     token_file: <a file holding a long-lived access token, outside this repository>
 components: {{}}
 """
+NO_TARGETS = """\
+targets: {}
+# To declare targets, replace `targets: {}` with the block below, filled in. `staging` is a
+# Home Assistant container whose config directory is on this machine; `production` is one on another
+# host, reached over ssh. Each needs every field shown for its kind.
+"""
+MORE_TARGETS = """\
+# Another target goes beside it, as in the block below. `staging` is a Home Assistant container
+# whose config directory is on this machine; `production` is one on another host, reached over ssh.
+# Each needs every field shown for its kind. `domosenso check-target <name>` tests one.
+"""
+# The options that describe a target, in the order `domosenso.yaml` shows them.
+TARGET_FIELDS = ("host", "docker", "container", "config", "url", "token_file")
+TARGET_REQUIRED = ("container", "config", "url", "token_file")
 
 
 def _scalar(text: str) -> str:
@@ -97,6 +109,41 @@ def _init_arguments(parser: argparse.ArgumentParser) -> None:
                              "(a relative path is relative to the home)")
     parser.add_argument("--id", metavar="<slug>",
                         help="names the home's private folder (default: the home directory's name as a slug)")
+    target = parser.add_argument_group(
+        "a first target", "written to domosenso.yaml (the URL normalised) and tested as `check-target` does; "
+                          "a failed check ends in FAIL and keeps the files")
+    target.add_argument("--target", metavar="<name>", help="the target's name: production, staging")
+    target.add_argument("--host", metavar="<user@host>",
+                        help="the Docker host, reached over ssh (ssh-docker); without it the container is on "
+                             "this machine (local-docker)")
+    target.add_argument("--docker", metavar="<command>", help="the docker command on that host (default: docker)")
+    target.add_argument("--container", metavar="<name>", help="the Home Assistant container")
+    target.add_argument("--config", metavar="<dir>",
+                        help="its config directory: on the host, or for local-docker relative to the home")
+    target.add_argument("--url", metavar="<url>", help="Home Assistant's URL as this machine reaches it")
+    target.add_argument("--token-file", metavar="<file>",
+                        help="a file holding a long-lived access token, outside this repository")
+
+
+def _option(field: str) -> str:
+    return "--" + field.replace("_", "-")
+
+
+def _init_target(args: argparse.Namespace) -> dict | None:
+    """The target the options describe, as `domosenso.yaml` holds it; None when none was asked for."""
+    given = {field: getattr(args, field) for field in TARGET_FIELDS if getattr(args, field) is not None}
+    if args.target is None:
+        if given:
+            raise DomosensoError(f"{_option(next(iter(given)))} needs --target <name>")
+        return None
+    missing = [_option(field) for field in TARGET_REQUIRED if field not in given]
+    if missing:
+        raise DomosensoError(f"--target needs {', '.join(missing)}")
+    for field, value in [("target", args.target), *given.items()]:
+        if not value.strip():
+            raise DomosensoError(f"{_option(field)} is empty")
+    given["url"] = normalise_url(given["url"])
+    return {"kind": "ssh-docker" if "host" in given else "local-docker", **given}
 
 
 def _home_id(args: argparse.Namespace) -> str:
@@ -118,8 +165,11 @@ def _init_run(args: argparse.Namespace, rep: Reporter) -> int:
     if not args.catalog.strip():
         raise DomosensoError("--catalog is empty")
     home_id = _home_id(args)
+    target = _init_target(args)
+    targets = NO_TARGETS if target is None else yaml.safe_dump(
+        {"targets": {args.target: target}}, sort_keys=False, width=10**6, allow_unicode=True) + MORE_TARGETS
     declaration = root / HOME_FILE
-    _write(declaration, DECLARATION.format(id=home_id, catalog=_scalar(args.catalog)), HOME_FILE)
+    _write(declaration, DECLARATION.format(id=home_id, catalog=_scalar(args.catalog), targets=targets), HOME_FILE)
     try:
         Lock().save(root)
     except OSError as exc:
@@ -127,6 +177,13 @@ def _init_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"cannot write {LOCK_FILE}: {exc.strerror or exc}") from exc
     rep.line("write", HOME_FILE)
     rep.line("write", LOCK_FILE)
+    if target is not None:
+        # The files stay when a check fails: the answers are the owner's, and the lines say which
+        # one to correct in domosenso.yaml before `check-target` is run again.
+        written = HomeConfig.load(root).targets[args.target]
+        reason = check_target.check(replace(written, url=args.url), rep)  # as typed: the check says what changed
+        if reason:
+            return rep.fail(reason)
     return rep.ok()
 
 

@@ -256,6 +256,11 @@ domosenso deploy production --apply --confirm <hash>
 domosenso verify production --baseline .domosenso/snap/before-<id>.json
 ```
 
+`verify` waits until Home Assistant is `RUNNING` and gives entities that are `unknown` or
+`unavailable` right after the deploy up to 180 s to come back (`wait running <seconds>`,
+`settled <n> after <seconds>`), so run it once and read its last line: a `FAIL` is a failure, not
+the restart. `--no-wait` reports such entities as `pending <part> <id>` and ends `FAIL <n> pending`.
+
 Then check what the component provides, read-only: each applicable entity of `provides` exists and
 has a state, and container state comes through (the bridge's first frame, the broker's clients).
 For Ramka, use the reload button (`input_button.<prefix>_reload`) as needed. Verify the planned

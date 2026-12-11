@@ -42,6 +42,7 @@ from domosenso_cli.ha_api import HATransportError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.lock import Lock
 from domosenso_cli.stamps import parse as parse_stamp
+from domosenso_cli.target_state import Missing
 from domosenso_cli.targets import TargetIO, check_relative, match_globs
 
 TOOL_DIR = ".domosenso/"
@@ -85,6 +86,8 @@ class Plan:
     prune: bool = False  # unwanted resources are deleted (and shown as `resource delete`)
     recorded: dict[str, dict] = field(default_factory=dict)  # deployed.json `files` on the target now
     running_dev: dict | None = None  # deployed.json `dev_render` on the target now, with its `deploy_id`
+    missing: list[Missing] = field(default_factory=list)  # input values the target does not have (SPEC-055)
+    unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose inputs were not read
 
 
 @dataclass
@@ -253,7 +256,7 @@ def dev_renders(home: HomeConfig) -> dict[str, dict]:
 
 
 def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: list[dict],
-              prune: bool = False) -> Plan:
+              prune: bool = False, missing: list[Missing] | None = None, unchecked: list[str] | None = None) -> Plan:
     # A consumer rendered from older home inputs would deploy files that no longer describe the
     # home: refused before anything is planned (decision record of #219, H1).
     if stale := stale_consumers(home, lock):
@@ -290,12 +293,15 @@ def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: li
     }
     if dirty:  # only then, so a plan without dev renders keeps its hash; covers a dirty file in `keep` too
         hashed["dev_render"] = dirty
+    missing = list(missing or [])
+    if missing:  # only then: a plan read before an entity was renamed is not the plan after it
+        hashed["missing"] = [[m.kind, m.path, m.value] for m in missing]
     digest = sha256(json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode())[:HASH_LENGTH]
     running = None
     if previous and isinstance(previous.get("dev_render"), dict):
         running = {**previous["dev_render"], "deploy_id": previous.get("deploy_id")}
     return Plan(add, change, remove, orphan, keep, actions, restart, digest, record, sources, dirty, prune, recorded,
-                running)
+                running, missing, list(unchecked or []))
 
 
 def plan_lines(plan: Plan) -> list[list[str]]:
@@ -308,9 +314,21 @@ def plan_lines(plan: Plan) -> list[list[str]]:
     if plan.running_dev:
         lines.append(["warning", f"target runs a dev render: {len(plan.running_dev.get('paths', []))} files "
                                   f"(deploy {plan.running_dev.get('deploy_id')})"])
+    for m in plan.missing:
+        lines.append([f"missing-{m.kind}", m.path, m.value])
+        if m.suggestion:
+            lines.append(["did-you-mean", m.suggestion])
+    lines += [["warning", f"inputs not checked: {reason}"] for reason in plan.unchecked]
     lines.append(["restart:", "yes" if plan.restart else "no"])
     lines.append(["hash", plan.hash])
     return lines
+
+
+def refuse_missing(plan: Plan) -> None:
+    """A required input that names what the target does not have stops the deploy before any copy:
+    Home Assistant would take the files and the feature would fail after the restart."""
+    if required := [m for m in plan.missing if m.required]:
+        raise DomosensoError(f"missing entities: {len(required)}")
 
 
 # --- apply ------------------------------------------------------------------------------------
@@ -480,24 +498,24 @@ async def _core_readiness(ha) -> str | None:
     return None if state == "RUNNING" else f"state {state or 'unknown'}"
 
 
-async def wait_for_api(ha, *, core_ready: bool = False) -> None:
-    deadline = time.monotonic() + API_WAIT_S
+async def wait_for_api(ha, *, clock=time.monotonic, sleep=asyncio.sleep) -> float:
+    """Wait until Home Assistant reports `state: RUNNING`, at most `API_WAIT_S`. An answer on `/api/`
+    is not that: it comes while Home Assistant is still `NOT_RUNNING` (#49). Returns the seconds
+    waited, 0 when it was running at the first read; `clock` and `sleep` are for tests."""
+    start = clock()
     last = "no answer"
+    retried = False
     while True:
         try:
-            if core_ready:
-                last = await _core_readiness(ha)
-            else:
-                status = await ha.http_status("/api/")
-                last = None if status == 200 else f"HTTP {status}"
+            last = await _core_readiness(ha)
             if last is None:
-                return
+                return clock() - start if retried else 0.0
         except DomosensoError as e:  # refused while Home Assistant starts
             last = str(e)
-        if time.monotonic() >= deadline:
-            wanted = "reach RUNNING" if core_ready else "answer /api/"
-            raise DomosensoError(f"Home Assistant did not {wanted} within {API_WAIT_S:g} s ({last})")
-        await asyncio.sleep(API_POLL_S)
+        if clock() - start >= API_WAIT_S:
+            raise DomosensoError(f"Home Assistant did not reach RUNNING within {API_WAIT_S:g} s ({last})")
+        retried = True
+        await sleep(API_POLL_S)
 
 
 async def _core_instance(io: TargetIO) -> tuple[str, str] | None:
@@ -553,7 +571,7 @@ async def _restart_core(ha, io: TargetIO) -> None:
         transport_error = error
     try:
         await _wait_for_new_core(io, previous)
-        await wait_for_api(ha, core_ready=True)
+        await wait_for_api(ha)
     except DomosensoError as error:
         if transport_error is not None:
             raise DomosensoError(f"{transport_error}; {error}") from error
@@ -570,6 +588,7 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     is written then). Any failure before the restart leaves the target as it was, or raises naming
     the backup and the rollback command when even that fails."""
     rep = rep or _Quiet()
+    refuse_missing(plan)
     removed_orphans = sorted(set(remove_orphans))
     if unknown := [p for p in removed_orphans if p not in plan.orphan]:
         raise DomosensoError(f"not an orphan: {', '.join(unknown)}")
@@ -677,7 +696,7 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
                 await _restart_core(ha, io)
             else:
                 await asyncio.to_thread(io.restart, RESTART_TIMEOUT_S)
-                await wait_for_api(ha, core_ready=True)
+                await wait_for_api(ha)
         except DomosensoError as e:
             raise DomosensoError(f"{e}; the files are deployed: domosenso rollback {target} {deploy_id}") from e
     return deploy_id
