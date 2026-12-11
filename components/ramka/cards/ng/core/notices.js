@@ -1,0 +1,238 @@
+// The home's notices from the hub (SPEC-077, SPEC-078): what the pill, the rail dots and the notice
+// centre draw in hub mode. Config keys `notices` (sensor.domosenso_notices), `notices_respond`
+// (script.domosenso_notice_respond) and `notices_strings` (/local/domosenso/notices/<lang>.json,
+// `<lang>` replaced by the card's language). The strings file is
+// {<component id>: {"notice.<name>.<title|body|short>": text}}, written by the CLI's notices index.
+//
+//   loadStrings(url, version) -> Promise<object|null>   once per (url, version); null on any failure
+//   stringsNow(url, version) -> object|null             what loadStrings has, without fetching; while that
+//                                                       version loads or after it failed, the last loaded strings
+//   stringsUrl(ctx) -> string|null                      notices_strings with the card's language
+//   hubStrings(ctx) -> {url, version}                   what the app loads when kinds_index changes
+//   hubMode(ctx) -> boolean                             the hub's state, a numeric kinds_index, the strings
+//   textOf(strings, notice, which) -> string            which: "short" | "title" | "body"
+//   centreParts(ctx) -> {active, quiet, hidden}         Item[] each, in the hub's order; active ends with
+//                                                       the kept legacy items (below)
+//   hubItems(ctx) -> Item[]                             the pill's: centreParts(ctx).active
+//   attentionSensorItems(ctx) -> object[]               the attention sensor's items, in the order they started
+//   legacyFamily(key) -> string|null                    the component whose producer stands for a legacy item
+//   coveredFamilies(strings) -> Set<string>             the families whose owner has an entry in the strings
+//   respond(ctx, item, response) -> Promise             through the script of notices_respond
+//
+//   Item = {key, icon, label, title, body, reasons, page, sheet, since, stale, until, cls, notice}
+//          label: the short text (the pill's); title: the full one (the centre's line); reasons: the
+//          notice's `because` translated, those the strings have
+//
+// Outside hub mode (no hub, its index missing or the strings not loaded) every list is empty and the
+// card draws from the attention sensor as before. In hub mode a legacy attention item stays while the
+// hub's strings hold no entry for the component that owns its family (that owner's producer is not in
+// this home): it follows the hub's active notices, drawn as a legacy item (no Later or Dismiss).
+
+const ATTENTION = { silent: 0, glance: 1, interrupt: 2, alarm: 3 };
+const GONE = new Set(["unknown", "unavailable"]);
+// A failed load is tried again after this long, so a file missing for a moment does not keep the
+// card in legacy mode until the index changes.
+const RETRY_MS = 60000;
+
+// The kinds of SPEC-078 keep the icons of the attention items they stand for: the index has no icon
+// per kind. Any other notice: its own `icon`, else one by severity.
+const KIND_ICONS = {
+  "climate-air.co2_high": "mdi:molecule-co2",
+  "plants.dry": "mdi:watering-can",
+  "weather.warning": "mdi:weather-windy",
+  "weather.wind": "mdi:weather-windy",
+  "ramka.charger": "mdi:battery-alert",
+  "ramka.contact_open": "mdi:door-open",
+  "ramka.dishwasher_rinse_aid": "mdi:dishwasher-alert",
+};
+const SEVERITY_ICONS = { critical: "mdi:alert", warning: "mdi:alert", info: "mdi:information-outline" };
+
+// (url, version) -> {promise, value, failedAt}
+const STRINGS = new Map();
+const keyOf = (url, version) => `${url}\n${version}`;
+export const clearStrings = () => STRINGS.clear();
+
+export function loadStrings(url, version) {
+  if (!url) return Promise.resolve(null);
+  const key = keyOf(url, version);
+  const hit = STRINGS.get(key);
+  if (hit && !(hit.failedAt != null && Date.now() - hit.failedAt >= RETRY_MS)) return hit.promise;
+  const entry = { value: null, failedAt: null, promise: null };
+  entry.promise = (async () => {
+    try {
+      if (typeof fetch !== "function") throw new Error("no fetch");
+      // The version in the address: a new index is never answered from a cache.
+      const r = await fetch(`${url}?v=${encodeURIComponent(String(version))}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(String(r.status));
+      const data = await r.json();
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("not a strings file");
+      entry.value = data;
+      return data;
+    } catch (e) {
+      entry.failedAt = Date.now();
+      return null;
+    }
+  })();
+  STRINGS.set(key, entry);
+  return entry.promise;
+}
+
+// The strings of (url, version); while that version is still loading, or when its load failed, the
+// URL's last strings that did load, so a new kinds_index does not flip the pill to legacy items and
+// back. A version not asked for, or a URL never loaded: null.
+export function stringsNow(url, version) {
+  if (!url) return null;
+  const entry = STRINGS.get(keyOf(url, version));
+  if (!entry) return null;
+  if (entry.value) return entry.value;
+  let last = null;
+  for (const [key, e] of STRINGS) if (e.value && key.startsWith(`${url}\n`)) last = e.value;
+  return last;
+}
+
+export function stringsUrl(ctx) {
+  const path = ctx?.config?.notices_strings;
+  return typeof path === "string" && path ? path.replace("<lang>", ctx.lang || "en") : null;
+}
+
+// The hub's state; null when the card has no hub key or Home Assistant no usable state for it.
+function hubState(ctx) {
+  const id = ctx?.config?.notices;
+  const s = id ? ctx.hass?.states?.[id] : null;
+  return s && !GONE.has(s.state) ? s : null;
+}
+
+// kinds_index is the state of sensor.domosenso_notice_kinds: a number, or text that reads as one.
+function indexOf(s) {
+  const v = s?.attributes?.kinds_index;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  return null;
+}
+
+export function hubStrings(ctx) {
+  const version = indexOf(hubState(ctx));
+  return version == null ? { url: null, version: null } : { url: stringsUrl(ctx), version };
+}
+
+export function hubMode(ctx) {
+  const { url, version } = hubStrings(ctx);
+  return version != null && stringsNow(url, version) != null;
+}
+
+// "{name}" filled from vars; a name the vars lack (or null) is left empty, never shown raw.
+const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, name) =>
+  vars && Object.prototype.hasOwnProperty.call(vars, name) && vars[name] != null ? String(vars[name]) : "");
+
+function oneText(strings, notice, which) {
+  const text = notice?.text ?? {};
+  const key = text[`${which}_key`];
+  const component = String(notice?.kind ?? "").split(".")[0];
+  const own = strings && typeof strings === "object" ? strings[component] : null;
+  let raw = typeof key === "string" && own && typeof own[key] === "string" ? own[key] : "";
+  // A notice may carry its text itself (title and body with lang) instead of keys.
+  if (!raw && !key && typeof text[which] === "string") raw = text[which];
+  return fill(raw, text.vars);
+}
+
+export function textOf(strings, notice, which) {
+  const text = oneText(strings, notice, which);
+  return !text && which === "short" ? oneText(strings, notice, "title") : text;
+}
+
+// The translated reasons of `because`: "notice.<name>.because.<reason>" in the kind's component, <name>
+// that of the notice's title key (the kinds' reasons_prefix by the catalog's convention; the card has
+// the strings, not the kinds). A reason without a string is left out.
+function reasonsOf(strings, n) {
+  const because = Array.isArray(n.because) ? n.because : [];
+  const own = strings && typeof strings === "object" ? strings[String(n.kind ?? "").split(".")[0]] : null;
+  const name = /^(notice\.[^.]+)\./.exec(String(n.text?.title_key ?? ""))?.[1];
+  if (!own || !name) return [];
+  return because.map((r) => own[`${name}.because.${r}`]).filter((t) => typeof t === "string" && t);
+}
+
+const iconOf = (n) => (typeof n.icon === "string" && n.icon) || KIND_ICONS[n.kind] || SEVERITY_ICONS[n.severity] || "mdi:alert";
+
+// The pill never shows an empty label: a key the strings lack falls back to the notice's own title
+// text, else its kind id.
+function labelText(strings, n) {
+  return textOf(strings, n, "short") || (typeof n.text?.title === "string" && n.text.title) || String(n.kind ?? n.id);
+}
+
+function itemOf(strings, n) {
+  const open = Array.isArray(n.actions) ? n.actions.find((a) => a && a.type === "open") : undefined;
+  return {
+    key: n.id, icon: iconOf(n), label: labelText(strings, n), title: textOf(strings, n, "title") || labelText(strings, n), body: textOf(strings, n, "body"), reasons: reasonsOf(strings, n),
+    page: open?.page, sheet: open?.sheet, since: n.since, stale: n.hub?.stale === true, until: n.hub?.hidden_until ?? null,
+    cls: n.class, notice: n,
+  };
+}
+
+export function centreParts(ctx) {
+  const parts = { active: [], quiet: [], hidden: [] };
+  if (!hubMode(ctx)) return parts;
+  const s = hubState(ctx);
+  const { url, version } = hubStrings(ctx);
+  const strings = stringsNow(url, version);
+  const notices = Array.isArray(s.attributes.notices) ? s.attributes.notices : [];
+  for (const n of notices) {
+    if (!n || typeof n !== "object" || typeof n.id !== "string") continue;
+    const item = itemOf(strings, n);
+    const attention = ATTENTION[n.hub?.attention ?? n.attention] ?? ATTENTION.glance;
+    if (n.hub?.hidden === true) parts.hidden.push(item);
+    else if (attention >= ATTENTION.glance) parts.active.push(item);
+    else parts.quiet.push(item);
+  }
+  parts.active.push(...keptLegacy(ctx, strings));
+  return parts;
+}
+
+export const hubItems = (ctx) => centreParts(ctx).active;
+
+// The attention sensor's items ({key, icon, label_key, vars, page, sheet, since}) with a label key, in
+// the order they started.
+export function attentionSensorItems(ctx) {
+  const s = ctx?.config?.attention ? ctx.state(ctx.config.attention) : null;
+  const items = Array.isArray(s?.attrs?.items) ? s.attrs.items.filter((i) => i && i.label_key) : [];
+  const at = (i) => { const d = Date.parse(i.since); return Number.isFinite(d) ? d : Infinity; };
+  return items.map((item, n) => ({ item, n })).sort((a, b) => at(a.item) - at(b.item) || a.n - b.n).map((x) => x.item);
+}
+
+// A legacy item's family, by its key: the CO2 items climate-air's, the plant items plants', the
+// weather item weather's, the charger, contact and dishwasher items the Ramka's own producer's.
+export function legacyFamily(key) {
+  const k = typeof key === "string" ? key : "";
+  if (k.startsWith("air_")) return "climate-air";
+  if (k.startsWith("plant_")) return "plants";
+  if (k === "weather") return "weather";
+  if (k === "charger" || k === "dishwasher" || k.startsWith("contact_")) return "ramka";
+  return null;
+}
+
+const FAMILIES = ["climate-air", "plants", "weather", "ramka"];
+export function coveredFamilies(strings) {
+  const own = strings && typeof strings === "object" ? strings : {};
+  return new Set(FAMILIES.filter((c) => own[c] && typeof own[c] === "object"));
+}
+
+// The legacy items no producer of this home stands for, as Items. An item of no known family stays.
+function keptLegacy(ctx, strings) {
+  const covered = coveredFamilies(strings);
+  return attentionSensorItems(ctx).filter((i) => !covered.has(legacyFamily(i.key))).map((i) => {
+    const label = ctx.t(i.label_key, i.vars ?? {});
+    return { key: i.key, icon: i.icon, label, title: label, body: "", reasons: [], page: i.page ?? undefined, sheet: i.sheet ?? undefined,
+      since: i.since, stale: false, until: null, cls: undefined, notice: null };
+  });
+}
+
+export function respond(ctx, item, response) {
+  const script = ctx?.config?.notices_respond;
+  const n = item?.notice;
+  if (typeof script !== "string" || !script.startsWith("script.") || !n?.id || !ctx.hass?.callService) return Promise.resolve();
+  const data = { id: n.id, response };
+  if (n.occurrence != null && n.occurrence !== "") data.occurrence = n.occurrence;
+  if (n.revision != null) data.revision = n.revision;
+  const surface = ctx.config?.screen?.id;
+  if (surface) data.surface = surface;
+  return Promise.resolve(ctx.hass.callService("script", script.slice("script.".length), data));
+}

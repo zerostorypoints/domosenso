@@ -159,14 +159,23 @@ def expected(home: HomeConfig, lock: Lock) -> dict[str, str]:
         kinds=_scalar("{{ " + _literal(attribute) + " }}"),
         producers=_scalar("{{ " + _literal(producers) + " }}"))
     out = {PACKAGE: package, f"{WWW}/kinds.json": _json({"notice": 1, "kinds": kinds})}
-    # Every key falls back to en on its own: a language file has every key the en file has.
+    for lang, texts in language_files(components).items():
+        out[f"{WWW}/{lang}.json"] = _json(texts)
+    return out
+
+
+def language_files(components: list[dict]) -> dict[str, dict]:
+    """lang -> the `<lang>.json` content, `{component id: {key: text}}`, from the components' notices
+    files (as `tools/notices.py` `home_file` gives them). Every key falls back to en on its own: a
+    language file has every key the en file has."""
+    out = {}
     for lang in sorted({lang for c in components for lang in c["strings"]}):
         texts = {}
         for comp in components:
             chosen = {**comp["strings"].get("en", {}), **comp["strings"].get(lang, {})}
             if chosen:
                 texts[comp["component"]] = chosen
-        out[f"{WWW}/{lang}.json"] = _json(texts)
+        out[lang] = texts
     return out
 
 

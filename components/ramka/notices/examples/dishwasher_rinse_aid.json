@@ -1,0 +1,24 @@
+{
+  "notice": 1,
+  "id": "ramka.dishwasher_rinse_aid/device:dishwasher",
+  "kind": "ramka.dishwasher_rinse_aid",
+  "class": "condition",
+  "subject": {"type": "device", "key": "dishwasher"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T21:15:00.118904+01:00",
+  "updated": "2026-12-10T21:16:00.004417+01:00",
+  "time": {"stale_after": "2026-12-10T21:26:00.004417+01:00"},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "ramka.dishwasher_rinse_aid",
+  "text": {
+    "title_key": "notice.dishwasher_rinse_aid.title",
+    "body_key": "notice.dishwasher_rinse_aid.body",
+    "short_key": "notice.dishwasher_rinse_aid.short",
+    "vars": {}
+  },
+  "facts": [{"role": "state", "value": "on", "entity": "binary_sensor.dishwasher_rinse_aid"}],
+  "actions": [{"id": "open", "type": "open", "page": "status"}]
+}

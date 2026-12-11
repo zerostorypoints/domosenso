@@ -19,9 +19,22 @@
       &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
       &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
       those screens; default the seed's overview,climate,air,photos)
+      &notices=hub (the notices hub's entity from fixture-hass.mjs: the card in hub mode, its strings
+      the fixture-notices.<lang>.json the browser check serves as /local/domosenso/notices/<lang>.json;
+      without it no hub entity, so the card stays in legacy mode as before) &hub=centre|one|bell (the
+      hub's scene variant, fixture-hass.mjs sceneNotices; centre adds the weather's wind and warnings)
+      &lang=pl (Home Assistant's language: the card's texts and the notices strings in Polish)
+      &attn=centre (legacy: three attention items from three components, one with a long label)
+      &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
+      first element of the card matching it, e.g. a line's Later)
+      &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
+      present / while any is present in the card)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
   error, a horizontal overflow, a text cut off by its card across the room (the overview's
-  Inside and Air), or a header off the mode's inset or crowded (its title, clock and the content's
+  Inside and Air), a layer problem on the top layer (an open sheet, else the header: a text cut off
+  without an ellipsis, a sheet scrolling sideways, a button under the touch size --h-ctl or covered by
+  another layer, a line's parts overlapping), the bell in Ambient, a selector of &expect missing or
+  of &absent present, or a header off the mode's inset or crowded (its title, clock and the content's
   edges at --inset-amb or --inset-dash; its items 12 px apart; the content 20 px under it in Ambient,
   12 in the Dashboard), so a headless run can read it with --dump-dom. The header's figures go into
   <meta name="ramka-header">, which the browser check compares across the screens of a mode.
@@ -61,6 +74,9 @@
     rotation: q.get("screen") || "",
     list: q.get("rotation") || "",
     calendar: q.get("calendar") || "",
+    notices: q.get("notices") === "hub" ? "hub" : "none",
+    hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
+    lang: q.get("lang") === "pl" ? "pl" : "en",
   };
   // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
   // and the clock's right edge from the screen's right edge, both the mode's inset token, and the
@@ -96,6 +112,59 @@
     if (gaps.some((g) => g < 12)) out.push(`header crowded: gaps ${gaps.join(", ")} px`);
     const minBelow = ui === "ambient" ? 20 : 12;
     if (m.below < minBelow) out.push(`header too close to the content: ${m.below} px (at least ${minBelow})`);
+    return out;
+  }
+  // The top layer (an open sheet, else the header) as a person sees it: no text cut off without
+  // its ellipsis, no sheet scrolling sideways, every button at least the touch size (--h-ctl) and
+  // not covered by another layer, no two parts of a row (a sheet's line, the header's right side)
+  // overlapping. And the notice centre's bell is the Dashboard's only (SPEC-078).
+  function layers(root) {
+    const out = [];
+    const stage = root.querySelector(".stage");
+    if (!stage) return out;
+    const sheet = root.querySelector(".sheet.on .card");
+    const top = sheet ?? root.querySelector(".top");
+    if (!top) return out;
+    const where = sheet ? "sheet" : "header";
+    const touch = parseFloat(getComputedStyle(stage).getPropertyValue("--h-ctl")) || 44;
+    const name = (el) => `${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 28)}"`;
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+    if (sheet && sheet.scrollWidth > sheet.clientWidth + 1) out.push(`sheet scrolls horizontally (${sheet.scrollWidth} > ${sheet.clientWidth})`);
+    for (const el of top.querySelectorAll("*")) {
+      if (!shown(el)) continue;
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      const cs = getComputedStyle(el);
+      // A text wider than its box: cut off (or spilling over its neighbours) unless it ends in an ellipsis.
+      if (own && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && !(cs.textOverflow === "ellipsis" && cs.overflowX !== "visible"))
+        out.push(`${where}: ${name(el)} cut off (${el.scrollWidth} > ${el.clientWidth})`);
+      if (own && cs.overflowY !== "visible" && el.scrollHeight > el.clientHeight + 1 && cs.webkitLineClamp === "none")
+        out.push(`${where}: ${name(el)} cut off at the bottom (${el.scrollHeight} > ${el.clientHeight})`);
+    }
+    // A sheet taller than the screen scrolls: a button scrolled out of its card is not covered.
+    const view = top.getBoundingClientRect();
+    for (const b of top.querySelectorAll("button")) {
+      if (!shown(b)) continue;
+      const r = b.getBoundingClientRect();
+      // A segment of the header's page switch (.top .seg) is as tall as its group: the switch is
+      // the touch target (44 px) and its segments sit 3.5 px inside it by design. No other button.
+      const g = b.parentElement?.matches(".top .seg") ? b.parentElement.getBoundingClientRect() : null;
+      const h = g ? Math.max(r.height, g.height) : r.height;
+      if (r.width < touch - 0.5 || h < touch - 0.5) out.push(`${where}: ${name(b)} ${Math.round(r.width)}x${Math.round(r.height)} under the touch size ${touch} px`);
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (sheet && (y < view.top || y > view.bottom)) continue;
+      const hit = root.elementFromPoint(x, y);
+      if (hit && !b.contains(hit)) out.push(`${where}: ${name(b)} covered by ${name(hit)}`);
+    }
+    // A row's parts side by side: a sheet's line (chip, texts, buttons) and the header's right side.
+    for (const row of top.querySelectorAll(".wl, .right")) {
+      const parts = [...row.children].filter(shown).map((el) => ({ el, r: el.getBoundingClientRect() }));
+      for (let i = 0; i < parts.length; i += 1) for (let j = i + 1; j < parts.length; j += 1) {
+        const a = parts[i].r, b = parts[j].r;
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1)
+          out.push(`${where}: ${name(parts[i].el)} overlaps ${name(parts[j].el)}`);
+      }
+    }
+    if (stage.dataset.ui === "ambient" && root.querySelector(".top .bell")) out.push("the notice centre's bell in Ambient");
     return out;
   }
   const finish = (extra = []) => {
@@ -160,12 +229,21 @@
       for (const id of Object.keys(states)) if (id.startsWith("binary_sensor.") && id.endsWith("_media_playing")) states[id] = { ...states[id], state: "off" };
       return { ...h, states }; };
     // ?attn=<n>: n attention items (the first a CO₂ item, then wind warnings), for the pill.
+    // ?attn=centre: the legacy list beside the hub's centre scene, as the attention sensor writes it
+    // (components/ramka/templates/package.yaml.j2): the CO₂, the weather warning and a plant whose long
+    // name makes a long label, from three components.
     const attn = Number(q.get("attn")) || 0;
-    const withAttn = (h) => { if (!attn || !config.attention) return h;
-      const items = Array.from({ length: attn }, (_, i) => i === 0
+    const { SCENE_PLACES } = await import("./fixture-hass.mjs");
+    const places = SCENE_PLACES[opts.lang];
+    const legacyCentre = () => [
+      { key: "air_living_room", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: places.room, value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" },
+      { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.weather", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T19:30:00Z" },
+      { key: "plant_monstera", icon: "mdi:watering-can", label_key: "ng.attention.plant", vars: { plant: places.plant }, page: "plants", sheet: null, since: "2026-12-06T16:13:00Z" }];
+    const withAttn = (h) => { if ((!attn && q.get("attn") !== "centre") || !config.attention) return h;
+      const items = q.get("attn") === "centre" ? legacyCentre() : Array.from({ length: attn }, (_, i) => i === 0
         ? { key: "air_home", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Home", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" }
         : { key: `w${i}`, icon: "mdi:weather-windy", label_key: "ng.attention.wind", vars: {}, page: null, sheet: "attn", since: "2026-12-06T20:00:00Z" });
-      return { ...h, states: { ...h.states, [config.attention]: { state: String(attn), attributes: { items } } } }; };
+      return { ...h, states: { ...h.states, [config.attention]: { state: String(items.length), attributes: { items } } } }; };
     // ?outsideroom=1: the settings page's climate widgets list the rooms and, as a home did, the
     // outside sensor as one more room; ?voc=<n>: the VOC index.
     const withOutsideRoom = (h) => { if (q.get("outsideroom") !== "1" || !config.climate?.widgets) return h;
@@ -205,6 +283,14 @@
     for (let i = 0; i < (Number(q.get("up")) || 0); i += 1) app._page?.handle.screen?.(1);
     // ?view=<n>: n steps to the left through the screen's views.
     for (let i = 0; i < (Number(q.get("view")) || 0); i += 1) app._onSwipe("left");
+    // ?sheet=<id>: that sheet open; ?tap=<selector>: then a tap on the card's first element matching it.
+    if (q.get("sheet")) { await new Promise((r) => setTimeout(r, 300)); app._openSheet(q.get("sheet")); }
+    if (q.get("tap")) {
+      await new Promise((r) => setTimeout(r, 300));
+      const el = app.shadowRoot.querySelector(q.get("tap"));
+      if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
+      el.click();
+    }
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
     await new Promise((r) => setTimeout(r, 2500));
     const extra = [];
@@ -277,6 +363,9 @@
     };
     clip(document);
     if (cut.length) extra.push(`clipped: ${cut.slice(0, 3).join("; ")}`);
+    extra.push(...layers(app.shadowRoot));
+    for (const sel of (q.get("expect") || "").split(",").filter(Boolean)) if (!app.shadowRoot.querySelector(sel)) extra.push(`expected ${sel}`);
+    for (const sel of (q.get("absent") || "").split(",").filter(Boolean)) if (app.shadowRoot.querySelector(sel)) extra.push(`unexpected ${sel}`);
     extra.push(...headerInset(app.shadowRoot));
     finish(extra);
   } catch (e) {
