@@ -9,7 +9,7 @@
   The standing rule: a new strip entity gets its row and its explanation here in the same change
   (tests/test_audio_sensor_strip_page.py).
 #]
-[%- from '_audio-ids.jinja' import to_slug -%]
+[%- from '_audio-ids.jinja' import to_slug, device_slug -%]
 [%- set ns = namespace(boards=[]) -%]
 [%- for board in inputs.sensors if board.strip is defined and board.strip is not none -%]
   [%- set ns.boards = ns.boards + [board] -%]
@@ -21,7 +21,7 @@
   [%- set named = board.strip.entities | default({}) -%]
   [%- set ns2 = namespace(found='') -%]
   [%- for key, s in overridable.items() if s == slug and key in named -%][%- set ns2.found = named[key] -%][%- endfor -%]
-  [%- if ns2.found -%][[ ns2.found ]][%- else -%][[ domain ]].[[ to_slug(board.area) ]]_[[ to_slug(board.name | default('audio-sensor-' ~ board.room)) ]]_[[ slug ]][%- endif -%]
+  [%- if ns2.found -%][[ ns2.found ]][%- else -%][[ domain ]].[[ to_slug(board.area) ]]_[[ device_slug(board) ]]_[[ slug ]][%- endif -%]
 [%- endmacro -%]
 [%- macro group(key, rows, light='') %]
       - type: grid
