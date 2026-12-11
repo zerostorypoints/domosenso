@@ -245,11 +245,12 @@ def test_mute_silences_the_kind(pkg):
     assert run(block, sensor, event(RESPONSE, receipt(response="dismiss")), this) is this
     this = run(block, sensor, event(RESPONSE, receipt(response="mute")), this)
     assert this.state == "1"
-    assert this.attributes == {"component": "notices", "kinds": {"plants.dry": {"attention": "silent", "quiet_exempt": None}}}
+    assert this.attributes == {"component": "notices",
+                               "kinds": {"plants.dry": {"attention": "silent", "quiet_exempt": None, "source": "mute"}}}
     # Mute keeps a quiet exemption the kind has.
     this = run(block, sensor, event(POLICY, {"kind": "weather.wind", "quiet_exempt": True}), this)
     this = run(block, sensor, event(RESPONSE, receipt(id="weather.wind", response="mute")), this)
-    assert this.attributes["kinds"]["weather.wind"] == {"attention": "silent", "quiet_exempt": True}
+    assert this.attributes["kinds"]["weather.wind"] == {"attention": "silent", "quiet_exempt": True, "source": "mute"}
 
 
 def test_a_policy_event_changes_only_the_keys_it_carries(pkg):
@@ -500,7 +501,7 @@ def test_nothing_restored_wrongly_fails_the_receipts(pkg, this):
 def test_nothing_restored_wrongly_fails_the_policy(pkg, this):
     block, sensor = block_of(pkg, POLICIES)
     out = run(block, sensor, event(RESPONSE, receipt(response="mute")), this)
-    assert out.attributes["kinds"] == {"plants.dry": {"attention": "silent", "quiet_exempt": None}}
+    assert out.attributes["kinds"] == {"plants.dry": {"attention": "silent", "quiet_exempt": None, "source": "mute"}}
     out = run(block, sensor, event(POLICY, {"kind": "plants.dry", "quiet_exempt": True}), this)
     assert out.attributes["kinds"] == {"plants.dry": {"attention": None, "quiet_exempt": True}}
 
@@ -995,3 +996,195 @@ def test_time_that_is_not_a_mapping_is_no_time(pkg):
 def test_a_since_before_1970_sorts_first(pkg):
     old = notice("demo-sensor.co2_high", "hall", severity="warning", since="1969-12-31T23:00:00+00:00")
     assert ids(hub(pkg, {SENSORS: [CO2, old]})) == [old["id"], CO2["id"]]
+
+
+# --- final review --------------------------------------------------------------------------------
+
+def test_a_cap_of_zero_lowers_every_interrupt(pkg):
+    """F1: `interrupts_per_day: 0` is no interrupt at all, with or without a presented receipt today."""
+    for presented in ({"date": "2026-12-10", "count": 0}, {"date": "2026-12-09", "count": 4}, None):
+        states = {} if presented else {RECEIPTS: ("0", {"component": "notices", "receipts": [], "strikes": {}})}
+        out = hub(pkg, {SENSORS: [LATE]}, cap="0", presented=presented, states=states)
+        assert hubs(out)[FINISHED["id"]]["attention"] == "glance", presented
+    # An alarm is left alone; a helper without a number is no cap.
+    assert hubs(hub(pkg, {AIR: [STORM]}, cap="0"))[STORM["id"]]["attention"] == "alarm"
+    for cap in ("unknown", "unavailable"):
+        assert hubs(hub(pkg, {SENSORS: [LATE]}, cap=cap))[FINISHED["id"]]["attention"] == "interrupt"
+
+
+CRITICAL = {**CO2, "severity": "critical"}
+CO2_KIND = CO2["kind"]
+
+
+@pytest.mark.parametrize("given, warning, critical", [
+    ({"strikes": {CO2_KIND: 3}}, "silent", "glance"),
+    ({"policy": {CO2_KIND: {"attention": "silent", "quiet_exempt": None, "source": "mute"}}}, "silent", "glance"),
+    ({"policy": {CO2_KIND: {"attention": "silent", "quiet_exempt": None}}}, "silent", "silent"),
+    ({"strikes": {CO2_KIND: 3}, "policy": {CO2_KIND: {"attention": "silent", "quiet_exempt": None, "source": "mute"}}},
+     "silent", "glance"),
+])
+def test_a_critical_notice_is_lowered_only_by_an_explicit_policy(pkg, given, warning, critical):
+    """F2: strikes and a mute-made override leave a critical notice alone; set_policy's override does not."""
+    for notice_, attention in ((CO2, warning), (CRITICAL, critical)):
+        assert hubs(hub(pkg, {SENSORS: [notice_]}, **given))[CO2["id"]]["attention"] == attention, notice_["severity"]
+
+
+def test_mute_marks_its_override_and_set_policy_replaces_the_mark(pkg):
+    block, sensor = block_of(pkg, POLICIES)
+    this = run(block, sensor, event(RESPONSE, receipt(response="mute")), entity())
+    assert this.attributes["kinds"] == {"plants.dry": {"attention": "silent", "quiet_exempt": None, "source": "mute"}}
+    # A policy event that sets only quiet_exempt keeps the mute's attention and its mark.
+    this = run(block, sensor, event(POLICY, {"kind": "plants.dry", "quiet_exempt": True}), this)
+    assert this.attributes["kinds"] == {"plants.dry": {"attention": "silent", "quiet_exempt": True, "source": "mute"}}
+    # One that sets attention replaces it, mark included, even with the same value.
+    this = run(block, sensor, event(POLICY, {"kind": "plants.dry", "attention": "silent"}), this)
+    assert this.attributes["kinds"] == {"plants.dry": {"attention": "silent", "quiet_exempt": True}}
+    this = run(block, sensor, event(RESPONSE, receipt(response="mute")), this)
+    this = run(block, sensor, event(POLICY, {"kind": "plants.dry", "attention": None, "quiet_exempt": None}), this)
+    assert this.attributes["kinds"] == {}
+
+
+def test_at_and_until_are_bounded_when_stored(pkg):
+    """F3: an `at` after the event's own time is the event's time; an `until` more than 24 hours after
+    `at` is `at` plus 24 hours."""
+    block, sensor = block_of(pkg, RECEIPTS)
+    future = receipt(at=(NOW + timedelta(days=3)).isoformat())
+    [stored] = run(block, sensor, event(RESPONSE, future), entity()).attributes["receipts"]
+    assert stored["at"] == NOW.isoformat()
+    far = receipt(response="snooze", until="2999-01-01T00:00:00+00:00", at=T("08:00:00"))
+    [stored] = run(block, sensor, event(RESPONSE, far), entity()).attributes["receipts"]
+    assert stored["at"] == T("08:00:00")
+    assert datetime.fromisoformat(stored["until"]) == datetime.fromisoformat(T("08:00:00")) + timedelta(hours=24)
+    near = receipt(response="snooze", until=T("20:00:00"), at=T("08:00:00"))
+    [stored] = run(block, sensor, event(RESPONSE, near), entity()).attributes["receipts"]
+    assert stored["until"] == T("20:00:00")
+    # A dismissal from a clock running ahead does not hide the next episode.
+    dismissed = run(block, sensor, event(RESPONSE, receipt(id=CO2["id"], at=T("23:00:00"))), entity())
+    anew = {**CO2, "since": T("09:30:00"), "updated": T("09:30:00")}
+    out = hub(pkg, {SENSORS: [anew]}, receipts=dismissed.attributes["receipts"], now=NOW + timedelta(hours=1))
+    assert hubs(out)[CO2["id"]]["hidden"] is False
+
+
+LONG = "x" * 201
+
+
+@pytest.mark.parametrize("data", [
+    receipt(id="plants.dry/" + "plant:" + "f" * 200),
+    receipt(id="Plants.Dry"),
+    receipt(id="plants dry"),
+    receipt(occurrence=True),
+    receipt(occurrence="o" * 101),
+    receipt(occurrence=["2026-12-10"]),
+    receipt(response="answer", value=True),
+    receipt(response="answer", value=LONG),
+    receipt(response="answer", value={"a": 1}),
+    receipt(person=True),
+    receipt(person=""),
+    receipt(person=5),
+    receipt(person="person." + "a" * 100),
+    receipt(surface="s" * 101),
+    receipt(revision=0),
+    receipt(revision=False),
+])
+def test_a_response_of_the_wrong_type_or_size_changes_nothing(pkg, data):
+    """F5: types and lengths of schemas/receipt.schema.json."""
+    block, sensor = block_of(pkg, RECEIPTS)
+    before = run(block, sensor, event(RESPONSE, receipt(response="presented")), entity())
+    assert run(block, sensor, event(RESPONSE, data), before) is before
+
+
+def _accepting(stored):
+    """A notice the stored receipt answers: the same id and occurrence, a class the response applies to
+    (which responses apply is the surface's to offer, not the hub's), at alarm, the stored value among
+    its options."""
+    cls = RESPONSE_CLASSES.get(stored["response"], ("condition",))[0]
+    options = [{"value": stored["value"]}] if "value" in stored else [{"value": "yes"}]
+    return {"id": stored["id"], "occurrence": stored.get("occurrence"), "class": cls, "attention": "alarm",
+            "actions": [{"type": "answer", "options": options}]}
+
+
+ODD = [
+    receipt(), receipt(revision=10 ** 9), receipt(revision=True), receipt(revision=1.5), receipt(revision="2"),
+    receipt(id="a" * 199 + ".b"), receipt(id="plants.dry/plant:" + "f" * 183), receipt(id="x"), receipt(id=""),
+    receipt(occurrence=7), receipt(occurrence=7.25), receipt(occurrence=""), receipt(occurrence=None), receipt(occurrence=False),
+    receipt(occurrence="o" * 100), receipt(occurrence="o" * 101),
+    receipt(response="answer", value=42), receipt(response="answer", value="v" * 200), receipt(response="answer", value="v" * 201),
+    receipt(response="answer", value=True), receipt(response="dismiss", value=""),
+    receipt(person="person.alex"), receipt(person=""), receipt(person=None), receipt(person=True), receipt(person="p" * 101),
+    receipt(surface=1), receipt(surface=True), receipt(surface="s" * 100), receipt(surface=""),
+    receipt(response="snooze"), receipt(response="snooze", until="2999-01-01T00:00:00Z"),
+    receipt(response="snooze", until=(NOW + timedelta(minutes=5)).isoformat()), receipt(response="snooze", until="soon"),
+    receipt(at="yesterday"), receipt(at="2030-01-01T00:00:00+00:00"), receipt(at=5),
+]
+
+
+@pytest.mark.parametrize("data", ODD)
+def test_a_stored_receipt_from_odd_payloads_is_a_receipt(pkg, data):
+    """F5: whatever comes in, what is stored validates, or nothing is stored."""
+    block, sensor = block_of(pkg, RECEIPTS)
+    before = entity("0", {"component": "notices", "receipts": [], "strikes": {}, "presented": {"date": "2026-12-10", "count": 0}})
+    out = run(block, sensor, event(RESPONSE, data), before)
+    if out is before:
+        return
+    [stored] = out.attributes["receipts"]
+    assert validate_receipt(stored, _accepting(stored)) == [], stored
+
+
+@pytest.mark.parametrize("data", [
+    {"kind": "Plants.Dry", "attention": "glance"},
+    {"kind": "plants", "attention": "glance"},
+    {"kind": "plants.dry/plant:fern", "attention": "glance"},
+    {"kind": "p" * 195 + ".dry_x", "attention": "glance"},
+    {"kind": "plants.dry", "attention": True},
+    {"kind": "plants.dry", "quiet_exempt": 1},
+])
+def test_a_policy_event_of_the_wrong_shape_changes_nothing(pkg, data):
+    """F5: the policy event's kind is a kind id of SPEC-076 of at most 200 characters."""
+    this = entity("1", {"component": "notices", "kinds": {"plants.dry": {"attention": "glance", "quiet_exempt": None}}})
+    block, sensor = block_of(pkg, POLICIES)
+    assert run(block, sensor, event(POLICY, data), this) is this
+
+
+def test_at_most_200_kinds_are_kept(pkg):
+    block, sensor = block_of(pkg, POLICIES)
+    full = {f"kind.k{i:03d}": {"attention": "glance", "quiet_exempt": None} for i in range(200)}
+    this = entity("200", {"component": "notices", "kinds": full})
+    for trigger in (event(POLICY, {"kind": "plants.dry", "attention": "silent"}), event(RESPONSE, receipt(response="mute"))):
+        out = run(block, sensor, trigger, this)
+        assert out.state == "200" and "plants.dry" not in out.attributes["kinds"]
+    # A kind already kept still changes.
+    out = run(block, sensor, event(POLICY, {"kind": "kind.k000", "attention": "silent"}), this)
+    assert out.attributes["kinds"]["kind.k000"] == {"attention": "silent", "quiet_exempt": None}
+
+
+@pytest.mark.parametrize("subject", [{"type": "garage", "key": "left"}, "room:living_room", None])
+def test_an_unknown_subject_type_is_dropped(pkg, subject):
+    """F6: the subject type is one of the enumerations the hub checks."""
+    out = hub(pkg, {SENSORS: [{**CO2, "subject": subject}, FINISHED]})
+    assert reasons(out) == [(CO2["id"], SENSORS, "unknown_value")] and ids(out) == [FINISHED["id"]]
+
+
+def test_subject_types_are_the_schema():
+    source = (COMPONENT / "templates/package.yaml.j2").read_text(encoding="utf-8")
+    found = ast.literal_eval(re.search(r"set SUBJECTS = (\[[^\]]*\])", source).group(1))
+    assert found == SCHEMA["properties"]["subject"]["properties"]["type"]["enum"]
+
+
+@pytest.mark.parametrize("ending", ["resolved", "withdrawn", "expired"])
+def test_the_latest_copy_wins_before_endings(pkg, ending):
+    """F9: a newer ended copy removes the notice though an older active copy is still asserted."""
+    ended = {**CO2, "status": ending, "updated": T("08:45:00")}
+    for copies in ([CO2, ended], [ended, CO2]):
+        out = hub(pkg, {SENSORS: copies + [RUNNING]})
+        assert ids(out) == [RUNNING["id"]] and out.attributes["dropped"] == []
+    # An older ended copy does not remove a newer active one.
+    older = {**CO2, "status": ending, "updated": T("08:10:00")}
+    assert ids(hub(pkg, {SENSORS: [older, CO2]})) == [CO2["id"]]
+
+
+def test_a_hypothesis_is_at_most_glance(pkg):
+    """F11: SPEC-076's cap on a hypothesis, one more term of rule 6."""
+    guess = {**LATE, "certainty": "hypothesis"}
+    assert hubs(hub(pkg, {SENSORS: [guess]}))[FINISHED["id"]]["attention"] == "glance"
+    assert hubs(hub(pkg, {AIR: [{**STORM, "certainty": "hypothesis"}]}))[STORM["id"]]["attention"] == "glance"
+    assert hubs(hub(pkg, {SENSORS: [{**CO2, "certainty": "hypothesis", "attention": "silent"}]}))[CO2["id"]]["attention"] == "silent"

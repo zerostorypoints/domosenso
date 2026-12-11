@@ -1,6 +1,6 @@
 {
   "meta": {
-    "description": "Die Hinweise des Zuhauses an einem Ort: Jeder Bildschirm zeigt dieselbe Liste nach den Regeln des Zuhauses (Ruhezeiten, eine tägliche Obergrenze für Unterbrechungen, stummgeschaltete Arten) und den Antworten der Bewohner, und eine Antwort auf einem Bildschirm gilt auf allen. Kein Gerät nötig.",
+    "description": "Die Hinweise des Zuhauses an einem Ort: Jeder Bildschirm zeigt dieselbe Liste nach den Regeln des Zuhauses (Ruhezeiten, ein Tageslimit für Unterbrechungen, stummgeschaltete Arten) und den Antworten der Bewohner, und eine Antwort auf einem Bildschirm gilt auf allen. Kein Gerät nötig.",
     "assistant": {
       "explain": {
         "title": "Über die Hinweiszentrale",

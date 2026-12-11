@@ -21,6 +21,12 @@
 [%- set STATUSES = ['active', 'resolved', 'withdrawn', 'expired'] -%]
 [%- set SEVERITY = ['info', 'warning', 'critical'] -%]
 [%- set CERTAINTY = ['observed', 'inferred', 'hypothesis'] -%]
+[%- set SUBJECTS = ['room', 'device', 'plant', 'person', 'home'] -%]
+[#- schemas/receipt.schema.json's notice id and SPEC-076's kind id, as Home Assistant string literals. -#]
+[%- set NOTICE_ID = "'^[a-z0-9-]+[.][a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$'" -%]
+[%- set KIND_ID = "'^[a-z0-9]+(-[a-z0-9]+)*[.][a-z][a-z0-9_]*$'" -%]
+[#- The most kinds the policy sensor keeps: a kind beyond them is ignored. -#]
+[%- set POLICY_KINDS = 200 -%]
 [#- An ISO 8601 timestamp with a time zone offset, as a Home Assistant string literal. -#]
 [%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
 [%- set given = inputs.quiet_hours | default({}) -%]
@@ -61,12 +67,20 @@
 [%- macro valid() -%]
 [[ payload() ]]
 {%- if trigger.event.event_type == 'domosenso_notice_policy' -%}
-{%- set ok = d is mapping and d.get('kind') is string and d.get('kind') != ''
-    and (d.get('attention') is none or d.get('attention') in [[ ATTENTION ]])
+{%- set ok = d is mapping and d.get('kind') is string and d.get('kind') | length <= 200
+    and d.get('kind') is match([[ KIND_ID ]])
+    and (d.get('attention') is none or (d.get('attention') is string and d.get('attention') in [[ ATTENTION ]]))
     and (d.get('quiet_exempt') is none or d.get('quiet_exempt') is boolean) -%}
 {%- else -%}
-{%- set ok = d is mapping and d.get('id') is string and d.get('response') in [[ RESPONSES ]]
-    and d.get('revision') is integer and d.get('revision') >= 1 and surface is string and surface != ''
+{#- The types and lengths of schemas/receipt.schema.json: a boolean is not an integer nor text here. -#}
+{%- set person = d.get('person') if d is mapping else none -%}
+{%- set ok = d is mapping and d.get('id') is string and d.get('id') | length <= 200 and d.get('id') is match([[ NOTICE_ID ]])
+    and d.get('response') is string and d.get('response') in [[ RESPONSES ]]
+    and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
+    and surface is string and surface != '' and surface | length <= 100
+    and (occurrence is none or (occurrence is string and occurrence | length <= 100))
+    and (value is none or (value is string and value | length <= 200))
+    and (person is none or (person is string and person != '' and person | length <= 100))
     and (until is none or (until is string and until is match([[ TIMESTAMP ]])
       and as_datetime(until, none) is not none and as_datetime(until) >= now())) -%}
 {%- endif -%}
@@ -89,11 +103,16 @@
 {%- if trigger.event.event_type == 'domosenso_notice_policy' -%}
 {%- set strikes = dict(strikes, **{d.get('kind'): 0}) -%}
 {%- else -%}
+{#- `at` no later than the event itself; `until` no later than 24 hours after `at`. -#}
+{%- set fired = trigger.event.time_fired -%}
 {%- set at = d.get('at') -%}
 {%- set at = at if at is string and at is match([[ TIMESTAMP ]]) and as_datetime(at, none) is not none
-    else trigger.event.time_fired.isoformat() -%}
+    and as_datetime(at) <= fired else fired.isoformat() -%}
 {%- if d.get('response') == 'snooze' and until is none -%}
 {%- set until = (as_datetime(at) + timedelta(minutes=15)).isoformat() -%}
+{%- endif -%}
+{%- if until is not none and as_datetime(until) > as_datetime(at) + timedelta(hours=24) -%}
+{%- set until = (as_datetime(at) + timedelta(hours=24)).isoformat() -%}
 {%- endif -%}
 {%- set kind = d.get('id').split('/')[0] -%}
 {#- An optional field that is absent stays absent: a stored receipt is a receipt of schemas/receipt.schema.json. -#}
@@ -118,16 +137,22 @@
 {%- if trigger.event.event_type == 'domosenso_notice_response' -%}
 {%- set kind = d.get('id').split('/')[0] -%}
 {%- set current = kinds.get(kind) if kinds.get(kind) is mapping else {} -%}
-{%- set entry = {'attention': 'silent', 'quiet_exempt': current.get('quiet_exempt')} -%}
+{#- An override a mute made carries source: mute; it does not lower a critical notice. -#}
+{%- set entry = {'attention': 'silent', 'quiet_exempt': current.get('quiet_exempt'), 'source': 'mute'} -%}
 {%- else -%}
 {%- set kind = d.get('kind') -%}
 {%- set current = kinds.get(kind) if kinds.get(kind) is mapping else {} -%}
+{#- A policy event that sets attention replaces a mute's override and its mark. -#}
 {%- set entry = {'attention': d.get('attention') if 'attention' in d else current.get('attention'),
     'quiet_exempt': d.get('quiet_exempt') if 'quiet_exempt' in d else current.get('quiet_exempt')} -%}
+{%- if 'attention' not in d and current.get('source') == 'mute' and entry['attention'] is not none -%}
+{%- set entry = dict(entry, source='mute') -%}
+{%- endif -%}
 {%- endif -%}
 {%- set others = kinds.items() | rejectattr(0, 'eq', kind) | list -%}
 {%- set keep = [(kind, entry)] if entry['attention'] is not none or entry['quiet_exempt'] is not none else [] -%}
-{%- set kinds = dict(others + keep) -%}
+{#- At most [[ POLICY_KINDS ]] kinds: a kind not kept yet is ignored once they are full. -#}
+{%- set kinds = dict(others + keep) if kind in kinds or others | count < [[ POLICY_KINDS ]] else kinds -%}
 [%- endmacro -%]
 [#- Home Assistant expression: the moment a timestamp with an offset names, or none when it names none. -#]
 [%- macro moment(x) -%]
@@ -156,8 +181,9 @@
 {%- set t = now() -%}
 {#- Rule 6's daily cap: today's presented count has reached the helper; no number, no cap. -#}
 {%- set cap = states('input_number.domosenso_notices_interrupts_per_day') -%}
-{%- set capped = is_number(cap) and presented.get('date') == t.date().isoformat()
-    and presented.get('count') is integer and presented.get('count') >= cap | float -%}
+{%- set today = presented.get('count') if presented.get('date') == t.date().isoformat()
+    and presented.get('count') is integer else 0 -%}
+{%- set capped = is_number(cap) and today >= cap | float -%}
 {#- Quiet hours: from <= now < until in local time; from after until spans midnight; equal is no window. -#}
 {%- set q = namespace(s=[]) -%}
 {%- for helper in ['input_datetime.domosenso_notices_quiet_from', 'input_datetime.domosenso_notices_quiet_until'] -%}
@@ -195,6 +221,7 @@
     else 'unknown_value' if n.get('class') not in [[ CLASSES ]] or n.get('status') not in [[ STATUSES ]]
       or n.get('severity') not in [[ SEVERITY ]] or n.get('attention') not in att
       or n.get('certainty') not in [[ CERTAINTY ]] or n.get('class') != kind.get('class')
+      or not (n.get('subject') is mapping and n.get('subject').get('type') in [[ SUBJECTS ]])
     else none -%}
 {%- if reason -%}
 {%- set ns.dropped = ns.dropped + [{'id': n.get('id') if named else none, 'producer': producer, 'reason': reason}] -%}
@@ -204,11 +231,12 @@
 {%- set stale = [[ moment("times.get('stale_after')") ]] -%}
 {%- set ended = n.get('status') != 'active' or (expires is not none and expires < t)
     or (stale is not none and t - stale > stale - updated) -%}
+{#- Rule 3 before the endings: the latest copy is the notice, and when it has ended the notice has. -#}
 {%- set prev = ns.best.get(n.get('id')) -%}
-{%- if not ended and (prev is none or updated > prev.updated
-    or (updated == prev.updated and n.get('revision') > prev.n.get('revision'))) -%}
+{%- if prev is none or updated > prev.updated
+    or (updated == prev.updated and n.get('revision') > prev.n.get('revision')) -%}
 {%- set ns.best = dict(ns.best, **{n.get('id'): {'n': n, 'kind': kind, 'since': since, 'updated': updated,
-    'occurrence': occurrence, 'stale': stale is not none and t > stale}}) -%}
+    'occurrence': occurrence, 'stale': stale is not none and t > stale, 'ended': ended}}) -%}
 {%- endif -%}
 {%- endif -%}
 {%- endfor -%}
@@ -216,7 +244,7 @@
 {%- endfor -%}
 {#- Rules 4 to 7: stale, the receipts, attention, the order. -#}
 {%- set out = namespace(l=[]) -%}
-{%- for nid, c in ns.best.items() -%}
+{%- for nid, c in ns.best.items() if not c.ended -%}
 {%- set n = c.n -%}
 {%- set own = policy.get(n.get('kind')) if policy.get(n.get('kind')) is mapping else {} -%}
 {%- set h = namespace(dismissed=false, until=none, acknowledged=false) -%}
@@ -235,10 +263,14 @@
 {%- set ceiling = c.kind.get('attention') -%}
 {%- set override = own.get('attention') -%}
 {%- set struck = counts.get(n.get('kind')) -%}
+{#- A critical notice: strikes and a mute's override do not lower it; an explicit override does. -#}
+{%- set critical = n.get('severity') == 'critical' -%}
+{%- set overrides = override in att and not (critical and own.get('source') == 'mute') -%}
 {%- set level = ([att.index(n.get('attention'))]
     + ([att.index(ceiling)] if ceiling in att else [])
-    + ([att.index(override)] if override in att else [])
-    + ([0] if override not in att and struck is integer and struck >= [[ strikes ]] else [])) | min -%}
+    + ([att.index(override)] if overrides else [])
+    + ([0] if not critical and override not in att and struck is integer and struck >= [[ strikes ]] else [])
+    + ([1] if n.get('certainty') == 'hypothesis' else [])) | min -%}
 {%- if level < 3 and quiet and own.get('quiet_exempt') is not sameas true -%}
 {%- set level = [level, 1] | min -%}
 {%- endif -%}

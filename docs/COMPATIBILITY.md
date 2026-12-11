@@ -155,7 +155,10 @@ is STABLE.
 
 A consumer ignores fields of a notice or a receipt it does not know. A consumer drops and logs a
 notice or a receipt that carries an enumeration value it does not know (class, status, severity, attention, certainty, subject type, action type, action style, confirmation, action state status, response), as it does a
-notice of an unknown kind. A `notice.*` key is resolved within the translations of the component named by the
+notice of an unknown kind. The hub (SPEC-077) is such a consumer for the notices: it checks class, status,
+severity, attention, certainty and subject type, and lists what it drops under `dropped` of
+`sensor.domosenso_notices` instead of logging it; action type, action style, confirmation and action
+state status are checked by the surface that draws actions. A `notice.*` key is resolved within the translations of the component named by the
 notice's `kind`. Entries of `provides.entities` are mappings with a string `id`; entries of
 `consumes` are mappings. Breaking for a kind that is not `experimental`, besides removals and changed
 keys: lowering its `stability` to `experimental`; on an action kept, a changed `type`, `action`,
