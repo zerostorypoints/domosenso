@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import jinja2
 import pytest
 import yaml
 
@@ -229,6 +230,7 @@ def cards_of(node, kind):
     return [c for c in walk(node) if isinstance(c, dict) and c.get("type") == f"custom:{kind}"]
 
 
+HUB_KEYS = {"notices": "sensor.domosenso_notices", "notices_strings": "/local/domosenso/notices/<lang>.json"}
 CLIMATE_ON_SCREEN = [{"entity": "input_select.ramka_ambient", "state": "climate"},
                      {"entity": "binary_sensor.ramka_music_view", "state": "off"}]
 
@@ -245,7 +247,8 @@ def test_weather_banner_floats_over_the_ambient_pages_but_climate(demo):
         [card] = cards_of(dashboard, "weather-banner-card")
         assert card == {"type": "custom:weather-banner-card", "mode": "input_select.ramka_mode",
                         "modes": ["ambient"], "hide_when": CLIMATE_ON_SCREEN, "awnings": awnings,
-                        "style": "input_select.ramka_weather_banner", "seconds": "input_number.ramka_weather_banner_s"}, lang
+                        "style": "input_select.ramka_weather_banner", "seconds": "input_number.ramka_weather_banner_s",
+                        **HUB_KEYS}, lang
         [climate] = [s for s in sections(dashboard) if cards_of(s, "clock-weather-card") and
                      any(c.get("entity") == "input_select.ramka_ambient" for c in s.get("visibility", []))]
         assert [{"entity": c["entity"], "state": c["state"]} for c in climate["visibility"]] == \
@@ -270,9 +273,78 @@ def test_controls_weather_warnings_button(demo, tmp_path):
     for lang in LANGS:
         [card] = cards_of(demo[f"dashboard.{lang}.yaml"], "weather-warnings-card")
         assert card == {"type": "custom:weather-warnings-card", "mode": "input_select.ramka_mode",
-                        "modes": ["controls"], "keep": "script.ramka_show_controls"}, lang
+                        "modes": ["controls"], "keep": "script.ramka_show_controls", **HUB_KEYS}, lang
     [card] = cards_of(render(tmp_path, with_floorplan())["dashboard.en.yaml"], "weather-warnings-card")
     assert card["hide_when"] == [{"entity": "input_boolean.ramka_controls_plan", "state": "on"}]
+
+
+# ---- SPEC-080: the classic Ramka reads the notices hub ----------------------------------------
+NOTICES_CARD = {"type": "custom:notices-card", "notices": "sensor.domosenso_notices",
+                "notices_respond": "script.domosenso_notice_respond",
+                "notices_strings": "/local/domosenso/notices/<lang>.json", "surface": "ramka",
+                "mode": "input_select.ramka_mode", "keep": "script.ramka_show_controls",
+                "open": "script.ramka_notice_open", "screens": "sensor.ramka_screen", "sheets": ["warnings"]}
+
+
+def test_the_notices_card_is_in_every_dashboard_and_not_in_the_preview(demo):
+    for lang in ("en", "de", "pl"):
+        [card] = cards_of(demo[f"dashboard.{lang}.yaml"], "notices-card")
+        assert {k: v for k, v in card.items() if k != "hide_when"} == NOTICES_CARD
+        for kind in ("weather-banner-card", "weather-warnings-card"):
+            [weather] = cards_of(demo[f"dashboard.{lang}.yaml"], kind)
+            assert {k: weather[k] for k in HUB_KEYS} == HUB_KEYS
+        preview = demo[f"ramka-preview.{lang}.yaml"]
+        assert cards_of(preview, "notices-card") == []
+        assert all("notices" not in c for kind in ("weather-banner-card", "weather-warnings-card") for c in cards_of(preview, kind))
+
+
+def test_the_notices_button_hides_on_the_plan(tmp_path):
+    [card] = cards_of(render(tmp_path, with_floorplan())["dashboard.en.yaml"], "notices-card")
+    assert card["hide_when"] == [{"entity": "input_boolean.ramka_controls_plan", "state": "on"}]
+
+
+def test_notice_open_leaves_the_controls_and_shows_the_page(demo):
+    script = demo["package.yaml"]["script"]["ramka_notice_open"]
+    assert set(script["fields"]) == {"page"}
+    steps = [s for s in script["sequence"] if "action" in s]
+    assert [s["action"] for s in steps][-1] == "script.ramka_screen_show"
+    assert steps[-1]["data"] == {"screen": "{{ page }}"}
+    assert {"timer.cancel", "input_select.select_option"} <= {s["action"] for s in steps}
+    guard = " ".join(str(s.get("value_template", "")) for s in script["sequence"] if s.get("condition") == "template")
+    assert "state_attr('sensor.ramka_screen', 'screens')" in guard
+
+
+def _demand(package):
+    [sensor] = [s for block in package["template"] for s in block.get("sensor", [])
+                if s.get("unique_id") == "ramka_notice_demand"]
+    return sensor
+
+
+def _value(template, notices):
+    env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
+    hub = {("sensor.domosenso_notices", "notices"): notices}
+    return env.from_string(template).render(state_attr=lambda e, a: hub.get((e, a)), states=lambda e: "unknown").strip()
+
+
+def test_the_demand_is_the_highest_attention_not_hidden(demo):
+    sensor = _demand(demo["package.yaml"])
+    n = lambda attention, hidden=False: {"id": "x", "hub": {"attention": attention, "hidden": hidden}}
+    cases = [(None, "none", "0"), ([], "none", "0"), ([n("glance"), n("silent")], "none", "0"),
+             ([n("interrupt"), n("glance")], "interrupt", "1"), ([n("alarm"), n("interrupt")], "alarm", "2"),
+             ([n("alarm", hidden=True), n("interrupt")], "interrupt", "1"), ([{"id": "no hub"}, "text"], "none", "0")]
+    for notices, state, count in cases:
+        assert _value(sensor["state"], notices) == state
+        assert _value(sensor["attributes"]["count"], notices) == count
+    assert sensor["attributes"]["component"] == "ramka"
+
+
+def test_the_wake_lights_a_dark_screen_and_an_alarm_keeps_it_lit(demo):
+    automations = {a["id"]: a for a in demo["package.yaml"]["automation"]}
+    wake = automations["ramka_notice_wake"]
+    assert all(t.get("entity_id") == "sensor.ramka_notice_demand" for t in wake["triggers"])
+    assert "script.ramka_screen_on" in str(wake["actions"]) and "ambient" in str(wake["actions"])
+    off = automations["ramka_presence_off"]
+    assert "sensor.ramka_notice_demand" in str(off["triggers"]) and "sensor.ramka_notice_demand" in str(off["conditions"])
 
 
 def test_climate_weather_widget_carries_the_warning_line(demo):

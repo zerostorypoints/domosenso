@@ -117,7 +117,8 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   `controls` (the controls' idle timeout, a swipe). Every tap in it runs `keep`, at most once a second.
   Opened from the pill, it waits up to 3 s for the mode to reach `controls`.
 - **Responses** go through `respond(ctx, item, response)`. A tapped line, banner or alarm disables its
-  buttons until that notice's `hub` block changes, the notice leaves, the call is rejected, or 30 s pass;
+  response button (Show stays enabled) until that notice's `hub` block changes, the notice leaves, the
+  call is rejected, or 30 s pass;
   a rejected call and a timeout say so in the place for 6 s (`respond_failed`, `respond_timeout`).
 - **`script.<p>_notice_open`** (field `page`, new in the package): only while the tablet shows the
   classic Ramka and `page` is among the `screens` of `sensor.<p>_screen`; it leaves the controls as

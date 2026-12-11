@@ -944,6 +944,40 @@ and `weather` from their own limits.
 - During the weather producer's 15-minute hold the `warnings` sheet, with neither a wind line nor a
   warning, shows the hub's weather notices (title and body).
 
+### Notices on the classic Ramka (0.42.0)
+
+The dashboard renders `custom:notices-card` once in its first section (SPEC-080). With the notices hub
+(its state, a numeric `kinds_index`, the strings of the dashboard's language loaded) it draws five places;
+without it, nothing.
+
+| place | shown while | answers |
+|---|---|---|
+| pill, top left | mode `ambient`, notices at `glance` and none at `interrupt` | a tap brings the controls and the centre |
+| button, top right | mode `controls` (hidden on the plan) | opens the centre |
+| centre, full screen | open and mode `controls` | Later (`snooze`), Dismiss (`dismiss`), Show again (`restore`, hub 0.2.0), Show {page}, Details |
+| banner, top | mode `ambient`, a notice at `interrupt` | OK (`acknowledge`: the notice becomes the pill), Show {page} |
+| full screen | any mode, a notice at `alarm` | Acknowledge (`acknowledge`: it becomes the banner), Show {page} (acknowledges first) |
+
+- Show {page} calls `script.<prefix>_notice_open` with the page: it leaves the controls (hold timer
+  cancelled, the music face off, mode `ambient`) and calls `script.<prefix>_screen_show`, only while the
+  tablet shows the classic Ramka and only for a page among the `screens` of `sensor.<prefix>_screen`.
+- While a press waits for the hub (up to 30 s) only its response button is disabled; Show stays
+  enabled. A rejected call or a timeout is said in the place for 6 s. Close, Show and Details in the
+  centre do not restart the controls' hold; the centre closes when the hub mode is lost. The classic
+  Ramka sends no `presented` receipts, so the hub's daily cap does not count its banners.
+- The wake: `sensor.<prefix>_notice_demand` is `none`, `interrupt` or `alarm`, the highest `hub.attention`
+  among the hub's notices that are not hidden (attribute `count`: those at `interrupt` or above).
+  Automation `<prefix>_notice_wake` turns mode `off` into `ambient` and runs `script.<prefix>_screen_on`
+  when it rises or `count` grows; `<prefix>_presence_off` keeps the screen lit while it is `alarm` and
+  sleeps it `off_delay_s` after it leaves `alarm` when nobody is present. A banner does not hold the
+  screen lit.
+- The weather cards step aside per family: when the hub's strings have a `weather` entry the weather
+  banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
+  notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
+  `weather` entry both stay beside the notices card; without the hub both are as before.
+- Known gap: the Ramka's own three kinds (charger, open contact, rinse aid) are produced only with the
+  `ng` input. A home with only the classic Ramka gets none of them from the hub.
+
 ### The full-screen notice on the classic Ramka (0.42.0)
 
 `custom:notices-card` shows a notice at attention `alarm` over every page, with the timer alarm's beeps
@@ -951,9 +985,11 @@ in runs of 300 s while the page is visible. What a browser cannot do, so a devic
 
 - play before the first touch after a page load: a reload after a deploy leaves the screen silent until
   it is touched (the full screen says so);
+- play again after Home Assistant rebuilds the dashboard: the new card's sound stays locked until the
+  next touch, and the full screen says so;
 - play while the page is hidden;
 - choose the volume stream of an alarm;
-- wake a sleeping screen.
+- wake a sleeping screen: the package's automation `<prefix>_notice_wake` does that.
 
 On a device, check that the sound comes after a reload without a touch in the Companion app's WebView
 and in Frame's, that a notice at `interrupt` or `alarm` lights a dark screen, and that an alarm keeps it

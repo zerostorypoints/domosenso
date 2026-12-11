@@ -158,6 +158,10 @@ views:
             [%- if inputs.wind_sensor is defined %]
             awnings: [[ inputs.wind_sensor ]]
             [%- endif %]
+            # SPEC-080: with the notices hub and its strings the banner gives way to custom:notices-card
+            # per family (hidden while the strings have a weather entry); without them, as before.
+            notices: sensor.domosenso_notices
+            notices_strings: /local/domosenso/notices/<lang>.json
           # The controls' weather warnings: a button at the top right while the warning is on
           # (whatever the banner's setting), its list in an overlay. Its taps are its own
           # (data-own-tap); each one keeps the controls up as a tap on them does.
@@ -169,6 +173,29 @@ views:
               - {entity: input_boolean.[[ p ]]_controls_plan, state: "on"}
             [%- endif %]
             keep: script.[[ p ]]_show_controls
+            # SPEC-080: with the hub's weather notices the button is hidden and the list opens from the
+            # notice centre's Details; with the hub but no weather notices it moves aside for the
+            # notices button.
+            notices: sensor.domosenso_notices
+            notices_strings: /local/domosenso/notices/<lang>.json
+          # SPEC-080: the notices hub on the classic Ramka. One card draws the pill (ambient), the button
+          # (controls), the centre, the banner (attention interrupt) and the full screen with sound
+          # (attention alarm); without the hub (its entity, a numeric kinds_index, the strings) it draws
+          # nothing. <lang> stays literal: the card puts the screen's language in.
+          - type: custom:notices-card
+            notices: sensor.domosenso_notices
+            notices_respond: script.domosenso_notice_respond
+            notices_strings: /local/domosenso/notices/<lang>.json
+            surface: [[ p ]]
+            mode: input_select.[[ p ]]_mode
+            keep: script.[[ p ]]_show_controls
+            open: script.[[ p ]]_notice_open
+            screens: sensor.[[ p ]]_screen
+            sheets: [warnings]
+            [%- if inputs.floorplan | default(false) %]
+            hide_when:
+              - {entity: input_boolean.[[ p ]]_controls_plan, state: "on"}
+            [%- endif %]
           [%- endif %]
           - type: custom:corner-taps-card
             [%- if mp and not preview and (inputs.hifisync_music | default(false)) %]

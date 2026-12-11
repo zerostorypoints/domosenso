@@ -57,6 +57,44 @@ the Details button of a weather notice raises the window event `domosenso-ramka-
 or 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
 notices button.
 
+The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,
+`notices_respond`, `notices_strings`, `surface`, `mode`, `keep`, `open`, `screens`, `sheets` and, with
+`floorplan`, a `hide_when` that hides the button while the plan is up; both weather cards get `notices`
+and `notices_strings`. The preview dashboard renders none of them and is unchanged. The package gains
+`script.<prefix>_notice_open` (field `page`: only while the tablet shows the classic Ramka and the page
+is among the `screens` of `sensor.<prefix>_screen`, it cancels the controls' hold timer, turns the music
+face off, selects mode `ambient` and calls `script.<prefix>_screen_show`), `sensor.<prefix>_notice_demand`
+(`none`, `interrupt` or `alarm`: the highest `hub.attention` among the hub's notices that are not hidden;
+attributes `component` and `count`, the notices at `interrupt` or above) and the automation
+`<prefix>_notice_wake`: when the demand rises or `count` grows, while the tablet shows the classic Ramka,
+mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. `<prefix>_presence_off`
+does not sleep the screen while the demand is `alarm`, and sleeps it `off_delay_s` after the demand
+leaves `alarm` when nobody is present. A banner does not hold the screen lit; it is there at the next wake.
+
+Known gap: the Ramka's own three kinds (`ramka.charger`, `ramka.contact_open`,
+`ramka.dishwasher_rinse_aid`) are produced only with the `ng` input. A home that runs only the classic
+Ramka gets none of them from the hub, so neither the pill nor the centre shows them. The classic Ramka
+sends no `presented` receipts, so the hub's daily cap does not count its banners.
+
+### What a home does
+
+- `update`, `render` and deploy; the installer adds the Lovelace resource of `cards/notices-card.js`.
+  Without the `notices` component nothing else changes: the card draws nothing, the weather cards are
+  as before and `sensor.<prefix>_notice_demand` stays `none`.
+- With the hub, nothing else is needed. While `weather` (0.5.0) produces notices, the weather banner's
+  helper `input_select.<prefix>_weather_banner` has no effect: the hub's notices replace the banner, and
+  the warnings list opens only from a weather notice's Details in the centre.
+- A red weather warning is now a banner and lights a dark screen (weather 0.5.0, attention
+  `interrupt`). A home that does not want that lowers it with the hub's quiet hours or with
+  `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
+- Sound has limits a browser sets. Nothing plays before the first touch after a page load, so after a
+  deploy or reload the screen stays silent until someone touches it; nothing plays in a hidden page; a
+  page cannot choose the alarm's volume stream. After Home Assistant rebuilds the dashboard the new card's
+  sound is locked until the next touch, and the full screen says "Sound is off on this screen. Touch it
+  to turn the sound on." Check on the device, after a reload without a touch, in the Companion app's
+  WebView and in Frame's; check that an `interrupt` and an `alarm` light a dark screen and that an alarm
+  keeps it lit.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

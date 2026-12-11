@@ -154,6 +154,9 @@ is STABLE.
 | Hub helper ids `input_boolean.domosenso_notices_quiet_hours`, `input_datetime.domosenso_notices_quiet_from`, `input_datetime.domosenso_notices_quiet_until`, `input_number.domosenso_notices_interrupts_per_day` | STABLE |
 | The first producers ([SPEC-078](../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md); draft): entity ids `sensor.climate_air_notices`, `sensor.plants_notices`, `sensor.weather_notices`, `sensor.ramka_notices`, their state (the number of notices) and attributes `component` and `notices`; `started` and `held` are the producer's own bookkeeping | ADDITIVE-ONLY |
 | Ramka NG config keys `notices` (default `sensor.domosenso_notices`), `notices_respond` (default `script.domosenso_notice_respond`), `notices_strings` (default `/local/domosenso/notices/<lang>.json`) | STABLE |
+| The classic Ramka ([SPEC-080](../.ai/specs/SPEC-080-2026-12-11-notices-classic.md); draft): config keys of `custom:notices-card`: `notices`, `notices_respond`, `notices_strings`, `surface`, `mode`, `keep`, `open`, `screens`, `sheets`, `hide_when` | STABLE |
+| Config keys `notices` and `notices_strings` of `custom:weather-banner-card` and `custom:weather-warnings-card` (SPEC-080) | STABLE |
+| `script.<prefix>_notice_open` (field `page`) and `sensor.<prefix>_notice_demand` (state `none`, `interrupt`, `alarm`; attributes `component`, `count`) of `ramka` (SPEC-080) | ADDITIVE-ONLY |
 
 A consumer ignores fields of a notice or a receipt it does not know. A consumer drops and logs a
 notice or a receipt that carries an enumeration value it does not know (class, status, severity, attention, certainty, subject type, action type, action style, confirmation, action state status, response), as it does a
