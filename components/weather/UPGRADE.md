@@ -6,9 +6,12 @@ The kind `weather.warning` moves to `revision` 2 and its attention ceiling to `i
 `sensor.weather_notices` raises it at attention `interrupt` while the most severe warning's level is
 `red`, and at `glance` for any other level. `weather.wind` is unchanged (`glance`, revision 1).
 
-A surface shows an `interrupt` notice as a banner on the classic Ramka with the notices hub, and as
-the pill on Ramka NG. A home that finds a red warning too loud lowers it with
-`script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
+The classic Ramka shows an `interrupt` notice as a banner from ramka 0.42.0; Ramka NG shows it as a
+pill. A surface that wakes for `interrupt` can now light a dark screen for a red warning: the classic
+Ramka does so with ramka 0.42.0 and notices 0.2.0. The hub's daily cap `interrupts_per_day` and quiet
+hours limit it. After the warning ends, the 15-minute hold keeps the notice at attention `glance`.
+A home that finds a red warning too loud switches it off with `script.domosenso_notice_set_policy`
+(`kind: weather.warning`, `attention: glance`).
 
 ### What a home does
 

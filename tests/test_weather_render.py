@@ -364,6 +364,31 @@ def test_a_red_warning_interrupts(tmp_path):
         assert [n["attention"] for n in notices] == ["glance"]
 
 
+def test_a_held_red_warning_is_glance(tmp_path):
+    package = render(tmp_path, **FEED)
+    red = _produce(package, _sky("calm", count="1", warnings=[{**STORM, "level": "red"}]))
+    assert [n["attention"] for n in red[1]] == ["interrupt"]
+    held = _produce(package, _sky("calm", count="0", warnings=[]), _after(red), stamp=_at(1))
+    (notice,) = held[1]
+    assert (notice["id"], notice["attention"], notice["severity"], notice["since"]) == (
+        "weather.warning", "glance", "critical", STAMP)
+    assert _valid(held[1])
+
+
+def test_attention_follows_the_level_up_and_down(tmp_path):
+    package = render(tmp_path, **FEED)
+    red_warning = {**STORM, "level": "red"}
+    orange = _produce(package, _sky("calm", count="1", warnings=[STORM]))
+    red = _produce(package, _sky("calm", count="1", warnings=[red_warning]), _after(orange), stamp=_at(5))
+    assert [(n["attention"], n["since"]) for n in red[1]] == [("interrupt", _at(5))]
+    back = _produce(package, _sky("calm", count="1", warnings=[STORM]), _after(red), stamp=_at(9))
+    assert [(n["attention"], n["since"]) for n in back[1]] == [("glance", _at(5))]
+    # weather_warnings.py lists the most severe first, so the producer (which reads the first) gets
+    # [red, orange] for two warnings in effect and raises an interrupt.
+    both = _produce(package, _sky("calm", count="2", warnings=[red_warning, STORM]))
+    assert [n["attention"] for n in both[1]] == ["interrupt"]
+
+
 def test_the_warning_kind_allows_an_interrupt():
     kinds = {k["id"]: k for k in yaml.safe_load((COMPONENT / "notices.yaml").read_text(encoding="utf-8"))["kinds"]}
     assert (kinds["weather.warning"]["attention"], kinds["weather.warning"]["revision"]) == ("interrupt", 2)

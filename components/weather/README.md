@@ -20,12 +20,16 @@ hub (component `notices`) reads them from `sensor.weather_notices`. Both are abo
   carries no end. Severity `critical` for a red warning, `warning` for any other level. Attention
   `interrupt` for a red warning (kind revision 2, ceiling `interrupt`), `glance` for any other level; a
   home lowers it with `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
+  A surface that wakes for `interrupt` (the classic Ramka from ramka 0.42.0 with notices 0.2.0) can
+  light a dark screen for a red warning. The hub limits this with `interrupts_per_day` and quiet hours;
+  setting the kind's policy to `glance` switches it off.
 - **`weather.wind`** while `sensor.weather_wind_level` is `strong` or `gale`. Severity `warning`, attention `glance`;
   `because` is `[strong]` or `[gale]`; its text var `value` and its `wind` fact are the level's
   `judged` speed in km/h (gusts counted).
 - **The hold.** As `binary_sensor.weather_warning` with its `delay_off`, a notice stays 15 minutes
   (900 s) after its cause ends. It keeps `status: active`, its `since`, its last text, facts and
-  `because`; its `updated` and `stale_after` move on, and it carries no `time.expires`, so the hub keeps
+  `because`, but its attention is `glance` even if it was `interrupt`: a red warning that is over
+  raises no banner and wakes no screen; its `updated` and `stale_after` move on, and it carries no `time.expires`, so the hub keeps
   it past the warning's own end. The sensor's attribute `held` records when
   the cause ended. A cause back within the hold drops the `held` entry and keeps the first `since`;
   after the hold the notice leaves and both entries go.
