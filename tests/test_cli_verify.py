@@ -641,6 +641,7 @@ def test_settle_0_is_the_output_from_before(tmp_path, monkeypatch, capsys):
         "ok resources (2)",
         "ok profiles (0)",
         "ok silent (0)",
+        "ok notices (0)",
         "FAIL not verified: 1 failed",
     ]
 
