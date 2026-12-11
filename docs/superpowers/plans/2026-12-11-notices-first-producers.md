@@ -36,7 +36,7 @@ Out, each a later piece: more kinds from the same owners (PM2.5, VOC and NOx ove
 - A component that declares `notices` always renders its producer sensor, with an empty list when it has nothing to judge (no thresholds, no plants in soil, no feed): the hub reports a missing producer as `producer_unavailable`.
 - Producer entity ids are fixed by SPEC-077: `sensor.climate_air_notices`, `sensor.plants_notices`, `sensor.weather_notices`, `sensor.ramka_notices`; attributes `component`, `notices`; state the count.
 - Every notice validates against `schemas/notice.schema.json` through `tools/notices.py::validate_notice` with its kind.
-- Kinds: `stability: experimental`, `revision: 1`, `attention: glance`, `certainty: [observed]`, `attention_legacy: null`, `stale_after: PT10M` (producers re-evaluate each minute), `group` the kind id.
+- Kinds: `stability: experimental`, `revision: 1`, `attention: glance`, `certainty: [observed]`, `attention_legacy: null`, `stale_after: PT10M` (producers re-evaluate each minute). Each notice carries `group: <kind id>`.
 - `since` of an active notice survives a restart of Home Assistant: the producer keeps `started: {<notice id>: <iso time>}` in its own attributes and reads it through `this`, as `sensor.<p>_attention` does.
 - `sensor.<p>_attention` keeps its state and its `items` and `started` attributes byte for byte.
 - A home without the `notices` component, or with a stale index, sees Ramka NG exactly as today.

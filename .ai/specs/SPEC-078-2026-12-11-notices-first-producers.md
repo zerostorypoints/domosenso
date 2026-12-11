@@ -27,7 +27,7 @@ Placement test (`docs/PRINCIPLES.md`):
 2. Every home with these components needs the same: **the components** that own the limits
    (`climate-air`, `plants`, `weather`) and **the Ramka** for what is its own.
 3. The home keeps its limits: climate-air's air helpers, each plant's `min_moisture`, weather's wind
-   levels and its warning feed.
+   levels and its `warnings` input.
 
 ## Devices and integrations
 
@@ -42,7 +42,7 @@ None new. The limits are the components' existing ones:
 |---|---|
 | `climate-air` | `input_number.climate_air_co2_poor` (default 1200 ppm); present only with the home inputs (feature `thresholds`). The air rooms are the home rooms with an `air` block; the room id is the home's room id |
 | `plants` | the plant's `min_moisture` (attribute `domosenso_bands` on `plant.<plant>`) |
-| `weather` | `sensor.weather_wind_level` (`calm`, `breezy`, `strong`, `gale`; attribute `judged`, km/h) and `sensor.weather_warnings` (the number of warnings; attribute `warnings`, most severe first; only with a `feed` input) |
+| `weather` | `sensor.weather_wind_level` (`calm`, `breezy`, `strong`, `gale`; attribute `judged`, km/h) and `sensor.weather_warnings` (the number of warnings; attribute `warnings`, most severe first; only with the `warnings` input) |
 | `ramka` | today's attention rules (the charger's 1800 s delay, a contact's `open_limit`, the dishwasher's rinse aid) |
 
 ## The producers
@@ -53,11 +53,18 @@ Each producer is the carrier of SPEC-077: `sensor.climate_air_notices`, `sensor.
 Assistant start, every minute, and when a reading or limit it judges changes.
 
 - A component that declares `notices` always renders its producer, with an empty list when it has
-  nothing to judge (no thresholds, no plant in soil, no feed and calm wind): the hub reports a missing
+  nothing to judge (no thresholds, no plant in soil, no `warnings` input and calm wind): the hub reports a missing
   producer as `producer_unavailable`.
 - `since` of an active notice survives a restart: the producer keeps `started: {<notice id>: <iso
   time>}` in its own attributes and reads it through `this`, as `sensor.<p>_attention` does.
 - A reading that is `unavailable` or not a number raises nothing.
+- Every notice carries `notice: 1`, `revision: 1`, `status: active`, `attention: glance`,
+  `certainty: observed` and `group: <kind id>`. `updated` is the time of the evaluation (the trigger's
+  stamp); `time.stale_after` is `updated` plus the kind's `stale_after`. A producer that evaluates every
+  minute is never stale; one that stops is marked stale and then dropped by the hub (SPEC-077, rules 2
+  and 4).
+- A notice whose cause ended leaves the list and its `started` entry is dropped; it is not emitted as
+  `resolved`.
 - `sensor.ramka_notices` sits in the trigger block of `sensor.<p>_attention` and is built from the same
   delayed entries, so `since` and the delays are the attention item's. Only the entries with keys
   `charger`, `contact_*` and `dishwasher` become notices.
@@ -69,8 +76,8 @@ Assistant start, every minute, and when a reading or limit it judges changes.
 ## The kinds
 
 Every kind: class `condition`, `stability: experimental`, `revision: 1`, attention ceiling `glance`,
-`certainty: [observed]`, `attention_legacy: null`, `stale_after: PT10M`, `group` the kind id, one `open`
-action. Text keys `notice.<name>.title`, `notice.<name>.body` and `notice.<name>.short` per kind, in
+`certainty: [observed]`, `attention_legacy: null`, `stale_after: PT10M`, one `open` action whose `id`
+is `open`. Text keys `notice.<name>.title`, `notice.<name>.body` and `notice.<name>.short` per kind, in
 `en`, `de` and `pl`, where `<name>` is the kind id after the dot.
 
 | kind | owner's rule | subject | severity | `open` action | facts |
@@ -87,10 +94,11 @@ Notice ids follow SPEC-076: `climate-air.co2_high/room:<room id>`, `plants.dry/p
 `weather.warning`, `weather.wind`, `ramka.charger/device:tablet`, `ramka.contact_open/device:<object
 id>`, `ramka.dishwasher_rinse_aid/device:dishwasher`.
 
-- `climate-air.co2_high`: text vars `room` (the room's name), `value`, `limit`.
+- `climate-air.co2_high`: text vars `room` (the room's name, or the room id when the room has no
+  name), `value`, `limit`.
 - `plants.dry` is immediate, as the plant's own `problem` state and the Plants page are. The push of
   `automation.plants_need_water` keeps its `dry_for` and its hours. Text vars `plant` (the plant's
-  friendly name), `room`, `value`, `limit`.
+  friendly name), `room` (empty for a plant without a room), `value`, `limit`.
 - `weather.warning` takes its text vars (`event`, `level`) and `time.expires` from the most severe
   warning, the first of `warnings`. Its severity is `critical` when that warning's level is `red`,
   otherwise `warning`; the kind declares both.
@@ -125,18 +133,26 @@ the strings file again when `kinds_index` changes; a failed load is legacy mode.
 
 ### The centre's rules, in hub mode
 
-- **Pill and rail dots** count the notices with `hub.hidden` false and `hub.attention` at least
-  `glance`, in the hub's order.
+- **The pill** counts the notices with `hub.hidden` false and `hub.attention` at least `glance`, in the
+  hub's order. With one such notice the pill leads to its page, or to its sheet when it has no page, as
+  one attention item does today; with several it opens the list.
+- **A rail dot** marks the page of the first `open` action of such a notice; dots do not count.
 - **The list** has three parts, each with its title, an empty part without one:
   - active: `hub.hidden` false and `hub.attention` at least `glance`;
   - quiet: `hub.hidden` false and `hub.attention` `silent`;
-  - hidden: `hub.hidden` true, with the time it is hidden until (`hub.hidden_until`) and no buttons.
+  - hidden: `hub.hidden` true, without buttons. A snoozed notice shows the time of
+    `hub.hidden_until`; a dismissed one (`hub.hidden_until` `null`) says it is hidden until it ends,
+    with a translation key of its own.
 - **Responses** offered for a notice of class `condition`: `snooze` (the hub's 15 minutes) and
   `dismiss`, sent through the script of `notices_respond` with `id`, `response`, `occurrence` when the
   notice has one, `revision`, and `surface` the screen's id.
 - A notice with `hub.stale` true is marked.
 - **Entry without a pill**: a bell button in the Dashboard header, in the chip colour, shown only while
   the quiet or the hidden part is not empty and the pill is not shown. Never in Ambient.
+
+The sheet `warnings`, which both weather kinds open, lists the wind level's line first when the level
+is `strong` or `gale`, then every official warning; so it is not empty while a weather notice exists,
+also in a home without the `warnings` input.
 
 Text comes from the strings file: a key is resolved within the strings of the component named by the
 notice's `kind`; `short` falls back to `title`. A line's `open` target is the notice's first `open`

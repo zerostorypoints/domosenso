@@ -96,6 +96,8 @@ its notices in one declared shape; a small `notices` component joins them, appli
 policy and records responses; surfaces read the hub. More work than A, but it is the only one where
 a new producer (the assistant) and a new surface need no change in each other. A and B remain: the
 attention sensor becomes a view of the hub, and the hub can forward to `notify`.
+*Amended 2026-12-11 ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)):
+the attention sensor does not become a view; it stays as it is for homes without the hub.*
 
 ## The notice
 
@@ -465,6 +467,8 @@ helper. A home that changed one CO2 value sees the pill at the other.*
 - `act` has two forms: an assistant action (bridge only) or a script of the producing component.
 - The hub decides home-wide policy; a surface decides by presence and reports `presented`.
 - The ramka is the first producer of what it computes today; domain components take over later.
+  *Amended 2026-12-11 ([SPEC-078](../../../.ai/specs/SPEC-078-2026-12-11-notices-first-producers.md)):
+  the owning components produce from the start; see "Order of work".*
 - `occurrence` distinguishes repeats of one notice.
 
 ## Left to the builder
