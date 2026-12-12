@@ -20,7 +20,7 @@ import yaml
 from domosenso_install import install
 from domosenso_render import render_component
 
-IMAGE = 'homeassistant/home-assistant:2026.9.2'
+IMAGE = 'homeassistant/home-assistant:2026.12.2'
 LABEL = 'org.domosenso.dev.identity'
 
 

@@ -21,7 +21,7 @@
 set -euo pipefail
 shopt -s nullglob
 COMP=${1:?component id}
-HA_VERSION=${HA_VERSION:-2026.9.2}
+HA_VERSION=${HA_VERSION:-2026.12.2}
 ROOT=$(pwd)
 SRC=$ROOT/components/$COMP
 # Other inputs get their own work dir: check-all runs a component's variants side by side.
