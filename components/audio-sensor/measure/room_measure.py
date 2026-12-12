@@ -656,6 +656,10 @@ def calibrate(session: Session, args) -> dict:
     ref_db = db(band_mean_squares(seg, nfft=nfft, bin_gain=gain))
     ref_floor_db = db(band_mean_squares(quiet, nfft=nfft, bin_gain=gain))
 
+    # Printed so a reading of a calibrated meter (REW's SPL meter on the same microphone, Z, slow)
+    # taken during the noise gives the reference offset afterwards: meter dB SPL minus this.
+    ref_level = energy_sum_db(ref_db[list(BROADBAND)])
+    out(f"reference level {ref_level:.1f} dBFS (25 Hz-16 kHz)")
     k_ref, k_source = 0.0, "relative"
     if args.reference_spl_offset is not None:
         k_ref, k_source = args.reference_spl_offset, "given"
@@ -674,7 +678,7 @@ def calibrate(session: Session, args) -> dict:
 
     report = {"date": time.strftime("%Y-%m-%dT%H:%M:%S"), "stimulus": "pink",
               "seconds": round(span[1] - span[0], 1), "reference": args.reference,
-              "reference_offset_db": round(k_ref, 2), "reference_offset_source": k_source,
+              "reference_level_dbfs": round(ref_level, 2), "reference_offset_db": round(k_ref, 2), "reference_offset_source": k_source,
               "band_centres_hz": BAND_CENTRES, "boards": []}
     for label, (b, bdb, fdb, n) in results.items():
         res = compare(label, n, bdb, fdb, ref_db, ref_floor_db, k_ref)
