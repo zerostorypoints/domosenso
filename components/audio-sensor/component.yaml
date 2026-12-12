@@ -4,7 +4,7 @@
 # two cards, `ambient-wave-card` and `room-meter-card`. No dashboard of its own: Ramka 0.4.0 shows the
 # music visual and its settings. Upgrade notes: UPGRADE.md; how a home uses it: README.md.
 id: audio-sensor
-version: 0.5.0
+version: 0.6.0
 summary: Room sound level and third-octave spectrum on Atom EchoS3R or ESP32-S3 with IM73D122
 description_key: meta.description
 photo: null

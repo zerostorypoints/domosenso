@@ -3,7 +3,7 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
-## Unreleased: several boards in one area (SPEC-080)
+## 0.6.0 (2026-12-12): several boards in one area (SPEC-080)
 
 A board may name itself with `label`; several boards can then share a Home Assistant area. The
 select's options, `sensor.music_source`'s state and the helper names use the label, which defaults
