@@ -706,7 +706,10 @@ def calibrate(session: Session, args) -> dict:
             boards.append(anchor)
 
     adjust = getattr(args, "adjust", 0.0)
-    body = wav_bytes(pink_noise(adjust + args.seconds + 4, rms_dbfs=args.level))
+    # The measured part starts `latency` after the adjust phase (the player's start delay is not
+    # known), so the noise carries that margin too and outlasts the measured part.
+    noise_s = adjust + args.latency + args.seconds + 4 if adjust > 0 else args.seconds + 4
+    body = wav_bytes(pink_noise(noise_s, rms_dbfs=args.level))
     with session.make_recorder(args.reference) as rec, \
             session.make_listener([b.spectrum for b in boards]) as listener:
         out(f"reference {getattr(rec, 'name', args.reference)}")
@@ -752,12 +755,17 @@ def calibrate(session: Session, args) -> dict:
                                               rec.peak_dbfs, spl, args.max_spl))
             else:
                 left = args.seconds - (now - state["measure"])
+                if left <= 0:
+                    if not state.get("done"):
+                        state["done"] = True
+                        out("measured: the volume may change now; the noise ends by itself")
+                    return None
                 drift = rec.level_dbfs - state["measure_level"]
                 note = "" if abs(drift) < 3 else f": the level moved {drift:+.0f} dB, do not touch the volume"
                 out(f"measuring {max(0, left):.0f} s left{note}")
             return None
 
-        play(session, body, adjust + args.seconds + 4 + args.latency, guard)
+        play(session, body, noise_s + args.latency, guard)
         session.sleep(1.0)
         audio = rec.audio()
         rec_start = rec.start_time
