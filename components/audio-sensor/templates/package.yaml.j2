@@ -12,7 +12,7 @@
 [%- endfor -%]
 [%- set strip_keys = ['leds', 'pin', 'follow', 'ambient_light', 'entities'] -%]
 [%- set strip_guess = {'light': ('light', 'music_strip'), 'palette': ('select', 'strip_palette'), 'custom_palette': ('text', 'strip_custom_palette'), 'intensity': ('number', 'strip_intensity'), 'mounting': ('select', 'strip_mounting'), 'power_limit': ('number', 'strip_power_limit'), 'current': ('sensor', 'strip_current')} -%]
-[%- set known = ['spectrum', 'level', 'peak', 'fast_level', 'fast_peak', 'live_tracking', 'mic_gain', 'wifi_signal', 'uptime', 'bssid', 'restart', 'load', 'spectrum_rate'] -%]
+[%- set known = ['spectrum', 'level', 'peak', 'fast_level', 'fast_peak', 'live_tracking', 'mic_gain', 'wifi_signal', 'uptime', 'bssid', 'restart', 'load', 'spectrum_rate', 'spectrum_time', 'onsets', 'clock', 'sample_rate_error'] -%]
 [#- A board's ids: the prefix of what this component creates, and the guessed ids of the ESPHome entities when `entities` does not name them (the area slug and the device name slug that Home Assistant builds them from). -#]
 [%- from '_audio-ids.jinja' import to_slug, device_slug -%]
 [%- macro guess(board, domain, entity_slug) -%][[ domain ]].[[ to_slug(board.area) ]]_[[ device_slug(board) ]]_[[ entity_slug ]][%- endmacro -%]
@@ -72,6 +72,8 @@
     'spectrum': spectrum, 'level': level,
     'mic_gain': (board.entities | default({})).mic_gain | default(guess(board, 'sensor', 'mic_gain')),
     'spectrum_rate': (board.entities | default({})).spectrum_rate | default(guess(board, 'select', 'spectrum_rate')),
+    'spectrum_time': (board.entities | default({})).spectrum_time | default(guess(board, 'sensor', 'spectrum_time')),
+    'onsets': (board.entities | default({})).onsets | default(guess(board, 'sensor', 'onsets')),
     'offset': 'input_number.' ~ prefix ~ '_spl_offset',
     'calibrated': 'input_boolean.' ~ prefix ~ '_spl_calibrated',
     'note': 'input_text.' ~ prefix ~ '_spl_note',
@@ -301,12 +303,15 @@ input_select:
       - Heat
 [%- endfor %]
 
-# The spectrum (31 values, five times a second) is only for the live wave, never for history.
+# The spectrum (31 values, five times a second) is only for the live wave, never for history; its
+# frame index and the onsets (SPEC-082 Amendment 2) change as often.
 recorder:
   exclude:
     entities:
 [%- for b in ns.prepared %]
       - [[ b.spectrum ]]
+      - [[ b.spectrum_time ]]
+      - [[ b.onsets ]]
 [%- endfor %]
 [%- if boards %]
       - sensor.music_spectrum

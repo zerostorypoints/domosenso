@@ -20,6 +20,10 @@ CONF_SPECTRUM = "spectrum"
 CONF_OCTAVES = "octaves"
 CONF_NAME_PREFIX = "name_prefix"
 CONF_LOAD = "load"
+CONF_SPECTRUM_TIME = "spectrum_time"
+CONF_CLOCK = "clock"
+CONF_SAMPLE_RATE_ERROR = "sample_rate_error"
+CONF_ONSETS = "onsets"
 
 # The band maths (spectrum_bands.h) assume this rate: the third-octave edges are fixed bins.
 SAMPLE_RATE = 48000
@@ -85,6 +89,20 @@ CONFIG_SCHEMA = cv.All(
                 state_class=STATE_CLASS_MEASUREMENT,
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
+            # The shared time line (SPEC-082 Amendment 2): the grid index of the frame the
+            # Spectrum beside it holds, the clock's state, the sample rate against the access
+            # point's clock, and the hits per quarter hop.
+            cv.Optional(CONF_SPECTRUM_TIME): text_sensor.text_sensor_schema(),
+            cv.Optional(CONF_CLOCK): text_sensor.text_sensor_schema(
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ),
+            cv.Optional(CONF_SAMPLE_RATE_ERROR): sensor.sensor_schema(
+                unit_of_measurement="ppm",
+                accuracy_decimals=2,
+                state_class=STATE_CLASS_MEASUREMENT,
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ),
+            cv.Optional(CONF_ONSETS): text_sensor.text_sensor_schema(),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on([PLATFORM_ESP32]),
@@ -123,5 +141,14 @@ async def to_code(config):
     if load_config := config.get(CONF_LOAD):
         sens = await sensor.new_sensor(load_config)
         cg.add(var.set_load_sensor(sens))
+
+    if config_ := config.get(CONF_SPECTRUM_TIME):
+        cg.add(var.set_spectrum_time_sensor(await text_sensor.new_text_sensor(config_)))
+    if config_ := config.get(CONF_CLOCK):
+        cg.add(var.set_clock_sensor(await text_sensor.new_text_sensor(config_)))
+    if config_ := config.get(CONF_SAMPLE_RATE_ERROR):
+        cg.add(var.set_rate_error_sensor(await sensor.new_sensor(config_)))
+    if config_ := config.get(CONF_ONSETS):
+        cg.add(var.set_onsets_sensor(await text_sensor.new_text_sensor(config_)))
 
     esp32.add_idf_component(name="espressif/esp-dsp", ref=ESP_DSP_VERSION)

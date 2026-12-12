@@ -46,6 +46,10 @@ existing Atom observations below do not establish performance of the PDM assembl
 | Spectrum rate | `eco`, `normal`, `fast` (below); `normal` after a boot and an hour after `fast` |
 | Octave 31.5 Hz to 16 kHz | ten sensors, the 1-minute Leq of each octave |
 | Spectrum load | how much of one core the spectrum worker uses |
+| Spectrum time | the frame index of the Spectrum beside it on the boards' shared clock; `unknown` without a clock (below) |
+| Onsets | the strongest hit per band since the last Spectrum, with its 10.7 ms step: `step,dB` four times (< 150 Hz, 150–800 Hz, 0.8–4 kHz, > 4 kHz) |
+| Clock | `tsf <access point BSSID>` while the board is on the shared clock, `none` otherwise (diagnostic) |
+| Sample rate error | the board's sample rate against the access point's clock, in ppm (diagnostic, every 10 s) |
 | Wi-Fi signal, Uptime, Connected AP (BSSID), Mic gain | diagnostics |
 | Restart, Safe mode boot | buttons |
 
@@ -624,7 +628,34 @@ this repository at the component's tag, so the `ref` in `external_components` is
 `tools/catalog_check.py` compares with the manifest's version. The band maths are in
 `spectrum_bands.h` with no ESPHome dependency, so `tests/test_audio_spectrum_bands.py` builds and
 checks them on the host. When the spectrum goes out (the profiles and the publish rule) is in
-`publish_policy.h`, host-tested the same way.
+`publish_policy.h`, the shared clock's line fits in `clock_fit.h`, the frame grid in `frame_grid.h`
+and the onset detector in `onsets.h`, all host-tested the same way.
+
+## One time line for all boards (SPEC-082 Amendment 2)
+
+Every Wi-Fi station keeps the timer of its access point (the TSF, in µs), corrected by the radio
+from each beacon. Boards on the **same access point (BSSID)** therefore share a clock with no
+message between them. The firmware pairs the TSF with its own timer every 100 ms and its sample
+count with its timer every 200 ms, and fits a line through each (10 s before the first use; the
+sample line runs through the callbacks that came on time, since a late one is never early). A
+roam, a restarted access point or a dropped audio buffer breaks a line: Clock reads `none` and the
+board is back after 10 s.
+
+With the clock, the spectrum worker cuts its frames on a **grid**: frame *k* ends at TSF
+*k* × 42 666.67 µs (one 2048-sample hop), within half a sample, on every board. Spectrum time names
+the frame (at `eco` and `normal`, the newest frame of the mean), so a consumer that joins the boards
+by Spectrum time compares the same 85 ms of sound everywhere instead of whatever arrived together.
+Onsets steps are quarter hops on the same grid: step *s* ends at *s* × 10 666.67 µs; a step of
+`-1` means no clock. Without a clock the worker cuts frames as before and Spectrum time is
+`unknown`.
+
+- **Mesh Wi-Fi:** each node is its own BSSID with its own TSF. Boards that should be compared pin
+  the same BSSID in their device file (`wifi: networks: - ssid: ... bssid: ...`); Connected AP
+  shows where each board is.
+- **What is measured, what is not:** the grid and the fits are host-tested
+  (`tests/fixtures/audio_spectrum/test_clock_grid.cpp`); how closely two boards' TSFs agree is not
+  measured yet (tens of µs reported elsewhere; inference). The bench in SPEC-082 Amendment 2 decides.
+- **Recorder:** Spectrum time and Onsets change with every Spectrum and are excluded like it.
 
 ## Limits
 

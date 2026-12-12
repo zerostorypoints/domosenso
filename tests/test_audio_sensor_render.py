@@ -183,8 +183,12 @@ def test_kids_room_apostrophe_slugs_to_kids_room(demo):
 def test_recorder_excludes_every_spectrum_and_the_alias(demo):
     excluded = demo["recorder"]["exclude"]["entities"]
     assert sorted(excluded) == [
+        "sensor.kids_room_audio_sensor_kids_room_onsets",
         "sensor.kids_room_audio_sensor_kids_room_spectrum",
+        "sensor.kids_room_audio_sensor_kids_room_spectrum_time",
+        "sensor.living_room_audio_sensor_living_room_onsets",
         "sensor.living_room_audio_sensor_living_room_spectrum",
+        "sensor.living_room_audio_sensor_living_room_spectrum_time",
         "sensor.music_spectrum",
     ]
 

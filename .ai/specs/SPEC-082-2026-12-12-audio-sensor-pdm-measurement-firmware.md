@@ -1,6 +1,6 @@
 # SPEC-082: Measurement firmware for the PDM audio-sensor board
 
-- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12.
+- **Status:** approved 2026-12-12 (the owner, in session). Amendments 1 and 2 (below): approved 2026-12-12.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room
   (SPEC-080). The owner approved a measuring plan: a pink-noise calibration with a reference
   microphone and REW (no firmware change), then recorded sweeps, which need this firmware. The end
@@ -407,10 +407,10 @@ connections once).
 
 ## Amendment 2 (one time line for all boards)
 
-- Status: draft 2026-12-12. Source: the owner, 2026-12-12: the boards' measurements must be
-  time-aligned, above all with five boards in one room; and a music-visualisation design session
-  that found what the room's live map cannot show today (listed under "Why", each a fact read from
-  the firmware or Home Assistant).
+- Status: approved 2026-12-12 (the owner, in session). Source: the owner, 2026-12-12: the boards'
+  measurements must be time-aligned, above all with five boards in one room; and a music-
+  visualisation design session that found what the room's live map cannot show today (listed under
+  "Why", each a fact read from the firmware or Home Assistant).
 - **Change:** the shared clock moves from "later" into this spec. Every board knows the same time
   to well under one millisecond; spectrum frames are cut on the same instants on every board and
   carry that time; captures start on the same sample instant. Parts 1c and "Not blocking the shared
@@ -487,6 +487,12 @@ per hop of 512 samples (10.7 ms) a **spectral flux** in four bands (< 150 Hz, 15
 index and, per band, the strongest flux peak since the last publish with its sub-frame offset
 (10.7 ms steps). Same clock, so a hit is placed on the shared time line on every board. Cost: four
 512-point FFTs per 42.7 ms on core 1 (about the cost of today's one 4096 FFT, inference).
+
+**Implemented 2026-12-12** (firmware, not flashed): the clock (`clock_fit.h`: the TSF line, and the
+sample line through the on-time callbacks), the grid (`frame_grid.h`), `Spectrum time`, `Clock`,
+`Sample rate error` and `Onsets` (`onsets.h`), host-tested. Onsets are published as `step,dB` per
+band, the step an absolute quarter-hop index on the grid (`-1` without a clock), which carries the
+grid index and the sub-frame offset in one number. Synchronous capture waits for Part 2.
 
 ### Bench (decides before the room)
 
