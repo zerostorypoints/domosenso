@@ -4302,3 +4302,15 @@ test("sound maps: no sensor is left out by itself, however far off the others", 
   assert.ok(!card._soundLive.includes("left out"));
   window.localStorage.clear();
 });
+
+test("sound maps: a dark theme draws the diverging maps' key in berlin", async () => {
+  window.localStorage.clear();
+  const { BERLIN } = await import("./lib/sound.js");
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const hass = audioHass([["a", -50], ["b", -44]]);
+  hass.themes = { darkMode: true };
+  const card = await make({ plan, layers: ["media"], sound_map: "effect" }, hass);
+  await settle();
+  assert.ok($(card, ".bar .legend .scale").getAttribute("style").includes(BERLIN[0]));
+  window.localStorage.clear();
+});

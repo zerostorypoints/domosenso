@@ -106,6 +106,8 @@ back to Home Assistant by `domosenso floorplan pull | push`.
   **Room effect** (each spot against the space's median sensor), **Bass** (the same up to 160 Hz),
   **Band** (one octave, 31.5 Hz to 16 kHz, chosen beside the map; 125 Hz by default) and **Tone**
   (bass, mids and treble as red, green and blue; grey where the balance is the space's). The map
+  On a dark theme Room effect, Bass and Band are drawn in Crameri's berlin (dark middle), on a light
+  one in ColorBrewer's RdBu (white middle). The map
   draws **zones**: each spot takes its nearest sensor's live value, the edges blended, and a spot
   far from every sensor fades. Nothing is modelled: what you see is what the sensors hear. Each
   sensor's marker shows its reading (`68 dB`) and ten live octave bars; one that has not reported

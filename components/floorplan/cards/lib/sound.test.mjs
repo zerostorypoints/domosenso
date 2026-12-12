@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  zoneGrid, zoneBlend, zoneValues, zoneTone,
+  zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale, BERLIN,
   PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
@@ -658,4 +658,25 @@ test("Room effect spans ±10 dB, as Bass and Band: a board 9 dB under the middle
   assert.equal(SOUND.effect.lo, -10);
   assert.equal(SOUND.effect.hi, 10);
   assert.equal(SOUND.effect.lo, SOUND.bass.lo);
+});
+
+// ---- Berlin on dark themes (the maintainer, 2026-12-12: the white middle glared on the black screen) ----
+
+const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+
+test("sound scale: on a dark theme the diverging maps use berlin — dark in the middle, light at both ends", () => {
+  for (const cls of ["effect", "bass", "band"]) {
+    const s = soundScale(cls, true);
+    assert.equal(s.ramp, BERLIN, cls);
+    assert.equal(s.lo, SOUND[cls].lo, "same scale, other colours");
+    assert.equal(soundScale(cls, true), s, "the same object each time (its colour table is kept)");
+  }
+  assert.ok(lum(BERLIN[(BERLIN.length - 1) / 2]) < 0.1, "the middle is near black");
+  assert.ok(lum(BERLIN[0]) > 0.5 && lum(BERLIN.at(-1)) > 0.5, "both ends light");
+});
+
+test("sound scale: a light theme keeps the diverging maps as they are; other maps never change", () => {
+  assert.equal(soundScale("effect", false), SOUND.effect);
+  assert.equal(soundScale("spl", true), SOUND.spl);
+  assert.equal(soundScale("tone", true), SOUND.tone);
 });

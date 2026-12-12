@@ -77,7 +77,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
-  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone } from "./lib/sound.js";
+  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -1130,7 +1130,7 @@ ${STYLE}
     if (map.cls === "lamps") return `<span class="legend">${esc(t(h, "card.floorplan.maps.lamps_legend"))}</span>`;
     if (SOUND[map.cls]) {
       // Sound maps: the scale, the fit and the notes (live, see _paintSound) and the hatch.
-      const s = SOUND[map.cls];
+      const s = soundScale(map.cls, this._dark);
       const end = (v) => `${s.relative && v > 0 ? "+" : ""}${s.relative && v < 0 ? "−" : ""}${Math.abs(v)} ${s.unit}`;
       const title = `${t(h, `card.floorplan.maps.${map.cls}`)}, ${t(h, "card.floorplan.maps.sound_legend")}`
         + (s.relative ? ` (0 = ${t(h, "card.floorplan.maps.average")})` : "");
@@ -1360,6 +1360,11 @@ ${STYLE}
   }
 
   // `wifi` is on unless false: the Wi-Fi tools and fields with it.
+  // The theme's dark mode: the diverging sound maps take berlin on it (soundScale).
+  get _dark() {
+    return !!this._hass?.themes?.darkMode;
+  }
+
   get _wifiOn() {
     return this._config.wifi !== false;
   }
@@ -2378,7 +2383,7 @@ ${STYLE}
       if (document.hidden || now - this._soundLast < SOUND_FRAME_MS) return;
       this._soundLast = now;
       this._soundReadings();
-      this._paintSound(SOUND[map.cls], map.cls);
+      this._paintSound(soundScale(map.cls, this._dark), map.cls);
     };
     this._soundFrame = requestAnimationFrame(step);
   }
@@ -2406,7 +2411,7 @@ ${STYLE}
     const svg = this._svg;
     const rect = this._rect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const view = `${cls} ${this._octave} ${this._view.x} ${this._view.y} ${this._view.w} ${this._view.h} ${rect.width}x${rect.height} ${dpr}`;
+    const view = `${cls} ${this._octave} ${this._dark ? "dark" : "light"} ${this._view.x} ${this._view.y} ${this._view.w} ${this._view.h} ${rect.width}x${rect.height} ${dpr}`;
     let moving = false;
     for (const room of this._sound.rooms) {
       if (!room.targets) continue;

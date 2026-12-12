@@ -19,7 +19,11 @@ export const THIRD_OCTAVE = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 2
 const A_WEIGHT = [-50.5, -44.7, -39.4, -34.6, -30.2, -26.2, -22.5, -19.1, -16.1, -13.4, -10.9, -8.6, -6.6, -4.8,
   -3.2, -1.9, -0.8, 0, 0.6, 1.0, 1.2, 1.3, 1.2, 1.0, 0.5, -0.1, -1.1, -2.5, -4.3, -6.6, -9.3];
 const ZERO = THIRD_OCTAVE.map(() => 0);
+// ColorBrewer's RdBu (7 classes): made for light paper, its near-white middle vanishes into the page.
 const DIVERGING = ["#2166ac", "#67a9cf", "#d1e5f0", "#f7f7f7", "#fddbc7", "#ef8a62", "#b2182b"];
+// Crameri's "berlin" (Scientific colour maps, perceptually uniform, colour-blind safe), sampled at nine
+// points: its near-black middle sinks into a dark card, so on a dark theme only the differences glow.
+export const BERLIN = ["#d5ddfa", "#7c9fc9", "#386b9b", "#1b344b", "#090606", "#45251c", "#89564a", "#b98b87", "#f7d0d5"];
 
 // Per map: the band weights (dB) and the fixed scale, so two evenings compare. `relative`: each spot
 // against the room's average level instead of absolute.
@@ -961,4 +965,15 @@ export function soundSpaces(polygons, groups, sensors) {
     out.get(key).sensors.push(s);
   }
   return [...out.values()];
+}
+
+// A map's scale for the theme: on a dark theme the diverging maps (Room effect, Bass, Band) take
+// berlin; every other map, and any map on a light theme, keeps its own. One object per map, so the
+// card's colour table for it is built once.
+const DARK = new Map();
+export function soundScale(cls, dark) {
+  const s = SOUND[cls];
+  if (!dark || !s || s.ramp !== DIVERGING) return s;
+  if (!DARK.has(cls)) DARK.set(cls, { ...s, ramp: BERLIN });
+  return DARK.get(cls);
 }
