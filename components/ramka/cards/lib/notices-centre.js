@@ -22,12 +22,13 @@
 // Everything from Home Assistant is written with textContent or as an attribute, never as markup.
 
 import {centreParts} from './notices.js';
-import {lineButtons, pageOf, pageLabel} from './notices-classic.js';
+import {lineButtons, pageOf, pageLabel, severityOf, SEVERITY_COLOURS} from './notices-classic.js';
 import {formatDate} from './i18n.js';
 
-const ALERT = '#ff6b5f', AMBER = '#ffb74d', WHITE = '#fff', DIM = '#9e9e9e';
-// The chip's severities; any other severity draws as critical, as the banner's colour does.
-const SEVERITIES = new Set(['info', 'warning', 'critical']);
+// The chip's colours are the pill's and the banner's (SEVERITY_COLOURS); any other severity draws as
+// critical (severityOf). DIM, the quiet and hidden lines' grey, is info's neutral.
+const {critical: ALERT, warning: AMBER, info: DIM} = SEVERITY_COLOURS;
+const WHITE = '#fff';
 const PARTS = ['active', 'quiet', 'hidden'];
 const RESPOND = {snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
 
@@ -115,7 +116,7 @@ const setText = (node, text) => { if (node.textContent !== text) node.textConten
 
 function updateLine(line, api, ctx, item, part) {
   const hass = api.hass(), config = api.config(), presses = api.presses;
-  const severity = SEVERITIES.has(item.notice?.severity) ? item.notice.severity : 'critical';
+  const severity = severityOf(item.notice?.severity);
   if (line.node.dataset.severity !== severity) line.node.dataset.severity = severity;
   if (item.icon) { if (line.icon.getAttribute('icon') !== item.icon) line.icon.setAttribute('icon', item.icon); }
   else line.icon.removeAttribute('icon');

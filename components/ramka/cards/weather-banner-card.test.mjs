@@ -7,6 +7,8 @@ beforeEach(() => forgetBanner());
 import {hass as base, NOW, THUNDER, WIND} from './testing/weather-fixtures.mjs';
 import {clearStrings, loadStrings} from './lib/notices.js';
 import {HUB, CO2, RED, STRINGS, stubFetch} from './testing/notices-fixtures.mjs';
+// CO₂ raised to interrupt: the notice banner, full width at the top.
+const CO2_BANNER = {...CO2, attention: 'interrupt', hub: {...CO2.hub, attention: 'interrupt'}};
 
 const MODE = 'input_select.ramka_mode';
 const AMBIENT = 'input_select.ramka_ambient';
@@ -214,11 +216,13 @@ test('replaced: with weather in the hub\'s strings the banner draws nothing', as
   assert.ok(weatherBanner(withHub([]), config));            // without the key: as today
 });
 
-test('beside: it stays, under the pill or the notice banner', async () => {
+// The notices pill sits at the top right since it covered the ambient page's title at the top left: the
+// weather banner (top left) no longer steps down under it. Under the full-width notice banner it does.
+test('beside: it stays, at 16 px beside the pill, under the notice banner', async () => {
   await strings({en: {'climate-air': STRINGS.en['climate-air']}});
   assert.ok(weatherBanner(withHub([CO2]), HUBBED));
   assert.equal(bannerTop(withHub([]), HUBBED), 16);
-  assert.equal(bannerTop(withHub([CO2]), HUBBED), 72);
+  assert.equal(bannerTop(withHub([CO2]), HUBBED), 16);
   assert.equal(bannerTop(withHub([RED, CO2]), HUBBED), 96);
   assert.equal(bannerTop(withHub([CO2], {mode: 'controls'}), HUBBED), 16);
 });
@@ -229,12 +233,12 @@ test('the card sets its top from the place, and redraws when the strings arrive'
   const el = document.createElement('weather-banner-card');
   el.setConfig(HUBBED);
   document.body.append(el);
-  el.hass = withHub([CO2]);
+  el.hass = withHub([CO2_BANNER]);
   const host = el.layer.host;
   assert.equal(host.style.top, '16px');
   await loadStrings('/local/domosenso/notices/en.json', 7);
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(host.style.top, '72px');
+  assert.equal(host.style.top, '96px');
   back();
   el.remove();
 });
@@ -306,8 +310,8 @@ test('a setConfig that drops notices puts the top back', async () => {
   const el = document.createElement('weather-banner-card');
   el.setConfig(HUBBED);
   document.body.append(el);
-  el.hass = withHub([CO2]);
-  assert.equal(el.layer.host.style.top, '72px');
+  el.hass = withHub([CO2_BANNER]);
+  assert.equal(el.layer.host.style.top, '96px');
   el.setConfig(config);
   assert.equal(el.layer.host.style.top, '');
   el.remove();

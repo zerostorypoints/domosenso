@@ -156,3 +156,25 @@ test("every kind the catalog declares has its own icon; the watchdog's are these
   const items = centreParts(ctxOf([n("watchdog.battery_low/device:sensor.hall_battery", "glance")])).active;
   assert.equal(items[0].icon, "mdi:battery-alert-variant-outline");
 });
+// Found on a real dashboard: "sensor 10" stood before "sensor 2". Lines of one kind at the same level
+// and severity read in natural order, in the card's language; the hub's order of everything else
+// (part, level, severity, which kind stands where) is kept.
+test("lines of one kind in natural order; the hub's order otherwise", async () => {
+  await load();
+  const titled = (id, title, attention = "glance", extra = {}) => ({ ...n(id, attention), text: { title }, severity: "warning", ...extra });
+  const s10 = titled("watchdog.unavailable/sensor_10", "Sensor 10 is unavailable");
+  const s2 = titled("watchdog.unavailable/sensor_2", "sensor 2 is unavailable");
+  const s1 = titled("watchdog.unavailable/sensor_1", "Sensor 1 is unavailable");
+  const loud = titled("watchdog.unavailable/sensor_9", "Sensor 9 is unavailable", "glance", { severity: "critical" });
+  const co2 = titled("climate-air.co2_high/room:hall", "CO₂ is high in Hall");
+  const q10 = titled("plants.dry/plant:10", "Plant 10", "silent"), q3 = titled("plants.dry/plant:3", "Plant 3", "silent");
+  const { active, quiet } = centreParts(ctxOf([loud, s10, co2, s2, s1, q10, q3]));
+  assert.deepEqual(active.map((i) => i.title),
+    ["Sensor 9 is unavailable", "Sensor 1 is unavailable", "CO₂ is high in Hall", "sensor 2 is unavailable", "Sensor 10 is unavailable"]);
+  assert.deepEqual(quiet.map((i) => i.title), ["Plant 3", "Plant 10"]);
+  // Another level of the same kind keeps its place. The pill, the banner and the full screen show the
+  // hub's first notice of their level: the ladder keeps the hub's order.
+  const up = titled("watchdog.unavailable/sensor_0", "Sensor 0 is unavailable", "interrupt");
+  assert.deepEqual(ladder(ctxOf([up, s10, s2])).pill.map((i) => i.title), ["Sensor 10 is unavailable", "sensor 2 is unavailable"]);
+  assert.equal(centreParts(ctxOf([up, s10, s2])).active[0].title, "Sensor 0 is unavailable");
+});

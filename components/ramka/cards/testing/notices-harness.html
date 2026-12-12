@@ -9,7 +9,7 @@
   (cases classic-<state>-<W>x<H>). Serve the repository root over http (ES modules) and open
     components/ramka/cards/testing/notices-harness.html?state=<state>[&size=<W>x<H>][&notices_strings=<path>]
   A black page of the window's size with a block standing for the ambient page (a page title at the top
-  left, as the real ambient pages have, and a clock); in it the real
+  left, .page .title, where the real ambient pages have theirs, and a clock); in it the real
   notices-card, weather-banner-card, weather-warnings-card and timer-status-card over a fake hass
   (testing/notices-fixtures.mjs, testing/weather-fixtures.mjs), with the dashboard's config keys.
   Stand-ins: the HiFiSync music view (a body div with data-ramka-hifisync at LAYERS.music, its logo at
@@ -28,7 +28,10 @@
   title: "OK", or "ERR: ..." for a logged error, the strings or a notices layer missing, an element the
   state names that is not the topmost at its point (document.elementFromPoint, followed into shadow
   roots; a pair of layers is hit-tested at a point both cover), an element that must be hidden and
-  shows or is missing, a weather card showing where the hub's strings cover weather, a pill or notice
+  shows or is missing, the page title covered by the pill (it must not be: the pill is at the top right)
+  or not covered by the notice banner (it is, by design: full width at the top), the pill shown on the
+  controls, the pill and the weather banner overlapping or less than 16 px apart with both at their
+  longest (beside), the pill not growing leftwards from 16 px off the right edge, a weather card showing where the hub's strings cover weather, a pill or notice
   banner that is not opaque (the page title or the music logo under it would show through), a notices
   button that is not 44 px wide, a centre that is not opaque, whose line rests in the bottom 72 px at
   rest or once scrolled to its end, whose Close is not topmost at rest and at the end, or whose scroll
@@ -281,7 +284,7 @@
     const weatherButton = warnings.shadowRoot.querySelector(".open");
     const timerVeil = timerLayer?.shadowRoot?.querySelector(".veil");
     const music = document.querySelector("[data-ramka-hifisync]"), shield = document.querySelector("[data-ramka-shield]");
-    const clock = page.querySelector(".clock");
+    const clock = page.querySelector(".clock"), title = page.querySelector(".title");
     const mid = [W / 2, H / 2];
     const isCentre = state.startsWith("centre");
 
@@ -299,7 +302,9 @@
     } else if (state === "one" || state === "many") {
       top("the top layer's pill", pill);
       hidden(".banner", banner);
+      top("the page title beside the pill", title);
     } else if (state === "button-none") {
+      hidden(".pill on the controls", pill);
       top("notices-card's button", button);
       wide44("notices-card's button", button);
       if (button?.classList.contains("alert")) out.push("the button is .alert with no notice");
@@ -350,6 +355,8 @@
     } else if (state === "banner" || state === "banner-music") {
       top("the top layer's banner", banner);
       hidden(".pill", pill);
+      // The notice banner covers the page title: full width at the top, by design.
+      over("the notice banner over the page title", banner, title);
       if (state === "banner-music") {
         top("the music view at the screen's centre", music, mid);
       }
@@ -386,15 +393,35 @@
     } else if (state === "beside") {
       top("the top layer's pill", pill);
       top("the weather banner", weatherBanner);
-      topPx("the weather banner", weatherBanner, 72);
+      // The pill at the top right, the weather banner at the top left: no step down beside the pill.
+      topPx("the weather banner", weatherBanner, 16);
       apart("the pill and the weather banner", pill, weatherBanner);
+      // Both at their longest (each at most half the screen less 32 px): still apart, at least 16 px
+      // between them, the pill grown leftwards from 16 px off the right edge. The texts are put back
+      // for the screenshot.
+      const pillText = pill?.querySelector(".text"), weatherText = weatherBanner?.querySelector("span");
+      if (pillText && weatherText) {
+        const was = [pillText.textContent, weatherText.textContent];
+        const LONGEST = "Living room CO₂ 1420 ppm, the window has been closed since the morning and nobody is home";
+        pillText.textContent = LONGEST;
+        weatherText.textContent = `Orange warning: Thunderstorm with hail and gusts up to 110 km/h · until 22:00 · +2`;
+        apart("the pill and the weather banner at their longest", pill, weatherBanner);
+        const p = pill.getBoundingClientRect(), w = weatherBanner.getBoundingClientRect();
+        if (p.left - w.right < 16 - 0.5) out.push(`the pill and the weather banner at their longest: ${Math.round(p.left - w.right)} px apart, not 16`);
+        if (Math.abs(p.right - (W - 16)) > 1) out.push(`the longest pill ends ${Math.round(W - p.right)} px from the right edge, not 16`);
+        if (p.width < W / 2 - 32 - 1) out.push(`the longest pill is ${Math.round(p.width)} px wide, not its max ${Math.round(W / 2 - 32)}`);
+        [pillText.textContent, weatherText.textContent] = was;
+      }
     } else if (state === "beside-banner") {
       top("the top layer's banner", banner);
       hidden(".pill", pill);
+      over("the notice banner over the page title", banner, title);
       top("the weather banner", weatherBanner);
       topPx("the weather banner", weatherBanner, 96);
       apart("the notice banner and the weather banner", banner, weatherBanner);
     } else if (state === "beside-controls") {
+      // The pill is the ambient pages', the two buttons the controls': at the top right they never meet.
+      hidden(".pill on the controls", pill);
       top("weather-warnings-card's button", weatherButton);
       top("notices-card's compact button", button);
       wide44("notices-card's button", button);
@@ -404,6 +431,13 @@
       topPx("the weather banner", weatherBanner, 16);
       for (const n of ["top", "centre", "alarm"]) for (const el of layer(n)?.shadowRoot?.children ?? []) if (el.localName !== "style") hidden(`${n} layer's ${name(el)}`, el);
       hidden("notices-card's button", button);
+    }
+
+    // Wherever the pill shows, it leaves the page title alone: not over its centre, no overlap.
+    if (shown(pill)) {
+      const hit = hitAt(...centreOf(title));
+      if (within(hit, pill)) out.push("the pill covers the page title's centre");
+      apart("the pill and the page title", pill, title);
     }
 
     // The pill and the notice banner are opaque: the page title and the music view's logo under them

@@ -25,7 +25,9 @@
 // music view, the tap shield and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state>
 // one of CLASSIC_STATES. Each fails when an element its state names is not the topmost at its point
 // (every pair of layers that can meet, hit-tested where both cover), an element that must be hidden
-// shows or is missing, the pill or the notice banner is not opaque, the notices button is not the
+// shows or is missing, the pill covers the page title's stand-in or shows on the controls, the notice
+// banner does not cover that title, the pill and the weather banner at their longest stand less than
+// 16 px apart (beside), the pill or the notice banner is not opaque, the notices button is not the
 // compact 44 px one, a centre line rests in the bottom 72 px, the centre's Close is not topmost at rest
 // and scrolled to the end, its scroll cue is wrong, a text is cut off (sideways without an
 // ellipsis, at the bottom, or past the screen's edge), a button is under 44 px high, or the page

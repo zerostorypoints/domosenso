@@ -4,6 +4,7 @@ import "./testing/dom-env.mjs";
 import "./notices-card.js";
 import { clearStrings, loadStrings } from "./lib/notices.js";
 import { LAYERS } from "./lib/layers.js";
+import { SEVERITY_COLOURS, severityColour } from "./lib/notices-classic.js";
 import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "./testing/notices-fixtures.mjs";
 
 let restore;
@@ -889,4 +890,40 @@ test("an outage keeps no alarm that was acknowledged, and none for a hub absent 
   const never = mountAlarm(hass({ notices: [SMOKE] }));
   never.hass = outage();
   assert.equal(veilShown(never), false);
+});
+
+// Found on a real dashboard: the pill at the top left covered the ambient page's title. It sits at the
+// top right; it shows only on the ambient pages and the notices and weather buttons only on the
+// controls, so they never meet. A long text still ends in an ellipsis, the pill growing leftwards.
+test("the pill sits at the top right, at most half the screen wide, its text ending in an ellipsis", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [CO2] }));
+  const css = card.top.querySelector("style").textContent;
+  const rule = css.match(/\.pill\{([^}]*)\}/)[1];
+  assert.match(rule, /(^|;)top:16px(;|$)/);
+  assert.match(rule, /(^|;)right:16px(;|$)/);
+  assert.doesNotMatch(rule, /(^|;)\s*left:/);
+  assert.match(rule, /max-width:calc\(50vw - 32px\)/);
+  assert.match(css.match(/\.pill \.text\{([^}]*)\}/)[1], /text-overflow:ellipsis/);
+});
+test("the pill's outline and icon take the severity's colour, the highest of several", async () => {
+  await loaded();
+  const LOUD = { ...DRY, id: "plants.dry/plant:ivy", severity: "critical" };
+  const colour = (notices) => { const card = mount(hass({ notices })); const c = card.top.querySelector(".pill").style.color; document.body.replaceChildren(); return c; };
+  assert.deepEqual([colour([DRY]), colour([CO2, DRY]), colour([DRY, LOUD])], [SEVERITY_COLOURS.info, SEVERITY_COLOURS.warning, SEVERITY_COLOURS.critical]);
+  // The text stays white on black whatever the severity.
+  const card = mount(hass({ notices: [DRY] }));
+  assert.match(card.top.querySelector("style").textContent.match(/\.pill \.text\{([^}]*)\}/)[1], /color:#fff/);
+});
+test("the banner and the centre's chip use the same table as the pill", async () => {
+  await loaded();
+  for (const severity of ["info", "warning", "critical", "dire"]) {
+    const card = mount(hass({ notices: [{ ...RED, severity }] }));
+    assert.equal(card.top.querySelector(".banner").style.color, severityColour(severity), severity);
+    document.body.replaceChildren();
+  }
+  const card = await open(hass({ mode: "controls", notices: [CO2] }));
+  const css = card.centre.querySelector("style").textContent;
+  assert.match(css, new RegExp(`\\.chip\\{[^}]*color:${SEVERITY_COLOURS.info}`));
+  for (const s of ["warning", "critical"]) assert.match(css, new RegExp(`\\.line\\[data-severity="${s}"\\] \\.chip\\{[^}]*color:${SEVERITY_COLOURS[s]}`), s);
 });

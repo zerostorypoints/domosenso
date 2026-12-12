@@ -8,8 +8,13 @@
 //   syncStrings(ctx, done)                    loads the strings of hubStrings(ctx); done() once when a load ends
 //                                             (pass one stable done per card)
 //   modeOf(hass, config) -> string|null       the state of config.mode
+//   SEVERITY_COLOURS                          {info, warning, critical}: the one table of a notice's colour by
+//                                             severity, for the pill, the banner and the centre's chip
+//   severityOf(severity) -> string            "info" | "warning" | "critical"; any other value: "critical"
+//   severityColour(severity) -> string        SEVERITY_COLOURS[severityOf(severity)]
 //   topPlace(ctx, hass, config)               "none" | "pill" | "banner": what the top layer shows
-//   pillView(ctx, hass, config)               null | {icon, text, count}
+//   pillView(ctx, hass, config)               null | {icon, text, count, severity}: severity the notice's, or
+//                                             the highest (severityOf) among several
 //   bannerView(ctx, hass, config)             null | {item, more, page}: the first notice at `interrupt`,
 //                                             the count of the other active ones (banner and pill), its
 //                                             page when this screen has it (pageOf), else null
@@ -55,6 +60,13 @@ export const SOUND_SECONDS = 300;
 
 const GONE = new Set(['unknown', 'unavailable']);
 
+// A notice's colour by its severity: info neutral, warning amber, critical red. A severity the card
+// does not know draws as critical: a notice the card cannot place is not made to look harmless.
+export const SEVERITY_COLOURS = Object.freeze({info: '#9e9e9e', warning: '#ffb74d', critical: '#ff6b5f'});
+const RANK = ['info', 'warning', 'critical'];
+export const severityOf = (severity) => (typeof severity === 'string' && Object.hasOwn(SEVERITY_COLOURS, severity) ? severity : 'critical');
+export const severityColour = (severity) => SEVERITY_COLOURS[severityOf(severity)];
+
 export function classicCtx(hass, config = {}) {
   return {
     hass,
@@ -90,8 +102,9 @@ export function topPlace(ctx, hass, config = {}) {
 export function pillView(ctx, hass, config = {}) {
   if (topPlace(ctx, hass, config) !== 'pill') return null;
   const {pill} = ladder(ctx);
-  if (pill.length === 1) return {icon: pill[0].icon, text: pill[0].label, count: 1};
-  return {icon: 'mdi:alert', text: ctx.t('card.notices.alerts', {count: pill.length}), count: pill.length};
+  const severity = RANK[Math.max(...pill.map((i) => RANK.indexOf(severityOf(i.notice?.severity))))];
+  if (pill.length === 1) return {icon: pill[0].icon, text: pill[0].label, count: 1, severity};
+  return {icon: 'mdi:alert', text: ctx.t('card.notices.alerts', {count: pill.length}), count: pill.length, severity};
 }
 
 export function bannerView(ctx, hass, config = {}) {

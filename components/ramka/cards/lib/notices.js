@@ -16,9 +16,12 @@
 //   hubMode(ctx) -> boolean                             the hub's state, a numeric kinds_index, the strings
 //   hubOutage(ctx) -> boolean                           the hub's entity is there with state unavailable or unknown
 //   textOf(strings, notice, which) -> string            which: "short" | "title" | "body"
-//   centreParts(ctx) -> {active, quiet, hidden}         Item[] each, in the hub's order; active ends with
-//                                                       the kept legacy items (below)
-//   hubItems(ctx) -> Item[]                             the pill's: centreParts(ctx).active
+//   centreParts(ctx) -> {active, quiet, hidden}         Item[] each, in the hub's order, but lines of one
+//                                                       kind at one level and severity in natural order of
+//                                                       their title (naturalOrder); active ends with the
+//                                                       kept legacy items (below)
+//   hubItems(ctx) -> Item[]                             the pill's: the active part in the hub's order (the
+//                                                       first notice of a level is the hub's first)
 //   attentionSensorItems(ctx) -> object[]               the attention sensor's items, in the order they started
 //   legacyFamily(key) -> string|null                    the component whose producer stands for a legacy item
 //   coveredFamilies(strings) -> Set<string>             the families whose owner has an entry in the strings
@@ -26,6 +29,7 @@
 //   attentionOf(item) -> "silent"|"glance"|"interrupt"|"alarm"   the hub's level; a notice without it, or an
 //                                                       unknown value, counts as glance (SPEC-080)
 //   ladder(ctx) -> {alarm, banner, pill}                the active hub items by level, in the hub's order
+//                                                       (hubItems; not the centre's natural order)
 //   canRestore(ctx) -> boolean                          the hub offers `restore` (hub 0.1.0 does not)
 //   weatherPlace(ctx) -> "legacy"|"beside"|"replaced"   where the weather cards stand next to the notices
 //   KIND_ICONS                                          {kind: mdi icon}, one for every kind of the catalog
@@ -214,7 +218,33 @@ function itemOf(strings, n) {
   };
 }
 
-export function centreParts(ctx) {
+// The hub orders by level, severity and start, so "Sensor 10" can stand before "Sensor 2". Within one
+// part, the places held by lines of one kind at one level and severity keep holding such lines, now in
+// natural order of their title ("2" before "10"; Intl.Collator, numeric, in the card's language); every
+// other line keeps its place. A sort that keeps equal titles in the hub's order.
+function naturalOrder(items, lang) {
+  let collator;
+  try { collator = new Intl.Collator(lang || undefined, { numeric: true, sensitivity: "base" }); }
+  catch { collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }); }
+  const groups = new Map();
+  items.forEach((item, at) => {
+    const n = item.notice;
+    if (!n) return;
+    const key = JSON.stringify([n.kind ?? null, attentionOf(item), n.severity ?? null]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(at);
+  });
+  const out = [...items];
+  for (const places of groups.values()) {
+    if (places.length < 2) continue;
+    const sorted = places.map((at) => items[at]).sort((a, b) => collator.compare(a.title ?? "", b.title ?? ""));
+    places.forEach((at, k) => { out[at] = sorted[k]; });
+  }
+  return out;
+}
+
+// The three parts in the hub's order, the kept legacy items at the end of the active one.
+function hubParts(ctx) {
   const parts = { active: [], quiet: [], hidden: [] };
   if (!hubMode(ctx)) return parts;
   const s = hubState(ctx);
@@ -233,7 +263,15 @@ export function centreParts(ctx) {
   return parts;
 }
 
-export const hubItems = (ctx) => centreParts(ctx).active;
+// The centre's lines: the hub's parts, lines of one kind in natural order (the legacy items, which
+// have no kind, keep their places at the end).
+export function centreParts(ctx) {
+  const parts = hubParts(ctx);
+  for (const p of ["active", "quiet", "hidden"]) parts[p] = naturalOrder(parts[p], ctx?.lang);
+  return parts;
+}
+
+export const hubItems = (ctx) => hubParts(ctx).active;
 
 // The level of an item: the hub's attention, else the notice's own; absent or unknown is glance.
 export function attentionOf(item) {

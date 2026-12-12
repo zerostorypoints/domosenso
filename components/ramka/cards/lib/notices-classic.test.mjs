@@ -1,7 +1,7 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { clearStrings, loadStrings, centreParts } from "./notices.js";
-import { classicCtx, topPlace, pillView, bannerView, buttonView, alarmView, syncStrings, lineButtons, pageOf, pageLabel, watched, pressesOf, pressStore, PRESS_MS, SAY_MS, SOUND_SECONDS } from "./notices-classic.js";
+import { classicCtx, severityOf, severityColour, SEVERITY_COLOURS, topPlace, pillView, bannerView, buttonView, alarmView, syncStrings, lineButtons, pageOf, pageLabel, watched, pressesOf, pressStore, PRESS_MS, SAY_MS, SOUND_SECONDS } from "./notices-classic.js";
 import { CONFIG, CO2, DRY, RED, SMOKE, STRINGS, hass, stubFetch } from "../testing/notices-fixtures.mjs";
 
 let restore;
@@ -18,8 +18,22 @@ test("classicCtx carries the hub keys, the language and the surface", () => {
 test("the pill: nothing, one notice by its short text, several by their count", async () => {
   await loaded();
   assert.equal(view(pillView, hass()), null);
-  assert.deepEqual(view(pillView, hass({ notices: [CO2] })), { icon: "mdi:molecule-co2", text: "Living room CO₂ 1420", count: 1 });
-  assert.deepEqual(view(pillView, hass({ notices: [CO2, DRY] })), { icon: "mdi:alert", text: "2 alerts", count: 2 });
+  assert.deepEqual(view(pillView, hass({ notices: [CO2] })), { icon: "mdi:molecule-co2", text: "Living room CO₂ 1420", count: 1, severity: "warning" });
+  assert.deepEqual(view(pillView, hass({ notices: [CO2, DRY] })), { icon: "mdi:alert", text: "2 alerts", count: 2, severity: "warning" });
+});
+// Found on a real dashboard: the pill was red for an info notice. Its outline and icon follow the
+// severity as the centre's chip and the banner do, from one table; several: the highest among them.
+test("one table of severity colours: info neutral, warning amber, critical red, anything else critical", () => {
+  assert.deepEqual(SEVERITY_COLOURS, { info: "#9e9e9e", warning: "#ffb74d", critical: "#ff6b5f" });
+  assert.deepEqual(["info", "warning", "critical", "dire", "constructor", undefined].map(severityOf), ["info", "warning", "critical", "critical", "critical", "critical"]);
+  assert.deepEqual(["info", "warning", "critical", "toString"].map(severityColour), ["#9e9e9e", "#ffb74d", "#ff6b5f", "#ff6b5f"]);
+});
+test("the pill's severity: its notice's, or the highest of several", async () => {
+  await loaded();
+  const sev = (notices) => view(pillView, hass({ notices })).severity;
+  const LOUD = { ...DRY, id: "plants.dry/plant:ivy", severity: "critical" };
+  assert.deepEqual([sev([DRY]), sev([DRY, CO2]), sev([CO2, DRY]), sev([DRY, CO2, LOUD]), sev([{ ...DRY, severity: "dire" }])],
+    ["info", "warning", "warning", "critical", "critical"]);
 });
 test("the pill is the ambient pages' and gives way to the banner", async () => {
   await loaded();

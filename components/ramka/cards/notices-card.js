@@ -2,7 +2,8 @@
 // notices show. Rendered once, in the dashboard's first section; it takes no row (position: fixed).
 //
 //   - Pill: on the ambient pages (mode `ambient`) while a notice at attention `glance` is active and
-//     none at `interrupt`: top left, one notice by its icon and short text, several as "N alerts".
+//     none at `interrupt`: top right, one notice by its icon and short text, several as "N alerts";
+//     outlined in the severity's colour (several: the highest; lib/notices-classic.js severityColour).
 //     A tap runs `keep` (the controls come up) and asks for the centre.
 //   - Banner: on the ambient pages while a notice at attention `interrupt` is active, instead of the pill:
 //     full width at the top (72 px), opaque black, bordered in the notice's severity colour: its icon, title and body,
@@ -68,7 +69,7 @@
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 
 import {LAYERS} from './lib/layers.js';
-import {classicCtx, syncStrings, pillView, bannerView, alarmView, buttonView, modeOf, pressesOf, pressStore, pageLabel, watched, t, SOUND_SECONDS} from './lib/notices-classic.js';
+import {classicCtx, syncStrings, severityColour, pillView, bannerView, alarmView, buttonView, modeOf, pressesOf, pressStore, pageLabel, watched, t, SOUND_SECONDS} from './lib/notices-classic.js';
 import {centreParts, hubMode, hubOutage, hubStrings, stringsNow, respond} from './lib/notices.js';
 import {centreOf, whenText} from './lib/notices-centre.js';
 import {TimerBrowserSound} from './timer-browser-sound.js';
@@ -79,9 +80,6 @@ const WAIT_MS = 3000;
 const GREY = 'var(--secondary-text-color,#9e9e9e)';
 // The pill's and the banner's text on their opaque black: pinned, whatever Home Assistant's theme.
 const WHITE = '#fff', DIM = '#9e9e9e';
-// The banner's border and icon by the notice's severity; any other severity: the alert colour.
-const SEVERITY = {critical: ALERT, warning: '#ffb74d', info: '#64b5f6'};
-const severityColour = (severity) => (typeof severity === 'string' && Object.hasOwn(SEVERITY, severity) ? SEVERITY[severity] : ALERT);
 // The presses of every notices card on the page: a rebuilt dashboard's new card sees the old one's.
 const PRESSES = pressStore();
 // The property of a notices layer that names the card which created it.
@@ -92,9 +90,13 @@ let owner = null;
 // The page's sound, made when a card first needs it.
 let pageSound = null;
 
+// The pill at the top right: the ambient pages' title is at the top left. It shows on the ambient pages
+// only, the notices button and the weather warnings button (also top right) on the controls only, so
+// they never meet. At most half the screen wide less 32 px, as the weather banner at the top left: the
+// two keep at least 32 px apart. A long text grows it leftwards and ends in an ellipsis.
 const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
-  .pill{pointer-events:auto;position:fixed;top:16px;left:16px;min-height:44px;max-width:calc(50vw - 32px);
+  .pill{pointer-events:auto;position:fixed;top:16px;right:16px;min-height:44px;max-width:calc(50vw - 32px);
     box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;
     background:#000;border:2px solid currentColor;color:${ALERT};
     font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden}
@@ -501,6 +503,8 @@ class NoticesCard extends HTMLElement {
     const p = hass ? pillView(ctx, hass, this._config) : null;
     pill.hidden = !p;
     if (!p) return;
+    // The outline and the icon in the severity's colour (several: the highest); the text stays white.
+    pill.style.color = severityColour(p.severity);
     pill.querySelector('ha-icon').setAttribute('icon', p.icon);
     pill.querySelector('.text').textContent = p.text;
     const count = pill.querySelector('.count');
