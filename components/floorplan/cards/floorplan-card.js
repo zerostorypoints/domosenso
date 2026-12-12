@@ -81,7 +81,7 @@ import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, pain
   octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale,
   soundDots, fitBands, LIVE_BASS, THIRD_OCTAVE } from "./lib/sound.js";
 import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
-  share, dbOf } from "./lib/live.js";
+  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -137,7 +137,6 @@ const GRIDS = new Map();           // sound zone grids by their inputs, for the 
 const DOTS = new Map();            // the Live map's dots by their inputs, for the page's lifetime
 const LIVE_DOT_ALPHA = 0.92;       // the Live map's dots: one opacity, never changing (no flashing)
 const HIT_S = 0.7;                 // a hit ring's life, seconds
-const RING_FULL_DB = 92;           // a sensor's ring at its largest
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
 const PHONE_APART_M = 4;           // at least this far apart; a phone walk is coarser than the laptop's 2 m grid
@@ -2548,6 +2547,14 @@ ${STYLE}
           : Math.max(tgt, v - dt * (reduce ? 3 : BALLISTICS.rings.fall));
       });
 
+      // The scale follows the room's own levels (lib/live.js Reference): the bass for the dots, the
+      // mids and treble for the lobes, everything for the rings.
+      let bass = 0;
+      let upper = 0;
+      for (let b = 0; b < THIRD_OCTAVE.length; b++) (b < LIVE_BASS ? (bass += live.dotDisp[b]) : (upper += live.lobeDisp[b]));
+      const dotFull = fullAt("dots", live.dotRef.push(dbOf(bass), dt));
+      const lobeFull = fullAt("lobes", live.lobeRef.push(dbOf(upper), dt));
+      const ringFull = fullAt("rings", live.ringRef.push(Math.max(...live.ringDisp), dt));
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
       ctx.save();
       if (room.path) ctx.clip(room.path);
@@ -2562,7 +2569,7 @@ ${STYLE}
         for (let k = 0; k < n; k++) {
           let sum = 0;
           for (let b = 0; b < LIVE_BASS; b++) sum += (e[b] = live.dotDisp[b] * pattern[k * LIVE_BASS + b]);
-          const r = liveDotRadius(sum, rMax);
+          const r = liveDotRadius(sum, rMax, dotFull);
           if (r < floor) continue;
           const c = Math.round(noteCentroid(e) * (notes.length - 1));
           if (c !== last) {
@@ -2575,7 +2582,7 @@ ${STYLE}
         }
         ctx.globalAlpha = 1;
         // The speakers: their mids and treble by direction, from the speaker into the room.
-        const reach = lobe(live.lobeDisp);
+        const reach = lobe(live.lobeDisp, 45, LOBE_REACH_M, lobeFull);
         ctx.fillStyle = rgba(scheme.fill, Math.min(1, scheme.fillAlpha * 1.6));
         ctx.strokeStyle = rgba(scheme.high, 1);
         ctx.lineWidth = 2 * px;
@@ -2600,7 +2607,7 @@ ${STYLE}
       ctx.lineWidth = 2 * px;
       room.sensors.forEach((sensor, i) => {
         if (!room.frames?.[i]) return;
-        const k = share(live.ringDisp[i], RING_FULL_DB);
+        const k = share(live.ringDisp[i], ringFull);
         ctx.beginPath();
         ctx.arc(sensor.at[0], sensor.at[1], 0.12 + 0.42 * Math.sqrt(k), 0, 2 * Math.PI);
         ctx.stroke();
@@ -2637,7 +2644,8 @@ ${STYLE}
     const nb = THIRD_OCTAVE.length;
     const quiet = () => new Float64Array(nb).fill(1);
     room.live = { dots, target: quiet(), dotDisp: quiet(), lobeDisp: quiet(), activity: new ActivityMeter(),
-      hits: room.sensors.map(() => new HitMeter()), ringTarget: room.sensors.map(() => 0), ringDisp: room.sensors.map(() => 0), rings: [] };
+      hits: room.sensors.map(() => new HitMeter()),
+      dotRef: new Reference(), lobeRef: new Reference(), ringRef: new Reference(), ringTarget: room.sensors.map(() => 0), ringDisp: room.sensors.map(() => 0), rings: [] };
     return room.live;
   }
 
@@ -2657,10 +2665,10 @@ ${STYLE}
 
   // The notes' 33 colours as CSS, made again when the scheme's ends change.
   _liveNotes(scheme) {
-    const key = `${scheme.low}|${scheme.high}`;
+    const key = `${scheme.low}|${scheme.high}|${scheme.field}`;
     if (this._liveNotesKey !== key) {
       this._liveNotesKey = key;
-      this._liveNotesNow = noteScale(scheme.low, scheme.high).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+      this._liveNotesNow = readable(noteScale(scheme.low, scheme.high), scheme.field).map(([r, g, b]) => `rgb(${r},${g},${b})`);
     }
     return this._liveNotesNow;
   }

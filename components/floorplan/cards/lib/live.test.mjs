@@ -182,3 +182,33 @@ test("hits: a sharp rise in the mids and treble, at most one per 250 ms", () => 
   assert.equal(m.push(flat(76), (t += 85)), 0, "too soon after the last");
   assert.equal(new HitMeter().push(flat(20), 0), 0);
 });
+
+test("the scale follows the room partly and slowly: visible at 66 dB, dynamics kept", async () => {
+  const { Reference, SCALE, fullAt } = await import("./live.js");
+  const settled = (db) => {
+    const ref = new Reference();
+    for (let t = 0; t < 60; t += 0.04) ref.push(db, 0.04);
+    return dotRadius(10 ** (db / 10), 1, fullAt("dots", ref.db));
+  };
+  assert.ok(settled(66) > 0.3, "a living room at 66 dB shows its dots");
+  assert.ok(settled(88) > settled(73) + 0.2, "a loud passage stays larger than a calm one, settled");
+  const ref = new Reference();
+  for (let t = 0; t < 30; t += 0.04) ref.push(66, 0.04);
+  ref.push(78, 0.04);
+  assert.ok(ref.db < 67, "a jump moves the scale only a little at once");
+  assert.ok(dotRadius(10 ** 7.8, 1, fullAt("dots", ref.db)) > 0.9, "so the loud passage fills the dots");
+  const quiet = new Reference();
+  quiet.push(20, 0.04);
+  assert.equal(quiet.db, SCALE.floor, "silence keeps the floor");
+});
+
+test("the notes stay readable on a light field and on a dark one", async () => {
+  const { readable } = await import("./live.js");
+  const pale = [240, 220, 210];
+  const [onLight] = readable([pale], [250, 246, 246]);
+  assert.ok(toLch(onLight).L < toLch([250, 246, 246]).L - 0.29);
+  const [dark] = readable([[30, 30, 60]], [13, 20, 32]);
+  assert.ok(toLch(dark).L > toLch([13, 20, 32]).L + 0.29);
+  const [kept] = readable([[255, 136, 0]], [13, 20, 32]);
+  assert.deepEqual(kept, [255, 136, 0]);
+});

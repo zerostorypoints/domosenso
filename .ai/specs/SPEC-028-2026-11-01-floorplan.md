@@ -1110,6 +1110,13 @@ glance).
     rise above 400 Hz (dB summed over the bands, frame to frame) above 1.7 times its running mean
     plus 8 dB, the board louder than 45 dB, at most one per 250 ms, adds a still ring (0.7 s, fading, not moving outwards), only while the
     **activity** is above 0.05.
+- **The scale follows the room, partly (the maintainer, 2026-12-12, on the screen: at 66 dB the dots
+  were specks).** The full levels above (94 dB dots, 86 dB lobes, 92 dB rings) are moved 60 % of the
+  way towards the room's own level of that layer, followed over 8 s both ways and never under 50 dB.
+  A living room at 66 dB then shows dots of about 0.4 of the step, a drop at 88 dB of 0.8; a sudden
+  loud passage fills them at once while the scale catches up. Followed all the way, a calm verse and a
+  loud chorus ended the same size. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
   never changes. **Activity** `a = clamp((p − 0.4)/1.2) · (0.25 + 0.75 · clamp((L₃ − 62)/26))`,

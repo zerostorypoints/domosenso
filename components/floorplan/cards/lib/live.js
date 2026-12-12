@@ -37,7 +37,32 @@ export const share = (db, full) => clamp01(2 ** ((db - full) / 10));
 
 // A dot's radius from its bass energy: half the lattice step at 94 dB, the area by loudness.
 export const DOT_FULL_DB = 94;
-export const dotRadius = (e, rMax) => rMax * share(dbOf(e), DOT_FULL_DB) ** 1.2;
+export const dotRadius = (e, rMax, full = DOT_FULL_DB) => rMax * share(dbOf(e), full) ** 1.2;
+
+// The scale follows the room, partly (the owner, 2026-12-12: at 66 dB the dots were specks). A level
+// follows the room's own level slowly, over `tau` seconds both ways, never under `floor` dB; a layer
+// is full at its fixed level moved `follow` of the way towards that level plus `over`. Followed all
+// the way, a quiet verse and a loud chorus ended the same size (an AGC erases dynamics); followed
+// 60 %, a living room at 66 dB shows dots of about 0.4 of the step and a drop at 88 dB of 0.8. A
+// sudden loud passage fills the dots at once and the scale catches up over seconds.
+export const SCALE = { tau: 8, follow: 0.6, floor: 50,
+  dots: { at: 94, over: 0 }, lobes: { at: 86, over: 0 }, rings: { at: 92, over: 0 } };
+export const fullAt = (layer, ref) => SCALE[layer].at + SCALE.follow * (ref - SCALE[layer].at) + SCALE[layer].over;
+export class Reference {
+  constructor(tau = SCALE.tau, floor = SCALE.floor) {
+    this.tau = tau;
+    this.floor = floor;
+    this.db = null;
+  }
+
+  // The room's level now (dB) and the seconds since the last call; returns the reference (dB).
+  push(db, dt) {
+    if (!Number.isFinite(db)) return this.db ?? this.floor;
+    const v = Math.max(this.floor, db);
+    this.db = this.db === null ? v : v + (this.db - v) * Math.exp(-dt / this.tau);
+    return this.db;
+  }
+}
 
 // Where in the bass a dot's energy sits: 0 at 31.5 Hz, 1 at 100 Hz and above (the energy centroid of
 // its third-octaves). `bands` holds the dot's energies of bands 0 … LIVE_BASS − 1.
@@ -110,6 +135,18 @@ export function noteScale(low, high, steps = 33) {
   });
 }
 
+// The notes' colours kept readable on the field: each at least `minL` apart from it in OKLCH
+// lightness (darker on a light field, lighter on a dark one), hue and chroma kept.
+export function readable(colors, field, minL = 0.3) {
+  const f = toLch(field).L;
+  const light = f > 0.6;
+  return colors.map((c) => {
+    const lch = toLch(c);
+    if (Math.abs(lch.L - f) >= minL) return c;
+    return fromLch({ ...lch, L: Math.max(0.02, Math.min(0.98, light ? f - minL : f + minL)) });
+  });
+}
+
 // The scheme without a host: the theme's text, divider, accent and card colours (Amendment 11). The
 // low end is the accent darker by 0.25 in OKLCH lightness on a dark card, lighter on a light one.
 export function themeScheme({ text, text2, divider, accent, card }, dark) {
@@ -140,13 +177,13 @@ export function liveScheme(config, theme) {
 // levels `S` (energies), the peak `reach · share(L, 86 dB)` with L the level of those bands.
 export const LOBE_FULL_DB = 86;
 export const LOBE_REACH_M = 3;
-export function lobe(S, n = 45, reach = LOBE_REACH_M) {
+export function lobe(S, n = 45, reach = LOBE_REACH_M, full = LOBE_FULL_DB) {
   const out = new Float32Array(n + 1);
   for (let k = 0; k <= n; k++) {
     const cos = Math.cos(-Math.PI / 2 + (Math.PI * k) / n);
     let e = 0;
     for (let b = MID_FROM; b < NB; b++) e += S[b] * radiation(b, cos) / 3;
-    out[k] = reach * share(dbOf(e), LOBE_FULL_DB);
+    out[k] = reach * share(dbOf(e), full);
   }
   return out;
 }
