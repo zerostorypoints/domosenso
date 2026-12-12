@@ -73,7 +73,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, soundGrid, fieldLevels, sensorLevel, lut, paint, soundSpaces,
-  sensorWeight, fitBands, OCTAVES, toneLevels, paintTone, octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
+  sensorWeight, fitBands, fitShape, shaped, shapeSummary, OCTAVES, toneLevels, paintTone, octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -121,6 +121,8 @@ const WIFI_MEMO = 8;               // Wi-Fi predictions kept: the bands, and a d
 const OBS_DB = 0.5;                // dB: readings closer than this to the last fit's do not fit again
 const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
 const SOUND_ALPHA = 0.86;
+const SHAPE_EVERY_MS = 1000;       // the model's parts are refitted at most this often
+const SHAPE_TAU_MS = 10000;        // and followed this slowly: they describe the room, not the programme
 const BAR_PX = 16;                 // an audio sensor's octave bars: their full height (screen px)
 const BAR_RANGE_DB = 40;           // and the range they show below the space's loudest octave          // the field under the plan's markers
 const SETTLED = 0.002;             // band energies within 0.2 % of the last fitted: no new fit, nothing to repaint
@@ -2401,7 +2403,20 @@ ${STYLE}
       // The sensors calibrate the model (its level per band, without the odd one out); the field is
       // the model alone: no halo of local corrections around them (room.corr stays zero), the
       // disagreement is each marker's residual and the legend's fit.
-      if (room.grid) room.fit = fitBands(room.grid, room.energies, room.weights);
+      // The parts' gains (the room's character) are refitted at most once a second and followed
+      // with a SHAPE_TAU_MS time constant; the level follows every frame on the tuned pattern.
+      if (room.grid) {
+        const now = Date.now();
+        if (!room.shapeAt || now - room.shapeAt >= SHAPE_EVERY_MS) {
+          const target = fitShape(room.grid, room.energies, room.weights);
+          const follow = room.shape ? 1 - Math.exp(-(now - room.shapeAt) / SHAPE_TAU_MS) : 1;
+          room.shape ??= new Float32Array(target.length);
+          for (let j = 0; j < target.length; j++) room.shape[j] += (target[j] - room.shape[j]) * follow;
+          room.shapeAt = now;
+          room.view = shaped(room.grid, room.shape, room.view);
+        }
+        room.fit = fitBands(room.view, room.energies, room.weights);
+      }
       else room.fit = {};
     }
     if (!moving && !this._soundDirty && view === this._soundView) return;
@@ -2412,8 +2427,9 @@ ${STYLE}
     for (const room of this._sound.rooms) {
       if (!ctx || !room.grid || !room.fit) continue;
       // The model fitted to every sensor of the space, at one opacity over the whole space.
-      if (scale.tone) paintTone(room.grid, (room.tone = toneLevels(room.grid, room.fit, room.corr, room.tone)), room.image.data);
-      else paint(room.grid, fieldLevels(room.grid, room.fit, room.corr, weights, scale.relative, room.levels), scale, table,
+      const model = room.view ?? room.grid;
+      if (scale.tone) paintTone(room.grid, (room.tone = toneLevels(model, room.fit, room.corr, room.tone)), room.image.data);
+      else paint(room.grid, fieldLevels(model, room.fit, room.corr, weights, scale.relative, room.levels), scale, table,
         room.image.data);
       room.canvas.getContext("2d")?.putImageData(room.image, 0, 0);
       // Plan metres to device pixels, as the SVG's viewBox does; the browser scales the cells smoothly.
@@ -2470,7 +2486,7 @@ ${STYLE}
         if (!key) return;
         const e = room.energies[i];
         const level = e ? sensorLevel(e, weights) : Number.NaN;
-        const r = e && room.grid && room.fit?.level ? mapResidual(room.grid, room.fit, i, e, weights) : Number.NaN;
+        const r = e && room.grid && room.fit?.level ? mapResidual(room.view ?? room.grid, room.fit, i, e, weights) : Number.NaN;
         const text = Number.isNaN(level) ? ""
           : `${Math.round(level)} ${scale.unit}${Number.isNaN(r) ? "" : ` · ${r < 0 ? "\u2212" : "+"}${numberText(h, Math.abs(r), 1)}`}`;
         // A reading that appears where the labels were laid out without one: lay them out again.
@@ -2510,6 +2526,11 @@ ${STYLE}
       if (room.grid && room.fit.used >= 2) {
         const rms = fitRms(room.fit, weights);
         if (Number.isFinite(rms)) parts.push(k("fit_rms", { db: numberText(h, rms, 1) }));
+      }
+      if (room.shape && room.fit.used >= 3) {
+        const { lr, direct } = shapeSummary(room.shape);
+        const signed = (v) => `${v > 0.05 ? "+" : v < -0.05 ? "\u2212" : ""}${numberText(h, Math.abs(v), 1)}`;
+        parts.push(k("shape", { lr: signed(lr), direct: signed(direct) }));
       }
       const out = room.grid ? (room.fit?.outlier ?? []).reduce((a, v) => a + v, 0) : 0;
       if (out) parts.push(k("left_out", { n: out }));

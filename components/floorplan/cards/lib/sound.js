@@ -299,18 +299,25 @@ const beaming = (f) => 0.85 * Math.min(1, Math.max(0, Math.log2(f / 200) / Math.
 // The statistical energy factor of band `b` at a plan point: each speaker's direct sound (half the
 // power each, its directivity towards the point) plus the reverberant field.
 function statistical(at, z, speakers, facing, R, b) {
+  const [first, rest, room] = statisticalParts(at, z, speakers, facing, R, b);
+  return first + rest + room;
+}
+
+// The statistical model's three parts at a point: the first speaker's direct sound, the other
+// speakers' direct sound, and the room sound (even over the space).
+function statisticalParts(at, z, speakers, facing, R, b) {
   const a = beaming(THIRD_OCTAVE[b]);
-  let direct = 0;
-  for (const s of speakers) {
+  const out = [0, 0, 4 / R[b]];
+  speakers.forEach((s, n) => {
     const dx = at[0] - s[0];
     const dy = at[1] - s[1];
     const flat = Math.hypot(dx, dy);
     const r = Math.max(NEAREST_M, Math.hypot(flat, z - SPEAKER_Z_M));
     const cos = flat > 1e-6 ? (dx * facing[0] + dy * facing[1]) / flat : 1;
     const q = 1 - a + a * 3 * ((1 + cos) / 2) ** 2;      // a cardioid's power pattern averages 1/3
-    direct += q / (4 * Math.PI * r * r) / speakers.length;
-  }
-  return direct + 4 / R[b];
+    out[n === 0 ? 0 : 1] += q / (4 * Math.PI * r * r) / speakers.length;
+  });
+  return out;
 }
 
 // The share of the modal model in a band: all of it up to MODAL_ONLY_HZ, none from MODAL_TOP_HZ.
@@ -380,6 +387,9 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
 
   const pattern = new Float32Array(cols * rows * nb);
   const atSensors = new Float32Array(sensors.length * nb);
+  // The same, part by part (first speaker, others, room sound, resonances): their sum is the pattern.
+  const parts = new Float32Array(cols * rows * nb * PARTS);
+  const partsAt = new Float32Array(sensors.length * nb * PARTS);
   const meanInside = (vals) => {
     let s = 0;
     let n = 0;
@@ -390,24 +400,176 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
     const share = modalShare(THIRD_OCTAVE[b]);
     const cellsB = new Float64Array(cells.length);
     const sensB = new Float64Array(sensors.length);
+    const put = (arr, k, c, v) => (arr[(k * nb + b) * PARTS + c] += v);
     if (share < 1) {
-      const stat = cells.map((c) => statistical(c, EAR_M, sources, facing, R, b));
-      const mean = meanInside(stat);
-      stat.forEach((v, k) => (cellsB[k] += ((1 - share) * v) / mean));
-      sensorsAt.forEach((s, i) => (sensB[i] += ((1 - share) * statistical(s, heights[i], sources, facing, R, b)) / mean));
+      const stat = cells.map((c) => statisticalParts(c, EAR_M, sources, facing, R, b));
+      const mean = meanInside(stat.map((p) => p[0] + p[1] + p[2]));
+      stat.forEach((p, k) => p.forEach((v, c) => {
+        cellsB[k] += ((1 - share) * v) / mean;
+        put(parts, k, c, ((1 - share) * v) / mean);
+      }));
+      sensorsAt.forEach((s, i) => statisticalParts(s, heights[i], sources, facing, R, b).forEach((v, c) => {
+        sensB[i] += ((1 - share) * v) / mean;
+        put(partsAt, i, c, ((1 - share) * v) / mean);
+      }));
     }
     if (share > 0) {
       const i = modalBands.indexOf(b);
       const mean = meanInside(modalCells[i]) || 1;
-      modalCells[i].forEach((v, k) => (cellsB[k] += (share * v) / mean));
-      sensors.forEach((_, n) => (sensB[n] += (share * modalSensors[n][i]) / mean));
+      modalCells[i].forEach((v, k) => {
+        cellsB[k] += (share * v) / mean;
+        put(parts, k, 3, (share * v) / mean);
+      });
+      sensors.forEach((_, n) => {
+        sensB[n] += (share * modalSensors[n][i]) / mean;
+        put(partsAt, n, 3, (share * modalSensors[n][i]) / mean);
+      });
     }
     for (let k = 0; k < cells.length; k++) pattern[k * nb + b] = cellsB[k];
     sensB.forEach((v, n) => (atSensors[n * nb + b] = Math.max(SENSOR_FLOOR, v)));
   }
   // `span`: the longest side of the space's bounding box, the largest a residual's kernel may grow.
   const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
-  return { x0, y0, cols, rows, step, span, inside, pattern, atSensors, regime: THIRD_OCTAVE.map(regimeOf) };
+  return { x0, y0, cols, rows, step, span, inside, pattern, atSensors, parts, partsAt, speakers: sources.length,
+    regime: THIRD_OCTAVE.map(regimeOf) };
+}
+
+// The live-tuned model (Amendment 8, owner-approved 2026-12-12). Per octave group three gains (dB)
+// against the room sound: the first speaker's direct sound, the others', the resonances.
+export const PARTS = 4;
+const GROUPS = 10;
+const GAINS = 3;
+const GAIN_PART = [0, 1, 3];          // the part each gain scales; the room sound (part 2) is the reference
+const SHAPE_PRIOR_DB = 6;             // a gain this far from 0 dB costs as much as one reading 1 dB off
+const SHAPE_MAX_DB = 12;
+const groupOf = (b) => (b === 0 ? 0 : Math.min(GROUPS - 1, Math.floor((b - 1) / 3)));
+const GROUP_BANDS = Array.from({ length: GROUPS }, (_, g) => THIRD_OCTAVE.map((_, b) => b).filter((b) => groupOf(b) === g));
+
+// The grid with its pattern tuned by `shape` (GROUPS × GAINS gains, dB): a view sharing everything
+// else; into `out` when given.
+export function shaped(grid, shape, out = null) {
+  const nb = THIRD_OCTAVE.length;
+  const view = out ?? { ...grid, pattern: new Float32Array(grid.pattern.length), atSensors: new Float32Array(grid.atSensors.length) };
+  const gains = new Float64Array(nb * PARTS);
+  for (let b = 0; b < nb; b++) {
+    gains[b * PARTS + 2] = 1;
+    GAIN_PART.forEach((c, j) => (gains[b * PARTS + c] = 10 ** (shape[groupOf(b) * GAINS + j] / 10)));
+  }
+  const sum = (src, dst, floor) => {
+    for (let k = 0; k < dst.length; k++) {
+      const b = k % nb;
+      let v = 0;
+      for (let c = 0; c < PARTS; c++) v += gains[b * PARTS + c] * src[k * PARTS + c];
+      dst[k] = floor ? Math.max(SENSOR_FLOOR, v) : v;
+    }
+  };
+  sum(grid.parts, view.pattern, false);
+  sum(grid.partsAt, view.atSensors, true);
+  return view;
+}
+
+// The gains that fit the sensors best (see Amendment 8): per group, a few Levenberg–Marquardt steps
+// on the dB residuals with each band's level profiled out, the outlier rule applied first, a prior
+// to 0 dB and a bound of ±SHAPE_MAX_DB. Fewer than three sensors heard in a group: 0 dB.
+export function fitShape(grid, energies, weights) {
+  const nb = THIRD_OCTAVE.length;
+  const ns = grid.atSensors.length / nb;
+  const shape = new Float32Array(GROUPS * GAINS);
+  const base = fitBands(grid, energies, weights);
+  for (let g = 0; g < GROUPS; g++) {
+    const bands = GROUP_BANDS[g];
+    const obs = bands.map((b) => {
+      const list = [];
+      for (let i = 0; i < ns; i++) {
+        if (Number.isNaN(base.residualDb[i * nb + b])) continue;
+        list.push([i, 10 * Math.log10(energies[i][b]), weights[i]]);
+      }
+      return list;
+    });
+    if (new Set(obs.flat().map(([i]) => i)).size < 3) continue;
+    // A gain is free only where its part exists in the group.
+    const has = (c) => bands.some((b) => { for (let i = 0; i < ns; i++) if (grid.partsAt[(i * nb + b) * PARTS + c] > 0) return true; return false; });
+    const free = [0, 1, 2].filter((j) => has(GAIN_PART[j]));
+    if (!free.length) continue;
+    const residuals = (u) => {
+      const out = [];
+      bands.forEach((b, bi) => {
+        const list = obs[bi];
+        if (list.length < 2) return;
+        const d = list.map(([i, dbE]) => {
+          let a = grid.partsAt[(i * nb + b) * PARTS + 2];
+          free.forEach((j, q) => (a += 10 ** (u[q] / 10) * grid.partsAt[(i * nb + b) * PARTS + GAIN_PART[j]]));
+          return dbE - 10 * Math.log10(Math.max(SENSOR_FLOOR, a));
+        });
+        const sw = list.reduce((s, [, , w]) => s + w, 0);
+        const S = d.reduce((s, v, k) => s + list[k][2] * v, 0) / sw;
+        d.forEach((v, k) => out.push(Math.sqrt(list[k][2]) * (v - S)));
+      });
+      u.forEach((v) => out.push(v / SHAPE_PRIOR_DB));
+      return out;
+    };
+    let u = free.map(() => 0);
+    let r = residuals(u);
+    let cost = r.reduce((s, v) => s + v * v, 0);
+    let lambda = 1e-2;
+    for (let it = 0; it < 30; it++) {
+      // The Jacobian by forward differences (a handful of parameters).
+      const J = u.map((_, q) => {
+        const up = u.slice();
+        up[q] += 1e-3;
+        return residuals(up).map((v, k) => (v - r[k]) / 1e-3);
+      });
+      const m = u.length;
+      const A = Array.from({ length: m }, (_, p) => Array.from({ length: m }, (_, q) =>
+        J[p].reduce((s, v, k) => s + v * J[q][k], 0) * (p === q ? 1 + lambda : 1)));
+      const gvec = J.map((col) => -col.reduce((s, v, k) => s + v * r[k], 0));
+      const step = solve(A, gvec);
+      if (!step) break;
+      const next = u.map((v, q) => Math.max(-SHAPE_MAX_DB, Math.min(SHAPE_MAX_DB, v + step[q])));
+      const rn = residuals(next);
+      const cn = rn.reduce((s, v) => s + v * v, 0);
+      if (cn < cost) {
+        const done = cost - cn < 1e-9 * (1 + cost);
+        u = next; r = rn; cost = cn; lambda /= 3;
+        if (done) break;
+      } else lambda *= 4;
+    }
+    free.forEach((j, q) => (shape[g * GAINS + j] = u[q]));
+  }
+  return shape;
+}
+
+// A small linear system by Gaussian elimination with partial pivoting; null when singular.
+function solve(A, y) {
+  const m = y.length;
+  const M = A.map((row, i) => [...row, y[i]]);
+  for (let c = 0; c < m; c++) {
+    let p = c;
+    for (let i = c + 1; i < m; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i;
+    if (Math.abs(M[p][c]) < 1e-12) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let i = c + 1; i < m; i++) {
+      const f = M[i][c] / M[c][c];
+      for (let k = c; k <= m; k++) M[i][k] -= f * M[c][k];
+    }
+  }
+  const x = new Array(m).fill(0);
+  for (let i = m - 1; i >= 0; i--) x[i] = (M[i][m] - M[i].slice(i + 1, m).reduce((s, v, k) => s + v * x[i + 1 + k], 0)) / M[i][i];
+  return x;
+}
+
+// The legend's summary over the octaves 250 Hz–4 kHz: the first speaker over the others (dB) and
+// their mean direct sound over the room sound (dB).
+export function shapeSummary(shape) {
+  let lr = 0;
+  let direct = 0;
+  let n = 0;
+  for (let g = 3; g <= 7; g++) {
+    lr += shape[g * GAINS] - shape[g * GAINS + 1];
+    direct += (shape[g * GAINS] + shape[g * GAINS + 1]) / 2;
+    n++;
+  }
+  return { lr: lr / n, direct: direct / n };
 }
 
 // The fit of the model to the space's sensors, per band b over the sensors i with energy E_ib > 0

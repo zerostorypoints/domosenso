@@ -790,6 +790,24 @@ line between them and hatched those of them without a sensor of their own.
   draws the fitted model alone, `R_b = 0`, at **one opacity** over the space (steps 2 and 4 are
   kept as functions, not drawn): a halo around each sensor read as the sound coming from the
   sensors. A sensor's disagreement shows as its marker's residual and the legend's fit.
+  **The live-tuned model (owner-approved 2026-12-12).** The pattern is split per band into four
+  parts, each normalised as before so that their plain sum is today's `F_b`: the **left** and the
+  **right** speaker's direct sound, the **room sound** (the reverberant term `4/R_b`, even over the
+  space) and, where the band is modal, the **resonances**. The sensors set the parts' strengths:
+  - Per octave group (the ten octaves' three third-octaves; the lowest third-octave joins the
+    first), three gains in dB against the room sound, `u = (left, right, resonances)`, fitted by
+    least squares in dB over the group's bands and the sensors in the fit (the level `S_b` profiled
+    out per band, the outlier rule applied first), with a prior pulling each gain to 0 dB
+    (penalty `(u/6 dB)²` per gain, against the squared dB residuals: the data must outweigh it, so
+    a gain the sensors barely see stays near 0 dB) and each bounded to ±12 dB. A part a
+    group does not have (no resonances above 400 Hz) keeps 0 dB. Fewer than three sensors heard:
+    every gain stays 0 dB, today's model.
+  - The gains describe the room, so they move slowly: refitted at most once a second and followed
+    with a 10 s time constant; the level `S_b` is fitted to the tuned pattern on every frame and
+    follows the programme.
+  - The legend adds, from the octaves 250 Hz–4 kHz (where both speakers' direct sound is modelled),
+    the mean left-over-right balance and the mean direct-over-room-sound gain: "L/R +1.2 dB ·
+    direct −2.0 dB".
   3. **Field:** `dB L_b(x) = dB S_b + dB F_b(x) + R_b(x)`; each map weights and sums the bands as
      before (Z, A-weighting, the bass bands, one octave), absolute or against the space's mean.
   4. **Confidence** per cell and band: `Σ k_i / (Σ k_i + 0.5)`, times 1 (statistical), 0.8 (blend)

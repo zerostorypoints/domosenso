@@ -4090,6 +4090,27 @@ test("sound maps: the field is the fitted model alone, no halo around a sensor t
   window.localStorage.clear();
 });
 
+test("sound maps: the sensors tune the model's parts, slowly, and the legend shows the balance", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44], ["c", -47]]));
+  await settle();
+  frameOf(card, "spl");
+  const [room] = card._sound.rooms;
+  assert.equal(room.shape.length, 30, "ten octaves, three gains each");
+  assert.ok(room.view.pattern !== room.grid.pattern, "the field is drawn from the tuned pattern");
+  const text = $(card, ".bar .legend .live").textContent;
+  assert.match(text, /L\/R [+\u2212]?\d+[.,]\d dB/, text);
+  // Within the second the gains are not refitted: a new reading moves the level, not the shape.
+  const before = Float32Array.from(room.shape);
+  card._hass.states["sensor.a_spectrum"] = { ...card._hass.states["sensor.a_spectrum"],
+    state: Array.from({ length: 31 }, () => -30).join(","), last_updated: new Date().toISOString() };
+  frameOf(card, "spl");
+  assert.deepEqual([...room.shape], [...before]);
+  window.localStorage.clear();
+});
+
 test("sound maps: the Tone map colours the field by bass, mids and treble", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
@@ -4181,7 +4202,7 @@ test("sound maps: a sensor's marker shows its reading and its residual; a stale 
   const [room] = card._sound.rooms;
   const i = room.sensors.findIndex((s) => s.spectrum === "sensor.b_spectrum");
   const level = Math.round(sensorLevel(room.energies[i], SOUND.spl.weights));
-  const r = mapResidual(room.grid, room.fit, i, room.energies[i], SOUND.spl.weights);
+  const r = mapResidual(room.view, room.fit, i, room.energies[i], SOUND.spl.weights);   // against the tuned model
   const want = `${level} dB · ${r < 0 ? "−" : "+"}${Math.abs(r).toFixed(1)}`;
   assert.match(want, /^\d+ dB · [+−]\d+\.\d$/);
   assert.equal($(card, 'g.marker[data-key="d_b"] text.value').textContent, want);

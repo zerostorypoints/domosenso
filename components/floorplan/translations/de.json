@@ -152,6 +152,7 @@
         "tone_bass": "Bass",
         "tone_mids": "Mitten",
         "tone_treble": "Höhen",
+        "shape": "L/R {lr} dB · Direktschall {direct} dB",
         "live": "Live",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
