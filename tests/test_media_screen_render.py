@@ -123,7 +123,7 @@ def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
     options = pkg["input_select"]["media_screen_view"]["options"]
     assert options.index("Sound map") == options.index("Listening") + 1 and options[-1] == "Vinyl"
     sm = pkg["input_select"]["media_screen_sound_map"]
-    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"] and "initial" not in sm
+    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live"] and "initial" not in sm
     octave = pkg["input_select"]["media_screen_sound_octave"]
     assert octave["options"] == ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]
     assert "initial" not in octave, "a choice survives a restart"
