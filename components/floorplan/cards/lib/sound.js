@@ -62,6 +62,9 @@ export const SOUND = {
   // The balance of bass, mids and treble per spot as red, green and blue (paintTone); the markers
   // show the plain level. `ramp` is only the legend's key.
   tone: { weights: ZERO, lo: -6, hi: 6, unit: "dB", relative: true, tone: true, ramp: ["#e0453a", "#4caf50", "#3d7fe0"] },
+  // Live (Amendment 11): the room model's bass as dots, the speakers' lobes and the sensors' rings,
+  // in a host's colours (lib/live.js); `ramp` is unused, kept so a scale table can still be built.
+  live: { weights: ZERO, lo: 30, hi: 100, unit: "dB", live: true, ramp: HEARING },
 };
 
 // The Tone map's three groups as band weights (dB): bass to 160 Hz, mids to 2 kHz, treble above.

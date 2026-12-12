@@ -3886,7 +3886,7 @@ test("sound maps: a space with an audio sensor shows through to the field's canv
   const card = await make({ plan, layers: ["media"] }, hass);
   await settle();
   const chips = [...card.shadowRoot.querySelectorAll(".bar [data-action=map]")].map((b) => b.getAttribute("data-map"));
-  assert.deepEqual(chips, ["spl", "loudness", "effect", "bass", "band", "tone"]);
+  assert.deepEqual(chips, ["spl", "loudness", "effect", "bass", "band", "tone", "live"]);
   assert.ok($(card, 'polygon.room.sounding[data-area="living_room"]'), "the living room lets the field through");
   assert.equal($(card, 'polygon.room.sounding[data-area="kitchen"]'), null);
   assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .no-sensor").length, 1, "the kitchen is hatched");
@@ -4269,7 +4269,56 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 });
 
 test("host: the card class names the keys a host may set", () => {
-  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme"]);
+  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors"]);
+});
+
+// ---- Amendment 11: the Live map -------------------------------------------------------------------
+
+test("live: the map has no scale and no Live chip; its legend names it", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = [{ x: 1, y: 0.5 }, { x: 3, y: 0.5 }];
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  card.shadowRoot.querySelector('.bar [data-action=map][data-map="live"]').click();
+  await settle();
+  assert.equal(card._map().cls, "live");
+  assert.equal($(card, ".bar [data-action=live]"), null, "the 1 s window means nothing here");
+  assert.equal($(card, ".bar .legend .scale"), null);
+  assert.ok($(card, ".bar .legend .live"));
+  window.localStorage.clear();
+});
+
+test("live: a space's dots come from its own speakers, every 12 cm, kept for the page", async () => {
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = [{ x: 1, y: 0.5 }, { x: 3, y: 0.5 }];
+  const card = await make({ plan, layers: ["media"], sound_map: "live" }, audioHass([["a", -50]]));
+  await settle();
+  const room = card._sound.rooms[0];
+  assert.equal(room.sources.length, 2);
+  const live = card._liveRoom(room);
+  assert.equal(live.dots.step, 0.12);
+  assert.ok(live.dots.n > 100);
+  const again = await make({ plan, layers: ["media"], sound_map: "live" }, audioHass([["a", -50]]));
+  await settle();
+  assert.equal(again._liveRoom(again._sound.rooms[0]).dots, live.dots, "one model per page");
+  card._soundReadings();
+  assert.ok(room.frames[0].every((v) => Number.isFinite(v)), "the newest frame in dB SPL");
+});
+
+test("live: sound_colors sets the scheme over the theme's, without a new plan", async () => {
+  const { card, plan, hass } = await hostCard({ sound_map: "live" });
+  const calls = hass.calls.length;
+  card.setConfig({ plan, layers: ["media"], sound_map: "live", sound_colors: { high: "#ff8800", low: "#203060", fill_alpha: 0.2 } });
+  await settle();
+  assert.equal(card._status, "ready");
+  assert.equal(hass.calls.length, calls);
+  const scheme = card._liveScheme();
+  assert.deepEqual(scheme.high, [255, 136, 0]);
+  assert.deepEqual(scheme.low, [32, 48, 96]);
+  assert.equal(scheme.fillAlpha, 0.2);
+  assert.equal(card._liveNotes(scheme).length, 33);
+  window.localStorage.clear();
 });
 
 
