@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.6.0 (2026-12-12): several boards in one area (SPEC-080)
+
+A board may name itself with `label`; several boards can then share a Home Assistant area. The
+select's options, `sensor.music_source`'s state and the helper names use the label, which defaults
+to the area. Additive: `sensor.music_source` gets attribute `area`, `sensor.<id_prefix>_spl_offset`
+attribute `label`. The render error `duplicate area` is now `duplicate label`.
+
+### What a home does
+
+- Nothing, unless it adds boards to an area that already has one: then set `label` on every board
+  in that area. Changing an existing board's label changes the select option: pick the source again
+  in the Ramka settings, and the calibration stays (it is keyed by `id_prefix`, not by the label).
+- A new board's thin file gets `friendly_name: Audio sensor <label>` when it has a label and no
+  `friendly_name`; existing thin files are not rewritten.
+
 ## 0.5.0 (2026-11-15): ESP32-S3 with IM73D122 (SPEC-051)
 
 Adds the PDM assembly and optional SSD1306 OLED. Existing Atom inputs select the same hardware;

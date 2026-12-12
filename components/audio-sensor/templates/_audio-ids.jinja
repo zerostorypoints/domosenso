@@ -1,2 +1,6 @@
 [# Prefixes used by the package's helpers; registry-owned device IDs are not implied. #]
 [%- macro to_slug(text) -%][[ text | lower | replace("'", "") | replace("-", "_") | replace(" ", "_") ]][%- endmacro -%]
+[#- SPEC-080: Home Assistant's slug of a device name ("Audio sensor Living room · left" -> audio_sensor_living_room_left): an apostrophe goes, every other run of characters that are not ASCII letters or digits becomes one _. No transliteration (ł, ö are dropped as separators); `entities` overrides a wrong guess. -#]
+[%- macro ha_slug(text) -%][%- set ns = namespace(out='') -%][%- for c in (text | lower | replace("'", "")) -%][%- set ns.out = ns.out ~ (c if c in 'abcdefghijklmnopqrstuvwxyz0123456789' else ' ') -%][%- endfor -%][[ ns.out.split() | join('_') ]][%- endmacro -%]
+[#- The device part of a board's guessed ESPHome entity ids. A labelled board without friendly_name is named "Audio sensor <label>" by its thin file (SPEC-080), and Home Assistant builds the ids from that name; otherwise from the hostname, as before. -#]
+[%- macro device_slug(board) -%][%- if board.label is defined and board.label and board.friendly_name is not defined -%][[ ha_slug('Audio sensor ' ~ board.label) ]][%- else -%][[ to_slug(board.name | default('audio-sensor-' ~ board.room)) ]][%- endif -%][%- endmacro -%]

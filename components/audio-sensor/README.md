@@ -195,7 +195,20 @@ select holds, so another board can feed a music visual without a render. With `�
 `unavailable` (and `binary_sensor.music_sensor_online` is off): a home can choose to have no music
 source. A select that is `unknown` (a first start) or unavailable reads the `music: true` board, or
 nothing when no board is marked, so the aliases never depend on the helper being there.
-Two boards cannot share an area.
+Several boards can share an area (SPEC-080): give each a `label`, which the select, the music
+source and the helper names show instead of the area. Labels are unique; without them two boards
+in one area fail to render (`duplicate label`). `sensor.music_source` holds the label and carries
+the area as its `area` attribute. Example, one listening room measured from three places:
+
+```yaml
+sensors:
+  - {room: lounge, area: Lounge, music: true, label: "Lounge · centre"}
+  - {room: lounge-left, area: Lounge, board: esp32-s3-im73d122, label: "Lounge · behind left"}
+  - {room: lounge-right, area: Lounge, board: esp32-s3-im73d122, label: "Lounge · behind right"}
+```
+
+Each board stays separate: its own calibration, entities and selectable music source. Nothing
+combines them (no average, no comparison between positions).
 There is no `initial:` on any helper: a restart keeps the choice.
 
 Every board has `input_boolean.<id_prefix>_spl_calibrated` (off = the offset is an estimate) and
