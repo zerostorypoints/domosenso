@@ -34,7 +34,8 @@ the radar link. It is tested with one knob in one home.
 
 - **Download mode.** The power switch is the only power cycle: switch off, hold BOOT, switch on,
   release BOOT. The USB-Serial/JTAG port then shows up (`/dev/cu.usbmodem…` on macOS,
-  `/dev/ttyACM…` on Linux).
+  `/dev/ttyACM…` on Linux). After a backup or a flash over USB the board stays in download mode with
+  a dark screen: switch it off and on, without BOOT, to start the firmware.
 - **The encoder is two switches, not a quadrature encoder, and has no press.** Each detent gives one
   short pulse on GPIO1 (clockwise) or GPIO2 (anticlockwise), active low. The firmware counts them
   with its own interrupt component `knob_encoder`, a pulse-length decoder ("Measured" below);
@@ -55,7 +56,7 @@ commands and checks the result (skill `add-component`).
 ### 1. Add the component
 
 ```bash
-domosenso add knob@0.1.0
+domosenso add knob@0.2.0
 ```
 
 `add` writes `domosenso/knob.inputs.yaml` with one input, `nodes`: one entry per knob,
@@ -93,22 +94,33 @@ From a catalog checkout at the component's tag (`git checkout knob/0.2.0`), in d
 uvx --from esphome==2026.9.1 esphome run components/knob/esphome/knob.factory.yaml --device <port>
 ```
 
-The factory image is the knob firmware plus Improv over USB serial and a fallback access point. Give
-it the Wi-Fi: open https://web.esphome.io with the knob on USB and choose *Connect* → the Wi-Fi, or
-join the knob's own access point (`knob-<mac>`) and pick the network in its captive portal. The node
-is then `knob-<mac>.local` on the network.
+When it ends (`Successfully uploaded program`, then no log lines), stop it with Ctrl+C and switch the
+board off and on. The screen shows "Knob". Go on to step 4 with the knob still on USB; it needs no
+Wi-Fi yet, the device file brings the home's.
 
-### 4. The device file, over the air, at once
+The factory image is the knob firmware plus Improv over USB serial and a fallback access point. To try
+the board before the home has a device file, give it the Wi-Fi: open https://web.esphome.io with the
+knob on USB and choose *Connect* → the Wi-Fi (never *Install* or *Prepare for first use*, which flash
+another firmware), or join the knob's own access point (`knob-<mac>`) and pick the network in its
+captive portal. The node is then `knob-<mac>.local` on the network.
+
+### 4. The device file, over USB, at once
 
 The factory image has an open fallback access point and OTA without a password; the device file
-has neither. Flash it right after provisioning, from `<esphome_dir>`:
+has neither. Flash it right after the factory image, over USB too, from `<esphome_dir>`:
 
 ```bash
 uvx esphome@2026.9.1 config <name>.yaml
-uvx esphome@2026.9.1 run <name>.yaml --device knob-<mac>.local   # or the knob's IP address
+uvx esphome@2026.9.1 run <name>.yaml --device <port>
 ```
 
-Every later firmware goes the same way, over the air, to `<name>.local`. The device file pulls the
+Then switch the board off and on again. With the firmware running it took this flash without BOOT (one
+unit, 2026-12-12); if the port does not answer, use download mode.
+
+This flash cannot go over the air: the device file encrypts OTA with the API key, the factory image has
+no key to offer, and ESPHome refuses to send the firmware in plaintext.
+
+Every later firmware goes over the air, to `<name>.local`. The device file pulls the
 firmware as a remote package at the component's tag
 (`github://zerostorypoints/domosenso/components/knob/esphome/knob.yaml@knob/0.2.0`); a new
 component version is a new tag in that line and a new flash.
@@ -127,7 +139,7 @@ never needs it. Reserve the knob's address in the router.
 
 1. HACS → ⋮ → Custom repositories → `https://github.com/docere-priv/domosenso-knob`, type
    **Integration** → Add. Then find **Domosenso Knob** in HACS, Download, the version this
-   component's `UPGRADE.md` pairs with the firmware (0.1.0 for knob 0.1.0).
+   component's `UPGRADE.md` pairs with the firmware (0.2.0 for knob 0.2.0).
    Without HACS: copy `custom_components/domosenso_knob/` of that release into the configuration's
    `custom_components/`.
 2. Restart Home Assistant.
@@ -544,6 +556,8 @@ the last one trailing, and shows the value at once), and the delay of a Light ta
 |---|---|
 | no USB port shows up | the board is not in download mode: power switch off, hold BOOT, switch on, release. Use a data cable. |
 | OTA fails with `No route to host` on macOS while ping works | macOS Local Network privacy blocks the Python that `uvx esphome` runs: allow the terminal app in System Settings → Privacy & Security → Local Network, then run it again from that terminal. A Python started over SSH cannot get the permission: run it locally, or relay the OTA port (3232) through `/usr/bin/nc` on 127.0.0.1. Or flash over USB. |
+| OTA fails with `the device did not offer encryption; refusing to send the image in plaintext` | the knob still runs the factory image: flash the device file over USB ("Install", step 4). Later updates go over the air. |
+| the screen stays dark after a flash over USB | the board is still in download mode: switch it off and on, without BOOT. |
 | OTA or `esphome logs` cannot reach the knob | Wi-Fi went off after inactivity: touch the knob, or put it on the charger. |
 | "Knob" on the screen | not connected to Home Assistant: the node is not adopted, or Home Assistant is down. The knob sends nothing while offline. |
 | "Waiting for Home Assistant" | connected, but no model: `domosenso_knob` is not added for this knob, or its release predates `hello` (reload its entry after a reboot). |
