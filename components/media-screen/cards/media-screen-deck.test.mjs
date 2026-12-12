@@ -279,3 +279,11 @@ test("review: the other views keep their own level when the strip reads room_lev
   assert.equal(q(el, ".room .db .v").textContent, "55", "the Room view as before");
   el.remove();
 });
+
+test("sound map: the plan's own label outlines keep the screen's black, only its card frame is clear", async () => {
+  const { viewStyle } = await import("./media-screen-views.js");
+  const css = viewStyle({ s: (v) => v, scale: 1 });
+  const rule = css.slice(css.indexOf(".sound_map .plan floorplan-card"));
+  assert.match(rule, /--ha-card-background:\s*transparent/);
+  assert.match(rule, /--card-background-color:\s*#000/, "labels are outlined in the card colour");
+});
