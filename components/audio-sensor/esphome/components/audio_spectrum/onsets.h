@@ -15,8 +15,10 @@ inline constexpr size_t NUM_ONSET_BANDS = 4;
 // Band edges in Hz: kick and bass, low mids, voice and snare body, cymbals and attack.
 inline constexpr float ONSET_EDGES_HZ[NUM_ONSET_BANDS + 1] = {0.0f, 150.0f, 800.0f, 4000.0f, 24000.0f};
 // A full-scale sine through a 512-point Hann window peaks at (32768 × 512 / 4)² in one bin; bins
-// more than 90 dB under it count as that floor, so silence and self-noise give no flux.
-inline constexpr double ONSET_FLOOR = (32768.0 * ONSET_FFT / 4.0) * (32768.0 * ONSET_FFT / 4.0) * 1e-9;
+// more than 90 dB under it count as that floor, so silence and self-noise give no flux. Float
+// throughout: the S3's FPU is single precision, and a double log10 per bin (in software) tripled
+// the worker's load on a board.
+inline constexpr float ONSET_FLOOR = (float) ((32768.0 * ONSET_FFT / 4.0) * (32768.0 * ONSET_FFT / 4.0) * 1e-9);
 
 class OnsetDetector {
  public:
@@ -40,15 +42,15 @@ class OnsetDetector {
   // power: ONSET_BINS powers of one windowed block. out: the flux per band in dB.
   void block(const float *power, float out[NUM_ONSET_BANDS]) {
     for (size_t b = 0; b < NUM_ONSET_BANDS; b++) {
-      double rise = 0;
+      float rise = 0;
       for (size_t k = this->lo_[b]; k < this->hi_[b]; k++) {
-        const double p = (double) power[k] > ONSET_FLOOR ? (double) power[k] : ONSET_FLOOR;
-        const float db = (float) (10.0 * std::log10(p));
+        const float p = power[k] > ONSET_FLOOR ? power[k] : ONSET_FLOOR;
+        const float db = 10.0f * log10f(p);
         if (this->have_prev_ && db > this->prev_db_[k])
           rise += db - this->prev_db_[k];
         this->prev_db_[k] = db;
       }
-      out[b] = this->have_prev_ ? (float) (rise / (double) (this->hi_[b] - this->lo_[b])) : 0.0f;
+      out[b] = this->have_prev_ ? rise / (float) (this->hi_[b] - this->lo_[b]) : 0.0f;
     }
     this->have_prev_ = true;
   }

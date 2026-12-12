@@ -24,23 +24,28 @@ static const double US_PER_SAMPLE = 1e6 / 48000.0;
 int main() {
   std::mt19937 rng(7);
 
-  // TSF against esp_timer: 20 ppm apart, ±5 µs read jitter, a TSF already 30 days old.
+  // TSF against esp_timer: 20 ppm apart, a TSF 90 days old, read through the Wi-Fi driver: the
+  // register is read 230-1300 us after the call starts (measured on a board), 230-260 us in a fifth.
   {
-    std::uniform_real_distribution<double> jitter(-5, 5);
-    LinearFit<128> fit(1000, 100, false);
-    const double tsf0 = 30.0 * 86400e6;
+    std::uniform_real_distribution<double> wait(230, 1300);
+    std::uniform_real_distribution<double> short_wait(230, 260);
+    std::uniform_int_distribution<int> fifth(0, 4);
+    LinearFit<256> fit(20000, 100, true);
+    const double tsf0 = 90.0 * 86400e6;
     for (int i = 0; i < 300; i++) {
       const int64_t x = 5000000 + (int64_t) i * 100000;
-      fit.add(x, (int64_t) std::llround(tsf0 + x * (1 + 20e-6) + jitter(rng)));
+      const double w = fifth(rng) == 0 ? short_wait(rng) : wait(rng);
+      fit.add(x, (int64_t) std::llround(tsf0 + (x + w) * (1 + 20e-6)));
     }
     const double x = 5000000 + 299.0 * 100000;
-    const double err = fit.predict(x) - (tsf0 + x * (1 + 20e-6));
+    // The line sits on the shortest wait (230 us), which every board shares.
+    const double err = fit.predict(x) - (tsf0 + (x + 230) * (1 + 20e-6));
     check(fit.valid(), "tsf fit valid");
-    check(std::fabs(err) < 3, "tsf fit within 3 us", err);
+    check(std::fabs(err) < 15, "tsf fit within 15 us of the shortest wait", err);
     check(std::fabs(fit.slope() - (1 + 20e-6)) < 1e-6, "tsf fit slope within 1 ppm", (fit.slope() - 1) * 1e6);
     const double back = fit.inverse(fit.predict(x)) - x;
     check(std::fabs(back) < 0.01, "tsf fit inverse", back);
-    check(fit.add((int64_t) x + 100000, (int64_t) std::llround(tsf0 + (x + 100000) * (1 + 20e-6) + 5000)) == false,
+    check(fit.add((int64_t) x + 100000, (int64_t) std::llround(tsf0 + (x + 100000) * (1 + 20e-6) + 50000)) == false,
           "jump restarts the line");
     check(!fit.valid() && fit.generation() == 1 && fit.count() == 1, "after a jump the line is new");
   }

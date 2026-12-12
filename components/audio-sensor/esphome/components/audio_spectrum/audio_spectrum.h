@@ -54,7 +54,7 @@ class AudioSpectrumComponent : public Component {
   void process_frame_(int64_t grid);
   void process_onsets_(int64_t grid, float onset_flux[bands::NUM_ONSET_BANDS]);
   void update_clock_(uint32_t now);
-  void publish_clock_state_(bool valid);
+  void publish_clock_state_(const char *state);
   void publish_fast_(uint32_t now);
   void publish_slow_(uint32_t elapsed_ms);
 
@@ -88,7 +88,10 @@ class AudioSpectrumComponent : public Component {
   int64_t callback_count_{0};     // samples written to the ring buffer since boot
   int64_t callback_pair_index_{0};
   int64_t callback_pair_us_{0};
-  bands::LinearFit<128> tsf_fit_{1000.0, 100, false};
+  // The TSF read waits on the Wi-Fi driver (0.2-1.3 ms on a board): paired with the time the call
+  // started, a read is only ever late, so this line is a lower envelope too; the shortest wait is
+  // the same on every board and cancels between them. 256 pairs: 25.6 s.
+  bands::LinearFit<256> tsf_fit_{20000.0, 100, true};
   bands::LinearFit<256> sample_fit_{5000.0, 50, true};
   uint32_t last_tsf_ms_{0};
   uint32_t last_sample_pair_ms_{0};
@@ -96,7 +99,9 @@ class AudioSpectrumComponent : public Component {
   uint32_t last_rate_ms_{0};
   uint8_t bssid_[6]{};
   bool have_bssid_{false};
-  int clock_published_{-1};       // -1 never, 0 none, 1 tsf
+  char clock_published_[40]{};   // the Clock state last published
+  int64_t last_tsf_{0};           // the last TSF read, 0 when the radio had none
+  uint32_t last_debug_ms_{0};
   bands::SampleClock clock_;      // guarded by mutex_
 
   // Shared between the worker (adds) and loop() (takes and resets).

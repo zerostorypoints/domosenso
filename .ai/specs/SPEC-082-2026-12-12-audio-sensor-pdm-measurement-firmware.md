@@ -494,6 +494,15 @@ sample line through the on-time callbacks), the grid (`frame_grid.h`), `Spectrum
 band, the step an absolute quarter-hop index on the grid (`-1` without a clock), which carries the
 grid index and the sub-frame offset in one number. Synchronous capture waits for Part 2.
 
+Measured on the first board, 2026-12-12: `esp_wifi_get_tsf_time` is a running µs counter (about 90
+days on the home's access point) but the call waits on the Wi-Fi driver, 0.23–1.3 ms. Every read
+is paired with the time the call started and the TSF line is a lower envelope, like the sample
+line; reads then sit 130–400 µs above it (where that spread comes from, the driver or the TSF, is
+not measured). The shortest wait is the same firmware on the same chip on every board, so it
+cancels between boards (inference); the bench measures what is left. The board locks in about
+20 s; Sample rate error read 13 ppm; the onsets in float add about 10 % of a core (a first build
+in double precision added 41 %).
+
 ### Bench (decides before the room)
 
 1. Two boards side by side, 10 cm apart, a click from one speaker 2 m away (the arrival difference

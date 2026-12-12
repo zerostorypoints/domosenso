@@ -38,8 +38,6 @@ static constexpr uint32_t TSF_PAIR_MS = 100;
 static constexpr uint32_t SAMPLE_PAIR_MS = 200;
 static constexpr uint32_t BSSID_CHECK_MS = 1000;
 static constexpr uint32_t RATE_ERROR_MS = 10000;
-// A TSF read that took longer than this was interrupted: its pair would be off by the gap.
-static constexpr int64_t TSF_READ_MAX_US = 100;
 
 static constexpr uint32_t WORKER_STACK = 8192;
 // Below Wi-Fi and lwIP; on core 1 so core 0's radio work is not delayed by a frame.
@@ -254,13 +252,23 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
     const int64_t t1 = esp_timer_get_time();
     const int64_t tsf = esp_wifi_get_tsf_time(WIFI_IF_STA);
     const int64_t t2 = esp_timer_get_time();
+    this->last_tsf_ = tsf;
+    if (now - this->last_debug_ms_ >= 2000) {
+      this->last_debug_ms_ = now;
+      ESP_LOGD(TAG,
+               "clock: read %" PRId64 " us, above the tsf line %.0f us, tsf pairs %u gen %" PRIu32
+               " valid %d, sample pairs %u gen %" PRIu32 " valid %d",
+               t2 - t1, this->tsf_fit_.valid() ? (double) tsf - this->tsf_fit_.predict((double) t1) : 0.0,
+               (unsigned) this->tsf_fit_.count(), this->tsf_fit_.generation(), this->tsf_fit_.valid(),
+               (unsigned) this->sample_fit_.count(), this->sample_fit_.generation(), this->sample_fit_.valid());
+    }
     if (tsf == 0) {
       if (this->tsf_fit_.count() > 0) {
         this->tsf_fit_.reset();
         changed = true;
       }
-    } else if (t2 - t1 <= TSF_READ_MAX_US) {
-      this->tsf_fit_.add(t1 + (t2 - t1) / 2, tsf);
+    } else {
+      this->tsf_fit_.add(t1, tsf);
       changed = true;
     }
   }
@@ -292,7 +300,21 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->clock_ = clock;
   }
-  this->publish_clock_state_(valid);
+  // Why not, when not: each reason a state of its own, so a stuck board says where it is stuck.
+  char state[40];
+  if (valid) {
+    std::snprintf(state, sizeof(state), "tsf %02x:%02x:%02x:%02x:%02x:%02x", this->bssid_[0], this->bssid_[1],
+                  this->bssid_[2], this->bssid_[3], this->bssid_[4], this->bssid_[5]);
+  } else if (!this->have_bssid_) {
+    std::snprintf(state, sizeof(state), "none: no access point");
+  } else if (this->last_tsf_ == 0) {
+    std::snprintf(state, sizeof(state), "none: no tsf");
+  } else if (!this->tsf_fit_.valid()) {
+    std::snprintf(state, sizeof(state), "none: tsf syncing");
+  } else {
+    std::snprintf(state, sizeof(state), "none: samples syncing");
+  }
+  this->publish_clock_state_(state);
   if (this->rate_error_sensor_ != nullptr && now - this->last_rate_ms_ >= RATE_ERROR_MS) {
     this->last_rate_ms_ = now;
     // Samples per TSF second against the nominal rate: the board's crystal against the AP's.
@@ -301,21 +323,12 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
   }
 }
 
-void AudioSpectrumComponent::publish_clock_state_(bool valid) {
-  const int state = valid ? 1 : 0;
-  if (state == this->clock_published_ || this->clock_sensor_ == nullptr) {
-    this->clock_published_ = state;
+void AudioSpectrumComponent::publish_clock_state_(const char *state) {
+  if (std::strcmp(state, this->clock_published_) == 0)
     return;
-  }
-  this->clock_published_ = state;
-  char text[32];
-  if (valid) {
-    std::snprintf(text, sizeof(text), "tsf %02x:%02x:%02x:%02x:%02x:%02x", this->bssid_[0], this->bssid_[1],
-                  this->bssid_[2], this->bssid_[3], this->bssid_[4], this->bssid_[5]);
-  } else {
-    std::snprintf(text, sizeof(text), "none");
-  }
-  this->clock_sensor_->publish_state(text);
+  std::snprintf(this->clock_published_, sizeof(this->clock_published_), "%s", state);
+  if (this->clock_sensor_ != nullptr)
+    this->clock_sensor_->publish_state(state);
 }
 
 void AudioSpectrumComponent::set_profile(const bands::Profile &profile) {
