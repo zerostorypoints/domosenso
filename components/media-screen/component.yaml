@@ -59,6 +59,9 @@ inputs:
   # The area the screen contract names (sensor.<prefix>_screen), so a remote in that room picks this
   # screen automatically; none by default (a remote then picks it only when chosen).
   screen_area: {type: string, default: null, example: living_room}
+  # SPEC-067 Amendment 2: the area the screen stands in, for the Sound map view (that room as the
+  # floorplan component's sound map); none by default: no view, no helpers. Needs the floorplan card.
+  floorplan_area: {type: string, default: null, example: living_room}
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
 
@@ -89,8 +92,11 @@ provides:
     - {id: "input_number.<prefix>_background", stability: stable, note: "0-20 %: the cover's colour in the background (From the cover); 0 is black; not on the settings page (default 7)"}
     - {id: "input_number.<prefix>_corner", stability: stable, note: "0-100 %: darkens one corner against an uneven backlight"}
     - {id: "input_boolean.<prefix>_grain", stability: stable, note: "a still paper grain over the background"}
-    - {id: "input_select.<prefix>_view", stability: additive-only, note: "SPEC-067 prototype: Now playing | Lyrics | Room | Sound | Listening | Vinyl"}
-    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, vinyl)"}
+    - {id: "input_select.<prefix>_view", stability: additive-only, note: "SPEC-067 prototype: Now playing | Lyrics | Room | Sound | Listening | Sound map (with floorplan_area) | Vinyl"}
+    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, sound_map with floorplan_area, vinyl)"}
+    - {id: "input_select.<prefix>_sound_map", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: Room effect | Sound level | Loudness | Bass | Band | Tone"}
+    - {id: "input_select.<prefix>_sound_octave", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: the Band map's octave, 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz"}
+    - {id: "input_boolean.<prefix>_sound_live", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: the sound map follows the last second"}
     - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-067 prototype: rotation through the available views"}
     - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-067 prototype: seconds per view, 15-600"}
     - {id: "sensor.<prefix>_genre", stability: additive-only, note: "with genre_lookup musicbrainz: the album's first genre (title case), attributes genres, artist, album, release_group, source MusicBrainz"}

@@ -11,6 +11,7 @@
 //   source_totals: {label: sensor.*}     # hours, total: this week's change per source
 //   quality_totals: {label: sensor.*}
 //   vinyl_sources: [Analogue 1]          # turntable inputs (the side timer)
+//   floorplan_area: living_room          # the screen's room: the Sound map view (SPEC-067 Amendment 2)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
 // input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
@@ -26,14 +27,23 @@ import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView } from "./media-screen-views.js";
+import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
+import { parseSpectrum } from "./lib/levels.js";
+import { levelFigures, SpectrumWindow } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", "Sound map": "sound_map", Vinyl: "vinyl" };
+// SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
+// plan's map ids and octaves in Hz.
+const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone" };
+const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
+const FIGURES_MS = 15 * 60000;
+/** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
+const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
 const SWIPE_PX = 120;
 const COLOURS = ["field", "tint", "fill", "ink", "ink2", "ink3", "surface"];
@@ -46,6 +56,7 @@ class MediaScreenDeck extends HTMLElement {
     this._geo = geometry(this._cfg.class);
     this._built = false; this._current = "now_playing"; this._since = Date.now();
     this._side = new SideTimer(); this._stats = {}; this._statsAt = 0;
+    this._samples = []; this._rows5 = []; this._rowsAt = 0; this._spec = new SpectrumWindow(10000); this._specState = undefined;
     if (this.isConnected) this._build();
   }
 
@@ -94,6 +105,8 @@ ${viewStyle(g)}</style>
     this._card.setConfig(c);
     root.querySelector(".np").appendChild(this._card);
     this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), vinyl: new VinylView(this) };
+    if (c.floorplan_area) this._views.sound_map = new SoundMapView(this);
+    this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
     // a sideways swipe: the next (to the left) or previous view
@@ -139,7 +152,7 @@ ${viewStyle(g)}</style>
       || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
     this._card.side = side;   // now playing shows the side too (in Record, on the disc)
-    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off" };
+    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap() };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -151,8 +164,70 @@ ${viewStyle(g)}</style>
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
+    if (this._views.sound_map) Object.assign(d, this._soundMapData(levelDb, now));
     for (const v of Object.values(this._views)) v.update(d);
     this._refresh();
+  }
+
+  // SPEC-067 Amendment 2: the floor plan of the screen's room, built once the card is defined and
+  // configured again only when a helper changes what it shows.
+  _soundConfig() {
+    const p = this._cfg.prefix;
+    const hz = OCTAVE_HZ[this._value(`input_select.${p}_sound_octave`)];
+    const config = { type: "custom:floorplan-card", area: this._cfg.floorplan_area, context: false, layers: ["media"],
+      edit: false, zoom: false, chips: false, tap_tips: false, values: true,
+      sound_map: SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect" };
+    if (hz) config.sound_octave = hz;
+    config.sound_live = this._value(`input_boolean.${p}_sound_live`) === "on";
+    return config;
+  }
+
+  _soundMap() {
+    const view = this._views?.sound_map;
+    if (!view || !soundMapReady()) return false;
+    const config = this._soundConfig(), key = JSON.stringify(config);
+    if (!this._plan) {
+      this._plan = document.createElement("floorplan-card");
+      view.holder.appendChild(this._plan);
+    }
+    if (key !== this._planKey) { this._planKey = key; this._plan.setConfig(config); }
+    if (this._hass) this._plan.hass = this._hass;
+    return true;
+  }
+
+  // The left strip: the level's last 15 minutes (5-minute statistics and live samples) and the spectrum
+  // over the map's window.
+  _soundMapData(levelDb, now) {
+    const c = this._cfg, p = c.prefix;
+    if (Number.isFinite(levelDb)) this._samples.push({ t: now, db: levelDb });
+    this._samples = this._samples.filter((s) => s.t >= now - FIGURES_MS);
+    if (this._current === "sound_map" && now - this._rowsAt > 300000) { this._rowsAt = now; this._loadFigures(); }
+    const live = this._value(`input_boolean.${p}_sound_live`) === "on";
+    this._spec.setWindow(live ? 1000 : 10000);
+    const state = this._state(c.spectrum_sensor);
+    if (state && state !== this._specState) {
+      this._specState = state;
+      const offset = Number.parseFloat(this._value(c.level_offset));
+      const bands = parseSpectrum(state.state);
+      if (bands.length) this._spec.feed(now, Number.isFinite(offset) ? bands.map((b) => b + offset) : bands);
+    }
+    const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
+    return {
+      levelFigures: levelFigures(this._rows5, this._samples, now, FIGURES_MS),
+      spectrum: this._spec.bands(now),
+      soundMap: { id, octave: this._value(`input_select.${p}_sound_octave`) },
+    };
+  }
+
+  async _loadFigures() {
+    const c = this._cfg, ws = this._hass?.callWS ? (m) => this._hass.callWS(m) : null;
+    if (!ws || !c.room_level_sensor) return;
+    try {
+      const res = await ws({ type: "recorder/statistics_during_period", start_time: new Date(Date.now() - FIGURES_MS).toISOString(),
+        statistic_ids: [c.room_level_sensor], period: "5minute", types: ["min", "mean", "max"] });
+      this._rows5 = (res?.[c.room_level_sensor] || []).map((r) => ({ ...r, start: typeof r.start === "number" ? r.start : Date.parse(r.start) }));
+      this._update();
+    } catch (err) { /* no statistics: the live samples alone */ }
   }
 
   _available() {
@@ -190,6 +265,7 @@ ${viewStyle(g)}</style>
     else if (next !== this._current) { this._current = next; this._since = Date.now(); }
     this._root.querySelector(".np").classList.toggle("off", this._current !== "now_playing");
     for (const [id, v] of Object.entries(this._views)) v.el.classList.toggle("on", id === this._current);
+    if (this._current === "sound_map" && Date.now() - this._rowsAt > 300000) { this._rowsAt = Date.now(); this._loadFigures(); }
     this._syncColours();
   }
 

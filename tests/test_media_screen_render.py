@@ -98,3 +98,44 @@ def test_listening_sensor_without_totals(tmp_path):
     listening = next(s for s in sensors if s["unique_id"] == "media_screen_listening")
     assert listening["state"].strip() == "unknown"
     assert set(listening["attributes"]) == {"component", "prefix", "media_player"}
+
+
+def _package(files):
+    return files["package.yaml"] if "package.yaml" in files else next(v for k, v in files.items() if k.startswith("package"))
+
+
+def test_sound_map_view_only_with_floorplan_area(tmp_path):
+    """SPEC-067 Amendment 2: the Sound map view, its helpers and contract entries exist only with floorplan_area."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    pkg = _package(plain)
+    assert "Sound map" not in pkg["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_sound_map" not in pkg["input_select"]
+    assert "media_screen_view_sound_map" not in pkg["input_boolean"]
+    assert "media_screen_sound_live" not in pkg["input_boolean"]
+    settings = [c["entity"] for c in plain["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert not any("sound_map" in e or "sound_octave" in e or "sound_live" in e for e in settings)
+    assert "floorplan_area" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+
+
+def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
+    files = render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options.index("Sound map") == options.index("Listening") + 1 and options[-1] == "Vinyl"
+    sm = pkg["input_select"]["media_screen_sound_map"]
+    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"] and "initial" not in sm
+    octave = pkg["input_select"]["media_screen_sound_octave"]
+    assert octave["options"] == ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]
+    assert "initial" not in octave, "a choice survives a restart"
+    assert "media_screen_view_sound_map" in pkg["input_boolean"]
+    assert "media_screen_sound_live" in pkg["input_boolean"]
+    sensors = [s for block in pkg["template"] for s in block.get("sensor", [])]
+    content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
+    assert "sound_map" in content["attributes"]["views"]
+    screen = next(s for s in sensors if s["unique_id"] == "media_screen_screen")
+    assert "'sound_map'" in screen["attributes"]["screens"] and "mdi:home" in screen["attributes"]["screens"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    for e in ["input_boolean.media_screen_view_sound_map", "input_select.media_screen_sound_map",
+              "input_select.media_screen_sound_octave", "input_boolean.media_screen_sound_live"]:
+        assert e in settings
+    assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["floorplan_area"] == "living_room"

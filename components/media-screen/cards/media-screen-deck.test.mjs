@@ -145,3 +145,97 @@ test("sound: the album's genre with its source, only while it names the album th
   assert.equal(shownGenre, "Jazz, per MusicBrainz");
   assert.equal(stale, "");
 });
+
+// ---- SPEC-067 Amendment 2: the Sound map view ------------------------------------------------------
+
+const SOUND_CFG = { ...CONFIG, floorplan_area: "living_room", spectrum_sensor: "sensor.spec" };
+async function soundDeck(over = {}, ws) {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig(SOUND_CFG);
+  document.body.appendChild(el);
+  el.hass = hass(over, ws);
+  await wait(60);
+  el.hass = hass(over, ws);
+  return el;
+}
+// A stand-in for the floorplan component's card: it records each config it is given.
+function definePlan() {
+  if (customElements.get("floorplan-card")) return;
+  customElements.define("floorplan-card", class extends HTMLElement {
+    static soundKeys = ["sound_map", "sound_octave", "sound_live"];
+    setConfig(c) { (this.configs ??= []).push(c); }
+  });
+}
+const SOUND_HELPERS = { "input_select.ms_view": st("Sound map"), "input_select.ms_sound_map": st("Tone"),
+  "input_select.ms_sound_octave": st("63 Hz"), "input_boolean.ms_sound_live": st("on"),
+  "sensor.spec": st(Array(31).fill("-50").join(",")) };
+
+test("sound map: no view without the floor plan card; it becomes available once the card is defined", async () => {
+  const el = await soundDeck(SOUND_HELPERS);
+  assert.deepEqual(shown(el), [], "no floorplan-card yet: now playing");
+  definePlan();
+  el.hass = hass(SOUND_HELPERS);
+  await wait(30);
+  assert.deepEqual(shown(el), ["sound_map"]);
+  el.remove();
+});
+
+test("sound map: the view embeds the floor plan with the room alone and the helpers' map", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.ok(plan, "the floor plan on the right");
+  assert.deepEqual(plan.configs.at(-1), { type: "custom:floorplan-card", area: "living_room", context: false, layers: ["media"],
+    edit: false, zoom: false, chips: false, tap_tips: false, values: true, sound_map: "tone", sound_octave: 63, sound_live: true });
+  el.remove();
+});
+
+test("sound map: a helper change reconfigures the same floor plan element", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  const n = plan.configs.length;
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Bass") });
+  await wait(10);
+  assert.equal(q(el, ".sound_map .plan floorplan-card"), plan, "the same element");
+  assert.equal(plan.configs.length, n + 1, "configured once more");
+  assert.equal(plan.configs.at(-1).sound_map, "bass");
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Bass") });
+  await wait(10);
+  assert.equal(plan.configs.length, n + 1, "no new config without a change");
+  el.remove();
+});
+
+test("sound map: without floorplan_area there is no view and no floor plan", async () => {
+  definePlan();
+  const el = await deck({ "input_select.ms_view": st("Sound map") });
+  assert.deepEqual(shown(el), []);
+  assert.equal(q(el, "floorplan-card"), null);
+  el.remove();
+});
+
+test("sound map: the strip has the level now, the last 15 minutes from the statistics, and the map's name", async () => {
+  definePlan();
+  const ws = async (m) => (m.period === "5minute"
+    ? { "sensor.room": [{ start: Date.now() - 60000, min: 48.4, mean: 60, max: 71.6 }] } : {});
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Band") }, ws);
+  await wait(30);
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Band") }, ws);
+  assert.equal(q(el, ".sound_map .db .v").textContent, "55");
+  const figs = q(el, ".sound_map .figs").textContent;
+  assert.match(figs, /48/); assert.match(figs, /72/);
+  assert.equal(q(el, ".sound_map .win").textContent, "last 15 min");
+  assert.equal(q(el, ".sound_map .mapline").textContent, "Band · 63 Hz");
+  assert.ok(q(el, ".sound_map canvas.spec"), "the spectrum");
+  el.remove();
+});
+
+test("sound map: in silence and without readings the strip shows dashes, never NaN", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.level": st("unavailable"), "sensor.room": st("unknown"),
+    "media_player.lr": st("idle") });
+  assert.deepEqual(shown(el), ["sound_map"], "shown with no music");
+  assert.equal(q(el, ".sound_map .db .v").textContent, "–");
+  assert.doesNotMatch(q(el, ".sound_map .strip").textContent, /NaN|Infinity/);
+  el.remove();
+});

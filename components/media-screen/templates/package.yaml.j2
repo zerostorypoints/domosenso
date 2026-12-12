@@ -20,6 +20,12 @@
 [%- set margin_name = name ~ ' cover margin' -%]
 [%- set lyrics_offset_name = name ~ ' lyrics timing' -%]
 [%- set views = [('now_playing', 'Now playing', 'mdi:music-box-outline'), ('lyrics', 'Lyrics', 'mdi:text-long'), ('room', 'Room', 'mdi:ear-hearing'), ('sound', 'Sound', 'mdi:waveform'), ('listening', 'Listening', 'mdi:chart-bar'), ('vinyl', 'Vinyl', 'mdi:album')] -%]
+[#- SPEC-067 Amendment 2: the Sound map, the screen's room as the floor plan's sound map, after Listening. #]
+[%- set sound_area = inputs.get('floorplan_area') -%]
+[%- if sound_area %][% set views = views[:5] + [('sound_map', 'Sound map', 'mdi:floor-plan')] + views[5:] %][% endif -%]
+[%- set sound_map_name = name ~ ' sound map' -%]
+[%- set sound_octave_name = name ~ ' sound map octave' -%]
+[%- set sound_live_name = name ~ ' sound map live' -%]
 [%- set room = inputs.get('room_level_sensor') -%]
 [%- set presence = inputs.get('presence_sensor') -%]
 [%- set listening_name = name ~ ' listening' -%]
@@ -29,7 +35,7 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'sound_map': 'mdi:home', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
@@ -67,13 +73,26 @@ input_select:
   [[ p ]]_view:
     name: [[ view_name | yaml ]]
     icon: mdi:view-carousel-outline
-    options: [Now playing, Lyrics, Room, Sound, Listening, Vinyl]
+    options: [[ views | map(attribute=1) | list | tojson ]]
   # SPEC-067 amendment (2026-12-06): with Black, one calm colour for the few lines; Grey keeps it
   # black and white. Warm card keeps its amber.
   [[ p ]]_accent:
     name: [[ accent_name | yaml ]]
     icon: mdi:palette-swatch-variant
     options: [Grey, Amber, Sage, Dusk blue, Rose, Lilac]
+[%- if sound_area %]
+  # SPEC-067 Amendment 2: the Sound map view's map (the floor plan's sound maps) and the Band map's octave.
+  # No initial, as the other helpers: a choice survives a restart; a new helper starts at its first
+  # option, so Room effect leads.
+  [[ p ]]_sound_map:
+    name: [[ sound_map_name | yaml ]]
+    icon: mdi:floor-plan
+    options: [Room effect, Sound level, Loudness, Bass, Band, Tone]
+  [[ p ]]_sound_octave:
+    name: [[ sound_octave_name | yaml ]]
+    icon: mdi:sine-wave
+    options: [31.5 Hz, 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz]
+[%- endif %]
 
 input_number:
   # With "From the cover": how much of the cover's colour the background keeps; 0 is black.
@@ -132,6 +151,12 @@ input_boolean:
   [[ p ]]_rotation:
     name: [[ rotation_name | yaml ]]
     icon: mdi:rotate-right
+[%- if sound_area %]
+  # SPEC-067 Amendment 2: the sound maps follow the last second instead of ten.
+  [[ p ]]_sound_live:
+    name: [[ sound_live_name | yaml ]]
+    icon: mdi:timer-play-outline
+[%- endif %]
 [%- for id, label, icon in views %]
 [%- set view_switch = name ~ ' ' ~ (label | lower) %]
   [[ p ]]_view_[[ id ]]:

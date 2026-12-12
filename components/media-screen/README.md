@@ -53,6 +53,18 @@ dominant hue, dark and quiet; the accent is the most vivid colour covering at le
 4.5:1; text is off-white tinted by the background, at least 7:1 for title and artist and 4.5:1 for the
 quiet line. A black-and-white cover stays neutral; a yellow one turns deep olive.
 
+### The Sound map view (SPEC-067 Amendment 2)
+
+With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:
+on the left the room level now, its min · avg · max over the last 15 minutes (from the 5-minute
+statistics of `room_level_sensor`) and the spectrum of `spectrum_sensor`; on the right that room
+alone as the floorplan component's live sound map, with the octave bars at each audio sensor. The
+map is `input_select.<prefix>_sound_map` (Room effect first), the Band map's octave
+`input_select.<prefix>_sound_octave`, the one-second window `input_boolean.<prefix>_sound_live`;
+Pocket's Screen settings set them. The view shows whenever its switch is on, music or not, and needs
+the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
+browser; without it the view is skipped.
+
 ## Screen classes
 
 A layout is drawn for a screen class (`classes/*.yaml`, the descriptor of SPEC-063): size, diagonal,

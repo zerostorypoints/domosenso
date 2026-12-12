@@ -296,8 +296,8 @@ assignment; help.roonlabs.com/portal/en/kb/articles/genres); MusicBrainz genres
 | helper | |
 |---|---|
 | `input_boolean.<prefix>_view_sound_map` | the view on or off (as the other views; a new switch starts off) |
-| `input_select.<prefix>_sound_map` | Sound level, Loudness, Room effect, Bass, Band, Tone (ids `spl`, `loudness`, `effect`, `bass`, `band`, `tone`); the initial option Room effect |
-| `input_select.<prefix>_sound_octave` | 31.5 Hz, 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz; initial 125 Hz; read only on Band |
+| `input_select.<prefix>_sound_map` | Room effect, Sound level, Loudness, Bass, Band, Tone (ids `effect`, `spl`, `loudness`, `bass`, `band`, `tone`); Room effect first, so a new helper starts on it (no `initial`: as the other helpers, a choice survives a restart) |
+| `input_select.<prefix>_sound_octave` | 31.5 Hz, 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz; no `initial` (a new helper starts at 31.5 Hz); read only on Band |
 | `input_boolean.<prefix>_sound_live` | the 1 s window instead of 10 s; off |
 
 `input_select.<prefix>_view` gains the option "Sound map" (additive). The screen content sensor's
