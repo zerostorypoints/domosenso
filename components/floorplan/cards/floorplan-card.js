@@ -77,7 +77,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
-  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers } from "./lib/sound.js";
+  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers, modelOffsets, soundGrid } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -123,6 +123,8 @@ const TRAFFIC_MS = 1000;           // the traffic heat is rebuilt at most this o
 const TRAFFIC_BUCKET_MS = 5000;    // the clients are read again at least this often: staleness moves with the clock
 const WIFI_MEMO = 8;               // Wi-Fi predictions kept: the bands, and a door or two open or closed
 const OBS_DB = 0.5;                // dB: readings closer than this to the last fit's do not fit again
+const MODEL_STEP_M = 0.5;          // the speakers' model for the 6 dB rule: only its values at the sensors are read
+const OUTLIER_AVG_MS = 10000;     // the 6 dB rule reads each sensor's offset averaged over about 10 s
 const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
 const SOUND_ALPHA = 0.86;
 const BAR_PX = 16;                 // an audio sensor's octave bars: their full height (screen px)
@@ -2301,7 +2303,16 @@ ${STYLE}
       // Per sensor: its band energies as last drawn (null without a fresh reading) and its marker; the
       // blends' buffers are kept on the space: a frame allocates no grid-sized array.
       const buffer = () => ({ value: new Float32Array(cells), alpha: new Float32Array(cells) });
-      rooms.push({ indices: space.rooms, sensors: space.sensors, grid, canvas, path,
+      // The speakers' model at the sensors, for the 6 dB rule only (the map itself is the sensors' zones):
+      // a coarse grid is enough for the sensors' spots, kept for the page like the zones.
+      const own = speakers.filter((sp) => shapes.some((poly) => pointInPolygon(sp, poly)));
+      const modelOpts = Number.isFinite(floor.ceiling) && floor.ceiling > 0 ? { height: floor.ceiling } : {};
+      const modelKey = JSON.stringify(["model", shapes, own, space.sensors.map((s) => [s.at, s.z]), modelOpts]);
+      let modelGrid = GRIDS.get(modelKey);
+      if (modelGrid === undefined) {
+        GRIDS.set(modelKey, (modelGrid = own.length ? soundGrid(shapes, own, space.sensors.map((s) => ({ at: s.at, z: s.z })), modelOpts, MODEL_STEP_M) : null));
+      }
+      rooms.push({ indices: space.rooms, sensors: space.sensors, grid, canvas, path, model: modelGrid?.atSensors ?? null,
         image: typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(cells * 4) },
         blend: buffer(), toneBlends: [buffer(), buffer(), buffer()], drawn: false,
         keys: space.sensors.map((s) => keyAt.get(`${s.device_id}|${s.at[0]}|${s.at[1]}`) ?? null),
@@ -2420,6 +2431,12 @@ ${STYLE}
           moved = true;
         }
       });
+      // The 6 dB rule: a sensor far off the others on this map (its octave on Band, the level on the
+      // others), against the speakers' model, leaves its zone to its neighbours and the room's mean; its
+      // marker stays, greyed. Its average moves on every frame, so a still reading still settles it.
+      const before = room.outliers ? room.outliers.join() : "";
+      room.outliers = this._steadyOutliers(room, modelOffsets(room.energies, scale.tone ? SOUND.spl.weights : weights, room.model), view);
+      if (room.outliers.join() !== before) moved = true;
       if (moved) moving = true;
       room.drawn = true;
     }
@@ -2430,9 +2447,6 @@ ${STYLE}
     const { s, ox, oy } = frame(this._view, rect);
     for (const room of this._sound.rooms) {
       if (!ctx || !room.drawn) continue;
-      // The 6 dB rule: a sensor far off the others on this map (its octave on Band, the level on the
-      // others) leaves its zone to its neighbours and the room's mean; its marker stays, greyed.
-      room.outliers = zoneOutliers(zoneValues(room.energies, scale.tone ? SOUND.spl.weights : weights, false));
       // Each spot its nearest sensor's value, the edges blended, far corners faded.
       if (scale.tone) {
         const tone = zoneTone(room.energies, room.outliers);
@@ -2459,6 +2473,28 @@ ${STYLE}
       this._soundRelayout = false;
       this._render();
     }
+  }
+
+  // The 6 dB rule on each sensor's offset from the model, averaged over about OUTLIER_AVG_MS (a reading
+  // left out by one loud moment would recolour half the room and back), with zoneOutliers' margin. A new
+  // map or octave starts the averages afresh; a silent sensor keeps none.
+  _steadyOutliers(room, offsets, view) {
+    const now = this._soundClock();
+    const key = view.split(" ").slice(0, 2).join(" ");
+    if (room.offKey !== key || !room.offAvg) {
+      room.offKey = key;
+      room.offAvg = offsets.slice();
+      room.offAt = now;
+      return zoneOutliers(room.offAvg);
+    }
+    const a = 1 - Math.exp(-Math.max(0, now - room.offAt) / OUTLIER_AVG_MS);
+    room.offAt = now;
+    room.offAvg = offsets.map((v, i) => (Number.isNaN(v) ? v : Number.isNaN(room.offAvg[i]) ? v : room.offAvg[i] + a * (v - room.offAvg[i])));
+    return zoneOutliers(room.offAvg, room.outliers);
+  }
+
+  _soundClock() {
+    return Date.now();
   }
 
   // The canvas behind the plan, sized to it; null (and hidden) while no space has a field.

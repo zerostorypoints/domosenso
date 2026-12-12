@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers,
+  zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers, modelOffsets,
   PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
@@ -644,4 +644,23 @@ test("zone values: a left-out sensor has no value and no part in the mean", () =
   assert.ok(Math.abs(rel[0] + rel[1]) < 1.2, "the mean of the two kept ones");
   const tone = zoneTone(e, out);
   assert.ok(tone.groups.every((g) => Number.isNaN(g[2])) && Number.isNaN(tone.level[2]));
+});
+
+test("zone outliers: a margin — one left out comes back only within 4 dB, one in leaves only past 6", () => {
+  const prev = Uint8Array.from([0, 0, 1, 0]);
+  assert.deepEqual([...zoneOutliers([40, 41, 45, 40], prev)], [0, 0, 1, 0], "5 dB off: stays out");
+  assert.deepEqual([...zoneOutliers([40, 41, 43.9, 40], prev)], [0, 0, 0, 0], "under 4 dB: back in");
+  assert.deepEqual([...zoneOutliers([40, 41, 45, 40])], [0, 0, 0, 0], "5 dB off, was in: stays in");
+});
+
+test("model offsets: a reading over the model's level at its spot; without a model the reading alone", () => {
+  const nb = THIRD_OCTAVE.length;
+  const near = flatAt(60), far = flatAt(50);
+  const model = new Float32Array(2 * nb);
+  for (let b = 0; b < nb; b++) { model[b] = 10; model[nb + b] = 1; }      // the far spot 10 dB under the near one
+  const o = modelOffsets([near, far, null], SOUND.spl.weights, model);
+  assert.ok(Math.abs(o[0] - o[1]) < 1e-6, "both as loud as the speakers make them there");
+  assert.ok(Number.isNaN(o[2]));
+  const raw = modelOffsets([near, far], SOUND.spl.weights, null);
+  assert.ok(Math.abs(raw[0] - raw[1] - 10) < 1e-6);
 });

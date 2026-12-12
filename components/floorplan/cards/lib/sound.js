@@ -581,6 +581,7 @@ export function shapeSummary(shape) {
 // band's fit: one board with a wrong gain must not bend the level and paint the room around it.
 // With fewer than three sensors none can be called the odd one out.
 const OUTLIER_DB = 6;
+const OUTLIER_BACK_DB = 4;
 
 // The weighted median of [value, weight] pairs.
 function weightedMedian(pairs) {
@@ -852,14 +853,33 @@ export function zoneTone(energies, out = null) {
 // The outlier rule on the zones (as the fit's, Amendment 8): with three or more sensors heard, one whose
 // level on the map lies more than OUTLIER_DB from the sensors' median leaves the drawing (1 in the
 // result). Two sensors cannot tell which one is wrong: none leaves.
-export function zoneOutliers(levelsDb) {
+// With `prev` (the last decision) a margin keeps it from flickering: one already out comes back only
+// within OUTLIER_BACK_DB of the median.
+export function zoneOutliers(levelsDb, prev = null) {
   const out = new Uint8Array(levelsDb.length);
   const heard = levelsDb.filter(Number.isFinite).sort((a, b) => a - b);
   if (heard.length < 3) return out;
   const m = heard.length >> 1;
   const median = heard.length % 2 ? heard[m] : (heard[m - 1] + heard[m]) / 2;
-  levelsDb.forEach((v, i) => { if (Number.isFinite(v) && Math.abs(v - median) > OUTLIER_DB) out[i] = 1; });
+  levelsDb.forEach((v, i) => {
+    if (!Number.isFinite(v)) return;
+    const off = Math.abs(v - median);
+    if (off > OUTLIER_DB || (prev?.[i] && off >= OUTLIER_BACK_DB)) out[i] = 1;
+  });
   return out;
+}
+
+// Each sensor's offset (dB) on a map from what the speakers' model expects at its spot (`atSensors`,
+// soundGrid's per band pattern): its weighted reading over the model's weighted level there. NaN in
+// silence; without a model the reading alone.
+export function modelOffsets(energies, weightsDb, atSensors = null) {
+  const nb = THIRD_OCTAVE.length;
+  return zoneValues(energies, weightsDb, false).map((v, i) => {
+    if (!atSensors || Number.isNaN(v)) return v;
+    let m = 0;
+    for (let b = 0; b < nb; b++) m += 10 ** (weightsDb[b] / 10) * atSensors[i * nb + b];
+    return m > 0 ? v - 10 * Math.log10(m) : v;
+  });
 }
 
 // A spectrum's ten octaves (dB): each the energy sum of its three third-octaves; NaN in silence.

@@ -5,7 +5,7 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
-import { SOUND, sensorLevel } from "./lib/sound.js";
+import { SOUND, sensorLevel, soundGrid } from "./lib/sound.js";
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -4288,5 +4288,55 @@ test("sound maps: a sensor more than 6 dB off the others leaves its zone, greyed
   // Its spot takes the neighbours' values: no cell as loud as it.
   const inside = [...room.blend.value].filter((v, k) => room.grid.inside[k]);
   assert.ok(Math.max(...inside) < 3, "nothing painted 10 dB above the room");
+  window.localStorage.clear();
+});
+
+const SPOTS = [["a", 2.5, 0.8], ["b", 2.5, 2], ["c", 0.5, 3.5], ["d", 4.5, 3.5], ["e", 1, 2]];
+const fiveCard = async (dB = {}) => {
+  const plan = planOf(SPOTS.map(([id, x, y]) => audioPt(id, x, y)));
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"], sound_map: "spl" }, audioHass(SPOTS.map(([id]) => [id, -50 + (dB[id] ?? 0)])));
+  await settle();
+  return card;
+};
+const louder = (e, db) => e.map((v) => v * 10 ** (db / 10));
+
+test("sound maps: with speakers, each space keeps the model's level at its sensors; the 6 dB rule reads against it", async () => {
+  window.localStorage.clear();
+  const card = await fiveCard({ d: 10 });
+  frameOf(card, "spl");
+  const [room] = card._sound.rooms;
+  assert.equal(room.model.length, 5 * 31, "the model at each sensor, per band");
+  // A model that expects d 10 dB over the others: d, 10 dB louder, is where it should be.
+  room.model = Float32Array.from(room.model, (v, k) => (Math.floor(k / 31) === 3 ? 10 : 1));
+  room.offAvg = null;
+  card._paintSound(SOUND.spl, "spl");
+  assert.deepEqual([...room.outliers], [0, 0, 0, 0, 0]);
+  window.localStorage.clear();
+});
+
+test("sound maps: a sensor leaves on its 10 s average, not on one reading, and comes back only within 4 dB", async () => {
+  window.localStorage.clear();
+  let now = 1e6;
+  const card = await fiveCard();
+  card._soundClock = () => now;
+  frameOf(card, "spl");
+  const [room] = card._sound.rooms;
+  room.model = new Float32Array(5 * 31).fill(1);       // a flat room: the readings alone count
+  const base = room.targets.map((e) => Float64Array.from(e));
+  const step = (db, ms = 500) => {
+    now += ms;
+    room.targets = base.map((e, i) => (i === 3 ? louder(e, db) : e));
+    card._paintSound(SOUND.spl, "spl");
+  };
+  step(0);
+  step(12);
+  assert.equal(room.outliers[3], 0, "one loud reading is not enough");
+  for (let i = 0; i < 60; i++) step(12);
+  assert.equal(room.outliers[3], 1, "30 s of it: out");
+  for (let i = 0; i < 60; i++) step(5);
+  assert.equal(room.outliers[3], 1, "5 dB off: still out");
+  for (let i = 0; i < 60; i++) step(2);
+  assert.equal(room.outliers[3], 0, "2 dB off: back in");
   window.localStorage.clear();
 });

@@ -804,7 +804,11 @@ line between them and hatched those of them without a sensor of their own.
   dropped it): with three or more sensors heard, one whose value on the shown map (its octave on
   Band, its level on the others, Tone included) lies more than **6 dB** from the sensors' median leaves
   the drawing: its spot takes its neighbours' values, it has no part in the relative maps' mean, its
-  marker is greyed with its reading, and the legend says "left out: 1". The fit, the outlier rule and the live-tuned model below stay in the
+  marker is greyed with its reading, and the legend says "left out: 1". On the first live try the raw levels
+  flickered (two quiet sensors hovered at the line, half the room recoloured twice a second), so: the
+  offset is each sensor's reading **over the speakers' model at its spot** (the fit's reference; a
+  coarse 0.5 m model, kept for the page), **averaged over about 10 s**, and a sensor left out comes back
+  only **within 4 dB** of the median. A new map or octave starts the averages afresh. The fit, the outlier rule and the live-tuned model below stay in the
   library for the measurement work (sweeps, calibration) but are not drawn.
   **The live-tuned model (owner-approved 2026-12-12).** The pattern is split per band into four
   parts, each normalised as before so that their plain sum is today's `F_b`: the **left** and the
