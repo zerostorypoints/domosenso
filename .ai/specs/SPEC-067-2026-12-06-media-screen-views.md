@@ -349,3 +349,18 @@ switch and the three helpers. Swipe and the knob reach it as any view.
   flag is on and back to `normal` 10 s after. No audio-sensor, no flag: nothing is called.
 - On Live the strip's bars show the newest frame: a louder band at once, a quieter one falling at
   12 dB a second, never under the newest frame; Live off keeps the 10 s mean.
+
+## Amendment 3 (2026-12-12): the Sound map view on Live, in the screen's colours
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12, on the
+  prototype of SPEC-028 Amendment 11: the left strip "is clean and very readable" and stays as it is;
+  the map follows the screen's design system (its colours and fonts).
+- `input_select.<prefix>_sound_map` gains **Live** (id `live`, additive, last). Pocket's Map chips gain
+  it (translated); Octave stays hidden unless Band.
+- On Live the deck passes the card `sound_colors` from its own palette (SPEC-065 `harvest`): `ink`,
+  `ink2`, `ink3` the text colours, `high` the accent (`--tint`), `low` the cover's second colour
+  (`--fill`) or, with one hue, `ink3`; `fill` and `fill_alpha` the screen's; `field` the background.
+  A new cover sets them again (no new card).
+- The strip is unchanged: on Live it shows the newest frame as Amendment 2's Live does; the quiet line
+  reads the map's name ("Live", "Na żywo").
+- Tests: the deck's `sound_colors` from a palette; the option renders; Pocket's chip.

@@ -1064,3 +1064,96 @@ glance).
   second `setConfig` changes the map without a new plan; `localStorage` is not written.
 - **Versions:** the next floorplan version, the maintainer's call. COMPATIBILITY's card config row
   gains the three keys. README: the keys, for a host such as the media screen.
+
+## Amendment 11 (the Live sound map: the room, the speakers and the sensors, each in its own form)
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12, after
+  three prototypes of the media screen's Sound map view: the zone maps are clear but "static-lazy"; a
+  loud, busy part of a track should show more motion, a calm one less, attractive "but not wrong".
+  Picked on the prototype: the room model's bass as dots coloured by note, every 12 cm; the speakers'
+  directivity as lobes; each sensor as a ring of its own level; no flashing.
+- **An exception to the zones ruling (Amendment 8), for this map alone, the maintainer's call
+  (2026-12-12): "from the model, as the prototype".** The other six maps keep the zones. The Live map
+  says what it is: the sensors set the levels, the model sets where the bass piles up.
+- **Approaches weighed:** (A, chosen) three forms by origin over one colour scheme; (B) the zones
+  with faster ballistics: honest but still five patches, no "where the bass is"; (C) travelling
+  waves from the speakers: the sound crosses the room in 15 ms, the boards report every 85 ms,
+  so a drawn wave would be invented; (D) one heat map of the model (the earlier SPL/Tone maps):
+  rejected by the maintainer, a palette that is not the screen's.
+
+### The map
+
+- `live` in `SOUND` (after `tone`, legend "Live", pl "Na żywo", de "Live"); on the Audio and media
+  layer as the other maps, and in `sound_map` (Amendment 10). It needs speakers on the floor; a
+  space without them draws nothing but the sensors' rings.
+- **Three layers, one clock.** Each sensor's newest frame (the board's `fast` rate while watched),
+  not the 1 s/10 s window; per band the room's level `S_b` is `fitBands` over those frames (the
+  outlier rule as on the fit). What the map shows eases towards it in dB (below), painted at most
+  25 times a second, as the other maps.
+  - **The room: bass dots.** A hexagonal lattice every **0.12 m** inside the space (rows 0.104 m
+    apart, every other row offset by half a step), clipped to its walls. At each dot the bass
+    energy `e = Σ_{b ≤ 315 Hz} S_b · F_b(dot)`, `F_b` the model's pattern (`soundGrid`'s, at the
+    dots: `soundDots`, computed once per space, kept for the page as the zone grids). Radius
+    `r = r_max · s^1.2`, `s = clamp(2^((10·log10 e − 94)/10), 0, 1)` (Stevens: area follows
+    loudness in sones; 94 dB the full dot), `r_max` half the step (the loudest dots touch);
+    below 0.35 px not drawn. Colour by **note**: the energy centroid of the dot's bands, from
+    31.5 Hz to 100 Hz and up, between the scheme's `low` and `high` colours, blended in OKLCH
+    (hue the short way round) in 33 steps. One opacity (0.92).
+  - **The speakers: lobes.** Per speaker its power pattern over angle in the bands from 400 Hz
+    (`beaming`: none in the bass, most of a cardioid in the treble), weighted by `S_b`, as a closed
+    curve around the speaker; radius `3 m · clamp(2^((L − 86)/10), 0, 1)` at its peak, `L` the
+    speaker's share of those bands in dB SPL at 1 m (model). Filled with `fill` at the scheme's
+    fill opacity, stroked with `high`, clipped to the space. The speaker's square in `high`.
+  - **The sensors: rings.** At each sensor a ring whose radius is its own level (all bands, dB SPL)
+    on the same 2^((L − 94)/10) rule, `ink`; attack 40 ms, release 20 dB/s. A **hit**: the board's
+    spectral flux (sone-weighted rise over its last frames) above its own 3 s median by 2.5 times,
+    at most one per 250 ms, adds a still ring (0.7 s, fading, not moving outwards), only while the
+    **activity** is above 0.05.
+- **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
+  dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
+  never changes. **Activity** `a = clamp((p − 0.4)/1.2) · (0.25 + 0.75 · clamp((L₃ − 62)/26))`,
+  `p` the sone-weighted mean |Δ band dB| per frame over 3 s, `L₃` the 3 s level: a quiet intro
+  ≈ 0, a verse ≈ 0.5, a drop ≈ 0.9; it gates the hit rings. Measured on the prototype's 80 s
+  programme: no more than 0.05 opposing swings of ≥ 10 % luminance a second in any section
+  (the drop was 2 a second before the easing). With `prefers-reduced-motion`: every layer eases
+  over 3 s both ways and no hit rings.
+- **Colours: a scheme, not a ramp.** `ink`, `ink2`, `ink3`, `low`, `high`, `fill`, `fill_alpha`,
+  `field`, from the host (config below) or, without one, from the theme: `primary-text-color`,
+  `secondary-text-color`, `divider-color`, `primary-color` (both `low` and `high`, lightness apart
+  by 0.25 in OKLCH), `card-background-color`.
+- **Legend:** "Live", the fit's calibration note as on the other maps; no scale (the dots are not
+  read as numbers; the markers keep their reading and octave bars).
+
+### Card config (ADDITIVE-ONLY)
+
+| key | value | effect |
+|---|---|---|
+| `sound_colors` | `{ink, ink2, ink3, low, high, fill, fill_alpha, field}` (hex; `fill_alpha` 0–1) | the Live map's scheme; missing keys from the theme |
+
+`soundKeys` gains `sound_colors`; a new value applies at once, as the other keys.
+
+### Library (`lib/sound.js`, pure, tested)
+
+`soundDots(polys, speakers, sensors, opts, step = 0.12)` (the lattice and `F_b` for b ≤ 12 at each
+dot and sensor); `liveLevels(fit)`; `ease(cur, target, dt, up, down)` (in dB); `dotRadius`,
+`noteCentroid`, `noteScale(low, high)` (33 OKLCH steps); `lobe(speaker, facing, S, n = 64)`;
+`activity(history)`, `hit(flux, history)`.
+
+### Tests
+
+- `sound.test.mjs`: the lattice's spacing and offset, nothing outside the walls; `F_b`'s mean
+  over the dots is 1; a louder `S_b` gives larger dots, a lower centroid the `low` colour; the
+  OKLCH scale's ends are the given colours; `ease` reaches 63 % of a step in `up` seconds; the
+  lobe is round in the bass and forward in the treble; `activity` ≈ 0 on a steady tone, high on
+  a programme with large changes; **a flash test**: the prototype's programme through the
+  ballistics gives ≤ 3 flashes a second in every section (the WCAG limit; the target is far under).
+- `floorplan-card.test.mjs`: `sound_map: live` draws the three layers' canvas and no zone image;
+  `sound_colors` changes the colours without a new plan; without speakers only the rings.
+- A real home's prototype: the media screen's Sound map view on Live, from 2–3 m, a quiet and a
+  loud track.
+
+### Out of scope
+
+- Phase, arrival times and intensity: they need the boards' clocks in step (audio-sensor, a
+  separate spec). The Live map then may add the speakers' measured direct sound.
+- The Live map in the floor plan's own 24 h history.
