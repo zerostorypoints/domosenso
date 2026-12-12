@@ -311,6 +311,9 @@ switch and the three helpers. Swipe and the knob reach it as any view.
 - **Screen settings** gains, each only when its helper exists: the view's switch among the views; a
   **Sound map** drop-down row (the six maps, translated); an **Octave** row shown only while the map
   is Band; a **Live** switch. Same rows, same optimistic sends as the sheet's other helpers.
+- **On the first try (2026-12-12)** the maintainer found the rows "too deep" in the sheet: while the
+  screen is set to the Sound map, "On the screen" shows them right under the view chips: Map as six
+  chips, Octave as ten chips (only on Band), Live as a switch; the sheet keeps them too.
 - Pocket's own Media views (Media, Lyrics, Room, Sound, Week) do not gain a sound map: the floor plan
   page already has them.
 - DESIGN.md: section 4.7's "Another screen from the phone" names the new rows and the conditional

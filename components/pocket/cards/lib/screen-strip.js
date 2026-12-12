@@ -4,6 +4,9 @@
 //   renderStrip(ctx) -> {el, update(ctx, screen)}   a chip per view that is on (the media screen's
 //       `views`), the one the screen is set to filled; a row with the screen's switch (with
 //       screen-host), Rotation and "Screen settings ›"
+//       While the screen is set to the Sound map (SPEC-067 Amendment 2), its Map chips, the Band map's
+//       Octave chips (only on Band) and Live sit right under the view chips: the maintainer found
+//       them too deep in the sheet alone.
 //   showOnScreen(el, ctx, screen, view)             sets the screen's view: input_select.<prefix>_view
 //       at once (optimistic, rolled back with a toast), and rotation off when it is on: a person's
 //       choice wins over the clock (SPEC-068 decision)
@@ -27,6 +30,10 @@ export const STRIP_STYLE = `
                          background: var(--chip); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
   .media .screen .chip[aria-pressed="true"] { background: var(--acc); color: #fff; font-weight: 600; }
   .media .screen .chip:disabled { opacity: .5; cursor: default; }
+  .media .screen .soundmap[hidden], .media .screen .soundmap [hidden] { display: none; }
+  .media .screen .soundmap { padding: 4px 0 6px; }
+  .media .screen .sm-label { font-size: 12.5px; color: var(--mut); margin: 8px 2px 6px; }
+  .media .screen .soundmap .chips { padding-bottom: 2px; }
   ${switchStyle(".media .screen")}
   .media .screen .more { width: 100%; justify-content: space-between; border: 0; background: none; color: var(--fg);
                          font: inherit; font-size: 15px; text-align: left; cursor: pointer; padding: 0; --mdc-icon-size: 20px; }
@@ -94,8 +101,14 @@ export function renderStrip(ctx) {
   const rotation = switchRow("sw-rotation");
   const more = el("button", "row more", `<span class="name"></span><ha-icon icon="mdi:chevron-right"></ha-icon>`);
   more.type = "button";
-  box.append(power.row, rotation.row, more);
-  const parts = { ctx, screen: null, chips: new Map(), power, rotation, more, sec: root.querySelector(".sec"), list: root.querySelector(".chips") };
+  const sound = el("div", "soundmap", `<div class="sm-mapbox"><div class="sm-label"></div><div class="chips sm-map" role="group"></div></div>
+    <div class="sm-octave"><div class="sm-label"></div><div class="chips" role="group"></div></div>`);
+  const live = switchRow("sw-live");
+  sound.append(live.row);
+  box.append(sound, power.row, rotation.row, more);
+  const parts = { ctx, screen: null, chips: new Map(), power, rotation, more, sec: root.querySelector(".sec"), list: root.querySelector(".chips"),
+    sound, live, smKey: null, octKey: null };
+  live.button.addEventListener("click", () => parts.screen && toggle(root, parts.ctx, helperIds(parts.screen.prefix).soundLive));
 
   power.button.addEventListener("click", () => toggle(root, parts.ctx, parts.screen?.listening?.screen_power));
   rotation.button.addEventListener("click", () => parts.screen && toggle(root, parts.ctx, helperIds(parts.screen.prefix).rotation));
@@ -138,9 +151,55 @@ export function renderStrip(ctx) {
     rotation.row.hidden = !hass?.states?.[ids.rotation];
     if (!rotation.row.hidden) setSwitch(next, rotation, t("card.pocket.screen.rotation"), hass.states[ids.rotation]);
     setText(more.querySelector(".name"), t("card.pocket.screen.settings"));
+    updateSound(root, parts, next, screen, current);
   };
   update(ctx, null);
   return { el: root, update, parts };
+}
+
+// The Sound map's rows under the view chips: a chip group per helper (its options), shown while the
+// screen is set to the Sound map and the helper exists; the octaves only on Band.
+function chipGroup(root, parts, holder, id, keyName, text) {
+  const state = parts.ctx.hass?.states?.[id];
+  const options = state?.attributes?.options ?? [];
+  const key = options.join("|");
+  if (parts[keyName] !== key) {
+    parts[keyName] = key;
+    holder.replaceChildren(...options.map((option) => {
+      const chip = el("button", "chip");
+      chip.type = "button";
+      chip.dataset.option = option;
+      chip.addEventListener("click", () => {
+        const ctx = parts.ctx;
+        if (ctx.offline || !operable(ctx.hass?.states?.[id])) return;
+        send(root, ctx, "input_select", "select_option", { entity_id: id, option }, { [id]: { state: option } });
+      });
+      return chip;
+    }));
+  }
+  const settable = operable(state) && !parts.ctx.offline;
+  for (const chip of holder.children) {
+    setText(chip, text(chip.dataset.option));
+    setAttr(chip, "aria-pressed", String(chip.dataset.option === state?.state));
+    chip.disabled = !settable;
+  }
+}
+
+function updateSound(root, parts, ctx, screen, current) {
+  const { t, hass } = ctx;
+  const ids = helperIds(screen.prefix);
+  const box = parts.sound;
+  box.hidden = current !== "sound_map" || !hass?.states?.[ids.soundMap];
+  if (box.hidden) return;
+  const [mapLabel, octaveLabel] = box.querySelectorAll(".sm-label");
+  setText(mapLabel, t("card.pocket.screen.helper.soundMap"));
+  setText(octaveLabel, t("card.pocket.screen.helper.soundOctave"));
+  chipGroup(root, parts, box.querySelector(".sm-map"), ids.soundMap, "smKey", (o) => optionText(t, o));
+  const octave = box.querySelector(".sm-octave");
+  octave.hidden = hass.states[ids.soundMap].state !== BAND || !hass.states[ids.soundOctave];
+  if (!octave.hidden) chipGroup(root, parts, octave.querySelector(".chips"), ids.soundOctave, "octKey", (o) => String(o));
+  parts.live.row.hidden = !hass.states[ids.soundLive];
+  if (!parts.live.row.hidden) setSwitch(ctx, parts.live, t("card.pocket.screen.helper.soundLive"), hass.states[ids.soundLive]);
 }
 
 // --- The Screen settings sheet --------------------------------------------------------------------

@@ -175,7 +175,8 @@ ${viewStyle(g)}</style>
     const p = this._cfg.prefix;
     const hz = OCTAVE_HZ[this._value(`input_select.${p}_sound_octave`)];
     const config = { type: "custom:floorplan-card", area: this._cfg.floorplan_area, context: false, layers: ["media"],
-      edit: false, zoom: false, chips: false, tap_tips: false, values: true,
+      // No Wi-Fi or traffic: the radio maps' wall key means nothing on the sound map.
+      edit: false, zoom: false, chips: false, tap_tips: false, values: true, wifi: false, traffic: false,
       sound_map: SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect" };
     if (hz) config.sound_octave = hz;
     config.sound_live = this._value(`input_boolean.${p}_sound_live`) === "on";

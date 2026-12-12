@@ -187,7 +187,8 @@ test("sound map: the view embeds the floor plan with the room alone and the help
   const plan = q(el, ".sound_map .plan floorplan-card");
   assert.ok(plan, "the floor plan on the right");
   assert.deepEqual(plan.configs.at(-1), { type: "custom:floorplan-card", area: "living_room", context: false, layers: ["media"],
-    edit: false, zoom: false, chips: false, tap_tips: false, values: true, sound_map: "tone", sound_octave: 63, sound_live: true });
+    edit: false, zoom: false, chips: false, tap_tips: false, values: true, wifi: false, traffic: false,
+    sound_map: "tone", sound_octave: 63, sound_live: true });
   el.remove();
 });
 
