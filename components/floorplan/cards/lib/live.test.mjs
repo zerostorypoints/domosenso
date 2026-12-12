@@ -186,15 +186,14 @@ test("hits: a sharp rise in the mids and treble, at most one per 250 ms", () => 
   assert.equal(new HitMeter().push(flat(20), 0), 0);
 });
 
-test("the scale follows the room partly and slowly: visible at 66 dB, dynamics kept", async () => {
+test("the dots' scale follows the room: the mean dot about half its largest, a jump fills it", async () => {
   const { Reference, SCALE, fullAt } = await import("./live.js");
   const settled = (db) => {
     const ref = new Reference();
     for (let t = 0; t < 60; t += 0.04) ref.push(db, 0.04);
     return dotRadius(10 ** (db / 10), 1, fullAt("dots", ref.db));
   };
-  assert.ok(settled(66) > 0.3, "a living room at 66 dB shows its dots");
-  assert.ok(settled(88) > settled(73) + 0.2, "a loud passage stays larger than a calm one, settled");
+  for (const db of [61, 72, 88]) assert.ok(Math.abs(settled(db) - 0.5) < 0.08, `mean dot about half at ${db} dB: ${settled(db)}`);
   const ref = new Reference();
   for (let t = 0; t < 30; t += 0.04) ref.push(66, 0.04);
   ref.push(78, 0.04);
@@ -214,4 +213,34 @@ test("the notes stay readable on a light field and on a dark one", async () => {
   assert.ok(toLch(dark).L > toLch([13, 20, 32]).L + 0.29);
   const [kept] = readable([[255, 136, 0]], [13, 20, 32]);
   assert.deepEqual(kept, [255, 136, 0]);
+});
+
+test("the notes stretch over what the room holds: dots between bands 5 and 10 span the scale", async () => {
+  const { NoteRange } = await import("./live.js");
+  const range = new NoteRange();
+  const room = Array.from({ length: 200 }, (_, i) => 5 + (5 * i) / 199);
+  for (let t = 0; t < 10; t += 0.04) range.push(room, 0.04);
+  assert.ok(range.t(5.5) < 0.25, `low ${range.t(5.5)}`);
+  assert.ok(range.t(9.5) > 0.75, `high ${range.t(9.5)}`);
+  // a song moving lower turns the room towards the low end, through the fixed part
+  const lower = new NoteRange();
+  const low = room.map((c) => c - 3);
+  for (let t = 0; t < 10; t += 0.04) lower.push(low, 0.04);
+  assert.ok(lower.t(4.5) < range.t(7.5) - 0.1);
+  // one note everywhere: no stretch beyond minSpan, no NaN
+  const flat = new NoteRange().push(new Array(50).fill(7), 0.04);
+  assert.ok(Number.isFinite(flat.t(7)));
+});
+
+test("near hues still give distinct notes, and the speakers a colour of their own", async () => {
+  const { lobeColour, NOTE_HUES } = await import("./live.js");
+  const s = noteScale([199, 87, 94], [136, 111, 21]);
+  let dh = Math.abs(toLch(s[32]).h - toLch(s[0]).h);
+  if (dh > 180) dh = 360 - dh;
+  assert.ok(dh > NOTE_HUES - 25, `hue span ${dh}`);
+  const lob = toLch(lobeColour(s, [250, 247, 238]));
+  let d = Math.abs(lob.h - toLch(s[16]).h) % 360;
+  if (d > 180) d = 360 - d;
+  assert.ok(d > 150, `lobe hue apart ${d}`);
+  assert.ok(lob.L < 0.5);
 });

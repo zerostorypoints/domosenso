@@ -81,7 +81,7 @@ import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, pain
   octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale,
   soundDots, fitBands, LIVE_BASS, THIRD_OCTAVE } from "./lib/sound.js";
 import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
-  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX } from "./lib/live.js";
+  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX, bassCentroid, NoteRange, lobeColour } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -2566,12 +2566,20 @@ ${STYLE}
         const e = new Float64Array(LIVE_BASS);
         ctx.globalAlpha = LIVE_DOT_ALPHA;
         let last = -1;
+        // First the dots' notes, so the scale can stretch over the notes the room holds now.
+        if (!live.cent || live.cent.length !== n) live.cent = new Float32Array(n);
+        if (!live.rad || live.rad.length !== n) live.rad = new Float32Array(n);
         for (let k = 0; k < n; k++) {
           let sum = 0;
           for (let b = 0; b < LIVE_BASS; b++) sum += (e[b] = live.dotDisp[b] * pattern[k * LIVE_BASS + b]);
-          const r = liveDotRadius(sum, rMax, dotFull);
+          live.rad[k] = liveDotRadius(sum, rMax, dotFull);
+          live.cent[k] = bassCentroid(e);
+        }
+        live.notes.push(live.cent.filter((_, k) => k % 7 === 0), dt);
+        for (let k = 0; k < n; k++) {
+          const r = live.rad[k];
           if (r < floor) continue;
-          const c = Math.round(noteCentroid(e) * (notes.length - 1));
+          const c = Math.round(live.notes.t(live.cent[k]) * (notes.length - 1));
           if (c !== last) {
             ctx.fillStyle = notes[c];
             last = c;
@@ -2583,8 +2591,9 @@ ${STYLE}
         ctx.globalAlpha = 1;
         // The speakers: their mids and treble by direction, from the speaker into the room.
         const reach = lobe(live.lobeDisp, 45, LOBE_REACH_M, lobeFull);
-        ctx.fillStyle = rgba(scheme.fill, Math.min(1, scheme.fillAlpha * 1.6));
-        ctx.strokeStyle = rgba(scheme.high, 1);
+        const speaker = this._liveLobe(scheme, notes);
+        ctx.fillStyle = rgba(speaker, 0.3);
+        ctx.strokeStyle = rgba(speaker, 1);
         ctx.lineWidth = 2 * px;
         ctx.lineJoin = "round";
         room.sources.forEach(([sx, sy], n) => {
@@ -2645,7 +2654,7 @@ ${STYLE}
     const quiet = () => new Float64Array(nb).fill(1);
     room.live = { dots, target: quiet(), dotDisp: quiet(), lobeDisp: quiet(), activity: new ActivityMeter(),
       hits: room.sensors.map(() => new HitMeter()),
-      dotRef: new Reference(), lobeRef: new Reference(), ringRef: new Reference(), ringTarget: room.sensors.map(() => 0), ringDisp: room.sensors.map(() => 0), rings: [] };
+      notes: new NoteRange(), dotRef: new Reference(), lobeRef: new Reference(), ringRef: new Reference(), ringTarget: room.sensors.map(() => 0), ringDisp: room.sensors.map(() => 0), rings: [] };
     return room.live;
   }
 
@@ -2671,6 +2680,15 @@ ${STYLE}
       this._liveNotesNow = readable(noteScale(scheme.low, scheme.high), scheme.field).map(([r, g, b]) => `rgb(${r},${g},${b})`);
     }
     return this._liveNotesNow;
+  }
+
+  _liveLobe(scheme) {
+    const key = `${scheme.low}|${scheme.high}|${scheme.field}`;
+    if (this._liveLobeKey !== key) {
+      this._liveLobeKey = key;
+      this._liveLobeNow = lobeColour(noteScale(scheme.low, scheme.high), scheme.field);
+    }
+    return this._liveLobeNow;
   }
 
   // The canvas behind the plan, sized to it; null (and hidden) while no space has a field.

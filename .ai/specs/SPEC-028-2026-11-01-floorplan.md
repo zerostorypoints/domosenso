@@ -1119,7 +1119,13 @@ glance).
   and the speakers faced each other. The dots now follow 70 % less 3 dB (about 0.55 of their largest
   at 61 dB, a +6 dB kick near full), rise in 0.25 s and fall in 1 s, and the largest dot is 0.8 of the
   step (neighbours merge into a patch: 12 cm is 8 px on the bar); a stereo pair faces the listener,
-  square to the line between the speakers. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  square to the line between the speakers. **Third look (2026-12-12):** at 72 dB the dots were full everywhere and one
+  colour. The dots now follow the room all the way (full 8 dB over its bass: the mean dot about half its
+  largest at any volume). Measured, the room's dots hold bass centroids between bands 5 and 10, so the
+  fixed note scale put nearly all at its top: the scale now stretches 65 % over the notes the dots hold
+  now (10th to 90th percentile, eased over 1.5 s) and keeps 35 % of a fixed 40–125 Hz scale. The notes
+  span at least 140° of hue at an OKLCH chroma of at least 0.11; the speakers take the hue opposite the
+  notes' middle, so a lobe never reads as bass. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity

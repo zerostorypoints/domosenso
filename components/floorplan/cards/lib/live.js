@@ -47,8 +47,11 @@ export const dotRadius = (e, rMax, full = DOT_FULL_DB) => rMax * share(dbOf(e), 
 // sudden loud passage fills the dots at once and the scale catches up over seconds.
 // Dots follow 70 % less 3 dB (the owner, 2026-12-12, from the sofa: the bass did not show on the
 // dots): a room at 61 dB shows dots of about 0.55 of their largest, 73 dB about 0.75.
+// Third look (2026-12-12, at 72 dB the dots were full everywhere, one red slab): the dots follow the
+// room all the way, full 8 dB over its bass, so the mean dot is about half its largest whatever the
+// volume, a kick fills it and a node empties it.
 export const SCALE = { tau: 8, follow: 0.6, floor: 50,
-  dots: { at: 94, over: -3, follow: 0.7 }, lobes: { at: 86, over: 0 }, rings: { at: 92, over: 0 } };
+  dots: { at: 94, over: 8, follow: 1 }, lobes: { at: 86, over: 0 }, rings: { at: 92, over: 0 } };
 export const fullAt = (layer, ref) => SCALE[layer].at + (SCALE[layer].follow ?? SCALE.follow) * (ref - SCALE[layer].at) + SCALE[layer].over;
 // The largest dot's radius as a share of the lattice step: larger than half, so a loud spot's dots
 // merge into one patch that reads from the sofa (2–3 m from a 1920 px bar the 12 cm step is 8 px).
@@ -79,6 +82,53 @@ export function noteCentroid(bands) {
     w += bands[b];
   }
   return w > 0 ? clamp01((s / w - 2) / 5) : 0;
+}
+
+// The note, as the room plays it (the owner, 2026-12-12: "close to no difference in colours, it
+// looks like a single colour"). Measured, a living room's dots sit between bands 5 and 10, so the
+// fixed 31.5–100 Hz scale above put nearly every dot at its top. `NoteRange` stretches the scale
+// over the notes the room's dots hold now (their 10th to 90th percentile, eased over `tau` s, at
+// least `minSpan` bands wide) and keeps `1 − stretch` of a fixed 40–125 Hz scale, so a song that
+// moves lower still turns the whole room towards the low end.
+export const NOTE = { from: 3, to: 11, stretch: 0.65, tau: 1.5, minSpan: 1 };
+export function bassCentroid(bands) {
+  let s = 0;
+  let w = 0;
+  for (let b = 0; b < LIVE_BASS; b++) {
+    s += bands[b] * b;
+    w += bands[b];
+  }
+  return w > 0 ? s / w : NaN;
+}
+export class NoteRange {
+  constructor() {
+    this.lo = null;
+    this.hi = null;
+  }
+
+  // `values`: the dots' centroids now (bands); `dt` in seconds.
+  push(values, dt) {
+    const v = Array.from(values).filter(Number.isFinite).sort((a, b) => a - b);
+    if (!v.length) return this;
+    let lo = v[Math.floor(0.1 * (v.length - 1))];
+    let hi = v[Math.ceil(0.9 * (v.length - 1))];
+    if (hi - lo < NOTE.minSpan) {
+      const mid = (lo + hi) / 2;
+      [lo, hi] = [mid - NOTE.minSpan / 2, mid + NOTE.minSpan / 2];
+    }
+    const k = this.lo === null ? 0 : Math.exp(-dt / NOTE.tau);
+    this.lo = lo + ((this.lo ?? lo) - lo) * k;
+    this.hi = hi + ((this.hi ?? hi) - hi) * k;
+    return this;
+  }
+
+  // A centroid (bands) as 0 … 1 on the notes' scale.
+  t(c) {
+    if (!Number.isFinite(c)) return 0;
+    const abs = clamp01((c - NOTE.from) / (NOTE.to - NOTE.from));
+    if (this.lo === null) return abs;
+    return NOTE.stretch * clamp01((c - this.lo) / (this.hi - this.lo)) + (1 - NOTE.stretch) * abs;
+  }
 }
 
 // ---- colours: OKLCH, so a blue-to-orange scale passes through violet, not a muddy grey ----
@@ -126,6 +176,10 @@ export function fromLch({ L, C, h }) {
 
 // The notes' scale: `steps` colours from `low` to `high` in OKLCH, the hue the short way round; when
 // either end is grey, lightness and chroma only (the other's hue).
+// The scale spans at least `NOTE_HUES` degrees of hue at a chroma of at least `NOTE_CHROMA`: a cover
+// whose two colours are near in hue (or one grey) still gives notes that tell apart from the sofa.
+export const NOTE_HUES = 140;
+export const NOTE_CHROMA = 0.11;
 export function noteScale(low, high, steps = 33) {
   const a = toLch(low);
   const b = toLch(high);
@@ -133,11 +187,26 @@ export function noteScale(low, high, steps = 33) {
   if (dh > 180) dh -= 360;
   if (dh < -180) dh += 360;
   const grey = a.C < 0.02 || b.C < 0.02;
-  const hue = b.C >= a.C ? b.h : a.h;
+  let h0 = a.h;
+  if (grey || Math.abs(dh) < NOTE_HUES) {
+    const mid = grey ? (b.C >= a.C ? b.h : a.h) : a.h + dh / 2;
+    const dir = grey || dh === 0 ? 1 : Math.sign(dh);
+    dh = dir * NOTE_HUES;
+    h0 = mid - dh / 2;
+  }
   return Array.from({ length: steps }, (_, i) => {
     const t = steps > 1 ? i / (steps - 1) : 0;
-    return fromLch({ L: a.L + (b.L - a.L) * t, C: a.C + (b.C - a.C) * t, h: grey ? hue : a.h + dh * t });
+    const C = Math.max(NOTE_CHROMA, a.C + (b.C - a.C) * t);
+    return fromLch({ L: a.L + (b.L - a.L) * t, C, h: h0 + dh * t });
   });
+}
+
+// The speakers' colour: the hue opposite the notes' middle, so a lobe never reads as bass dots;
+// dark on a light field, light on a dark one.
+export function lobeColour(notes, field) {
+  const mid = toLch(notes[notes.length >> 1]);
+  const light = toLch(field).L > 0.6;
+  return fromLch({ L: light ? 0.42 : 0.78, C: 0.14, h: mid.h + 180 });
 }
 
 // The notes' colours kept readable on the field: each at least `minL` apart from it in OKLCH
