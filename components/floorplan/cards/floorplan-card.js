@@ -2441,7 +2441,7 @@ ${STYLE}
   }
 
   // Each sensor's marker: its level on the shown map and its residual against the model
-  // ("68 dB · +2.1"); out of the fit, greyed without a reading. Written into the drawn markers, so
+  // ("68 dB · +2.1"); greyed without a reading or when the fit left it out. Written into the drawn markers, so
   // the plan's SVG is not rebuilt per frame.
   _soundMarkers(scale, weights) {
     const h = this._hass;
@@ -2456,10 +2456,12 @@ ${STYLE}
           : `${Math.round(level)} ${scale.unit}${Number.isNaN(r) ? "" : ` · ${r < 0 ? "\u2212" : "+"}${numberText(h, Math.abs(r), 1)}`}`;
         // A reading that appears where the labels were laid out without one: lay them out again.
         if (text && !this._soundMarks.get(key)?.text) this._soundRelayout = true;
-        this._soundMarks.set(key, { text, off: !e });
+        // Greyed without a reading, or when it is too far off the others to join the fit.
+        const off = !e || room.fit?.outlier?.[i] === 1;
+        this._soundMarks.set(key, { text, off });
         const g = drawn.get(key);
         if (!g) return;
-        g.classList.toggle("off-fit", !e);
+        g.classList.toggle("off-fit", off);
         const node = g.querySelector("text.value");
         if (node && node.textContent !== text) node.textContent = text;
       });
@@ -2482,6 +2484,8 @@ ${STYLE}
         const rms = fitRms(room.fit, weights);
         if (Number.isFinite(rms)) parts.push(k("fit_rms", { db: numberText(h, rms, 1) }));
       }
+      const out = room.grid ? (room.fit?.outlier ?? []).reduce((a, v) => a + v, 0) : 0;
+      if (out) parts.push(k("left_out", { n: out }));
       if (room.grid && cls === "band") parts.push(k(`regime_${octaveRegime(room.grid, this._octave)}`));
       if (!room.calibrated) parts.push(k("estimated"));
       return parts.join(" · ");

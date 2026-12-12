@@ -155,6 +155,7 @@
         "regime_modal": "modal",
         "regime_blend": "blend",
         "regime_statistical": "statistical",
+        "left_out": "left out: {n} (over 6 dB off the others)",
         "estimated": "estimated SPL",
         "place_speakers": "place the speakers on the plan",
         "no_level": "no level: the audio sensors are silent or not reporting",

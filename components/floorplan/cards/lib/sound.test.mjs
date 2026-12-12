@@ -427,3 +427,24 @@ test("live follows the last second, steady the last ten", () => {
   w.push(Array(31).fill(20), 10000);
   assert.ok(10 * Math.log10(w.energy(11000)[0]) > 19.9, "switching back keeps what is left");
 });
+
+test("a sensor far off the others leaves the fit, and the rest fit unbent", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [13, 0, 0, 0, 0]), [0.5, 1, 1, 1, 1]);
+  assert.deepEqual([...fit.outlier], [1, 0, 0, 0, 0]);
+  assert.equal(fit.used, 4);
+  for (let b = 0; b < NB; b++) {
+    assert.ok(Math.abs(fit.level[b] / 3e-4 - 1) < 1e-4, "the level comes from the four that agree");
+    assert.ok(Number.isNaN(fit.residualDb[b]), "the outlier spreads no correction");
+    assert.ok(Math.abs(fit.rmsDb[b]) < 1e-4);
+  }
+  for (const v of correction(grid, FIVE, fit).db) assert.ok(Math.abs(v) < 1e-4);
+});
+
+test("with two sensors neither can be called the odd one out", () => {
+  const grid = fiveGrid();
+  const energies = modelled(grid, 3e-4, [13, 0, 0, 0, 0]).map((e, i) => (i < 2 ? e : null));
+  const fit = fitBands(grid, energies, [1, 1, 1, 1, 1]);
+  assert.deepEqual([...fit.outlier], [0, 0, 0, 0, 0]);
+  assert.equal(fit.used, 2);
+});
