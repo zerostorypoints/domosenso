@@ -636,8 +636,9 @@ and the onset detector in `onsets.h`, all host-tested the same way.
 Every Wi-Fi station keeps the timer of its access point (the TSF, in µs), corrected by the radio
 from each beacon. Boards on the **same access point (BSSID)** therefore share a clock with no
 message between them. The firmware pairs the TSF with its own timer every 100 ms and its sample
-count with its timer every 200 ms, and fits a line through each (10 s before the first use; the
-sample line runs through the callbacks that came on time, since a late one is never early). A
+count with its timer every 200 ms, and fits a line through each (about 20 s before the first use).
+Both lines run along the earliest pairs: a microphone callback is never early, and a TSF read waits
+0.2–1.3 ms on the Wi-Fi driver, never less than its shortest wait, which is the same on every board. A
 roam, a restarted access point or a dropped audio buffer breaks a line: Clock reads `none` and the
 board is back after 10 s.
 
