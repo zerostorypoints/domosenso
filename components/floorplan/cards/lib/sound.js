@@ -28,7 +28,7 @@ export const SOUND = {
     ramp: ["#000004", "#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"] },
   loudness: { weights: A_WEIGHT, lo: 20, hi: 85, unit: "dB(A)",
     ramp: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"] },
-  effect: { weights: ZERO, lo: -6, hi: 6, unit: "dB", relative: true, ramp: DIVERGING },
+  effect: { weights: ZERO, lo: -10, hi: 10, unit: "dB", relative: true, ramp: DIVERGING },
   // The bass alone (to 160 Hz): where the room's modes pile it up and where they cancel it.
   bass: { weights: THIRD_OCTAVE.map((f) => (f <= 160 ? 0 : -200)), lo: -10, hi: 10, unit: "dB", relative: true,
     ramp: DIVERGING },

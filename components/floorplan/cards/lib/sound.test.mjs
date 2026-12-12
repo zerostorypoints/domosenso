@@ -653,3 +653,9 @@ test("zone tone: a bass-heavy sensor's bass group leads the others", () => {
   assert.equal(t.level.length, 2);
 });
 
+
+test("Room effect spans ±10 dB, as Bass and Band: a board 9 dB under the middle is not yet the darkest blue", () => {
+  assert.equal(SOUND.effect.lo, -10);
+  assert.equal(SOUND.effect.hi, 10);
+  assert.equal(SOUND.effect.lo, SOUND.bass.lo);
+});

@@ -721,7 +721,7 @@ line between them and hatched those of them without a sensor of their own.
   |---|---|---|
   | **Sound level** (`spl`) | dB SPL, all bands | 30–90 dB, inferno |
   | **Loudness** (`loudness`) | A-weighted | 20–85 dB(A), viridis |
-  | **Room effect** (`effect`) | each spot against the space's mean level, all bands | ±6 dB, diverging |
+  | **Room effect** (`effect`) | each spot against the space's median sensor, all bands | ±10 dB, diverging (±6 until 2026-12-12: a front board 9 dB under the middle saturated) |
   | **Bass** (`bass`) | the same, the bands up to 160 Hz | ±10 dB, diverging |
   | **Tone** (`tone`) | the balance of bass (to 160 Hz), mids (to 2 kHz) and treble per spot as red, green and blue: each group against the space's mean in it, minus the three's mean (±6 dB full colour), lit by the spot's level against the space's mean (−9 dB dim, +9 dB full); grey where the balance is the space's | key: three swatches |
   | **Band** (`band`) | one octave against the space's mean in that octave; a chooser of the ten octaves 31.5, 63, 125, 250, 500 Hz, 1, 2, 4, 8, 16 kHz (each the energy sum of its three third-octaves), default 125 Hz | ±10 dB, diverging |
