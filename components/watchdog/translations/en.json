@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "description": "Checks every sensor of the home every hour and reports, as notices, a device whose readings stopped, one that stays unavailable, a low battery and any entity the home names as a health signal. No device needed; the notices hub shows the notices.",
+    "assistant": {
+      "explain": {
+        "title": "About the watchdog",
+        "description": "The watchdog checks every sensor of the home for readings that stopped, entities that stay unavailable and low batteries, and the health signals the home names, and reports them as notices. Installed metadata does not show which notices are active now.",
+        "examples": [
+          "What does the watchdog do?"
+        ]
+      }
+    }
+  },
+  "notice": {
+    "silent": {
+      "title": "{device} stopped reporting",
+      "body": "{device}: {count} readings have not reported for longer than expected.",
+      "short": "{device} silent"
+    },
+    "unavailable": {
+      "title": "{device} is unavailable",
+      "body": "{device}: {count} entities have been unavailable for more than {hours} h.",
+      "short": "{device} unavailable"
+    },
+    "battery_low": {
+      "title": "{device}: battery low",
+      "body": "{device}: battery at {value} %, below {limit} %. Replace or charge it.",
+      "short": "{device} battery {value} %"
+    },
+    "watched": {
+      "title": "{label}",
+      "body": "{label}: {entity} is {state}.",
+      "short": "{label}"
+    }
+  }
+}

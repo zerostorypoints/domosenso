@@ -60,9 +60,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.4.0",
-      "tag": "climate-air/0.4.0",
-      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.4.1",
+      "tag": "climate-air/0.4.1",
+      "commit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -89,9 +89,9 @@
     },
     {
       "id": "knob",
-      "version": "0.1.0",
-      "tag": "knob/0.1.0",
-      "commit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "version": "0.2.0",
+      "tag": "knob/0.2.0",
+      "commit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "limitations": [
         "Run with one knob in one home, on Home Assistant 2026.9.2 and ESPHome 2026.9.1; the component records no field-tested home yet. The latency from a detent to the player has not been measured.",
         "Needs the separate domosenso_knob integration from https://github.com/docere-priv/domosenso-knob, which pairs with this firmware by protocol v1. That repository has no release tag yet, so HACS installs its default branch.",
@@ -198,6 +198,17 @@
         "Not field-tested: no home has run it yet, and the component’s own notes call this a development source that promises no physical alarm reliability.",
         "Home Assistant restores active and paused timers after a restart, but it does not replay the timer.finished event for one that ended while it was down; a timer that is idle does not by itself show that it finished.",
         "The shared alarm sound, timer commands from a native app and the assistant’s timer actions need the separate Frame app with timer support. This version names no minimum app version, so only the helpers and the Ramka’s tile and badge are described here."
+      ]
+    },
+    {
+      "id": "watchdog",
+      "version": "0.1.0",
+      "tag": "watchdog/0.1.0",
+      "commit": "f7063be116adde39a6d41784cc475a8666a99a9a",
+      "limitations": [
+        "Not field-tested: no home is recorded yet; checked on Home Assistant 2026.9.2. Its four notice kinds are experimental (revision 1) and can still change.",
+        "Shows nothing on its own: it needs the notices hub, component notices 0.1.0, which has no page on this site yet. Ramka NG reads the hub from Ramka 0.41.0.",
+        "Not covered: an integration that failed to set up or a Repairs issue (templates cannot read config entry states), a binary battery sensor, and notifications off the wall, which the hub’s policy decides. A sensor that went silent shortly before a restart and was not yet remembered is judged from the start, so frequent restarts delay its notice."
       ]
     },
     {

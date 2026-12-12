@@ -18,7 +18,7 @@ and approving a production deployment remain separate decisions.
 Use a trusted framework checkout containing these tools and a private home repository created
 with the normal home onboarding workflow (the framework's `onboard-home` skill). Set up Git, uv
 and Python 3.11.4 or newer. Run `uv sync --frozen` in the framework checkout. For staging, also set up
-Docker Desktop on macOS or Docker on Linux and pull `homeassistant/home-assistant:2026.9.2` before
+Docker Desktop on macOS or Docker on Linux and pull `homeassistant/home-assistant:2026.12.2` before
 starting the isolated runtime. On Windows, use a Linux environment with Git symlink support and
 Docker.
 

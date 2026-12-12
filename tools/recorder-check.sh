@@ -7,7 +7,7 @@
 #
 # Run from the repository root. Needs docker and uv. Talks to no Home Assistant instance.
 set -euo pipefail
-HA_VERSION=${HA_VERSION:-2026.9.2}
+HA_VERSION=${HA_VERSION:-2026.12.2}
 ROOT=$(pwd)
 [ -f "$ROOT/tests/fixtures/recorder-home/domosenso.yaml" ] || { echo "run from the repository root" >&2; exit 2; }
 WORK=$(mktemp -d)

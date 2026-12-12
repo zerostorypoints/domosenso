@@ -22,7 +22,7 @@ by the code license; see [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_
 ## Prerequisites
 
 **Home Assistant on your NAS.** Domosenso works with Home Assistant as a Container (Docker), without
-add-ons. Pinned versions: Home Assistant `2026.9.2`, ESPHome `2026.9.1`. What an add-on would do
+add-ons. Pinned versions: Home Assistant `2026.12.2`, ESPHome `2026.9.1`. What an add-on would do
 runs as a container next to Home Assistant or on your computer (ESPHome is a command there, not a
 container): [what runs where](docs/getting-started.md#what-runs-where).
 
@@ -119,6 +119,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **notices** — the home's notices in one place: the responses people give on any screen and the home's policy per kind of notice (quiet hours, a daily cap on interrupts, muted kinds), kept in Home Assistant. Development; no production home acceptance yet.
 - **timers** — shared countdown helpers with restore enabled, classic Ramka controls and separate assistant command metadata. Development; no production home acceptance yet.
 - **weather** — current weather and forecast from Met.no. Tested in 1 home.
+- **watchdog** — every sensor of the home checked for readings that stopped, entities that stay unavailable and low batteries, plus the health signals a home names, reported as notices through the notices hub. Development; no production home acceptance yet.
 - **backup** — nightly full backup, catch-up after a restart, retention and a stale-backup alert. Tested in 1 home.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.
 - **roon** — a Roon Core's zones as media players through the core roon integration, with Roon's volume buttons bridged to an amplifier Roon cannot control. Tested in 1 home; the volume bridge only in checks so far.

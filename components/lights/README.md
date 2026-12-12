@@ -26,7 +26,9 @@ What a home needs to know beyond `component.yaml`.
   id does not follow the name. `<id>` is the group's object id unless the entry sets `id`. The
   dashboards should show these, not the Hue groups.
 - **Brightness and colour temperature** come from the group; `set_temperature` passes the brightness
-  along when a call sets both.
+  along when a call sets both. The colour temperature and its range are in kelvin (0.6.0), which
+  needs Home Assistant 2026.12 or newer; a home on an older one stays on lights 0.5.1. A group that
+  reports no range gets 2000 to 6500 K.
 - **All off:** the bridge accepts about one command per second per group, so switching many rooms
   at once is better done with one Hue scene (the `lights_all_off` input) than with a call per light.
 - **Lights on** counts Hue bulbs only: groups and zones carry `is_hue_group` and are left out.
