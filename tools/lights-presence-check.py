@@ -177,6 +177,10 @@ def colour_temperature(ha):
                 raise Failure(f'{case}: group {seen[0]}, room light {seen[1]}, expected {expected}')
             time.sleep(0.5)
 
+    # Home Assistant skips a command to a light that is not available yet, and the room light is so
+    # until its group is set up.
+    wait_for(ha, group, 'off', 60, 'colour temperature, setup')
+    wait_for(ha, room, 'off', 60, 'colour temperature, setup')
     ha.service('light', 'turn_on', entity_id=room)
     wait_for(ha, room, 'on', 10, 'colour temperature')
     follows('colour temperature', color_temp_kelvin=2732, min_color_temp_kelvin=2203, max_color_temp_kelvin=6535)
@@ -382,7 +386,8 @@ def main():
     except (Failure, OSError) as exc:
         print(f'FAIL {exc}')
         for entity in ('sensor.office_illuminance', 'sensor.lights_presence_office_ambient',
-                       'sensor.lights_presence_office_illuminance', 'input_boolean.lights_presence_office_hold'):
+                       'sensor.lights_presence_office_illuminance', 'input_boolean.lights_presence_office_hold',
+                       'light.room_living_room', 'light.living_room', 'light.living_room_bulb'):
             try:
                 print(f'  {entity}: {ha.call(f"/api/states/{entity}")}')
             except Exception as err:  # the report must not hide the failure above
