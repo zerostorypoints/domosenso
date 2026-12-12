@@ -221,6 +221,36 @@ board's helpers and turns its flag on. Typing the offset straight into
 `input_number.<id_prefix>_spl_offset` works as before. With `—` selected the
 script does nothing, and the spectrum rate goes back to `normal` on the board the select left.
 
+### Calibrating with the measuring tool (SPEC-081)
+
+`measure/room_measure.py` does the same with a USB measurement microphone, without REW: it plays
+pink noise through a Home Assistant media player (the WAV is served from the computer it runs on),
+records the microphone there with its calibration file, reads each board's spectrum over the
+websocket, and compares them band by band. Run it on the computer the microphone is plugged into,
+with the boards to calibrate standing beside the microphone, the player's volume set low first:
+
+```sh
+uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassistant.local:8123 \
+  --token-file ~/.ha-token calibrate --player media_player.lounge --reference UMIK \
+  --cal ~/umik/7000001.txt --boards "Lounge · left" "Lounge · right" --anchor "Lounge · centre"
+```
+
+- Absolute level: the microphone's dBFS reading needs one known point. `--anchor <board>` takes a
+  board whose offset is already right (it must stand beside the microphone too);
+  `--reference-spl-offset <dB>` gives it directly (dB SPL = the microphone's dBFS + this, from a
+  sound level calibrator). Without either the offsets are relative to each other only. The
+  calibration file's Sens Factor is not used: no primary source ties it to an absolute level.
+- Output: one line per board (`spl_offset`, the bands with 10 dB over the floor, the frames read),
+  and `calibration.json` with every band: the reference, the board, the floor, and the band
+  offsets that Part 1b of SPEC-081 will store. `--apply` writes the offsets, the calibrated flag and
+  a note, as `script.audio_sensor_apply_calibration` does.
+- Safety: the tool never sets the volume, stops playback when the microphone clips or (with a
+  known offset) reads over `--max-spl` (90 dB SPL), and on any error.
+- `play pink|tone|sweep|silence --player <entity>` plays one stimulus alone; `stimulus <kind>
+  --out <file>` writes it.
+
+Playing, stopping and `--apply` are writes to Home Assistant.
+
 ## The music source contract
 
 SPEC-025, 0.3.0. Consumers (the Ramka, any later component) read only the music aliases, never a

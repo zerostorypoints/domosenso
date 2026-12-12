@@ -1,0 +1,249 @@
+"""The audio-sensor measuring tool (SPEC-081 Amendment 1): band maths equal to the firmware's,
+stimuli, the WAV server, the calibration file, board discovery, and a calibration run against a
+fake Home Assistant, a fake reference microphone and fake board spectra."""
+import importlib.util
+import io
+import json
+import re
+import sys
+import time
+import urllib.request
+import wave
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+TOOL = REPO / "components" / "audio-sensor" / "measure" / "room_measure.py"
+spec = importlib.util.spec_from_file_location("room_measure", TOOL)
+rm = importlib.util.module_from_spec(spec)
+sys.modules["room_measure"] = rm  # dataclasses look their module up
+spec.loader.exec_module(rm)
+
+
+def test_band_centres_match_firmware_and_cards():
+    header = (REPO / "components/audio-sensor/esphome/components/audio_spectrum/spectrum_bands.h").read_text()
+    block = re.search(r"BAND_CENTRES\[NUM_BANDS\] = \{(.*?)\};", header, re.S).group(1)
+    firmware = [float(v.rstrip("f")) for v in re.findall(r"[\d.]+f?", block)]
+    cards = (REPO / "components/audio-sensor/cards/lib/sources.js").read_text()
+    js = [float(v) for v in re.search(r"THIRD_OCTAVE = \[(.*?)\]", cards).group(1).split(",")]
+    assert firmware == js == [float(c) for c in rm.BAND_CENTRES]
+    edges = rm.band_edges()
+    assert edges[rm.BAND_ONE_KHZ][0] == pytest.approx(1000 * 2 ** (-1 / 6))
+    for (lo, hi), (lo2, _) in zip(edges, edges[1:]):
+        assert hi == pytest.approx(lo2)
+
+
+@pytest.mark.parametrize("freq,band", [(1000.0, 17), (25.0, 1), (20.0, 0), (125.0, 8), (8000.0, 26)])
+def test_sine_lands_in_its_band(freq, band):
+    t = np.arange(rm.FS * 6) / rm.FS
+    amp = 0.1
+    x = amp * np.sin(2 * np.pi * freq * t)
+    ms = rm.band_mean_squares(x)
+    levels = rm.db(ms)
+    assert levels[band] == pytest.approx(10 * np.log10(amp ** 2 / 2), abs=0.2)
+    others = np.delete(levels, band)
+    assert np.max(others) < levels[band] - 25
+
+
+def test_pink_noise_is_equal_per_third_and_at_level():
+    x = rm.pink_noise(40, rms_dbfs=-20, fade=0)
+    assert 10 * np.log10(np.mean(x ** 2)) == pytest.approx(-20, abs=0.01)
+    levels = rm.db(rm.band_mean_squares(x))[1:30]
+    assert np.max(levels) - np.min(levels) < 1.5
+    assert np.std(levels) < 0.4
+
+
+def test_wav_is_16_bit_stereo_48k():
+    body = rm.wav_bytes(rm.tone(1000, 0.5))
+    with wave.open(io.BytesIO(body)) as w:
+        assert (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) == (2, 2, 48000, 24000)
+
+
+def test_server_answers_ranges_and_hides_other_paths():
+    body = bytes(range(256)) * 10
+    with rm.StimulusServer(body, host="127.0.0.1") as server:
+        with urllib.request.urlopen(urllib.request.Request(server.url, headers={"Range": "bytes=10-19"})) as r:
+            assert r.status == 206 and r.read() == body[10:20]
+            assert r.headers["Content-Range"] == f"bytes 10-19/{len(body)}"
+        with urllib.request.urlopen(server.url) as r:
+            assert r.status == 200 and r.read() == body
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(server.url.rsplit("/", 1)[0] + "/other.wav")
+        assert err.value.code == 404
+    assert len(server.path) > 30
+
+
+def test_cal_file():
+    text = '"Sens Factor =-1.378dB, SERNO: 7000001"\n10.054\t-3.2\n1000\t0.0\n20000 1.5 12.0\n'
+    cal = rm.parse_cal_file(text)
+    assert cal.sens_factor == -1.378
+    assert list(cal.freqs) == [10.054, 1000, 20000]
+    gain = cal.bin_power_gain(65536)
+    f = np.fft.rfftfreq(65536, 1 / rm.FS)
+    assert gain[np.argmin(abs(f - 1000))] == pytest.approx(1.0, abs=0.01)
+    assert 10 * np.log10(gain[np.argmin(abs(f - 20000))]) == pytest.approx(-1.5, abs=0.05)
+    with pytest.raises(ValueError):
+        rm.parse_cal_file("nothing here")
+
+
+STATES = [
+    {"entity_id": "sensor.lounge_spl_offset", "state": "95.0",
+     "attributes": {"component": "audio-sensor", "label": "Lounge · centre", "spectrum": "sensor.lounge_spectrum"}},
+    {"entity_id": "sensor.lounge_left_spl_offset", "state": "0.0",
+     "attributes": {"component": "audio-sensor", "label": "Lounge · left", "spectrum": "sensor.lounge_left_spectrum"}},
+    {"entity_id": "sensor.music_spl_offset", "state": "95.0", "attributes": {"component": "audio-sensor"}},
+    {"entity_id": "sensor.other", "state": "1", "attributes": {}},
+]
+
+
+def test_discovery_and_selection():
+    boards = rm.discover_boards(STATES)
+    assert [b.label for b in boards] == ["Lounge · centre", "Lounge · left"]
+    assert boards[1].helper == "input_number.lounge_left_spl_offset"
+    assert rm.select_boards(boards, ["left"]) == [boards[1]]
+    assert rm.select_boards(boards, ["sensor.lounge_spectrum"]) == [boards[0]]
+    with pytest.raises(ValueError):
+        rm.select_boards(boards, ["Lounge"])
+
+
+def test_parse_spectrum():
+    assert rm.parse_spectrum(",".join(["-80.0"] * 31)) == [-80.0] * 31
+    assert rm.parse_spectrum("-80,-81") is None
+    assert rm.parse_spectrum("unavailable") is None
+
+
+# ---- A calibration run against fakes ----
+
+PINK = rm.pink_noise(12, rms_dbfs=-30, fade=0, seed=7)
+REF_DB = rm.db(rm.band_mean_squares(PINK))
+QUIET_DBFS = -100.0
+
+
+class FakeHA(rm.HomeAssistant):
+    def __init__(self):
+        super().__init__("http://ha.invalid:8123", "token")
+
+    def states(self):
+        return STATES
+
+    def call(self, domain, service, data):
+        self.calls.append((domain, service, data))
+
+
+class FakeRecorder:
+    name = "Fake UMIK"
+
+    def __init__(self, device):
+        self.peak_dbfs = -30.0
+        self.level_dbfs = -30.0
+
+    def __enter__(self):
+        self.start_time = time.time()
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def audio(self):
+        rng = np.random.default_rng(3)
+        quiet = rng.standard_normal(int(rm.FS * 1.5)) * 10 ** (QUIET_DBFS / 20)
+        return np.concatenate([quiet, PINK, quiet])
+
+
+def make_listener_factory(recorders, board_shift):
+    class FakeListener:
+        def __init__(self, entities):
+            self.entities = entities
+            self.frames = []
+
+        def __exit__(self, *exc):
+            pass
+
+        def __enter__(self):
+            # Stamped ahead of time on the recorder's clock: the run reads them before exit.
+            t0 = recorders[0].start_time
+            for ent in self.entities:
+                for k in range(15):  # 0.1 s apart in the quiet part
+                    self.frames.append((t0 + 0.1 * k, ent, [-110.0] * 31))
+                for k in range(60):  # pink from 1.5 s to 13.5 s, a frame every 0.2 s
+                    self.frames.append((t0 + 1.5 + 0.2 * k, ent, list(REF_DB - board_shift[ent])))
+            return self
+
+    return FakeListener
+
+
+def run_calibrate(tmp_path, **extra):
+    recorders = []
+
+    def make_recorder(device):
+        r = FakeRecorder(device)
+        recorders.append(r)
+        return r
+
+    shift = np.full(31, 23.0)
+    shift_left = shift.copy()
+    shift_left[5] += 2.0  # the left board reads 63 Hz 2 dB low
+    board_shift = {"sensor.lounge_spectrum": shift, "sensor.lounge_left_spectrum": shift_left}
+    ha = FakeHA()
+    session = rm.Session(ha, "media_player.fake", "127.0.0.1", make_recorder=make_recorder,
+                         make_listener=make_listener_factory(recorders, board_shift))
+    args = SimpleNamespace(boards=["left"], cal=None, anchor=None, reference="UMIK",
+                           reference_spl_offset=None, seconds=0.2, silence=1.2, latency=0.0,
+                           level=-20.0, max_spl=90.0)
+    vars(args).update(extra)
+    return ha, rm.calibrate(session, args)
+
+
+def test_calibrate_with_a_given_reference_offset(tmp_path):
+    ha, report = run_calibrate(tmp_path, reference_spl_offset=100.0)
+    assert [c[1] for c in ha.calls] == ["play_media", "media_stop"]
+    assert ha.calls[0][2]["media_content_id"].startswith("http://127.0.0.1:")
+    (left,) = report["boards"]
+    assert left["frames"] > 30
+    # SPL = board dBFS + 123 (100 for the reference + the 23 dB the board reads lower).
+    assert left["broadband_offset_db"] == pytest.approx(123.0, abs=0.1)
+    # The fake boards read the whole 12 s of noise, the reference only its 6 s plateau: a 15 Hz wide
+    # band of noise varies about 0.5 dB between the two (in a real run both hear the same seconds).
+    assert left["band_offsets_db"][5] == pytest.approx(2.0, abs=0.7)
+    assert abs(left["band_offsets_db"][17]) < 0.4
+    json.dumps(report)
+
+
+def test_calibrate_anchored_on_a_calibrated_board(tmp_path):
+    ha, report = run_calibrate(tmp_path, anchor="centre")
+    assert report["reference_offset_source"] == "anchor Lounge · centre"
+    by = {b["label"]: b for b in report["boards"]}
+    # The centre board already reads right with 95: the left one, 23 dB lower like it, gets 95 too.
+    assert by["Lounge · centre"]["broadband_offset_db"] == pytest.approx(95.0, abs=0.05)
+    assert by["Lounge · left"]["broadband_offset_db"] == pytest.approx(95.0, abs=0.1)
+
+
+def test_apply_writes_only_absolute_offsets(tmp_path):
+    ha, report = run_calibrate(tmp_path)
+    assert report["reference_offset_source"] == "relative"
+    with pytest.raises(RuntimeError):
+        rm.apply_offsets(ha, report)
+    ha2, report2 = run_calibrate(tmp_path, reference_spl_offset=100.0)
+    rm.apply_offsets(ha2, report2)
+    assert ha2.calls[2:4] == [
+        ("input_number", "set_value",
+         {"entity_id": "input_number.lounge_left_spl_offset", "value": report2["boards"][0]["broadband_offset_db"]}),
+        ("input_boolean", "turn_on", {"entity_id": "input_boolean.lounge_left_spl_calibrated"})]
+    assert ha2.calls[4][2]["entity_id"] == "input_text.lounge_left_spl_note"
+
+
+def test_guard_stops_playback_on_clipping(tmp_path, capsys):
+    ha = FakeHA()
+    session = rm.Session(ha, "media_player.fake", "127.0.0.1")
+    with pytest.raises(RuntimeError, match="clipping"):
+        rm.play(session, rm.wav_bytes(rm.tone(1000, 0.1)), 5, guard=lambda: "reference clipping")
+    assert [c[1] for c in ha.calls] == ["play_media", "media_stop"]
+
+
+def test_plateau_trims_the_fades():
+    levels = np.concatenate([np.full(20, -90.0), np.full(100, -30.0), np.full(20, -90.0)])
+    assert rm.plateau(levels, 0.1, -90.0) == pytest.approx((5.0, 9.0))
+    assert rm.plateau(np.full(50, -90.0), 0.1, -90.0) is None

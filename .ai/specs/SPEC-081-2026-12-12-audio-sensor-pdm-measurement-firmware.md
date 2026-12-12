@@ -1,6 +1,6 @@
 # SPEC-081: Measurement firmware for the PDM audio-sensor board
 
-- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): draft.
+- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room
   (SPEC-080). The owner approved a measuring plan: a pink-noise calibration with a reference
   microphone and REW (no firmware change), then recorded sweeps, which need this firmware. The end
@@ -340,7 +340,7 @@ keeps the 48 kHz path; (2) 30 s; (3) the catalog; (4) 1d stays a bench experimen
 
 ## Amendment 1 (measuring without REW)
 
-- Status: draft 2026-12-12, for the owner's approval. Source: the owner, 2026-12-12: play the
+- Status: approved 2026-12-12 (the owner, in session). Source: the owner, 2026-12-12: play the
   sweep, pink noise and other signals from Home Assistant on the home's own player (UPnP, for
   example), capture them on the boards and compare later, all in one tool, without REW.
 - **Change:** the measuring tool (Part 3) plays its stimuli itself, through a Home Assistant media
