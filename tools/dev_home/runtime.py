@@ -265,7 +265,7 @@ weather:
 calendar:
   - platform: domosenso_demo
 lovelace:
-  mode: yaml
+  resource_mode: yaml
   resources:
 '''
         config += ''.join(f"    - url: {r['url']}\n      type: module\n" for r in resources)

@@ -79,7 +79,6 @@ recorder:
 logbook:
 history:
 lovelace:
-  mode: storage
 template:
   - sensor:
       - name: Staging probe
