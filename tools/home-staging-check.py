@@ -48,7 +48,7 @@ def make_home(base, name):
 async def authenticate(home, target):
     async with HA.for_target(HomeConfig.load(home).targets[target]) as ha:
         config = await ha.call('get_config')
-        require(config['version'] == '2026.9.2', 'unexpected HA version')
+        require(config['version'] == '2026.12.2', 'unexpected HA version')
 
 
 def wait_value(stage, value):
@@ -79,7 +79,6 @@ recorder:
 logbook:
 history:
 lovelace:
-  mode: storage
 template:
   - sensor:
       - name: Staging probe

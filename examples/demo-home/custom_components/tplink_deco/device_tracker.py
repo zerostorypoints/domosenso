@@ -2,6 +2,7 @@
 connection_type, down/up_kilobytes_per_s)."""
 from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.core import callback
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import CLIENTS, DOMAIN, NODES, SIGNAL
@@ -14,6 +15,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class DemoTracker(ScannerEntity):
     _attr_should_poll = False
     _attr_has_entity_name = False
+    # A scanner entity starts disabled (Home Assistant 2026.12); the floor plan reads these.
+    _attr_entity_registry_enabled_default = True
 
     @property
     def is_connected(self):
@@ -33,7 +36,7 @@ class DemoTracker(ScannerEntity):
 
 
 class NodeTracker(DemoTracker):
-    """A node: its MAC links the tracker to the node's device (ScannerEntity finds it by connection)."""
+    """A node: its MAC links the tracker to the node's device."""
 
     def __init__(self, key):
         node = NODES[key]
@@ -41,7 +44,8 @@ class NodeTracker(DemoTracker):
         self._attr_unique_id = f'{DOMAIN}_{key}'
         self._attr_name = node['name']
         self._attr_mac_address = node['mac']
-        self._attr_hostname = node['name']   # ScannerEntity names the device after it (else after the MAC)
+        self._attr_hostname = node['name']
+        self._attr_device_info = DeviceInfo(connections={(CONNECTION_NETWORK_MAC, node['mac'])})
         self._attr_extra_state_attributes = {'device_type': 'deco', 'mac': node['mac'], 'demo': True}
 
 

@@ -253,6 +253,13 @@ the ESPHome device files and copies a container service's files into the home on
 them. Additive: a home needs no action ([bermuda-presence](../components/bermuda-presence/UPGRADE.md),
 [awnings](../components/awnings/UPGRADE.md)).
 
+## 2026-12-12: lights 0.6.0 needs Home Assistant 2026.12
+
+The room lights define their colour temperature in kelvin, with options Home Assistant has since
+2026.12.0. A home on an older Home Assistant stays on lights 0.5.1; `domosenso update` does not check
+`ha_min` ([components/lights/UPGRADE.md](../components/lights/UPGRADE.md)). The catalog's checks and
+`examples/home-template` move from Home Assistant 2026.9.2 to 2026.12.2 with it.
+
 ## 2026-10-22: ramka 0.2.0, optional pages and a screen size
 
 `climate`, `air`, `plants` and `photo_dir` become optional inputs, and a new optional input `screen` names the
