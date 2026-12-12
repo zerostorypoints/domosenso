@@ -545,9 +545,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.4.0",
-      "sourceTag": "climate-air/0.4.0",
-      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.4.1",
+      "sourceTag": "climate-air/0.4.1",
+      "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "summary": "Temperature and humidity per room from Tapo sensors; CO2, fine dust, VOC and NOx from a Ruuvi Air, or CO2 alone from an M5Stack Unit CO2L",
       "requirements": [
         {
@@ -656,8 +656,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/climate-air",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/climate-air/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/7cc740ffb2c20a3106f4c5ef5646afbc006237b6/components/climate-air",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/7cc740ffb2c20a3106f4c5ef5646afbc006237b6/components/climate-air/UPGRADE.md"
     },
     {
       "id": "floorplan",
@@ -763,10 +763,10 @@
     },
     {
       "id": "knob",
-      "version": "0.1.0",
-      "sourceTag": "knob/0.1.0",
-      "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
-      "summary": "A handheld round knob with a touch screen for the volume, the lights, the climate and air and the quick actions of any area, its content from Home Assistant",
+      "version": "0.2.0",
+      "sourceTag": "knob/0.2.0",
+      "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
+      "summary": "A handheld round knob with a touch screen, a remote for its own room - the volume, the lights and their zones, the climate and air and the shortcuts - its content from Home Assistant",
       "requirements": [
         {
           "kind": "knob-display",
@@ -787,8 +787,8 @@
           "name": "domosenso_knob",
           "source": "hacs",
           "repo": "docere-priv/domosenso-knob",
-          "tested": "0.1.0",
-          "setup": "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v1"
+          "tested": "0.2.0",
+          "setup": "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v2: the integration release UPGRADE.md pairs with the firmware"
         }
       ],
       "optionalRequirements": [],
@@ -820,8 +820,8 @@
           "required": true
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/24187aa85769f4dadb6018a3eb9414bf31823622/components/knob",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/24187aa85769f4dadb6018a3eb9414bf31823622/components/knob/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/7cc740ffb2c20a3106f4c5ef5646afbc006237b6/components/knob",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/7cc740ffb2c20a3106f4c5ef5646afbc006237b6/components/knob/UPGRADE.md"
     },
     {
       "id": "lights",

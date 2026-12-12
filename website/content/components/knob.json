@@ -22,7 +22,7 @@
       "preview": "/previews/knob-settings.svg",
       "previewType": "illustration",
       "layout": "Native Home Assistant dashboard for administrators. The knob's own 360 × 360 round screen is drawn by its firmware, not by a dashboard.",
-      "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "evidencePath": "components/knob/cards/knob-settings-card.js"
     }
   ],
@@ -33,8 +33,8 @@
     "Register the knob settings dashboard that render wrote and deploy. Hold the knob for the menu; in Media a turn changes the player's volume."
   ],
   "id": "knob",
-  "version": "0.1.0",
-  "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+  "version": "0.2.0",
+  "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
   "evidencePaths": [
     "components/knob/component.yaml",
     "components/knob/README.md",

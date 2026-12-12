@@ -49,8 +49,8 @@
     "Map the sensor entities; configure Ramka climate or air inputs if you want these pages."
   ],
   "id": "climate-air",
-  "version": "0.4.0",
-  "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+  "version": "0.4.1",
+  "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
   "evidencePaths": [
     "components/climate-air/component.yaml"
   ],
