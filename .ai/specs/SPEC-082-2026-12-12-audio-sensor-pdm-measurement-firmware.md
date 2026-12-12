@@ -404,3 +404,115 @@ connections once).
   `media_stop` called once each, `--apply` writes only with the flag); the `--max-spl` stop.
 - **Out of scope:** controlling the player's volume, DSP or input; a playback chain other than a
   Home Assistant media player.
+
+## Amendment 2 (one time line for all boards)
+
+- Status: draft 2026-12-12. Source: the owner, 2026-12-12: the boards' measurements must be
+  time-aligned, above all with five boards in one room; and a music-visualisation design session
+  that found what the room's live map cannot show today (listed under "Why", each a fact read from
+  the firmware or Home Assistant).
+- **Change:** the shared clock moves from "later" into this spec. Every board knows the same time
+  to well under one millisecond; spectrum frames are cut on the same instants on every board and
+  carry that time; captures start on the same sample instant. Parts 1c and "Not blocking the shared
+  clock" are replaced by this amendment; the rest of Part 2 stands.
+
+### Why (what is wrong today)
+
+| today | effect |
+|---|---|
+| each board cuts its 4096-sample frames (hop 2048, 42.7 ms) from its own boot; the start is arbitrary | two boards' "same" frame can be up to 42.7 ms apart: a kick drum lands in one board's frame and the next frame of another |
+| a frame's time is the moment Home Assistant receives it (native API over TCP, Wi-Fi) | jitter of tens of ms, more under load (inference); nothing can say which board heard a hit first |
+| each board's sample clock runs on its own crystal (±10–20 ppm, inference) | the boards drift apart by up to ~70 ms an hour |
+| only band energies leave the board; the phase is thrown away | no node line of a bass mode, no arrival times, no measured RT60 per spot |
+
+### The time base: the access point's TSF
+
+Every Wi-Fi station keeps the timer of the access point it is connected to: the 64-bit **TSF**
+(µs), corrected from every beacon by the radio's hardware. `esp_wifi_get_tsf_time(WIFI_IF_STA)`
+reads it (ESP-IDF 5.5.5 `esp_wifi.h`; ESP32-S3; the boards already run `power_save_mode: none`,
+which the API needs for accuracy). Boards connected to the **same BSSID** share one time line
+without any message between them. Verified 2026-12-12 on one home: all five boards of a room were
+on one BSSID. Accuracy between two boards: tens of µs reported elsewhere (inference, not measured
+here; the bench below decides).
+
+- The firmware pairs `(tsf_us, esp_timer_us)` every 100 ms and keeps a linear fit over the last
+  10 s (offset and rate): reading the TSF in the microphone callback is avoided, as it takes the
+  Wi-Fi lock.
+- Each microphone callback records `(sample_index, esp_timer_us)`, so every sample maps to TSF.
+  Over 10 s the board also measures its **effective sample rate** in TSF time (48 000 × (1 + ppm)),
+  published as a diagnostic sensor `Sample rate error` (ppm).
+- **Sync state:** a diagnostic `text_sensor` **Clock**: `tsf <bssid>` while the fit holds,
+  `none` (not connected, no beacon yet, or a jump: a roam to another BSSID, an AP restart) until
+  10 s of new pairs. A roam resets the fit; data stamped across a roam are never compared.
+- **Mesh networks:** nodes of a mesh are separate BSSIDs with separate TSFs. A home whose boards
+  sit on different nodes either pins them to one BSSID (ESPHome `wifi: networks: bssid:`) or uses
+  the fallback below.
+- **Fallback, not built now:** one board sends an ESP-NOW broadcast every 100 ms with its own TSF;
+  the others pair it as above. Built only if a home needs it (open question 6).
+
+### Aligned frames (spectrum)
+
+- The worker cuts frames on a **TSF grid**: a frame ends at a sample whose TSF is a multiple of
+  the hop in µs (2048 / 48 000 s = 42 666.67 µs; the grid counts hops since TSF 0, in integer
+  arithmetic on 3 × µs to stay exact). After a fit (re)starts, the worker drops or repeats a few
+  samples once to land on the grid, then follows it: with the clock error measured, it shifts the
+  cut by one sample whenever the error passes half a sample. So frame *n* covers the same 85 ms
+  on every board, to within one sample (21 µs) plus the TSF error.
+- **Each published frame carries its grid index**: `Spectrum time` (text sensor, replacing 1c's
+  wall-clock version) is `<frame index>` of the frame the `Spectrum` beside it holds (MEAN profiles:
+  of the newest frame in the mean); published in the same `loop()` pass, so both leave in one API
+  batch. The cards and the floor plan join the boards' spectra by frame index, not by arrival
+  time: a frame shown is the same instant in every board. Not opt-in any more: the Fast profile
+  doubles the state changes (one more entity per frame); a home that minds turns the entity off in
+  Home Assistant (its stamp is then unused).
+- Without a clock (`Clock: none`) the worker cuts frames as today and `Spectrum time` is
+  `unknown`; consumers then fall back to arrival time.
+
+### Synchronous capture (Part 2, changed)
+
+- The `capture` action gains `start_tsf_ms` (optional, int): the recording starts at the first
+  sample at or after that TSF time; at most 10 s ahead, refused without a clock. The measuring tool
+  starts every board with the same `start_tsf_ms` (now + 1 s, read from one board's `Clock` /
+  a new `tsf_now` response of the action). Without it the action works as before.
+- The JSON gains `clock` (`tsf <bssid>` or `none`), `first_sample_tsf_us` (fractional) and
+  `sample_rate_tsf` (the effective rate over the capture). The tool resamples each recording to the
+  shared 48 000 in TSF time and needs the chirps only as a check (alignment error printed per
+  board; FAIL over 100 µs).
+
+### Faster than a frame: onsets on the board
+
+A frame every 42.7 ms loses hits shorter than that (a snare in fast sixteenths). The worker adds
+per hop of 512 samples (10.7 ms) a **spectral flux** in four bands (< 150 Hz, 150–800 Hz,
+0.8–4 kHz, > 4 kHz) and publishes, at most every 85 ms, a `text_sensor` **Onsets**: the grid
+index and, per band, the strongest flux peak since the last publish with its sub-frame offset
+(10.7 ms steps). Same clock, so a hit is placed on the shared time line on every board. Cost: four
+512-point FFTs per 42.7 ms on core 1 (about the cost of today's one 4096 FFT, inference).
+
+### Bench (decides before the room)
+
+1. Two boards side by side, 10 cm apart, a click from one speaker 2 m away (the arrival difference
+   is under 0.3 ms): synchronous capture of 10 clicks; the arrival times agree within **50 µs**
+   (target; FAIL over 100 µs). Repeated after 1 h.
+2. Frame grid: the same click in `Spectrum` of both boards in the same frame index in ≥ 95 % of
+   1000 clicks.
+3. Roam: power-cycle the AP; `Clock` goes `none` and back, no stamped frame in between.
+
+### Not in this amendment (later specs, listed so nothing blocks them)
+
+- **Live raw audio** (the phase in real time): a UDP stream of 48 kHz 16-bit mono with grid
+  index and sample offset, about 0.8 Mbit/s per board, only while a view asks for it; needs a
+  receiver service next to Home Assistant. Its timestamps are this amendment's.
+- **A reference signal** for live transfer functions: a digital tap of the player, or one board
+  at the speaker.
+- **Direction of arrival:** needs a board with 4 microphones 1–5 cm apart, not five boards in a
+  room.
+
+- **Compatibility:** `Spectrum time` changes meaning (frame index instead of wall-clock ms); 1c
+  was never released, so nothing breaks. New entities: `Clock`, `Sample rate error`, `Onsets`.
+  `UPGRADE.md`: a note that boards on different mesh nodes need a BSSID pin to align.
+- **Tests:** host tests of the grid arithmetic (exact over 30 days of TSF, the half-sample
+  correction, re-entry after a jump), of the TSF/esp_timer fit (a synthetic drift of 20 ppm and
+  beacon jitter), of the onset detector on a synthetic click train (each click found once, in the
+  right 10.7 ms step); `esphome config` and `compile` at 2026.9.1; the bench above.
+- **Open questions:** 5. Onsets: four bands enough, or the 31 bands' flux? 6. Build the ESP-NOW
+  fallback now, or only when a home needs it (proposed: when needed)?
