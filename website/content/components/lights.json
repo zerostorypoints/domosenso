@@ -36,8 +36,8 @@
     "Optional, from 0.5.0: list presence rooms (an occupancy sensor per room, optionally a darkness and a distance sensor) so the room's Hue group switches on when someone comes in while it is dark and off a set time after the room is empty; run it on one Home Assistant per Hue group and remove any local automation on the same group."
   ],
   "id": "lights",
-  "version": "0.5.1",
-  "sourceCommit": "4a4c04ca3a286a51df07b70eb29cebcb4bd14c25",
+  "version": "0.6.0",
+  "sourceCommit": "25d746ff51bfce70a2be8a690e820388a690532f",
   "evidencePaths": [
     "components/lights/component.yaml"
   ],
