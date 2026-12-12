@@ -835,8 +835,9 @@ export function zoneBlend(zg, values, out = null) {
 
 // Each sensor's value on a map (dB, NaN without energy): its reading weighted by the map's bands;
 // with `relative`, against the mean energy of the sensors that have one.
-export function zoneValues(energies, weightsDb, relative = false) {
-  const e = energies.map((x) => (x ? weightsDb.reduce((s, dB, b) => s + 10 ** (dB / 10) * x[b], 0) : 0));
+// A sensor `out` (zoneOutliers) has no value and no part in the mean.
+export function zoneValues(energies, weightsDb, relative = false, out = null) {
+  const e = energies.map((x, i) => (x && !out?.[i] ? weightsDb.reduce((s, dB, b) => s + 10 ** (dB / 10) * x[b], 0) : 0));
   const heard = e.filter((v) => v > 0);
   const mean = relative && heard.length ? 10 * Math.log10(heard.reduce((a, v) => a + v, 0) / heard.length) : 0;
   return e.map((v) => (v > 0 ? 10 * Math.log10(v) - mean : Number.NaN));
@@ -844,8 +845,21 @@ export function zoneValues(energies, weightsDb, relative = false) {
 
 // The Tone map's per-sensor values: each group against its mean over the sensors, the level
 // against the overall mean.
-export function zoneTone(energies) {
-  return { groups: TONE_GROUPS.map((w) => zoneValues(energies, w, true)), level: zoneValues(energies, ZERO, true) };
+export function zoneTone(energies, out = null) {
+  return { groups: TONE_GROUPS.map((w) => zoneValues(energies, w, true, out)), level: zoneValues(energies, ZERO, true, out) };
+}
+
+// The outlier rule on the zones (as the fit's, Amendment 8): with three or more sensors heard, one whose
+// level on the map lies more than OUTLIER_DB from the sensors' median leaves the drawing (1 in the
+// result). Two sensors cannot tell which one is wrong: none leaves.
+export function zoneOutliers(levelsDb) {
+  const out = new Uint8Array(levelsDb.length);
+  const heard = levelsDb.filter(Number.isFinite).sort((a, b) => a - b);
+  if (heard.length < 3) return out;
+  const m = heard.length >> 1;
+  const median = heard.length % 2 ? heard[m] : (heard[m - 1] + heard[m]) / 2;
+  levelsDb.forEach((v, i) => { if (Number.isFinite(v) && Math.abs(v - median) > OUTLIER_DB) out[i] = 1; });
+  return out;
 }
 
 // A spectrum's ten octaves (dB): each the energy sum of its three third-octaves; NaN in silence.

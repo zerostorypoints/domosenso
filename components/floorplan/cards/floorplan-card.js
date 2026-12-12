@@ -77,7 +77,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
-  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone } from "./lib/sound.js";
+  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -2430,14 +2430,17 @@ ${STYLE}
     const { s, ox, oy } = frame(this._view, rect);
     for (const room of this._sound.rooms) {
       if (!ctx || !room.drawn) continue;
+      // The 6 dB rule: a sensor far off the others on this map (its octave on Band, the level on the
+      // others) leaves its zone to its neighbours and the room's mean; its marker stays, greyed.
+      room.outliers = zoneOutliers(zoneValues(room.energies, scale.tone ? SOUND.spl.weights : weights, false));
       // Each spot its nearest sensor's value, the edges blended, far corners faded.
       if (scale.tone) {
-        const tone = zoneTone(room.energies);
+        const tone = zoneTone(room.energies, room.outliers);
         const groups = tone.groups.map((v, j) => zoneBlend(room.grid, v, room.toneBlends[j]).value);
         const level = zoneBlend(room.grid, tone.level, room.blend);
         paintTone(room.grid, { groups, level: level.value }, room.image.data, level.alpha);
       } else {
-        const b = zoneBlend(room.grid, zoneValues(room.energies, weights, scale.relative), room.blend);
+        const b = zoneBlend(room.grid, zoneValues(room.energies, weights, scale.relative, room.outliers), room.blend);
         paint(room.grid, b.value, scale, table, room.image.data, b.alpha);
       }
       room.canvas.getContext("2d")?.putImageData(room.image, 0, 0);
@@ -2501,10 +2504,11 @@ ${STYLE}
         const bars = e ? octaveLevels(e).map((v) => (Number.isNaN(v) ? 0
           : Math.max(0, Math.min(1, (v - top + BAR_RANGE_DB) / BAR_RANGE_DB)))) : OCTAVES.map(() => 0);
         const off = !e;
-        this._soundMarks.set(key, { text, off, bars });
+        const out = !off && !!room.outliers?.[i];
+        this._soundMarks.set(key, { text, off, out, bars });
         const g = drawn.get(key);
         if (!g) return;
-        g.classList.toggle("off-fit", off);
+        g.classList.toggle("off-fit", off || out);
         g.querySelectorAll("g.bars rect.bar").forEach((r, j) => {
           const hgt = fmt(bars[j] * BAR_PX);
           r.setAttribute("height", hgt);
@@ -2524,7 +2528,9 @@ ${STYLE}
     const text = this._sound.rooms.map((room) => {
       const heard = room.energies.some((e) => e && !Number.isNaN(sensorLevel(e, SOUND.spl.weights)));
       if (!heard) return k("no_level");
-      return room.calibrated ? "" : k("estimated");
+      const n = room.outliers ? room.outliers.reduce((a, v) => a + v, 0) : 0;
+      const left = n ? t(h, "card.floorplan.maps.left_out", { n }) : "";
+      return [room.calibrated ? "" : k("estimated"), left].filter(Boolean).join(" · ");
     }).filter(Boolean).join(" · ");
     this._soundLive = text;     // a legend drawn again keeps it until the next frame
     const box = this.shadowRoot.querySelector(".legend .live");

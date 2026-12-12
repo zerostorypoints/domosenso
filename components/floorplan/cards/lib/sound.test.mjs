@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  zoneGrid, zoneBlend, zoneValues, zoneTone,
+  zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers,
   PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
@@ -623,4 +623,25 @@ test("zone tone: a bass-heavy sensor's bass group leads the others", () => {
   assert.ok(t.groups[0][0] > 0 && t.groups[0][1] < 0, "bass: the bassy one above the mean");
   assert.ok(t.groups[2][0] < 0, "treble: the bassy one below");
   assert.equal(t.level.length, 2);
+});
+
+// ---- The 6 dB rule on the zones (the maintainer, 2026-12-12: the zones ignored it) -----------------
+
+const flatAt = (db) => Float64Array.from(THIRD_OCTAVE, () => 10 ** (db / 10) / 31);
+
+test("zone outliers: with three or more heard, a sensor more than 6 dB from the median leaves", () => {
+  assert.deepEqual([...zoneOutliers([44, 41, 58, 42, 44])], [0, 0, 1, 0, 0]);
+  assert.deepEqual([...zoneOutliers([44, 41, 48.9, 42])], [0, 0, 0, 0], "within 6 dB of the median (43) stays");
+  assert.deepEqual([...zoneOutliers([44, 58])], [0, 0], "two sensors: nobody to tell which is wrong");
+  assert.deepEqual([...zoneOutliers([44, NaN, 58, 43])], [0, 0, 1, 0], "a silent one is not counted");
+});
+
+test("zone values: a left-out sensor has no value and no part in the mean", () => {
+  const e = [flatAt(44), flatAt(42), flatAt(58)];
+  const out = Uint8Array.from([0, 0, 1]);
+  const rel = zoneValues(e, SOUND.effect.weights, true, out);
+  assert.ok(Number.isNaN(rel[2]));
+  assert.ok(Math.abs(rel[0] + rel[1]) < 1.2, "the mean of the two kept ones");
+  const tone = zoneTone(e, out);
+  assert.ok(tone.groups.every((g) => Number.isNaN(g[2])) && Number.isNaN(tone.level[2]));
 });

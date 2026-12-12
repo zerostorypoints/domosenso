@@ -4101,7 +4101,7 @@ test("sound maps: each audio sensor carries ten live octave bars", async () => {
 test("sound maps: the legend says estimated while a board is uncalibrated, nothing about a model", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
-  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -40], ["c", -47]]));
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -45], ["c", -47]]));
   await settle();
   click($(card, '.bar [data-map="band"]'));
   await settle();
@@ -4270,4 +4270,23 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 
 test("host: the card class names the keys a host may set", () => {
   assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live"]);
+});
+
+test("sound maps: a sensor more than 6 dB off the others leaves its zone, greyed with its reading; the legend counts it", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 0.5, 0.5), audioPt("b", 3.5, 0.5), audioPt("c", 2, 1), audioPt("d", 0.5, 1.5)]);
+  const card = await make({ plan, layers: ["media"], sound_map: "effect" }, audioHass([["a", -50], ["b", -49], ["c", -36], ["d", -51]]));
+  await settle();
+  frameOf(card, "effect");
+  const [room] = card._sound.rooms;
+  const ci = room.keys.findIndex((k) => card._soundMarks.get(k)?.out);
+  assert.ok(ci >= 0, "one sensor left out");
+  assert.equal(room.outliers.reduce((a, v) => a + v, 0), 1);
+  const mark = card._soundMarks.get(room.keys[ci]);
+  assert.ok(mark.text, "its reading still shown");
+  assert.ok(card._soundLive.includes("left out: 1"));
+  // Its spot takes the neighbours' values: no cell as loud as it.
+  const inside = [...room.blend.value].filter((v, k) => room.grid.inside[k]);
+  assert.ok(Math.max(...inside) < 3, "nothing painted 10 dB above the room");
+  window.localStorage.clear();
 });
