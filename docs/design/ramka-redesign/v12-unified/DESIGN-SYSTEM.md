@@ -1,0 +1,162 @@
+# Ramka design system (v12)
+
+The rules the v12 prototype follows, and that every Ramka screen should follow. They come from a
+review of v11, which had grown four layouts for one product. Prototype:
+[prototype.html](prototype.html).
+
+## The review of v11
+
+| What v11 did | Why it breaks the product | v12 |
+|---|---|---|
+| Photos between bars covered the rail, had its own two bars and returned to Home on any tap | A second layout with its own way of moving around; a person who learned the Ramka had to learn it again | Gone. Idle turns the same pages as today's rotation, each in its own layout; a page with a photo shows it in a card |
+| Home across the room had no header: the clock was inside the photo, the weather in a third place | Time and weather moved between screens | Every screen has the same header: time and weather always top right |
+| The top card on Home was "the one alert": Office CO₂ now, the inside temperature when calm, the wind when there was a warning | The card's content changed by state, so a place on the screen did not mean one thing; the office only got there because it was the demo's alert | Cards have fixed content. Attention is a pill in the header, the same on every page |
+| Alerts appeared in five ways: a red card, a red strip, a red bar, a red page title, a warning button | Five ways to say one thing | One pill in the header, a dot on the rail, and the reading itself in coral where it always is |
+| Wind and timer pills at two positions, hidden on some pages | Running things appeared in different places | One toast stack, bottom right, on every page |
+| Card headers came in two kinds (an icon chip with title, or a bold title with a grey note) | Two anatomies for the same thing | One card header: title, a grey note, a chevron when the card leads somewhere |
+| 14 sizes for numbers (38, 44, 56, 72, 84, 110 px and more) | No hierarchy you could learn | Five value sizes |
+| Air sorted rooms worst first | The rows moved when a reading changed | Rooms in one fixed order everywhere (Home, Air, the strip near the sofa) |
+
+## Principles
+
+1. **One shell.** Every screen, Home included, is the rail, the header and a grid of cards. Idle,
+   placement and theme change what is in the cards and how large it is, never where things are.
+2. **A place means one thing.** A card shows the same subject every time it is drawn: the Air card
+   on Home is CO₂ by room in a fixed order. Content does not swap because something else became
+   worse. What changes is the value and its colour.
+3. **Attention has one voice.** Anything that needs a person is a coral pill in the header (always
+   first on the right), a dot on the rail item of its page, and the reading in coral in its own
+   card. Nothing else turns coral.
+4. **Placement scales, it does not rearrange.** Across the room, Home shows fewer, larger things
+   and the clock grows; near the sofa, Home is the room the Ramka hangs in. The header, rail and
+   card anatomy stay.
+5. **The photo is content, not chrome.** The cinematic accent is a photo card with its caption (the
+   same frame as the Photos page), never a background behind controls or text.
+6. **Colour is state.** Tungsten amber means on (a light, a running machine, the selected page).
+   Coral means needs attention. Plants use green, grey and amber, never coral. Everything else is
+   neutral.
+7. **Same gesture, same result.** A tap on a card with a chevron opens more about it: its page if
+   it has one, otherwise a sheet. A tap on a tile switches it. A segmented control switches a view
+   or a range. The rail goes to a page. There are no hidden taps.
+
+## The shell
+
+```
+┌──────┬──────────────────────────────────────────────────────────────┐
+│ rail │ Title   a sentence of state        [attention] [switch] ☁ 21:13 │  header, 56 px
+│ 84px ├──────────────────────────────────────────────────────────────┤
+│      │                                                              │
+│ Home │   cards on a grid, gap 14 px, page padding 16 px             │
+│ ...  │                                                              │
+│      │                                                     [toasts] │
+│ Set. │                                                              │
+└──────┴──────────────────────────────────────────────────────────────┘
+```
+
+- **Rail:** icon and label for each page, the current one in a chip with an amber icon, a coral dot
+  where something needs attention. Settings sits at the bottom.
+- **Header:** title on the left, which is the page's name, the same as its label on the rail. Next
+  to it, one sentence of state: what is true now ("Two rooms lit, the awning is in"). The right side
+  always holds, in this order:
+  1. the attention pill, when there is something;
+  2. the page's own view switch (Switches/Plan, 24 h/7 days), when it has one;
+  3. weather;
+  4. time.
+- **Toasts:** bottom right, stacked. They show running things and what an automation just did (a
+  timer, "Awnings rolled in"). Toasts never need an answer.
+- **Sheets:** centred over the page with the page dimmed behind. They hold details of a thing
+  without its own page, and the attention list. Close them with ×.
+
+## Attention
+
+| How many | The pill says | A tap |
+|---|---|---|
+| none | hidden | |
+| one | its icon and a short name ("Office CO₂ 1240", "Wind warning") | goes to its page, or opens its sheet when it has no page |
+| more | "2 need attention" | opens the list, in the order things started, each with a button to its place |
+
+The pill is identical on every page. The page that holds the problem marks it in place: the value
+in coral, the sentence under the title.
+
+## Cards
+
+- **Anatomy:** a header line with the title (18/600), a grey note (14), and on the right a legend,
+  a tag or the chevron. Under it the value, then the chart or list.
+- **Media cards** (music, photo) let the picture be the header: cover or photo, then title and
+  artist or caption and date.
+- **Radius:** 22 px for cards, 14 px for controls inside them, a full pill for chips and toasts.
+- **Elevation:** one shadow for cards; sheets and toasts sit higher. There are no borders, except
+  the selection outline.
+
+## Type
+
+The default is Geist, bundled with the Ramka. A home can pick another redistributable font; it is
+loaded from the Ramka's own files and makes no outside request.
+
+| Token | Size | Use |
+|---|---|---|
+| `--v-hero` | 96 / 200 | the one lead value of Home (inside temperature, the room's temperature) |
+| `--v-l` | 64 / 300 | a card's main value (CO₂ near the sofa, the dishwasher's minutes) |
+| `--v-m` | 48 / 300 | values in a row of equals (rooms, status tiles, the date in Calendar) |
+| `--v-s` | 32 / 300 | values in small cards and secondary values (outside, timer, volume) |
+| `--v-xs` | 24 / 300 | values in lists |
+| `--t-clock` | 30, or 40 across the room | the time in the header |
+| `--t-h1` | 30 / 500 | the page title |
+| `--t-title` | 18 / 600 | card titles |
+| `--t-body` | 16 | text |
+| `--t-sub` | 14 | notes and units |
+| `--t-cap` | 13 | chart axes |
+
+Numbers use tabular figures. A unit is smaller and grey, next to its number. A page has at most one
+value at `--v-hero`.
+
+## Colour
+
+| Role | Night | Day |
+|---|---|---|
+| background | `#18191C` | `#E7E9EC` |
+| card | `#232428` | `#FFFFFF` |
+| chip, control | `#303136` | `#EEF0F3` |
+| text, muted, faint | `#F4F3EF`, `#9D9FA7`, `#6C6E76` | `#1A1B1F`, `#646872`, `#7A7D85` |
+| on (tungsten) | `#FFB25B` | `#B8650A` |
+| attention (coral) | `#FF6257` | `#D63B2F` |
+| good (plants, air words) | `#6FCF97` | `#1E9E5A` |
+| series | blue, yellow, teal, light blue for outside | the same, darker |
+
+The theme is chosen by hand, as today. A light or dark theme changes tokens only.
+
+## Placement and idle
+
+- **Across the room:** Home holds the photo, Inside (a hero value, outside beside it, a 24 h line),
+  Air (CO₂ by room on one scale with the 800 and 1200 ppm marks), and what is on now and what is
+  playing. The clock grows to 40 px on every page.
+- **Near the sofa:** Home is the room the Ramka hangs in: its climate with the day's line and the
+  outside under it, its air, its music, its lights and blinds. The other rooms sit in one strip, in
+  fixed order.
+- **When nobody uses it:** the pages turn, as in today's ambient rotation, each in its own layout.
+  Two other choices are staying on Home, or Photos only, which is the Photos page. No separate idle
+  layout exists.
+
+## Charts
+
+- They are drawn at their real pixel size, so text and lines are never stretched.
+- Outside temperature gets its own band under the inside, on the same time axis; there is no
+  second scale on one chart.
+- Limits are dashed lines with their names. The last value ends in a dot.
+- Events that explain a curve (a window opened, an oven on) are written on the axis where they
+  happened.
+
+## Motion
+
+- Only what a person did moves: a sheet rises, a tile fills, a page changes.
+- Idle pages change with a slow cross-fade.
+- Nothing pulses or blinks, attention included.
+
+## Checklist for a new screen
+
+- It uses the shell: rail, the header with the right side in its order, cards on the grid.
+- Each card has one subject that does not change with state.
+- Whatever needs a person reaches the pill and the rail dot, and nothing else is coral.
+- Every number takes a value token, and the page has at most one hero.
+- Every tappable card shows the chevron.
+- It works in Night and Day, and across the room as well as near the sofa.

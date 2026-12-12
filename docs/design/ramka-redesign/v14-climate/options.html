@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ambient Climate options</title>
+<!-- Mock only: the card ships its own Geist-Variable.woff2. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap" rel="stylesheet">
+<style>
+/* v14 · Ambient Climate, across the room. Sharp look, night (design/tokens.js SHARP_NIGHT + FAR_LARGE).
+   Every stage: the same Ambient header (42 px date, 24 px sentence, pill, Controls, weather, 84 px clock)
+   and the vertical rotation dots on the right edge. Nothing on a stage is under 22 px. */
+:root {
+  --bg: #0E0F11; --card-bg: #1A1B1F; --chip: #26282D;
+  --line: rgba(255,255,255,.07); --divider: rgba(255,255,255,.08);
+  --text: #F4F3EF; --muted: #B3B5BC; --faint: #868991;
+  --tungsten: #FFB25B; --alert: #FF6B5F; --good: #6FCF97; --out: #8FD3FF;
+  --card-edge: rgba(255,255,255,.07); --card-highlight: rgba(255,255,255,.05);
+  --shadow-card: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.30), inset 0 0 0 1px var(--card-edge), inset 0 1px 0 var(--card-highlight);
+  --attn-bg: color-mix(in oklab, var(--alert) 11%, var(--bg));
+  --r-card: 22px;
+  /* The climate scale shared by every room: cool → neutral → warm. Warm is a soft clay, kept apart from
+     tungsten (on) and coral (attention). */
+  --cool: #7EA4F0; --neutral: #D4D1C8; --warm: #E7A982;
+  --font: "Geist", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #070809; color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+.page { max-width: 1180px; margin: 0 auto; padding: 48px 40px 80px; }
+.page > h1 { font-weight: 500; font-size: 30px; letter-spacing: -0.02em; margin: 0 0 6px; }
+.page > p.lede { color: var(--muted); font-size: 17px; margin: 0 0 40px; max-width: 820px; line-height: 1.5; }
+.block { margin: 0 0 64px; }
+.label { display: flex; align-items: baseline; gap: 14px; margin: 0 0 14px; }
+.label b { font-size: 15px; font-weight: 600; color: var(--bg); background: var(--text); border-radius: 8px; padding: 3px 9px; }
+.label span { font-size: 20px; font-weight: 500; }
+.label em { font-style: normal; color: var(--faint); font-size: 15px; }
+.note { color: var(--muted); font-size: 15px; line-height: 1.55; margin: 14px 0 0; max-width: 1100px; }
+.note strong { color: var(--text); font-weight: 500; }
+
+/* ---------- the stage ---------- */
+.stage { position: relative; width: 1100px; height: 720px; background: var(--bg); overflow: hidden; border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.06); font-variant-numeric: tabular-nums; }
+.top { position: absolute; left: 32px; right: 52px; top: 22px; height: 88px; display: flex; align-items: center; gap: 16px; }
+.tl { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.tl h1 { margin: 0; font-size: 42px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; }
+.tl p { margin: 0; font-size: 24px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.right { display: flex; align-items: center; gap: 14px; flex: none; }
+.attn { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 18px; border-radius: 18px; background: var(--attn-bg); color: var(--alert); font-size: 22px; }
+.attn i { width: 8px; height: 8px; border-radius: 50%; background: var(--alert); }
+.cbtn { display: flex; align-items: center; gap: 9px; height: 56px; padding: 0 18px; border-radius: 18px; background: var(--chip); font-size: 22px; }
+.cbtn svg { width: 22px; height: 22px; color: var(--tungsten); }
+.wx { display: flex; align-items: center; gap: 8px; font-size: 24px; color: var(--muted); }
+.wx svg { width: 30px; height: 30px; }
+.time { font-size: 84px; font-weight: 200; letter-spacing: -0.04em; line-height: 1; }
+.rot { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.rot i { width: 7px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.22); }
+.rot i.on { height: 26px; background: var(--text); }
+.body { position: absolute; left: 32px; right: 52px; top: 128px; bottom: 22px; }
+.deg { font-weight: inherit; }
+.unit { font-size: .5em; color: var(--muted); margin-left: .08em; letter-spacing: 0; }
+
+/* ---------- A · weather app ---------- */
+.sky { position: absolute; left: 0; right: 0; top: 0; height: 206px; border-radius: var(--r-card); overflow: hidden; color: #fff;
+  /* evening, overcast: slate into a dusky mauve, a faint warm haze low on the horizon */
+  background:
+    radial-gradient(120% 90% at 82% 120%, rgba(214,150,140,.30), transparent 60%),
+    radial-gradient(70% 60% at 18% 0%, rgba(150,170,205,.22), transparent 70%),
+    linear-gradient(172deg, #2D3442 0%, #3B3F50 48%, #4B4555 100%); }
+.sky::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), inset 0 1px 0 rgba(255,255,255,.08); }
+.sky .cl { position: absolute; inset: 0; opacity: .5; }
+.sky .lhs { position: absolute; left: 36px; top: 26px; }
+.sky .lbl { font-size: 24px; color: rgba(255,255,255,.78); display: flex; align-items: center; gap: 10px; }
+.sky .lbl svg { width: 30px; height: 30px; }
+.sky .big { font-size: 128px; font-weight: 200; letter-spacing: -0.05em; line-height: 1; margin-top: 8px; }
+.sky .big .unit { color: rgba(255,255,255,.7); }
+.sky .rhs { position: absolute; right: 36px; bottom: 30px; text-align: right; }
+.sky .cond { font-size: 34px; font-weight: 400; letter-spacing: -0.01em; }
+.sky .hl { font-size: 24px; color: rgba(255,255,255,.78); margin-top: 8px; }
+.sky .hl b { font-weight: 500; color: #fff; }
+.rows { position: absolute; left: 0; right: 0; top: 226px; bottom: 0; display: flex; flex-direction: column; }
+.row { flex: 1; display: grid; grid-template-columns: 236px 160px 82px 1fr 82px; align-items: center; column-gap: 18px; padding: 0 8px 0 36px; border-top: 1px solid var(--divider); }
+.row:first-child { border-top: 0; }
+.row .n { font-size: 28px; font-weight: 400; }
+.row .t { font-size: 56px; font-weight: 300; letter-spacing: -0.04em; text-align: right; line-height: 1; }
+.row .lo, .row .hi { font-size: 22px; color: var(--faint); }
+.row .lo { text-align: right; }
+.track { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); }
+.track .seg { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.track .now { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 5px var(--bg); }
+
+/* A2 · one room */
+.room1 { position: absolute; left: 0; top: 10px; width: 400px; }
+.room1 .n { font-size: 36px; font-weight: 400; }
+.room1 .t { font-size: 184px; font-weight: 200; letter-spacing: -0.06em; line-height: .95; margin: 18px 0 26px -6px; }
+.room1 .t .unit { font-size: .38em; vertical-align: .95em; }
+.room1 .m { font-size: 26px; color: var(--muted); line-height: 1.6; }
+.room1 .m b { color: var(--text); font-weight: 500; }
+.chart { position: absolute; right: 0; top: 0; width: 580px; height: 520px; }
+.pager { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 12px; }
+.pager i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.22); }
+.pager i.on { width: 28px; border-radius: 5px; background: var(--text); }
+
+/* ---------- B · floor plan ---------- */
+.plan { position: absolute; inset: 0; }
+.plan text { font-family: var(--font); fill: var(--text); }
+
+/* ---------- C · typography ---------- */
+.gal { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr 260px; column-gap: 0; }
+.gal .rm { padding: 18px 0 0 8px; }
+.gal .acc { width: 56px; height: 3px; border-radius: 2px; }
+.gal .rn { font-size: 28px; color: var(--muted); margin-top: 20px; letter-spacing: -0.005em; }
+.gal .rv { font-size: 132px; font-weight: 200; letter-spacing: -0.06em; line-height: 1; margin: 8px 0 0 -6px; }
+.gal .rv .unit { font-size: .36em; vertical-align: 1.05em; }
+.gal .rm2 { font-size: 22px; color: var(--faint); margin-top: 12px; }
+.gal .outc { grid-column: 3; grid-row: 1 / span 2; border-left: 1px solid var(--divider); padding: 18px 0 0 40px; }
+.gal .outc .rv { font-size: 96px; }
+.gal .outc .cond { font-size: 30px; margin-top: 18px; }
+.gal .outc .ln { font-size: 24px; color: var(--muted); margin-top: 10px; }
+
+/* ---------- D · richer tiles ---------- */
+.tiles { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr 300px; grid-template-rows: 1fr 1fr; gap: 16px; }
+.tile { position: relative; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card); overflow: hidden; padding: 22px 26px; }
+.tile .glow { position: absolute; inset: 0; pointer-events: none; }
+.tile .crv { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; }
+.tile .hd { position: relative; display: flex; justify-content: space-between; align-items: baseline; }
+.tile .n { font-size: 26px; }
+.tile .h { font-size: 22px; color: var(--muted); }
+.tile .t { position: relative; font-size: 84px; font-weight: 250; letter-spacing: -0.05em; line-height: 1; margin-top: 10px; }
+.tile .t .unit { font-size: .42em; vertical-align: .9em; }
+.tile .rb { position: relative; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 14px; font-size: 22px; color: var(--muted); }
+.tile .rb .track { height: 6px; }
+.tile .rb .track .now { width: 16px; height: 16px; margin: -8px 0 0 -8px; box-shadow: 0 0 0 4px var(--card-bg); }
+.tile.out { color: #fff; background:
+    radial-gradient(120% 70% at 80% 115%, rgba(214,150,140,.30), transparent 60%),
+    linear-gradient(175deg, #2D3442 0%, #3B3F50 50%, #4B4555 100%); }
+.tile.out .n, .tile.out .h { color: rgba(255,255,255,.8); }
+.tile.out .t { font-size: 92px; margin-top: 18px; }
+.tile.out .unit { color: rgba(255,255,255,.7); }
+.tile.out .cond { position: relative; font-size: 30px; margin-top: 26px; }
+.tile.out .ln { position: relative; font-size: 24px; color: rgba(255,255,255,.8); margin-top: 10px; }
+.tile.out .ico { position: absolute; right: 24px; top: 22px; width: 40px; height: 40px; color: rgba(255,255,255,.85); }
+
+
+/* ---------- O · the far Overview ---------- */
+.ov { position: absolute; inset: 0; display: grid; grid-template-columns: 378px 1fr; grid-template-rows: 232px 1fr 88px; gap: 16px; }
+.ov .photo { grid-row: 1 / span 3; border-radius: var(--r-card); overflow: hidden; position: relative; box-shadow: var(--shadow-card); }
+.ov .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ov .card { position: relative; border-radius: var(--r-card); background: var(--card-bg); box-shadow: var(--shadow-card); overflow: hidden; }
+.ov .ttl { font-size: 26px; color: var(--muted); }
+.ov .ev { display: flex; align-items: center; gap: 18px; padding: 0 26px; font-size: 26px; }
+.ov .ev svg { width: 28px; height: 28px; color: var(--muted); flex: none; }
+.ov .ev b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.ov .ev span { color: var(--muted); }
+/* inside + outside */
+.io { display: grid; grid-template-columns: 1fr 232px; }
+.io .in { position: relative; padding: 22px 28px; }
+.io .hero { position: relative; font-size: 120px; font-weight: 200; letter-spacing: -0.06em; line-height: 1; margin-top: 6px; }
+.io .hero .unit { font-size: .36em; vertical-align: 1.05em; }
+.io .rb { position: relative; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; font-size: 22px; color: var(--muted); margin-top: 14px; width: 340px; }
+.io .rb .track { height: 6px; }
+.io .rb .now { width: 16px; height: 16px; margin: -8px 0 0 -8px; box-shadow: 0 0 0 4px var(--card-bg); }
+.io .crv { position: absolute; left: 0; right: 0; bottom: 0; }
+.io .sky2 { position: relative; color: #fff; padding: 18px 22px; margin: 10px; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(120% 80% at 85% 120%, rgba(214,150,140,.32), transparent 60%), linear-gradient(172deg, #2D3442 0%, #3B3F50 50%, #4B4555 100%); }
+.io .sky2 .ttl { color: rgba(255,255,255,.8); display: flex; justify-content: space-between; align-items: center; }
+.io .sky2 .ttl svg { width: 30px; height: 30px; }
+.io .sky2 .v { font-size: 56px; font-weight: 250; letter-spacing: -0.04em; line-height: 1; margin-top: 14px; }
+.io .sky2 .c { font-size: 24px; margin-top: 10px; }
+.io .sky2 .c2 { font-size: 22px; color: rgba(255,255,255,.75); margin-top: 6px; }
+/* air */
+.air { display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 30px; }
+.air .st { font-size: 40px; font-weight: 400; letter-spacing: -0.02em; display: flex; align-items: center; gap: 14px; }
+.air .st i { width: 14px; height: 14px; border-radius: 50%; background: var(--good); box-shadow: 0 0 18px var(--good); }
+.air .sub { font-size: 22px; color: var(--faint); margin-top: 14px; }
+.air .big { font-size: 112px; font-weight: 200; letter-spacing: -0.05em; line-height: 1; }
+.air .glow { position: absolute; inset: 0; pointer-events: none; }
+.airx { padding: 20px 28px 0; }
+.airx .hd { display: flex; align-items: baseline; gap: 14px; font-size: 28px; }
+.airx .tt { font-weight: 500; }
+.airx .nt { color: var(--muted); }
+.airx .chev { width: 28px; height: 28px; margin-left: auto; color: var(--faint); align-self: center; }
+.airx .v { font-size: 88px; font-weight: 250; letter-spacing: -0.05em; line-height: 1; margin-top: 8px; }
+.airx .v span { font-size: 26px; color: var(--muted); letter-spacing: 0; margin-left: 14px; font-weight: 400; }
+.airx .sp { position: absolute; left: 0; right: 0; bottom: 8px; width: 100%; height: 58px; }
+/* O2: inside and outside as two cards */
+.ov2 .row1 { display: grid; grid-template-columns: 1fr 236px; gap: 16px; }
+.ov2 .row1 > .card { height: 100%; }
+.ov2 .skyc { color: #fff; padding: 22px 26px; background: radial-gradient(130% 80% at 85% 120%, rgba(214,150,140,.36), transparent 60%), radial-gradient(80% 60% at 10% 0%, rgba(150,170,205,.25), transparent 70%), linear-gradient(172deg, #2D3442 0%, #3B3F50 50%, #4B4555 100%); }
+.ov2 .skyc .ttl { color: rgba(255,255,255,.82); display: flex; justify-content: space-between; align-items: center; }
+.ov2 .skyc .ttl svg { width: 30px; height: 30px; }
+.ov2 .skyc .v { font-size: 64px; font-weight: 250; letter-spacing: -0.045em; line-height: 1; margin-top: 14px; }
+.ov2 .skyc .c { font-size: 24px; margin-top: 12px; }
+.ov2 .skyc .c2 { font-size: 22px; color: rgba(255,255,255,.75); margin-top: 6px; }
+
+/* solo: ?stage=a|a2|b|c|d|d2|o1|o2 shows that stage alone at 1100×720, for screenshots */
+html.solo, html.solo body { background: var(--bg); overflow: hidden; }
+html.solo .page { padding: 0; margin: 0; max-width: none; }
+html.solo .page > h1, html.solo .page > p.lede, html.solo .label, html.solo .note { display: none; }
+html.solo .block { display: none; margin: 0; }
+html.solo .block.on { display: block; }
+html.solo .stage { border-radius: 0; box-shadow: none; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Ambient Climate · four proposals</h1>
+  <p class="lede">The Climate screen of the Ambient rotation, across the room, sharp look at night. Each stage keeps the same header and the vertical rotation dots, so only the body differs. Demo data. Rooms share one cool → warm scale (18–24 °C) so tints compare between rooms.</p>
+
+  <section class="block" data-stage="a">
+    <div class="label"><b>A</b><span>Weather-app style</span><em>recommended</em></div>
+    <div class="stage" id="st-a"></div>
+    <p class="note"><strong>Sky follows condition and time of day</strong> (shown: evening, overcast). Others: clear day — deep blue into azure; clear night — ink into navy with a few faint stars; overcast day — pewter greys; rain — slate with a fine diagonal texture; snow — pale steel; fog — flat warm grey; sunrise/sunset — indigo into a muted amber haze. Every sky is dimmed so the panel never outshines the near-black room. Bars: today's low–high on the shared scale, dot = now.</p>
+  </section>
+
+  <section class="block" data-stage="a2">
+    <div class="label"><b>A</b><span>· swipe left/right: one room</span></div>
+    <div class="stage" id="st-a2"></div>
+    <p class="note">Swiping sideways on A walks through the rooms (dots at the bottom); up/down still moves through the rotation. Today's curve is one thick line tinted along the shared scale, min and max marked; the line ends at now.</p>
+  </section>
+
+  <section class="block" data-stage="b">
+    <div class="label"><b>B</b><span>Heat map on the floor plan</span></div>
+    <div class="stage" id="st-b"></div>
+    <p class="note">The home's plan (from the floorplan component) with walls and doors; each room's fill is its tint at low strength, the value large inside. Outside sits on the balcony. Best for homes with a traced plan; small rooms fall back to value only.</p>
+  </section>
+
+  <section class="block" data-stage="c">
+    <div class="label"><b>C</b><span>Large typography</span></div>
+    <div class="stage" id="st-c"></div>
+    <p class="note">No cards: a gallery wall label per room, the only colour a 3 px line in the room's tint. Outside set apart behind a hairline, its line in the outside blue.</p>
+  </section>
+
+  <section class="block" data-stage="d">
+    <div class="label"><b>D</b><span>Today's tiles, richer</span></div>
+    <div class="stage" id="st-d"></div>
+    <p class="note">Today's grid kept (rooms 2 × 2, Outside on the right). Three devices only: a restrained tint glow from the top-left corner, today's curve as a soft area along the bottom, and today's low–high bar with a now dot. Humidity stays a plain number. Outside tile on the condition sky of A.</p>
+  </section>
+
+  <section class="block" data-stage="d2">
+    <div class="label"><b>D2</b><span>Tiles, tint and curve only</span></div>
+    <div class="stage" id="st-d2"></div>
+    <p class="note">The quieter variant: no range bar; low–high as text, the curve a little taller.</p>
+  </section>
+  <section class="block" data-stage="o1">
+    <div class="label"><b>O1</b><span>Overview · restrained</span></div>
+    <div class="stage" id="st-o1"></div>
+    <p class="note"><strong>Inside/Outside:</strong> the mean of the rooms as the hero, a faint tint from the corner, today's low–high bar with a now dot; outside on its condition sky inset in the same card. <strong>Air, calmer:</strong> the Dashboard Home's Air card scaled for distance: "Air" with the status as its grey note, one value with its unit at the baseline, the 24 h sparkline with the raised limit (1000 ppm) dashed and a dot at now. No room label (one room), no bar, no marks, no other readings.</p>
+  </section>
+
+  <section class="block" data-stage="o2">
+    <div class="label"><b>O2</b><span>Overview · bolder</span></div>
+    <div class="stage" id="st-o2"></div>
+    <p class="note"><strong>Inside</strong> and <strong>Outside</strong> become two cards: Inside with a stronger tint and the 24 h mean as a soft area under the hero (range as a note), Outside a full sky tile (variants as in A). <strong>Air</strong> the same as O1 (Home's pattern). Event card unchanged in both.</p>
+  </section>
+</div>
+
+<script>
+// ---------- demo data ----------
+const ROOMS = [
+  { n: "Living room", t: 21.7, h: 41, lo: 20.8, hi: 22.6, k: [21.2,21.0,20.9,20.8,20.8,20.9,21.3,21.8,22.1,22.3,22.5,22.6,22.4,22.1,21.9,21.8,21.7] },
+  { n: "Bedroom",     t: 19.8, h: 47, lo: 18.9, hi: 20.4, k: [19.6,19.4,19.2,19.0,18.9,19.0,19.4,19.8,20.1,20.3,20.4,20.3,20.2,20.0,19.9,19.8,19.8] },
+  { n: "Kitchen",     t: 20.9, h: 46, lo: 19.6, hi: 22.1, k: [20.1,19.9,19.7,19.6,19.6,19.8,20.6,21.4,21.0,20.7,20.6,21.0,21.6,22.1,21.6,21.1,20.9] },
+  { n: "Office",      t: 21.4, h: 40, lo: 19.4, hi: 21.9, k: [19.9,19.7,19.5,19.4,19.4,19.6,20.4,21.2,21.6,21.8,21.9,21.8,21.7,21.6,21.5,21.4,21.4] },
+];
+const OUT = { t: -3.4, cond: "Cloudy", lo: -5, hi: 2, tomorrow: 4 };
+const SMIN = 18, SMAX = 24;                       // the scale shared by every room
+const f1 = (v) => v.toFixed(1).replace("-", "−");
+const f0 = (v) => String(Math.round(v)).replace("-", "−");
+const pos = (v) => Math.max(0, Math.min(1, (v - SMIN) / (SMAX - SMIN)));
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const COOL = hex("#7EA4F0"), NEU = hex("#D4D1C8"), WARM = hex("#E7A982");
+function tint(v, a = 1) {
+  const p = pos(v), [x, y, q] = p < .5 ? [COOL, NEU, p / .5] : [NEU, WARM, (p - .5) / .5];
+  const c = x.map((c0, i) => Math.round(c0 + (y[i] - c0) * q));
+  return `rgba(${c.join(",")},${a})`;
+}
+const SCALE_GRAD = "linear-gradient(90deg, #7EA4F0 0%, #D4D1C8 50%, #E7A982 100%)";
+// A range segment painted with its slice of the whole scale's gradient.
+function seg(lo, hi) {
+  const l = pos(lo) * 100, w = Math.max(1, (pos(hi) - pos(lo)) * 100);
+  const bp = w >= 100 ? 0 : (l / (100 - w)) * 100;
+  return `<i class="seg" style="left:${l}%;width:${w}%;background:${SCALE_GRAD};background-size:${10000 / w}% 100%;background-position:${bp}% 0"></i>`;
+}
+const deg = (s) => `${s}<span class="unit">°</span>`;
+
+// Catmull-Rom → cubic Bézier, a calm curve through the points.
+function smooth(pts) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+// ---------- shared chrome ----------
+const CLOUD = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.4 4.4 0 0 0 7 18z"/></svg>`;
+const SLIDERS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`;
+const header = `<div class="top">
+  <div class="tl"><h1>Tue, 8 Dec</h1><p>Rooms steady, cold out</p></div>
+  <div class="right">
+    <div class="attn"><i></i>Window</div>
+    <div class="cbtn">${SLIDERS}<span>Controls</span></div>
+    <div class="wx">${CLOUD}<span>${f0(OUT.t)}°</span></div>
+    <b class="time">19:42</b>
+  </div></div>`;
+const rot = `<div class="rot"><i></i><i class="on"></i><i></i><i></i><i></i></div>`;
+const mount = (id, body) => { document.getElementById(id).innerHTML = header + `<div class="body">${body}</div>` + rot; };
+
+// ---------- A ----------
+const skyClouds = `<svg class="cl" viewBox="0 0 1000 206" preserveAspectRatio="none"><defs><filter id="bl"><feGaussianBlur stdDeviation="26"/></filter></defs>
+  <g filter="url(#bl)" fill="#9AA3B8" opacity=".35"><ellipse cx="620" cy="40" rx="260" ry="46"/><ellipse cx="900" cy="80" rx="200" ry="40"/><ellipse cx="300" cy="150" rx="240" ry="34" opacity=".6"/></g></svg>`;
+mount("st-a", `<div class="sky">${skyClouds}
+    <div class="lhs"><div class="lbl">${CLOUD}Outside</div><div class="big">${deg(f1(OUT.t))}</div></div>
+    <div class="rhs"><div class="cond">${OUT.cond}</div><div class="hl">Today <b>${f0(OUT.lo)}°</b> … <b>${f0(OUT.hi)}°</b> · Tomorrow <b>${f0(OUT.tomorrow)}°</b></div></div>
+  </div>
+  <div class="rows">${ROOMS.map((r) => `<div class="row">
+    <span class="n">${r.n}</span><span class="t">${deg(f1(r.t))}</span>
+    <span class="lo">${f1(r.lo)}°</span>
+    <div class="track">${seg(r.lo, r.hi)}<i class="now" style="left:${pos(r.t) * 100}%"></i></div>
+    <span class="hi">${f1(r.hi)}°</span></div>`).join("")}</div>`);
+
+// ---------- A2 ----------
+{
+  const r = ROOMS[0], W = 580, H = 470, L = 0, R = 560, T = 70, B = 380;
+  const n = 24, nowH = 19.7;                                   // hours 0..24, now 19:42
+  const x = (h) => L + (h / n) * (R - L);
+  const lo = 20.4, hi = 23.0, y = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
+  const pts = r.k.map((v, i) => [x((i / (r.k.length - 1)) * nowH), y(v)]);
+  const iMin = r.k.indexOf(r.lo), iMax = r.k.indexOf(r.hi);
+  const [mx, my] = pts[iMin], [Mx, My] = pts[iMax], [nx, ny] = pts[pts.length - 1];
+  const hhmm = (i) => { const m = Math.round((i / (r.k.length - 1)) * nowH * 60); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+  const chart = `<svg class="chart" viewBox="0 0 ${W} ${H}" style="height:${H}px;top:20px">
+    <defs><linearGradient id="vg" gradientUnits="userSpaceOnUse" x1="0" y1="${y(lo)}" x2="0" y2="${y(hi)}">
+      <stop offset="0" stop-color="${tint(lo)}"/><stop offset="1" stop-color="${tint(hi)}"/></linearGradient>
+      <linearGradient id="fa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tint(r.t)}" stop-opacity=".14"/><stop offset="1" stop-color="${tint(r.t)}" stop-opacity="0"/></linearGradient></defs>
+    ${[0, 6, 12, 18].map((h) => `<line x1="${x(h)}" x2="${x(h)}" y1="${T - 30}" y2="${B + 18}" stroke="rgba(255,255,255,.06)"/>`).join("")}
+    <line x1="${x(nowH)}" x2="${R}" y1="${ny}" y2="${ny}" stroke="rgba(255,255,255,.18)" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>
+    <path d="${smooth(pts)} L${nx},${B + 18} L${pts[0][0]},${B + 18} Z" fill="url(#fa)"/>
+    <path d="${smooth(pts)}" fill="none" stroke="url(#vg)" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="${mx}" cy="${my}" r="7" fill="var(--bg)" stroke="${tint(r.lo)}" stroke-width="4"/>
+    <text x="${mx}" y="${my + 46}" text-anchor="middle" font-size="24" font-weight="500" style="fill:var(--text)">${f1(r.lo)}°</text>
+    <text x="${mx}" y="${my + 74}" text-anchor="middle" font-size="22" fill="var(--faint)" style="fill:var(--faint)">low ${hhmm(iMin)}</text>
+    <circle cx="${Mx}" cy="${My}" r="7" fill="var(--bg)" stroke="${tint(r.hi)}" stroke-width="4"/>
+    <text x="${Mx}" y="${My - 52}" text-anchor="middle" font-size="22" style="fill:var(--faint)">high ${hhmm(iMax)}</text>
+    <text x="${Mx}" y="${My - 24}" text-anchor="middle" font-size="24" font-weight="500" style="fill:var(--text)">${f1(r.hi)}°</text>
+    <circle cx="${nx}" cy="${ny}" r="11" fill="var(--text)" stroke="var(--bg)" stroke-width="5"/>
+    ${[0, 6, 12, 18].map((h) => `<text x="${x(h) + 4}" y="${B + 54}" font-size="22" style="fill:var(--faint)">${String(h).padStart(2, "0")}</text>`).join("")}
+    <text x="${R}" y="${B + 54}" text-anchor="end" font-size="22" style="fill:var(--muted)">now</text>
+  </svg>`;
+  mount("st-a2", `<div class="room1"><div class="n">${r.n}</div><div class="t">${deg(f1(r.t))}</div>
+      <div class="m"><b>${r.h} %</b> humidity</div>
+      <div class="m">Today <b>${f1(r.lo)}°</b> – <b>${f1(r.hi)}°</b></div></div>
+    ${chart}
+    <div class="pager">${ROOMS.map((_, i) => `<i${i === 0 ? ' class="on"' : ""}></i>`).join("")}</div>`);
+}
+
+// ---------- B ----------
+{
+  // viewBox 0 0 1016 570 = the body's box. Apartment x 176..1012, y 6..564; balcony to the left of the living room.
+  const A = { x0: 176, x1: 1012, y0: 6, y1: 564 };
+  const rooms = [
+    { r: ROOMS[0], x: 176, y: 6,   w: 460, h: 330 },   // living room
+    { r: ROOMS[2], x: 176, y: 336, w: 300, h: 228 },   // kitchen
+    { r: ROOMS[1], x: 636, y: 6,   w: 376, h: 300 },   // bedroom
+    { r: ROOMS[3], x: 636, y: 306, w: 376, h: 258 },   // office
+  ];
+  const hall = { x: 476, y: 336, w: 160, h: 228 };
+  const fills = rooms.map(({ r, x, y, w, h }) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${tint(r.t, .17)}"/>
+     <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rg-${r.n.replace(/\s/g, "")})"/>`).join("");
+  const grads = rooms.map(({ r }) => `<radialGradient id="rg-${r.n.replace(/\s/g, "")}" cx=".3" cy=".25" r=".9">
+      <stop offset="0" stop-color="${tint(r.t)}" stop-opacity=".16"/><stop offset="1" stop-color="${tint(r.t)}" stop-opacity="0"/></radialGradient>`).join("");
+  const labels = rooms.map(({ r, x, y, w, h }) => `
+    <text x="${x + 34}" y="${y + 56}" font-size="26" style="fill:var(--muted)">${r.n}</text>
+    <text x="${x + 30}" y="${y + 56 + 92}" font-size="96" font-weight="250" letter-spacing="-4">${f1(r.t)}<tspan font-size="42" dy="-40" style="fill:var(--muted)">°</tspan></text>
+    <text x="${x + 34}" y="${y + 56 + 136}" font-size="22" style="fill:var(--faint)">${r.h} % · ${f1(r.lo)}–${f1(r.hi)}°</text>`).join("");
+  const WALL = "rgba(244,243,239,.62)", IN = "rgba(244,243,239,.38)";
+  // door gaps (painted over walls in the ground colour) and their swing arcs
+  const gap = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--bg)"/>`;
+  const plan = `<svg class="plan" viewBox="0 0 1016 570">
+    <defs>${grads}
+      <linearGradient id="balc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B4152"/><stop offset="1" stop-color="#2A2E3A"/></linearGradient></defs>
+    ${fills}
+    <rect x="${hall.x}" y="${hall.y}" width="${hall.w}" height="${hall.h}" fill="rgba(255,255,255,.03)"/>
+    <!-- balcony: outside, a dashed rail -->
+    <rect x="6" y="46" width="170" height="250" rx="4" fill="url(#balc)" opacity=".75"/>
+    <path d="M176,46 H6 V296 H176" fill="none" stroke="rgba(143,211,255,.55)" stroke-width="2" stroke-dasharray="7 7"/>
+    <!-- interior walls, broken where the doors are -->
+    <g stroke="${IN}" stroke-width="6" fill="none" stroke-linecap="square">
+      <path d="M176,336 H390 M450,336 H500 M570,336 H636"/><path d="M476,336 V380 M476,440 V564"/>
+      <path d="M636,6 V230 M636,290 V400 M636,460 V564"/><path d="M636,306 H1012"/>
+    </g>
+    <g stroke="rgba(244,243,239,.22)" stroke-width="2" fill="none">
+      <path d="M450,336 V396"/><path d="M390,336 A60,60 0 0 0 450,396"/>
+      <path d="M636,290 H696"/><path d="M636,230 A60,60 0 0 1 696,290"/>
+      <path d="M636,400 H696"/><path d="M636,460 A60,60 0 0 0 696,400"/>
+    </g>
+    <!-- outer walls, open to the balcony -->
+    <path d="M176,100 V6 H1012 V564 H176 V250" fill="none" stroke="${WALL}" stroke-width="10" stroke-linejoin="miter"/>
+    <path d="M176,100 V250" stroke="rgba(244,243,239,.35)" stroke-width="2"/>
+    <!-- windows: thin double lines on the outer walls -->
+    <g stroke="#2A2C31" stroke-width="5"><path d="M300,6 H520"/><path d="M720,6 H930"/><path d="M1012,370 V500"/><path d="M230,564 H420"/></g>
+    <g stroke="rgba(244,243,239,.45)" stroke-width="1.5"><path d="M300,3 H520 M300,9 H520"/><path d="M720,3 H930 M720,9 H930"/><path d="M1009,370 V500 M1015,370 V500"/><path d="M230,561 H420 M230,567 H420"/></g>
+    ${labels}
+    <text x="${hall.x + hall.w / 2}" y="${hall.y + hall.h / 2 + 8}" text-anchor="middle" font-size="22" style="fill:var(--faint)">Hall</text>
+    <!-- outside on the balcony -->
+    <g transform="translate(26,82)">
+      <g transform="translate(0,-4)" style="color:var(--out)">${CLOUD.replace("<svg ", '<svg width="30" height="30" ')}</g>
+      <text x="40" y="20" font-size="24" style="fill:rgba(255,255,255,.8)">Outside</text>
+      <text x="-2" y="100" font-size="60" font-weight="250" letter-spacing="-2">${f1(OUT.t)}°</text>
+      <text x="0" y="146" font-size="24" style="fill:rgba(255,255,255,.85)">${OUT.cond}</text>
+      <text x="0" y="180" font-size="22" style="fill:rgba(255,255,255,.65)">${f0(OUT.lo)}° … ${f0(OUT.hi)}°</text>
+    </g>
+    <!-- legend: the shared scale -->
+    <g transform="translate(6,${570 - 112})">
+      <text x="0" y="0" font-size="22" style="fill:var(--faint)">Scale</text>
+      <rect x="0" y="22" width="152" height="8" rx="4" fill="url(#lg)"/>
+      <text x="0" y="62" font-size="22" style="fill:var(--faint)">18°</text><text x="152" y="62" text-anchor="end" font-size="22" style="fill:var(--faint)">24°</text>
+    </g>
+    <defs><linearGradient id="lg"><stop offset="0" stop-color="#7EA4F0"/><stop offset=".5" stop-color="#D4D1C8"/><stop offset="1" stop-color="#E7A982"/></linearGradient></defs>
+  </svg>`;
+  mount("st-b", plan);
+}
+
+// ---------- C ----------
+mount("st-c", `<div class="gal">
+  ${ROOMS.map((r, i) => `<div class="rm" style="grid-column:${(i % 2) + 1};grid-row:${Math.floor(i / 2) + 1}">
+    <div class="acc" style="background:${tint(r.t)}"></div>
+    <div class="rn">${r.n}</div>
+    <div class="rv">${deg(f1(r.t))}</div>
+    <div class="rm2">${r.h} % · ${f1(r.lo)}–${f1(r.hi)}°</div></div>`).join("")}
+  <div class="outc">
+    <div class="acc" style="background:var(--out)"></div>
+    <div class="rn">Outside</div>
+    <div class="rv">${deg(f1(OUT.t))}</div>
+    <div class="cond">${OUT.cond}</div>
+    <div class="ln">Today ${f0(OUT.lo)}° … ${f0(OUT.hi)}°</div>
+    <div class="ln">Tomorrow ${f0(OUT.tomorrow)}°</div>
+  </div></div>`);
+
+// ---------- D / D2 ----------
+function tiles(id, withBar) {
+  const tileW = 344, crvH = withBar ? 96 : 120;
+  const room = (r, i) => {
+    const lo = r.lo - .4, hi = r.hi + .3, y = (v) => crvH - 8 - ((v - lo) / (hi - lo)) * (crvH - 26);
+    const pts = r.k.map((v, j) => [(j / (r.k.length - 1)) * tileW, y(v)]);
+    const d = smooth(pts), gid = `${id}-c${i}`;
+    return `<div class="tile">
+      <div class="glow" style="background:radial-gradient(85% 75% at 0% 0%, ${tint(r.t, .16)}, transparent 70%)"></div>
+      <svg class="crv" viewBox="0 0 ${tileW} ${crvH}" preserveAspectRatio="none" style="height:${crvH}px">
+        <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tint(r.t)}" stop-opacity=".22"/><stop offset="1" stop-color="${tint(r.t)}" stop-opacity="0"/></linearGradient></defs>
+        <path d="${d} L${tileW},${crvH} L0,${crvH} Z" fill="url(#${gid})"/>
+        <path d="${d}" fill="none" stroke="${tint(r.t, .7)}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="hd"><span class="n">${r.n}</span><span class="h">${r.h} %</span></div>
+      <div class="t">${deg(f1(r.t))}</div>
+      ${withBar
+        ? `<div class="rb"><span>${f1(r.lo)}°</span><div class="track">${seg(r.lo, r.hi)}<i class="now" style="left:${pos(r.t) * 100}%"></i></div><span>${f1(r.hi)}°</span></div>`
+        : `<div class="rb" style="display:block">Today ${f1(r.lo)}–${f1(r.hi)}°</div>`}
+    </div>`;
+  };
+  mount(id, `<div class="tiles">
+    ${ROOMS.map((r, i) => `<div style="display:contents">${room(r, i)}</div>`).join("")}
+    <div class="tile out" style="grid-column:3;grid-row:1 / span 2">
+      <svg class="glow" viewBox="0 0 300 560" preserveAspectRatio="none"><defs><filter id="${id}-bl"><feGaussianBlur stdDeviation="22"/></filter></defs>
+        <g filter="url(#${id}-bl)" fill="#9AA3B8" opacity=".28"><ellipse cx="220" cy="60" rx="150" ry="40"/><ellipse cx="60" cy="200" rx="140" ry="30"/></g></svg>
+      <div class="hd"><span class="n">Outside</span></div>
+      <span class="ico">${CLOUD}</span>
+      <div class="t">${deg(f1(OUT.t))}</div>
+      <div class="cond">${OUT.cond}</div>
+      <div class="ln">Today ${f0(OUT.lo)}° … ${f0(OUT.hi)}°</div>
+      <div class="ln">Tomorrow ${f0(OUT.tomorrow)}°</div>
+    </div></div>`);
+}
+tiles("st-d", true);
+tiles("st-d2", false);
+
+
+// ---------- O1 / O2 · the far Overview ----------
+{
+  const n = ROOMS[0].k.length;
+  const mean = Array.from({ length: n }, (_, j) => ROOMS.reduce((a, r) => a + r.k[j], 0) / ROOMS.length);
+  const now = ROOMS.reduce((a, r) => a + r.t, 0) / ROOMS.length, mlo = Math.min(...mean), mhi = Math.max(...mean);
+  const PHOTO = `<div class="photo"><img src="../photos/flamingos-dusk.jpg" alt=""></div>`;
+  const CAL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+  const EVENT = `<div class="card ev">${CAL}<b>20:00</b><span>Film night</span></div>`;
+  const AIR = { co2: 655, pm25: 0.4, voc: 138 };
+  const area = (w, h, a1, a2, sw) => {
+    const lo = mlo - .5, hi = mhi + .3, y = (v) => h - 6 - ((v - lo) / (hi - lo)) * (h - 20);
+    const pts = mean.map((v, j) => [(j / (n - 1)) * w, y(v)]), d = smooth(pts), id = "ar" + Math.random().toString(36).slice(2, 7);
+    return `<svg class="crv" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:${h}px">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tint(now)}" stop-opacity="${a1}"/><stop offset="1" stop-color="${tint(now)}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${d} L${w},${h} L0,${h} Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${tint(now, a2)}" stroke-width="${sw}" vector-effect="non-scaling-stroke"/></svg>`;
+  };
+
+  // Air: the Dashboard Home's pattern scaled up — title with the status as its grey note and a chevron,
+  // one large value with its unit at the baseline, a calm 24 h sparkline (soft area, the raised limit
+  // dashed, a dot at the last value). Nothing else.
+  const co2 = [720,690,660,640,630,625,640,700,760,820,780,740,700,690,720,760,800,830,780,720,690,670,660,655];
+  const W = 600, H = 58, lo = 560, hi = 1040, yy = (v) => H - 8 - ((v - lo) / (hi - lo)) * (H - 16);
+  const cp = co2.map((v, j) => [10 + (j / (co2.length - 1)) * (W - 30), yy(v)]), cd = smooth(cp), [lx, ly] = cp[cp.length - 1];
+  const AIRCARD = `<div class="card airx">
+      <div class="hd"><span class="tt">Air</span><span class="nt">good</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
+      <div class="v">${AIR.co2}<span>ppm CO₂</span></div>
+      <svg class="sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+        <defs><linearGradient id="spf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--good)" stop-opacity=".16"/><stop offset="1" stop-color="var(--good)" stop-opacity="0"/></linearGradient></defs>
+        <line x1="0" x2="${W}" y1="${yy(1000)}" y2="${yy(1000)}" stroke="rgba(255,255,255,.28)" stroke-width="1.5" stroke-dasharray="5 6"/>
+        <path d="${cd} L${lx},${H} L${cp[0][0]},${H} Z" fill="url(#spf)"/>
+        <path d="${cd}" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="${lx}" cy="${ly}" r="6" fill="var(--good)" stroke="var(--card-bg)" stroke-width="3"/>
+      </svg></div>`;
+  const rangeBar = `<div class="rb"><span>${f1(mlo)}°</span><div class="track">${seg(mlo, mhi)}<i class="now" style="left:${pos(now) * 100}%"></i></div><span>${f1(mhi)}°</span></div>`;
+  const outInner = (cls) => `<div class="ttl"><span>Outside</span>${CLOUD}</div><div class="v">${deg(f1(OUT.t))}</div><div class="c">${OUT.cond}</div><div class="c2">Tomorrow ${f0(OUT.tomorrow)}°</div>`;
+
+  // The ring: 270° on 400–1600 ppm, filled to the value, the raised limit a notch.
+  const ring = (v) => {
+    const R = 74, C = 90, a0 = 135, span = 270, p = (x) => Math.max(0, Math.min(1, (x - 400) / 1200));
+    const pt = (deg) => [C + R * Math.cos(deg * Math.PI / 180), C + R * Math.sin(deg * Math.PI / 180)];
+    const arc = (f) => { const [x0, y0] = pt(a0), [x1, y1] = pt(a0 + span * f); return `M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${span * f > 180 ? 1 : 0} 1 ${x1.toFixed(1)},${y1.toFixed(1)}`; };
+    const na = a0 + span * p(1000), [ix, iy] = [C + (R - 14) * Math.cos(na * Math.PI / 180), C + (R - 14) * Math.sin(na * Math.PI / 180)], [ox, oy] = [C + (R + 14) * Math.cos(na * Math.PI / 180), C + (R + 14) * Math.sin(na * Math.PI / 180)];
+    return `<svg viewBox="0 0 180 180" width="196" height="196">
+      <path d="${arc(1)}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="10" stroke-linecap="round"/>
+      <path d="${arc(p(v))}" fill="none" stroke="var(--good)" stroke-width="10" stroke-linecap="round"/>
+      <line x1="${ix}" y1="${iy}" x2="${ox}" y2="${oy}" stroke="var(--text)" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+      <text x="90" y="104" text-anchor="middle" font-size="50" font-weight="250" letter-spacing="-2" fill="var(--text)" style="font-family:var(--font)">${v}</text>
+      <text x="90" y="140" text-anchor="middle" font-size="22" fill="var(--faint)" style="font-family:var(--font)">CO₂</text></svg>`;
+  };
+
+  mount("st-o1", `<div class="ov">${PHOTO}
+    <div class="card io">
+      <div class="in">
+        <div class="glow" style="position:absolute;inset:0;background:radial-gradient(80% 90% at 0% 0%, ${tint(now, .12)}, transparent 70%)"></div>
+        <div class="ttl" style="position:relative">Inside</div>
+        <div class="hero" style="font-size:108px">${deg(f1(now))}</div>
+        ${rangeBar}
+      </div>
+      <div class="sky2">${outInner()}</div>
+    </div>
+    ${AIRCARD}
+    ${EVENT}</div>`);
+
+  mount("st-o2", `<div class="ov ov2">${PHOTO}
+    <div class="row1">
+      <div class="card io" style="display:block">
+        <div class="in" style="height:100%">
+          <div style="position:absolute;inset:0;background:radial-gradient(90% 110% at 0% 0%, ${tint(now, .26)}, transparent 70%)"></div>
+          ${area(380, 66, .30, .85, 3)}
+          <div class="ttl" style="position:relative;display:flex;justify-content:space-between"><span>Inside</span><span style="font-size:22px;color:var(--faint)">${f1(mlo)}–${f1(mhi)}° today</span></div>
+          <div class="hero" style="font-size:112px">${deg(f1(now))}</div>
+        </div>
+      </div>
+      <div class="card skyc">${outInner()}</div>
+    </div>
+    ${AIRCARD}
+    ${EVENT}</div>`);
+}
+
+// ?stage=a|a2|b|c|d|d2|o1|o2 shows one stage alone, for screenshots.
+const one = new URLSearchParams(location.search).get("stage");
+if (one) {
+  document.documentElement.classList.add("solo");
+  document.querySelector(`.block[data-stage="${one}"]`)?.classList.add("on");
+}
+</script>
+</body>
+</html>

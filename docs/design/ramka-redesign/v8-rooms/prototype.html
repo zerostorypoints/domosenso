@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v8 rooms prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; }
+  .stage { --bg: #16171B; --card: #222328; --chip: #2E3036; --line: rgba(255,255,255,.08);
+           --text: #F5F4F0; --muted: rgba(245,244,240,.64); --faint: rgba(245,244,240,.42);
+           --tungsten: #FFB25B; --alert: #FF6A5E; --glow: rgba(255,178,91,.28); --cool: #8FB8FF; }
+  .stage[data-mode="day"] { --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --line: rgba(20,22,30,.09);
+           --text: #1A1B1F; --muted: #646872; --faint: #7A7D85;
+           --tungsten: #B8650A; --alert: #D63B2F; --glow: rgba(255,178,91,.32); --cool: #2E68C9; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; overflow: hidden; border-radius: 8px; color: var(--text);
+           box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); background: var(--bg); padding: 26px 30px; display: flex; flex-direction: column; }
+
+  .top { display: flex; align-items: center; gap: 22px; }
+  .top b { font-size: 46px; font-weight: 200; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .top span { font-size: 16px; color: var(--muted); line-height: 1.35; }
+  .tabs { margin-left: auto; display: flex; gap: 4px; background: var(--card); padding: 5px; border-radius: 16px; }
+  .stage[data-mode="day"] .tabs, .stage[data-mode="day"] .card { box-shadow: 0 1px 2px rgba(20,22,30,.06), 0 10px 26px rgba(20,22,30,.07); }
+  .tabs button { font: inherit; font-size: 15px; color: var(--muted); background: none; border: 0; padding: 10px 15px; border-radius: 12px; cursor: pointer; position: relative; }
+  .tabs button[aria-pressed="true"] { background: var(--chip); color: var(--text); }
+  .tabs button.warn::after { content: ""; position: absolute; top: 7px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); }
+
+  .view { margin-top: 22px; flex: 1; min-height: 0; display: none; }
+  .view.on { display: flex; flex-direction: column; }
+  .card { background: var(--card); border-radius: 24px; padding: 20px; position: relative; overflow: hidden; }
+
+  /* All rooms: one card per room, the same anatomy; the strip says now, next and tonight. */
+  .rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; flex: 1; min-height: 0; }
+  .rm { display: flex; flex-direction: column; cursor: pointer; }
+  .rm.lit::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 0%, var(--glow), transparent 70%); }
+  .rm.bad { box-shadow: inset 0 0 0 2px var(--alert); }
+  .rm > * { position: relative; }
+  .rm .n { font-size: 19px; font-weight: 500; }
+  .rm .t { font-size: 64px; font-weight: 300; letter-spacing: -0.04em; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  .rm .h { font-size: 15px; color: var(--muted); }
+  .rm img { width: 100%; height: 120px; object-fit: cover; border-radius: 14px; margin-top: 14px; }
+  .rows { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .r { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+  .r b { margin-left: auto; font-weight: 400; color: var(--text); }
+  .r.on, .r.on b { color: var(--tungsten); }
+  .r.warn, .r.warn b { color: var(--alert); }
+  .strip { margin-top: 14px; display: flex; gap: 14px; }
+  .strip div { flex: 1; background: var(--card); border-radius: 18px; padding: 14px 18px; font-size: 15px; color: var(--muted); }
+  .strip b { color: var(--text); font-weight: 500; margin-right: 6px; }
+
+  /* One room: its climate large, its air, and what can be switched in it. */
+  .room { display: grid; grid-template-columns: 1.1fr 1fr 300px; grid-template-rows: auto 1fr; gap: 14px; flex: 1; min-height: 0; }
+  .room.nob { grid-template-rows: 1fr; }
+  .banner { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 18px;
+            background: color-mix(in oklab, var(--alert) 14%, var(--card)); font-size: 16px; }
+  .banner .i { color: var(--alert); } .banner b { font-weight: 600; } .banner span { color: var(--muted); }
+  .banner button { margin-left: auto; font: inherit; font-size: 15px; color: var(--text); background: var(--chip); border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer; }
+  .clim { display: flex; flex-direction: column; }
+  .k { font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .huge { font-size: 112px; font-weight: 200; letter-spacing: -0.05em; line-height: .95; margin-top: 18px; font-variant-numeric: tabular-nums; }
+  .huge small { font-size: 30px; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+  .facts { display: flex; gap: 22px; margin-top: 12px; font-size: 15px; color: var(--muted); }
+  .facts b { color: var(--text); font-weight: 400; }
+  svg.spark { width: 100%; height: 45%; min-height: 90px; margin-top: auto; display: block; overflow: visible; }
+  .air { display: flex; flex-direction: column; }
+  .score { font-size: 72px; font-weight: 300; letter-spacing: -0.04em; margin-top: 14px; line-height: 1; }
+  .score small { font-size: 22px; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+  .score.warn { color: var(--alert); }
+  .ctl { display: flex; flex-direction: column; gap: 10px; }
+  .sw { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--chip); font-size: 16px; }
+  .sw .s { margin-left: auto; color: var(--muted); font-size: 15px; }
+  .sw.on .i, .sw.on .s { color: var(--tungsten); }
+  .level { height: 40px; border-radius: 13px; background: var(--chip); position: relative; overflow: hidden; }
+  .level i { position: absolute; inset: 0 auto 0 0; background: color-mix(in oklab, var(--tungsten) 50%, transparent); }
+  .level span { position: absolute; left: 14px; top: 10px; font-size: 15px; }
+  .ctl .mini { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: var(--chip); }
+  .ctl .mini img { width: 48px; height: 48px; border-radius: 10px; }
+  .ctl .mini b { display: block; font-size: 15px; font-weight: 500; } .ctl .mini span { font-size: 13px; color: var(--muted); }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; flex-wrap: wrap; justify-content: center; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+  <symbol id="window" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h16"/></symbol>
+</svg>
+
+<div class="stage-wrap"><div class="stage" id="stage">
+  <div class="top"><b id="clock">21:13</b><span>Sunday 6 December<br><span id="wx">−0.3°, fog</span></span>
+    <nav class="tabs" id="tabs">
+      <button data-v="all" aria-pressed="true">All rooms</button><button data-v="living">Living room</button><button data-v="bedroom">Bedroom</button>
+      <button data-v="office" class="warn">Office</button><button data-v="outside">Outside</button></nav></div>
+
+  <section class="view on" id="v-all">
+    <div class="rooms">
+      <div class="card rm lit" data-go="living"><span class="n">Living room</span><span class="t">22.0°</span><span class="h">39 % humidity</span>
+        <img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt="">
+        <div class="rows"><div class="r on"><svg class="i"><use href="#bulb"/></svg>Lights<b>70 %</b></div><div class="r on"><svg class="i"><use href="#music"/></svg>Slow Tide<b>playing</b></div><div class="r"><svg class="i"><use href="#air"/></svg>Air<b>86</b></div></div></div>
+      <div class="card rm bad" data-go="office"><span class="n">Office</span><span class="t">21.4°</span><span class="h">39 % humidity</span>
+        <div class="rows"><div class="r warn"><svg class="i"><use href="#air"/></svg>CO₂ 1240 ppm<b>stale</b></div><div class="r"><svg class="i"><use href="#bulb"/></svg>Lights<b>off</b></div><div class="r"><svg class="i"><use href="#blinds"/></svg>Blinds<b>down</b></div></div></div>
+      <div class="card rm" data-go="bedroom"><span class="n">Bedroom</span><span class="t">21.8°</span><span class="h">37 % humidity</span>
+        <div class="rows"><div class="r"><svg class="i"><use href="#air"/></svg>Air<b>81</b></div><div class="r"><svg class="i"><use href="#bulb"/></svg>Lights<b>off</b></div><div class="r"><svg class="i"><use href="#blinds"/></svg>Blinds<b>down</b></div></div></div>
+      <div class="card rm" data-go="outside"><span class="n">Outside</span><span class="t">−0.3°</span><span class="h">90 %, fog</span>
+        <div class="rows"><div class="r">Frost<b>from 2:00</b></div><div class="r">Tomorrow<b>2°, cloudy</b></div><div class="r"><svg class="i"><use href="#lock"/></svg>Front door<b>locked</b></div></div></div>
+    </div>
+    <div class="strip"><div><b>Now</b>Dinner with friends until 22:00</div><div><b>Next</b>Dishwasher done at 21:37</div><div><b>Tonight</b>Lights fade at 23:00</div></div>
+  </section>
+
+  <section class="view" id="v-room"><div class="room" id="room"></div></section>
+</div></div>
+
+<div class="controls" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<p class="foot">v8, rooms first: the tabs are the home's rooms, not functions. <i>All rooms</i> shows every room with the same anatomy; a room's tab
+  (or tapping its card) opens the room: its climate large, its air, and what can be switched in it. Built out from sketch 2.
+  Demo home content, made-up values. Static prototype at 1100 × 720 CSS px.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; }; new ResizeObserver(fit).observe(wrap); fit();
+  const M = "../../../../examples/demo-home/media";
+  const spark = (pts, color) => `<svg class="spark" viewBox="0 0 300 90" preserveAspectRatio="none"><path d="${pts}" fill="none" stroke="${color}" stroke-width="2.4" vector-effect="non-scaling-stroke"/></svg>`;
+  const ROOMS = {
+    living: { name: "Living room", t: "22.0", h: 39, range: "21.2–22.6° this week", score: 86, co2: 642, light: 70, blinds: "down", music: true,
+              tpath: "M0 60 C40 50 70 40 110 45 S170 60 210 50 S270 35 300 38" },
+    office: { name: "Office", t: "21.4", h: 39, range: "20.1–23.3° this week", score: 58, co2: 1240, light: 0, blinds: "down", window: true, warn: true,
+              tpath: "M0 70 C50 66 80 50 120 40 S190 30 230 36 S280 44 300 40" },
+    bedroom: { name: "Bedroom", t: "21.8", h: 37, range: "19.4–22.0° this week", score: 81, co2: 710, light: 0, blinds: "down",
+              tpath: "M0 40 C40 46 80 62 120 66 S200 50 240 44 S285 40 300 42" },
+    outside: { name: "Outside", t: "−0.3", h: 90, range: "−4.1 to 6.8° this week", outside: true,
+              tpath: "M0 20 C40 26 80 50 120 60 S200 74 240 70 S285 64 300 68" },
+  };
+  function roomView(id) {
+    const r = ROOMS[id];
+    const banner = r.warn ? `<div class="banner"><svg class="i"><use href="#alert"/></svg><b>The air is stale.</b><span>CO₂ ${r.co2} ppm; ten minutes with the window open will clear it.</span><button>Remind me in 10 min</button></div>` : "";
+    const air = r.outside
+      ? `<div class="card air"><span class="k">Tonight</span><div class="score">−3<small>° at 5:00</small></div><div class="facts"><span>Frost <b>from 2:00</b></span><span>Wind <b>11 km/h</b></span></div>${spark("M0 30 C60 34 120 60 180 70 S260 64 300 58", "var(--cool)")}</div>`
+      : `<div class="card air"><span class="k"><svg class="i"><use href="#air"/></svg>Air</span><div class="score ${r.warn ? "warn" : ""}">${r.score}<small>${r.score < 60 ? "poor" : r.score < 80 ? "fair" : "good"}</small></div>
+          <div class="facts"><span>CO₂ <b>${r.co2} ppm</b></span><span>last 24 h</span></div>${spark(r.warn ? "M0 80 L60 80 L130 50 L136 66 L300 14" : "M0 60 C60 58 120 50 180 54 S260 58 300 56", r.warn ? "var(--alert)" : "var(--muted)")}</div>`;
+    const ctl = r.outside
+      ? `<div class="ctl"><div class="sw"><svg class="i"><use href="#lock"/></svg>Front door<span class="s">locked</span></div><div class="sw">Gate<span class="s">closed</span></div><div class="sw">Awning<span class="s">in</span></div></div>`
+      : `<div class="ctl">
+          <div class="sw ${r.light ? "on" : ""}"><svg class="i"><use href="#bulb"/></svg>Lights<span class="s">${r.light ? r.light + " %" : "off"}</span></div>
+          ${r.light ? `<div class="level"><i style="width:${r.light}%"></i><span>Dim</span></div>` : ""}
+          <div class="sw"><svg class="i"><use href="#blinds"/></svg>Blinds<span class="s">${r.blinds}</span></div>
+          ${r.window ? `<div class="sw"><svg class="i"><use href="#window"/></svg>Window<span class="s">closed</span></div>` : ""}
+          ${r.music ? `<div class="mini"><img src="${M}/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian</span></div></div>` : ""}</div>`;
+    return `${banner}<div class="card clim"><span class="k"><svg class="i"><use href="#thermo"/></svg>${r.name}</span><div class="huge">${r.t}<small>°</small></div>
+        <div class="facts"><span>Humidity <b>${r.h} %</b></span><span>${r.range}</span></div>${spark(r.tpath, "var(--tungsten)")}</div>${air}${ctl}`;
+  }
+  const state = { v: "all", mode: "night" };
+  function render() {
+    stage.dataset.mode = state.mode;
+    document.getElementById("clock").textContent = state.mode === "day" ? "13:40" : "21:13";
+    document.getElementById("wx").textContent = state.mode === "day" ? "4°, sunny" : "−0.3°, fog";
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === state.v)));
+    document.getElementById("v-all").classList.toggle("on", state.v === "all");
+    document.getElementById("v-room").classList.toggle("on", state.v !== "all");
+    if (state.v !== "all") { const el = document.getElementById("room"); el.innerHTML = roomView(state.v); el.classList.toggle("nob", !ROOMS[state.v].warn); }
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+  }
+  document.getElementById("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.v = b.dataset.v; render(); } });
+  document.querySelectorAll("[data-go]").forEach(c => c.addEventListener("click", () => { state.v = c.dataset.go; render(); }));
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  const q = new URLSearchParams(location.search);
+  if (ROOMS[q.get("room")]) state.v = q.get("room");
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
+</script>
+</body>
+</html>

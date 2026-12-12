@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka v5 timeline prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; }
+  .stage {
+    --bg: #15161A; --card: #202126; --chip: #2B2D33; --line: rgba(255,255,255,.08);
+    --text: #F4F3EF; --muted: #9D9FA7; --faint: #6C6E76;
+    --tungsten: #FFB25B; --alert: #FF6257; --cal: #8FB0FF; --now: #F4F3EF;
+    --night: #1E2440; --dusk: #6B4A6E; --dawn: #C98A5E; --day: #4E78A8;
+  }
+  .stage[data-mode="day"] {
+    --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --line: rgba(20,22,30,.09);
+    --text: #1A1B1F; --muted: #646872; --faint: #7A7D85;
+    --tungsten: #B8650A; --alert: #D63B2F; --cal: #3B6FD6; --now: #1A1B1F;
+    --night: #4A5482; --dusk: #B48AA8; --dawn: #EBB58C; --day: #A9CBEB;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text);
+           background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); }
+
+  .head { position: absolute; left: 32px; right: 32px; top: 26px; display: flex; align-items: flex-start; gap: 28px; }
+  .clock { font-size: 104px; font-weight: 200; letter-spacing: -0.045em; line-height: .86; font-variant-numeric: tabular-nums; }
+  .date { font-size: 18px; color: var(--muted); margin-top: 12px; }
+  .next { margin-top: 10px; border-left: 2px solid var(--tungsten); padding-left: 16px; }
+  .next span { display: block; font-size: 14px; color: var(--muted); }
+  .next b { display: block; font-size: 22px; font-weight: 500; margin-top: 4px; }
+  .next em { display: block; font-style: normal; font-size: 15px; color: var(--muted); margin-top: 3px; }
+  .jump { margin-left: auto; display: flex; background: var(--chip); border-radius: 14px; padding: 4px; }
+  .jump button { font: inherit; font-size: 15px; color: var(--muted); background: none; border: 0; padding: 9px 15px; border-radius: 11px; cursor: pointer; }
+  .jump button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+
+  /* The timeline: time runs left to right, the lanes are what the home knows. */
+  #tl { position: absolute; left: 0; top: 168px; width: 1100px; height: 380px; overflow: visible; }
+  #tl text { font-family: var(--font); }
+  .lane-l { font-size: 14px; fill: var(--muted); }
+  .hour { font-size: 13px; fill: var(--faint); }
+  .hline { stroke: var(--line); }
+  .ev rect { fill: var(--chip); }
+  .ev text { font-size: 14px; fill: var(--text); }
+  .ev .t { fill: var(--muted); font-size: 12.5px; }
+  .ev.past rect { opacity: .55; } .ev.past text { opacity: .6; }
+  .ev.on rect { fill: color-mix(in oklab, var(--tungsten) 26%, var(--chip)); }
+  .ev.cal rect { fill: color-mix(in oklab, var(--cal) 22%, var(--chip)); }
+  .ev { cursor: pointer; }
+  .nowline { stroke: var(--now); stroke-width: 2; }
+  .nowtag { font-size: 13px; fill: var(--bg); font-weight: 600; }
+  .tval { font-size: 14px; fill: #fff; }
+  .stage[data-mode="day"] .tval { fill: #1A1B1F; }
+
+  .now-row { position: absolute; left: 32px; right: 32px; bottom: 26px; display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 14px; height: 116px; }
+  .card { background: var(--card); border-radius: 20px; padding: 16px 18px; display: flex; gap: 14px; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.2); cursor: pointer; }
+  .stage[data-mode="day"] .card { box-shadow: 0 1px 2px rgba(20,22,30,.06), 0 12px 28px rgba(20,22,30,.08); }
+  .card b { display: block; font-size: 17px; font-weight: 600; }
+  .card span { display: block; font-size: 14px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+  .card .ic { width: 44px; height: 44px; border-radius: 14px; background: var(--chip); display: grid; place-items: center; flex: none; }
+  .card.warn .ic { background: color-mix(in oklab, var(--alert) 18%, transparent); color: var(--alert); }
+  .card img { width: 64px; height: 64px; border-radius: 12px; }
+  .pp { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; background: var(--text); color: var(--bg); border: 0; display: grid; place-items: center; flex: none; }
+
+  /* Tapping something on the line opens it as a sheet over the timeline. */
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+  .sheet { position: absolute; left: 32px; right: 32px; bottom: 0; height: 430px; background: var(--card); border-radius: 26px 26px 0 0;
+           transform: translateY(105%); transition: transform .45s cubic-bezier(.2,.7,.2,1); padding: 24px 28px; display: grid; grid-template-columns: 320px 1fr; gap: 28px; }
+  .stage[data-open] .scrim { opacity: 1; pointer-events: auto; }
+  .stage[data-open] .sheet { transform: none; }
+  .sheet h2 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .sheet .big { font-size: 72px; font-weight: 300; letter-spacing: -0.04em; margin-top: 16px; color: var(--alert); }
+  .sheet .big small { font-size: 22px; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .sheet p { font-size: 16px; color: var(--muted); line-height: 1.45; margin: 12px 0 0; }
+  .sheet p b { color: var(--text); font-weight: 500; }
+  .sheet .acts { display: flex; gap: 10px; margin-top: 22px; }
+  .sheet .acts button { font: inherit; font-size: 16px; color: var(--text); background: var(--chip); border: 0; border-radius: 14px; padding: 12px 16px; cursor: pointer; }
+  .sheet .close { position: absolute; right: 18px; top: 16px; width: 40px; height: 40px; border-radius: 12px; background: var(--chip); border: 0; color: var(--text); display: grid; place-items: center; cursor: pointer; }
+  #sheetChart { width: 100%; height: 330px; display: block; overflow: visible; margin-top: 30px; }
+  #sheetChart text { font-family: var(--font); font-size: 13px; fill: var(--faint); }
+
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; flex-wrap: wrap; justify-content: center; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .sheet, .scrim, #track { transition: none; } }
+  #track { transition: transform .6s cubic-bezier(.2,.7,.2,1); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <div class="head">
+      <div><div class="clock">21:13</div><div class="date">Sunday 6 December</div></div>
+      <div class="next"><span>Next</span><b>Dishwasher done at 21:37</b><em>Then lights fade at 23:00, frost from 2:00</em></div>
+      <div class="jump" id="jump">
+        <button data-at="earlier" aria-pressed="false">Earlier</button><button data-at="now" aria-pressed="true">Now</button><button data-at="morning" aria-pressed="false">Tomorrow morning</button>
+      </div>
+    </div>
+
+    <svg id="tl" viewBox="0 0 1100 380" aria-label="The day as a timeline: earlier on the left, now as a line, coming up on the right">
+      <defs><clipPath id="clip"><rect x="136" y="0" width="932" height="380"/></clipPath></defs>
+      <g id="labels"></g>
+      <g clip-path="url(#clip)"><g id="track"></g></g>
+      <g id="nowg"></g>
+    </svg>
+
+    <div class="now-row">
+      <div class="card warn" data-open="air"><div class="ic"><svg class="i"><use href="#alert"/></svg></div><div><b>Office air is stale</b><span>CO₂ 1240 ppm and rising. Ten minutes with the window open will clear it.</span></div></div>
+      <div class="card"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian, living room</span></div><button class="pp" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#home"/></svg></div><div><b>Locked, blinds down</b><span>Living room lights on, dishwasher 24 min left</span></div></div>
+    </div>
+
+    <div class="scrim" id="scrim"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-label="Office air">
+      <div>
+        <h2>Office air</h2>
+        <div class="big">1240<small>ppm CO₂</small></div>
+        <p><b>Rising since the door shut at 12:30.</b> If nothing changes it reaches about 1400 ppm by 23:00. Ten minutes with the window open brings it under 800; the window was last opened at 12:12, for 18 minutes.</p>
+        <div class="acts"><button>Remind me in 10 min</button><button>Show 24 h</button></div>
+      </div>
+      <svg id="sheetChart" aria-label="Office CO₂ today, with the projection if nothing changes"></svg>
+      <button class="close" id="close" aria-label="Close"><svg class="i"><use href="#x"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<div class="controls" id="modes"><span>Mode</span>
+  <button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+<div class="controls"><span>Try</span>
+  <button data-go="?at=morning">Tomorrow morning</button><button data-go="?open=air">Open the office air</button></div>
+<p class="foot">Alternative v5, the day as the menu: one timeline, earlier on the left, now as a line, coming up on the right. The lanes are
+  what the home knows (the sky and the temperature, the home's own events and automations, the calendar, the office air with where it is heading).
+  Move through time with the buttons (on the tablet, by swiping); tap anything on the line to open it. Demo home content, made-up values.
+  Static prototype at 1100 × 720 CSS px.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit();
+  const ns = "http://www.w3.org/2000/svg";
+  const el = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+
+  // Hours from today 00:00; now is 21:13.
+  const NOW = 21 + 13 / 60, PX = 72, X0 = 136;                    // 72 px an hour, about 13 hours on screen
+  const VIEW = { earlier: 9, now: NOW - 4.2, morning: 27.5 };
+  const LANES = { sky: [6, 88], home: [108, 100], cal: [218, 52], air: [282, 80] };
+  const hh = h => { const m = Math.round((h % 24) * 60); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+  const X = h => X0 + h * PX;
+
+  // The sky: its colour from the sun (December: sunrise 7:40, sunset 15:45), the temperature on it.
+  const skyAt = h => { const t = h % 24; if (t < 6.8 || t > 17) return "var(--night)"; if (t < 8) return "var(--dawn)"; if (t > 15.8) return "var(--dusk)"; return "var(--day)"; };
+  const tempAt = h => 1.2 + 3.4 * Math.sin((h - 9) / 24 * 2 * Math.PI) - 1.4 * Math.min(1, Math.max(0, (h - 20) / 8));
+  const HOME = [
+    { s: 12.2, e: 12.5, label: "Office window open", past: true },
+    { s: 16.6, label: "Blinds down at sunset", past: true },
+    { s: 19.67, label: "Front door locked", past: true },
+    { s: 20.62, e: 21.62, label: "Dishwasher", on: true },
+    { s: 23, label: "Lights fade out" },
+    { s: 30.5, label: "Heating up for the morning" },
+    { s: 31.25, label: "Blinds up" },
+  ];
+  const CAL = [
+    { s: 9, e: 9.5, label: "Dentist", past: true },
+    { s: 18.5, e: 22, label: "Dinner with friends" },
+    { s: 32.25, e: 32.75, label: "Parents' meeting at school" },
+    { s: 43, e: 44, label: "Choir rehearsal" },
+  ];
+  const co2At = h => h < 8 ? 470 : h < 12.2 ? 470 + (h - 8) * 80 : h < 12.5 ? 806 - (h - 12.2) / .3 * 206 : 600 + (h - 12.5) * 74;
+
+  function draw(view) {
+    const track = document.getElementById("track"); track.replaceChildren();
+    const labels = document.getElementById("labels"); labels.replaceChildren();
+    [["Sky", "sky"], ["Home", "home"], ["Calendar", "cal"], ["Office air", "air"]].forEach(([n, k]) => labels.append(el("text", { x: 32, y: LANES[k][0] + LANES[k][1] / 2 + 5, class: "lane-l" }, n)));
+    for (let h = 0; h <= 48; h++) {                               // the hours
+      track.append(el("line", { x1: X(h), x2: X(h), y1: 0, y2: 372, class: "hline", opacity: h % 3 ? .45 : 1 }));
+      if (h % 3 === 0) track.append(el("text", { x: X(h) + 4, y: 380, class: "hour" }, h % 24 === 0 ? (h ? "Mon" : "Sun") : hh(h)));
+    }
+    const [sy, shh] = LANES.sky;                                   // the sky band, its temperature line and the frost
+    const grad = el("linearGradient", { id: "sky", gradientUnits: "userSpaceOnUse", x1: X(0), x2: X(48), y1: 0, y2: 0 });
+    for (let h = 0; h <= 48; h += .5) grad.append(el("stop", { offset: (h / 48).toFixed(4), "stop-color": skyAt(h) }));
+    track.append(el("defs", {}), el("rect", { x: X(0), y: sy, width: 48 * PX, height: shh, fill: "url(#sky)", rx: 14 }));
+    track.lastChild.previousSibling.append(grad);
+    let d = ""; for (let h = 0; h <= 48; h += .25) d += (h ? " L" : "M") + X(h).toFixed(1) + " " + (sy + shh * .62 - tempAt(h) * 5).toFixed(1);
+    track.append(el("path", { d, fill: "none", stroke: "rgba(255,255,255,.85)", "stroke-width": 2 }));
+    for (const h of [12, 15, 18, 21, 24, 27, 30, 33, 36]) { const t = Math.round(tempAt(h)); track.append(el("text", { x: X(h) + 4, y: sy + 20, class: "tval" }, (t < 0 ? "−" + -t : t) + "°")); }
+    track.append(el("text", { x: X(26) + 4, y: sy + shh - 10, class: "tval" }, "frost from 2:00"));
+    const rows = {};                                               // events that would overlap stack into a second row
+    const chip = (ev, lane, cls) => {                              // an event: a chip on its lane, a span when it lasts
+      const x = X(ev.s), w = ev.e ? Math.max((ev.e - ev.s) * PX, 150) : 160;
+      const ends = rows[lane] ??= []; let r = ends.findIndex(end => end + 8 <= x); if (r < 0) r = ends.length; ends[r] = x + w;
+      const [ly, lh] = LANES[lane], nrow = lane === "home" ? 2 : 1, hgt = lh / nrow, y = ly + r * hgt;
+      const g = el("g", { class: "ev " + cls + (ev.past ? " past" : "") + (ev.on ? " on" : ""), tabindex: 0, role: "button" });
+      g.append(el("rect", { x, y: y + 4, width: w, height: hgt - 8, rx: 12 }), el("text", { x: x + 12, y: y + hgt / 2 - 2 }, ev.label),
+               el("text", { x: x + 12, y: y + hgt / 2 + 15, class: "t" }, ev.e ? `${hh(ev.s)} to ${hh(ev.e)}` + (ev.on ? ", 24 min left" : "") : hh(ev.s)));
+      track.append(g);
+    };
+    HOME.forEach(e => chip(e, "home", "")); CAL.forEach(e => chip(e, "cal", "cal"));
+    const [ay, ah] = LANES.air, Y = v => ay + ah - (v - 400) / 1100 * ah;  // office CO₂: measured, then where it heads
+    let a = ""; for (let h = 0; h <= NOW; h += .1) a += (h ? " L" : "M") + X(h).toFixed(1) + " " + Y(co2At(h)).toFixed(1);
+    track.append(el("line", { x1: X(0), x2: X(48), y1: Y(1200), y2: Y(1200), stroke: "var(--alert)", "stroke-dasharray": "3 5", opacity: .6 }));
+    track.append(el("path", { d: a, fill: "none", stroke: "var(--alert)", "stroke-width": 2.4 }));
+    track.append(el("path", { d: `M${X(NOW)} ${Y(co2At(NOW))} L${X(23)} ${Y(1400)}`, fill: "none", stroke: "var(--alert)", "stroke-width": 2, "stroke-dasharray": "4 5", opacity: .7 }));
+    track.append(el("text", { x: X(23) + 8, y: Y(1400) + 4, class: "hour", fill: "var(--alert)" }, "about 1400 by 23:00 if nothing changes"));
+    track.style.transform = `translateX(${-VIEW[view] * PX}px)`;
+    const nowg = document.getElementById("nowg"); nowg.replaceChildren();   // the now line stays put while the day moves
+    const nx = X(NOW) - VIEW[view] * PX;
+    if (nx > X0 && nx < 1068) nowg.append(el("line", { x1: nx, x2: nx, y1: -6, y2: 372, class: "nowline" }),
+      el("rect", { x: nx - 24, y: -22, width: 48, height: 20, rx: 10, fill: "var(--now)" }), el("text", { x: nx, y: -8, class: "nowtag", "text-anchor": "middle" }, "now"));
+  }
+
+  function drawSheet() {
+    const svg = document.getElementById("sheetChart"); svg.replaceChildren();
+    const W = svg.clientWidth || 640, H = 330; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const x = h => 40 + (h - 6) / 18 * (W - 50), y = v => H - 30 - (v - 400) / 1200 * (H - 50);
+    for (const v of [600, 1000, 1400]) svg.append(el("line", { x1: 40, x2: W - 10, y1: y(v), y2: y(v), stroke: "var(--line)" }), el("text", { x: 0, y: y(v) + 4 }, v));
+    svg.append(el("rect", { x: x(12.2), y: 10, width: x(12.5) - x(12.2), height: H - 40, rx: 4, fill: "color-mix(in oklab, var(--cal) 25%, transparent)" }), el("text", { x: x(12.5) + 6, y: 26 }, "window open 12:12"));
+    let d = ""; for (let h = 6; h <= NOW; h += .1) d += (d ? " L" : "M") + x(h).toFixed(1) + " " + y(co2At(h)).toFixed(1);
+    svg.append(el("line", { x1: 40, x2: W - 10, y1: y(1200), y2: y(1200), stroke: "var(--alert)", "stroke-dasharray": "3 5", opacity: .7 }), el("text", { x: 44, y: y(1200) - 6, fill: "var(--alert)" }, "high"));
+    svg.append(el("path", { d, fill: "none", stroke: "var(--alert)", "stroke-width": 2.6 }));
+    svg.append(el("path", { d: `M${x(NOW)} ${y(co2At(NOW))} L${x(23)} ${y(1400)}`, fill: "none", stroke: "var(--alert)", "stroke-width": 2, "stroke-dasharray": "4 5", opacity: .7 }));
+    svg.append(el("circle", { cx: x(NOW), cy: y(co2At(NOW)), r: 5, fill: "var(--alert)" }));
+    [6, 9, 12, 15, 18, 21, 24].forEach(h => svg.append(el("text", { x: x(h) - 14, y: H - 6 }, h === 24 ? "00:00" : hh(h))));
+  }
+
+  const state = { at: "now", open: null, mode: "night" };
+  function render() {
+    stage.dataset.mode = state.mode;
+    if (state.open) stage.dataset.open = state.open; else delete stage.dataset.open;
+    document.querySelectorAll("#jump button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.at === state.at)));
+    document.querySelectorAll("#modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+    draw(state.at); drawSheet();
+  }
+  document.getElementById("jump").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.at = b.dataset.at; render(); } });
+  document.querySelectorAll("[data-open]").forEach(c => c.addEventListener("click", () => { state.open = c.dataset.open; render(); }));
+  document.getElementById("track").addEventListener("click", e => { if (e.target.closest(".ev") || e.target.tagName === "path") { state.open = "air"; render(); } });
+  for (const id of ["close", "scrim"]) document.getElementById(id).addEventListener("click", () => { state.open = null; render(); });
+  document.getElementById("modes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; render(); } });
+  document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { const q = new URLSearchParams(b.dataset.go); state.at = q.get("at") || "now"; state.open = q.get("open"); render(); }));
+  const q = new URLSearchParams(location.search);
+  if (VIEW[q.get("at")] != null) state.at = q.get("at");
+  if (q.get("open") === "air") state.open = "air";
+  if (q.get("mode") === "day") state.mode = "day";
+  render();
+</script>
+</body>
+</html>

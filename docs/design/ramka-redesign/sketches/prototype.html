@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka direction sketches</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Geist", system-ui, sans-serif; --text: #F5F4F0; --muted: rgba(245,244,240,.64); --faint: rgba(245,244,240,.42);
+          --tungsten: #FFB25B; --alert: #FF6A5E; --card: #222328; --chip: #2E3036; --bg: #16171B; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0a0b0d; color: var(--text); font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 14px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; overflow: hidden; border-radius: 8px;
+           box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); background: var(--bg); }
+  .sk { display: none; position: absolute; inset: 0; }
+  .sk.on { display: block; }
+  .controls { display: flex; gap: 8px; align-items: center; color: #85878f; font-size: 15px; }
+  .controls button { font: inherit; color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 0; }
+
+  /* 1. Widgets and dock: glass widgets of mixed sizes over a blurred picture, a dock of small icons, page dots. */
+  #s1 .wall { position: absolute; inset: -50px; background: url("../../../../examples/demo-home/media/ambient-dusk.jpg") center/cover; filter: blur(30px) saturate(1.2); }
+  #s1::after { content: ""; position: absolute; inset: 0; background: rgba(10,11,16,.35); }
+  #s1 .grid { position: absolute; z-index: 1; left: 34px; right: 34px; top: 34px; height: 520px; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: 18px; }
+  #s1 .wd { border-radius: 28px; background: rgba(28,29,36,.5); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(24px) saturate(1.3); -webkit-backdrop-filter: blur(24px) saturate(1.3);
+            padding: 20px 22px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  #s1 .k { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  #s1 .clock { grid-column: span 2; }
+  #s1 .clock b { font-size: 120px; font-weight: 200; letter-spacing: -0.05em; line-height: .9; margin-top: 18px; }
+  #s1 .clock span { font-size: 19px; color: var(--muted); margin-top: 10px; }
+  #s1 .clock .wx { margin-top: auto; font-size: 18px; color: var(--text); }
+  #s1 .mus { grid-column: span 2; padding: 0; flex-direction: row; }
+  #s1 .mus img { width: 251px; height: 100%; object-fit: cover; }
+  #s1 .mus > div { padding: 22px; display: flex; flex-direction: column; flex: 1; }
+  #s1 .mus b { font-size: 26px; font-weight: 500; margin-top: 10px; }
+  #s1 .mus .bar { margin-top: auto; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+  #s1 .mus .bar i { display: block; width: 30%; height: 100%; background: #fff; border-radius: 2px; }
+  #s1 .big { font-size: 52px; font-weight: 300; letter-spacing: -0.03em; margin-top: auto; }
+  #s1 .big small { font-size: 18px; color: var(--muted); margin-left: 4px; }
+  #s1 .sub { font-size: 15px; color: var(--muted); margin-top: 4px; }
+  #s1 .warn { color: var(--alert); }
+  #s1 .dots { position: absolute; z-index: 1; left: 0; right: 0; top: 572px; display: flex; justify-content: center; gap: 8px; }
+  #s1 .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.35); } #s1 .dots i.on { background: #fff; }
+  #s1 .dock { position: absolute; z-index: 1; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; gap: 14px; padding: 12px 16px; border-radius: 28px;
+              background: rgba(28,29,36,.55); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+  #s1 .dock a { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,.08); color: var(--text); position: relative; }
+  #s1 .dock a .i { width: 24px; height: 24px; }
+  #s1 .dock a.dotted::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--alert); }
+
+  /* 2. Rooms first: tabs by room, each room a card with its own state. */
+  #s2 { padding: 26px 30px; }
+  #s2 .top { display: flex; align-items: center; gap: 22px; }
+  #s2 .top b { font-size: 46px; font-weight: 200; letter-spacing: -0.04em; }
+  #s2 .top span { font-size: 16px; color: var(--muted); }
+  #s2 .tabs { margin-left: auto; display: flex; gap: 6px; background: var(--card); padding: 5px; border-radius: 16px; }
+  #s2 .tabs a { font-size: 15px; color: var(--muted); padding: 10px 15px; border-radius: 12px; }
+  #s2 .tabs a.on { background: var(--chip); color: var(--text); }
+  #s2 .rooms { margin-top: 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; height: 520px; }
+  #s2 .rm { border-radius: 24px; background: var(--card); padding: 20px; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  #s2 .rm.lit::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 0%, rgba(255,178,91,.28), transparent 70%); }
+  #s2 .rm.bad { box-shadow: inset 0 0 0 2px var(--alert); }
+  #s2 .rm > * { position: relative; }
+  #s2 .rm .n { font-size: 19px; font-weight: 500; }
+  #s2 .rm .t { font-size: 64px; font-weight: 300; letter-spacing: -0.04em; margin-top: 16px; }
+  #s2 .rm .h { font-size: 15px; color: var(--muted); }
+  #s2 .rm .rows { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  #s2 .rm .r { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+  #s2 .rm .r b { margin-left: auto; font-weight: 400; color: var(--text); }
+  #s2 .rm .r.on b, #s2 .rm .r.on { color: var(--tungsten); }
+  #s2 .rm .r.warn b, #s2 .rm .r.warn { color: var(--alert); }
+  #s2 .rm img { width: 100%; height: 120px; object-fit: cover; border-radius: 14px; margin-top: 14px; }
+  #s2 .strip { margin-top: 14px; display: flex; gap: 14px; }
+  #s2 .strip div { flex: 1; background: var(--card); border-radius: 18px; padding: 14px 18px; font-size: 15px; color: var(--muted); }
+  #s2 .strip b { color: var(--text); font-weight: 500; margin-right: 6px; }
+
+  /* 3. Cinema bars: the photo between black bars, like a film; the bars hold the words. */
+  #s3 { background: #050506; }
+  #s3 .pic { position: absolute; left: 0; right: 0; top: 104px; height: 512px; background: url("../photos/flamingos-dusk.jpg") center 55%/cover; }
+  #s3 .pic::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 120px rgba(0,0,0,.45); }
+  #s3 .bar { position: absolute; left: 0; right: 0; height: 104px; display: flex; align-items: center; padding: 0 40px; gap: 34px; color: #EDEBE6; }
+  #s3 .bar.t { top: 0; } #s3 .bar.b { bottom: 0; }
+  #s3 .clock { font-size: 64px; font-weight: 200; letter-spacing: -0.04em; }
+  #s3 .meta { font-size: 16px; color: rgba(237,235,230,.6); line-height: 1.5; }
+  #s3 .meta b { color: #EDEBE6; font-weight: 400; }
+  #s3 .cap { margin-left: auto; text-align: right; font-size: 15px; color: rgba(237,235,230,.55); }
+  #s3 .st { display: flex; gap: 30px; font-size: 16px; color: rgba(237,235,230,.6); }
+  #s3 .st b { display: block; font-size: 22px; font-weight: 300; color: #EDEBE6; }
+  #s3 .st .warn b { color: var(--alert); } #s3 .st .on b { color: var(--tungsten); }
+  #s3 .tabs { margin-left: auto; display: flex; gap: 6px; }
+  #s3 .tabs a { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: rgba(237,235,230,.55); }
+  #s3 .tabs a.on { background: rgba(255,255,255,.1); color: #EDEBE6; }
+  #s3 .alert { position: absolute; left: 40px; top: 136px; display: flex; gap: 10px; align-items: center; padding: 10px 16px 10px 12px; border-radius: 999px;
+               background: rgba(18,19,24,.55); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); font-size: 16px; }
+  #s3 .alert .i { color: var(--alert); }
+  #s3 .np { position: absolute; right: 40px; bottom: 136px; display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 18px;
+            background: rgba(18,19,24,.55); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  #s3 .np img { width: 48px; height: 48px; border-radius: 10px; }
+  #s3 .np b { display: block; font-size: 16px; font-weight: 500; } #s3 .np span { font-size: 13px; color: rgba(237,235,230,.6); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+</svg>
+
+<div class="stage-wrap"><div class="stage" id="stage">
+
+  <section class="sk" id="s1" aria-label="Sketch 1, widgets and dock">
+    <div class="wall"></div>
+    <div class="grid">
+      <div class="wd clock"><span class="k">Sunday 6 December</span><b>21:13</b><span class="wx">−0.3°, fog, frost from 2:00</span></div>
+      <div class="wd mus"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><span class="k"><svg class="i"><use href="#music"/></svg>Living room</span><b>Slow Tide</b><span class="sub">The Quiet Meridian</span><div class="bar"><i></i></div></div></div>
+      <div class="wd"><span class="k"><svg class="i"><use href="#thermo"/></svg>Inside</span><div class="big">21.7<small>°</small></div><span class="sub">37–42 % humidity</span></div>
+      <div class="wd"><span class="k"><svg class="i"><use href="#air"/></svg>Air</span><div class="big warn">74</div><span class="sub warn">Office 1240 ppm</span></div>
+      <div class="wd"><span class="k"><svg class="i"><use href="#lock"/></svg>House</span><div class="big" style="font-size:30px">Locked</div><span class="sub">Dishwasher 24 min</span></div>
+      <div class="wd"><span class="k"><svg class="i"><use href="#cal"/></svg>Now</span><div class="big" style="font-size:26px;line-height:1.15">Dinner with friends</div><span class="sub">until 22:00</span></div>
+    </div>
+    <div class="dots"><i class="on"></i><i></i><i></i></div>
+    <nav class="dock"><a><svg class="i"><use href="#home"/></svg></a><a><svg class="i"><use href="#thermo"/></svg></a><a class="dotted"><svg class="i"><use href="#air"/></svg></a>
+      <a><svg class="i"><use href="#music"/></svg></a><a><svg class="i"><use href="#bulb"/></svg></a><a><svg class="i"><use href="#photo"/></svg></a><a><svg class="i"><use href="#cal"/></svg></a></nav>
+  </section>
+
+  <section class="sk" id="s2" aria-label="Sketch 2, rooms first">
+    <div class="top"><b>21:13</b><span>Sunday 6 December<br>−0.3°, fog</span>
+      <nav class="tabs"><a class="on">All rooms</a><a>Living room</a><a>Bedroom</a><a>Office</a><a>Outside</a></nav></div>
+    <div class="rooms">
+      <div class="rm lit"><span class="n">Living room</span><span class="t">22.0°</span><span class="h">39 % humidity</span>
+        <img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt="">
+        <div class="rows"><div class="r on"><svg class="i"><use href="#bulb"/></svg>Lights<b>70 %</b></div><div class="r on"><svg class="i"><use href="#music"/></svg>Slow Tide<b>playing</b></div><div class="r"><svg class="i"><use href="#air"/></svg>Air<b>86</b></div></div></div>
+      <div class="rm bad"><span class="n">Office</span><span class="t">21.4°</span><span class="h">39 % humidity</span>
+        <div class="rows"><div class="r warn"><svg class="i"><use href="#air"/></svg>CO₂ 1240 ppm<b>open a window</b></div><div class="r"><svg class="i"><use href="#bulb"/></svg>Lights<b>off</b></div><div class="r"><svg class="i"><use href="#blinds"/></svg>Blinds<b>down</b></div></div></div>
+      <div class="rm"><span class="n">Bedroom</span><span class="t">21.8°</span><span class="h">37 % humidity</span>
+        <div class="rows"><div class="r"><svg class="i"><use href="#air"/></svg>Air<b>81</b></div><div class="r"><svg class="i"><use href="#bulb"/></svg>Lights<b>off</b></div><div class="r"><svg class="i"><use href="#blinds"/></svg>Blinds<b>down</b></div></div></div>
+      <div class="rm"><span class="n">Outside</span><span class="t">−0.3°</span><span class="h">90 %, fog</span>
+        <div class="rows"><div class="r">Frost<b>from 2:00</b></div><div class="r">Tomorrow<b>2°, cloudy</b></div><div class="r"><svg class="i"><use href="#lock"/></svg>Front door<b>locked</b></div></div></div>
+    </div>
+    <div class="strip"><div><b>Now</b>Dinner with friends until 22:00</div><div><b>Next</b>Dishwasher done at 21:37</div><div><b>Tonight</b>Lights fade at 23:00</div></div>
+  </section>
+
+  <section class="sk" id="s3" aria-label="Sketch 3, cinema bars">
+    <div class="pic" role="img" aria-label="Flamingos in the Camargue at dusk"></div>
+    <div class="bar t"><span class="clock">21:13</span><span class="meta"><b>Sunday 6 December</b><br>−0.3°, fog, frost from 2:00</span><span class="cap">Provence › Camargue<br>April 2022</span></div>
+    <div class="alert"><svg class="i"><use href="#alert"/></svg><b>Office air is stale</b><span style="color:rgba(237,235,230,.65)">open a window for 10 min</span></div>
+    <div class="np"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian</span></div></div>
+    <div class="bar b"><div class="st"><div>Inside<b>21.7°</b></div><div class="warn">Air<b>74</b></div><div class="on">Lights<b>Living room</b></div><div>House<b>Locked</b></div></div>
+      <nav class="tabs"><a class="on"><svg class="i"><use href="#home"/></svg></a><a><svg class="i"><use href="#thermo"/></svg></a><a><svg class="i"><use href="#air"/></svg></a><a><svg class="i"><use href="#music"/></svg></a><a><svg class="i"><use href="#photo"/></svg></a><a><svg class="i"><use href="#cal"/></svg></a></nav></div>
+  </section>
+
+</div></div>
+<div class="controls" id="pick"><span>Sketch</span><button data-s="1" aria-pressed="true">1 Widgets and dock</button><button data-s="2" aria-pressed="false">2 Rooms first</button><button data-s="3" aria-pressed="false">3 Cinema bars</button></div>
+<p class="foot">Rough sketches of three directions, home screen only, night only, not polished. Pick a direction before any is built further.</p>
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; }; new ResizeObserver(fit).observe(wrap); fit();
+  function show(n) { document.querySelectorAll(".sk").forEach(s => s.classList.toggle("on", s.id === "s" + n)); document.querySelectorAll("#pick button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s == n))); }
+  document.getElementById("pick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.s); });
+  show(new URLSearchParams(location.search).get("s") || 1);
+</script>
+</body>
+</html>
