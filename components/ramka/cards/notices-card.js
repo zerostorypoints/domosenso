@@ -69,12 +69,13 @@
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 
 import {LAYERS} from './lib/layers.js';
-import {classicCtx, syncStrings, severityColour, pillView, bannerView, alarmView, buttonView, modeOf, pressesOf, pressStore, pageLabel, watched, t, SOUND_SECONDS} from './lib/notices-classic.js';
+import {classicCtx, syncStrings, severityColour, SEVERITY_COLOURS, pillView, bannerView, alarmView, buttonView, modeOf, pressesOf, pressStore, pageLabel, watched, t, SOUND_SECONDS} from './lib/notices-classic.js';
 import {centreParts, hubMode, hubOutage, hubStrings, stringsNow, respond} from './lib/notices.js';
 import {centreOf, whenText} from './lib/notices-centre.js';
 import {TimerBrowserSound} from './timer-browser-sound.js';
 
-const ALERT = '#ff6b5f';
+// The alert colour (the button's, a failure's): critical's, from the one table.
+const ALERT = SEVERITY_COLOURS.critical;
 // Opened from the pill, the centre waits this long for the mode to reach `controls`.
 const WAIT_MS = 3000;
 const GREY = 'var(--secondary-text-color,#9e9e9e)';

@@ -24,8 +24,8 @@ before ramka or in the same `update`.
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
   Details in the centre, and `input_select.<prefix>_weather_banner` has no effect; without `weather`
-  notices the weather banner stays at the top left beside the pill and moves to 96 px under the notice
-  banner. A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
+  notices the weather banner stays at the top left at 72 px, clear of the page title, and moves to 96 px
+  under the notice banner (without the hub it stays at 16 px, as before). A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
   pill's right end. Dismiss counts as
   a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
   the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.

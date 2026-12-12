@@ -178,3 +178,17 @@ test("lines of one kind in natural order; the hub's order otherwise", async () =
   assert.deepEqual(ladder(ctxOf([up, s10, s2])).pill.map((i) => i.title), ["Sensor 10 is unavailable", "sensor 2 is unavailable"]);
   assert.equal(centreParts(ctxOf([up, s10, s2])).active[0].title, "Sensor 0 is unavailable");
 });
+test("the natural order builds its collator once per language", async (t) => {
+  await load();
+  const Real = Intl.Collator;
+  let made = 0;
+  function Counting(...a) { made += 1; return new Real(...a); }
+  Intl.Collator = Counting;
+  t.after(() => { Intl.Collator = Real; });
+  const two = [{ ...n("plants.dry/plant:10", "glance"), text: { title: "Plant 10" } }, { ...n("plants.dry/plant:2", "glance"), text: { title: "Plant 2" } }];
+  // A language no other test uses, with the English strings file.
+  const base = ctxOf(two);
+  const ctx = { ...base, lang: "xx-test", config: { ...base.config, notices_strings: "/local/domosenso/notices/en.json" } };
+  for (let i = 0; i < 3; i += 1) assert.deepEqual(centreParts(ctx).active.map((i) => i.title), ["Plant 2", "Plant 10"]);
+  assert.equal(made, 1);
+});

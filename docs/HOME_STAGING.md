@@ -228,9 +228,10 @@ The classic Ramka's notice layers (SPEC-080) have their cases in the same runner
 - `classic-alarm-outage`: the full screen kept through a hub outage over the music view, saying the data
   is out of date, without Show;
 - `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
-  notices, the weather banner at the top left at 16 px beside the pill (top right) and 96 px under the
-  notice banner, the weather button beside the notices button (compact, as in every state). The weather
-  banner at the top left covers the page's title, as it does without the hub (`classic-legacy`);
+  notices, the weather banner at the top left at 72 px, clear of the page's title, beside the pill (top
+  right) and 96 px under the notice banner, the weather button beside the notices button (compact, as in
+  every state). Without the hub (`classic-legacy`) the weather banner stays at 16 px and covers the page's
+  title, as before the hub;
 - `classic-legacy`: no hub, the weather banner as before, no notice layer.
 
 Each case fails when the hub's strings or a notices layer are missing; an element its state names is not
@@ -240,7 +241,8 @@ weather card shows where the hub's strings cover weather; two places that must s
 pill covers the page's title stand-in (hit-tested at its centre) or shows on the controls; the notice
 banner does not cover that title; in `classic-beside`, with both texts set to their longest for the
 check (the screenshot keeps the scene's own), the pill and the weather banner overlap or stand less than
-16 px apart, or the pill does not end 16 px from the right edge; the
+16 px apart, or the pill does not end 16 px from the right edge; the weather banner is not at 72 px or
+covers the page's title (hit-tested at its centre); the
 pill or the notice banner is not opaque (the page's title stand-in, and in the music states the music
 view's logo, sit under them); the notices button is not 44 px wide; the centre is not opaque, a line of
 it rests in the bottom 72 px at rest or once scrolled to its end, its Close is not topmost at rest and

@@ -222,10 +222,21 @@ function itemOf(strings, n) {
 // part, the places held by lines of one kind at one level and severity keep holding such lines, now in
 // natural order of their title ("2" before "10"; Intl.Collator, numeric, in the card's language); every
 // other line keeps its place. A sort that keeps equal titles in the hub's order.
+// One collator per language tag ("" for the runtime's own), built on first use.
+const COLLATORS = new Map();
+function collatorOf(lang) {
+  const tag = typeof lang === "string" ? lang : "";
+  let collator = COLLATORS.get(tag);
+  if (!collator) {
+    try { collator = new Intl.Collator(tag || undefined, { numeric: true, sensitivity: "base" }); }
+    catch { collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }); }
+    COLLATORS.set(tag, collator);
+  }
+  return collator;
+}
+
 function naturalOrder(items, lang) {
-  let collator;
-  try { collator = new Intl.Collator(lang || undefined, { numeric: true, sensitivity: "base" }); }
-  catch { collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }); }
+  const collator = collatorOf(lang);
   const groups = new Map();
   items.forEach((item, at) => {
     const n = item.notice;

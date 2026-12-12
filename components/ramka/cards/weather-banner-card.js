@@ -33,7 +33,7 @@
 //     notices_strings: /local/domosenso/notices/<lang>.json   # strings, the banner steps aside for the
 //                                                 # notices card per family: hidden when the hub's strings
 //                                                 # cover weather (replaced), else it stays (beside): at
-//                                                 # 16 px beside the notice pill (top right), under the
+//                                                 # 72 px, clear of the page title, 96 px under the
 //                                                 # notice banner; without the key: as always
 //
 // Nothing is drawn while the warning is off, the mode is another one, or the entities do not exist
@@ -48,12 +48,12 @@ function placeOf(hass, config) {
   return config?.notices && hass ? weatherPlace(classicCtx(hass, config)) : 'legacy';
 }
 
-// The banner's top: 16 px; beside the notices, 96 px under their banner (full width at the top). Beside
-// their pill it stays at 16 px: the pill is at the top right, this banner at the top left, each at most
-// half the screen less 32 px wide.
+// The banner's top: 16 px without the hub (legacy, as before the hub). Beside the notices 72 px, clear of
+// the ambient page's title at the top left, pill or no pill (the pill is at the top right, each at most
+// half the screen less 32 px wide); 96 px under their banner (full width at the top).
 export function bannerTop(hass, config = {}) {
   if (placeOf(hass, config) !== 'beside') return 16;
-  return topPlace(classicCtx(hass, config), hass, config) === 'banner' ? 96 : 16;
+  return topPlace(classicCtx(hass, config), hass, config) === 'banner' ? 96 : 72;
 }
 
 export const STYLES = ['off', 'icon', 'hide', 'always'];

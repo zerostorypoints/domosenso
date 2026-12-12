@@ -31,7 +31,7 @@
   shows or is missing, the page title covered by the pill (it must not be: the pill is at the top right)
   or not covered by the notice banner (it is, by design: full width at the top), the pill shown on the
   controls, the pill and the weather banner overlapping or less than 16 px apart with both at their
-  longest (beside), the pill not growing leftwards from 16 px off the right edge, a weather card showing where the hub's strings cover weather, a pill or notice
+  longest (beside), the weather banner off 72 px or over the page title in beside, the pill not growing leftwards from 16 px off the right edge, a weather card showing where the hub's strings cover weather, a pill or notice
   banner that is not opaque (the page title or the music logo under it would show through), a notices
   button that is not 44 px wide, a centre that is not opaque, whose line rests in the bottom 72 px at
   rest or once scrolled to its end, whose Close is not topmost at rest and at the end, or whose scroll
@@ -393,9 +393,19 @@
     } else if (state === "beside") {
       top("the top layer's pill", pill);
       top("the weather banner", weatherBanner);
-      // The pill at the top right, the weather banner at the top left: no step down beside the pill.
-      topPx("the weather banner", weatherBanner, 16);
+      // The weather banner at 72 px, clear of the page title at the top left (its translucent background
+      // would show the title through it), pill or no pill; the pill at the top right.
+      topPx("the weather banner", weatherBanner, 72);
       apart("the pill and the weather banner", pill, weatherBanner);
+      apart("the weather banner and the page title", weatherBanner, title);
+      // The weather banner lets taps through (pointer-events none): made hit-testable for the look.
+      if (shown(weatherBanner)) {
+        const host = outer(weatherBanner), was = host.style.pointerEvents;
+        host.style.pointerEvents = "auto";
+        const hit = hitAt(...centreOf(title));
+        host.style.pointerEvents = was;
+        if (within(hit, weatherBanner)) out.push("the weather banner covers the page title's centre");
+      }
       // Both at their longest (each at most half the screen less 32 px): still apart, at least 16 px
       // between them, the pill grown leftwards from 16 px off the right edge. The texts are put back
       // for the screenshot.

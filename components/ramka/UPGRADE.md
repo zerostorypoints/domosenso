@@ -67,8 +67,8 @@ while they are not loaded, or without the keys, both behave as before. When the 
 for `weather` (its producer is the hub's), the banner draws nothing and the warnings button is gone;
 the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
 (`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
-`hide_when`. When the strings lack `weather`, both stay: the banner stays at the top left, at 16 px beside
-the notices pill (top right) and 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
+`hide_when`. When the strings lack `weather`, both stay: the banner stays at the top left at 72 px, clear
+of the page title (pill or no pill; the notices pill is at the top right), and 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
 notices button.
 
 The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,

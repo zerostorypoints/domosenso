@@ -194,8 +194,9 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 - **Hub mode, `weather` in the strings** (`replaced`): the weather banner draws nothing and the warnings
   button is hidden; its list opens only by Details.
 - **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays at the top
-  left, 16 px from the top with no notice or beside the pill (top right; each at most half the screen less
-  32 px wide, so at least 32 px lie between them), 96 px under the notice banner; the warnings
+  left, 72 px from the top, clear of the page title, with no notice or beside the pill (top right; each at
+  most half the screen less 32 px wide, so at least 32 px lie between them), 96 px under the notice banner;
+  without the hub (`legacy`) it stays at 16 px, as before the hub; the warnings
   button stays, 72 px from the right edge, left of the notices button (compact, 44 px, as everywhere). Both weather cards get the keys `notices` and `notices_strings` to decide this; the preview
   dashboard renders neither those keys nor `notices-card` and is unchanged.
 
@@ -219,9 +220,11 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 
 - pill or notice banner over the music view and its tabs: above them; the banner covers the top 72 px.
 - pill and notice banner: never both; the banner carries the count. With the weather banner they meet
-  only in `beside`: the pill at the top right and the weather banner at the top left stand side by side
-  (at least 32 px apart at their longest); under the notice banner the weather banner moves down to 96 px.
-- pill and the page's title (top left): the pill leaves it alone; the notice banner covers it, by design.
+  only in `beside`: the pill at the top right and the weather banner at the top left (72 px, clear of the
+  page title) stand apart (at least 32 px at their longest); under the notice banner the weather banner
+  moves down to 96 px.
+- pill and the page's title (top left): the pill leaves it alone, so does the weather banner in `beside`;
+  the notice banner covers it, by design.
 - pill and the notices button, the weather warnings button (all top right): never both; the pill is the
   ambient pages', the buttons the controls'.
 - pill or notice banner and the timer pill: top against bottom left; no overlap at 1024 px width and up.
@@ -291,7 +294,7 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
   `beside-controls`, `legacy`. Each fails when the element the case names is not the topmost at its centre
   point, the pill covers the page title's stand-in (top left) or shows on the controls, the notice banner
   does not cover it, the pill and the weather banner overlap or stand less than 16 px apart at their
-  longest (`beside`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
+  longest, or the weather banner is not at 72 px or covers the page title (`beside`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
   the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
   end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the

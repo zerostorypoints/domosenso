@@ -830,8 +830,8 @@ without it, nothing.
 - The weather cards step aside per family: when the hub's strings have a `weather` entry the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
-  `weather` entry both stay beside the notices card: the weather banner at the top left, at 16 px beside the
-  pill and 96 px under the notice banner, the warnings button left of the notices button; without the hub
+  `weather` entry both stay beside the notices card: the weather banner at the top left at 72 px, clear of
+  the page title (pill or no pill), and 96 px under the notice banner, the warnings button left of the notices button; without the hub
   both are as before.
 - Known gap: the Ramka's own three kinds (charger, open contact, rinse aid) are produced only with the
   `ng` input. A home with only the classic Ramka gets none of them from the hub.

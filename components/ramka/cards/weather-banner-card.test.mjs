@@ -216,15 +216,17 @@ test('replaced: with weather in the hub\'s strings the banner draws nothing', as
   assert.ok(weatherBanner(withHub([]), config));            // without the key: as today
 });
 
-// The notices pill sits at the top right since it covered the ambient page's title at the top left: the
-// weather banner (top left) no longer steps down under it. Under the full-width notice banner it does.
-test('beside: it stays, at 16 px beside the pill, under the notice banner', async () => {
+// Beside the notices the weather banner stands at 72 px, clear of the ambient page's title at the top
+// left, pill or no pill (the pill is at the top right); 96 px under the full-width notice banner.
+// Without the hub (legacy) it stays at 16 px, as before the hub.
+test('beside: it stays, at 72 px clear of the page title, 96 px under the notice banner', async () => {
   await strings({en: {'climate-air': STRINGS.en['climate-air']}});
   assert.ok(weatherBanner(withHub([CO2]), HUBBED));
-  assert.equal(bannerTop(withHub([]), HUBBED), 16);
-  assert.equal(bannerTop(withHub([CO2]), HUBBED), 16);
+  assert.equal(bannerTop(withHub([]), HUBBED), 72);
+  assert.equal(bannerTop(withHub([CO2]), HUBBED), 72);
   assert.equal(bannerTop(withHub([RED, CO2]), HUBBED), 96);
-  assert.equal(bannerTop(withHub([CO2], {mode: 'controls'}), HUBBED), 16);
+  assert.equal(bannerTop(withHub([CO2], {mode: 'controls'}), HUBBED), 72);
+  assert.equal(bannerTop(withHub([CO2]), config), 16);
 });
 
 test('the card sets its top from the place, and redraws when the strings arrive', async () => {
@@ -235,7 +237,7 @@ test('the card sets its top from the place, and redraws when the strings arrive'
   document.body.append(el);
   el.hass = withHub([CO2_BANNER]);
   const host = el.layer.host;
-  assert.equal(host.style.top, '16px');
+  assert.equal(host.style.top, '16px');   // the strings not loaded yet: legacy
   await loadStrings('/local/domosenso/notices/en.json', 7);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(host.style.top, '96px');
