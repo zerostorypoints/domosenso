@@ -9,7 +9,8 @@ Three versions go together: ramka 0.42.0, notices 0.2.0 and weather 0.5.0. Updat
 before ramka or in the same `update`.
 
 - **ramka 0.42.0.** The classic dashboard gains `custom:notices-card` (a new Lovelace resource), which
-  draws the hub's notices in five places: a pill on the ambient pages, a button on the controls, a
+  draws the hub's notices in five places: a pill at the top right of the ambient pages (clear of the
+  page's title, in the severity colour of what it shows), a button on the controls, a
   notice centre, a banner for attention `interrupt` and a full screen with sound for attention
   `alarm`. The package gains `script.<prefix>_notice_open`, `sensor.<prefix>_notice_demand` and the
   automation `<prefix>_notice_wake`, which lights a dark screen for a new `interrupt` or `alarm` notice
@@ -22,7 +23,10 @@ before ramka or in the same `update`.
   (`<prefix>_presence_off`, `<prefix>_reconcile_after_start`). The two weather cards get
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
-  Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Dismiss counts as
+  Details in the centre, and `input_select.<prefix>_weather_banner` has no effect; without `weather`
+  notices the weather banner stays at the top left beside the pill and moves to 96 px under the notice
+  banner. A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
+  pill's right end. Dismiss counts as
   a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
   the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.
 - **notices 0.2.0.** A new response, `restore` (Show again), undoes a notice's `dismiss` and `snooze`;

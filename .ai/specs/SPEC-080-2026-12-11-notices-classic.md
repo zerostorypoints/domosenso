@@ -36,9 +36,16 @@ the `ramka` component's; the home keeps its policy, the hub's. No device, integr
 | export | meaning |
 |---|---|
 | `attentionOf(item)` | `item.notice.hub.attention`, else the notice's `attention`, else `glance` (a kept legacy item) |
-| `ladder(ctx) -> {alarm, banner, pill}` | the active part of `centreParts(ctx)` split by `attentionOf`: `alarm`, `interrupt`, `glance`; the hub's order |
+| `ladder(ctx) -> {alarm, banner, pill}` | the active part (`hubItems(ctx)`) split by `attentionOf`: `alarm`, `interrupt`, `glance`; the hub's order |
 | `canRestore(ctx)` | the hub's attribute `responses` is a list that has `restore` |
 | `weatherPlace(ctx) -> "legacy" \| "beside" \| "replaced"` | not hub mode; hub mode and no `weather` entry in the strings; hub mode with one |
+
+`centreParts(ctx)` keeps the hub's order (level, severity, start) but for one change: within a part, the
+places held by lines of one kind at the same level and severity hold those lines in natural order of
+their title (`Intl.Collator`, `numeric: true`, the card's language), so "Sensor 2" comes before
+"Sensor 10"; every other line keeps its place. The classic centre and Ramka NG's list share it (one
+module). `hubItems(ctx)` and `ladder(ctx)` keep the hub's order, so the pill, the banner and the full
+screen show the hub's first notice of their level.
 
 `ctx` is `{hass, config: {notices, notices_respond, notices_strings, attention?, screen?: {id}}, lang,
 t(key, vars), state?(id)}`. The classic cards build it with `classicCtx(hass, config)` of
@@ -103,7 +110,7 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 
 | place | shown while | shows | taps |
 |---|---|---|---|
-| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top left, opaque black: one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
+| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top right (`top: 16px; right: 16px`, at most half the screen less 32 px, growing leftwards, the text ending in an ellipsis), clear of the page's title at the top left; opaque black, outline and icon in the severity colour (several: the highest): one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
 | **Button** | mode `controls` (not on the plan) | top right, always compact (44 px): a bell with the count of active notices as a badge, in the alert colour; grey without a count when there is none; its accessible name "Notices" and the count | opens the centre |
 | **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
 | **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, opaque black, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
@@ -119,11 +126,17 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   reachable). Stale notices and `because` reasons are marked as in NG.
 - **Layout.** The title and Close stay at the top; only the list scrolls, and while more lines follow
   its lower end fades into the backdrop (as Ramka NG's centre). An active line's chip takes the
-  notice's severity colour as the banner does: `critical` red, `warning` amber, `info` neutral (another
-  severity red); quiet and hidden lines grey. The centre's colours are pinned, white on black, whatever
+  notice's severity colour as the banner and the pill do, from one table (`SEVERITY_COLOURS` of
+  `cards/lib/notices-classic.js`): `critical` red, `warning` amber, `info` neutral (another severity
+  red); quiet and hidden lines grey. Lines of one kind read in natural order (`centreParts`). The centre's colours are pinned, white on black, whatever
   Home Assistant's theme; so are the pill's and the banner's.
 - **The button is always compact**, with or without the weather warnings button beside it: on a real
   controls view a labelled button covered a header tile's text.
+- **The pill at the top right**: on a real dashboard the ambient pages carry their title at the top left,
+  and the pill there covered it once its background became opaque. The pill shows only on the ambient
+  pages, the notices button and the weather warnings button (also top right) only on the controls, so they
+  never meet. A home that sets `corner-taps-card`'s optional `right` (the Ramka's own dashboard sets none)
+  has its 72 px target (z-index 9999) over the pill's right end.
 - **Closing.** The centre closes by its Close button, by Show and Details, and when the mode leaves
   `controls` (the controls' idle timeout, a swipe). Every tap in it runs `keep`, at most once a second.
   Opened from the pill, it waits up to 3 s for the mode to reach `controls`.
@@ -180,8 +193,9 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   nothing (but for the outage rule above); `weather-banner-card` and `weather-warnings-card` are as today (`weatherPlace` `legacy`).
 - **Hub mode, `weather` in the strings** (`replaced`): the weather banner draws nothing and the warnings
   button is hidden; its list opens only by Details.
-- **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays, at 16 px from
-  the top with no pill or notice banner, 72 px under the pill, 96 px under the notice banner; the warnings
+- **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays at the top
+  left, 16 px from the top with no notice or beside the pill (top right; each at most half the screen less
+  32 px wide, so at least 32 px lie between them), 96 px under the notice banner; the warnings
   button stays, 72 px from the right edge, left of the notices button (compact, 44 px, as everywhere). Both weather cards get the keys `notices` and `notices_strings` to decide this; the preview
   dashboard renders neither those keys nor `notices-card` and is unchanged.
 
@@ -196,8 +210,8 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 | notices button, weather warnings button | dashboard, fixed | 6 | controls |
 | weather warnings list | dashboard, fixed | 9000 | controls, open |
 | music view, its tabs | body | 9800, 9801 | ambient, playing |
-| weather banner | body | 9850 | ambient; `legacy` and `beside` |
-| notice pill, notice banner (`data-ramka-notices="top"`) | body | 9860 | ambient |
+| weather banner (top left) | body | 9850 | ambient; `legacy` and `beside` |
+| notice pill (top right), notice banner (full width, top) (`data-ramka-notices="top"`) | body | 9860 | ambient |
 | notice centre (`data-ramka-notices="centre"`) | body | 9870 | controls, open |
 | timer pill and sound button, timer alarm | body | 9900 | pill not on the controls; alarm everywhere |
 | the tap shield, the pause corner | body | 9998, 9999 | up to 3 s after a tap that opens the controls; ambient |
@@ -205,7 +219,11 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 
 - pill or notice banner over the music view and its tabs: above them; the banner covers the top 72 px.
 - pill and notice banner: never both; the banner carries the count. With the weather banner they meet
-  only in `beside`, where the weather banner moves down (above).
+  only in `beside`: the pill at the top right and the weather banner at the top left stand side by side
+  (at least 32 px apart at their longest); under the notice banner the weather banner moves down to 96 px.
+- pill and the page's title (top left): the pill leaves it alone; the notice banner covers it, by design.
+- pill and the notices button, the weather warnings button (all top right): never both; the pill is the
+  ambient pages', the buttons the controls'.
 - pill or notice banner and the timer pill: top against bottom left; no overlap at 1024 px width and up.
 - timer alarm over the pill, the notice banner and the centre: it hides them; they return when it ends.
 - centre over the controls, both buttons and the plan: it hides them. The timer's sound button (bottom
@@ -271,13 +289,16 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
   `many`, `button-none`, `centre`, `centre-hidden`, `centre-pl`, `centre-long`, `centre-long-end`, `banner`,
   `banner-music`, `alarm`, `alarm-timer`, `alarm-acked`, `alarm-outage`, `beside`, `beside-banner`,
   `beside-controls`, `legacy`. Each fails when the element the case names is not the topmost at its centre
-  point, a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
+  point, the pill covers the page title's stand-in (top left) or shows on the controls, the notice banner
+  does not cover it, the pill and the weather banner overlap or stand less than 16 px apart at their
+  longest (`beside`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
   the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
   end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
   hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing
-  timer; the alarm acknowledged; the hub without the weather producer. Every layer on each screen is checked.
+  timer; the alarm acknowledged; the hub without the weather producer. Every layer on each screen is
+  checked, and on every ambient page the page's title stays clear of the pill.
 - **Device**, after staging: the three checks under *Sound and wake*. **Both installations of a home**
   (the server with the web app, the standalone tablet) are assessed; a gap goes into its rollout record.
 

@@ -213,27 +213,34 @@ The classic Ramka's notice layers (SPEC-080) have their cases in the same runner
 `weather-banner-card` and `weather-warnings-card` over a fictional hub and a weather warning), each at
 1100x720 and 1280x800 (`node tools/ramka_ng_browser_check.mjs --out <dir> --only classic`):
 
-- `classic-none`, `classic-one`, `classic-many`: no notice, the pill with one and with two;
+- `classic-none`, `classic-one`, `classic-many`: no notice, the pill (top right, clear of the page's title
+  at the top left, outlined in its severity colour) with one and with two;
 - `classic-button-none`: the controls' button, grey, compact;
 - `classic-centre`, `classic-centre-hidden`, `classic-centre-pl`, `classic-centre-long`: the centre with
   its parts, with two hidden lines and Show again, in Polish, and with more lines than the screen holds
   over the weather button; `classic-centre-long-end` the same scrolled to the list's end (the others'
   screenshots are at rest, what a person sees first);
 - `classic-banner`, `classic-banner-music`: the notice banner, and with a long title over the music view;
+  the banner covers the page's title at the top left, by design (full width at the top);
 - `classic-alarm`: the full screen raised over an open centre and the tap shield;
 - `classic-alarm-timer`: the full screen with a long title over the ringing timer;
 - `classic-alarm-acked`: once acknowledged, the notice banner under the timer's alarm;
 - `classic-alarm-outage`: the full screen kept through a hub outage over the music view, saying the data
   is out of date, without Show;
 - `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
-  notices, the weather banner 72 px under the pill and 96 px under the notice banner, the weather button
-  beside the notices button (compact, as in every state);
+  notices, the weather banner at the top left at 16 px beside the pill (top right) and 96 px under the
+  notice banner, the weather button beside the notices button (compact, as in every state). The weather
+  banner at the top left covers the page's title, as it does without the hub (`classic-legacy`);
 - `classic-legacy`: no hub, the weather banner as before, no notice layer.
 
 Each case fails when the hub's strings or a notices layer are missing; an element its state names is not
 the topmost at its point (`document.elementFromPoint`, followed into shadow roots), each pair of layers
 that can meet hit-tested at a point both cover; an element that must be hidden shows or is missing; a
 weather card shows where the hub's strings cover weather; two places that must stand apart overlap; the
+pill covers the page's title stand-in (hit-tested at its centre) or shows on the controls; the notice
+banner does not cover that title; in `classic-beside`, with both texts set to their longest for the
+check (the screenshot keeps the scene's own), the pill and the weather banner overlap or stand less than
+16 px apart, or the pill does not end 16 px from the right edge; the
 pill or the notice banner is not opaque (the page's title stand-in, and in the music states the music
 view's logo, sit under them); the notices button is not 44 px wide; the centre is not opaque, a line of
 it rests in the bottom 72 px at rest or once scrolled to its end, its Close is not topmost at rest and

@@ -774,18 +774,27 @@ without it, nothing.
 
 | place | shown while | answers |
 |---|---|---|
-| pill, top left | mode `ambient`, notices at `glance` and none at `interrupt` | a tap brings the controls and the centre |
+| pill, top right | mode `ambient`, notices at `glance` and none at `interrupt` | a tap brings the controls and the centre |
 | button, top right | mode `controls` (hidden on the plan) | opens the centre |
 | centre, full screen | open and mode `controls` | Later (`snooze`), Dismiss (`dismiss`), Show again (`restore`, hub 0.2.0), Show {page}, Details |
 | banner, top | mode `ambient`, a notice at `interrupt` | OK (`acknowledge`: the notice becomes the pill), Show {page} |
 | full screen | any mode, a notice at `alarm` | Acknowledge (`acknowledge`: it becomes the banner), Show {page} (acknowledges first) |
 
+- The pill sits at the top right, clear of the ambient pages' title at the top left; it shows only on the
+  ambient pages and the button (also top right) only on the controls, so they never meet. A long text grows
+  it leftwards, at most half the screen less 32 px, and ends in an ellipsis. Its outline and icon take the
+  severity colour of what it shows (several notices: the highest among them), as the banner and the
+  centre's chip do. A home that sets `corner-taps-card`'s optional `right` (a top-right target leaving the
+  kiosk dashboard; the Ramka's own dashboard sets none) has that 72 px target over the pill's right end: a
+  tap there leaves the dashboard instead of opening the centre.
 - The pill and the banner are opaque black, so a page title or the music view's logo under them does not
   show through. The button is always compact (44 px, the bell with the count as a badge), with or without
   the weather warnings button beside it; its accessible name says "Notices" and the count. In the centre
   the title and Close stay while the list scrolls, a fade at its lower end says more lines follow, and an
-  active line's chip takes the notice's severity colour (critical red, warning amber, info neutral). Their
-  text is white whatever Home Assistant's theme.
+  active line's chip takes the notice's severity colour (critical red, warning amber, info neutral). Lines
+  of one kind at the same level and severity read in natural order ("Sensor 2" before "Sensor 10", in the
+  user's language); otherwise the centre keeps the hub's order. Their text is white whatever Home
+  Assistant's theme.
 - Show {page} calls `script.<prefix>_notice_open` with the page: it leaves the controls (hold timer
   cancelled, the music face off, mode `ambient`) and calls `script.<prefix>_screen_show`, only while the
   tablet shows the classic Ramka and only for a page among the `screens` of `sensor.<prefix>_screen`.
@@ -821,7 +830,9 @@ without it, nothing.
 - The weather cards step aside per family: when the hub's strings have a `weather` entry the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
-  `weather` entry both stay beside the notices card; without the hub both are as before.
+  `weather` entry both stay beside the notices card: the weather banner at the top left, at 16 px beside the
+  pill and 96 px under the notice banner, the warnings button left of the notices button; without the hub
+  both are as before.
 - Known gap: the Ramka's own three kinds (charger, open contact, rinse aid) are produced only with the
   `ng` input. A home with only the classic Ramka gets none of them from the hub.
 

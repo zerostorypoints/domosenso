@@ -6,8 +6,14 @@ Newest first. Each entry says what changed and what a home that already runs the
 
 A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
 notices from the notices hub on the classic Ramka (SPEC-080). On the ambient pages a pill at the top
-left names the one active notice at attention `glance` by its icon and short text, or says "N alerts"
-for several; a tap brings up the controls and asks for the centre. On the controls a 44 px bell button
+right, clear of the page's title at the top left, names the one active notice at attention `glance` by
+its icon and short text, or says "N alerts" for several; its outline and icon take the severity colour
+(info neutral, warning amber, critical red; several: the highest), as the banner and the centre's chip
+do. A long text grows it leftwards, at most half the screen less 32 px, and ends in an ellipsis. A tap
+brings up the controls and asks for the centre. The pill shows only on the ambient pages and the
+notices button only on the controls, so the two never meet at the top right. A home whose
+`corner-taps-card` sets the optional `right` (the Ramka's own dashboard sets none) has that 72 px
+top-right target over the pill's right end: a tap there leaves the dashboard. On the controls a 44 px bell button
 at the top right carries the count of active notices as a badge in the alert colour, grey without a
 count when nothing needs attention; it is this compact button with or without the weather warnings
 button beside it (a labelled one covered a header tile's text), and its accessible name says "Notices"
@@ -20,7 +26,9 @@ loaded): a home without the hub sees nothing new.
 
 The pill and the button open the notice centre: full screen over the controls, in its own body layer
 (`data-ramka-notices="centre"`, z-index 9870), the hub's notices in three parts (Needs attention,
-Quiet, Hidden), an empty part left out. A line offers Show {page} when the screen has the notice's page
+Quiet, Hidden), an empty part left out, in the hub's order except that lines of one kind at the same
+level and severity read in natural order ("Sensor 2" before "Sensor 10"; Ramka NG's list shares the
+rule). A line offers Show {page} when the screen has the notice's page
 (`script.<prefix>_notice_open`), Details when it names the `warnings` sheet (the window event
 `domosenso-ramka-sheet`, which hands over to the weather warnings list), and, for a notice of class
 `condition` whose own attention is not `alarm`, Later (`snooze`) and Dismiss (`dismiss`); a hidden line
@@ -59,8 +67,8 @@ while they are not loaded, or without the keys, both behave as before. When the 
 for `weather` (its producer is the hub's), the banner draws nothing and the warnings button is gone;
 the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
 (`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
-`hide_when`. When the strings lack `weather`, both stay: the banner moves to 72 px under the notices pill
-or 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
+`hide_when`. When the strings lack `weather`, both stay: the banner stays at the top left, at 16 px beside
+the notices pill (top right) and 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
 notices button.
 
 The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,
