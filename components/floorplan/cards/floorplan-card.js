@@ -2578,6 +2578,7 @@ ${STYLE}
         const e = new Float64Array(LIVE_BASS);
         ctx.globalAlpha = LIVE_DOT_ALPHA;
         let last = -1;
+        const byLevel = (scheme.notes ?? "grey") === "grey";
         // First the dots' notes, so the scale can stretch over the notes the room holds now.
         if (!live.cent || live.cent.length !== n) live.cent = new Float32Array(n);
         if (!live.rad || live.rad.length !== n) live.rad = new Float32Array(n);
@@ -2591,7 +2592,9 @@ ${STYLE}
         for (let k = 0; k < n; k++) {
           const r = live.rad[k];
           if (r < floor) continue;
-          const c = Math.round(live.notes.t(live.cent[k]) * (notes.length - 1));
+          // Grey dots are lit by their loudness (the owner, 2026-12-12: "light from loudness, not from
+          // the note"): a louder dot is larger and lighter; coloured palettes keep the note.
+          const c = Math.round((byLevel ? Math.min(1, r / rMax) : live.notes.t(live.cent[k])) * (notes.length - 1));
           if (c !== last) {
             ctx.fillStyle = notes[c];
             last = c;

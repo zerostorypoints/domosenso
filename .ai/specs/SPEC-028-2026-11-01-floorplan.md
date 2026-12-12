@@ -1141,7 +1141,10 @@ glance).
   them. The bass pattern is smoothed over the lattice (a Gaussian of 0.25 m) and compressed below each
   band's mean by a soft knee to at most 6 dB (x dB under becomes 6·(1 − e^(−x/6))), which puts its
   10th to 90th percentile at about 7–8 dB, the spread the boards measure; the sensors' modelled bass is
-  read from the softened dots around them, so the boards' fit and the dots agree. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  read from the softened dots around them, so the boards' fit and the dots agree. **Seventh look (2026-12-12):** grey dots are lit by their loudness, not the
+  note: a dot's lightness follows its radius (darkest at nothing, lightest at the largest dot), so a
+  node is small and dim and a loud spot large and bright, one reading twice; `fixed` and `cover` keep
+  colour by note. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
