@@ -221,6 +221,11 @@ input_boolean:
   audio_sensor_music_watching:
     name: Audio sensor music watching
     icon: mdi:eye
+  # On while a sound map is watched (the Media screen's Sound map sets it): every board goes `fast`
+  # whatever the choice, since the map reads them all. No `initial:`, like the flag above.
+  audio_sensor_map_watching:
+    name: Audio sensor map watching
+    icon: mdi:floor-plan
 [%- endif %]
 
 input_text:
@@ -613,6 +618,16 @@ automation:
           seconds: 10
         id: watching
       - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "on"
+        id: watching
+      - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "off"
+        for:
+          seconds: 10
+        id: watching
+      - trigger: state
         entity_id: input_select.audio_sensor_music_source
         id: source
       - trigger: homeassistant
@@ -636,7 +651,8 @@ automation:
                if trigger.id == 'source' and trigger.from_state is not none else '' }}
           option: >-
             {% set choice = states('input_select.audio_sensor_music_spectrum_rate') %}
-            {% if choice == 'fast' %}{{ 'fast' if is_state('input_boolean.audio_sensor_music_watching', 'on') else 'normal' }}
+            {% if is_state('input_boolean.audio_sensor_map_watching', 'on') %}fast
+            {%- elif choice == 'fast' %}{{ 'fast' if is_state('input_boolean.audio_sensor_music_watching', 'on') else 'normal' }}
             {%- elif choice == 'eco' %}eco{% else %}normal{% endif %}
       - if:
           - condition: template
@@ -647,7 +663,7 @@ automation:
             target:
               entity_id: "{{ previous }}"
             data:
-              option: normal
+              option: "{{ 'fast' if is_state('input_boolean.audio_sensor_map_watching', 'on') else 'normal' }}"
       - condition: template
         value_template: >-
           {{ target != '' and states(target) not in ['unavailable', 'unknown'] }}
@@ -656,6 +672,58 @@ automation:
           entity_id: "{{ target }}"
         data:
           option: "{{ option }}"
+
+  # While a sound map is watched every other board goes `fast` too (the music board is the automation
+  # above's), and back to normal 10 s after the map leaves. Re-applied like the music board's: HA's
+  # start, a source change, any change of a board's select (its own 60 min safety included).
+  - id: audio_sensor_map_spectrum_rate
+    alias: Audio sensor map spectrum rate
+    description: Every board's Spectrum rate fast while a sound map is watched.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "on"
+      - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "off"
+        for:
+          seconds: 10
+      - trigger: state
+        entity_id: input_select.audio_sensor_music_source
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id:
+[%- for b in ordered %]
+          - [[ b.spectrum_rate ]]
+[%- endfor %]
+        not_to:
+          - unavailable
+          - unknown
+        id: board
+    actions:
+      - variables:
+          music: >-
+            {{ [[ lookup('spectrum_rate') ]] }}
+          option: >-
+            {{ 'fast' if is_state('input_boolean.audio_sensor_map_watching', 'on') else 'normal' }}
+      - repeat:
+          for_each:
+[%- for b in ordered %]
+            - [[ b.spectrum_rate ]]
+[%- endfor %]
+          sequence:
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ repeat.item != music and states(repeat.item) not in ['unavailable', 'unknown', option] }}
+              then:
+                - action: select.select_option
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    option: "{{ option }}"
 [%- endif %]
 [%- for b in follows %]
 

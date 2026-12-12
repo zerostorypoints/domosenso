@@ -514,6 +514,12 @@ the music source changes (the board it leaves goes back to `normal`), and on any
 board's select: a board coming back online, a change made on the board, and the board's own
 safety, which drops `fast` to `normal` after an hour.
 
+A sound map reads every board, not only the music board. The flag
+`input_boolean.audio_sensor_map_watching` (the Media screen's Sound map turns it on while it shows)
+puts **every** board on `fast`, whatever the choice, and back to `normal` 10 s after it turns off. With
+five boards that is about sixty state changes a second while the map shows, so only while someone
+looks; each board's own one-hour safety still applies and is re-applied like the music board's.
+
 The card's `fps` (the Ramka's "Redraw rate") is how often the browser draws. It cannot make the
 data newer; on a weak tablet a lower value still saves work.
 
