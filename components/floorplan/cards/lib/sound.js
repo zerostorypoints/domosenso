@@ -534,7 +534,33 @@ export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_
       atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, m + st);
     });
   }
-  return { step, points, pattern, atSensors, facing, n };
+  // Each speaker faces away from the wall it stands at (the nearest wall's inward normal), so its
+  // lobe opens into the room and not along or through that wall.
+  const facings = speakers.map((s) => inwardNormal(polys, s) ?? facing);
+  return { step, points, pattern, atSensors, facing, facings, n };
+}
+
+// The inward normal of the wall nearest a point (unit vector), or null for no wall.
+function inwardNormal(polys, p) {
+  let best = null;
+  for (const poly of polys) {
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len2 = dx * dx + dy * dy;
+      if (!len2) return;
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+      const d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+      if (best && d >= best.d) return;
+      const len = Math.sqrt(len2);
+      let n = [-dy / len, dx / len];
+      const probe = [a[0] + t * dx + n[0] * 0.05, a[1] + t * dy + n[1] * 0.05];
+      if (!polys.some((q) => pointInPolygon(probe, q))) n = [-n[0], -n[1]];
+      best = { d, n };
+    });
+  }
+  return best?.n ?? null;
 }
 
 // How a speaker radiates band b towards a direction `cos` off its axis (power, 1 on average over

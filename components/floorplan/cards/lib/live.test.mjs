@@ -37,6 +37,8 @@ test("each bass band's pattern averages 1 over the dots, and the sensors have ev
   const v = Array.from({ length: d.n }, (_, k) => d.pattern[k * LIVE_BASS + b]);
   assert.ok(Math.max(...v) > 2 && Math.min(...v) < 0.5);
   assert.equal(soundDots([ROOM], [], SENSORS), null);
+  // speakers against the y = 0 wall face +y, into the room
+  d.facings.forEach(([fx, fy]) => assert.ok(Math.abs(fx) < 1e-9 && Math.abs(fy - 1) < 1e-9));
 });
 
 test("ease reaches 63 % of a step (in dB) in its time constant, rising and falling", () => {

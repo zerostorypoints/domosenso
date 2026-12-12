@@ -2576,13 +2576,13 @@ ${STYLE}
         ctx.globalAlpha = 1;
         // The speakers: their mids and treble by direction, from the speaker into the room.
         const reach = lobe(live.lobeDisp);
-        const [fx, fy] = live.dots.facing;
-        const base = Math.atan2(fy, fx);
         ctx.fillStyle = rgba(scheme.fill, Math.min(1, scheme.fillAlpha * 1.6));
         ctx.strokeStyle = rgba(scheme.high, 1);
         ctx.lineWidth = 2 * px;
         ctx.lineJoin = "round";
-        for (const [sx, sy] of room.sources) {
+        room.sources.forEach(([sx, sy], n) => {
+          const [fx, fy] = live.dots.facings[n];
+          const base = Math.atan2(fy, fx);
           ctx.beginPath();
           ctx.moveTo(sx, sy);
           reach.forEach((d, j) => {
@@ -2592,7 +2592,7 @@ ${STYLE}
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-        }
+        });
       }
       ctx.restore();
       // Each sensor: a ring of its own level, and a still ring where a hit arrived.
