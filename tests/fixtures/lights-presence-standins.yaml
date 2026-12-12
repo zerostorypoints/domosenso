@@ -6,10 +6,13 @@ input_boolean:
   office_bulb_1_on:
   office_bulb_2_on:
   office_bulbs_unavailable:
+  living_room_bulb_on:
 
 input_number:
   office_lux: {min: 0, max: 255, step: 1, initial: 2}
   office_distance: {min: 0, max: 600, step: 1, initial: 0}
+  living_room_kelvin: {min: 2000, max: 6535, step: 1, initial: 2732}
+  living_room_brightness: {min: 0, max: 255, step: 1, initial: 200}
 
 template:
   - binary_sensor:
@@ -37,6 +40,34 @@ template:
         state: "{{ is_state('input_boolean.office_bulb_2_on', 'on') }}"
         turn_on: {action: input_boolean.turn_on, target: {entity_id: input_boolean.office_bulb_2_on}}
         turn_off: {action: input_boolean.turn_off, target: {entity_id: input_boolean.office_bulb_2_on}}
+      # A bulb with colour temperature, for the room light of light.living_room. Its lower
+      # end does not survive a conversion to whole mireds and back (2203 becomes 2202).
+      - name: Living room bulb
+        default_entity_id: light.living_room_bulb
+        state: "{{ is_state('input_boolean.living_room_bulb_on', 'on') }}"
+        level: "{{ states('input_number.living_room_brightness') | int }}"
+        temperature_kelvin: "{{ states('input_number.living_room_kelvin') | int }}"
+        min_kelvin: "{{ 2203 }}"
+        max_kelvin: "{{ 6535 }}"
+        turn_on: {action: input_boolean.turn_on, target: {entity_id: input_boolean.living_room_bulb_on}}
+        turn_off: {action: input_boolean.turn_off, target: {entity_id: input_boolean.living_room_bulb_on}}
+        set_level:
+          - action: input_boolean.turn_on
+            target: {entity_id: input_boolean.living_room_bulb_on}
+          - action: input_number.set_value
+            target: {entity_id: input_number.living_room_brightness}
+            data: {value: "{{ brightness }}"}
+        set_temperature:
+          - action: input_boolean.turn_on
+            target: {entity_id: input_boolean.living_room_bulb_on}
+          - action: input_number.set_value
+            target: {entity_id: input_number.living_room_kelvin}
+            data: {value: "{{ color_temp_kelvin }}"}
+          - if: "{{ brightness is defined and brightness is not none }}"
+            then:
+              - action: input_number.set_value
+                target: {entity_id: input_number.living_room_brightness}
+                data: {value: "{{ brightness }}"}
 
 # The room group, as the Hue integration's group is: a light with an entity_id attribute.
 light:
@@ -44,3 +75,7 @@ light:
     name: Office
     unique_id: office_group
     entities: [light.office_bulb_1, light.office_bulb_2]
+  - platform: group
+    name: Living room
+    unique_id: living_room_group
+    entities: [light.living_room_bulb]

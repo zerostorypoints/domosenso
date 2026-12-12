@@ -586,8 +586,8 @@
         "Map the sensor entities; configure Ramka climate or air inputs if you want these pages."
       ],
       "id": "climate-air",
-      "version": "0.4.0",
-      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.4.1",
+      "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "evidencePaths": [
         "components/climate-air/component.yaml"
       ],
@@ -887,19 +887,19 @@
           "preview": "/previews/knob-settings.svg",
           "previewType": "illustration",
           "layout": "Native Home Assistant dashboard for administrators. The knob's own 360 × 360 round screen is drawn by its firmware, not by a dashboard.",
-          "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+          "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
           "evidencePath": "components/knob/cards/knob-settings-card.js"
         }
       ],
       "setup": [
-        "Add the component with domosenso add knob@0.1.0 and list one node per knob; add writes each knob's device file, which reads the Wi-Fi and the API key from the home's ESPHome secrets.",
-        "Read the board's full 16 MB factory flash with esptool and keep it outside any repository. Then flash the factory image over USB from the component's tag, give it the Wi-Fi over Improv or its own access point, and flash the device file over the air at once, because the factory image has an open access point and OTA without a password.",
+        "Add the component with domosenso add knob@0.2.0 and list one node per knob; add writes each knob's device file, which reads the Wi-Fi and the API key from the home's ESPHome secrets.",
+        "Read the board's full 16 MB factory flash with esptool and keep it outside any repository. Then flash the factory image over USB from the component's tag, and flash the device file over USB at once, because the factory image has an open access point and OTA without a password. Switch the board off and on after each flash over USB. Later versions go over the air.",
         "Adopt the knob in Home Assistant's ESPHome integration; allowing it to perform Home Assistant actions is not needed. Install the domosenso_knob integration through HACS as a custom repository, restart, and add Domosenso Knob for the knob.",
         "Register the knob settings dashboard that render wrote and deploy. Hold the knob for the menu; in Media a turn changes the player's volume."
       ],
       "id": "knob",
-      "version": "0.1.0",
-      "sourceCommit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "version": "0.2.0",
+      "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "evidencePaths": [
         "components/knob/component.yaml",
         "components/knob/README.md",
@@ -2051,6 +2051,114 @@
       }
     },
     {
+      "outcome": "Find out when a sensor stops reporting, stays unavailable or runs low on battery, instead of trusting a reading that quietly froze.",
+      "categories": [
+        "utilities"
+      ],
+      "hardware": "none",
+      "ui": "consumer",
+      "deviceIds": [],
+      "views": [],
+      "setup": [
+        "Install the notices hub (component notices 0.1.0) first: the watchdog only produces notices, and the hub is what screens read. On a Ramka, Ramka NG 0.41.0 or later shows them in its notice centre.",
+        "Before adding it, read what the defaults judge and set ignore and silent.rules. Phones and tablets are often unavailable while off or away: ignore: [{integration: mobile_app}]. A sensor that reports rarely needs a rule, for example a plant sensor’s battery read over Bluetooth once a day: {integration: xiaomi_ble, device_class: battery, after: 26}.",
+        "Add it with domosenso add watchdog@0.1.0, then render and deploy: Home Assistant gets packages/watchdog.yaml with sensor.watchdog_notices, kept out of the Recorder. A full pass runs at every start of Home Assistant and then every 60 minutes by default.",
+        "List in watch the entities that mean the system is broken, each with its ok state, such as a Bluetooth receiver’s scanning sensor that must stay on; they are judged every 5 minutes. After the first day, look at the notices and tune the inputs."
+      ],
+      "id": "watchdog",
+      "version": "0.1.0",
+      "sourceCommit": "f7063be116adde39a6d41784cc475a8666a99a9a",
+      "evidencePaths": [
+        "components/watchdog/component.yaml",
+        "components/watchdog/README.md",
+        "components/watchdog/UPGRADE.md"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Silent",
+            "headline": "A sensor stopped reporting",
+            "detail": "A sensor with a state class whose last reading is older than its limit (after, 6 hours by default) raises one notice for its device, though it still shows its last value. A binary sensor is judged silent only when a rule names it.",
+            "values": [
+              {
+                "label": "Device",
+                "value": "Balcony plant sensor"
+              },
+              {
+                "label": "Last reading",
+                "value": "27 h ago"
+              },
+              {
+                "label": "Notice",
+                "value": "Stopped reporting"
+              }
+            ],
+            "level": 80
+          },
+          {
+            "label": "Unavailable",
+            "headline": "Unavailable for more than 6 hours",
+            "detail": "Entities that stay unavailable longer than unavailable_after are grouped per device, at most 12 listed. Unknown counts only for entities the home lists in unknown.",
+            "values": [
+              {
+                "label": "Device",
+                "value": "Hall motion sensor"
+              },
+              {
+                "label": "Entities",
+                "value": "3 unavailable"
+              },
+              {
+                "label": "For",
+                "value": "7 h"
+              }
+            ],
+            "level": 60
+          },
+          {
+            "label": "Battery low",
+            "headline": "A battery below 15 %",
+            "detail": "A numeric battery sensor below battery_below raises a notice for its device. The notice leaves at the next pass after the battery is replaced.",
+            "values": [
+              {
+                "label": "Device",
+                "value": "Bedroom window contact"
+              },
+              {
+                "label": "Battery",
+                "value": "12 %"
+              },
+              {
+                "label": "Limit",
+                "value": "15 %"
+              }
+            ],
+            "level": 12
+          },
+          {
+            "label": "Watched",
+            "headline": "A health signal out of its good state",
+            "detail": "An entity listed in watch that stays out of its ok state for its after (10 minutes by default) is reported within 5 minutes after that, as a warning or, where the home says so, as critical.",
+            "values": [
+              {
+                "label": "Signal",
+                "value": "Bluetooth receiver not scanning"
+              },
+              {
+                "label": "State",
+                "value": "off"
+              },
+              {
+                "label": "For",
+                "value": "12 min"
+              }
+            ],
+            "level": 40
+          }
+        ]
+      }
+    },
+    {
       "outcome": "Use a Home Assistant forecast to show wind strength and add official regional warnings.",
       "categories": [
         "climate",
@@ -2189,7 +2297,7 @@
       "compatibility": [
         {
           "id": "knob",
-          "version": "0.1.0"
+          "version": "0.2.0"
         }
       ],
       "body": "# Guition JC3636K718C: the knob's board\n\nSold as a **\"1.85-inch knob screen\"**: an ESP32-S3 inside a rotary knob around a round touch\nscreen, with a haptic motor, an LED ring and a Li-ion battery. It is the only board of the `knob`\ncomponent 0.1.0 (SPEC-059). The component's [README](https://github.com/zerostorypoints/domosenso/blob/24187aa85769f4dadb6018a3eb9414bf31823622/components/knob/README.md) has the\nbackup, the first flash with the factory image, the restore and what was measured.\n\n## Parts and pins\n\nRead from the vendor schematics as collected by two public ESPHome configurations, and the flash\nlayout and download mode confirmed on a unit with `esptool`. The catalog's firmware ran on one unit\non 2026-11-28 with these pins (display, touch, knob, ring, haptics, battery); the component's README\nhas what was measured.\n\n| part | what | pins / notes |\n|---|---|---|\n| SoC | ESP32-S3R8, octal PSRAM 80 MHz, 16 MB flash | USB-Serial/JTAG |\n| display | 1.8\" round IPS 360x360, ST77916, QSPI | clk 11, cs 12, data 13-16, reset 17, TE 18 unused; backlight 21 (PWM) |\n| touch | CST816, I2C 0x15 | SDA 9, SCL 10, INT 7, RST 8 |\n| knob | detent switches, **not quadrature**, **no press** | GPIO1 clockwise pulse, GPIO2 anticlockwise (active low): the interrupt component `knob_encoder`, never `rotary_encoder` |\n| LED ring | WS2812, 12 LEDs (13 in the vendor code), GRB | data GPIO0 (also BOOT: strapping warning, ring stays dark at reset) |\n| haptics | DRV2605L + LRA, I2C 0x5A | external component `RAR/esphome-drv2605` |\n| power | Li-ion, charger, power switch | the switch is the only power cycle; battery ADC GPIO6 (divided by 2) |\n| not present | light sensor, IMU, RTC | |\n| unused | DAC and amplifier, PDM microphone, microSD | |\n\n## Quirks\n\n- **The knob is two switches.** Each detent gives one short active-low pulse on GPIO1 or GPIO2,\n  measured 3.9-80 ms long on one unit (2026-11-28); the other line shows glitches shorter than\n  30 us. A quadrature decoder (`rotary_encoder`) misreads it, and polled `gpio` binary sensors lose\n  steps while the display redraws; the firmware's `knob_encoder` counts a detent when a pulse of at\n  least 1 ms ends.\n- **The knob has no press.** A tap on the screen is the \"press\".\n- **GPIO0 is BOOT and the LED ring's data line.** ESPHome warns about the strapping pin; the ring\n  stays dark during reset, which is harmless.\n- **The display needs the vendor's full ST77916 init table.** A partial one gives a fading, noisy\n  image.\n- **The power switch is the only power cycle.** Download mode: switch off, hold BOOT, switch on,\n  release BOOT.\n- **The charger's state is not readable.** Its status line drives only the board's own LED. The\n  battery rail reads 4.39-4.41 V on USB and 4.06 V on the battery (one unit, 2026-11-28), so the\n  firmware takes a rail above 4.25 V as \"on USB\"; there is no \"full\" state.\n- **The backlight wants no gamma.** With ESPHome's default `gamma_correct` of 2.8 a low level is a\n  duty too small to see; the firmware sets 1.0 and maps its levels onto the visible range (the\n  lowest visible duty is still provisional).",
@@ -2313,7 +2421,7 @@
         },
         {
           "id": "climate-air",
-          "version": "0.4.0"
+          "version": "0.4.1"
         },
         {
           "id": "plants",
@@ -2437,7 +2545,7 @@
         },
         {
           "id": "climate-air",
-          "version": "0.4.0"
+          "version": "0.4.1"
         }
       ],
       "body": "# M5Stack Unit CO2L: wiring, firmware and enclosure\n\nM5Stack's Unit CO2L (SKU U104) is a Sensirion **SCD41** photoacoustic CO₂ sensor that also reads\ntemperature and humidity. It comes with a 20 cm Grove cable and hangs from an M5Stack Atom Lite, which\nreports it to Home Assistant over ESPHome. One unit gives one room a CO₂ reading, and the Ramka shows\nthat room on its Air page (SPEC-042). Device file: [m5stack-unit-co2l.yaml](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/m5stack-unit-co2l.yaml).\n\n## Wiring\n\nPlug the unit's Grove cable into the Atom Lite's Grove port. It needs no other wiring.\n\n| Atom Lite Grove pin | signal | ESPHome |\n|---|---|---|\n| 5V | power (the unit regulates to 3.3 V) | |\n| G | ground | |\n| G26 | I²C SDA | `sda: GPIO26` |\n| G32 | I²C SCL | `scl: GPIO32` |\n\nKeep the unit at the end of its cable, away from the Atom. The Atom's warmth raises the unit's own\ntemperature reading.\n\n## Firmware\n\nThe catalog has no package for the unit yet. Add this to the Atom's ESPHome device file, next to\nwhatever the node already runs (a `bermuda-presence` proxy, for example):\n\n```yaml\nsubstitutions:\n  altitude: 300m   # the room's height above sea level, for the pressure compensation\n\ni2c:\n  id: grove_i2c\n  sda: GPIO26\n  scl: GPIO32\n\nsensor:\n  - platform: scd4x\n    id: co2_unit\n    i2c_id: grove_i2c\n    altitude_compensation: ${altitude}\n    automatic_self_calibration: true\n    update_interval: 60s\n    co2:\n      name: CO2\n    temperature:\n      name: CO2 unit temperature\n      disabled_by_default: true   # the unit's own air, warmed by the Atom\n    humidity:\n      name: CO2 unit humidity\n      disabled_by_default: true\n\napi:\n  actions:\n    - action: calibrate_co2\n      variables:\n        co2_ppm: int\n      then:\n        - scd4x.perform_forced_calibration:\n            value: !lambda 'return co2_ppm;'\n            id: co2_unit\n```\n\nName the CO₂ entity in the Ramka's `air` input as one room, for example\n`{label: Bedroom, room: bedroom, co2: sensor.<node>_co2}`. With climate-air 0.3.1 or later, the\nroom's `air: {co2: sensor.<node>_co2}` in the home inputs adds the CO₂ limits (fair and poor),\nwhich the Ramka settings dashboard changes.\n\n## After the first start\n\n- **Accuracy (Sensirion datasheet):** ±(50 ppm + 2.5 %) up to 1000 ppm and ±(50 ppm + 3 %) up to\n  2000 ppm; specified to 5000 ppm.\n- **Self-calibration:** it assumes the room reaches outdoor air, about 425 ppm, once a week. Treat the\n  first week's readings as provisional.\n- **A room that is never aired:** set `automatic_self_calibration: false` and calibrate by hand a few\n  times a year. Run the unit for 3 minutes at a wide-open window, then call the node's\n  `calibrate_co2` action with `co2_ppm: 425`.\n\n## Enclosure\n\n![The dragon stand closed: a dark figure of a dragon sitting on a rock, the sensor in its openwork head with gill slots, a wing on each side and the plunger's window in the rock](/enclosures/m5stack-co2l-atom-lite/closed.png)\n\nA printable bedside figure for the unit and the Atom: a dragon on a rock, joined by printed dowels and\ndovetail keys without screws. The unit lies in the dragon's openwork head. The Atom sits in a cave in\nthe rock, where a hollow plunger presses its button and lets its LED glow through. The Grove ribbon\nruns up a hollow core through the body and neck, and the USB-C cable through a tunnel in the rock.\nThe cave can be on the dragon's left or right.\n\n![What goes where: the cave half with the four dowel holes labelled by pin length, the Atom on the plunger and the unit in the head; the closed figure with the two keys sliding in from below, the long key into the rock's back face and each wing's peg into its shoulder socket](/enclosures/m5stack-co2l-atom-lite/connections.png)\n\n- [How to print and assemble it](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/README.md): the test cuts and\n  fit coupon to print first, the parts, print settings, assembly, measurements and what a print has\n  not confirmed yet.\n- Bambu Studio projects (P2S, settings applied). Halves with the cave on the dragon's left:\n  [cave half](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/light_left/dragon_stand-half_r.3mf), [other half](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/light_left/dragon_stand-half_l.3mf);\n  with the cave on its right: [cave half](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/light_right/dragon_stand-half_l.3mf),\n  [other half](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/light_right/dragon_stand-half_r.3mf). Shared parts:\n  [right wing](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/3mf/dragon_stand-wing_r.3mf), [left wing](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/3mf/dragon_stand-wing_l.3mf),\n  [plunger](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/3mf/dragon_stand-plunger.3mf), [dowels](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/3mf/dragon_stand-plate_dowels_petg.3mf),\n  [bottom key](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/3mf/dragon_stand-key_bottom.3mf) (print two), [back key](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/3mf/dragon_stand-key_rear.3mf).\n- STL for other slicers: the same parts in the folder's `light_left/`, `light_right/` and `stl/`.\n- [Parametric source](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/enclosure.scad) (OpenSCAD) and\n  [build script](https://github.com/zerostorypoints/domosenso/blob/a87cf1195028af78a2d358fcb8bc2a0212375b1b/devices/enclosures/m5stack-co2l-atom-lite/build.py).\n\nThe first build printed the halves, the wings and the keys. Its dowels came off the bed: they now lie\non a wider flat with a brim. Its wings were loose in 4 mm sockets: the pegs now go 8 mm deep. Neither\nfix has been printed yet.",
@@ -2479,7 +2587,7 @@
       "compatibility": [
         {
           "id": "climate-air",
-          "version": "0.4.0"
+          "version": "0.4.1"
         }
       ],
       "body": "## Provide Bluetooth coverage\n\nSet up the sensor according to its manufacturer instructions. The documented integration is ruuvitag_ble; the component can use a Bluetooth proxy supplied by Room presence.\n\n## Check the entities\n\nVerify the CO2, particle and other available readings before mapping air inputs. The air page is conditional on those inputs; a temperature-only setup does not automatically gain air-quality measurements.\n\n## Setup references\n\n- [Ruuvi BLE setup — Home Assistant](https://www.home-assistant.io/integrations/ruuvitag_ble/)\n\nThese upstream instructions may evolve; the component versions and pinned source above record the DomoSenso scope.",
@@ -2521,7 +2629,7 @@
       "compatibility": [
         {
           "id": "climate-air",
-          "version": "0.4.0"
+          "version": "0.4.1"
         }
       ],
       "body": "## Pair with the hub\n\nThe documented setup uses a Tapo H200 hub. Pair the sensor with its hub, then configure the TP-Link/Tapo integration in Home Assistant.\n\n## Verify readings\n\nConfirm fresh temperature and humidity entities. Map them into the climate-air inputs and, if desired, Ramka’s climate page. No custom wiring is required for this sensor setup. Follow the model’s manufacturer instructions for battery installation and placement.\n\n## Setup references\n\n- [TP-Link Smart Home and hub-attached sensors — Home Assistant](https://www.home-assistant.io/integrations/tplink/)\n\nThese upstream instructions may evolve; the component versions and pinned source above record the DomoSenso scope.",

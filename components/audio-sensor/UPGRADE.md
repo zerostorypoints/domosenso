@@ -3,7 +3,7 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
-## 0.6.0 (2026-12-12): several boards in one area (SPEC-080), sound map switches
+## 0.6.0 (2026-12-12): several boards in one area (SPEC-080), sound map switches, per-band calibration (SPEC-082 1b)
 
 `input_boolean.<id_prefix>_sound_map_left_out` (per board, off) leaves a board out of the floor
 plan's sound maps; the offset sensor carries it as attribute `left_out`.
@@ -11,6 +11,18 @@ plan's sound maps; the offset sensor carries it as attribute `left_out`.
 rate while a sound map is watched (the media screen's Sound map view sets it) and back to normal
 10 s after. Both are additive.
 
+Per-band calibration offsets (SPEC-082 1b): each board gets `input_text.<id_prefix>_band_offsets`: 31 corrections in dB, one per third-octave,
+on top of its SPL offset (a band's SPL is dBFS + offset + its correction). Its offset sensor
+`sensor.<id_prefix>_spl_offset`, and `sensor.music_spl_offset` for the music board, carry them as
+the attribute `band_offsets` (31 numbers; 31 zeros while the helper is empty). The ambient wave
+card adds them to a spectrum whose `offset` is such an entity, so the Ramka's spectrum uses them
+without a change. Additive: an empty helper changes nothing.
+
+Calibration, what a home does:
+
+- Nothing to keep things as they are. To fill the helpers, calibrate with the measuring tool
+  (`measure/room_measure.py calibrate ... --apply`, or `apply calibration.json --meter-spl <dB>
+  --write` for a relative run): it writes the band offsets with the SPL offset.
 
 A board may name itself with `label`; several boards can then share a Home Assistant area. The
 select's options, `sensor.music_source`'s state and the helper names use the label, which defaults

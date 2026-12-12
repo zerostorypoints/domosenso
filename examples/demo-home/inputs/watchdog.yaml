@@ -1,0 +1,16 @@
+# The watchdog (SPEC-079). Every input is optional; these are the demo home's choices.
+every: 60
+silent:
+  after: 6
+  rules:
+    - {integration: xiaomi_ble, device_class: battery, after: 26}   # read over GATT once a day
+unavailable_after: 6
+battery_below: 15
+ignore:
+  - {integration: mobile_app}
+  - {entity: "binary_sensor.*_update_available"}
+watch:
+  - entity: binary_sensor.ble_receiver_scanning
+    ok: "on"
+    after: 10
+    label: The BLE receiver is not scanning

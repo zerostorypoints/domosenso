@@ -67,7 +67,6 @@ history:
 recorder:
 logbook:
 lovelace:
-  mode: storage
 ''')
 
     def push_floorplan(self):

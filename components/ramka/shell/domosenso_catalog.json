@@ -121,6 +121,35 @@
    "notices": [],
    "page": true
   },
+  "watchdog": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "watchdog.silent",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.unavailable",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.battery_low",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.watched",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
+   "page": true
+  },
   "weather": {
    "notices": [
     {

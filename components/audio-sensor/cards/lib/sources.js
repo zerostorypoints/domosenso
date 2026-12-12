@@ -53,7 +53,9 @@ export function readSource(source, hass) {
     return { error: "count", count: list.length, updated, unit };
   }
   // The third-octave axis is levels in dB; the device's CSV sensor carries no unit of its own.
-  return { values: list.map((v) => shift(v, offset)), updated, unit: unit ?? "dB" };
+  // SPEC-082 1b: each band's own correction on top of the offset, when the options carry them.
+  const bands = Array.isArray(source.band_offsets) && source.band_offsets.length === list.length ? source.band_offsets : null;
+  return { values: list.map((v, i) => shift(v, offset + (bands ? bands[i] : 0))), updated, unit: unit ?? "dB" };
 }
 
 // ---- Demo room (simulated music scenarios; labels come from translations) ----

@@ -9,7 +9,7 @@ export function componentName(id:string):string{return ({
  'awnings':'Awnings','backup':'Backups','plants':'Plant care','lights':'Lighting','media':'Connected audio',
  'weather':'Weather','calendar':'Calendar','gate-remote':'Gate remote','timers':'Timers','knob':'Knob',
  'pocket':'Pocket','roon':'Roon','floorplan':'Floorplan','ble-reception':'BLE reception',
- 'media-screen':'Media screen','music-bar':'Music bar','screen-host':'Screen Host'
+ 'media-screen':'Media screen','music-bar':'Music bar','screen-host':'Screen Host','watchdog':'Watchdog'
 } as Record<string,string>)[id]??id;}
 // Shared by the component page and its markdown version, so both name requirement fields alike.
 export const requirementLabels:Record<string,string>={recommend:'Recommended',via:'Connects through',count:'Quantity',note:'Setup note',app:'App',power:'Power',protocol:'Protocol',brand:'Brand'};
