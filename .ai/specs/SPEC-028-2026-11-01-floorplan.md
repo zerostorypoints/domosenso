@@ -1101,13 +1101,14 @@ glance).
     (hue the short way round) in 33 steps. One opacity (0.92).
   - **The speakers: lobes.** Per speaker its power pattern over angle in the bands from 400 Hz
     (`beaming`: none in the bass, most of a cardioid in the treble), weighted by `S_b`, as a closed
-    curve around the speaker; radius `3 m · clamp(2^((L − 86)/10), 0, 1)` at its peak, `L` the
-    speaker's share of those bands in dB SPL at 1 m (model). Filled with `fill` at the scheme's
+    curve around the speaker; reach in each direction `3 m · clamp(2^((L − 86)/10), 0, 1)`, `L` the room's
+    level in those bands (dB SPL) weighted by the speaker's radiation that way. Each speaker faces
+    away from the wall it stands at (the nearest wall's inward normal). Filled with `fill` at the scheme's
     fill opacity, stroked with `high`, clipped to the space. The speaker's square in `high`.
   - **The sensors: rings.** At each sensor a ring whose radius is its own level (all bands, dB SPL)
     on the same 2^((L − 94)/10) rule, `ink`; attack 40 ms, release 20 dB/s. A **hit**: the board's
-    spectral flux (sone-weighted rise over its last frames) above its own 3 s median by 2.5 times,
-    at most one per 250 ms, adds a still ring (0.7 s, fading, not moving outwards), only while the
+    rise above 400 Hz (dB summed over the bands, frame to frame) above 1.7 times its running mean
+    plus 8 dB, the board louder than 45 dB, at most one per 250 ms, adds a still ring (0.7 s, fading, not moving outwards), only while the
     **activity** is above 0.05.
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
@@ -1132,12 +1133,13 @@ glance).
 
 `soundKeys` gains `sound_colors`; a new value applies at once, as the other keys.
 
-### Library (`lib/sound.js`, pure, tested)
+### Library (pure, tested)
 
-`soundDots(polys, speakers, sensors, opts, step = 0.12)` (the lattice and `F_b` for b ≤ 12 at each
-dot and sensor); `liveLevels(fit)`; `ease(cur, target, dt, up, down)` (in dB); `dotRadius`,
-`noteCentroid`, `noteScale(low, high)` (33 OKLCH steps); `lobe(speaker, facing, S, n = 64)`;
-`activity(history)`, `hit(flux, history)`.
+`lib/sound.js`: `soundDots(polys, speakers, sensors, opts, step = 0.12)` (the lattice, `F_b` for the
+bass bands at each dot, every band at each sensor for `fitBands`, each speaker's facing) and
+`radiation(b, cos)`. `lib/live.js`: `ease(cur, target, dt, up, down)` (in dB), `dotRadius`,
+`noteCentroid`, `noteScale(low, high)` (33 OKLCH steps), `themeScheme`, `liveScheme`, `lobe(S)`,
+`ActivityMeter`, `HitMeter`.
 
 ### Tests
 
