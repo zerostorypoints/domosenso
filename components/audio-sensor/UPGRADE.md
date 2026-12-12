@@ -3,7 +3,14 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
-## Unreleased: several boards in one area (SPEC-080)
+## 0.6.0 (2026-12-12): several boards in one area (SPEC-080), sound map switches
+
+`input_boolean.<id_prefix>_sound_map_left_out` (per board, off) leaves a board out of the floor
+plan's sound maps; the offset sensor carries it as attribute `left_out`.
+`input_boolean.audio_sensor_map_watching` (always rendered) puts every board on the fast spectrum
+rate while a sound map is watched (the media screen's Sound map view sets it) and back to normal
+10 s after. Both are additive.
+
 
 A board may name itself with `label`; several boards can then share a Home Assistant area. The
 select's options, `sensor.music_source`'s state and the helper names use the label, which defaults

@@ -2,21 +2,23 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
-## Unreleased: sound maps on the Audio and media layer
+## 0.8.0 (2026-12-12): sound maps on the Audio and media layer
 
-- **Sound maps** (SPEC-028 Amendment 8): with Audio and media shown alone and an audio sensor
-  (audio-sensor) placed, the bar offers Sound level, Loudness, Room effect, Bass and Band (one
-  octave, chosen beside it), live over the sensor's room or open space. The speakers drive a room
-  model fitted to every audio sensor of the space; each sensor's marker shows its reading and its
-  residual, the legend the fit. With several layers shown, the bar says to show one alone for its
-  maps.
-- **What a home does:** add the speakers and the ceiling height to `domosenso/floorplan.json`
-  (`"speakers": [{"x": …, "y": …}], "ceiling": 2.5` on the floor) and, for a board not at 0.8 m,
-  its height (`"z": 1.2` on its point), then `floorplan push`. A `domosenso` command older than
-  this catalog refuses a plan with these keys. Calibrate each board's SPL offset against a
-  reference meter with pink noise (README, "Sound maps"); the maps need an audio-sensor whose
-  offset sensors carry the `spectrum` attribute (SPEC-080 Amendment 1) for a calibrated reading,
-  and run on the 95 dB estimate with an older one.
+- **Sound maps** (SPEC-028 Amendments 8–10): with Audio and media shown alone and audio sensors
+  (audio-sensor) placed, the bar offers Sound level, Loudness, Room effect, Bass, Band (one octave,
+  chosen beside it) and Tone, live over the sensors' room or open space, with a Live (1 s) window.
+  The map is drawn as zones: each spot takes its nearest fresh sensor's value, edges blended, far
+  corners faded; the relative maps compare with the room's median sensor. Each sensor shows its
+  reading and octave bars. A board switched off in audio-sensor's `…_sound_map_left_out` is greyed
+  and its zone goes to its neighbours. A board's per-band calibration, when its offset sensor
+  carries one, is applied band by band.
+- **Card config, additive:** `sound_map`, `sound_octave` and `sound_live` let a host card (the
+  media screen's Sound map view) set the map; the map buttons then hide.
+- **What a home does:** place the audio sensors on the plan; optionally add the speakers, the
+  ceiling height and a board's height (`"z": 1.2`) to `domosenso/floorplan.json`, then
+  `floorplan push`. A `domosenso` command older than this catalog refuses a plan with these keys.
+  Calibrate the boards (audio-sensor README) for real SPL; uncalibrated boards run on the 95 dB
+  estimate.
 
 ## 0.7.0 (SPEC-062): Household reception
 
