@@ -714,7 +714,7 @@ line between them and hatched those of them without a sensor of their own.
 
 ### Maps
 
-- The `media` layer gets five maps, shown when it is the one layer shown, live (no Now / 24 h; the
+- The `media` layer gets six maps, shown when it is the one layer shown, live (no Now / 24 h; the
   switch is hidden on them):
 
   | map (id) | what | scale |
@@ -723,8 +723,11 @@ line between them and hatched those of them without a sensor of their own.
   | **Loudness** (`loudness`) | A-weighted | 20–85 dB(A), viridis |
   | **Room effect** (`effect`) | each spot against the space's mean level, all bands | ±6 dB, diverging |
   | **Bass** (`bass`) | the same, the bands up to 160 Hz | ±10 dB, diverging |
+  | **Tone** (`tone`) | the balance of bass (to 160 Hz), mids (to 2 kHz) and treble per spot as red, green and blue: each group against the space's mean in it, minus the three's mean (±6 dB full colour), lit by the spot's level against the space's mean (−9 dB dim, +9 dB full); grey where the balance is the space's | key: three swatches |
   | **Band** (`band`) | one octave against the space's mean in that octave; a chooser of the ten octaves 31.5, 63, 125, 250, 500 Hz, 1, 2, 4, 8, 16 kHz (each the energy sum of its three third-octaves), default 125 Hz | ±10 dB, diverging |
 
+  On every sound map each audio sensor carries **ten live octave bars** under its marker (31.5 Hz to
+  16 kHz, its own reading): the space's loudest octave at full height, 40 dB below it at the foot.
   Diverging is blue–white–red. The browser remembers the map and the octave (`localStorage`, like
   the other maps).
 - **Where:** each space that holds a placed audio sensor: its room, or every room of its open space
@@ -783,6 +786,10 @@ line between them and hatched those of them without a sensor of their own.
      around each sensor, `k_i(x) = exp(−(d_i/ρ_b)²)`, `ρ_b ≈ c/(4 f_b)` (a quarter wavelength,
      c = 343 m/s), clamped to 0.5 m and to 1.5 m or the space's longest side, whichever is shorter (one board must not colour half the room): `R_b(x) = Σ k_i r_ib / (Σ k_i + 0.5)`,
      which fades to 0 away from the sensors.
+  **Owner's ruling (2026-12-12):** the sensors calibrate the model; they do not paint it. The map
+  draws the fitted model alone, `R_b = 0`, at **one opacity** over the space (steps 2 and 4 are
+  kept as functions, not drawn): a halo around each sensor read as the sound coming from the
+  sensors. A sensor's disagreement shows as its marker's residual and the legend's fit.
   3. **Field:** `dB L_b(x) = dB S_b + dB F_b(x) + R_b(x)`; each map weights and sums the bands as
      before (Z, A-weighting, the bass bands, one octave), absolute or against the space's mean.
   4. **Confidence** per cell and band: `Σ k_i / (Σ k_i + 0.5)`, times 1 (statistical), 0.8 (blend)

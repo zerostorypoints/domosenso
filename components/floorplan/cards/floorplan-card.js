@@ -73,7 +73,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, soundGrid, fieldLevels, sensorLevel, lut, paint, soundSpaces,
-  sensorWeight, fitBands, correction, OCTAVES, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
+  sensorWeight, fitBands, OCTAVES, toneLevels, paintTone, octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -120,7 +120,9 @@ const TRAFFIC_BUCKET_MS = 5000;    // the clients are read again at least this o
 const WIFI_MEMO = 8;               // Wi-Fi predictions kept: the bands, and a door or two open or closed
 const OBS_DB = 0.5;                // dB: readings closer than this to the last fit's do not fit again
 const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
-const SOUND_ALPHA = 0.86;          // the field under the plan's markers
+const SOUND_ALPHA = 0.86;
+const BAR_PX = 16;                 // an audio sensor's octave bars: their full height (screen px)
+const BAR_RANGE_DB = 40;           // and the range they show below the space's loudest octave          // the field under the plan's markers
 const SETTLED = 0.002;             // band energies within 0.2 % of the last fitted: no new fit, nothing to repaint
 const SOUND_BANDS = 31;            // third-octave bands of an audio sensor's spectrum
 const GRIDS = new Map();           // sound model grids by their inputs, for the page's lifetime
@@ -1094,6 +1096,12 @@ ${STYLE}
       const end = (v) => `${s.relative && v > 0 ? "+" : ""}${s.relative && v < 0 ? "−" : ""}${Math.abs(v)} ${s.unit}`;
       const title = `${t(h, `card.floorplan.maps.${map.cls}`)}, ${t(h, "card.floorplan.maps.sound_legend")}`
         + (s.relative ? ` (0 = ${t(h, "card.floorplan.maps.average")})` : "");
+      // The Tone map's key: bass, mids and treble in their colours.
+      const key = s.tone ? ["tone_bass", "tone_mids", "tone_treble"].map((name, i) =>
+        `<span class="tone-key" style="--tone: ${s.ramp[i]}">${esc(t(h, `card.floorplan.maps.${name}`))}</span>`).join("") : null;
+      if (key) return `<span class="legend" title="${esc(title)}">${key}`
+        + `<span class="live">${esc(this._soundLive ?? "")}</span>`
+        + `<span class="hatch"></span><span>${esc(t(h, "card.floorplan.maps.no_audio"))}</span></span>`;
       return `<span class="legend" title="${esc(title)}">`
         + `<span>${esc(end(s.lo))}</span>`
         + `<span class="scale" style="background: linear-gradient(90deg, ${s.ramp.join(", ")})"></span>`
@@ -2084,6 +2092,14 @@ ${STYLE}
     // Further roles (what else it senses) as rings in their colours, two at most.
     cat.roles.slice(1, 3).forEach((id, i) => el("circle", { class: "role-ring", r: (11 + 3 * i) * px,
       style: `stroke: ${colourOf(categoryById(id))}` }, g));
+    // An audio sensor on a sound map: its ten live octave bars under the dot (screen pixels inside).
+    if (SOUND[this._mapNow?.cls] && this._sound?.keys.has(keyOf(point))) {
+      const bars = this._soundMarks.get(keyOf(point))?.bars ?? OCTAVES.map(() => 0);
+      const box = el("g", { class: "bars", transform: `translate(0 ${fmt(30 * px)}) scale(${fmt(px)})` }, g);
+      el("rect", { class: "bars-bg", x: -16, y: -BAR_PX - 1, width: 32, height: BAR_PX + 2, rx: 2 }, box);
+      bars.forEach((v, j) => el("rect", { class: "bar", x: fmt(-15 + j * 3), width: 2.4, y: fmt(-v * BAR_PX),
+        height: fmt(v * BAR_PX) }, box));
+    }
     // Its readings where the layout put them (relative to the dot), with a leader when moved away.
     // The lamps map: a lamp that is on glows by its brightness, one that is off is grey.
     const lamp = this._mapNow?.cls === "lamps" && point.device_id && lampOf(h, this._lamps, [point.device_id, ...(point.also || [])]);
@@ -2382,10 +2398,11 @@ ${STYLE}
       });
       if (!moved) continue;
       moving = true;
-      if (room.grid) {
-        room.fit = fitBands(room.grid, room.energies, room.weights);
-        correction(room.grid, room.at, room.fit, room.corr);
-      } else room.fit = {};
+      // The sensors calibrate the model (its level per band, without the odd one out); the field is
+      // the model alone: no halo of local corrections around them (room.corr stays zero), the
+      // disagreement is each marker's residual and the legend's fit.
+      if (room.grid) room.fit = fitBands(room.grid, room.energies, room.weights);
+      else room.fit = {};
     }
     if (!moving && !this._soundDirty && view === this._soundView) return;
     this._soundDirty = false;
@@ -2394,9 +2411,10 @@ ${STYLE}
     const { s, ox, oy } = frame(this._view, rect);
     for (const room of this._sound.rooms) {
       if (!ctx || !room.grid || !room.fit) continue;
-      // The model fitted to every sensor of the space, its residuals spread around them.
-      const levels = fieldLevels(room.grid, room.fit, room.corr, weights, scale.relative, room.levels, room.confidence);
-      paint(room.grid, levels, scale, table, room.image.data, room.confidence);
+      // The model fitted to every sensor of the space, at one opacity over the whole space.
+      if (scale.tone) paintTone(room.grid, (room.tone = toneLevels(room.grid, room.fit, room.corr, room.tone)), room.image.data);
+      else paint(room.grid, fieldLevels(room.grid, room.fit, room.corr, weights, scale.relative, room.levels), scale, table,
+        room.image.data);
       room.canvas.getContext("2d")?.putImageData(room.image, 0, 0);
       // Plan metres to device pixels, as the SVG's viewBox does; the browser scales the cells smoothly.
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
@@ -2447,6 +2465,7 @@ ${STYLE}
     const h = this._hass;
     const drawn = new Map([...this.shadowRoot.querySelectorAll("g.marker")].map((g) => [g.getAttribute("data-key"), g]));
     for (const room of this._sound.rooms) {
+      const top = Math.max(...room.energies.flatMap((e) => (e ? octaveLevels(e).filter((v) => !Number.isNaN(v)) : [])));
       room.keys.forEach((key, i) => {
         if (!key) return;
         const e = room.energies[i];
@@ -2456,12 +2475,20 @@ ${STYLE}
           : `${Math.round(level)} ${scale.unit}${Number.isNaN(r) ? "" : ` · ${r < 0 ? "\u2212" : "+"}${numberText(h, Math.abs(r), 1)}`}`;
         // A reading that appears where the labels were laid out without one: lay them out again.
         if (text && !this._soundMarks.get(key)?.text) this._soundRelayout = true;
+        // Ten octave bars, the space's loudest octave at the top, BAR_RANGE_DB below it at the foot.
+        const bars = e ? octaveLevels(e).map((v) => (Number.isNaN(v) ? 0
+          : Math.max(0, Math.min(1, (v - top + BAR_RANGE_DB) / BAR_RANGE_DB)))) : OCTAVES.map(() => 0);
         // Greyed without a reading, or when it is too far off the others to join the fit.
         const off = !e || room.fit?.outlier?.[i] === 1;
-        this._soundMarks.set(key, { text, off });
+        this._soundMarks.set(key, { text, off, bars });
         const g = drawn.get(key);
         if (!g) return;
         g.classList.toggle("off-fit", off);
+        g.querySelectorAll("g.bars rect.bar").forEach((r, j) => {
+          const hgt = fmt(bars[j] * BAR_PX);
+          r.setAttribute("height", hgt);
+          r.setAttribute("y", fmt(-bars[j] * BAR_PX));
+        });
         const node = g.querySelector("text.value");
         if (node && node.textContent !== text) node.textContent = text;
       });

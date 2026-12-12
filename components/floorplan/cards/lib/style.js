@@ -23,6 +23,12 @@ export const STYLE = `
   .sound-layer[hidden] { display: none; }
   /* An audio sensor out of the fit (stale, unavailable): greyed, without a reading. */
   .marker.off-fit { opacity: 0.45; filter: grayscale(1); }
+  /* An audio sensor's live octave bars, 31.5 Hz to 16 kHz left to right. */
+  .marker .bars-bg { fill: var(--card-background-color, #1c1c1c); fill-opacity: 0.7; }
+  .marker .bars .bar { fill: var(--primary-text-color); }
+  /* The Tone map's key: a swatch per group. */
+  .legend .tone-key::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                              margin-right: 4px; background: var(--tone); vertical-align: -1px; }
   /* zoom: false: the plan stays as fitted and a finger on it scrolls the page. */
   .fixed svg { touch-action: pan-y; }
   .room { fill: var(--secondary-background-color, #f2f2f2); stroke: var(--primary-text-color);
