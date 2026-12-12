@@ -229,7 +229,10 @@ feed; Pocket does not translate them.
   per view that is on, the current one filled (a chip is a choice that shows at once, optimistic, and
   turns the screen's rotation off: a person's choice wins over the clock), then rows with switches
   (the screen, Rotation) and "Screen settings ›", a sheet of the screen's helpers as drop-down rows and
-  switches.
+  switches. With the screen's Sound map view (SPEC-067 Amendment 2) a chip "Sound map" among the
+  others, and below the views' switches a group "Sound map": Map (Room effect, Sound level, Loudness,
+  Bass, Band, Tone), Octave (shown only while the map is Band) and a Live switch, each only when its
+  helper exists.
 - Risky acts confirm in place (`lib/confirm.js`), never with a dialog: the first tap turns the button
   red and reads "Tap again to …" for 4 s; the second tap acts; otherwise it goes back. Unlock, Close
   all and sounding a siren confirm; locking and stopping a siren act at once (the safe direction).
@@ -478,6 +481,7 @@ it, or it does not go in.
 | The chip names the most severe official warning by its level and type ("Orange warning · Thunderstorm +1"), not by its headline; the forecast sheet lists every warning with its headline and until when (SPEC-056 amendment 1) | a headline is long and in the feed's language; the type fits a pill in every language, and the sheet holds the rest |
 | An official warning's colour follows its level (yellow `--warn`, orange `--orange`, red `--bad`); Met.no's strong and gale use fair and poor | the warning services' scale is known to people; Pocket's own levels stay one vocabulary |
 | A chip in Media's "On the screen" sets the screen's view and turns its rotation off (SPEC-068) | a person's choice wins over the clock; rotation is one tap away beside the chips |
+| A row may show only while another helper has a value: Screen settings' Octave only while the Sound map is Band (SPEC-067 Amendment 2) | five of the six maps have no octave: one row fewer to read, and the row appears where the choice that needs it was just made |
 | Media's views are the media screen's: Media, Lyrics, Room, Sound and Week, each only with its data (Lyrics while anything plays, to say there are none), every one but Media starting with the compact player row (SPEC-068) | richer than the screen across the room, with the basic controls a glance away on every face (the Sonos lesson: hiding them was reverted) |
 | Lyrics are translated whole, by the home's own ai_task, kept per person in Home Assistant, labelled "Machine translation" | line alignment needs the song's context; the home decides whether a local or a cloud model reads the lyrics |
 | A page is registered once (`TABS`); every list of pages is derived, and contract tests check the rest | Safety shipped without its back arrow: the shell kept its own copy of the Systems pages, the router another, the audit a third (review 2026-11-05) |

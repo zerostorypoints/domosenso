@@ -168,7 +168,7 @@ test("Screen settings: the helpers as drop-down rows and switches; a pick is sen
   const sheet = screenSheet.render(ctx, ctx.sheets.at(-1));
   const visible = [...sheet.querySelectorAll(".row")].filter((r) => !r.hidden).map((r) => text(r.querySelector(".name")));
   assert.deepEqual(visible, ["Layout", "Rotation", "Lyrics timing", "Lyrics", "Vinyl"]);
-  const timing = sheet.querySelector(".row.pick:nth-child(6) select") ?? [...sheet.querySelectorAll("select")].at(-1);
+  const timing = sheet.querySelector(".pick-lyricsOffset select");
   assert.equal(timing.options.length, 41, "-5 to 5 s in quarter seconds");
   const layout = sheet.querySelector("select");
   layout.value = "Diary";
@@ -439,4 +439,54 @@ test("Week: this week's genres from the media screen's genre hours, the largest 
   assert.deepEqual(texts(week.el, ".genres .name"), ["Electronic", "Jazz"]);
   assert.deepEqual(texts(week.el, ".genres .h"), ["6.1 h", "4.2 h"]);
   assert.equal(text(week.el.querySelector(".genres h4")), "Genres");
+});
+
+// ---- SPEC-067 Amendment 2: the media screen's Sound map ------------------------------------------
+
+const soundStates = (map = "Room effect") => ({
+  [`sensor.${P}_screen_content`]: st("Living room media", { screen_content: 1, component: "media-screen", label: "Living room media",
+    path: "/living-room-media/0", prefix: P, views: ["now_playing", "room", "listening", "sound_map"] }),
+  [`input_boolean.${P}_view_sound_map`]: st("on"),
+  [`input_select.${P}_sound_map`]: st(map, { options: ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"] }),
+  [`input_select.${P}_sound_octave`]: st("125 Hz", { options: ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"] }),
+  [`input_boolean.${P}_sound_live`]: st("off"),
+});
+const sheetOf = (ctx) => { const el = mount(ctx); el.querySelector(".screen .more").click(); return screenSheet.render(ctx, ctx.sheets.at(-1)); };
+const shownRows = (sheet) => [...sheet.querySelectorAll(".row")].filter((r) => !r.hidden).map((r) => text(r.querySelector(".name")));
+
+test("Sound map: a chip when the screen lists the view; it sets the view to Sound map", () => {
+  const ctx = ctxWith({ changes: soundStates() });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Room", "Listening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[3].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Sound map" }]);
+});
+
+test("Sound map: Screen settings gain the view's switch, the map and Live; the octave only on Band", () => {
+  let sheet = sheetOf(ctxWith({ changes: soundStates() }));
+  let rows = shownRows(sheet);
+  assert.ok(rows.includes("Sound map"), "the view's switch");
+  assert.ok(rows.includes("Map") && rows.includes("Live"));
+  assert.ok(!rows.includes("Octave"), "no octave unless Band");
+  assert.deepEqual([...sheet.querySelector(".pick-soundMap select").options].map((o) => o.textContent),
+    ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"]);
+  sheet = sheetOf(ctxWith({ changes: soundStates("Band") }));
+  rows = shownRows(sheet);
+  assert.ok(rows.includes("Octave"));
+});
+
+test("Sound map: a pick is sent at once; Live is a switch", () => {
+  const ctx = ctxWith({ changes: soundStates() });
+  const sheet = sheetOf(ctx);
+  const map = sheet.querySelector(".pick-soundMap select");
+  map.value = "Tone";
+  map.dispatchEvent(new Event("change"));
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_sound_map`, option: "Tone" }]);
+  sheet.querySelector(".soundLive .switch").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_boolean", "turn_on", { entity_id: `input_boolean.${P}_sound_live` }]);
+});
+
+test("Sound map: without its helpers no Map, Octave or Live row", () => {
+  const rows = shownRows(sheetOf(ctxWith()));
+  for (const name of ["Map", "Octave", "Live", "Sound map"]) assert.ok(!rows.includes(name), name);
 });

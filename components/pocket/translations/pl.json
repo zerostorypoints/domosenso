@@ -955,7 +955,8 @@
           "room": "Pokój",
           "sound": "Dźwięk",
           "listening": "Słuchanie",
-          "vinyl": "Winyl"
+          "vinyl": "Winyl",
+          "sound_map": "Mapa dźwięku"
         },
         "helper": {
           "layout": "Układ",
@@ -965,7 +966,10 @@
           "rotationS": "Czas każdego widoku",
           "lyricsOffset": "Synchronizacja tekstu",
           "rotation": "Zmiana widoków",
-          "grain": "Ziarno"
+          "grain": "Ziarno",
+          "soundMap": "Mapa",
+          "soundOctave": "Oktawa",
+          "soundLive": "Na żywo"
         },
         "option": {
           "sleeve": "Okładka",
@@ -981,8 +985,15 @@
           "sage": "Szałwia",
           "dusk_blue": "Wieczorny błękit",
           "rose": "Róż",
-          "lilac": "Liliowy"
-        }
+          "lilac": "Liliowy",
+          "room_effect": "Wpływ pokoju",
+          "sound_level": "Poziom dźwięku",
+          "loudness": "Głośność",
+          "bass": "Bas",
+          "band": "Pasmo",
+          "tone": "Barwa"
+        },
+        "sound": "Mapa dźwięku"
       },
       "lyrics": {
         "looking": "Szukam tekstu…",

@@ -9,7 +9,8 @@
 //       choice wins over the clock (SPEC-068 decision)
 //   render(ctx, spec) / update(el, ctx)             the sheet: every helper of the screen as a
 //       drop-down row (layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
-//       or a switch (rotation, grain, each view), each only when its helper exists
+//       or a switch (rotation, grain, each view), each only when its helper exists; then the Sound map's
+//       group (SPEC-067 Amendment 2): Map, Octave (only while the map is Band) and Live
 //
 // spec = {kind: "screen", prefix, title}
 
@@ -157,6 +158,9 @@ const SHEET_STYLE = `
 // The drop-down rows: a select's options, or an input_number's steps.
 const PICKS = ["layout", "style", "accent", "margin", "rotationS", "lyricsOffset"];
 const SWITCHES = ["rotation", "grain"];
+// The Sound map's group: its picks and its switch, below the views.
+const SOUND_PICKS = ["soundMap", "soundOctave"];
+const BAND = "Band";
 
 function stepsOf(attrs) {
   const min = Number(attrs?.min), max = Number(attrs?.max), step = Number(attrs?.step) || 1;
@@ -173,16 +177,17 @@ function numberText(ctx, value, unit) {
 
 export function render(ctx, spec) {
   const root = el("div", "scr");
-  root.innerHTML = `<style>${SHEET_STYLE}</style><h3></h3><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>`;
+  root.innerHTML = `<style>${SHEET_STYLE}</style><h3></h3><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>
+    <div class="gh sound-h"></div><div class="sound"></div>`;
   const ids = helperIds(spec.prefix);
   const parts = { ctx, spec, ids, picks: {}, switches: {}, views: {} };
-  const looks = root.querySelector(".looks");
-  for (const key of PICKS) {
-    const row = el("label", "row pick", `<span class="name"></span><select></select>`);
+  const looks = root.querySelector(".looks"), sound = root.querySelector(".sound");
+  for (const key of [...PICKS, ...SOUND_PICKS]) {
+    const row = el("label", `row pick pick-${key}`, `<span class="name"></span><select></select>`);
     const select = row.querySelector("select");
     select.addEventListener("change", () => pick(root, key, select.value));
     parts.picks[key] = { row, select, name: row.querySelector(".name") };
-    looks.append(row);
+    (SOUND_PICKS.includes(key) ? sound : looks).append(row);
     if (key === "rotationS") {
       for (const sw of SWITCHES) {
         parts.switches[sw] = switchRow(sw);
@@ -197,6 +202,9 @@ export function render(ctx, spec) {
     parts.views[view].button.addEventListener("click", () => toggle(root, parts.ctx, ids.viewSwitch(view)));
     views.append(parts.views[view].row);
   }
+  parts.switches.soundLive = switchRow("soundLive");
+  parts.switches.soundLive.button.addEventListener("click", () => toggle(root, parts.ctx, ids.soundLive));
+  sound.append(parts.switches.soundLive.row);
   root._screen = parts;
   update(root, ctx);
   return root;
@@ -220,10 +228,11 @@ export function update(root, ctx) {
   parts.ctx = ctx;
   const { t, hass } = ctx;
   setText(root.querySelector("h3"), t("card.pocket.screen.settings"));
-  for (const key of PICKS) {
+  const band = hass?.states?.[parts.ids.soundMap]?.state === BAND;
+  for (const key of [...PICKS, ...SOUND_PICKS]) {
     const entry = parts.picks[key];
     const state = hass?.states?.[parts.ids[key]];
-    entry.row.hidden = !state;
+    entry.row.hidden = !state || (key === "soundOctave" && !band);
     if (!state) continue;
     const label = t(`card.pocket.screen.helper.${key}`);
     setText(entry.name, label);
@@ -245,7 +254,7 @@ export function update(root, ctx) {
     if (entry.select.value !== value) entry.select.value = value;
     entry.select.disabled = !operable(state) || !!ctx.offline;
   }
-  for (const sw of SWITCHES) {
+  for (const sw of [...SWITCHES, "soundLive"]) {
     const state = hass?.states?.[parts.ids[sw]];
     parts.switches[sw].row.hidden = !state;
     if (state) setSwitch(ctx, parts.switches[sw], t(`card.pocket.screen.helper.${sw}`), state);
@@ -261,6 +270,9 @@ export function update(root, ctx) {
   const heading = root.querySelector(".views-h");
   heading.hidden = !anyView;
   setText(heading, t("card.pocket.screen.views"));
+  const soundHeading = root.querySelector(".sound-h");
+  soundHeading.hidden = !hass?.states?.[parts.ids.soundMap];
+  setText(soundHeading, t("card.pocket.screen.sound"));
 }
 
 // An option of the screen's helpers to its translation key: "Now playing" -> now_playing,
