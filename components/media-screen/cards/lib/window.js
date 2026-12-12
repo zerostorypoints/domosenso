@@ -56,9 +56,10 @@ export class SpectrumWindow {
 }
 
 // Live bars: the newest frame, with a peak's fall — a louder band shows at once, a quieter one comes
-// down at `fallDbS` dB a second, never under the newest frame. No frame for `staleMs`: null.
+// down at `fallDbS` dB a second, never under the newest frame. 30 dB/s (the owner, 2026-12-12, the
+// bars "lag"): at 12 a kick's bar trailed the music by most of a second. No frame for `staleMs`: null.
 export class LiveBands {
-  constructor(fallDbS = 12, staleMs = 5000) { this.fall = fallDbS; this.staleMs = staleMs; this.held = null; this.last = null; this.at = 0; }
+  constructor(fallDbS = 30, staleMs = 5000) { this.fall = fallDbS; this.staleMs = staleMs; this.held = null; this.last = null; this.at = 0; }
 
   feed(t, bands) {
     if (!Array.isArray(bands) || bands.length !== 31 || !bands.every(finite)) return;

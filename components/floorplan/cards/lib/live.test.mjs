@@ -289,3 +289,14 @@ test("the model is softened: no dot more than 6 dB under its band's mean, nodes 
   const at = (x) => pat[pts.findIndex(([px, py]) => Math.abs(px - x) < 0.06 && py < 0.1)];
   assert.ok(at(2) > 0.5, "the node is filled in part");
 });
+
+test("the speakers take a grey cover's tint as it is, not a raised colour", async () => {
+  const { notePalette, lobeColour } = await import("./live.js");
+  const field = [3, 3, 3];
+  const grey = notePalette("grey", { field });
+  const pinkGrey = toLch(lobeColour(grey, field, [194, 188, 189]));
+  assert.ok(pinkGrey.C < 0.04, `chroma ${pinkGrey.C}`);
+  assert.ok(pinkGrey.L > toLch(grey[32]).L + 0.15, "lighter than the lightest dot");
+  const blue = toLch(lobeColour(grey, field, [40, 90, 200]));
+  assert.ok(Math.abs(blue.h - toLch([40, 90, 200]).h) < 3 && blue.C > 0.1);
+});

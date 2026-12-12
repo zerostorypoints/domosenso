@@ -212,7 +212,7 @@ export function notePalette(kind, scheme, steps = 33) {
   if (kind === "cover") return noteScale(scheme.low, scheme.high, steps);
   return Array.from({ length: steps }, (_, i) => {
     const t = steps > 1 ? i / (steps - 1) : 0;
-    if (kind === "grey") return fromLch({ L: dark ? 0.42 + 0.5 * t : 0.72 - 0.47 * t, C: 0, h: 0 });
+    if (kind === "grey") return fromLch({ L: dark ? 0.32 + 0.46 * t : 0.8 - 0.42 * t, C: 0, h: 0 });
     const x = t * (FIXED.length - 1);
     const k = Math.min(FIXED.length - 2, Math.floor(x));
     const f = x - k;
@@ -230,9 +230,16 @@ export function notePalette(kind, scheme, steps = 33) {
 export function lobeColour(notes, field, tint) {
   const mid = toLch(notes[notes.length >> 1]);
   const light = toLch(field).L > 0.6;
-  // Grey notes leave the speakers the cover's tint (its hue, readable on the field).
-  const h = mid.C < 0.03 && tint ? toLch(tint).h : mid.h + 180;
-  return fromLch({ L: light ? 0.5 : 0.72, C: 0.17, h });
+  // Grey notes leave the speakers the cover's tint as the cover has it: its hue and its own chroma,
+  // only its lightness moved to read on the field (the owner, 2026-12-12: a grey-pink cover gave red
+  // lobes when the chroma was raised). A cover with no colour gives white speakers on a dark field,
+  // black on a light one, which the grey dots (kept off both ends) leave apart.
+  if (mid.C < 0.03 && tint) {
+    const t = toLch(tint);
+    if (t.C < 0.04) return fromLch({ L: light ? 0.2 : 0.97, C: 0, h: 0 });
+    return fromLch({ L: light ? 0.5 : 0.75, C: t.C, h: t.h });
+  }
+  return fromLch({ L: light ? 0.5 : 0.72, C: 0.17, h: mid.h + 180 });
 }
 
 // The notes' colours kept readable on the field: each at least `minL` apart from it in OKLCH

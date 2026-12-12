@@ -1148,7 +1148,11 @@ glance).
   every dot visible (its software raster, not the script: 4 ms of script a frame), and the half-circles
   were hard to see. The dots are filled as one path per colour, the Live map paints at most 30 times a
   second, and each speaker's reach has a faint wash (alpha 0.14) and a two-tone edge: a 7 px rim in the
-  text colour under a 3.5 px line in the speakers' colour. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  text colour under a 3.5 px line in the speakers' colour. **Ninth look (2026-12-12):** a near-grey cover (#c2bcbd) gave red speakers
+  because the tint's chroma was raised to 0.17. The speakers now take the tint as it is (its hue and
+  chroma, lightness moved to read on the field); a tint under 0.04 chroma gives white speakers on a dark
+  field, black on a light one, and the grey dots stay off both ends (OKLCH lightness 0.32–0.78 on dark,
+  0.8–0.38 on light). The media screen's live bars fall at 30 dB/s (was 12). The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
