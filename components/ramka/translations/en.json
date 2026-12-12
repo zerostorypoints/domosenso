@@ -1068,7 +1068,7 @@
       "hidden_title": "Hidden",
       "quiet_title": "Quiet",
       "until": "until {time}",
-      "until_end": "Hidden until it ends",
+      "until_end": "Hidden until the problem clears",
       "stale": "data out of date",
       "respond_failed": "Answer not sent",
       "respond_timeout": "No answer from the notices hub"

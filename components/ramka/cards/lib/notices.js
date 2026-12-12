@@ -28,6 +28,7 @@
 //   ladder(ctx) -> {alarm, banner, pill}                the active hub items by level, in the hub's order
 //   canRestore(ctx) -> boolean                          the hub offers `restore` (hub 0.1.0 does not)
 //   weatherPlace(ctx) -> "legacy"|"beside"|"replaced"   where the weather cards stand next to the notices
+//   KIND_ICONS                                          {kind: mdi icon}, one for every kind of the catalog
 //
 //   Item = {key, icon, label, title, body, reasons, page, sheet, since, stale, until, cls, notice}
 //          label: the short text (the pill's); title: the full one (the centre's line); reasons: the
@@ -45,8 +46,10 @@ const GONE = new Set(["unknown", "unavailable"]);
 const RETRY_MS = 60000;
 
 // The kinds of SPEC-078 keep the icons of the attention items they stand for: the index has no icon
-// per kind. Any other notice: its own `icon`, else one by severity.
-const KIND_ICONS = {
+// per kind. The watchdog's kinds (SPEC-079) have none to keep and get one each. Any other notice: its
+// own `icon`, else one by severity. Every kind a catalog component declares is listed here
+// (notices.test.mjs checks it against the components' notices.yaml).
+export const KIND_ICONS = Object.freeze({
   "climate-air.co2_high": "mdi:molecule-co2",
   "plants.dry": "mdi:watering-can",
   "weather.warning": "mdi:weather-windy",
@@ -54,7 +57,11 @@ const KIND_ICONS = {
   "ramka.charger": "mdi:battery-alert",
   "ramka.contact_open": "mdi:door-open",
   "ramka.dishwasher_rinse_aid": "mdi:dishwasher-alert",
-};
+  "watchdog.silent": "mdi:timer-sand",
+  "watchdog.unavailable": "mdi:lan-disconnect",
+  "watchdog.battery_low": "mdi:battery-alert-variant-outline",
+  "watchdog.watched": "mdi:shield-alert-outline",
+});
 const SEVERITY_ICONS = { critical: "mdi:alert", warning: "mdi:alert", info: "mdi:information-outline" };
 
 // (url, version) -> {promise, value, failedAt}

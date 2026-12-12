@@ -135,3 +135,24 @@ test("whenStrings without a version neither throws, fetches nor caches", async (
   await tick();
   assert.deepEqual([fetched, calls], [1, 1]);
 });
+
+test("every kind the catalog declares has its own icon; the watchdog's are these", async () => {
+  const { readFileSync, readdirSync, existsSync } = await import("node:fs");
+  const root = new globalThis.URL("../../../", import.meta.url);
+  const declared = readdirSync(root).flatMap((dir) => {
+    const file = new globalThis.URL(`${dir}/notices.yaml`, root);
+    return existsSync(file) ? [...readFileSync(file, "utf8").matchAll(/^\s*- id: ([a-z0-9_.-]+)\s*$/gm)].map((m) => m[1]) : [];
+  });
+  assert.ok(declared.includes("watchdog.silent") && declared.includes("plants.dry"), declared.join(" "));
+  assert.deepEqual(declared.filter((kind) => !lib.KIND_ICONS[kind]), [], "kinds without an icon");
+  assert.deepEqual(Object.keys(lib.KIND_ICONS).filter((kind) => !declared.includes(kind)), [], "icons of no declared kind");
+  assert.deepEqual(Object.fromEntries(Object.entries(lib.KIND_ICONS).filter(([kind]) => kind.startsWith("watchdog."))), {
+    "watchdog.silent": "mdi:timer-sand",
+    "watchdog.unavailable": "mdi:lan-disconnect",
+    "watchdog.battery_low": "mdi:battery-alert-variant-outline",
+    "watchdog.watched": "mdi:shield-alert-outline",
+  });
+  await load();
+  const items = centreParts(ctxOf([n("watchdog.battery_low/device:sensor.hall_battery", "glance")])).active;
+  assert.equal(items[0].icon, "mdi:battery-alert-variant-outline");
+});

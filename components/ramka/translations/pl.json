@@ -1068,7 +1068,7 @@
       "hidden_title": "Ukryte",
       "quiet_title": "Ciche",
       "until": "do {time}",
-      "until_end": "Ukryte, dopóki nie minie",
+      "until_end": "Ukryte, dopóki problem nie ustąpi",
       "stale": "dane nieaktualne",
       "respond_failed": "Nie wysłano odpowiedzi",
       "respond_timeout": "Brak odpowiedzi systemu powiadomień"
