@@ -81,7 +81,7 @@ import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, pain
   octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale,
   soundDots, fitBands, LIVE_BASS, THIRD_OCTAVE } from "./lib/sound.js";
 import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
-  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M } from "./lib/live.js";
+  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -2561,7 +2561,7 @@ ${STYLE}
       // The room: the bass dots. Radius by loudness, colour by note, one opacity.
       if (live.dots) {
         const { points, pattern, n, step } = live.dots;
-        const rMax = step / 2;
+        const rMax = step * DOT_MAX;
         const floor = 0.35 * px;
         const e = new Float64Array(LIVE_BASS);
         ctx.globalAlpha = LIVE_DOT_ALPHA;

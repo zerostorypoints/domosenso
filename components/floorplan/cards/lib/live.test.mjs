@@ -39,6 +39,9 @@ test("each bass band's pattern averages 1 over the dots, and the sensors have ev
   assert.equal(soundDots([ROOM], [], SENSORS), null);
   // speakers against the y = 0 wall face +y, into the room
   d.facings.forEach(([fx, fy]) => assert.ok(Math.abs(fx) < 1e-9 && Math.abs(fy - 1) < 1e-9));
+  // a pair near the side walls still faces the listener, not each other
+  const side = soundDots([ROOM], [[0.3, 1], [5.7, 1]], SENSORS, { height: 2.5 });
+  side.facings.forEach(([fx, fy]) => assert.ok(Math.abs(fx) < 1e-9 && fy > 0.99, `${fx},${fy}`));
 });
 
 test("ease reaches 63 % of a step (in dB) in its time constant, rising and falling", () => {

@@ -16,7 +16,7 @@ export const dbOf = (e) => 10 * Math.log10(e + 1e-20);
 
 // Seconds to 63 % of a step, rising and falling, per layer; reduced motion: 3 s both ways.
 export const BALLISTICS = {
-  dots: { up: 0.35, down: 1.2 },
+  dots: { up: 0.25, down: 1.0 },
   lobes: { up: 0.12, down: 0.5 },
   rings: { up: 0.04, fall: 20 },        // fall in dB a second
   reduced: { up: 3, down: 3 },
@@ -45,9 +45,14 @@ export const dotRadius = (e, rMax, full = DOT_FULL_DB) => rMax * share(dbOf(e), 
 // the way, a quiet verse and a loud chorus ended the same size (an AGC erases dynamics); followed
 // 60 %, a living room at 66 dB shows dots of about 0.4 of the step and a drop at 88 dB of 0.8. A
 // sudden loud passage fills the dots at once and the scale catches up over seconds.
+// Dots follow 70 % less 3 dB (the owner, 2026-12-12, from the sofa: the bass did not show on the
+// dots): a room at 61 dB shows dots of about 0.55 of their largest, 73 dB about 0.75.
 export const SCALE = { tau: 8, follow: 0.6, floor: 50,
-  dots: { at: 94, over: 0 }, lobes: { at: 86, over: 0 }, rings: { at: 92, over: 0 } };
-export const fullAt = (layer, ref) => SCALE[layer].at + SCALE.follow * (ref - SCALE[layer].at) + SCALE[layer].over;
+  dots: { at: 94, over: -3, follow: 0.7 }, lobes: { at: 86, over: 0 }, rings: { at: 92, over: 0 } };
+export const fullAt = (layer, ref) => SCALE[layer].at + (SCALE[layer].follow ?? SCALE.follow) * (ref - SCALE[layer].at) + SCALE[layer].over;
+// The largest dot's radius as a share of the lattice step: larger than half, so a loud spot's dots
+// merge into one patch that reads from the sofa (2–3 m from a 1920 px bar the 12 cm step is 8 px).
+export const DOT_MAX = 0.8;
 export class Reference {
   constructor(tau = SCALE.tau, floor = SCALE.floor) {
     this.tau = tau;

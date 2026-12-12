@@ -1115,7 +1115,11 @@ glance).
   way towards the room's own level of that layer, followed over 8 s both ways and never under 50 dB.
   A living room at 66 dB then shows dots of about 0.4 of the step, a drop at 88 dB of 0.8; a sudden
   loud passage fills them at once while the scale catches up. Followed all the way, a calm verse and a
-  loud chorus ended the same size. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  loud chorus ended the same size. **Second look from the sofa (2026-12-12):** the bass did not show on the dots
+  and the speakers faced each other. The dots now follow 70 % less 3 dB (about 0.55 of their largest
+  at 61 dB, a +6 dB kick near full), rise in 0.25 s and fall in 1 s, and the largest dot is 0.8 of the
+  step (neighbours merge into a patch: 12 cm is 8 px on the bar); a stereo pair faces the listener,
+  square to the line between the speakers. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity

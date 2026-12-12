@@ -534,9 +534,20 @@ export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_
       atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, m + st);
     });
   }
-  // Each speaker faces away from the wall it stands at (the nearest wall's inward normal), so its
-  // lobe opens into the room and not along or through that wall.
-  const facings = speakers.map((s) => inwardNormal(polys, s) ?? facing);
+  // Where the speakers face. A stereo pair faces the listener: square to the line between them, on
+  // the room's side (the owner, 2026-12-12: the nearest wall's normal turned two speakers near the
+  // side walls towards each other). A single speaker faces away from the wall it stands at.
+  let pair = null;
+  if (speakers.length >= 2) {
+    const [a, b] = [speakers[0], speakers[speakers.length - 1]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len > 0.3) {
+      let n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+      if (n[0] * (centre[0] - mid[0]) + n[1] * (centre[1] - mid[1]) < 0) n = [-n[0], -n[1]];
+      pair = n;
+    }
+  }
+  const facings = speakers.map((s) => pair ?? inwardNormal(polys, s) ?? facing);
   return { step, points, pattern, atSensors, facing, facings, n };
 }
 
