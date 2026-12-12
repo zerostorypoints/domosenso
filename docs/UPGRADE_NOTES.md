@@ -3,6 +3,23 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## 2026-12-12: the minimum Home Assistant version is enforced (SPEC-081)
+
+No component changes. What a home notices in the `domosenso` command:
+
+- **`deploy --apply` refuses a Home Assistant that is too old.** `deploy --plan` prints
+  `requires-ha <id> <version> target <version>` for a component that needs a newer Home Assistant than
+  the target's, and `--apply` ends `FAIL Home Assistant too old: <id>` before anything is copied when
+  it would write that component. Update Home Assistant, or restore `domosenso.lock` and the
+  component's files from git. A component that is already there and stays as it is only prints the line.
+- **An invalid option in a component's file stops the deploy.** Home Assistant writes it only to the
+  log and leaves the entity out; the deploy used to say `check_config 0 errors`. It now ends
+  `FAIL check_config: <n> errors` and puts the backup back. The same in one of the home's own files
+  prints `warning [log] Invalid config for ...` and stops nothing.
+- `add`, `update` and `status` print `requires-ha`. They do not ask Home Assistant.
+
+Update the `domosenso` command before the components: an older one does none of this.
+
 ## Ramka NG reads the notices hub (SPEC-078, development)
 
 ramka 0.41.0 raises the Ramka's own three notices (`sensor.ramka_notices`: the tablet's charger, a

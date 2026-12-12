@@ -44,7 +44,7 @@ def home_with_ramka(tmp_path, inputs=INPUTS, manifest=MANIFEST) -> Home:
     (home.root / "domosenso").mkdir(exist_ok=True)
     (home.root / "domosenso" / "ramka.inputs.yaml").write_text(yaml.safe_dump(inputs))
     cached = home.root / CACHE_DIR / "components" / "ramka" / "0.1.1"
-    cached.mkdir(parents=True)
+    cached.mkdir(parents=True, exist_ok=True)
     (cached / "component.yaml").write_text(yaml.safe_dump(manifest))
     home.sync_inventory()
     return home

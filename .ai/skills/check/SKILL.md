@@ -26,7 +26,7 @@ The script keeps going after a failure. Its last line is `all checks passed` (ex
 | `pytest` | `N passed` | the `FAILED tests/...::name` lines, then that test's assertion |
 | `npm test` | `ℹ fail 0` | the `✖` lines of node's test runner and the assertion under each |
 | `catalog_check --strict` | `0 error(s), 0 warning(s)` | `ERROR` / `WARNING` lines; with `--strict` a translation key missing in `de` or `pl` fails too |
-| `ha-check <component>` | `fresh: 0 errors (...)` | the `error [domain]` lines; `error [log]` lines are invalid automation-blueprint instances, which `check_config` itself lets through with exit 0 |
+| `ha-check <component>` | `fresh: 0 errors (...)` | the `error [domain]` lines; `error [log]` lines are invalid automation-blueprint instances or options this Home Assistant does not know (SPEC-081), which `check_config` itself lets through with exit 0 |
 | `esphome-check <component>` | every device file `config ok` | `config FAIL <file> (see <work dir>/<file>.out)`: open that file |
 
 A single step can be rerun on its own: `uv run pytest -q tests/<file>.py`,

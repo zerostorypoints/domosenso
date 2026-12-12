@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import yaml
 
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import check_target, dev_render, inventory, notices_index, private, recorder
+from domosenso_cli import check_target, dev_render, ha_version, inventory, notices_index, private, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_short_head, is_dashboard_template, load_manifest, open_catalog, parse_spec,
     plan_outputs, sha256,
@@ -219,6 +219,8 @@ def _add_run(args: argparse.Namespace, rep: Reporter) -> int:
         commit = catalog.tag_commit(cid, version)
         component_dir = catalog.checkout(cid, version, commit)
     manifest = load_manifest(component_dir)
+    if ha_min := _ha_min(cid, manifest, rep):
+        rep.line("requires-ha", cid, ha_min)
 
     declared = home.components.get(cid)
     entry = declared or ComponentEntry(cid, home.root / "domosenso" / f"{cid}.inputs.yaml")
@@ -365,6 +367,15 @@ def _with_component(path: Path, cid: str, inputs: str) -> str:
 # --- update -----------------------------------------------------------------------------------
 
 
+def _ha_min(cid: str, manifest: dict, rep: Reporter) -> str | None:
+    """The Home Assistant version the component needs (SPEC-081): said here, enforced by `deploy`."""
+    try:
+        return ha_version.minimum(manifest)
+    except DomosensoError as exc:
+        rep.line("warning", f"ha_min not checked: {cid}: {exc}")
+        return None
+
+
 def _update_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("id", metavar="<id>", help="the component to move")
     parser.add_argument("--to", metavar="<version>", help="the version to move to (default: the newest tag)")
@@ -400,6 +411,10 @@ def _update_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"{cid}: {target} is older than the locked {locked.version}")
     commit = catalog.tag_commit(cid, target)
     component_dir = catalog.checkout(cid, target, commit)
+    ha_min = _ha_min(cid, load_manifest(component_dir), rep)
+    before = _ha_min(cid, load_manifest(catalog.checkout(cid, locked.version, locked.commit)), rep)
+    if ha_min and (before is None or ha_version.key(ha_min) > ha_version.key(before)):
+        rep.line("requires-ha", cid, ha_min)
     notes = component_dir / "UPGRADE.md"
     if notes.is_file():
         try:
@@ -556,12 +571,15 @@ def _report_outside_ha(home: HomeConfig, lock: Lock, catalog, rep: Reporter) -> 
     their container services and firmware, which a human installs, and the ESPHome secrets their device
     files read that the home's secrets.yaml lacks. Only the secrets file's keys are read."""
     wanted: set[str] = set()
+    ha_mins: dict[str, str] = {}
     for cid, locked in sorted(lock.components.items()):
         try:
             manifest = load_manifest(catalog.checkout(cid, locked.version, locked.commit))
         except DomosensoError as exc:
             rep.line("unchecked", f"{cid}: {exc}")
             continue
+        if ha_min := _ha_min(cid, manifest, rep):
+            ha_mins[cid] = ha_min
         artifacts = manifest.get("artifacts") or {}
         for service in artifacts.get("services") or []:
             if not isinstance(service, dict):
@@ -574,6 +592,10 @@ def _report_outside_ha(home: HomeConfig, lock: Lock, catalog, rep: Reporter) -> 
             elif service.get("kind") == "host":  # SPEC-064: installed on another machine by its script
                 rep.line("host", cid, service["name"], f"services/{service['name']}/{service['install']}", "(manual)")
         wanted.update((artifacts.get("esphome") or {}).get("secrets") or [])
+    if ha_mins:
+        highest = max(ha_mins.values(), key=ha_version.key)
+        setters = [cid for cid, ha_min in ha_mins.items() if ha_version.key(ha_min) == ha_version.key(highest)]
+        rep.line("requires-ha", highest, ", ".join(setters))
     if wanted:
         present = _secret_keys(home.esphome_dir / "secrets.yaml")
         for key in sorted(wanted - present):

@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from domosenso_cli import cmd_deploy, deploy, inventory
-from domosenso_cli.build import sha256
+from domosenso_cli.build import CACHE_DIR, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.lock import FileRecord, Lock, LockEntry
@@ -111,6 +111,10 @@ class Home:
         }
         (self.root / "domosenso.yaml").write_text(yaml.safe_dump(declaration))
         self.lock.save(self.root)
+        for cid, entry in self.lock.components.items():  # the tag's extract, which a render leaves there
+            cached = self.root / CACHE_DIR / "components" / cid / entry.version
+            cached.mkdir(parents=True, exist_ok=True)
+            (cached / "component.yaml").write_text(yaml.safe_dump({"id": cid, "version": entry.version}))
         self.sync_inventory()
 
 
