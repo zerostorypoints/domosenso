@@ -1,6 +1,6 @@
 # SPEC-081: Measurement firmware for the PDM audio-sensor board
 
-- **Status:** draft 2026-12-12, for the maintainer's approval. No firmware code before it.
+- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): draft.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room
   (SPEC-080). The owner approved a measuring plan: a pink-noise calibration with a reference
   microphone and REW (no firmware change), then recorded sweeps, which need this firmware. The end
@@ -334,3 +334,67 @@ JSON fields. The version and the release are the maintainer's call.
 3. The measuring tool in the catalog component (proposed) or in the home: it is useful to any home
    with two boards and REW, so the catalog.
 4. 1d (DC removal moved into the worker): keep it as a bench experiment, or leave it out.
+
+Decided 2026-12-12: the owner had no preference, so the proposals stand: (1) the live `Spectrum`
+keeps the 48 kHz path; (2) 30 s; (3) the catalog; (4) 1d stays a bench experiment.
+
+## Amendment 1 (measuring without REW)
+
+- Status: draft 2026-12-12, for the owner's approval. Source: the owner, 2026-12-12: play the
+  sweep, pink noise and other signals from Home Assistant on the home's own player (UPnP, for
+  example), capture them on the boards and compare later, all in one tool, without REW.
+- **Change:** the measuring tool (Part 3) plays its stimuli itself, through a Home Assistant media
+  player, and records the reference microphone itself. REW becomes optional (a viewer: the tool can
+  still hand it impulse responses).
+
+**Playback.** Any `media_player` with `PLAY_MEDIA` (a UPnP/DLNA renderer, a streamer's own
+integration, Roon): `media_player.play_media` with `media_content_id` = the URL of a WAV that the
+tool serves from its own HTTP server on the Mac (LAN address, a free port, `Range` requests
+answered, as renderers fetch in pieces). Nothing is copied to Home Assistant. `media_player.media_stop`
+ends it, also on Ctrl-C or an error. The tool never sets the volume: the owner sets it low before
+the first run, and the tool stops playback when the reference microphone reads over
+`--max-spl` (default 90 dB SPL). Each call is a write to the home's Home Assistant (the home's
+boundaries apply).
+
+**Stimuli** (48 kHz WAV, 2 s fade-in and fade-out; the renderer may resample, inference):
+
+| stimulus | content | used by |
+|---|---|---|
+| `pink` | pink noise 20 Hz–20 kHz, −20 dBFS RMS, 30–120 s | calibration, known-source fit |
+| `sweep` | the chirps of Part 3, then a log sweep 20 Hz–20 kHz of 10–15 s per speaker, a closing chirp | impulse responses (capture firmware) |
+| `silence` | nothing played; records the floor | noise floor of the boards and the reference |
+| `tone <Hz>` | a sine, for a quick level check | checks |
+
+**Reference microphone.** A USB measurement microphone on the Mac, recorded by the tool through
+CoreAudio (`sounddevice`), with its calibration file (sensitivity line and frequency curve, the
+format the makers ship). The tool computes third-octave levels with the firmware's band edges
+(`spectrum_bands.h` ported to Python, a test keeps both equal).
+
+**Boards without the capture firmware** (works with today's firmware): the tool subscribes to each
+board's `Spectrum` over Home Assistant's websocket (read-only), and takes the energy mean per band
+over the stimulus window minus the fades. With the capture firmware, the board's WAV replaces it.
+
+**Subcommands** (replacing Part 3's table where they differ):
+
+| subcommand | does |
+|---|---|
+| `play <stimulus> --player <entity> [--seconds n]` | serves and plays one stimulus, stops it |
+| `calibrate --player <entity> --boards <device>... --reference <device> --cal <file> [--seconds 60]` | plays `pink` (and `silence` first), records the reference, averages each board's spectrum; per board: the broadband SPL offset (Z-weighted reference level minus the board's level over the same window) and 31 band offsets, with the spread across the window; writes `calibration.json` and prints them. `--apply` writes the broadband offsets to the boards' `input_number.<id_prefix>_spl_offset` (a write: only after the owner's go-ahead); band offsets wait for Part 1b's helper |
+| `sweep --player <entity> --boards <device>... [--reference ...]` | plays `sweep` while the boards capture (capture length = stimulus + a 5 s margin for the player's start delay, which is unknown and seconds long on UPnP, inference); records the reference too; then `align`, `deconvolve` (the tool's own Farina inverse filter, now primary), `report` |
+
+**Timing.** The player's start delay is not known, so nothing relies on it: the chirps align the
+boards and the reference recording alike (the reference becomes one more aligned channel, with its
+own impulse response at its spot).
+
+**Where it runs.** On the Mac the reference microphone is plugged into; it must reach Home
+Assistant and be reachable by the player on its HTTP port (macOS may ask to allow incoming
+connections once).
+
+- **Compatibility:** none; a tool, nothing rendered changes.
+- **Tests:** stimulus generation (pink: slope −3 dB per octave within 0.5 dB per third from 25 Hz
+  to 16 kHz; sweep: the inverse filter's product is a pulse); the HTTP server answers `Range`; the
+  calibration-file parser; band levels from a synthetic recording equal the firmware's maths;
+  `calibrate` end to end against a fake Home Assistant (websocket spectra, `play_media` and
+  `media_stop` called once each, `--apply` writes only with the flag); the `--max-spl` stop.
+- **Out of scope:** controlling the player's volume, DSP or input; a playback chain other than a
+  Home Assistant media player.
