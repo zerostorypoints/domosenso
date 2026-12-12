@@ -16,6 +16,8 @@ export const MAPS = {
   // Predictions, with no 24-hour figure; only the bands some access point serves are offered.
   radio: [["wifi_24", null], ["wifi_5", null], ["wifi_6", null], ["serving", null], ["confidence", null],
     ["traffic_heat", null], ["traffic_links", null]],
+  // Live sound over the rooms with an audio sensor (lib/sound.js); no 24-hour figure.
+  media: [["spl", null], ["loudness", null], ["effect", null], ["bass", null], ["band", null], ["tone", null]],
 };
 
 // The band of a Wi-Fi map (a map id is a translation key: no dot in it).

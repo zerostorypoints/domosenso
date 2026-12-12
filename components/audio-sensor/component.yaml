@@ -160,6 +160,8 @@ provides:                                 # contract surface; placeholders in <>
     # them to the selected board's Spectrum rate select.
     - {id: "input_select.audio_sensor_music_spectrum_rate", stability: stable, note: "always rendered; options eco, normal, fast (additive-only); no initial:; a state that is no option reads as normal"}
     - {id: "input_boolean.audio_sensor_music_watching", stability: stable, note: "always rendered; on while a view shows the music visual (the Ramka sets it); no initial:"}
+    - {id: "input_boolean.<prefix>_sound_map_left_out", stability: experimental, note: "per board; on = the floor plan's sound maps leave the board out; the offset sensor carries it as `left_out`; no initial:"}
+    - {id: "input_boolean.audio_sensor_map_watching", stability: experimental, note: "always rendered; on while a sound map is watched (the Media screen's Sound map sets it): every board fast, back to normal 10 s after; no initial:"}
     - {id: "automation.audio_sensor_music_spectrum_rate", unique_id: audio_sensor_music_spectrum_rate, stability: additive-only, note: "sets the selected board's Spectrum rate to the choice, fast only while watching is on (else normal, 10 s after watching turns off); re-applies on HA start, a source change and any change of the board's select, its 60 min timeout included; the board a source change leaves goes back to normal"}
 
     # SPEC-043: the music strip, rendered only when a board has `strip:`. A home without a strip

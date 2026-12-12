@@ -955,7 +955,8 @@
           "room": "Room",
           "sound": "Sound",
           "listening": "Listening",
-          "vinyl": "Vinyl"
+          "vinyl": "Vinyl",
+          "sound_map": "Sound map"
         },
         "helper": {
           "layout": "Layout",
@@ -965,7 +966,10 @@
           "rotationS": "Each view in rotation",
           "lyricsOffset": "Lyrics timing",
           "rotation": "Rotation",
-          "grain": "Grain"
+          "grain": "Grain",
+          "soundMap": "Map",
+          "soundOctave": "Octave",
+          "soundLive": "Live"
         },
         "option": {
           "sleeve": "Sleeve",
@@ -981,8 +985,16 @@
           "sage": "Sage",
           "dusk_blue": "Dusk blue",
           "rose": "Rose",
-          "lilac": "Lilac"
-        }
+          "lilac": "Lilac",
+          "room_effect": "Room effect",
+          "sound_level": "Sound level",
+          "loudness": "Loudness",
+          "bass": "Bass",
+          "band": "Band",
+          "tone": "Tone"
+        },
+        "sound": "Sound map",
+        "left_out": "Left out of the map"
       },
       "lyrics": {
         "looking": "Looking for the lyrics…",

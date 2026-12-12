@@ -168,7 +168,7 @@ test("Screen settings: the helpers as drop-down rows and switches; a pick is sen
   const sheet = screenSheet.render(ctx, ctx.sheets.at(-1));
   const visible = [...sheet.querySelectorAll(".row")].filter((r) => !r.hidden).map((r) => text(r.querySelector(".name")));
   assert.deepEqual(visible, ["Layout", "Rotation", "Lyrics timing", "Lyrics", "Vinyl"]);
-  const timing = sheet.querySelector(".row.pick:nth-child(6) select") ?? [...sheet.querySelectorAll("select")].at(-1);
+  const timing = sheet.querySelector(".pick-lyricsOffset select");
   assert.equal(timing.options.length, 41, "-5 to 5 s in quarter seconds");
   const layout = sheet.querySelector("select");
   layout.value = "Diary";
@@ -439,4 +439,122 @@ test("Week: this week's genres from the media screen's genre hours, the largest 
   assert.deepEqual(texts(week.el, ".genres .name"), ["Electronic", "Jazz"]);
   assert.deepEqual(texts(week.el, ".genres .h"), ["6.1 h", "4.2 h"]);
   assert.equal(text(week.el.querySelector(".genres h4")), "Genres");
+});
+
+// ---- SPEC-067 Amendment 2: the media screen's Sound map ------------------------------------------
+
+const soundStates = (map = "Room effect") => ({
+  [`sensor.${P}_screen_content`]: st("Living room media", { screen_content: 1, component: "media-screen", label: "Living room media",
+    path: "/living-room-media/0", prefix: P, views: ["now_playing", "room", "listening", "sound_map"] }),
+  [`input_boolean.${P}_view_sound_map`]: st("on"),
+  [`input_select.${P}_sound_map`]: st(map, { options: ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"] }),
+  [`input_select.${P}_sound_octave`]: st("125 Hz", { options: ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"] }),
+  [`input_boolean.${P}_sound_live`]: st("off"),
+});
+const sheetOf = (ctx) => { const el = mount(ctx); el.querySelector(".screen .more").click(); return screenSheet.render(ctx, ctx.sheets.at(-1)); };
+const shownRows = (sheet) => [...sheet.querySelectorAll(".row")].filter((r) => !r.hidden).map((r) => text(r.querySelector(".name")));
+
+test("Sound map: a chip when the screen lists the view; it sets the view to Sound map", () => {
+  const ctx = ctxWith({ changes: soundStates() });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Room", "Listening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[3].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Sound map" }]);
+});
+
+test("Sound map: Screen settings gain the view's switch, the map and Live; the octave only on Band", () => {
+  let sheet = sheetOf(ctxWith({ changes: soundStates() }));
+  let rows = shownRows(sheet);
+  assert.ok(rows.includes("Sound map"), "the view's switch");
+  assert.ok(rows.includes("Map") && rows.includes("Live"));
+  assert.ok(!rows.includes("Octave"), "no octave unless Band");
+  assert.deepEqual([...sheet.querySelector(".pick-soundMap select").options].map((o) => o.textContent),
+    ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"]);
+  sheet = sheetOf(ctxWith({ changes: soundStates("Band") }));
+  rows = shownRows(sheet);
+  assert.ok(rows.includes("Octave"));
+});
+
+test("Sound map: a pick is sent at once; Live is a switch", () => {
+  const ctx = ctxWith({ changes: soundStates() });
+  const sheet = sheetOf(ctx);
+  const map = sheet.querySelector(".pick-soundMap select");
+  map.value = "Tone";
+  map.dispatchEvent(new Event("change"));
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_sound_map`, option: "Tone" }]);
+  sheet.querySelector(".soundLive .switch").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_boolean", "turn_on", { entity_id: `input_boolean.${P}_sound_live` }]);
+});
+
+test("Sound map: without its helpers no Map, Octave or Live row", () => {
+  const rows = shownRows(sheetOf(ctxWith()));
+  for (const name of ["Map", "Octave", "Live", "Sound map"]) assert.ok(!rows.includes(name), name);
+});
+
+test("Sound map: Screen settings list each audio board's 'left out' switch; a tap sends at once", () => {
+  const boards = {
+    "input_boolean.lr_centre_sound_map_left_out": st("off", { friendly_name: "Living room · centre left out of sound maps" }),
+    "input_boolean.lr_back_sound_map_left_out": st("on", { friendly_name: "Living room · back left out of sound maps" }),
+  };
+  const ctx = ctxWith({ changes: { ...soundStates(), ...boards } });
+  const sheet = sheetOf(ctx);
+  assert.equal(text(sheet.querySelector(".left-h")), "Left out of the map");
+  const rows = [...sheet.querySelectorAll(".left .row")];
+  assert.deepEqual(rows.map((r) => text(r.querySelector(".name"))), ["Living room · back", "Living room · centre"]);
+  assert.equal(rows[0].querySelector(".switch").getAttribute("aria-checked"), "true");
+  rows[1].querySelector(".switch").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_boolean", "turn_on", { entity_id: "input_boolean.lr_centre_sound_map_left_out" }]);
+});
+
+test("Sound map: no 'left out' list without the Sound map or without boards", () => {
+  const boards = { "input_boolean.lr_centre_sound_map_left_out": st("off", { friendly_name: "Living room · centre left out of sound maps" }) };
+  assert.ok(sheetOf(ctxWith({ changes: boards })).querySelector(".left-h").hidden);
+  assert.ok(sheetOf(ctxWith({ changes: soundStates() })).querySelector(".left-h").hidden);
+});
+
+// ---- The Sound map's own rows under the view chips (the maintainer, 2026-12-12: "too deep") --------
+
+const onSoundMap = (map = "Room effect", extra = {}) => ({ ...soundStates(map), [`input_select.${P}_view`]: st("Sound map",
+  { options: ["Now playing", "Lyrics", "Room", "Sound", "Listening", "Sound map", "Vinyl"] }), ...extra });
+
+test("On the screen: while the screen shows the Sound map, its Map chips and Live sit under the view chips", () => {
+  const el = mount(ctxWith({ changes: onSoundMap() }));
+  const box = el.querySelector(".screen .soundmap");
+  assert.ok(box && !box.hidden, "the Sound map's rows");
+  assert.deepEqual(texts(box, ".sm-map .chip"), ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"]);
+  assert.equal(box.querySelector(".sm-map .chip[aria-pressed=true]").textContent, "Room effect");
+  assert.ok(box.querySelector(".sm-octave").hidden, "no octaves unless Band");
+  assert.ok(!box.querySelector(".sw-live").hidden);
+});
+
+test("On the screen: another view hides the Sound map's rows", () => {
+  const el = mount(ctxWith({ changes: { ...soundStates(), [`input_select.${P}_view`]: st("Room") } }));
+  assert.ok(el.querySelector(".screen .soundmap").hidden);
+});
+
+test("On the screen: a map chip sets the map at once and leaves the view; on Band the octaves show", () => {
+  const ctx = ctxWith({ changes: onSoundMap() });
+  const el = mount(ctx);
+  const chips = el.querySelectorAll(".screen .sm-map .chip");
+  chips[5].click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_sound_map`, option: "Tone" }]);
+  assert.equal(el.querySelector(".screen .sm-map .chip[aria-pressed=true]").textContent, "Tone", "optimistic");
+  const band = mount(ctxWith({ changes: onSoundMap("Band") }));
+  const octaves = band.querySelector(".screen .sm-octave");
+  assert.ok(!octaves.hidden);
+  assert.deepEqual(texts(octaves, ".chip"), ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]);
+});
+
+test("On the screen: an octave chip and the Live switch send at once", () => {
+  const ctx = ctxWith({ changes: onSoundMap("Band") });
+  const el = mount(ctx);
+  el.querySelectorAll(".screen .sm-octave .chip")[1].click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_sound_octave`, option: "63 Hz" }]);
+  el.querySelector(".screen .sw-live .switch").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_boolean", "turn_on", { entity_id: `input_boolean.${P}_sound_live` }]);
+});
+
+test("On the screen: no Sound map rows without its helpers", () => {
+  const el = mount(ctxWith({ changes: { [`input_select.${P}_view`]: st("Sound map") } }));
+  assert.ok(el.querySelector(".screen .soundmap")?.hidden ?? true);
 });

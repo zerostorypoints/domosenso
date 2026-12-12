@@ -1031,7 +1031,17 @@
       "details": "Szczegóły",
       "plant": "{plant}: podlej",
       "contact": "{name} otwarte ponad {minutes} min",
-      "dishwasher": "Naczynia gotowe, mało nabłyszczacza"
+      "dishwasher": "Naczynia gotowe, mało nabłyszczacza",
+      "centre": "Powiadomienia",
+      "later": "Później",
+      "dismiss": "Odrzuć",
+      "hidden_title": "Ukryte",
+      "quiet_title": "Ciche",
+      "until": "do {time}",
+      "until_end": "Ukryte, dopóki nie minie",
+      "stale": "dane nieaktualne",
+      "respond_failed": "Nie wysłano odpowiedzi",
+      "respond_timeout": "Brak odpowiedzi systemu powiadomień"
     },
     "ambient": {
       "controls": "Kontrolki",
@@ -1340,6 +1350,23 @@
           "Która godzina?"
         ]
       }
+    }
+  },
+  "notice": {
+    "charger": {
+      "title": "Tablet się nie ładuje",
+      "body": "Od 30 minut tablet nie ma podłączonej ładowarki albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
+      "short": "Ładowarka, {battery} %"
+    },
+    "contact_open": {
+      "title": "Otwarte: {name}",
+      "body": "{name}: otwarte od ponad {minutes} min.",
+      "short": "Otwarte: {name}"
+    },
+    "dishwasher_rinse_aid": {
+      "title": "Mało nabłyszczacza",
+      "body": "Naczynia są gotowe, a w zmywarce jest mało nabłyszczacza. Uzupełnij go.",
+      "short": "Mało nabłyszczacza"
     }
   }
 }

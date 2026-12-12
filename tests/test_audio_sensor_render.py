@@ -1057,3 +1057,84 @@ def test_pdm_null_gain_strip_are_absent_and_ha_output_unchanged(tmp_path):
     pdm = {**base, 'board': 'esp32-s3-im73d122', 'oled': True, 'mic_gain': None, 'strip': None}
     assert render_text(tmp_path, {'sensors': [pdm]}) == render_text(tmp_path, {'sensors': [base]})
     assert 'mic_gain:' not in _device_files([pdm])['audio-sensor-office.yaml']
+
+
+# ---- Every board fast while a sound map is watched (SPEC-067 Amendment 2, 2026-12-12) ----------------
+
+MAP = "input_boolean.audio_sensor_map_watching"
+
+
+def map_automation(package) -> dict:
+    return next(a for a in package["automation"] if a["id"] == "audio_sensor_map_spectrum_rate")
+
+
+def map_calls(package, states_by_id) -> list:
+    """The select_option calls of the map automation's for-each, run with stub states."""
+    actions = map_automation(package)["actions"]
+    context = {}
+    for name, template in actions[0]["variables"].items():
+        context[name] = run_template(template, states_by_id, **context)
+    loop = actions[1]["repeat"]
+    calls = []
+    for board in loop["for_each"]:
+        step = loop["sequence"][0]
+        ctx = {**context, "repeat": {"item": board}}
+        if all(run_template(c["value_template"], states_by_id, **ctx) == "True" for c in step["if"]):
+            inner = step["then"][0]
+            calls.append((run_template(inner["target"]["entity_id"], states_by_id, **ctx),
+                          run_template(inner["data"]["option"], states_by_id, **ctx)))
+    return calls
+
+
+def test_map_watching_flag_has_no_initial(demo):
+    assert "initial" not in demo["input_boolean"]["audio_sensor_map_watching"]
+
+
+def test_map_watching_puts_the_music_board_on_fast_whatever_the_choice(demo):
+    option = rate_automation(demo)["actions"][0]["variables"]["option"]
+    for choice, watching, sound_map, expected in (
+        ("normal", "off", "on", "fast"), ("eco", "off", "on", "fast"), ("fast", "off", "off", "normal"),
+        ("normal", "off", "off", "normal"),
+    ):
+        assert run_template(option, {RATE: choice, WATCHING: watching, MAP: sound_map}) == expected
+    triggers = rate_automation(demo)["triggers"]
+    assert any(t.get("entity_id") == MAP and t.get("to") == "on" for t in triggers)
+    assert any(t.get("entity_id") == MAP and t.get("to") == "off" and t.get("for") == {"seconds": 10} for t in triggers)
+    # A source change while the map is watched leaves the old board fast: the map still reads it.
+    states = {RATE: "normal", WATCHING: "off", MAP: "on", SELECT: "Kids' room", LIVING_RATE: "fast", KIDS_RATE: "normal"}
+    assert rate_calls(demo, states, {"id": "source", "from_state": {"state": "Living room"}})[0] == (LIVING_RATE, "fast")
+
+
+def test_map_watching_puts_every_other_board_on_fast_and_back(demo):
+    automation = map_automation(demo)
+    assert automation["mode"] == "queued"
+    triggers = automation["triggers"]
+    assert any(t.get("entity_id") == MAP and t.get("to") == "on" for t in triggers)
+    assert any(t.get("entity_id") == MAP and t.get("to") == "off" and t.get("for") == {"seconds": 10} for t in triggers)
+    assert any(t.get("trigger") == "homeassistant" for t in triggers)
+    assert any(t.get("entity_id") == SELECT for t in triggers)
+    board = next(t for t in triggers if t.get("id") == "board")
+    assert set(board["entity_id"]) == {LIVING_RATE, KIDS_RATE} and board["not_to"] == ["unavailable", "unknown"]
+    on = {MAP: "on", SELECT: "Living room", LIVING_RATE: "normal", KIDS_RATE: "normal"}
+    # The music board is the other automation's: only the kids' board here.
+    assert map_calls(demo, on) == [(KIDS_RATE, "fast")]
+    assert map_calls(demo, {**on, MAP: "off", KIDS_RATE: "fast"}) == [(KIDS_RATE, "normal")]
+    assert map_calls(demo, {**on, KIDS_RATE: "fast"}) == [], "already fast: nothing sent"
+    assert map_calls(demo, {**on, KIDS_RATE: "unavailable"}) == []
+
+
+# ---- A board left out of the sound maps by hand (the maintainer, 2026-12-12) ------------------------
+
+def test_each_board_has_a_left_out_switch_without_initial(demo):
+    for prefix in ("living_room", "kids_room"):
+        switch = demo["input_boolean"][f"{prefix}_sound_map_left_out"]
+        assert "initial" not in switch, "a fresh switch is off: the board is in the maps"
+        assert "left out of sound maps" in switch["name"]
+
+
+def test_offset_sensor_carries_the_left_out_switch(demo):
+    """floorplan finds a board's offset sensor by its `spectrum` attribute; `left_out` tells it to leave the board out."""
+    left_out = templates(demo)["audio_sensor_kids_room_spl_offset"]["attributes"]["left_out"]
+    assert evaluate(left_out, {"input_boolean.kids_room_sound_map_left_out": "on"}) == "True"
+    assert evaluate(left_out, {"input_boolean.kids_room_sound_map_left_out": "off"}) == "False"
+    assert evaluate(left_out, {}) == "False"

@@ -955,7 +955,8 @@
           "room": "Raum",
           "sound": "Klang",
           "listening": "Hören",
-          "vinyl": "Vinyl"
+          "vinyl": "Vinyl",
+          "sound_map": "Klangkarte"
         },
         "helper": {
           "layout": "Layout",
@@ -965,7 +966,10 @@
           "rotationS": "Dauer pro Ansicht",
           "lyricsOffset": "Songtext-Timing",
           "rotation": "Wechsel",
-          "grain": "Körnung"
+          "grain": "Körnung",
+          "soundMap": "Karte",
+          "soundOctave": "Oktave",
+          "soundLive": "Live"
         },
         "option": {
           "sleeve": "Hülle",
@@ -981,8 +985,16 @@
           "sage": "Salbei",
           "dusk_blue": "Abendblau",
           "rose": "Rosé",
-          "lilac": "Flieder"
-        }
+          "lilac": "Flieder",
+          "room_effect": "Raumeinfluss",
+          "sound_level": "Schallpegel",
+          "loudness": "Lautheit",
+          "bass": "Bass",
+          "band": "Oktavband",
+          "tone": "Klang"
+        },
+        "sound": "Klangkarte",
+        "left_out": "Nicht in der Karte"
       },
       "lyrics": {
         "looking": "Songtext wird gesucht …",

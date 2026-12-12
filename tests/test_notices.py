@@ -1088,7 +1088,8 @@ def test_every_declared_kind_has_an_example_that_validates():
         for example in mine:
             assert validate_notice(example, kinds) == [], example["id"]
         seen.add(kind_id)
-    assert {"climate-air.co2_high", "plants.dry", "weather.warning", "weather.wind"} <= seen
+    assert {"climate-air.co2_high", "plants.dry", "weather.warning", "weather.wind",
+            "ramka.charger", "ramka.contact_open", "ramka.dishwasher_rinse_aid"} <= seen
 
 
 def test_the_climate_air_co2_example_is_the_producers_shape():

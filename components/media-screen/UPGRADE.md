@@ -11,7 +11,8 @@ input `screen_area` names its room for a remote's automatic choice; without it a
 screen only when chosen on its settings.
 The genre lookup (0.4.0) is fixed: a streaming service's edition suffix is left out of the search
 ("Tusk (Deluxe Hi-Res Version; Deluxe Edition)" is looked up as "Tusk", and an album still unknown is tried once more without any bracket at
-its end); a compilation (each track another artist) is found by its exact
+its end); the album is preferred over a single or EP of the same name, and an album without genres
+on MusicBrainz takes its artist's; a compilation (each track another artist) is found by its exact
 title; a refused request (MusicBrainz's 503) is retried, stores nothing and is asked again every
 minute while the album plays; the cache moves to
 `sensor.<prefix>_genre_cache`, whose state is a number, so it survives a restart (the old cache

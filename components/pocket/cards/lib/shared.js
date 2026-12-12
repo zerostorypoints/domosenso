@@ -30,7 +30,8 @@ export function scanForm(hass, ids, device, isHub, entryDomains) {
     manufacturer: device?.manufacturer ?? null, model: device?.model ?? null, model_id: device?.model_id ?? null,
     entity_domains: [...new Set(ids.map((id) => id.split(".")[0]))],
     device_classes: [...new Set(ids.map((id) => hass.states?.[id]?.attributes?.device_class).filter(Boolean))],
-    entity_names: ids.map((id) => hass.entities?.[id]?.original_name).filter(Boolean),
+    // The frontend's registry (hass.entities) has the entity's name as `name`, no `original_name`.
+    entity_names: ids.map((id) => { const r = hass.entities?.[id]; return r?.original_name ?? r?.name; }).filter(Boolean),
     is_hub: isHub,
   };
 }

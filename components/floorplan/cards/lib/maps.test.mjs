@@ -10,6 +10,7 @@ test("each layer's maps and their 24-hour figures", () => {
   assert.deepEqual(MAPS.plants, [["illuminance", "max"], ["temperature", "min"], ["moisture", "min"]]);
   assert.deepEqual(MAPS.climate, [["temperature", "mean"], ["humidity", "mean"], ["carbon_dioxide", "max"]]);
   assert.deepEqual(MAPS.light, [["illuminance", "max"], ["lamps", null]]);
+  assert.deepEqual(MAPS.media, [["spl", null], ["loudness", null], ["effect", null], ["bass", null], ["band", null], ["tone", null]]);
   assert.equal(ruleOf("plants", "temperature"), "min");
   assert.equal(ruleOf("climate", "illuminance"), "mean", "a reading without a map on the layer: its mean");
 });

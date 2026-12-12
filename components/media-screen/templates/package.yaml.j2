@@ -20,6 +20,12 @@
 [%- set margin_name = name ~ ' cover margin' -%]
 [%- set lyrics_offset_name = name ~ ' lyrics timing' -%]
 [%- set views = [('now_playing', 'Now playing', 'mdi:music-box-outline'), ('lyrics', 'Lyrics', 'mdi:text-long'), ('room', 'Room', 'mdi:ear-hearing'), ('sound', 'Sound', 'mdi:waveform'), ('listening', 'Listening', 'mdi:chart-bar'), ('vinyl', 'Vinyl', 'mdi:album')] -%]
+[#- SPEC-067 Amendment 2: the Sound map, the screen's room as the floor plan's sound map, after Listening. #]
+[%- set sound_area = inputs.get('floorplan_area') -%]
+[%- if sound_area %][% set views = views[:5] + [('sound_map', 'Sound map', 'mdi:floor-plan')] + views[5:] %][% endif -%]
+[%- set sound_map_name = name ~ ' sound map mode' -%]
+[%- set sound_octave_name = name ~ ' sound map octave' -%]
+[%- set sound_live_name = name ~ ' sound map live' -%]
 [%- set room = inputs.get('room_level_sensor') -%]
 [%- set presence = inputs.get('presence_sensor') -%]
 [%- set listening_name = name ~ ' listening' -%]
@@ -29,7 +35,7 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'sound_map': 'mdi:home', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
@@ -67,13 +73,26 @@ input_select:
   [[ p ]]_view:
     name: [[ view_name | yaml ]]
     icon: mdi:view-carousel-outline
-    options: [Now playing, Lyrics, Room, Sound, Listening, Vinyl]
+    options: [[ views | map(attribute=1) | list | tojson ]]
   # SPEC-067 amendment (2026-12-06): with Black, one calm colour for the few lines; Grey keeps it
   # black and white. Warm card keeps its amber.
   [[ p ]]_accent:
     name: [[ accent_name | yaml ]]
     icon: mdi:palette-swatch-variant
     options: [Grey, Amber, Sage, Dusk blue, Rose, Lilac]
+[%- if sound_area %]
+  # SPEC-067 Amendment 2: the Sound map view's map (the floor plan's sound maps) and the Band map's octave.
+  # No initial, as the other helpers: a choice survives a restart; a new helper starts at its first
+  # option, so Room effect leads.
+  [[ p ]]_sound_map:
+    name: [[ sound_map_name | yaml ]]
+    icon: mdi:floor-plan
+    options: [Room effect, Sound level, Loudness, Bass, Band, Tone]
+  [[ p ]]_sound_octave:
+    name: [[ sound_octave_name | yaml ]]
+    icon: mdi:sine-wave
+    options: [31.5 Hz, 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz]
+[%- endif %]
 
 input_number:
   # With "From the cover": how much of the cover's colour the background keeps; 0 is black.
@@ -132,6 +151,12 @@ input_boolean:
   [[ p ]]_rotation:
     name: [[ rotation_name | yaml ]]
     icon: mdi:rotate-right
+[%- if sound_area %]
+  # SPEC-067 Amendment 2: the sound maps follow the last second instead of ten.
+  [[ p ]]_sound_live:
+    name: [[ sound_live_name | yaml ]]
+    icon: mdi:timer-play-outline
+[%- endif %]
 [%- for id, label, icon in views %]
 [%- set view_switch = name ~ ' ' ~ (label | lower) %]
   [[ p ]]_view_[[ id ]]:
@@ -361,6 +386,7 @@ automation:
             {{ t if t else album }}
           # a last try without any bracket at the end ("Graceland (Alben für die Ewigkeit)", a reissue series)
           short: "{{ title | regex_replace('\\s*[\\(\\[][^\\)\\]]*[\\)\\]]\\s*$', '') | trim }}"
+          aid: ""
           key: "{{ (artist ~ '|' ~ title) | lower }}"
           akey: "{{ ('|' ~ title) | lower }}"
           cache: "{{ state_attr('sensor.[[ p ]]_genre_cache', 'cache') or {} }}"
@@ -395,9 +421,15 @@ automation:
         then:
           - stop: MusicBrainz did not answer (nothing stored, asked again next time)
       - variables:
+          # the album before a single or an EP of the same name (Kelsey Lu's Blood is both)
           found: >-
             {% set rgs = search.content['release-groups'] if search.content is mapping else [] %}
-            {{ (rgs | selectattr('score', 'defined') | selectattr('score', 'ge', 90) | map(attribute='id') | list + [''])[0] }}
+            {% set ok = rgs | selectattr('score', 'defined') | selectattr('score', 'ge', 90) | list %}
+            {% set albums = ok | selectattr('primary-type', 'defined') | selectattr('primary-type', 'eq', 'Album') | list %}
+            {{ ((albums + ok) | map(attribute='id') | list + [''])[0] }}
+          aid: >-
+            {% set rgs = search.content['release-groups'] if search.content is mapping else [] %}
+            {% set ns = namespace(a='') %}{% for rg in rgs %}{% if ns.a == '' and rg.id == found and rg['artist-credit'] is defined %}{% set ns.a = rg['artist-credit'][0].artist.id %}{% endif %}{% endfor %}{{ ns.a }}
           keys: "{{ [key] }}"
       # A compilation names each track's own artist: then the album by its exact title alone, stored
       # for the whole album.
@@ -431,9 +463,15 @@ automation:
             then:
               - stop: MusicBrainz did not answer (nothing stored)
           - variables:
+              # the album before a single or an EP of the same name (Kelsey Lu's Blood is both)
               found: >-
                 {% set rgs = shorter.content['release-groups'] if shorter.content is mapping else [] %}
-                {{ (rgs | selectattr('score', 'defined') | selectattr('score', 'ge', 90) | map(attribute='id') | list + [''])[0] }}
+                {% set ok = rgs | selectattr('score', 'defined') | selectattr('score', 'ge', 90) | list %}
+                {% set albums = ok | selectattr('primary-type', 'defined') | selectattr('primary-type', 'eq', 'Album') | list %}
+                {{ ((albums + ok) | map(attribute='id') | list + [''])[0] }}
+              aid: >-
+                {% set rgs = shorter.content['release-groups'] if shorter.content is mapping else [] %}
+                {% set ns = namespace(a='') %}{% for rg in rgs %}{% if ns.a == '' and rg.id == found and rg['artist-credit'] is defined %}{% set ns.a = rg['artist-credit'][0].artist.id %}{% endif %}{% endfor %}{{ ns.a }}
               keys: "{{ [key] }}"
       - if: "{{ found == '' }}"
         then:
@@ -460,6 +498,19 @@ automation:
           genres: >-
             {% set g = detail.content.genres if detail is defined and detail.status == 200 and detail.content is mapping and detail.content.genres is defined else [] %}
             {{ (g | sort(attribute='count', reverse=true) | map(attribute='name') | list)[:3] }}
+      # an album without genres on MusicBrainz: the artist's genres, when it has some
+      - if: "{{ genres | count == 0 and aid != '' }}"
+        then:
+          - delay: {seconds: 1, milliseconds: 100}
+          - action: rest_command.[[ p ]]_musicbrainz
+            data:
+              url: "https://musicbrainz.org/ws/2/artist/{{ aid }}?inc=genres&fmt=json"
+            response_variable: by_artist
+            continue_on_error: true
+          - variables:
+              genres: >-
+                {% set g = by_artist.content.genres if by_artist is defined and by_artist.status == 200 and by_artist.content is mapping and by_artist.content.genres is defined else [] %}
+                {{ (g | sort(attribute='count', reverse=true) | map(attribute='name') | list)[:3] }}
       - event: [[ p ]]_genre
         event_data:
           key: "{{ key }}"
