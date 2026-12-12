@@ -237,9 +237,9 @@ function numberText(ctx, value, unit) {
 export function render(ctx, spec) {
   const root = el("div", "scr");
   root.innerHTML = `<style>${SHEET_STYLE}</style><h3></h3><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>
-    <div class="gh sound-h"></div><div class="sound"></div>`;
+    <div class="gh sound-h"></div><div class="sound"></div><div class="gh left-h"></div><div class="left"></div>`;
   const ids = helperIds(spec.prefix);
-  const parts = { ctx, spec, ids, picks: {}, switches: {}, views: {} };
+  const parts = { ctx, spec, ids, picks: {}, switches: {}, views: {}, left: new Map() };
   const looks = root.querySelector(".looks"), sound = root.querySelector(".sound");
   for (const key of [...PICKS, ...SOUND_PICKS]) {
     const row = el("label", `row pick pick-${key}`, `<span class="name"></span><select></select>`);
@@ -332,6 +332,35 @@ export function update(root, ctx) {
   const soundHeading = root.querySelector(".sound-h");
   soundHeading.hidden = !hass?.states?.[parts.ids.soundMap];
   setText(soundHeading, t("card.pocket.screen.sound"));
+  updateLeftOut(root, ctx, !soundHeading.hidden);
+}
+
+// audio-sensor's per-board switch "… left out of sound maps", one row each, by the board's name: shown
+// with the Sound map's group. A board is found by its switch's id, so a home's boards need no listing.
+const LEFT_OUT = /_sound_map_left_out$/;
+const LEFT_SUFFIX = / left out of sound maps$/i;
+
+function updateLeftOut(root, ctx, shown) {
+  const parts = root._screen;
+  const { t, hass } = ctx;
+  const ids = shown ? Object.keys(hass?.states ?? {}).filter((id) => id.startsWith("input_boolean.") && LEFT_OUT.test(id)) : [];
+  const named = ids.map((id) => [id, String(hass.states[id].attributes?.friendly_name ?? id).replace(LEFT_SUFFIX, "")])
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const heading = root.querySelector(".left-h");
+  heading.hidden = !named.length;
+  setText(heading, t("card.pocket.screen.left_out"));
+  const box = root.querySelector(".left");
+  const key = named.map(([id]) => id).join("|");
+  if (parts.leftKey !== key) {
+    parts.leftKey = key;
+    parts.left = new Map(named.map(([id]) => {
+      const entry = switchRow(`left-${id.split(".")[1]}`);
+      entry.button.addEventListener("click", () => toggle(root, parts.ctx, id));
+      return [id, entry];
+    }));
+    box.replaceChildren(...[...parts.left.values()].map((e) => e.row));
+  }
+  for (const [id, name] of named) setSwitch(ctx, parts.left.get(id), name, hass.states[id]);
 }
 
 // An option of the screen's helpers to its translation key: "Now playing" -> now_playing,

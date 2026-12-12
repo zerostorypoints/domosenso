@@ -993,7 +993,8 @@
           "band": "Band",
           "tone": "Tone"
         },
-        "sound": "Sound map"
+        "sound": "Sound map",
+        "left_out": "Left out of the map"
       },
       "lyrics": {
         "looking": "Looking for the lyrics…",

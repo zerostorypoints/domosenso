@@ -491,6 +491,27 @@ test("Sound map: without its helpers no Map, Octave or Live row", () => {
   for (const name of ["Map", "Octave", "Live", "Sound map"]) assert.ok(!rows.includes(name), name);
 });
 
+test("Sound map: Screen settings list each audio board's 'left out' switch; a tap sends at once", () => {
+  const boards = {
+    "input_boolean.lr_centre_sound_map_left_out": st("off", { friendly_name: "Living room · centre left out of sound maps" }),
+    "input_boolean.lr_back_sound_map_left_out": st("on", { friendly_name: "Living room · back left out of sound maps" }),
+  };
+  const ctx = ctxWith({ changes: { ...soundStates(), ...boards } });
+  const sheet = sheetOf(ctx);
+  assert.equal(text(sheet.querySelector(".left-h")), "Left out of the map");
+  const rows = [...sheet.querySelectorAll(".left .row")];
+  assert.deepEqual(rows.map((r) => text(r.querySelector(".name"))), ["Living room · back", "Living room · centre"]);
+  assert.equal(rows[0].querySelector(".switch").getAttribute("aria-checked"), "true");
+  rows[1].querySelector(".switch").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_boolean", "turn_on", { entity_id: "input_boolean.lr_centre_sound_map_left_out" }]);
+});
+
+test("Sound map: no 'left out' list without the Sound map or without boards", () => {
+  const boards = { "input_boolean.lr_centre_sound_map_left_out": st("off", { friendly_name: "Living room · centre left out of sound maps" }) };
+  assert.ok(sheetOf(ctxWith({ changes: boards })).querySelector(".left-h").hidden);
+  assert.ok(sheetOf(ctxWith({ changes: soundStates() })).querySelector(".left-h").hidden);
+});
+
 // ---- The Sound map's own rows under the view chips (the maintainer, 2026-12-12: "too deep") --------
 
 const onSoundMap = (map = "Room effect", extra = {}) => ({ ...soundStates(map), [`input_select.${P}_view`]: st("Sound map",
