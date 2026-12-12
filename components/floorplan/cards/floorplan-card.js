@@ -29,7 +29,8 @@
 //   sound_map: effect                  # optional, a host's: the media layer's sound map, fixed (no map buttons)
 //   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
 //   sound_live: false                  # optional, a host's: the sound maps follow the last second
-//   (a host changes the three with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
+//   theme: light                       # optional, a host's: light | dark over the theme's dark mode (sound map colours)
+//   (a host changes these four with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
 //
 // Events, bubbling out of the card: `room-tap` ({area_id}) for a tap on a room in view mode, and
 // `floorplan-status` ({status}: loading, none, unsupported, no_area, ready) when the status changes;
@@ -223,7 +224,7 @@ function receptionReport(state) {
 
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
-const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live"];
+const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -1361,7 +1362,10 @@ ${STYLE}
 
   // `wifi` is on unless false: the Wi-Fi tools and fields with it.
   // The theme's dark mode: the diverging sound maps take berlin on it (soundScale).
+  // A host's `theme` (the media screen's Light/Dark) wins over the theme's.
   get _dark() {
+    const t = this._config?.theme;
+    if (t === "light" || t === "dark") return t === "dark";
     return !!this._hass?.themes?.darkMode;
   }
 

@@ -236,6 +236,8 @@ feed; Pocket does not translate them.
   settings keeps the same three as a group under the views' switches, for when another view shows. Below
   them, "Left out of the map": one switch per audio board (audio-sensor's "… left out of sound maps"),
   by the board's name, for a board that misleads the map; shown with the Sound map's group.
+  Under the view chips, whatever the view, "Light or dark" as chips (Dark, Light, By daylight: the
+  screen's `<prefix>_scheme`), and the same as the first drop-down row of Screen settings.
   Each only when its helper exists.
 - Risky acts confirm in place (`lib/confirm.js`), never with a dialog: the first tap turns the button
   red and reads "Tap again to …" for 4 s; the second tap acts; otherwise it goes back. Unlock, Close
@@ -487,6 +489,7 @@ it, or it does not go in.
 | A chip in Media's "On the screen" sets the screen's view and turns its rotation off (SPEC-068) | a person's choice wins over the clock; rotation is one tap away beside the chips |
 | The Sound map's Map, Octave and Live sit under the view chips while the screen shows it, not only in Screen settings (SPEC-067 Amendment 2) | the maintainer, on the first try: "too deep"; a choice about what the screen shows now belongs beside the choice of the view |
 | A board is left out of the sound map only by hand, from the Sound map's settings (SPEC-028) | the maintainer found the automatic 6 dB rule random; the switch sits with the map's other settings, by the board's own name |
+| The media screen's Light or dark sits under the view chips for every view, not only in Screen settings | the maintainer, 2026-12-12: the glossy screen cannot be read dark in direct sun; the switch is wanted at the moment the sun hits it, from the sofa |
 | A row may show only while another helper has a value: Screen settings' Octave only while the Sound map is Band (SPEC-067 Amendment 2) | five of the six maps have no octave: one row fewer to read, and the row appears where the choice that needs it was just made |
 | Media's views are the media screen's: Media, Lyrics, Room, Sound and Week, each only with its data (Lyrics while anything plays, to say there are none), every one but Media starting with the compact player row (SPEC-068) | richer than the screen across the room, with the basic controls a glance away on every face (the Sonos lesson: hiding them was reverted) |
 | Lyrics are translated whole, by the home's own ai_task, kept per person in Home Assistant, labelled "Machine translation" | line alignment needs the song's context; the home decides whether a local or a cloud model reads the lyrics |

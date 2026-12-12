@@ -4269,7 +4269,7 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 });
 
 test("host: the card class names the keys a host may set", () => {
-  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live"]);
+  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme"]);
 });
 
 
@@ -4312,5 +4312,23 @@ test("sound maps: a dark theme draws the diverging maps' key in berlin", async (
   const card = await make({ plan, layers: ["media"], sound_map: "effect" }, hass);
   await settle();
   assert.ok($(card, ".bar .legend .scale").getAttribute("style").includes(BERLIN[0]));
+  window.localStorage.clear();
+});
+
+test("sound maps: a host's theme key overrides the theme's dark mode, and changes without a reload", async () => {
+  window.localStorage.clear();
+  const { BERLIN } = await import("./lib/sound.js");
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const hass = audioHass([["a", -50], ["b", -44]]);
+  hass.themes = { darkMode: true };
+  const cfg = { plan, layers: ["media"], sound_map: "effect" };
+  const card = await make({ ...cfg, theme: "light" }, hass);
+  await settle();
+  const style = () => $(card, ".bar .legend .scale").getAttribute("style");
+  assert.ok(!style().includes(BERLIN[0]), "light: RdBu even on a dark theme");
+  assert.ok(customElements.get("floorplan-card").soundKeys.includes("theme"));
+  card.setConfig({ ...cfg, theme: "dark" });
+  await settle();
+  assert.ok(style().includes(BERLIN[0]), "dark: berlin");
   window.localStorage.clear();
 });

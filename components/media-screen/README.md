@@ -53,6 +53,12 @@ dominant hue, dark and quiet; the accent is the most vivid colour covering at le
 4.5:1; text is off-white tinted by the background, at least 7:1 for title and artist and 4.5:1 for the
 quiet line. A black-and-white cover stays neutral; a yellow one turns deep olive.
 
+**Light or dark** (`input_select.<prefix>_scheme`: Dark, Light, Auto). A glossy screen in direct sun
+cannot be read dark, so the screen has a light scheme too: the same look's hues on a near-white field,
+text near black (12:1 for the title), the accent darkened to 4.5:1. Auto is light while the sun is up
+(`sun.sun`). The Sound map's floor plan follows: its lines and labels in the screen's inks, Room effect,
+Bass and Band in RdBu on light and berlin on dark. Pocket offers it under the view chips.
+
 ### The Sound map view (SPEC-067 Amendment 2)
 
 With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:

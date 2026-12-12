@@ -969,7 +969,8 @@
           "grain": "Grain",
           "soundMap": "Map",
           "soundOctave": "Octave",
-          "soundLive": "Live"
+          "soundLive": "Live",
+          "scheme": "Light or dark"
         },
         "option": {
           "sleeve": "Sleeve",
@@ -991,7 +992,10 @@
           "loudness": "Loudness",
           "bass": "Bass",
           "band": "Band",
-          "tone": "Tone"
+          "tone": "Tone",
+          "dark": "Dark",
+          "light": "Light",
+          "auto": "By daylight"
         },
         "sound": "Sound map",
         "left_out": "Left out of the map"

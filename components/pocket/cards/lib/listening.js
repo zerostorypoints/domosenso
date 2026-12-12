@@ -62,6 +62,7 @@ export function helperIds(prefix) {
     // SPEC-067 Amendment 2: the Sound map view's map, the Band map's octave, Live (only with its floorplan_area).
     soundMap: `input_select.${prefix}_sound_map`, soundOctave: `input_select.${prefix}_sound_octave`,
     soundLive: `input_boolean.${prefix}_sound_live`,
+    scheme: `input_select.${prefix}_scheme`,
   };
 }
 

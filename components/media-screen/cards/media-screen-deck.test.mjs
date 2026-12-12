@@ -188,7 +188,7 @@ test("sound map: the view embeds the floor plan with the room alone and the help
   assert.ok(plan, "the floor plan on the right");
   assert.deepEqual(plan.configs.at(-1), { type: "custom:floorplan-card", area: "living_room", context: false, layers: ["media"],
     edit: false, zoom: false, chips: false, tap_tips: false, values: true, wifi: false, traffic: false,
-    sound_map: "tone", sound_octave: 63, sound_live: true });
+    sound_map: "tone", sound_octave: 63, sound_live: true, theme: "dark" });
   el.remove();
 });
 
@@ -280,12 +280,13 @@ test("review: the other views keep their own level when the strip reads room_lev
   el.remove();
 });
 
-test("sound map: the plan's own label outlines keep the screen's black, only its card frame is clear", async () => {
+test("sound map: the plan's own label outlines keep the screen's field (black or light), only its card frame is clear", async () => {
   const { viewStyle } = await import("./media-screen-views.js");
   const css = viewStyle({ s: (v) => v, scale: 1 });
   const rule = css.slice(css.indexOf(".sound_map .plan floorplan-card"));
   assert.match(rule, /--ha-card-background:\s*transparent/);
-  assert.match(rule, /--card-background-color:\s*#000/, "labels are outlined in the card colour");
+  assert.match(rule, /--card-background-color:\s*var\(--field, #000\)/, "labels are outlined in the screen's field");
+  assert.match(rule, /--primary-text-color:\s*var\(--ink\)/, "the plan's text in the screen's ink");
 });
 
 // ---- Fast data while the Sound map shows (the maintainer, 2026-12-12: "the refresh rate is very slow") ----
@@ -358,4 +359,20 @@ test("sound map: the spectrum carries the board's per-band calibration on top of
   assert.ok(Math.abs(b[0] - 55.3) < 1e-6 && Math.abs(b[5] - 45) < 1e-6 && Math.abs(b[30] - 32.1) < 1e-6, String(b.slice(0, 2)));
   assert.ok(Math.abs((await read({}))[0] - 45) < 1e-6, "none: the offset alone");
   assert.ok(Math.abs((await read({ band_offsets: [1, 2] }))[0] - 45) < 1e-6, "not 31 numbers: ignored");
+});
+
+test("scheme: Light makes the deck light and hands the floor plan its light colours", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_scheme": st("Light") });
+  await wait(30);
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_scheme": st("Light") });
+  await wait(30);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.equal(plan.configs.at(-1).theme, "light");
+  assert.ok(q(el, ".deck").classList.contains("light"));
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_scheme": st("Dark") });
+  await wait(30);
+  assert.equal(plan.configs.at(-1).theme, "dark");
+  assert.ok(!q(el, ".deck").classList.contains("light"));
+  el.remove();
 });
