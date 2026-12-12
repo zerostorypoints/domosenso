@@ -344,3 +344,18 @@ test("sound map: on Live the bars jump to a louder frame at once and fall back s
   assert.ok(later < soon - 10 && later >= base - 0.01, `and in a few seconds it is down, never under the newest (${later})`);
   el.remove();
 });
+
+test("sound map: the spectrum carries the board's per-band calibration on top of its offset (SPEC-081 1b)", async () => {
+  definePlan();
+  const band = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10.3 : i === 30 ? -12.9 : 0));
+  const read = async (offsetAttrs) => {
+    const el = await soundDeck({ ...SOUND_HELPERS, "input_boolean.ms_sound_live": st("off"), "sensor.offset": st("95", offsetAttrs) });
+    const bands = el._soundMapData(60, Date.now() + 100).spectrum;
+    el.remove();
+    return bands;
+  };
+  const b = await read({ band_offsets: band });
+  assert.ok(Math.abs(b[0] - 55.3) < 1e-6 && Math.abs(b[5] - 45) < 1e-6 && Math.abs(b[30] - 32.1) < 1e-6, String(b.slice(0, 2)));
+  assert.ok(Math.abs((await read({}))[0] - 45) < 1e-6, "none: the offset alone");
+  assert.ok(Math.abs((await read({ band_offsets: [1, 2] }))[0] - 45) < 1e-6, "not 31 numbers: ignored");
+});

@@ -219,7 +219,12 @@ ${viewStyle(g)}</style>
       this._specState = state;
       const offset = Number.parseFloat(this._value(c.level_offset));
       const bands = parseSpectrum(state.state);
-      const fed = Number.isFinite(offset) ? bands.map((b) => b + offset) : bands;
+      // audio-sensor's per-band calibration (SPEC-081 1b), as the floor plan applies it: 31 dB values on
+      // the offset sensor; none, a wrong count or a bad value leaves the bands to the offset alone.
+      const raw = this._state(c.level_offset)?.attributes?.band_offsets;
+      const per = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map(Number);
+      const perBand = per.length === bands.length && per.every(Number.isFinite) ? per : null;
+      const fed = Number.isFinite(offset) ? bands.map((b, i) => b + offset + (perBand?.[i] ?? 0)) : bands;
       if (bands.length) { this._spec.feed(now, fed); this._liveBands.feed(now, fed); }
     }
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
