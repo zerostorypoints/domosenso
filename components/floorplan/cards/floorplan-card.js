@@ -136,6 +136,7 @@ const SOUND_BANDS = 31;            // third-octave bands of an audio sensor's sp
 const GRIDS = new Map();           // sound zone grids by their inputs, for the page's lifetime
 const DOTS = new Map();            // the Live map's dots by their inputs, for the page's lifetime
 const LIVE_DOT_ALPHA = 0.92;       // the Live map's dots: one opacity, never changing (no flashing)
+const LIVE_FPS = 30;              // the Live map paints at most this often
 const HIT_S = 0.7;                 // a hit ring's life, seconds
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
@@ -2502,6 +2503,9 @@ ${STYLE}
     const rect = this._rect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const now = performance.now();
+    // At most LIVE_FPS paints a second: 2 500 dots a frame held a kiosk's software raster at 25 fps and
+    // starved the rest of its screen; the dots' ballistics (0.25 s up) need no more.
+    if (this._liveLast && now - this._liveLast < 1000 / LIVE_FPS - 2) return;
     const dt = Math.min(0.25, this._liveLast ? (now - this._liveLast) / 1000 : 0);
     this._liveLast = now;
     const reduce = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -2577,7 +2581,6 @@ ${STYLE}
         const floor = 0.35 * px;
         const e = new Float64Array(LIVE_BASS);
         ctx.globalAlpha = LIVE_DOT_ALPHA;
-        let last = -1;
         const byLevel = (scheme.notes ?? "grey") === "grey";
         // First the dots' notes, so the scale can stretch over the notes the room holds now.
         if (!live.cent || live.cent.length !== n) live.cent = new Float32Array(n);
@@ -2589,20 +2592,23 @@ ${STYLE}
           live.cent[k] = bassCentroid(e);
         }
         live.notes.push(live.cent.filter((_, k) => k % 7 === 0), dt);
+        // One path per colour: a few dozen fills a frame, not one per dot.
+        const paths = notes.map(() => null);
         for (let k = 0; k < n; k++) {
           const r = live.rad[k];
           if (r < floor) continue;
           // Grey dots are lit by their loudness (the owner, 2026-12-12: "light from loudness, not from
           // the note"): a louder dot is larger and lighter; coloured palettes keep the note.
           const c = Math.round((byLevel ? Math.min(1, r / rMax) : live.notes.t(live.cent[k])) * (notes.length - 1));
-          if (c !== last) {
-            ctx.fillStyle = notes[c];
-            last = c;
-          }
-          ctx.beginPath();
-          ctx.arc(points[k][0], points[k][1], r, 0, 2 * Math.PI);
-          ctx.fill();
+          const path = (paths[c] ??= new Path2D());
+          path.moveTo(points[k][0] + r, points[k][1]);
+          path.arc(points[k][0], points[k][1], r, 0, 2 * Math.PI);
         }
+        paths.forEach((path, c) => {
+          if (!path) return;
+          ctx.fillStyle = notes[c];
+          ctx.fill(path);
+        });
         ctx.globalAlpha = 1;
         // The speakers: their mids and treble by direction, from the speaker into the room.
         const reach = lobe(live.lobeDisp, 45, LOBE_REACH_M, lobeFull);
@@ -2626,9 +2632,17 @@ ${STYLE}
         ctx.fillStyle = rgba(speaker, 1);
         shapes.forEach((path) => ctx.fill(path));
         ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = rgba(speaker, 1);
-        ctx.lineWidth = 2.5 * px;
+        // A faint wash marks the half-circle as one shape, and a two-tone edge (a wide rim in the
+        // text colour under the speakers' colour) reads from the sofa on any dots (2026-12-12: "hard
+        // to see the half-circle").
+        ctx.fillStyle = rgba(speaker, 0.14);
+        shapes.forEach((path) => ctx.fill(path));
         ctx.lineJoin = "round";
+        ctx.strokeStyle = rgba(scheme.ink, 0.9);
+        ctx.lineWidth = 7 * px;
+        shapes.forEach((path) => ctx.stroke(path));
+        ctx.strokeStyle = rgba(speaker, 1);
+        ctx.lineWidth = 3.5 * px;
         shapes.forEach((path) => ctx.stroke(path));
       }
       ctx.restore();

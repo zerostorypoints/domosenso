@@ -1144,7 +1144,11 @@ glance).
   read from the softened dots around them, so the boards' fit and the dots agree. **Seventh look (2026-12-12):** grey dots are lit by their loudness, not the
   note: a dot's lightness follows its radius (darkest at nothing, lightest at the largest dot), so a
   node is small and dim and a loud spot large and bright, one reading twice; `fixed` and `cover` keep
-  colour by note. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  colour by note. **Eighth look (2026-12-12):** the kiosk's frame rate fell from 53 to 25 with
+  every dot visible (its software raster, not the script: 4 ms of script a frame), and the half-circles
+  were hard to see. The dots are filled as one path per colour, the Live map paints at most 30 times a
+  second, and each speaker's reach has a faint wash (alpha 0.14) and a two-tone edge: a 7 px rim in the
+  text colour under a 3.5 px line in the speakers' colour. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
