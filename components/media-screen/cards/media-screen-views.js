@@ -391,7 +391,7 @@ export class SoundMapView extends View {
   }
   get holder() { return this.$(".plan"); }
   update(d) {
-    this.$(".db .v").textContent = fmt(d.levelDb);
+    this.$(".db .v").textContent = fmt(d.stripDb);
     const f = d.levelFigures;
     this.$(".figs").textContent = this.t("card.views.soundmap.figures", { min: fmt(f?.min), avg: fmt(f?.avg), max: fmt(f?.max) });
     this.$(".win").textContent = this.t("card.views.soundmap.window");

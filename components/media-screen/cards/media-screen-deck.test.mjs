@@ -164,6 +164,7 @@ function definePlan() {
   customElements.define("floorplan-card", class extends HTMLElement {
     static soundKeys = ["sound_map", "sound_octave", "sound_live"];
     setConfig(c) { (this.configs ??= []).push(c); }
+    set hass(h) { this.hassSets = (this.hassSets ?? 0) + 1; }
   });
 }
 const SOUND_HELPERS = { "input_select.ms_view": st("Sound map"), "input_select.ms_sound_map": st("Tone"),
@@ -237,5 +238,43 @@ test("sound map: in silence and without readings the strip shows dashes, never N
   assert.deepEqual(shown(el), ["sound_map"], "shown with no music");
   assert.equal(q(el, ".sound_map .db .v").textContent, "–");
   assert.doesNotMatch(q(el, ".sound_map .strip").textContent, /NaN|Infinity/);
+  el.remove();
+});
+
+test("review: live level samples are kept at most once a second, however often Home Assistant updates", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  for (let i = 0; i < 30; i++) el.hass = hass(SOUND_HELPERS);
+  assert.ok(el._samples.length <= 2, `kept ${el._samples.length}`);
+  el.remove();
+});
+
+test("review: the hidden floor plan gets no updates while another view shows", async () => {
+  definePlan();
+  const helpers = { ...SOUND_HELPERS, "input_select.ms_view": st("Room") };
+  const el = await soundDeck(helpers);
+  assert.deepEqual(shown(el), ["room"]);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  const before = plan.hassSets ?? 0;
+  for (let i = 0; i < 5; i++) el.hass = hass(helpers);
+  assert.equal(plan.hassSets ?? 0, before, "no hass while hidden");
+  el.hass = hass(SOUND_HELPERS);
+  await wait(10);
+  el.hass = hass(SOUND_HELPERS);
+  assert.ok(plan.hassSets > before, "updates again once shown");
+  el.remove();
+});
+
+test("review: the strip's level is room_level_sensor first, as its 15-minute figures", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.room": st("61") });
+  assert.equal(q(el, ".sound_map .db .v").textContent, "61");
+  el.remove();
+});
+
+test("review: the other views keep their own level when the strip reads room_level_sensor", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.room": st("61"), "input_select.ms_view": st("Room") });
+  assert.equal(q(el, ".room .db .v").textContent, "55", "the Room view as before");
   el.remove();
 });

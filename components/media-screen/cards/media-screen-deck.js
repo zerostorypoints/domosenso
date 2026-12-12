@@ -164,7 +164,7 @@ ${viewStyle(g)}</style>
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
-    if (this._views.sound_map) Object.assign(d, this._soundMapData(levelDb, now));
+    if (this._views.sound_map) Object.assign(d, this._soundMapData(this._num(c.room_level_sensor) ?? levelDb, now));
     for (const v of Object.values(this._views)) v.update(d);
     this._refresh();
   }
@@ -186,12 +186,14 @@ ${viewStyle(g)}</style>
     const view = this._views?.sound_map;
     if (!view || !soundMapReady()) return false;
     const config = this._soundConfig(), key = JSON.stringify(config);
-    if (!this._plan) {
+    const created = !this._plan;
+    if (created) {
       this._plan = document.createElement("floorplan-card");
       view.holder.appendChild(this._plan);
     }
     if (key !== this._planKey) { this._planKey = key; this._plan.setConfig(config); }
-    if (this._hass) this._plan.hass = this._hass;
+    // Hidden, the plan gets hass once (to load) and then nothing: it does not paint for nobody.
+    if (this._hass && (created || this._current === "sound_map")) this._plan.hass = this._hass;
     return true;
   }
 
@@ -199,9 +201,12 @@ ${viewStyle(g)}</style>
   // over the map's window.
   _soundMapData(levelDb, now) {
     const c = this._cfg, p = c.prefix;
-    if (Number.isFinite(levelDb)) this._samples.push({ t: now, db: levelDb });
-    this._samples = this._samples.filter((s) => s.t >= now - FIGURES_MS);
-    if (this._current === "sound_map" && now - this._rowsAt > 300000) { this._rowsAt = now; this._loadFigures(); }
+    // At most one live sample a second: Home Assistant updates many times a second.
+    const last = this._samples.at(-1);
+    if (Number.isFinite(levelDb) && !(last && now - last.t < 1000)) {
+      this._samples.push({ t: now, db: levelDb });
+      while (this._samples.length && this._samples[0].t < now - FIGURES_MS) this._samples.shift();
+    }
     const live = this._value(`input_boolean.${p}_sound_live`) === "on";
     this._spec.setWindow(live ? 1000 : 10000);
     const state = this._state(c.spectrum_sensor);
@@ -213,7 +218,9 @@ ${viewStyle(g)}</style>
     }
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
     return {
-      levelFigures: levelFigures(this._rows5, this._samples, now, FIGURES_MS),
+      stripDb: levelDb,
+      // The figures only while the view shows: nobody reads them otherwise.
+      levelFigures: this._current === "sound_map" ? levelFigures(this._rows5, this._samples, now, FIGURES_MS) : null,
       spectrum: this._spec.bands(now),
       soundMap: { id, octave: this._value(`input_select.${p}_sound_octave`) },
     };
