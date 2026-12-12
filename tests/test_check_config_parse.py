@@ -100,3 +100,40 @@ def test_failed_package_counts_as_an_error():
     assert count_errors(out)[0] == 1
     n, lines = summarize("fresh", out)
     assert n == 1 and lines[0] == "fresh: 1 errors (0 from blueprint log lines), 3 warnings"
+
+
+# What Home Assistant 2026.11.3 logged for lights 0.6.0, beside `total_errors: 0` (SPEC-081).
+INVALID = [
+    "Invalid config for 'template' at packages/lights.yaml, line 115: 'temperature_kelvin' is an invalid option for "
+    "'template' (did you mean 'temperature'?), check: light->2->temperature_kelvin",
+    "Invalid config for 'template' at packages/lights.yaml, line 116: 'max_kelvin' is an invalid option for "
+    "'template', check: light->2->max_kelvin",
+]
+INVALID_LOG = f"ERROR:homeassistant.config:{INVALID[0]}\n{INVALID[1]}\n"
+
+
+def test_an_invalid_option_counts_though_the_document_does_not_list_it():
+    out = INVALID_LOG + document()
+    assert count_errors(out) == (2, INVALID)
+    assert summarize("fresh", out) == (2, [
+        "fresh: 2 errors (0 from blueprint log lines, 2 invalid options), 0 warnings",
+        *(f"  error [log] {line}" for line in INVALID),
+    ])
+
+
+def test_an_invalid_option_outside_the_given_files_is_a_warning():
+    assert summarize("x", INVALID_LOG + document(), {"packages/lights.yaml"})[0] == 2
+    n, lines = summarize("x", INVALID_LOG + document(), {"packages/ramka.yaml"})
+    assert n == 0
+    assert lines == ["x: 0 errors (0 from blueprint log lines), 2 warnings", *(f"  warning [log] {line}" for line in INVALID)]
+
+
+def test_an_invalid_option_of_a_platform_names_its_file_too():
+    line = ("Invalid config for 'light' from integration 'group' at packages/lights.yaml, line 4: 'x' is an invalid "
+            "option for 'light.group', check: x")
+    assert summarize("x", f"{line}\n" + document(), {"packages/lights.yaml"})[0] == 1
+
+
+def test_an_invalid_option_the_document_lists_counts_once():
+    out = INVALID_LOG + document({"template": ["\n".join(INVALID)]})
+    assert count_errors(out) == (1, [])
