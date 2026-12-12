@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## Unreleased: per-band calibration offsets (SPEC-082 1b)
+
+Each board gets `input_text.<id_prefix>_band_offsets`: 31 corrections in dB, one per third-octave,
+on top of its SPL offset (a band's SPL is dBFS + offset + its correction). Its offset sensor
+`sensor.<id_prefix>_spl_offset`, and `sensor.music_spl_offset` for the music board, carry them as
+the attribute `band_offsets` (31 numbers; 31 zeros while the helper is empty). The ambient wave
+card adds them to a spectrum whose `offset` is such an entity, so the Ramka's spectrum uses them
+without a change. Additive: an empty helper changes nothing.
+
+### What a home does
+
+- Nothing to keep things as they are. To fill the helpers, calibrate with the measuring tool
+  (`measure/room_measure.py calibrate ... --apply`, or `apply calibration.json --meter-spl <dB>
+  --write` for a relative run): it writes the band offsets with the SPL offset.
+
+
 ## Unreleased: several boards in one area (SPEC-080)
 
 A board may name itself with `label`; several boards can then share a Home Assistant area. The

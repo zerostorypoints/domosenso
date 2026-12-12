@@ -67,10 +67,22 @@ input_text:
     name: "Living room SPL note"
     max: 255
     icon: mdi:note-text
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
+  living_room_band_offsets:
+    name: "Living room band offsets"
+    max: 255
+    icon: mdi:tune-vertical-variant
   kids_room_spl_note:
     name: "Kids' room SPL note"
     max: 255
     icon: mdi:note-text
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
+  kids_room_band_offsets:
+    name: "Kids' room band offsets"
+    max: 255
+    icon: mdi:tune-vertical-variant
   audio_sensor_calibration_note:
     name: Audio sensor calibration note
     max: 255
@@ -122,6 +134,8 @@ template:
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.living_room_spl_calibrated', 'on') }}"
           left_out: "{{ is_state('input_boolean.living_room_sound_map_left_out', 'on') }}"
+          band_offsets: >-
+            {% set v = (states('input_text.living_room_band_offsets') ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}
       - name: "Kids' room SPL offset"
         unique_id: audio_sensor_kids_room_spl_offset
         default_entity_id: sensor.kids_room_spl_offset
@@ -136,6 +150,8 @@ template:
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.kids_room_spl_calibrated', 'on') }}"
           left_out: "{{ is_state('input_boolean.kids_room_sound_map_left_out', 'on') }}"
+          band_offsets: >-
+            {% set v = (states('input_text.kids_room_band_offsets') ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}
       # The music sensor, under names that do not depend on the room. Each alias looks up the board
       # whose area the select holds, in a map rendered here; the lookup is a dict get and one more
       # states() call, cheap enough for the spectrum, which changes five times a second. A select
@@ -165,6 +181,8 @@ template:
           component: audio-sensor
           calibrated: >-
             {{ is_state({"Living room": "input_boolean.living_room_spl_calibrated", "Kids' room": "input_boolean.kids_room_spl_calibrated", "—": ""}.get(states("input_select.audio_sensor_music_source"), "input_boolean.living_room_spl_calibrated"), 'on') }}
+          band_offsets: >-
+            {% set v = (states({"Living room": "input_text.living_room_band_offsets", "Kids' room": "input_text.kids_room_band_offsets", "—": ""}.get(states("input_select.audio_sensor_music_source"), "input_text.living_room_band_offsets")) ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}
       # dBFS plus the offset is dB SPL. No number from the source (or from the offset) gives none,
       # never the text unknown.
       - name: Music level

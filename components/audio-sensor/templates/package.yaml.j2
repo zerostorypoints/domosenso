@@ -68,13 +68,14 @@
   [%- set tag = board.label | default(board.area, true) -%]
   [%- if tag == '\u2014' -%][[ fail('label cannot be \u2014 (the no-sensor option): ' ~ board.room) ]][%- endif -%]
   [%- set item = {
-    'room': board.room, 'area': board.area, 'tag': tag, 'prefix': prefix, 'label': tag ~ ' SPL offset', 'calibrated_label': tag ~ ' SPL calibrated', 'note_label': tag ~ ' SPL note',
+    'room': board.room, 'area': board.area, 'tag': tag, 'prefix': prefix, 'label': tag ~ ' SPL offset', 'calibrated_label': tag ~ ' SPL calibrated', 'note_label': tag ~ ' SPL note', 'band_offsets_label': tag ~ ' band offsets',
     'spectrum': spectrum, 'level': level,
     'mic_gain': (board.entities | default({})).mic_gain | default(guess(board, 'sensor', 'mic_gain')),
     'spectrum_rate': (board.entities | default({})).spectrum_rate | default(guess(board, 'select', 'spectrum_rate')),
     'offset': 'input_number.' ~ prefix ~ '_spl_offset',
     'calibrated': 'input_boolean.' ~ prefix ~ '_spl_calibrated',
     'note': 'input_text.' ~ prefix ~ '_spl_note',
+    'band_offsets': 'input_text.' ~ prefix ~ '_band_offsets',
     'strip': strip_item,
     'strip_light': strip_item.light if strip_item else '',
     'strip_palette': strip_item.palette if strip_item else '',
@@ -101,6 +102,8 @@
 [#- `—` maps to "" (no entity), so every alias reads nothing; a state that is no option reads the music board, or "" when there is none. -#]
 [%- macro board_map(field) -%]{[% for b in ordered %][[ jstr(b.tag) ]]: [[ jstr(b[field]) ]], [% endfor %][[ jstr(none_option) ]]: ""}[%- endmacro -%]
 [%- macro fallback(field) -%][[ jstr(source[field]) if source else '""' ]][%- endmacro -%]
+[#- SPEC-082 1b: an input_text's CSV as a list of 31 numbers for an attribute; anything else (empty, unknown, a wrong count) is 31 zeros, so a consumer never adds half a correction. -#]
+[%- macro band_list(entity_expr) -%]{% set v = (states([[ entity_expr ]]) ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}[%- endmacro -%]
 [%- macro lookup(field) -%][[ board_map(field) ]].get(states("input_select.audio_sensor_music_source"), [[ fallback(field) ]])[%- endmacro -%]
 [#- The aliases' availability: a board is selected and its entity has a value. -#]
 [%- macro available(field) -%]{% set entity = [[ lookup(field) ]] %}{{ entity != '' and has_value(entity) }}[%- endmacro -%]
@@ -239,6 +242,12 @@ input_text:
     name: [[ b.note_label | yaml ]]
     max: 255
     icon: mdi:note-text
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
+  [[ b.prefix ]]_band_offsets:
+    name: [[ b.band_offsets_label | yaml ]]
+    max: 255
+    icon: mdi:tune-vertical-variant
 [%- endfor %]
 [%- if boards %]
   audio_sensor_calibration_note:
@@ -320,6 +329,8 @@ template:
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.[[ b.prefix ]]_spl_calibrated', 'on') }}"
           left_out: "{{ is_state('input_boolean.[[ b.prefix ]]_sound_map_left_out', 'on') }}"
+          band_offsets: >-
+            [[ band_list("'input_text." ~ b.prefix ~ "_band_offsets'") ]]
 [%- endfor %]
 [%- if boards %]
       # The music sensor, under names that do not depend on the room. Each alias looks up the board
@@ -351,6 +362,8 @@ template:
           component: audio-sensor
           calibrated: >-
             {{ is_state([[ lookup('calibrated') ]], 'on') }}
+          band_offsets: >-
+            [[ band_list(lookup('band_offsets')) ]]
       # dBFS plus the offset is dB SPL. No number from the source (or from the offset) gives none,
       # never the text unknown.
       - name: Music level
