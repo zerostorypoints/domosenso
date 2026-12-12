@@ -349,6 +349,9 @@ switch and the three helpers. Swipe and the knob reach it as any view.
   flag is on and back to `normal` 10 s after. No audio-sensor, no flag: nothing is called.
 - On Live the strip's bars show the newest frame: a louder band at once, a quieter one falling at
   12 dB a second, never under the newest frame; Live off keeps the 10 s mean.
+- The drawn bars ease to that target frame by frame: a rise with a 60 ms time constant, a fall with
+  150 ms, the scale's top (the loudest band) with 400 ms up and 2 s down, so one band jumping does
+  not rescale the others in one frame.
 
 ## Amendment 3 (2026-12-12): the Sound map view on Live, in the screen's colours
 

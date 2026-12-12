@@ -346,6 +346,22 @@ test("sound map: on Live the bars jump to a louder frame at once and fall back s
   el.remove();
 });
 
+test("sound map: one band jumping 20 dB does not shrink every other bar in the same frame", async () => {
+  definePlan();
+  const spec = (loud) => st(Array.from({ length: 31 }, (_, k) => String(k === 10 ? loud : -60)).join(","));
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const view = el._views.sound_map, cv = view.$(".spec");
+  let rects = [];
+  cv.getContext = () => ({ clearRect() { rects = []; }, fillRect(x, y, w, h) { rects.push(h); }, set fillStyle(_) {} });
+  view.frame();
+  const before = rects[0];
+  assert.ok(Math.abs(before - cv.height * 0.75) < 1, `a band 10 dB under the top stands at three quarters (${before})`);
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-30) });
+  view.frame();
+  assert.ok(rects[0] > cv.height * 0.6, `the quiet bars glide, not drop to a quarter at once (${rects[0]})`);
+  el.remove();
+});
+
 test("sound map: the spectrum carries the board's per-band calibration on top of its offset (SPEC-082 1b)", async () => {
   definePlan();
   const band = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10.3 : i === 30 ? -12.9 : 0));

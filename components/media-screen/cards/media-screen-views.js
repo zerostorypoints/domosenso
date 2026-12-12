@@ -9,6 +9,7 @@ import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
+import { SmoothBands } from "./lib/window.js";
 
 const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/,/g, " ") : "–");
 /** Hours: one decimal below 10, none above; no trailing .0. */
@@ -391,6 +392,8 @@ export class SoundMapView extends View {
       <div class="figs"></div><div class="win quiet"></div><canvas class="spec"></canvas>
       <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    // The bars glide to each new frame (a quick rise, a slower fall, a slow scale): fast but calm.
+    this.smooth = new SmoothBands(); this.drawnAt = 0;
   }
   get holder() { return this.$(".plan"); }
   update(d) {
@@ -406,16 +409,17 @@ export class SoundMapView extends View {
     this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
   }
   frame() {
-    // Live bars fall between frames: drawn every frame; the steady mean only when it changed.
-    if (!this.dirty && !this.spectrumAt) return; this.dirty = false;
+    // Live bars fall between frames: drawn every frame; the steady mean until its bars have settled.
+    if (!this.dirty && !this.spectrumAt && this.smooth.settled) return; this.dirty = false;
     const cv = this.$(".spec"), s = this.s, W = cv.clientWidth || s(600), H = s(140);
     if (cv.width !== W) cv.width = W; cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     x.clearRect(0, 0, W, H);
-    const bands = this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum;
-    if (!bands?.length) return;
+    const now = performance.now(), dt = this.drawnAt ? now - this.drawnAt : 0; this.drawnAt = now;
+    const shown = this.smooth.step(this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum, dt);
+    if (!shown) return;
     // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
-    const top = Math.max(...bands), gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
+    const bands = shown.bands, top = shown.top, gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
     const cs = getComputedStyle(this.el); x.fillStyle = cs.getPropertyValue("--tint").trim() || "#ccc";
     bands.forEach((db, k) => {
       const h = Math.max(s(3), H * Math.max(0, Math.min(1, (db - top + 40) / 40)));

@@ -75,3 +75,29 @@ export class LiveBands {
     return this.held.map((v, k) => Math.max(this.last[k], v - drop));
   }
 }
+
+/** What the bars show, eased towards each new spectrum frame by frame: a rise in about 60 ms (still
+ *  quick enough to follow a beat), a fall in 150 ms (short: the owner found slow-falling bars lagging),
+ *  and the scale's top (the loudest band) in seconds, so one band jumping does not rescale every other bar at once. dt in ms. */
+export class SmoothBands {
+  constructor(riseMs = 60, fallMs = 150, topUpMs = 400, topDownMs = 2000) {
+    Object.assign(this, { riseMs, fallMs, topUpMs, topDownMs });
+    this.shown = null; this.top = null; this.settled = true;
+  }
+
+  step(target, dt) {
+    if (!Array.isArray(target) || !target.length || !target.every(finite)) {
+      this.shown = null; this.top = null; this.settled = true;
+      return null;
+    }
+    const ease = (from, to, upMs, downMs) => from + (to - from) * (1 - Math.exp(-Math.max(0, dt) / (to > from ? upMs : downMs)));
+    const peak = Math.max(...target);
+    if (!this.shown || this.shown.length !== target.length) { this.shown = target.slice(); this.top = peak; }
+    else {
+      this.shown = this.shown.map((v, k) => ease(v, target[k], this.riseMs, this.fallMs));
+      this.top = ease(this.top, peak, this.topUpMs, this.topDownMs);
+    }
+    this.settled = Math.abs(this.top - peak) < 0.05 && this.shown.every((v, k) => Math.abs(v - target[k]) < 0.05);
+    return { bands: this.shown, top: this.top };
+  }
+}

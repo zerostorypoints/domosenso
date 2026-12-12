@@ -73,7 +73,8 @@ browser; without it the view is skipped.
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
-the bars follow the newest frame with a slow fall. The kiosk user needs no admin rights for it.
+the bars follow the newest frame with a slow fall. Every drawn bar glides to its new height (a rise in
+about 60 ms, a fall in 150 ms) and the scale's top moves over seconds, so the bars stay lively but calm. The kiosk user needs no admin rights for it.
 
 ## Screen classes
 
