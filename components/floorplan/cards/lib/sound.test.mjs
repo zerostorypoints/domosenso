@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
   SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, SpectrumWindow, roomConstants, soundGrid, fieldLevels, sensorLevel,
@@ -498,4 +499,66 @@ test("a louder spot is brighter on the tone map, the hue unchanged", () => {
   tone.level[k + 1] = 6;
   const px = paintTone(grid, tone);
   assert.ok(px[(k + 1) * 4] > px[k * 4] + 30);
+});
+
+// Five sensors as in a living room: two by the speakers, two at the side walls, one in the middle.
+const NEAR = [[1.4, 0.5], [4.6, 0.5], [0.6, 2.6], [5.4, 2.6], [3.1, 3.6]];
+const nearGrid = () => soundGrid([ROOM], SPEAKERS, NEAR.map((p) => ({ at: p })), { height: 2.5 }, 0.25);
+// Readings that a tuned model would give: gains u (dB) per octave group, the same in every group.
+const tunedEnergies = (grid, S, u) => {
+  const view = shaped(grid, Float32Array.from({ length: 10 * 3 }, (_, k) => u[k % 3]));
+  return modelled(view, S, view.atSensors.length / NB === 5 ? [0, 0, 0, 0, 0] : [0]);
+};
+
+test("the four parts sum to today's pattern, and zero gains change nothing", () => {
+  const grid = fiveGrid();
+  assert.equal(PARTS, 4);
+  const cells = grid.cols * grid.rows;
+  for (let k = 0; k < cells * NB; k += 97) {
+    let sum = 0;
+    for (let c = 0; c < PARTS; c++) sum += grid.parts[k * PARTS + c];
+    assert.ok(Math.abs(sum - grid.pattern[k]) < 1e-4 * Math.max(1, grid.pattern[k]), `cell-band ${k}`);
+  }
+  const view = shaped(grid, new Float32Array(30));
+  for (let k = 0; k < grid.pattern.length; k += 53) assert.ok(Math.abs(view.pattern[k] - grid.pattern[k]) < 1e-4 * grid.pattern[k]);
+  for (let k = 0; k < grid.atSensors.length; k++) assert.ok(Math.abs(view.atSensors[k] - grid.atSensors[k]) < 1e-4 * grid.atSensors[k]);
+});
+
+test("readings that agree with today's model leave every gain at 0 dB", () => {
+  const grid = fiveGrid();
+  const shape = fitShape(grid, modelled(grid, 3e-4, [0, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
+  for (const u of shape) assert.ok(Math.abs(u) < 0.2, `${u}`);
+});
+
+test("a left speaker 6 dB over the right is found in the mid octaves", () => {
+  const grid = nearGrid();
+  const shape = fitShape(grid, tunedEnergies(grid, 3e-4, [3, -3, 0]), [1, 1, 1, 1, 1]);
+  const lr = shapeSummary(shape).lr;
+  assert.ok(lr > 3 && lr < 7, `L/R ${lr}`);
+});
+
+test("a dead room's strong direct sound is found", () => {
+  const grid = nearGrid();
+  const shape = fitShape(grid, tunedEnergies(grid, 3e-4, [6, 6, 0]), [1, 1, 1, 1, 1]);
+  const { direct } = shapeSummary(shape);
+  // The prior shrinks a gain the sensors see weakly: half of the planted 6 dB, the right way.
+  assert.ok(direct > 2.5 && direct < 7, `direct ${direct}`);
+});
+
+test("gains stay within ±12 dB however wild the readings", () => {
+  const grid = fiveGrid();
+  const wild = modelled(grid, 3e-4, [30, -30, 30, -30, 0]);
+  for (const u of fitShape(grid, wild, [1, 1, 1, 1, 1])) assert.ok(Math.abs(u) <= 12 + 1e-9);
+});
+
+test("with fewer than three sensors heard, the model is today's", () => {
+  const grid = fiveGrid();
+  const e = tunedEnergies(grid, 3e-4, [6, -6, 0]).map((v, i) => (i < 2 ? v : null));
+  for (const u of fitShape(grid, e, [1, 1, 1, 1, 1])) assert.equal(u, 0);
+});
+
+test("resonance gains stay 0 dB where no band is modal", () => {
+  const grid = fiveGrid();
+  const shape = fitShape(grid, tunedEnergies(grid, 3e-4, [2, 2, 0]), [1, 1, 1, 1, 1]);
+  for (let g = 4; g < 10; g++) assert.equal(shape[g * 3 + 2], 0, `octave ${g}`);
 });
