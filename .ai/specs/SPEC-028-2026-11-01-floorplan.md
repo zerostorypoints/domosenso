@@ -774,7 +774,11 @@ line between them and hatched those of them without a sensor of their own.
      of `S_b · A_ib` to the readings; `A_ib` is floored at a tenth of the mean, so a sensor in a
      modelled null cannot blow the level up. Weight `w_i = 0.5` for a sensor within **1.0 m** of a
      speaker (in the plan), else 1: it stands in the direct field, where an error in a speaker's
-     position or aim costs most.
+     position or aim costs most. **Outliers:** with three or more sensors heard in a band, one whose
+     `dB E_ib − dB A_ib` lies more than **6 dB** from the others' weighted median leaves that band's
+     fit (no level, no residual, no correction); a sensor left out in most of its bands is greyed on
+     the map with its reading and residual still shown, and the legend counts it ("left out: 1"). A
+     board with a wrong gain then cannot bend the level and paint the room around itself.
   2. **Residual:** `r_ib = dB E_ib − dB(S_b · A_ib)`, spread over the space with a Gaussian kernel
      around each sensor, `k_i(x) = exp(−(d_i/ρ_b)²)`, `ρ_b ≈ c/(4 f_b)` (a quarter wavelength,
      c = 343 m/s), clamped to 0.5 m and to 1.5 m or the space's longest side, whichever is shorter (one board must not colour half the room): `R_b(x) = Σ k_i r_ib / (Σ k_i + 0.5)`,

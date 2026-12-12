@@ -4060,6 +4060,21 @@ test("sound maps: the Band map offers ten octaves, 125 Hz by default, remembered
   window.localStorage.clear();
 });
 
+test("sound maps: a sensor far off the others is greyed and named in the legend", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5), audioPt("d", 2.5, 4)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -50], ["c", -50], ["d", -25]]));
+  await settle();
+  frameOf(card, "spl");
+  assert.ok(markerOf(card, "d_d").classList.contains("off-fit"), "the odd one out is greyed");
+  assert.ok(!markerOf(card, "d_a").classList.contains("off-fit"));
+  assert.match(lines(card, "d_d")[0][0], /^\d+ dB · \+\d/, "it still shows its reading and how far off it is");
+  const text = $(card, ".bar .legend .live").textContent;
+  assert.ok(text.includes(EN("card.floorplan.maps.left_out").replace("{n}", "1")), text);
+  window.localStorage.clear();
+});
+
 test("sound maps: the legend shows the fit and the regime", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);

@@ -408,6 +408,20 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
 // in dB of S_b·A_ib to the readings, A_ib the model's floored factor at the sensor; each sensor's
 // residual against it (dB, NaN without energy) and their RMS (NaN without any). `used`: the sensors
 // that set at least one band. A band no sensor hears has no level (NaN), never −∞.
+// A sensor whose reading in a band is further than this from the others' median (dB) leaves that
+// band's fit: one board with a wrong gain must not bend the level and paint the room around it.
+// With fewer than three sensors none can be called the odd one out.
+const OUTLIER_DB = 6;
+
+// The weighted median of [value, weight] pairs.
+function weightedMedian(pairs) {
+  const sorted = [...pairs].sort((a, b) => a[0] - b[0]);
+  const half = sorted.reduce((a, [, w]) => a + w, 0) / 2;
+  let acc = 0;
+  for (const [v, w] of sorted) if ((acc += w) >= half) return v;
+  return sorted.at(-1)[0];
+}
+
 export function fitBands(grid, energies, weights) {
   const nb = THIRD_OCTAVE.length;
   const ns = grid.atSensors.length / nb;
@@ -415,37 +429,44 @@ export function fitBands(grid, energies, weights) {
   const residualDb = new Float32Array(ns * nb).fill(Number.NaN);
   const rmsDb = new Float32Array(nb);
   const heard = new Uint8Array(ns);
+  const bandsHeard = new Uint8Array(ns);
+  const bandsOut = new Uint8Array(ns);
   const dbA = (i, b) => 10 * Math.log10(Math.max(SENSOR_FLOOR, grid.atSensors[i * nb + b]));
   for (let b = 0; b < nb; b++) {
-    let sw = 0;
-    let s = 0;
+    // Each heard sensor's offset: its reading over the model's shape at it (dB).
+    const offsets = [];
     for (let i = 0; i < ns; i++) {
       const e = energies[i]?.[b];
       if (!(e > 0) || !(weights[i] > 0)) continue;
-      sw += weights[i];
-      s += weights[i] * (10 * Math.log10(e) - dbA(i, b));
+      offsets.push([i, 10 * Math.log10(e) - dbA(i, b)]);
+      bandsHeard[i]++;
     }
+    const median = offsets.length >= 3 ? weightedMedian(offsets.map(([i, d]) => [d, weights[i]])) : Number.NaN;
+    const kept = offsets.filter(([i, d]) => {
+      const out = Math.abs(d - median) > OUTLIER_DB;
+      if (out) bandsOut[i]++;
+      return !out;
+    });
+    const sw = kept.reduce((a, [i]) => a + weights[i], 0);
     if (!sw) {
       level[b] = Number.NaN;
       rmsDb[b] = Number.NaN;
       continue;
     }
-    const dbS = s / sw;
+    const dbS = kept.reduce((a, [i, d]) => a + weights[i] * d, 0) / sw;
     level[b] = 10 ** (dbS / 10);
     let sq = 0;
-    let n = 0;
-    for (let i = 0; i < ns; i++) {
-      const e = energies[i]?.[b];
-      if (!(e > 0) || !(weights[i] > 0)) continue;
-      const r = 10 * Math.log10(e) - dbS - dbA(i, b);
+    for (const [i, d] of kept) {
+      const r = d - dbS;
       residualDb[i * nb + b] = r;
       sq += r * r;
-      n++;
       heard[i] = 1;
     }
-    rmsDb[b] = Math.sqrt(sq / n);
+    rmsDb[b] = Math.sqrt(sq / kept.length);
   }
-  return { level, residualDb, rmsDb, used: heard.reduce((a, v) => a + v, 0) };
+  // A sensor is called out when it left the fit in most of the bands it was heard in.
+  const outlier = Uint8Array.from(bandsHeard, (n, i) => (n && bandsOut[i] * 2 > n ? 1 : 0));
+  return { level, residualDb, rmsDb, used: heard.reduce((a, v) => a + v, 0), outlier };
 }
 
 const REGIME_TRUST = { statistical: 1, blend: 0.8, modal: 0.6 };

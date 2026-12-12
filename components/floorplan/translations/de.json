@@ -155,6 +155,7 @@
         "regime_modal": "Raummoden",
         "regime_blend": "Übergang",
         "regime_statistical": "statistisch",
+        "left_out": "ausgelassen: {n} (über 6 dB neben den anderen)",
         "estimated": "geschätzter Pegel",
         "place_speakers": "Lautsprecher im Plan platzieren",
         "no_level": "kein Pegel: die Audiosensoren sind still oder melden nichts",
