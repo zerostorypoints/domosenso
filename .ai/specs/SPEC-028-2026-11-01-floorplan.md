@@ -1135,7 +1135,13 @@ glance).
   ±8 dB) is spread over the room by inverse distance (0.6 m softening) and scales every dot's energy,
   so at a sensor the map says what its board says and the model only shapes the room between them.
   The speakers' reach no longer veils the dots: it recolours the dots under it in the speakers'
-  colour (OKLCH chroma 0.17) and has a solid edge. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  colour (OKLCH chroma 0.17) and has a solid edge. **Sixth look (2026-12-12):** the middle's dark bands did not look natural.
+  The model's box has hard walls and one tone per mode, so its nodes are straight lines up to 10 dB
+  deep; a room's furniture, open walls, damping and the many tones of a third-octave fill and blur
+  them. The bass pattern is smoothed over the lattice (a Gaussian of 0.25 m) and compressed below each
+  band's mean by a soft knee to at most 6 dB (x dB under becomes 6·(1 − e^(−x/6))), which puts its
+  10th to 90th percentile at about 7–8 dB, the spread the boards measure; the sensors' modelled bass is
+  read from the softened dots around them, so the boards' fit and the dots agree. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity

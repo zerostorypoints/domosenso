@@ -476,6 +476,57 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
 // fitBands. Computed once per space, speakers and sensors. Without speakers: null.
 export const LIVE_STEP_M = 0.12;
 export const LIVE_BASS = THIRD_OCTAVE.findIndex((f) => f > 315);    // bands 0 … LIVE_BASS − 1
+// The modes as a real room plays them (the owner, 2026-12-12: "dark patches in the middle do not look
+// natural"). The model's box has hard walls and one tone per mode: its nodes are straight lines up to
+// 10 dB deep. Furniture, open walls, damping and the many tones of each third-octave fill and blur
+// them: the pattern is smoothed over the lattice (a Gaussian of `sigma` m) and no dot falls more than
+// `floorDb` under its band's mean (a soft knee), which matches the 5–7 dB the boards of a living room spread over.
+export const SOFT = { sigma: 0.25, floorDb: 6 };
+export function softenPattern(points, pattern, bands) {
+  const n = points.length;
+  if (!n) return pattern;
+  const reach = 3 * SOFT.sigma;
+  const cell = new Map();
+  const key = (i, j) => `${i},${j}`;
+  points.forEach(([x, y], k) => {
+    const kk = key(Math.floor(x / reach), Math.floor(y / reach));
+    if (!cell.has(kk)) cell.set(kk, []);
+    cell.get(kk).push(k);
+  });
+  const out = new Float32Array(pattern.length);
+  points.forEach(([x, y], k) => {
+    const ci = Math.floor(x / reach);
+    const cj = Math.floor(y / reach);
+    let w = 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const m of cell.get(key(ci + di, cj + dj)) ?? []) {
+        const d2 = (points[m][0] - x) ** 2 + (points[m][1] - y) ** 2;
+        if (d2 > reach * reach) continue;
+        const g = Math.exp(-d2 / (2 * SOFT.sigma ** 2));
+        for (let b = 0; b < bands; b++) out[k * bands + b] += g * pattern[m * bands + b];
+        w += g;
+      }
+    }
+    for (let b = 0; b < bands; b++) out[k * bands + b] /= w;
+  });
+  // A soft knee, not a clip: x dB under the mean becomes F·(1 − e^(−x/F)) dB, so no plateau forms.
+  const F = SOFT.floorDb;
+  for (let b = 0; b < bands; b++) {
+    let m = 0;
+    for (let k = 0; k < n; k++) m += out[k * bands + b];
+    m = m / n || 1;
+    let s = 0;
+    for (let k = 0; k < n; k++) {
+      const db = 10 * Math.log10(Math.max(1e-9, out[k * bands + b] / m));
+      const soft = db >= 0 ? db : -F * (1 - Math.exp(db / F));
+      s += (out[k * bands + b] = m * 10 ** (soft / 10));
+    }
+    const mean = s / n || 1;
+    for (let k = 0; k < n; k++) pattern[k * bands + b] = out[k * bands + b] / mean;
+  }
+  return pattern;
+}
+
 export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_M) {
   if (!speakers.length) return null;
   const height = opts.height ?? 2.6;
@@ -508,6 +559,7 @@ export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_
     const share = modalShare(THIRD_OCTAVE[b]);
     for (let k = 0; k < n; k++) pattern[k * LIVE_BASS + b] = (share * modal[b][k]) / means[b] + (1 - share);
   });
+  softenPattern(points, pattern, LIVE_BASS);
   // At the sensors, every band: the modes in the bass (against the dots' mean), the statistical
   // model above (against its own mean over the dots), blended as soundGrid blends them.
   const sensorsAt = sensors.map((s) => s.at);
@@ -534,6 +586,19 @@ export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_
       atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, m + st);
     });
   }
+  // The bass at the sensors as the softened dots around them say, so the boards' fit and the dots agree.
+  sensorsAt.forEach(([sx, sy], i) => {
+    const acc = new Float64Array(LIVE_BASS);
+    let w = 0;
+    points.forEach(([x, y], k) => {
+      const d2 = (x - sx) ** 2 + (y - sy) ** 2;
+      if (d2 > (3 * SOFT.sigma) ** 2) return;
+      const g = Math.exp(-d2 / (2 * SOFT.sigma ** 2));
+      for (let b = 0; b < LIVE_BASS; b++) acc[b] += g * pattern[k * LIVE_BASS + b];
+      w += g;
+    });
+    if (w > 0) for (let b = 0; b < LIVE_BASS; b++) atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, acc[b] / w);
+  });
   // Where the speakers face. A stereo pair faces the listener: square to the line between them, on
   // the room's side (the owner, 2026-12-12: the nearest wall's normal turned two speakers near the
   // side walls towards each other). A single speaker faces away from the wall it stands at.

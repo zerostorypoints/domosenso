@@ -275,3 +275,17 @@ test("the boards put the model right: at a sensor the map follows its error, far
   assert.equal(res.db[1], -2, "a board without a frame keeps its error");
   assert.equal(new Residual(2).factor(w, 0), 1, "no board seen: the model alone");
 });
+
+test("the model is softened: no dot more than 6 dB under its band's mean, nodes blurred", async () => {
+  const { softenPattern, SOFT } = await import("./sound.js");
+  const pts = [];
+  for (let x = 0; x < 4; x += 0.12) for (let y = 0; y < 1; y += 0.12) pts.push([x, y]);
+  // a hard node: every third column silent
+  const pat = Float32Array.from(pts, ([x]) => (Math.abs(x - 2) < 0.07 ? 0.001 : 1.2));
+  softenPattern(pts, pat, 1);
+  const db = Array.from(pat, (v) => 10 * Math.log10(v));
+  assert.ok(Math.min(...db) > -SOFT.floorDb - 0.5, `deepest ${Math.min(...db)}`);
+  assert.ok(Math.abs(pat.reduce((a, v) => a + v, 0) / pat.length - 1) < 1e-4, "mean kept at 1");
+  const at = (x) => pat[pts.findIndex(([px, py]) => Math.abs(px - x) < 0.06 && py < 0.1)];
+  assert.ok(at(2) > 0.5, "the node is filled in part");
+});
