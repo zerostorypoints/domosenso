@@ -174,12 +174,22 @@ export function resolveOptions(config, states, flavourKinds) {
     if (path === "flavour" && !kindsOf(flavourKinds, value).includes(kind)) value = fallback;
     set(out, path, value);
   }
+  out.source.band_offsets = bandOffsets(config.source, states);
   applyLook(out, states?.[config.look]);
   // A literal flavour or number is the author's, except the line width: the console and the editor
   // bound it, and a hand-written value outside the range falls back like an entity state would.
   const lw = out.style?.line_width;
   if (!(typeof lw === "number" && validLineWidth(lw))) out.style = { ...out.style, line_width: DEFAULT_LINE_WIDTH };
   return orderColour(out);
+}
+
+// SPEC-081 1b: a spectrum's per-band corrections (dB, added on top of the offset) ride on its offset
+// entity, the `band_offsets` attribute of audio-sensor's offset sensors; a literal list of 31 numbers
+// works too. Anything but 31 finite numbers is none: half a correction would bend the curve.
+function bandOffsets(source, states) {
+  const v = isEntity(source?.offset) ? states?.[source.offset]?.attributes?.band_offsets : source?.band_offsets;
+  return Array.isArray(v) && v.length === 31 && v.every((x) => typeof x === "number" && Number.isFinite(x))
+    ? v.slice() : null;
 }
 
 // A look entity (a template sensor) carries a whole music look in its attributes. It overrides the

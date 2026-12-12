@@ -833,6 +833,14 @@ def calibrate(session: Session, args) -> dict:
     return report
 
 
+def band_offsets_csv(offsets: list) -> str:
+    """31 corrections as the helper's CSV: one decimal, none as 0 (at most 186 characters)."""
+    vals = [0.0 if v is None else round(float(v), 1) + 0.0 for v in offsets]
+    if len(vals) != NUM_BANDS:
+        raise ValueError(f"{len(vals)} band offsets, not {NUM_BANDS}")
+    return ",".join(f"{v:.1f}" for v in vals)
+
+
 def apply_offsets(ha: HomeAssistant, report: dict):
     """What `script.audio_sensor_apply_calibration` does for one board: the offset, the
     calibrated flag, a note."""
@@ -840,10 +848,20 @@ def apply_offsets(ha: HomeAssistant, report: dict):
         raise RuntimeError("relative offsets only: give --reference-spl-offset or --anchor to --apply")
     note = (f"pink noise vs {report['reference']} ({report['reference_offset_source']}), "
             f"{report['date'][:10]}")[:255]
+    known = {st.get("entity_id") for st in ha.states()}
     for entry in report["boards"]:
         if entry["broadband_offset_db"] is None:
             continue
         prefix = entry["helper"].removeprefix("input_number.").removesuffix("_spl_offset")
+        # SPEC-081 1b: the bands' own corrections, written before the offset so the two never
+        # disagree for long; a band without enough signal gets none (0).
+        bands_helper = f"input_text.{prefix}_band_offsets"
+        if bands_helper in known:
+            ha.call("input_text", "set_value", {"entity_id": bands_helper,
+                                                "value": band_offsets_csv(entry["band_offsets_db"])})
+            out(f"set {bands_helper}")
+        else:
+            out(f"skip {bands_helper}: not in Home Assistant (render audio-sensor first)")
         ha.call("input_number", "set_value",
                 {"entity_id": entry["helper"], "value": entry["broadband_offset_db"]})
         ha.call("input_boolean", "turn_on", {"entity_id": f"input_boolean.{prefix}_spl_calibrated"})

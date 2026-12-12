@@ -131,9 +131,9 @@ provides:                                 # contract surface; placeholders in <>
   entities:
     # The Home Assistant package (templates/package.yaml.j2).
     - {id: "input_number.<id_prefix>_spl_offset", stability: stable, note: "0-140 dB, step 0.1, no initial: a fresh helper starts at 0 and the README's calibration sets it"}
-    - {id: "sensor.<id_prefix>_spl_offset", stability: stable, note: "the offset as a sensor; attribute calibrated (true while input_boolean.<id_prefix>_spl_calibrated is on); attributes area and label (SPEC-080)"}
+    - {id: "sensor.<id_prefix>_spl_offset", stability: stable, note: "the offset as a sensor; attribute calibrated (true while input_boolean.<id_prefix>_spl_calibrated is on); attributes area and label (SPEC-080); attribute band_offsets: 31 numbers from input_text.<id_prefix>_band_offsets, 31 zeros while it is empty or not 31 numbers (SPEC-081 1b)"}
     - {id: "sensor.music_spectrum", stability: stable, note: "the selected board's Spectrum CSV, dBFS, unchanged; excluded from the recorder"}
-    - {id: "sensor.music_spl_offset", stability: stable, note: "that board's offset, dB; attribute calibrated, from that board's flag"}
+    - {id: "sensor.music_spl_offset", stability: stable, note: "that board's offset, dB; attribute calibrated, from that board's flag; attribute band_offsets, that board's (SPEC-081 1b)"}
     - {id: "sensor.music_level", stability: stable, note: "its 1 s Sound level plus the offset, dB SPL; none while the source has no number"}
     - {id: "binary_sensor.music_sensor_online", stability: stable, note: "on while the selected board's Spectrum sensor is neither unavailable nor unknown"}
 
@@ -144,6 +144,7 @@ provides:                                 # contract surface; placeholders in <>
     - {id: "sensor.music_spl_calibration", stability: stable, note: "calibrated or estimate, from the selected board's flag; attribute note"}
     - {id: "input_boolean.<id_prefix>_spl_calibrated", stability: stable, note: "per board; off = the offset is an estimate; no initial:"}
     - {id: "input_text.<id_prefix>_spl_note", stability: stable, note: "per board, up to 255 characters; no initial:"}
+    - {id: "input_text.<id_prefix>_band_offsets", stability: additive-only, note: "SPEC-081 1b, per board: 31 per-band corrections in dB as CSV (a band's SPL = dBFS + offset + its correction); empty = 0 everywhere; the measuring tool writes it; no initial:"}
     - {id: "input_number.audio_sensor_measured_offset", stability: stable, note: "always rendered; 0-140 dB, step 0.1, the measurement to apply; no initial:"}
     - {id: "input_text.audio_sensor_calibration_note", stability: stable, note: "always rendered; the note to apply, up to 255 characters; no initial:"}
     - {id: "script.audio_sensor_apply_calibration", stability: stable, note: "writes the measured offset and the note into the selected board's helpers and turns its calibrated flag on"}

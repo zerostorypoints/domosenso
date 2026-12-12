@@ -340,3 +340,31 @@ def test_apply_puts_a_relative_run_on_the_spl_scale(tmp_path, capsys):
     ha = FakeHA()
     rm.apply_offsets(ha, absolute)  # absolute now: --write is allowed
     assert ha.calls[0][2]["value"] == left["broadband_offset_db"]
+
+
+def test_apply_writes_the_band_offsets_when_the_helper_exists(tmp_path, capsys):
+    class BandsHA(FakeHA):
+        def states(self):
+            return STATES + [{"entity_id": "input_text.lounge_left_band_offsets", "state": "", "attributes": {}}]
+
+    _, report = run_calibrate(tmp_path, reference_spl_offset=100.0)
+    ha = BandsHA()
+    rm.apply_offsets(ha, report)
+    domain, service, data = ha.calls[0]
+    assert (domain, service, data["entity_id"]) == ("input_text", "set_value", "input_text.lounge_left_band_offsets")
+    values = data["value"].split(",")
+    assert len(values) == 31 and len(data["value"]) <= 255
+    assert float(values[5]) == pytest.approx(2.0, abs=0.7)   # the left board's 63 Hz reads 2 dB low
+    assert [c[1] for c in ha.calls[1:]] == ["set_value", "turn_on", "set_value"]
+    # Without the helper (audio-sensor not rendered yet) the band offsets are skipped, said so.
+    ha2 = FakeHA()
+    rm.apply_offsets(ha2, report)
+    assert "skip input_text.lounge_left_band_offsets" in capsys.readouterr().out
+    assert ha2.calls[0][2]["entity_id"] == "input_number.lounge_left_spl_offset"
+
+
+def test_band_offsets_csv():
+    assert rm.band_offsets_csv([None, -0.04, 12.345] + [0] * 28).startswith("0.0,0.0,12.3,0.0")
+    assert len(rm.band_offsets_csv([-17.55] * 31)) <= 186
+    with pytest.raises(ValueError):
+        rm.band_offsets_csv([0] * 30)

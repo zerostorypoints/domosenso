@@ -250,6 +250,10 @@ uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassis
   over the silence at the microphone and at the weakest board (25 dB is good). Then
   `measure <n> s: hold the volume` starts the part that is analysed; `measuring <n> s left` lines
   follow and warn if the level moves.
+- Band offsets (SPEC-081 1b): `--apply` and `apply --write` also fill each board's
+  `input_text.<id_prefix>_band_offsets` (31 corrections, a band without enough signal 0); its offset
+  sensor carries them as the attribute `band_offsets`, and the ambient wave card adds them per band.
+  A board whose helper is missing (audio-sensor not rendered since) is skipped with a `skip` line.
 - A relative run and a meter reading: read a calibrated meter on the reference microphone during
   the noise (REW's SPL meter, Z weighting, slow), then `apply calibration.json --meter-spl <dB>`
   prints each board's offset and writes `calibration-absolute.json`; `--write` sets them.

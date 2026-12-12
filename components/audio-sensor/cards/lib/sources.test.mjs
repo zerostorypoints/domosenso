@@ -95,3 +95,14 @@ test("parseSpectrum: a tuple- or list-shaped state parses like the CSV", () => {
   assert.deepEqual(parseSpectrum(" [-83.8,-81.3] "), [-83.8, -81.3]);
   assert.deepEqual(parseSpectrum("-83.8, -81.3"), [-83.8, -81.3]);
 });
+
+test("readSource adds each band's offset on top of the broadband one (SPEC-081 1b)", () => {
+  const csv = Array.from({ length: 31 }, () => "-60").join(",");
+  const bands = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10 : i === 30 ? -5 : 0));
+  const r = readSource({ kind: "spectrum", entity: "sensor.x", offset: 100, band_offsets: bands }, hassOf(csv));
+  assert.equal(r.values[0], 50);
+  assert.equal(r.values[1], 40);
+  assert.equal(r.values[30], 35);
+  const plain = readSource({ kind: "spectrum", entity: "sensor.x", offset: 100, band_offsets: null }, hassOf(csv));
+  assert.equal(plain.values[0], 40);
+});

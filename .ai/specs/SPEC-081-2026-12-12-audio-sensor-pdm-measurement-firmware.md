@@ -122,6 +122,10 @@ fine` (the measuring tool's `calibrate`, below). The datasheet gives −3 dB at 
 Consumers (the cards, the floor plan's sound map) apply the offsets once they read them; until
 then they behave as today. Changing those consumers is their components' work, not this spec.
 
+Implemented 2026-12-12: the helper, the attribute (also on `sensor.music_spl_offset`), the
+measuring tool's writes, and audio-sensor's own ambient wave card, which adds them to a spectrum
+whose `offset` is an offset sensor. The floor plan's sound map is its component's step.
+
 ### 1c. Board timestamps on published spectra (opt-in)
 
 `Spectrum`'s CSV must stay 31 values (`sources.js` refuses any other count), so the stamp is its
