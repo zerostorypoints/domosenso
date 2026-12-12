@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run the lights component's presence room (SPEC-053) on a throwaway Home Assistant and check it.
+"""Run the lights component's room lights and presence room (SPEC-053) on a throwaway Home Assistant.
 
 Renders the package with a test room whose off delay is 10 s, adds stand-ins for the radar and the
-Hue group (tests/fixtures/lights-presence-standins.yaml), starts the pinned HA image in docker on a
+Hue groups (tests/fixtures/lights-presence-standins.yaml), starts the pinned HA image in docker on a
 free local port, and drives the room through the cases one after another. Prints `ok <case>` per
 case and ends with `ok`, or `FAIL <case>: <reason>` (exit 1). Talks to no other Home Assistant.
 
@@ -27,11 +27,13 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import yaml
+from websockets.sync.client import connect
 
+from domosenso_cli.ha_api import ws_url
 from domosenso_render import render_component
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = 'homeassistant/home-assistant:2026.9.2'
+IMAGE = 'homeassistant/home-assistant:2026.12.2'
 OFF_AFTER = 10  # seconds
 SETTLE = 10  # seconds a reading waits before the ambient sensor takes it (the template's settle)
 ROOM = {'group': 'light.office', 'name': 'Office', 'presence': 'binary_sensor.office_presence',
@@ -96,6 +98,18 @@ class HA:
         except HTTPError:
             return None
 
+    def attributes(self, entity):
+        return self.call(f'/api/states/{entity}')['attributes']
+
+    def repairs(self):
+        with connect(ws_url(self.url)) as ws:
+            ws.recv()
+            ws.send(json.dumps({'type': 'auth', 'access_token': self.token}))
+            if json.loads(ws.recv())['type'] != 'auth_ok':
+                raise Failure('repairs: the websocket refused the token')
+            ws.send(json.dumps({'id': 1, 'type': 'repairs/list_issues'}))
+            return json.loads(ws.recv())['result']['issues']
+
     def service(self, domain, service, **data):
         self.call(f'/api/services/{domain}/{service}', data)
 
@@ -147,6 +161,44 @@ def lux(ha, value):
 
 def now():
     return datetime.now(timezone.utc)
+
+
+def colour_temperature(ha):
+    group, room = 'light.living_room', 'light.room_living_room'
+    limits = ('min_color_temp_kelvin', 'max_color_temp_kelvin')
+
+    def follows(case, **expected):
+        deadline = time.monotonic() + 10
+        while True:
+            seen = [{key: ha.attributes(entity).get(key) for key in expected} for entity in (group, room)]
+            if seen == [expected, expected]:
+                return
+            if time.monotonic() > deadline:
+                raise Failure(f'{case}: group {seen[0]}, room light {seen[1]}, expected {expected}')
+            time.sleep(0.5)
+
+    ha.service('light', 'turn_on', entity_id=room)
+    wait_for(ha, room, 'on', 10, 'colour temperature')
+    follows('colour temperature', color_temp_kelvin=2732, min_color_temp_kelvin=2203, max_color_temp_kelvin=6535)
+    ha.service('light', 'turn_on', entity_id=room, color_temp_kelvin=4321)
+    follows('colour temperature set', color_temp_kelvin=4321, brightness=200)
+    ha.service('light', 'turn_on', entity_id=room, color_temp_kelvin=3456, brightness=99)
+    follows('colour temperature set with brightness', color_temp_kelvin=3456, brightness=99)
+    ha.service('light', 'turn_off', entity_id=room)
+    wait_for(ha, group, 'off', 10, 'colour temperature, switched off')
+    wait_for(ha, room, 'off', 10, 'colour temperature, switched off')
+    print('ok colour temperature: range and value as the group has them, set values reach the group')
+
+    # light.office is a group without colour temperature.
+    seen = ha.attributes('light.room_office')
+    if [seen.get(key) for key in limits] != [2000, 6500] or seen.get('color_temp_kelvin') is not None:
+        raise Failure(f'group without colour temperature: room light has {seen}')
+    print('ok group without colour temperature: 2000 to 6500 K, no current value')
+
+    issues = [i['issue_id'] for i in ha.repairs() if i['domain'] == 'template']
+    if issues:
+        raise Failure(f'repairs of the template integration: {issues}')
+    print('ok no repair from the template integration')
 
 
 def cases(ha):
@@ -321,6 +373,7 @@ def main():
         ha.wait_ready()
         ha.onboard()
         wait_for(ha, 'automation.lights_presence_office', 'on', 60, 'setup')
+        colour_temperature(ha)
         cases(ha)
         errors = [line for line in (config / 'home-assistant.log').read_text().splitlines() if ' ERROR ' in line]
         if errors:
