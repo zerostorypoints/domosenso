@@ -1129,7 +1129,13 @@ glance).
   the dots are grey by default (`sound_colors.notes: grey`): the note shows as lightness alone (darker
   low, lighter high; reversed on a light field), and colour is left to the speakers, which take the
   cover's tint. `fixed` (violet to yellow, whatever the cover) and `cover` (the cover's two colours)
-  stay as options: next to each other dots of different hues read as noise from the sofa. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  stay as options: next to each other dots of different hues read as noise from the sofa. **Fifth look (2026-12-12):** dark patches in the middle, and the speakers
+  still blended with the dots. Measured, the model's bass at two of five sensors stood 2–4 dB off the
+  boards, steadily: each sensor's error (measured less modelled bass, followed over 10 s, at most
+  ±8 dB) is spread over the room by inverse distance (0.6 m softening) and scales every dot's energy,
+  so at a sensor the map says what its board says and the model only shapes the room between them.
+  The speakers' reach no longer veils the dots: it recolours the dots under it in the speakers'
+  colour (OKLCH chroma 0.17) and has a solid edge. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity

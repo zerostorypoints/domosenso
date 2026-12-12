@@ -259,3 +259,19 @@ test("note palettes: fixed rises in lightness, grey has no hue, the speakers sta
   assert.equal(liveScheme({ notes: "grey" }, { field: [0, 0, 0] }).notes, "grey");
   assert.equal(liveScheme({ notes: "nonsense" }, { field: [0, 0, 0] }).notes, undefined);
 });
+
+test("the boards put the model right: at a sensor the map follows its error, far away the mean", async () => {
+  const { sensorWeights, Residual, FIT } = await import("./live.js");
+  const sensors = [[0, 0], [5, 0]];
+  const pts = [[0, 0], [5, 0], [2.5, 0]];
+  const w = sensorWeights(pts, sensors);
+  const res = new Residual(2);
+  res.push([70, 60], [66, 62], 0);
+  assert.ok(Math.abs(10 * Math.log10(res.factor(w, 0)) - 4) < 0.6, "near the first board +4 dB");
+  assert.ok(Math.abs(10 * Math.log10(res.factor(w, 1)) + 2) < 0.6, "near the second −2 dB");
+  assert.ok(Math.abs(10 * Math.log10(res.factor(w, 2)) - 1) < 0.1, "between them the mean");
+  res.push([90, NaN], [60, 62], 1);
+  assert.ok(res.db[0] <= FIT.limit && res.db[0] > 4, "a jump is limited and followed slowly");
+  assert.equal(res.db[1], -2, "a board without a frame keeps its error");
+  assert.equal(new Residual(2).factor(w, 0), 1, "no board seen: the model alone");
+});

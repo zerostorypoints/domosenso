@@ -232,7 +232,7 @@ export function lobeColour(notes, field, tint) {
   const light = toLch(field).L > 0.6;
   // Grey notes leave the speakers the cover's tint (its hue, readable on the field).
   const h = mid.C < 0.03 && tint ? toLch(tint).h : mid.h + 180;
-  return fromLch({ L: light ? 0.42 : 0.78, C: 0.14, h });
+  return fromLch({ L: light ? 0.5 : 0.72, C: 0.17, h });
 }
 
 // The notes' colours kept readable on the field: each at least `minL` apart from it in OKLCH
@@ -354,5 +354,58 @@ export class HitMeter {
     if (!hit) return 0;
     this.last = t;
     return clamp01(flux / 70);
+  }
+}
+
+// The model put right by the microphones (the owner, 2026-12-12: "dark patches in the middle, maybe
+// the model"). Measured in a living room, the model's bass at two of five sensors stood 2–4 dB off
+// the boards' readings, steadily. Each sensor's error (measured less modelled, dB of the bass) is
+// followed over `tau` s and spread over the room by inverse distance; it moves every dot's energy, so
+// at a sensor the map says what the board says and the model only shapes the room between them.
+export const FIT = { tau: 10, limit: 8, soft: 0.6 };
+export function sensorWeights(points, sensors) {
+  const ns = sensors.length;
+  const w = new Float32Array(points.length * ns);
+  points.forEach(([x, y], k) => {
+    let sum = 0;
+    sensors.forEach(([sx, sy], i) => {
+      const v = 1 / ((x - sx) ** 2 + (y - sy) ** 2 + FIT.soft ** 2);
+      w[k * ns + i] = v;
+      sum += v;
+    });
+    for (let i = 0; i < ns; i++) w[k * ns + i] /= sum || 1;
+  });
+  return w;
+}
+export class Residual {
+  constructor(ns) {
+    this.db = new Float64Array(ns);
+    this.seen = new Uint8Array(ns);
+  }
+
+  // `measured` and `modelled`: dB per sensor (NaN where a board has no frame); `dt` in seconds.
+  push(measured, modelled, dt) {
+    const k = Math.exp(-dt / FIT.tau);
+    for (let i = 0; i < this.db.length; i++) {
+      const d = measured[i] - modelled[i];
+      if (!Number.isFinite(d)) continue;
+      const v = Math.max(-FIT.limit, Math.min(FIT.limit, d));
+      this.db[i] = this.seen[i] ? v + (this.db[i] - v) * k : v;
+      this.seen[i] = 1;
+    }
+    return this;
+  }
+
+  // The energy factor at dot `k` from the weights above, over the sensors seen so far.
+  factor(weights, k) {
+    const ns = this.db.length;
+    let s = 0;
+    let w = 0;
+    for (let i = 0; i < ns; i++) {
+      if (!this.seen[i]) continue;
+      s += weights[k * ns + i] * this.db[i];
+      w += weights[k * ns + i];
+    }
+    return w > 0 ? 10 ** (s / w / 10) : 1;
   }
 }
