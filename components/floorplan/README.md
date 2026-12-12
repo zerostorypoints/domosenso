@@ -132,6 +132,9 @@ context: true                      # with area: the floor's other rooms faded ar
 zoom: true                         # false: no wheel, pinch, pan or zoom buttons; a finger scrolls the page
 chips: true                        # false: no layer chips (a host shows them: layerChips, pressLayer)
 tap_tips: true                     # false: a finger's tap on a marker shows no tooltip
+sound_map: effect                  # optional, for a host: the sound map fixed (spl, loudness, effect, bass, band, tone); no map buttons
+sound_octave: 125                  # optional, for a host: the Band map's octave in Hz (31.5 … 16000)
+sound_live: false                  # optional, for a host: the sound maps follow the last second
 ```
 
 **For a host page** (the pocket's area page and floor plan view, on a phone):
@@ -139,6 +142,10 @@ tap_tips: true                     # false: a finger's tap on a marker shows no 
 - `area: <area_id>` draws the floor that holds that area's room with that room alone, the points
   standing in it or on its walls, and its doors and windows; it is fitted to the card and has no
   Edit button. An area with no room on the plan says so (status `no_area`).
+- `sound_map`, `sound_octave` and `sound_live` are for a host that shows the card on a screen nobody
+  touches (the media screen's Sound map view): they override the browser's own choices, the bar keeps
+  only the legend, and a host may change them with `setConfig` while the card is shown without the plan
+  reloading. An unknown value is ignored. `customElements.get("floorplan-card").soundKeys` lists them.
 - With `area`, `context: true` also draws the floor's other rooms faded (outline and name only: no
   points, readings or taps) and fits 1.5 m more on every side, so the room is seen among its
   neighbours.

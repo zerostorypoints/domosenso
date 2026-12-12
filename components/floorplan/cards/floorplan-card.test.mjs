@@ -4209,3 +4209,65 @@ test("maps: the one-layer hint leaves out the radio layer with wifi false", asyn
 test("the card's layers stay inside it: the body isolates its stacking", () => {
   assert.match(STYLE, /\.body \{[^}]*isolation: isolate/);
 });
+
+// ---- Amendment 10: a host fixes the sound map, its octave and Live ---------------------------------
+
+async function hostCard(extra) {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  const hass = audioHass([["a", -50]]);
+  const card = await make({ plan, layers: ["media"], ...extra }, hass);
+  await settle();
+  return { card, plan, hass };
+}
+const storedKeys = () => Object.keys(window.localStorage).filter((k) => /floorplan\.(map|octave|sound_live)$/.test(k));
+
+test("host: sound_map fixes the map and hides the map buttons, the octaves and Live", async () => {
+  const { card } = await hostCard({ sound_map: "tone" });
+  assert.equal(card._map().cls, "tone");
+  assert.equal($(card, ".bar [data-action=map]"), null);
+  assert.equal($(card, ".bar [data-action=live]"), null);
+  assert.equal($(card, ".bar [data-action=octave]"), null);
+  assert.ok($(card, ".bar .legend"), "the legend stays");
+  window.localStorage.clear();
+});
+
+test("host: an unknown sound_map falls back to the stored choice and the buttons", async () => {
+  const { card } = await hostCard({ sound_map: "wave" });
+  assert.equal(card._map().cls, "spl");
+  assert.ok($(card, ".bar [data-action=map]"));
+  window.localStorage.clear();
+});
+
+test("host: sound_octave sets the Band map's octave; one not of the ten is ignored", async () => {
+  const { card } = await hostCard({ sound_map: "band", sound_octave: 63 });
+  assert.equal(card._octave, 1);
+  const other = (await hostCard({ sound_map: "band", sound_octave: 70 })).card;
+  assert.equal(other._octave, 2, "125 Hz, the default");
+  window.localStorage.clear();
+});
+
+test("host: sound_live sets the window", async () => {
+  const { card } = await hostCard({ sound_map: "spl", sound_live: true });
+  card._soundReadings();
+  assert.equal([...card._soundWindows.values()][0].windowMs, 1000);
+  window.localStorage.clear();
+});
+
+test("host: a second setConfig with another map keeps the plan and writes nothing to the browser", async () => {
+  const { card, plan, hass } = await hostCard({ sound_map: "effect" });
+  const calls = hass.calls.length;
+  card.setConfig({ plan, layers: ["media"], sound_map: "bass", sound_octave: 250, sound_live: true });
+  await settle();
+  assert.equal(card._status, "ready", "no reload");
+  assert.equal(hass.calls.length, calls, "nothing fetched again");
+  assert.equal(card._map().cls, "bass");
+  assert.equal(card._octave, 3);
+  assert.equal(card._live, true);
+  assert.deepEqual(storedKeys(), [], "the host's choice is not the browser's");
+  window.localStorage.clear();
+});
+
+test("host: the card class names the keys a host may set", () => {
+  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live"]);
+});

@@ -176,6 +176,7 @@ is not.
 | `data-own-tap` (SPEC-028): an element so marked handles its own taps; the Ramka's `corner-taps-card` does not treat a tap through it (its composed path) as a tap on the page. The floor plan card's layer chips and its bar (zoom, fit, maps) carry it with `layer_choice: one` | ADDITIVE-ONLY |
 | Config keys a card's `setConfig` reads, and their meaning | STABLE; new optional keys are free |
 | The floor plan card's sound maps ([SPEC-028](../.ai/specs/SPEC-028-2026-11-01-floorplan.md) Amendment 8): config `sound_rt60` (mid-band RT60, seconds); map ids `spl`, `loudness`, `effect`, `bass`, `band` and the octave (0 = 31.5 Hz … 9 = 16 kHz) remembered per browser; read only from audio-sensor: `sensor.*_spectrum` (31 third-octave dBFS levels) and `sensor.*_spl_offset` with attributes `component`, `spectrum`, `calibrated` | ADDITIVE-ONLY |
+| The floor plan card's host keys ([SPEC-028](../.ai/specs/SPEC-028-2026-11-01-floorplan.md) Amendment 10): config `sound_map` (a map id), `sound_octave` (Hz), `sound_live` (boolean), changed in place by `setConfig`; static `soundKeys` | ADDITIVE-ONLY |
 | Resource type `module`, ES modules without a build step, JSON imported `with { type: "json" }` | STABLE |
 | Installed card modules: each relative static import and re-export gets `?v=<hash>` of the whole version directory, and each card's resource URL the same `?v=`; a dynamic `import()` appends its importer's own query (`new URL(import.meta.url).search`) | STABLE |
 

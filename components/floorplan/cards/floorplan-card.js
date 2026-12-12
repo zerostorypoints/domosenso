@@ -26,6 +26,10 @@
 //   zoom: true                         # false: no wheel, pinch, pan or zoom buttons (the page scrolls)
 //   chips: true                        # false: no layer chips; a host offers them (layerChips, pressLayer)
 //   tap_tips: true                     # false: a finger's tap on a marker shows no tooltip
+//   sound_map: effect                  # optional, a host's: the media layer's sound map, fixed (no map buttons)
+//   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
+//   sound_live: false                  # optional, a host's: the sound maps follow the last second
+//   (a host changes the three with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
 //
 // Events, bubbling out of the card: `room-tap` ({area_id}) for a tap on a room in view mode, and
 // `floorplan-status` ({status}: loading, none, unsupported, no_area, ready) when the status changes;
@@ -217,8 +221,24 @@ function receptionReport(state) {
   return { start, end, receivers, series, modes, max, missing, incomplete, household };
 }
 
+// The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
+// alone takes effect without reloading the plan.
+const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live"];
+const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
+
 class FloorplanCard extends HTMLElement {
+  static soundKeys = SOUND_KEYS;
+
   setConfig(config) {
+    if (this._config && this._given !== undefined && withoutSound(config) === withoutSound(this._given)) {
+      this._given = config;
+      this._config = { ...this._config, ...Object.fromEntries(SOUND_KEYS.map((k) => [k, config?.[k]])) };
+      this._hostSound();
+      this._soundDirty = true;
+      this._render();
+      return;
+    }
+    this._given = config;
     this._config = { edit: true, values: true, maps: true, zoom: true, chips: true, tap_tips: true, ...config };
     // One area's room (a phone's area page): read-only, so its scoped floor is never saved.
     if (this._config.area) this._config.edit = false;
@@ -271,6 +291,7 @@ class FloorplanCard extends HTMLElement {
     const octave = load(OCTAVE_KEY, DEFAULT_OCTAVE);
     this._octave = Number.isInteger(octave) && OCTAVES[octave] ? octave : DEFAULT_OCTAVE;   // the sound Band map's octave
     this._live = load(LIVE_KEY, false) === true;   // the sound maps follow the last second instead of ten
+    this._hostSound();
     this._soundMarks = new Map();  // an audio sensor's marker (point key) -> {text, off}: its reading and residual, live
     this._wifiMemo = new Map();    // cache key -> a Wi-Fi prediction {cells, aps, hint}
     this._wifiKey = null;          // the last cache key and what it was computed from
@@ -301,6 +322,20 @@ class FloorplanCard extends HTMLElement {
     this._stopPolling();
     this._startPolling();
     if (this._hass) this._load();
+  }
+
+  // A host's sound map, octave and Live (Amendment 10) over the browser's stored choices; an unknown
+  // value leaves the stored one (a helper may carry an option a newer catalog added).
+  _hostSound() {
+    const c = this._config;
+    this._fixedMap = MAPS.media.some(([cls]) => cls === c.sound_map) ? c.sound_map : null;
+    const j = OCTAVES.indexOf(Number(c.sound_octave));
+    if (c.sound_octave !== undefined && c.sound_octave !== null && j >= 0) this._octave = j;
+    else if (this._hostOctave) this._octave = (() => { const o = load(OCTAVE_KEY, DEFAULT_OCTAVE); return Number.isInteger(o) && OCTAVES[o] ? o : DEFAULT_OCTAVE; })();
+    this._hostOctave = j >= 0;
+    if (typeof c.sound_live === "boolean") this._live = c.sound_live;
+    else if (this._hostLive) this._live = load(LIVE_KEY, false) === true;
+    this._hostLive = typeof c.sound_live === "boolean";
   }
 
   getCardSize() {
@@ -506,7 +541,8 @@ class FloorplanCard extends HTMLElement {
     const layer = this._mapLayer();
     if (!layer) return null;
     if (layer === "radio") return this._wifiMap();
-    const [cls, rule] = MAPS[layer].find(([c]) => c === this._maps[layer]) ?? MAPS[layer][0];
+    const wanted = layer === "media" && this._fixedMap ? this._fixedMap : this._maps[layer];
+    const [cls, rule] = MAPS[layer].find(([c]) => c === wanted) ?? MAPS[layer][0];
     return { layer, cls, rule, maps: MAPS[layer] };
   }
 
@@ -1029,6 +1065,8 @@ ${STYLE}
     if (!map) return this._mapHint() ? `<span class="map-hint">${esc(t(h, "card.floorplan.maps.one_layer"))}</span>` : "";
     if (map.hint) return `<span class="legend">${esc(t(h, `card.floorplan.wifi.hint.${map.hint}`))}</span>`;
     const chip = (attrs, on, text) => `<button ${attrs} aria-pressed="${on}" class="chip">${esc(text)}</button>`;
+    // A host's fixed sound map (Amendment 10): the legend alone, no choosers.
+    if (map.layer === "media" && this._fixedMap) return this._legendHtml(map) + this._bannerHtml(map);
     let html = `<span class="maps">${map.maps.map(([cls]) =>
       chip(`data-action="map" data-map="${cls}"`, cls === map.cls, t(h, `card.floorplan.maps.${cls}`))).join("")}</span>`;
     if (map.cls === "serving" || map.cls === "confidence") {
