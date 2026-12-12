@@ -447,6 +447,7 @@ class Board:
     offset_sensor: str
     spectrum: str
     offset: float | None
+    calibrated: bool = False
 
     @property
     def helper(self) -> str:
@@ -465,7 +466,9 @@ def discover_boards(states: list[dict]) -> list[Board]:
                 offset = float(s["state"])
             except (TypeError, ValueError):
                 offset = None
-            out.append(Board(a.get("label") or s["entity_id"], s["entity_id"], a["spectrum"], offset))
+            calibrated = str(a.get("calibrated", "")).lower() in ("true", "on")
+            out.append(Board(a.get("label") or s["entity_id"], s["entity_id"], a["spectrum"], offset,
+                             calibrated))
     return out
 
 
@@ -608,6 +611,9 @@ def calibrate(session: Session, args) -> dict:
         anchor = select_boards(discover_boards(states), [args.anchor])[0]
         if anchor.offset is None:
             raise RuntimeError(f"anchor {anchor.label} has no offset")
+        # An estimated offset (the calibrated flag off) would pass its error on to every board.
+        if not anchor.calibrated:
+            raise RuntimeError(f"anchor {anchor.label} is not calibrated: its offset is an estimate")
         if anchor not in boards:
             boards.append(anchor)
 

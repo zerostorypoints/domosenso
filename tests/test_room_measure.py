@@ -91,7 +91,8 @@ def test_cal_file():
 
 STATES = [
     {"entity_id": "sensor.lounge_spl_offset", "state": "95.0",
-     "attributes": {"component": "audio-sensor", "label": "Lounge · centre", "spectrum": "sensor.lounge_spectrum"}},
+     "attributes": {"component": "audio-sensor", "label": "Lounge · centre", "spectrum": "sensor.lounge_spectrum",
+                    "calibrated": "True"}},
     {"entity_id": "sensor.lounge_left_spl_offset", "state": "0.0",
      "attributes": {"component": "audio-sensor", "label": "Lounge · left", "spectrum": "sensor.lounge_left_spectrum"}},
     {"entity_id": "sensor.music_spl_offset", "state": "95.0", "attributes": {"component": "audio-sensor"}},
@@ -219,6 +220,11 @@ def test_calibrate_anchored_on_a_calibrated_board(tmp_path):
     # The centre board already reads right with 95: the left one, 23 dB lower like it, gets 95 too.
     assert by["Lounge · centre"]["broadband_offset_db"] == pytest.approx(95.0, abs=0.05)
     assert by["Lounge · left"]["broadband_offset_db"] == pytest.approx(95.0, abs=0.1)
+
+
+def test_an_estimated_offset_is_no_anchor(tmp_path):
+    with pytest.raises(RuntimeError, match="not calibrated"):
+        run_calibrate(tmp_path, anchor="left")
 
 
 def test_apply_writes_only_absolute_offsets(tmp_path):

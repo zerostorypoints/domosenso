@@ -236,7 +236,8 @@ uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassis
 ```
 
 - Absolute level: the microphone's dBFS reading needs one known point. `--anchor <board>` takes a
-  board whose offset is already right (it must stand beside the microphone too);
+  board whose offset is already right (its calibrated flag on; it must stand beside the microphone
+  too);
   `--reference-spl-offset <dB>` gives it directly (dB SPL = the microphone's dBFS + this, from a
   sound level calibrator). Without either the offsets are relative to each other only. The
   calibration file's Sens Factor is not used: no primary source ties it to an absolute level.
