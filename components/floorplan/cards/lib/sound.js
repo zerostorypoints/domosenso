@@ -125,8 +125,10 @@ export function readSensor(hass, sensor, nowMs = Date.now()) {
   const measured = Number.isFinite(v) && v > 0;
   const offset = measured ? v : SPL_ESTIMATE;
   const calibrated = measured && String(st.attributes?.calibrated).toLowerCase() === "true";
+  // Left out of the maps by hand (audio-sensor's switch, on the offset sensor).
+  const leftOut = String(st?.attributes?.left_out).toLowerCase() === "true";
   const at = Date.parse(state.last_reported ?? state.last_updated);
-  return { bands: bands.map((b) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : b + offset)), calibrated,
+  return { bands: bands.map((b) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : b + offset)), calibrated, leftOut,
     fresh: nowMs - at < FRESH_MS };
 }
 
@@ -581,7 +583,6 @@ export function shapeSummary(shape) {
 // band's fit: one board with a wrong gain must not bend the level and paint the room around it.
 // With fewer than three sensors none can be called the odd one out.
 const OUTLIER_DB = 6;
-const OUTLIER_BACK_DB = 4;
 
 // The weighted median of [value, weight] pairs.
 function weightedMedian(pairs) {
@@ -835,51 +836,27 @@ export function zoneBlend(zg, values, out = null) {
 }
 
 // Each sensor's value on a map (dB, NaN without energy): its reading weighted by the map's bands;
-// with `relative`, against the mean energy of the sensors that have one.
-// A sensor `out` (zoneOutliers) has no value and no part in the mean.
+// with `relative`, against the median level of the sensors that have one — one sensor far off the
+// others (beside a speaker, a board out of calibration) shows as its own hot or cold spot and moves
+// nobody else's colour. A sensor `out` (left out by hand) has no value and no part in the median.
 export function zoneValues(energies, weightsDb, relative = false, out = null) {
-  const e = energies.map((x, i) => (x && !out?.[i] ? weightsDb.reduce((s, dB, b) => s + 10 ** (dB / 10) * x[b], 0) : 0));
-  const heard = e.filter((v) => v > 0);
-  const mean = relative && heard.length ? 10 * Math.log10(heard.reduce((a, v) => a + v, 0) / heard.length) : 0;
-  return e.map((v) => (v > 0 ? 10 * Math.log10(v) - mean : Number.NaN));
+  const db = energies.map((x, i) => {
+    if (!x || out?.[i]) return Number.NaN;
+    const e = weightsDb.reduce((s, dB, b) => s + 10 ** (dB / 10) * x[b], 0);
+    return e > 0 ? 10 * Math.log10(e) : Number.NaN;
+  });
+  if (!relative) return db;
+  const heard = db.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!heard.length) return db;
+  const m = heard.length >> 1;
+  const median = heard.length % 2 ? heard[m] : (heard[m - 1] + heard[m]) / 2;
+  return db.map((v) => v - median);
 }
 
 // The Tone map's per-sensor values: each group against its mean over the sensors, the level
 // against the overall mean.
 export function zoneTone(energies, out = null) {
   return { groups: TONE_GROUPS.map((w) => zoneValues(energies, w, true, out)), level: zoneValues(energies, ZERO, true, out) };
-}
-
-// The outlier rule on the zones (as the fit's, Amendment 8): with three or more sensors heard, one whose
-// level on the map lies more than OUTLIER_DB from the sensors' median leaves the drawing (1 in the
-// result). Two sensors cannot tell which one is wrong: none leaves.
-// With `prev` (the last decision) a margin keeps it from flickering: one already out comes back only
-// within OUTLIER_BACK_DB of the median.
-export function zoneOutliers(levelsDb, prev = null) {
-  const out = new Uint8Array(levelsDb.length);
-  const heard = levelsDb.filter(Number.isFinite).sort((a, b) => a - b);
-  if (heard.length < 3) return out;
-  const m = heard.length >> 1;
-  const median = heard.length % 2 ? heard[m] : (heard[m - 1] + heard[m]) / 2;
-  levelsDb.forEach((v, i) => {
-    if (!Number.isFinite(v)) return;
-    const off = Math.abs(v - median);
-    if (off > OUTLIER_DB || (prev?.[i] && off >= OUTLIER_BACK_DB)) out[i] = 1;
-  });
-  return out;
-}
-
-// Each sensor's offset (dB) on a map from what the speakers' model expects at its spot (`atSensors`,
-// soundGrid's per band pattern): its weighted reading over the model's weighted level there. NaN in
-// silence; without a model the reading alone.
-export function modelOffsets(energies, weightsDb, atSensors = null) {
-  const nb = THIRD_OCTAVE.length;
-  return zoneValues(energies, weightsDb, false).map((v, i) => {
-    if (!atSensors || Number.isNaN(v)) return v;
-    let m = 0;
-    for (let b = 0; b < nb; b++) m += 10 ** (weightsDb[b] / 10) * atSensors[i * nb + b];
-    return m > 0 ? v - 10 * Math.log10(m) : v;
-  });
 }
 
 // A spectrum's ten octaves (dB): each the energy sum of its three third-octaves; NaN in silence.

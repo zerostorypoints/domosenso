@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  zoneGrid, zoneBlend, zoneValues, zoneTone, zoneOutliers, modelOffsets,
+  zoneGrid, zoneBlend, zoneValues, zoneTone,
   PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
@@ -603,16 +603,44 @@ test("cells outside the space have no value", () => {
   assert.ok(Number.isNaN(value[cellOf(zg, [1, 3])]), "the cut-out corner");
 });
 
-test("zone values: a map's weighted reading; relative ones against the sensors' mean energy", () => {
+test("zone values: a map's weighted reading; relative ones against the sensors' median level", () => {
   const loud = Float64Array.from(THIRD_OCTAVE, () => 1e-6);
   const quiet = Float64Array.from(THIRD_OCTAVE, () => 1e-7);
   const abs = zoneValues([loud, quiet, null], SOUND.spl.weights, false);
   assert.ok(Math.abs(abs[0] - 10 * Math.log10(31e-6)) < 1e-9);
   assert.ok(Number.isNaN(abs[2]));
   const rel = zoneValues([loud, quiet, null], SOUND.spl.weights, true);
-  const mean = 10 * Math.log10((31e-6 + 31e-7) / 2);
-  assert.ok(Math.abs(rel[0] - (10 * Math.log10(31e-6) - mean)) < 1e-9);
-  assert.ok(rel[0] > 0 && rel[1] < 0);
+  assert.ok(Math.abs(rel[0] - 5) < 1e-9 && Math.abs(rel[1] + 5) < 1e-9, "two sensors: the middle of their levels");
+});
+
+const flatAt = (db) => Float64Array.from(THIRD_OCTAVE, () => 10 ** (db / 10) / 31);
+
+test("zone values: one loud sensor does not move the others' colour — the reference is the median", () => {
+  const room = [flatAt(42), flatAt(44), flatAt(57), flatAt(38), flatAt(43)];
+  const rel = zoneValues(room, SOUND.spl.weights, true);
+  assert.ok(Math.abs(rel[4]) < 1e-9, "the middle sensor sits at 0");
+  assert.ok(Math.abs(rel[2] - 14) < 1e-9, "the loud one shows its 14 dB");
+  const louder = zoneValues([flatAt(42), flatAt(44), flatAt(70), flatAt(38), flatAt(43)], SOUND.spl.weights, true);
+  assert.ok(Math.abs(louder[0] - rel[0]) < 1e-9, "a louder loud one changes nobody else");
+});
+
+test("zone values: a sensor left out (`out`) has no value and no part in the median", () => {
+  const room = [flatAt(42), flatAt(44), flatAt(57)];
+  const rel = zoneValues(room, SOUND.spl.weights, true, Uint8Array.from([0, 0, 1]));
+  assert.ok(Number.isNaN(rel[2]));
+  assert.ok(Math.abs(rel[0] + 1) < 1e-9 && Math.abs(rel[1] - 1) < 1e-9);
+  const tone = zoneTone(room, Uint8Array.from([0, 0, 1]));
+  assert.ok(tone.groups.every((g) => Number.isNaN(g[2])) && Number.isNaN(tone.level[2]));
+});
+
+test("read sensor: a board's offset sensor says whether it is left out of the maps", () => {
+  const spectrum = { state: Array(31).fill("-50").join(","), attributes: {}, last_updated: new Date().toISOString() };
+  const off = (left) => ({ state: "95", attributes: { spectrum: "sensor.a_spectrum", calibrated: "False", left_out: left } });
+  const hass = (left) => ({ states: { "sensor.a_spectrum": spectrum, "sensor.a_spl_offset": off(left) } });
+  const sensor = { spectrum: "sensor.a_spectrum", offset: "sensor.a_spl_offset" };
+  assert.equal(readSensor(hass("True"), sensor).leftOut, true);
+  assert.equal(readSensor(hass("False"), sensor).leftOut, false);
+  assert.equal(readSensor({ states: { "sensor.a_spectrum": spectrum } }, { spectrum: "sensor.a_spectrum", offset: null }).leftOut, false);
 });
 
 test("zone tone: a bass-heavy sensor's bass group leads the others", () => {
@@ -625,42 +653,3 @@ test("zone tone: a bass-heavy sensor's bass group leads the others", () => {
   assert.equal(t.level.length, 2);
 });
 
-// ---- The 6 dB rule on the zones (the maintainer, 2026-12-12: the zones ignored it) -----------------
-
-const flatAt = (db) => Float64Array.from(THIRD_OCTAVE, () => 10 ** (db / 10) / 31);
-
-test("zone outliers: with three or more heard, a sensor more than 6 dB from the median leaves", () => {
-  assert.deepEqual([...zoneOutliers([44, 41, 58, 42, 44])], [0, 0, 1, 0, 0]);
-  assert.deepEqual([...zoneOutliers([44, 41, 48.9, 42])], [0, 0, 0, 0], "within 6 dB of the median (43) stays");
-  assert.deepEqual([...zoneOutliers([44, 58])], [0, 0], "two sensors: nobody to tell which is wrong");
-  assert.deepEqual([...zoneOutliers([44, NaN, 58, 43])], [0, 0, 1, 0], "a silent one is not counted");
-});
-
-test("zone values: a left-out sensor has no value and no part in the mean", () => {
-  const e = [flatAt(44), flatAt(42), flatAt(58)];
-  const out = Uint8Array.from([0, 0, 1]);
-  const rel = zoneValues(e, SOUND.effect.weights, true, out);
-  assert.ok(Number.isNaN(rel[2]));
-  assert.ok(Math.abs(rel[0] + rel[1]) < 1.2, "the mean of the two kept ones");
-  const tone = zoneTone(e, out);
-  assert.ok(tone.groups.every((g) => Number.isNaN(g[2])) && Number.isNaN(tone.level[2]));
-});
-
-test("zone outliers: a margin — one left out comes back only within 4 dB, one in leaves only past 6", () => {
-  const prev = Uint8Array.from([0, 0, 1, 0]);
-  assert.deepEqual([...zoneOutliers([40, 41, 45, 40], prev)], [0, 0, 1, 0], "5 dB off: stays out");
-  assert.deepEqual([...zoneOutliers([40, 41, 43.9, 40], prev)], [0, 0, 0, 0], "under 4 dB: back in");
-  assert.deepEqual([...zoneOutliers([40, 41, 45, 40])], [0, 0, 0, 0], "5 dB off, was in: stays in");
-});
-
-test("model offsets: a reading over the model's level at its spot; without a model the reading alone", () => {
-  const nb = THIRD_OCTAVE.length;
-  const near = flatAt(60), far = flatAt(50);
-  const model = new Float32Array(2 * nb);
-  for (let b = 0; b < nb; b++) { model[b] = 10; model[nb + b] = 1; }      // the far spot 10 dB under the near one
-  const o = modelOffsets([near, far, null], SOUND.spl.weights, model);
-  assert.ok(Math.abs(o[0] - o[1]) < 1e-6, "both as loud as the speakers make them there");
-  assert.ok(Number.isNaN(o[2]));
-  const raw = modelOffsets([near, far], SOUND.spl.weights, null);
-  assert.ok(Math.abs(raw[0] - raw[1] - 10) < 1e-6);
-});

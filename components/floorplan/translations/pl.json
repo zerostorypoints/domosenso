@@ -160,7 +160,7 @@
         "regime_modal": "pole modalne",
         "regime_blend": "pole przejściowe",
         "regime_statistical": "pole statystyczne",
-        "left_out": "pominięte: {n} (ponad 6 dB od pozostałych)",
+        "left_out": "pominięte ręcznie: {n}",
         "estimated": "szacowany SPL",
         "place_speakers": "umieść głośniki na planie",
         "no_level": "brak poziomu: czujniki audio milczą lub nie przesyłają odczytów",
