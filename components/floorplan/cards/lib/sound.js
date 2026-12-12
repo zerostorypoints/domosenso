@@ -148,7 +148,7 @@ export function readSensor(hass, sensor, nowMs = Date.now()) {
   const measured = Number.isFinite(v) && v > 0;
   const offset = measured ? v : SPL_ESTIMATE;
   const calibrated = measured && String(st.attributes?.calibrated).toLowerCase() === "true";
-  // audio-sensor's per-band calibration (SPEC-081 1b): 31 dB values on top of the offset, a list or a
+  // audio-sensor's per-band calibration (SPEC-082 1b): 31 dB values on top of the offset, a list or a
   // comma list; anything else (none, a wrong count, a bad value) leaves the bands to the offset alone.
   const raw = st?.attributes?.band_offsets;
   const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];

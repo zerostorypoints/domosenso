@@ -231,7 +231,7 @@ ${viewStyle(g)}</style>
       this._specState = state;
       const offset = Number.parseFloat(this._value(c.level_offset));
       const bands = parseSpectrum(state.state);
-      // audio-sensor's per-band calibration (SPEC-081 1b), as the floor plan applies it: 31 dB values on
+      // audio-sensor's per-band calibration (SPEC-082 1b), as the floor plan applies it: 31 dB values on
       // the offset sensor; none, a wrong count or a bad value leaves the bands to the offset alone.
       const raw = this._state(c.level_offset)?.attributes?.band_offsets;
       const per = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map(Number);

@@ -681,7 +681,7 @@ test("sound scale: a light theme keeps the diverging maps as they are; other map
   assert.equal(soundScale("tone", true), SOUND.tone);
 });
 
-// ---- audio-sensor's per-band calibration (SPEC-081 1b), 2026-12-12 -----------------------------------
+// ---- audio-sensor's per-band calibration (SPEC-082 1b), 2026-12-12 -----------------------------------
 
 test("read sensor: a board's per-band offsets are added to each band on top of its offset", () => {
   const spectrum = { state: Array(31).fill("-50").join(","), attributes: {}, last_updated: new Date().toISOString() };

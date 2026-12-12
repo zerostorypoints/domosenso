@@ -346,7 +346,7 @@ test("sound map: on Live the bars jump to a louder frame at once and fall back s
   el.remove();
 });
 
-test("sound map: the spectrum carries the board's per-band calibration on top of its offset (SPEC-081 1b)", async () => {
+test("sound map: the spectrum carries the board's per-band calibration on top of its offset (SPEC-082 1b)", async () => {
   definePlan();
   const band = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10.3 : i === 30 ? -12.9 : 0));
   const read = async (offsetAttrs) => {

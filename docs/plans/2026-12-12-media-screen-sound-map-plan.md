@@ -113,11 +113,11 @@
 - [ ] **Step 5: Run** `npm test` (pocket) and the phone audit if `tools/dev_home/phone_audit.mjs` runs locally — expected: PASS / `ok`.
 - [ ] **Step 6: Commit** `pocket: the media screen's Sound map — its chip, map, octave and Live in Screen settings`.
 
-### Task 4: the home's prototype (docere-home, branch `claude/media-screen-sound-map`)
+### Task 4: a home's prototype
 
-Not catalog code; done by the coordinating session after Tasks 1–3, with the maintainer's typed go-ahead before any write to production.
+Not catalog code; done in the home repository by the coordinating session after Tasks 1–3, with the maintainer's typed go-ahead before any write to production.
 
-- [ ] Home branch from `claude/living-room-sound-map`; copy `.domosenso/dev-render.json` from its worktree; add `floorplan_area: living_room` to `domosenso/media-screen.inputs.yaml`.
-- [ ] `render floorplan media-screen pocket ramka audio-sensor --catalog-dev <this worktree>` (the catalog branch already holds both deployed lines); `status` clean of `unclassified`; commit.
-- [ ] `snapshot production --out <file>`; `deploy production --plan`; show the plan; wait for the go-ahead; `deploy production --apply --allow-dirty --confirm <hash>`; press `input_button.ramka_reload`; `verify production --baseline <file>`.
+- [ ] Home branch from the branch production runs; set `floorplan_area` in the home's media-screen inputs.
+- [ ] `render floorplan media-screen pocket ramka audio-sensor --catalog-dev <this worktree>`; `status` clean of `unclassified`; commit.
+- [ ] `snapshot production --out <file>`; `deploy production --plan`; show the plan; wait for the go-ahead; `deploy production --apply --allow-dirty --confirm <hash>`; reload the Ramka; `verify production --baseline <file>`.
 - [ ] The maintainer toggles the view and changes the map from Pocket on the screen.

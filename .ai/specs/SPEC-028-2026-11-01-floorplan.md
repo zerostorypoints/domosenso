@@ -731,7 +731,7 @@ line between them and hatched those of them without a sensor of their own.
   samples from cmcrameri: light blue, near-black middle, light pink), so a spot like the room's middle
   sinks into the card and only differences glow; a light theme keeps ColorBrewer's RdBu.
 
-  **Per-band calibration** (2026-12-12, audio-sensor SPEC-081 1b): a board's offset sensor may carry
+  **Per-band calibration** (2026-12-12, audio-sensor SPEC-082 1b): a board's offset sensor may carry
   `band_offsets`, 31 dB values; each band reads `dBFS + offset + band_offsets[band]`. None, a wrong
   count or a bad value: the offset alone.
 
