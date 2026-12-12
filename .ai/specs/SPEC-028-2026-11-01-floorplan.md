@@ -1017,3 +1017,31 @@ glance).
 
 - Whether `kind: opening` replaces open spaces (Amendment 7) for rooms joined by a full-width
   passage, or both stay.
+
+## Amendment 10 (a host fixes the sound map: `sound_map`, `sound_octave`, `sound_live`)
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12,
+  asking for the media screen's own room as a sound map view, its map chosen in Home Assistant
+  (SPEC-067 Amendment 2). Today the sound map, the Band map's octave and Live are each browser's
+  own choice (`localStorage`); a host that shows the card on a screen nobody touches needs to set
+  them from its own settings.
+- **Card config** (all optional, ADDITIVE-ONLY):
+
+  | key | value | effect |
+  |---|---|---|
+  | `sound_map` | `spl`, `loudness`, `effect`, `bass`, `band`, `tone` | the media layer's map is this one; the bar offers no map buttons, no octave chooser and no Live chip, only the legend; nothing is read from or written to `localStorage` for it |
+  | `sound_octave` | one of the ten octaves in Hz (`31.5` … `16000`) | the Band map's octave; else the stored one, else 125 Hz |
+  | `sound_live` | `true` / `false` | the 1 s window instead of 10 s; else the stored choice |
+
+  An unknown `sound_map` or `sound_octave` is ignored (the card falls back to the stored choice and
+  the buttons), never an error: a host's helper may carry an option a newer catalog added.
+  A new config (`setConfig` again with another value) takes effect at once without rebuilding the
+  plan: a host changes them while the card is shown.
+- With `area` set the field covers that area's room alone (its open space's other rooms are not in
+  the field and their sensors leave it, as with any point outside the shown rooms), and the octave
+  bars and legend stay as on the full plan.
+- **Tests** (`floorplan-card.test.mjs`): `sound_map` shows that map and no map buttons; an unknown
+  value falls back; `sound_octave` sets the Band map's octave; `sound_live` sets the window; a
+  second `setConfig` changes the map without a new plan; `localStorage` is not written.
+- **Versions:** the next floorplan version, the maintainer's call. COMPATIBILITY's card config row
+  gains the three keys. README: the keys, for a host such as the media screen.
