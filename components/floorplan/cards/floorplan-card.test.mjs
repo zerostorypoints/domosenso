@@ -4110,6 +4110,21 @@ test("sound maps: the Tone map colours the field by bass, mids and treble", asyn
   window.localStorage.clear();
 });
 
+test("a marker's value carries its halo width scaled to the zoom", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  frameOf(card, "spl");
+  card._render();
+  await settle();
+  const text = markerOf(card, "d_a").querySelector("text.value");
+  const size = Number(text.getAttribute("font-size"));
+  assert.ok(Math.abs(Number(text.getAttribute("stroke-width")) - (3 * size) / 13) < 1e-6);
+  window.localStorage.clear();
+});
+
 test("sound maps: each audio sensor carries ten live octave bars", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);

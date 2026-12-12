@@ -138,6 +138,10 @@ export const STYLE = `
   .heat .wall { fill: none; stroke: var(--primary-text-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .hatch-line { stroke: var(--divider-color, #888); }
   .marker .glow { fill: url(#fp-glow); stroke: none; pointer-events: none; }
+  /* A halo in the card's background: a value stays readable on the palest map colour. */
+  /* Its width is an attribute, 3 px in plan metres, like .range-name's. */
+  .marker text.value { paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-linejoin: round;
+                       stroke-opacity: 0.85; }
   .marker text.value.main { font-weight: 600; }
   .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .legend .scale { position: relative; width: 90px; height: 8px; border-radius: 4px; }

@@ -2114,7 +2114,7 @@ ${STYLE}
     }
     this._lines(point).forEach(({ text, main }, i) => {
       el("text", { class: main ? "value main" : "value", x: fmt(x0), y: fmt(y0 + (11 + 15 * i) * px),
-        "font-size": 13 * px }, g).textContent = text;
+        "font-size": 13 * px, "stroke-width": fmt(3 * px) }, g).textContent = text;
     });
   }
 
