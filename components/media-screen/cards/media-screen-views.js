@@ -401,15 +401,16 @@ export class SoundMapView extends View {
     const m = d.soundMap;
     const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
     this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
-    this.spectrum = d.spectrum; this.dirty = true;
+    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
   }
   frame() {
-    if (!this.dirty) return; this.dirty = false;
+    // Live bars fall between frames: drawn every frame; the steady mean only when it changed.
+    if (!this.dirty && !this.spectrumAt) return; this.dirty = false;
     const cv = this.$(".spec"), s = this.s, W = cv.clientWidth || s(600), H = s(140);
     if (cv.width !== W) cv.width = W; cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     x.clearRect(0, 0, W, H);
-    const bands = this.spectrum;
+    const bands = this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum;
     if (!bands?.length) return;
     // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
     const top = Math.max(...bands), gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;

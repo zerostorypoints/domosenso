@@ -287,3 +287,60 @@ test("sound map: the plan's own label outlines keep the screen's black, only its
   assert.match(rule, /--ha-card-background:\s*transparent/);
   assert.match(rule, /--card-background-color:\s*#000/, "labels are outlined in the card colour");
 });
+
+// ---- Fast data while the Sound map shows (the maintainer, 2026-12-12: "the refresh rate is very slow") ----
+
+const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
+
+test("sound map: while it shows, the deck turns audio-sensor's map flag on, and off when it leaves", async () => {
+  definePlan();
+  const states = { ...SOUND_HELPERS, [MAP_FLAG]: st("off") };
+  const el = await soundDeck(states);
+  const calls = [];
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.at(-1), ["input_boolean", "turn_on", { entity_id: MAP_FLAG }]);
+  el.hass = hass({ ...states, [MAP_FLAG]: st("on"), "input_select.ms_view": st("Room") });
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.at(-1), ["input_boolean", "turn_off", { entity_id: MAP_FLAG }]);
+  el.remove();
+});
+
+test("sound map: the flag is left alone when another view shows and the deck never turned it on", async () => {
+  definePlan();
+  const el = await deck({ "input_select.ms_view": st("Room"), [MAP_FLAG]: st("on") });
+  const calls = [];
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), []);
+  el.remove();
+});
+
+test("sound map: without audio-sensor's flag nothing is called", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const calls = [];
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), []);
+  el.remove();
+});
+
+test("sound map: on Live the bars jump to a louder frame at once and fall back slowly", async () => {
+  definePlan();
+  const spec = (db) => st(Array(31).fill(String(db)).join(","));
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const view = el._views.sound_map;
+  const base = view.spectrumAt(Date.now())[10];
+  const t0 = Date.now();
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-30) });
+  const loud = view.spectrumAt(t0)[10];
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const soon = view.spectrumAt(Date.now() + 100)[10];
+  const later = view.spectrumAt(Date.now() + 3000)[10];
+  assert.ok(Math.abs(loud - base - 20) < 1, `a louder frame shows at once (${base} → ${loud})`);
+  assert.ok(soon > loud - 6 && soon < loud, `a quieter frame falls gradually (${soon})`);
+  assert.ok(later < soon - 10 && later >= base - 0.01, `and in a few seconds it is down, never under the newest (${later})`);
+  el.remove();
+});

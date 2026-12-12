@@ -340,3 +340,12 @@ switch and the three helpers. Swipe and the knob reach it as any view.
 
 - A sound map view of several rooms or the whole floor; choosing the room from Pocket (it is where the
   screen stands: an input); Pocket's own Media page gaining a map.
+
+### Amendment 2, live data (2026-12-12, the maintainer: "the refresh rate is very slow")
+
+- While the Sound map shows, the deck turns audio-sensor's `input_boolean.audio_sensor_map_watching`
+  on (asked again every 5 s at most) and off when the view leaves or the page closes, only if it turned
+  it on itself. audio-sensor puts **every** board on `fast` (about twelve spectra a second) while the
+  flag is on and back to `normal` 10 s after. No audio-sensor, no flag: nothing is called.
+- On Live the strip's bars show the newest frame: a louder band at once, a quieter one falling at
+  12 dB a second, never under the newest frame; Live off keeps the 10 s mean.

@@ -54,3 +54,23 @@ export class SpectrumWindow {
     return total > 0 ? sum.map((e) => 10 * Math.log10(e / total)) : null;
   }
 }
+
+// Live bars: the newest frame, with a peak's fall — a louder band shows at once, a quieter one comes
+// down at `fallDbS` dB a second, never under the newest frame. No frame for `staleMs`: null.
+export class LiveBands {
+  constructor(fallDbS = 12, staleMs = 5000) { this.fall = fallDbS; this.staleMs = staleMs; this.held = null; this.last = null; this.at = 0; }
+
+  feed(t, bands) {
+    if (!Array.isArray(bands) || bands.length !== 31 || !bands.every(finite)) return;
+    const now = this.bands(t);
+    this.held = now ? bands.map((b, k) => Math.max(b, now[k])) : bands.slice();
+    this.last = bands.slice();
+    this.at = t;
+  }
+
+  bands(now) {
+    if (!this.held || now - this.at > this.staleMs) return null;
+    const drop = this.fall * Math.max(0, now - this.at) / 1000;
+    return this.held.map((v, k) => Math.max(this.last[k], v - drop));
+  }
+}

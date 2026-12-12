@@ -29,7 +29,7 @@ import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
 import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
-import { levelFigures, SpectrumWindow } from "./lib/window.js";
+import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -41,6 +41,7 @@ const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "ro
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
+const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
 /** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
 const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
@@ -56,7 +57,7 @@ class MediaScreenDeck extends HTMLElement {
     this._geo = geometry(this._cfg.class);
     this._built = false; this._current = "now_playing"; this._since = Date.now();
     this._side = new SideTimer(); this._stats = {}; this._statsAt = 0;
-    this._samples = []; this._rows5 = []; this._rowsAt = 0; this._spec = new SpectrumWindow(10000); this._specState = undefined;
+    this._samples = []; this._rows5 = []; this._rowsAt = 0; this._spec = new SpectrumWindow(10000); this._liveBands = new LiveBands(); this._specState = undefined;
     if (this.isConnected) this._build();
   }
 
@@ -66,7 +67,10 @@ class MediaScreenDeck extends HTMLElement {
     if (!this._loop) { this._loop = true; this._last = performance.now(); nextFrame((n) => this._frame(n)); }
   }
 
-  disconnectedCallback() { clearInterval(this._timer); this._timer = null; this._loop = false; }
+  disconnectedCallback() {
+    clearInterval(this._timer); this._timer = null; this._loop = false;
+    if (this._mapOn) { this._mapOn = false; this._hass?.callService?.("input_boolean", "turn_off", { entity_id: MAP_FLAG }); }
+  }
 
   set hass(hass) {
     this._hass = hass;
@@ -215,7 +219,8 @@ ${viewStyle(g)}</style>
       this._specState = state;
       const offset = Number.parseFloat(this._value(c.level_offset));
       const bands = parseSpectrum(state.state);
-      if (bands.length) this._spec.feed(now, Number.isFinite(offset) ? bands.map((b) => b + offset) : bands);
+      const fed = Number.isFinite(offset) ? bands.map((b) => b + offset) : bands;
+      if (bands.length) { this._spec.feed(now, fed); this._liveBands.feed(now, fed); }
     }
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
     return {
@@ -223,6 +228,8 @@ ${viewStyle(g)}</style>
       // The figures only while the view shows: nobody reads them otherwise.
       levelFigures: this._current === "sound_map" ? levelFigures(this._rows5, this._samples, now, FIGURES_MS) : null,
       spectrum: this._spec.bands(now),
+      // Live: the newest frame with a slow fall, asked again on every drawn frame; else the 10 s mean.
+      spectrumAt: live ? (t) => this._liveBands.bands(t) : (t) => this._spec.bands(t),
       soundMap: { id, octave: this._value(`input_select.${p}_sound_octave`) },
     };
   }
@@ -274,7 +281,24 @@ ${viewStyle(g)}</style>
     this._root.querySelector(".np").classList.toggle("off", this._current !== "now_playing");
     for (const [id, v] of Object.entries(this._views)) v.el.classList.toggle("on", id === this._current);
     if (this._current === "sound_map" && Date.now() - this._rowsAt > 300000) { this._rowsAt = Date.now(); this._loadFigures(); }
+    this._watchMap();
     this._syncColours();
+  }
+
+  // audio-sensor sends every board's fast data only while someone looks: the map flag is on while the
+  // Sound map shows here (asked again every 5 s at most, so a restart of Home Assistant is caught), and
+  // off when it leaves, but only if this screen turned it on. No audio-sensor, no flag: nothing.
+  _watchMap() {
+    const v = this._value(MAP_FLAG);
+    if (v === undefined || v === "unavailable" || v === "unknown" || !this._hass.callService) return;
+    const want = this._current === "sound_map" && !document.hidden;
+    if (want && v !== "on" && Date.now() - (this._mapAt ?? 0) > 5000) {
+      this._mapAt = Date.now(); this._mapOn = true;
+      this._hass.callService("input_boolean", "turn_on", { entity_id: MAP_FLAG });
+    } else if (!want && this._mapOn) {
+      this._mapOn = false;
+      if (v === "on") this._hass.callService("input_boolean", "turn_off", { entity_id: MAP_FLAG });
+    } else if (want && v === "on") this._mapOn = true;
   }
 
   _frame(now) {

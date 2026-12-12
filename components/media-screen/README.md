@@ -65,6 +65,10 @@ Pocket's Screen settings set them. The view shows whenever its switch is on, mus
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
 
+While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
+every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
+the bars follow the newest frame with a slow fall. The kiosk user needs no admin rights for it.
+
 ## Screen classes
 
 A layout is drawn for a screen class (`classes/*.yaml`, the descriptor of SPEC-063): size, diagonal,
