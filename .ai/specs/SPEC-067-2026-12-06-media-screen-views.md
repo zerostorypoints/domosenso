@@ -279,9 +279,18 @@ assignment; help.roonlabs.com/portal/en/kb/articles/genres); MusicBrainz genres
     scale the loudest band at full height and 40 dB below it at the foot; three frequency marks
     (31 Hz, 1 kHz, 16 kHz);
   - one quiet line: the map's name and, on Band, its octave ("Room effect", "Band · 125 Hz").
-- **Available** while music plays (as Sound and Lyrics), and only when `floorplan-card` is defined
-  in the browser (the floorplan component's card resource is loaded); otherwise rotation skips it and
-  a chosen Sound map falls back to Now playing as any unavailable view does.
+- **Available** while music plays (as Sound and Lyrics), and only when the floor plan can draw it:
+  `floorplan-card` is defined in the browser, it knows the keys of SPEC-028 Amendment 10 (a runtime
+  probe: the card class's static `soundKeys`; an older card counts as missing), and its last
+  `floorplan-status` is `ready` with a sound map shown (`data-sound="on"` on the host, set by the card
+  while the media layer has a field). The deck keeps the card built while the view is off so the
+  status is known. Otherwise rotation skips it and a chosen Sound map falls back to Now playing as any
+  unavailable view does. `availableViews` takes this as one boolean in its context (`soundMap`).
+- **Builder's calls (marked):** the default map Room effect needs two or more sensors in the room
+  (the reference home has five); with one sensor a relative map is flat, which the legend's key
+  already shows: no special case. Without `room_level_sensor` the strip's figures come from the
+  live `level_sensor` + `level_offset` the deck has seen, the average by energy (dB of the mean of
+  10^(L/10)), as the map averages.
 
 ### Helpers (the screen's package, only with `floorplan_area`)
 

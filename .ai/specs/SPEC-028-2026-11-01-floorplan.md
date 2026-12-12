@@ -1037,6 +1037,10 @@ glance).
   the buttons), never an error: a host's helper may carry an option a newer catalog added.
   A new config (`setConfig` again with another value) takes effect at once without rebuilding the
   plan: a host changes them while the card is shown.
+- **For a host:** the card class carries `static soundKeys = ["sound_map", "sound_octave", "sound_live"]`
+  (a host probes it before relying on the keys), and the host element carries `data-sound="on"` while
+  a sound field is drawn, `off` otherwise (no audio sensor in the shown rooms, none fresh, no media
+  layer), beside `data-status`.
 - With `area` set the field covers that area's room alone (its open space's other rooms are not in
   the field and their sensors leave it, as with any point outside the shown rooms), and the octave
   bars and legend stay as on the full plan.
