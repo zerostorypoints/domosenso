@@ -61,7 +61,8 @@
           "effect": "Room effect",
           "bass": "Bass",
           "band": "Band",
-          "tone": "Tone"
+          "tone": "Tone",
+          "live": "Live"
         },
         "mark": {
           "31_hz": "31 Hz",

@@ -993,6 +993,7 @@
           "bass": "Bass",
           "band": "Oktavband",
           "tone": "Klang",
+          "live": "Live",
           "dark": "Dunkel",
           "light": "Hell",
           "auto": "Nach Tageslicht"

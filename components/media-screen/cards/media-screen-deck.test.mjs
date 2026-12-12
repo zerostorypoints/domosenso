@@ -376,3 +376,39 @@ test("scheme: Light makes the deck light and hands the floor plan its light colo
   assert.ok(!q(el, ".deck").classList.contains("light"));
   el.remove();
 });
+
+// ---- SPEC-067 Amendment 3: the Sound map view on Live, in the screen's colours ---------------------
+
+test("live: the Live map gets the screen's palette as sound_colors; other maps get none", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Live") });
+  await wait(30);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  const config = plan.configs.at(-1);
+  assert.equal(config.sound_map, "live");
+  const c = config.sound_colors;
+  for (const k of ["ink", "ink2", "ink3", "high", "low", "fill", "field"]) assert.match(c[k], /^#[0-9a-f]{6}$/i, k);
+  assert.ok(c.fill_alpha > 0 && c.fill_alpha < 1);
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Bass") });
+  await wait(10);
+  assert.equal(plan.configs.at(-1).sound_colors, undefined);
+  el.remove();
+});
+
+test("live: the notes' low end is the cover's second colour, or the quiet text with one hue", async () => {
+  const { liveColours } = await import("./media-screen-deck.js");
+  const two = liveColours({ ink: "#ffffff", ink2: "#dddddd", ink3: "#999999", tint: "#ff8800", fill: "#203060", fillAlpha: 0.2, field: "#101820" });
+  assert.equal(two.high, "#ff8800");
+  assert.equal(two.low, "#203060");
+  assert.equal(two.fill_alpha, 0.2);
+  const one = liveColours({ ink: "#ffffff", ink2: "#dddddd", ink3: "#999999", tint: "#ff8800", fill: "#ff8800", field: "#101820" });
+  assert.equal(one.low, "#999999");
+});
+
+test("live: the strip's mapline names the map", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Live") });
+  await wait(30);
+  assert.equal(q(el, ".sound_map .mapline").textContent, "Live");
+  el.remove();
+});

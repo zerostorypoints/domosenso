@@ -61,7 +61,8 @@
           "effect": "Raumeinfluss",
           "bass": "Bass",
           "band": "Oktavband",
-          "tone": "Klang"
+          "tone": "Klang",
+          "live": "Live"
         },
         "mark": {
           "31_hz": "31 Hz",

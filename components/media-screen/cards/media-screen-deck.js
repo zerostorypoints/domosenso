@@ -40,7 +40,7 @@ const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.request
 const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
-const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone" };
+const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
@@ -49,6 +49,13 @@ const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorp
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
 const SWIPE_PX = 120;
 const COLOURS = ["field", "tint", "fill", "ink", "ink2", "ink3", "surface"];
+
+// The floor plan's Live map scheme from the screen's palette (SPEC-067 Amendment 3): the accent is the
+// notes' high end, the cover's second colour their low end, or the quiet text when the cover has one hue.
+export function liveColours(c) {
+  return { ink: c.ink, ink2: c.ink2, ink3: c.ink3, high: c.tint, low: c.fill && c.fill !== c.tint ? c.fill : c.ink3,
+    fill: c.fill ?? c.tint, fill_alpha: c.fillAlpha ?? 0.14, field: c.field };
+}
 const known = (v) => v !== undefined && v !== null && !["unknown", "unavailable", ""].includes(String(v));
 
 class MediaScreenDeck extends HTMLElement {
@@ -133,10 +140,14 @@ ${viewStyle(g)}</style>
   }
 
   // The views use the palette the now playing card has harvested from the cover (or the fixed look).
+  _palette() {
+    return this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black", scheme: this._scheme() });
+  }
+
   _syncColours() {
     const p = this._cfg.prefix;
     const scheme = this._scheme();
-    const colours = this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black", scheme });
+    const colours = this._palette();
     this._root.classList.toggle("light", scheme === "light");
     const s = this._root.style;
     for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
@@ -196,6 +207,8 @@ ${viewStyle(g)}</style>
     config.sound_live = this._value(`input_boolean.${p}_sound_live`) === "on";
     // The plan's diverging maps: berlin on the dark screen, RdBu on the light one.
     config.theme = this._scheme();
+    // The Live map in the screen's own colours (SPEC-067 Amendment 3): a new cover sets them again.
+    if (config.sound_map === "live") config.sound_colors = liveColours(this._palette());
     return config;
   }
 
@@ -224,7 +237,8 @@ ${viewStyle(g)}</style>
       this._samples.push({ t: now, db: levelDb });
       while (this._samples.length && this._samples[0].t < now - FIGURES_MS) this._samples.shift();
     }
-    const live = this._value(`input_boolean.${p}_sound_live`) === "on";
+    const live = this._value(`input_boolean.${p}_sound_live`) === "on"
+      || SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] === "live";
     this._spec.setWindow(live ? 1000 : 10000);
     const state = this._state(c.spectrum_sensor);
     if (state && state !== this._specState) {

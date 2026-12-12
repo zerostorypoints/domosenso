@@ -993,6 +993,7 @@
           "bass": "Bass",
           "band": "Band",
           "tone": "Tone",
+          "live": "Live",
           "dark": "Dark",
           "light": "Light",
           "auto": "By daylight"
