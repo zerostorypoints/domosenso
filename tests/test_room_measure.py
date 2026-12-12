@@ -320,3 +320,23 @@ def test_calibrate_advises_on_the_volume_then_measures(tmp_path, capsys):
     assert any(ln.startswith("measure 0.2 s: hold the volume") for ln in lines)
     (left,) = report["boards"]
     assert left["broadband_offset_db"] == pytest.approx(123.0, abs=0.2)
+
+
+def test_apply_puts_a_relative_run_on_the_spl_scale(tmp_path, capsys):
+    _, report = run_calibrate(tmp_path)
+    assert report["reference_offset_source"] == "relative"
+    path = tmp_path / "calibration.json"
+    path.write_text(json.dumps(report))
+    out = tmp_path / "abs.json"
+    assert rm.main(["apply", str(path), "--meter-spl", "80", "--out", str(out)]) == 0
+    absolute = json.loads(out.read_text())
+    k = 80 - report["reference_level_dbfs"]
+    assert absolute["reference_offset_db"] == pytest.approx(k, abs=0.01)
+    (left,) = absolute["boards"]
+    assert left["broadband_offset_db"] == pytest.approx(report["boards"][0]["broadband_offset_db"] + k, abs=0.01)
+    assert "plan input_number.lounge_left_spl_offset 0.0 -> " in capsys.readouterr().out
+    with pytest.raises(RuntimeError, match="already absolute"):
+        rm.make_absolute(absolute, 80)
+    ha = FakeHA()
+    rm.apply_offsets(ha, absolute)  # absolute now: --write is allowed
+    assert ha.calls[0][2]["value"] == left["broadband_offset_db"]

@@ -250,6 +250,9 @@ uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassis
   over the silence at the microphone and at the weakest board (25 dB is good). Then
   `measure <n> s: hold the volume` starts the part that is analysed; `measuring <n> s left` lines
   follow and warn if the level moves.
+- A relative run and a meter reading: read a calibrated meter on the reference microphone during
+  the noise (REW's SPL meter, Z weighting, slow), then `apply calibration.json --meter-spl <dB>`
+  prints each board's offset and writes `calibration-absolute.json`; `--write` sets them.
 - Safety: the tool never sets the volume, stops playback when the microphone clips or (with a
   known offset) reads over `--max-spl` (90 dB SPL), and on any error. A player without a stop
   action (a DLNA renderer) is stopped with a short silent clip.

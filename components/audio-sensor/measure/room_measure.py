@@ -851,11 +851,32 @@ def apply_offsets(ha: HomeAssistant, report: dict):
         out(f"set {entry['helper']} {entry['broadband_offset_db']}")
 
 
+def make_absolute(report: dict, meter_spl: float) -> dict:
+    """A relative result on the SPL scale, from a calibrated meter's reading on the reference
+    microphone during the noise (REW's SPL meter, Z weighting, slow): reference offset = meter dB
+    SPL minus the reference level the run printed."""
+    if report["reference_offset_source"] != "relative":
+        raise RuntimeError(f"already absolute ({report['reference_offset_source']})")
+    k = meter_spl - report["reference_level_dbfs"]
+    absolute = json.loads(json.dumps(report))
+    absolute["reference_offset_db"] = round(k, 2)
+    absolute["reference_offset_source"] = f"meter {meter_spl:g} dB SPL"
+    absolute["meter_spl_db"] = meter_spl
+    for entry in absolute["boards"]:
+        if entry["broadband_offset_db"] is not None:
+            entry["broadband_offset_db"] = round(entry["broadband_offset_db"] + k, 2)
+        entry["band_diff_db"] = [None if d is None else round(d + k, 2) for d in entry["band_diff_db"]]
+    return absolute
+
+
 # ---- Command line --------------------------------------------------------------------------------
 
+def _session_ha(args) -> HomeAssistant:
+    return HomeAssistant(args.ha_url, Path(os.path.expanduser(args.token_file)).read_text().strip())
+
+
 def _session(args) -> Session:
-    token = Path(os.path.expanduser(args.token_file)).read_text().strip()
-    ha = HomeAssistant(args.ha_url, token)
+    ha = _session_ha(args)
     host = urllib.parse.urlparse(args.ha_url).hostname
     return Session(ha, args.player, args.advertise or lan_address(socket.gethostbyname(host)),
                    make_recorder=ReferenceRecorder, make_listener=lambda e: SpectrumListener(ha, e))
@@ -896,6 +917,13 @@ def main(argv=None) -> int:
     s.add_argument("--max-spl", type=float, default=90)
     s.add_argument("--out", default="calibration.json")
     s.add_argument("--apply", action="store_true", help="write the SPL offsets to Home Assistant")
+
+    s = sub.add_parser("apply", help="a saved relative result on the SPL scale, from a meter reading")
+    s.add_argument("report", help="calibration.json of a relative run")
+    s.add_argument("--meter-spl", type=float, required=True,
+                   help="dB SPL a calibrated meter read on the reference microphone during the noise")
+    s.add_argument("--out", default="calibration-absolute.json")
+    s.add_argument("--write", action="store_true", help="write the offsets to Home Assistant")
     args = p.parse_args(argv)
 
     try:
@@ -912,6 +940,16 @@ def main(argv=None) -> int:
             out(f"write {args.out}")
             if args.apply:
                 apply_offsets(session.ha, report)
+        elif args.cmd == "apply":
+            report = make_absolute(json.loads(Path(args.report).read_text()), args.meter_spl)
+            Path(args.out).write_text(json.dumps(report, indent=1, ensure_ascii=False))
+            out(f"reference offset {report['reference_offset_db']:.2f} dB ({report['reference_offset_source']})")
+            for entry in report["boards"]:
+                if entry["broadband_offset_db"] is not None:
+                    out(f"plan {entry['helper']} {entry['current_offset_db']} -> {entry['broadband_offset_db']:.1f}")
+            out(f"write {args.out}")
+            if args.write:
+                apply_offsets(_session_ha(args), report)
         out("ok")
         return 0
     except Exception as exc:  # one FAIL line, the reason, nothing else
