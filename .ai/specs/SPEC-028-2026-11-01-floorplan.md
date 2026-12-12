@@ -1125,7 +1125,11 @@ glance).
   fixed note scale put nearly all at its top: the scale now stretches 65 % over the notes the dots hold
   now (10th to 90th percentile, eased over 1.5 s) and keeps 35 % of a fixed 40–125 Hz scale. The notes
   span at least 140° of hue at an OKLCH chroma of at least 0.11; the speakers take the hue opposite the
-  notes' middle, so a lobe never reads as bass. The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  notes' middle, so a lobe never reads as bass. **Fourth look (2026-12-12), the maintainer's pick from three side by side:**
+  the dots are grey by default (`sound_colors.notes: grey`): the note shows as lightness alone (darker
+  low, lighter high; reversed on a light field), and colour is left to the speakers, which take the
+  cover's tint. `fixed` (violet to yellow, whatever the cover) and `cover` (the cover's two colours)
+  stay as options: next to each other dots of different hues read as noise from the sofa. The notes keep 0.3 of OKLCH lightness from the field (darker on a
   light screen).
 - **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
   dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity

@@ -201,12 +201,38 @@ export function noteScale(low, high, steps = 33) {
   });
 }
 
+// The notes' palette (the owner, 2026-12-12: the cover's colours "all blend"). `cover`: the cover's
+// two colours, widened as above. `fixed`: one ramp whatever the cover, deep violet through magenta
+// and orange to yellow, its lightness rising with the note, so notes part by lightness as well as
+// hue. `grey`: lightness alone, the colour left to the speakers.
+const FIXED = [[0.42, 0.17, 290], [0.6, 0.21, 345], [0.75, 0.17, 50], [0.92, 0.16, 100]];
+export const NOTE_KINDS = ["fixed", "grey", "cover"];
+export function notePalette(kind, scheme, steps = 33) {
+  const dark = toLch(scheme.field).L <= 0.6;
+  if (kind === "cover") return noteScale(scheme.low, scheme.high, steps);
+  return Array.from({ length: steps }, (_, i) => {
+    const t = steps > 1 ? i / (steps - 1) : 0;
+    if (kind === "grey") return fromLch({ L: dark ? 0.42 + 0.5 * t : 0.72 - 0.47 * t, C: 0, h: 0 });
+    const x = t * (FIXED.length - 1);
+    const k = Math.min(FIXED.length - 2, Math.floor(x));
+    const f = x - k;
+    const [a, b] = [FIXED[k], FIXED[k + 1]];
+    let dh = b[2] - a[2];
+    if (dh > 180) dh -= 360;
+    if (dh < -180) dh += 360;
+    const L = a[0] + (b[0] - a[0]) * f;
+    return fromLch({ L: dark ? L : 1.12 - L, C: a[1] + (b[1] - a[1]) * f, h: a[2] + dh * f });
+  });
+}
+
 // The speakers' colour: the hue opposite the notes' middle, so a lobe never reads as bass dots;
 // dark on a light field, light on a dark one.
-export function lobeColour(notes, field) {
+export function lobeColour(notes, field, tint) {
   const mid = toLch(notes[notes.length >> 1]);
   const light = toLch(field).L > 0.6;
-  return fromLch({ L: light ? 0.42 : 0.78, C: 0.14, h: mid.h + 180 });
+  // Grey notes leave the speakers the cover's tint (its hue, readable on the field).
+  const h = mid.C < 0.03 && tint ? toLch(tint).h : mid.h + 180;
+  return fromLch({ L: light ? 0.42 : 0.78, C: 0.14, h });
 }
 
 // The notes' colours kept readable on the field: each at least `minL` apart from it in OKLCH
@@ -239,6 +265,7 @@ export function liveScheme(config, theme) {
     const c = parseColor(config?.[key]);
     if (c) out[name] = c;
   }
+  if (NOTE_KINDS.includes(config?.notes)) out.notes = config.notes;
   const a = Number(config?.fill_alpha);
   if (Number.isFinite(a) && a >= 0 && a <= 1) out.fillAlpha = a;
   return out;

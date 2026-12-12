@@ -81,7 +81,7 @@ import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, pain
   octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale,
   soundDots, fitBands, LIVE_BASS, THIRD_OCTAVE } from "./lib/sound.js";
 import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
-  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX, bassCentroid, NoteRange, lobeColour } from "./lib/live.js";
+  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX, bassCentroid, NoteRange, lobeColour, notePalette } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -2674,19 +2674,19 @@ ${STYLE}
 
   // The notes' 33 colours as CSS, made again when the scheme's ends change.
   _liveNotes(scheme) {
-    const key = `${scheme.low}|${scheme.high}|${scheme.field}`;
+    const key = `${scheme.notes}|${scheme.low}|${scheme.high}|${scheme.field}`;
     if (this._liveNotesKey !== key) {
       this._liveNotesKey = key;
-      this._liveNotesNow = readable(noteScale(scheme.low, scheme.high), scheme.field).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+      this._liveNotesNow = readable(notePalette(scheme.notes ?? "grey", scheme), scheme.field).map(([r, g, b]) => `rgb(${r},${g},${b})`);
     }
     return this._liveNotesNow;
   }
 
   _liveLobe(scheme) {
-    const key = `${scheme.low}|${scheme.high}|${scheme.field}`;
+    const key = `${scheme.notes}|${scheme.low}|${scheme.high}|${scheme.field}`;
     if (this._liveLobeKey !== key) {
       this._liveLobeKey = key;
-      this._liveLobeNow = lobeColour(noteScale(scheme.low, scheme.high), scheme.field);
+      this._liveLobeNow = lobeColour(notePalette(scheme.notes ?? "grey", scheme), scheme.field, scheme.high);
     }
     return this._liveLobeNow;
   }

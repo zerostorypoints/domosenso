@@ -244,3 +244,18 @@ test("near hues still give distinct notes, and the speakers a colour of their ow
   assert.ok(d > 150, `lobe hue apart ${d}`);
   assert.ok(lob.L < 0.5);
 });
+
+test("note palettes: fixed rises in lightness, grey has no hue, the speakers stay apart", async () => {
+  const { notePalette, lobeColour, liveScheme } = await import("./live.js");
+  const dark = { field: [10, 5, 5], low: [199, 87, 94], high: [240, 144, 122] };
+  const fixed = notePalette("fixed", dark);
+  assert.ok(toLch(fixed[32]).L - toLch(fixed[0]).L > 0.4);
+  const grey = notePalette("grey", dark);
+  grey.forEach((c) => assert.ok(toLch(c).C < 0.02));
+  const lobeGrey = toLch(lobeColour(grey, dark.field, dark.high));
+  assert.ok(lobeGrey.C > 0.1);
+  const light = notePalette("fixed", { ...dark, field: [250, 247, 238] });
+  assert.ok(toLch(light[32]).L < toLch(light[0]).L, "on a light field the high notes are the dark ones");
+  assert.equal(liveScheme({ notes: "grey" }, { field: [0, 0, 0] }).notes, "grey");
+  assert.equal(liveScheme({ notes: "nonsense" }, { field: [0, 0, 0] }).notes, undefined);
+});
