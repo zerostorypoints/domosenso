@@ -29,7 +29,8 @@
 //   sound_map: effect                  # optional, a host's: the media layer's sound map, fixed (no map buttons)
 //   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
 //   sound_live: false                  # optional, a host's: the sound maps follow the last second
-//   (a host changes the three with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
+//   theme: light                       # optional, a host's: light | dark over the theme's dark mode (sound map colours)
+//   (a host changes these four with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
 //
 // Events, bubbling out of the card: `room-tap` ({area_id}) for a tap on a room in view mode, and
 // `floorplan-status` ({status}: loading, none, unsupported, no_area, ready) when the status changes;
@@ -77,7 +78,7 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
-  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone } from "./lib/sound.js";
+  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -223,7 +224,7 @@ function receptionReport(state) {
 
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
-const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live"];
+const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -1130,7 +1131,7 @@ ${STYLE}
     if (map.cls === "lamps") return `<span class="legend">${esc(t(h, "card.floorplan.maps.lamps_legend"))}</span>`;
     if (SOUND[map.cls]) {
       // Sound maps: the scale, the fit and the notes (live, see _paintSound) and the hatch.
-      const s = SOUND[map.cls];
+      const s = soundScale(map.cls, this._dark);
       const end = (v) => `${s.relative && v > 0 ? "+" : ""}${s.relative && v < 0 ? "−" : ""}${Math.abs(v)} ${s.unit}`;
       const title = `${t(h, `card.floorplan.maps.${map.cls}`)}, ${t(h, "card.floorplan.maps.sound_legend")}`
         + (s.relative ? ` (0 = ${t(h, "card.floorplan.maps.average")})` : "");
@@ -1360,6 +1361,14 @@ ${STYLE}
   }
 
   // `wifi` is on unless false: the Wi-Fi tools and fields with it.
+  // The theme's dark mode: the diverging sound maps take berlin on it (soundScale).
+  // A host's `theme` (the media screen's Light/Dark) wins over the theme's.
+  get _dark() {
+    const t = this._config?.theme;
+    if (t === "light" || t === "dark") return t === "dark";
+    return !!this._hass?.themes?.darkMode;
+  }
+
   get _wifiOn() {
     return this._config.wifi !== false;
   }
@@ -2378,7 +2387,7 @@ ${STYLE}
       if (document.hidden || now - this._soundLast < SOUND_FRAME_MS) return;
       this._soundLast = now;
       this._soundReadings();
-      this._paintSound(SOUND[map.cls], map.cls);
+      this._paintSound(soundScale(map.cls, this._dark), map.cls);
     };
     this._soundFrame = requestAnimationFrame(step);
   }
@@ -2406,7 +2415,7 @@ ${STYLE}
     const svg = this._svg;
     const rect = this._rect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const view = `${cls} ${this._octave} ${this._view.x} ${this._view.y} ${this._view.w} ${this._view.h} ${rect.width}x${rect.height} ${dpr}`;
+    const view = `${cls} ${this._octave} ${this._dark ? "dark" : "light"} ${this._view.x} ${this._view.y} ${this._view.w} ${this._view.h} ${rect.width}x${rect.height} ${dpr}`;
     let moving = false;
     for (const room of this._sound.rooms) {
       if (!room.targets) continue;

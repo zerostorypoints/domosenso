@@ -18,6 +18,7 @@
 // A swipe left or right on the touch screen goes to the next or previous view: without rotation it
 // sets input_select.<prefix>_view, so a phone or a knob sees the same choice.
 
+import { schemeOf } from "./lib/scheme.js";
 import "./media-screen-card.js";
 import { createT, language } from "./lib/i18n.js";
 import { geometry } from "./lib/classes.js";
@@ -102,6 +103,8 @@ class MediaScreenDeck extends HTMLElement {
 .with-grain .grain { display: block; }
 .corner { position: absolute; inset: 0; opacity: 0;
   background: radial-gradient(ellipse ${Math.round(1100 * g.height / 720)}px ${Math.round(820 * g.height / 720)}px at 0 0, #000 0%, rgba(0,0,0,0.55) 35%, rgba(0,0,0,0) 100%); }
+.light .corner { background: radial-gradient(ellipse ${Math.round(1100 * g.height / 720)}px ${Math.round(820 * g.height / 720)}px at 0 0, #fff 0%, rgba(255,255,255,0.55) 35%, rgba(255,255,255,0) 100%); }
+.light .grain { mix-blend-mode: multiply; filter: invert(1); }
 ${viewStyle(g)}</style>
 <div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
     this._root = root.querySelector(".deck");
@@ -124,10 +127,17 @@ ${viewStyle(g)}</style>
     this._built = true;
   }
 
+  // Dark, Light or Auto (by the sun), the same rule the now playing card follows (lib/scheme.js).
+  _scheme() {
+    return schemeOf(this._value(`input_select.${this._cfg.prefix}_scheme`), this._value("sun.sun"));
+  }
+
   // The views use the palette the now playing card has harvested from the cover (or the fixed look).
   _syncColours() {
     const p = this._cfg.prefix;
-    const colours = this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black" });
+    const scheme = this._scheme();
+    const colours = this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black", scheme });
+    this._root.classList.toggle("light", scheme === "light");
     const s = this._root.style;
     for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
     s.setProperty("--fill-alpha", String(colours.fillAlpha ?? 0.14));
@@ -184,6 +194,8 @@ ${viewStyle(g)}</style>
       sound_map: SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect" };
     if (hz) config.sound_octave = hz;
     config.sound_live = this._value(`input_boolean.${p}_sound_live`) === "on";
+    // The plan's diverging maps: berlin on the dark screen, RdBu on the light one.
+    config.theme = this._scheme();
     return config;
   }
 
@@ -219,7 +231,12 @@ ${viewStyle(g)}</style>
       this._specState = state;
       const offset = Number.parseFloat(this._value(c.level_offset));
       const bands = parseSpectrum(state.state);
-      const fed = Number.isFinite(offset) ? bands.map((b) => b + offset) : bands;
+      // audio-sensor's per-band calibration (SPEC-082 1b), as the floor plan applies it: 31 dB values on
+      // the offset sensor; none, a wrong count or a bad value leaves the bands to the offset alone.
+      const raw = this._state(c.level_offset)?.attributes?.band_offsets;
+      const per = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map(Number);
+      const perBand = per.length === bands.length && per.every(Number.isFinite) ? per : null;
+      const fed = Number.isFinite(offset) ? bands.map((b, i) => b + offset + (perBand?.[i] ?? 0)) : bands;
       if (bands.length) { this._spec.feed(now, fed); this._liveBands.feed(now, fed); }
     }
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";

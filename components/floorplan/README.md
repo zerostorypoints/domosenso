@@ -102,15 +102,19 @@ back to Home Assistant by `domosenso floorplan pull | push`.
   **Fixed glass** is a window or glass wall that never opens; **Whole wall** stretches an opening
   across its wall. Stored as `openings` on the floor.
 - **Sound maps** (SPEC-028 Amendment 8): with Audio and media shown alone, a room (or open space)
-  with a placed audio sensor gets live maps: **Sound level** (dB SPL), **Loudness** (dB(A)),
+  with a placed audio sensor gets live maps: **Sound level** (dB SPL, 30–100 dB: purple for normal
+  listening, red from 85 dB), **Loudness** (dB(A)),
   **Room effect** (each spot against the space's median sensor), **Bass** (the same up to 160 Hz),
   **Band** (one octave, 31.5 Hz to 16 kHz, chosen beside the map; 125 Hz by default) and **Tone**
   (bass, mids and treble as red, green and blue; grey where the balance is the space's). The map
+  On a dark theme Room effect, Bass and Band are drawn in Crameri's berlin (dark middle), on a light
+  one in ColorBrewer's RdBu (white middle). The map
   draws **zones**: each spot takes its nearest sensor's live value, the edges blended, and a spot
   far from every sensor fades. Nothing is modelled: what you see is what the sensors hear. Each
   sensor's marker shows its reading (`68 dB`) and ten live octave bars; one that has not reported
   for 5 s is greyed. **Live** follows the last second instead of ten. The legend says "estimated
-  SPL" while a board has no calibrated offset. No sensor is left out by itself: one far off the others
+  SPL" while a board has no calibrated offset; a board's per-band calibration (`band_offsets` on its
+  offset sensor) is applied band by band. No sensor is left out by itself: one far off the others
   is its own hot or cold spot. A board that misleads is left out by hand with audio-sensor's switch
   "… left out of sound maps" (greyed, its area to its neighbours, "left out by hand: 1"). See [Sound maps: speakers, heights, calibration](#sound-maps-speakers-heights-calibration).
 - Zoom with the wheel, two fingers, or the + / − / fit buttons; drag the background to pan. Nothing

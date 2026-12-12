@@ -146,3 +146,12 @@ def test_sound_map_helpers_have_distinct_names(tmp_path):
     names = [pkg["input_boolean"]["media_screen_view_sound_map"]["name"], pkg["input_select"]["media_screen_sound_map"]["name"],
              pkg["input_select"]["media_screen_sound_octave"]["name"], pkg["input_boolean"]["media_screen_sound_live"]["name"]]
     assert len(set(names)) == 4, names
+
+
+def test_light_or_dark_helper_and_settings_tile(tmp_path):
+    files = render(tmp_path, {"media_player": "media_player.x"})
+    helper = _package(files)["input_select"]["media_screen_scheme"]
+    assert helper["options"] == ["Dark", "Light", "Auto"], "Dark first: a new screen starts as it was"
+    assert helper["name"] == "Media screen light or dark"
+    entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert "input_select.media_screen_scheme" in entities

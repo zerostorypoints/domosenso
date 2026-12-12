@@ -170,7 +170,7 @@ test("Screen settings: the helpers as drop-down rows and switches; a pick is sen
   assert.deepEqual(visible, ["Layout", "Rotation", "Lyrics timing", "Lyrics", "Vinyl"]);
   const timing = sheet.querySelector(".pick-lyricsOffset select");
   assert.equal(timing.options.length, 41, "-5 to 5 s in quarter seconds");
-  const layout = sheet.querySelector("select");
+  const layout = sheet.querySelector(".pick-layout select");
   layout.value = "Diary";
   layout.dispatchEvent(new Event("change"));
   assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_layout`, option: "Diary" }]);
@@ -557,4 +557,27 @@ test("On the screen: an octave chip and the Live switch send at once", () => {
 test("On the screen: no Sound map rows without its helpers", () => {
   const el = mount(ctxWith({ changes: { [`input_select.${P}_view`]: st("Sound map") } }));
   assert.ok(el.querySelector(".screen .soundmap")?.hidden ?? true);
+});
+
+// ---- Light or dark (the maintainer, 2026-12-12: the glossy screen cannot be read in the sun) -------
+
+const withScheme = (scheme = "Dark", extra = {}) => ({ ...soundStates(), [`input_select.${P}_view`]: st("Room"),
+  [`input_select.${P}_scheme`]: st(scheme, { options: ["Dark", "Light", "Auto"] }), ...extra });
+
+test("On the screen: Light or dark chips under the view chips, whatever the view; a chip sets it at once", () => {
+  const ctx = ctxWith({ changes: withScheme() });
+  const el = mount(ctx);
+  const row = el.querySelector(".screen .scheme");
+  assert.ok(row && !row.hidden);
+  assert.equal(text(row.querySelector(".sm-label")), "Light or dark");
+  assert.deepEqual(texts(row, ".chip"), ["Dark", "Light", "By daylight"]);
+  assert.equal(row.querySelector(".chip[aria-pressed=true]").textContent, "Dark");
+  row.querySelectorAll(".chip")[1].click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_scheme`, option: "Light" }]);
+});
+
+test("On the screen: no scheme helper, no row; Screen settings list it too", () => {
+  const el = mount(ctxWith({ changes: soundStates() }));
+  assert.ok(el.querySelector(".screen .scheme").hidden);
+  assert.ok(shownRows(sheetOf(ctxWith({ changes: withScheme() }))).includes("Light or dark"));
 });

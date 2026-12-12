@@ -719,12 +719,21 @@ line between them and hatched those of them without a sensor of their own.
 
   | map (id) | what | scale |
   |---|---|---|
-  | **Sound level** (`spl`) | dB SPL, all bands | 30–90 dB, inferno |
+  | **Sound level** (`spl`) | dB SPL, all bands | 30–100 dB in magma by hearing level (2026-12-12; was 30–90 evenly, where 70 dB looked red): dark under 50 dB, purples for normal listening (60–75), red at 85 dB, pale at 100 |
   | **Loudness** (`loudness`) | A-weighted | 20–85 dB(A), viridis |
-  | **Room effect** (`effect`) | each spot against the space's mean level, all bands | ±6 dB, diverging |
+  | **Room effect** (`effect`) | each spot against the space's median sensor, all bands | ±10 dB, diverging (±6 until 2026-12-12: a front board 9 dB under the middle saturated) |
   | **Bass** (`bass`) | the same, the bands up to 160 Hz | ±10 dB, diverging |
   | **Tone** (`tone`) | the balance of bass (to 160 Hz), mids (to 2 kHz) and treble per spot as red, green and blue: each group against the space's mean in it, minus the three's mean (±6 dB full colour), lit by the spot's level against the space's mean (−9 dB dim, +9 dB full); grey where the balance is the space's | key: three swatches |
   | **Band** (`band`) | one octave against the space's mean in that octave; a chooser of the ten octaves 31.5, 63, 125, 250, 500 Hz, 1, 2, 4, 8, 16 kHz (each the energy sum of its three third-octaves), default 125 Hz | ±10 dB, diverging |
+
+  **Colours by theme** (the maintainer, 2026-12-12: the white middle glared on the black media screen):
+  on a dark theme (`hass.themes.darkMode`) Room effect, Bass and Band use Crameri's **berlin** (nine
+  samples from cmcrameri: light blue, near-black middle, light pink), so a spot like the room's middle
+  sinks into the card and only differences glow; a light theme keeps ColorBrewer's RdBu.
+
+  **Per-band calibration** (2026-12-12, audio-sensor SPEC-082 1b): a board's offset sensor may carry
+  `band_offsets`, 31 dB values; each band reads `dBFS + offset + band_offsets[band]`. None, a wrong
+  count or a bad value: the offset alone.
 
   On every sound map each audio sensor carries **ten live octave bars** under its marker (31.5 Hz to
   16 kHz, its own reading): the space's loudest octave at full height, 40 dB below it at the foot.

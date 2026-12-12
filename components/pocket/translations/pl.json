@@ -969,7 +969,8 @@
           "grain": "Ziarno",
           "soundMap": "Mapa",
           "soundOctave": "Oktawa",
-          "soundLive": "Na żywo"
+          "soundLive": "Na żywo",
+          "scheme": "Jasny czy ciemny"
         },
         "option": {
           "sleeve": "Okładka",
@@ -991,7 +992,10 @@
           "loudness": "Głośność",
           "bass": "Bas",
           "band": "Pasmo",
-          "tone": "Barwa"
+          "tone": "Barwa",
+          "dark": "Ciemny",
+          "light": "Jasny",
+          "auto": "Wg światła dnia"
         },
         "sound": "Mapa dźwięku",
         "left_out": "Pominięte na mapie"

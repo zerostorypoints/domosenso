@@ -6,12 +6,13 @@
 //       screen-host), Rotation and "Screen settings ›"
 //       While the screen is set to the Sound map (SPEC-067 Amendment 2), its Map chips, the Band map's
 //       Octave chips (only on Band) and Live sit right under the view chips: the maintainer found
-//       them too deep in the sheet alone.
+//       them too deep in the sheet alone. Above them, whatever the view, Light or dark: Dark, Light,
+//       By daylight (the screen's `<prefix>_scheme`; a glossy screen cannot be read dark in the sun).
 //   showOnScreen(el, ctx, screen, view)             sets the screen's view: input_select.<prefix>_view
 //       at once (optimistic, rolled back with a toast), and rotation off when it is on: a person's
 //       choice wins over the clock (SPEC-068 decision)
 //   render(ctx, spec) / update(el, ctx)             the sheet: every helper of the screen as a
-//       drop-down row (layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
+//       drop-down row (light or dark, layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
 //       or a switch (rotation, grain, each view), each only when its helper exists; then the Sound map's
 //       group (SPEC-067 Amendment 2): Map, Octave (only while the map is Band) and Live
 //
@@ -32,6 +33,8 @@ export const STRIP_STYLE = `
   .media .screen .chip:disabled { opacity: .5; cursor: default; }
   .media .screen .soundmap[hidden], .media .screen .soundmap [hidden] { display: none; }
   .media .screen .soundmap { padding: 4px 0 6px; }
+  .media .screen .scheme[hidden] { display: none; }
+  .media .screen .scheme { padding: 4px 0 6px; }
   .media .screen .sm-label { font-size: 12.5px; color: var(--mut); margin: 8px 2px 6px; }
   .media .screen .soundmap .chips { padding-bottom: 2px; }
   ${switchStyle(".media .screen")}
@@ -105,9 +108,11 @@ export function renderStrip(ctx) {
     <div class="sm-octave"><div class="sm-label"></div><div class="chips" role="group"></div></div>`);
   const live = switchRow("sw-live");
   sound.append(live.row);
-  box.append(sound, power.row, rotation.row, more);
+  // Light or dark (2026-12-12): under the view chips whatever the view, for a glossy screen in the sun.
+  const scheme = el("div", "scheme", `<div class="sm-label"></div><div class="chips" role="group"></div>`);
+  box.append(scheme, sound, power.row, rotation.row, more);
   const parts = { ctx, screen: null, chips: new Map(), power, rotation, more, sec: root.querySelector(".sec"), list: root.querySelector(".chips"),
-    sound, live, smKey: null, octKey: null };
+    sound, live, scheme, smKey: null, octKey: null, schemeKey: null };
   live.button.addEventListener("click", () => parts.screen && toggle(root, parts.ctx, helperIds(parts.screen.prefix).soundLive));
 
   power.button.addEventListener("click", () => toggle(root, parts.ctx, parts.screen?.listening?.screen_power));
@@ -152,6 +157,11 @@ export function renderStrip(ctx) {
     if (!rotation.row.hidden) setSwitch(next, rotation, t("card.pocket.screen.rotation"), hass.states[ids.rotation]);
     setText(more.querySelector(".name"), t("card.pocket.screen.settings"));
     updateSound(root, parts, next, screen, current);
+    parts.scheme.hidden = !hass?.states?.[ids.scheme];
+    if (!parts.scheme.hidden) {
+      setText(parts.scheme.querySelector(".sm-label"), t("card.pocket.screen.helper.scheme"));
+      chipGroup(root, parts, parts.scheme.querySelector(".chips"), ids.scheme, "schemeKey", (o) => optionText(t, o));
+    }
   };
   update(ctx, null);
   return { el: root, update, parts };
@@ -215,7 +225,7 @@ const SHEET_STYLE = `
 `;
 
 // The drop-down rows: a select's options, or an input_number's steps.
-const PICKS = ["layout", "style", "accent", "margin", "rotationS", "lyricsOffset"];
+const PICKS = ["scheme", "layout", "style", "accent", "margin", "rotationS", "lyricsOffset"];
 const SWITCHES = ["rotation", "grain"];
 // The Sound map's group: its picks and its switch, below the views.
 const SOUND_PICKS = ["soundMap", "soundOctave"];

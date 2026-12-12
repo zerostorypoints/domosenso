@@ -969,7 +969,8 @@
           "grain": "Körnung",
           "soundMap": "Karte",
           "soundOctave": "Oktave",
-          "soundLive": "Live"
+          "soundLive": "Live",
+          "scheme": "Hell oder dunkel"
         },
         "option": {
           "sleeve": "Hülle",
@@ -991,7 +992,10 @@
           "loudness": "Lautheit",
           "bass": "Bass",
           "band": "Oktavband",
-          "tone": "Klang"
+          "tone": "Klang",
+          "dark": "Dunkel",
+          "light": "Hell",
+          "auto": "Nach Tageslicht"
         },
         "sound": "Klangkarte",
         "left_out": "Nicht in der Karte"

@@ -189,3 +189,18 @@ test("the album's genre as a badge, only while the genre sensor names the album 
   assert.deepEqual(on, ["Jazz", true]);
   assert.equal(off, false);
 });
+
+test("scheme: Light turns the screen light; Auto follows the sun; Dark is black again", async () => {
+  const black = { "input_select.media_screen_background_style": st("Black") };
+  const el = await card({ ...black, "input_select.media_screen_scheme": st("Light") });
+  const field = () => q(el, ".root").style.getPropertyValue("--field");
+  assert.equal(field(), "#fafafa");
+  assert.ok(root(el).contains("light"));
+  el.hass = hass({ ...black, "input_select.media_screen_scheme": st("Auto"), "sun.sun": st("below_horizon") });
+  assert.equal(field(), "#000000");
+  assert.ok(!root(el).contains("light"));
+  el.hass = hass({ ...black, "input_select.media_screen_scheme": st("Auto"), "sun.sun": st("above_horizon") });
+  assert.equal(field(), "#fafafa");
+  assert.equal(el.scheme, "light", "the deck reads it");
+  el.remove();
+});

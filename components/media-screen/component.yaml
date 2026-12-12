@@ -4,7 +4,7 @@
 # (classes/*.yaml, SPEC-063's descriptor) size it. It announces itself to screens through the screen
 # content contract (version 1).
 id: media-screen
-version: 0.4.1
+version: 0.5.0
 summary: Now playing for a screen across the room, calm, coloured by the cover, with the room's sound
 description_key: meta.description
 photo: null
@@ -109,6 +109,7 @@ provides:
     - {id: "script.<prefix>_view_step", stability: additive-only, note: "the screen contract: the next (step 1) or previous (-1) view, rotation off"}
     - {id: "sensor.<prefix>_hearing_week", stability: additive-only, note: "SPEC-067 prototype, with room_level_sensor: this week's share of the WHO-ITU H.870 allowance, %"}
     - {id: "input_select.<prefix>_accent", stability: additive-only, note: "SPEC-067 prototype: Black's accent, Grey | Amber | Sage | Dusk blue | Rose | Lilac"}
+    - {id: "input_select.<prefix>_scheme", stability: additive-only, note: "2026-12-12: light or dark, Dark | Light | Auto (light while sun.sun is above the horizon)"}
     - {id: "input_number.<prefix>_cover_margin", stability: additive-only, note: "SPEC-067 prototype: the cover's margin, px at 720"}
     - {id: "input_number.<prefix>_lyrics_offset", stability: additive-only, note: "SPEC-067 prototype: lyrics earlier (+) or later (-), s"}
     - {id: "sensor.<prefix>_sound_energy", stability: internal, note: "Pa2 at the seat, for the allowance"}

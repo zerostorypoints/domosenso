@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 0.5.0 — the Sound map view; light or dark
+
+Additive. With the new input `floorplan_area` (the area the screen stands in) the screen gets a
+**Sound map** view (SPEC-067 Amendment 2): that room's live sound map from the floorplan card,
+beside the level now, min · avg · max over 15 minutes and a 31-band spectrum. New helpers, only with
+`floorplan_area`: `input_select.<prefix>_sound_map`, `input_select.<prefix>_sound_octave`,
+`input_boolean.<prefix>_sound_live`, and `sound_map` in the view choice and its own view switch.
+`input_select.<prefix>_scheme` (Dark | Light | Auto by the sun) chooses light or dark for every view.
+Pocket shows the controls under its view chips. Set `floorplan_area`, render and deploy; it needs
+floorplan 0.8.0 and, for fast data and the left-out switches, audio-sensor 0.6.0. A kiosk browser
+keeps the old code until its page is reloaded.
+
 ## 0.4.1 — the screen contract
 
 Additive. The screen contract, as the Ramka's (SPEC-026): `sensor.<prefix>_screen` lists the views

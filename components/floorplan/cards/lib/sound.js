@@ -19,16 +19,39 @@ export const THIRD_OCTAVE = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 2
 const A_WEIGHT = [-50.5, -44.7, -39.4, -34.6, -30.2, -26.2, -22.5, -19.1, -16.1, -13.4, -10.9, -8.6, -6.6, -4.8,
   -3.2, -1.9, -0.8, 0, 0.6, 1.0, 1.2, 1.3, 1.2, 1.0, 0.5, -0.1, -1.1, -2.5, -4.3, -6.6, -9.3];
 const ZERO = THIRD_OCTAVE.map(() => 0);
+// matplotlib's magma at every tenth (perceptually uniform, colour-blind safe).
+const MAGMA = ["#000004", "#140e36", "#3b0f70", "#641a80", "#8c2981", "#b73779", "#de4968", "#f7705c", "#fe9f6d",
+  "#fecf92", "#fcfdbf"];
+const mix = (a, b, f) => {
+  const [x, y] = [a, b].map((h) => parseInt(h.slice(1), 16));
+  const c = [16, 8, 0].map((k) => Math.round(((x >> k) & 255) + f * (((y >> k) & 255) - ((x >> k) & 255))));
+  return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
+const magmaAt = (t) => { const i = Math.min(9, Math.floor(t * 10)); return mix(MAGMA[i], MAGMA[i + 1], t * 10 - i); };
+// Sound level's colours by hearing level, a stop every 5 dB from 30 to 100: a quiet room dark (under
+// 50 dB), normal listening in magma's purples (60–75 dB), its red at 85 dB (where long exposure starts to
+// risk hearing), the pale end at 100. Each anchor is a dB and a place on magma; between them, straight.
+const HEARING_AT = [[30, 0], [50, 0.15], [60, 0.25], [75, 0.45], [85, 0.6], [95, 0.85], [100, 1]];
+const HEARING = Array.from({ length: 15 }, (_, k) => {
+  const db = 30 + 5 * k;
+  const j = HEARING_AT.findIndex(([d], n) => n + 1 < HEARING_AT.length && db <= HEARING_AT[n + 1][0]);
+  const [[d0, t0], [d1, t1]] = [HEARING_AT[j], HEARING_AT[j + 1]];
+  return magmaAt(t0 + ((db - d0) / (d1 - d0)) * (t1 - t0));
+});
+
+// ColorBrewer's RdBu (7 classes): made for light paper, its near-white middle vanishes into the page.
 const DIVERGING = ["#2166ac", "#67a9cf", "#d1e5f0", "#f7f7f7", "#fddbc7", "#ef8a62", "#b2182b"];
+// Crameri's "berlin" (Scientific colour maps, perceptually uniform, colour-blind safe), sampled at nine
+// points: its near-black middle sinks into a dark card, so on a dark theme only the differences glow.
+export const BERLIN = ["#d5ddfa", "#7c9fc9", "#386b9b", "#1b344b", "#090606", "#45251c", "#89564a", "#b98b87", "#f7d0d5"];
 
 // Per map: the band weights (dB) and the fixed scale, so two evenings compare. `relative`: each spot
 // against the room's average level instead of absolute.
 export const SOUND = {
-  spl: { weights: ZERO, lo: 30, hi: 90, unit: "dB",
-    ramp: ["#000004", "#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"] },
+  spl: { weights: ZERO, lo: 30, hi: 100, unit: "dB", ramp: HEARING },
   loudness: { weights: A_WEIGHT, lo: 20, hi: 85, unit: "dB(A)",
     ramp: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"] },
-  effect: { weights: ZERO, lo: -6, hi: 6, unit: "dB", relative: true, ramp: DIVERGING },
+  effect: { weights: ZERO, lo: -10, hi: 10, unit: "dB", relative: true, ramp: DIVERGING },
   // The bass alone (to 160 Hz): where the room's modes pile it up and where they cancel it.
   bass: { weights: THIRD_OCTAVE.map((f) => (f <= 160 ? 0 : -200)), lo: -10, hi: 10, unit: "dB", relative: true,
     ramp: DIVERGING },
@@ -125,10 +148,16 @@ export function readSensor(hass, sensor, nowMs = Date.now()) {
   const measured = Number.isFinite(v) && v > 0;
   const offset = measured ? v : SPL_ESTIMATE;
   const calibrated = measured && String(st.attributes?.calibrated).toLowerCase() === "true";
+  // audio-sensor's per-band calibration (SPEC-082 1b): 31 dB values on top of the offset, a list or a
+  // comma list; anything else (none, a wrong count, a bad value) leaves the bands to the offset alone.
+  const raw = st?.attributes?.band_offsets;
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+  const perBand = list.map(Number);
+  const bandOffsets = perBand.length === 31 && perBand.every(Number.isFinite) ? perBand : null;
   // Left out of the maps by hand (audio-sensor's switch, on the offset sensor).
   const leftOut = String(st?.attributes?.left_out).toLowerCase() === "true";
   const at = Date.parse(state.last_reported ?? state.last_updated);
-  return { bands: bands.map((b) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : b + offset)), calibrated, leftOut,
+  return { bands: bands.map((b, i) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : b + offset + (bandOffsets?.[i] ?? 0))), calibrated, leftOut,
     fresh: nowMs - at < FRESH_MS };
 }
 
@@ -961,4 +990,15 @@ export function soundSpaces(polygons, groups, sensors) {
     out.get(key).sensors.push(s);
   }
   return [...out.values()];
+}
+
+// A map's scale for the theme: on a dark theme the diverging maps (Room effect, Bass, Band) take
+// berlin; every other map, and any map on a light theme, keeps its own. One object per map, so the
+// card's colour table for it is built once.
+const DARK = new Map();
+export function soundScale(cls, dark) {
+  const s = SOUND[cls];
+  if (!dark || !s || s.ramp !== DIVERGING) return s;
+  if (!DARK.has(cls)) DARK.set(cls, { ...s, ramp: BERLIN });
+  return DARK.get(cls);
 }

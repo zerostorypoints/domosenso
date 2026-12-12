@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  zoneGrid, zoneBlend, zoneValues, zoneTone,
+  zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale, BERLIN,
   PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
@@ -653,3 +653,65 @@ test("zone tone: a bass-heavy sensor's bass group leads the others", () => {
   assert.equal(t.level.length, 2);
 });
 
+
+test("Room effect spans ±10 dB, as Bass and Band: a board 9 dB under the middle is not yet the darkest blue", () => {
+  assert.equal(SOUND.effect.lo, -10);
+  assert.equal(SOUND.effect.hi, 10);
+  assert.equal(SOUND.effect.lo, SOUND.bass.lo);
+});
+
+// ---- Berlin on dark themes (the maintainer, 2026-12-12: the white middle glared on the black screen) ----
+
+const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+
+test("sound scale: on a dark theme the diverging maps use berlin — dark in the middle, light at both ends", () => {
+  for (const cls of ["effect", "bass", "band"]) {
+    const s = soundScale(cls, true);
+    assert.equal(s.ramp, BERLIN, cls);
+    assert.equal(s.lo, SOUND[cls].lo, "same scale, other colours");
+    assert.equal(soundScale(cls, true), s, "the same object each time (its colour table is kept)");
+  }
+  assert.ok(lum(BERLIN[(BERLIN.length - 1) / 2]) < 0.1, "the middle is near black");
+  assert.ok(lum(BERLIN[0]) > 0.5 && lum(BERLIN.at(-1)) > 0.5, "both ends light");
+});
+
+test("sound scale: a light theme keeps the diverging maps as they are; other maps never change", () => {
+  assert.equal(soundScale("effect", false), SOUND.effect);
+  assert.equal(soundScale("spl", true), SOUND.spl);
+  assert.equal(soundScale("tone", true), SOUND.tone);
+});
+
+// ---- audio-sensor's per-band calibration (SPEC-082 1b), 2026-12-12 -----------------------------------
+
+test("read sensor: a board's per-band offsets are added to each band on top of its offset", () => {
+  const spectrum = { state: Array(31).fill("-50").join(","), attributes: {}, last_updated: new Date().toISOString() };
+  const band = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10.3 : i === 30 ? -12.9 : 0));
+  const offset = (band_offsets) => ({ state: "100", attributes: { spectrum: "sensor.a_spectrum", calibrated: "True", band_offsets } });
+  const sensor = { spectrum: "sensor.a_spectrum", offset: "sensor.a_spl_offset" };
+  const read = (b) => readSensor({ states: { "sensor.a_spectrum": spectrum, "sensor.a_spl_offset": offset(b) } }, sensor).bands;
+  const r = read(band);
+  assert.ok(Math.abs(r[0] - 60.3) < 1e-9 && Math.abs(r[5] - 50) < 1e-9 && Math.abs(r[30] - 37.1) < 1e-9);
+  assert.ok(Math.abs(read(band.join(","))[0] - 60.3) < 1e-9, "a comma list works too");
+  assert.equal(read(undefined)[0], 50, "none: the offset alone");
+  assert.equal(read([1, 2])[0], 50, "not 31 numbers: ignored");
+  assert.equal(read(band.map((v, i) => (i === 3 ? "x" : v)))[0], 50, "a bad value: all ignored");
+});
+
+// ---- Sound level coloured by hearing level (the maintainer, 2026-12-12: 70 dB should not look red) ----
+
+const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const splAt = (db) => { const s = SOUND.spl; return s.ramp[Math.round((db - s.lo) / ((s.hi - s.lo) / (s.ramp.length - 1)))]; };
+
+test("Sound level: 30 to 100 dB in magma, normal listening purple, warm red only from about 85 dB", () => {
+  const s = SOUND.spl;
+  assert.equal(s.lo, 30);
+  assert.equal(s.hi, 100);
+  assert.equal(s.ramp.length, 15, "a stop every 5 dB, so a hearing level sits on a stop");
+  const [r70, , b70] = rgb(splAt(70));
+  assert.ok(r70 < 0xa0 && b70 > 0x70, `70 dB is purple (${splAt(70)})`);
+  const [r85, g85] = rgb(splAt(85));
+  assert.ok(r85 > 0xd0 && g85 < 0x70, `85 dB is red (${splAt(85)})`);
+  assert.ok(rgb(splAt(45)).every((c) => c < 0x40), `quiet rooms stay dark (${splAt(45)})`);
+  assert.equal(splAt(30), "#000004");
+  assert.equal(splAt(100), "#fcfdbf");
+});

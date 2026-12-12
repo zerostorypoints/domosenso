@@ -17,6 +17,7 @@
 [%- set week_name = name ~ ' hearing this week' -%]
 [%- set energy_name = name ~ ' sound energy' -%]
 [%- set accent_name = name ~ ' accent' -%]
+[%- set scheme_name = name ~ ' light or dark' -%]
 [%- set margin_name = name ~ ' cover margin' -%]
 [%- set lyrics_offset_name = name ~ ' lyrics timing' -%]
 [%- set views = [('now_playing', 'Now playing', 'mdi:music-box-outline'), ('lyrics', 'Lyrics', 'mdi:text-long'), ('room', 'Room', 'mdi:ear-hearing'), ('sound', 'Sound', 'mdi:waveform'), ('listening', 'Listening', 'mdi:chart-bar'), ('vinyl', 'Vinyl', 'mdi:album')] -%]
@@ -80,6 +81,12 @@ input_select:
     name: [[ accent_name | yaml ]]
     icon: mdi:palette-swatch-variant
     options: [Grey, Amber, Sage, Dusk blue, Rose, Lilac]
+  # 2026-12-12: light or dark. A glossy screen in direct sun cannot be read dark; Auto is light while
+  # the sun is up (sun.sun). The colours keep the look above (cover, black, warm) in either.
+  [[ p ]]_scheme:
+    name: [[ scheme_name | yaml ]]
+    icon: mdi:theme-light-dark
+    options: [Dark, Light, Auto]
 [%- if sound_area %]
   # SPEC-067 Amendment 2: the Sound map view's map (the floor plan's sound maps) and the Band map's octave.
   # No initial, as the other helpers: a choice survives a restart; a new helper starts at its first

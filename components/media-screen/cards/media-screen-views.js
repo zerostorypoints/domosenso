@@ -106,7 +106,9 @@ export function viewStyle(g) {
 .sound_map .mapline { font-size: ${s(36)}px; margin-top: ${s(18)}px; }
 .sound_map .plan { position: absolute; left: ${s(760)}px; right: ${s(40)}px; top: ${s(24)}px; bottom: ${s(24)}px; }
 .sound_map .plan floorplan-card { display: block; width: 100%; height: 100%;
-  --ha-card-background: transparent; --card-background-color: #000; --ha-card-box-shadow: none; --ha-card-border-width: 0; }
+  --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
+  /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
+  --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
