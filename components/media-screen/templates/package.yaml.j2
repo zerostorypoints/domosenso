@@ -23,7 +23,7 @@
 [#- SPEC-067 Amendment 2: the Sound map, the screen's room as the floor plan's sound map, after Listening. #]
 [%- set sound_area = inputs.get('floorplan_area') -%]
 [%- if sound_area %][% set views = views[:5] + [('sound_map', 'Sound map', 'mdi:floor-plan')] + views[5:] %][% endif -%]
-[%- set sound_map_name = name ~ ' sound map' -%]
+[%- set sound_map_name = name ~ ' sound map mode' -%]
 [%- set sound_octave_name = name ~ ' sound map octave' -%]
 [%- set sound_live_name = name ~ ' sound map live' -%]
 [%- set room = inputs.get('room_level_sensor') -%]

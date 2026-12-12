@@ -139,3 +139,10 @@ def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
               "input_select.media_screen_sound_octave", "input_boolean.media_screen_sound_live"]:
         assert e in settings
     assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["floorplan_area"] == "living_room"
+
+
+def test_sound_map_helpers_have_distinct_names(tmp_path):
+    pkg = _package(render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"}))
+    names = [pkg["input_boolean"]["media_screen_view_sound_map"]["name"], pkg["input_select"]["media_screen_sound_map"]["name"],
+             pkg["input_select"]["media_screen_sound_octave"]["name"], pkg["input_boolean"]["media_screen_sound_live"]["name"]]
+    assert len(set(names)) == 4, names
