@@ -4,6 +4,7 @@ fake Home Assistant, a fake reference microphone and fake board spectra."""
 import importlib.util
 import io
 import json
+import math
 import re
 import sys
 import time
@@ -139,7 +140,9 @@ class FakeRecorder:
 
     def __init__(self, device):
         self.peak_dbfs = -30.0
-        self.level_dbfs = -30.0
+        rng = np.random.default_rng(3)
+        quiet = rng.standard_normal(int(rm.FS * 1.5)) * 10 ** (QUIET_DBFS / 20)
+        self._audio = np.concatenate([quiet, PINK, quiet])
 
     def __enter__(self):
         self.start_time = time.time()
@@ -148,10 +151,19 @@ class FakeRecorder:
     def __exit__(self, *exc):
         pass
 
+    def _now(self):
+        return max(0, int((time.time() - self.start_time) * rm.FS))
+
+    @property
+    def level_dbfs(self):  # the last 0.1 s, like the real recorder
+        x = self._audio[max(0, self._now() - 4800):self._now()]
+        return float(rm.db(np.mean(x ** 2))) if x.size else -math.inf
+
     def audio(self):
-        rng = np.random.default_rng(3)
-        quiet = rng.standard_normal(int(rm.FS * 1.5)) * 10 ** (QUIET_DBFS / 20)
-        return np.concatenate([quiet, PINK, quiet])
+        # During the silence, what was recorded so far; afterwards all of it, because the fake's
+        # noise is stamped ahead of time (a real run lasts as long as the noise).
+        n = self._now()
+        return self._audio[:n] if n < int(rm.FS * 1.5) else self._audio
 
 
 def make_listener_factory(recorders, board_shift):
@@ -253,3 +265,58 @@ def test_plateau_trims_the_fades():
     levels = np.concatenate([np.full(20, -90.0), np.full(100, -30.0), np.full(20, -90.0)])
     assert rm.plateau(levels, 0.1, -90.0) == pytest.approx((5.0, 9.0))
     assert rm.plateau(np.full(50, -90.0), 0.1, -90.0) is None
+
+
+class NoStopHA(FakeHA):
+    """A UPnP renderer as Home Assistant's DLNA integration may offer it: no stop, no pause."""
+
+    def states(self):
+        return STATES + [{"entity_id": "media_player.fake", "state": "idle",
+                          "attributes": {"supported_features": 512 | 16384}}]
+
+
+def test_a_player_without_stop_gets_a_silent_clip(capsys):
+    ha = NoStopHA()
+    session = rm.Session(ha, "media_player.fake", "127.0.0.1", sleep=lambda s: None)
+    rm.play(session, rm.wav_bytes(rm.tone(1000, 0.1)), 0.05)
+    assert [c[1] for c in ha.calls] == ["play_media", "play_media"]
+    assert ha.calls[0][2]["media_content_id"] != ha.calls[1][2]["media_content_id"]
+    assert "(silence;" in capsys.readouterr().out
+
+
+def test_a_failing_stop_does_not_hide_the_guard_reason(capsys):
+    class BrokenStopHA(FakeHA):
+        def call(self, domain, service, data):
+            super().call(domain, service, data)
+            if service == "media_stop":
+                raise OSError("HTTP Error 500")
+
+    ha = BrokenStopHA()
+    session = rm.Session(ha, "media_player.fake", "127.0.0.1", sleep=lambda s: None)
+    with pytest.raises(RuntimeError, match="clipping"):
+        rm.play(session, rm.wav_bytes(rm.tone(1000, 0.1)), 5, guard=lambda: "reference clipping")
+    # media_stop failed, so the silent clip ended the noise instead.
+    assert [c[1] for c in ha.calls] == ["play_media", "media_stop", "play_media"]
+
+
+def test_volume_advice():
+    assert rm.volume_advice(8, {"a": 30.0}, -20).startswith("LOUDER")
+    assert rm.volume_advice(40, {"a": 12.0, "b": None}, -20).startswith("LOUDER")
+    assert "weakest board a +12 dB" in rm.volume_advice(40, {"a": 12.0, "b": None}, -20)
+    assert "no data from b" in rm.volume_advice(40, {"a": 12.0, "b": None}, -20)
+    assert rm.volume_advice(20, {"a": 30.0}, -20).startswith("a bit louder")
+    assert rm.volume_advice(30, {"a": 28.0}, -20).startswith("GOOD")
+    assert rm.volume_advice(30, {"a": 28.0}, -4).startswith("TOO LOUD")
+    assert rm.volume_advice(30, {"a": 28.0}, -20, spl=88, max_spl=90).startswith("TOO LOUD")
+    assert rm.volume_advice(1, {"a": None}, -60).startswith("no noise heard yet")
+
+
+def test_calibrate_advises_on_the_volume_then_measures(tmp_path, capsys):
+    ha, report = run_calibrate(tmp_path, reference_spl_offset=100.0, adjust=2.5)
+    lines = capsys.readouterr().out.splitlines()
+    adjust = [ln for ln in lines if ln.startswith("adjust ")]
+    assert adjust[0].startswith("adjust 2.5 s")
+    assert any(ln.startswith("adjust GOOD") for ln in adjust[1:])
+    assert any(ln.startswith("measure 0.2 s: hold the volume") for ln in lines)
+    (left,) = report["boards"]
+    assert left["broadband_offset_db"] == pytest.approx(123.0, abs=0.2)

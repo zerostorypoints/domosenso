@@ -245,8 +245,14 @@ uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassis
   and `calibration.json` with every band: the reference, the board, the floor, and the band
   offsets that Part 1b of SPEC-081 will store. `--apply` writes the offsets, the calibrated flag and
   a note, as `script.audio_sensor_apply_calibration` does.
+- Volume: the noise starts with an adjust phase (`--adjust`, 30 s). Every 2 s a line says
+  `LOUDER`, `a bit louder`, `GOOD: hold this volume` or `TOO LOUD`, from how far the noise stands
+  over the silence at the microphone and at the weakest board (25 dB is good). Then
+  `measure <n> s: hold the volume` starts the part that is analysed; `measuring <n> s left` lines
+  follow and warn if the level moves.
 - Safety: the tool never sets the volume, stops playback when the microphone clips or (with a
-  known offset) reads over `--max-spl` (90 dB SPL), and on any error.
+  known offset) reads over `--max-spl` (90 dB SPL), and on any error. A player without a stop
+  action (a DLNA renderer) is stopped with a short silent clip.
 - `play pink|tone|sweep|silence --player <entity>` plays one stimulus alone; `stimulus <kind>
   --out <file>` writes it.
 

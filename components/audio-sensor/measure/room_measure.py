@@ -186,8 +186,8 @@ class StimulusServer:
     """Serves one WAV at an unguessable path, with Range requests (renderers fetch in pieces)."""
 
     def __init__(self, body: bytes, host: str = "0.0.0.0", port: int = 0, advertise: str | None = None):
-        self.body = body
         self.path = f"/{secrets.token_hex(16)}.wav"
+        self.bodies = {self.path: body}
         self.requests: list[str] = []
         server = self
 
@@ -197,10 +197,11 @@ class StimulusServer:
 
             def _send(self, head_only: bool):
                 server.requests.append(f"{self.command} {self.headers.get('Range', '-')}")
-                if self.path != server.path:
+                body = server.bodies.get(self.path)
+                if body is None:
                     self.send_error(404)
                     return
-                size = len(server.body)
+                size = len(body)
                 start, end = 0, size - 1
                 rng = self.headers.get("Range")
                 m = re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip()) if rng else None
@@ -225,7 +226,7 @@ class StimulusServer:
                 self.end_headers()
                 if not head_only:
                     try:
-                        self.wfile.write(server.body[start:end + 1])
+                        self.wfile.write(body[start:end + 1])
                     except (BrokenPipeError, ConnectionResetError):
                         pass
 
@@ -242,8 +243,21 @@ class StimulusServer:
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
     @property
+    def body(self) -> bytes:
+        return self.bodies[self.path]
+
+    @property
     def url(self) -> str:
-        return f"http://{self.advertise}:{self.port}{self.path}"
+        return self._url(self.path)
+
+    def _url(self, path: str) -> str:
+        return f"http://{self.advertise}:{self.port}{path}"
+
+    def add(self, body: bytes) -> str:
+        """Serves another WAV at its own unguessable path; returns its URL."""
+        path = f"/{secrets.token_hex(16)}.wav"
+        self.bodies[path] = body
+        return self._url(path)
 
     def __enter__(self):
         self.thread.start()
@@ -515,6 +529,38 @@ def mean_spectrum(frames: list[tuple[float, str, list[float]]], entity: str, t0:
     return db(np.mean(10 ** (np.vstack(sel) / 10), axis=0)), len(sel)
 
 
+GOOD_MARGIN_DB = 25.0   # broadband noise over the room's floor that leaves every band room to pass
+LOW_MARGIN_DB = 15.0
+CLIP_WARN_DBFS = -6.0
+
+
+def volume_advice(ref_margin: float, board_margins: dict[str, float | None], peak_dbfs: float,
+                  spl: float | None = None, max_spl: float = 90.0) -> str:
+    """One line telling whoever holds the volume knob what to do, from how far the noise stands
+    over the silence at the reference and at each board (dB, broadband)."""
+    live = {k: v for k, v in board_margins.items() if v is not None}
+    parts = [f"reference {ref_margin:+.0f} dB"]
+    if live:
+        worst = min(live, key=live.get)
+        parts.append(f"weakest board {worst} {live[worst]:+.0f} dB")
+    dead = sorted(k for k, v in board_margins.items() if v is None)
+    if dead:
+        parts.append("no data from " + ", ".join(dead))
+    if spl is not None:
+        parts.append(f"{spl:.0f} dB SPL")
+    detail = ", ".join(parts)
+    if peak_dbfs > CLIP_WARN_DBFS or (spl is not None and spl > max_spl - 3):
+        return f"TOO LOUD: turn the volume down ({detail})"
+    margin = min([ref_margin, *live.values()])
+    if margin < 3:
+        return f"no noise heard yet: is the player playing? ({detail})"
+    if margin < LOW_MARGIN_DB:
+        return f"LOUDER: raise the volume ({detail}; want +{GOOD_MARGIN_DB:g})"
+    if margin < GOOD_MARGIN_DB:
+        return f"a bit louder if it is comfortable ({detail}; want +{GOOD_MARGIN_DB:g})"
+    return f"GOOD: hold this volume ({detail})"
+
+
 @dataclass
 class BoardResult:
     label: str
@@ -570,6 +616,40 @@ class Session:
     sleep: object = time.sleep
 
 
+# media_player feature bits (homeassistant.components.media_player.MediaPlayerEntityFeature)
+FEATURE_PAUSE = 1
+FEATURE_STOP = 4096
+
+
+def player_features(session: Session) -> int | None:
+    for st in session.ha.states():
+        if st.get("entity_id") == session.player:
+            return st.get("attributes", {}).get("supported_features")
+    return None
+
+
+def stop_player(session: Session, server: StimulusServer) -> str:
+    """Ends the stimulus with what the player offers: stop, else pause, else a short silent clip
+    played over it (a UPnP renderer in Home Assistant may offer neither stop nor pause). Returns
+    how it stopped."""
+    features = player_features(session)
+    target = {"entity_id": session.player}
+    if features is None or features & FEATURE_STOP:
+        try:
+            session.ha.call("media_player", "media_stop", target)
+            return "stop"
+        except Exception as e:  # noqa: BLE001 - the silent clip still ends the noise
+            out(f"warn media_stop failed: {e}")
+    elif features & FEATURE_PAUSE:
+        session.ha.call("media_player", "media_pause", target)
+        return "pause"
+    url = server.add(wav_bytes(stimulus("silence", 2.0)))
+    session.ha.call("media_player", "play_media", {
+        "entity_id": session.player, "media_content_id": url, "media_content_type": "music"})
+    session.sleep(3.0)  # keep serving until the renderer has fetched the silence
+    return "silence"
+
+
 def play(session: Session, body: bytes, seconds: float, guard=None) -> list[str]:
     """Serves the WAV, starts it on the player, waits `seconds` (or until `guard()` returns a
     reason), stops the player. Returns the server's request log."""
@@ -580,6 +660,7 @@ def play(session: Session, body: bytes, seconds: float, guard=None) -> list[str]
             "media_content_type": "music"})
         out(f"play {session.player}")
         reason = None
+        failed = True
         try:
             deadline = time.time() + seconds
             while time.time() < deadline:
@@ -587,9 +668,16 @@ def play(session: Session, body: bytes, seconds: float, guard=None) -> list[str]
                 if reason:
                     break
                 session.sleep(0.2)
+            failed = False
         finally:
-            session.ha.call("media_player", "media_stop", {"entity_id": session.player})
-            out(f"stop {session.player}")
+            fetched = sum(1 for r in server.requests if r.startswith("GET"))
+            try:
+                how = stop_player(session, server)
+                out(f"stop {session.player} ({how}; {fetched} fetches of the stimulus)")
+            except Exception as e:  # noqa: BLE001
+                out(f"warn could not stop {session.player}: {e}: stop it by hand")
+                if not failed:
+                    raise
         if reason:
             raise RuntimeError(reason)
         return server.requests
@@ -617,23 +705,59 @@ def calibrate(session: Session, args) -> dict:
         if anchor not in boards:
             boards.append(anchor)
 
-    body = wav_bytes(pink_noise(args.seconds + 4, rms_dbfs=args.level))
+    adjust = getattr(args, "adjust", 0.0)
+    body = wav_bytes(pink_noise(adjust + args.seconds + 4, rms_dbfs=args.level))
     with session.make_recorder(args.reference) as rec, \
             session.make_listener([b.spectrum for b in boards]) as listener:
         out(f"reference {getattr(rec, 'name', args.reference)}")
-        out(f"silence {args.silence:g} s")
+        out(f"silence {args.silence:g} s: keep the room quiet")
         session.sleep(args.silence)
         quiet_end = time.time()
         k_guard = args.reference_spl_offset
+        ref_floor = float(np.median(short_levels(rec.audio())[5:])) if rec.audio().size else -120.0
+        board_floor = {}
+        for b in boards:
+            fdb, n = mean_spectrum(list(listener.frames), b.spectrum, 0, quiet_end)
+            board_floor[b.label] = energy_sum_db(fdb[list(BROADBAND)]) if n else None
+        if adjust > 0:
+            out(f"adjust {adjust:g} s: set the volume by the lines below, then leave it")
+        state = {"start": None, "last": 0.0, "measure": None, "measure_level": None}
 
         def guard():
+            now = time.time()
+            if state["start"] is None:
+                state["start"] = now
             if rec.peak_dbfs > -1.0:
                 return "reference clipping: turn the player down"
-            if k_guard is not None and rec.level_dbfs + k_guard > args.max_spl:
+            spl = rec.level_dbfs + k_guard if k_guard is not None else None
+            if spl is not None and spl > args.max_spl:
                 return f"over {args.max_spl:g} dB SPL at the reference: stopped"
+            elapsed = now - state["start"]
+            if state["measure"] is None and elapsed >= adjust + args.latency:
+                state["measure"] = now
+                state["measure_level"] = rec.level_dbfs
+                out(f"measure {args.seconds:g} s: hold the volume, keep the room quiet")
+            if now - state["last"] < 2.0:
+                return None
+            state["last"] = now
+            margins = {}
+            recent = [f for f in list(listener.frames) if f[0] >= now - 1.5]
+            for b in boards:
+                fdb, n = mean_spectrum(recent, b.spectrum, now - 1.5, now)
+                floor_b = board_floor[b.label]
+                margins[b.label] = (energy_sum_db(fdb[list(BROADBAND)]) - floor_b
+                                    if n and floor_b is not None else None)
+            if state["measure"] is None:
+                out("adjust " + volume_advice(rec.level_dbfs - ref_floor, margins,
+                                              rec.peak_dbfs, spl, args.max_spl))
+            else:
+                left = args.seconds - (now - state["measure"])
+                drift = rec.level_dbfs - state["measure_level"]
+                note = "" if abs(drift) < 3 else f": the level moved {drift:+.0f} dB, do not touch the volume"
+                out(f"measuring {max(0, left):.0f} s left{note}")
             return None
 
-        play(session, body, args.seconds + 4 + args.latency, guard)
+        play(session, body, adjust + args.seconds + 4 + args.latency, guard)
         session.sleep(1.0)
         audio = rec.audio()
         rec_start = rec.start_time
@@ -647,6 +771,11 @@ def calibrate(session: Session, args) -> dict:
     if span is None:
         raise RuntimeError("the reference heard no pink noise: is the player on and loud enough?")
     t0, t1 = rec_start + span[0], rec_start + span[1]
+    if state["measure"] is not None and adjust > 0:
+        t0 = max(t0, state["measure"] + 1.0)   # the volume was still moving before
+        if t1 - t0 < 3:
+            raise RuntimeError("the noise ended before the measuring window: raise --seconds")
+        span = (t0 - rec_start, t1 - rec_start)
     out(f"window {span[1] - span[0]:.1f} s, reference floor {floor:.1f} dBFS")
 
     nfft = 65536
@@ -752,6 +881,8 @@ def main(argv=None) -> int:
     s.add_argument("--reference-spl-offset", type=float, help="dB SPL = reference dBFS + this (from a calibrator)")
     s.add_argument("--seconds", type=float, default=60)
     s.add_argument("--silence", type=float, default=10)
+    s.add_argument("--adjust", type=float, default=30,
+                   help="seconds of noise first, with volume advice, before the measured part")
     s.add_argument("--latency", type=float, default=8, help="extra seconds for the player's start delay")
     s.add_argument("--level", type=float, default=-20, help="pink noise RMS in dBFS")
     s.add_argument("--max-spl", type=float, default=90)

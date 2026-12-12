@@ -351,7 +351,9 @@ keeps the 48 kHz path; (2) 30 s; (3) the catalog; (4) 1d stays a bench experimen
 integration, Roon): `media_player.play_media` with `media_content_id` = the URL of a WAV that the
 tool serves from its own HTTP server on the Mac (LAN address, a free port, `Range` requests
 answered, as renderers fetch in pieces). Nothing is copied to Home Assistant. `media_player.media_stop`
-ends it, also on Ctrl-C or an error. The tool never sets the volume: the owner sets it low before
+ends it, also on Ctrl-C or an error; a player without `STOP` gets `media_pause`, and one with
+neither (Home Assistant's DLNA renderer, verified on a home's streamer) a 2 s silent clip played
+over the noise. A failed stop never hides the error that came before it. The tool never sets the volume: the owner sets it low before
 the first run, and the tool stops playback when the reference microphone reads over
 `--max-spl` (default 90 dB SPL). Each call is a write to the home's Home Assistant (the home's
 boundaries apply).
