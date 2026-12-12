@@ -494,13 +494,17 @@ def test_the_wake_sleeps_again_with_presence_offs_own_steps(demo):
     assert actions[2] == {"wait_for_trigger": [{"trigger": "state", "entity_id": radar, "to": "on"}],
                           "timeout": {"seconds": "{{ states('input_number.ramka_off_delay_s') | int(300) }}"},
                           "continue_on_timeout": True}
-    # presence_off's conditions and steps: not off, not an alarm, nobody. The one difference: the radar
-    # condition carries presence_off's trigger `for` (nobody since before the wake). Then never on the
-    # controls.
+    # presence_off's conditions and steps: not off, not an alarm, nobody. The differences: the radar
+    # condition carries presence_off's trigger `for` (nobody since before the wake), and a radar that is
+    # unavailable or unknown counts as nobody (else the woken screen stays lit until the radar returns).
+    # Then never on the controls.
     not_off, hold, nobody, controls = actions[3:7]
     assert [not_off, hold] == off["conditions"][:2]
-    assert {k: v for k, v in nobody.items() if k != "for"} == off["conditions"][2]
-    assert nobody["for"] == off["triggers"][0]["for"]
+    assert nobody["condition"] == "or"
+    radar_off, radar_down = nobody["conditions"]
+    assert {k: v for k, v in radar_off.items() if k != "for"} == off["conditions"][2]
+    assert radar_off["for"] == off["triggers"][0]["for"]
+    assert radar_down == {"condition": "state", "entity_id": radar, "state": ["unavailable", "unknown"]}
     assert controls == {"condition": "not", "conditions": [
         {"condition": "state", "entity_id": "input_select.ramka_mode", "state": "controls"}]}
     assert actions[7:] == off["actions"]

@@ -3345,8 +3345,11 @@ automation:
         continue_on_error: true
       # Nobody came within off_delay_s: sleep again as [[ p ]]_presence_off does (its conditions and
       # steps). Its trigger's `for` is here the radar condition's: nobody since before the wake; someone
-      # who left during the wait leaves the screen to [[ p ]]_presence_off's own timing. Never on the
-      # controls: someone is using them whom the radar misses.
+      # who left during the wait leaves the screen to [[ p ]]_presence_off's own timing. A radar that is
+      # unavailable or unknown counts as nobody here, or the woken screen would stay lit until it
+      # returns. Never on the controls: someone is using them whom the radar misses, and then the screen
+      # stays lit until the radar next reads off for off_delay_s ([[ p ]]_presence_off). An automation
+      # reload during the wait ends this run: the screen stays lit until [[ p ]]_presence_off runs.
       - wait_for_trigger:
           - trigger: state
             entity_id: [[ radar.presence ]]
@@ -3360,11 +3363,16 @@ automation:
             entity_id: input_select.[[ p ]]_mode
             state: "off"
       [[ no_alarm_hold() | indent(6) ]]
-      - condition: state
-        entity_id: [[ radar.presence ]]
-        state: "off"
-        for:
-          seconds: "{{ states('input_number.[[ p ]]_off_delay_s') | int([[ d.off_delay_s ]]) }}"
+      - condition: or
+        conditions:
+          - condition: state
+            entity_id: [[ radar.presence ]]
+            state: "off"
+            for:
+              seconds: "{{ states('input_number.[[ p ]]_off_delay_s') | int([[ d.off_delay_s ]]) }}"
+          - condition: state
+            entity_id: [[ radar.presence ]]
+            state: [unavailable, unknown]
       - condition: not
         conditions:
           - condition: state

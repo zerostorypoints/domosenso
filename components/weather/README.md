@@ -21,8 +21,9 @@ hub (component `notices`) reads them from `sensor.weather_notices`. Both are abo
   `interrupt` for a red warning (kind revision 2, ceiling `interrupt`), `glance` for any other level; a
   home lowers it with `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
   A surface that wakes for `interrupt` (the classic Ramka from ramka 0.42.0 with notices 0.2.0) can
-  light a dark screen for a red warning. The hub limits this with `interrupts_per_day` and quiet hours;
-  setting the kind's policy to `glance` switches it off.
+  light a dark screen for a red warning. Quiet hours (off by default) limit this, and setting the kind's
+  policy to `glance` switches it off. The hub's daily cap `interrupts_per_day` does not limit it: the cap
+  counts `presented` receipts, and the Ramka sends none for its banners.
 - **`weather.wind`** while `sensor.weather_wind_level` is `strong` or `gale`. Severity `warning`, attention `glance`;
   `because` is `[strong]` or `[gale]`; its text var `value` and its `wind` fact are the level's
   `judged` speed in km/h (gusts counted).

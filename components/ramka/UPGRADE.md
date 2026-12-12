@@ -76,10 +76,14 @@ attributes `component` and `count`, the notices at `interrupt` or above) and the
 `<prefix>_notice_wake`: when the demand rises or `count` grows, while the tablet shows the classic Ramka,
 mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A rise from `none` counts
 only when `none` had lasted 10 s: a template reload re-creates the demand, which reads `none` for a moment
-and then rises again, and wakes nothing; neither does a new notice within 10 s of the last one leaving. When nobody has been present for `off_delay_s` at the end of that delay, the mode
-is not `controls` and the demand is not `alarm`, the screen sleeps again with `<prefix>_presence_off`'s own
-steps, so a banner lights an empty room for that delay and then waits for the next wake; someone who
-leaves during it leaves the screen to `<prefix>_presence_off`. On the classic Ramka a notice at `alarm`
+and then rises again, and wakes nothing; neither does a new notice within 10 s of the last one leaving. When nobody has been present for `off_delay_s` at the end of that delay (a radar
+that is `unavailable` or `unknown` counts as nobody), the mode is not `controls` and the demand is not
+`alarm`, the screen sleeps again with `<prefix>_presence_off`'s own steps, so a banner lights an empty
+room for that delay and then waits for the next wake; someone who leaves during it leaves the screen to
+`<prefix>_presence_off`. When someone the radar misses taps the woken screen into the controls, the wake
+stops there: the controls time out to `ambient` and the screen stays lit until the radar next reads
+`off` for `off_delay_s`. An automation reload during the wait ends the run the same way, as it does for a
+pending `<prefix>_presence_off`. On the classic Ramka a notice at `alarm`
 holds the screen lit: `<prefix>_presence_off` does not sleep it and sleeps it `off_delay_s` after the
 demand leaves `alarm` when nobody is present. After a Home Assistant start, `<prefix>_reconcile_after_start`
 wakes the screen for an `alarm` as for someone present (an `interrupt` that was there before the start
@@ -88,7 +92,26 @@ wakes nothing). While the hub entity is unavailable or unknown the demand keeps 
 Known gap: the Ramka's own three kinds (`ramka.charger`, `ramka.contact_open`,
 `ramka.dishwasher_rinse_aid`) are produced only with the `ng` input. A home that runs only the classic
 Ramka gets none of them from the hub, so neither the pill nor the centre shows them. The classic Ramka
-sends no `presented` receipts, so the hub's daily cap does not count its banners.
+sends no `presented` receipts, so the hub's daily cap does not count its banners. The card needs the
+strings file of the user's language, the demand does not: with that file missing (a 404, a language the
+kind index did not write) the card draws nothing while the package still wakes the screen and holds it
+lit for an `alarm`.
+
+Dismiss in the centre counts as a strike at the hub, as on Ramka NG (Later does not). Once a kind's
+strikes reach the hub's `strikes` input (default 3), the kind is `silent`: its notices leave the pill and
+the banner and stand only in the centre's Quiet part, until `script.domosenso_notice_set_policy` is
+called for the kind (a policy event clears its strikes). A `critical` notice is not lowered by strikes.
+While `weather` produces notices for the hub, the weather banner and warnings button are gone, so a
+`weather.warning` silenced this way shows nowhere but in the centre's Quiet part.
+
+Ramka NG's centre says a line hidden until its cause ends with the classic Ramka's words: "Hidden until
+the problem clears" (de "Ausgeblendet, bis das Problem vorbei ist", pl "Ukryte, dopóki problem nie
+ustąpi"); it said "Hidden until it ends".
+
+The watchdog's four kinds (watchdog 0.1.0) get an icon each in the pill, the banner and the centre:
+`watchdog.silent` `mdi:timer-sand`, `watchdog.unavailable` `mdi:lan-disconnect`, `watchdog.battery_low`
+`mdi:battery-alert-variant-outline`, `watchdog.watched` `mdi:shield-alert-outline`; before, they drew the
+severity's icon. Ramka NG draws the battery one as its battery line icon and the other three as before.
 
 ### What a home does
 

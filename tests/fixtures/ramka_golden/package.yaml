@@ -3305,8 +3305,11 @@ automation:
         continue_on_error: true
       # Nobody came within off_delay_s: sleep again as ramka_presence_off does (its conditions and
       # steps). Its trigger's `for` is here the radar condition's: nobody since before the wake; someone
-      # who left during the wait leaves the screen to ramka_presence_off's own timing. Never on the
-      # controls: someone is using them whom the radar misses.
+      # who left during the wait leaves the screen to ramka_presence_off's own timing. A radar that is
+      # unavailable or unknown counts as nobody here, or the woken screen would stay lit until it
+      # returns. Never on the controls: someone is using them whom the radar misses, and then the screen
+      # stays lit until the radar next reads off for off_delay_s (ramka_presence_off). An automation
+      # reload during the wait ends this run: the screen stays lit until ramka_presence_off runs.
       - wait_for_trigger:
           - trigger: state
             entity_id: binary_sensor.dining_ble_proxy_dining_presence
@@ -3324,11 +3327,16 @@ automation:
           - condition: state
             entity_id: sensor.ramka_notice_demand
             state: alarm
-      - condition: state
-        entity_id: binary_sensor.dining_ble_proxy_dining_presence
-        state: "off"
-        for:
-          seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+      - condition: or
+        conditions:
+          - condition: state
+            entity_id: binary_sensor.dining_ble_proxy_dining_presence
+            state: "off"
+            for:
+              seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+          - condition: state
+            entity_id: binary_sensor.dining_ble_proxy_dining_presence
+            state: [unavailable, unknown]
       - condition: not
         conditions:
           - condition: state

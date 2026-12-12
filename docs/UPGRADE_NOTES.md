@@ -13,14 +13,18 @@ before ramka or in the same `update`.
   notice centre, a banner for attention `interrupt` and a full screen with sound for attention
   `alarm`. The package gains `script.<prefix>_notice_open`, `sensor.<prefix>_notice_demand` and the
   automation `<prefix>_notice_wake`, which lights a dark screen for a new `interrupt` or `alarm` notice
-  (from `none` only when `none` had lasted 10 s, so not at a template reload) and sleeps it again after `off_delay_s` when nobody comes, the controls are
-  not up and the notice is not an `alarm`. On the classic Ramka an `alarm` keeps the screen lit, also
+  (from `none` only when `none` had lasted 10 s, so not at a template reload) and sleeps it again after `off_delay_s` when nobody comes (a radar that is
+  `unavailable` or `unknown` counts as nobody), the controls are not up and the notice is not an
+  `alarm`; when someone taps the woken screen into the controls, or the automations reload during that
+  wait, the screen stays lit until the radar next reads `off` for `off_delay_s`. On the classic Ramka an `alarm` keeps the screen lit, also
   through an outage of the hub with no time limit (until the hub returns, a restart or a template reload,
   also after Acknowledge on that screen), and a Home Assistant start wakes the screen for one
   (`<prefix>_presence_off`, `<prefix>_reconcile_after_start`). The two weather cards get
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
-  Details in the centre, and `input_select.<prefix>_weather_banner` has no effect.
+  Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Dismiss counts as
+  a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
+  the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.
 - **notices 0.2.0.** A new response, `restore` (Show again), undoes a notice's `dismiss` and `snooze`;
   strikes stay as counted. `sensor.domosenso_notices` gains the attribute `responses`. Each counted
   `acknowledge` lowers a notice one level: an acknowledged `alarm` becomes the banner, a second
@@ -38,7 +42,8 @@ before ramka or in the same `update`.
   sound and wake on the device.
 - **Known gaps.** The Ramka's own three kinds (charger, open contact, rinse aid) are produced only with
   the `ng` input: a home with only the classic Ramka gets none of them from the hub. The classic Ramka
-  sends no `presented` receipts, so the hub's daily cap does not count its banners.
+  sends no `presented` receipts, so the hub's daily cap does not count its banners. With the strings
+  file of the user's language missing, the card draws nothing while the package still wakes the screen.
 
 A home without the `notices` component sees nothing new: the card draws nothing, the weather cards are
 as before and `sensor.<prefix>_notice_demand` stays `none`. The steps:

@@ -8,10 +8,11 @@ The kind `weather.warning` moves to `revision` 2 and its attention ceiling to `i
 
 The classic Ramka shows an `interrupt` notice as a banner from ramka 0.42.0; Ramka NG shows it as a
 pill. A surface that wakes for `interrupt` can now light a dark screen for a red warning: the classic
-Ramka does so with ramka 0.42.0 and notices 0.2.0. The hub's daily cap `interrupts_per_day` and quiet
-hours limit it. After the warning ends, the 15-minute hold keeps the notice at attention `glance`.
-A home that finds a red warning too loud switches it off with `script.domosenso_notice_set_policy`
-(`kind: weather.warning`, `attention: glance`).
+Ramka does so with ramka 0.42.0 and notices 0.2.0. Quiet hours limit it (off by default), and so does
+lowering the kind with `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention:
+glance`), which switches it off. The hub's daily cap `interrupts_per_day` does not: it counts
+`presented` receipts, and the Ramka sends none for its banners. After the warning ends, the 15-minute
+hold keeps the notice at attention `glance`.
 
 ### What a home does
 

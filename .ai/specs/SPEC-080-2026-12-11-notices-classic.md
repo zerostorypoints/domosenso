@@ -1,6 +1,6 @@
 # SPEC-080: The classic Ramka as a surface of the notices hub
 
-- **Status:** draft, awaiting the maintainer's approval
+- **Status:** implemented on `claude/notices-classic`, awaiting review
 - **Source:** [SPEC-076](SPEC-076-2026-12-10-home-notices.md) (the notice), [SPEC-077](SPEC-077-2026-12-10-notices-hub.md)
   (the hub), [SPEC-078](SPEC-078-2026-12-11-notices-first-producers.md) (the first producers, the Ramka NG
   centre and the fallback rule), the contracts this spec builds on; the owner's decisions of 2026-12-11
@@ -161,7 +161,9 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   `script.<p>_screen_on` runs. From `none` only when `none` had lasted 10 s (`NOTICE_SETTLED_S`, the
   previous state's `last_changed`): a template reload re-creates the sensor, which reads `none` for a
   moment and rises again, and wakes nothing; a new notice within 10 s of the last one leaving does not
-  wake either. `<p>_presence_off` does not sleep the screen while the state is `alarm`,
+  wake either. It sleeps the screen again with `<p>_presence_off`'s steps when nobody has been present for
+  `off_delay_s` at the end of that delay (a radar that is `unavailable` or `unknown` counts as nobody),
+  the mode is not `controls` and the state is not `alarm`. `<p>_presence_off` does not sleep the screen while the state is `alarm`,
   and runs when it leaves `alarm` with nobody present. A banner does not hold the screen: it is there at
   the next wake. Without the hub the sensor is `none` and nothing changes.
 
@@ -243,7 +245,7 @@ an `UPGRADE.md` heading, a section in `docs/UPGRADE_NOTES.md` and rows in `docs/
 
 | component | version | contract change |
 |---|---|---|
-| `ramka` | 0.42.0 (0.41.0 is the pending NG release) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand` |
+| `ramka` | 0.42.0 (0.41.0, the NG release, is released) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand` |
 | `notices` | 0.2.0 | response `restore`; attribute `responses`; `acknowledge` lowers an alarm to `interrupt` first |
 | `weather` | 0.5.0 | `weather.warning` revision 2: ceiling `interrupt`, a red warning interrupts |
 
