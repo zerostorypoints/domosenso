@@ -169,7 +169,8 @@ Use at most one pair per measurement.
     listen (the week's hours by hour of day).
   - **On the screen** (with the media-screen component, found by its screen content sensor): a chip per
     view that is on; a tap shows it on the screen and turns rotation off. The screen's switch, Rotation
-    and Screen settings (the screen's look and views) follow. Media's format line under the album
+    and Screen settings (the screen's look and views; with the screen's Sound map view its map, the Band
+    map's octave and Live) follow. Media's format line under the album
     ("FLAC 24-bit · 2 117 kbps") opens what is known about the track; a player without a cover shows the
     media screen's picture for its app (`source_logos`), one that plays without a title its app or source. Lyrics, Sound and Week each have a
     title action that shows them on the screen. Needs media-screen 0.3.0 or newer.

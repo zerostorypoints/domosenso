@@ -535,6 +535,22 @@ test("a proxy with a radar is a radio with a presence role; its LED does not mak
   assert.deepEqual(presenceEntities(radarHass, point).sort(), ["binary_sensor.proxy_moving", "binary_sensor.proxy_presence"]);
 });
 
+// The frontend's entity registry (hass.entities) carries the display name as `name` and no
+// `original_name`: a device's entity names are read from it there.
+test("an ESPHome board with a Spectrum entity in the frontend registry is media", () => {
+  const micHass = {
+    ...hass,
+    devices: { ...hass.devices, d_mic: { id: "d_mic", name: "Sound board", area_id: "living_room" } },
+    entities: { ...hass.entities,
+      "sensor.sound_board_spectrum": { entity_id: "sensor.sound_board_spectrum", device_id: "d_mic", platform: "esphome", name: "Spectrum" },
+      "sensor.sound_board_level": { entity_id: "sensor.sound_board_level", device_id: "d_mic", platform: "esphome", name: "Level" } },
+    states: { ...hass.states,
+      "sensor.sound_board_spectrum": { state: "ok", attributes: {} },
+      "sensor.sound_board_level": { state: "-60", attributes: {} } },
+  };
+  assert.equal(candidates(micHass).find((x) => x.key === "d_mic").category, "media");
+});
+
 // ---- open spaces (Amendment 7) ----------------------------------------------------------------
 
 const threeRooms = () => {

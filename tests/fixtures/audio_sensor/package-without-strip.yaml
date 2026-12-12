@@ -38,24 +38,51 @@ input_boolean:
   living_room_spl_calibrated:
     name: "Living room SPL calibrated"
     icon: mdi:check-decagram
+  # On: the floor plan's sound maps leave this board out (its marker greyed, its zone to its
+  # neighbours). Set by hand for a board that misleads; a fresh switch is off, every board counts.
+  living_room_sound_map_left_out:
+    name: "Living room left out of sound maps"
+    icon: mdi:map-marker-remove-outline
   kids_room_spl_calibrated:
     name: "Kids' room SPL calibrated"
     icon: mdi:check-decagram
+  # On: the floor plan's sound maps leave this board out (its marker greyed, its zone to its
+  # neighbours). Set by hand for a board that misleads; a fresh switch is off, every board counts.
+  kids_room_sound_map_left_out:
+    name: "Kids' room left out of sound maps"
+    icon: mdi:map-marker-remove-outline
   # On while some view shows the music visual (the Ramka sets it): the spectrum rate `fast` applies
   # only then. One flag per home; no `initial:`, a restart keeps what the views last said.
   audio_sensor_music_watching:
     name: Audio sensor music watching
     icon: mdi:eye
+  # On while a sound map is watched (the Media screen's Sound map sets it): every board goes `fast`
+  # whatever the choice, since the map reads them all. No `initial:`, like the flag above.
+  audio_sensor_map_watching:
+    name: Audio sensor map watching
+    icon: mdi:floor-plan
 
 input_text:
   living_room_spl_note:
     name: "Living room SPL note"
     max: 255
     icon: mdi:note-text
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
+  living_room_band_offsets:
+    name: "Living room band offsets"
+    max: 255
+    icon: mdi:tune-vertical-variant
   kids_room_spl_note:
     name: "Kids' room SPL note"
     max: 255
     icon: mdi:note-text
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
+  kids_room_band_offsets:
+    name: "Kids' room band offsets"
+    max: 255
+    icon: mdi:tune-vertical-variant
   audio_sensor_calibration_note:
     name: Audio sensor calibration note
     max: 255
@@ -102,8 +129,13 @@ template:
         attributes:
           component: audio-sensor
           area: "Living room"
+          label: "Living room"
+          spectrum: "sensor.living_room_audio_sensor_living_room_spectrum"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.living_room_spl_calibrated', 'on') }}"
+          left_out: "{{ is_state('input_boolean.living_room_sound_map_left_out', 'on') }}"
+          band_offsets: >-
+            {% set v = (states('input_text.living_room_band_offsets') ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}
       - name: "Kids' room SPL offset"
         unique_id: audio_sensor_kids_room_spl_offset
         default_entity_id: sensor.kids_room_spl_offset
@@ -113,8 +145,13 @@ template:
         attributes:
           component: audio-sensor
           area: "Kids' room"
+          label: "Kids' room"
+          spectrum: "sensor.kids_room_audio_sensor_kids_room_spectrum"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.kids_room_spl_calibrated', 'on') }}"
+          left_out: "{{ is_state('input_boolean.kids_room_sound_map_left_out', 'on') }}"
+          band_offsets: >-
+            {% set v = (states('input_text.kids_room_band_offsets') ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}
       # The music sensor, under names that do not depend on the room. Each alias looks up the board
       # whose area the select holds, in a map rendered here; the lookup is a dict get and one more
       # states() call, cheap enough for the spectrum, which changes five times a second. A select
@@ -144,6 +181,8 @@ template:
           component: audio-sensor
           calibrated: >-
             {{ is_state({"Living room": "input_boolean.living_room_spl_calibrated", "Kids' room": "input_boolean.kids_room_spl_calibrated", "—": ""}.get(states("input_select.audio_sensor_music_source"), "input_boolean.living_room_spl_calibrated"), 'on') }}
+          band_offsets: >-
+            {% set v = (states({"Living room": "input_text.living_room_band_offsets", "Kids' room": "input_text.kids_room_band_offsets", "—": ""}.get(states("input_select.audio_sensor_music_source"), "input_text.living_room_band_offsets")) ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}
       # dBFS plus the offset is dB SPL. No number from the source (or from the offset) gives none,
       # never the text unknown.
       - name: Music level
@@ -214,6 +253,9 @@ template:
         attributes:
           component: audio-sensor
           interface: 1
+          # SPEC-080: the selected board's Home Assistant area; the state is its label.
+          area: >-
+            {{ {"Living room": "Living room", "Kids' room": "Kids' room", "—": ""}.get(states("input_select.audio_sensor_music_source"), "Living room") or 'none' }}
           capabilities: >-
             {% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_spectrum", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_spectrum", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_spectrum") %}{% set here = e != '' and expand(e) | count == 1 %}{% set spectrum = here and (states(e) in ['unavailable', 'unknown'] or states(e).split(',') | count == 31) %}{% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_sound_level", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_sound_level", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_sound_level") %}{% set here = e != '' and expand(e) | count == 1 %}{% set level = here and (states(e) in ['unavailable', 'unknown'] or states(e) | is_number) %}{% set e = {"Living room": "select.living_room_audio_sensor_living_room_spectrum_rate", "Kids' room": "select.kids_room_audio_sensor_kids_room_spectrum_rate", "—": ""}.get(states("input_select.audio_sensor_music_source"), "select.living_room_audio_sensor_living_room_spectrum_rate") %}{% set here = e != '' and expand(e) | count == 1 %}{% set options = state_attr(e, 'options') %}{% set rate = here and ((options is none and states(e) in ['unavailable', 'unknown']) or (options is not none and ['eco', 'normal', 'fast'] | reject('in', options) | list | count == 0)) %}{% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_sound_level", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_sound_level", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_sound_level") %}{% set here = e != '' and expand(e) | count == 1 %}{% set calibration = here and (states(e) in ['unavailable', 'unknown'] or states(e) | is_number) %}{% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_mic_gain", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_mic_gain", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_mic_gain") %}{% set here = e != '' and expand(e) | count == 1 %}{% set gain = here %}{{ (['spectrum'] if spectrum else []) + (['level'] if level else []) + (['rate'] if rate else []) + (['calibration'] if calibration else []) + (['gain'] if gain else []) }}
     binary_sensor:
@@ -308,6 +350,16 @@ automation:
           seconds: 10
         id: watching
       - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "on"
+        id: watching
+      - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "off"
+        for:
+          seconds: 10
+        id: watching
+      - trigger: state
         entity_id: input_select.audio_sensor_music_source
         id: source
       - trigger: homeassistant
@@ -330,7 +382,8 @@ automation:
                if trigger.id == 'source' and trigger.from_state is not none else '' }}
           option: >-
             {% set choice = states('input_select.audio_sensor_music_spectrum_rate') %}
-            {% if choice == 'fast' %}{{ 'fast' if is_state('input_boolean.audio_sensor_music_watching', 'on') else 'normal' }}
+            {% if is_state('input_boolean.audio_sensor_map_watching', 'on') %}fast
+            {%- elif choice == 'fast' %}{{ 'fast' if is_state('input_boolean.audio_sensor_music_watching', 'on') else 'normal' }}
             {%- elif choice == 'eco' %}eco{% else %}normal{% endif %}
       - if:
           - condition: template
@@ -341,7 +394,7 @@ automation:
             target:
               entity_id: "{{ previous }}"
             data:
-              option: normal
+              option: "{{ 'fast' if is_state('input_boolean.audio_sensor_map_watching', 'on') else 'normal' }}"
       - condition: template
         value_template: >-
           {{ target != '' and states(target) not in ['unavailable', 'unknown'] }}
@@ -350,3 +403,53 @@ automation:
           entity_id: "{{ target }}"
         data:
           option: "{{ option }}"
+
+  # While a sound map is watched every other board goes `fast` too (the music board is the automation
+  # above's), and back to normal 10 s after the map leaves. Re-applied like the music board's: HA's
+  # start, a source change, any change of a board's select (its own 60 min safety included).
+  - id: audio_sensor_map_spectrum_rate
+    alias: Audio sensor map spectrum rate
+    description: Every board's Spectrum rate fast while a sound map is watched.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "on"
+      - trigger: state
+        entity_id: input_boolean.audio_sensor_map_watching
+        to: "off"
+        for:
+          seconds: 10
+      - trigger: state
+        entity_id: input_select.audio_sensor_music_source
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id:
+          - select.living_room_audio_sensor_living_room_spectrum_rate
+          - select.kids_room_audio_sensor_kids_room_spectrum_rate
+        not_to:
+          - unavailable
+          - unknown
+        id: board
+    actions:
+      - variables:
+          music: >-
+            {{ {"Living room": "select.living_room_audio_sensor_living_room_spectrum_rate", "Kids' room": "select.kids_room_audio_sensor_kids_room_spectrum_rate", "—": ""}.get(states("input_select.audio_sensor_music_source"), "select.living_room_audio_sensor_living_room_spectrum_rate") }}
+          option: >-
+            {{ 'fast' if is_state('input_boolean.audio_sensor_map_watching', 'on') else 'normal' }}
+      - repeat:
+          for_each:
+            - select.living_room_audio_sensor_living_room_spectrum_rate
+            - select.kids_room_audio_sensor_kids_room_spectrum_rate
+          sequence:
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ repeat.item != music and states(repeat.item) not in ['unavailable', 'unknown', option] }}
+              then:
+                - action: select.select_option
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    option: "{{ option }}"

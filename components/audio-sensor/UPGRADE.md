@@ -3,6 +3,42 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.6.0 (2026-12-12): several boards in one area (SPEC-080), sound map switches, per-band calibration (SPEC-082 1b)
+
+`input_boolean.<id_prefix>_sound_map_left_out` (per board, off) leaves a board out of the floor
+plan's sound maps; the offset sensor carries it as attribute `left_out`.
+`input_boolean.audio_sensor_map_watching` (always rendered) puts every board on the fast spectrum
+rate while a sound map is watched (the media screen's Sound map view sets it) and back to normal
+10 s after. Both are additive.
+
+Per-band calibration offsets (SPEC-082 1b): each board gets `input_text.<id_prefix>_band_offsets`: 31 corrections in dB, one per third-octave,
+on top of its SPL offset (a band's SPL is dBFS + offset + its correction). Its offset sensor
+`sensor.<id_prefix>_spl_offset`, and `sensor.music_spl_offset` for the music board, carry them as
+the attribute `band_offsets` (31 numbers; 31 zeros while the helper is empty). The ambient wave
+card adds them to a spectrum whose `offset` is such an entity, so the Ramka's spectrum uses them
+without a change. Additive: an empty helper changes nothing.
+
+Calibration, what a home does:
+
+- Nothing to keep things as they are. To fill the helpers, calibrate with the measuring tool
+  (`measure/room_measure.py calibrate ... --apply`, or `apply calibration.json --meter-spl <dB>
+  --write` for a relative run): it writes the band offsets with the SPL offset.
+
+A board may name itself with `label`; several boards can then share a Home Assistant area. The
+select's options, `sensor.music_source`'s state and the helper names use the label, which defaults
+to the area. Additive: `sensor.music_source` gets attribute `area`, `sensor.<id_prefix>_spl_offset`
+attribute `label`. The render error `duplicate area` is now `duplicate label`.
+`sensor.<id_prefix>_spl_offset` also gets attribute `spectrum`, the entity id of that board's
+spectrum sensor (SPEC-080 Amendment 1); a consumer finds a board's offset by it.
+
+### What a home does
+
+- Nothing, unless it adds boards to an area that already has one: then set `label` on every board
+  in that area. Changing an existing board's label changes the select option: pick the source again
+  in the Ramka settings, and the calibration stays (it is keyed by `id_prefix`, not by the label).
+- A new board's thin file gets `friendly_name: Audio sensor <label>` when it has a label and no
+  `friendly_name`; existing thin files are not rewritten.
+
 ## 0.5.0 (2026-11-15): ESP32-S3 with IM73D122 (SPEC-051)
 
 Adds the PDM assembly and optional SSD1306 OLED. Existing Atom inputs select the same hardware;

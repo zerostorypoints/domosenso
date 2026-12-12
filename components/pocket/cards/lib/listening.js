@@ -25,8 +25,8 @@ export { evenings };
 
 // The screen's views in its own order (media-screen lib/rotation.js) and the options of its
 // input_select (English, the helper's values).
-export const SCREEN_VIEWS = ["now_playing", "lyrics", "room", "sound", "listening", "vinyl"];
-const OPTIONS = { now_playing: "Now playing", lyrics: "Lyrics", room: "Room", sound: "Sound", listening: "Listening", vinyl: "Vinyl" };
+export const SCREEN_VIEWS = ["now_playing", "lyrics", "room", "sound", "listening", "sound_map", "vinyl"];
+const OPTIONS = { now_playing: "Now playing", lyrics: "Lyrics", room: "Room", sound: "Sound", listening: "Listening", sound_map: "Sound map", vinyl: "Vinyl" };
 export const optionOf = (view) => OPTIONS[view];
 export const viewOf = (option) => Object.keys(OPTIONS).find((k) => OPTIONS[k] === option);
 
@@ -59,6 +59,10 @@ export function helperIds(prefix) {
     style: `input_select.${prefix}_background_style`, accent: `input_select.${prefix}_accent`,
     margin: `input_number.${prefix}_cover_margin`, lyricsOffset: `input_number.${prefix}_lyrics_offset`,
     grain: `input_boolean.${prefix}_grain`, viewSwitch: (v) => `input_boolean.${prefix}_view_${v}`,
+    // SPEC-067 Amendment 2: the Sound map view's map, the Band map's octave, Live (only with its floorplan_area).
+    soundMap: `input_select.${prefix}_sound_map`, soundOctave: `input_select.${prefix}_sound_octave`,
+    soundLive: `input_boolean.${prefix}_sound_live`,
+    scheme: `input_select.${prefix}_scheme`,
   };
 }
 

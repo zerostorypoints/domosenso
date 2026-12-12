@@ -94,6 +94,21 @@ export function viewStyle(g) {
 .vinyl .min small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
 .vinyl .say { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; line-height: 1.1; }
 .vinyl .hint { font-size: ${s(42)}px; color: var(--ink3); margin-top: ${s(26)}px; }
+/* sound map (SPEC-067 Amendment 2): the measurements on the left, the room on the right */
+.sound_map .strip { position: absolute; left: ${s(96)}px; top: ${s(72)}px; bottom: ${s(48)}px; width: ${s(600)}px;
+  display: flex; flex-direction: column; }
+.sound_map .db { font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.sound_map .db small { font-size: ${s(60)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
+.sound_map .figs { font-size: ${s(46)}px; color: var(--ink2); margin-top: ${s(34)}px; white-space: nowrap; }
+.sound_map .win { font-size: ${s(34)}px; margin-top: ${s(10)}px; }
+.sound_map .spec { width: 100%; height: ${s(140)}px; margin-top: auto; flex: 0 0 auto; }
+.sound_map .marks { display: flex; justify-content: space-between; font-size: ${s(28)}px; margin-top: ${s(8)}px; }
+.sound_map .mapline { font-size: ${s(36)}px; margin-top: ${s(18)}px; }
+.sound_map .plan { position: absolute; left: ${s(760)}px; right: ${s(40)}px; top: ${s(24)}px; bottom: ${s(24)}px; }
+.sound_map .plan floorplan-card { display: block; width: 100%; height: 100%;
+  --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
+  /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
+  --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -365,3 +380,46 @@ export class VinylView extends View {
   }
 }
 
+
+/** The Sound map (SPEC-067 Amendment 2): on the left the room level now, its last 15 minutes and the
+ * spectrum over the map's window; on the right the screen's room as the floor plan's sound map, the
+ * floorplan-card the deck places in .plan. */
+export class SoundMapView extends View {
+  constructor(deck) {
+    super(deck, "sound_map");
+    this.el.innerHTML = `<div class="strip"><div class="db"><span class="v">–</span><small>dB</small></div>
+      <div class="figs"></div><div class="win quiet"></div><canvas class="spec"></canvas>
+      <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  get holder() { return this.$(".plan"); }
+  update(d) {
+    this.$(".db .v").textContent = fmt(d.stripDb);
+    const f = d.levelFigures;
+    this.$(".figs").textContent = this.t("card.views.soundmap.figures", { min: fmt(f?.min), avg: fmt(f?.avg), max: fmt(f?.max) });
+    this.$(".win").textContent = this.t("card.views.soundmap.window");
+    const marks = this.el.querySelectorAll(".marks span");
+    ["31_hz", "1_khz", "16_khz"].forEach((k, i) => { marks[i].textContent = this.t(`card.views.soundmap.mark.${k}`); });
+    const m = d.soundMap;
+    const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
+    this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
+    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
+  }
+  frame() {
+    // Live bars fall between frames: drawn every frame; the steady mean only when it changed.
+    if (!this.dirty && !this.spectrumAt) return; this.dirty = false;
+    const cv = this.$(".spec"), s = this.s, W = cv.clientWidth || s(600), H = s(140);
+    if (cv.width !== W) cv.width = W; cv.height = H;
+    const x = cv.getContext?.("2d"); if (!x) return;
+    x.clearRect(0, 0, W, H);
+    const bands = this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum;
+    if (!bands?.length) return;
+    // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
+    const top = Math.max(...bands), gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
+    const cs = getComputedStyle(this.el); x.fillStyle = cs.getPropertyValue("--tint").trim() || "#ccc";
+    bands.forEach((db, k) => {
+      const h = Math.max(s(3), H * Math.max(0, Math.min(1, (db - top + 40) / 40)));
+      x.fillRect(k * (w + gap), H - h, w, h);
+    });
+  }
+}

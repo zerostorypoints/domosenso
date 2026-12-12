@@ -5,6 +5,7 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
+import { SOUND, sensorLevel } from "./lib/sound.js";
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -3857,4 +3858,477 @@ test("the household map softly fills one room for all people and switches both c
   assert.ok(!$(card, "svg").hasAttribute("data-own-tap"), "per-watch diagnostics keep the host's page tap behaviour");
   assert.equal($(card, "[data-ble-area=living_room]").textContent, "5");
   card.remove();
+});
+
+test("maps: with several layers shown the bar says to show one alone; one alone offers its maps", async () => {
+  window.localStorage.clear();
+  const plan = planOf([pt("d_climate", 1, 1), pt("d_dimmer", 2, 1)]);
+  const card = await make({ plan }, mapsHass());
+  await settle();
+  assert.equal(card.shadowRoot.querySelectorAll(".bar [data-action=map]").length, 0);
+  assert.equal($(card, ".bar .map-hint").textContent, EN("card.floorplan.maps.one_layer"));
+  const fixed = await make({ plan, layers: ["climate"] }, mapsHass());
+  await settle();
+  assert.equal($(fixed, ".bar .map-hint"), null);
+  assert.ok(fixed.shadowRoot.querySelectorAll(".bar [data-action=map]").length > 0);
+  window.localStorage.clear();
+});
+
+test("sound maps: a space with an audio sensor shows through to the field's canvas; other rooms are hatched", async () => {
+  window.localStorage.clear();
+  const hass = mapsHass();
+  hass.entities["sensor.board_spectrum"] = { entity_id: "sensor.board_spectrum", device_id: "d_audio" };
+  hass.states["sensor.board_spectrum"] = { state: Array(31).fill("-50").join(","), attributes: {} };
+  hass.devices.d_audio = { id: "d_audio", name: "Audio sensor" };
+  const point = { ...pt("d_audio", 2, 1), category: "media" };
+  const plan = planOf([point]);
+  plan.floors[0].speakers = [{ x: 1.5, y: 0.5 }, { x: 3.5, y: 0.5 }];
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  const chips = [...card.shadowRoot.querySelectorAll(".bar [data-action=map]")].map((b) => b.getAttribute("data-map"));
+  assert.deepEqual(chips, ["spl", "loudness", "effect", "bass", "band", "tone"]);
+  assert.ok($(card, 'polygon.room.sounding[data-area="living_room"]'), "the living room lets the field through");
+  assert.equal($(card, 'polygon.room.sounding[data-area="kitchen"]'), null);
+  assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .no-sensor").length, 1, "the kitchen is hatched");
+  assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .speaker").length, 2);
+  assert.equal(card.shadowRoot.querySelectorAll(".heat image").length, 0, "no SVG image per frame");
+  window.localStorage.clear();
+});
+
+// ---- Amendment 8: every sensor of the space, the Band map, markers and legend ---------------------
+
+// Audio-sensor boards (fictional): a spectrum each, flat at its dBFS, reported just now.
+function audioHass(boards) {
+  const hass = mapsHass();
+  for (const [id, dB] of boards) {
+    hass.entities[`sensor.${id}_spectrum`] = { entity_id: `sensor.${id}_spectrum`, device_id: `d_${id}` };
+    hass.states[`sensor.${id}_spectrum`] = { state: Array.from({ length: 31 }, (_, b) => dB - (b % 5)).join(","), attributes: {},
+      last_updated: new Date().toISOString() };
+    hass.devices[`d_${id}`] = { id: `d_${id}`, name: `Board ${id}` };
+  }
+  return hass;
+}
+const audioPt = (id, x, y) => ({ ...pt(`d_${id}`, x, y), category: "media" });
+const TWO_SPEAKERS = [{ x: 1.5, y: 0.5 }, { x: 3.5, y: 0.5 }];
+// A frame without a browser: a stub 2D context lets it through (a test DOM has none).
+function frameOf(card, cls = "spl") {
+  const noop = () => {};
+  card._soundLayer.getContext = () => ({ setTransform: noop, clearRect: noop, save: noop, restore: noop, clip: noop, drawImage: noop });
+  card._soundReadings();
+  card._paintSound(SOUND[cls], cls);
+}
+
+test("sound maps: a frame paints each sensor's zone; silence leaves no colour", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
+  await settle();
+  click($(card, '.bar [data-map="spl"]'));
+  await settle();
+  frameOf(card, "spl");
+  const [room] = card._sound.rooms;
+  assert.equal(room.energies.filter(Boolean).length, 2, "both sensors drawn");
+  const inside = [...room.blend.value].filter((v, k) => room.grid.inside[k]);
+  assert.ok(inside.every(Number.isFinite));
+  assert.ok(Math.max(...inside) - Math.min(...inside) > 5, "each zone its sensor's level, 6 dB apart");
+  // Silence: no level, transparent cells, never a colour from NaN.
+  room.targets = room.targets.map(() => new Float64Array(31));
+  card._paintSound(SOUND.spl, "spl");
+  assert.ok([...room.blend.value].every(Number.isNaN));
+  for (let k = 0; k < room.blend.value.length; k++) assert.equal(room.image.data[k * 4 + 3], 0);
+  window.localStorage.clear();
+});
+
+test("sound maps: every placed audio sensor of an open space feeds one field", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 7, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  plan.floors[0].open_spaces = [["living_room", "kitchen"]];
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44], ["c", -47]]));
+  await settle();
+  frameOf(card);
+  assert.equal(card._sound.rooms.length, 1, "one field");
+  const [room] = card._sound.rooms;
+  assert.deepEqual(room.sensors.map((s) => s.spectrum), ["sensor.a_spectrum", "sensor.b_spectrum", "sensor.c_spectrum"]);
+  assert.equal(room.grid.ns, 3, "the zones of 3 sensors");
+  assert.equal(room.energies.filter(Boolean).length, 3);
+  assert.equal(card.shadowRoot.querySelectorAll('polygon.room.sounding').length, 2);
+  window.localStorage.clear();
+});
+
+test("sound maps: a sensor outside the space is not in its fit", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 7, 3), audioPt("d", 20, 20)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44], ["c", -47], ["d", -40]]));
+  await settle();
+  frameOf(card);
+  const living = card._sound.rooms.find((r) => r.indices.includes(0));
+  assert.deepEqual(living.sensors.map((s) => s.spectrum), ["sensor.a_spectrum", "sensor.b_spectrum"]);
+  assert.equal(living.grid.ns, 2);
+  assert.ok(!card._sound.rooms.some((r) => r.sensors.some((s) => s.spectrum === "sensor.d_spectrum")), "off the plan's rooms: no space");
+  // A board that left the plan takes its 10 s window with it.
+  assert.ok(card._soundWindows.has("sensor.c_spectrum"));
+  card.setConfig({ plan: planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]), layers: ["media"] });
+  await settle();
+  frameOf(card);
+  assert.deepEqual([...card._soundWindows.keys()].sort(), ["sensor.a_spectrum", "sensor.b_spectrum"]);
+  window.localStorage.clear();
+});
+
+test("sound maps: zones need no speakers: the field is drawn, the kitchen hatched", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
+  await settle();
+  frameOf(card);
+  const [room] = card._sound.rooms;
+  assert.ok(room.grid);
+  assert.equal(card._soundLayer.hidden, false, "a canvas field");
+  assert.ok($(card, "polygon.room.sounding"));
+  assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .no-sensor").length, 1, "only the kitchen is hatched");
+  assert.ok(!$(card, ".bar .legend").textContent.includes(EN("card.floorplan.maps.place_speakers")));
+  assert.match(lines(card, "d_a")[0][0], /^\d+ dB$/, "the reading alone");
+  window.localStorage.clear();
+});
+test("sound maps: Live follows the last second, on every sound map, remembered", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  const live = $(card, ".bar [data-action=live]");
+  assert.ok(live, "a Live chip on the sound maps");
+  assert.equal(live.textContent, EN("card.floorplan.maps.live"));
+  assert.equal(live.getAttribute("aria-pressed"), "false", "steady by default");
+  card._soundReadings();
+  assert.equal([...card._soundWindows.values()][0].windowMs, 10000);
+  click(live);
+  await settle();
+  assert.equal($(card, ".bar [data-action=live]").getAttribute("aria-pressed"), "true");
+  card._soundReadings();
+  assert.equal([...card._soundWindows.values()][0].windowMs, 1000);
+  click($(card, '.bar [data-map="band"]'));
+  await settle();
+  assert.ok($(card, ".bar [data-action=live]"), "also on the Band map");
+  const again = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  assert.equal($(again, ".bar [data-action=live]").getAttribute("aria-pressed"), "true", "the browser remembers Live");
+  window.localStorage.clear();
+});
+
+test("sound maps: the Band map offers ten octaves, 125 Hz by default, remembered", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  assert.equal($(card, ".bar [data-action=octave]"), null, "only on the Band map");
+  click($(card, '.bar [data-map="band"]'));
+  await settle();
+  const chips = [...card.shadowRoot.querySelectorAll(".bar [data-action=octave]")];
+  assert.deepEqual(chips.map((c) => c.textContent),
+    ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]);
+  assert.equal($(card, '.bar [data-octave="2"]').getAttribute("aria-pressed"), "true");
+  assert.equal($(card, ".bar .legend").textContent.includes("+10 dB"), true);
+  click($(card, '.bar [data-octave="1"]'));
+  await settle();
+  assert.equal($(card, '.bar [data-octave="1"]').getAttribute("aria-pressed"), "true");
+  const again = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  assert.equal($(again, '.bar [data-octave="1"]').getAttribute("aria-pressed"), "true", "the browser remembers the octave");
+  const de = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  de.hass = { ...de._hass, language: "de", locale: { language: "de" } };
+  await settle();
+  assert.equal($(de, '.bar [data-octave="0"]').textContent, "31,5 Hz");
+  window.localStorage.clear();
+});
+
+test("sound maps: the Tone map colours the field by bass, mids and treble", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
+  await settle();
+  const chip = $(card, '.bar [data-map="tone"]');
+  assert.ok(chip, "a Tone chip among the sound maps");
+  assert.equal(chip.textContent, EN("card.floorplan.maps.tone"));
+  click(chip);
+  await settle();
+  const keys = [...card.shadowRoot.querySelectorAll(".bar .legend .tone-key")].map((n) => n.textContent);
+  assert.deepEqual(keys, ["tone_bass", "tone_mids", "tone_treble"].map((k) => EN(`card.floorplan.maps.${k}`)));
+  frameOf(card, "tone");
+  const [room] = card._sound.rooms;
+  assert.ok(room.image.data.some((v, i) => i % 4 === 3 && v > 0), "a field is painted");
+  assert.match(lines(card, "d_a")[0][0], /^\d+ dB/, "the markers show the level");
+  window.localStorage.clear();
+});
+
+test("a marker's value carries its halo width scaled to the zoom", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50]]));
+  await settle();
+  frameOf(card, "spl");
+  card._render();
+  await settle();
+  const text = markerOf(card, "d_a").querySelector("text.value");
+  const size = Number(text.getAttribute("font-size"));
+  assert.ok(Math.abs(Number(text.getAttribute("stroke-width")) - (3 * size) / 13) < 1e-6);
+  window.localStorage.clear();
+});
+
+test("sound maps: each audio sensor carries ten live octave bars", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -30]]));
+  await settle();
+  frameOf(card, "spl");
+  const bars = (key) => [...markerOf(card, key).querySelectorAll("g.bars rect.bar")].map((r) => Number(r.getAttribute("height")));
+  assert.equal(bars("d_a").length, 10);
+  assert.ok(bars("d_a").every((v) => v >= 0));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  assert.ok(sum(bars("d_b")) > sum(bars("d_a")), "the louder board has taller bars on the same scale");
+  card._render();
+  await settle();
+  assert.equal(bars("d_b").length, 10, "kept through a re-render");
+  assert.ok(sum(bars("d_b")) > sum(bars("d_a")));
+  window.localStorage.clear();
+});
+
+test("sound maps: the legend says estimated while a board is uncalibrated, nothing about a model", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -45], ["c", -47]]));
+  await settle();
+  click($(card, '.bar [data-map="band"]'));
+  await settle();
+  frameOf(card, "band");
+  assert.equal($(card, ".bar .legend .live").textContent, EN("card.floorplan.maps.estimated"));
+  window.localStorage.clear();
+});
+test("sound maps: a sensor's marker shows its reading; a stale one is greyed without", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const hass = audioHass([["a", -50], ["b", -40], ["c", -47]]);
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  frameOf(card);
+  const [room] = card._sound.rooms;
+  const i = room.sensors.findIndex((s) => s.spectrum === "sensor.b_spectrum");
+  const level = Math.round(sensorLevel(room.energies[i], SOUND.spl.weights));
+  const want = `${level} dB`;
+  assert.equal($(card, 'g.marker[data-key="d_b"] text.value').textContent, want);
+  // The marker drawn again (another render) keeps it.
+  card._render();
+  assert.equal($(card, 'g.marker[data-key="d_b"] text.value').textContent, want);
+  // A board gone quiet for longer than 5 s leaves the fit: greyed, no reading.
+  hass.states["sensor.b_spectrum"] = { ...hass.states["sensor.b_spectrum"], last_updated: new Date(Date.now() - 60000).toISOString() };
+  frameOf(card);
+  const b = $(card, 'g.marker[data-key="d_b"]');
+  assert.ok(b.classList.contains("off-fit"));
+  assert.equal(b.querySelector("text.value")?.textContent ?? "", "");
+  window.localStorage.clear();
+});
+
+test("sound maps: a media layer without an audio sensor offers no map and hatches no room", async () => {
+  window.localStorage.clear();
+  const hass = categoryHass();
+  hass.devices.d_player = { id: "d_player", name: "Player", area_id: "living_room" };
+  hass.entities["media_player.player"] = { entity_id: "media_player.player", device_id: "d_player", platform: "cast" };
+  hass.states["media_player.player"] = { state: "idle", attributes: {} };
+  const plan = planOf([pt("d_player", 2, 1)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  assert.equal(card.shadowRoot.querySelectorAll(".bar [data-action=map]").length, 0, "no map chips");
+  assert.equal(card.shadowRoot.querySelectorAll(".no-sensor").length, 0, "no room hatched");
+  assert.equal(card._mapLayer(), null);
+  // Several layers shown, media among them: no hint to show one alone for maps it has not.
+  const all = await make({ plan }, hass);
+  await settle();
+  assert.equal($(all, ".bar .map-hint"), null);
+  window.localStorage.clear();
+});
+
+test("sound maps: every board at its floor (−120 dBFS) is silence: no level, no colour", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const hass = audioHass([["a", -50], ["b", -44]]);
+  for (const id of ["a", "b"]) hass.states[`sensor.${id}_spectrum`].state = Array(31).fill("-120.0").join(",");
+  const card = await make({ plan, layers: ["media"] }, hass);
+  await settle();
+  for (const cls of ["spl", "effect"]) {
+    click($(card, `.bar [data-map="${cls}"]`));
+    await settle();
+    frameOf(card, cls);
+    const [room] = card._sound.rooms;
+    assert.ok($(card, ".bar .legend .live").textContent.includes(EN("card.floorplan.maps.no_level")), cls);
+    assert.ok([...room.blend.value].every(Number.isNaN), `${cls}: NaN cells`);
+  }
+  window.localStorage.clear();
+});
+
+test("sound maps: the markers' labels are laid out with their reading once it is known", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  plan.floors[0].speakers = TWO_SPEAKERS;
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
+  await settle();
+  const laid = [];
+  const lines = card._lines.bind(card);
+  card._lines = (p) => {
+    const out = lines(p);
+    if (p.device_id === "d_b") laid.push(out.map((l) => l.text).join("|"));
+    return out;
+  };
+  frameOf(card);
+  assert.match(laid.at(-1) ?? "", /^\d+ dB/, "a layout ran with the reading");
+  const before = laid.length;
+  frameOf(card);
+  assert.equal(laid.length, before, "a frame with the same text lays nothing out again");
+  window.localStorage.clear();
+});
+
+test("maps: the one-layer hint leaves out the radio layer with wifi false", async () => {
+  window.localStorage.clear();
+  const plan = planOf([pt("d_mesh", 6.5, 2), { ...pt("d_dimmer", 2, 1), category: "security" }]);
+  const on = await make({ plan }, categoryHass());
+  await settle();
+  assert.ok($(on, ".bar .map-hint"), "radio has maps");
+  const off = await make({ plan, wifi: false }, categoryHass());
+  await settle();
+  assert.equal($(off, ".bar .map-hint"), null);
+  window.localStorage.clear();
+});
+
+test("the card's layers stay inside it: the body isolates its stacking", () => {
+  assert.match(STYLE, /\.body \{[^}]*isolation: isolate/);
+});
+
+// ---- Amendment 10: a host fixes the sound map, its octave and Live ---------------------------------
+
+async function hostCard(extra) {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3)]);
+  const hass = audioHass([["a", -50]]);
+  const card = await make({ plan, layers: ["media"], ...extra }, hass);
+  await settle();
+  return { card, plan, hass };
+}
+const storedKeys = () => Object.keys(window.localStorage).filter((k) => /floorplan\.(map|octave|sound_live)$/.test(k));
+
+test("host: sound_map fixes the map and hides the map buttons, the octaves and Live", async () => {
+  const { card } = await hostCard({ sound_map: "tone" });
+  assert.equal(card._map().cls, "tone");
+  assert.equal($(card, ".bar [data-action=map]"), null);
+  assert.equal($(card, ".bar [data-action=live]"), null);
+  assert.equal($(card, ".bar [data-action=octave]"), null);
+  assert.ok($(card, ".bar .legend"), "the legend stays");
+  window.localStorage.clear();
+});
+
+test("host: an unknown sound_map falls back to the stored choice and the buttons", async () => {
+  const { card } = await hostCard({ sound_map: "wave" });
+  assert.equal(card._map().cls, "spl");
+  assert.ok($(card, ".bar [data-action=map]"));
+  window.localStorage.clear();
+});
+
+test("host: sound_octave sets the Band map's octave; one not of the ten is ignored", async () => {
+  const { card } = await hostCard({ sound_map: "band", sound_octave: 63 });
+  assert.equal(card._octave, 1);
+  const other = (await hostCard({ sound_map: "band", sound_octave: 70 })).card;
+  assert.equal(other._octave, 2, "125 Hz, the default");
+  window.localStorage.clear();
+});
+
+test("host: sound_live sets the window", async () => {
+  const { card } = await hostCard({ sound_map: "spl", sound_live: true });
+  card._soundReadings();
+  assert.equal([...card._soundWindows.values()][0].windowMs, 1000);
+  window.localStorage.clear();
+});
+
+test("host: a second setConfig with another map keeps the plan and writes nothing to the browser", async () => {
+  const { card, plan, hass } = await hostCard({ sound_map: "effect" });
+  const calls = hass.calls.length;
+  card.setConfig({ plan, layers: ["media"], sound_map: "bass", sound_octave: 250, sound_live: true });
+  await settle();
+  assert.equal(card._status, "ready", "no reload");
+  assert.equal(hass.calls.length, calls, "nothing fetched again");
+  assert.equal(card._map().cls, "bass");
+  assert.equal(card._octave, 3);
+  assert.equal(card._live, true);
+  assert.deepEqual(storedKeys(), [], "the host's choice is not the browser's");
+  window.localStorage.clear();
+});
+
+test("host: the card class names the keys a host may set", () => {
+  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme"]);
+});
+
+
+test("sound maps: a sensor left out by hand gives up its zone, greyed with its reading; the legend counts it", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 0.5, 0.5), audioPt("b", 3.5, 0.5), audioPt("c", 2, 1), audioPt("d", 0.5, 1.5)]);
+  const hass = audioHass([["a", -50], ["b", -49], ["c", -48], ["d", -51]]);      // c within 2 dB: only the switch leaves it out
+  hass.states["sensor.c_spl_offset"] = { state: "95", attributes: { component: "audio-sensor", spectrum: "sensor.c_spectrum",
+    calibrated: "False", left_out: "True" } };
+  const card = await make({ plan, layers: ["media"], sound_map: "effect" }, hass);
+  await settle();
+  frameOf(card, "effect");
+  const [room] = card._sound.rooms;
+  const ci = room.keys.findIndex((k) => card._soundMarks.get(k)?.out);
+  assert.ok(ci >= 0, "c is left out");
+  assert.deepEqual([...room.outliers], room.keys.map((_, i) => (i === ci ? 1 : 0)));
+  assert.ok(card._soundMarks.get(room.keys[ci]).text, "its reading still shown");
+  assert.ok(card._soundLive.includes("left out by hand: 1"));
+  window.localStorage.clear();
+});
+
+test("sound maps: no sensor is left out by itself, however far off the others", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 0.5, 0.5), audioPt("b", 3.5, 0.5), audioPt("c", 2, 1), audioPt("d", 0.5, 1.5)]);
+  const card = await make({ plan, layers: ["media"], sound_map: "effect" }, audioHass([["a", -50], ["b", -49], ["c", -30], ["d", -51]]));
+  await settle();
+  frameOf(card, "effect");
+  const [room] = card._sound.rooms;
+  assert.deepEqual([...room.outliers], [0, 0, 0, 0]);
+  assert.ok(!card._soundLive.includes("left out"));
+  window.localStorage.clear();
+});
+
+test("sound maps: a dark theme draws the diverging maps' key in berlin", async () => {
+  window.localStorage.clear();
+  const { BERLIN } = await import("./lib/sound.js");
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const hass = audioHass([["a", -50], ["b", -44]]);
+  hass.themes = { darkMode: true };
+  const card = await make({ plan, layers: ["media"], sound_map: "effect" }, hass);
+  await settle();
+  assert.ok($(card, ".bar .legend .scale").getAttribute("style").includes(BERLIN[0]));
+  window.localStorage.clear();
+});
+
+test("sound maps: a host's theme key overrides the theme's dark mode, and changes without a reload", async () => {
+  window.localStorage.clear();
+  const { BERLIN } = await import("./lib/sound.js");
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const hass = audioHass([["a", -50], ["b", -44]]);
+  hass.themes = { darkMode: true };
+  const cfg = { plan, layers: ["media"], sound_map: "effect" };
+  const card = await make({ ...cfg, theme: "light" }, hass);
+  await settle();
+  const style = () => $(card, ".bar .legend .scale").getAttribute("style");
+  assert.ok(!style().includes(BERLIN[0]), "light: RdBu even on a dark theme");
+  assert.ok(customElements.get("floorplan-card").soundKeys.includes("theme"));
+  card.setConfig({ ...cfg, theme: "dark" });
+  await settle();
+  assert.ok(style().includes(BERLIN[0]), "dark: berlin");
+  window.localStorage.clear();
 });

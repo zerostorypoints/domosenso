@@ -138,6 +138,15 @@ def test_offset_sensor_per_board(demo):
     assert "input_number.kids_room_spl_offset" in sensor["state"]
 
 
+def test_offset_sensor_names_its_spectrum(tmp_path):
+    # SPEC-080 Amendment 1: a consumer finds a board's offset by the board's spectrum entity.
+    inputs = demo_inputs()
+    inputs["sensors"][0]["entities"] = {"spectrum": "sensor.lounge_spectrum"}
+    found = templates(render(tmp_path, inputs))
+    assert found["audio_sensor_living_room_spl_offset"]["attributes"]["spectrum"] == "sensor.lounge_spectrum"
+    assert found["audio_sensor_kids_room_spl_offset"]["attributes"]["spectrum"] == KIDS
+
+
 def test_offset_sensor_carries_the_boards_calibrated_flag(demo):
     """room-meter-card drops its "estimated" note only for an offset entity with `calibrated: true`."""
     sensor = templates(demo)["audio_sensor_kids_room_spl_offset"]
@@ -293,15 +302,91 @@ def test_one_board_one_option(tmp_path):
     assert "sensor.music_spectrum" in package["recorder"]["exclude"]["entities"]
 
 
-def test_duplicate_area_fails(tmp_path):
+def test_two_boards_in_one_area_without_labels_fail(tmp_path):
+    # SPEC-080: the label (default: the area) keys the select, so two unlabelled boards in one area collide.
     inputs = demo_inputs()
     inputs["sensors"][1]["area"] = "Living room"
-    with pytest.raises(dr.RenderError, match=r"duplicate area: Living room"):
+    with pytest.raises(dr.RenderError, match=r"duplicate label: Living room \(set label"):
         render_text(tmp_path, inputs)
     # The select exists with or without a music board, so the collision is refused either way.
     inputs["sensors"][0]["music"] = False
-    with pytest.raises(dr.RenderError, match=r"duplicate area: Living room"):
+    with pytest.raises(dr.RenderError, match=r"duplicate label: Living room"):
         render_text(tmp_path / "none", inputs)
+
+
+def test_duplicate_label_fails_across_areas(tmp_path):
+    inputs = demo_inputs()
+    inputs["sensors"][1]["label"] = "Living room"
+    with pytest.raises(dr.RenderError, match=r"duplicate label: Living room"):
+        render_text(tmp_path, inputs)
+
+
+def test_hostname_over_31_characters_fails(tmp_path):
+    inputs = demo_inputs()
+    inputs["sensors"][1]["room"] = "living-room-behind-left"  # audio-sensor-living-room-behind-left: 36
+    with pytest.raises(dr.RenderError, match=r"hostname audio-sensor-living-room-behind-left is 36 characters; ESPHome allows 31"):
+        render_text(tmp_path, inputs)
+    inputs["sensors"][1]["name"] = "audio-sensor-rear-left"
+    render_text(tmp_path / "named", inputs)
+
+
+def test_label_cannot_be_the_none_option(tmp_path):
+    inputs = demo_inputs()
+    inputs["sensors"][1]["label"] = NONE
+    with pytest.raises(dr.RenderError, match=r"label cannot be"):
+        render_text(tmp_path, inputs)
+
+
+def labelled_living_room() -> dict:
+    """SPEC-080: three boards in one area, each with its own label."""
+    inputs = demo_inputs()
+    inputs["sensors"][0]["label"] = "Living room · centre"
+    inputs["sensors"][1].update({"area": "Living room", "label": "Living room · behind left"})
+    inputs["sensors"].append({"room": "living-room-right", "area": "Living room",
+                              "board": "esp32-s3-im73d122", "label": "Living room · behind right"})
+    return inputs
+
+
+def test_several_boards_in_one_area_with_labels(tmp_path):
+    package = render(tmp_path, labelled_living_room())
+    assert package["input_select"]["audio_sensor_music_source"]["options"] == [
+        "Living room · centre", "Living room · behind left", "Living room · behind right", NONE]
+    found = templates(package)
+    for uid, label in (("audio_sensor_living_room_spl_offset", "Living room · centre"),
+                       ("audio_sensor_living_room_right_spl_offset", "Living room · behind right")):
+        attrs = found[uid]["attributes"]
+        assert attrs["area"] == "Living room" and attrs["label"] == label
+        assert found[uid]["name"] == f"{label} SPL offset"
+    assert package["input_boolean"]["living_room_right_spl_calibrated"]["name"] == "Living room · behind right SPL calibrated"
+    # The aliases read the board the label names; the music source reports its label and its area.
+    right = "sensor.living_room_audio_sensor_living_room_behind_right_spectrum"
+    spectrum = found["audio_sensor_music_spectrum"]["state"]
+    assert evaluate(spectrum, {SELECT: "Living room · behind right", right: "-3"}) == "-3"
+    source = found["audio_sensor_music_source"]
+    assert evaluate(source["state"], {SELECT: "Living room · behind left"}) == "Living room · behind left"
+    assert evaluate(source["attributes"]["area"], {SELECT: "Living room · behind left"}) == "Living room"
+    assert evaluate(source["attributes"]["area"], {SELECT: NONE}) == "none"
+
+
+def test_labelled_board_ids_follow_its_device_name(tmp_path):
+    # SPEC-080: HA builds the ids from the device name "Audio sensor <label>" (observed on a PDM board,
+    # 2026-12-11: sensor.living_room_audio_sensor_living_room_behind_left_spectrum).
+    package = render(tmp_path, labelled_living_room())
+    spectrum = templates(package)["audio_sensor_music_spectrum"]["state"]
+    assert "sensor.living_room_audio_sensor_living_room_behind_right_spectrum" in spectrum
+    # A board with its own friendly_name keeps the hostname-based guess, as before.
+    inputs = labelled_living_room()
+    inputs["sensors"][2]["friendly_name"] = "Right mic"
+    spectrum = templates(render(tmp_path / "named", inputs))["audio_sensor_music_spectrum"]["state"]
+    assert "sensor.living_room_audio_sensor_living_room_right_spectrum" in spectrum
+
+
+def test_labels_default_to_the_area(demo):
+    found = templates(demo)
+    assert found["audio_sensor_kids_room_spl_offset"]["attributes"]["label"] == "Kids' room"
+    source = found["audio_sensor_music_source"]
+    assert evaluate(source["state"], {SELECT: "Kids' room"}) == "Kids' room"
+    assert evaluate(source["attributes"]["area"], {SELECT: "Kids' room"}) == "Kids' room"
 
 
 def test_calibration_helpers_per_board(demo):
@@ -972,3 +1057,84 @@ def test_pdm_null_gain_strip_are_absent_and_ha_output_unchanged(tmp_path):
     pdm = {**base, 'board': 'esp32-s3-im73d122', 'oled': True, 'mic_gain': None, 'strip': None}
     assert render_text(tmp_path, {'sensors': [pdm]}) == render_text(tmp_path, {'sensors': [base]})
     assert 'mic_gain:' not in _device_files([pdm])['audio-sensor-office.yaml']
+
+
+# ---- Every board fast while a sound map is watched (SPEC-067 Amendment 2, 2026-12-12) ----------------
+
+MAP = "input_boolean.audio_sensor_map_watching"
+
+
+def map_automation(package) -> dict:
+    return next(a for a in package["automation"] if a["id"] == "audio_sensor_map_spectrum_rate")
+
+
+def map_calls(package, states_by_id) -> list:
+    """The select_option calls of the map automation's for-each, run with stub states."""
+    actions = map_automation(package)["actions"]
+    context = {}
+    for name, template in actions[0]["variables"].items():
+        context[name] = run_template(template, states_by_id, **context)
+    loop = actions[1]["repeat"]
+    calls = []
+    for board in loop["for_each"]:
+        step = loop["sequence"][0]
+        ctx = {**context, "repeat": {"item": board}}
+        if all(run_template(c["value_template"], states_by_id, **ctx) == "True" for c in step["if"]):
+            inner = step["then"][0]
+            calls.append((run_template(inner["target"]["entity_id"], states_by_id, **ctx),
+                          run_template(inner["data"]["option"], states_by_id, **ctx)))
+    return calls
+
+
+def test_map_watching_flag_has_no_initial(demo):
+    assert "initial" not in demo["input_boolean"]["audio_sensor_map_watching"]
+
+
+def test_map_watching_puts_the_music_board_on_fast_whatever_the_choice(demo):
+    option = rate_automation(demo)["actions"][0]["variables"]["option"]
+    for choice, watching, sound_map, expected in (
+        ("normal", "off", "on", "fast"), ("eco", "off", "on", "fast"), ("fast", "off", "off", "normal"),
+        ("normal", "off", "off", "normal"),
+    ):
+        assert run_template(option, {RATE: choice, WATCHING: watching, MAP: sound_map}) == expected
+    triggers = rate_automation(demo)["triggers"]
+    assert any(t.get("entity_id") == MAP and t.get("to") == "on" for t in triggers)
+    assert any(t.get("entity_id") == MAP and t.get("to") == "off" and t.get("for") == {"seconds": 10} for t in triggers)
+    # A source change while the map is watched leaves the old board fast: the map still reads it.
+    states = {RATE: "normal", WATCHING: "off", MAP: "on", SELECT: "Kids' room", LIVING_RATE: "fast", KIDS_RATE: "normal"}
+    assert rate_calls(demo, states, {"id": "source", "from_state": {"state": "Living room"}})[0] == (LIVING_RATE, "fast")
+
+
+def test_map_watching_puts_every_other_board_on_fast_and_back(demo):
+    automation = map_automation(demo)
+    assert automation["mode"] == "queued"
+    triggers = automation["triggers"]
+    assert any(t.get("entity_id") == MAP and t.get("to") == "on" for t in triggers)
+    assert any(t.get("entity_id") == MAP and t.get("to") == "off" and t.get("for") == {"seconds": 10} for t in triggers)
+    assert any(t.get("trigger") == "homeassistant" for t in triggers)
+    assert any(t.get("entity_id") == SELECT for t in triggers)
+    board = next(t for t in triggers if t.get("id") == "board")
+    assert set(board["entity_id"]) == {LIVING_RATE, KIDS_RATE} and board["not_to"] == ["unavailable", "unknown"]
+    on = {MAP: "on", SELECT: "Living room", LIVING_RATE: "normal", KIDS_RATE: "normal"}
+    # The music board is the other automation's: only the kids' board here.
+    assert map_calls(demo, on) == [(KIDS_RATE, "fast")]
+    assert map_calls(demo, {**on, MAP: "off", KIDS_RATE: "fast"}) == [(KIDS_RATE, "normal")]
+    assert map_calls(demo, {**on, KIDS_RATE: "fast"}) == [], "already fast: nothing sent"
+    assert map_calls(demo, {**on, KIDS_RATE: "unavailable"}) == []
+
+
+# ---- A board left out of the sound maps by hand (the maintainer, 2026-12-12) ------------------------
+
+def test_each_board_has_a_left_out_switch_without_initial(demo):
+    for prefix in ("living_room", "kids_room"):
+        switch = demo["input_boolean"][f"{prefix}_sound_map_left_out"]
+        assert "initial" not in switch, "a fresh switch is off: the board is in the maps"
+        assert "left out of sound maps" in switch["name"]
+
+
+def test_offset_sensor_carries_the_left_out_switch(demo):
+    """floorplan finds a board's offset sensor by its `spectrum` attribute; `left_out` tells it to leave the board out."""
+    left_out = templates(demo)["audio_sensor_kids_room_spl_offset"]["attributes"]["left_out"]
+    assert evaluate(left_out, {"input_boolean.kids_room_sound_map_left_out": "on"}) == "True"
+    assert evaluate(left_out, {"input_boolean.kids_room_sound_map_left_out": "off"}) == "False"
+    assert evaluate(left_out, {}) == "False"

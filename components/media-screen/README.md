@@ -53,6 +53,28 @@ dominant hue, dark and quiet; the accent is the most vivid colour covering at le
 4.5:1; text is off-white tinted by the background, at least 7:1 for title and artist and 4.5:1 for the
 quiet line. A black-and-white cover stays neutral; a yellow one turns deep olive.
 
+**Light or dark** (`input_select.<prefix>_scheme`: Dark, Light, Auto). A glossy screen in direct sun
+cannot be read dark, so the screen has a light scheme too: the same look's hues on a near-white field,
+text near black (12:1 for the title), the accent darkened to 4.5:1. Auto is light while the sun is up
+(`sun.sun`). The Sound map's floor plan follows: its lines and labels in the screen's inks, Room effect,
+Bass and Band in RdBu on light and berlin on dark. Pocket offers it under the view chips.
+
+### The Sound map view (SPEC-067 Amendment 2)
+
+With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:
+on the left the room level now, its min · avg · max over the last 15 minutes (from the 5-minute
+statistics of `room_level_sensor`) and the spectrum of `spectrum_sensor`; on the right that room
+alone as the floorplan component's live sound map, with the octave bars at each audio sensor. The
+map is `input_select.<prefix>_sound_map` (Room effect first), the Band map's octave
+`input_select.<prefix>_sound_octave`, the one-second window `input_boolean.<prefix>_sound_live`;
+Pocket's Screen settings set them. The view shows whenever its switch is on, music or not, and needs
+the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
+browser; without it the view is skipped.
+
+While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
+every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
+the bars follow the newest frame with a slow fall. The kiosk user needs no admin rights for it.
+
 ## Screen classes
 
 A layout is drawn for a screen class (`classes/*.yaml`, the descriptor of SPEC-063): size, diagonal,

@@ -101,6 +101,22 @@ back to Home Assistant by `domosenso floorplan pull | push`.
   hinged or sliding, and two buttons swap its hinge (left/right) and the side it opens into.
   **Fixed glass** is a window or glass wall that never opens; **Whole wall** stretches an opening
   across its wall. Stored as `openings` on the floor.
+- **Sound maps** (SPEC-028 Amendment 8): with Audio and media shown alone, a room (or open space)
+  with a placed audio sensor gets live maps: **Sound level** (dB SPL, 30–100 dB: purple for normal
+  listening, red from 85 dB), **Loudness** (dB(A)),
+  **Room effect** (each spot against the space's median sensor), **Bass** (the same up to 160 Hz),
+  **Band** (one octave, 31.5 Hz to 16 kHz, chosen beside the map; 125 Hz by default) and **Tone**
+  (bass, mids and treble as red, green and blue; grey where the balance is the space's). The map
+  On a dark theme Room effect, Bass and Band are drawn in Crameri's berlin (dark middle), on a light
+  one in ColorBrewer's RdBu (white middle). The map
+  draws **zones**: each spot takes its nearest sensor's live value, the edges blended, and a spot
+  far from every sensor fades. Nothing is modelled: what you see is what the sensors hear. Each
+  sensor's marker shows its reading (`68 dB`) and ten live octave bars; one that has not reported
+  for 5 s is greyed. **Live** follows the last second instead of ten. The legend says "estimated
+  SPL" while a board has no calibrated offset; a board's per-band calibration (`band_offsets` on its
+  offset sensor) is applied band by band. No sensor is left out by itself: one far off the others
+  is its own hot or cold spot. A board that misleads is left out by hand with audio-sensor's switch
+  "… left out of sound maps" (greyed, its area to its neighbours, "left out by hand: 1"). See [Sound maps: speakers, heights, calibration](#sound-maps-speakers-heights-calibration).
 - Zoom with the wheel, two fingers, or the + / − / fit buttons; drag the background to pan. Nothing
   else reacts to a tap, so the card can sit on a wall tablet (the Ramka embeds it with `edit: false`);
   a tap on a room only tells a host page which room it was (`room-tap`, below).
@@ -114,6 +130,7 @@ values: true                       # false: markers without readings
 layers: [climate, plants]          # optional: only these categories, no chips
 layer_choice: one                  # with layers: a chip each, one layer at a time (the Ramka)
 maps: true                         # false: no maps
+sound_rt60: 0.45                   # optional: mid-band RT60 of the sound maps' room model, seconds
 wifi: true                         # false: no Wi-Fi maps on the radio layer
 fill: true                         # optional: as tall as the screen below the card's top
 area: living_room                  # optional: that area's room alone, fitted to the card; no Edit
@@ -121,6 +138,9 @@ context: true                      # with area: the floor's other rooms faded ar
 zoom: true                         # false: no wheel, pinch, pan or zoom buttons; a finger scrolls the page
 chips: true                        # false: no layer chips (a host shows them: layerChips, pressLayer)
 tap_tips: true                     # false: a finger's tap on a marker shows no tooltip
+sound_map: effect                  # optional, for a host: the sound map fixed (spl, loudness, effect, bass, band, tone); no map buttons
+sound_octave: 125                  # optional, for a host: the Band map's octave in Hz (31.5 … 16000)
+sound_live: false                  # optional, for a host: the sound maps follow the last second
 ```
 
 **For a host page** (the pocket's area page and floor plan view, on a phone):
@@ -128,6 +148,10 @@ tap_tips: true                     # false: a finger's tap on a marker shows no 
 - `area: <area_id>` draws the floor that holds that area's room with that room alone, the points
   standing in it or on its walls, and its doors and windows; it is fitted to the card and has no
   Edit button. An area with no room on the plan says so (status `no_area`).
+- `sound_map`, `sound_octave` and `sound_live` are for a host that shows the card on a screen nobody
+  touches (the media screen's Sound map view): they override the browser's own choices, the bar keeps
+  only the legend, and a host may change them with `setConfig` while the card is shown without the plan
+  reloading. An unknown value is ignored. `customElements.get("floorplan-card").soundKeys` lists them.
 - With `area`, `context: true` also draws the floor's other rooms faded (outline and name only: no
   points, readings or taps) and fits 1.5 m more on every side, so the room is seen among its
   neighbours.
@@ -511,11 +535,44 @@ domosenso floorplan preview production        # --port <n> (default 8130), --no-
 - Lines: `read <target>: areas <n> devices <n> entities <n> states <n>`, `preview <url>`, `wrote
   domosenso/floorplan.json` per save, `refused <type>`, `stopped` (Ctrl-C).
 
+## Sound maps: speakers, heights, calibration
+
+The sound maps read three things from the plan in `domosenso/floorplan.json`, set by hand and sent
+with `floorplan push` (`push --plan` lists them as `sound change <floor>`):
+
+- **Speakers:** on the floor, `"speakers": [{"x": 1.5, "y": 0.4}, {"x": 3.5, "y": 0.4}]`, in metres
+  like the points: the acoustic centre of each loudspeaker (a subwoofer counts as one). They face
+  the centre of the room they stand in. The zones do not need them; the library's room model
+  (kept for measurements) does.
+- **Ceiling:** on the floor, `"ceiling": 2.5` (metres; 2.6 when left out). It sets the vertical
+  modes and the room's volume.
+- **Heights:** on an audio sensor's point, `"z": 1.2` (metres above the floor; 0.8 when left out).
+  A board on the floor, a shelf or near the ceiling hears a different bass; the model takes it at
+  its own height. The map itself is a slice at 1.1 m, a seated listener's ears.
+
+**Calibration.** A board reports dBFS; its `sensor.<id_prefix>_spl_offset` (audio-sensor) turns it
+into dB SPL, one offset per board. Until it is measured the maps use an estimate of 95 dB and say
+"estimated SPL". To measure it: put a reference sound level meter (Z- or C-weighted, slow) next to
+the board's microphone, play steady pink noise through the speakers at a comfortable level (70 to
+80 dB), wait 10 s and read both; the offset is the meter's level minus the board's level without
+offset. Type it into `input_number.<id_prefix>_spl_offset` and turn on
+`input_boolean.<id_prefix>_spl_calibrated` (or, for the board the music source selects, use
+`script.audio_sensor_apply_calibration`, as the audio-sensor README describes). Do it for every
+board, since each board has its own offset. A board whose offset sensor lacks the
+`spectrum` attribute (an audio-sensor older than SPEC-080 Amendment 1) stays on the estimate.
+
+**Reading the fit.** `fit ±x dB` is how far the sensors disagree with the model after its level is
+set; a few dB is normal. A large value on the bass or one octave says the box model misses that
+room's modes there (an L-shaped room, a big sofa, an open door), or a speaker or sensor is not
+where the plan puts it.
+
 ## Limits
 
 - One floor at a time; no furniture; tapping a room in view mode does nothing (SPEC-028
   non-goals).
 - A corner added on a wall shared with another room belongs to that room only: dragging it off the
   wall opens a gap the neighbour does not follow.
+- The sound maps show the sensors' zones, not the sound between them: a spot between two sensors is
+  a blend of theirs. `sound_rt60` is accepted but only the library's room model reads it.
 - Pinch zoom has no automated test (the test DOM has no multi-touch) and has not been tried on a
   device yet; the tests cover the wheel and the buttons.
