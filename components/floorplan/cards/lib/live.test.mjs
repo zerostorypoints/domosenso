@@ -1,0 +1,182 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { THIRD_OCTAVE, LIVE_BASS, LIVE_STEP_M, soundDots, radiation } from "./sound.js";
+import {
+  ease, share, dotRadius, noteCentroid, noteScale, parseColor, toLch, themeScheme, liveScheme, lobe,
+  ActivityMeter, HitMeter, BALLISTICS, dbOf,
+} from "./live.js";
+
+const NB = THIRD_OCTAVE.length;
+const ROOM = [[0, 0], [6, 0], [6, 5], [0, 5]];
+const SPEAKERS = [[1.5, 0.4], [4.5, 0.4]];
+const SENSORS = [{ at: [3, 2] }, { at: [1, 4] }, { at: [5, 4] }];
+
+test("the dots are a hexagonal lattice every 12 cm, all inside the walls", () => {
+  const d = soundDots([ROOM], SPEAKERS, SENSORS, { height: 2.5 });
+  assert.equal(d.step, LIVE_STEP_M);
+  assert.ok(d.points.every(([x, y]) => x > 0 && x < 6 && y > 0 && y < 5));
+  const ys = [...new Set(d.points.map((p) => p[1]))].sort((a, b) => a - b);
+  assert.ok(Math.abs(ys[1] - ys[0] - (LIVE_STEP_M * Math.sqrt(3)) / 2) < 1e-3);
+  const row = (y) => d.points.filter((p) => Math.abs(p[1] - y) < 1e-6).map((p) => p[0]);
+  assert.ok(Math.abs(Math.abs(row(ys[1])[0] - row(ys[0])[0]) - LIVE_STEP_M / 2) < 1e-9, "every other row half a step over");
+  // about one dot per 0.0125 m²
+  assert.ok(Math.abs(d.n - 30 / ((LIVE_STEP_M ** 2 * Math.sqrt(3)) / 2)) < 60);
+});
+
+test("each bass band's pattern averages 1 over the dots, and the sensors have every band", () => {
+  const d = soundDots([ROOM], SPEAKERS, SENSORS, { height: 2.5 });
+  for (let b = 0; b < LIVE_BASS; b++) {
+    let s = 0;
+    for (let k = 0; k < d.n; k++) s += d.pattern[k * LIVE_BASS + b];
+    assert.ok(Math.abs(s / d.n - 1) < 1e-3, `band ${b}`);
+  }
+  assert.equal(d.atSensors.length, SENSORS.length * NB);
+  assert.ok(d.atSensors.every((v) => v >= 0.1));
+  // a room mode: some dots well above the mean, some well under, in the lowest modal bands
+  const b = THIRD_OCTAVE.indexOf(40);
+  const v = Array.from({ length: d.n }, (_, k) => d.pattern[k * LIVE_BASS + b]);
+  assert.ok(Math.max(...v) > 2 && Math.min(...v) < 0.5);
+  assert.equal(soundDots([ROOM], [], SENSORS), null);
+});
+
+test("ease reaches 63 % of a step (in dB) in its time constant, rising and falling", () => {
+  const up = ease(10 ** 6, 10 ** 8, 0.35, 0.35, 1.2);
+  assert.ok(Math.abs(dbOf(up) - (60 + 20 * (1 - Math.exp(-1)))) < 0.01);
+  const down = ease(10 ** 8, 10 ** 6, 1.2, 0.35, 1.2);
+  assert.ok(Math.abs(dbOf(down) - (80 - 20 * (1 - Math.exp(-1)))) < 0.01);
+  assert.equal(ease(0, 5, 0.1, 1, 1), 5);
+});
+
+test("a dot is full at 94 dB, half its area 10 dB lower, gone in silence", () => {
+  assert.equal(dotRadius(10 ** 9.4, 1), 1);
+  assert.ok(Math.abs(dotRadius(10 ** 8.4, 1) - 0.5 ** 1.2) < 1e-9);
+  assert.ok(dotRadius(10 ** 3, 1) < 0.01);
+  assert.ok(dotRadius(0, 1) < 1e-9);
+  assert.equal(share(120, 94), 1);
+});
+
+test("the note: deep bass at the low end, 100 Hz and up at the high end", () => {
+  const only = (b) => Float64Array.from({ length: LIVE_BASS }, (_, i) => (i === b ? 1 : 0));
+  assert.equal(noteCentroid(only(THIRD_OCTAVE.indexOf(31.5))), 0);
+  assert.equal(noteCentroid(only(THIRD_OCTAVE.indexOf(100))), 1);
+  assert.equal(noteCentroid(only(THIRD_OCTAVE.indexOf(250))), 1);
+  assert.ok(noteCentroid(only(THIRD_OCTAVE.indexOf(50))) > 0.3 && noteCentroid(only(THIRD_OCTAVE.indexOf(50))) < 0.5);
+  assert.equal(noteCentroid(new Float64Array(LIVE_BASS)), 0);
+});
+
+test("the notes' scale runs in OKLCH from low to high, the hue the short way round", () => {
+  const navy = [40, 60, 140];
+  const orange = [240, 140, 50];
+  const s = noteScale(navy, orange);
+  assert.equal(s.length, 33);
+  s[0].forEach((v, i) => assert.ok(Math.abs(v - navy[i]) <= 1));
+  s[32].forEach((v, i) => assert.ok(Math.abs(v - orange[i]) <= 1));
+  // halfway is a colour (violet or red), not a grey
+  assert.ok(toLch(s[16]).C > 0.08);
+  // a grey end keeps the other's hue
+  const g = noteScale([128, 128, 128], orange);
+  assert.ok(Math.abs(toLch(g[16]).h - toLch(orange).h) < 3);
+});
+
+test("colours: CSS forms, a host's scheme over the theme's", () => {
+  assert.deepEqual(parseColor("#fa0"), [255, 170, 0]);
+  assert.deepEqual(parseColor("#102030"), [16, 32, 48]);
+  assert.deepEqual(parseColor("rgb(1, 2, 3)"), [1, 2, 3]);
+  assert.deepEqual(parseColor("rgba(1 2 3 / 50%)"), [1, 2, 3]);
+  assert.equal(parseColor("var(--x)"), null);
+  const theme = themeScheme({ text: "#eeeeee", accent: "#03a9f4", card: "#1c1c1c" }, true);
+  assert.ok(toLch(theme.low).L < toLch(theme.high).L - 0.2);
+  const host = liveScheme({ high: "#ff8800", fill_alpha: 0.3, low: "nonsense" }, theme);
+  assert.deepEqual(host.high, [255, 136, 0]);
+  assert.equal(host.fillAlpha, 0.3);
+  assert.deepEqual(host.low, theme.low);
+});
+
+test("a lobe is round in the bass and forward in the treble, larger when louder", () => {
+  assert.ok(Math.abs(radiation(THIRD_OCTAVE.indexOf(100), 1) - radiation(THIRD_OCTAVE.indexOf(100), -1)) < 1e-9);
+  assert.ok(radiation(THIRD_OCTAVE.indexOf(8000), 1) > 3 * radiation(THIRD_OCTAVE.indexOf(8000), 0));
+  const treble = Float64Array.from(THIRD_OCTAVE, (f) => (f >= 4000 ? 10 ** 7.2 : 0));
+  const l = lobe(treble);
+  const mid = l.length >> 1;
+  assert.ok(l[mid] > 1.3 * l[0], "forward");
+  assert.ok(Math.abs(l[0] - l[l.length - 1]) < 1e-6, "symmetric");
+  const louder = lobe(treble.map((v) => v * 4));
+  assert.ok(louder[mid] > l[mid]);
+  assert.ok(Math.max(...lobe(treble.map((v) => v * 1e6))) <= 3 + 1e-9);
+});
+
+// A programme as the prototype's: a quiet intro, a busy drop with a 2 Hz kick that ducks everything
+// (−8 dB on each beat), frames every 85 ms (the boards' fast rate).
+function programme(seconds, kind) {
+  const out = [];
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let t = 0; t < seconds * 1000; t += 85) {
+    const beat = (t % 500) / 500;
+    const duck = kind === "drop" ? -8 * Math.exp(-beat * 6) : 0;
+    const kick = kind === "drop" && beat < 0.17 ? 12 : 0;
+    const base = kind === "drop" ? 88 : 64;
+    out.push({ t, S: Float64Array.from(THIRD_OCTAVE, (f) => 10 ** ((base + duck + (f < 120 ? kick : 0) + (rnd() - 0.5) * (kind === "drop" ? 6 : 1)) / 10)) });
+  }
+  return out;
+}
+
+// The dots' share of the floor over time (the mean dot area) and its flashes: opposing swings of at
+// least 10 % of the full floor, a second.
+function flashes(frames, seconds, b) {
+  const disp = new Float64Array(NB).fill(1);
+  const ink = [];
+  let i = 0;
+  for (let t = 0; t < seconds * 1000; t += 1000 / 30) {
+    while (i + 1 < frames.length && frames[i + 1].t <= t) i++;
+    for (let k = 0; k < NB; k++) disp[k] = b ? ease(disp[k], frames[i].S[k], 1 / 30, b.up, b.down) : frames[i].S[k];
+    let e = 0;
+    for (let k = 0; k < LIVE_BASS; k++) e += disp[k];
+    ink.push(dotRadius(e / LIVE_BASS * 3, 1) ** 2);
+  }
+  let swings = 0;
+  let dir = 0;
+  let hi = ink[0];
+  let lo = ink[0];
+  for (const v of ink) {
+    if (dir >= 0) {
+      hi = Math.max(hi, v);
+      if (hi - v >= 0.1) (swings++, (dir = -1), (lo = v));
+    }
+    if (dir <= 0) {
+      lo = Math.min(lo, v);
+      if (v - lo >= 0.1) (swings++, (dir = 1), (hi = v));
+    }
+  }
+  return swings / 2 / seconds;
+}
+
+test("no flashing: the dots' easing keeps a beat-driven drop far under three flashes a second", () => {
+  const drop = programme(20, "drop");
+  assert.ok(flashes(drop, 20, null) > 1.5, "without easing the drop flashes (the test bites)");
+  assert.ok(flashes(drop, 20, BALLISTICS.dots) < 0.3);
+  assert.ok(flashes(programme(20, "intro"), 20, BALLISTICS.dots) < 0.1);
+});
+
+test("activity: about nothing on a steady quiet tone, high on a loud busy passage", () => {
+  const quiet = new ActivityMeter();
+  for (const f of programme(6, "intro")) quiet.push(f.S, f.t);
+  assert.ok(quiet.value < 0.05, `quiet ${quiet.value}`);
+  const busy = new ActivityMeter();
+  for (const f of programme(6, "drop")) busy.push(f.S, f.t);
+  assert.ok(busy.value > 0.5, `busy ${busy.value}`);
+  const silent = new ActivityMeter();
+  for (let t = 0; t < 3000; t += 85) silent.push(new Float64Array(NB).fill(1), t);
+  assert.equal(silent.value, 0);
+});
+
+test("hits: a sharp rise in the mids and treble, at most one per 250 ms", () => {
+  const m = new HitMeter();
+  const flat = (db) => THIRD_OCTAVE.map(() => db);
+  let t = 0;
+  for (let k = 0; k < 20; k++) assert.equal(m.push(flat(60 + (k % 2) * 0.5), (t += 85)), 0);
+  assert.ok(m.push(flat(75), (t += 85)) > 0);
+  assert.equal(m.push(flat(60), (t += 85)), 0);
+  assert.equal(m.push(flat(76), (t += 85)), 0, "too soon after the last");
+  assert.equal(new HitMeter().push(flat(20), 0), 0);
+});

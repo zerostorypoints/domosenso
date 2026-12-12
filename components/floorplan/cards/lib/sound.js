@@ -465,6 +465,82 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
     regime: THIRD_OCTAVE.map(regimeOf) };
 }
 
+// The Live map's dots (Amendment 11): a hexagonal lattice every `step` inside the space (rows
+// step·√3/2 apart, every other row offset by half a step) and, per band, the model's pattern at each
+// dot and at each sensor, relative to the mean over the dots. Only the bass is drawn (to 315 Hz,
+// LIVE_BASS bands), so the dots carry the modal pattern of those bands alone (the statistical share
+// of a blended band is even over the room); the sensors carry every band, as soundGrid's do, for
+// fitBands. Computed once per space, speakers and sensors. Without speakers: null.
+export const LIVE_STEP_M = 0.12;
+export const LIVE_BASS = THIRD_OCTAVE.findIndex((f) => f > 315);    // bands 0 … LIVE_BASS − 1
+export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_M) {
+  if (!speakers.length) return null;
+  const height = opts.height ?? 2.6;
+  const rt60 = opts.rt60 ?? 0.45;
+  const all = polys.flat();
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const row = (step * Math.sqrt(3)) / 2;
+  const points = [];
+  for (let j = 0, y = y0 + row / 2; y < y1; y += row, j++) {
+    for (let x = x0 + step / 2 + (j % 2 ? step / 2 : 0); x < x1; x += step) {
+      if (polys.some((poly) => pointInPolygon([x, y], poly))) points.push([x, y]);
+    }
+  }
+  const n = points.length;
+  const nb = THIRD_OCTAVE.length;
+  const R = roomConstants(polys, { height, rt60 });
+  const rts = bandRt(rt60);
+  const box = roomBox(polys);
+  const bass = THIRD_OCTAVE.slice(0, LIVE_BASS).map((_, b) => b);
+  const top = THIRD_OCTAVE[LIVE_BASS - 1] * 2 ** (1 / 6) * 1.25;
+  const modes = roomModes(box.Lx, box.Ly, height, top);
+  const src = speakers.map(box.local);
+  const modal = n ? modalResponse(box, height, modes, src, points.map(box.local), EAR_M, bass, bass.map((b) => rts[b])) : [];
+  const pattern = new Float32Array(n * LIVE_BASS);
+  const mean = (arr) => (arr.length ? arr.reduce((a, v) => a + v, 0) / arr.length : 1) || 1;
+  const means = modal.map(mean);
+  bass.forEach((b) => {
+    const share = modalShare(THIRD_OCTAVE[b]);
+    for (let k = 0; k < n; k++) pattern[k * LIVE_BASS + b] = (share * modal[b][k]) / means[b] + (1 - share);
+  });
+  // At the sensors, every band: the modes in the bass (against the dots' mean), the statistical
+  // model above (against its own mean over the dots), blended as soundGrid blends them.
+  const sensorsAt = sensors.map((s) => s.at);
+  const heights = sensors.map((s) => s.z ?? SENSOR_Z_M);
+  const mid = [0, 1].map((k) => speakers.reduce((a, p) => a + p[k], 0) / speakers.length);
+  const home = polys.find((poly) => pointInPolygon(mid, poly)) ?? polys[0];
+  const centre = [0, 1].map((k) => home.reduce((a, p) => a + p[k], 0) / home.length);
+  const len = Math.hypot(centre[0] - mid[0], centre[1] - mid[1]) || 1;
+  const facing = [(centre[0] - mid[0]) / len, (centre[1] - mid[1]) / len];
+  const atSensors = new Float32Array(sensors.length * nb);
+  const modalAt = sensors.map(() => null);
+  for (const z of new Set(heights)) {
+    const idx = heights.flatMap((h, k) => (h === z ? [k] : []));
+    const resp = modalResponse(box, height, modes, src, idx.map((k) => box.local(sensorsAt[k])), z, bass, bass.map((b) => rts[b]));
+    idx.forEach((k, m) => (modalAt[k] = resp.map((band) => band[m])));
+  }
+  const sample = points.filter((_, k) => k % 7 === 0);      // the statistical mean needs no every dot
+  for (let b = 0; b < nb; b++) {
+    const share = b < LIVE_BASS ? modalShare(THIRD_OCTAVE[b]) : 0;
+    const statMean = share < 1 ? mean(sample.map((p) => statistical(p, EAR_M, speakers, facing, R, b))) : 1;
+    sensors.forEach((_, i) => {
+      const m = share > 0 ? (share * modalAt[i][b]) / means[b] : 0;
+      const st = share < 1 ? ((1 - share) * statistical(sensorsAt[i], heights[i], speakers, facing, R, b)) / statMean : 0;
+      atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, m + st);
+    });
+  }
+  return { step, points, pattern, atSensors, facing, n };
+}
+
+// How a speaker radiates band b towards a direction `cos` off its axis (power, 1 on average over
+// the circle in the bass; a cardioid's share grows into the treble): the lobes of the Live map.
+export const radiation = (b, cos) => {
+  const a = beaming(THIRD_OCTAVE[b]);
+  return 1 - a + a * 3 * ((1 + cos) / 2) ** 2;
+};
+
 // The live-tuned model (Amendment 8, owner-approved 2026-12-12). Per octave group three gains (dB)
 // against the room sound: the first speaker's direct sound, the others', the resonances.
 export const PARTS = 4;
