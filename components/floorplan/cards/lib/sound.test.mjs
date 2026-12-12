@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
   SOUND, THIRD_OCTAVE, parseSpectrum, soundSensors, readSensor, SpectrumWindow, roomConstants, soundGrid, fieldLevels, sensorLevel,
   sensorWeight, meanEnergy, soundSpaces, fitBands, correction, paint, lut, OCTAVES, mapWeights, fitRms, mapResidual,
@@ -447,4 +448,54 @@ test("with two sensors neither can be called the odd one out", () => {
   const fit = fitBands(grid, energies, [1, 1, 1, 1, 1]);
   assert.deepEqual([...fit.outlier], [0, 0, 0, 0, 0]);
   assert.equal(fit.used, 2);
+});
+
+test("an octave's level sums its three third-octaves; silence is NaN", () => {
+  const energy = new Float64Array(NB);
+  energy[1] = energy[2] = energy[3] = 1e-5;     // the 31.5 Hz octave
+  const o = octaveLevels(energy);
+  assert.equal(o.length, 10);
+  assert.ok(Math.abs(o[0] - 10 * Math.log10(3e-5)) < 1e-9);
+  assert.ok(Number.isNaN(o[5]));
+});
+
+test("tone groups split the bands at 160 Hz and 2 kHz", () => {
+  assert.deepEqual(TONE_GROUPS.map((g) => g.filter((w) => w === 0).length), [THIRD_OCTAVE.indexOf(160) + 1,
+    THIRD_OCTAVE.indexOf(2000) - THIRD_OCTAVE.indexOf(160), NB - 1 - THIRD_OCTAVE.indexOf(2000)]);
+});
+
+test("the tone map is grey where the balance is the room's, red where bass piles up, blue where it is bright", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [0, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
+  const corr = correction(grid, FIVE, fit);
+  const tone = toneLevels(grid, fit, corr);
+  const k = cellOf(grid, [3.125, 2.625]);
+  // Pin three cells' balance by hand: neutral, bass-heavy, treble-heavy.
+  const [a, b, c] = [k, k + 1, k + 2];
+  for (const g of tone.groups) g[a] = 0;
+  tone.groups[0][b] = 6; tone.groups[1][b] = -3; tone.groups[2][b] = -3;
+  tone.groups[0][c] = -3; tone.groups[1][c] = -3; tone.groups[2][c] = 6;
+  tone.level[a] = tone.level[b] = tone.level[c] = 0;
+  const px = paintTone(grid, tone);
+  const rgb = (cell) => [...px.slice(cell * 4, cell * 4 + 3)];
+  const [r0, g0, b0] = rgb(a);
+  assert.ok(r0 === g0 && g0 === b0 && r0 > 40, `neutral grey, got ${rgb(a)}`);
+  const [r1, g1, b1] = rgb(b);
+  assert.ok(r1 > g1 + 60 && r1 > b1 + 60, `bass-heavy is red, got ${rgb(b)}`);
+  const [r2, g2, b2] = rgb(c);
+  assert.ok(b2 > r2 + 60 && b2 > g2 + 60, `bright is blue, got ${rgb(c)}`);
+  const out = grid.inside.indexOf(0);
+  if (out >= 0) assert.equal(px[out * 4 + 3], 0, "outside the space is clear");
+});
+
+test("a louder spot is brighter on the tone map, the hue unchanged", () => {
+  const grid = fiveGrid();
+  const fit = fitBands(grid, modelled(grid, 3e-4, [0, 0, 0, 0, 0]), [1, 1, 1, 1, 1]);
+  const tone = toneLevels(grid, fit, correction(grid, FIVE, fit));
+  const k = cellOf(grid, [3.125, 2.625]);
+  for (const g of tone.groups) g[k] = g[k + 1] = 0;
+  tone.level[k] = -6;
+  tone.level[k + 1] = 6;
+  const px = paintTone(grid, tone);
+  assert.ok(px[(k + 1) * 4] > px[k * 4] + 30);
 });

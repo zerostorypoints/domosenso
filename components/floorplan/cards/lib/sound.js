@@ -36,7 +36,14 @@ export const SOUND = {
   // in that octave. `weights` is a function of the octave here: `mapWeights` gives the array.
   band: { weights: (j) => THIRD_OCTAVE.map((_, b) => (Math.abs(b - (2 + 3 * j)) <= 1 ? 0 : -200)), lo: -10, hi: 10,
     unit: "dB", relative: true, ramp: DIVERGING },
+  // The balance of bass, mids and treble per spot as red, green and blue (paintTone); the markers
+  // show the plain level. `ramp` is only the legend's key.
+  tone: { weights: ZERO, lo: -6, hi: 6, unit: "dB", relative: true, tone: true, ramp: ["#e0453a", "#4caf50", "#3d7fe0"] },
 };
+
+// The Tone map's three groups as band weights (dB): bass to 160 Hz, mids to 2 kHz, treble above.
+export const TONE_GROUPS = [(f) => f <= 160, (f) => f > 160 && f <= 2000, (f) => f > 2000]
+  .map((inGroup) => THIRD_OCTAVE.map((f) => (inGroup(f) ? 0 : -200)));
 
 // The Band map's octaves (Hz): 31.5 Hz to 16 kHz, the centres of the third-octaves 2, 5, … 29.
 export const OCTAVES = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -572,6 +579,45 @@ export function fieldLevels(grid, fit, corr, weightsDb, relative = false, out = 
     for (let k = 0; k < out.length; k++) out[k] -= mean;
   }
   return out;
+}
+
+// The Tone map's field: each group's level against the space's mean in that group, and the overall
+// level against the space's mean (dB per cell). Into `out` when given.
+export function toneLevels(grid, fit, corr, out = null) {
+  const n = grid.cols * grid.rows;
+  const groups = TONE_GROUPS.map((w, i) => fieldLevels(grid, fit, corr, w, true, out?.groups[i] ?? new Float32Array(n)));
+  const level = fieldLevels(grid, fit, corr, SOUND.tone.weights, true, out?.level ?? new Float32Array(n));
+  return { groups, level };
+}
+
+const TONE_DB = 6;          // a group this far above the others is its colour at full strength
+// The Tone map's pixels: each channel 0.5 ± the group's lead over the mean of the three (±TONE_DB
+// spans it), so a spot balanced like the space is grey; the whole lit by the overall level (−9 dB
+// dim, +9 dB full). A group with no level counts as even.
+export function paintTone(grid, tone, out = new Uint8ClampedArray(grid.cols * grid.rows * 4), confidence = null) {
+  const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  for (let k = 0; k < tone.level.length; k++) {
+    const o = k * 4;
+    if (!grid.inside[k] || Number.isNaN(tone.level[k])) {
+      out[o + 3] = 0;
+      continue;
+    }
+    const g = tone.groups.map((a) => (Number.isNaN(a[k]) ? 0 : a[k]));
+    const mean = (g[0] + g[1] + g[2]) / 3;
+    const lit = 0.3 + 0.7 * clamp((tone.level[k] + 9) / 18);
+    for (let c = 0; c < 3; c++) out[o + c] = Math.round(255 * lit * clamp(0.5 + (g[c] - mean) / (2 * TONE_DB)));
+    out[o + 3] = confidence ? Math.round(255 * confidence[k]) : 255;
+  }
+  return out;
+}
+
+// A spectrum's ten octaves (dB): each the energy sum of its three third-octaves; NaN in silence.
+export function octaveLevels(energy) {
+  return OCTAVES.map((_, j) => {
+    let e = 0;
+    for (let b = 1 + 3 * j; b <= 3 + 3 * j; b++) e += energy?.[b] > 0 ? energy[b] : 0;
+    return e > 0 ? 10 * Math.log10(e) : Number.NaN;
+  });
 }
 
 // The weighted level at the sensors themselves (every factor there is 1 on average); NaN in silence.
