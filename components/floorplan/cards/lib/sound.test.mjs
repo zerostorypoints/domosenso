@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  zoneGrid, zoneBlend, zoneValues, zoneTone,
   PARTS, fitShape, shaped, shapeSummary,
   octaveLevels, toneLevels, paintTone, TONE_GROUPS,
   kernelRadius, WINDOW_MS,
@@ -561,4 +562,65 @@ test("resonance gains stay 0 dB where no band is modal", () => {
   const grid = fiveGrid();
   const shape = fitShape(grid, tunedEnergies(grid, 3e-4, [2, 2, 0]), [1, 1, 1, 1, 1]);
   for (let g = 4; g < 10; g++) assert.equal(shape[g * 3 + 2], 0, `octave ${g}`);
+});
+
+// Two sensors 4 m apart in a 6 × 5 m room.
+const PAIR = [[1, 2.5], [5, 2.5]];
+const pairGrid = () => zoneGrid([ROOM], PAIR, 0.25);
+
+test("a zone takes its nearest sensor's value; the middle is blended", () => {
+  const zg = pairGrid();
+  const { value, alpha } = zoneBlend(zg, [60, 70]);
+  const at = (p) => cellOf(zg, p);
+  assert.ok(Math.abs(value[at([1.1, 2.6])] - 60) < 0.01, "by the first sensor");
+  assert.ok(Math.abs(value[at([4.9, 2.6])] - 70) < 0.01, "by the second");
+  const mid = value[at([3.0, 2.6])];
+  assert.ok(mid > 62 && mid < 68, `blended in the middle, got ${mid}`);
+  assert.ok(Math.abs(value[at([2.0, 2.6])] - 60) < 0.5, "0.9 m from the edge: its zone");
+  assert.equal(alpha[at([1.1, 2.6])], 1);
+});
+
+test("a spot far from every sensor fades, never below 25 %", () => {
+  const zg = zoneGrid([[[0, 0], [10, 0], [10, 2], [0, 2]]], [[0.5, 1]], 0.25);
+  const { alpha } = zoneBlend(zg, [60]);
+  const at = (x) => cellOf(zg, [x, 1.1]);
+  assert.equal(alpha[at(2.6)], 1, "within 2.5 m");
+  assert.ok(alpha[at(4.0)] < 1 && alpha[at(4.0)] > 0.25);
+  assert.equal(alpha[at(9.5)], 0.25);
+});
+
+test("a sensor without a value leaves its zone to the others; none: no field", () => {
+  const zg = pairGrid();
+  const { value } = zoneBlend(zg, [Number.NaN, 70]);
+  assert.ok(Math.abs(value[cellOf(zg, [1.1, 2.6])] - 70) < 0.01);
+  const none = zoneBlend(zg, [Number.NaN, Number.NaN]);
+  assert.ok(none.value.every((v) => Number.isNaN(v)));
+});
+
+test("cells outside the space have no value", () => {
+  const zg = zoneGrid([[[0, 0], [4, 0], [4, 4], [2, 4], [2, 2], [0, 2]]], [[1, 1]], 0.25);
+  const { value } = zoneBlend(zg, [60]);
+  assert.ok(Number.isNaN(value[cellOf(zg, [1, 3])]), "the cut-out corner");
+});
+
+test("zone values: a map's weighted reading; relative ones against the sensors' mean energy", () => {
+  const loud = Float64Array.from(THIRD_OCTAVE, () => 1e-6);
+  const quiet = Float64Array.from(THIRD_OCTAVE, () => 1e-7);
+  const abs = zoneValues([loud, quiet, null], SOUND.spl.weights, false);
+  assert.ok(Math.abs(abs[0] - 10 * Math.log10(31e-6)) < 1e-9);
+  assert.ok(Number.isNaN(abs[2]));
+  const rel = zoneValues([loud, quiet, null], SOUND.spl.weights, true);
+  const mean = 10 * Math.log10((31e-6 + 31e-7) / 2);
+  assert.ok(Math.abs(rel[0] - (10 * Math.log10(31e-6) - mean)) < 1e-9);
+  assert.ok(rel[0] > 0 && rel[1] < 0);
+});
+
+test("zone tone: a bass-heavy sensor's bass group leads the others", () => {
+  const bassy = Float64Array.from(THIRD_OCTAVE, (f) => (f <= 160 ? 1e-5 : 1e-7));
+  const flat = Float64Array.from(THIRD_OCTAVE, () => 1e-6);
+  const t = zoneTone([bassy, flat]);
+  assert.equal(t.groups.length, 3);
+  assert.ok(t.groups[0][0] > 0 && t.groups[0][1] < 0, "bass: the bassy one above the mean");
+  assert.ok(t.groups[2][0] < 0, "treble: the bassy one below");
+  assert.equal(t.level.length, 2);
 });

@@ -773,6 +773,81 @@ export function paintTone(grid, tone, out = new Uint8ClampedArray(grid.cols * gr
   return out;
 }
 
+// Zones (Amendment 8, owner's ruling 2026-12-12): each spot takes its nearest fresh sensor's
+// value, the edges blended, far corners faded. No speakers, no model.
+const ZONE_BLEND_M = 0.35;
+const ZONE_FADE_FROM_M = 2.5;
+const ZONE_FADE_TO_M = 4.5;
+const ZONE_FADE_MIN = 0.25;
+
+// A space's cells and each cell's distance to each sensor (m).
+export function zoneGrid(polys, sensorsAt, step = SOUND_STEP_M) {
+  const all = polys.flat();
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const cols = Math.max(1, Math.ceil((Math.max(...xs) - x0) / step));
+  const rows = Math.max(1, Math.ceil((Math.max(...ys) - y0) / step));
+  const ns = sensorsAt.length;
+  const inside = new Uint8Array(cols * rows);
+  const dist = new Float32Array(cols * rows * ns);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const k = j * cols + i;
+      const c = [x0 + (i + 0.5) * step, y0 + (j + 0.5) * step];
+      inside[k] = polys.some((poly) => pointInPolygon(c, poly)) ? 1 : 0;
+      sensorsAt.forEach((s, n) => (dist[k * ns + n] = Math.hypot(c[0] - s[0], c[1] - s[1])));
+    }
+  }
+  return { x0, y0, cols, rows, step, inside, dist, ns };
+}
+
+// Each cell's blended value from the sensors' values (NaN: the sensor sits out) and its opacity.
+// Into `out` ({value, alpha}) when given. No sensor with a value: every cell NaN.
+export function zoneBlend(zg, values, out = null) {
+  const n = zg.cols * zg.rows;
+  const value = out?.value ?? new Float32Array(n);
+  const alpha = out?.alpha ?? new Float32Array(n);
+  const { ns, dist } = zg;
+  for (let k = 0; k < n; k++) {
+    let dmin = Infinity;
+    for (let i = 0; i < ns; i++) if (!Number.isNaN(values[i]) && dist[k * ns + i] < dmin) dmin = dist[k * ns + i];
+    if (!zg.inside[k] || dmin === Infinity) {
+      value[k] = Number.NaN;
+      alpha[k] = 0;
+      continue;
+    }
+    let sw = 0;
+    let sv = 0;
+    for (let i = 0; i < ns; i++) {
+      if (Number.isNaN(values[i])) continue;
+      const w = Math.exp(-(dist[k * ns + i] - dmin) / ZONE_BLEND_M);
+      sw += w;
+      sv += w * values[i];
+    }
+    value[k] = sv / sw;
+    const t = (dmin - ZONE_FADE_FROM_M) / (ZONE_FADE_TO_M - ZONE_FADE_FROM_M);
+    alpha[k] = t <= 0 ? 1 : t >= 1 ? ZONE_FADE_MIN : 1 - t * (1 - ZONE_FADE_MIN);
+  }
+  return { value, alpha };
+}
+
+// Each sensor's value on a map (dB, NaN without energy): its reading weighted by the map's bands;
+// with `relative`, against the mean energy of the sensors that have one.
+export function zoneValues(energies, weightsDb, relative = false) {
+  const e = energies.map((x) => (x ? weightsDb.reduce((s, dB, b) => s + 10 ** (dB / 10) * x[b], 0) : 0));
+  const heard = e.filter((v) => v > 0);
+  const mean = relative && heard.length ? 10 * Math.log10(heard.reduce((a, v) => a + v, 0) / heard.length) : 0;
+  return e.map((v) => (v > 0 ? 10 * Math.log10(v) - mean : Number.NaN));
+}
+
+// The Tone map's per-sensor values: each group against its mean over the sensors, the level
+// against the overall mean.
+export function zoneTone(energies) {
+  return { groups: TONE_GROUPS.map((w) => zoneValues(energies, w, true)), level: zoneValues(energies, ZERO, true) };
+}
+
 // A spectrum's ten octaves (dB): each the energy sum of its three third-octaves; NaN in silence.
 export function octaveLevels(energy) {
   return OCTAVES.map((_, j) => {

@@ -72,8 +72,8 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
   STEERING_DBM } from "./lib/wifi.js";
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
-import { SOUND, soundSensors, readSensor, SpectrumWindow, soundGrid, fieldLevels, sensorLevel, lut, paint, soundSpaces,
-  sensorWeight, fitBands, fitShape, shaped, shapeSummary, OCTAVES, toneLevels, paintTone, octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, octaveRegime, fitRms, mapResidual } from "./lib/sound.js";
+import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
+  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone } from "./lib/sound.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -121,13 +121,11 @@ const WIFI_MEMO = 8;               // Wi-Fi predictions kept: the bands, and a d
 const OBS_DB = 0.5;                // dB: readings closer than this to the last fit's do not fit again
 const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
 const SOUND_ALPHA = 0.86;
-const SHAPE_EVERY_MS = 1000;       // the model's parts are refitted at most this often
-const SHAPE_TAU_MS = 10000;        // and followed this slowly: they describe the room, not the programme
 const BAR_PX = 16;                 // an audio sensor's octave bars: their full height (screen px)
 const BAR_RANGE_DB = 40;           // and the range they show below the space's loudest octave          // the field under the plan's markers
 const SETTLED = 0.002;             // band energies within 0.2 % of the last fitted: no new fit, nothing to repaint
 const SOUND_BANDS = 31;            // third-octave bands of an audio sensor's spectrum
-const GRIDS = new Map();           // sound model grids by their inputs, for the page's lifetime
+const GRIDS = new Map();           // sound zone grids by their inputs, for the page's lifetime
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
 const PHONE_APART_M = 4;           // at least this far apart; a phone walk is coarser than the laptop's 2 m grid
@@ -2234,18 +2232,12 @@ ${STYLE}
   }
 
   _soundRooms(floor) {
-    const c = this._config;
-    const h = this._hass;
     const plan = this._floor;
     const sensors = this._floorSoundSensors(floor);
     const speakers = (floor.speakers || []).map((s) => [s.x, s.y]);
-    const key = JSON.stringify([floor.rooms, sensors, speakers, floor.ceiling ?? null, floor.open_spaces ?? null,
-      c.sound_rt60 ?? null]);
+    const key = JSON.stringify([floor.rooms, sensors, speakers, floor.open_spaces ?? null]);
     if (this._sound?.key === key && this._sound.floor === plan) return this._sound;
     const polys = floor.rooms.map((r) => r.polygon);
-    const opts = {};
-    if (Number.isFinite(c.sound_rt60) && c.sound_rt60 > 0) opts.rt60 = c.sound_rt60;
-    if (Number.isFinite(floor.ceiling) && floor.ceiling > 0) opts.height = floor.ceiling;
     // Rooms of one open space are one acoustic room.
     const index = new Map(floor.rooms.map((r, i) => [r.area_id, i]));
     const groups = openSpaces(floor).map((grp) => grp.map((area) => index.get(area)));
@@ -2256,31 +2248,24 @@ ${STYLE}
       [p.device_id, ...(p.also || [])].filter(Boolean).map((d) => [`${d}|${p.x}|${p.y}`, keyOf(p)])));
     soundSpaces(polys, groups, sensors).forEach((space) => {
       const shapes = space.rooms.map((i) => polys[i]);
-      const own = speakers.filter((s) => shapes.some((poly) => pointInPolygon(s, poly)));
-      // The model takes a few hundred milliseconds: kept for the page, so a card made again (another
-      // view, the Ramka's swipe) does not pay it twice. The sensors' heights are in the key.
-      const gridSensors = space.sensors.map((s) => ({ at: s.at, z: s.z }));
-      const gridKey = JSON.stringify([shapes, own, gridSensors, opts]);
+      // The zones' distances, kept for the page: a card made again (another view, the Ramka's swipe)
+      // does not work them out twice. Speakers are not needed: the map is the sensors' zones.
+      const gridKey = JSON.stringify([shapes, space.sensors.map((s) => s.at)]);
       let grid = GRIDS.get(gridKey);
-      if (grid === undefined) GRIDS.set(gridKey, (grid = soundGrid(shapes, own, gridSensors, opts)));
-      // No speakers, no field (grid null): the space keeps its sensors' readings and the legend's hint.
-      const cells = grid ? grid.cols * grid.rows : 0;
-      const canvas = grid ? document.createElement("canvas") : null;
-      if (canvas) {
-        canvas.width = grid.cols;
-        canvas.height = grid.rows;
-      }
+      if (grid === undefined) GRIDS.set(gridKey, (grid = zoneGrid(shapes, space.sensors.map((s) => s.at))));
+      const cells = grid.cols * grid.rows;
+      const canvas = document.createElement("canvas");
+      canvas.width = grid.cols;
+      canvas.height = grid.rows;
       // The space's outline, to clip the field to it (a test DOM has no Path2D).
-      const path = grid && typeof Path2D === "function" ? new Path2D() : null;
+      const path = typeof Path2D === "function" ? new Path2D() : null;
       for (const poly of path ? shapes : []) path.addPath(new Path2D(`M${poly.map((p) => p.join(" ")).join("L")}Z`));
-      // Per sensor: its band energies as last fitted (null out of the fit), its weight in the fit
-      // (half within a metre of a speaker) and its marker. The fit, the correction and the field's
-      // buffers are kept on the space: a frame allocates no grid-sized array.
-      rooms.push({ indices: space.rooms, sensors: space.sensors, speakers: own.length, grid, canvas, path,
-        image: !grid ? null : typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(cells * 4) },
-        levels: new Float32Array(cells), confidence: new Float32Array(cells),
-        corr: grid ? { db: new Float32Array(cells * SOUND_BANDS), confidence: new Float32Array(cells * SOUND_BANDS) } : null,
-        fit: null, at: space.sensors.map((s) => s.at), weights: space.sensors.map((s) => sensorWeight(s.at, own)),
+      // Per sensor: its band energies as last drawn (null without a fresh reading) and its marker; the
+      // blends' buffers are kept on the space: a frame allocates no grid-sized array.
+      const buffer = () => ({ value: new Float32Array(cells), alpha: new Float32Array(cells) });
+      rooms.push({ indices: space.rooms, sensors: space.sensors, grid, canvas, path,
+        image: typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(cells * 4) },
+        blend: buffer(), toneBlends: [buffer(), buffer(), buffer()], drawn: false,
         keys: space.sensors.map((s) => keyAt.get(`${s.device_id}|${s.at[0]}|${s.at[1]}`) ?? null),
         energies: space.sensors.map(() => null), targets: null, seen: [], calibrated: false });
     });
@@ -2372,10 +2357,9 @@ ${STYLE}
     this._soundView = null;
   }
 
-  // One frame. A sensor's energies follow its 10 s window (already a smooth mean: no ballistics on
-  // top); the model is fitted again and its correction worked out only when some sensor's energy
-  // moved, and the field is painted only then or when the map, the octave or the view changed: a
-  // still room costs nothing. The field's opacity is SOUND_ALPHA times its confidence per cell.
+  // One frame. A sensor's energies follow its window (already a smooth mean: no ballistics on top);
+  // the zones are painted only when some sensor's energy moved, or the map, the octave or the view
+  // changed: a still room costs nothing. Each cell's opacity is SOUND_ALPHA times its fade.
   _paintSound(scale, cls) {
     const table = (this._soundLut ??= new Map()).get(scale) ?? lut(scale.ramp);
     this._soundLut.set(scale, table);
@@ -2387,37 +2371,19 @@ ${STYLE}
     let moving = false;
     for (const room of this._sound.rooms) {
       if (!room.targets) continue;
-      let moved = !room.fit;
+      let moved = !room.drawn;
       room.targets.forEach((target, i) => {
         const e = room.energies[i];
         if (!target) {
           if (e) moved = true;
-          room.energies[i] = null;       // a sensor without a fresh reading leaves the fit
+          room.energies[i] = null;       // a sensor without a fresh reading leaves its zone to the others
         } else if (!e || target.some((v, b) => Math.abs(v - e[b]) > SETTLED * Math.max(v, e[b]))) {
           room.energies[i] = target;
           moved = true;
         }
       });
-      if (!moved) continue;
-      moving = true;
-      // The sensors calibrate the model (its level per band, without the odd one out); the field is
-      // the model alone: no halo of local corrections around them (room.corr stays zero), the
-      // disagreement is each marker's residual and the legend's fit.
-      // The parts' gains (the room's character) are refitted at most once a second and followed
-      // with a SHAPE_TAU_MS time constant; the level follows every frame on the tuned pattern.
-      if (room.grid) {
-        const now = Date.now();
-        if (!room.shapeAt || now - room.shapeAt >= SHAPE_EVERY_MS) {
-          const target = fitShape(room.grid, room.energies, room.weights);
-          const follow = room.shape ? 1 - Math.exp(-(now - room.shapeAt) / SHAPE_TAU_MS) : 1;
-          room.shape ??= new Float32Array(target.length);
-          for (let j = 0; j < target.length; j++) room.shape[j] += (target[j] - room.shape[j]) * follow;
-          room.shapeAt = now;
-          room.view = shaped(room.grid, room.shape, room.view);
-        }
-        room.fit = fitBands(room.view, room.energies, room.weights);
-      }
-      else room.fit = {};
+      if (moved) moving = true;
+      room.drawn = true;
     }
     if (!moving && !this._soundDirty && view === this._soundView) return;
     this._soundDirty = false;
@@ -2425,12 +2391,17 @@ ${STYLE}
     const ctx = this._soundCanvas(rect, dpr, svg);
     const { s, ox, oy } = frame(this._view, rect);
     for (const room of this._sound.rooms) {
-      if (!ctx || !room.grid || !room.fit) continue;
-      // The model fitted to every sensor of the space, at one opacity over the whole space.
-      const model = room.view ?? room.grid;
-      if (scale.tone) paintTone(room.grid, (room.tone = toneLevels(model, room.fit, room.corr, room.tone)), room.image.data);
-      else paint(room.grid, fieldLevels(model, room.fit, room.corr, weights, scale.relative, room.levels), scale, table,
-        room.image.data);
+      if (!ctx || !room.drawn) continue;
+      // Each spot its nearest sensor's value, the edges blended, far corners faded.
+      if (scale.tone) {
+        const tone = zoneTone(room.energies);
+        const groups = tone.groups.map((v, j) => zoneBlend(room.grid, v, room.toneBlends[j]).value);
+        const level = zoneBlend(room.grid, tone.level, room.blend);
+        paintTone(room.grid, { groups, level: level.value }, room.image.data, level.alpha);
+      } else {
+        const b = zoneBlend(room.grid, zoneValues(room.energies, weights, scale.relative), room.blend);
+        paint(room.grid, b.value, scale, table, room.image.data, b.alpha);
+      }
       room.canvas.getContext("2d")?.putImageData(room.image, 0, 0);
       // Plan metres to device pixels, as the SVG's viewBox does; the browser scales the cells smoothly.
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
@@ -2442,7 +2413,7 @@ ${STYLE}
       ctx.restore();
     }
     this._soundMarkers(scale, weights);
-    this._soundLegend(cls, weights);
+    this._soundLegend();
     if (this._soundRelayout) {
       this._soundRelayout = false;
       this._render();
@@ -2474,9 +2445,8 @@ ${STYLE}
     return ctx;
   }
 
-  // Each sensor's marker: its level on the shown map and its residual against the model
-  // ("68 dB · +2.1"); greyed without a reading or when the fit left it out. Written into the drawn markers, so
-  // the plan's SVG is not rebuilt per frame.
+  // Each sensor's marker: its level on the shown map ("68 dB") and its octave bars; greyed without a
+  // reading. Written into the drawn markers, so the plan's SVG is not rebuilt per frame.
   _soundMarkers(scale, weights) {
     const h = this._hass;
     const drawn = new Map([...this.shadowRoot.querySelectorAll("g.marker")].map((g) => [g.getAttribute("data-key"), g]));
@@ -2486,16 +2456,13 @@ ${STYLE}
         if (!key) return;
         const e = room.energies[i];
         const level = e ? sensorLevel(e, weights) : Number.NaN;
-        const r = e && room.grid && room.fit?.level ? mapResidual(room.view ?? room.grid, room.fit, i, e, weights) : Number.NaN;
-        const text = Number.isNaN(level) ? ""
-          : `${Math.round(level)} ${scale.unit}${Number.isNaN(r) ? "" : ` · ${r < 0 ? "\u2212" : "+"}${numberText(h, Math.abs(r), 1)}`}`;
+        const text = Number.isNaN(level) ? "" : `${Math.round(level)} ${scale.unit}`;
         // A reading that appears where the labels were laid out without one: lay them out again.
         if (text && !this._soundMarks.get(key)?.text) this._soundRelayout = true;
         // Ten octave bars, the space's loudest octave at the top, BAR_RANGE_DB below it at the foot.
         const bars = e ? octaveLevels(e).map((v) => (Number.isNaN(v) ? 0
           : Math.max(0, Math.min(1, (v - top + BAR_RANGE_DB) / BAR_RANGE_DB)))) : OCTAVES.map(() => 0);
-        // Greyed without a reading, or when it is too far off the others to join the fit.
-        const off = !e || room.fit?.outlier?.[i] === 1;
+        const off = !e;
         this._soundMarks.set(key, { text, off, bars });
         const g = drawn.get(key);
         if (!g) return;
@@ -2511,32 +2478,15 @@ ${STYLE}
     }
   }
 
-  // The legend's live part, per space: the fit's RMS residual over its fresh sensors (with two or
-  // more: one sensor fits itself exactly), on the Band map the octave's regime, "estimated SPL"
-  // while a board has no calibrated offset; the hint to place the speakers; no level when no
-  // sensor of the space is heard.
-  _soundLegend(cls, weights) {
+  // The legend's live part, per space: "estimated SPL" while a board has no calibrated offset; no
+  // level when no sensor of the space is heard.
+  _soundLegend() {
     const h = this._hass;
-    const k = (name, vars) => t(h, `card.floorplan.maps.${name}`, vars);
+    const k = (name) => t(h, `card.floorplan.maps.${name}`);
     const text = this._sound.rooms.map((room) => {
-      const parts = [];
-      if (!room.grid) parts.push(k("place_speakers"));
       const heard = room.energies.some((e) => e && !Number.isNaN(sensorLevel(e, SOUND.spl.weights)));
-      if (!heard) return [...parts, k("no_level")].join(" · ");
-      if (room.grid && room.fit.used >= 2) {
-        const rms = fitRms(room.fit, weights);
-        if (Number.isFinite(rms)) parts.push(k("fit_rms", { db: numberText(h, rms, 1) }));
-      }
-      if (room.shape && room.fit.used >= 3) {
-        const { lr, direct } = shapeSummary(room.shape);
-        const signed = (v) => `${v > 0.05 ? "+" : v < -0.05 ? "\u2212" : ""}${numberText(h, Math.abs(v), 1)}`;
-        parts.push(k("shape", { lr: signed(lr), direct: signed(direct) }));
-      }
-      const out = room.grid ? (room.fit?.outlier ?? []).reduce((a, v) => a + v, 0) : 0;
-      if (out) parts.push(k("left_out", { n: out }));
-      if (room.grid && cls === "band") parts.push(k(`regime_${octaveRegime(room.grid, this._octave)}`));
-      if (!room.calibrated) parts.push(k("estimated"));
-      return parts.join(" · ");
+      if (!heard) return k("no_level");
+      return room.calibrated ? "" : k("estimated");
     }).filter(Boolean).join(" · ");
     this._soundLive = text;     // a legend drawn again keeps it until the next frame
     const box = this.shadowRoot.querySelector(".legend .live");
