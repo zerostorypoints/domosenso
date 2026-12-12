@@ -892,8 +892,8 @@
         }
       ],
       "setup": [
-        "Add the component with domosenso add knob@0.1.0 and list one node per knob; add writes each knob's device file, which reads the Wi-Fi and the API key from the home's ESPHome secrets.",
-        "Read the board's full 16 MB factory flash with esptool and keep it outside any repository. Then flash the factory image over USB from the component's tag, give it the Wi-Fi over Improv or its own access point, and flash the device file over the air at once, because the factory image has an open access point and OTA without a password.",
+        "Add the component with domosenso add knob@0.2.0 and list one node per knob; add writes each knob's device file, which reads the Wi-Fi and the API key from the home's ESPHome secrets.",
+        "Read the board's full 16 MB factory flash with esptool and keep it outside any repository. Then flash the factory image over USB from the component's tag, and flash the device file over USB at once, because the factory image has an open access point and OTA without a password. Switch the board off and on after each flash over USB. Later versions go over the air.",
         "Adopt the knob in Home Assistant's ESPHome integration; allowing it to perform Home Assistant actions is not needed. Install the domosenso_knob integration through HACS as a custom repository, restart, and add Domosenso Knob for the knob.",
         "Register the knob settings dashboard that render wrote and deploy. Hold the knob for the menu; in Media a turn changes the player's volume."
       ],
