@@ -1121,3 +1121,20 @@ def test_map_watching_puts_every_other_board_on_fast_and_back(demo):
     assert map_calls(demo, {**on, MAP: "off", KIDS_RATE: "fast"}) == [(KIDS_RATE, "normal")]
     assert map_calls(demo, {**on, KIDS_RATE: "fast"}) == [], "already fast: nothing sent"
     assert map_calls(demo, {**on, KIDS_RATE: "unavailable"}) == []
+
+
+# ---- A board left out of the sound maps by hand (the maintainer, 2026-12-12) ------------------------
+
+def test_each_board_has_a_left_out_switch_without_initial(demo):
+    for prefix in ("living_room", "kids_room"):
+        switch = demo["input_boolean"][f"{prefix}_sound_map_left_out"]
+        assert "initial" not in switch, "a fresh switch is off: the board is in the maps"
+        assert "left out of sound maps" in switch["name"]
+
+
+def test_offset_sensor_carries_the_left_out_switch(demo):
+    """floorplan finds a board's offset sensor by its `spectrum` attribute; `left_out` tells it to leave the board out."""
+    left_out = templates(demo)["audio_sensor_kids_room_spl_offset"]["attributes"]["left_out"]
+    assert evaluate(left_out, {"input_boolean.kids_room_sound_map_left_out": "on"}) == "True"
+    assert evaluate(left_out, {"input_boolean.kids_room_sound_map_left_out": "off"}) == "False"
+    assert evaluate(left_out, {}) == "False"

@@ -38,9 +38,19 @@ input_boolean:
   living_room_spl_calibrated:
     name: "Living room SPL calibrated"
     icon: mdi:check-decagram
+  # On: the floor plan's sound maps leave this board out (its marker greyed, its zone to its
+  # neighbours). Set by hand for a board that misleads; a fresh switch is off, every board counts.
+  living_room_sound_map_left_out:
+    name: "Living room left out of sound maps"
+    icon: mdi:map-marker-remove-outline
   kids_room_spl_calibrated:
     name: "Kids' room SPL calibrated"
     icon: mdi:check-decagram
+  # On: the floor plan's sound maps leave this board out (its marker greyed, its zone to its
+  # neighbours). Set by hand for a board that misleads; a fresh switch is off, every board counts.
+  kids_room_sound_map_left_out:
+    name: "Kids' room left out of sound maps"
+    icon: mdi:map-marker-remove-outline
   # On while some view shows the music visual (the Ramka sets it): the spectrum rate `fast` applies
   # only then. One flag per home; no `initial:`, a restart keeps what the views last said.
   audio_sensor_music_watching:
@@ -111,6 +121,7 @@ template:
           spectrum: "sensor.living_room_audio_sensor_living_room_spectrum"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.living_room_spl_calibrated', 'on') }}"
+          left_out: "{{ is_state('input_boolean.living_room_sound_map_left_out', 'on') }}"
       - name: "Kids' room SPL offset"
         unique_id: audio_sensor_kids_room_spl_offset
         default_entity_id: sensor.kids_room_spl_offset
@@ -124,6 +135,7 @@ template:
           spectrum: "sensor.kids_room_audio_sensor_kids_room_spectrum"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.kids_room_spl_calibrated', 'on') }}"
+          left_out: "{{ is_state('input_boolean.kids_room_sound_map_left_out', 'on') }}"
       # The music sensor, under names that do not depend on the room. Each alias looks up the board
       # whose area the select holds, in a map rendered here; the lookup is a dict get and one more
       # states() call, cheap enough for the spectrum, which changes five times a second. A select

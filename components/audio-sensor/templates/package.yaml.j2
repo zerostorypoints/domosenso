@@ -201,6 +201,11 @@ input_boolean:
   [[ b.prefix ]]_spl_calibrated:
     name: [[ b.calibrated_label | yaml ]]
     icon: mdi:check-decagram
+  # On: the floor plan's sound maps leave this board out (its marker greyed, its zone to its
+  # neighbours). Set by hand for a board that misleads; a fresh switch is off, every board counts.
+  [[ b.prefix ]]_sound_map_left_out:
+    name: [[ jstr(b.tag ~ ' left out of sound maps') ]]
+    icon: mdi:map-marker-remove-outline
 [%- endfor %]
 [%- for b in ambients %]
   # SPEC-043: on, the strip's brightness follows [[ b.strip.ambient_light ]]. No initial: a fresh
@@ -314,6 +319,7 @@ template:
           spectrum: [[ b.spectrum | yaml ]]
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.[[ b.prefix ]]_spl_calibrated', 'on') }}"
+          left_out: "{{ is_state('input_boolean.[[ b.prefix ]]_sound_map_left_out', 'on') }}"
 [%- endfor %]
 [%- if boards %]
       # The music sensor, under names that do not depend on the room. Each alias looks up the board
