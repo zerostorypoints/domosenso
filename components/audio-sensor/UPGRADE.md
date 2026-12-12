@@ -3,7 +3,7 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
-## Unreleased: per-band calibration offsets (SPEC-081 1b)
+## Unreleased: per-band calibration offsets (SPEC-082 1b)
 
 Each board gets `input_text.<id_prefix>_band_offsets`: 31 corrections in dB, one per third-octave,
 on top of its SPL offset (a band's SPL is dBFS + offset + its correction). Its offset sensor

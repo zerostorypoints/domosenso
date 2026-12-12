@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "websockets>=13", "sounddevice"]
 # ///
-"""Measure a room with its audio-sensor boards (SPEC-081 Amendment 1).
+"""Measure a room with its audio-sensor boards (SPEC-082 Amendment 1).
 
 Plays a stimulus through a Home Assistant media player (the WAV is served from this machine),
 records a USB reference microphone here, reads the boards' spectra over Home Assistant's websocket,
@@ -294,7 +294,7 @@ class CalFile:
 def parse_cal_file(text: str) -> CalFile:
     """A miniDSP-style calibration file: an optional quoted header with `Sens Factor =<x>dB`, then
     `frequency dB [phase]` lines. The Sens Factor is kept for the report only: no primary source
-    found ties it to an absolute level (SPEC-081 Amendment 1)."""
+    found ties it to an absolute level (SPEC-082 Amendment 1)."""
     sens = None
     m = re.search(r"Sens\s*Factor\s*=\s*([-+]?\d+(?:\.\d+)?)", text, re.I)
     if m:
@@ -853,7 +853,7 @@ def apply_offsets(ha: HomeAssistant, report: dict):
         if entry["broadband_offset_db"] is None:
             continue
         prefix = entry["helper"].removeprefix("input_number.").removesuffix("_spl_offset")
-        # SPEC-081 1b: the bands' own corrections, written before the offset so the two never
+        # SPEC-082 1b: the bands' own corrections, written before the offset so the two never
         # disagree for long; a band without enough signal gets none (0).
         bands_helper = f"input_text.{prefix}_band_offsets"
         if bands_helper in known:

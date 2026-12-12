@@ -102,7 +102,7 @@
 [#- `—` maps to "" (no entity), so every alias reads nothing; a state that is no option reads the music board, or "" when there is none. -#]
 [%- macro board_map(field) -%]{[% for b in ordered %][[ jstr(b.tag) ]]: [[ jstr(b[field]) ]], [% endfor %][[ jstr(none_option) ]]: ""}[%- endmacro -%]
 [%- macro fallback(field) -%][[ jstr(source[field]) if source else '""' ]][%- endmacro -%]
-[#- SPEC-081 1b: an input_text's CSV as a list of 31 numbers for an attribute; anything else (empty, unknown, a wrong count) is 31 zeros, so a consumer never adds half a correction. -#]
+[#- SPEC-082 1b: an input_text's CSV as a list of 31 numbers for an attribute; anything else (empty, unknown, a wrong count) is 31 zeros, so a consumer never adds half a correction. -#]
 [%- macro band_list(entity_expr) -%]{% set v = (states([[ entity_expr ]]) ~ '').split(',') | map('trim') | select('is_number') | map('float') | list %}{{ v if v | count == 31 else [0.0] * 31 }}[%- endmacro -%]
 [%- macro lookup(field) -%][[ board_map(field) ]].get(states("input_select.audio_sensor_music_source"), [[ fallback(field) ]])[%- endmacro -%]
 [#- The aliases' availability: a board is selected and its entity has a value. -#]
@@ -242,7 +242,7 @@ input_text:
     name: [[ b.note_label | yaml ]]
     max: 255
     icon: mdi:note-text
-  # SPEC-081 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
   # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
   [[ b.prefix ]]_band_offsets:
     name: [[ b.band_offsets_label | yaml ]]

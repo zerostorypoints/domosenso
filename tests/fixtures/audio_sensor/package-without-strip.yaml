@@ -67,7 +67,7 @@ input_text:
     name: "Living room SPL note"
     max: 255
     icon: mdi:note-text
-  # SPEC-081 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
   # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
   living_room_band_offsets:
     name: "Living room band offsets"
@@ -77,7 +77,7 @@ input_text:
     name: "Kids' room SPL note"
     max: 255
     icon: mdi:note-text
-  # SPEC-081 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
+  # SPEC-082 1b: 31 per-band corrections in dB, CSV, on top of the SPL offset (a band's SPL is
   # dBFS + offset + its correction); written by the measuring tool, empty is 0 everywhere.
   kids_room_band_offsets:
     name: "Kids' room band offsets"

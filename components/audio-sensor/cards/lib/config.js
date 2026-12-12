@@ -183,7 +183,7 @@ export function resolveOptions(config, states, flavourKinds) {
   return orderColour(out);
 }
 
-// SPEC-081 1b: a spectrum's per-band corrections (dB, added on top of the offset) ride on its offset
+// SPEC-082 1b: a spectrum's per-band corrections (dB, added on top of the offset) ride on its offset
 // entity, the `band_offsets` attribute of audio-sensor's offset sensors; a literal list of 31 numbers
 // works too. Anything but 31 finite numbers is none: half a correction would bend the curve.
 function bandOffsets(source, states) {

@@ -221,7 +221,7 @@ board's helpers and turns its flag on. Typing the offset straight into
 `input_number.<id_prefix>_spl_offset` works as before. With `—` selected the
 script does nothing, and the spectrum rate goes back to `normal` on the board the select left.
 
-### Calibrating with the measuring tool (SPEC-081)
+### Calibrating with the measuring tool (SPEC-082)
 
 `measure/room_measure.py` does the same with a USB measurement microphone, without REW: it plays
 pink noise through a Home Assistant media player (the WAV is served from the computer it runs on),
@@ -243,14 +243,14 @@ uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassis
   calibration file's Sens Factor is not used: no primary source ties it to an absolute level.
 - Output: one line per board (`spl_offset`, the bands with 10 dB over the floor, the frames read),
   and `calibration.json` with every band: the reference, the board, the floor, and the band
-  offsets that Part 1b of SPEC-081 will store. `--apply` writes the offsets, the calibrated flag and
+  offsets that Part 1b of SPEC-082 will store. `--apply` writes the offsets, the calibrated flag and
   a note, as `script.audio_sensor_apply_calibration` does.
 - Volume: the noise starts with an adjust phase (`--adjust`, 30 s). Every 2 s a line says
   `LOUDER`, `a bit louder`, `GOOD: hold this volume` or `TOO LOUD`, from how far the noise stands
   over the silence at the microphone and at the weakest board (25 dB is good). Then
   `measure <n> s: hold the volume` starts the part that is analysed; `measuring <n> s left` lines
   follow and warn if the level moves.
-- Band offsets (SPEC-081 1b): `--apply` and `apply --write` also fill each board's
+- Band offsets (SPEC-082 1b): `--apply` and `apply --write` also fill each board's
   `input_text.<id_prefix>_band_offsets` (31 corrections, a band without enough signal 0); its offset
   sensor carries them as the attribute `band_offsets`, and the ambient wave card adds them per band.
   A board whose helper is missing (audio-sensor not rendered since) is skipped with a `skip` line.

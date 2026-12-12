@@ -1,4 +1,4 @@
-# SPEC-081: Measurement firmware for the PDM audio-sensor board
+# SPEC-082: Measurement firmware for the PDM audio-sensor board
 
 - **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room

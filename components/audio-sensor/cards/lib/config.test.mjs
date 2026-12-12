@@ -259,7 +259,7 @@ test("eq: a dynamics.eq that is not a mapping resolves to the six defaults, with
   }
 });
 
-test("resolveOptions reads the band offsets from the offset entity (SPEC-081 1b)", () => {
+test("resolveOptions reads the band offsets from the offset entity (SPEC-082 1b)", () => {
   const bands = Array.from({ length: 31 }, (_, i) => i / 10);
   const c = entityCfg({ source: { kind: "spectrum", entity: "sensor.s", offset: "sensor.o" } });
   const r = resolveOptions(c, { "sensor.o": { state: "123.5", attributes: { band_offsets: bands } } }, KINDS);

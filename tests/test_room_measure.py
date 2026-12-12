@@ -1,4 +1,4 @@
-"""The audio-sensor measuring tool (SPEC-081 Amendment 1): band maths equal to the firmware's,
+"""The audio-sensor measuring tool (SPEC-082 Amendment 1): band maths equal to the firmware's,
 stimuli, the WAV server, the calibration file, board discovery, and a calibration run against a
 fake Home Assistant, a fake reference microphone and fake board spectra."""
 import importlib.util
