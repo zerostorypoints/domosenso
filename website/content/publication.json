@@ -60,9 +60,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.4.0",
-      "tag": "climate-air/0.4.0",
-      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.4.1",
+      "tag": "climate-air/0.4.1",
+      "commit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -89,9 +89,9 @@
     },
     {
       "id": "knob",
-      "version": "0.1.0",
-      "tag": "knob/0.1.0",
-      "commit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "version": "0.2.0",
+      "tag": "knob/0.2.0",
+      "commit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "limitations": [
         "Run with one knob in one home, on Home Assistant 2026.9.2 and ESPHome 2026.9.1; the component records no field-tested home yet. The latency from a detent to the player has not been measured.",
         "Needs the separate domosenso_knob integration from https://github.com/docere-priv/domosenso-knob, which pairs with this firmware by protocol v1. That repository has no release tag yet, so HACS installs its default branch.",
