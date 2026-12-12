@@ -790,6 +790,18 @@ line between them and hatched those of them without a sensor of their own.
   draws the fitted model alone, `R_b = 0`, at **one opacity** over the space (steps 2 and 4 are
   kept as functions, not drawn): a halo around each sensor read as the sound coming from the
   sensors. A sensor's disagreement shows as its marker's residual and the legend's fit.
+  **Zones (owner's ruling, 2026-12-12, supersedes the drawing of the model below).** Two point
+  speakers through a room model did not look like the room to its owner, nor did a model
+  corrected around each sensor. The map draws no model: each spot of the space takes the live
+  value of its **nearest fresh sensor**, the edges blended over **0.35 m** (each sensor weighted
+  `exp(−(d_i − d_min)/0.35 m)`), and the colour fades from **2.5 m** beyond the nearest sensor to
+  **25 %** at **4.5 m**, so a far corner is not painted with confidence. Speakers are not needed
+  for it. A sensor's value per map: its reading weighted by the map's bands (dB); on the relative
+  maps against the mean energy of the space's fresh sensors; on Tone each of its three groups
+  against that group's mean over the sensors, its level against the overall mean. Markers show
+  the reading alone (no residual); the legend shows "estimated SPL" while a board is uncalibrated
+  and "no level" in silence. The fit, the outlier rule and the live-tuned model below stay in the
+  library for the measurement work (sweeps, calibration) but are not drawn.
   **The live-tuned model (owner-approved 2026-12-12).** The pattern is split per band into four
   parts, each normalised as before so that their plain sum is today's `F_b`: the **left** and the
   **right** speaker's direct sound, the **room sound** (the reverberant term `4/R_b`, even over the

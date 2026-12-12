@@ -5,8 +5,7 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
-import { SOUND, sensorLevel, mapResidual } from "./lib/sound.js";
-const SOUND_SPL = SOUND.spl;
+import { SOUND, sensorLevel } from "./lib/sound.js";
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -3896,39 +3895,6 @@ test("sound maps: a space with an audio sensor shows through to the field's canv
   window.localStorage.clear();
 });
 
-test("sound maps: a frame fits the model to every sensor of the space; a silent sensor leaves no NaN colour", async () => {
-  window.localStorage.clear();
-  const hass = mapsHass();
-  for (const [id, dB] of [["a", "-50"], ["b", "-44"]]) {
-    hass.entities[`sensor.${id}_spectrum`] = { entity_id: `sensor.${id}_spectrum`, device_id: `d_${id}` };
-    hass.states[`sensor.${id}_spectrum`] = { state: Array(31).fill(dB).join(","), attributes: {}, last_updated: new Date().toISOString() };
-    hass.devices[`d_${id}`] = { id: `d_${id}`, name: "Audio sensor" };
-  }
-  const plan = planOf([{ ...pt("d_a", 1, 3), category: "media" }, { ...pt("d_b", 4, 3), category: "media" }]);
-  plan.floors[0].speakers = [{ x: 1.5, y: 0.5 }, { x: 3.5, y: 0.5 }];
-  const card = await make({ plan, layers: ["media"] }, hass);
-  await settle();
-  click($(card, '.bar [data-map="spl"]'));
-  await settle();
-  // A test DOM has no 2D context: a stub lets the frame through.
-  const noop = () => {};
-  card._soundLayer.getContext = () => ({ setTransform: noop, clearRect: noop, save: noop, restore: noop, clip: noop, drawImage: noop });
-  card._soundReadings();
-  card._paintSound(SOUND_SPL, "spl", 40);
-  const [room] = card._sound.rooms;
-  assert.equal(room.energies.filter(Boolean).length, 2, "both sensors in the fit");
-  const inside = [...room.levels].filter((v, k) => room.grid.inside[k]);
-  assert.ok(inside.every(Number.isFinite));
-  assert.ok(Math.max(...inside) - Math.min(...inside) > 1, "the field is not flat");
-  // Silence: no level, transparent cells, never a colour from NaN.
-  room.energies = room.energies.map(() => null);
-  room.targets = room.targets.map(() => new Float64Array(31));
-  card._paintSound(SOUND_SPL, "spl", 40);
-  assert.ok([...room.levels].every(Number.isNaN));
-  for (let k = 0; k < room.levels.length; k++) assert.equal(room.image.data[k * 4 + 3], 0);
-  window.localStorage.clear();
-});
-
 // ---- Amendment 8: every sensor of the space, the Band map, markers and legend ---------------------
 
 // Audio-sensor boards (fictional): a spectrum each, flat at its dBFS, reported just now.
@@ -3952,6 +3918,27 @@ function frameOf(card, cls = "spl") {
   card._paintSound(SOUND[cls], cls);
 }
 
+test("sound maps: a frame paints each sensor's zone; silence leaves no colour", async () => {
+  window.localStorage.clear();
+  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
+  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
+  await settle();
+  click($(card, '.bar [data-map="spl"]'));
+  await settle();
+  frameOf(card, "spl");
+  const [room] = card._sound.rooms;
+  assert.equal(room.energies.filter(Boolean).length, 2, "both sensors drawn");
+  const inside = [...room.blend.value].filter((v, k) => room.grid.inside[k]);
+  assert.ok(inside.every(Number.isFinite));
+  assert.ok(Math.max(...inside) - Math.min(...inside) > 5, "each zone its sensor's level, 6 dB apart");
+  // Silence: no level, transparent cells, never a colour from NaN.
+  room.targets = room.targets.map(() => new Float64Array(31));
+  card._paintSound(SOUND.spl, "spl");
+  assert.ok([...room.blend.value].every(Number.isNaN));
+  for (let k = 0; k < room.blend.value.length; k++) assert.equal(room.image.data[k * 4 + 3], 0);
+  window.localStorage.clear();
+});
+
 test("sound maps: every placed audio sensor of an open space feeds one field", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 7, 3)]);
@@ -3963,9 +3950,8 @@ test("sound maps: every placed audio sensor of an open space feeds one field", a
   assert.equal(card._sound.rooms.length, 1, "one field");
   const [room] = card._sound.rooms;
   assert.deepEqual(room.sensors.map((s) => s.spectrum), ["sensor.a_spectrum", "sensor.b_spectrum", "sensor.c_spectrum"]);
-  assert.equal(room.grid.atSensors.length, 3 * 31, "the grid built with 3 sensors");
+  assert.equal(room.grid.ns, 3, "the zones of 3 sensors");
   assert.equal(room.energies.filter(Boolean).length, 3);
-  assert.equal(room.fit.used, 3);
   assert.equal(card.shadowRoot.querySelectorAll('polygon.room.sounding').length, 2);
   window.localStorage.clear();
 });
@@ -3979,8 +3965,7 @@ test("sound maps: a sensor outside the space is not in its fit", async () => {
   frameOf(card);
   const living = card._sound.rooms.find((r) => r.indices.includes(0));
   assert.deepEqual(living.sensors.map((s) => s.spectrum), ["sensor.a_spectrum", "sensor.b_spectrum"]);
-  assert.equal(living.grid.atSensors.length, 2 * 31);
-  assert.equal(living.fit.used, 2);
+  assert.equal(living.grid.ns, 2);
   assert.ok(!card._sound.rooms.some((r) => r.sensors.some((s) => s.spectrum === "sensor.d_spectrum")), "off the plan's rooms: no space");
   // A board that left the plan takes its 10 s window with it.
   assert.ok(card._soundWindows.has("sensor.c_spectrum"));
@@ -3991,22 +3976,21 @@ test("sound maps: a sensor outside the space is not in its fit", async () => {
   window.localStorage.clear();
 });
 
-test("sound maps: no speakers: the measured points and a hint, no canvas field", async () => {
+test("sound maps: zones need no speakers: the field is drawn, the kitchen hatched", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3)]);
   const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44]]));
   await settle();
   frameOf(card);
   const [room] = card._sound.rooms;
-  assert.equal(room.grid, null);
-  assert.equal(card._soundLayer.hidden, true, "no canvas field");
-  assert.equal($(card, "polygon.room.sounding"), null);
+  assert.ok(room.grid);
+  assert.equal(card._soundLayer.hidden, false, "a canvas field");
+  assert.ok($(card, "polygon.room.sounding"));
   assert.equal(card.shadowRoot.querySelectorAll(".heat.sound .no-sensor").length, 1, "only the kitchen is hatched");
-  assert.ok($(card, ".bar .legend").textContent.includes(EN("card.floorplan.maps.place_speakers")));
-  assert.match(lines(card, "d_a")[0][0], /^\d+ dB$/, "the reading, no residual without a model");
+  assert.ok(!$(card, ".bar .legend").textContent.includes(EN("card.floorplan.maps.place_speakers")));
+  assert.match(lines(card, "d_a")[0][0], /^\d+ dB$/, "the reading alone");
   window.localStorage.clear();
 });
-
 test("sound maps: Live follows the last second, on every sound map, remembered", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3)]);
@@ -4057,57 +4041,6 @@ test("sound maps: the Band map offers ten octaves, 125 Hz by default, remembered
   de.hass = { ...de._hass, language: "de", locale: { language: "de" } };
   await settle();
   assert.equal($(de, '.bar [data-octave="0"]').textContent, "31,5 Hz");
-  window.localStorage.clear();
-});
-
-test("sound maps: a sensor far off the others is greyed and named in the legend", async () => {
-  window.localStorage.clear();
-  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5), audioPt("d", 2.5, 4)]);
-  plan.floors[0].speakers = TWO_SPEAKERS;
-  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -50], ["c", -50], ["d", -25]]));
-  await settle();
-  frameOf(card, "spl");
-  assert.ok(markerOf(card, "d_d").classList.contains("off-fit"), "the odd one out is greyed");
-  assert.ok(!markerOf(card, "d_a").classList.contains("off-fit"));
-  assert.match(lines(card, "d_d")[0][0], /^\d+ dB · \+\d/, "it still shows its reading and how far off it is");
-  const text = $(card, ".bar .legend .live").textContent;
-  assert.ok(text.includes(EN("card.floorplan.maps.left_out").replace("{n}", "1")), text);
-  window.localStorage.clear();
-});
-
-test("sound maps: the field is the fitted model alone, no halo around a sensor that disagrees", async () => {
-  window.localStorage.clear();
-  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
-  plan.floors[0].speakers = TWO_SPEAKERS;
-  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44], ["c", -47]]));
-  await settle();
-  frameOf(card, "spl");
-  const [room] = card._sound.rooms;
-  assert.ok(room.fit.residualDb.some((r) => Math.abs(r) > 0.5), "the sensors do disagree with the model");
-  assert.ok(room.corr.db.every((v) => v === 0), "no local correction");
-  const alphas = new Set(room.image.data.filter((_, i) => i % 4 === 3 && room.image.data[i] > 0));
-  assert.equal(alphas.size, 1, "one opacity over the whole space");
-  window.localStorage.clear();
-});
-
-test("sound maps: the sensors tune the model's parts, slowly, and the legend shows the balance", async () => {
-  window.localStorage.clear();
-  const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
-  plan.floors[0].speakers = TWO_SPEAKERS;
-  const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -44], ["c", -47]]));
-  await settle();
-  frameOf(card, "spl");
-  const [room] = card._sound.rooms;
-  assert.equal(room.shape.length, 30, "ten octaves, three gains each");
-  assert.ok(room.view.pattern !== room.grid.pattern, "the field is drawn from the tuned pattern");
-  const text = $(card, ".bar .legend .live").textContent;
-  assert.match(text, /L\/R [+\u2212]?\d+[.,]\d dB/, text);
-  // Within the second the gains are not refitted: a new reading moves the level, not the shape.
-  const before = Float32Array.from(room.shape);
-  card._hass.states["sensor.a_spectrum"] = { ...card._hass.states["sensor.a_spectrum"],
-    state: Array.from({ length: 31 }, () => -30).join(","), last_updated: new Date().toISOString() };
-  frameOf(card, "spl");
-  assert.deepEqual([...room.shape], [...before]);
   window.localStorage.clear();
 });
 
@@ -4165,33 +4098,18 @@ test("sound maps: each audio sensor carries ten live octave bars", async () => {
   window.localStorage.clear();
 });
 
-test("sound maps: the legend shows the fit and the regime", async () => {
+test("sound maps: the legend says estimated while a board is uncalibrated, nothing about a model", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
-  plan.floors[0].speakers = TWO_SPEAKERS;
   const card = await make({ plan, layers: ["media"] }, audioHass([["a", -50], ["b", -40], ["c", -47]]));
   await settle();
   click($(card, '.bar [data-map="band"]'));
   await settle();
   frameOf(card, "band");
-  const text = $(card, ".bar .legend .live").textContent;
-  const db = text.match(/±(\d+\.\d) dB/);
-  assert.ok(db && Number(db[1]) > 0, text);
-  assert.ok(text.includes(EN("card.floorplan.maps.fit_rms").replace("{db}", db[1])), text);
-  assert.ok(text.includes(EN("card.floorplan.maps.regime_modal")), "125 Hz is modal");
-  assert.ok(text.includes(EN("card.floorplan.maps.estimated")), "no board is calibrated");
-  click($(card, '.bar [data-octave="5"]'));
-  await settle();
-  frameOf(card, "band");
-  assert.ok($(card, ".bar .legend .live").textContent.includes(EN("card.floorplan.maps.regime_statistical")), "1 kHz");
-  click($(card, '.bar [data-map="spl"]'));
-  await settle();
-  frameOf(card, "spl");
-  assert.ok(!$(card, ".bar .legend .live").textContent.includes(EN("card.floorplan.maps.regime_statistical")), "the regime on the Band map only");
+  assert.equal($(card, ".bar .legend .live").textContent, EN("card.floorplan.maps.estimated"));
   window.localStorage.clear();
 });
-
-test("sound maps: a sensor's marker shows its reading and its residual; a stale one is greyed without", async () => {
+test("sound maps: a sensor's marker shows its reading; a stale one is greyed without", async () => {
   window.localStorage.clear();
   const plan = planOf([audioPt("a", 1, 3), audioPt("b", 4, 3), audioPt("c", 2.5, 1.5)]);
   plan.floors[0].speakers = TWO_SPEAKERS;
@@ -4202,9 +4120,7 @@ test("sound maps: a sensor's marker shows its reading and its residual; a stale 
   const [room] = card._sound.rooms;
   const i = room.sensors.findIndex((s) => s.spectrum === "sensor.b_spectrum");
   const level = Math.round(sensorLevel(room.energies[i], SOUND.spl.weights));
-  const r = mapResidual(room.view, room.fit, i, room.energies[i], SOUND.spl.weights);   // against the tuned model
-  const want = `${level} dB · ${r < 0 ? "−" : "+"}${Math.abs(r).toFixed(1)}`;
-  assert.match(want, /^\d+ dB · [+−]\d+\.\d$/);
+  const want = `${level} dB`;
   assert.equal($(card, 'g.marker[data-key="d_b"] text.value').textContent, want);
   // The marker drawn again (another render) keeps it.
   card._render();
@@ -4252,7 +4168,7 @@ test("sound maps: every board at its floor (−120 dBFS) is silence: no level, n
     frameOf(card, cls);
     const [room] = card._sound.rooms;
     assert.ok($(card, ".bar .legend .live").textContent.includes(EN("card.floorplan.maps.no_level")), cls);
-    assert.ok([...room.levels].every(Number.isNaN), `${cls}: NaN cells`);
+    assert.ok([...room.blend.value].every(Number.isNaN), `${cls}: NaN cells`);
   }
   window.localStorage.clear();
 });

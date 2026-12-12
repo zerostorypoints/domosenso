@@ -103,17 +103,14 @@ back to Home Assistant by `domosenso floorplan pull | push`.
   across its wall. Stored as `openings` on the floor.
 - **Sound maps** (SPEC-028 Amendment 8): with Audio and media shown alone, a room (or open space)
   with a placed audio sensor gets live maps: **Sound level** (dB SPL), **Loudness** (dB(A)),
-  **Room effect** (each spot against the space's average), **Bass** (the same up to 160 Hz) and
-  **Band** (one octave, 31.5 Hz to 16 kHz, chosen beside the map; 125 Hz by default). The sensors
-  only measure: the floor's `speakers` are the sources of a room model (modes of a box around the
-  space for the bass, forward-beaming direct sound plus reverberation above), fitted to **every**
-  audio sensor of the space at once; what the model misses at a sensor (its residual) is spread
-  around it, and the field fades where no sensor is near. Each sensor's marker shows its reading
-  on the map and its residual (`68 dB · +2.1`); one that has not reported for 5 s is greyed. The
-  legend gives the fit (`fit ±2.1 dB`, the RMS residual, with two sensors or more), on the Band
-  map whether the octave is modal, blend or statistical, and "estimated SPL" while a board has no
-  calibrated offset. Without speakers on the floor there is no field: the sensors' readings and a
-  hint to place the speakers. See [Sound maps: speakers, heights, calibration](#sound-maps-speakers-heights-calibration).
+  **Room effect** (each spot against the space's average), **Bass** (the same up to 160 Hz),
+  **Band** (one octave, 31.5 Hz to 16 kHz, chosen beside the map; 125 Hz by default) and **Tone**
+  (bass, mids and treble as red, green and blue; grey where the balance is the space's). The map
+  draws **zones**: each spot takes its nearest sensor's live value, the edges blended, and a spot
+  far from every sensor fades. Nothing is modelled: what you see is what the sensors hear. Each
+  sensor's marker shows its reading (`68 dB`) and ten live octave bars; one that has not reported
+  for 5 s is greyed. **Live** follows the last second instead of ten. The legend says "estimated
+  SPL" while a board has no calibrated offset. See [Sound maps: speakers, heights, calibration](#sound-maps-speakers-heights-calibration).
 - Zoom with the wheel, two fingers, or the + / − / fit buttons; drag the background to pan. Nothing
   else reacts to a tap, so the card can sit on a wall tablet (the Ramka embeds it with `edit: false`);
   a tap on a room only tells a host page which room it was (`room-tap`, below).
@@ -532,7 +529,8 @@ with `floorplan push` (`push --plan` lists them as `sound change <floor>`):
 
 - **Speakers:** on the floor, `"speakers": [{"x": 1.5, "y": 0.4}, {"x": 3.5, "y": 0.4}]`, in metres
   like the points: the acoustic centre of each loudspeaker (a subwoofer counts as one). They face
-  the centre of the room they stand in. Without them the space has no field.
+  the centre of the room they stand in. The zones do not need them; the library's room model
+  (kept for measurements) does.
 - **Ceiling:** on the floor, `"ceiling": 2.5` (metres; 2.6 when left out). It sets the vertical
   modes and the room's volume.
 - **Heights:** on an audio sensor's point, `"z": 1.2` (metres above the floor; 0.8 when left out).
@@ -561,7 +559,7 @@ where the plan puts it.
   non-goals).
 - A corner added on a wall shared with another room belongs to that room only: dragging it off the
   wall opens a gap the neighbour does not follow.
-- The sound maps' bass is a box model: an L-shaped room, furniture and doors move the real peaks and
-  nulls. RT60 is assumed (0.45 s mid-band; `sound_rt60` changes it).
+- The sound maps show the sensors' zones, not the sound between them: a spot between two sensors is
+  a blend of theirs. `sound_rt60` is accepted but only the library's room model reads it.
 - Pinch zoom has no automated test (the test DOM has no multi-touch) and has not been tried on a
   device yet; the tests cover the wheel and the buttons.
