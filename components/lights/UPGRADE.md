@@ -20,11 +20,13 @@ loads, and the log says `'temperature_kelvin' is an invalid option for 'template
 
 - **On Home Assistant 2026.12 or newer:** `domosenso update lights`, then stage and deploy as usual.
   After the template entities reload the repairs are gone.
-- **On an older Home Assistant: stay on lights 0.5.1.** Nothing in the tools stops the
-  update: `domosenso update` does not read `ha_min`, and `domosenso deploy` does not count this
-  error of `check_config`. Leave lights out of the update, or name the version:
-  `domosenso update lights --to 0.5.1`. Update Home Assistant first, then lights. 0.5.1 keeps working
-  on 2026.12, with the repairs, until 2027.6.0.
+- **On an older Home Assistant: stay on lights 0.5.1.** A `domosenso` command from 2026-12-13 on
+  (SPEC-081) stops this: `update` prints `requires-ha lights 2026.12`, `deploy --plan` adds the target's version, and
+  `deploy --apply` ends `FAIL Home Assistant too old: lights` before it copies anything. An older
+  command does not read `ha_min` and deploys the lights without the room lights, so update the command
+  first. Leave lights out of the update, or name the version: `domosenso update lights --to 0.5.1`.
+  Update Home Assistant first, then lights. 0.5.1 keeps working on 2026.12, with the repairs, until
+  2027.6.0.
 - **Going back** to a Home Assistant older than 2026.12: return to lights 0.5.1 first.
 
 ## 0.5.1 (2026-11-21): lit readings stay out of the ambient median
