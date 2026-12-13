@@ -36,8 +36,19 @@ A view is **available** only when it has something to show: Lyrics when the trac
 Vinyl when the source is a turntable input, Sound and Lyrics only while something plays; Room and
 Listening always; Now playing always (its idle clock when nothing plays). Rotation steps through
 the views that are on and available, in the order above. Without rotation the chosen view shows if
-available, else Now playing. Views cross-fade (1.2 s). The colour scheme, grain and corner
+available, else Now playing. With nothing playing the clock and the statistics take turns even with
+rotation off (the maintainer, 2026-12-13): Now playing's clock, Room and Listening (and Vinyl when
+available), at the rotation period; the Sound map stays out of that idle round (live sound, and it keeps
+every board fast) unless rotation is on or it is the chosen view. A swipe then moves on without setting
+the view helper. Views cross-fade (1.2 s). The colour scheme, grain and corner
 correction of SPEC-065 apply to every view.
+
+**Genres** (the maintainer, 2026-12-13), after Listening, with `genre_lookup` only: this week's hours
+per genre from `sensor.<prefix>_genre_hours`, the names as MusicBrainz gives them (no families: a genre
+heard for the first time shows under its own name), the largest first, six rows at most (the rest one
+"Other (n)" row); on the left how many genres this week, under it all time in one line. Available while
+the sensor has hours; a new week with nothing yet shows all time and says so. It takes part in the idle
+round. Its switch `input_boolean.<prefix>_view_genres`, option "Genres", Pocket chip "Genres".
 
 The card's dashboard shows `custom:media-screen-deck`, which holds the unchanged
 `media-screen-card` and the views; the settings page gains the view, the six switches, rotation
@@ -64,10 +75,15 @@ and its interval.
 ### Lyrics
 
 Time-synced lyrics from LRCLIB (`/api/get` by title, artist, album, duration ±2 s; CORS open, so the
-card asks directly; cached per track). The current line large (serif), the previous above and the
-next below, quieter; the line changes with the player's position (`media_position` +
-`media_position_updated_at`). Plain lyrics scroll slowly with the track's progress; instrumental or
-not found: the view is not available. Variant (`lyrics_style`, later a helper): only the current
+card asks directly; cached per track). The current line large (serif) and the next below, quieter; no previous line (2026-12-13,
+the maintainer: read from across the room, so the sung line is 124 px at 720 px high, 100 px past
+50 characters, 76 px past 90, up to five lines; the next line 60 px); the line changes with the player's position (`media_position` +
+`media_position_updated_at`). No timed lyrics from `/api/get`: `/api/search` by title and artist,
+the timed result nearest the track's length within 3 s (another album, a length a few seconds off).
+Plain lyrics only: they move with the track's progress, but no line is lit as the sung one (both
+the size of the quiet line) and a quiet note says the place is a guess ("Lyrics without
+timing: roughly here"; 2026-12-13, the maintainer: the lyrics "do not always follow"). Instrumental
+or not found: the view is not available. Variant (`lyrics_style`, later a helper): only the current
 line, for background listening. Translation (Spotify made it worldwide in Feb 2026) is a later
 step: once per track, original above, translation below.
 
@@ -349,3 +365,21 @@ switch and the three helpers. Swipe and the knob reach it as any view.
   flag is on and back to `normal` 10 s after. No audio-sensor, no flag: nothing is called.
 - On Live the strip's bars show the newest frame: a louder band at once, a quieter one falling at
   12 dB a second, never under the newest frame; Live off keeps the 10 s mean.
+- The drawn bars ease to that target frame by frame: a rise with a 60 ms time constant, a fall with
+  150 ms, the scale's top (the loudest band) with 400 ms up and 2 s down, so one band jumping does
+  not rescale the others in one frame.
+
+## Amendment 3 (2026-12-12): the Sound map view on Live, in the screen's colours
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12, on the
+  prototype of SPEC-028 Amendment 11: the left strip "is clean and very readable" and stays as it is;
+  the map follows the screen's design system (its colours and fonts).
+- `input_select.<prefix>_sound_map` gains **Live** (id `live`, additive, last). Pocket's Map chips gain
+  it (translated); Octave stays hidden unless Band.
+- On Live the deck passes the card `sound_colors` from its own palette (SPEC-065 `harvest`): `ink`,
+  `ink2`, `ink3` the text colours, `high` the accent (`--tint`), `low` the cover's second colour
+  (`--fill`) or, with one hue, `ink3`; `fill` and `fill_alpha` the screen's; `field` the background.
+  A new cover sets them again (no new card).
+- The strip is unchanged: on Live it shows the newest frame as Amendment 2's Live does; the quiet line
+  reads the map's name ("Live", "Na żywo").
+- Tests: the deck's `sound_colors` from a palette; the option renders; Pocket's chip.

@@ -31,6 +31,27 @@ export function lrclibUrl({ title, artist, album, duration }) {
   return `https://lrclib.net/api/get?${q}`;
 }
 
+/** LRCLIB's search by title and artist: the exact lookup misses timed lyrics filed under another album
+ *  or a length a few seconds off. */
+export function lrclibSearchUrl({ title, artist }) {
+  if (!title || !artist) return null;
+  return `https://lrclib.net/api/search?${new URLSearchParams({ track_name: title, artist_name: artist })}`;
+}
+
+/** From a search's results, the timed lyrics whose length is nearest the track's, within 3 s (any
+ *  length when the track has none); null when nothing fits. */
+export function pickSynced(results, duration) {
+  if (!Array.isArray(results)) return null;
+  const d = Number(duration), timed = results.filter((r) => r?.syncedLyrics);
+  if (!(d > 0)) return timed[0] ?? null;
+  let best = null;
+  for (const r of timed) {
+    const off = Math.abs(Number(r.duration) - d);
+    if (off <= 3 && (!best || off < best.off)) best = { r, off };
+  }
+  return best?.r ?? null;
+}
+
 /** The position (s) now, from a media player's attributes; null when it reports none. */
 export function positionNow(attrs, state, nowMs) {
   const pos = Number(attrs?.media_position);

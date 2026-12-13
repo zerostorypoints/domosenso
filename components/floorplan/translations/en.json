@@ -154,6 +154,7 @@
         "tone_treble": "treble",
         "shape": "L/R {lr} dB · direct {direct} dB",
         "live": "Live",
+        "live_legend": "the room's bass through a room model, levels from every audio sensor of the space; the speakers' mids and treble; each sensor's own level",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
         "fit_rms": "fit ±{db} dB",

@@ -64,6 +64,14 @@ inputs:
   floorplan_area: {type: string, default: null, example: living_room}
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
+  # A pale panel: the whole screen's saturation and contrast in % (a CSS filter on the deck); 100 is as drawn.
+  colour_saturation: {type: int, default: 100, example: 130}
+  colour_contrast: {type: int, default: 100, example: 108}
+  # Washed-out midtones: a tone curve on every colour channel, the exponent in % (130 darkens midtones and shadows,
+  # black and white stay); 100 is as drawn.
+  colour_gamma: {type: int, default: 100, example: 130}
+  # The text's greys: cover leans them to the cover's hue; neutral keeps them plain grey (the rest still follows the cover).
+  text_tint: {type: "cover | neutral", default: cover, example: neutral}
 
 assistant:
   version: 1
@@ -93,7 +101,7 @@ provides:
     - {id: "input_number.<prefix>_corner", stability: stable, note: "0-100 %: darkens one corner against an uneven backlight"}
     - {id: "input_boolean.<prefix>_grain", stability: stable, note: "a still paper grain over the background"}
     - {id: "input_select.<prefix>_view", stability: additive-only, note: "SPEC-067 prototype: Now playing | Lyrics | Room | Sound | Listening | Sound map (with floorplan_area) | Vinyl"}
-    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, sound_map with floorplan_area, vinyl)"}
+    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, listening, genres with genre_lookup, sound_map with floorplan_area, vinyl)"}
     - {id: "input_select.<prefix>_sound_map", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: Room effect | Sound level | Loudness | Bass | Band | Tone"}
     - {id: "input_select.<prefix>_sound_octave", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: the Band map's octave, 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz"}
     - {id: "input_boolean.<prefix>_sound_live", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: the sound map follows the last second"}

@@ -204,3 +204,11 @@ test("scheme: Light turns the screen light; Auto follows the sun; Dark is black 
   assert.equal(el.scheme, "light", "the deck reads it");
   el.remove();
 });
+
+test("text_tint neutral: the look the cover's colours are harvested with asks for neutral text", async () => {
+  const plain = await card();
+  const neutral = await card({}, { text_tint: "neutral" });
+  const got = [plain._look.neutralText, neutral._look.neutralText];
+  plain.remove(); neutral.remove();
+  assert.deepEqual(got, [false, true]);
+});
