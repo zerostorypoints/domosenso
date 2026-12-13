@@ -120,6 +120,10 @@ audio_spectrum:
     name: Sample rate error
   onsets:
     name: Onsets
+  # The low thirds finer (SPEC-082 section 1a): 20-160 Hz from a 6 kHz path with 1.46 Hz bins, the
+  # rest as Spectrum; the mean of each second, once a second. The octaves' 31.5-125 Hz come from it.
+  spectrum_fine:
+    name: Spectrum fine
   # The live path (SPEC-084): with a gateway, every frame also goes out by ESP-NOW from the worker,
   # before Home Assistant hears of it. Empty: nothing is sent and the sensor does not exist.
   live_gateway: ${live_gateway}

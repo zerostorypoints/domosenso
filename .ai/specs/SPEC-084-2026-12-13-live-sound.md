@@ -91,9 +91,9 @@ The grid unit is fixed: it does not change when a later firmware halves the hop.
 | type | content | rate | size | relay policy | latency class |
 |---|---|---|---|---|---|
 | 1 live | above | every hop (~23/s) | 66 B | newest per board | critical: sent first |
-| 2 bass | SPEC-082, typed-frames amendment, type 2 | ~12/s | ~365 B (one ESP-NOW v2 packet) | newest per board; the client groups the boards' frames by grid step | bulk |
-| 3 decay | SPEC-082, typed-frames amendment, type 3 | rare events | < 100 B | **kept**: a queue of 32 per board, by seq | bulk |
-| 4 levels | SPEC-082, typed-frames amendment, type 4 | 1/s | < 64 B | newest per board | bulk |
+| 2 bass | SPEC-082, typed-frames amendment, type 2 | ~12/s | 369 B (payload 350 B; one ESP-NOW v2 packet) | newest per board; the client groups the boards' frames by grid step | bulk |
+| 3 decay | SPEC-082, typed-frames amendment, type 3 | rare events | 35 B (payload 16 B) | **kept**: a queue of 32 per board, by seq | bulk |
+| 4 levels | SPEC-082, typed-frames amendment, type 4 | 1/s | 41 B (payload 22 B) | newest per board | bulk |
 
 This spec owns the header, the type numbers and the relay policy; the payloads of types 2–4 belong
 to SPEC-082. The relay passes types 2–4 through unparsed except their type and grid; it computes

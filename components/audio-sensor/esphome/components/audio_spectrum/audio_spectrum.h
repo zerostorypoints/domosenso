@@ -2,7 +2,9 @@
 
 #ifdef USE_ESP32
 
+#include "bass_frame.h"
 #include "clock_fit.h"
+#include "decimator.h"
 #include "frame_grid.h"
 #include "live_frame.h"
 #include "onsets.h"
@@ -46,6 +48,8 @@ class AudioSpectrumComponent : public Component {
   void set_clock_sensor(text_sensor::TextSensor *sensor) { this->clock_sensor_ = sensor; }
   void set_rate_error_sensor(sensor::Sensor *sensor) { this->rate_error_sensor_ = sensor; }
   void set_onsets_sensor(text_sensor::TextSensor *sensor) { this->onsets_sensor_ = sensor; }
+  // SPEC-082 section 1a: thirds 0-9 from the decimated fine path, 10-30 from the 48 kHz path.
+  void set_spectrum_fine_sensor(text_sensor::TextSensor *sensor) { this->spectrum_fine_sensor_ = sensor; }
   // The live path (SPEC-084): every frame also goes out by ESP-NOW, unicast to this MAC. Not set:
   // no ESP-NOW at all.
   void set_live_gateway(const std::array<uint8_t, 6> &mac) {
@@ -63,6 +67,11 @@ class AudioSpectrumComponent : public Component {
   void advance_(int64_t samples);
   void process_frame_(int64_t grid);
   void process_onsets_(int64_t grid, float onset_flux[bands::NUM_ONSET_BANDS]);
+  // The fine path (SPEC-082 section 1a, Amendment 3 type 2): every new sample through the
+  // decimator; on every 4th grid step the long FFT, type 2 and the fine thirds.
+  void feed_fine_(const int16_t *samples, size_t count);
+  void process_fine_(int64_t steps);
+  void publish_fine_(uint32_t now);
   void update_clock_(uint32_t now);
   void publish_clock_state_(const char *state);
   void publish_fast_(uint32_t now);
@@ -83,6 +92,7 @@ class AudioSpectrumComponent : public Component {
   sensor::Sensor *rate_error_sensor_{nullptr};
   text_sensor::TextSensor *onsets_sensor_{nullptr};
   sensor::Sensor *live_frames_sensor_{nullptr};
+  text_sensor::TextSensor *spectrum_fine_sensor_{nullptr};
 
   // The live path. loop() brings ESP-NOW up and re-adds the peer after a roam; the worker sends.
   std::array<uint8_t, 6> live_gateway_{};
@@ -93,7 +103,8 @@ class AudioSpectrumComponent : public Component {
   std::atomic<bool> live_ready_{false};
   std::atomic<uint32_t> live_sent_{0};    // since the last slow publish
   std::atomic<uint32_t> live_refused_{0};
-  uint16_t live_seq_type1_{0};       // the worker's own
+  uint16_t live_seq_type1_{0};       // the worker's own; seq counts per type (SPEC-084 section 1)
+  uint16_t live_seq_type2_{0};
 
   std::unique_ptr<ring_buffer::RingBuffer> ring_buffer_;
   std::unique_ptr<bands::BandMap> band_map_;
@@ -108,6 +119,18 @@ class AudioSpectrumComponent : public Component {
   float *onset_window_{nullptr};  // Hann, ONSET_FFT
   std::unique_ptr<bands::OnsetDetector> onsets_;
   int64_t end_index_{0};          // samples the frames have taken in (the worker's own)
+  bands::SampleClock worker_clock_;  // the worker's copy of clock_ for the frame in hand
+
+  // The fine path, the worker's own. Runs when something takes it: a gateway, Spectrum fine or the
+  // octaves (their 31.5-125 Hz thirds come from it).
+  bool fine_enabled_{false};
+  bands::Decimator8 decimator_;
+  float *dec_out_{nullptr};       // PSRAM, one push's outputs (at most FFT_SIZE / 8 + 1)
+  float *dec_ring_{nullptr};      // PSRAM, the newest BASS_FFT decimated samples; dec_pos_ = oldest
+  size_t dec_pos_{0};
+  int64_t dec_count_{0};          // decimated samples since boot; sample m stands for input_index(m)
+  uint32_t unclocked_frames_{0};
+  std::unique_ptr<bands::BandMap> fine_map_;
 
   // The shared time line (SPEC-082 Amendment 2). The microphone task leaves its newest
   // (sample count, esp_timer) pair in callback_pair_; loop() fits both lines and hands the worker
@@ -143,6 +166,13 @@ class AudioSpectrumComponent : public Component {
   uint64_t busy_us_{0};
   int64_t latest_grid_{-1};       // the newest frame's grid index, -1 without a clock
   bands::OnsetPeaks onset_peaks_;
+  // Spectrum fine's period (fine thirds and 48 kHz thirds apart) and the octaves' fine thirds.
+  double fine_period_ms_[bands::FINE_BANDS]{};
+  uint32_t fine_period_frames_{0};
+  double main_period_ms_[bands::NUM_BANDS]{};
+  uint32_t main_period_frames_{0};
+  double fine_slow_ms_[bands::FINE_BANDS]{};
+  uint32_t fine_slow_frames_{0};
 
   // loop()'s own copies, so publishing happens outside the lock and allocates nothing.
   double fast_copy_[bands::NUM_BANDS]{};
@@ -153,6 +183,10 @@ class AudioSpectrumComponent : public Component {
   bands::OnsetPeaks onset_copy_;
   uint32_t last_fast_ms_{0};
   uint32_t last_slow_ms_{0};
+  uint32_t last_fine_ms_{0};
+  double fine_copy_[bands::FINE_BANDS]{};
+  double main_copy_[bands::NUM_BANDS]{};
+  double combined_[bands::NUM_BANDS]{};
 };
 
 }  // namespace esphome::audio_spectrum

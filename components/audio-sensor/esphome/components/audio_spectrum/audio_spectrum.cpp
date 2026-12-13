@@ -30,11 +30,16 @@ static constexpr size_t HOP = FFT_SIZE / 2;
 static_assert(bands::STEPS_PER_HOP * bands::ONSET_FFT == HOP, "onset blocks must tile one hop");
 static_assert(bands::NUM_BANDS == 31 && bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS == 16,
               "the live type 1 frame holds 31 bands and 4 x 4 onsets (SPEC-084)");
+// The fine path's long FFT reuses this transform's buffer, window and esp-dsp's one twiddle table.
+static_assert(FFT_SIZE == bands::BASS_FFT, "the fine path's FFT is the same size");
 // Bins 0..HALF of the real input's spectrum.
 static constexpr size_t HALF = FFT_SIZE / 2;
 // One second of int16 samples: room for the worker to fall a few frames behind without a gap.
 static constexpr size_t RING_BUFFER_BYTES = SAMPLE_RATE * sizeof(int16_t);
 static constexpr uint32_t SLOW_INTERVAL_MS = 60000;
+// Spectrum fine (SPEC-082 section 1a): the mean of this period, published once per period. 1 s is
+// one state a second per board; should the kiosk back up on it, 10 000 is the fallback.
+static constexpr uint32_t FINE_INTERVAL_MS = 1000;
 // The shared clock (SPEC-082 Amendment 2): a TSF pair every 100 ms, a sample pair every 200 ms,
 // the access point checked every second, the sample rate's error published every 10 s.
 static constexpr uint32_t TSF_PAIR_MS = 100;
@@ -61,8 +66,17 @@ void AudioSpectrumComponent::setup() {
   this->fft_ = alloc_psram<float>(2 * FFT_SIZE);
   this->fft_table_ = alloc_psram<float>(FFT_SIZE);
   this->onset_window_ = alloc_psram<float>(bands::ONSET_FFT);
+  // The fine path runs for whatever takes it: type 2, Spectrum fine, the 31.5-125 Hz octaves.
+  this->fine_enabled_ = this->live_enabled_ || this->spectrum_fine_sensor_ != nullptr ||
+                        this->octave_sensors_[0] != nullptr || this->octave_sensors_[1] != nullptr ||
+                        this->octave_sensors_[2] != nullptr;
+  if (this->fine_enabled_) {
+    this->dec_out_ = alloc_psram<float>(FFT_SIZE / bands::Decimator8::FACTOR + 1);
+    this->dec_ring_ = alloc_psram<float>(bands::BASS_FFT);
+  }
   if (this->ring_buffer_ == nullptr || this->samples_ == nullptr || this->window_ == nullptr ||
-      this->fft_ == nullptr || this->fft_table_ == nullptr || this->onset_window_ == nullptr) {
+      this->fft_ == nullptr || this->fft_table_ == nullptr || this->onset_window_ == nullptr ||
+      (this->fine_enabled_ && (this->dec_out_ == nullptr || this->dec_ring_ == nullptr))) {
     ESP_LOGE(TAG, "Could not allocate buffers");
     this->mark_failed();
     return;
@@ -82,6 +96,8 @@ void AudioSpectrumComponent::setup() {
   bands::hann(this->onset_window_, bands::ONSET_FFT);
   this->onsets_ = std::make_unique<bands::OnsetDetector>((float) SAMPLE_RATE);
   this->band_map_ = std::make_unique<bands::BandMap>(FFT_SIZE, (float) SAMPLE_RATE);
+  if (this->fine_enabled_)
+    this->fine_map_ = std::make_unique<bands::BandMap>(bands::BASS_FFT, (float) bands::BASS_RATE);
 
   // The microphone's task only copies; everything slow happens in the worker.
   // It also counts the samples it hands on and when: the sample clock's pairs. Only what was
@@ -105,6 +121,7 @@ void AudioSpectrumComponent::setup() {
   const uint32_t now = millis();
   this->last_fast_ms_ = now;
   this->last_slow_ms_ = now;
+  this->last_fine_ms_ = now;
 }
 
 void AudioSpectrumComponent::worker_task_(void *arg) { static_cast<AudioSpectrumComponent *>(arg)->worker_loop_(); }
@@ -119,6 +136,7 @@ void AudioSpectrumComponent::worker_loop_() {
       std::lock_guard<std::mutex> lock(this->mutex_);
       clock = this->clock_;
     }
+    this->worker_clock_ = clock;
     const bands::Step step = bands::next_step(clock, this->end_index_, grid, (int64_t) HOP);
     this->advance_(step.samples);
     grid = step.grid;
@@ -144,9 +162,12 @@ void AudioSpectrumComponent::advance_(int64_t samples) {
   for (int64_t skip = samples - (int64_t) take; skip > 0;) {
     const size_t chunk = skip < (int64_t) FFT_SIZE ? (size_t) skip : FFT_SIZE;
     read_exact(this->samples_, chunk);
+    this->feed_fine_(this->samples_, chunk);
     skip -= (int64_t) chunk;
   }
   read_exact(this->samples_ + keep, take);
+  // Every sample read, skipped ones too, so decimated sample m stays input_index(m) of this count.
+  this->feed_fine_(this->samples_ + keep, take);
   this->end_index_ += samples;
 }
 
@@ -204,6 +225,9 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
   // Type 1 leaves here, in the worker, before the Home Assistant path takes the frame (SPEC-084).
   if (this->live_enabled_)
     this->send_live_type1_(grid, frame_ms, &block_flux[0][0]);
+  // Then the long FFT on every 4th grid step: types 2-4 never ahead of type 1 (SPEC-084).
+  if (this->fine_enabled_)
+    this->process_fine_(bands::grid_steps(grid, (int64_t) HOP));
 
   const uint64_t busy = (uint64_t) (esp_timer_get_time() - start);
   std::lock_guard<std::mutex> lock(this->mutex_);
@@ -223,6 +247,92 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
   this->fast_frames_++;
   this->slow_frames_++;
   this->busy_us_ += busy;
+  if (this->spectrum_fine_sensor_ != nullptr) {
+    for (size_t i = 0; i < bands::NUM_BANDS; i++)
+      this->main_period_ms_[i] += frame_ms[i];
+    this->main_period_frames_++;
+  }
+}
+
+void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
+  if (!this->fine_enabled_)
+    return;
+  while (count > 0) {
+    const size_t chunk = count < FFT_SIZE ? count : FFT_SIZE;
+    size_t n = 0;
+    this->decimator_.push(samples, chunk, this->dec_out_, n);
+    for (size_t i = 0; i < n; i++) {
+      this->dec_ring_[this->dec_pos_] = this->dec_out_[i];
+      if (++this->dec_pos_ == bands::BASS_FFT)
+        this->dec_pos_ = 0;
+    }
+    this->dec_count_ += (int64_t) n;
+    samples += chunk;
+    count -= chunk;
+  }
+}
+
+// SPEC-082 Amendment 3, type 2, and section 1a: a 4096-point FFT of the newest 683 ms at 6 kHz,
+// on every 4th grid step (85 ms). steps: this frame's end in grid steps, -1 without a clock.
+void AudioSpectrumComponent::process_fine_(int64_t steps) {
+  if (steps < 0)
+    this->unclocked_frames_++;
+  if (!bands::bass_due(steps, this->unclocked_frames_) || this->dec_count_ < (int64_t) bands::BASS_FFT)
+    return;
+
+  // The ring oldest first (dec_pos_ is the oldest once full), Hann-windowed, into the 48 kHz
+  // path's buffer, free again now that type 1 is out.
+  float *const x = this->fft_;
+  const size_t n_tail = bands::BASS_FFT - this->dec_pos_;
+  for (size_t i = 0; i < n_tail; i++) {
+    x[2 * i] = this->dec_ring_[this->dec_pos_ + i] * this->window_[i];
+    x[2 * i + 1] = 0.0f;
+  }
+  for (size_t i = n_tail; i < bands::BASS_FFT; i++) {
+    x[2 * i] = this->dec_ring_[i - n_tail] * this->window_[i];
+    x[2 * i + 1] = 0.0f;
+  }
+  esp_err_t err = dsps_fft2r_fc32(x, bands::BASS_FFT);
+  if (err == ESP_OK)
+    err = dsps_bit_rev_fc32(x, bands::BASS_FFT);
+  if (err != ESP_OK) {
+    if (!this->fft_error_logged_) {
+      ESP_LOGE(TAG, "FFT failed: %d", err);
+      this->fft_error_logged_ = true;
+    }
+    return;
+  }
+
+  if (this->live_ready_.load()) {
+    float re[bands::BASS_BINS], im[bands::BASS_BINS];
+    for (size_t i = 0; i < bands::BASS_BINS; i++) {
+      re[i] = x[2 * (i + 1)];
+      im[i] = x[2 * (i + 1) + 1];
+    }
+    // Phases onto the grid instant the window starts on, the same TSF time on every board.
+    const bands::BassWindow w = bands::bass_window(
+        this->worker_clock_, steps, bands::Decimator8::input_index(this->dec_count_ - (int64_t) bands::BASS_FFT));
+    bands::shift_bins(re, im, bands::BASS_BINS, w.shift_us);
+    uint8_t frame[bands::LIVE_TYPE2];
+    const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+    bands::encode_live_header(frame, 2, this->live_seq_type2_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
+    const size_t len = bands::encode_bass(frame, re, im, w.tsf_us);
+    this->live_send_(frame, len);
+  }
+
+  // Section 1a: the fine thirds 0-9, for Spectrum fine and the 31.5-125 Hz octaves.
+  for (size_t k = 0; k <= bands::BASS_FFT / 2; k++) {
+    x[k] = x[2 * k] * x[2 * k] + x[2 * k + 1] * x[2 * k + 1];
+  }
+  double fine_ms[bands::NUM_BANDS] = {};
+  bands::accumulate_bands(x, *this->fine_map_, bands::BASS_FFT, fine_ms);
+  std::lock_guard<std::mutex> lock(this->mutex_);
+  for (size_t i = 0; i < bands::FINE_BANDS; i++) {
+    this->fine_period_ms_[i] += fine_ms[i];
+    this->fine_slow_ms_[i] += fine_ms[i];
+  }
+  this->fine_period_frames_++;
+  this->fine_slow_frames_++;
 }
 
 void AudioSpectrumComponent::loop() {
@@ -230,6 +340,7 @@ void AudioSpectrumComponent::loop() {
   this->update_clock_(now);
   this->update_live_();
   this->publish_fast_(now);
+  this->publish_fine_(now);
   if (now - this->last_slow_ms_ >= SLOW_INTERVAL_MS) {
     const uint32_t elapsed = now - this->last_slow_ms_;
     this->last_slow_ms_ = now;
@@ -474,8 +585,34 @@ void AudioSpectrumComponent::publish_fast_(uint32_t now) {
   this->spectrum_sensor_->publish_state(this->csv_, len);
 }
 
+// Spectrum fine: thirds 0-9 the fine path's mean of the period, 10-30 the 48 kHz path's.
+void AudioSpectrumComponent::publish_fine_(uint32_t now) {
+  if (this->spectrum_fine_sensor_ == nullptr || now - this->last_fine_ms_ < FINE_INTERVAL_MS)
+    return;
+  this->last_fine_ms_ = now;
+  uint32_t fine_frames, main_frames;
+  {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    std::memcpy(this->fine_copy_, this->fine_period_ms_, sizeof(this->fine_copy_));
+    std::memcpy(this->main_copy_, this->main_period_ms_, sizeof(this->main_copy_));
+    fine_frames = this->fine_period_frames_;
+    main_frames = this->main_period_frames_;
+    std::memset(this->fine_period_ms_, 0, sizeof(this->fine_period_ms_));
+    std::memset(this->main_period_ms_, 0, sizeof(this->main_period_ms_));
+    this->fine_period_frames_ = 0;
+    this->main_period_frames_ = 0;
+  }
+  // No frame (the microphone stopped): no publish, as for Spectrum.
+  if (!bands::combine_fine(this->fine_copy_, fine_frames, this->main_copy_, main_frames, this->combined_))
+    return;
+  for (size_t i = 0; i < bands::NUM_BANDS; i++)
+    this->dbfs_[i] = bands::to_dbfs(this->combined_[i]);
+  const size_t len = bands::format_csv(this->dbfs_, bands::NUM_BANDS, this->csv_, sizeof(this->csv_));
+  this->spectrum_fine_sensor_->publish_state(this->csv_, len);
+}
+
 void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
-  uint32_t frames;
+  uint32_t frames, fine_frames;
   uint64_t busy_us;
   {
     std::lock_guard<std::mutex> lock(this->mutex_);
@@ -483,16 +620,23 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
     std::memset(this->slow_ms_, 0, sizeof(this->slow_ms_));
     frames = this->slow_frames_;
     this->slow_frames_ = 0;
+    std::memcpy(this->fine_copy_, this->fine_slow_ms_, sizeof(this->fine_copy_));
+    std::memset(this->fine_slow_ms_, 0, sizeof(this->fine_slow_ms_));
+    fine_frames = this->fine_slow_frames_;
+    this->fine_slow_frames_ = 0;
     busy_us = this->busy_us_;
     this->busy_us_ = 0;
   }
-  double octave_ms[bands::NUM_OCTAVES];
-  bands::octaves_from_bands(this->slow_copy_, octave_ms);
+  // The minute's mean per third, 31.5-125 Hz octaves from the fine path's thirds (section 1a).
+  double octave_ms[bands::NUM_OCTAVES] = {};
+  const bool any = bands::combine_fine(this->fine_copy_, fine_frames, this->slow_copy_, frames, this->combined_);
+  if (any)
+    bands::octaves_from_bands(this->combined_, octave_ms);
   for (size_t j = 0; j < bands::NUM_OCTAVES; j++) {
     if (this->octave_sensors_[j] == nullptr)
       continue;
     // A minute without frames has no level; NAN says so instead of a -120 dB that looks real.
-    this->octave_sensors_[j]->publish_state(frames > 0 ? bands::to_dbfs(octave_ms[j] / frames) : NAN);
+    this->octave_sensors_[j]->publish_state(any ? bands::to_dbfs(octave_ms[j]) : NAN);
   }
   if (this->load_sensor_ != nullptr) {
     this->load_sensor_->publish_state((float) ((double) busy_us / ((double) elapsed_ms * 1000.0) * 100.0));
@@ -532,6 +676,12 @@ void AudioSpectrumComponent::dump_config() {
   LOG_TEXT_SENSOR("  ", "Clock", this->clock_sensor_);
   LOG_SENSOR("  ", "Sample rate error", this->rate_error_sensor_);
   LOG_TEXT_SENSOR("  ", "Onsets", this->onsets_sensor_);
+  if (this->fine_enabled_) {
+    ESP_LOGCONFIG(TAG, "  Fine path: 48 -> 6 kHz (%u taps), FFT %u, bins %.2f Hz, every %u grid steps",
+                  (unsigned) bands::Decimator8::TAPS, (unsigned) bands::BASS_FFT,
+                  bands::BASS_RATE / (double) bands::BASS_FFT, (unsigned) bands::BASS_EVERY_STEPS);
+  }
+  LOG_TEXT_SENSOR("  ", "Spectrum fine", this->spectrum_fine_sensor_);
   if (this->live_enabled_) {
     const uint8_t *mac = this->live_gateway_.data();
     ESP_LOGCONFIG(TAG, "  Live gateway: %02x:%02x:%02x:%02x:%02x:%02x (ESP-NOW, 24 Mbps)", mac[0], mac[1], mac[2],

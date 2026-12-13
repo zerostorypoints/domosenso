@@ -17,6 +17,7 @@ DEPENDENCIES = ["microphone"]
 AUTO_LOAD = ["sensor", "text_sensor", "ring_buffer"]
 
 CONF_SPECTRUM = "spectrum"
+CONF_SPECTRUM_FINE = "spectrum_fine"
 CONF_OCTAVES = "octaves"
 CONF_NAME_PREFIX = "name_prefix"
 CONF_LOAD = "load"
@@ -120,6 +121,9 @@ CONFIG_SCHEMA = cv.All(
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
             cv.Optional(CONF_ONSETS): text_sensor.text_sensor_schema(),
+            # SPEC-082 section 1a: 31 thirds every second, 20-160 Hz from the decimated fine path
+            # (bins 1.46 Hz), the rest from the 48 kHz path; each the mean of that second.
+            cv.Optional(CONF_SPECTRUM_FINE): text_sensor.text_sensor_schema(),
             # The live path (SPEC-084): every frame by ESP-NOW, unicast to this gateway's MAC.
             cv.Optional(CONF_LIVE_GATEWAY): _live_gateway,
             cv.Optional(CONF_LIVE_FRAMES_SENT): sensor.sensor_schema(
@@ -176,6 +180,8 @@ async def to_code(config):
         cg.add(var.set_rate_error_sensor(await sensor.new_sensor(config_)))
     if config_ := config.get(CONF_ONSETS):
         cg.add(var.set_onsets_sensor(await text_sensor.new_text_sensor(config_)))
+    if config_ := config.get(CONF_SPECTRUM_FINE):
+        cg.add(var.set_spectrum_fine_sensor(await text_sensor.new_text_sensor(config_)))
 
     if (gateway := config.get(CONF_LIVE_GATEWAY)) is not None:
         cg.add(var.set_live_gateway(cg.ArrayInitializer(*gateway.parts)))

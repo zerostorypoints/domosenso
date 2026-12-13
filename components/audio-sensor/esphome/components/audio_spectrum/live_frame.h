@@ -34,19 +34,27 @@ inline int64_t grid_steps(int64_t hop_grid, int64_t hop_samples) {
   return hop_grid * (hop_samples / 1024);
 }
 
-// Writes the 66-byte type 1 frame to out; returns its length. grid -1 = no clock.
-inline size_t encode_live_type1(uint8_t *out, uint16_t seq, int64_t grid, uint32_t send_tsf, uint8_t flags,
-                                const float dbfs[31], const float onsets[16]) {
+// Writes the 19-byte header of any type to out; returns its length. grid -1 = no clock. seq counts
+// per board and type (SPEC-084 section 1).
+inline size_t encode_live_header(uint8_t *out, uint8_t type, uint16_t seq, int64_t grid, uint32_t send_tsf,
+                                 uint8_t flags) {
   out[0] = 'D';
   out[1] = 'S';
   out[2] = 1;
-  out[3] = 1;
+  out[3] = type;
   out[4] = flags;
   out[5] = (uint8_t) seq;
   out[6] = (uint8_t) (seq >> 8);
   uint64_t g = (uint64_t) grid;
   for (int i = 0; i < 8; i++) out[7 + i] = (uint8_t) (g >> (8 * i));
   for (int i = 0; i < 4; i++) out[15 + i] = (uint8_t) (send_tsf >> (8 * i));
+  return LIVE_HEADER;
+}
+
+// Writes the 66-byte type 1 frame to out; returns its length. grid -1 = no clock.
+inline size_t encode_live_type1(uint8_t *out, uint16_t seq, int64_t grid, uint32_t send_tsf, uint8_t flags,
+                                const float dbfs[31], const float onsets[16]) {
+  encode_live_header(out, 1, seq, grid, send_tsf, flags);
   for (int i = 0; i < 31; i++) out[LIVE_HEADER + i] = dbfs_byte(dbfs[i]);
   for (int i = 0; i < 16; i++) out[LIVE_HEADER + 31 + i] = onset_byte(onsets[i]);
   return LIVE_TYPE1;

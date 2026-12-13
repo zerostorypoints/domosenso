@@ -4,6 +4,8 @@ built with the system C++ compiler.
 The headers have no ESPHome or IDF dependency, so the firmware's band edges, normalisation, octave
 sums and when a spectrum goes out are checked here without a board.
 """
+import json
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -51,3 +53,27 @@ def test_live_frame(tmp_path):
     # Also writes the shared vectors that the relay and the browser client decode.
     vectors = FIXTURES.parent / "live_frame" / "vectors.json"
     _build_and_run(tmp_path, FIXTURES / "test_live_frame.cpp", [vectors])
+
+
+@pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
+def test_decimator(tmp_path):
+    _build_and_run(tmp_path, FIXTURES / "test_decimator.cpp")
+
+
+@pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
+def test_bass_frame(tmp_path):
+    # Type 2 (SPEC-082 Amendment 3) and section 1a's fine thirds; also writes the shared type 2
+    # vectors that the room-modes card's parser decodes.
+    vectors = FIXTURES.parent / "live_frame" / "vectors_type2.json"
+    _build_and_run(tmp_path, FIXTURES / "test_bass_frame.cpp", [vectors])
+    frames = json.loads(vectors.read_text())
+    assert len(frames) == 3
+    for f in frames:
+        raw = bytes.fromhex(f["hex"])
+        assert len(raw) == 369 and raw[:4] == b"DS\x01\x02"
+        assert f["bins"] == 170 and len(f["mag"]) == 170 and len(f["phase"]) == 170
+        assert int.from_bytes(raw[19:27], "little") == f["window_tsf_us"]
+        assert int.from_bytes(raw[27:28], "little", signed=True) == f["ref_dbfs"]
+        for i in range(170):
+            assert f["mag"][i] == raw[29 + i] / 2
+            assert abs(f["phase"][i] - int.from_bytes(raw[199 + i:200 + i], "little", signed=True) * 2 * math.pi / 256) < 1e-12
