@@ -1,0 +1,280 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  PALETTES, fieldRaster, reliefPixels, paintRelief, windState, windStep, paintWind,
+  paintWater, waterLevel, WATER_IDLE, WATER_VERTEX, WATER_FRAGMENT, pickLook, reliefRamp,
+} from "./modes-looks.js";
+import { roomModes } from "./modes.js";
+import { ModeDrive } from "./modes-drive.js";
+
+// A 4 × 5 m box with two speakers on the short wall: real modes, solved quickly at fMax 150.
+const BOX = [[0, 0], [4, 0], [4, 5], [0, 5]];
+const SPEAKERS = [{ x: 0.5, y: 0.3 }, { x: 3.5, y: 0.3 }];
+let boxRoom;
+const box = () => (boxRoom ??= roomModes({ polygons: [BOX], ceiling: 2.5, speakers: SPEAKERS, boards: [] }, { fMax: 150 }));
+const ell = () => roomModes({ polygons: [[[0, 0], [3, 0], [3, 1.5], [1.5, 1.5], [1.5, 3], [0, 3]]], ceiling: 2.5, boards: [] }, { fMax: 120 });
+
+const W = 200, H = 160;
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const hexRgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+const allFinite = (a) => a.every(Number.isFinite);
+
+function assertRasterFinite(r) {
+  for (const k of ["P", "GX", "GY", "lead"]) assert.ok(allFinite(r[k]), `${k} has a non-finite value`);
+  for (const k of ["scale", "loud", "glow", "metres"]) assert.ok(Number.isFinite(r[k]), `${k} = ${r[k]}`);
+}
+
+test("no NaN in the raster for a silent room, an empty space and a space without speakers", () => {
+  const room = box();
+  const silent = fieldRaster(room, new Float32Array(room.modes.length), new Int8Array(room.modes.length), { width: W, height: H, rotate: true, lead: -1 });
+  assertRasterFinite(silent);
+  assert.ok(silent.inside.some((v) => v), "the box has inside pixels");
+  assert.ok(silent.lead.every((v) => v === 0), "no lead: no quiet lines");
+  const empty = roomModes({ polygons: [], speakers: [], boards: [] }, { fMax: 150 });
+  const e = fieldRaster(empty, new Float32Array(0), new Int8Array(0), { width: W, height: H, rotate: true, lead: -1 });
+  assertRasterFinite(e);
+  assert.ok(e.inside.every((v) => v === 0));
+  const out = new Uint8ClampedArray(W * H * 4);
+  reliefPixels(e, PALETTES.relief, 1, out);
+  assert.ok(out.every((v) => v === 0), "an empty space paints nothing");
+  const noSpk = ell();
+  assert.ok(noSpk.modes.every((m) => m.couple === 1));
+  const amp = new Float32Array(noSpk.modes.length).fill(0.5);
+  const r = fieldRaster(noSpk, amp, new Int8Array(noSpk.modes.length).fill(1), { width: W, height: H, rotate: false, lead: 0, dt: 1 / 30 });
+  assertRasterFinite(r);
+  reliefPixels(r, PALETTES.relief, r.glow, out);
+  assert.ok(out.some((v, i) => i % 4 === 3 && v === 255));
+  const s = windState(r, { count: 300, seed: 3 });
+  windStep(s, r, 1 / 30, 1);
+  for (const k of ["x", "y", "age"]) assert.ok(allFinite(s[k]));
+  assert.ok(allFinite(s.seg.subarray(0, s.count * 5)));
+});
+
+test("fieldRaster turns the plan a quarter without mirroring: the longer side runs across", () => {
+  const room = box();
+  const amp = new Float32Array(room.modes.length);
+  // The (0,1) mode along the 5 m side: largest at y = 0 and y = 5, opposite signs.
+  const j = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 10) < 1);
+  amp[j] = 1;
+  const signs = new Int8Array(room.modes.length).fill(1);
+  const r = fieldRaster(room, amp, signs, { width: 250, height: 200, rotate: true, lead: j });
+  // Screen x = plan y: the left edge is y = 0, the right edge y = 5.
+  const at = (u, v) => r.P[v * 250 + u];
+  const left = at(2, 100), right = at(245, 100);
+  assert.ok(Math.abs(left) > 0.8 && Math.abs(right) > 0.8, `${left} ${right}`);
+  assert.ok(Math.sign(left) !== Math.sign(right));
+  // Along screen y (plan x) the (0,1) mode does not change.
+  assert.ok(Math.abs(at(30, 5) - at(30, 195)) < 0.02);
+  // Screen y = extent − plan x: a (1,0) mode's sign at the top equals its sign at plan x = 4.
+  const k = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
+  const amp2 = new Float32Array(room.modes.length);
+  amp2[k] = 1;
+  const r2 = fieldRaster(room, amp2, signs, { width: 250, height: 200, rotate: true, lead: k });
+  const shapeAt = (x) => room.shapes2d[room.modes[k].n2d].shape[room.grid.index.findIndex((c) => c === Math.floor(2.5 / room.grid.h) * room.grid.W + Math.floor(x / room.grid.h))];
+  assert.equal(Math.sign(r2.P[2 * 250 + 125]), Math.sign(shapeAt(3.97)));
+  assert.equal(Math.sign(r2.P[197 * 250 + 125]), Math.sign(shapeAt(0.03)));
+  // GY (down the screen) is −∂P/∂x: the (1,0) mode's gradient sits on screen y only.
+  const mid = 100 * 250 + 125;
+  assert.ok(Math.abs(r2.GY[mid]) > 0.5 && Math.abs(r2.GX[mid]) < 0.05, `${r2.GX[mid]} ${r2.GY[mid]}`);
+});
+
+test("pickLook: unknown → relief; water without WebGL → relief; reduce → relief", () => {
+  assert.equal(pickLook({ sound_modes_look: "lava" }, { webgl: true, reduce: false }), "relief");
+  assert.equal(pickLook({}, { webgl: true, reduce: false }), "relief");
+  assert.equal(pickLook(undefined, { webgl: true, reduce: false }), "relief");
+  assert.equal(pickLook({ sound_modes_look: "water" }, { webgl: false, reduce: false }), "relief");
+  assert.equal(pickLook({ sound_modes_look: "water" }, { webgl: true, reduce: false }), "water");
+  assert.equal(pickLook({ sound_modes_look: "wind" }, { webgl: false, reduce: false }), "wind");
+  assert.equal(pickLook({ sound_modes_look: "wind" }, { webgl: true, reduce: true }), "relief");
+  assert.equal(pickLook({ sound_modes_look: "water" }, { webgl: true, reduce: true }), "relief");
+  assert.equal(pickLook("wind", { webgl: true, reduce: false }), "wind");
+});
+
+test("relief normals come from GX/GY: a pure (1,0) mode gives ridges with no step larger than one ramp level between neighbouring pixels", () => {
+  const room = box();
+  const k = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
+  const amp = new Float32Array(room.modes.length);
+  amp[k] = 1;
+  // About 6 pixels per cell: normals from pixel differences of a bilinear field would step at every
+  // cell edge; from the cells' gradient, sampled, they cannot.
+  const w = 500, h = 400;
+  const r = fieldRaster(room, amp, new Int8Array(room.modes.length).fill(1), { width: w, height: h, rotate: true, lead: k, loud: 1 });
+  const out = new Uint8ClampedArray(w * h * 4);
+  reliefPixels(r, PALETTES.relief, 0, out);
+  // One ramp level: the relief ramp's luminance span in 40 levels. Measured at this size: normals
+  // from the cells' gradient step at most 3.0, normals from pixel differences 8.1 (their facets).
+  const ramp = reliefRamp(PALETTES.relief);
+  const level = (lum(...ramp(1)) - lum(...ramp(0))) / 40;
+  const worstStep = (px) => {
+    const Y = (i) => lum(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    let worst = 0;
+    for (let v = 1; v < h - 1; v++) {
+      for (let u = 1; u < w - 1; u++) {
+        const i = v * w + u;
+        if (!r.inside[i] || !r.inside[i + 1] || !r.inside[i + w]) continue;
+        worst = Math.max(worst, Math.abs(Y(i) - Y(i + 1)), Math.abs(Y(i) - Y(i + w)));
+      }
+    }
+    return worst;
+  };
+  const worst = worstStep(out);
+  assert.ok(worst <= level, `largest step ${worst.toFixed(2)} > one ramp level ${level.toFixed(2)}`);
+  // The measure tells the two apart: the same field with normals from pixel differences fails it.
+  const faceted = { ...r, GX: new Float32Array(w * h), GY: new Float32Array(w * h) };
+  for (let i = 0; i < w * h - w - 1; i++) {
+    faceted.GX[i] = (r.P[i + 1] - r.P[i]) / r.metres;
+    faceted.GY[i] = (r.P[i + w] - r.P[i]) / r.metres;
+  }
+  const facetedOut = new Uint8ClampedArray(w * h * 4);
+  reliefPixels(faceted, PALETTES.relief, 0, facetedOut);
+  assert.ok(worstStep(facetedOut) > level, `pixel-difference normals step ${worstStep(facetedOut).toFixed(2)}`);
+  const Y = (i) => lum(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]);
+  // And there is relief: ridges, not a flat plate.
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < w * h; i++) if (r.inside[i]) { lo = Math.min(lo, Y(i)); hi = Math.max(hi, Y(i)); }
+  assert.ok(hi - lo > 10 * level, `span ${(hi - lo).toFixed(1)}`);
+});
+
+// A programme as the boards would report it: 124 BPM, a kick on every beat while busy, a bass note
+// per bar (and its octave), busy and calm halves of 16 s; the calm half lets each note go after 2.2
+// beats. Third-octave dB as ModeDrive reads them.
+const BEAT = 60 / 124;
+const NOTES = [29, 43, 37, 50, 34, 43, 29, 25];
+const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+const thirdOfHz = (f) => Math.round(3 * Math.log2(f / 1000)) + 17;
+function thirdsAt(t) {
+  const busy = Math.floor(t / 16) % 2 === 0;
+  const phase = (t % BEAT) / BEAT;
+  const note = NOTES[Math.floor(t / (4 * BEAT)) % NOTES.length];
+  const held = busy || (t % (4 * BEAT)) < 2.2 * BEAT;
+  const e = new Float64Array(31).fill(10 ** 3.5);
+  if (held) {
+    e[thirdOfHz(hz(note))] += 10 ** ((busy ? 88 : 84) / 10);
+    e[thirdOfHz(2 * hz(note))] += 10 ** ((busy ? 82 : 78) / 10);
+  }
+  if (busy) for (const b of [3, 4, 5]) e[b] += 10 ** (9.2 - (b === 4 ? 0 : 0.4)) * Math.exp(-phase * 9);
+  return Array.from(e, (v) => 10 * Math.log10(v));
+}
+
+// Frames that rise by more than 10 % of the previous frame's mean, counted in every 1 s window.
+function worstFlashesPerSecond(means, fps) {
+  const flash = means.map((m, i) => (i > 0 && m - means[i - 1] > 0.1 * means[i - 1] ? 1 : 0));
+  let worst = 0;
+  for (let i = 0; i + fps <= flash.length; i++) {
+    let n = 0;
+    for (let j = i; j < i + fps; j++) n += flash[j];
+    worst = Math.max(worst, n);
+  }
+  return worst;
+}
+
+function simulate(look) {
+  const room = box();
+  const drive = new ModeDrive(room);
+  const fps = 30, dt = 1 / fps;
+  let scale, loud, bright;
+  const out = new Uint8ClampedArray(W * H * 4);
+  const [g0, g1, g2] = hexRgb(PALETTES.wind.ground), [s0, s1, s2] = hexRgb(PALETTES.wind.streak);
+  const groundY = lum(g0, g1, g2), streakY = lum(s0, s1, s2);
+  const trail = new Float32Array(W * H);
+  let wind;
+  const means = [];
+  for (let f = 0; f < 60 * fps; f++) {
+    const d = drive.update(dt, { fastThirds: thirdsAt(f * dt) });
+    const r = fieldRaster(room, d.amp, d.sign, { width: W, height: H, rotate: true, lead: d.lead, scale, loud, bright, dt });
+    ({ scale, loud, bright } = r);
+    let sum = 0, n = 0;
+    if (look === "relief") {
+      reliefPixels(r, PALETTES.relief, r.glow, out);
+      for (let i = 0; i < W * H; i++) if (r.inside[i]) { sum += lum(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]); n++; }
+    } else {
+      // The trail canvas as paintWind keeps it: faded by destination-out, segments drawn over.
+      wind ??= windState(r, { count: 1500, seed: 11 });
+      windStep(wind, r, dt, r.bright);
+      const keep = Math.exp(-dt / 1.1);
+      for (let i = 0; i < trail.length; i++) trail[i] *= keep;
+      for (let s = 0; s < wind.count; s++) {
+        const [x1, y1, x2, y2, a] = wind.seg.subarray(s * 5, s * 5 + 5);
+        const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+        for (let q = 0; q <= steps; q++) {
+          const u = Math.floor(x1 + ((x2 - x1) * q) / steps), v = Math.floor(y1 + ((y2 - y1) * q) / steps);
+          if (u < 0 || v < 0 || u >= W || v >= H) continue;
+          const i = v * W + u;
+          trail[i] += 0.7 * a * (1 - trail[i]);
+        }
+      }
+      for (let i = 0; i < W * H; i++) if (r.inside[i]) { sum += groundY + trail[i] * (streakY - groundY); n++; }
+    }
+    means.push(sum / n);
+  }
+  return { worst: worstFlashesPerSecond(means, fps), means };
+}
+
+test("relief's mean luminance over a simulated 60 s programme (124 BPM, kicks) changes by more than 10 % at most 3 times in any second", () => {
+  const { worst, means } = simulate("relief");
+  assert.ok(Math.max(...means) - Math.min(...means) > 5, "the programme moves the relief");
+  assert.ok(worst <= 3, `${worst} flashes in one second`);
+});
+
+test("wind's trail buffer over the same programme changes by more than 10 % at most 3 times in any second", () => {
+  const { worst, means } = simulate("wind");
+  assert.ok(Math.max(...means) - Math.min(...means) > 2, "the programme moves the wind");
+  assert.ok(worst <= 3, `${worst} flashes in one second`);
+});
+
+test("water: false without WebGL, shader sources exist, the idle swell is at most 6 % of full", () => {
+  const room = box();
+  const r = fieldRaster(room, new Float32Array(room.modes.length), new Int8Array(room.modes.length), { width: 20, height: 16, rotate: true, lead: -1 });
+  assert.equal(paintWater(null, r, 0, PALETTES.water), false);
+  assert.match(WATER_VERTEX, /gl_Position/);
+  assert.match(WATER_FRAGMENT, /gl_FragColor/);
+  assert.match(WATER_FRAGMENT, /for \(int n = 0; n < 4; n\+\+\)/);
+  assert.match(WATER_FRAGMENT, /0\.035/);
+  assert.match(WATER_FRAGMENT, /0\.65 \+ 0\.75 \* min\(1\.0, 2\.0 \* abs\(/);
+  assert.ok(WATER_IDLE <= 0.06);
+  assert.ok(waterLevel(0) <= 0.06 * waterLevel(1) + 1e-12);
+  assert.ok(waterLevel(0.5) > waterLevel(0) && waterLevel(1) > waterLevel(0.5));
+});
+
+test("PALETTES are the plan's", () => {
+  assert.deepEqual(PALETTES, {
+    relief: { ground: "#0D0F10", mid: "#3B4648", light: "#EDE3CC", accent: "#E07A3F" },
+    water: { deep: "#03161b", light: "#c9fff4", accent: "#f0c27a" },
+    wind: { ground: "#0e1116", streak: "#e2e8ee", accent: "#E07A3F" },
+  });
+});
+
+// A canvas stand-in that records calls: enough to see the painters wire pixels to the context.
+function fakeCtx(w, h) {
+  const calls = [];
+  const mk = (cw, ch) => {
+    const c = { width: cw, height: ch, ownerDocument: { createElement: () => mk(0, 0) } };
+    c.getContext = () => ctxOf(c);
+    return c;
+  };
+  const ctxOf = (canvas) => new Proxy({ canvas, calls }, {
+    get(target, p) {
+      if (p in target) return target[p];
+      if (p === "createImageData") return (iw, ih) => ({ width: iw, height: ih, data: new Uint8ClampedArray(iw * ih * 4) });
+      return (...args) => calls.push([p, ...args]);
+    },
+    set(target, p, v) { calls.push(["set", p, v]); return true; },
+  });
+  return ctxOf(mk(w, h));
+}
+
+test("paintRelief and paintWind draw the raster's image onto the context", () => {
+  const room = box();
+  const amp = new Float32Array(room.modes.length).fill(0.4);
+  const r = fieldRaster(room, amp, new Int8Array(room.modes.length).fill(1), { width: 40, height: 32, rotate: true, lead: 0, dt: 1 / 30 });
+  const ctx = fakeCtx(400, 320);
+  paintRelief(ctx, r, PALETTES.relief, r.glow);
+  assert.ok(ctx.calls.some(([p]) => p === "putImageData"));
+  assert.ok(ctx.calls.some(([p, , , , w, h]) => p === "drawImage" && w === 400 && h === 320));
+  ctx.calls.length = 0;
+  const s = windState(r, { count: 50, seed: 1 });
+  windStep(s, r, 1 / 30, 1);
+  paintWind(ctx, r, s, 1 / 30, PALETTES.wind);
+  assert.ok(ctx.calls.some(([p, k, v]) => p === "set" && k === "globalCompositeOperation" && v === "destination-out"));
+  assert.ok(ctx.calls.some(([p]) => p === "drawImage"));
+});
