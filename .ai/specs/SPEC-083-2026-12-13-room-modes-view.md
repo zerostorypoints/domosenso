@@ -88,7 +88,8 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
   lines, where `φ_lead` ≈ 0).
 - **Activity** (Amendment 2, 2026-12-13, the owner: list the most active modes, not only the one
   playing now): each mode's energy over the last 4 s. The lead is the most active mode; it moves when
-  another has been 2 dB more active for 1.5 s, and a silence of 1.5 s starts the activity afresh.
+  another has been 2 dB more active for 0.8 s (1.5 s until the owner found it slow, 2026-12-13), and a
+  silence of 1.5 s starts the activity afresh.
 - **The held lead** (Amendment 1, 2026-12-13; its rule replaced by Amendment 2's, after the owner's video: with dynamic music the lead
   moved between thirds every second and the field jumped with it): the shown lead moves only when
   another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its loudest places
@@ -101,12 +102,17 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
 walls; speakers as small cabinets, boards as rings, no lobes. No look flashes more than 3 times a
 second; with reduced motion `relief` is drawn at most once a second and the others fall back to it.
 
-- **Relief with the list's tones** (Amendment 3, the owner, 2026-12-13: the field's glow read as "the
-  speakers"): on the media screen relief shows the panel's most active tones (at most 4) where each is
-  loudest (`√(Σ amp²·φ² / max)` over its modes, a third's all of them, through the 0.85–1 smoothstep),
-  the lead in the accent and the others on the ramp's greys as lighter as they are more active, over a
-  dark ground with its faint hillshade; where two meet the more active shows. Each breathes with its own
-  eased amplitude. Without the list (no tones yet) relief falls back to the field below.
+- **Relief with the lead's level** (Amendment 3, the owner, 2026-12-13/14: the field's glow read as "the
+  speakers"; then four tones at once overlapped strangely, 25 Hz lit only the corners though its wave
+  fills the room, and 160–200 Hz drew stripes from the walls): on the media screen relief shows only the
+  lead tone (the panel's title, drawn even when it has left the list), over the whole room, in the
+  accent as loud as it is there: its level in dB from the loudest place (full) to 12 dB under it (none).
+  Each mode's energy (amp²) is part its 2D shape φ², part spread evenly over the plan: at least 40 %
+  (direct sound and the other modes fill a mode's nodes: a lone axial mode's node shows about 6 dB down),
+  all of it from 120 to 200 Hz (smoothstep), where a room's many close modes add up to a nearly even
+  field (a pure vertical mode is even). Worked out every 0.25 s, its glow every frame; a new lead fades
+  in over 0.6 s. The other listed tones stay on the list. The ground is dark with its faint hillshade.
+  Without the list (no tones yet) relief falls back to the field below.
 - **Relief:** brightness where the pressure swings (`tanh(2P)²`: lobes light, nodes dark), lifted with
   the loudness eased over 0.25 s, with a hillshade lit from the top left for depth (normals from the
   field's own gradient on the cells, not the pixels); a dark-to-light ramp from the scheme's field to

@@ -450,49 +450,6 @@ test("relief: the lead's loudest places crossfade from the previous lead's", () 
 
 // The owner, 2026-12-13: the list's tones on the plan instead of the whole field's glow (which read as
 // "the speakers"): the lead in the accent, the others in the list's greys.
-test("relief with the list's tones: the lead's places in the accent, another's in grey, no glow elsewhere", () => {
-  const room = box();
-  const n = room.modes.length;
-  const two = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
-  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
-  amp[two[0]] = 0.6; amp[two[1]] = 0.5;
-  const groups = [{ modes: [two[0]], share: 1, lead: true }, { modes: [two[1]], share: 0.5, lead: false }];
-  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: two[0], groups });
-  assert.equal(r.places.length, 2);
-  const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
-  const [ar, ag, ab] = hexRgb(PALETTES.relief.accent);
-  let accent = 0, grey = 0, darkWhereLoud = 0, loud = 0;
-  for (let i = 0; i < W * H; i++) {
-    if (!r.inside[i]) continue;
-    const [R, G, B] = [out[i * 4], out[i * 4 + 1], out[i * 4 + 2]];
-    if (r.places[0].map[i] > 0.9 && Math.abs(R - ar) < 40 && Math.abs(G - ag) < 40 && Math.abs(B - ab) < 40) accent++;
-    if (r.places[1].map[i] > 0.9 && r.places[0].map[i] < 0.05 && Math.abs(R - B) < 40 && lum(R, G, B) > 60) grey++;
-    // Where neither tone has places the plan stays dark, however the field swings there.
-    if (r.places[0].map[i] < 0.01 && r.places[1].map[i] < 0.01) { loud++; if (lum(R, G, B) < 50) darkWhereLoud++; }
-  }
-  assert.ok(accent > 50, `accent pixels ${accent}`);
-  assert.ok(grey > 50, `grey pixels ${grey}`);
-  assert.ok(loud > 0 && darkWhereLoud / loud > 0.98, `${darkWhereLoud}/${loud} dark outside the places`);
-});
-
-test("relief places: a more active tone is lighter; where two meet the more active shows", () => {
-  const room = box();
-  const n = room.modes.length;
-  const j = room.modes.findIndex((m) => m.n2d >= 0);
-  const amp = new Float32Array(n).fill(0), signs = new Int8Array(n).fill(1);
-  amp[j] = 0.5;
-  const at = (share, other) => {
-    const groups = [{ modes: [j], share, lead: false }, ...(other ? [{ modes: [j], share: other, lead: true }] : [])];
-    const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups });
-    const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
-    const k = r.places[0].map.findIndex((v) => v > 0.99);
-    return [out[k * 4], out[k * 4 + 1], out[k * 4 + 2]];
-  };
-  assert.ok(lum(...at(1)) > lum(...at(0.3)) + 20, "more active, lighter");
-  const [ar] = hexRgb(PALETTES.relief.accent);
-  assert.ok(Math.abs(at(0.3, 1)[0] - ar) < 40, "the lead (more active) wins over a quieter tone in the same place");
-});
-
 test("placeGroups: a fine entry is its mode, a third its modes; the lead marked as the panel does", () => {
   const room = box();
   const third = thirdOf;
@@ -503,4 +460,88 @@ test("placeGroups: a fine entry is its mode, a third its modes; the lead marked 
   assert.ok(th[0].modes.includes(j) && th[0].modes.every((q) => third(room.modes[q].f) === third(room.modes[j].f)));
   assert.equal(th[0].lead, true);
   assert.equal(placeGroups(room, [{ mode: j, third: 0, share: 1 }], -1)[0].lead, false);
+  const k = room.modes.findIndex((m, q) => q !== j && m.n2d >= 0);
+  assert.deepEqual(placeGroups(room, [{ mode: j, third: 0, share: 1 }], k).at(-1), { modes: [k], share: 0, lead: true }, "a lead off the list is still drawn");
+});
+
+test("relief shows only the lead tone, over the whole room; the other listed tones stay off the plan", () => {
+  const room = box();
+  const n = room.modes.length;
+  const two = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
+  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
+  amp[two[0]] = 0.5; amp[two[1]] = 0.6;
+  const groups = [{ modes: [two[1]], share: 1, lead: false }, { modes: [two[0]], share: 0.8, lead: true }];
+  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: two[0], groups });
+  assert.equal(r.places.length, 1);
+  assert.equal(r.places[0].lead, true);
+  const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
+  let inside = 0, warm = 0, grey = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!r.inside[i]) continue;
+    inside++;
+    const [R, G, B] = [out[i * 4], out[i * 4 + 1], out[i * 4 + 2]];
+    if (R > G + 10 && G > B) warm++;
+    if (lum(R, G, B) > 40 && Math.abs(R - B) < 15) grey++;
+  }
+  assert.ok(warm / inside > 0.95, `${(100 * warm / inside).toFixed(1)} % in the accent's hue`);
+  assert.equal(grey, 0, "no grey tone on the plan");
+  assert.deepEqual(fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups: [groups[0]] }).places, []);
+});
+
+test("a low tone lights the whole room, its loudest places most; a node is filled, not black", () => {
+  const room = box();
+  const n = room.modes.length;
+  const j = room.modes.findIndex((m) => m.n2d >= 0);   // the lowest mode with a shape on the plan
+  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
+  amp[j] = 0.6;
+  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: j, groups: [{ modes: [j], share: 1, lead: true }] });
+  let lo = 1, hi = 0;
+  for (let i = 0; i < W * H; i++) if (r.inside[i]) { lo = Math.min(lo, r.places[0].map[i]); hi = Math.max(hi, r.places[0].map[i]); }
+  assert.ok(hi > 0.95, `loudest ${hi}`);
+  assert.ok(lo > 0.35 && lo < 0.75, `a node at ${lo}: lit, below the loudest`);
+});
+
+test("above about 200 Hz a tone's level is nearly even over the room (many close modes, no stripes)", () => {
+  const room = roomModes({ polygons: [BOX], ceiling: 2.5, speakers: SPEAKERS, boards: [] }, { fMax: 260 });
+  const n = room.modes.length;
+  const high = room.modes.map((m, j) => j).filter((j) => room.modes[j].f > 210 && room.modes[j].n2d >= 0);
+  assert.ok(high.length >= 3);
+  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
+  for (const j of high) amp[j] = 0.4;
+  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: high[0], groups: [{ modes: high, share: 1, lead: true }] });
+  let lo = 1;
+  for (let i = 0; i < W * H; i++) if (r.inside[i]) lo = Math.min(lo, r.places[0].map[i]);
+  assert.ok(lo > 0.9, `quietest place ${lo}`);
+});
+
+test("the level is worked out again every 0.25 s; the glow every frame; a new lead fades in over about 0.6 s", () => {
+  const room = box();
+  const n = room.modes.length;
+  const js = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
+  const signs = new Int8Array(n).fill(1);
+  const reuse = {};
+  const run = (a0, a1, groups, dt) => {
+    const amp = new Float32Array(n); amp[js[0]] = a0; amp[js[1]] = a1;
+    return fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups, dt }, reuse);
+  };
+  const both = [{ modes: js, share: 1, lead: true }];
+  const first = Float32Array.from(run(0.6, 0.01, both, 1).places[0].map);
+  const soon = run(0.01, 0.6, both, 0.1);
+  assert.deepEqual(Float32Array.from(soon.places[0].map), first, "within 0.25 s: the same level");
+  assert.ok(soon.places[0].glow > 0, "the glow follows at once");
+  assert.notDeepEqual(Float32Array.from(run(0.01, 0.6, both, 0.2).places[0].map), first, "after 0.25 s: worked out again");
+  const settled = Float32Array.from(run(0.01, 0.6, both, 1).places[0].map);
+  const other = [{ modes: [js[0]], share: 1, lead: true }];
+  const target = Float32Array.from(fieldRaster(room, (() => { const a = new Float32Array(n); a[js[0]] = 0.01; a[js[1]] = 0.6; return a; })(), signs,
+    { width: W, height: H, rotate: true, lead: -1, groups: other }).places[0].map);
+  const mid = run(0.01, 0.6, other, 0.3).places[0].map;
+  let between = 0, differ = 0;
+  for (let i = 0; i < mid.length; i++) {
+    if (Math.abs(settled[i] - target[i]) < 0.1) continue;
+    differ++;
+    if (mid[i] > Math.min(settled[i], target[i]) + 0.02 && mid[i] < Math.max(settled[i], target[i]) - 0.02) between++;
+  }
+  assert.ok(differ > 0 && between / differ > 0.9, `${between}/${differ} between the old and the new lead at 0.3 s`);
+  const done = run(0.01, 0.6, other, 1).places[0].map;
+  for (let i = 0; i < done.length; i += 97) assert.ok(Math.abs(done[i] - target[i]) < 1e-5);
 });

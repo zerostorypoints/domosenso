@@ -24,7 +24,7 @@ const LEAD_MIN = 0.003;
 // The lead is the most active mode: its energy over the last seconds (ACT_S), so a tone that keeps
 // coming back outranks one that flares for a beat.
 const ACT_S = 4;
-const HOLD_S = 1.5;              // another mode must be more active than the held one this long in a row …
+const HOLD_S = 0.8;              // another mode must be more active than the held one this long in a row (the owner, 2026-12-13: 1.5 s felt slow) …
 const HOLD_DB = 2;               // … by this much (activity is energy: 10·log10)
 const HOLD_QUIET_S = 1.5;        // no mode at LEAD_MIN this long: the room is quiet, the lead lets go
 const SHAPE_S = 0.8;             // the field's shape follows the amplitudes over about a second
@@ -452,11 +452,14 @@ export function mostActive(room, activity, source) {
 export function placeGroups(room, top, held) {
   const modes = room.modes ?? [];
   const lead = held >= 0 && held < modes.length ? held : -1;
-  return (top ?? []).map((e) => {
+  const out = (top ?? []).map((e) => {
     const js = e.mode != null ? [e.mode] : modes.flatMap((m, j) => (thirdOf(m.f) === e.third ? [j] : []));
     const isLead = lead >= 0 && (e.mode != null ? e.mode === lead : thirdOf(modes[lead].f) === e.third);
     return { modes: js, share: e.share, lead: isLead };
   });
+  // The plan draws the lead (the panel's title) even when it has fallen off the list: its own mode.
+  if (lead >= 0 && !out.some((g) => g.lead)) out.push({ modes: [lead], share: 0, lead: true });
+  return out;
 }
 
 /**
