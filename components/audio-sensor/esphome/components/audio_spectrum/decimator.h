@@ -8,9 +8,8 @@
 namespace audio_spectrum {
 
 // A linear-phase low-pass FIR (Kaiser-windowed sinc) evaluated only at every 8th input. 97 taps,
-// not section 1a's 32: Amendment 3's tests ask for less than 0.1 dB ripple to 250 Hz and 80 dB
-// or more above 3 kHz, which 32 taps cannot give over a 250 Hz - 3 kHz transition. About 6 000 x 97
-// multiply-adds a second.
+// as section 1a asks: less than 0.1 dB ripple to 250 Hz and 80 dB or more above 3 kHz, which 32
+// taps cannot give over a 250 Hz - 3 kHz transition. About 6 000 x 97 multiply-adds a second.
 class Decimator8 {
  public:
   static constexpr size_t FACTOR = 8;

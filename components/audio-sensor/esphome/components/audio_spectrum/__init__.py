@@ -30,6 +30,13 @@ CONF_LIVE_GATEWAY = "live_gateway"
 CONF_LIVE_FRAMES_SENT = "live_frames_sent"
 CONF_REVERBERATION = "reverberation"
 CONF_REVERBERATION_BANDS = "reverberation_bands"
+CONF_C_PEAK = "c_peak"
+CONF_CREST = "crest"
+CONF_LOUDNESS = "loudness"
+CONF_BACKGROUND = "background"
+CONF_HUM = "hum"
+CONF_CLIPPING = "clipping"
+CONF_SPL_OFFSET = "spl_offset"
 
 # The band maths (spectrum_bands.h) assume this rate: the third-octave edges are fixed bins.
 SAMPLE_RATE = 48000
@@ -63,6 +70,25 @@ _octave_sensor_schema = sensor.sensor_schema(
     device_class=DEVICE_CLASS_SOUND_PRESSURE,
     state_class=STATE_CLASS_MEASUREMENT,
 )
+
+
+# Type 4's levels in Home Assistant (SPEC-082 Amendment 3): dB SPL by the home's offset, every 10 s.
+_spl_sensor_schema = sensor.sensor_schema(
+    unit_of_measurement=UNIT_DECIBEL,
+    accuracy_decimals=1,
+    device_class=DEVICE_CLASS_SOUND_PRESSURE,
+    state_class=STATE_CLASS_MEASUREMENT,
+)
+
+
+def _db_sensor_schema(icon):
+    # A difference of levels (crest, hum): dB, but no sound pressure.
+    return sensor.sensor_schema(
+        unit_of_measurement=UNIT_DECIBEL,
+        accuracy_decimals=1,
+        state_class=STATE_CLASS_MEASUREMENT,
+        icon=icon,
+    )
 
 
 def _live_gateway(value):
@@ -148,6 +174,24 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_REVERBERATION_BANDS): text_sensor.text_sensor_schema(
                 icon="mdi:waveform",
             ),
+            # SPEC-082 Amendment 3, type 4 (levels and background), every 10 s: C peak (the 10 s
+            # maximum of LCpeak), Crest (that peak over the 10 s LCeq), Loudness (the largest
+            # momentary K-weighted 400 ms level, dB like the others, not LUFS), Background (L90 of
+            # the last 60 s of LAeq), Hum (the loudest of 50/100/150 Hz over their neighbours, the
+            # 10 s mean) and Clipping (clipped samples in the 10 s). Levels in dB SPL by spl_offset.
+            cv.Optional(CONF_C_PEAK): _spl_sensor_schema,
+            cv.Optional(CONF_CREST): _db_sensor_schema("mdi:chart-bell-curve"),
+            cv.Optional(CONF_LOUDNESS): _spl_sensor_schema,
+            cv.Optional(CONF_BACKGROUND): _spl_sensor_schema,
+            cv.Optional(CONF_HUM): _db_sensor_schema("mdi:sine-wave"),
+            cv.Optional(CONF_CLIPPING): sensor.sensor_schema(
+                accuracy_decimals=0,
+                state_class=STATE_CLASS_MEASUREMENT,
+                icon="mdi:alert-octagon-outline",
+            ),
+            # The home's SPL offset (a homeassistant sensor): without it the levels stay dBFS and
+            # type 4 says it applied 0.
+            cv.Optional(CONF_SPL_OFFSET): cv.use_id(sensor.Sensor),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     _live_only_with_gateway,
@@ -207,6 +251,19 @@ async def to_code(config):
                 await text_sensor.new_text_sensor(config_)
             )
         )
+
+    for key, setter in (
+        (CONF_C_PEAK, var.set_c_peak_sensor),
+        (CONF_CREST, var.set_crest_sensor),
+        (CONF_LOUDNESS, var.set_loudness_sensor),
+        (CONF_BACKGROUND, var.set_background_sensor),
+        (CONF_HUM, var.set_hum_sensor),
+        (CONF_CLIPPING, var.set_clipping_sensor),
+    ):
+        if config_ := config.get(key):
+            cg.add(setter(await sensor.new_sensor(config_)))
+    if (offset := config.get(CONF_SPL_OFFSET)) is not None:
+        cg.add(var.set_spl_offset_source(await cg.get_variable(offset)))
 
     if (gateway := config.get(CONF_LIVE_GATEWAY)) is not None:
         cg.add(var.set_live_gateway(cg.ArrayInitializer(*gateway.parts)))

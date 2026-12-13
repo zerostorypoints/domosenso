@@ -100,3 +100,27 @@ def test_decay_fit(tmp_path):
         assert raw[34] == f["range_db"]
     assert [f["kind"] for f in frames] == [0, 0, 1]
     assert frames[1]["t20_ms"] == 0 and frames[1]["grid"] == -1 and frames[1]["start_tsf_us"] == 0
+
+
+@pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
+def test_levels(tmp_path):
+    # Type 4, levels and background (SPEC-082 Amendment 3); also writes the shared type 4 vectors
+    # that the browser parser decodes.
+    vectors = FIXTURES.parent / "live_frame" / "vectors_type4.json"
+    _build_and_run(tmp_path, FIXTURES / "test_levels.cpp", [vectors])
+    frames = json.loads(vectors.read_text())
+    assert len(frames) == 3
+    names = ["laeq", "lceq", "lcpeak", "crest", "loudness", "l90", "hum50", "hum100", "hum150"]
+    for f in frames:
+        raw = bytes.fromhex(f["hex"])
+        assert len(raw) == 41 and raw[:4] == b"DS\x01\x04"
+        assert int.from_bytes(raw[5:7], "little") == f["seq"]
+        assert int.from_bytes(raw[7:15], "little", signed=True) == f["grid"]
+        assert int.from_bytes(raw[15:19], "little") == f["send_tsf"]
+        for i, name in enumerate(names):
+            v = int.from_bytes(raw[19 + 2 * i:21 + 2 * i], "little", signed=True)
+            assert f[name] == (None if v == -32768 else round(v / 10, 1)), name
+        assert int.from_bytes(raw[37:39], "little") == f["clips"]
+        assert int.from_bytes(raw[39:41], "little", signed=True) / 10 == f["spl_offset"]
+    assert frames[1]["grid"] == -1 and frames[1]["hum50"] is None and frames[1]["spl_offset"] == 0
+    assert frames[2]["clips"] == 65535 and frames[2]["spl_offset"] == -3.5

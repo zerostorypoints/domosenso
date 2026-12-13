@@ -6,6 +6,9 @@ substitutions:
   friendly_name: Audio sensor ${area}
   # The live gateway's MAC (SPEC-084), e.g. aa:bb:cc:dd:ee:ff; empty: no ESP-NOW.
   live_gateway: ""
+  # The prefix of the board's helpers in Home Assistant (the inputs' id_prefix): by default the
+  # room with _ for -, as the package renders it. A device file sets it when the inputs do.
+  id_prefix: ${ room | replace('-', '_') }
 
 esphome:
   name: ${name}
@@ -91,6 +94,13 @@ sensor:
   - platform: uptime
     name: Uptime
     update_interval: 60s
+  # The home's SPL offset for this board (SPEC-082 Amendment 3): type 4 and the level sensors below
+  # are dB SPL by it. Read from Home Assistant, so calibrating still needs no flash; until Home
+  # Assistant sends it, 0 (the levels stay dBFS, and the frame says it applied 0).
+  - platform: homeassistant
+    id: spl_offset
+    entity_id: input_number.${id_prefix}_spl_offset
+    internal: true
 
 # Third-octave spectrum for the ambient wave card.
 # Passive, like the 100 ms meter: it only listens while the 1-second meter keeps the microphone
@@ -138,6 +148,24 @@ audio_spectrum:
     name: Reverberation
   reverberation_bands:
     name: Reverberation bands
+  # Levels and background (SPEC-082 Amendment 3, type 4): A, C and K weighting of every sample. With
+  # a gateway a type 4 frame every second; Home Assistant every 10 s: C peak (the 10 s maximum),
+  # Crest (that peak over the 10 s LCeq), Loudness (the largest momentary 400 ms value), Background
+  # (L90 of the last minute's LAeq), Hum (50/100/150 Hz over their neighbours, the loudest) and
+  # Clipping (clipped samples in the 10 s). Levels in dB SPL by the offset above.
+  spl_offset: spl_offset
+  c_peak:
+    name: C peak
+  crest:
+    name: Crest
+  loudness:
+    name: Loudness
+  background:
+    name: Background
+  hum:
+    name: Hum
+  clipping:
+    name: Clipping
 
 switch:
   # Turns the fast readings on. Off after a boot, and off by itself after an hour, so a forgotten

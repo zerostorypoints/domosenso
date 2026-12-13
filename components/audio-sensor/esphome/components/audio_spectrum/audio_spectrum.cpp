@@ -77,11 +77,15 @@ void AudioSpectrumComponent::setup() {
   // Blind decay runs for its frames (type 3) or its sensors; it costs the worker a few per cent.
   this->decay_enabled_ = this->live_enabled_ || this->reverberation_sensor_ != nullptr ||
                          this->reverberation_bands_sensor_ != nullptr;
-  // The fine path runs for whatever takes it: type 2, Spectrum fine, the 31.5-125 Hz octaves, and
-  // the decay's 31.5 and 63 Hz envelopes.
+  // Levels and background run for their frames (type 4) or their sensors.
+  this->levels_enabled_ = this->live_enabled_ || this->c_peak_sensor_ != nullptr || this->crest_sensor_ != nullptr ||
+                          this->loudness_sensor_ != nullptr || this->background_sensor_ != nullptr ||
+                          this->hum_sensor_ != nullptr || this->clipping_sensor_ != nullptr;
+  // The fine path runs for whatever takes it: type 2, Spectrum fine, the 31.5-125 Hz octaves, the
+  // decay's 31.5 and 63 Hz envelopes, and hum.
   this->fine_enabled_ = this->live_enabled_ || this->spectrum_fine_sensor_ != nullptr ||
                         this->octave_sensors_[0] != nullptr || this->octave_sensors_[1] != nullptr ||
-                        this->octave_sensors_[2] != nullptr || this->decay_enabled_;
+                        this->octave_sensors_[2] != nullptr || this->decay_enabled_ || this->levels_enabled_;
   if (this->decay_enabled_) {
     this->envelopes_ = psram_new<bands::OctaveEnvelopes>();
     this->decay_ = psram_new<bands::DecayDetector>();
@@ -90,6 +94,8 @@ void AudioSpectrumComponent::setup() {
   }
   if (this->live_enabled_)
     this->bin_decay_ = psram_new<bands::BinDecayDetector>();
+  if (this->levels_enabled_)
+    this->levels_ = psram_new<bands::Levels>();
   if (this->fine_enabled_) {
     this->dec_out_ = alloc_psram<float>(FFT_SIZE / bands::Decimator8::FACTOR + 1);
     this->dec_ring_ = alloc_psram<float>(bands::BASS_FFT);
@@ -99,7 +105,7 @@ void AudioSpectrumComponent::setup() {
       (this->fine_enabled_ && (this->dec_out_ == nullptr || this->dec_ring_ == nullptr)) ||
       (this->decay_enabled_ && (this->envelopes_ == nullptr || this->decay_ == nullptr ||
                                 this->reverb_stats_ == nullptr || this->reverb_copy_ == nullptr)) ||
-      (this->live_enabled_ && this->bin_decay_ == nullptr)) {
+      (this->live_enabled_ && this->bin_decay_ == nullptr) || (this->levels_enabled_ && this->levels_ == nullptr)) {
     ESP_LOGE(TAG, "Could not allocate buffers");
     this->mark_failed();
     return;
@@ -254,8 +260,12 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
   // Then the decays found while the samples came in.
   if (this->decay_enabled_)
     this->send_decays_(bands::grid_steps(grid, (int64_t) HOP));
+  // Then the second of levels, if one ended while the samples came in.
+  if (this->levels_enabled_)
+    this->process_levels_(bands::grid_steps(grid, (int64_t) HOP));
 
-  // The decimator and the decay envelopes ran in advance_(), before this frame: counted here too.
+  // The decimator, the decay envelopes and the levels ran in advance_(), before this frame: counted
+  // here too.
   const uint64_t busy = (uint64_t) (esp_timer_get_time() - start) + this->feed_us_;
   this->feed_us_ = 0;
   std::lock_guard<std::mutex> lock(this->mutex_);
@@ -306,6 +316,8 @@ void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
       this->envelopes_->push48(samples, chunk, envelope);
       this->envelopes_->push6(this->dec_out_, n, envelope);
     }
+    if (this->levels_enabled_)
+      this->levels_->push(samples, chunk);
     samples += chunk;
     count -= chunk;
   }
@@ -374,6 +386,9 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
   for (size_t k = 0; k <= bands::BASS_FFT / 2; k++) {
     x[k] = x[2 * k] * x[2 * k] + x[2 * k + 1] * x[2 * k + 1];
   }
+  // Type 4's hum: the 50, 100 and 150 Hz bins and their neighbours, summed over the second.
+  if (this->levels_enabled_)
+    this->hum_.add_frame(x);
   std::memset(this->fine_ms_, 0, sizeof(this->fine_ms_));
   bands::accumulate_bands(x, *this->fine_map_, bands::BASS_FFT, this->fine_ms_);
   std::lock_guard<std::mutex> lock(this->mutex_);
@@ -411,12 +426,61 @@ void AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, int64_t ste
   this->live_send_(this->decay_frame_, len);
 }
 
+// SPEC-082 Amendment 3, type 4: a second of levels ended while the samples came in. The type 3
+// detector keeps its own per-octave background: this L90 is broadband and A-weighted, in dB SPL, and
+// as an octave's floor it would sit above most octaves' quiet level and drop their decays.
+void AudioSpectrumComponent::process_levels_(int64_t steps) {
+  bands::LevelsSecond second;
+  if (!this->levels_->take(second))
+    return;
+  float hum[bands::Hum::HARMONICS] = {NAN, NAN, NAN};
+  this->hum_.take(hum);  // no type-2 window in the second (just after boot): no value
+  const float offset = this->spl_offset_.load();
+  bands::TenSeconds ten;
+  if (this->levels_ten_.add(second, hum, offset, ten)) {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    this->ten_seconds_ = ten;
+    this->ten_seconds_ready_ = true;
+  }
+  if (!this->live_ready_.load())
+    return;
+  const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  bands::encode_live_header(this->levels_frame_, 4, this->live_seq_type4_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
+  const size_t len = bands::encode_levels(this->levels_frame_, bands::levels_values(second, hum, offset));
+  this->live_send_(this->levels_frame_, len);
+}
+
+// Every 10 s, when the worker has 10 seconds of levels; nothing while the microphone is stopped.
+void AudioSpectrumComponent::publish_levels_() {
+  bands::TenSeconds t;
+  {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    if (!this->ten_seconds_ready_)
+      return;
+    t = this->ten_seconds_;
+    this->ten_seconds_ready_ = false;
+  }
+  // Silence has no level (-inf dB): unknown in Home Assistant rather than a number that looks real.
+  auto publish = [](sensor::Sensor *sensor, float value) {
+    if (sensor != nullptr)
+      sensor->publish_state(std::isfinite(value) ? value : NAN);
+  };
+  publish(this->c_peak_sensor_, t.c_peak);
+  publish(this->crest_sensor_, t.crest);
+  publish(this->loudness_sensor_, t.loudness);
+  publish(this->background_sensor_, t.background);
+  publish(this->hum_sensor_, t.hum);
+  publish(this->clipping_sensor_, (float) t.clipping);
+}
+
 void AudioSpectrumComponent::loop() {
   const uint32_t now = millis();
   this->update_clock_(now);
   this->update_live_();
   this->publish_fast_(now);
   this->publish_fine_(now);
+  if (this->levels_enabled_)
+    this->publish_levels_();
   if (now - this->last_slow_ms_ >= SLOW_INTERVAL_MS) {
     const uint32_t elapsed = now - this->last_slow_ms_;
     this->last_slow_ms_ = now;
@@ -804,6 +868,16 @@ void AudioSpectrumComponent::dump_config() {
   }
   LOG_SENSOR("  ", "Reverberation", this->reverberation_sensor_);
   LOG_TEXT_SENSOR("  ", "Reverberation bands", this->reverberation_bands_sensor_);
+  if (this->levels_enabled_) {
+    ESP_LOGCONFIG(TAG, "  Levels: A, C, K weighting, every 1 s; L90 of %d s; to Home Assistant every %d s",
+                  bands::L90_SECONDS, bands::TEN_SECONDS);
+  }
+  LOG_SENSOR("  ", "C peak", this->c_peak_sensor_);
+  LOG_SENSOR("  ", "Crest", this->crest_sensor_);
+  LOG_SENSOR("  ", "Loudness", this->loudness_sensor_);
+  LOG_SENSOR("  ", "Background", this->background_sensor_);
+  LOG_SENSOR("  ", "Hum", this->hum_sensor_);
+  LOG_SENSOR("  ", "Clipping", this->clipping_sensor_);
   if (this->live_enabled_) {
     const uint8_t *mac = this->live_gateway_.data();
     ESP_LOGCONFIG(TAG, "  Live gateway: %02x:%02x:%02x:%02x:%02x:%02x (ESP-NOW, 24 Mbps)", mac[0], mac[1], mac[2],

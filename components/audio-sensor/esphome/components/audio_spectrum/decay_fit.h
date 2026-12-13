@@ -210,8 +210,9 @@ class OctaveEnvelopes {
 // A band's background: L90 of its 10 ms envelope over the last 60 s, estimated cheaply as the
 // 10th percentile of the last 60 seconds' own 10th percentiles (each of 100 frames). Steady noise
 // gives the same value as the exact L90; music with quiet gaps in 10 % or more of a second gives
-// the gaps' level, as the exact L90 would. NaN until the first full second.
-// Task 3c (type 4) may set the background from its levels instead: DecayDetector::set_background.
+// the gaps' level, as the exact L90 would. NaN until the first full second. Type 4's L90 does not
+// replace it: that one is broadband and A-weighted, and as an octave's floor it would sit above most
+// octaves' quiet level. DecayDetector::set_background can still set a band's floor from outside.
 class BandBackground {
  public:
   void push(float db) {
@@ -525,8 +526,8 @@ class DecayDetector {
 
   bool take(DecayEvent &e) { return this->queue_.take(e); }
 
-  // The background a fall must stay 10 dB above. Task 3c (type 4) sets it from its levels; NaN
-  // hands the band back to its own estimate.
+  // The background a fall must stay 10 dB above, set from outside (nothing does today: type 4's
+  // L90 is broadband); NaN hands the band back to its own estimate.
   void set_background(int band, float db) {
     if (band >= 0 && band < DECAY_OCTAVES) this->external_bg_[band] = db;
   }

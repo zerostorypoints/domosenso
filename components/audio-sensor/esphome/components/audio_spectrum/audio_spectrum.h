@@ -8,6 +8,8 @@
 #include "decay_frame.h"
 #include "decimator.h"
 #include "frame_grid.h"
+#include "levels.h"
+#include "levels_frame.h"
 #include "live_frame.h"
 #include "onsets.h"
 #include "publish_policy.h"
@@ -62,6 +64,18 @@ class AudioSpectrumComponent : public Component {
   // SPEC-082 Amendment 3, type 3: the median T20 at 500 Hz and 1 kHz, and per octave as JSON.
   void set_reverberation_sensor(sensor::Sensor *sensor) { this->reverberation_sensor_ = sensor; }
   void set_reverberation_bands_sensor(text_sensor::TextSensor *sensor) { this->reverberation_bands_sensor_ = sensor; }
+  // SPEC-082 Amendment 3, type 4: levels and background, to Home Assistant every 10 s.
+  void set_c_peak_sensor(sensor::Sensor *sensor) { this->c_peak_sensor_ = sensor; }
+  void set_crest_sensor(sensor::Sensor *sensor) { this->crest_sensor_ = sensor; }
+  void set_loudness_sensor(sensor::Sensor *sensor) { this->loudness_sensor_ = sensor; }
+  void set_background_sensor(sensor::Sensor *sensor) { this->background_sensor_ = sensor; }
+  void set_hum_sensor(sensor::Sensor *sensor) { this->hum_sensor_ = sensor; }
+  void set_clipping_sensor(sensor::Sensor *sensor) { this->clipping_sensor_ = sensor; }
+  // The home's SPL offset (a `homeassistant` sensor of input_number.<id_prefix>_spl_offset): type 4
+  // and the level sensors are dB SPL by it; unknown (Home Assistant not connected yet) is 0.
+  void set_spl_offset_source(sensor::Sensor *source) {
+    source->add_on_state_callback([this](float value) { this->spl_offset_.store(value); });
+  }
   // From the Spectrum rate select's lambda; the frames gathered so far are dropped, so the first
   // publish after a change is not a mix of both rates.
   void set_profile(const bands::Profile &profile);
@@ -79,6 +93,9 @@ class AudioSpectrumComponent : public Component {
   // Type 3: the decays found since the last frame, after type 1 and 2 (SPEC-084).
   void send_decays_(int64_t steps);
   void send_decay_(const bands::DecayEvent &e, int64_t steps);
+  // Type 4: once a second, after types 1-3; the 10 s values for Home Assistant.
+  void process_levels_(int64_t steps);
+  void publish_levels_();
   void publish_reverberation_();
   void publish_fine_(uint32_t now);
   void update_clock_(uint32_t now);
@@ -88,7 +105,7 @@ class AudioSpectrumComponent : public Component {
   void update_live_();
   void send_live_type1_(int64_t grid, const double frame_ms[bands::NUM_BANDS],
                         const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS]);
-  // The one place a live frame leaves (types 2-4 too, later); false when ESP-NOW is not ready or
+  // The one place a live frame of any type leaves; false when ESP-NOW is not ready or
   // refused it.
   bool live_send_(const uint8_t *data, size_t len);
 
@@ -104,6 +121,13 @@ class AudioSpectrumComponent : public Component {
   text_sensor::TextSensor *spectrum_fine_sensor_{nullptr};
   sensor::Sensor *reverberation_sensor_{nullptr};
   text_sensor::TextSensor *reverberation_bands_sensor_{nullptr};
+  sensor::Sensor *c_peak_sensor_{nullptr};
+  sensor::Sensor *crest_sensor_{nullptr};
+  sensor::Sensor *loudness_sensor_{nullptr};
+  sensor::Sensor *background_sensor_{nullptr};
+  sensor::Sensor *hum_sensor_{nullptr};
+  sensor::Sensor *clipping_sensor_{nullptr};
+  std::atomic<float> spl_offset_{NAN};
 
   // The live path. loop() brings ESP-NOW up and re-adds the peer after a roam; the worker sends.
   std::array<uint8_t, 6> live_gateway_{};
@@ -117,6 +141,7 @@ class AudioSpectrumComponent : public Component {
   uint16_t live_seq_type1_{0};       // the worker's own; seq counts per type (SPEC-084 section 1)
   uint16_t live_seq_type2_{0};
   uint16_t live_seq_type3_{0};
+  uint16_t live_seq_type4_{0};
 
   std::unique_ptr<ring_buffer::RingBuffer> ring_buffer_;
   std::unique_ptr<bands::BandMap> band_map_;
@@ -158,6 +183,14 @@ class AudioSpectrumComponent : public Component {
   bands::DecayDetector *decay_{nullptr};
   bands::BinDecayDetector *bin_decay_{nullptr};
   uint8_t decay_frame_[bands::LIVE_TYPE3]{};
+
+  // Levels and background (type 4), the worker's own. Run with a gateway or any of their sensors;
+  // the samples go through Levels (PSRAM) as they are read, hum takes the fine path's spectra.
+  bool levels_enabled_{false};
+  bands::Levels *levels_{nullptr};
+  bands::Hum hum_;
+  bands::LevelsTen levels_ten_;
+  uint8_t levels_frame_[bands::LIVE_TYPE4]{};
 
   // The shared time line (SPEC-082 Amendment 2). The microphone task leaves its newest
   // (sample count, esp_timer) pair in callback_pair_; loop() fits both lines and hands the worker
@@ -201,6 +234,8 @@ class AudioSpectrumComponent : public Component {
   double fine_slow_ms_[bands::FINE_BANDS]{};
   uint32_t fine_slow_frames_{0};
   bands::ReverbStats *reverb_stats_{nullptr};  // PSRAM; the worker adds, loop() copies
+  bands::TenSeconds ten_seconds_;  // the newest 10 s, for loop() to publish
+  bool ten_seconds_ready_{false};
 
   // loop()'s own copies, so publishing happens outside the lock and allocates nothing.
   double fast_copy_[bands::NUM_BANDS]{};
