@@ -530,3 +530,63 @@ test("the notice pill over the list's header marks the card; lower on its page i
     assert.equal(card.hasAttribute("data-pill-clear"), false);
   } finally { card.remove(); publishPill(null); delete globalThis.localStorage; }
 });
+
+// Tile pages, the Plants page's default view: the grid of tiles starts below the pill, so every tile
+// keeps the same size and the top-right tile's name stays clear. Removed from the page, the card stops
+// listening.
+test("the notice pill over a tile page: the grid starts below it; a removed card stops listening", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  delete globalThis.localStorage;
+  const card = discoverCard({ lang: "en", plants: ["A", "B", "C", "D"].map((n) => plant(n)), attach: true });
+  try {
+    const page = card.shadowRoot.querySelector(".page");
+    assert.ok(page.isConnected && card.shadowRoot.querySelectorAll(".plant").length === 4);
+    page.getBoundingClientRect = () => ({ left: 24, right: window.innerWidth - 24, top: 22, bottom: 700, width: window.innerWidth - 48, height: 678 });
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), true);
+    assert.equal(card.style.getPropertyValue("--pill-clear-y"), "50px");
+    const css = card.shadowRoot.querySelector("style").textContent;
+    assert.match(css, /:host\(\[data-pill-clear\]\) \.page \{ padding-top: var\(--pill-clear-y\); \}/);
+    publishPill(null);
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+    card.remove();
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false, "removed: not listening");
+  } finally { card.remove(); publishPill(null); }
+});
+
+// Under the pill a list page keeps its rows' height while its empty row tracks can take the header's
+// drop (a last page with fewer plants than rows); a full page shares the drop among its rows.
+test("the list's rows keep their height under the pill while the page has room", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  globalThis.localStorage = window.localStorage;
+  const nine = ["A", "B", "C", "D", "E", "F", "G", "H", "I"].map((n) => plant(n));   // tiles 0-1, lists 2-3 of 5 rows
+  const open = (page) => {
+    window.localStorage.setItem("domosenso.ramka.plants.page", String(page));
+    const card = discoverCard({ lang: "en", plants: nine, config: { per_page: 6 }, attach: true });
+    const list = card.shadowRoot.querySelector(".list");
+    list.querySelector(".row.top").getBoundingClientRect = () => ({ left: 30, right: window.innerWidth - 30, top: 22, bottom: 46, width: window.innerWidth - 60, height: 24 });
+    for (const r of list.querySelectorAll(".row:not(.top)")) r.getBoundingClientRect = () => ({ height: 90 });
+    return [card, list];
+  };
+  const cards = [];
+  try {
+    const [full, fullList] = open(2);
+    cards.push(full);
+    assert.equal(fullList.querySelectorAll(".row:not(.top)").length, 5);
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(full.hasAttribute("data-pill-clear"), true);
+    assert.equal(fullList.style.gridTemplateRows, "auto repeat(5, minmax(0, 90px))", "a full page: the rows share the drop");
+    assert.equal(fullList.style.getPropertyValue("--rh"), "calc((100cqh - 18cqh - var(--pill-clear-y)) / 5)");
+    publishPill(null);
+    assert.equal(fullList.style.gridTemplateRows, "auto repeat(5, 1fr)");
+    assert.equal(fullList.style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)");
+    full.remove();
+    const [last, lastList] = open(3);
+    cards.push(last);
+    assert.equal(lastList.querySelectorAll(".row:not(.top)").length, 4);
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(lastList.style.gridTemplateRows, "auto repeat(4, minmax(0, 90px)) minmax(0, 1fr)", "room: the empty track takes the drop");
+    assert.equal(lastList.style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)", "the photo keeps its size");
+  } finally { for (const c of cards) c.remove(); publishPill(null); delete globalThis.localStorage; }
+});

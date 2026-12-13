@@ -61,8 +61,12 @@ export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "
   "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
 // The ambient pages' labels next to the classic notice pill (SPEC-080): the real cards whose top row
 // sits in the pill's corner, without a pill, with one, with the longest, and without the hub.
-export const PILL_PAGES = ["climate", "climate-low", "plants", "music"];
+export const PILL_PAGES = ["climate", "climate-low", "plants", "plants-tiles", "plants-few", "now-playing", "air", "photos", "music", "music-room"];
 export const PILL_KINDS = ["none", "one", "long", "legacy"];
+// The viewport turns or resizes with the longest pill up: the scene in a frame of the first size, then the
+// second; the published box must follow the pill's real box and the labels stay clear.
+export const PILL_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
+export const PILL_RESIZE_PAGES = ["climate", "music"];
 // The hub's strings without a weather entry: the weather cards stand beside the notices. The beside
 // states and centre-long[-end] (the weather button under the open centre) use them.
 const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
@@ -146,6 +150,12 @@ export function matrix() {
         const [width, height] = size(s);
         cases.push({ name: `pill-${page}-${pill}-${s}`, query: { page, pill, size: s }, width, height, harness: PILL_HARNESS });
       }
+    }
+  }
+  for (const page of PILL_RESIZE_PAGES) {
+    for (const [way, resize] of Object.entries(PILL_RESIZES)) {
+      const [[width, height]] = resize;
+      cases.push({ name: `pill-resize-${page}-${way}`, query: { page, pill: "long" }, width, height, resize, harness: PILL_HARNESS });
     }
   }
   for (const [mode, theme] of Object.entries(THEMES)) {
@@ -289,6 +299,53 @@ export async function domPad(bin, profile, height = 720) {
   return m ? Math.max(0, height - Number(m[1])) : 0;
 }
 
+// A case that resizes the viewport (`resize: [[w, h], [w, h]]`) runs in one Chrome driven over the
+// DevTools protocol: --dump-dom renders no frames (no requestAnimationFrame, no ResizeObserver), so a
+// resize could never reach the page there. The page loads at the first size and settles; the viewport
+// becomes the second size; after a second, the harness's own check (window.__check) runs again and the
+// screenshot is taken at the second size. Real time, no virtual-time budget.
+async function resizedCase(bin, url, [first, second], shotPath) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-cdp-"));
+  const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+    `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"]);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let err = "";
+      const timer = setTimeout(() => reject(new Error(`no DevTools port: ${err.slice(-200)}`)), 30000);
+      child.stderr.on("data", (d) => { err += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(err); if (m) { clearTimeout(timer); resolve(m[1]); } });
+    });
+    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    let id = 0;
+    const waiting = new Map();
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } };
+    const send = (method, params = {}) => new Promise((r) => { const n = ++id; waiting.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    const size = ([width, height]) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true })).result?.result?.value;
+    await size(first);
+    await send("Page.navigate", { url });
+    let title = "loading";
+    for (let i = 0; i < 100 && /^loading/.test(title ?? "loading"); i++) { await sleep(100); title = await evaluate("document.title"); }
+    const before = title === "OK" ? [] : [String(title).replace(/^ERR: /, "")];
+    await size(second);
+    await sleep(1000);
+    const after = await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
+    const shot = await send("Page.captureScreenshot", { format: "png" });
+    if (shot.result?.data) fs.writeFileSync(shotPath, Buffer.from(shot.result.data, "base64"));
+    ws.close();
+    const problems = [...before.map((m) => `${first.join("x")}: ${m}`), ...JSON.parse(after ?? "[]").map((m) => `${second.join("x")}: ${m}`)];
+    return { ok: problems.length === 0, message: problems.join(" | ") };
+  } catch (e) {
+    return { ok: false, message: String(e?.message ?? e) };
+  } finally {
+    child.kill("SIGKILL");
+    await sleep(200);
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+}
+
 export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   if (!bin) throw new Error("Chrome not found (set CHROME_BIN or --chrome)");
   const cases = selectCases(matrix(), args.only);
@@ -302,6 +359,14 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     const pad = cases.some((c) => c.harness) ? await domPad(bin, profile) : 0;
     for (const c of cases) {
       const url = caseUrl(base, c);
+      if (c.resize) {
+        // A Chrome that never opened its DevTools port (seen once in 80 runs) is started once more.
+        let verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
+        if (/^no DevTools port/.test(verdict.message)) verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
+        if (!verdict.ok) failures.push({ name: c.name, message: verdict.message });
+        console.log(`${verdict.ok ? "ok  " : "FAIL"} ${c.name}${verdict.message ? `: ${verdict.message}` : ""}`);
+        continue;
+      }
       const size = `--window-size=${c.width},${c.height}`;
       const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
       const dom = await chrome(bin, ["--dump-dom", c.harness ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);

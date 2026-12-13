@@ -411,3 +411,35 @@ test("helpers resolving after disconnect mount nothing until the card is back", 
     delete window.loadCardHelpers;
   }
 });
+
+// The classic Ramka's notice pill (notices-card, SPEC-080) at the top right covers the end of a long title
+// when this card is the top of the music page. While the pill's published box reaches into the title,
+// artist and album block, that block starts below it and the wave strip gives up the same height; lower on
+// its page, with no pill, or removed from the page, nothing changes.
+test("the notice pill over the title block: it starts below the pill; unchanged without one", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  publishPill(null);
+  const card = makeCard({ connect: true });
+  try {
+    const css = q(card, "style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    assert.ok(css.includes(".eq { flex: none; height: 14cqh; margin: 1cqh 0; display: none; overflow: hidden; }"));
+    const added = css.split("}").filter((r) => r.includes("pill-"));
+    assert.ok(added.length > 0);
+    for (const r of added) assert.match(r.trim(), /^:host\(\[data-pill-clear\]\)/, r);
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+    let top = 26;
+    q(card, ".text > div").getBoundingClientRect = () => ({ left: 480, right: window.innerWidth - 30, top, bottom: top + 200, width: 500, height: 200 });
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), true);
+    assert.equal(card.style.getPropertyValue("--pill-clear-y"), "46px");
+    publishPill(null);
+    top = 300;
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false, "lower on its page");
+    publishPill(null);
+    top = 26;
+    card.remove();
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false, "removed: not listening");
+  } finally { card.remove(); publishPill(null); }
+});

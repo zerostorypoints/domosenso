@@ -41,6 +41,7 @@
 //     show: input_boolean.ramka_air_co2
 //     levels: [[{entity: input_number.ramka_air_co2_raised, default: 800}], [{entity: input_number.ramka_air_co2_high, default: 1200}], [null]]
 
+import { clearOfPill } from "./lib/notice-pill.js";
 import { createT } from "./lib/i18n.js";
 import { eventsOf } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
@@ -73,6 +74,18 @@ class AirCard extends HTMLElement {
 
   getGridOptions() {
     return { columns: "full", rows: this._config.height ? "auto" : 6 };
+  }
+
+  // The classic Ramka's notice pill (notices-card, SPEC-080) at the top right: while its published box
+  // (lib/notice-pill.js) reaches into the card, as at the top of the Air page, the grid of tiles starts
+  // below it, every tile one size. Decided on the card's top and right edges, which its padding does not move.
+  connectedCallback() {
+    this._pill ??= clearOfPill(this, () => this.shadowRoot?.querySelector("ha-card") ?? null);
+    this._pill.start();
+  }
+
+  disconnectedCallback() {
+    this._pill?.stop();
   }
 
   set hass(hass) {
@@ -143,6 +156,7 @@ class AirCard extends HTMLElement {
         .unit { font-size: 0.4em; font-weight: 400; margin-left: 0.15em; }
         .label { font-size: calc(5.5 * var(--u)); white-space: nowrap; }
         .score .label { font-size: calc(8 * var(--u)); }
+        :host([data-pill-clear]) ha-card { padding-top: max(2cqh, var(--pill-clear-y)); }
       </style>
       <ha-card>
         ${this._config.title ? `<div class="title"></div>` : ""}
@@ -175,6 +189,7 @@ class AirCard extends HTMLElement {
     if (this._config.title) root.querySelector(".title").textContent = this._config.title;
     this._tiles = tiles;
     this._score = score;
+    this._pill?.check();
   }
 
   // [limit, label] pairs; the colour is the pair's position: good, fair, poor.

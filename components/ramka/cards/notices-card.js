@@ -348,6 +348,7 @@ class NoticesCard extends HTMLElement {
   // The card gives up its layers (it left the page, or another card took them): the sound stops, its
   // timer goes, the centre stops listening, and the layers it still owns leave the body.
   _yield() {
+    this._unobservePill();
     if (this._pillKey != null) { this._pillKey = null; publishPill(null); }
     this._silence();
     this._soundOff = false;
@@ -520,13 +521,29 @@ class NoticesCard extends HTMLElement {
   }
 
   // The pill's box on the page (lib/notice-pill.js), for the ambient pages' cards to keep their labels
-  // clear of it: measured when the pill's text or visibility changes, not on every hass update.
+  // clear of it: measured when the pill's text or visibility changes, not on every hass update, and again
+  // when its box changes (the viewport turns or resizes: max-width is half of it; the web font arrives),
+  // through a ResizeObserver that exists only while the pill shows.
   _publish(pill, key = null) {
     if (key === this._pillKey) return;
     this._pillKey = key;
-    if (!pill) { publishPill(null); return; }
+    if (!pill) { this._unobservePill(); publishPill(null); return; }
+    this._measurePill(pill);
+    const RO = globalThis.ResizeObserver;
+    if (!this._pillRO && typeof RO === 'function') {
+      this._pillRO = new RO(() => { if (this._pillKey != null && pill.isConnected) this._measurePill(pill); });
+      this._pillRO.observe(pill);
+    }
+  }
+
+  _measurePill(pill) {
     const r = pill.getBoundingClientRect();
     publishPill({width: r.width, bottom: r.bottom});
+  }
+
+  _unobservePill() {
+    this._pillRO?.disconnect();
+    this._pillRO = null;
   }
 
   _renderBanner(top, ctx) {

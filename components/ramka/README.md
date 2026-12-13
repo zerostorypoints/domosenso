@@ -791,14 +791,20 @@ without it, nothing.
   warning triangle.
 - While the pill shows, its box is published to the page as `--ramka-notice-pill-w` (how far from the
   screen's right edge it reaches, with a 12 px gap) and `--ramka-notice-pill-h` (its bottom edge and the
-  gap) on the document root; both are absent otherwise. A card on an ambient page with labels in that
-  corner reserves room in the one row that reaches under the pill, and nothing else moves
-  (`cards/lib/notice-pill.js`, SPEC-080): the Climate page's forecast (`clock-weather-card`) starts below
-  the pill and its days shrink to the height left, the time and the current weather pack to the left; the
-  Plants list's header (`plants-card`) starts below the pill; the music view's HiFiSync header keeps its
-  page name left of the pill. The same card lower on its page, or any page with no pill or no hub, is
-  unchanged. The status page is left as it is: its first right-hand tile only touches the pill by its
-  border.
+  gap) on the document root; both are absent otherwise. They are measured again whenever the pill's box
+  changes size (the screen turns, the font arrives), and each change raises the window event
+  `domosenso-notice-pill`. A card on an ambient page with labels in that corner reserves room in the one
+  row that reaches under the pill, and nothing else moves (`cards/lib/notice-pill.js`, SPEC-080): the
+  Climate page's forecast (`clock-weather-card`) starts below the pill and its days shrink in height only,
+  nothing grows, and the time and the current weather keep their size and place unless the current weather
+  would reach under the pill; on the Plants page the list's header (the rows keep their height while the
+  page has empty row tracks to take the drop), or on a tile page the grid of tiles, starts below the pill
+  (`plants-card`); on the music page the title, artist
+  and album start below it and the wave strip gives up as much (`now-playing-card`); on the Air page the
+  grid of tiles starts below it (`air-card`); the music view's HiFiSync header keeps its page name left of
+  the pill. The same card lower on its page, or any page with no pill or no hub, is unchanged. The status
+  page is left as it is (its first right-hand tile only touches the pill by its border); the photo page
+  and the HiFiSync Room page have nothing under the pill.
 - The pill and the banner are opaque black, so a page title or the music view's logo under them does not
   show through. The button is always compact (44 px, the bell with the count as a badge), with or without
   the weather warnings button beside it; its accessible name says "Notices" and the count. In the centre

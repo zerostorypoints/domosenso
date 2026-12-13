@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, PILL_PAGES, PILL_KINDS } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, PILL_PAGES, PILL_KINDS, PILL_RESIZES } from "./ramka_ng_browser_check.mjs";
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);
@@ -156,8 +156,8 @@ test("the classic notice layers have their cases on their own harness", () => {
 
 // The ambient pages' labels next to the classic pill (SPEC-080): the real cards on a third harness.
 test("the pill's pages have their cases on their own harness", () => {
-  const pill = matrix().filter((c) => c.name.startsWith("pill-"));
-  assert.deepEqual(PILL_PAGES, ["climate", "climate-low", "plants", "music"]);
+  const pill = matrix().filter((c) => c.name.startsWith("pill-") && !c.resize);
+  assert.deepEqual(PILL_PAGES, ["climate", "climate-low", "plants", "plants-tiles", "plants-few", "now-playing", "air", "photos", "music", "music-room"]);
   assert.deepEqual(PILL_KINDS, ["none", "one", "long", "legacy"]);
   assert.deepEqual(pill.map((c) => c.name).sort(),
     PILL_PAGES.flatMap((p) => PILL_KINDS.flatMap((k) => CLASSIC_SIZES.map((z) => `pill-${p}-${k}-${z}`))).sort());
@@ -167,5 +167,13 @@ test("the pill's pages have their cases on their own harness", () => {
     assert.equal(url.searchParams.get("size"), `${c.width}x${c.height}`);
     assert.ok(c.name.startsWith(`pill-${url.searchParams.get("page")}-${url.searchParams.get("pill")}-`), c.name);
   }
-  assert.equal(selectCases(matrix(), ["pill"]).length, 32);
+  // The viewport turned with the longest pill up, both ways, on the pages whose reserve follows its width.
+  const resized = matrix().filter((c) => c.resize);
+  assert.deepEqual(resized.map((c) => c.name), ["pill-resize-climate-shrink", "pill-resize-climate-grow", "pill-resize-music-shrink", "pill-resize-music-grow"]);
+  for (const c of resized) {
+    assert.equal(c.query.pill, "long");
+    assert.deepEqual([c.width, c.height], c.resize[0]);
+    assert.deepEqual(c.resize, PILL_RESIZES[c.name.split("-").pop()]);
+  }
+  assert.equal(selectCases(matrix(), ["pill"]).length, pill.length + resized.length);
 });

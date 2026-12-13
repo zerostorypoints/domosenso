@@ -31,8 +31,9 @@
 //
 // The classic Ramka's notice pill (notices-card, SPEC-080) sits at the top right of the screen. While its
 // published box (lib/notice-pill.js) reaches into this card, as at the top of the Climate page, the
-// forecast alone starts below the pill and its days shrink to the height left (--kf); the time and the
-// current weather move together to the left and shrink, if they must, to end left of the pill. Lower on its page, or with no pill, the card is as before.
+// forecast alone starts below the pill and its days shrink to the height left (--kf), each day keeping its
+// width; the time and the current weather keep their size and place, unless the current weather would
+// reach under the pill: then they pack to the left and shrink, if they still must, to end left of it. Lower on its page, or with no pill, the card is as before.
 
 import { createT, formatDate, weekdayShort } from "./lib/i18n.js";
 import { clearOfPill } from "./lib/notice-pill.js";
@@ -53,6 +54,8 @@ const ICONS = {
 // The weather component's wind status (SPEC-056), consumed by the Ramka; the levels that change the line.
 const WIND_LEVEL = "sensor.weather_wind_level";
 const WIND_SHOWN = ["breezy", "strong", "gale"];
+// Under the notice pill, the gap kept between a day's high and low in the squeezed forecast, px.
+const PILL_DAY_GAP = 5;
 // Seconds to wait for a forecast with days before subscribing again; the last one repeats.
 const RETRY_S = [10, 30, 60, 300];
 
@@ -179,12 +182,13 @@ class ClockWeatherCard extends HTMLElement {
         .hi { font-size: calc(16cqh * var(--k, 1)); font-weight: 600; line-height: 1; }
         .lo { font-size: calc(12cqh * var(--k, 1)); color: var(--secondary-text-color); line-height: 1; }
         /* Under the notice pill: the forecast starts below its box, its days at --kf (set by _fit). */
-        :host([data-pill-clear]) ha-card { justify-content: flex-start; }
-        :host([data-pill-clear]) .forecast { margin-left: auto; box-sizing: border-box; padding-top: var(--pill-pad, 0px); }
-        :host([data-pill-clear]) .day { min-width: calc(10cqw * var(--kf)); }
-        :host([data-pill-clear]) .day ha-icon { --mdc-icon-size: calc(42cqh * var(--kf)); }
-        :host([data-pill-clear]) .dname, :host([data-pill-clear]) .lo { font-size: calc(12cqh * var(--kf)); }
-        :host([data-pill-clear]) .hi { font-size: calc(16cqh * var(--kf)); }
+        :host([data-pill-clear]) ha-card.packed { justify-content: flex-start; }
+        :host([data-pill-clear]) ha-card.packed .forecast { margin-left: auto; }
+        :host([data-pill-clear]) .forecast { box-sizing: border-box; padding-top: var(--pill-pad, 0px); }
+        :host([data-pill-clear]) .day ha-icon { --mdc-icon-size: calc(42cqh * var(--kfi, var(--kf, 1))); }
+        :host([data-pill-clear]) .dname, :host([data-pill-clear]) .lo { font-size: calc(12cqh * var(--kf, 1)); }
+        :host([data-pill-clear]) .hi { font-size: calc(16cqh * var(--kf, 1)); }
+        :host([data-pill-clear]) .lo { margin-top: ${PILL_DAY_GAP}px; }
       </style>
       <ha-card>
         <div><div class="time"></div><div class="date"></div></div>
@@ -206,22 +210,11 @@ class ClockWeatherCard extends HTMLElement {
   _fit() {
     const card = this._q("ha-card");
     if (!card || !card.clientWidth) return;
-    card.style.setProperty("--k", 1);
-    // Under the notice pill the forecast's days scale with the height left below it.
+    const marked = this.hasAttribute("data-pill-clear");
+    for (const v of ["--k", "--kf", "--kfi"]) card.style.setProperty(v, 1);
+    card.classList.remove("packed");
+    if (!marked) for (const v of ["--kf", "--kfi", "--pill-pad"]) card.style.removeProperty(v);
     const fc = this._q(".forecast");
-    let room = 1;
-    if (this.hasAttribute("data-pill-clear")) {
-      card.style.setProperty("--kf", 1);
-      // The card's own padding resolves against the page, not the card: measured, not computed in CSS.
-      const pad = Math.max(0, (parseFloat(this.style.getPropertyValue("--pill-clear-y")) || 0) - parseFloat(getComputedStyle(card).paddingTop));
-      card.style.setProperty("--pill-pad", `${pad}px`);
-      // The days need the height of their stacked parts (the rest is spacing between them).
-      const day = fc.querySelector(".day");
-      const stack = day ? [...day.children].reduce((sum, el) => sum + el.offsetHeight, 0) : 0;
-      const h = fc.clientHeight - pad;
-      room = stack > 0 ? Math.max(0.1, Math.min(1, h / stack)) : 1;
-      card.style.setProperty("--kf", room.toFixed(3));
-    } else { card.style.removeProperty("--kf"); card.style.removeProperty("--pill-pad"); }
     const cs = getComputedStyle(card);
     const gap = parseFloat(cs.columnGap) || 0;
     const timeW = Math.max(this._q(".time").scrollWidth, this._q(".date").scrollWidth);
@@ -230,19 +223,42 @@ class ClockWeatherCard extends HTMLElement {
       + this._q(".temp").scrollWidth;
     const fcW = fc.children.length ? fc.scrollWidth : 0;
     const need = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + timeW + wxW + fcW + gap * (fcW ? 2 : 1);
-    if (!this.hasAttribute("data-pill-clear")) {
-      if (need > card.clientWidth) card.style.setProperty("--k", (card.clientWidth / need * 0.97).toFixed(3));
+    // The scale without the pill; under it nothing grows past this.
+    const k0 = need > card.clientWidth ? card.clientWidth / need * 0.97 : 1;
+    if (!marked) {
+      if (k0 < 1) card.style.setProperty("--k", k0.toFixed(3));
       return;
     }
-    // Under the pill the forecast keeps --kf; the time and the current weather, packed to the left,
-    // shrink to the width the forecast leaves and end left of the pill's box.
-    const own = timeW + wxW;
+    // Under the pill the forecast starts below its box. The card's own padding resolves against the page,
+    // not the card: measured, not computed in CSS.
+    const pad = Math.max(0, (parseFloat(this.style.getPropertyValue("--pill-clear-y")) || 0) - parseFloat(cs.paddingTop));
+    card.style.setProperty("--pill-pad", `${pad}px`);
+    // The days need the height of their stacked parts (the rest is spacing between them) and the gap kept
+    // between the high and the low. The text keeps at least 12 px; the icon takes what is left. A day
+    // keeps its width.
+    const day = fc.querySelector(".day");
+    if (day) {
+      const icon = day.querySelector("ha-icon").offsetHeight;
+      const text = [...day.children].reduce((sum, el) => sum + el.offsetHeight, 0) - icon;
+      const h = fc.clientHeight - pad - PILL_DAY_GAP;
+      const floor = 12.5 / (parseFloat(getComputedStyle(day.querySelector(".dname")).fontSize) || 12.5);
+      const kt = Math.min(k0, Math.max(Math.min(1, h / (text + icon)), floor));
+      const ki = icon > 0 ? Math.max(0.2, Math.min(kt, (h - text * kt) / icon)) : kt;
+      card.style.setProperty("--kf", kt.toFixed(3));
+      card.style.setProperty("--kfi", ki.toFixed(3));
+    }
+    // The time and the current weather keep their scale and place without the pill. Only when the current
+    // weather would reach under the pill's box do they pack to the left, shrinking if they still must.
+    if (k0 < 1) card.style.setProperty("--k", k0.toFixed(3));
     const pill = parseFloat(this.style.getPropertyValue("--pill-clear-x")) || 0;
-    const k = Math.min(1,
-      (card.clientWidth - need + own) / own * 0.97,
-      (card.clientWidth - pill - parseFloat(cs.paddingLeft) - gap) / own * 0.97);
-    if (k < 1) card.style.setProperty("--k", Math.max(0.1, k).toFixed(3));
+    const left = card.getBoundingClientRect().left;
+    if (wx.getBoundingClientRect().right - left <= card.clientWidth - pill) return;
+    card.classList.add("packed");
+    const own = timeW + wxW;
+    const k = Math.min(k0, (card.clientWidth - pill - parseFloat(cs.paddingLeft) - gap) / own * 0.97);
+    card.style.setProperty("--k", Math.max(0.1, k).toFixed(3));
   }
+
 
   // HA's own translation of the state when the frontend offers it, else the card's strings.
   _conditionName(w) {

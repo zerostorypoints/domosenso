@@ -35,8 +35,14 @@
 // sines of different periods drift at a few pixels a second; the loop stops when playback does.
 // A `visual` is another card (audio-sensor's ambient-wave-card) drawing a real signal there; it
 // decides itself when to be still (its own `active:`), so this card only creates and feeds it.
+//
+// The classic Ramka's notice pill (notices-card, SPEC-080) sits at the top right of the screen. While its
+// published box (lib/notice-pill.js) reaches into the title, artist and album block, as at the top of the
+// music page, that block starts below the pill and the wave strip gives up the same height. Lower on its
+// page, or with no pill, the card is as before.
 
 import { createT } from "./lib/i18n.js";
+import { clearOfPill } from "./lib/notice-pill.js";
 import { QOBUZ_SVG, serviceIcon, mmss, positionOf, qualityParts, visualWanted } from "./lib/now-playing.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -86,6 +92,9 @@ class NowPlayingCard extends HTMLElement {
 
   connectedCallback() {
     this._connected = true;
+    // Decided on the title block's top and right edges, which its padding does not move.
+    this._pill ??= clearOfPill(this, () => this.shadowRoot?.querySelector(".text > div") ?? null);
+    this._pill.start();
     this._timer = setInterval(() => this._progress(), 1000);
     if (this._built) this._visualSync(true);
   }
@@ -95,6 +104,7 @@ class NowPlayingCard extends HTMLElement {
   // still in flight and the element waits are dropped and come back on reconnect.
   disconnectedCallback() {
     this._connected = false;
+    this._pill?.stop();
     clearInterval(this._timer);
     this._waveStop();
     this._visualWaits = null;
@@ -270,6 +280,9 @@ class NowPlayingCard extends HTMLElement {
                 font-size: 5.8cqh; margin-top: 0.5cqh; display: flex; justify-content: flex-end; align-items: center; gap: 1.2cqw; }
         .eq { flex: none; height: 14cqh; margin: 1cqh 0; display: none; overflow: hidden; }
         .eq canvas { width: 100%; height: 100%; display: block; }
+        /* Under the notice pill: the title block starts below its box, the wave strip gives up as much. */
+        :host([data-pill-clear]) .text > div:first-child { padding-top: var(--pill-clear-y); }
+        :host([data-pill-clear]) .eq { height: max(0px, calc(14cqh - var(--pill-clear-y))); }
         .debug { position: absolute; left: 1cqw; bottom: 0.5cqh; font-size: 11px; opacity: 0.6;
                  font-family: monospace; display: none; }
       </style>
@@ -297,6 +310,7 @@ class NowPlayingCard extends HTMLElement {
     this._q = (sel) => root.querySelector(sel);
     if (this._config.height) this.style.height = this._config.height;
     if (window.ResizeObserver) new ResizeObserver(() => this._fitTitle()).observe(this);
+    this._pill?.check();
   }
 
   _update() {

@@ -406,3 +406,15 @@ test("the notice pill over the card marks it; lower on its page it does not", as
   assert.equal(card.hasAttribute("data-pill-clear"), false);
   } finally { card.remove(); publishPill(null); }
 });
+
+test("a removed clock card stops listening for the pill", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  const card = makeCard({ lang: "en" });
+  card.getBoundingClientRect = () => ({ left: 8, right: window.innerWidth - 8, top: 8, bottom: 192, width: window.innerWidth - 16, height: 184 });
+  document.body.append(card);
+  try {
+    card.remove();
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+  } finally { card.remove(); publishPill(null); }
+});

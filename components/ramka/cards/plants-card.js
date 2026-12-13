@@ -41,8 +41,8 @@
 //
 // The classic Ramka's notice pill (notices-card, SPEC-080) sits at the top right of the screen. While its
 // published box (lib/notice-pill.js) reaches into the list's header, as at the top of the Plants page,
-// the header alone starts below the pill and the rows share the height left. Lower on its page, on a
-// tile page, or with no pill, the card is as before.
+// the header alone starts below the pill and the rows share the height left; on a tile page the grid of
+// tiles starts below it, every tile the same size. Lower on its page, or with no pill, the card is as before.
 
 import { createT } from "./lib/i18n.js";
 import { clearOfPill } from "./lib/notice-pill.js";
@@ -317,6 +317,8 @@ class PlantsCard extends HTMLElement {
         .row.top { background: none; border: none; color: var(--secondary-text-color); font-size: calc(3 * var(--u)); }
         /* Under the notice pill: the header starts below its box (--rh then leaves that height out). */
         :host([data-pill-clear]) .row.top { padding-top: var(--pill-clear-y); }
+        /* On a tile page the grid starts below it: every tile keeps one size, the top-right tile's text clear. */
+        :host([data-pill-clear]) .page { padding-top: var(--pill-clear-y); }
         /* Fit the name, room and action inside one row, even on a full list page. */
         .rowname { display: flex; flex-direction: column; min-width: 0;
                    --row-text: min(var(--u), calc(var(--rh) / 14)); line-height: 1.1; }
@@ -366,9 +368,16 @@ class PlantsCard extends HTMLElement {
     this._pageEl = root.querySelector(".page");
     this._listEl = document.createElement("div");
     this._listEl.className = "list";
-    // Decided on the header's top and right edges, which its padding does not move.
-    this._pill = clearOfPill(this, () => (this._listEl.isConnected ? this._listEl.querySelector(".row.top") : null),
-      () => { if (this._listRows) this._rowHeight(); });
+    // Decided on the list header's or the tile grid's top and right edges, which their padding does not move.
+    this._pill = clearOfPill(this, () => {
+      if (!this._listEl.isConnected) return this._pageEl.isConnected ? this._pageEl : null;
+      // A list row's height without the pill: what the rows keep under it while the page has room.
+      if (!this.hasAttribute("data-pill-clear")) {
+        const h = this._listEl.querySelector(".row:not(.top)")?.getBoundingClientRect().height || 0;
+        if (h > 0) this._rowPx = h;
+      }
+      return this._listEl.querySelector(".row.top");
+    }, () => { if (this._listRows && this._listEl.isConnected) this._rowHeight(); });
     if (this.isConnected) this._pill.start();
   }
 
@@ -404,16 +413,31 @@ class PlantsCard extends HTMLElement {
   }
 
   // The rows of one list page, under a header row; built again only when the plants on it change.
+  // The list's tracks and the photo column's width (--rh, a row's height: the photo is square). Under the
+  // notice pill the header drops by --pill-clear-y: the rows keep their height while the page's empty row
+  // tracks (a last page with fewer plants) can take the drop, and share the shortfall only when they cannot.
   _rowHeight() {
-    const per = this._listRows;
-    const pill = this.hasAttribute("data-pill-clear") ? " - var(--pill-clear-y)" : "";
-    this._listEl.style.setProperty("--rh", `calc((100cqh - ${12 + per * 1.2}cqh${pill}) / ${per})`);
+    const el = this._listEl, per = this._listRows, shown = this._listShown ?? per;
+    const plain = `calc((100cqh - ${12 + per * 1.2}cqh) / ${per})`;
+    if (!this.hasAttribute("data-pill-clear")) {
+      el.style.gridTemplateRows = `auto repeat(${per}, 1fr)`;
+      el.style.setProperty("--rh", plain);
+      return;
+    }
+    const drop = parseFloat(this.style.getPropertyValue("--pill-clear-y")) || 0;
+    const row = this._rowPx || 0;
+    const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    const room = row > 0 && shown < per && drop <= (per - shown) * (row + gap);
+    el.style.gridTemplateRows = row > 0
+      ? `auto repeat(${shown}, minmax(0, ${row}px))${shown < per ? " minmax(0, 1fr)" : ""}`
+      : `auto repeat(${per}, 1fr)`;
+    el.style.setProperty("--rh", room ? plain : `calc((100cqh - ${12 + per * 1.2}cqh - var(--pill-clear-y)) / ${per})`);
   }
 
   _buildList(rows) {
     const el = this._listEl;
     const per = this._listRows;
-    el.style.gridTemplateRows = `auto repeat(${per}, 1fr)`;
+    this._listShown = rows.length;
     // The photo is square: as wide as a row is high (the card's height less the header, the strip
     // and the gaps, shared by the rows).
     this._rowHeight();

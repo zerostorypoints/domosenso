@@ -957,3 +957,99 @@ test("the pill publishes its box while it shows, and only then", async () => {
   assert.deepEqual(box(), ["", ""], "no hub");
   nohub.remove();
 });
+
+// The pill's size follows the viewport (max-width: calc(50vw - 32px)) and the web font: a ResizeObserver
+// on the pill republishes its box when the box changes. It exists only while the pill shows.
+class FakeRO {
+  static all = [];
+  constructor(cb) { this.cb = cb; this.targets = []; this.off = false; FakeRO.all.push(this); }
+  observe(el) { this.targets.push(el); }
+  disconnect() { this.off = true; this.targets = []; }
+  fire() { if (!this.off) this.cb([]); }
+}
+const pillRO = (card) => FakeRO.all.find((ro) => !ro.off && ro.targets.includes(card.top?.querySelector(".pill")));
+const pillBoxCss = () => [document.documentElement.style.getPropertyValue("--ramka-notice-pill-w"), document.documentElement.style.getPropertyValue("--ramka-notice-pill-h")];
+async function withFakeRO(fn) {
+  const real = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = FakeRO;
+  FakeRO.all = [];
+  try { await fn(); } finally { globalThis.ResizeObserver = real; }
+}
+
+test("a resize of the pill republishes its box; the observer goes when the pill hides", async () => {
+  await loaded();
+  await withFakeRO(async () => {
+    const card = mount(hass({ notices: [CO2] }));
+    let box = { width: 600, bottom: 60, top: 16, left: 664, right: 1264, height: 44 };
+    const pill = card.top.querySelector(".pill");
+    pill.getBoundingClientRect = () => box;
+    card.hass = hass({ notices: [CO2, DRY] });
+    assert.deepEqual(pillBoxCss(), ["628px", "72px"]);
+    const ro = pillRO(card);
+    assert.ok(ro, "the pill is observed");
+    box = { ...box, width: 364, left: 420, right: 784 };       // 1280 -> 800 wide
+    ro.fire();
+    assert.deepEqual(pillBoxCss(), ["392px", "72px"]);
+    card.hass = hass({ notices: [CO2, DRY] });                // a hass update reads no layout
+    card.hass = hass({ notices: [RED, CO2] });                // the banner: the pill hides
+    assert.deepEqual(pillBoxCss(), ["", ""]);
+    assert.equal(ro.off, true);
+    assert.equal(pillRO(card), undefined);
+  });
+});
+
+test("the pill's observer and box go when the card yields or leaves", async () => {
+  await loaded();
+  await withFakeRO(async () => {
+    const a = mount(hass({ notices: [CO2] }));
+    const ro = pillRO(a);
+    assert.ok(ro);
+    assert.notDeepEqual(pillBoxCss(), ["", ""]);
+    // A second card takes the layers, with no notice to show: the first's box and observer go.
+    const b = mount(hass({ notices: [] }));
+    assert.equal(ro.off, true);
+    assert.deepEqual(pillBoxCss(), ["", ""], "hand-over");
+    b.hass = hass({ notices: [CO2] });
+    const rob = pillRO(b);
+    assert.ok(rob);
+    assert.notDeepEqual(pillBoxCss(), ["", ""]);
+    b.remove();
+    assert.equal(rob.off, true);
+    // b left: a takes the layers back and shows its pill again
+    assert.ok(pillRO(a));
+    a.remove();
+    assert.deepEqual(pillBoxCss(), ["", ""], "every card gone");
+  });
+});
+
+test("the hub unavailable with no alarm: no pill, no box", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [CO2] }));
+  assert.notDeepEqual(pillBoxCss(), ["", ""]);
+  for (const state of ["unavailable", "unknown"]) {
+    const h = hass();
+    h.states["sensor.domosenso_notices"] = { state, attributes: {} };
+    card.hass = h;
+    assert.equal(card.top.querySelector(".pill").hidden, true, state);
+    assert.deepEqual(pillBoxCss(), ["", ""], state);
+    card.hass = hass({ notices: [CO2] });
+  }
+});
+
+// Seen in a home's staging: the first measurement landed before the web font, 258 px published against
+// a real 284. The font's arrival resizes the pill and the observer publishes the real box.
+test("the web font arriving after the first measurement: the box follows", async () => {
+  await loaded();
+  await withFakeRO(async () => {
+    let box = { width: 230, bottom: 60, top: 16, left: 1034, right: 1264, height: 44 };
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList?.contains("pill") ? box : real.call(this); };
+    try {
+      const card = mount(hass({ notices: [CO2] }));
+      assert.deepEqual(pillBoxCss(), ["258px", "72px"]);
+      box = { ...box, width: 256, left: 1008 };
+      pillRO(card).fire();
+      assert.deepEqual(pillBoxCss(), ["284px", "72px"]);
+    } finally { HTMLElement.prototype.getBoundingClientRect = real; }
+  });
+});

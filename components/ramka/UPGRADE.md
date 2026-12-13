@@ -65,11 +65,16 @@ Several notices that are all `info` read "N notices" under the info icon instead
 the warning triangle (new key `card.notices.notices_count`). While the pill shows, `notices-card`
 publishes its box on the document root as `--ramka-notice-pill-w` (how far from the screen's right edge
 it reaches, with a 12 px gap) and `--ramka-notice-pill-h` (its bottom edge and the gap), and removes both
-when it hides; a card on an ambient page with labels in that corner reserves room in the one row that
-reaches under the pill (`cards/lib/notice-pill.js`). Three do: on the Climate page `clock-weather-card`'s
-forecast starts below the pill and its days shrink to the height left, the time and the current weather
-packed to the left; on the Plants page the list's header of `plants-card` starts below the pill; the
-music view's HiFiSync header keeps its page name left of the pill. The same cards lower on their page,
+when it hides. It measures them again whenever the pill's box changes size (the screen turns, the font
+arrives) and raises the window event `domosenso-notice-pill` on each change. A card on an ambient page
+with labels in that corner reserves room in the one row that reaches under the pill
+(`cards/lib/notice-pill.js`): on the Climate page `clock-weather-card`'s forecast starts below the pill
+and its days shrink in height only, nothing grows, the time and the current weather keeping their size and
+place unless the current weather would reach under the pill; on the Plants page the list's header (the
+rows keeping their height while the page has room) or, on a tile page, the grid of tiles of `plants-card`
+starts below the pill; on the music page `now-playing-card`'s title, artist and album start below it and the wave strip
+gives up as much; on the Air page the grid of `air-card`'s tiles starts below it; the music view's
+HiFiSync header keeps its page name left of the pill. The same cards lower on their page,
 and every page with no pill or without the hub, render as before. A home's own card in that corner can
 read the two properties with a fallback (`var(--ramka-notice-pill-w, 0px)`). Nothing to do.
 

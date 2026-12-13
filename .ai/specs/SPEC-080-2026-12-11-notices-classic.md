@@ -164,8 +164,10 @@ publishes its box as two CSS custom properties on `document.documentElement` (`c
 | `--ramka-notice-pill-h` | its bottom edge and the 12 px gap, in px |
 
 Both are absent while no pill shows: no hub, the notice banner instead, the controls, another card owning
-the layers, the card gone. They change only when the pill's icon, text or visibility does (measured once
-after layout; a `domosenso-notice-pill` window event says so), not on every hass update. This is part of
+the layers, the card gone. They are measured when the pill's icon, text or visibility changes, and again
+whenever the pill's box changes size (a ResizeObserver on the pill while it shows: the viewport turns or
+resizes, so `max-width` changes, or the web font arrives); never on a hass update alone. Each change raises
+the window event `domosenso-notice-pill`. This is part of
 the contract for any card on an ambient page: a card with labels in that corner reserves room in the one
 row that reaches into the box and nowhere else, and reads the properties with a fallback, so without a
 pill it renders exactly as before. `clearOfPill(host, row)` marks a card (`data-pill-clear`, with the
@@ -174,12 +176,16 @@ on its page is never marked. The cards that do:
 
 | page, row | reserve | why |
 |---|---|---|
-| Climate, `clock-weather-card` (the forecast) | the forecast starts below the box and its days shrink to the height left (`--kf`); the time and the current weather pack to the left and shrink, if they must, to end left of the box | the forecast needs the card's full width; shrinking the whole row sideways for the longest pill would set the day names under 12 px |
-| Plants, `plants-card` (the list's header) | the header starts below the box; the rows share the height left | padding the header sideways would misalign its columns with the rows |
+| Climate, `clock-weather-card` (the forecast) | the forecast starts below the box; its days keep their width and place and shrink in height only, as large as the height left allows, the text at least 12 px, the icon taking the rest, the high and the low 5 px apart; nothing grows; the time and the current weather keep their size and place, and only when the current weather would reach under the box do they pack to the left and shrink to end left of it | the forecast needs the card's full width; shrinking the whole row sideways for the longest pill would set the day names under 12 px |
+| Plants, `plants-card` (the list's header) | the header starts below the box; the rows keep their height while the page's empty row tracks (a last page with fewer plants) can take the drop, and share the shortfall only when they cannot | padding the header sideways would misalign its columns with the rows |
+| Plants, `plants-card` (a tile page, the default view) | the grid of tiles starts below the box | every tile keeps one size and the rows stay aligned; reserving room in the top-right tile alone would make it unlike its neighbours |
+| Music, `now-playing-card` (title, artist, album) | the block starts below the box; the wave strip under it gives up the same height | a long title runs to the right edge; a sideways reserve beside the longest pill would leave the title a few words |
+| Air, `air-card` (the tiles) | the grid of tiles starts below the box | the top-right tile's name sits under the pill; as on the Plants tile page, the tiles stay equal |
 | Music, the HiFiSync view's header (`cards/lib/hifisync-context.js`) | the header's right padding is at least `--ramka-notice-pill-w` | the view always fills the screen, so its header is always in the corner; CSS alone, the same padding without a pill |
 
 The status page is left as it is: its right column's first tile touches the pill's box by its border, no
-label is under it.
+label is under it. The photo page (its caption is at the bottom left) and the HiFiSync Room page, also
+showing "data out of date", have nothing under the pill; their browser cases guard that.
 
 ## Sound and wake
 
@@ -297,13 +303,14 @@ an `UPGRADE.md` heading, a section in `docs/UPGRADE_NOTES.md` and rows in `docs/
 
 | component | version | contract change |
 |---|---|---|
-| `ramka` | 0.42.0 (0.41.0, the NG release, is released) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand` |
+| `ramka` | 0.42.0 (0.41.0, the NG release, is released) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand`; the page-level properties `--ramka-notice-pill-w`, `--ramka-notice-pill-h` and the window event `domosenso-notice-pill` (below) |
 | `notices` | 0.2.0 | response `restore`; attribute `responses`; `acknowledge` lowers an alarm to `interrupt` first |
 | `weather` | 0.5.0 | `weather.warning` revision 2: ceiling `interrupt`, a red warning interrupts |
 
 Stability: the card's and the weather cards' config keys STABLE; `script.<p>_notice_open`,
 `sensor.<p>_notice_demand` and the hub's attributes ADDITIVE-ONLY; the response enumeration stays STABLE,
-one value added. With a hub of 0.1.0 Show again is not offered and an acknowledged alarm becomes the pill.
+one value added. The pill's page-level properties and event are ADDITIVE-ONLY: a card may read them, with
+a fallback, and they keep their meaning. With a hub of 0.1.0 Show again is not offered and an acknowledged alarm becomes the pill.
 
 ## Verification
 
@@ -329,18 +336,24 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
   the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
   end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
   Cases `pill-<page>-<pill>` on a third harness, `cards/testing/pill-pages-harness.html`, at the same two
-  sizes: the real `clock-weather-card` (at the top, and 300 px down: `climate-low`), `plants-card` on a
-  list page and the HiFiSync view's System page under the real `notices-card`, with no pill, one, the
+  sizes: the real `clock-weather-card` (at the top, and 300 px down: `climate-low`; a twin lower on the
+  page is the reference for size and place), `plants-card` on a list page, on a last list page with room
+  (`plants-few`, a twin below the screen the reference for the rows' height) and on a tile page, `now-playing-card`, `air-card`, `photo-frame-card`, and the HiFiSync
+  view's System page and Room page (data out of date) under the real `notices-card`, with no pill, one, the
   longest (`max-width`) and without the hub (`legacy`). Each fails when the pill's box is published
   without a pill or missing with one, a card reserves room it does not need (no pill, lower on its page)
-  or not where it does, or a label of the page lies under the pill, is not topmost, is cut off without an
-  ellipsis or is set under 12 px.
+  or not where it does, the published box differs from the pill's real one, a label of the page lies under
+  the pill, is not topmost, is cut off without an ellipsis or is set under 12 px, or a forecast day's high
+  and low touch. Cases `pill-resize-{climate,music}-{shrink,grow}` turn the viewport with the longest pill
+  up (1280x800 to 800x1280 and back) in one Chrome driven over the DevTools protocol, since `--dump-dom`
+  renders no frames and so runs no ResizeObserver; the checks run at both sizes.
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
   hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing
   timer; the alarm acknowledged; the hub without the weather producer. Every layer on each screen is
   checked, and on every ambient page the page's title and the labels in the top right corner (the
-  Climate forecast, the Plants list header, the music view's header) stay clear of the pill.
+  Climate forecast, the Plants list header and tiles, the music page's title, the Air tiles, the music
+  view's header) stay clear of the pill.
 - **Device**, after staging: the three checks under *Sound and wake*. **Both installations of a home**
   (the server with the web app, the standalone tablet) are assessed; a gap goes into its rollout record.
 

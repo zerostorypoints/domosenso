@@ -480,3 +480,43 @@ test("air details return to the ambient page after 45 seconds without interactio
     root.querySelector(".close").click();
   }
 });
+
+// The classic Ramka's notice pill (notices-card, SPEC-080) at the top right covers the top-right tile's
+// name when this card is the top of the Air page. While the pill's published box reaches into the card,
+// the grid of tiles starts below it (every tile one size); lower on its page, with no pill, or removed
+// from the page, nothing changes.
+test("the notice pill over the tiles: the grid starts below it; unchanged without one", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  publishPill(null);
+  const card = makeCard({ lang: "en", states: { "sensor.score": sensor("84"), "sensor.co2": sensor("900") }, config: bare });
+  document.body.append(card);
+  try {
+    const css = card.shadowRoot.querySelector("style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    assert.ok(css.includes("ha-card { height: 100%; --u: min(1cqh, 0.41cqw); box-sizing: border-box; padding: 2cqh 1.5cqw; container-type: size;"));
+    const added = css.split("}").filter((r) => r.includes("pill-"));
+    assert.ok(added.length > 0);
+    for (const r of added) assert.match(r.trim(), /^:host\(\[data-pill-clear\]\)/, r);
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+    let top = 8;
+    const rect = () => ({ left: 8, right: window.innerWidth - 8, top, bottom: top + 440, width: window.innerWidth - 16, height: 440 });
+    card.shadowRoot.querySelector("ha-card").getBoundingClientRect = rect;
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), true);
+    assert.equal(card.style.getPropertyValue("--pill-clear-y"), "64px");
+    // A rebuild (another tile shown) keeps the mark on the new grid.
+    card.hass = { locale: { language: "en" }, states: { "sensor.co2": sensor("900") } };
+    card.shadowRoot.querySelector("ha-card").getBoundingClientRect = rect;
+    publishPill(null);
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), true, "after a rebuild");
+    publishPill(null);
+    top = 300;
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false, "lower on its page");
+    publishPill(null);
+    top = 8;
+    card.remove();
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false, "removed: not listening");
+  } finally { card.remove(); publishPill(null); }
+});
