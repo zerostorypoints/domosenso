@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PALETTES, fieldRaster, reliefPixels, paintRelief, windState, windStep, paintWind,
-  paintWater, waterLevel, WATER_IDLE, WATER_VERTEX, WATER_FRAGMENT, pickLook, reliefRamp,
+  paintWater, resetWater, waterLevel, WATER_IDLE, WATER_VERTEX, WATER_FRAGMENT, pickLook, reliefRamp,
+  windLinePixels,
 } from "./modes-looks.js";
 import { roomModes } from "./modes.js";
 import { ModeDrive } from "./modes-drive.js";
@@ -255,7 +256,7 @@ function fakeCtx(w, h) {
   const ctxOf = (canvas) => new Proxy({ canvas, calls }, {
     get(target, p) {
       if (p in target) return target[p];
-      if (p === "createImageData") return (iw, ih) => ({ width: iw, height: ih, data: new Uint8ClampedArray(iw * ih * 4) });
+      if (p === "createImageData") return (iw, ih) => { calls.push([p, iw, ih]); return { width: iw, height: ih, data: new Uint8ClampedArray(iw * ih * 4) }; };
       return (...args) => calls.push([p, ...args]);
     },
     set(target, p, v) { calls.push(["set", p, v]); return true; },
@@ -277,4 +278,91 @@ test("paintRelief and paintWind draw the raster's image onto the context", () =>
   paintWind(ctx, r, s, 1 / 30, PALETTES.wind);
   assert.ok(ctx.calls.some(([p, k, v]) => p === "set" && k === "globalCompositeOperation" && v === "destination-out"));
   assert.ok(ctx.calls.some(([p]) => p === "drawImage"));
+});
+
+test("quiet lines come from the lead's 2D shape: narrow at a near-node height, none for a pure vertical mode", () => {
+  // Listening height half the ceiling: cos(π·1.25/2.5) = 0, so an nz = 1 mode is ~0 everywhere there.
+  const room = roomModes({ polygons: [BOX], ceiling: 2.5, speakers: SPEAKERS, boards: [] }, { fMax: 150, height: 1.25 });
+  const n = room.modes.length;
+  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
+  const accentShare = (lead) => {
+    amp.fill(0);
+    amp[lead] = 1;
+    const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead });
+    const out = new Uint8ClampedArray(W * H * 4), plain = new Uint8ClampedArray(W * H * 4);
+    reliefPixels(r, PALETTES.relief, 1, out);
+    reliefPixels(r, PALETTES.relief, 0, plain);
+    const lines = new Uint8ClampedArray(W * H * 4);
+    windLinePixels(r, PALETTES.wind, 1, lines);
+    let inside = 0, tinted = 0, wind = 0;
+    for (let i = 0; i < W * H; i++) {
+      if (!r.inside[i]) continue;
+      inside++;
+      if (Math.abs(out[i * 4] - plain[i * 4]) > 20) tinted++;
+      if (lines[i * 4 + 3] > 50) wind++;
+    }
+    return [tinted / inside, wind / inside];
+  };
+  const v = room.modes.findIndex((m) => m.nz === 1 && m.n2d >= 0);
+  const [relief, wind] = accentShare(v);
+  assert.ok(relief > 0 && relief < 0.2, `relief lines cover ${(100 * relief).toFixed(1)} %`);
+  assert.ok(wind > 0 && wind < 0.2, `wind lines cover ${(100 * wind).toFixed(1)} %`);
+  const pure = room.modes.findIndex((m) => m.n2d < 0);
+  assert.deepEqual(accentShare(pure), [0, 0]);
+});
+
+test("fieldRaster reuses the caller's arrays and gives the same raster", () => {
+  const room = box();
+  const amp = new Float32Array(room.modes.length).fill(0.3), signs = new Int8Array(room.modes.length).fill(1);
+  const opts = { width: W, height: H, rotate: true, lead: 2, dt: 1 / 30 };
+  const fresh = fieldRaster(room, amp, signs, opts);
+  const reuse = {};
+  const a = fieldRaster(room, amp, signs, opts, reuse);
+  const b = fieldRaster(room, amp, signs, opts, reuse);
+  for (const k of ["P", "GX", "GY", "lead"]) {
+    assert.equal(a[k], b[k], `${k} reused`);
+    assert.deepEqual(Array.from(b[k]), Array.from(fresh[k]));
+  }
+  const other = fieldRaster(room, amp, signs, { ...opts, width: 20, height: 16 }, reuse);
+  assert.equal(other.P.length, 320);
+});
+
+test("painters allocate no ImageData per frame; wind strokes in a few alpha buckets", () => {
+  const room = box();
+  const amp = new Float32Array(room.modes.length).fill(0.5);
+  const r = fieldRaster(room, amp, new Int8Array(room.modes.length).fill(1), { width: 40, height: 32, rotate: true, lead: 0, dt: 1 / 30 });
+  const ctx = fakeCtx(400, 320);
+  paintRelief(ctx, r, PALETTES.relief);
+  paintRelief(ctx, r, PALETTES.relief);
+  const s = windState(r, { count: 400, seed: 2 });
+  for (let i = 0; i < 3; i++) { windStep(s, r, 1 / 30, 1); paintWind(ctx, r, s, 1 / 30, PALETTES.wind); }
+  assert.ok(s.count > 50, `${s.count} segments`);
+  const made = ctx.calls.filter(([p]) => p === "createImageData").length;
+  assert.equal(made, 2, "one ImageData for relief, one for the wind's lines");
+  ctx.calls.length = 0;
+  windStep(s, r, 1 / 30, 1);
+  paintWind(ctx, r, s, 1 / 30, PALETTES.wind);
+  const strokes = ctx.calls.filter(([p]) => p === "stroke").length;
+  const styles = ctx.calls.filter(([p, k]) => p === "set" && k === "strokeStyle").length;
+  assert.ok(strokes >= 1 && strokes <= 8, `${strokes} strokes`);
+  assert.ok(styles <= 8, `${styles} stroke styles`);
+});
+
+test("resetWater drops a context's cached program, a cached failure included", () => {
+  let built = 0;
+  const gl = new Proxy({}, {
+    get(_, p) {
+      if (p === "createShader") return () => { built++; return {}; };
+      if (p === "getShaderParameter") return () => false;
+      if (p === "getShaderInfoLog") return () => "no";
+      return typeof p === "string" && /^[A-Z_]+$/.test(p) ? 1 : () => ({});
+    },
+  });
+  const r = fieldRaster(box(), new Float32Array(box().modes.length), new Int8Array(box().modes.length), { width: 8, height: 8, lead: -1 });
+  assert.equal(paintWater(gl, r, 0, PALETTES.water), false);
+  assert.equal(paintWater(gl, r, 0, PALETTES.water), false);
+  assert.equal(built, 1, "the failure is cached");
+  resetWater(gl);
+  assert.equal(paintWater(gl, r, 0, PALETTES.water), false);
+  assert.equal(built, 2, "rebuilt after reset");
 });

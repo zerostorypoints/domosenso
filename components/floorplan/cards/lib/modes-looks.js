@@ -126,9 +126,8 @@ function addMode(room, mode, a, cells) {
 
 // ∂/∂x and ∂/∂y (per metre) on the cells: central where both neighbours are inside, one-sided by a
 // wall, 0 in a cell with no inside neighbour along that axis.
-function cellGradient(grid, P) {
+function cellGradient(grid, P, gx, gy) {
   const { W, H, h, mask } = grid;
-  const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
       const k = j * W + i;
@@ -140,6 +139,16 @@ function cellGradient(grid, P) {
     }
   }
   return [gx, gy];
+}
+
+// A Float32Array of `length` from `reuse[name]` when it fits (zeroed), else a new one kept there: at
+// 480 × 384 a frame's arrays are several MB, and the screen's PC pauses to collect them.
+function scratchArray(reuse, name, length) {
+  const have = reuse?.[name];
+  if (have && have.length === length) return have.fill(0);
+  const a = new Float32Array(length);
+  if (reuse) reuse[name] = a;
+  return a;
 }
 
 function sampleInto(out, src, geo, scale = 1) {
@@ -167,16 +176,20 @@ function sampleInto(out, src, geo, scale = 1) {
  *   inside: Uint8Array, lead: Float32Array, metres: number, scale: number, loud: number,
  *   bright: number, glow: number}} `P` divided by `scale` (P's running max on the cells: rises at
  *   once, falls in 0.6 s); `GX`, `GY` its gradient along the screen's x and y (per metre, so the same
- *   for either rotation); `lead` the lead mode's shape (zeros without one); `metres` per pixel;
+ *   for either rotation); `lead` the lead mode's 2D shape (zeros without one), `lines` whether it
+ *   has quiet lines (a pure vertical mode, n2d −1, has none); `metres` per pixel;
  *   `loud` the eased √Σamp² (relief's brightness); `bright` loud eased again over 0.25 s (wind's and
  *   water's); `glow` the quiet lines' strength.
+ * @param {object} [reuse] an object the caller keeps: the raster's arrays live there and are reused
+ *   while the sizes hold, so the returned arrays are overwritten by the next call with it.
  */
-export function fieldRaster(room, amp, signs, { width, height, rotate = false, lead, scale, loud, bright, dt = 0 } = {}) {
+export function fieldRaster(room, amp, signs, { width, height, rotate = false, lead, scale, loud, bright, dt = 0 } = {}, reuse) {
   const { grid } = room;
   const modes = room.modes ?? [];
   const n = width * height;
   const geo = pixelGeometry(grid, width, height, rotate);
-  const cells = new Float32Array(grid.W * grid.H);
+  const nc = grid.W * grid.H;
+  const cells = scratchArray(reuse, "cells", nc);
   let energy = 0;
   modes.forEach((mode, j) => {
     const a = Number.isFinite(amp?.[j]) ? amp[j] : 0;
@@ -189,22 +202,29 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   const level = Math.min(1, Math.sqrt(energy));
   const l = Number.isFinite(loud) ? ease(loud, level, dt, level > loud ? LOUD_UP_S : LOUD_DOWN_S) : level;
   const b = Number.isFinite(bright) ? ease(bright, l, dt, BRIGHT_S) : l;
-  const [cgx, cgy] = cellGradient(grid, cells);
-  const P = new Float32Array(n), GX = new Float32Array(n), GY = new Float32Array(n);
+  const [cgx, cgy] = cellGradient(grid, cells, scratchArray(reuse, "cgx", nc), scratchArray(reuse, "cgy", nc));
+  const P = scratchArray(reuse, "P", n), GX = scratchArray(reuse, "GX", n), GY = scratchArray(reuse, "GY", n);
   sampleInto(P, cells, geo, 1 / s);
   // Screen axes: rotated, screen x is plan y and screen y runs against plan x.
   sampleInto(GX, rotate ? cgy : cgx, geo, 1 / s);
   sampleInto(GY, rotate ? cgx : cgy, geo, rotate ? -1 / s : 1 / s);
   const leadIdx = lead ?? loudest(amp, modes.length);
-  const L = new Float32Array(n);
-  let glow = 0;
+  const L = scratchArray(reuse, "lead", n);
+  let glow = 0, lines = false;
   if (leadIdx >= 0 && leadIdx < modes.length) {
-    const shape = new Float32Array(grid.W * grid.H);
-    addMode(room, modes[leadIdx], 1, shape);
-    sampleInto(L, shape, geo);
     glow = Math.min(1, GLOW_GAIN * (amp[leadIdx] || 0));
+    // The 2D shape alone (largest magnitude 1), not × cos(nz π z / H): that factor near 0 would make
+    // the whole plan one wide quiet line. A pure vertical mode is the same over the plan: no lines.
+    const n2d = modes[leadIdx].n2d;
+    if (n2d >= 0) {
+      const dense = scratchArray(reuse, "leadCells", nc);
+      const shape = room.shapes2d[n2d].shape;
+      for (let k = 0; k < grid.n; k++) dense[grid.index[k]] = shape[k];
+      sampleInto(L, dense, geo);
+      lines = true;
+    }
   }
-  return { width, height, P, GX, GY, inside: geo.inside, lead: L, metres: geo.metres, scale: s, loud: l, bright: b, glow };
+  return { width, height, P, GX, GY, inside: geo.inside, lead: L, lines, metres: geo.metres, scale: s, loud: l, bright: b, glow };
 }
 
 function loudest(amp, n) {
@@ -223,7 +243,7 @@ export function reliefPixels(raster, palette, glow, out) {
   const lut = reliefLut(palette);
   const [ar, ag, ab] = hexRgb(palette.accent);
   const gain = 0.35 + 0.65 * (raster.loud || 0);
-  const g = Number.isFinite(glow) ? clamp(glow, 0, 1) : 0;
+  const g = raster.lines && Number.isFinite(glow) ? clamp(glow, 0, 1) : 0;
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
@@ -275,6 +295,15 @@ function scratchCanvas(ctx, name, width, height) {
   return { canvas: c, ctx: cx };
 }
 
+// The scratch canvas's ImageData, made once per size and reused every frame.
+function scratchImage(ctx, name, width, height) {
+  const per = scratch.get(ctx);
+  const key = `${name}:img`;
+  const img = per[key];
+  if (img && img.width === width && img.height === height) return img;
+  return (per[key] = per[name].getContext("2d").createImageData(width, height));
+}
+
 const destOf = (ctx, rect) => rect ?? { x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height };
 
 /**
@@ -284,7 +313,7 @@ const destOf = (ctx, rect) => rect ?? { x: 0, y: 0, w: ctx.canvas.width, h: ctx.
 export function paintRelief(ctx, raster, palette, glow = raster.glow, rect) {
   const { width, height } = raster;
   const off = scratchCanvas(ctx, "relief", width, height);
-  const img = off.ctx.createImageData(width, height);
+  const img = scratchImage(ctx, "relief", width, height);
   reliefPixels(raster, palette, glow, img.data);
   off.ctx.putImageData(img, 0, 0);
   const d = destOf(ctx, rect);
@@ -362,13 +391,25 @@ export function windStep(state, raster, dt, loud = raster.bright) {
 export function windLinePixels(raster, palette, glow, out) {
   const { inside, lead } = raster;
   const [r, g, b] = hexRgb(palette.accent);
-  const gl = Number.isFinite(glow) ? clamp(glow, 0, 1) : 0;
+  const gl = raster.lines && Number.isFinite(glow) ? clamp(glow, 0, 1) : 0;
   for (let k = 0; k < inside.length; k++) {
     const o = k * 4;
     out[o] = r; out[o + 1] = g; out[o + 2] = b;
     out[o + 3] = inside[k] && gl ? 255 * WIND_LINE_ALPHA * Math.exp(-((lead[k] / WIND_LINE_WIDTH) ** 2)) * gl : 0;
   }
   return out;
+}
+
+const BUCKETS = 8;
+const styleCache = new Map();
+// The streak colour at each bucket's alpha (0.7 × the bucket's middle), made once per colour.
+function streakStyles(streak) {
+  let st = styleCache.get(streak);
+  if (st) return st;
+  const [r, g, b] = hexRgb(streak);
+  st = Array.from({ length: BUCKETS }, (_, q) => `rgba(${r},${g},${b},${(0.7 * (q + 0.5)) / BUCKETS})`);
+  styleCache.set(streak, st);
+  return st;
 }
 
 /**
@@ -386,21 +427,29 @@ export function paintWind(ctx, raster, state, dt, palette, glow = raster.glow, r
   t.fillRect(0, 0, tw, th);
   t.globalCompositeOperation = "source-over";
   t.lineCap = "round";
-  const [r, g, b] = hexRgb(palette.streak);
+  const styles = streakStyles(palette.streak);
   const sx = tw / Math.max(1, raster.width), sy = th / Math.max(1, raster.height);
-  for (let i = 0; i < state.count; i++) {
-    const [x1, y1, x2, y2, a] = state.seg.subarray(i * 5, i * 5 + 5);
-    t.strokeStyle = `rgba(${r},${g},${b},${0.7 * a})`;
+  const seg = state.seg;
+  // One path and one stroke per alpha bucket instead of a style string and a stroke per segment.
+  for (let q = 0; q < BUCKETS; q++) {
+    let any = false;
+    for (let i = 0; i < state.count; i++) {
+      const o = i * 5;
+      if (Math.min(BUCKETS - 1, Math.floor(seg[o + 4] * BUCKETS)) !== q) continue;
+      if (!any) { t.beginPath(); any = true; }
+      t.moveTo(seg[o] * sx, seg[o + 1] * sy);
+      t.lineTo(seg[o + 2] * sx, seg[o + 3] * sy);
+    }
+    if (!any) continue;
+    const a = (q + 0.5) / BUCKETS;
+    t.strokeStyle = styles[q];
     t.lineWidth = 1.2 + 1.6 * a;
-    t.beginPath();
-    t.moveTo(x1 * sx, y1 * sy);
-    t.lineTo(x2 * sx, y2 * sy);
     t.stroke();
   }
   ctx.fillStyle = palette.ground;
   ctx.fillRect(d.x, d.y, d.w, d.h);
   const lines = scratchCanvas(ctx, "lines", raster.width, raster.height);
-  const img = lines.ctx.createImageData(raster.width, raster.height);
+  const img = scratchImage(ctx, "lines", raster.width, raster.height);
   windLinePixels(raster, palette, glow, img.data);
   lines.ctx.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = true;
@@ -508,6 +557,14 @@ function setupWater(gl) {
   const loc = (name) => gl.getUniformLocation(prog, name);
   const names = ["u_field", "u_span", "u_grad", "u_t", "u_loud", "u_level", "u_c0", "u_c1", "u_c2", "u_c3", "u_c4"];
   return { prog, buf, tex, pos: gl.getAttribLocation(prog, "a_pos"), u: Object.fromEntries(names.map((n) => [n, loc(n)])), bytes: null };
+}
+
+/**
+ * Forgets the program built for `gl`, a cached failure included: call it on `webglcontextrestored`,
+ * so the next paintWater builds afresh on the restored context.
+ */
+export function resetWater(gl) {
+  glCache.delete(gl);
 }
 
 const toByte = (v) => Math.round(clamp(v, -1, 1) * 127.5 + 127.5);
