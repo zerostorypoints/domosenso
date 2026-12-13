@@ -244,9 +244,10 @@ class MediaScreenCard extends HTMLElement {
     const strength = Number.parseFloat(this._value(`input_number.${p}_background`));
     const look = { layout: LAYOUTS.includes(layout) ? layout : "sleeve", style: styleName, strength: Number.isFinite(strength) ? strength : 7,
       accent: this._value(`input_select.${p}_accent`),
-      scheme: schemeOf(this._value(`input_select.${p}_scheme`), this._value("sun.sun")) };
+      scheme: schemeOf(this._value(`input_select.${p}_scheme`), this._value("sun.sun")),
+      neutralText: c.text_tint === "neutral" };
     if (look.style !== this._look.style || look.strength !== this._look.strength || look.accent !== this._look.accent
-      || look.scheme !== this._look.scheme) {
+      || look.scheme !== this._look.scheme || look.neutralText !== this._look.neutralText) {
       this._look = look; this._colours = harvest(this._cols, look); this._applyColours();
     }
     el.root.classList.toggle("light", look.scheme === "light");

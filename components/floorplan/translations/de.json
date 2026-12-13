@@ -154,6 +154,7 @@
         "tone_treble": "Höhen",
         "shape": "L/R {lr} dB · Direktschall {direct} dB",
         "live": "Live",
+        "live_legend": "der Bass des Raums durch ein Raummodell, Pegel von allen Audiosensoren des Raums; Mitten und Höhen der Lautsprecher; der eigene Pegel jedes Sensors",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
         "fit_rms": "Abweichung ±{db} dB",

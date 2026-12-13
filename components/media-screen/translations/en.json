@@ -48,6 +48,7 @@
       },
       "lyrics_looking": "Looking for the lyrics",
       "lyrics_none": "No lyrics found for this track",
+      "lyrics_untimed": "Lyrics without timing: roughly here",
       "lyrics_instrumental": "Instrumental",
       "other": "Other",
       "genre": "{genre}, per MusicBrainz",
@@ -61,13 +62,20 @@
           "effect": "Room effect",
           "bass": "Bass",
           "band": "Band",
-          "tone": "Tone"
+          "tone": "Tone",
+          "live": "Live"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
         }
+      },
+      "genres": {
+        "week": "genres this week",
+        "in_all": "genres in all",
+        "all": "All time: {n} genres, {h} h",
+        "other": "Other ({n})"
       }
     },
     "side_minutes": "{n} min into the side",
