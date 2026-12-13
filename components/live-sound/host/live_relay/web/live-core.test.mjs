@@ -198,6 +198,24 @@ test("type 2: no clock (grid -1) is ignored", () => {
   assert.equal(got.length, 0);
 });
 
+test("type 2: a board in another clock epoch (age unknown) resets nothing for the others", () => {
+  const c = clock(); const got = [];
+  const g = new StepGrouper((grid, f) => got.push([grid, f]), c);
+  prime(g, c);
+  got.length = 0;
+  // a board that roamed to another AP on the same channel: the relay sends age unknown, its grid
+  // is far behind (or ahead of) the others'
+  const roamed = decodeMessage(relay(frameHex(2, 10, 1, "0102"), { mac: [0, 0, 0, 0, 0, 4], ageUs: -2147483648 }));
+  assert.equal(roamed.ageMs, null);
+  g.put(roamed);
+  g.put(t2(104, 1)); g.put(t2(104, 2)); g.put(t2(104, 3));
+  assert.equal(got.length, 1); // the three boards still complete the step at once: nothing reset
+  assert.equal(got[0][0], 104n);
+  assert.equal(got[0][1].size, 3);
+  c.advance(100);
+  assert.equal(got.length, 1);
+});
+
 test("type 2: a clock reset (grid jumps back) is accepted after the reset", () => {
   const c = clock(); const got = [];
   const g = new StepGrouper((grid) => got.push(grid), c);

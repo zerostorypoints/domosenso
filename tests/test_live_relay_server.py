@@ -184,6 +184,19 @@ def test_pipeline_counts_bad_frames_and_drops():
     assert slots.record_drops == 1 and slots.boards
 
 
+def test_pipeline_drops_and_counts_short_type2():
+    from live_relay.records import crc16
+    v = json.loads((FIX / "live_frame" / "vectors_type2.json").read_text())[0]
+    payload = bytearray.fromhex(v["hex"])
+    payload[19 + 9] = 206            # one bin more than the frame carries
+    body = struct.pack("<Q", 1_000_000) + bytes(6) + struct.pack("<b", -60) + bytes(payload)
+    head = struct.pack("<H", len(body))
+    rec = b"\xa5\x5a" + head + body + struct.pack("<H", crc16(head + body))
+    slots = Slots()
+    Pipeline(slots).feed(rec)
+    assert slots.bad_frames == 1 and slots.record_drops == 0 and not slots.boards
+
+
 @arun
 async def test_device_loss_reopens_and_drops_partial_record(tmp_path):
     slots = Slots()

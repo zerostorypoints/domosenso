@@ -7,6 +7,10 @@ SIZES = {1: 66, 2: 439, 3: 35, 4: 41}
 V0_SIZE = 45
 INT32_MIN = -(2 ** 31)
 INT32_MAX = 2 ** 31 - 1
+# A plausible age at the relay. Outside it the board's TSF is in another epoch (it roamed to another
+# access point on the same channel, or the gateway's AP rebooted): the age means nothing.
+AGE_MIN_US = -500_000
+AGE_MAX_US = 5_000_000
 
 
 @dataclass(frozen=True)
@@ -26,7 +30,10 @@ def _v1(type_: int, flags: int, seq: int, grid: int, send_tsf: int, body: bytes)
 
 
 def parse(payload: bytes) -> "Frame | None":
-    """None for anything the relay must ignore: bad magic, unknown version or type, wrong length."""
+    """None for anything the relay must ignore: bad magic, unknown version or type, too short.
+
+    A payload longer than its type's size is accepted (SPEC-084 section 1: new fields go at the end).
+    """
     if len(payload) < 3 or payload[:2] != b"DS":
         return None
     version = payload[2]
@@ -34,7 +41,11 @@ def parse(payload: bytes) -> "Frame | None":
         if len(payload) < HEADER:
             return None
         _, type_, flags, seq, grid, send_tsf = struct.unpack_from("<BBBHqI", payload, 2)
-        if SIZES.get(type_) != len(payload):
+        size = SIZES.get(type_)
+        if size is None or len(payload) < size:
+            return None
+        # type 2 carries its bin count (payload byte 9): 10 bytes, then magnitude and phase per bin
+        if type_ == 2 and len(payload) < HEADER + 10 + 2 * payload[HEADER + 9]:
             return None
         return Frame(1, type_, flags, seq, grid, send_tsf, bytes(payload[HEADER:]), bytes(payload))
     if version == 0:
@@ -51,11 +62,14 @@ def parse(payload: bytes) -> "Frame | None":
 
 
 def age_us(rx_tsf: int, grid: int) -> "int | None":
-    """rx_tsf minus the frame's start (floor(grid x 128000 / 6) us), clamped to i32; None without a clock.
+    """rx_tsf minus the frame's grid time (floor(grid x 128000 / 6) us; grid marks the frame's end).
 
-    The clamp keeps INT32_MIN free as the wire's "unknown": a real age never reaches it.
+    None (sent as INT32_MIN, "unknown") without a clock, or when the age is implausible (outside
+    -0.5 s ... +5 s): the board's TSF is then in another epoch than the gateway's.
     """
     if grid < 0:
         return None
     age = rx_tsf - (grid * 64000) // 3
-    return max(INT32_MIN + 1, min(INT32_MAX, age))
+    if not AGE_MIN_US <= age <= AGE_MAX_US:
+        return None
+    return age

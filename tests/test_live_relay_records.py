@@ -75,7 +75,7 @@ def test_frames_other_types():
             b = bytes.fromhex(v["hex"])
             f = frames.parse(b)
             assert len(b) == size and f.type == t and f.grid == v["grid"] and f.seq == v["seq"]
-            assert frames.parse(b[:-1]) is None  # wrong length
+            assert frames.parse(b[:-1]) is None  # too short
 
 
 def test_frames_ignored():
@@ -108,7 +108,34 @@ def test_age():
     grid = 1000
     assert frames.age_us(grid * 128000 // 6 + 25000, grid) == 25000
     assert frames.age_us(0, -1) is None
-    assert frames.age_us(1_000_000_123, 1000) == 1_000_000_123 - 21_333_333  # floor(1000 x 128000 / 6)
-    assert frames.age_us(0, 1000) == -21_333_333                             # negative passes through
-    assert frames.age_us(2 ** 60, 1000) == 2 ** 31 - 1                       # clamped
-    assert frames.age_us(0, 2 ** 40) == -(2 ** 31) + 1                       # clamped, never the "unknown" value
+    assert frames.age_us(21_333_333 + 123, 1000) == 123                      # floor(1000 x 128000 / 6)
+    assert frames.age_us(21_333_333 - 400_000, 1000) == -400_000             # small skew passes through
+
+
+def test_age_other_epoch_is_unknown():
+    # A board that roamed to another AP on the same channel: its TSF is in another epoch.
+    start = 21_333_333
+    assert frames.age_us(start - 500_000, 1000) == -500_000
+    assert frames.age_us(start + 5_000_000, 1000) == 5_000_000
+    assert frames.age_us(start - 500_001, 1000) is None
+    assert frames.age_us(start + 5_000_001, 1000) is None
+    assert frames.age_us(0, 1000) is None
+    assert frames.age_us(2 ** 60, 1000) is None
+    assert frames.age_us(0, 2 ** 40) is None
+
+
+def test_frames_longer_payload_accepted():
+    # SPEC-084 section 1: new fields go at the end; a receiver reads the length it knows
+    b = bytes.fromhex(V1[0]["hex"]) + bytes(4)
+    assert len(b) == 70
+    f = frames.parse(b)
+    assert f is not None and f.type == 1 and f.wire == b
+
+
+def test_frames_type2_short_for_its_bins_dropped_and_counted():
+    v = json.loads((FIX / "live_frame" / "vectors_type2.json").read_text())[0]
+    b = bytearray.fromhex(v["hex"])
+    assert b[19 + 9] == v["bins"] == 205
+    assert frames.parse(bytes(b)) is not None
+    b[19 + 9] = 206          # claims one bin more than it carries
+    assert frames.parse(bytes(b)) is None

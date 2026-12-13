@@ -1,7 +1,9 @@
 // Owns the WebSocket so painting on the main thread never delays receipt (SPEC-084 §5). Started
-// from a Blob of this file's text, so it imports nothing. It keeps the newest raw message per
-// (board, type 1 or 4) and posts those once per tick the page asks for; types 2 and 3 are posted
-// at once (the page groups type 2 by grid step; every type-3 event matters).
+// from a Blob of this file's text, so it imports nothing. Types 1 and 4: at most one post per
+// (board, type) per page tick. A tick arms every (board, type); the first frame of an armed one is
+// posted at once (no wait for the next display frame), a later one is held, newest wins, and the
+// next tick flushes what is held. Types 2 and 3 are posted at once (the page groups type 2 by grid
+// step; every type-3 event matters).
 // Messages in: {url} | {tick} | {close}. Out: {open: bool} | {msg: ArrayBuffer, at: epoch ms}.
 
 let ws = null;
@@ -9,7 +11,9 @@ let closed = false;
 let delay = 500;
 let timer = null;
 let url = "";
-const slots = new Map();
+const slots = new Map(); // held: key -> {msg, at}
+let armed = false;       // a tick has come since start or close
+const sent = new Set();  // keys posted since the last tick
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
@@ -37,7 +41,13 @@ function connect() {
     const type = u[22];
     const at = epochNow();
     if (type === 2 || type === 3) postMessage({ msg: e.data, at }, [e.data]);
-    else slots.set(`${Array.from(u.subarray(12, 18)).join(".")}|${type}`, { msg: e.data, at });
+    else {
+      const key = `${Array.from(u.subarray(12, 18)).join(".")}|${type}`;
+      if (armed && !sent.has(key)) {
+        sent.add(key);
+        postMessage({ msg: e.data, at }, [e.data]);
+      } else slots.set(key, { msg: e.data, at });
+    }
   };
   ws.onclose = () => {
     ws = null;
@@ -51,13 +61,17 @@ onmessage = (e) => {
   const d = e.data;
   if (d.url) { url = d.url; closed = false; delay = 500; clearTimeout(timer); connect(); }
   else if (d.tick) {
-    const out = [...slots.values()];
+    armed = true;
+    sent.clear();
+    const out = [...slots];
     slots.clear();
-    for (const o of out) postMessage(o, [o.msg]);
+    for (const [key, o] of out) { sent.add(key); postMessage(o, [o.msg]); }
   } else if (d.close) {
     closed = true;
     clearTimeout(timer);
     if (ws) ws.close();
     slots.clear();
+    armed = false;
+    sent.clear();
   }
 };

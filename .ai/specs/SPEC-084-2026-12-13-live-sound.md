@@ -167,7 +167,10 @@ in the first `live-sound` minor version after the firmware release, with an `UPG
     `age_us` in integer form: `frame_start_us = floor(grid × 128000 / 6)` (grid in 1 024-sample
     steps from TSF 0, as in section 1); `age_us = rx_tsf − frame_start_us` as signed 64-bit, then
     clamped to the i32 range. A frame with `grid` −1 (clock unknown) gets `age_us = INT32_MIN`,
-    which the client reads as age unknown. A negative age (clock skew) is passed through as is; the
+    which the client reads as age unknown. An implausible age (outside −0.5 s … +5 s) is also sent
+    as INT32_MIN: the board's TSF is then in another epoch than the gateway's (it roamed to another
+    access point on the same channel, or that AP rebooted), so its age and its grid mean nothing
+    here. A small negative age (clock skew) is passed through as is; the
     client treats age < 0 as 0 for the stale rule. `send_tsf` (u32, wraps every ~71.6 min) is not
     used for age; it is for diagnostics only.
   - `/health`: JSON, boards seen with frames/s per type, last age, last RSSI; record drops; uptime.
@@ -184,7 +187,9 @@ in the first `live-sound` minor version after the firmware release, with an `UPG
   cb), onDecay(cb), close() }`. A Web Worker (started from a blob of `worker.js`'s text: cross-origin
   workers are not allowed) owns the WebSocket, so painting on the main thread never delays receipt.
 - The worker keeps the newest message per (board, type) and posts them at most once per animation
-  frame the page asks for; reconnect back-off 0.5 s doubling to 8 s.
+  frame the page asks for: the page's tick arms every (board, type), the first frame of an armed
+  one is posted at once, a later one is held (newest wins) until the next tick; reconnect back-off
+  0.5 s doubling to 8 s.
 - **Stale:** a frame older than 150 ms (by `max(age_us, 0)`, plus time since receipt) is not
   drawn; `latest` returns nothing for it. A frame with unknown age (`age_us` = INT32_MIN, from
   `grid` −1) is drawn and marked

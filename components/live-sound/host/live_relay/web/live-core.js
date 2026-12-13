@@ -114,8 +114,9 @@ export class Latest {
 
 /**
  * Type-2 frames of the boards, one callback per grid step: when every board seen in the last 2 s
- * has sent that step, or 60 ms after the step's first frame. Frames without a clock (grid -1)
- * cannot be aligned and are ignored.
+ * has sent that step, or 60 ms after the step's first frame. Frames without a clock (grid -1) or
+ * with an unknown age (the relay found the board's TSF in another epoch: it roamed to another AP)
+ * cannot be aligned and are ignored; they never reset the grouper for the other boards.
  * @param {(grid: bigint, frames: Map<string, DataView>) => void} emit
  * @param {{now?: () => number, setTimer?: Function, clearTimer?: Function}} [env]
  */
@@ -139,7 +140,7 @@ export class StepGrouper {
   }
 
   put(msg) {
-    if (msg.grid < 0) return;
+    if (msg.grid < 0 || msg.ageMs === null) return;
     // A grid more than 64 steps (~1.4 s) behind the last emitted one is a clock reset (gateway or
     // AP reboot), not a late frame. The same rule heals a single bogus far-future grid: that frame
     // is emitted, and the next real frame is "behind" it and resets.

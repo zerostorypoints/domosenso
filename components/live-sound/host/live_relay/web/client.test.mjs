@@ -41,7 +41,7 @@ beforeEach(() => {
   mock.timers.reset();
 });
 
-test("worker: one message per (mac, type) per tick, none without a tick", () => {
+test("worker: nothing before the page's first tick; then held until it", () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   send({ url: "ws://x/live" });
   const ws = sockets[0];
@@ -57,6 +57,38 @@ test("worker: one message per (mac, type) per tick, none without a tick", () => 
   posted.length = 0;
   send({ tick: true });
   assert.equal(posted.length, 0);
+});
+
+test("worker: armed by a tick, the first frame per (mac, type) is posted at once; one per tick", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  send({ url: "ws://x/live" });
+  const ws = sockets[0];
+  ws.onopen();
+  send({ tick: true });
+  posted.length = 0;
+  const grid = (p) => new DataView(p.msg).getBigInt64(19 + 7, true);
+  deliver(ws, relay(1, 10, { mac: 1 }));
+  assert.equal(posted.length, 1); // no wait for the next display frame
+  assert.equal(grid(posted[0]), 10n);
+  deliver(ws, relay(1, 10, { mac: 2 })); deliver(ws, relay(4, 10, { mac: 1 }));
+  assert.equal(posted.length, 3); // other boards and types are armed too
+  deliver(ws, relay(1, 12, { mac: 1 })); deliver(ws, relay(1, 14, { mac: 1 }));
+  assert.equal(posted.length, 3); // a second frame of (1, type 1) waits for the tick
+  send({ tick: true });
+  assert.equal(posted.length, 4);
+  assert.equal(grid(posted[3]), 14n); // the newest of the held ones
+  deliver(ws, relay(1, 16, { mac: 1 }));
+  assert.equal(posted.length, 4); // (1, type 1) already had its post for this tick
+  send({ tick: true });
+  assert.equal(posted.length, 5);
+  send({ tick: true });
+  deliver(ws, relay(1, 18, { mac: 1 }));
+  assert.equal(posted.length, 6); // nothing was held at that tick, so it re-armed
+  send({ close: true });
+  send({ url: "ws://x/live" });
+  posted.length = 0; // {open: false} from the close
+  deliver(sockets.at(-1), relay(1, 20, { mac: 1 }));
+  assert.equal(posted.length, 0); // close disarms
 });
 
 test("worker: types 2 and 3 are posted at once, every one", () => {
