@@ -123,7 +123,7 @@ def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
     options = pkg["input_select"]["media_screen_view"]["options"]
     assert options.index("Sound map") == options.index("Listening") + 1 and options[-1] == "Vinyl"
     sm = pkg["input_select"]["media_screen_sound_map"]
-    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone"] and "initial" not in sm
+    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live"] and "initial" not in sm
     octave = pkg["input_select"]["media_screen_sound_octave"]
     assert octave["options"] == ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]
     assert "initial" not in octave, "a choice survives a restart"
@@ -155,3 +155,40 @@ def test_light_or_dark_helper_and_settings_tile(tmp_path):
     assert helper["name"] == "Media screen light or dark"
     entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert "input_select.media_screen_scheme" in entities
+
+
+def test_colour_boost_reaches_the_card_only_when_set(tmp_path):
+    """A pale panel (owner, 2026-12-13): colour_saturation and colour_contrast, in %, go to the deck; 100 or unset adds nothing."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    card = plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert not {"colour_saturation", "colour_contrast", "colour_gamma"} & set(card)
+    boosted = render(tmp_path / "b", {"media_player": "media_player.x", "colour_saturation": 130, "colour_contrast": 108, "colour_gamma": 130})
+    card = boosted["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert (card["colour_saturation"], card["colour_contrast"], card["colour_gamma"]) == (130, 108, 130)
+
+
+def test_neutral_text_reaches_the_card_only_when_chosen(tmp_path):
+    """text_tint neutral (owner, 2026-12-13): the text greys without the cover's hue; cover, the default, adds nothing."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    assert "text_tint" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    neutral = render(tmp_path / "b", {"media_player": "media_player.x", "text_tint": "neutral"})
+    assert neutral["dashboard.en.yaml"]["views"][0]["cards"][0]["text_tint"] == "neutral"
+
+
+def test_genres_view_only_with_genre_lookup(tmp_path):
+    """The Genres view (2026-12-13): its option, switch, contract entry and settings tile only with genre_lookup."""
+    plain = _package(render(tmp_path / "a", {"media_player": "media_player.x"}))
+    assert "Genres" not in plain["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_view_genres" not in plain["input_boolean"]
+    files = render(tmp_path / "b", {"media_player": "media_player.x", "genre_lookup": "musicbrainz", "floorplan_area": "living_room"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options[options.index("Listening") + 1:options.index("Listening") + 3] == ["Genres", "Sound map"]
+    assert "media_screen_view_genres" in pkg["input_boolean"]
+    sensors = [s for block in pkg["template"] for s in block.get("sensor", [])]
+    content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
+    assert "genres" in content["attributes"]["views"]
+    screen = next(s for s in sensors if s["unique_id"] == "media_screen_screen")
+    assert "'genres'" in screen["attributes"]["screens"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert "input_boolean.media_screen_view_genres" in settings

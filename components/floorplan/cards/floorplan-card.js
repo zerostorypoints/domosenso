@@ -78,7 +78,10 @@ import { contextFor, coverage, isHandover, cacheKey, priorParams, BANDS, FLOOR_H
 import { accessPointCandidates, signalEntities, deviceObservations, disabledSignalEntities, sampleObservations,
   observationIndex, normMac } from "./lib/wifi-sources.js";
 import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
-  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale } from "./lib/sound.js";
+  octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale,
+  soundDots, fitBands, LIVE_BASS, THIRD_OCTAVE } from "./lib/sound.js";
+import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
+  share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX, bassCentroid, NoteRange, lobeColour, notePalette, sensorWeights, Residual } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -131,6 +134,10 @@ const BAR_RANGE_DB = 40;           // and the range they show below the space's 
 const SETTLED = 0.002;             // band energies within 0.2 % of the last fitted: no new fit, nothing to repaint
 const SOUND_BANDS = 31;            // third-octave bands of an audio sensor's spectrum
 const GRIDS = new Map();           // sound zone grids by their inputs, for the page's lifetime
+const DOTS = new Map();            // the Live map's dots by their inputs, for the page's lifetime
+const LIVE_DOT_ALPHA = 0.92;       // the Live map's dots: one opacity, never changing (no flashing)
+const LIVE_FPS = 30;              // the Live map paints at most this often
+const HIT_S = 0.7;                 // a hit ring's life, seconds
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
 const PHONE_APART_M = 4;           // at least this far apart; a phone walk is coarser than the laptop's 2 m grid
@@ -224,7 +231,7 @@ function receptionReport(state) {
 
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
-const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme"];
+const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -1075,7 +1082,7 @@ ${STYLE}
         t(h, "card.floorplan.wifi.bands", { bands: bandsText([b], (x) => this._bandNumber(x)) }))).join("")}</span>`;
     }
     // Live: the sound maps follow the last second instead of the room's 10 s mean.
-    if (SOUND[map.cls]) html += `<span class="maps">${chip('data-action="live"', this._live, t(h, "card.floorplan.maps.live"))}</span>`;
+    if (SOUND[map.cls] && !SOUND[map.cls].live) html += `<span class="maps">${chip('data-action="live"', this._live, t(h, "card.floorplan.maps.live"))}</span>`;
     // The Band map's octave, a chooser like the Serving map's band.
     if (map.cls === "band") {
       html += `<span class="maps">${OCTAVES.map((hz, j) => chip(`data-action="octave" data-octave="${j}"`, j === this._octave,
@@ -1129,6 +1136,12 @@ ${STYLE}
     if (TRAFFIC_MAPS.includes(map.cls)) return this._trafficLegendHtml(map);
     if (map.layer === "radio") return this._wifiLegendHtml(map);
     if (map.cls === "lamps") return `<span class="legend">${esc(t(h, "card.floorplan.maps.lamps_legend"))}</span>`;
+    if (SOUND[map.cls]?.live) {
+      // The Live map (Amendment 11): no scale (the dots are not read as numbers), the fit's note.
+      return `<span class="legend" title="${esc(`${t(h, "card.floorplan.maps.live")}, ${t(h, "card.floorplan.maps.live_legend")}`)}">`
+        + `<span class="live">${esc(this._soundLive ?? "")}</span>`
+        + `<span class="hatch"></span><span>${esc(t(h, "card.floorplan.maps.no_audio"))}</span></span>`;
+    }
     if (SOUND[map.cls]) {
       // Sound maps: the scale, the fit and the notes (live, see _paintSound) and the hatch.
       const s = soundScale(map.cls, this._dark);
@@ -2310,7 +2323,9 @@ ${STYLE}
       // Per sensor: its band energies as last drawn (null without a fresh reading) and its marker; the
       // blends' buffers are kept on the space: a frame allocates no grid-sized array.
       const buffer = () => ({ value: new Float32Array(cells), alpha: new Float32Array(cells) });
-      rooms.push({ indices: space.rooms, sensors: space.sensors, grid, canvas, path,
+      // The space's own speakers: the Live map's sources (Amendment 11).
+      const sources = speakers.filter((p) => shapes.some((poly) => pointInPolygon(p, poly)));
+      rooms.push({ indices: space.rooms, sensors: space.sensors, grid, canvas, path, shapes, sources,
         image: typeof ImageData === "function" ? new ImageData(grid.cols, grid.rows) : { data: new Uint8ClampedArray(cells * 4) },
         blend: buffer(), toneBlends: [buffer(), buffer(), buffer()], drawn: false,
         keys: space.sensors.map((s) => keyAt.get(`${s.device_id}|${s.at[0]}|${s.at[1]}`) ?? null),
@@ -2363,9 +2378,12 @@ ${STYLE}
         if (st !== room.seen[i]) {
           room.seen[i] = st;
           w.push(r.bands, Date.parse(st.last_reported ?? st.last_updated));
+          room.fresh = true;          // a new frame for the Live map's meters
         }
         return r.fresh ? { ...r, energy: w.energy(now) } : null;
       });
+      // The Live map follows each board's newest frame (dB SPL), not a window.
+      room.frames = readings.map((r) => (r ? r.bands : null));
       room.targets = readings.map((r) => r?.energy ?? null);
       room.leftOut = readings.map((r) => r?.leftOut === true);
       room.calibrated = readings.every((r) => !r || r.calibrated);
@@ -2409,6 +2427,10 @@ ${STYLE}
   // the zones are painted only when some sensor's energy moved, or the map, the octave or the view
   // changed: a still room costs nothing. Each cell's opacity is SOUND_ALPHA times its fade.
   _paintSound(scale, cls) {
+    if (scale.live) {
+      this._paintLive();
+      return;
+    }
     const table = (this._soundLut ??= new Map()).get(scale) ?? lut(scale.ramp);
     this._soundLut.set(scale, table);
     const weights = mapWeights(scale, this._octave);
@@ -2471,6 +2493,238 @@ ${STYLE}
       this._soundRelayout = false;
       this._render();
     }
+  }
+
+  // The Live map (SPEC-028 Amendment 11), one frame: the room's bass as dots coloured by note, the
+  // speakers' mids and treble as lobes, each sensor as a ring of its own level. Every layer eases
+  // towards the newest frames (lib/live.js), so it is drawn every frame while the map shows.
+  _paintLive() {
+    const svg = this._svg;
+    const rect = this._rect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const now = performance.now();
+    // At most LIVE_FPS paints a second: 2 500 dots a frame held a kiosk's software raster at 25 fps and
+    // starved the rest of its screen; the dots' ballistics (0.25 s up) need no more.
+    if (this._liveLast && now - this._liveLast < 1000 / LIVE_FPS - 2) return;
+    const dt = Math.min(0.25, this._liveLast ? (now - this._liveLast) / 1000 : 0);
+    this._liveLast = now;
+    const reduce = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const dotsB = reduce ? BALLISTICS.reduced : BALLISTICS.dots;
+    const lobesB = reduce ? BALLISTICS.reduced : BALLISTICS.lobes;
+    const scheme = this._liveScheme();
+    const notes = this._liveNotes(scheme);
+    const ctx = this._soundCanvas(rect, dpr, svg);
+    if (!ctx) return;
+    const { s, ox, oy } = frame(this._view, rect);
+    const px = 1 / s;                                   // one CSS pixel in plan metres
+    const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+    for (const room of this._sound.rooms) {
+      // The markers and the legend read the window's energies, as on the other maps.
+      room.energies = (room.targets ?? []).map((v) => v ?? null);
+      room.outliers = Uint8Array.from(room.leftOut ?? room.keys, (v) => (v === true ? 1 : 0));
+      const live = this._liveRoom(room);
+      if (!live) continue;
+      const frames = (room.frames ?? []).map((f, i) => (f && !room.outliers[i] ? Float64Array.from(f, (v) => 10 ** (v / 10)) : null));
+      if (room.fresh) {
+        room.fresh = false;
+        const t = now;
+        // The room's level per band: the model's fit over the newest frames.
+        if (live.dots) {
+          const fit = fitBands(live.dots, frames, room.sensors.map(() => 1));
+          live.target = Float64Array.from(fit.level, (v, b) => (Number.isFinite(v) ? v : live.target[b]));
+        }
+        live.activity.push(live.target, t);
+        // The model put right by the boards: each sensor's bass, measured against modelled.
+        if (live.dots) {
+          const ns = room.sensors.length;
+          const meas = frames.map((f) => (f ? dbOf(f.slice(0, LIVE_BASS).reduce((a, v) => a + v, 0)) : NaN));
+          const model = Array.from({ length: ns }, (_, i) => {
+            let a = 0;
+            for (let b = 0; b < LIVE_BASS; b++) a += live.dots.atSensors[i * THIRD_OCTAVE.length + b] * live.target[b];
+            return dbOf(a);
+          });
+          live.residual.push(meas, model, live.fitAt ? Math.min(2, (t - live.fitAt) / 1000) : 0);
+          live.fitAt = t;
+        }
+        frames.forEach((f, i) => {
+          if (!f) return;
+          live.ringTarget[i] = dbOf(f.reduce((a, v) => a + v, 0));
+          const hit = live.hits[i].push(room.frames[i], t);
+          if (hit && !reduce && live.activity.value > 0.05) live.rings.push({ i, t, k: 0.4 + 0.6 * live.activity.value });
+        });
+      }
+      for (let b = 0; b < THIRD_OCTAVE.length; b++) {
+        live.dotDisp[b] = ease(live.dotDisp[b], live.target[b], dt, dotsB.up, dotsB.down);
+        live.lobeDisp[b] = ease(live.lobeDisp[b], live.target[b], dt, lobesB.up, lobesB.down);
+      }
+      live.ringDisp.forEach((v, i) => {
+        const tgt = live.ringTarget[i];
+        live.ringDisp[i] = tgt > v ? v + (tgt - v) * (1 - Math.exp(-dt / (reduce ? 3 : BALLISTICS.rings.up)))
+          : Math.max(tgt, v - dt * (reduce ? 3 : BALLISTICS.rings.fall));
+      });
+
+      // The scale follows the room's own levels (lib/live.js Reference): the bass for the dots, the
+      // mids and treble for the lobes, everything for the rings.
+      let bass = 0;
+      let upper = 0;
+      for (let b = 0; b < THIRD_OCTAVE.length; b++) (b < LIVE_BASS ? (bass += live.dotDisp[b]) : (upper += live.lobeDisp[b]));
+      const dotFull = fullAt("dots", live.dotRef.push(dbOf(bass), dt));
+      const lobeFull = fullAt("lobes", live.lobeRef.push(dbOf(upper), dt));
+      const ringFull = fullAt("rings", live.ringRef.push(Math.max(...live.ringDisp), dt));
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
+      ctx.save();
+      if (room.path) ctx.clip(room.path);
+      // The room: the bass dots. Radius by loudness, colour by note, one opacity.
+      if (live.dots) {
+        const { points, pattern, n, step } = live.dots;
+        const rMax = step * DOT_MAX;
+        const floor = 0.35 * px;
+        const e = new Float64Array(LIVE_BASS);
+        ctx.globalAlpha = LIVE_DOT_ALPHA;
+        const byLevel = (scheme.notes ?? "grey") === "grey";
+        // First the dots' notes, so the scale can stretch over the notes the room holds now.
+        if (!live.cent || live.cent.length !== n) live.cent = new Float32Array(n);
+        if (!live.rad || live.rad.length !== n) live.rad = new Float32Array(n);
+        for (let k = 0; k < n; k++) {
+          let sum = 0;
+          for (let b = 0; b < LIVE_BASS; b++) sum += (e[b] = live.dotDisp[b] * pattern[k * LIVE_BASS + b]);
+          live.rad[k] = liveDotRadius(sum * live.residual.factor(live.weights, k), rMax, dotFull);
+          live.cent[k] = bassCentroid(e);
+        }
+        live.notes.push(live.cent.filter((_, k) => k % 7 === 0), dt);
+        // One path per colour: a few dozen fills a frame, not one per dot.
+        const paths = notes.map(() => null);
+        for (let k = 0; k < n; k++) {
+          const r = live.rad[k];
+          if (r < floor) continue;
+          // Grey dots are lit by their loudness (the owner, 2026-12-12: "light from loudness, not from
+          // the note"): a louder dot is larger and lighter; coloured palettes keep the note.
+          const c = Math.round((byLevel ? Math.min(1, r / rMax) : live.notes.t(live.cent[k])) * (notes.length - 1));
+          const path = (paths[c] ??= new Path2D());
+          path.moveTo(points[k][0] + r, points[k][1]);
+          path.arc(points[k][0], points[k][1], r, 0, 2 * Math.PI);
+        }
+        paths.forEach((path, c) => {
+          if (!path) return;
+          ctx.fillStyle = notes[c];
+          ctx.fill(path);
+        });
+        ctx.globalAlpha = 1;
+        // The speakers: their mids and treble by direction, from the speaker into the room.
+        const reach = lobe(live.lobeDisp, 45, LOBE_REACH_M, lobeFull);
+        const speaker = this._liveLobe(scheme, notes);
+        // The speakers' reach recolours the dots under it (source-atop paints only over what is drawn)
+        // and gets a solid edge: no veil over the dots, so speaker and bass never mix into one tone
+        // (the owner, 2026-12-12: "the speakers' colours and the dots still blend").
+        const shapes = room.sources.map(([sx, sy], n) => {
+          const [fx, fy] = live.dots.facings[n];
+          const base = Math.atan2(fy, fx);
+          const path = new Path2D();
+          path.moveTo(sx, sy);
+          reach.forEach((d, j) => {
+            const a = base - Math.PI / 2 + (Math.PI * j) / (reach.length - 1);
+            path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
+          });
+          path.closePath();
+          return path;
+        });
+        ctx.globalCompositeOperation = "source-atop";
+        ctx.fillStyle = rgba(speaker, 1);
+        shapes.forEach((path) => ctx.fill(path));
+        ctx.globalCompositeOperation = "source-over";
+        // A faint wash marks the half-circle as one shape, and a two-tone edge (a wide rim in the
+        // text colour under the speakers' colour) reads from the sofa on any dots (2026-12-12: "hard
+        // to see the half-circle").
+        ctx.fillStyle = rgba(speaker, 0.14);
+        shapes.forEach((path) => ctx.fill(path));
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = rgba(scheme.ink, 0.9);
+        ctx.lineWidth = 7 * px;
+        shapes.forEach((path) => ctx.stroke(path));
+        ctx.strokeStyle = rgba(speaker, 1);
+        ctx.lineWidth = 3.5 * px;
+        shapes.forEach((path) => ctx.stroke(path));
+      }
+      ctx.restore();
+      // Each sensor: a ring of its own level, and a still ring where a hit arrived.
+      ctx.strokeStyle = rgba(scheme.ink, 0.9);
+      ctx.lineWidth = 2 * px;
+      room.sensors.forEach((sensor, i) => {
+        if (!room.frames?.[i]) return;
+        const k = share(live.ringDisp[i], ringFull);
+        ctx.beginPath();
+        ctx.arc(sensor.at[0], sensor.at[1], 0.12 + 0.42 * Math.sqrt(k), 0, 2 * Math.PI);
+        ctx.stroke();
+      });
+      live.rings = live.rings.filter((ring) => (now - ring.t) / 1000 < HIT_S);
+      for (const ring of live.rings) {
+        const a = 1 - (now - ring.t) / 1000 / HIT_S;
+        const at = room.sensors[ring.i].at;
+        ctx.strokeStyle = rgba(scheme.ink, 0.7 * a * ring.k);
+        ctx.lineWidth = 1.5 * px;
+        ctx.beginPath();
+        ctx.arc(at[0], at[1], 0.5 + 0.35 * (1 - a) * ring.k, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+    }
+    const weights = mapWeights(SOUND.spl, this._octave);
+    this._soundMarkers(SOUND.spl, weights);
+    this._soundLegend();
+    if (this._soundRelayout) {
+      this._soundRelayout = false;
+      this._render();
+    }
+  }
+
+  // A space's Live state: its dots (the model, kept for the page) and what each layer shows now.
+  _liveRoom(room) {
+    if (room.live) return room.live;
+    const floor = this._drawnFloor();
+    const height = Number(floor?.ceiling) > 0 ? Number(floor.ceiling) : 2.6;
+    const rt60 = Number(this._config?.sound_rt60) > 0 ? Number(this._config.sound_rt60) : 0.45;
+    const key = JSON.stringify([room.shapes, room.sources, room.sensors.map((s) => [s.at, s.z ?? null]), height, rt60]);
+    let dots = DOTS.get(key);
+    if (dots === undefined) DOTS.set(key, (dots = soundDots(room.shapes, room.sources, room.sensors, { height, rt60 })));
+    const nb = THIRD_OCTAVE.length;
+    const quiet = () => new Float64Array(nb).fill(1);
+    room.live = { dots, target: quiet(), dotDisp: quiet(), lobeDisp: quiet(), activity: new ActivityMeter(),
+      hits: room.sensors.map(() => new HitMeter()),
+      notes: new NoteRange(), residual: new Residual(room.sensors.length),
+      weights: dots ? sensorWeights(dots.points, room.sensors.map((s) => s.at)) : null, dotRef: new Reference(), lobeRef: new Reference(), ringRef: new Reference(), ringTarget: room.sensors.map(() => 0), ringDisp: room.sensors.map(() => 0), rings: [] };
+    return room.live;
+  }
+
+  // The Live map's colours: a host's `sound_colors` over the theme's (Amendment 11).
+  _liveScheme() {
+    const cs = getComputedStyle(this);
+    const v = (name) => cs.getPropertyValue(name).trim();
+    const theme = themeScheme({ text: v("--primary-text-color"), text2: v("--secondary-text-color"), divider: v("--divider-color"),
+      accent: v("--primary-color"), card: v("--card-background-color") }, this._dark);
+    const key = JSON.stringify([this._config?.sound_colors ?? null, theme]);
+    if (this._liveSchemeKey !== key) {
+      this._liveSchemeKey = key;
+      this._liveSchemeNow = liveScheme(this._config?.sound_colors, theme);
+    }
+    return this._liveSchemeNow;
+  }
+
+  // The notes' 33 colours as CSS, made again when the scheme's ends change.
+  _liveNotes(scheme) {
+    const key = `${scheme.notes}|${scheme.low}|${scheme.high}|${scheme.field}`;
+    if (this._liveNotesKey !== key) {
+      this._liveNotesKey = key;
+      this._liveNotesNow = readable(notePalette(scheme.notes ?? "grey", scheme), scheme.field).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+    }
+    return this._liveNotesNow;
+  }
+
+  _liveLobe(scheme) {
+    const key = `${scheme.notes}|${scheme.low}|${scheme.high}|${scheme.field}`;
+    if (this._liveLobeKey !== key) {
+      this._liveLobeKey = key;
+      this._liveLobeNow = lobeColour(notePalette(scheme.notes ?? "grey", scheme), scheme.field, scheme.high);
+    }
+    return this._liveLobeNow;
   }
 
   // The canvas behind the plan, sized to it; null (and hidden) while no space has a field.

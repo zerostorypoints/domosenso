@@ -62,6 +62,9 @@ export const SOUND = {
   // The balance of bass, mids and treble per spot as red, green and blue (paintTone); the markers
   // show the plain level. `ramp` is only the legend's key.
   tone: { weights: ZERO, lo: -6, hi: 6, unit: "dB", relative: true, tone: true, ramp: ["#e0453a", "#4caf50", "#3d7fe0"] },
+  // Live (Amendment 11): the room model's bass as dots, the speakers' lobes and the sensors' rings,
+  // in a host's colours (lib/live.js); `ramp` is unused, kept so a scale table can still be built.
+  live: { weights: ZERO, lo: 30, hi: 100, unit: "dB", live: true, ramp: HEARING },
 };
 
 // The Tone map's three groups as band weights (dB): bass to 160 Hz, mids to 2 kHz, treble above.
@@ -464,6 +467,184 @@ export function soundGrid(polys, speakers, sensors, opts = {}, step = SOUND_STEP
   return { x0, y0, cols, rows, step, span, inside, pattern, atSensors, parts, partsAt, speakers: sources.length,
     regime: THIRD_OCTAVE.map(regimeOf) };
 }
+
+// The Live map's dots (Amendment 11): a hexagonal lattice every `step` inside the space (rows
+// step·√3/2 apart, every other row offset by half a step) and, per band, the model's pattern at each
+// dot and at each sensor, relative to the mean over the dots. Only the bass is drawn (to 315 Hz,
+// LIVE_BASS bands), so the dots carry the modal pattern of those bands alone (the statistical share
+// of a blended band is even over the room); the sensors carry every band, as soundGrid's do, for
+// fitBands. Computed once per space, speakers and sensors. Without speakers: null.
+export const LIVE_STEP_M = 0.12;
+export const LIVE_BASS = THIRD_OCTAVE.findIndex((f) => f > 315);    // bands 0 … LIVE_BASS − 1
+// The modes as a real room plays them (the owner, 2026-12-12: "dark patches in the middle do not look
+// natural"). The model's box has hard walls and one tone per mode: its nodes are straight lines up to
+// 10 dB deep. Furniture, open walls, damping and the many tones of each third-octave fill and blur
+// them: the pattern is smoothed over the lattice (a Gaussian of `sigma` m) and no dot falls more than
+// `floorDb` under its band's mean (a soft knee), which matches the 5–7 dB the boards of a living room spread over.
+export const SOFT = { sigma: 0.25, floorDb: 6 };
+export function softenPattern(points, pattern, bands) {
+  const n = points.length;
+  if (!n) return pattern;
+  const reach = 3 * SOFT.sigma;
+  const cell = new Map();
+  const key = (i, j) => `${i},${j}`;
+  points.forEach(([x, y], k) => {
+    const kk = key(Math.floor(x / reach), Math.floor(y / reach));
+    if (!cell.has(kk)) cell.set(kk, []);
+    cell.get(kk).push(k);
+  });
+  const out = new Float32Array(pattern.length);
+  points.forEach(([x, y], k) => {
+    const ci = Math.floor(x / reach);
+    const cj = Math.floor(y / reach);
+    let w = 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const m of cell.get(key(ci + di, cj + dj)) ?? []) {
+        const d2 = (points[m][0] - x) ** 2 + (points[m][1] - y) ** 2;
+        if (d2 > reach * reach) continue;
+        const g = Math.exp(-d2 / (2 * SOFT.sigma ** 2));
+        for (let b = 0; b < bands; b++) out[k * bands + b] += g * pattern[m * bands + b];
+        w += g;
+      }
+    }
+    for (let b = 0; b < bands; b++) out[k * bands + b] /= w;
+  });
+  // A soft knee, not a clip: x dB under the mean becomes F·(1 − e^(−x/F)) dB, so no plateau forms.
+  const F = SOFT.floorDb;
+  for (let b = 0; b < bands; b++) {
+    let m = 0;
+    for (let k = 0; k < n; k++) m += out[k * bands + b];
+    m = m / n || 1;
+    let s = 0;
+    for (let k = 0; k < n; k++) {
+      const db = 10 * Math.log10(Math.max(1e-9, out[k * bands + b] / m));
+      const soft = db >= 0 ? db : -F * (1 - Math.exp(db / F));
+      s += (out[k * bands + b] = m * 10 ** (soft / 10));
+    }
+    const mean = s / n || 1;
+    for (let k = 0; k < n; k++) pattern[k * bands + b] = out[k * bands + b] / mean;
+  }
+  return pattern;
+}
+
+export function soundDots(polys, speakers, sensors, opts = {}, step = LIVE_STEP_M) {
+  if (!speakers.length) return null;
+  const height = opts.height ?? 2.6;
+  const rt60 = opts.rt60 ?? 0.45;
+  const all = polys.flat();
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const row = (step * Math.sqrt(3)) / 2;
+  const points = [];
+  for (let j = 0, y = y0 + row / 2; y < y1; y += row, j++) {
+    for (let x = x0 + step / 2 + (j % 2 ? step / 2 : 0); x < x1; x += step) {
+      if (polys.some((poly) => pointInPolygon([x, y], poly))) points.push([x, y]);
+    }
+  }
+  const n = points.length;
+  const nb = THIRD_OCTAVE.length;
+  const R = roomConstants(polys, { height, rt60 });
+  const rts = bandRt(rt60);
+  const box = roomBox(polys);
+  const bass = THIRD_OCTAVE.slice(0, LIVE_BASS).map((_, b) => b);
+  const top = THIRD_OCTAVE[LIVE_BASS - 1] * 2 ** (1 / 6) * 1.25;
+  const modes = roomModes(box.Lx, box.Ly, height, top);
+  const src = speakers.map(box.local);
+  const modal = n ? modalResponse(box, height, modes, src, points.map(box.local), EAR_M, bass, bass.map((b) => rts[b])) : [];
+  const pattern = new Float32Array(n * LIVE_BASS);
+  const mean = (arr) => (arr.length ? arr.reduce((a, v) => a + v, 0) / arr.length : 1) || 1;
+  const means = modal.map(mean);
+  bass.forEach((b) => {
+    const share = modalShare(THIRD_OCTAVE[b]);
+    for (let k = 0; k < n; k++) pattern[k * LIVE_BASS + b] = (share * modal[b][k]) / means[b] + (1 - share);
+  });
+  softenPattern(points, pattern, LIVE_BASS);
+  // At the sensors, every band: the modes in the bass (against the dots' mean), the statistical
+  // model above (against its own mean over the dots), blended as soundGrid blends them.
+  const sensorsAt = sensors.map((s) => s.at);
+  const heights = sensors.map((s) => s.z ?? SENSOR_Z_M);
+  const mid = [0, 1].map((k) => speakers.reduce((a, p) => a + p[k], 0) / speakers.length);
+  const home = polys.find((poly) => pointInPolygon(mid, poly)) ?? polys[0];
+  const centre = [0, 1].map((k) => home.reduce((a, p) => a + p[k], 0) / home.length);
+  const len = Math.hypot(centre[0] - mid[0], centre[1] - mid[1]) || 1;
+  const facing = [(centre[0] - mid[0]) / len, (centre[1] - mid[1]) / len];
+  const atSensors = new Float32Array(sensors.length * nb);
+  const modalAt = sensors.map(() => null);
+  for (const z of new Set(heights)) {
+    const idx = heights.flatMap((h, k) => (h === z ? [k] : []));
+    const resp = modalResponse(box, height, modes, src, idx.map((k) => box.local(sensorsAt[k])), z, bass, bass.map((b) => rts[b]));
+    idx.forEach((k, m) => (modalAt[k] = resp.map((band) => band[m])));
+  }
+  const sample = points.filter((_, k) => k % 7 === 0);      // the statistical mean needs no every dot
+  for (let b = 0; b < nb; b++) {
+    const share = b < LIVE_BASS ? modalShare(THIRD_OCTAVE[b]) : 0;
+    const statMean = share < 1 ? mean(sample.map((p) => statistical(p, EAR_M, speakers, facing, R, b))) : 1;
+    sensors.forEach((_, i) => {
+      const m = share > 0 ? (share * modalAt[i][b]) / means[b] : 0;
+      const st = share < 1 ? ((1 - share) * statistical(sensorsAt[i], heights[i], speakers, facing, R, b)) / statMean : 0;
+      atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, m + st);
+    });
+  }
+  // The bass at the sensors as the softened dots around them say, so the boards' fit and the dots agree.
+  sensorsAt.forEach(([sx, sy], i) => {
+    const acc = new Float64Array(LIVE_BASS);
+    let w = 0;
+    points.forEach(([x, y], k) => {
+      const d2 = (x - sx) ** 2 + (y - sy) ** 2;
+      if (d2 > (3 * SOFT.sigma) ** 2) return;
+      const g = Math.exp(-d2 / (2 * SOFT.sigma ** 2));
+      for (let b = 0; b < LIVE_BASS; b++) acc[b] += g * pattern[k * LIVE_BASS + b];
+      w += g;
+    });
+    if (w > 0) for (let b = 0; b < LIVE_BASS; b++) atSensors[i * nb + b] = Math.max(SENSOR_FLOOR, acc[b] / w);
+  });
+  // Where the speakers face. A stereo pair faces the listener: square to the line between them, on
+  // the room's side (the owner, 2026-12-12: the nearest wall's normal turned two speakers near the
+  // side walls towards each other). A single speaker faces away from the wall it stands at.
+  let pair = null;
+  if (speakers.length >= 2) {
+    const [a, b] = [speakers[0], speakers[speakers.length - 1]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len > 0.3) {
+      let n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+      if (n[0] * (centre[0] - mid[0]) + n[1] * (centre[1] - mid[1]) < 0) n = [-n[0], -n[1]];
+      pair = n;
+    }
+  }
+  const facings = speakers.map((s) => pair ?? inwardNormal(polys, s) ?? facing);
+  return { step, points, pattern, atSensors, facing, facings, n };
+}
+
+// The inward normal of the wall nearest a point (unit vector), or null for no wall.
+function inwardNormal(polys, p) {
+  let best = null;
+  for (const poly of polys) {
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len2 = dx * dx + dy * dy;
+      if (!len2) return;
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+      const d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+      if (best && d >= best.d) return;
+      const len = Math.sqrt(len2);
+      let n = [-dy / len, dx / len];
+      const probe = [a[0] + t * dx + n[0] * 0.05, a[1] + t * dy + n[1] * 0.05];
+      if (!polys.some((q) => pointInPolygon(probe, q))) n = [-n[0], -n[1]];
+      best = { d, n };
+    });
+  }
+  return best?.n ?? null;
+}
+
+// How a speaker radiates band b towards a direction `cos` off its axis (power, 1 on average over
+// the circle in the bass; a cardioid's share grows into the treble): the lobes of the Live map.
+export const radiation = (b, cos) => {
+  const a = beaming(THIRD_OCTAVE[b]);
+  return 1 - a + a * 3 * ((1 + cos) / 2) ** 2;
+};
 
 // The live-tuned model (Amendment 8, owner-approved 2026-12-12). Per octave group three gains (dB)
 // against the room sound: the first speaker's direct sound, the others', the resonances.

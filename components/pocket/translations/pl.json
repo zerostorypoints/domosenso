@@ -955,6 +955,7 @@
           "room": "Pokój",
           "sound": "Dźwięk",
           "listening": "Słuchanie",
+          "genres": "Gatunki",
           "vinyl": "Winyl",
           "sound_map": "Mapa dźwięku"
         },
@@ -993,6 +994,7 @@
           "bass": "Bas",
           "band": "Pasmo",
           "tone": "Barwa",
+          "live": "Na żywo",
           "dark": "Ciemny",
           "light": "Jasny",
           "auto": "Wg światła dnia"
