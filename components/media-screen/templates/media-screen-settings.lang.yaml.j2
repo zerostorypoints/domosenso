@@ -17,6 +17,7 @@ views:
       - {type: tile, entity: input_select.[[ host ]]_content, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_number.[[ host ]]_brightness, features_position: bottom, features: [{type: numeric-input, style: slider}]}
 [%- endif %]
+      - {type: tile, entity: input_select.[[ p ]]_scheme, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_layout, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_background_style, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_accent, features_position: bottom, features: [{type: select-options}]}
@@ -28,9 +29,16 @@ views:
       - {type: tile, entity: input_boolean.[[ p ]]_rotation}
       - {type: tile, entity: input_number.[[ p ]]_rotation_s, features_position: bottom, features: [{type: numeric-input, style: slider}]}
       - {type: tile, entity: input_number.[[ p ]]_lyrics_offset, features_position: bottom, features: [{type: numeric-input, style: slider}]}
-[%- for id in ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'vinyl'] %]
+[%- set sound_area = inputs.get('floorplan_area') %]
+[%- for id in ['now_playing', 'lyrics', 'room', 'sound', 'listening'] + (['sound_map'] if sound_area else []) + ['vinyl'] %]
       - {type: tile, entity: input_boolean.[[ p ]]_view_[[ id ]]}
 [%- endfor %]
+[%- if sound_area %]
+      # SPEC-067 Amendment 2: the Sound map's map, the Band map's octave and Live.
+      - {type: tile, entity: input_select.[[ p ]]_sound_map, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_select.[[ p ]]_sound_octave, features_position: bottom, features: [{type: select-options}]}
+      - {type: tile, entity: input_boolean.[[ p ]]_sound_live}
+[%- endif %]
 [%- if inputs.get('room_level_sensor') %]
       - {type: tile, entity: sensor.[[ p ]]_hearing_week}
 [%- endif %]

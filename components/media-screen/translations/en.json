@@ -50,7 +50,25 @@
       "lyrics_none": "No lyrics found for this track",
       "lyrics_instrumental": "Instrumental",
       "other": "Other",
-      "genre": "{genre}, per MusicBrainz"
+      "genre": "{genre}, per MusicBrainz",
+      "soundmap": {
+        "figures": "min {min} · avg {avg} · max {max}",
+        "window": "last 15 min",
+        "band": "{map} · {octave}",
+        "map": {
+          "spl": "Sound level",
+          "loudness": "Loudness",
+          "effect": "Room effect",
+          "bass": "Bass",
+          "band": "Band",
+          "tone": "Tone"
+        },
+        "mark": {
+          "31_hz": "31 Hz",
+          "1_khz": "1 kHz",
+          "16_khz": "16 kHz"
+        }
+      }
     },
     "side_minutes": "{n} min into the side",
     "side_ended": "Side finished after {n} min"

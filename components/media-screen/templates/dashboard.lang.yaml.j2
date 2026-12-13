@@ -5,7 +5,7 @@
 #]
 [%- set p = inputs.prefix | default('media_screen') -%]
 [%- set name = inputs.name | default('Media screen') -%]
-[%- set opt = ['quality_sensor', 'source_sensor', 'service_sensor', 'spectrum_sensor', 'level_sensor', 'level_offset', 'playing_sensor', 'hours_today', 'hours_week', 'source_logos', 'room_level_sensor', 'peak_sensor', 'codec_sensor', 'bitrate_sensor', 'tracks_week', 'source_totals', 'quality_totals', 'vinyl_sources', 'source_colours'] -%]
+[%- set opt = ['quality_sensor', 'source_sensor', 'service_sensor', 'spectrum_sensor', 'level_sensor', 'level_offset', 'playing_sensor', 'hours_today', 'hours_week', 'source_logos', 'room_level_sensor', 'peak_sensor', 'codec_sensor', 'bitrate_sensor', 'tracks_week', 'source_totals', 'quality_totals', 'vinyl_sources', 'source_colours', 'floorplan_area'] -%]
 [#- SPEC-067: the deck holds the unchanged now playing card and the views beside it. #]
 [%- set card = {'type': 'custom:media-screen-deck', 'media_player': inputs.media_player, 'prefix': p, 'class': inputs['class'] | default('bar-1920x720')} -%]
 [%- for k in opt %][% if inputs.get(k) %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]

@@ -238,3 +238,114 @@ Dynamic Range DB (dr.loudness-war.info); Roon genres (community.roonlabs.com thr
 assignment; help.roonlabs.com/portal/en/kb/articles/genres); MusicBrainz genres
 (musicbrainz.org/doc/Genre); Essentia models (essentia.upf.edu/models.html); Matchmaker
 (arxiv.org/abs/2510.10087); score following (arxiv.org/abs/2205.03247).
+
+## Amendment 2 (2026-12-12): the Sound map view, its room as the floor plan's sound map
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12: "extend
+  the Media Screen feature with the optional view of floor plan for audio. It should show only the room
+  where the Media screen is placed … enabled / disabled / changed via Pocket, like other views today.
+  And the mode of what are we showing should also be set via Pocket (or HA in general)." Layout chosen
+  by the maintainer: the measurements on the left, the room on the right.
+- Approaches weighed: (A, chosen) the deck embeds `custom:floorplan-card` and passes it plain config
+  from the screen's helpers (SPEC-028 Amendment 10), so the floor plan knows nothing of the media
+  screen; (B) the floor plan follows a named helper itself: it would tie the floor plan to another
+  component's entities, more wiring for no gain now; (C) the media screen draws its own map from the
+  floor plan's library: a second copy of the sound maps that would drift. Rejected.
+
+### The view
+
+- **Sound map** (`sound_map`, after Listening and before Vinyl in the order; option "Sound map";
+  contract icon `mdi:home`, one the knob draws). Only with the input `floorplan_area` (the area id of
+  the screen's room): without it there is no view, no switch, no option and no chip anywhere.
+- **Layout** (1920×720, scaled by the class): a strip of about a third of the width on the **left**
+  with the measurements, the room on the **right** in the remaining two thirds, fitted (`area`,
+  `context: false`). The view's colours, fonts, grain and corner correction are the deck's, as on the
+  other views; the plan uses the card's own dark rendering inside it.
+- **The floor plan** inside: `custom:floorplan-card` with `area: <floorplan_area>`, `layers: [media]`,
+  `edit: false`, `zoom: false`, `chips: false`, `tap_tips: false`, `values: true`, and `sound_map`,
+  `sound_octave`, `sound_live` from the helpers below. The plan is read from the home's `floorplan`
+  dashboard as usual. The deck creates the card once and sets its config again when a helper
+  changes. The octave bars at each sensor and the map's legend are the card's.
+- **The measurements** (left strip, readable at 3 m):
+  - the **level now** large: `room_level_sensor` (dB SPL at the seat), else `level_sensor` +
+    `level_offset`; the unit "dB";
+  - **min · avg · max over the last 15 minutes**: from Home Assistant's 5-minute long-term statistics
+    of `room_level_sensor` (`recorder/statistics_during_period`, `5minute`, `min`, `mean`, `max`),
+    fetched when the view shows and every 5 minutes while it does, with the live value folded into the
+    current window so the figures move between fetches; without statistics, the min and max the deck
+    has seen of the live value since it loaded (at most 15 minutes back); "15 min" says the window;
+  - **the spectrum**: 31 third-octave bars, 20 Hz–20 kHz, from `spectrum_sensor` (+ `level_offset` for
+    dB SPL), averaged by energy over the same window as the map (10 s, 1 s with Live), the bars'
+    scale the loudest band at full height and 40 dB below it at the foot; three frequency marks
+    (31 Hz, 1 kHz, 16 kHz);
+  - one quiet line: the map's name and, on Band, its octave ("Room effect", "Band · 125 Hz").
+- **Available always** (as Room and Listening; the maintainer, 2026-12-12: "it should not be skipped
+  from rotation"), music or not: in silence the plan shows with the card's "no level" legend and the
+  strip's figures of the last 15 minutes. The one exception is a screen that cannot draw it at all:
+  `floorplan-card` is not defined in the browser, or it lacks the keys of SPEC-028 Amendment 10 (a
+  runtime probe: the card class's static `soundKeys`). `availableViews` takes this as one boolean in
+  its context (`soundMap`).
+- **Builder's calls (marked):** the default map Room effect needs two or more sensors in the room
+  (the reference home has five); with one sensor a relative map is flat, which the legend's key
+  already shows: no special case. Without `room_level_sensor` the strip's figures come from the
+  live `level_sensor` + `level_offset` the deck has seen, the average by energy (dB of the mean of
+  10^(L/10)), as the map averages.
+
+### Helpers (the screen's package, only with `floorplan_area`)
+
+| helper | |
+|---|---|
+| `input_boolean.<prefix>_view_sound_map` | the view on or off (as the other views; a new switch starts off) |
+| `input_select.<prefix>_sound_map` | Room effect, Sound level, Loudness, Bass, Band, Tone (ids `effect`, `spl`, `loudness`, `bass`, `band`, `tone`); Room effect first, so a new helper starts on it (no `initial`: as the other helpers, a choice survives a restart) |
+| `input_select.<prefix>_sound_octave` | 31.5 Hz, 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz; no `initial` (a new helper starts at 31.5 Hz); read only on Band |
+| `input_boolean.<prefix>_sound_live` | the 1 s window instead of 10 s; off |
+
+`input_select.<prefix>_view` gains the option "Sound map" (additive). The screen content sensor's
+`views` and the screen contract's `screens` list it when on. The settings dashboard shows the view's
+switch and the three helpers. Swipe and the knob reach it as any view.
+
+### Pocket (SPEC-068)
+
+- "On the screen" gains the **Sound map** chip when the screen lists the view (Pocket reads the
+  screen's `views`: no list of its own beyond the known ids and their names).
+- **Screen settings** gains, each only when its helper exists: the view's switch among the views; a
+  **Sound map** drop-down row (the six maps, translated); an **Octave** row shown only while the map
+  is Band; a **Live** switch. Same rows, same optimistic sends as the sheet's other helpers.
+- **On the first try (2026-12-12)** the maintainer found the rows "too deep" in the sheet: while the
+  screen is set to the Sound map, "On the screen" shows them right under the view chips: Map as six
+  chips, Octave as ten chips (only on Band), Live as a switch; the sheet keeps them too.
+- Pocket's own Media views (Media, Lyrics, Room, Sound, Week) do not gain a sound map: the floor plan
+  page already has them.
+- DESIGN.md: section 4.7's "Another screen from the phone" names the new rows and the conditional
+  Octave row; the decisions log records that a row may show only while another helper has a value.
+
+### Inputs
+
+| name | type | example |
+|---|---|---|
+| `floorplan_area` | area id: the room the screen stands in | `living_room` |
+
+### Tests
+
+- media-screen: `rotation.js` (the view's availability: playing and the card defined); the deck builds
+  the floor plan with the config above and changes it on a helper change without a new element; the
+  left strip with and without statistics, with and without a spectrum; the 15-minute min/avg/max from
+  5-minute rows plus the live value (pure, `lib/`); the spectrum's window by energy and time; the
+  package renders the helpers only with `floorplan_area`, and `ha-check` passes.
+- pocket: `listening.js` knows `sound_map`; the strip shows its chip when listed; the sheet's three
+  rows, Octave hidden unless Band, each absent without its helper; translations en, de, pl.
+- A real home's prototype: the view on the screen, toggled and its map changed from Pocket.
+
+### Out of scope
+
+- A sound map view of several rooms or the whole floor; choosing the room from Pocket (it is where the
+  screen stands: an input); Pocket's own Media page gaining a map.
+
+### Amendment 2, live data (2026-12-12, the maintainer: "the refresh rate is very slow")
+
+- While the Sound map shows, the deck turns audio-sensor's `input_boolean.audio_sensor_map_watching`
+  on (asked again every 5 s at most) and off when the view leaves or the page closes, only if it turned
+  it on itself. audio-sensor puts **every** board on `fast` (about twelve spectra a second) while the
+  flag is on and back to `normal` 10 s after. No audio-sensor, no flag: nothing is called.
+- On Live the strip's bars show the newest frame: a louder band at once, a quieter one falling at
+  12 dB a second, never under the newest frame; Live off keeps the 10 s mean.

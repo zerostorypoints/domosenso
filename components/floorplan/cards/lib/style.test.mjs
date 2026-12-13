@@ -24,3 +24,9 @@ test("no text halo has a CSS stroke width", () => {
   const halos = (STYLE.match(/[^{}]+\{[^}]*paint-order: stroke[^}]*\}/g) ?? []).filter((r) => /stroke-width/.test(r));
   assert.deepEqual(halos, []);
 });
+
+test("a marker's values keep a halo in the card's background, readable on any map colour", () => {
+  const rule = STYLE.match(/\.marker text\.value \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(rule, /paint-order: stroke/);
+  assert.match(rule, /stroke: var\(--card-background-color/);
+});

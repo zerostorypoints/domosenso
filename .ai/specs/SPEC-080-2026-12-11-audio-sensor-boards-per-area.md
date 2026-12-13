@@ -130,3 +130,31 @@ under audio-sensor: the select's options are labels, defaulting to areas.
 - The demo home keeps one board per area: its inputs feed many other tests and the demo's
   dashboards. Several boards in one area are covered by pytest (`labelled_living_room` in
   `tests/test_audio_sensor_render.py`, the device test in `tests/test_instance_templates.py`).
+
+## Amendment 1 (the offset sensor names its board's spectrum)
+
+- Status: draft 2026-12-11, for the maintainer's approval. Source: the floor plan's sound maps
+  (SPEC-028 Amendment 8), which read every audio-sensor board of a space at once and need each
+  board's own SPL offset. They find a board by its spectrum entity (the placed device's
+  `sensor.*_spectrum`); `sensor.<id_prefix>_spl_offset` names an area and a label, and several
+  boards now share an area, so neither links an offset to a board exactly.
+- **Change:** `sensor.<id_prefix>_spl_offset` gains the attribute `spectrum`: the entity id of
+  that board's spectrum sensor, the same id the package already reads for it (the `entities`
+  input's `spectrum`, else the guessed id).
+
+  | id | change | stability |
+  |---|---|---|
+  | `sensor.<id_prefix>_spl_offset` | new attribute `spectrum` (an entity id) | stable, additive attribute |
+
+- **Why an attribute, not a match on `label`:** exact. A label is free text that the floor plan
+  would have to find in a device name; the entity id is what the floor plan already holds for the
+  placed device.
+- **Compatibility:** additive. A home renders the same files plus one attribute line per board; no
+  input changes; nothing to do on upgrade. `docs/COMPATIBILITY.md`'s audio-sensor line names the
+  attribute; `UPGRADE.md` notes it under the next unreleased version (the version is the
+  maintainer's call).
+- **Tests:** `tests/test_audio_sensor_render.py`: two fictional boards in one area, one with
+  `entities.spectrum` set and one without: each offset sensor's `spectrum` is that board's id (the
+  set one, and the guessed one); the golden render of the demo home gains the attribute.
+- **Out of scope:** the `sensor.music_spl_offset` alias (it follows the selected board; a consumer
+  that needs a board reads the board's own offset sensor).
