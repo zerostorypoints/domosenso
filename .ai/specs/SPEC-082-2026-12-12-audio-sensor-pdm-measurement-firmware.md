@@ -1,6 +1,6 @@
 # SPEC-082: Measurement firmware for the PDM audio-sensor board
 
-- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12.
+- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12. Amendment 2: approved 2026-12-13.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room
   (SPEC-080). The owner approved a measuring plan: a pink-noise calibration with a reference
   microphone and REW (no firmware change), then recorded sweeps, which need this firmware. The end
@@ -407,7 +407,7 @@ connections once).
 
 ## Amendment 2 (the room's bass, decays and levels as typed frames)
 
-- Status: draft 2026-12-13, for the owner's approval. Source: the owner, 2026-12-13, picking "path B"
+- Status: approved 2026-12-13 (the owner, in session). Source: the owner, 2026-12-13, picking "path B"
   for the room-modes view (SPEC-083): the boards send what third-octaves cannot carry, in one
   firmware release together with the fast transport (the latency design, to become a catalog spec;
   called **the transport** below). Items picked by the owner: fine complex bass bins, blind decay,

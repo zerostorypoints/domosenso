@@ -1,6 +1,8 @@
 # SPEC-083: The room's modes, shown as they play
 
-- **Status:** draft 2026-12-13, for the owner's approval.
+- **Status:** approved 2026-12-13 (the owner, in session), with the proposed answers to the open
+  questions: each look's own palette; `relief` the default; not on the Ramka and Pocket for now;
+  `f_max` 250 Hz; speakers at 0.9 m until the schema gets their `z`.
 - **Source:** a home owner, 2026-12-13, after a prototype of three looks on a 1920×720 media screen
   (terrain, water light, wind) over one living room's computed modes: "we build it as a new kind of
   visualisation, with all three modes; the room's modes must be computed in a general way." Path B
