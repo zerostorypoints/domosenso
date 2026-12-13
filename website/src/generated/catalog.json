@@ -661,9 +661,9 @@
     },
     {
       "id": "floorplan",
-      "version": "0.7.0",
-      "sourceTag": "floorplan/0.7.0",
-      "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "version": "0.8.0",
+      "sourceTag": "floorplan/0.8.0",
+      "sourceCommit": "26b1f69cf5a6c81a72707b0566234c28b2698e5b",
       "summary": "A floor plan of the home with rooms, sensor readings and plants at their positions",
       "requirements": [],
       "integrations": [
@@ -691,8 +691,8 @@
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ],
       "inputs": [],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d62fe7f1d816d65f0ec498b8a43aa18555628dd2/components/floorplan",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d62fe7f1d816d65f0ec498b8a43aa18555628dd2/components/floorplan/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/26b1f69cf5a6c81a72707b0566234c28b2698e5b/components/floorplan",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/26b1f69cf5a6c81a72707b0566234c28b2698e5b/components/floorplan/UPGRADE.md"
     },
     {
       "id": "gate-remote",
