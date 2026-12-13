@@ -427,7 +427,9 @@ modes play (SPEC-083).
 - **Path:** the decimated path of §1a (48 kHz → 6 kHz, 4096-point FFT, bins 1.46 Hz, Hann, window
   683 ms), with the **hop shortened from 341 ms to 85 ms** (512 samples at 6 kHz), about 12 frames a
   second. Each window starts on a sample tied to the shared grid: every board windows the same
-  instant (the transport's grid index, every 4th grid step at its 21 ms hop).
+  instant. The grid is the transport's header field `grid`: steps of 1 024 samples at 48 kHz
+  (128 000/6 µs, about 21.3 ms) counted from TSF 0, a fixed unit that does not change when the live
+  hop does; a type-2 window starts on every 4th step (`grid % 4 == 0`).
 - **Payload:** bins 1–170 (1.46–248 Hz). Per bin: magnitude **u8**, 0.5 dB steps under a per-frame
   reference level (i8 dBFS in the payload), 0 = at least 127 dB below it; phase **i8**, 360°/256 =
   1.4° (39 µs at 100 Hz), measured against the window's first sample. The TSF time of that first
