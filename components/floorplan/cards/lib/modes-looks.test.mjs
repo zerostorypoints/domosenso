@@ -6,7 +6,7 @@ import {
   windLinePixels,
 } from "./modes-looks.js";
 import { roomModes } from "./modes.js";
-import { ModeDrive } from "./modes-drive.js";
+import { ModeDrive, mostActive, placeGroups, thirdOf } from "./modes-drive.js";
 
 // A 4 × 5 m box with two speakers on the short wall: real modes, solved quickly at fMax 150.
 const BOX = [[0, 0], [4, 0], [4, 5], [0, 5]];
@@ -185,8 +185,9 @@ function simulate(look) {
     // As the card drives it: the held lead's lines; relief's shape from the eased amplitudes and its
     // loudness from the fast ones, wind's both from the fast ones.
     const relief = look === "relief";
+    const groups = relief ? placeGroups(room, mostActive(room, d.activity, d.source), d.held) : undefined;
     const r = fieldRaster(room, relief ? d.shape : d.amp, d.sign, { width: W, height: H, rotate: true, lead: d.held,
-      prevLead: d.prevHeld, mix: Math.min(1, d.since), fast: relief ? d.amp : undefined, scale, loud, bright, dt });
+      prevLead: d.prevHeld, mix: Math.min(1, d.since), fast: relief ? d.amp : undefined, scale, loud, bright, dt, groups });
     ({ scale, loud, bright } = r);
     let sum = 0, n = 0;
     if (look === "relief") {
@@ -445,4 +446,61 @@ test("relief: the lead's loudest places crossfade from the previous lead's", () 
   const start = tinted(0), end = tinted(1);
   assert.ok(start.onK > 0 && start.onJ === 0, JSON.stringify(start));
   assert.ok(end.onJ > 0 && end.onK === 0, JSON.stringify(end));
+});
+
+// The owner, 2026-12-13: the list's tones on the plan instead of the whole field's glow (which read as
+// "the speakers"): the lead in the accent, the others in the list's greys.
+test("relief with the list's tones: the lead's places in the accent, another's in grey, no glow elsewhere", () => {
+  const room = box();
+  const n = room.modes.length;
+  const two = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
+  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
+  amp[two[0]] = 0.6; amp[two[1]] = 0.5;
+  const groups = [{ modes: [two[0]], share: 1, lead: true }, { modes: [two[1]], share: 0.5, lead: false }];
+  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: two[0], groups });
+  assert.equal(r.places.length, 2);
+  const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
+  const [ar, ag, ab] = hexRgb(PALETTES.relief.accent);
+  let accent = 0, grey = 0, darkWhereLoud = 0, loud = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!r.inside[i]) continue;
+    const [R, G, B] = [out[i * 4], out[i * 4 + 1], out[i * 4 + 2]];
+    if (r.places[0].map[i] > 0.9 && Math.abs(R - ar) < 40 && Math.abs(G - ag) < 40 && Math.abs(B - ab) < 40) accent++;
+    if (r.places[1].map[i] > 0.9 && r.places[0].map[i] < 0.05 && Math.abs(R - B) < 40 && lum(R, G, B) > 60) grey++;
+    // Where neither tone has places the plan stays dark, however the field swings there.
+    if (r.places[0].map[i] < 0.01 && r.places[1].map[i] < 0.01) { loud++; if (lum(R, G, B) < 50) darkWhereLoud++; }
+  }
+  assert.ok(accent > 50, `accent pixels ${accent}`);
+  assert.ok(grey > 50, `grey pixels ${grey}`);
+  assert.ok(loud > 0 && darkWhereLoud / loud > 0.98, `${darkWhereLoud}/${loud} dark outside the places`);
+});
+
+test("relief places: a more active tone is lighter; where two meet the more active shows", () => {
+  const room = box();
+  const n = room.modes.length;
+  const j = room.modes.findIndex((m) => m.n2d >= 0);
+  const amp = new Float32Array(n).fill(0), signs = new Int8Array(n).fill(1);
+  amp[j] = 0.5;
+  const at = (share, other) => {
+    const groups = [{ modes: [j], share, lead: false }, ...(other ? [{ modes: [j], share: other, lead: true }] : [])];
+    const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups });
+    const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
+    const k = r.places[0].map.findIndex((v) => v > 0.99);
+    return [out[k * 4], out[k * 4 + 1], out[k * 4 + 2]];
+  };
+  assert.ok(lum(...at(1)) > lum(...at(0.3)) + 20, "more active, lighter");
+  const [ar] = hexRgb(PALETTES.relief.accent);
+  assert.ok(Math.abs(at(0.3, 1)[0] - ar) < 40, "the lead (more active) wins over a quieter tone in the same place");
+});
+
+test("placeGroups: a fine entry is its mode, a third its modes; the lead marked as the panel does", () => {
+  const room = box();
+  const third = thirdOf;
+  const j = room.modes.findIndex((m) => m.n2d >= 0);
+  const fine = placeGroups(room, [{ mode: j, third: third(room.modes[j].f), share: 1 }], j);
+  assert.deepEqual(fine, [{ modes: [j], share: 1, lead: true }]);
+  const th = placeGroups(room, [{ mode: null, third: third(room.modes[j].f), share: 0.7 }], j);
+  assert.ok(th[0].modes.includes(j) && th[0].modes.every((q) => third(room.modes[q].f) === third(room.modes[j].f)));
+  assert.equal(th[0].lead, true);
+  assert.equal(placeGroups(room, [{ mode: j, third: 0, share: 1 }], -1)[0].lead, false);
 });

@@ -189,7 +189,7 @@ function sampleInto(out, src, geo, scale = 1) {
  * @param {object} [reuse] an object the caller keeps: the raster's arrays live there and are reused
  *   while the sizes hold, so the returned arrays are overwritten by the next call with it.
  */
-export function fieldRaster(room, amp, signs, { width, height, rotate = false, lead, prevLead = -1, mix = 1, fast, scale, loud, bright, dt = 0 } = {}, reuse) {
+export function fieldRaster(room, amp, signs, { width, height, rotate = false, lead, prevLead = -1, mix = 1, fast, scale, loud, bright, dt = 0, groups } = {}, reuse) {
   const { grid } = room;
   const modes = room.modes ?? [];
   const n = width * height;
@@ -224,8 +224,40 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   // The previous lead's places fade out as the new one's fade in (the held lead moved).
   const before = prevLead !== leadIdx ? leadLines(room, amp, prevLead, L2, geo, reuse, "prevCells") : { glow: 0, lines: false };
   const lines = now.lines || before.lines;
+  const places = groups ? groups.slice(0, PLACES_MAX).map((g, q) => groupPlaces(room, amp, g, geo, reuse, q)) : null;
   return { width, height, P, GX, GY, inside: geo.inside, lead: L, leadPrev: L2, lines, metres: geo.metres, scale: s, loud: l, bright: b,
-    glow: now.lines ? now.glow * m : 0, glowPrev: before.lines ? before.glow * (1 - m) : 0 };
+    glow: now.lines ? now.glow * m : 0, glowPrev: before.lines ? before.glow * (1 - m) : 0, places };
+}
+
+// One of the list's tones on the plan (the owner, 2026-12-13: the list's tones where the speakers' glow
+// was): where its modes together are loudest, E = Σ amp²·φ² over their 2D shapes (each largest 1),
+// as √(E / max E) through the same smoothstep as the lead's places. `glow` follows the group's own
+// amplitude (the eased one relief is given, so it breathes with the music without flashing).
+const PLACES_MAX = 4;
+function groupPlaces(room, amp, group, geo, reuse, q) {
+  const modes = room.modes ?? [];
+  const { grid } = room;
+  const dense = scratchArray(reuse, `placeCells${q}`, grid.W * grid.H);
+  const map = scratchArray(reuse, `places${q}`, geo.inside.length);
+  let any = false, energy = 0;
+  for (const j of group.modes ?? []) {
+    const mode = modes[j];
+    if (!mode) continue;
+    const a = Number.isFinite(amp?.[j]) ? amp[j] : 0;
+    energy += a * a;
+    if (mode.n2d < 0) continue;
+    // A silent mode still marks its places faintly: a listed tone is never invisible.
+    const w = Math.max(a * a, 1e-6);
+    const shape = room.shapes2d[mode.n2d].shape;
+    for (let k = 0; k < grid.n; k++) dense[grid.index[k]] += w * shape[k] * shape[k];
+    any = true;
+  }
+  if (!any) return { map, share: group.share, lead: !!group.lead, glow: 0 };
+  let mx = 0;
+  for (let k = 0; k < grid.n; k++) mx = Math.max(mx, dense[grid.index[k]]);
+  for (let k = 0; k < grid.n; k++) { const c = grid.index[k]; dense[c] = mx > 0 ? hotAt(Math.sqrt(dense[c] / mx)) : 0; }
+  sampleInto(map, dense, geo);
+  return { map, share: clamp(group.share, 0, 1), lead: !!group.lead, glow: Math.min(1, GLOW_GAIN * Math.sqrt(energy)) };
 }
 
 // One lead's 2D shape into L (largest magnitude 1), not × cos(nz π z / H): that factor near 0 would
@@ -267,6 +299,7 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
   // music's loudness: read from the sofa, loud places bright and quiet places dark; the hillshade
   // adds the relief's depth on top.
   const lift = 0.2 + 0.8 * bright;
+  if (raster.places) return placesPixels(raster, lut, gain, [ar, ag, ab], out);
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
@@ -287,6 +320,42 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
   }
   return out;
 }
+
+// Relief with the list's tones (raster.places): the ground and its hillshade stay dark, with no glow of
+// the whole field; each tone lights its places, the lead in the accent, the others on the ramp's greys
+// as their bars on the list (more active, lighter). Where two meet, the more active one shows.
+const PLACE_GREY_LO = 0.35, PLACE_GREY_HI = 0.85;   // the ramp's t for a share of 0 and of 1
+function placesPixels(raster, lut, gain, accent, out) {
+  const { P, GX, GY, inside, places } = raster;
+  const tones = places.map((p) => {
+    const t = PLACE_GREY_LO + (PLACE_GREY_HI - PLACE_GREY_LO) * p.share;
+    const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
+    return { ...p, rgb: p.lead ? accent : [lut[i * 3], lut[i * 3 + 1], lut[i * 3 + 2]] };
+  });
+  for (let k = 0; k < P.length; k++) {
+    const o = k * 4;
+    if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
+    const nx = -2.6 * gain * GX[k], ny = -2.6 * gain * GY[k];
+    const nl = Math.sqrt(nx * nx + ny * ny + 1);
+    const shade = Math.max(0, (nx * -0.55 + ny * -0.6 + 0.58) / nl) / 0.58;
+    const t = clamp(0.03 + 0.04 * (Math.min(1.4, shade) - 1), 0, 1);
+    const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
+    let r = lut[i * 3], g = lut[i * 3 + 1], b = lut[i * 3 + 2];
+    let best = null, bestW = 0, bestA = 0;
+    for (const p of tones) {
+      const a = p.map[k] * p.glow;
+      const w = a * (0.5 + p.share);
+      if (w > bestW) { bestW = w; best = p; bestA = a; }
+    }
+    if (best) {
+      const a = PLACE_ALPHA * bestA;
+      r += (best.rgb[0] - r) * a; g += (best.rgb[1] - g) * a; b += (best.rgb[2] - b) * a;
+    }
+    out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
+  }
+  return out;
+}
+const PLACE_ALPHA = 0.9;
 
 // The relief ramp tabulated once per palette: the per-pixel loop allocates nothing.
 const LUT_SIZE = 1024;

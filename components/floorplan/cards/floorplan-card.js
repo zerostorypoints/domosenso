@@ -96,7 +96,7 @@ import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, 
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
-import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity } from "./lib/modes-drive.js";
+import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -3135,9 +3135,11 @@ ${STYLE}
       // keeps its shape through dynamic music and brightens with the bass. Wind and water move on the
       // fast amplitudes, as their 3-flashes tests drive them.
       const relief = look === "relief";
+      // Relief shows the list's tones where they are loudest (the owner, 2026-12-13), not the field's glow.
+      const groups = relief ? placeGroups(st.room, mostActive(st.room, out.activity, out.source), out.held) : undefined;
       const raster = fieldRaster(st.room, relief ? out.shape : out.amp, out.sign, { width, height, rotate: false,
         lead: out.held, prevLead: out.prevHeld, mix: Math.min(1, out.since / MODES_FADE_S), fast: relief ? out.amp : undefined,
-        scale: st.scale, loud: st.loud, bright: st.bright, dt }, st.reuse);
+        scale: st.scale, loud: st.loud, bright: st.bright, dt, groups }, st.reuse);
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;

@@ -85,8 +85,8 @@ the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 1
 browser; without it the view is skipped.
 
 **Modes** (SPEC-083) shows the room's own tones instead: the panel on the left, the space on the
-right in the look of `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), orange where
-the lead tone booms loudest. The panel, read from the floor plan's `floorplan-modes` event, keeps
+right in the look of `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), each of the
+panel's most active tones where it booms loudest: the lead in orange, the others in the list's greys. The panel, read from the floor plan's `floorplan-modes` event, keeps
 every line in a fixed place and no small words: the lead tone's note beside its frequency (with the
 boards' fine bass; with thirds only, "bass around 100 Hz"), a bar for how long it keeps ringing, a
 poor fit when the model does not match, the room's level in dB over its most active tones, and every

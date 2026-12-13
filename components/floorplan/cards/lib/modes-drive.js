@@ -444,6 +444,22 @@ export function mostActive(room, activity, source) {
 }
 
 /**
+ * The list's entries (mostActive) as groups of modes for the plan (relief's places): a fine entry is
+ * its mode, a third every mode in it; `lead` where the held lead is (its mode with the fine fit, its
+ * third without), as the panel marks it.
+ * @returns {{modes: number[], share: number, lead: boolean}[]}
+ */
+export function placeGroups(room, top, held) {
+  const modes = room.modes ?? [];
+  const lead = held >= 0 && held < modes.length ? held : -1;
+  return (top ?? []).map((e) => {
+    const js = e.mode != null ? [e.mode] : modes.flatMap((m, j) => (thirdOf(m.f) === e.third ? [j] : []));
+    const isLead = lead >= 0 && (e.mode != null ? e.mode === lead : thirdOf(modes[lead].f) === e.third);
+    return { modes: js, share: e.share, lead: isLead };
+  });
+}
+
+/**
  * Each mode's activity for the panel's ticks: its own with the fine fit; with thirds only its third's
  * total, as the list counts it (a third cannot tell its modes apart, and split among many modes a busy
  * third would stand short while a lone low mode stood tall).

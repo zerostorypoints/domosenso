@@ -101,6 +101,12 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
 walls; speakers as small cabinets, boards as rings, no lobes. No look flashes more than 3 times a
 second; with reduced motion `relief` is drawn at most once a second and the others fall back to it.
 
+- **Relief with the list's tones** (Amendment 3, the owner, 2026-12-13: the field's glow read as "the
+  speakers"): on the media screen relief shows the panel's most active tones (at most 4) where each is
+  loudest (`√(Σ amp²·φ² / max)` over its modes, a third's all of them, through the 0.85–1 smoothstep),
+  the lead in the accent and the others on the ramp's greys as lighter as they are more active, over a
+  dark ground with its faint hillshade; where two meet the more active shows. Each breathes with its own
+  eased amplitude. Without the list (no tones yet) relief falls back to the field below.
 - **Relief:** brightness where the pressure swings (`tanh(2P)²`: lobes light, nodes dark), lifted with
   the loudness eased over 0.25 s, with a hillshade lit from the top left for depth (normals from the
   field's own gradient on the cells, not the pixels); a dark-to-light ramp from the scheme's field to
