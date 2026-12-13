@@ -48,6 +48,7 @@
       },
       "lyrics_looking": "Szukam tekstu",
       "lyrics_none": "Nie znaleziono tekstu tego utworu",
+      "lyrics_untimed": "Tekst bez znaczników czasu: mniej więcej tutaj",
       "lyrics_instrumental": "Instrumentalny",
       "other": "Inne",
       "genre": "{genre}, wg MusicBrainz",

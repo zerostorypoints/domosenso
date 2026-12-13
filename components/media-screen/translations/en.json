@@ -48,6 +48,7 @@
       },
       "lyrics_looking": "Looking for the lyrics",
       "lyrics_none": "No lyrics found for this track",
+      "lyrics_untimed": "Lyrics without timing: roughly here",
       "lyrics_instrumental": "Instrumental",
       "other": "Other",
       "genre": "{genre}, per MusicBrainz",

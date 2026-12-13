@@ -26,7 +26,7 @@ import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
-import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
+import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
 import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
@@ -59,6 +59,27 @@ export function liveColours(c) {
     fill: c.fill ?? c.tint, fill_alpha: c.fillAlpha ?? 0.14, field: c.field };
 }
 const known = (v) => v !== undefined && v !== null && !["unknown", "unavailable", ""].includes(String(v));
+
+// A pale panel (the owner, 2026-12-13): colour_saturation and colour_contrast in %, as one CSS filter on
+// the whole deck, the cover included; nothing at 100 or unset.
+function boost(c) {
+  const sat = Number(c.colour_saturation ?? 100), con = Number(c.colour_contrast ?? 100);
+  if (!(sat > 0 && con > 0) || (sat === 100 && con === 100)) return "";
+  return ` filter: saturate(${sat / 100}) contrast(${con / 100});`;
+}
+
+// Washed-out midtones (the owner, 2026-12-13): colour_gamma in % as the exponent of a tone curve on R, G
+// and B (an SVG filter in the shadow root, on .deck); black and white stay. Nothing at 100 or unset.
+function toneExponent(c) {
+  const g = Number(c.colour_gamma ?? 100);
+  return g > 0 && g !== 100 ? g / 100 : null;
+}
+function toneFilter(c) {
+  const e = toneExponent(c);
+  if (!e) return "";
+  const fn = (ch) => `<feFunc${ch} type="gamma" amplitude="1" exponent="${e}" offset="0"/>`;
+  return `<svg width="0" height="0" style="position:absolute"><filter id="ms-tone" color-interpolation-filters="sRGB"><feComponentTransfer>${fn("R")}${fn("G")}${fn("B")}</feComponentTransfer></filter></svg>`;
+}
 
 class MediaScreenDeck extends HTMLElement {
   setConfig(config) {
@@ -102,8 +123,8 @@ class MediaScreenDeck extends HTMLElement {
   _build() {
     const g = this._geo, c = this._cfg;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-    root.innerHTML = `<style>:host { display: block; } * { box-sizing: border-box; }
-.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none; }
+    root.innerHTML = `<style>:host { display: block;${boost(c)} } * { box-sizing: border-box; }
+.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none;${toneExponent(c) ? " filter: url(#ms-tone);" : ""} }
 .np { position: absolute; inset: 0; transition: opacity 1.2s ease; }
 .np.off { opacity: 0; }
 .over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -115,7 +136,7 @@ class MediaScreenDeck extends HTMLElement {
 .light .corner { background: radial-gradient(ellipse ${Math.round(1100 * g.height / 720)}px ${Math.round(820 * g.height / 720)}px at 0 0, #fff 0%, rgba(255,255,255,0.55) 35%, rgba(255,255,255,0) 100%); }
 .light .grain { mix-blend-mode: multiply; filter: invert(1); }
 ${viewStyle(g)}</style>
-<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
+${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
     this._root = root.querySelector(".deck");
     this._card = document.createElement("media-screen-card");
     this._card.setConfig(c);
@@ -310,13 +331,23 @@ ${viewStyle(g)}</style>
     return availableViews(this._ctx, enabled);
   }
 
+  _chosen() { return VIEW_OPTIONS[this._value(`input_select.${this._cfg.prefix}_view`)] || "now_playing"; }
+
+  // Rotation and the views it walks: the helpers, or with nothing playing the idle round (lib/rotation.js).
+  _turn() {
+    return idleRotation({
+      rotation: this._value(`input_boolean.${this._cfg.prefix}_rotation`) === "on",
+      chosen: this._chosen(), playing: this._ctx.playing, available: this._available(),
+    });
+  }
+
   /** The next (1) or previous (-1) view. With rotation it moves and restarts the clock; without, it
    * sets the view helper (shown at once, the helper following). */
   swipe(dir) {
     if (!this._built || !this._ctx) return;
-    const p = this._cfg.prefix, next = stepView(this._available(), this._current, dir);
+    const p = this._cfg.prefix, turn = this._turn(), next = stepView(turn.available, this._current, dir);
     this._current = next; this._since = Date.now();
-    if (this._value(`input_boolean.${p}_rotation`) !== "on") {
+    if (!turn.rotation) {
       this._held = { view: next, until: Date.now() + 8000 };
       this._hass?.callService?.("input_select", "select_option", { entity_id: `input_select.${p}_view`, option: OPTION_OF[next] });
     }
@@ -327,11 +358,10 @@ ${viewStyle(g)}</style>
   _refresh() {
     if (!this._built || !this._ctx) return;
     const p = this._cfg.prefix;
-    const available = this._available();
+    const { rotation, available } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({
-      rotation: this._value(`input_boolean.${p}_rotation`) === "on",
-      chosen: VIEW_OPTIONS[this._value(`input_select.${p}_view`)] || "now_playing",
+      rotation, chosen: this._chosen(),
       current: this._current, available, elapsedMs: Date.now() - this._since, periodMs: period,
     });
     const held = this._held && Date.now() < this._held.until && available.includes(this._held.view) ? this._held.view : null;

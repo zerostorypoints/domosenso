@@ -38,6 +38,11 @@ Colour scheme (`input_select.<prefix>_background_style`, named "colour scheme" i
 | **Warm card** | a fixed look: warm charcoal `#2b2621`, ivory text, amber line `#d9a35b`; lifted, it hides a cold backlight glow best | **Grain** (`input_boolean.<prefix>_grain`): a
 still paper texture; uneven light shows less on it. **Corner correction**
 (`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
+**Colour boost** (inputs `colour_saturation` and `colour_contrast`, in %, 100 as drawn): a pale panel gets
+more saturation and contrast on the whole screen, the cover included (one CSS filter on the deck).
+**Tone curve** (input `colour_gamma`, the exponent in %, 100 as drawn): a panel with washed-out midtones gets
+them darker (130 = exponent 1.3 on R, G and B; black and white stay), one SVG filter on the deck.
+**Text tint** (input `text_tint`): `cover` (default) leans the text's greys to the cover's hue; `neutral` keeps them plain grey.
 
 ### Why it looks like this
 
@@ -84,7 +89,8 @@ transport on the deck as the property `frame_source`; the deck hands it to the f
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
-the bars follow the newest frame with a slow fall. The kiosk user needs no admin rights for it.
+the bars follow the newest frame with a slow fall. Every drawn bar glides to its new height (a rise in
+about 60 ms, a fall in 150 ms) and the scale's top moves over seconds, so the bars stay lively but calm. The kiosk user needs no admin rights for it.
 
 ## Screen classes
 

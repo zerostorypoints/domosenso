@@ -165,3 +165,21 @@ def test_light_or_dark_helper_and_settings_tile(tmp_path):
     assert helper["name"] == "Media screen light or dark"
     entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert "input_select.media_screen_scheme" in entities
+
+
+def test_colour_boost_reaches_the_card_only_when_set(tmp_path):
+    """A pale panel (owner, 2026-12-13): colour_saturation and colour_contrast, in %, go to the deck; 100 or unset adds nothing."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    card = plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert not {"colour_saturation", "colour_contrast", "colour_gamma"} & set(card)
+    boosted = render(tmp_path / "b", {"media_player": "media_player.x", "colour_saturation": 130, "colour_contrast": 108, "colour_gamma": 130})
+    card = boosted["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert (card["colour_saturation"], card["colour_contrast"], card["colour_gamma"]) == (130, 108, 130)
+
+
+def test_neutral_text_reaches_the_card_only_when_chosen(tmp_path):
+    """text_tint neutral (owner, 2026-12-13): the text greys without the cover's hue; cover, the default, adds nothing."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    assert "text_tint" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    neutral = render(tmp_path / "b", {"media_player": "media_player.x", "text_tint": "neutral"})
+    assert neutral["dashboard.en.yaml"]["views"][0]["cards"][0]["text_tint"] == "neutral"

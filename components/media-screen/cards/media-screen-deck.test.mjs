@@ -106,6 +106,45 @@ test("rotation walks through the available views", async () => {
   assert.deepEqual(got, ["lyrics"]);
 });
 
+test("lyrics: no timed lyrics for the exact track, LRCLIB's search finds timed ones of the same length", async () => {
+  const saved = globalThis.fetch; const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes("/api/search")) return { ok: true, json: async () => [{ id: 9, duration: 562, syncedLyrics: LRC.syncedLyrics, plainLyrics: "x" }] };
+    return { ok: true, json: async () => ({ syncedLyrics: null, plainLyrics: "one\ntwo\nthree", instrumental: false }) };
+  };
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [urls.length, q(el, ".lyrics .cur").textContent, q(el, ".lyrics .lines").classList.contains("untimed")];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [2, "Second line", false]);
+});
+
+test("lyrics: untimed lyrics do not pretend to follow the song — no current line, a quiet note says so", async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (url) => String(url).includes("/api/search")
+    ? { ok: true, json: async () => [] }
+    : { ok: true, json: async () => ({ syncedLyrics: null, plainLyrics: "one\ntwo\nthree\nfour", instrumental: false }) };
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [q(el, ".lyrics .lines").classList.contains("untimed"), q(el, ".lyrics .note").textContent];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [true, "Lyrics without timing: roughly here"]);
+});
+
+test("lyrics: read from across the room — no previous line, the sung line at 124, 100 or 76 px (720 px high)", async () => {
+  fetched = [];
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [q(el, ".lyrics .prev"), q(el, ".lyrics .cur").textContent, q(el, ".lyrics .next").textContent];
+  el.remove();
+  assert.deepEqual(got, [null, "Second line", "Third line"]);
+  const { viewStyle } = await import("./media-screen-views.js");
+  const css = viewStyle({ height: 720, cover: 720, side: 96, inset: 56 });
+  const size = (sel) => Number(css.match(new RegExp(`\\${sel} \\{[^}]*?font-size: (\\d+)px`))?.[1]);
+  assert.deepEqual([size(".lyrics .cur"), size(".lyrics .cur.long"), size(".lyrics .cur.longer"), size(".lyrics .next")], [124, 100, 76, 60]);
+});
+
 test("lyrics show while music plays even when none are found, and say so", async () => {
   const saved = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
@@ -114,6 +153,56 @@ test("lyrics show while music plays even when none are found, and say so", async
   const got = [shown(el), q(el, ".lyrics .cur").textContent];
   el.remove(); globalThis.fetch = saved;
   assert.deepEqual(got, [["lyrics"], "No lyrics found for this track"]);
+});
+
+test("nothing playing: the clock and the statistics take turns though rotation is off", async () => {
+  const idle = { "media_player.lr": st("idle"), "input_number.ms_rotation_s": st("15") };
+  const el = await deck(idle);
+  const first = shown(el);
+  el._since -= 16000; el._refresh();
+  const second = shown(el);
+  el._since -= 16000; el._refresh();
+  const third = shown(el);
+  el.remove();
+  assert.deepEqual([first, second, third], [[], ["room"], ["listening"]]);
+});
+
+test("nothing playing: a swipe moves on without changing the chosen view", async () => {
+  const calls = [];
+  const el = await deck({ "media_player.lr": st("idle") });
+  el._hass.callService = async (...a) => calls.push(a);
+  el.swipe(1);
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, ["room"]);
+  assert.deepEqual(calls, []);
+});
+
+test("colour boost: a pale panel gets saturation and contrast on the whole screen; none by default", async () => {
+  const filterOf = (el) => (el.shadowRoot.querySelector("style").textContent.match(/:host \{[^}]*\}/) || [""])[0];
+  let el = await deck();
+  const plain = filterOf(el); el.remove();
+  const boosted = document.createElement("media-screen-deck");
+  boosted.setConfig({ ...CONFIG, colour_saturation: 130, colour_contrast: 108 });
+  document.body.appendChild(boosted);
+  boosted.hass = hass(); await wait(60); boosted.hass = hass();
+  const got = filterOf(boosted); boosted.remove();
+  assert.ok(!plain.includes("filter"));
+  assert.match(got, /filter: saturate\(1\.3\) contrast\(1\.08\)/);
+});
+
+test("tone curve: a panel with washed-out midtones gets them darker (colour_gamma 130 = exponent 1.3); none by default", async () => {
+  const tone = (el) => ({ fn: [...el.shadowRoot.querySelectorAll("#ms-tone feFuncR, #ms-tone feFuncG, #ms-tone feFuncB")].map((f) => f.getAttribute("exponent")),
+    deck: el.shadowRoot.querySelector("style").textContent.includes("filter: url(#ms-tone)") });
+  let el = await deck();
+  const plain = tone(el); el.remove();
+  const curved = document.createElement("media-screen-deck");
+  curved.setConfig({ ...CONFIG, colour_gamma: 130 });
+  document.body.appendChild(curved);
+  curved.hass = hass(); await wait(60); curved.hass = hass();
+  const got = tone(curved); curved.remove();
+  assert.deepEqual(plain, { fn: [], deck: false });
+  assert.deepEqual(got, { fn: ["1.3", "1.3", "1.3"], deck: true });
 });
 
 test("a swipe to the left goes to the next view and sets the view helper", async () => {
@@ -343,6 +432,22 @@ test("sound map: on Live the bars jump to a louder frame at once and fall back s
   assert.ok(Math.abs(loud - base - 20) < 1, `a louder frame shows at once (${base} → ${loud})`);
   assert.ok(soon > loud - 6 && soon < loud, `a quieter frame falls gradually (${soon})`);
   assert.ok(later < soon - 10 && later >= base - 0.01, `and in a few seconds it is down, never under the newest (${later})`);
+  el.remove();
+});
+
+test("sound map: one band jumping 20 dB does not shrink every other bar in the same frame", async () => {
+  definePlan();
+  const spec = (loud) => st(Array.from({ length: 31 }, (_, k) => String(k === 10 ? loud : -60)).join(","));
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const view = el._views.sound_map, cv = view.$(".spec");
+  let rects = [];
+  cv.getContext = () => ({ clearRect() { rects = []; }, fillRect(x, y, w, h) { rects.push(h); }, set fillStyle(_) {} });
+  view.frame();
+  const before = rects[0];
+  assert.ok(Math.abs(before - cv.height * 0.75) < 1, `a band 10 dB under the top stands at three quarters (${before})`);
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-30) });
+  view.frame();
+  assert.ok(rects[0] > cv.height * 0.6, `the quiet bars glide, not drop to a quarter at once (${rects[0]})`);
   el.remove();
 });
 

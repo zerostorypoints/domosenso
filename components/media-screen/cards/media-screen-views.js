@@ -5,10 +5,11 @@
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
 
 import { RollingMean, levelWord } from "./lib/dose.js";
-import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
+import { parseLrc, lyricAt, lrclibUrl, lrclibSearchUrl, pickSynced, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
+import { SmoothBands } from "./lib/window.js";
 import { toLch } from "./lib/harvest.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -52,16 +53,19 @@ export function viewStyle(g) {
   height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; }
 .lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
   display: flex; flex-direction: column; justify-content: center; }
-.lyrics .prev, .lyrics .next { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(53)}px; text-wrap: balance;
+/* sized to be read across the room (2026-12-13: "people cannot read it from the distance"); the previous
+   line is gone to make the room: only the sung line and the next one */
+.lyrics .next { font-size: ${s(60)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(69)}px; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.lyrics .prev { opacity: 0.55; }
-.lyrics .cur { font-size: ${s(92)}px; line-height: 1.08; margin: ${s(28)}px 0; min-height: ${s(100)}px; text-wrap: balance;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
-.lyrics .cur.long { font-size: ${s(74)}px; } .lyrics .cur.longer { font-size: ${s(60)}px; }
+.lyrics .cur { font-size: ${s(124)}px; line-height: 1.08; margin: ${s(24)}px 0; min-height: ${s(134)}px; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
+.lyrics .cur.long { font-size: ${s(100)}px; } .lyrics .cur.longer { font-size: ${s(76)}px; }
 .lyrics .status { font-size: ${s(64)}px; color: var(--ink3); }
 .lyrics .count { display: flex; gap: ${s(18)}px; height: ${s(16)}px; margin-bottom: ${s(10)}px; }
 .lyrics .count i { width: ${s(14)}px; height: ${s(14)}px; border-radius: 50%; background: var(--tint); opacity: 0; transition: opacity 0.3s ease; }
 .lyrics .count i.on { opacity: 0.85; }
+.lyrics .note { font-size: ${s(26)}px; margin-top: ${s(28)}px; }
+.lyrics .untimed .cur { font-size: ${s(60)}px; line-height: 1.15; color: var(--ink2); margin: ${s(10)}px 0; min-height: ${s(69)}px; }
 .lyrics .caption { left: ${g.cover + g.side}px; }
 
 /* sound */
@@ -218,7 +222,7 @@ export class RoomView extends View {
 export class LyricsView extends View {
   constructor(deck) {
     super(deck, "lyrics");
-    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div></div><div class="cap"></div>`;
+    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
     this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
@@ -232,6 +236,14 @@ export class LyricsView extends View {
     if (!url || !globalThis.fetch) { this.status = "none"; return; }
     let rec = null;
     try { const r = await fetch(url); if (r.ok) rec = await r.json(); } catch (err) { /* offline: no lyrics */ }
+    // No timed lyrics for the exact track (another album, a length a few seconds off): search for them.
+    if (!rec?.syncedLyrics && !rec?.instrumental) {
+      try {
+        const r = await fetch(lrclibSearchUrl(track));
+        const hit = r.ok ? pickSynced(await r.json(), track.duration) : null;
+        if (hit) rec = hit;
+      } catch (err) { /* offline: keep what the lookup gave */ }
+    }
     this.cache.set(key, rec);
     if (this.key === key) this._use(rec);
   }
@@ -256,7 +268,8 @@ export class LyricsView extends View {
     if (!this.player) return;
     if (this.status) {   // looking, none found, instrumental: one quiet line where the lyrics would be
       if (this.shown === this.status) return; this.shown = this.status;
-      this.$(".prev").textContent = ""; this.$(".next").textContent = "";
+      this.$(".next").textContent = ""; this.$(".note").textContent = "";
+      this.$(".lines").classList.remove("untimed");
       this.$$(".count i").forEach((d) => d.classList.toggle("on", false));
       const cur = this.$(".cur"); cur.className = "cur serif status"; cur.style.opacity = 1;
       cur.textContent = this.t({ looking: "card.views.lyrics_looking", none: "card.views.lyrics_none", instrumental: "card.views.lyrics_instrumental" }[this.status]);
@@ -277,14 +290,19 @@ export class LyricsView extends View {
       i = pos !== null && dur > 0 ? Math.min(list.length - 1, Math.floor((pos / dur) * list.length)) : 0;
     }
     this.$$(".count i").forEach((d, k) => d.classList.toggle("on", k < count));
+    // Untimed lyrics are only spread over the song: no line is the sung one, so none is lit, and a quiet
+    // note says the place is a guess (they read as wrong lines otherwise, on every return to the view).
+    const untimed = !this.lines && !!this.plain;
+    this.$(".lines").classList.toggle("untimed", untimed);
+    this.$(".note").textContent = untimed ? this.t("card.views.lyrics_untimed") : "";
     if (!list || i === this.shown) return;
     this.shown = i;
     const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");
     // the new line at once (no fade-out first: it would read late), then a short fade in
-    this.$(".prev").textContent = list[i - 1] ?? "";
     cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
     cur.textContent = text;
     this.$(".next").textContent = list[i + 1] ?? "";
+    if (untimed) return;
     cur.style.transition = "none"; cur.style.opacity = 0.45;
     void cur.offsetWidth;   // the browser takes 0.45 before the fade starts
     cur.style.transition = ""; cur.style.opacity = 1;
@@ -481,6 +499,8 @@ export class SoundMapView extends View {
       <div class="figs"></div><div class="win quiet"></div><canvas class="spec"></canvas>
       <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div><div class="modes-panel"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    // The bars glide to each new frame (a quick rise, a slower fall, a slow scale): fast but calm.
+    this.smooth = new SmoothBands(); this.drawnAt = 0;
   }
   get holder() { return this.$(".plan"); }
   update(d) {
@@ -505,16 +525,17 @@ export class SoundMapView extends View {
     if (html !== this._modesHtml) { this._modesHtml = html; this.$(".modes-panel").innerHTML = html; }
   }
   frame() {
-    // Live bars fall between frames: drawn every frame; the steady mean only when it changed.
-    if (!this.dirty && !this.spectrumAt) return; this.dirty = false;
+    // Live bars fall between frames: drawn every frame; the steady mean until its bars have settled.
+    if (!this.dirty && !this.spectrumAt && this.smooth.settled) return; this.dirty = false;
     const cv = this.$(".spec"), s = this.s, W = cv.clientWidth || s(600), H = s(140);
     if (cv.width !== W) cv.width = W; cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     x.clearRect(0, 0, W, H);
-    const bands = this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum;
-    if (!bands?.length) return;
+    const now = performance.now(), dt = this.drawnAt ? now - this.drawnAt : 0; this.drawnAt = now;
+    const shown = this.smooth.step(this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum, dt);
+    if (!shown) return;
     // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
-    const top = Math.max(...bands), gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
+    const bands = shown.bands, top = shown.top, gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
     const cs = getComputedStyle(this.el); x.fillStyle = cs.getPropertyValue("--tint").trim() || "#ccc";
     bands.forEach((db, k) => {
       const h = Math.max(s(3), H * Math.max(0, Math.min(1, (db - top + 40) / 40)));

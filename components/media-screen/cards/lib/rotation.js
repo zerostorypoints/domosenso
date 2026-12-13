@@ -36,3 +36,11 @@ export function stepView(available, current, dir) {
   }
   return available[(at + (dir > 0 ? 1 : -1) + available.length) % available.length];
 }
+
+/** What rotates (the owner, 2026-12-13): with nothing playing, the clock and the statistics take turns
+ * even with the rotation helper off. The Sound map stays out of that idle round (live sound, and it
+ * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. */
+export function idleRotation({ rotation, chosen, playing, available }) {
+  if (playing || rotation || chosen === 'sound_map') return { rotation, available };
+  return { rotation: true, available: available.filter((v) => v !== 'sound_map') };
+}
