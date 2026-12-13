@@ -42,6 +42,7 @@ from domosenso_cli.ha_api import HATransportError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.lock import Lock
 from domosenso_cli.stamps import parse as parse_stamp
+from domosenso_cli.ha_version import RequiresHA
 from domosenso_cli.target_state import Missing
 from domosenso_cli.targets import TargetIO, check_relative, match_globs
 
@@ -88,6 +89,8 @@ class Plan:
     running_dev: dict | None = None  # deployed.json `dev_render` on the target now, with its `deploy_id`
     missing: list[Missing] = field(default_factory=list)  # input values the target does not have (SPEC-055)
     unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose inputs were not read
+    requires_ha: list[RequiresHA] = field(default_factory=list)  # components newer than the target's HA (SPEC-081)
+    ha_unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose ha_min was not read
 
 
 @dataclass
@@ -266,7 +269,9 @@ def dev_renders(home: HomeConfig) -> dict[str, dict]:
 
 
 def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: list[dict],
-              prune: bool = False, missing: list[Missing] | None = None, unchecked: list[str] | None = None) -> Plan:
+              prune: bool = False, missing: list[Missing] | None = None, unchecked: list[str] | None = None,
+              too_old: dict[str, str] | None = None, ha_version: str = "",
+              ha_unchecked: list[str] | None = None) -> Plan:
     # A consumer rendered from older home inputs would deploy files that no longer describe the
     # home: refused before anything is planned (decision record of #219, H1).
     if stale := stale_consumers(home, lock):
@@ -306,12 +311,16 @@ def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: li
     missing = list(missing or [])
     if missing:  # only then: a plan read before an entity was renamed is not the plan after it
         hashed["missing"] = [[m.kind, m.path, m.value] for m in missing]
+    touched = {record[p]["component"] for p in add + change}
+    requires_ha = [RequiresHA(cid, ha_min, ha_version, cid in touched) for cid, ha_min in sorted((too_old or {}).items())]
+    if requires_ha:  # only then, for the same reason
+        hashed["requires_ha"] = [asdict(r) for r in requires_ha]
     digest = sha256(json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode())[:HASH_LENGTH]
     running = None
     if previous and isinstance(previous.get("dev_render"), dict):
         running = {**previous["dev_render"], "deploy_id": previous.get("deploy_id")}
     return Plan(add, change, remove, orphan, keep, actions, restart, digest, record, sources, dirty, prune, recorded,
-                running, missing, list(unchecked or []))
+                running, missing, list(unchecked or []), requires_ha, list(ha_unchecked or []))
 
 
 def plan_lines(plan: Plan) -> list[list[str]]:
@@ -324,14 +333,23 @@ def plan_lines(plan: Plan) -> list[list[str]]:
     if plan.running_dev:
         lines.append(["warning", f"target runs a dev render: {len(plan.running_dev.get('paths', []))} files "
                                   f"(deploy {plan.running_dev.get('deploy_id')})"])
+    lines += [["requires-ha", r.component, r.ha_min, "target", r.target] for r in plan.requires_ha]
     for m in plan.missing:
         lines.append([f"missing-{m.kind}", m.path, m.value])
         if m.suggestion:
             lines.append(["did-you-mean", m.suggestion])
     lines += [["warning", f"inputs not checked: {reason}"] for reason in plan.unchecked]
+    lines += [["warning", f"ha_min not checked: {reason}"] for reason in plan.ha_unchecked]
     lines.append(["restart:", "yes" if plan.restart else "no"])
     lines.append(["hash", plan.hash])
     return lines
+
+
+def refuse_old_ha(plan: Plan) -> None:
+    """A component the plan writes that needs a newer Home Assistant stops the deploy before any copy.
+    One that is there already and stays as it is does not: the home can still deploy something else."""
+    if blocking := [r.component for r in plan.requires_ha if r.blocks]:
+        raise DomosensoError(f"Home Assistant too old: {', '.join(blocking)}")
 
 
 def refuse_missing(plan: Plan) -> None:
@@ -598,6 +616,7 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     is written then). Any failure before the restart leaves the target as it was, or raises naming
     the backup and the rollback command when even that fails."""
     rep = rep or _Quiet()
+    refuse_old_ha(plan)
     refuse_missing(plan)
     removed_orphans = sorted(set(remove_orphans))
     if unknown := [p for p in removed_orphans if p not in plan.orphan]:
@@ -674,7 +693,8 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     except Exception as e:
         await asyncio.to_thread(restore)
         raise DomosensoError(f"check_config did not run ({e}); the target is restored from the backup") from e
-    n, details = summarize("check_config", out)
+    owned = {p for p, entry in plan.record.items() if entry["component"]}
+    n, details = summarize("check_config", out, owned)
     if rc != 0 or n:
         if n == NO_JSON:  # check_config did not get as far as its report: show why
             rep.line("error", details[0].split(": ", 1)[1])
@@ -683,6 +703,9 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
             rep.line(*line.strip().split(" ", 1))
         await asyncio.to_thread(restore)
         raise DomosensoError(f"check_config: {n} errors" + (f" (exit {rc})" if rc else ""))
+    for line in details[1:]:  # an invalid option in the home's own file: said, not a reason to stop (SPEC-081)
+        if line.startswith("  warning [log] "):
+            rep.line(*line.strip().split(" ", 1))
     rep.line("check_config", "0 errors")
 
     try:
