@@ -35,8 +35,8 @@
     "To see it on the tablet, set Ramka's music_visual, switch Live visualization on and choose the look on the Ramka settings dashboard; with audio-sensor 0.3.0 that page shows what the selected sensor can do, and its music source select offers no sensor (—). A board flashed before 0.2.0 needs the new firmware for the faster update rate; 0.3.0 needs no new flash."
   ],
   "id": "audio-sensor",
-  "version": "0.5.0",
-  "sourceCommit": "10b863238b9d89208a60a6e3d9bd959d47a0f083",
+  "version": "0.6.0",
+  "sourceCommit": "d3e91d1172843f55bc6660b4d9ea024544c3d1de",
   "evidencePaths": [
     "components/audio-sensor/component.yaml",
     "components/audio-sensor/README.md"
