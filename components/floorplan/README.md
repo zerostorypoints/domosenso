@@ -138,6 +138,7 @@ context: true                      # with area: the floor's other rooms faded ar
 zoom: true                         # false: no wheel, pinch, pan or zoom buttons; a finger scrolls the page
 chips: true                        # false: no layer chips (a host shows them: layerChips, pressLayer)
 tap_tips: true                     # false: a finger's tap on a marker shows no tooltip
+legend: true                       # false, a host's: no legend for its fixed sound map (it says it itself)
 sound_map: effect                  # optional, for a host: the sound map fixed (spl, loudness, effect, bass, band, tone); no map buttons
 sound_octave: 125                  # optional, for a host: the Band map's octave in Hz (31.5 … 16000)
 sound_live: false                  # optional, for a host: the sound maps follow the last second

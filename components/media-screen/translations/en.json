@@ -74,18 +74,6 @@
         "modes": {
           "quiet": "the bass is quiet",
           "third": "bass around {f} Hz",
-          "index": "the room's {n}{ord} tone",
-          "ordinal": {
-            "one": "st",
-            "two": "nd",
-            "few": "rd",
-            "other": "th"
-          },
-          "ringing": "keeps ringing {s} s",
-          "estimated": "(estimated)",
-          "measured": "(measured)",
-          "lines": "orange: where {note} booms loudest",
-          "lines_third": "orange: where this bass booms loudest",
           "poor_fit": "the model fits poorly here"
         }
       },

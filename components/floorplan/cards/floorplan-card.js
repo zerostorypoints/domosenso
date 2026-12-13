@@ -26,6 +26,7 @@
 //   zoom: true                         # false: no wheel, pinch, pan or zoom buttons (the page scrolls)
 //   chips: true                        # false: no layer chips; a host offers them (layerChips, pressLayer)
 //   tap_tips: true                     # false: a finger's tap on a marker shows no tooltip
+//   legend: true                       # false, a host's: no legend for its fixed sound map (it says it itself)
 //   sound_map: effect                  # optional, a host's: the media layer's sound map, fixed (no map buttons)
 //   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
 //   sound_live: false                  # optional, a host's: the sound maps follow the last second
@@ -255,7 +256,7 @@ function receptionReport(state) {
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
 const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
-  "sound_modes_look", "sound_modes_height", "sound_modes_fmax"];
+  "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "legend"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -1123,8 +1124,9 @@ ${STYLE}
     if (!map) return this._mapHint() ? `<span class="map-hint">${esc(t(h, "card.floorplan.maps.one_layer"))}</span>` : "";
     if (map.hint) return `<span class="legend">${esc(t(h, `card.floorplan.wifi.hint.${map.hint}`))}</span>`;
     const chip = (attrs, on, text) => `<button ${attrs} aria-pressed="${on}" class="chip">${esc(text)}</button>`;
-    // A host's fixed sound map (Amendment 10): the legend alone, no choosers.
-    if (map.layer === "media" && this._fixedMap) return this._legendHtml(map) + this._bannerHtml(map);
+    // A host's fixed sound map (Amendment 10): the legend alone, no choosers; none with `legend: false`
+    // (a host that says it in its own large type, the media screen's modes panel).
+    if (map.layer === "media" && this._fixedMap) return (this._config.legend === false ? "" : this._legendHtml(map)) + this._bannerHtml(map);
     let html = `<span class="maps">${map.maps.map(([cls]) =>
       chip(`data-action="map" data-map="${cls}"`, cls === map.cls, t(h, `card.floorplan.maps.${cls}`))).join("")}</span>`;
     if (map.cls === "serving" || map.cls === "confidence") {

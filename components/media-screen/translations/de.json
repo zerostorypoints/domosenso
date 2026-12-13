@@ -74,18 +74,6 @@
         "modes": {
           "quiet": "der Bass ist still",
           "third": "Bass um {f} Hz",
-          "index": "{n}{ord} Eigenton des Raums",
-          "ordinal": {
-            "one": ".",
-            "two": ".",
-            "few": ".",
-            "other": "."
-          },
-          "ringing": "klingt noch {s} s nach",
-          "estimated": "(geschätzt)",
-          "measured": "(gemessen)",
-          "lines": "orange: hier dröhnt {note} am stärksten",
-          "lines_third": "orange: hier dröhnt dieser Bass am stärksten",
           "poor_fit": "das Modell passt hier schlecht"
         }
       },

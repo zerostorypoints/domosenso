@@ -4270,7 +4270,7 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 
 test("host: the card class names the keys a host may set", () => {
   assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
-    "sound_modes_look", "sound_modes_height", "sound_modes_fmax"]);
+    "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "legend"]);
 });
 
 // ---- Amendment 11: the Live map -------------------------------------------------------------------
@@ -4611,6 +4611,15 @@ test("modes: decays from each board's reverberation bands sensor, then the type-
   assert.ok(in63.every((m) => m.decay === 0.6), "the boards' own events over the sensor's median");
   assert.ok(["estimated", "measured"].includes(events.at(-1).detail.lead.decaySource));
   card.remove();
+});
+
+test("legend: false: a host's fixed map shows no legend (the media screen's panel says it in large type)", async () => {
+  // wifi: false as the media screen sets it: the walls' key is another legend, not the map's.
+  const { card } = await hostCard({ sound_map: "modes", legend: false, wifi: false });
+  assert.equal($(card, ".bar .legend"), null);
+  const own = (await hostCard({ sound_map: "modes", wifi: false })).card;
+  assert.ok($(own, ".bar .legend .live"), "by default a host's fixed map keeps its legend");
+  window.localStorage.clear();
 });
 
 test("modes: the legend names the lead's note with the fine fit, in the home's decimals", async () => {

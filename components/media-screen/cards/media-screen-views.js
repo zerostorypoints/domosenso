@@ -151,11 +151,12 @@ export function viewStyle(g) {
 .modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; }
 .modes-panel .note.calm { color: var(--ink3); }
 .modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); }
-.modes-panel .index, .modes-panel .ring, .modes-panel .lines, .modes-panel .poor { font-size: ${s(34)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
-/* the ringing and the sentence keep their slots when they go (an empty .slot), so nothing below them moves */
-.modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(56)}px; margin-top: ${s(8)}px; }
-.modes-panel .lines, .modes-panel .poor, .modes-panel .say-index, .modes-panel .slot.s-say { height: ${s(43)}px; margin-top: ${s(8)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.modes-panel .ring .bar { display: block; height: ${s(6)}px; margin-top: ${s(6)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
+/* the ringing bar and the poor-fit line keep their slots when they go (an empty .slot), so nothing below
+   them moves; no small words (the owner: unreadable from the sofa) */
+.modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(28)}px; margin-top: ${s(12)}px; }
+.modes-panel .poor, .modes-panel .slot.s-say { height: ${s(56)}px; margin-top: ${s(8)}px; font-size: ${s(44)}px; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modes-panel .ring .bar { display: block; height: ${s(10)}px; margin-top: ${s(9)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
 .modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
 .modes-panel .poor { color: var(--ink2); }
 .modes-panel .ticks { display: block; width: 100%; height: ${s(56)}px; }
@@ -508,9 +509,6 @@ const tickHeight = (active, most) => {
 const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
 // The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
 const RING_MIN_S = 0.05;
-// The places sentence explains a new lead's orange places, then leaves the panel: said all the time it
-// is read once and then only clutters (owner's video, 2026-12-13).
-const LINES_SAY_S = 6;
 // The floor plan's lead places (modes-looks.js PALETTES' accent): the lead tick takes it when the
 // screen's tint is grey (no cover, a black-and-white cover, or the Black look), so it stands out
 // from the lit ticks drawn in --ink2 and matches the places the panel names "orange".
@@ -523,11 +521,9 @@ export function modesLead(colours) {
   if (typeof tint !== "string" || !/^#[0-9a-f]{6}$/i.test(tint)) return QUIET_LINES;
   return toLch(tint).C >= 0.02 ? tint : QUIET_LINES;
 }
-const ordinal = (lang, n) => tr({ language: lang }, `card.views.soundmap.modes.ordinal.${new Intl.PluralRules(lang, { type: "ordinal" }).select(n)}`);
 
 /** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
- * calm line in a quiet room), frequency, the room's nth tone, the time it keeps ringing, the quiet
- * lines, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
+ * calm line in a quiet room), frequency, a bar for the time it keeps ringing, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
 export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   const h = { language: lang };
   const k = (key, vars) => esc(tr(h, `card.views.soundmap.modes.${key}`, vars));
@@ -538,18 +534,14 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   if (!lead) rows.push(`<div class="head"><div class="note calm">${k("quiet")}</div></div>`);
   else if (!fine) rows.push(`<div class="head"><div class="note third">${k("third", { f: thirdHz(lead.third ?? lead.f, decimal) })}</div></div>`);
   else rows.push(`<div class="head"><div class="note">${esc(lead.note)}</div><div class="freq">${fixed(lead.f, 1, decimal)} Hz</div></div>`);
+  // How long the lead keeps ringing: the bar alone, emptying as it fades (the owner: no small words the
+  // sofa cannot read). Its slot stays when it goes, so nothing under it moves.
   if (lead && Number.isFinite(lead.left) && lead.left > RING_MIN_S && Number.isFinite(lead.decay)) {
     const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
-    rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
-      + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
+    rows.push(`<div class="ring"><span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
   } else if (lead) rows.push(`<div class="slot s-ring"></div>`);
-  // One line under the ringing: a poor fit first (the plan may be wrong), then the places sentence
-  // while it is new, then which of the room's tones the note is (the list names the tones once there).
-  const fresh = !(lead?.since >= LINES_SAY_S);
-  const listed = (detail?.top ?? []).some((e) => Number.isFinite(e.f));
+  // One line under it, said only when it matters: a poor fit (the plan may be wrong), in readable type.
   if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
-  else if (lead && detail.quietLines && fresh) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
-  else if (fine && !listed) rows.push(`<div class="index say-index">${k("index", { n: lead.index, ord: ordinal(lang, lead.index) })}</div>`);
   else if (lead) rows.push(`<div class="slot s-say"></div>`);
   // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
   // fine fit by note and frequency; each bar its activity against the top's.
