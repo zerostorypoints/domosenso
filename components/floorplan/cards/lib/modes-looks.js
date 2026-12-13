@@ -224,40 +224,68 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   // The previous lead's places fade out as the new one's fade in (the held lead moved).
   const before = prevLead !== leadIdx ? leadLines(room, amp, prevLead, L2, geo, reuse, "prevCells") : { glow: 0, lines: false };
   const lines = now.lines || before.lines;
-  const places = groups ? groups.slice(0, PLACES_MAX).map((g, q) => groupPlaces(room, amp, g, geo, reuse, q)) : null;
+  const places = groups ? listPlaces(room, amp, groups, geo, reuse, dt) : null;
   return { width, height, P, GX, GY, inside: geo.inside, lead: L, leadPrev: L2, lines, metres: geo.metres, scale: s, loud: l, bright: b,
     glow: now.lines ? now.glow * m : 0, glowPrev: before.lines ? before.glow * (1 - m) : 0, places };
 }
 
-// One of the list's tones on the plan (the owner, 2026-12-13: the list's tones where the speakers' glow
-// was): where its modes together are loudest, E = Σ amp²·φ² over their 2D shapes (each largest 1),
-// as √(E / max E) through the same smoothstep as the lead's places. `glow` follows the group's own
-// amplitude (the eased one relief is given, so it breathes with the music without flashing).
+// The list's tones on the plan (the owner, 2026-12-13: the list's tones where the speakers' glow was).
+// Each tone's maps are worked out again 4 times a second, or at once when the list changes: per frame
+// they cost the screen's PC a fifth of its frames (57 → 45 fps); its glow follows every frame.
 const PLACES_MAX = 4;
-function groupPlaces(room, amp, group, geo, reuse, q) {
+const PLACES_EVERY_S = 0.25;
+function listPlaces(room, amp, groups, geo, reuse, dt) {
+  const list = groups.slice(0, PLACES_MAX);
+  const key = list.map((g) => (g.modes ?? []).join(",")).join("|") + `@${geo.inside.length}`;
+  const cache = reuse ? (reuse.placesCache ??= { key: null, age: Infinity, maps: [] }) : { key: null, age: Infinity, maps: [] };
+  cache.age += Number.isFinite(dt) ? dt : 0;
+  const fresh = cache.key !== key || cache.age >= PLACES_EVERY_S;
+  if (fresh) {
+    cache.maps = list.map((g, q) => groupMap(room, amp, g, geo, reuse, q));
+    cache.key = key;
+    cache.age = 0;
+  }
+  return list.map((g, q) => {
+    let energy = 0;
+    for (const j of g.modes ?? []) { const a = Number.isFinite(amp?.[j]) ? amp[j] : 0; energy += a * a; }
+    const m = cache.maps[q];
+    return { map: m.map, share: clamp(g.share, 0, 1), lead: !!g.lead, glow: m.any ? Math.min(1, GLOW_GAIN * Math.sqrt(energy)) : 0 };
+  });
+}
+
+// One tone's places: where its modes together are loudest, E = Σ amp²·φ² over their 2D shapes, as
+// √(E / max E). Many modes sum to one peak in a corner (every mode of a box peaks there), so the places
+// are the loudest share of the space (PLACES_LO to PLACES_HI of its cells, through a smoothstep), not
+// a fixed level under the peak: each listed tone shows about a tenth of the room.
+const PLACES_LO = 0.86, PLACES_HI = 0.97;
+function groupMap(room, amp, group, geo, reuse, q) {
   const modes = room.modes ?? [];
   const { grid } = room;
   const dense = scratchArray(reuse, `placeCells${q}`, grid.W * grid.H);
   const map = scratchArray(reuse, `places${q}`, geo.inside.length);
-  let any = false, energy = 0;
+  let any = false;
   for (const j of group.modes ?? []) {
     const mode = modes[j];
-    if (!mode) continue;
+    if (!mode || mode.n2d < 0) continue;
     const a = Number.isFinite(amp?.[j]) ? amp[j] : 0;
-    energy += a * a;
-    if (mode.n2d < 0) continue;
     // A silent mode still marks its places faintly: a listed tone is never invisible.
     const w = Math.max(a * a, 1e-6);
     const shape = room.shapes2d[mode.n2d].shape;
     for (let k = 0; k < grid.n; k++) dense[grid.index[k]] += w * shape[k] * shape[k];
     any = true;
   }
-  if (!any) return { map, share: group.share, lead: !!group.lead, glow: 0 };
-  let mx = 0;
-  for (let k = 0; k < grid.n; k++) mx = Math.max(mx, dense[grid.index[k]]);
-  for (let k = 0; k < grid.n; k++) { const c = grid.index[k]; dense[c] = mx > 0 ? hotAt(Math.sqrt(dense[c] / mx)) : 0; }
+  if (!any) { map.fill(0); return { map, any }; }
+  const vals = new Float32Array(grid.n);
+  for (let k = 0; k < grid.n; k++) vals[k] = Math.sqrt(dense[grid.index[k]]);
+  const sorted = vals.slice().sort();
+  const at = (p) => sorted[Math.min(grid.n - 1, Math.floor(p * grid.n))];
+  const lo = at(PLACES_LO), hi = Math.max(at(PLACES_HI), lo + 1e-9);
+  for (let k = 0; k < grid.n; k++) {
+    const t = clamp((vals[k] - lo) / (hi - lo), 0, 1);
+    dense[grid.index[k]] = t * t * (3 - 2 * t);
+  }
   sampleInto(map, dense, geo);
-  return { map, share: clamp(group.share, 0, 1), lead: !!group.lead, glow: Math.min(1, GLOW_GAIN * Math.sqrt(energy)) };
+  return { map, any };
 }
 
 // One lead's 2D shape into L (largest magnitude 1), not × cos(nz π z / H): that factor near 0 would

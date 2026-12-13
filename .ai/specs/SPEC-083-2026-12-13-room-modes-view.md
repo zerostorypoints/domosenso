@@ -103,7 +103,9 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
 
 - **Relief with the list's tones** (Amendment 3, the owner, 2026-12-13: the field's glow read as "the
   speakers"): on the media screen relief shows the panel's most active tones (at most 4) where each is
-  loudest (`√(Σ amp²·φ² / max)` over its modes, a third's all of them, through the 0.85–1 smoothstep),
+  loudest (`√Σ amp²·φ²` over its modes, a third's all of them; its loudest 14 % to 3 % of the space
+  through a smoothstep, as many modes sum to one corner peak; worked out 4 times a second, its glow every
+  frame),
   the lead in the accent and the others on the ramp's greys as lighter as they are more active, over a
   dark ground with its faint hillshade; where two meet the more active shows. Each breathes with its own
   eased amplitude. Without the list (no tones yet) relief falls back to the field below.

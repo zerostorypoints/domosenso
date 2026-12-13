@@ -504,3 +504,37 @@ test("placeGroups: a fine entry is its mode, a third its modes; the lead marked 
   assert.equal(th[0].lead, true);
   assert.equal(placeGroups(room, [{ mode: j, third: 0, share: 1 }], -1)[0].lead, false);
 });
+
+test("a third's places cover about a tenth of the room, not one corner (many modes peak in the corners)", () => {
+  const room = box();
+  const n = room.modes.length;
+  const third = thirdOf(room.modes.at(-1).f);
+  const [g] = placeGroups(room, [{ mode: null, third, share: 1 }], -1);
+  assert.ok(g.modes.length >= 3, `${g.modes.length} modes in the third`);
+  const amp = new Float32Array(n).fill(0.3), signs = new Int8Array(n).fill(1);
+  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups: [g] });
+  let inside = 0, lit = 0;
+  for (let i = 0; i < W * H; i++) if (r.inside[i]) { inside++; if (r.places[0].map[i] > 0.3) lit++; }
+  assert.ok(lit / inside > 0.04 && lit / inside < 0.2, `${(100 * lit / inside).toFixed(1)} % lit`);
+});
+
+test("places are worked out again 4 times a second or when the list changes; the glow every frame", () => {
+  const room = box();
+  const n = room.modes.length;
+  const js = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
+  const signs = new Int8Array(n).fill(1);
+  const reuse = {};
+  const run = (a0, a1, groups, dt) => {
+    const amp = new Float32Array(n); amp[js[0]] = a0; amp[js[1]] = a1;
+    return fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups, dt }, reuse);
+  };
+  const both = [{ modes: js, share: 1, lead: false }];
+  const first = Float32Array.from(run(0.6, 0.01, both, 0).places[0].map);
+  const soon = run(0.01, 0.6, both, 0.1);
+  assert.deepEqual(Float32Array.from(soon.places[0].map), first, "within 0.25 s: the same places");
+  assert.ok(soon.places[0].glow > 0, "the glow follows at once");
+  const later = run(0.01, 0.6, both, 0.2);
+  assert.notDeepEqual(Float32Array.from(later.places[0].map), first, "after 0.25 s: worked out again");
+  const changed = run(0.01, 0.6, [{ modes: [js[0]], share: 1, lead: false }], 0.01);
+  assert.equal(changed.places.length, 1);
+});
