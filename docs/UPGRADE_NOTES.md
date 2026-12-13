@@ -34,7 +34,7 @@ before ramka or in the same `update`.
   24 px past the bottom; the calendar, the controls and the
   preview are as before. A home's own card in the ambient sections can subtract
   `var(--ramka-zone-h, 0px)` from its height. In the music view's header the page name follows the
-  product name in the zone's left half; without the zone it keeps left of the pill
+  product name in the zone's left half, level with the pill; without the zone it keeps left of the pill
   (`--ramka-notice-pill-w`). Dismiss counts as
   a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
   the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.

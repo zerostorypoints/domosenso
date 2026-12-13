@@ -489,8 +489,17 @@ test("the zone's box: measured from the view when the zone turns on and on resiz
     reads = 0;
     // A navigation can move the view only vertically (Home Assistant's header appears): placed again.
     view.getBoundingClientRect = () => ({ left: 256, top: 0, right: 1100, bottom: 720, width: 844, height: 720 });
-    window.dispatchEvent(new Event("location-changed"));
-    assert.equal(root.getPropertyValue("--ramka-zone-y"), "0px", "re-measured on location-changed");
+    const frames = [];
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => frames.push(cb);
+    try {
+      window.dispatchEvent(new Event("location-changed"));
+      assert.equal(root.getPropertyValue("--ramka-zone-y"), "0px", "re-measured on location-changed");
+      // Home Assistant renders the header after the event: the next frame measures again.
+      view.getBoundingClientRect = () => ({ left: 256, top: 56, right: 1100, bottom: 720, width: 844, height: 664 });
+      frames.splice(0).forEach((cb) => cb());
+      assert.equal(root.getPropertyValue("--ramka-zone-y"), "56px", "and again in the next frame");
+    } finally { window.requestAnimationFrame = raf; }
     view.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 1100, bottom: 720, width: 1100, height: 720 }; };
     window.dispatchEvent(new Event("resize"));
     assert.equal(root.getPropertyValue("--ramka-zone-x"), "0px");

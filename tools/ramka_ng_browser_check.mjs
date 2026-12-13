@@ -74,7 +74,7 @@ export const ZONE_PAGES = ["climate", "air", "plants", "status", "photos", "now-
 export const ZONE_KINDS = ["none", "one", "long"];
 export const ZONE_EXTRA = [["climate", "legacy"], ["plants", "legacy"], ["air", "weather"], ["plants", "weather"],
   ["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["air", "header"], ["plants", "header"],
-  ["music", "weather"], ["air", "header-banner"]];
+  ["music", "weather"], ["air", "header-banner"], ["music", "header"]];
 // The viewport turns or resizes with the longest pill up: the zone and the flexible card follow.
 export const ZONE_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
 export const ZONE_RESIZE_PAGES = ["climate", "air", "plants", "music"];

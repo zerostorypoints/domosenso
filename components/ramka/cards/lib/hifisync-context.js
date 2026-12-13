@@ -1,5 +1,5 @@
 import { createT } from './i18n.js';
-import { ZONE_EVENT, ZONE_GAP, zoneOn, reportLeftEnd } from './ramka-zone.js';
+import { ZONE_EVENT, ZONE_GAP, ZONE_H, zoneOn, reportLeftEnd } from './ramka-zone.js';
 import en from '../../translations/en.json' with { type: 'json' };
 import de from '../../translations/de.json' with { type: 'json' };
 import pl from '../../translations/pl.json' with { type: 'json' };
@@ -42,7 +42,11 @@ const CSS = `
   .stale { order: 1; }
   .page { order: 2; }
   :host([data-zone]) header { justify-content: flex-start; padding-right: clamp(17px, 4vw, 56px); }
-  :host([data-zone]) .group { display: flex; align-items: center; gap: 10px; min-width: 0;
+  /* The group's centre on the zone's centre line (zone top + 24 px), level with the pill and the weather
+     banner: shifted from the header's own centre (its top padding and half the medallion, the tallest
+     part), so the header and its bottom line stay where they are. */
+  :host([data-zone]) .group { display: flex; align-items: center; gap: 10px; min-width: 0; position: relative;
+    top: calc(var(--ramka-zone-y, 0px) + ${ZONE_H / 2}px - clamp(12px, 2.7vh, 28px) - clamp(30px, 4vw, 46px) / 2);
     max-width: calc(var(--ramka-zone-x, 0px) + var(--ramka-zone-w, 100vw) / 2 - ${ZONE_GAP}px - clamp(17px, 4vw, 56px)); }
   :host([data-zone]) .brand { flex: none; }
   :host([data-zone]) .sep { display: inline; }

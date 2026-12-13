@@ -104,8 +104,9 @@ Assistant 2026.9, header hidden; the wind heading off):
 | Photos | `photo-frame-card` (the whole screen) | unchanged | unchanged |
 | Calendar | `agenda-card` | 704 / 784 | unchanged |
 
-`now-playing-card` keeps the side padding below its last row (the source row, or the volume row without
-one); its wave strip gives way first when the rows need more height than the card has.
+With the zone, `now-playing-card` keeps its side padding above the art and below its last row (the
+source row, or the volume row without one), the art centred in the card's height; its wave strip gives
+way first when the rows need more height than the card has. Without the zone the card is as before.
 
 Before, each ambient screen began 32 px from the top and ran 24 px past the bottom; now it begins at
 56 px and ends 8 px above the bottom. On Climate the rooms and the charts share the zone, 24 px each, so

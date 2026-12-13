@@ -37,6 +37,9 @@ class LineStyleCard extends HTMLElement {
   setConfig(config) {
     if (!config.card) throw new Error("line-style-card: card is required");
     this._config = config;
+    // The row has its height before the card helpers load.
+    if (config.height) this.style.height = config.height;
+    else this.style.removeProperty("height");
     this._make();
   }
 

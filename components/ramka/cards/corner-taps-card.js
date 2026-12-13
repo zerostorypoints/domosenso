@@ -329,8 +329,10 @@ class CornerTapsCard extends HTMLElement {
         page.card._syncZone();
       }
       // Home Assistant's header can appear or go with a navigation (kiosk mode by a URL parameter) and move
-      // the view only vertically, which its ResizeObserver does not see.
+      // the view only vertically, which its ResizeObserver does not see; Home Assistant renders the change
+      // after this event, so the next frame measures again.
       placeView(page);
+      window.requestAnimationFrame(() => placeView(page));
     };
     window.addEventListener("location-changed", sync);
     window.addEventListener("popstate", sync);

@@ -440,7 +440,9 @@
         if (!shown(wb)) out.push("no weather banner");
         else {
           const w = wb.getBoundingClientRect();
-          if (Math.abs(w.top - (zone.top + 4)) > 0.5 || Math.abs(w.height - 40) > 0.5 || w.right > half - 16 + 0.5 || w.left < zone.left + 16 - 0.5)
+          // The HiFiSync view covers Home Assistant's header and sidebar: there the banner follows its group,
+          // which the checks below keep clear of, from the screen's left edge.
+          if (Math.abs(w.top - (zone.top + 4)) > 0.5 || Math.abs(w.height - 40) > 0.5 || w.right > half - 16 + 0.5 || (!music && w.left < zone.left + 16 - 0.5))
             out.push(`the weather banner at ${fmt(w)}, not 40 px high 4 px into the zone's left half`);
           if (w.width < 60) out.push(`the weather banner is ${Math.round(w.width)} px wide, less than its icon`);
           // The warning outranks the title: at least 150 px of its text with the longest title.
@@ -481,6 +483,10 @@
         const last = (withSource ? meta : pick(".bottom")).getBoundingClientRect();
         if (cardBox.bottom - last.bottom < side - 0.5) out.push(`the player's last row ends ${Math.round(cardBox.bottom - last.bottom)} px above the card's bottom, less than its side padding ${Math.round(side)}`);
         np.dataset.gap = `${Math.round(cardBox.bottom - last.bottom)}/${Math.round(side)}`;
+        // The art centred in the card's height; the zone's padding only while the zone is there.
+        if (np.hasAttribute("data-zone") !== zoned) out.push(`the player ${zoned ? "has no" : "has a"} data-zone`);
+        const art = rects.art;
+        if (art && Math.abs((art.top - cardBox.top) - (cardBox.bottom - art.bottom)) > 1) out.push(`the player's art is ${Math.round(art.top - cardBox.top)} px from the card's top and ${Math.round(cardBox.bottom - art.bottom)} px from its bottom`);
       }
 
       // Climate: the rooms' smallest text stays readable on the landscape tablets (12 px; 1100x720 the least).
@@ -510,6 +516,11 @@
           if (["left", "top", "right", "bottom"].some((k) => Math.abs(bare[k] - l[k]) > 0.5)) out.push(`the HiFiSync page name moves with the pill (${fmt(l)} with it, ${fmt(bare)} without)`);
         }
         music.dataset.label = fmt(l);
+        // One line with the pill and the weather banner: the group's centre on theirs (within 2 px).
+        const g = sr.querySelector(".group").getBoundingClientRect(), mid = (r) => (r.top + r.bottom) / 2;
+        for (const [name, r] of [["pill", p], ["weather banner", shown(wb) ? wb.getBoundingClientRect() : null]])
+          if (r && Math.abs(mid(g) - mid(r)) > 2) out.push(`the HiFiSync group's centre ${Math.round(mid(g))} is not the ${name}'s ${Math.round(mid(r))}`);
+        if (Math.abs(mid(g) - (zone.top + ZONE_H / 2)) > 2) out.push(`the HiFiSync group's centre ${Math.round(mid(g))} is not the zone's ${Math.round(zone.top + ZONE_H / 2)}`);
         if (shown(wb)) {
           const w = wb.getBoundingClientRect();
           for (const [name, el] of [["logo", sr.querySelector(".medallion")], ["name", sr.querySelector("header strong")], ["page name", label]])

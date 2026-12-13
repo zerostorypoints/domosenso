@@ -42,6 +42,12 @@ test("height: the card's height from CSS, the inner card keeping its own rows", 
   const { card, made } = await makeCard({ card: { type: "statistics-graph", grid_options: { columns: "full", rows: 4 } },
     grid_options: { columns: 18, rows: "auto" }, height: "calc(248px - var(--ramka-zone-h, 0px) / 2)" });
   assert.equal(card.style.height, "calc(248px - var(--ramka-zone-h, 0px) / 2)");
+  // Set by setConfig itself, before the card helpers load.
+  const early = document.createElement("line-style-card");
+  window.loadCardHelpers = () => new Promise(() => {});
+  delete window.__lineStyleHelpers;
+  early.setConfig({ card: { type: "statistics-graph" }, height: "224px" });
+  assert.equal(early.style.height, "224px");
   assert.deepEqual(made[0].grid_options, { columns: "full", rows: 4 });
   mock.timers.reset();
   const plain = await makeCard({ card: { type: "statistics-graph" }, grid_options: { columns: 18, rows: 4 } });

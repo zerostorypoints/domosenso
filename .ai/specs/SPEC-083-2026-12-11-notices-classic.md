@@ -232,8 +232,9 @@ no `zone` are unchanged.
 - **The zone's box.** Outside kiosk mode Home Assistant's header and a docked sidebar move the view, and
   the zone is the view's top padding. `corner-taps-card` measures the view's box when the zone turns on or
   the view is rebuilt, when the view resizes (a ResizeObserver), when the window does, and on every
-  `location-changed` / `popstate` (the header can appear with a navigation and move the view only
-  vertically, which the ResizeObserver does not see); never on a hass update. It puts the box on
+  `location-changed` / `popstate` and again in the next animation frame (the header can appear with a
+  navigation and move the view only vertically, which the ResizeObserver does not see, and Home Assistant
+  renders it after the event); never on a hass update. It puts the box on
   the root: `--ramka-zone-x`, `--ramka-zone-y`, `--ramka-zone-w`, `--ramka-zone-r`. The title, the pill and
   the weather banner place themselves with them (left and right edges 16 px in, top at the zone's top,
   each at most half the zone less 32 px); without them they fall back to the page's corners. The notice
@@ -245,10 +246,17 @@ no `zone` are unchanged.
   the left half wide, the page name ending in an ellipsis. It never moves: not for the pill (the right half
   is the pill's), not for the weather banner, which starts after the group (its edge reported through
   `reportLeftEnd`, read when the zone changes and from a ResizeObserver on the group, never per update).
+  The group's centre lies on the zone's centre line (`--ramka-zone-y` + 24 px), level with the pill and
+  the weather banner, in and out of kiosk mode (the view covers Home Assistant's header); the header's
+  height and its bottom line stay as they were.
   Before, its page name moved with the pill (x 1008 without, 791 with one, 506 with the longest, staging
   at 1100 px) and the weather banner lay on the logo. Without the zone (NG, a classic dashboard without
   `zone`) the header is exactly as before; every zone rule is under `:host([data-zone])` and a test pins
-  the rest.
+  the rest against the pre-zone stylesheet, rule by rule.
+- **The player** (`now-playing-card`). With the zone (`data-zone` on its host, as the other cards) its
+  padding above and below the rows is the side padding, the art centred in the card's height, and its
+  wave strip gives way first when the rows need more height than the card has. Without the zone the card
+  is exactly as before (a test pins its stylesheet).
 - **The pill's box on the page.** While the pill shows, `notices-card` publishes `--ramka-notice-pill-w`
   (its width, its 16 px right margin and a 12 px gap) and `--ramka-notice-pill-h` (its bottom edge and the
   gap) on the document root, measured again when the pill's box changes size (a ResizeObserver), with the
@@ -431,10 +439,12 @@ may read them, with a fallback, and they keep their meaning. With a hub of 0.1.0
   left half, at least 16 px apart; on `now-playing` a part of the playing track (title, artist, album,
   wave, progress, times, volume, art) lies outside its card, over another, or is cut off, or its last row
   (the source row with a notice, the volume row without) ends less than the card's side padding above its
-  bottom (400 and 480 px high); with `weather` the banner keeps less than 150 px of its text; on `climate`
+  bottom, or the art is not centred in the card's height (400 and 480 px high); with `weather` the banner keeps less than 150 px of its text; on `climate`
   (landscape, 1100 px and wider) the rooms card's smallest text is below 12 px; on `music` the HiFiSync page
-  name is not after the product name in the left half or moves when the pill is taken away, and with the
-  weather banner (`music-weather`) the banner lies on the logo, the product name or the page name.
+  name is not after the product name in the left half or moves when the pill is taken away, the group's
+  centre is more than 2 px off the zone's centre line, the pill's or the weather banner's, and with the
+  weather banner (`music-weather`, `music-header`) the banner lies on the logo, the product name or the
+  page name.
   `header` shows Home Assistant's header (56 px) and a docked sidebar (256 px) as stand-ins: the title, the
   banner and the pill must lie in the zone's box below and beside them; `header-banner` adds a notice
   banner, under which the title and the weather banner must be hidden. Cases `zone-resize-{climate,air,plants,music}-{shrink,grow}`

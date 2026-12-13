@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 import { HiFiContextView } from './hifisync-context.js';
+import PRE_ZONE from '../testing/hifisync-css-pre-zone.json' with { type: 'json' };
 
 test('shows a component in its room with saved distances and a shared drawing selection', () => {
   const window = new Window();
@@ -137,10 +138,17 @@ test('without the zone the header is as before: the group is no box, the order a
   view.show({page: 'system', parts: [], locale: 'en', name: 'Room', focus: null, stale: true});
   const css = element.shadowRoot.querySelector('style').textContent.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
   assert.equal(element.hasAttribute('data-zone'), false);
-  for (const rule of ['.group { display: contents; }', '.sep { display: none; }', '.stale { order: 1; }', '.page { order: 2; }']) assert.ok(css.includes(rule), rule);
-  const zoneRules = css.split('}').map((r) => r.trim()).filter((r) => /zone/.test(r.split('{')[0]));
-  assert.ok(zoneRules.length >= 6);
-  for (const r of zoneRules) assert.ok(r.startsWith(':host([data-zone]'), r);
+  // Every rule outside :host([data-zone]) is one of the stylesheet before the zone (pinned from the
+  // branch point, testing/hifisync-css-pre-zone.json), the four that keep the group out of the layout,
+  // or the header's room for the notice pill, which is the old padding while no pill is shown.
+  const NEUTRAL = ['.group { display: contents; }', '.sep { display: none; }', '.stale { order: 1; }', '.page { order: 2; }'];
+  const PILL = ['header { border-bottom: 1px solid var(--line); }',
+    'header { border-bottom: 1px solid var(--line); padding-right: max(clamp(17px, 4vw, 56px), var(--ramka-notice-pill-w, 0px)); }'];
+  const expected = PRE_ZONE.flatMap((r) => r === PILL[0] ? [PILL[1]] : r.startsWith('header strong') ? [r, ...NEUTRAL] : [r]);
+  const rules = css.split('}').map((r) => r.trim()).filter(Boolean).map((r) => `${r} }`);
+  const unscoped = rules.filter((r) => !r.startsWith(':host([data-zone]'));
+  assert.deepEqual(unscoped, expected);
+  assert.ok(rules.length - unscoped.length >= 6, "the zone's own rules");
   const header = element.shadowRoot.querySelector('header');
   assert.equal(header.querySelector('.page').textContent, 'System');
   assert.equal(header.querySelector('.stale').hidden, false);

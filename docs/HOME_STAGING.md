@@ -277,7 +277,7 @@ HiFiSync view over the music page (`music`); pages `climate`, `air`, `plants`, `
 and `plants` without the hub (`legacy`), `air` and `plants` with the legacy weather banner and the longest
 title (`weather`), `air` and `plants` with Home Assistant's header (56 px) and a docked sidebar (256 px)
 stand-ins, the weather banner beside the longest pill (`header`), the same with a notice banner up
-(`air-header-banner`), the HiFiSync view with the weather banner (`music-weather`),
+(`air-header-banner`), the HiFiSync view with the weather banner (`music-weather`) and with the header (`music-header`),
 `calendar` and `controls`, and `climate` and `plants` with a gestures card without `zone` (`off`). Each
 scene loads with no notice, measures the page's boxes, lets the notice arrive and measures again. A case
 fails when `--ramka-zone-h` or the view's `data-ramka-zone` is on where the zone must not be or off where
@@ -289,10 +289,11 @@ edge in the right half, its touch target is not 48 px, or the longest is not at 
 and the pill meet; the weather banner is not 40 px high 4 px down in the left half, meets the title, or the
 title is gone; an element of a card with its own text, an icon or a control (through shadow roots; imagery
 excepted, the photo's caption included) lies in the zone; on `now-playing` a part of the playing track lies
-outside its card, over another or is cut off, or its last row ends less than the card's side padding above
-its bottom; with `weather` the banner keeps less than 150 px of its text; on `climate` (landscape, 1100 px
+outside its card, over another or is cut off, its last row ends less than the card's side padding above
+its bottom, or its art is not centred in the card's height; with `weather` the banner keeps less than 150 px of its text; on `climate` (landscape, 1100 px
 and wider) the rooms' smallest text is below 12 px; on `music` the HiFiSync page name is not right after
-the product name in the left half or moves when the pill goes, or the weather banner lies on the logo, the
+the product name in the left half or moves when the pill goes, its group's centre is more than 2 px off the
+zone's centre line, the pill's or the weather banner's, or the weather banner lies on the logo, the
 name or the page name; under a notice banner the title or the weather banner shows; or a HiFiSync header
 label lies under the pill. With the
 header and the sidebar the zone's box is the view's: below and beside them. The figures go into `<meta name="ramka-zone">`.
