@@ -140,6 +140,9 @@ speakers' wall on the left. Left, readable from 2–3 m:
 - no small words (the owner, 2026-12-13: unreadable from the sofa): the ringing is its bar alone, the
   places sentence and "the room's nth tone" are gone, a poor fit is said at 40 px on the list's top line, left of the dB; the list sits midway between the head and the axis; the plan's own
   legend is off on the screen (`legend: false`, a host's option of the floor plan card).
+- the lead in the plan's orange everywhere on the panel (the owner, 2026-12-13): the title's value
+  ("bass around **80 Hz**", or the fine fit's frequency), its bar on the list and its tick, whatever the
+  cover's tint; the lead's tick 12 wide, full height, drawn over the others.
 - no caption over the list (the owner, 2026-12-13: fewer small words, they cannot be read from the
   sofa); its top line holds the room's level in dB alone.
 - nothing in the panel moves when a line comes or goes (Amendment 3, the owner's screen, 2026-12-13):

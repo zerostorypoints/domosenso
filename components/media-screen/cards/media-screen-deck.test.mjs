@@ -631,14 +631,14 @@ test("modes: the screen's decimal comma in Polish, and the home's number format 
   el.remove();
 });
 
-test("modes: without a cover the lead tick takes the quiet lines' orange; a coloured cover's tint else", async () => {
+test("modes: the lead takes the plan's orange, with or without a cover", async () => {
   definePlan();
   const el = await soundDeck(MODES_HELPERS);
   assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#E07A3F", "no cover: the grey tint would not stand out");
   el._card._colours = { ...el._palette(), tint: "#2a7fd4" };
   el.hass = hass(MODES_HELPERS);
   await wait(10);
-  assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#2a7fd4");
+  assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#E07A3F", "a coloured cover: still the plan's orange");
   el.remove();
 });
 

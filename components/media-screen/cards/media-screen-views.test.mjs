@@ -48,18 +48,20 @@ test("poorFit adds 'model słabo tu pasuje' (en 'the model fits poorly here')", 
 
 test("the panel ticks span 20 Hz to fmax on a log axis; the lead in the accent", () => {
   const el = panel(FINE, "en", ".", 250);
-  const ticks = [...el.querySelectorAll(".ticks .tick")];
+  // In the tones' order, by f (the lead is drawn last, over the others: put it back in its place).
+  const ticks = [...el.querySelectorAll(".ticks .tick")].sort((a, b) => Number(a.getAttribute("x")) - Number(b.getAttribute("x")));
   assert.equal(ticks.length, TICKS.length);
   const x = (t) => Number(t.getAttribute("x"));
   assert.equal(x(ticks[0]), 0, "20 Hz at the left edge");
   assert.equal(x(ticks[4]), 1000, "fmax at the right edge");
   const mid = 1000 * Math.log(97 / 20) / Math.log(250 / 20);
-  assert.ok(Math.abs(x(ticks[2]) - mid) < 1, `97 Hz on the log axis: ${x(ticks[2])} vs ${mid}`);
+  // The lead is 12 wide, centred where a 4-wide tick would stand: its left edge 4 earlier.
+  assert.ok(Math.abs(x(ticks[2]) + 4 - mid) < 1, `97 Hz on the log axis: ${x(ticks[2]) + 4} vs ${mid}`);
   assert.ok(ticks[2].classList.contains("lead"), "the lead tick");
   assert.equal(el.querySelectorAll(".ticks .tick.lead").length, 1);
   assert.ok(ticks[1].classList.contains("on"), "a tone that plays is lit");
   assert.ok(!ticks[3].classList.contains("on") && !ticks[0].classList.contains("on"), "silent tones are not");
-  assert.equal(x(panel(FINE, "en", ".", 125).querySelectorAll(".ticks .tick")[4]), 1000, "beyond fmax: clamped to the edge");
+  assert.equal(Math.max(...[...panel(FINE, "en", ".", 125).querySelectorAll(".ticks .tick")].map(x)), 1000, "beyond fmax: clamped to the edge");
 });
 
 test("the ringing bar shortens with the time left", () => {
@@ -117,12 +119,25 @@ test("the panel's frequency marks have their own class, not the strip's .marks",
   assert.match(css, /\.modes-panel \.hz/);
 });
 
-test("the lead tick's colour: the cover's tint when it has one, else the lead places' orange", () => {
-  assert.equal(modesLead({ tint: "#ff8800" }), "#ff8800");
-  assert.equal(modesLead({ tint: "#2a7fd4" }), "#2a7fd4");
-  for (const grey of ["#d0d0d0", "#bdbdbd", "#3a3a3a", undefined]) assert.equal(modesLead({ tint: grey }), "#E07A3F", String(grey));
-  assert.equal(modesLead(null), "#E07A3F");
-  assert.match(viewStyle({ width: 1920, height: 720 }), /\.tick\.lead \{ fill: var\(--modes-lead, var\(--tint, var\(--ink\)\)\)/);
+test("the lead is the plan's orange everywhere: the title's value, its bar and its tick, whatever the cover", () => {
+  for (const c of [{ tint: "#ff8800" }, { tint: "#2a7fd4" }, { tint: "#d0d0d0" }, null]) assert.equal(modesLead(c), "#E07A3F");
+  const css = viewStyle({ width: 1920, height: 720 });
+  assert.match(css, /\.tick\.lead \{ fill: var\(--modes-lead/);
+  assert.match(css, /\.modes-panel \.note \.v \{ color: var\(--modes-lead/);
+  assert.match(css, /\.modes-panel \.freq \{[^}]*color: var\(--modes-lead/);
+  const el = panel(THIRDS, "pl", ",");
+  assert.equal(el.querySelector(".note .v").textContent, "100 Hz");
+  assert.equal(el.querySelector(".note").textContent, "bas około 100 Hz");
+  assert.equal(panel(THIRDS, "de", ",").querySelector(".note .v").textContent, "100 Hz");
+});
+
+test("the lead tick: wide, full height, drawn over the others", () => {
+  const rects = [...panel(FINE, "en", ".").querySelectorAll(".ticks rect")];
+  const last = rects.at(-1);
+  assert.ok(last.classList.contains("lead"));
+  assert.equal(last.getAttribute("width"), "12");
+  assert.equal(last.getAttribute("height"), "100");
+  assert.equal(rects.filter((r) => r.classList.contains("lead")).length, 1);
 });
 
 

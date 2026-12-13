@@ -12,7 +12,6 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { toLch } from "./lib/harvest.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -150,7 +149,8 @@ export function viewStyle(g) {
 /* a third or quiet runs longer than a note: the scale's 84 px word, on the same one line */
 .modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; }
 .modes-panel .note.calm { color: var(--ink3); }
-.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); }
+.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--modes-lead, var(--ink2)); }
+.modes-panel .note .v { color: var(--modes-lead, inherit); }
 /* the ringing bar keeps its slot when it goes (an empty .slot), so nothing below it moves; no small
    words (the owner: unreadable from the sofa) */
 .modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(28)}px; margin-top: ${s(12)}px; }
@@ -510,17 +510,14 @@ const tickHeight = (active, most) => {
 const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
 // The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
 const RING_MIN_S = 0.05;
-// The floor plan's lead places (modes-looks.js PALETTES' accent): the lead tick takes it when the
-// screen's tint is grey (no cover, a black-and-white cover, or the Black look), so it stands out
-// from the lit ticks drawn in --ink2 and matches the places the panel names "orange".
-const QUIET_LINES = "#E07A3F";
+// The floor plan's lead places (modes-looks.js PALETTES' accent).
+const LEAD_ORANGE = "#E07A3F";
 
-/** The lead tick's colour from the screen's palette: its tint when it has a colour, else the quiet
- * lines' orange. Grey: OKLCH chroma under 0.02, harvest's own bar for a coloured cover part. */
-export function modesLead(colours) {
-  const tint = colours?.tint;
-  if (typeof tint !== "string" || !/^#[0-9a-f]{6}$/i.test(tint)) return QUIET_LINES;
-  return toLch(tint).C >= 0.02 ? tint : QUIET_LINES;
+/** The lead's colour on the panel: always the plan's orange, whatever the cover (the owner,
+ * 2026-12-13: the title's value, the lead's bar and tick and its places on the plan in one colour, so
+ * the eye ties them together; a cover's tint made them red beside an orange plan). */
+export function modesLead() {
+  return LEAD_ORANGE;
 }
 
 /** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
@@ -533,7 +530,12 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   const fine = !!lead && detail.source === "fine" && !!lead.note;
   const rows = [];
   if (!lead) rows.push(`<div class="head"><div class="note calm">${k("quiet")}</div></div>`);
-  else if (!fine) rows.push(`<div class="head"><div class="note third">${k("third", { f: thirdHz(lead.third ?? lead.f, decimal) })}</div></div>`);
+  else if (!fine) {
+    // The value in the lead's colour, as its places on the plan: the sentence around it in the ink.
+    const mark = "\u0001";
+    const value = `<span class="v">${esc(thirdHz(lead.third ?? lead.f, decimal))} Hz</span>`;
+    rows.push(`<div class="head"><div class="note third">${k("third", { f: mark }).replace(`${mark} Hz`, value)}</div></div>`);
+  }
   else rows.push(`<div class="head"><div class="note">${esc(lead.note)}</div><div class="freq">${fixed(lead.f, 1, decimal)} Hz</div></div>`);
   // How long the lead keeps ringing: the bar alone, emptying as it fades (the owner: no small words the
   // sofa cannot read). Its slot stays when it goes, so nothing under it moves.
@@ -571,8 +573,10 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
     // Taller where the tone has been more active: 12 dB of activity under the most active spans the
     // height; below that a stub, so every tone of the room stays on the axis.
     const h = tickHeight(m.active, most);
-    return `<rect class="${cls}" x="${at(m.f)}" y="${100 - h}" width="4" height="${h}"></rect>`;
-  }).join("");
+    // The lead wide and drawn last, over the dense ticks around it: the eye finds it in the orange.
+    if (cls.endsWith("lead")) return { lead: true, svg: `<rect class="${cls}" x="${at(m.f) - 4}" y="0" width="12" height="100"></rect>` };
+    return { lead: false, svg: `<rect class="${cls}" x="${at(m.f)}" y="${100 - h}" width="4" height="${h}"></rect>` };
+  }).sort((a, b) => a.lead - b.lead).map((r) => r.svg).join("");
   const marks = [20, 50, 100, fmax].filter((f, i, all) => f <= fmax && all.indexOf(f) === i)
     .map((f) => `<span style="left: ${at(f) / 10}%">${f} Hz</span>`).join("");
   rows.push(`<div class="axis"><svg class="ticks" viewBox="0 0 ${TICK_W + 4} 100" preserveAspectRatio="none">${ticks}</svg><div class="hz">${marks}</div></div>`);
