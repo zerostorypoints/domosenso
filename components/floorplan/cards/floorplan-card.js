@@ -2613,37 +2613,7 @@ ${STYLE}
         // The speakers: their mids and treble by direction, from the speaker into the room.
         const reach = lobe(live.lobeDisp, 45, LOBE_REACH_M, lobeFull);
         const speaker = this._liveLobe(scheme, notes);
-        // The speakers' reach recolours the dots under it (source-atop paints only over what is drawn)
-        // and gets a solid edge: no veil over the dots, so speaker and bass never mix into one tone
-        // (the owner, 2026-12-12: "the speakers' colours and the dots still blend").
-        const shapes = room.sources.map(([sx, sy], n) => {
-          const [fx, fy] = live.dots.facings[n];
-          const base = Math.atan2(fy, fx);
-          const path = new Path2D();
-          path.moveTo(sx, sy);
-          reach.forEach((d, j) => {
-            const a = base - Math.PI / 2 + (Math.PI * j) / (reach.length - 1);
-            path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
-          });
-          path.closePath();
-          return path;
-        });
-        ctx.globalCompositeOperation = "source-atop";
-        ctx.fillStyle = rgba(speaker, 1);
-        shapes.forEach((path) => ctx.fill(path));
-        ctx.globalCompositeOperation = "source-over";
-        // A faint wash marks the half-circle as one shape, and a two-tone edge (a wide rim in the
-        // text colour under the speakers' colour) reads from the sofa on any dots (2026-12-12: "hard
-        // to see the half-circle").
-        ctx.fillStyle = rgba(speaker, 0.14);
-        shapes.forEach((path) => ctx.fill(path));
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = rgba(scheme.ink, 0.9);
-        ctx.lineWidth = 7 * px;
-        shapes.forEach((path) => ctx.stroke(path));
-        ctx.strokeStyle = rgba(speaker, 1);
-        ctx.lineWidth = 3.5 * px;
-        shapes.forEach((path) => ctx.stroke(path));
+        this._liveSpeakers(ctx, room, live, scheme, { reach, speaker, px, now, rgba, reduce });
       }
       ctx.restore();
       // Each sensor: a ring of its own level, and a still ring where a hit arrived.
@@ -2674,6 +2644,147 @@ ${STYLE}
       this._soundRelayout = false;
       this._render();
     }
+  }
+
+  // The speakers, in the style the scheme names (lib/live.js SPEAKER_KINDS). Two filled half-circles
+  // with an edge read as a pair of breasts at a party (the owner, 2026-12-13): the other styles keep
+  // the reach's shape out of a closed outline.
+  _liveSpeakers(ctx, room, live, scheme, { reach, speaker, px, now, rgba, reduce }) {
+    const kind = scheme.speakers ?? "lobe";
+    const m = reach.length - 1;
+    const peak = Math.max(...reach);
+    const k = peak / LOBE_REACH_M;
+    const aim = room.sources.map(([sx, sy], n) => {
+      const [fx, fy] = live.dots.facings[n];
+      return Math.atan2(fy, fx);
+    });
+    if (kind === "lobe") {
+      const shapes = room.sources.map(([sx, sy], n) => {
+        const path = new Path2D();
+        path.moveTo(sx, sy);
+        reach.forEach((d, j) => {
+          const a = aim[n] - Math.PI / 2 + (Math.PI * j) / m;
+          path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
+        });
+        path.closePath();
+        return path;
+      });
+      // The reach recolours the dots under it (source-atop paints only over what is drawn) and gets
+      // a two-tone edge that reads from the sofa on any dots.
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.fillStyle = rgba(speaker, 1);
+      shapes.forEach((path) => ctx.fill(path));
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = rgba(speaker, 0.14);
+      shapes.forEach((path) => ctx.fill(path));
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = rgba(scheme.ink, 0.9);
+      ctx.lineWidth = 7 * px;
+      shapes.forEach((path) => ctx.stroke(path));
+      ctx.strokeStyle = rgba(speaker, 1);
+      ctx.lineWidth = 3.5 * px;
+      shapes.forEach((path) => ctx.stroke(path));
+      return;
+    }
+    // The pattern's shape, 0..1 by direction, for the styles that light by angle.
+    const shape = Array.from(reach, (d) => (peak > 0 ? d / peak : 0));
+    if (kind === "waves") {
+      // A wavefront leaves each speaker every WAVE_EVERY s, carrying the level of the moment it left,
+      // and travels at a slow, readable speed: the room's recent loudness spreads out as rings, bright
+      // in the directions the speaker radiates.
+      const WAVE_EVERY = 0.32, SPEED = 1.5, life = LOBE_REACH_M / SPEED;
+      live.waves ??= [];
+      if (!reduce && (!live.waveAt || now - live.waveAt >= WAVE_EVERY * 1000)) {
+        live.waveAt = now;
+        live.waves.push({ t: now, k });
+      }
+      live.waves = live.waves.filter((w) => (now - w.t) / 1000 < life);
+      room.sources.forEach(([sx, sy], n) => {
+        const g = ctx.createConicGradient(aim[n] - Math.PI / 2, sx, sy);
+        shape.forEach((v, j) => g.addColorStop((0.5 * j) / m, rgba(speaker, v)));
+        g.addColorStop(0.5 + 1e-6, rgba(speaker, 0));
+        g.addColorStop(1, rgba(speaker, 0));
+        ctx.strokeStyle = g;
+        ctx.lineCap = "round";
+        const waves = reduce ? [{ t: now - 0.5 * life * 1000, k }] : live.waves;
+        for (const w of waves) {
+          const age = (now - w.t) / 1000 / life;
+          const r = 0.12 + age * LOBE_REACH_M;
+          ctx.globalAlpha = (0.35 + 0.65 * w.k) * (1 - age) ** 1.2;
+          ctx.lineWidth = (2.5 + 4 * w.k) * px;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, aim[n] - Math.PI / 2, aim[n] + Math.PI / 2);
+          ctx.stroke();
+        }
+      });
+      ctx.globalAlpha = 1;
+    } else if (kind === "beams") {
+      // Each speaker lights a wedge aimed at the stereo seat (the apex of an equilateral triangle
+      // with the pair), as wide as the pattern stays above half its peak, as long as it reaches. The
+      // dots under it take the speakers' colour, fading with distance; the wedge has no edge.
+      const [[ax, ay], [bx, by]] = [room.sources[0], room.sources[room.sources.length - 1]];
+      const span = Math.hypot(bx - ax, by - ay);
+      const [fx, fy] = live.dots.facings[0];
+      const seat = [(ax + bx) / 2 + fx * span * 0.87, (ay + by) / 2 + fy * span * 0.87];
+      let half = 0;
+      for (let j = 0; j <= m; j++) if (shape[j] >= 0.5) half = Math.max(half, Math.abs(j / m - 0.5) * Math.PI);
+      half = Math.max(0.2, Math.min(0.7, half * 0.6));
+      const wedges = room.sources.map(([sx, sy], n) => {
+        const to = room.sources.length > 1 && span > 0.5 ? Math.atan2(seat[1] - sy, seat[0] - sx) : aim[n];
+        const len = Math.max(0.3, peak * 1.2);
+        const path = new Path2D();
+        path.moveTo(sx, sy);
+        path.arc(sx, sy, len, to - half, to + half);
+        path.closePath();
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, len);
+        g.addColorStop(0, rgba(speaker, 1));
+        g.addColorStop(0.55, rgba(speaker, 0.75));
+        g.addColorStop(1, rgba(speaker, 0));
+        return { path, g, sx, sy, len };
+      });
+      ctx.globalCompositeOperation = "source-atop";
+      wedges.forEach(({ path, g }) => { ctx.fillStyle = g; ctx.fill(path); });
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.16;
+      wedges.forEach(({ path, g }) => { ctx.fillStyle = g; ctx.fill(path); });
+      ctx.globalAlpha = 1;
+    } else if (kind === "rays") {
+      // A fan of strokes from the speaker, one each 7.5°, each as long as the speaker reaches that way
+      // and fading towards its end: the pattern drawn as directions, not as a filled area.
+      room.sources.forEach(([sx, sy], n) => {
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(0.3, peak));
+        g.addColorStop(0, rgba(speaker, 1));
+        g.addColorStop(1, rgba(speaker, 0.1));
+        ctx.strokeStyle = g;
+        ctx.lineCap = "round";
+        ctx.lineWidth = (2 + 2.5 * k) * px;
+        const path = new Path2D();
+        const N = 24;
+        for (let i = 0; i <= N; i++) {
+          const j = Math.round((i / N) * m);
+          const d = reach[j];
+          if (d < 0.15) continue;
+          const a = aim[n] - Math.PI / 2 + (Math.PI * j) / m;
+          path.moveTo(sx + 0.15 * Math.cos(a), sy + 0.15 * Math.sin(a));
+          path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
+        }
+        ctx.stroke(path);
+      });
+    }
+    // The cabinet itself, small and square to where it faces.
+    room.sources.forEach(([sx, sy], n) => {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(aim[n]);
+      ctx.fillStyle = rgba(speaker, 1);
+      ctx.strokeStyle = rgba(scheme.field ?? [0, 0, 0], 1);
+      ctx.lineWidth = 2 * px;
+      ctx.beginPath();
+      ctx.rect(-0.08, -0.13, 0.16, 0.26);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   // A space's Live state: its dots (the model, kept for the page) and what each layer shows now.
