@@ -412,3 +412,78 @@ test("live: the strip's mapline names the map", async () => {
   assert.equal(q(el, ".sound_map .mapline").textContent, "Live");
   el.remove();
 });
+
+// SPEC-083: the room's modes on the Sound map view.
+const MODES_HELPERS = { ...SOUND_HELPERS, "input_select.ms_sound_map": st("Modes"), "input_select.ms_sound_modes_look": st("Water") };
+const MODES_DETAIL = { lead: { f: 97, note: "G2", third: 100, index: 14, decay: 0.8, decaySource: "estimated", left: 0.6 },
+  ticks: [{ f: 34.3, amp: 0.2 }, { f: 97, amp: 0.4 }], source: "fine", poorFit: false, quietLines: true };
+
+test("the Modes option maps to sound_map \"modes\" and passes sound_modes_look", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.equal(plan.configs.at(-1).sound_map, "modes");
+  assert.equal(plan.configs.at(-1).sound_modes_look, "water");
+  el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_modes_look": st("unavailable") });
+  await wait(10);
+  assert.equal(plan.configs.at(-1).sound_modes_look, "relief", "relief without the helper");
+  el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st("Tone") });
+  await wait(10);
+  assert.ok(!("sound_modes_look" in plan.configs.at(-1)), "no look key on the other maps");
+  el.remove();
+});
+
+test("modes: the panel shows the card's floorplan-modes event, in the screen's language; hidden on other maps", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  const view = q(el, ".view.sound_map");
+  assert.ok(view.classList.contains("modes"), "the view in its modes layout");
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .note").textContent, "G2");
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97.0 Hz");
+  assert.equal(q(el, ".sound_map .mapline").textContent, "Room modes");
+  el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st("Tone") });
+  await wait(10);
+  assert.ok(!view.classList.contains("modes"), "the strip layout again");
+  assert.equal(q(el, ".sound_map .modes-panel").textContent.trim(), "", "the panel emptied");
+  el.remove();
+});
+
+test("modes: the screen's decimal comma in Polish, and the home's number format when it names one", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  el.hass = { ...hass(MODES_HELPERS), language: "pl" };
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97,0 Hz");
+  el.hass = { ...hass(MODES_HELPERS), language: "pl", locale: { language: "pl", number_format: "decimal_comma" } };
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97,0 Hz");
+  el.hass = { ...hass(MODES_HELPERS), locale: { language: "en", number_format: "comma_decimal" } };
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97.0 Hz", "comma_decimal: 1,234.5");
+  el.remove();
+});
+
+test("modes: a host's frame source reaches the floor plan, before or after it is made", async () => {
+  definePlan();
+  const src = { subscribe: () => () => {} };
+  const el = await soundDeck(MODES_HELPERS);
+  el.frame_source = src;
+  assert.equal(q(el, ".sound_map .plan floorplan-card").frame_source, src);
+  el.remove();
+  const early = document.createElement("media-screen-deck");
+  early.frame_source = src;
+  early.setConfig(SOUND_CFG);
+  document.body.appendChild(early);
+  early.hass = hass(MODES_HELPERS);
+  await wait(60);
+  early.hass = hass(MODES_HELPERS);
+  assert.equal(q(early, ".sound_map .plan floorplan-card").frame_source, src);
+  early.remove();
+});

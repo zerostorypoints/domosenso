@@ -71,6 +71,15 @@ Pocket's Screen settings set them. The view shows whenever its switch is on, mus
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
 
+**Modes** (SPEC-083) shows the room's own tones instead: the space on the left in the look of
+`input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), and on the right a panel read from
+the floor plan's `floorplan-modes` event: the lead tone's note in large type (with the boards' fine
+bass; with thirds only, its third, "bass around 100 Hz"), its frequency in the home's decimal
+separator, "the room's 14th tone", how long it keeps ringing (estimated or measured), where it is
+nearly silent, a poor fit when the model does not match, and every tone from 20 Hz to 250 Hz on a log
+axis, the lead in the accent. The plan is drawn in its own axes, not turned. A host sets the boards'
+transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
+
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
 the bars follow the newest frame with a slow fall. The kiosk user needs no admin rights for it.

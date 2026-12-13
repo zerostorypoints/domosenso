@@ -112,8 +112,9 @@ def test_sound_map_view_only_with_floorplan_area(tmp_path):
     assert "media_screen_sound_map" not in pkg["input_select"]
     assert "media_screen_view_sound_map" not in pkg["input_boolean"]
     assert "media_screen_sound_live" not in pkg["input_boolean"]
+    assert "media_screen_sound_modes_look" not in pkg["input_select"]
     settings = [c["entity"] for c in plain["media-screen-settings.en.yaml"]["views"][0]["cards"]]
-    assert not any("sound_map" in e or "sound_octave" in e or "sound_live" in e for e in settings)
+    assert not any("sound_map" in e or "sound_octave" in e or "sound_live" in e or "sound_modes" in e for e in settings)
     assert "floorplan_area" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
 
 
@@ -123,7 +124,7 @@ def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
     options = pkg["input_select"]["media_screen_view"]["options"]
     assert options.index("Sound map") == options.index("Listening") + 1 and options[-1] == "Vinyl"
     sm = pkg["input_select"]["media_screen_sound_map"]
-    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live"] and "initial" not in sm
+    assert sm["options"] == ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"] and "initial" not in sm
     octave = pkg["input_select"]["media_screen_sound_octave"]
     assert octave["options"] == ["31.5 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]
     assert "initial" not in octave, "a choice survives a restart"
@@ -136,7 +137,8 @@ def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
     assert "'sound_map'" in screen["attributes"]["screens"] and "mdi:home" in screen["attributes"]["screens"]
     settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     for e in ["input_boolean.media_screen_view_sound_map", "input_select.media_screen_sound_map",
-              "input_select.media_screen_sound_octave", "input_boolean.media_screen_sound_live"]:
+              "input_select.media_screen_sound_octave", "input_boolean.media_screen_sound_live",
+              "input_select.media_screen_sound_modes_look"]:
         assert e in settings
     assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["floorplan_area"] == "living_room"
 
@@ -144,8 +146,16 @@ def test_sound_map_view_helpers_contract_and_dashboard(tmp_path):
 def test_sound_map_helpers_have_distinct_names(tmp_path):
     pkg = _package(render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"}))
     names = [pkg["input_boolean"]["media_screen_view_sound_map"]["name"], pkg["input_select"]["media_screen_sound_map"]["name"],
-             pkg["input_select"]["media_screen_sound_octave"]["name"], pkg["input_boolean"]["media_screen_sound_live"]["name"]]
-    assert len(set(names)) == 4, names
+             pkg["input_select"]["media_screen_sound_octave"]["name"], pkg["input_boolean"]["media_screen_sound_live"]["name"],
+             pkg["input_select"]["media_screen_sound_modes_look"]["name"]]
+    assert len(set(names)) == 5, names
+
+
+def test_sound_modes_look_helper(tmp_path):
+    """SPEC-083: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
+    pkg = _package(render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"}))
+    look = pkg["input_select"]["media_screen_sound_modes_look"]
+    assert look["options"] == ["Relief", "Water", "Wind"] and "initial" not in look
 
 
 def test_light_or_dark_helper_and_settings_tile(tmp_path):

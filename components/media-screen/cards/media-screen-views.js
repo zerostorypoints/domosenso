@@ -9,6 +9,12 @@ import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
+import { createT } from "./lib/i18n.js";
+import en from "../translations/en.json" with { type: "json" };
+import de from "../translations/de.json" with { type: "json" };
+import pl from "../translations/pl.json" with { type: "json" };
+
+const tr = createT({ en, de, pl });
 
 const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/,/g, " ") : "–");
 /** Hours: one decimal below 10, none above; no trailing .0. */
@@ -109,6 +115,30 @@ export function viewStyle(g) {
   --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
   /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
   --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
+/* the room's modes (SPEC-083): the space on the left, its tones on the right, read from the sofa */
+.sound_map.modes .strip { display: none; }
+.sound_map.modes .plan { left: ${s(40)}px; right: ${s(96 + 780 + 64)}px; }
+.sound_map .modes-panel { display: none; }
+.sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; right: ${s(96)}px; width: ${s(780)}px;
+  top: ${s(48)}px; bottom: ${s(36)}px; }
+.modes-panel .note { font-size: ${s(240)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; }
+/* the tones' strip keeps the foot of the column whatever the lines above take */
+.modes-panel .axis { position: absolute; left: 0; right: 0; bottom: 0; }
+/* a third or the quiet line runs longer than a note: the scale's 84 px word, two lines at most */
+.modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; text-wrap: balance; }
+.modes-panel .note.calm { color: var(--ink3); }
+.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); margin-top: ${s(16)}px; }
+.modes-panel .index, .modes-panel .ring, .modes-panel .lines, .modes-panel .poor { font-size: ${s(34)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
+.modes-panel .ring .bar { display: block; height: ${s(6)}px; margin-top: ${s(6)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
+.modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
+.modes-panel .poor { color: var(--ink2); }
+.modes-panel .ticks { display: block; width: 100%; height: ${s(56)}px; }
+.modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
+.modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
+.modes-panel .tick.lead { fill: var(--tint); opacity: 1; }
+.modes-panel .marks { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
+.modes-panel .marks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.modes-panel .marks span:first-child { transform: none; } .modes-panel .marks span:last-child { transform: translateX(-100%); }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -384,12 +414,54 @@ export class VinylView extends View {
 /** The Sound map (SPEC-067 Amendment 2): on the left the room level now, its last 15 minutes and the
  * spectrum over the map's window; on the right the screen's room as the floor plan's sound map, the
  * floorplan-card the deck places in .plan. */
+
+// The modes panel (SPEC-083): the floor plan card's `floorplan-modes` detail as the panel's lines.
+const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as playing
+const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
+const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
+const ordinal = (lang, n) => tr({ language: lang }, `card.views.soundmap.modes.ordinal.${new Intl.PluralRules(lang, { type: "ordinal" }).select(n)}`);
+
+/** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
+ * calm line in a quiet room), frequency, the room's nth tone, the time it keeps ringing, the quiet
+ * lines, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
+export function modesPanel(detail, lang, decimal, fmax = 250) {
+  const h = { language: lang };
+  const k = (key, vars) => esc(tr(h, `card.views.soundmap.modes.${key}`, vars));
+  const lead = detail?.lead ?? null;
+  // Only the fine fit names a note: a third holds several tones, so it names the band alone.
+  const fine = !!lead && detail.source === "fine" && !!lead.note;
+  const rows = [];
+  if (!lead) rows.push(`<div class="note calm">${k("quiet")}</div>`);
+  else if (!fine) rows.push(`<div class="note third">${k("third", { f: Math.round(lead.third ?? lead.f) })}</div>`);
+  else {
+    rows.push(`<div class="note">${esc(lead.note)}</div>`, `<div class="freq">${fixed(lead.f, 1, decimal)} Hz</div>`,
+      `<div class="index">${k("index", { n: lead.index, ord: ordinal(lang, lead.index) })}</div>`);
+  }
+  if (lead && Number.isFinite(lead.left) && Number.isFinite(lead.decay)) {
+    const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
+    rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
+      + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
+  }
+  if (lead && detail.quietLines) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
+  if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
+  const span = Math.log(fmax / 20);
+  const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;
+  const ticks = (detail?.ticks ?? []).filter((m) => Number.isFinite(m.f)).map((m) => {
+    const cls = lead && m.f === lead.f ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
+    return `<rect class="${cls}" x="${at(m.f)}" y="0" width="4" height="100"></rect>`;
+  }).join("");
+  const marks = [20, 50, 100, fmax].filter((f, i, all) => f <= fmax && all.indexOf(f) === i)
+    .map((f) => `<span style="left: ${at(f) / 10}%">${f} Hz</span>`).join("");
+  rows.push(`<div class="axis"><svg class="ticks" viewBox="0 0 ${TICK_W + 4} 100" preserveAspectRatio="none">${ticks}</svg><div class="marks">${marks}</div></div>`);
+  return rows.join("");
+}
+
 export class SoundMapView extends View {
   constructor(deck) {
     super(deck, "sound_map");
     this.el.innerHTML = `<div class="strip"><div class="db"><span class="v">–</span><small>dB</small></div>
       <div class="figs"></div><div class="win quiet"></div><canvas class="spec"></canvas>
-      <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div>`;
+      <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div><div class="modes-panel"></div>`;
     this.$ = (q) => this.el.querySelector(q);
   }
   get holder() { return this.$(".plan"); }
@@ -404,6 +476,15 @@ export class SoundMapView extends View {
     const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
     this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
     this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
+    const modes = m?.id === "modes";
+    this.el.classList.toggle("modes", modes);
+    if (!modes && this._modesHtml) { this._modesHtml = ""; this.$(".modes-panel").innerHTML = ""; }
+  }
+  /** The modes panel from the floor plan's `floorplan-modes` detail, in the screen's language. */
+  modes(detail, lang, decimal) {
+    if (!this.el.classList.contains("modes")) return;
+    const html = modesPanel(detail, lang, decimal);
+    if (html !== this._modesHtml) { this._modesHtml = html; this.$(".modes-panel").innerHTML = html; }
   }
   frame() {
     // Live bars fall between frames: drawn every frame; the steady mean only when it changed.

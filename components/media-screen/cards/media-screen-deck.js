@@ -40,7 +40,9 @@ const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.request
 const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
-const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live" };
+const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
+// SPEC-083: the Modes map's look helper's options to the floor plan's looks.
+const MODES_LOOKS = { Relief: "relief", Water: "water", Wind: "wind" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
@@ -209,7 +211,25 @@ ${viewStyle(g)}</style>
     config.theme = this._scheme();
     // The Live map in the screen's own colours (SPEC-067 Amendment 3): a new cover sets them again.
     if (config.sound_map === "live") config.sound_colors = liveColours(this._palette());
+    if (config.sound_map === "modes") config.sound_modes_look = MODES_LOOKS[this._value(`input_select.${p}_sound_modes_look`)] ?? "relief";
     return config;
+  }
+
+  /** The boards' transport (floorplan lib/modes-drive.js FrameSource) for the modes map's fine fit;
+   * the one place it plugs in: kept here and handed to the floor plan, now or when it is made. */
+  set frame_source(source) {
+    this._frameSource = source ?? null;
+    if (this._plan) this._plan.frame_source = this._frameSource;
+  }
+
+  get frame_source() { return this._frameSource ?? null; }
+
+  // The home's decimal separator: Home Assistant's number format when it names one, else the language's.
+  _decimal() {
+    const format = this._hass?.locale?.number_format;
+    if (["decimal_comma", "space_comma"].includes(format)) return ",";
+    if (["comma_decimal", "none"].includes(format)) return ".";
+    return ["de", "pl"].includes(language(this._hass)) ? "," : ".";
   }
 
   _soundMap() {
@@ -219,6 +239,9 @@ ${viewStyle(g)}</style>
     const created = !this._plan;
     if (created) {
       this._plan = document.createElement("floorplan-card");
+      // The modes map's lead tone for the panel (SPEC-083), up to 10 a second from the card.
+      this._plan.addEventListener("floorplan-modes", (e) => view.modes(e.detail, language(this._hass), this._decimal()));
+      if (this._frameSource) this._plan.frame_source = this._frameSource;
       view.holder.appendChild(this._plan);
     }
     if (key !== this._planKey) { this._planKey = key; this._plan.setConfig(config); }

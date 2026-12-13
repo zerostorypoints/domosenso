@@ -27,6 +27,7 @@
 [%- set sound_map_name = name ~ ' sound map mode' -%]
 [%- set sound_octave_name = name ~ ' sound map octave' -%]
 [%- set sound_live_name = name ~ ' sound map live' -%]
+[%- set sound_modes_look_name = name ~ ' sound map modes look' -%]
 [%- set room = inputs.get('room_level_sensor') -%]
 [%- set presence = inputs.get('presence_sensor') -%]
 [%- set listening_name = name ~ ' listening' -%]
@@ -94,11 +95,16 @@ input_select:
   [[ p ]]_sound_map:
     name: [[ sound_map_name | yaml ]]
     icon: mdi:floor-plan
-    options: [Room effect, Sound level, Loudness, Bass, Band, Tone, Live]
+    options: [Room effect, Sound level, Loudness, Bass, Band, Tone, Live, Modes]
   [[ p ]]_sound_octave:
     name: [[ sound_octave_name | yaml ]]
     icon: mdi:sine-wave
     options: [31.5 Hz, 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz]
+  # SPEC-083: how the Modes map draws the room's tones; Relief first, the floor plan's default.
+  [[ p ]]_sound_modes_look:
+    name: [[ sound_modes_look_name | yaml ]]
+    icon: mdi:waves
+    options: [Relief, Water, Wind]
 [%- endif %]
 
 input_number:
