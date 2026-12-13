@@ -62,6 +62,8 @@ class Slots:
         now = self._mono()
         stamps = board.stamps.setdefault(frame.type, deque())
         stamps.append(now)
+        while now - stamps[0] > RATE_WINDOW:   # pruned here, not only in health(): bounded memory
+            stamps.popleft()
         board.last_age, board.last_rssi, board.last_seen_ms = age, record.rssi, rx_ms
         for callback in list(self._subscribers):
             callback(update)

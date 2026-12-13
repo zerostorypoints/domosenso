@@ -2,12 +2,14 @@
 import asyncio
 import json
 import mimetypes
+import socket
 from collections import deque
 from http import HTTPStatus
 from pathlib import Path
 from typing import Awaitable, Callable
 
 from websockets.asyncio.server import serve as ws_serve
+from websockets.exceptions import ConnectionClosed
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
@@ -15,6 +17,13 @@ from .slots import EVENT_QUEUE, Slots, Update
 
 CORS = "Access-Control-Allow-Origin"
 WEB_DIR = Path(__file__).parent / "web"
+# websockets' send() returns once the bytes are in its write buffer (64 KiB high water by default),
+# so a slow client would hold seconds of stale frames there and "newest wins" would never apply.
+# High 2 KiB / low 1 KiB: about four type-1 frames; send() then waits and later frames replace the
+# pending one. The accepted socket's send buffer is shrunk for the same reason (the kernel's would
+# hold far more than the write buffer).
+WRITE_LIMIT = (2048, 1024)
+SNDBUF = 4096
 
 
 class Client:
@@ -39,21 +48,30 @@ class Client:
             self._pending[(update.mac, update.type)] = update.message
         self._wake.set()
 
-    def _take(self) -> list[bytes]:
-        # Type 1 first: it is the critical one, the rest is bulk.
-        first = [m for (mac, t), m in self._pending.items() if t == 1]
-        rest = [m for (mac, t), m in self._pending.items() if t != 1]
-        events = [m for q in self._events.values() for m in q]
-        self._pending.clear()
-        self._events.clear()
-        return first + rest + events
+    def _next(self) -> "bytes | None":
+        """The next message to send, picked only now so a newer frame can still replace what waits.
+
+        Type 1 first (the critical one), then the other types, then the queued events."""
+        for want_first in (True, False):
+            for key in list(self._pending):
+                if (key[1] == 1) == want_first:
+                    return self._pending.pop(key)
+        for mac, queue in self._events.items():
+            if queue:
+                return queue.popleft()
+        return None
 
     async def run(self) -> None:
-        while True:
-            await self._wake.wait()
-            self._wake.clear()
-            for m in self._take():
-                await self._send(m)
+        try:
+            while True:
+                message = self._next()
+                if message is None:
+                    self._wake.clear()
+                    await self._wake.wait()
+                    continue
+                await self._send(message)
+        except ConnectionClosed:
+            return
 
 
 def _response(status: HTTPStatus, body: bytes, content_type: str) -> Response:
@@ -67,12 +85,17 @@ async def serve(host: str, port: int, slots: Slots, web_dir: "Path | None" = Non
     root = Path(web_dir if web_dir is not None else WEB_DIR).resolve()
 
     async def handler(ws) -> None:
+        sock = ws.transport.get_extra_info("socket")
+        if sock is not None:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SNDBUF)
         client = Client(ws.send)
         unsubscribe = slots.subscribe(client.offer)
         sender = asyncio.create_task(client.run())
         try:
             async for _ in ws:   # nothing is expected from a browser; this only notices the close
                 pass
+        except ConnectionClosed:
+            pass
         finally:
             unsubscribe()
             sender.cancel()
@@ -97,4 +120,4 @@ async def serve(host: str, port: int, slots: Slots, web_dir: "Path | None" = Non
         return None
 
     return await ws_serve(handler, host, port, process_request=process_request,
-                          process_response=process_response, compression=None)
+                          process_response=process_response, compression=None, write_limit=WRITE_LIMIT)

@@ -72,8 +72,8 @@ async def test_slow_client_gets_newest_fast_client_all():
     assert seqs(slow_got) == [1]   # stuck in its first send
     release.set()
     await settle()
-    # seq 1 and 101 were already taken; the pending 2..5 / 102..105 collapsed into the newest
-    assert sorted(seqs(slow_got)) == [1, 6, 101, 106]
+    # only seq 1 was in flight; everything behind it was replaceable, so 101 never goes out
+    assert sorted(seqs(slow_got)) == [1, 6, 106]
     for t in tasks:
         t.cancel()
 
@@ -182,3 +182,116 @@ def test_pipeline_counts_bad_frames_and_drops():
     bad[30] ^= 1
     pipe.feed(bytes(bad) + bytes.fromhex(RECORDS[0]["hex"]))
     assert slots.record_drops == 1 and slots.boards
+
+
+@arun
+async def test_device_loss_reopens_and_drops_partial_record(tmp_path):
+    slots = Slots()
+    pipe = Pipeline(slots)
+    link = tmp_path / "tty"
+    master, slave = os.openpty()
+    os.symlink(os.ttyname(slave), link)
+    task = asyncio.create_task(read_device(str(link), pipe, reopen_s=0.05))
+    try:
+        await settle()
+        first = bytes.fromhex(RECORDS[0]["hex"])
+        os.write(master, first[:40])       # cut in the middle, then the device goes away
+        await settle()
+        os.close(master)
+        os.close(slave)
+        link.unlink()
+        await asyncio.sleep(0.2)           # several failed reopens: the path is gone
+        master, slave = os.openpty()
+        os.symlink(os.ttyname(slave), link)
+        await asyncio.sleep(0.2)
+        os.write(master, bytes.fromhex(RECORDS[3]["hex"]))
+        await settle()
+        # the stale 40 bytes did not swallow the new record
+        assert set(slots.boards) == {MAC_B} and slots.record_drops == 0
+    finally:
+        task.cancel()
+        os.close(master)
+        os.close(slave)
+
+
+def test_stamps_stay_bounded_without_health():
+    t = [0.0]
+    slots = Slots(mono=lambda: t[0])
+    f = frame_with_seq("vectors.json", 1)
+    for _ in range(5000):
+        put(slots, f)
+        t[0] += 0.01                         # 50 s at 100/s, health() never called
+    n = len(slots.boards[MAC_A].stamps[1])
+    assert n <= 100 * 5 + 2                  # RATE_WINDOW worth of frames, no more
+
+
+def ws_frames(raw: bytes) -> list:
+    """Unmasked server-to-client binary frames of a raw byte stream (lengths up to 65535)."""
+    out, i = [], 0
+    while i + 2 <= len(raw):
+        n, i = raw[i + 1] & 0x7F, i + 2
+        if n == 126:
+            n, i = struct.unpack_from(">H", raw, i)[0], i + 2
+        out.append(raw[i:i + n])
+        i += n
+    return out
+
+
+@arun
+async def test_stalled_socket_keeps_delay_bounded():
+    """A real client that stops reading: what the relay buffers stays a few frames and the newest still arrives.
+
+    The client is a bare socket (the websockets client would read everything into its own queue and hide
+    the stall); both socket buffers are small, as the kernel's would otherwise hold far more than the
+    relay's own write limit (macOS ignores that on loopback, hence the two phases and the tolerant bound)."""
+    import socket
+    slots = Slots()
+    srv = await server.serve("127.0.0.1", 0, slots)
+    port = srv.sockets[0].getsockname()[1]
+    loop = asyncio.get_running_loop()
+    sock = socket.socket()
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    sock.setblocking(False)
+    await loop.sock_connect(sock, ("127.0.0.1", port))
+    await loop.sock_sendall(sock, b"GET /live HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                            b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+    head = b""
+    while b"\r\n\r\n" not in head:
+        head += await loop.sock_recv(sock, 1)
+    assert b" 101 " in head.split(b"\r\n")[0]
+    try:
+        # Phase 1: feed until the relay's socket stops taking data (whatever the kernel holds for a
+        # client that reads nothing; macOS ignores a small SO_RCVBUF on loopback and takes MBs).
+        (conn,) = srv.connections
+        seq = 0
+        while not conn.transport.get_write_buffer_size() >= server.WRITE_LIMIT[0]:
+            seq += 1
+            assert seq < 30000, "the socket never filled"
+            put(slots, frame_with_seq("vectors_type2.json", seq))
+            await asyncio.sleep(0.0005)
+        await settle()
+        # Phase 2: the kernel is full, so the relay's own buffers are all that can still grow.
+        total = 10500
+        for seq in range(10001, total + 1):
+            put(slots, frame_with_seq("vectors_type2.json", seq))
+            await asyncio.sleep(0.002)
+            assert conn.transport.get_write_buffer_size() <= server.WRITE_LIMIT[0] + 2 * 458
+        raw = b""
+        while True:
+            try:
+                chunk = await asyncio.wait_for(loop.sock_recv(sock, 65536), 0.5)
+            except asyncio.TimeoutError:
+                break
+            if not chunk:
+                break
+            raw += chunk
+        got = ws_frames(raw)
+        assert seqs(got)[-1] == total            # the newest frame is what the client ends on
+        late = [q for q in seqs(got) if q > 10000]
+        # The relay's write buffer stayed within its limit while stalled (asserted above); of the 500
+        # offered meanwhile, the kernel took what its window allowed and the rest was replaced, not queued.
+        assert len(late) < 450, len(late)
+    finally:
+        sock.close()
+        srv.close()
+        await srv.wait_closed()

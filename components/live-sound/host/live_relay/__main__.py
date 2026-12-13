@@ -22,6 +22,9 @@ class Pipeline:
         self.slots = slots
         self.reader = Reader()
 
+    def reset(self) -> None:
+        self.reader = Reader(self.reader.drops)
+
     def feed(self, data: bytes) -> None:
         for record in self.reader.feed(data):
             frame = parse(record.payload)
@@ -44,10 +47,9 @@ async def read_device(path: str, pipeline: Pipeline, reopen_s: float = REOPEN_S)
             continue
         lost = asyncio.Event()
         try:
-            try:
+            if os.isatty(fd):   # a real tty must go raw, and an error there surfaces
                 tty.setraw(fd, termios.TCSANOW)
-            except termios.error:
-                pass  # not every device is a tty (a pipe in tests); raw is only needed on a real one
+            pipeline.reset()    # a partial record of the lost connection is not the start of the next
 
             def on_readable() -> None:
                 try:

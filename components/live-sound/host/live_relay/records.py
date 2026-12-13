@@ -37,9 +37,9 @@ class Reader:
     thrown away while looking for a sync word.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, drops: int = 0) -> None:
         self._buf = bytearray()
-        self.drops = 0
+        self.drops = drops
         self.skipped = 0
 
     def feed(self, data: bytes) -> list[Record]:
