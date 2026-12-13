@@ -273,16 +273,20 @@ class OctaveEnvelopes {
 // noise swings widely (16 Hz: about 0.75 of bandwidth-time per frame). A per-second 10th
 // percentile's minimum sits 20-35 dB under the noise; even a 1 s Leq spreads several dB in a narrow
 // low band, and the minimum of 600 of them reads 3-5 dB low at 16 Hz. The minimum of 5 s Leqs stays
-// within 2 dB. Frames at -140 (env_db's floor: digital silence) are left out of a window's Leq, and a
-// window with nothing else is not counted at all. Sustained music does not raise the floor while a
-// quiet 5 s is in the window, and after ten minutes of music without one it creeps up slowly, so the
-// stop after a long passage still counts. NaN until the first counted window. Type 4's L90 does not
+// about 2 dB under the noise or closer. Frames at -140 (env_db's floor: digital silence) are left out
+// of a window's Leq, and a window with fewer than MIN_COUNTED other frames is not counted at all: a
+// few frames between stretches of silence would otherwise set the floor. Windows not counted do not
+// age the ring, so the 10 minutes and the 3 dB a minute count counted windows, not wall time.
+// Sustained music does not raise the floor while a quiet 5 s is in the window, and after ten minutes
+// of music without one it creeps up slowly, so the stop after a long passage still counts. NaN until
+// the first counted window: no event in a board's first 5 s of sound. Type 4's L90 does not
 // replace it: that one is broadband and A-weighted, and as an octave's floor it would sit above
 // most octaves' quiet level. DecayDetector::set_noise_floor can still set a band's floor from
 // outside.
 class NoiseFloor {
  public:
   static constexpr int FRAMES = 500;     // one window: 5 s of 10 ms frames
+  static constexpr int MIN_COUNTED = FRAMES / 2;  // frames above SILENCE_DB for a window to count
   static constexpr int WINDOWS = 120;    // 10 minutes
   static constexpr float RISE_DB_PER_WINDOW = 3.0f / 60.0f * 5.0f;  // 3 dB a minute
   static constexpr float SILENCE_DB = -140.0f;  // env_db's floor
@@ -297,7 +301,7 @@ class NoiseFloor {
     const float sum = this->sum_;
     this->frames_ = this->n_ = 0;
     this->sum_ = 0.0f;
-    if (n == 0) return;  // digital silence: not counted
+    if (n < MIN_COUNTED) return;  // mostly digital silence: not counted
     this->leq_[this->pos_] = 10.0f * std::log10(sum / (float) n);
     this->pos_ = (this->pos_ + 1) % WINDOWS;
     if (this->count_ < WINDOWS) this->count_++;

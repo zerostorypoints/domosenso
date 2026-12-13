@@ -592,12 +592,14 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
   fall ending at least 10 dB above the band's own **noise floor**: per octave, an estimate that
   sustained music does not raise: the minimum over the last 10 minutes of consecutive
   (non-overlapping) 5 s Leq windows, 120 of them, each the energy mean of its envelope frames
-  (frames at −140, digital silence, skipped; a window with no other frame not counted), allowed to
-  rise at most 3 dB a minute and falling at once, so the stop after a long passage counts. Why 5 s:
-  a 1 s Leq in a narrow low band spreads several dB, and the minimum of 600 of them reads low
-  (3–5 dB under the noise at 16 Hz); the minimum of 5 s Leqs stays within 2 dB of the noise's mean
-  at 16, 31.5 and 63 Hz. Two rejections are accepted: a board that reboots during music starts with
-  the music as its floor, so its first stop is rejected; and after more than 10 minutes plus
+  (frames at −140, digital silence, skipped; a window with fewer than 250 of its 500 frames left
+  is not counted), allowed to rise at most 3 dB a minute and falling at once, so the stop after a
+  long passage counts. Windows not counted do not age the ring: the 10 minutes and the 3 dB a
+  minute count counted windows, not wall time. Why 5 s: a 1 s Leq in a narrow low band spreads
+  several dB, and the minimum of 600 of them reads low (3–5 dB under the noise at 16 Hz); the
+  minimum of 5 s Leqs stays about 2 dB under the noise's mean or closer at 16, 31.5 and 63 Hz.
+  Accepted rejections: no event in a board's first 5 s of sound (no floor yet); a board that
+  reboots during music starts with the music as its floor, so its first stop is rejected; and after more than 10 minutes plus
   (music − noise)/3 minutes of music with no quiet 5 s, the floor has risen to the music and the
   stop is rejected. Type 4's broadband L90 is no octave floor. The fit, least squares on the dB
   envelope: **EDT** (0 to −10 dB, from the first frame below the hold) and **T20** (−5 to −25 dB, when the range allows), each as

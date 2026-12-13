@@ -174,14 +174,20 @@ static void test_background_floor() {
       CHECK(within(ev[0].edt, 0.5, 0.05));
     }
   }
-  // No floor yet (no full 5 s window seen): no event.
+  // No floor yet: a note and its fall within 4.9 s, one window short of the first 5 s, give no
+  // event; the same script with a floor gives one, so this pins the window's edge.
   {
-    DecayDetector d;
     Script s;
+    s.hold(-70, 3.4);
     s.hold(-10, 0.5);
-    s.decay(-10, 0.5, -70, 1.0);
-    const auto ev = run_script(d, 6, s, 0.0f, 16);
-    CHECK(ev.empty());
+    s.decay(-10, 0.5, -70, 0.5);
+    CHECK(s.db.size() < (size_t) NoiseFloor::FRAMES && s.db.size() >= 485);
+    DecayDetector d;
+    CHECK(run_script(d, 6, s, 0.0f, 16).empty());
+    CHECK(std::isnan(d.noise_floor(6)));
+    DecayDetector with_floor;
+    with_floor.set_noise_floor(6, -70.0f);
+    CHECK(run_script(with_floor, 6, s, 0.0f, 16).size() == 1);
   }
 }
 
@@ -230,6 +236,14 @@ static void test_noise_floor() {
     NoiseFloor silent;
     for (int i = 0; i < 3 * WIN; i++) silent.push(-140.0f);
     CHECK(std::isnan(silent.value()));
+    // A window needs NoiseFloor::MIN_COUNTED (250) counted frames: one low frame in silence does not
+    // lower the floor, 250 do.
+    for (int i = 0; i < WIN; i++) b.push(i == 0 ? -90.0f : -140.0f);
+    CHECK(std::fabs(b.value() + 50.0f) < 1e-3f);
+    for (int i = 0; i < WIN; i++) b.push(i < NoiseFloor::MIN_COUNTED - 1 ? -90.0f : -140.0f);
+    CHECK(std::fabs(b.value() + 50.0f) < 1e-3f);
+    for (int i = 0; i < WIN; i++) b.push(i < NoiseFloor::MIN_COUNTED ? -90.0f : -140.0f);
+    CHECK(std::fabs(b.value() + 90.0f) < 1e-3f);
   }
   // Sustained music does not raise it: ten minutes at -60, then the music (-30): while a quiet
   // window is among the last 120, the floor stays. Once they leave it, it rises at most 3 dB a
@@ -380,12 +394,17 @@ static void test_noise_floor_of_noise() {
     env.push6(dec_out.data(), n, sink);
   }
   const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
+  // With this fixed seed octave 0 (16 Hz) reads 1.6 dB under the mean. The statistic itself spreads
+  // about 1.3-2.0 dB there (30 min offline sweep): a later failure near 2 dB points to that
+  // sensitivity first, not necessarily to a regression.
+  std::printf("  10 min of noise (%.2f s), floor - mean:", secs);
   for (int j : {0, 1, 2}) {
     const double mean = 10.0 * std::log10(energy[j] / (double) frames[j]);
-    std::printf("  10 min of noise, octave %d: mean %.1f dBFS, floor %.1f dBFS\n", j, mean, d.noise_floor(j));
-    CHECK(std::fabs(d.noise_floor(j) - mean) <= 2.0);
+    std::printf(" octave %d %+.1f dB (mean %.1f)", j, d.noise_floor(j) - mean, mean);
+    CHECK(d.noise_floor(j) >= mean - 2.0);
+    CHECK(d.noise_floor(j) <= mean + 0.5);
   }
-  std::printf("  (10 min of noise ran in %.2f s)\n", secs);
+  std::printf("\n");
 }
 
 // I2: a tone that stops at once leaves only the band-pass's own ringing: no octave may report it
