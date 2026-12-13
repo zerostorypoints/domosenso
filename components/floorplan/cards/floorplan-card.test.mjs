@@ -4604,3 +4604,58 @@ test("modes: the legend names the lead's note with the fine fit, in the home's d
   assert.match($(card, ".bar .legend .live").textContent, /^(C|Cis|D|Dis|E|F|Fis|G|Gis|A|B|H)\d · \d+,\d Hz$/);
   card.remove();
 });
+
+test("modes: type-3 events before the room has loaded are ignored, not seeded into its medians", async () => {
+  const { card } = await modesCard();
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  card._soundReadings();
+  card._paintModes(1000);
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 0); v.setUint8(1, 1); v.setUint16(10, 700, true); v.setUint16(12, 600, true);
+  frames.emit(3, new Map([["d_a", v]]));
+  const [st] = card._modes.values();
+  assert.equal(st.room, null, "still loading");
+  assert.equal(st.decays.octaves.size, 0);
+  await card._modesSettled();
+  card._paintModes(1200);
+  assert.ok(st.room.modes.every((m) => m.decaySource === "estimated"));
+  card.remove();
+});
+
+test("modes: the decays are worked out again only on a new hass or a type-3 event", async () => {
+  const { card, hass } = await modesCard();
+  let t = await modesFrames(card);
+  const [st] = card._modes.values();
+  let runs = 0;
+  const apply = card._modesMeasured.bind(card);
+  card._modesMeasured = (...a) => { runs++; return apply(...a); };
+  card._paintModes((t += 100));
+  card._paintModes((t += 100));
+  assert.equal(runs, 0, "same hass, no event: the last result stands");
+  card.hass = { ...hass, states: { ...hass.states } };
+  card._paintModes((t += 100));
+  assert.equal(runs, 1);
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 0); v.setUint8(1, 1); v.setUint16(12, 600, true);
+  frames.emit(3, new Map([["d_a", v]]));
+  card._paintModes((t += 100));
+  assert.equal(runs, 2);
+  assert.ok(st.room.modes.some((m) => m.decay === 0.6));
+  card.remove();
+});
+
+test("modes: water on a lost WebGL context falls back to relief, never touching the context", async () => {
+  const { card, log } = await modesCard({ sound_modes_look: "water" });
+  const touched = [];
+  // A lost context: only isContextLost and its canvas may be asked; any GL call is recorded.
+  card._modesGlNow = new Proxy({ isContextLost: () => true, canvas: { width: 0, height: 0 } }, {
+    get(target, name) { if (!(name in target)) touched.push(String(name)); return target[name] ?? (() => null); },
+  });
+  await modesFrames(card);
+  assert.deepEqual(touched, [], "paintWater was not reached");
+  assert.ok(log.length > 0, "relief drew instead");
+  card.remove();
+});

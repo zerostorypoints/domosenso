@@ -27,9 +27,15 @@ export async function modesKey(space, { fMax = 250, c = 343, height = 1.0 } = {}
 
 const abortError = () => new DOMException("modes load aborted", "AbortError");
 
+// The worker's URL with this module's own query: Home Assistant serves /local/ for 31 days without
+// asking again, and the installed cards' `?v=<hash>` is what makes a new version load; a worker
+// fetched without it would keep an old solver on a kiosk after a redeploy. The same rule as a dynamic
+// import() (docs/COMPATIBILITY.md, "Installed card modules").
+export const workerUrl = (base = import.meta.url) => new URL(`./modes-worker.js${new URL(base).search}`, base);
+
 // A browser gets a module worker; anything else (node tests, no Worker) computes in-process.
 export const defaultWorker = typeof Worker !== "undefined"
-  ? () => new Worker(new URL("./modes-worker.js", import.meta.url), { type: "module" })
+  ? () => new Worker(workerUrl(), { type: "module" })
   : null;
 
 // Cancellation is per loader: a new load aborts the previous one, whose late worker result is ignored.

@@ -2965,6 +2965,7 @@ ${STYLE}
       st.room = r;
       st.drive = new ModeDrive(r);
       st.decayKey = "";
+      st.decayHass = null;
     }, (e) => {
       if (e?.name !== "AbortError") st.failed = true;
     });
@@ -3003,7 +3004,10 @@ ${STYLE}
   // MODES_DECAY_KEEP); their median replaces the estimate (applyDecays, on the next frame).
   _modesDecayEvents(frames) {
     for (const st of this._modes?.values() ?? []) {
-      const boards = st.room?.modes[0]?.atBoards;
+      // Until its room has loaded a space does not know its boards: an event then is not its own.
+      if (!st.room) continue;
+      const boards = st.room.modes[0]?.atBoards;
+      st.decayDirty = true;
       for (const [id, view] of frames ?? []) {
         if (boards && !boards.has(id)) continue;
         let d;
@@ -3022,7 +3026,15 @@ ${STYLE}
   // The measured decays for a space: per octave the mean over its boards of each
   // `sensor.<device>_reverberation`'s `bands` attribute, then the type-3 events' medians over them.
   // Applied only when they changed.
+  // Worked out again only on a new hass (a reverberation sensor may have changed) or a type-3 event.
   _modesDecays(st, room) {
+    if (st.decayHass === this._hass && !st.decayDirty) return;
+    st.decayHass = this._hass;
+    st.decayDirty = false;
+    this._modesMeasured(st, room);
+  }
+
+  _modesMeasured(st, room) {
     const h = this._hass;
     const octaves = new Map();
     const add = (hz, v) => {
@@ -3184,7 +3196,8 @@ ${STYLE}
 
   _modesWater(ctx, raster, rect, now) {
     const gl = this._modesGl();
-    if (!gl) return false;
+    // A lost context draws nothing while paintWater's cached program still says it did: relief instead.
+    if (!gl || gl.isContextLost?.()) return false;
     const k = Math.min(1, MODES_GL_PX / Math.max(rect.w, rect.h, 1));
     const w = Math.max(1, Math.round(rect.w * k)), hgt = Math.max(1, Math.round(rect.h * k));
     if (gl.canvas.width !== w) gl.canvas.width = w;

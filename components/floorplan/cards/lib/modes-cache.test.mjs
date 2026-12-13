@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { modesKey, createModesLoader, loadModes, idbStore, SOLVER_VERSION } from "./modes-cache.js";
+import { modesKey, createModesLoader, loadModes, idbStore, SOLVER_VERSION, workerUrl } from "./modes-cache.js";
 import { roomModes, packRoom, sampleMode } from "./modes.js";
 
 const BOX = [[0, 0], [4, 0], [4, 5], [0, 5]];
@@ -117,4 +117,11 @@ test("an AbortSignal aborts a load: it rejects with AbortError and its worker is
   const pre = new AbortController();
   pre.abort();
   assert.equal(await loader.load(space(), OPTS, pre.signal).then(() => "resolved", (e) => e.name), "AbortError");
+});
+
+test("the worker's URL carries the module's ?v= query, as a dynamic import() does (/local/ is cached 31 days)", () => {
+  assert.equal(workerUrl("http://ha/local/domosenso/floorplan/1.0.0/cards/lib/modes-cache.js?v=ab12cd34").href,
+    "http://ha/local/domosenso/floorplan/1.0.0/cards/lib/modes-worker.js?v=ab12cd34");
+  assert.equal(workerUrl("http://ha/x/lib/modes-cache.js").href, "http://ha/x/lib/modes-worker.js");
+  assert.match(workerUrl().href, /modes-worker\.js$/);
 });
