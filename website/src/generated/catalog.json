@@ -825,9 +825,9 @@
     },
     {
       "id": "lights",
-      "version": "0.5.1",
-      "sourceTag": "lights/0.5.1",
-      "sourceCommit": "4a4c04ca3a286a51df07b70eb29cebcb4bd14c25",
+      "version": "0.6.0",
+      "sourceTag": "lights/0.6.0",
+      "sourceCommit": "25d746ff51bfce70a2be8a690e820388a690532f",
       "summary": "Philips Hue lights per room, from the bridge's room groups",
       "requirements": [
         {
@@ -868,7 +868,7 @@
       "optionalRequirements": [],
       "installationRole": "installs",
       "testedHa": [
-        "2026.9.2"
+        "2026.12.2"
       ],
       "testedEspHome": [],
       "testedHomes": 1,
@@ -877,7 +877,7 @@
           "container",
           "haos"
         ],
-        "ha_min": "2026.9"
+        "ha_min": "2026.12"
       },
       "localOnly": true,
       "limitations": [
@@ -910,8 +910,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/4a4c04ca3a286a51df07b70eb29cebcb4bd14c25/components/lights",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/4a4c04ca3a286a51df07b70eb29cebcb4bd14c25/components/lights/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/25d746ff51bfce70a2be8a690e820388a690532f/components/lights",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/25d746ff51bfce70a2be8a690e820388a690532f/components/lights/UPGRADE.md"
     },
     {
       "id": "media",

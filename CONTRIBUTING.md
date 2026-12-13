@@ -136,7 +136,7 @@ under `www/domosenso/<id>/<version>/` (`artifacts.install_path`), so a new versi
 `tools/esphome-check.sh` builds a throwaway git remote from the working tree, tagged
 `<component>/<version>`, and rewrites the demo home's `github://` packages to it; `tools/ha-check.sh`
 loads the component's blueprints and the demo-home instance into a minimal Home Assistant
-configuration and runs `check_config` in the `homeassistant/home-assistant:2026.9.2` image.
+configuration and runs `check_config` in the `homeassistant/home-assistant:2026.12.2` image.
 
 Dependencies: `uv sync` (Python: jinja2, pyyaml and jsonschema for the tools, pytest and pillow
 for development) and `npm install` (happy-dom, for `npm test`; node 22 or newer).

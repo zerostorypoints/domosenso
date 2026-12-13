@@ -9,7 +9,7 @@ substitutions:
 esphome:
   project:
     name: domosenso.audio-sensor-pdm
-    version: 0.5.0
+    version: 0.6.0
 
 esp32:
   board: esp32-s3-devkitc-1

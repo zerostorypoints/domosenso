@@ -13,4 +13,4 @@ captive_portal:
 improv_serial:
 
 dashboard_import:
-  package_import_url: github://zerostorypoints/domosenso/components/audio-sensor/esphome/audio-sensor-pdm.yaml@audio-sensor/0.5.0
+  package_import_url: github://zerostorypoints/domosenso/components/audio-sensor/esphome/audio-sensor-pdm.yaml@audio-sensor/0.6.0

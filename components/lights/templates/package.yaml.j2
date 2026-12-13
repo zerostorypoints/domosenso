@@ -67,11 +67,9 @@ template:
           {{ expand(state_attr('[[ g ]]', 'entity_id') or [])
              | selectattr('state', 'eq', 'on') | list | count > 0 }}
         level: "{{ state_attr('[[ g ]]', 'brightness') }}"
-        temperature: >-
-          {% set k = state_attr('[[ g ]]', 'color_temp_kelvin') %}
-          {{ (1000000 / k) | round | int if k else none }}
-        min_mireds: "{{ (1000000 / state_attr('[[ g ]]', 'max_color_temp_kelvin') | float(6500)) | round | int }}"
-        max_mireds: "{{ (1000000 / state_attr('[[ g ]]', 'min_color_temp_kelvin') | float(2000)) | round | int }}"
+        temperature_kelvin: "{{ state_attr('[[ g ]]', 'color_temp_kelvin') }}"
+        max_kelvin: "{{ state_attr('[[ g ]]', 'max_color_temp_kelvin') | float(6500) | round | int }}"
+        min_kelvin: "{{ state_attr('[[ g ]]', 'min_color_temp_kelvin') | float(2000) | round | int }}"
         turn_on:
           - action: light.turn_on
             target: {entity_id: [[ g ]]}

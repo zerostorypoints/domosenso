@@ -37,7 +37,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Prepare pinned Home Assistant image
         if: steps.policy.outputs.run == 'true'
-        run: docker pull homeassistant/home-assistant:2026.9.2
+        run: docker pull homeassistant/home-assistant:2026.12.2
       - name: Runtime and actual HA browser acceptance
         if: steps.policy.outputs.run == 'true'
         run: uv run tools/dev_home/ci.py

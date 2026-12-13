@@ -102,6 +102,7 @@ template:
         attributes:
           component: audio-sensor
           area: "Living room"
+          label: "Living room"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.living_room_spl_calibrated', 'on') }}"
       - name: "Kids' room SPL offset"
@@ -113,6 +114,7 @@ template:
         attributes:
           component: audio-sensor
           area: "Kids' room"
+          label: "Kids' room"
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.kids_room_spl_calibrated', 'on') }}"
       # The music sensor, under names that do not depend on the room. Each alias looks up the board
@@ -214,6 +216,9 @@ template:
         attributes:
           component: audio-sensor
           interface: 1
+          # SPEC-080: the selected board's Home Assistant area; the state is its label.
+          area: >-
+            {{ {"Living room": "Living room", "Kids' room": "Kids' room", "—": ""}.get(states("input_select.audio_sensor_music_source"), "Living room") or 'none' }}
           capabilities: >-
             {% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_spectrum", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_spectrum", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_spectrum") %}{% set here = e != '' and expand(e) | count == 1 %}{% set spectrum = here and (states(e) in ['unavailable', 'unknown'] or states(e).split(',') | count == 31) %}{% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_sound_level", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_sound_level", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_sound_level") %}{% set here = e != '' and expand(e) | count == 1 %}{% set level = here and (states(e) in ['unavailable', 'unknown'] or states(e) | is_number) %}{% set e = {"Living room": "select.living_room_audio_sensor_living_room_spectrum_rate", "Kids' room": "select.kids_room_audio_sensor_kids_room_spectrum_rate", "—": ""}.get(states("input_select.audio_sensor_music_source"), "select.living_room_audio_sensor_living_room_spectrum_rate") %}{% set here = e != '' and expand(e) | count == 1 %}{% set options = state_attr(e, 'options') %}{% set rate = here and ((options is none and states(e) in ['unavailable', 'unknown']) or (options is not none and ['eco', 'normal', 'fast'] | reject('in', options) | list | count == 0)) %}{% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_sound_level", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_sound_level", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_sound_level") %}{% set here = e != '' and expand(e) | count == 1 %}{% set calibration = here and (states(e) in ['unavailable', 'unknown'] or states(e) | is_number) %}{% set e = {"Living room": "sensor.living_room_audio_sensor_living_room_mic_gain", "Kids' room": "sensor.kids_room_audio_sensor_kids_room_mic_gain", "—": ""}.get(states("input_select.audio_sensor_music_source"), "sensor.living_room_audio_sensor_living_room_mic_gain") %}{% set here = e != '' and expand(e) | count == 1 %}{% set gain = here %}{{ (['spectrum'] if spectrum else []) + (['level'] if level else []) + (['rate'] if rate else []) + (['calibration'] if calibration else []) + (['gain'] if gain else []) }}
     binary_sensor:

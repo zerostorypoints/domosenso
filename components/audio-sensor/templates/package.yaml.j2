@@ -14,8 +14,8 @@
 [%- set strip_guess = {'light': ('light', 'music_strip'), 'palette': ('select', 'strip_palette'), 'custom_palette': ('text', 'strip_custom_palette'), 'intensity': ('number', 'strip_intensity'), 'mounting': ('select', 'strip_mounting'), 'power_limit': ('number', 'strip_power_limit'), 'current': ('sensor', 'strip_current')} -%]
 [%- set known = ['spectrum', 'level', 'peak', 'fast_level', 'fast_peak', 'live_tracking', 'mic_gain', 'wifi_signal', 'uptime', 'bssid', 'restart', 'load', 'spectrum_rate'] -%]
 [#- A board's ids: the prefix of what this component creates, and the guessed ids of the ESPHome entities when `entities` does not name them (the area slug and the device name slug that Home Assistant builds them from). -#]
-[%- from '_audio-ids.jinja' import to_slug -%]
-[%- macro guess(board, domain, entity_slug) -%][[ domain ]].[[ to_slug(board.area) ]]_[[ to_slug(board.name | default('audio-sensor-' ~ board.room)) ]]_[[ entity_slug ]][%- endmacro -%]
+[%- from '_audio-ids.jinja' import to_slug, device_slug -%]
+[%- macro guess(board, domain, entity_slug) -%][[ domain ]].[[ to_slug(board.area) ]]_[[ device_slug(board) ]]_[[ entity_slug ]][%- endmacro -%]
 [#- A Home Assistant template string literal: double quotes, so an apostrophe in an area ("Kids' room") needs no escape. -#]
 [%- macro jstr(text) -%]"[[ text | replace("\\", "\\\\") | replace('"', '\\"') ]]"[%- endmacro -%]
 [%- set ns = namespace(rooms=[], prefixes=[], music=[], prepared=[]) -%]
@@ -32,6 +32,9 @@
   [%- set prefix = board.id_prefix | default(to_slug(board.room)) -%]
   [%- if 'acoustics' in board -%][[ fail('input sensors[].acoustics was removed: room acoustics is not part of audio-sensor; delete it from the inputs file') ]][%- endif -%]
   [%- if board.room in ns.rooms -%][[ fail('duplicate room: ' ~ board.room) ]][%- endif -%]
+  [#- ESPHome refuses a hostname over 31 characters; say so at render, not at the first compile. -#]
+  [%- set hostname = board.name | default('audio-sensor-' ~ board.room, true) -%]
+  [%- if hostname | length > 31 -%][[ fail('hostname ' ~ hostname ~ ' is ' ~ (hostname | length) ~ ' characters; ESPHome allows 31: shorten room or set name') ]][%- endif -%]
   [%- if prefix in ns.prefixes -%][[ fail('duplicate id_prefix: ' ~ prefix) ]][%- endif -%]
   [%- for key in (board.entities | default({})) -%]
     [%- if key not in known -%][[ fail('unknown entity key: ' ~ key) ]][%- endif -%]
@@ -61,8 +64,11 @@
   [%- set level = (board.entities | default({})).level | default(guess(board, 'sensor', 'sound_level')) -%]
   [%- set ns.rooms = ns.rooms + [board.room] -%]
   [%- set ns.prefixes = ns.prefixes + [prefix] -%]
+  [#- SPEC-080: the board's label names it wherever the area did (the select, the music source, helper names); it defaults to the area. -#]
+  [%- set tag = board.label | default(board.area, true) -%]
+  [%- if tag == '\u2014' -%][[ fail('label cannot be \u2014 (the no-sensor option): ' ~ board.room) ]][%- endif -%]
   [%- set item = {
-    'room': board.room, 'area': board.area, 'prefix': prefix, 'label': board.area ~ ' SPL offset', 'calibrated_label': board.area ~ ' SPL calibrated', 'note_label': board.area ~ ' SPL note',
+    'room': board.room, 'area': board.area, 'tag': tag, 'prefix': prefix, 'label': tag ~ ' SPL offset', 'calibrated_label': tag ~ ' SPL calibrated', 'note_label': tag ~ ' SPL note',
     'spectrum': spectrum, 'level': level,
     'mic_gain': (board.entities | default({})).mic_gain | default(guess(board, 'sensor', 'mic_gain')),
     'spectrum_rate': (board.entities | default({})).spectrum_rate | default(guess(board, 'select', 'spectrum_rate')),
@@ -82,18 +88,18 @@
 [#- The select's boards: the music board first, then the others in input order. The select adds `—` (no sensor): last after a music board, first without one. -#]
 [%- set none_option = '\u2014' -%]
 [%- set ordered = ([source] + (ns.prepared | rejectattr('room', 'equalto', source.room) | list)) if source else ns.prepared -%]
-[%- set seen = namespace(areas=[]) -%]
+[%- set seen = namespace(tags=[]) -%]
 [%- for b in ordered -%]
-  [%- if b.area in seen.areas -%][[ fail('duplicate area: ' ~ b.area) ]][%- endif -%]
-  [%- set seen.areas = seen.areas + [b.area] -%]
+  [%- if b.tag in seen.tags -%][[ fail('duplicate label: ' ~ b.tag ~ ' (set label on each board that shares an area)') ]][%- endif -%]
+  [%- set seen.tags = seen.tags + [b.tag] -%]
 [%- endfor -%]
 [#- SPEC-043: the strip's entities render only when a board has a strip, so a home without one gets the package as before. -#]
 [%- set strips = ns.prepared | selectattr('strip') | list -%]
 [%- set follows = strips | selectattr('strip.follow') | list -%]
 [%- set ambients = strips | selectattr('strip.ambient_light') | list -%]
-[#- A Home Assistant dict literal from the select's area to one field of that board, and the lookup with the select's state. A state that is not an option (`unknown` at a first start, `unavailable` while the helper is missing) reads the `music: true` board; keep that fallback in the lookup. -#]
+[#- A Home Assistant dict literal from the select's option (the board's label) to one field of that board, and the lookup with the select's state. A state that is not an option (`unknown` at a first start, `unavailable` while the helper is missing) reads the `music: true` board; keep that fallback in the lookup. -#]
 [#- `—` maps to "" (no entity), so every alias reads nothing; a state that is no option reads the music board, or "" when there is none. -#]
-[%- macro board_map(field) -%]{[% for b in ordered %][[ jstr(b.area) ]]: [[ jstr(b[field]) ]], [% endfor %][[ jstr(none_option) ]]: ""}[%- endmacro -%]
+[%- macro board_map(field) -%]{[% for b in ordered %][[ jstr(b.tag) ]]: [[ jstr(b[field]) ]], [% endfor %][[ jstr(none_option) ]]: ""}[%- endmacro -%]
 [%- macro fallback(field) -%][[ jstr(source[field]) if source else '""' ]][%- endmacro -%]
 [%- macro lookup(field) -%][[ board_map(field) ]].get(states("input_select.audio_sensor_music_source"), [[ fallback(field) ]])[%- endmacro -%]
 [#- The aliases' availability: a board is selected and its entity has a value. -#]
@@ -148,7 +154,7 @@ input_number:
 [%- for b in ambients %]
   # SPEC-043: the room's light level to the strip's brightness, linear in log lux between dark and bright.
   [[ b.prefix ]]_strip_ambient_dark_lux:
-    name: [[ jstr(b.area ~ ' strip dark at') ]]
+    name: [[ jstr(b.tag ~ ' strip dark at') ]]
     min: 0
     max: 10000
     step: 1
@@ -156,7 +162,7 @@ input_number:
     unit_of_measurement: lx
     icon: mdi:weather-night
   [[ b.prefix ]]_strip_ambient_bright_lux:
-    name: [[ jstr(b.area ~ ' strip bright at') ]]
+    name: [[ jstr(b.tag ~ ' strip bright at') ]]
     min: 0
     max: 10000
     step: 1
@@ -164,14 +170,14 @@ input_number:
     unit_of_measurement: lx
     icon: mdi:weather-sunny
   [[ b.prefix ]]_strip_ambient_min_pct:
-    name: [[ jstr(b.area ~ ' strip brightness in the dark') ]]
+    name: [[ jstr(b.tag ~ ' strip brightness in the dark') ]]
     min: 0
     max: 100
     step: 1
     unit_of_measurement: "%"
     icon: mdi:brightness-4
   [[ b.prefix ]]_strip_ambient_max_pct:
-    name: [[ jstr(b.area ~ ' strip brightness in daylight') ]]
+    name: [[ jstr(b.tag ~ ' strip brightness in daylight') ]]
     min: 0
     max: 100
     step: 1
@@ -180,7 +186,7 @@ input_number:
 [%- endfor %]
 [%- for b in follows %]
   [[ b.prefix ]]_strip_follow_off_delay:
-    name: [[ jstr(b.area ~ ' strip off delay') ]]
+    name: [[ jstr(b.tag ~ ' strip off delay') ]]
     min: 0
     max: 600
     step: 5
@@ -200,13 +206,13 @@ input_boolean:
   # SPEC-043: on, the strip's brightness follows [[ b.strip.ambient_light ]]. No initial: a fresh
   # helper starts off; the README says to turn it on and set the curve.
   [[ b.prefix ]]_strip_ambient:
-    name: [[ jstr(b.area ~ ' strip follows room light') ]]
+    name: [[ jstr(b.tag ~ ' strip follows room light') ]]
     icon: mdi:brightness-auto
 [%- endfor %]
 [%- for b in follows %]
   # SPEC-043: on, the strip turns on while [[ b.strip.follow ]] plays and off after the delay.
   [[ b.prefix ]]_strip_follow_music:
-    name: [[ jstr(b.area ~ ' strip follows music') ]]
+    name: [[ jstr(b.tag ~ ' strip follows music') ]]
     icon: mdi:music-circle
 [%- endfor %]
 [%- if boards %]
@@ -244,7 +250,7 @@ input_select:
       - [[ none_option | yaml ]]
 [%- endif %]
 [%- for b in ordered %]
-      - [[ b.area | yaml ]]
+      - [[ b.tag | yaml ]]
 [%- endfor %]
 [%- if source %]
       - [[ none_option | yaml ]]
@@ -263,7 +269,7 @@ input_select:
 [%- for b in follows %]
   # The style the strip turns on with; keep leaves the light's last effect.
   [[ b.prefix ]]_strip_follow_effect:
-    name: [[ jstr(b.area ~ ' strip follow effect') ]]
+    name: [[ jstr(b.tag ~ ' strip follow effect') ]]
     icon: mdi:led-strip-variant
     options:
       - keep
@@ -299,6 +305,7 @@ template:
         attributes:
           component: audio-sensor
           area: [[ b.area | yaml ]]
+          label: [[ b.tag | yaml ]]
           # room-meter-card drops its "estimated" note while this is true.
           calibrated: "{{ is_state('input_boolean.[[ b.prefix ]]_spl_calibrated', 'on') }}"
 [%- endfor %]
@@ -402,10 +409,13 @@ template:
         default_entity_id: sensor.music_source
         icon: mdi:microphone-message
         state: >-
-          {{ [[ lookup('area') ]] or 'none' }}
+          {{ [[ lookup('tag') ]] or 'none' }}
         attributes:
           component: audio-sensor
           interface: 1
+          # SPEC-080: the selected board's Home Assistant area; the state is its label.
+          area: >-
+            {{ [[ lookup('area') ]] or 'none' }}
           capabilities: >-
             [[ ability('spectrum') ]][[ ability('level') ]][[ ability('rate') ]][[ ability('calibration') ]][[ ability('gain') ]][% if strips %][[ ability('strip') ]][% endif %]{{ (['spectrum'] if spectrum else []) + (['level'] if level else []) + (['rate'] if rate else []) + (['calibration'] if calibration else []) + (['gain'] if gain else [])[% if strips %] + (['strip'] if strip else [])[% endif %] }}
     binary_sensor:
@@ -515,7 +525,7 @@ script:
              and states('input_text.audio_sensor_calibration_note') not in ['unavailable', 'unknown'] }}
       - variables:
           board: >-
-            {{ {[% for b in ordered %][[ jstr(b.area) ]]: [[ jstr(b.prefix) ]], [% endfor %][[ jstr(none_option) ]]: ""}.get(states("input_select.audio_sensor_music_source"), [[ jstr(source.prefix) if source else '""' ]]) }}
+            {{ {[% for b in ordered %][[ jstr(b.tag) ]]: [[ jstr(b.prefix) ]], [% endfor %][[ jstr(none_option) ]]: ""}.get(states("input_select.audio_sensor_music_source"), [[ jstr(source.prefix) if source else '""' ]]) }}
       # No board selected (`—`, or no music board): nothing to apply the measurement to.
       - condition: template
         value_template: "{{ board != '' }}"
@@ -651,7 +661,7 @@ automation:
   # SPEC-043: the strip follows [[ b.strip.follow ]]. Restart mode: playing again during the delay
   # cancels the turn-off. Attribute changes (a player's position) do not trigger (`to: null`).
   - id: [[ b.prefix ]]_strip_follow_music
-    alias: [[ jstr(b.area ~ ' strip follows the music') ]]
+    alias: [[ jstr(b.tag ~ ' strip follows the music') ]]
     description: Turn the music strip on while the music plays and off after the delay.
     mode: restart
     triggers:
@@ -694,7 +704,7 @@ automation:
   # every reading (a dusk moves in small steps) and when the strip turns on, set only when the curve's
   # brightness is 2 points or more from the light's, at most every 10 s (single mode and the delay).
   - id: [[ b.prefix ]]_strip_ambient
-    alias: [[ jstr(b.area ~ ' strip brightness follows the room') ]]
+    alias: [[ jstr(b.tag ~ ' strip brightness follows the room') ]]
     description: Set the music strip's brightness from the room's light level.
     mode: single
     max_exceeded: silent
