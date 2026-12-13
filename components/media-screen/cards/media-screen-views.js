@@ -151,11 +151,11 @@ export function viewStyle(g) {
 .modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; }
 .modes-panel .note.calm { color: var(--ink3); }
 .modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); }
-/* the ringing bar and the poor-fit line keep their slots when they go (an empty .slot), so nothing below
-   them moves; no small words (the owner: unreadable from the sofa) */
+/* the ringing bar keeps its slot when it goes (an empty .slot), so nothing below it moves; no small
+   words (the owner: unreadable from the sofa) */
 .modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(28)}px; margin-top: ${s(12)}px; }
-.modes-panel .poor, .modes-panel .slot.s-say { height: ${s(56)}px; margin-top: ${s(8)}px; font-size: ${s(44)}px; line-height: 1.25;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a poor fit on the list's top line, left of the dB, in readable type */
+.modes-panel .active .cap .poor { font-size: ${s(40)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .modes-panel .ring .bar { display: block; height: ${s(10)}px; margin-top: ${s(9)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
 .modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
 .modes-panel .poor { color: var(--ink2); }
@@ -163,10 +163,10 @@ export function viewStyle(g) {
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
-/* its top line (with the dB) at a fixed place above the axis, room for 4 rows under it: 1 to 4 rows
-   and whatever is said above never move it (cap 72 + 4 × (40 + 6) = 256, 140 over the panel's foot:
-   the axis takes 96, so a full list ends 44 above the tallest tick) */
-.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(140 + 256)}px); }
+/* its top line (with the dB) at a fixed place, room for 4 rows under it: 1 to 4 rows and whatever is
+   said above never move it. Midway between the head (with the ringing bar, 140) and the axis (96 at the
+   foot): the owner, 2026-12-13. Cap 72 + 4 × (40 + 6) = 256, its top 168 + 256 = 424 over the foot. */
+.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(168 + 256)}px); }
 .modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(72)}px; font-size: ${s(30)}px; color: var(--ink3); }
 .modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
 .modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
@@ -540,16 +540,15 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
     const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
     rows.push(`<div class="ring"><span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
   } else if (lead) rows.push(`<div class="slot s-ring"></div>`);
-  // One line under it, said only when it matters: a poor fit (the plan may be wrong), in readable type.
-  if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
-  else if (lead) rows.push(`<div class="slot s-say"></div>`);
   // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
   // fine fit by note and frequency; each bar its activity against the top's.
   const top = (detail?.top ?? []).filter((e) => Number.isFinite(e.f));
   // The room's level (the owner: the view needs its dB) on the list's top line, right: pinned with the
   // list, so it never moves either.
   const lvl = Number.isFinite(levelDb) ? `<span class="lvl">${fmt(levelDb)}<small> dB</small></span>` : "";
-  if (!top.length && lvl) rows.push(`<div class="active"><div class="cap"><span></span>${lvl}</div></div>`);
+  // A poor fit (the plan may be wrong) on the same top line, left, in readable type: said only then.
+  const poor = lead && detail.poorFit ? `<span class="poor">${k("poor_fit")}</span>` : "<span></span>";
+  if (!top.length && (lvl || lead && detail.poorFit)) rows.push(`<div class="active"><div class="cap">${poor}${lvl}</div></div>`);
   if (top.length) {
     const row = (e) => {
       const lab = e.note ? `<span class="n">${esc(e.note)}</span> ${fixed(e.f, 1, decimal)} Hz` : `${thirdHz(e.third ?? e.f, decimal)} Hz`;
@@ -560,7 +559,7 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
     // Low to high, always: the order is the axis's; which is most active the bars say.
     const byF = [...top].sort((a, b) => a.f - b.f);
     // No caption over the list (the owner: fewer small words, unreadable from the sofa); the bars say it.
-    rows.push(`<div class="active"><div class="cap"><span></span>${lvl}</div>${byF.map(row).join("")}</div>`);
+    rows.push(`<div class="active"><div class="cap">${poor}${lvl}</div>${byF.map(row).join("")}</div>`);
   }
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;

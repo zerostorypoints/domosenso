@@ -132,7 +132,7 @@ speakers' wall on the left. Left, readable from 2–3 m:
   shortens; the decay marked "estimated" or "measured";
 - "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
 - no small words (the owner, 2026-12-13: unreadable from the sofa): the ringing is its bar alone, the
-  places sentence and "the room's nth tone" are gone, a poor fit is said at 44 px; the plan's own
+  places sentence and "the room's nth tone" are gone, a poor fit is said at 40 px on the list's top line, left of the dB; the list sits midway between the head and the axis; the plan's own
   legend is off on the screen (`legend: false`, a host's option of the floor plan card).
 - no caption over the list (the owner, 2026-12-13: fewer small words, they cannot be read from the
   sofa); its top line holds the room's level in dB alone.

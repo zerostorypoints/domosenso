@@ -170,19 +170,21 @@ test("the most active tones are listed low to high; each bar's colour deepens wi
 
 test("nothing moves when a line comes or goes: the list's top line (with the dB) at a fixed place, empty slots kept", () => {
   // The owner, 2026-12-13: the sentence pushed the ringing bar down and the dB moved with the list's length.
-  assert.match(viewStyle({ width: 1920, height: 720 }), /\.modes-panel \.active \{[^}]*position: absolute;[^}]*top: calc\(100% - 396px\)/);
+  assert.match(viewStyle({ width: 1920, height: 720 }), /\.modes-panel \.active \{[^}]*position: absolute;[^}]*top: calc\(100% - 424px\)/);
   const rows = (n) => Array.from({ length: n }, (_, i) => ({ f: 40 + 20 * i, third: 40 + 20 * i, note: null, index: null, share: 1 - i / 5, lead: !i }));
   for (const n of [1, 4]) assert.ok(panel({ ...THIRDS, top: rows(n) }, "en", ".").querySelector(".active .cap"), String(n));
-  // Ringing gone, a good fit: their slots stay, so the lines below them never move up.
+  // Ringing gone: its slot stays, so nothing below it moves up.
   const bare = panel({ ...THIRDS, lead: { ...THIRDS.lead, left: 0 } }, "en", ".");
   assert.equal(bare.querySelector(".ring"), null);
-  assert.equal(bare.querySelector(".poor"), null);
-  assert.equal(bare.querySelectorAll(".slot").length, 2);
+  assert.equal(bare.querySelectorAll(".slot").length, 1);
+  // A poor fit is said on the list's top line, left of the dB: it never pushes anything.
+  const poor = panel({ ...THIRDS, poorFit: true }, "en", ".");
+  assert.ok(poor.querySelector(".active .cap .poor"));
   const css = viewStyle({ width: 1920, height: 720 });
   assert.match(css, /\.modes-panel \.head \{[^}]*height: 100px;[^}]*white-space: nowrap/);
   assert.match(css, /\.modes-panel \.ring, \.modes-panel \.slot\.s-ring \{[^}]*height: 28px/);
-  // The one line left (a poor fit) in readable type: 44 px, not the 34 px the sofa could not read.
-  assert.match(css, /\.modes-panel \.poor, \.modes-panel \.slot\.s-say \{[^}]*height: 56px;[^}]*font-size: 44px/);
+  // The one line left (a poor fit) in readable type: 40 px, not the 34 px the sofa could not read.
+  assert.match(css, /\.modes-panel \.active \.cap \.poor \{[^}]*font-size: 40px/);
 });
 
 test("ticks span 12 dB: 6 dB under the most active is about half-way, 12 dB or more a stub", () => {
