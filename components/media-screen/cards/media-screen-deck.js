@@ -26,9 +26,10 @@ import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
-import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
+import { genreTotals } from "./lib/genres.js";
+import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
+import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -37,10 +38,10 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
-const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone" };
+const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
@@ -49,7 +50,35 @@ const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorp
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
 const SWIPE_PX = 120;
 const COLOURS = ["field", "tint", "fill", "ink", "ink2", "ink3", "surface"];
+
+// The floor plan's Live map scheme from the screen's palette (SPEC-067 Amendment 3): the accent is the
+// notes' high end, the cover's second colour their low end, or the quiet text when the cover has one hue.
+export function liveColours(c) {
+  return { ink: c.ink, ink2: c.ink2, ink3: c.ink3, high: c.tint, low: c.fill && c.fill !== c.tint ? c.fill : c.ink3,
+    fill: c.fill ?? c.tint, fill_alpha: c.fillAlpha ?? 0.14, field: c.field };
+}
 const known = (v) => v !== undefined && v !== null && !["unknown", "unavailable", ""].includes(String(v));
+
+// A pale panel (the owner, 2026-12-13): colour_saturation and colour_contrast in %, as one CSS filter on
+// the whole deck, the cover included; nothing at 100 or unset.
+function boost(c) {
+  const sat = Number(c.colour_saturation ?? 100), con = Number(c.colour_contrast ?? 100);
+  if (!(sat > 0 && con > 0) || (sat === 100 && con === 100)) return "";
+  return ` filter: saturate(${sat / 100}) contrast(${con / 100});`;
+}
+
+// Washed-out midtones (the owner, 2026-12-13): colour_gamma in % as the exponent of a tone curve on R, G
+// and B (an SVG filter in the shadow root, on .deck); black and white stay. Nothing at 100 or unset.
+function toneExponent(c) {
+  const g = Number(c.colour_gamma ?? 100);
+  return g > 0 && g !== 100 ? g / 100 : null;
+}
+function toneFilter(c) {
+  const e = toneExponent(c);
+  if (!e) return "";
+  const fn = (ch) => `<feFunc${ch} type="gamma" amplitude="1" exponent="${e}" offset="0"/>`;
+  return `<svg width="0" height="0" style="position:absolute"><filter id="ms-tone" color-interpolation-filters="sRGB"><feComponentTransfer>${fn("R")}${fn("G")}${fn("B")}</feComponentTransfer></filter></svg>`;
+}
 
 class MediaScreenDeck extends HTMLElement {
   setConfig(config) {
@@ -93,8 +122,8 @@ class MediaScreenDeck extends HTMLElement {
   _build() {
     const g = this._geo, c = this._cfg;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-    root.innerHTML = `<style>:host { display: block; } * { box-sizing: border-box; }
-.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none; }
+    root.innerHTML = `<style>:host { display: block;${boost(c)} } * { box-sizing: border-box; }
+.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none;${toneExponent(c) ? " filter: url(#ms-tone);" : ""} }
 .np { position: absolute; inset: 0; transition: opacity 1.2s ease; }
 .np.off { opacity: 0; }
 .over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -106,12 +135,12 @@ class MediaScreenDeck extends HTMLElement {
 .light .corner { background: radial-gradient(ellipse ${Math.round(1100 * g.height / 720)}px ${Math.round(820 * g.height / 720)}px at 0 0, #fff 0%, rgba(255,255,255,0.55) 35%, rgba(255,255,255,0) 100%); }
 .light .grain { mix-blend-mode: multiply; filter: invert(1); }
 ${viewStyle(g)}</style>
-<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
+${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
     this._root = root.querySelector(".deck");
     this._card = document.createElement("media-screen-card");
     this._card.setConfig(c);
     root.querySelector(".np").appendChild(this._card);
-    this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), vinyl: new VinylView(this) };
+    this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), genres: new GenresView(this), vinyl: new VinylView(this) };
     if (c.floorplan_area) this._views.sound_map = new SoundMapView(this);
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
@@ -133,10 +162,14 @@ ${viewStyle(g)}</style>
   }
 
   // The views use the palette the now playing card has harvested from the cover (or the fixed look).
+  _palette() {
+    return this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black", scheme: this._scheme() });
+  }
+
   _syncColours() {
     const p = this._cfg.prefix;
     const scheme = this._scheme();
-    const colours = this._card?._colours || harvest([{ ...toLch("#4a4a4a"), w: 1 }], { style: "black", scheme });
+    const colours = this._palette();
     this._root.classList.toggle("light", scheme === "light");
     const s = this._root.style;
     for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
@@ -166,7 +199,7 @@ ${viewStyle(g)}</style>
       || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
     this._card.side = side;   // now playing shows the side too (in Record, on the disc)
-    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap() };
+    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap(), genres: false };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -176,8 +209,11 @@ ${viewStyle(g)}</style>
       genre: known(this._value(`sensor.${c.prefix}_genre`)) && this._state(`sensor.${c.prefix}_genre`)?.attributes?.album === tr.album
         ? this._value(`sensor.${c.prefix}_genre`) : "",
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
+      // the hours per genre (genre_lookup), as MusicBrainz names them
+      genres: genreTotals(this._state(`sensor.${c.prefix}_genre_hours`)?.attributes, new Date(now)),
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
+    this._ctx.genres = d.genres.allCount > 0;
     if (this._views.sound_map) Object.assign(d, this._soundMapData(this._num(c.room_level_sensor) ?? levelDb, now));
     for (const v of Object.values(this._views)) v.update(d);
     this._refresh();
@@ -196,6 +232,8 @@ ${viewStyle(g)}</style>
     config.sound_live = this._value(`input_boolean.${p}_sound_live`) === "on";
     // The plan's diverging maps: berlin on the dark screen, RdBu on the light one.
     config.theme = this._scheme();
+    // The Live map in the screen's own colours (SPEC-067 Amendment 3): a new cover sets them again.
+    if (config.sound_map === "live") config.sound_colors = liveColours(this._palette());
     return config;
   }
 
@@ -224,7 +262,8 @@ ${viewStyle(g)}</style>
       this._samples.push({ t: now, db: levelDb });
       while (this._samples.length && this._samples[0].t < now - FIGURES_MS) this._samples.shift();
     }
-    const live = this._value(`input_boolean.${p}_sound_live`) === "on";
+    const live = this._value(`input_boolean.${p}_sound_live`) === "on"
+      || SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] === "live";
     this._spec.setWindow(live ? 1000 : 10000);
     const state = this._state(c.spectrum_sensor);
     if (state && state !== this._specState) {
@@ -268,13 +307,23 @@ ${viewStyle(g)}</style>
     return availableViews(this._ctx, enabled);
   }
 
+  _chosen() { return VIEW_OPTIONS[this._value(`input_select.${this._cfg.prefix}_view`)] || "now_playing"; }
+
+  // Rotation and the views it walks: the helpers, or with nothing playing the idle round (lib/rotation.js).
+  _turn() {
+    return idleRotation({
+      rotation: this._value(`input_boolean.${this._cfg.prefix}_rotation`) === "on",
+      chosen: this._chosen(), playing: this._ctx.playing, available: this._available(),
+    });
+  }
+
   /** The next (1) or previous (-1) view. With rotation it moves and restarts the clock; without, it
    * sets the view helper (shown at once, the helper following). */
   swipe(dir) {
     if (!this._built || !this._ctx) return;
-    const p = this._cfg.prefix, next = stepView(this._available(), this._current, dir);
+    const p = this._cfg.prefix, turn = this._turn(), next = stepView(turn.available, this._current, dir);
     this._current = next; this._since = Date.now();
-    if (this._value(`input_boolean.${p}_rotation`) !== "on") {
+    if (!turn.rotation) {
       this._held = { view: next, until: Date.now() + 8000 };
       this._hass?.callService?.("input_select", "select_option", { entity_id: `input_select.${p}_view`, option: OPTION_OF[next] });
     }
@@ -285,11 +334,10 @@ ${viewStyle(g)}</style>
   _refresh() {
     if (!this._built || !this._ctx) return;
     const p = this._cfg.prefix;
-    const available = this._available();
+    const { rotation, available } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({
-      rotation: this._value(`input_boolean.${p}_rotation`) === "on",
-      chosen: VIEW_OPTIONS[this._value(`input_select.${p}_view`)] || "now_playing",
+      rotation, chosen: this._chosen(),
       current: this._current, available, elapsedMs: Date.now() - this._since, periodMs: period,
     });
     const held = this._held && Date.now() < this._held.until && available.includes(this._held.view) ? this._held.view : null;

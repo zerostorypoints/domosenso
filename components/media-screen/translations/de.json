@@ -48,6 +48,7 @@
       },
       "lyrics_looking": "Suche den Songtext",
       "lyrics_none": "Kein Songtext zu diesem Titel gefunden",
+      "lyrics_untimed": "Text ohne Zeitmarken: ungefähr hier",
       "lyrics_instrumental": "Instrumental",
       "other": "Andere",
       "genre": "{genre}, laut MusicBrainz",
@@ -61,13 +62,20 @@
           "effect": "Raumeinfluss",
           "bass": "Bass",
           "band": "Oktavband",
-          "tone": "Klang"
+          "tone": "Klang",
+          "live": "Live"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
         }
+      },
+      "genres": {
+        "week": "Genres diese Woche",
+        "in_all": "Genres insgesamt",
+        "all": "Insgesamt: {n} Genres, {h} h",
+        "other": "Andere ({n})"
       }
     },
     "side_minutes": "{n} min in die Seite",
