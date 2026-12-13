@@ -3,6 +3,7 @@
 #ifdef USE_ESP32
 
 #include "bass_frame.h"
+#include "board_type.h"
 #include "clock_fit.h"
 #include "decay_fit.h"
 #include "decay_frame.h"
@@ -73,9 +74,15 @@ class AudioSpectrumComponent : public Component {
   void set_clipping_sensor(sensor::Sensor *sensor) { this->clipping_sensor_ = sensor; }
   // The home's SPL offset (a `homeassistant` sensor of input_number.<id_prefix>_spl_offset): type 4
   // and the level sensors are dB SPL by it; unknown (Home Assistant not connected yet) is 0.
+  // An unavailable input_number keeps the last finite offset: the levels must not drop to dBFS.
   void set_spl_offset_source(sensor::Sensor *source) {
-    source->add_on_state_callback([this](float value) { this->spl_offset_.store(value); });
+    source->add_on_state_callback(
+        [this](float value) { this->spl_offset_.store(bands::spl_offset_update(this->spl_offset_.load(), value)); });
   }
+  // The board's microphone, from its package (codegen): the IM73D122 (PDM) board measures 16 Hz-
+  // 16 kHz and sends type 2; any other covers 31.5 Hz-8 kHz and sends no type 2 (SPEC-082
+  // Amendment 3). Before setup().
+  void set_microphone(bands::Microphone mic) { this->range_ = bands::board_range(mic); }
   // From the Spectrum rate select's lambda; the frames gathered so far are dropped, so the first
   // publish after a change is not a mix of both rates.
   void set_profile(const bands::Profile &profile);
@@ -129,6 +136,8 @@ class AudioSpectrumComponent : public Component {
   sensor::Sensor *clipping_sensor_{nullptr};
   std::atomic<float> spl_offset_{NAN};
 
+  bands::BoardRange range_{bands::board_range(bands::Microphone::OTHER)};
+
   // The live path. loop() brings ESP-NOW up and re-adds the peer after a roam; the worker sends.
   std::array<uint8_t, 6> live_gateway_{};
   bool live_enabled_{false};
@@ -176,8 +185,9 @@ class AudioSpectrumComponent : public Component {
   double fine_ms_[bands::NUM_BANDS]{};
   uint64_t feed_us_{0};           // the decimator's and the envelopes' time since the last frame
 
-  // Blind decay (type 3), the worker's own; PSRAM. Runs with a gateway or a reverberation sensor;
-  // the per-bin detector only with a gateway (its events go nowhere else).
+  // Blind decay (type 3), the worker's own; PSRAM. Runs with a gateway or a reverberation sensor,
+  // the octaves of range_; the per-bin detector only with a gateway on a board that sends type 2
+  // (its events go nowhere else).
   bool decay_enabled_{false};
   bands::OctaveEnvelopes *envelopes_{nullptr};
   bands::DecayDetector *decay_{nullptr};
@@ -255,8 +265,9 @@ class AudioSpectrumComponent : public Component {
   char bands_json_[256]{};
   float bands_t20_[bands::DECAY_OCTAVES]{};
   float bands_edt_[bands::DECAY_OCTAVES]{};
-  float bands_t20_published_[bands::DECAY_OCTAVES]{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
-  float bands_edt_published_[bands::DECAY_OCTAVES]{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
+  float bands_t20_published_[bands::DECAY_OCTAVES]{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
+  float bands_edt_published_[bands::DECAY_OCTAVES]{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
+  static_assert(bands::DECAY_OCTAVES == 11, "one NAN per octave above");
 };
 
 }  // namespace esphome::audio_spectrum

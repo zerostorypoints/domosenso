@@ -34,14 +34,14 @@
     "entities": {
       "spectrum_fine": "Widmo dokładne: 31 poziomów tercjowych w dBFS raz na sekundę; 20-160 Hz z dokładniejszej ścieżki o prążkach 1,46 Hz. Niezapisywane w historii.",
       "reverberation": "Pogłos: sekundy, mediana T20 ostatnich 20 wybrzmień znalezionych przez płytkę w muzyce przy 500 Hz i 1 kHz.",
-      "reverberation_bands": "Pogłos w pasmach: T20, EDT i liczba wybrzmień dla każdej oktawy od 31,5 Hz do 8 kHz, jako JSON. Niezapisywane w historii.",
+      "reverberation_bands": "Pogłos w pasmach: T20, EDT i liczba wybrzmień dla każdej oktawy od 16 Hz do 16 kHz, jako JSON (16 Hz i 16 kHz tylko na płytce z IM73D122, na innych null). Niezapisywane w historii.",
       "c_peak": "Szczyt C: największa próbka z korekcją C z ostatnich 10 s, w dB SPL.",
       "crest": "Crest: szczyt C ponad poziomem z korekcją C z tych samych 10 s, w dB; jak dynamiczny jest dźwięk.",
       "loudness": "Głośność: największa chwilowa głośność (BS.1770, korekcja K, 400 ms) z ostatnich 10 s, w dB SPL.",
       "background": "Tło: L90, poziom, który pokój przekracza przez 90 % ostatniej minuty, w dB SPL.",
       "hum": "Przydźwięk: najgłośniejszy z prążków 50, 100 i 150 Hz ponad sąsiadami, w dB; bez przydźwięku sieci blisko 0.",
       "clipping": "Przesterowanie: próbki na pełnej skali w ostatnich 10 s; powyżej 0 mikrofon jest przesterowany.",
-      "live_frames_sent": "Wysłane ramki na żywo: ramki wszystkich typów kolejkowane na sekundę do bramki na żywo, około 35 (diagnostyka)."
+      "live_frames_sent": "Wysłane ramki na żywo: ramki wszystkich typów kolejkowane na sekundę do bramki na żywo, około 35, na płytce z ES8311 około 24 (diagnostyka)."
     },
     "inputs": {
       "live_gateway": "Adres MAC bramki live-sound (aa:bb:cc:dd:ee:ff). Z nim płytka wysyła też każdą ramkę przez ESP-NOW wprost do ekranów; bez niego nic nie jest wysyłane."

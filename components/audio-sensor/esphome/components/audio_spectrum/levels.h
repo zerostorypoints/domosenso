@@ -180,7 +180,7 @@ class Hum {
   }
 
   // dB above the neighbours per harmonic, of the frames since the last take; false without one.
-  // NaN for a harmonic whose bins are all silent.
+  // NaN for a harmonic whose bins, or whose neighbours, are all silent.
   bool take(float out[HARMONICS]) {
     if (this->frames_ == 0) return false;
     for (int h = 0; h < HARMONICS; h++) {
@@ -190,7 +190,9 @@ class Hum {
       if (!(peak > 0.0f)) {
         out[h] = NAN;
       } else {
-        out[h] = noise > 0.0f ? 10.0f * std::log10(peak / noise) : INFINITY;
+        // Silent neighbours give no ratio: no value, not +inf (which the frame would clamp to
+        // 3276.7 dB and Home Assistant would record).
+        out[h] = noise > 0.0f ? 10.0f * std::log10(peak / noise) : NAN;
       }
     }
     std::memset(this->acc_, 0, sizeof(this->acc_));
@@ -212,6 +214,10 @@ struct LevelsValues {
   uint32_t clips{0};
   float spl_offset{0};
 };
+
+// The SPL offset's next value from Home Assistant: a non-finite one (the input_number unavailable,
+// Home Assistant restarting) keeps the last finite one, so the levels do not drop to dBFS.
+inline float spl_offset_update(float last, float value) { return std::isfinite(value) ? value : last; }
 
 // offset: the home's SPL offset; NaN (not known yet) applies 0, and the frame says so.
 inline LevelsValues levels_values(const LevelsSecond &s, const float hum[3], float offset) {

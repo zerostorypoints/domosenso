@@ -216,10 +216,10 @@ provides:                                 # contract surface; placeholders in <>
     # SPEC-082 section 1a and Amendment 3, SPEC-084: additive (new), stable once released.
     - {entity_key: spectrum_fine, owner: esphome, stability: additive-only,
        state: "31 comma-separated third-octave levels in dBFS, every 1 s, the mean of that second; 20-160 Hz from the 1.46 Hz fine path; excluded from the recorder"}
-    - {entity_key: live_frames_sent, owner: esphome, stability: additive-only, note: "only with live_gateway; live frames of all types queued for ESP-NOW per second (about 35), each minute; diagnostic"}
+    - {entity_key: live_frames_sent, owner: esphome, stability: additive-only, note: "only with live_gateway; live frames of all types queued for ESP-NOW per second (about 35; about 24 on an ES8311 board, no type 2), each minute; diagnostic"}
     - {entity_key: reverberation, owner: esphome, stability: additive-only, note: "s; the median T20 of the last 20 decays at 500 Hz and 1 kHz; on a change of 0.02 s, at most once a minute"}
     - {entity_key: reverberation_bands, owner: esphome, stability: additive-only,
-       state: "JSON under 255 characters, {\"t20\":[9],\"edt\":[9],\"n\":[9]}, octaves 31.5 Hz-8 kHz, seconds with two decimals or null, n events counted; excluded from the recorder"}
+       state: "JSON under 255 characters, {\"t20\":[11],\"edt\":[11],\"n\":[11]}, octaves 16 Hz-16 kHz, seconds with two decimals or null, n events counted; null throughout for an octave the board does not cover (the IM73D122 board covers all, others 31.5 Hz-8 kHz); excluded from the recorder"}
     - {entity_key: c_peak, owner: esphome, stability: additive-only, note: "dB SPL (dBFS + the board's SPL offset), every 10 s: the 10 s maximum of LCpeak"}
     - {entity_key: crest, owner: esphome, stability: additive-only, note: "dB, every 10 s: C peak over the 10 s LCeq"}
     - {entity_key: loudness, owner: esphome, stability: additive-only, note: "dB SPL, every 10 s: the largest momentary loudness (BS.1770 K weighting, 400 ms, -0.691 dB, not LUFS)"}

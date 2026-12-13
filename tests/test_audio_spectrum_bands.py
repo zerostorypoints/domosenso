@@ -70,13 +70,14 @@ def test_bass_frame(tmp_path):
     assert len(frames) == 3
     for f in frames:
         raw = bytes.fromhex(f["hex"])
-        assert len(raw) == 369 and raw[:4] == b"DS\x01\x02"
-        assert f["bins"] == 170 and len(f["mag"]) == 170 and len(f["phase"]) == 170
+        assert len(raw) == 439 and raw[:4] == b"DS\x01\x02"
+        assert raw[28] == 205
+        assert f["bins"] == 205 and len(f["mag"]) == 205 and len(f["phase"]) == 205
         assert int.from_bytes(raw[19:27], "little") == f["window_tsf_us"]
         assert int.from_bytes(raw[27:28], "little", signed=True) == f["ref_dbfs"]
-        for i in range(170):
+        for i in range(205):
             assert f["mag"][i] == raw[29 + i] / 2
-            assert abs(f["phase"][i] - int.from_bytes(raw[199 + i:200 + i], "little", signed=True) * 2 * math.pi / 256) < 1e-12
+            assert abs(f["phase"][i] - int.from_bytes(raw[234 + i:235 + i], "little", signed=True) * 2 * math.pi / 256) < 1e-12
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
@@ -100,6 +101,8 @@ def test_decay_fit(tmp_path):
         assert raw[34] == f["range_db"]
     assert [f["kind"] for f in frames] == [0, 0, 1]
     assert frames[1]["t20_ms"] == 0 and frames[1]["grid"] == -1 and frames[1]["start_tsf_us"] == 0
+    # Octave index 0-10 is 16 Hz-16 kHz (6 = 1 kHz); bins run 1-205 (SPEC-082 Amendment 3).
+    assert [f["index"] for f in frames] == [6, 0, 205]
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")

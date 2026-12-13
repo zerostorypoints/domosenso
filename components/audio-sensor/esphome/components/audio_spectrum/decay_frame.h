@@ -1,7 +1,7 @@
 #pragma once
 // Type 3, a decay the board found in the music (SPEC-082 Amendment 3). Std only, so the host test
 // builds it unchanged. Payload, little endian after the 19-byte header (16 bytes): u8 kind (0
-// octave, 1 type-2 bin), u8 index (octave 0-8, 31.5 Hz-8 kHz, or bin 1-170), u64 start_tsf_us,
+// octave, 1 type-2 bin), u8 index (octave 0-10, 16 Hz-16 kHz, or bin 1-205), u64 start_tsf_us,
 // u16 edt_ms, u16 t20_ms (0 = absent), u8 r2 x 255, u8 range_db.
 #include <cmath>
 #include <cstddef>
@@ -18,7 +18,7 @@ constexpr uint8_t DECAY_KIND_OCTAVE = 0;
 constexpr uint8_t DECAY_KIND_BIN = 1;  // coarse: 85 ms steps of type 2's 683 ms windows
 
 struct DecayEvent {
-  int16_t band_or_bin{0};  // octave 0-8, or bin 1-170 (kind says which)
+  int16_t band_or_bin{0};  // octave 0-10, or bin 1-205 (kind says which)
   uint8_t kind{DECAY_KIND_OCTAVE};
   int64_t start_tsf{0};    // TSF µs of the fall's start; 0 without a clock
   float edt{0};            // s to -60 dB, from the 0 to -10 dB fit

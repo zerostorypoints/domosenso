@@ -473,7 +473,25 @@ static void bench() {
               std::chrono::duration<double, std::micro>(t2 - t1).count() / 1200.0, sec.laeq);
 }
 
+// Task 3c review minors: an unavailable offset must not drop the levels to dBFS (a 100 dB dip in the
+// history), and a harmonic over silent neighbours has no ratio.
+static void test_robustness() {
+  CHECK(std::isnan(spl_offset_update(NAN, NAN)));          // nothing known yet
+  CHECK(spl_offset_update(NAN, 98.5f) == 98.5f);
+  CHECK(spl_offset_update(98.5f, NAN) == 98.5f);           // Home Assistant unavailable: keep it
+  CHECK(spl_offset_update(98.5f, INFINITY) == 98.5f);
+  CHECK(spl_offset_update(98.5f, 97.0f) == 97.0f);
+  Hum hum;
+  std::vector<float> power(Hum::TOP_BIN + 1, 0.0f);
+  for (int h = 0; h < Hum::HARMONICS; h++) power[Hum::bin(h)] = 5.0f;  // a peak, no neighbour noise
+  hum.add_frame(power.data());
+  float out[3];
+  CHECK(hum.take(out));
+  for (int h = 0; h < Hum::HARMONICS; h++) CHECK(std::isnan(out[h]));
+}
+
 int main(int argc, char **argv) {
+  test_robustness();
   test_a_and_c_weighting();
   test_k_weighting();
   test_levels_of_a_sine();

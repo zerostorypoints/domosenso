@@ -1,10 +1,12 @@
 import esphome.codegen as cg
 from esphome.components import esp32, microphone, sensor, text_sensor
 import esphome.config_validation as cv
+from esphome.core import CORE
 from esphome.const import (
     CONF_ID,
     CONF_MICROPHONE,
     CONF_NAME,
+    CONF_PLATFORM,
     DEVICE_CLASS_SOUND_PRESSURE,
     ENTITY_CATEGORY_DIAGNOSTIC,
     PLATFORM_ESP32,
@@ -55,6 +57,22 @@ OCTAVE_LABELS = [
     "8 kHz",
     "16 kHz",
 ]
+
+# What the board measures follows from its microphone (SPEC-082 Amendment 3), no option: the
+# catalog's one PDM board (audio-sensor-pdm.yaml) carries the IM73D122, the full range and type 2;
+# every other microphone (the ES8311 boards) octaves 31.5 Hz-8 kHz and no type 2 (board_type.h).
+MICROPHONE_IM73D122 = cg.RawExpression("::audio_spectrum::Microphone::IM73D122")
+MICROPHONE_OTHER = cg.RawExpression("::audio_spectrum::Microphone::OTHER")
+
+
+def _microphone_kind(mic_id):
+    for conf in CORE.config.get("microphone", []):
+        if conf[CONF_ID].id == mic_id.id:
+            if conf.get(CONF_PLATFORM) == "i2s_audio" and conf.get("pdm"):
+                return MICROPHONE_IM73D122
+            return MICROPHONE_OTHER
+    return MICROPHONE_OTHER
+
 
 # Spelled out from the global namespace: spectrum_bands.h keeps its maths in a top-level
 # audio_spectrum namespace (no ESPHome, for the host test), and main.cpp's `using namespace esphome`
@@ -163,8 +181,9 @@ CONFIG_SCHEMA = cv.All(
             ),
             # SPEC-082 Amendment 3, type 3 (blind decay): the median T20 of the last 20 decays at
             # 500 Hz and 1 kHz; Reverberation bands (ESPHome entities carry no attributes) the
-            # per-octave view as JSON, {"t20":[9],"edt":[9],"n":[9]}, 31.5 Hz-8 kHz in order, null
-            # without a value. Both published on a change of 0.02 s, at most once a minute.
+            # per-octave view as JSON, {"t20":[11],"edt":[11],"n":[11]}, 16 Hz-16 kHz in order, null
+            # without a value or for an octave the board's microphone does not cover. Both published
+            # on a change of 0.02 s, at most once a minute.
             cv.Optional(CONF_REVERBERATION): sensor.sensor_schema(
                 unit_of_measurement=UNIT_SECOND,
                 accuracy_decimals=2,
@@ -220,6 +239,7 @@ async def to_code(config):
         config[CONF_MICROPHONE], passive=True
     )
     cg.add(var.set_microphone_source(mic_source))
+    cg.add(var.set_microphone(_microphone_kind(config[CONF_MICROPHONE][CONF_MICROPHONE])))
 
     if spectrum_config := config.get(CONF_SPECTRUM):
         sens = await text_sensor.new_text_sensor(spectrum_config)

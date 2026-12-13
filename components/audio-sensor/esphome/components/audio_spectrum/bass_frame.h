@@ -4,9 +4,9 @@
 //
 // The decimated path: 48 kHz -> 6 kHz (decimator.h), a 4096-point Hann FFT (683 ms, bins 1.46 Hz),
 // a window starting on every 4th grid step (85 ms). Type 2 payload, little endian after the
-// 19-byte header: u64 window_tsf_us, i8 ref_dbfs, u8 bins (170), u8 mag[bins] (0.5 dB steps below
+// 19-byte header: u64 window_tsf_us, i8 ref_dbfs, u8 bins (205), u8 mag[bins] (0.5 dB steps below
 // ref_dbfs, 255 = 127.5 dB or more below), i8 phase[bins] (phase x 256 / 2 pi); bin k (k = 1...)
-// is k x 6000 / 4096 Hz.
+// is k x 6000 / 4096 Hz. Only the IM73D122 board sends it (board_type.h).
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -19,9 +19,10 @@ namespace audio_spectrum {
 
 constexpr size_t BASS_FFT = 4096;
 constexpr double BASS_RATE = 6000.0;
-constexpr size_t BASS_BINS = 170;  // 1.46-248 Hz
-constexpr size_t BASS_PAYLOAD = 8 + 1 + 1 + 2 * BASS_BINS;  // 350
-constexpr size_t LIVE_TYPE2 = LIVE_HEADER + BASS_PAYLOAD;  // 369: one ESP-NOW v2 packet
+// 1.46-300 Hz: up to the highest sound_modes_fmax SPEC-083 allows.
+constexpr size_t BASS_BINS = 205;
+constexpr size_t BASS_PAYLOAD = 8 + 1 + 1 + 2 * BASS_BINS;  // 420
+constexpr size_t LIVE_TYPE2 = LIVE_HEADER + BASS_PAYLOAD;  // 439: one ESP-NOW v2 packet
 // A window starts on every 4th grid step (512 samples at 6 kHz) and spans 32 steps (4096 x 8
 // samples at 48 kHz).
 constexpr int64_t BASS_EVERY_STEPS = 4;
@@ -35,7 +36,7 @@ inline double step_tsf_us(int64_t s) { return (double) s * 128000.0 / 6.0; }
 // A bin's share of the window's mean square in dBFS, the same scale as the Spectrum's thirds (a
 // third is the sum of its bins). re, im: the bin of the raw 4096-point FFT of the Hann-windowed
 // decimated samples, in int16 units.
-// Float only: the S3 has no double-precision FPU, and this runs 170 times a frame.
+// Float only: the S3 has no double-precision FPU, and this runs 205 times a frame.
 inline float bass_bin_dbfs(float re, float im) {
   constexpr float scale = 2.0f / ((float) BASS_FFT * (float) BASS_FFT * HANN_POWER * 32768.0f * 32768.0f);
   const float ms = (re * re + im * im) * scale;
@@ -158,7 +159,7 @@ inline BassWindow bass_window(const SampleClock &clock, int64_t g, int64_t first
 
 // Bin i + 1 of a window that started shift_us after the reference instant, as if it had started
 // on the instant: its phase turned by -2 pi f shift. Exact for a steady tone at the bin's frequency.
-// Bin k turns k times the first bin's angle: one sin/cos a frame, then float products (170 steps
+// Bin k turns k times the first bin's angle: one sin/cos a frame, then float products (205 steps
 // drift by about 1e-5 rad).
 inline void shift_bins(float *re, float *im, size_t bins, double shift_us) {
   if (shift_us == 0) return;

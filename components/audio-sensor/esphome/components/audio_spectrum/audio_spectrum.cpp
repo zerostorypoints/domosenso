@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <utility>
 
 namespace esphome::audio_spectrum {
 
@@ -62,9 +63,9 @@ template<typename T> static T *alloc_psram(size_t count) {
 }
 
 // An object in PSRAM for the device's lifetime (never freed); nullptr when there is no room.
-template<typename T> static T *psram_new() {
+template<typename T, typename... Args> static T *psram_new(Args &&...args) {
   void *p = heap_caps_aligned_alloc(alignof(T) < 16 ? 16 : alignof(T), sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  return p == nullptr ? nullptr : new (p) T();
+  return p == nullptr ? nullptr : new (p) T(std::forward<Args>(args)...);
 }
 
 void AudioSpectrumComponent::setup() {
@@ -82,17 +83,19 @@ void AudioSpectrumComponent::setup() {
                           this->loudness_sensor_ != nullptr || this->background_sensor_ != nullptr ||
                           this->hum_sensor_ != nullptr || this->clipping_sensor_ != nullptr;
   // The fine path runs for whatever takes it: type 2, Spectrum fine, the 31.5-125 Hz octaves, the
-  // decay's 31.5 and 63 Hz envelopes, and hum.
+  // decay's 16, 31.5 and 63 Hz envelopes, and hum.
   this->fine_enabled_ = this->live_enabled_ || this->spectrum_fine_sensor_ != nullptr ||
                         this->octave_sensors_[0] != nullptr || this->octave_sensors_[1] != nullptr ||
                         this->octave_sensors_[2] != nullptr || this->decay_enabled_ || this->levels_enabled_;
   if (this->decay_enabled_) {
-    this->envelopes_ = psram_new<bands::OctaveEnvelopes>();
-    this->decay_ = psram_new<bands::DecayDetector>();
-    this->reverb_stats_ = psram_new<bands::ReverbStats>();
-    this->reverb_copy_ = psram_new<bands::ReverbStats>();
+    this->envelopes_ = psram_new<bands::OctaveEnvelopes>(this->range_);
+    this->decay_ = psram_new<bands::DecayDetector>(this->range_);
+    this->reverb_stats_ = psram_new<bands::ReverbStats>(this->range_);
+    this->reverb_copy_ = psram_new<bands::ReverbStats>(this->range_);
   }
-  if (this->live_enabled_)
+  // Bin decays come from type 2's frames: only on a board that sends them.
+  const bool bin_decay = this->live_enabled_ && this->range_.bass;
+  if (bin_decay)
     this->bin_decay_ = psram_new<bands::BinDecayDetector>();
   if (this->levels_enabled_)
     this->levels_ = psram_new<bands::Levels>();
@@ -105,7 +108,7 @@ void AudioSpectrumComponent::setup() {
       (this->fine_enabled_ && (this->dec_out_ == nullptr || this->dec_ring_ == nullptr)) ||
       (this->decay_enabled_ && (this->envelopes_ == nullptr || this->decay_ == nullptr ||
                                 this->reverb_stats_ == nullptr || this->reverb_copy_ == nullptr)) ||
-      (this->live_enabled_ && this->bin_decay_ == nullptr) || (this->levels_enabled_ && this->levels_ == nullptr)) {
+      (bin_decay && this->bin_decay_ == nullptr) || (this->levels_enabled_ && this->levels_ == nullptr)) {
     ESP_LOGE(TAG, "Could not allocate buffers");
     this->mark_failed();
     return;
@@ -355,7 +358,8 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
     return;
   }
 
-  const bool ready = this->live_ready_.load();
+  // Type 2 only from a board whose microphone's phase the fit can trust (board_type.h).
+  const bool ready = bands::sends_bass(this->range_, this->live_ready_.load());
   if (ready || this->bin_decay_ != nullptr) {
     float *const re = this->bass_re_;
     float *const im = this->bass_im_;
@@ -863,7 +867,8 @@ void AudioSpectrumComponent::dump_config() {
   }
   LOG_TEXT_SENSOR("  ", "Spectrum fine", this->spectrum_fine_sensor_);
   if (this->decay_enabled_) {
-    ESP_LOGCONFIG(TAG, "  Blind decay: %d octaves%s", bands::DECAY_OCTAVES,
+    ESP_LOGCONFIG(TAG, "  Blind decay: octaves %d-%d of 0-%d (16 Hz-16 kHz)%s", this->range_.first_octave,
+                  this->range_.last_octave, bands::DECAY_OCTAVES - 1,
                   this->bin_decay_ != nullptr ? " and type-2 bins" : "");
   }
   LOG_SENSOR("  ", "Reverberation", this->reverberation_sensor_);
@@ -878,6 +883,8 @@ void AudioSpectrumComponent::dump_config() {
   LOG_SENSOR("  ", "Background", this->background_sensor_);
   LOG_SENSOR("  ", "Hum", this->hum_sensor_);
   LOG_SENSOR("  ", "Clipping", this->clipping_sensor_);
+  ESP_LOGCONFIG(TAG, "  Microphone: %s", this->range_.bass ? "IM73D122 (type 2, 16 Hz-16 kHz)"
+                                                                 : "other (no type 2, 31.5 Hz-8 kHz)");
   if (this->live_enabled_) {
     const uint8_t *mac = this->live_gateway_.data();
     ESP_LOGCONFIG(TAG, "  Live gateway: %02x:%02x:%02x:%02x:%02x:%02x (ESP-NOW, 24 Mbps)", mac[0], mac[1], mac[2],

@@ -2,9 +2,10 @@
 // Type 3, blind decay (SPEC-082 Amendment 3): the board waits for the music to let go and fits the
 // fall. Std only, so the host test builds it unchanged.
 //
-// - Envelopes: octaves 31.5 Hz-8 kHz (9), a fourth-order band-pass each (two sections; the 31.5
-//   and 63 Hz octaves on the 6 kHz decimated path, the rest at 48 kHz), one value every 10 ms: the
-//   mean square over at least one period of the band's lower edge, in dBFS.
+// - Envelopes: octaves 16 Hz-16 kHz (11, index 0-10), a fourth-order band-pass each (two sections;
+//   the 16, 31.5 and 63 Hz octaves on the 6 kHz decimated path, the rest at 48 kHz), one value every
+//   10 ms: the mean square over at least one period of the band's lower edge, in dBFS. A board runs
+//   only the octaves its microphone covers (board_type.h): 0-10 on the IM73D122, 1-9 elsewhere.
 // - Event: a band held for at least 300 ms (within 3 dB of the hold's mean), then falling at least
 //   20 dB within 2 s, the fall used only while it stays 10 dB or more above the band's background.
 // - Fit: least squares on the dB envelope, EDT (0 to -10 dB) and T20 (-5 to -25 dB, when the
@@ -20,19 +21,22 @@
 #include <cstring>
 
 #include "bass_frame.h"
+#include "board_type.h"
 #include "decay_frame.h"
 #include "decimator.h"
 
 namespace audio_spectrum {
 
-constexpr int DECAY_OCTAVES = 9;       // 31.5 Hz-8 kHz
-constexpr int DECAY_LOW_OCTAVES = 2;   // 31.5 and 63 Hz from the 6 kHz path
+constexpr int DECAY_OCTAVES = 11;      // 16 Hz-16 kHz
+constexpr int DECAY_LOW_OCTAVES = 3;   // 16, 31.5 and 63 Hz from the 6 kHz path
 constexpr size_t ENV_48K = 480;        // 10 ms at 48 kHz: one envelope value per band
 constexpr size_t ENV_6K = 60;          // 10 ms at 6 kHz
 constexpr float ENV_S = 0.01f;
 // The Home Assistant sensor's octaves: 500 Hz and 1 kHz.
-constexpr int REVERB_OCTAVE_LO = 4;
-constexpr int REVERB_OCTAVE_HI = 5;
+constexpr int REVERB_OCTAVE_LO = 5;
+constexpr int REVERB_OCTAVE_HI = 6;
+// The whole range: what a board without a stated microphone (the host tests) runs.
+constexpr BoardRange FULL_RANGE = board_range(Microphone::IM73D122);
 
 // The event rule.
 constexpr float HOLD_DB = 3.0f;        // held: within 3 dB of the hold's mean
@@ -55,8 +59,8 @@ constexpr int BIN_PEAK_SPAN = 2;
 constexpr float BIN_CLEAR_DB = 40.0f;
 constexpr size_t BIN_EVENTS_PER_FRAME = 4;
 
-// Octave j's centre: 1 kHz x 2^(j - 5), 31.25 Hz-8 kHz (nominal 31.5 ... 8k).
-inline double decay_octave_hz(int j) { return 1000.0 * std::pow(2.0, (double) (j - 5)); }
+// Octave j's centre: 1 kHz x 2^(j - 6), 15.625 Hz-16 kHz (nominal 16, 31.5 ... 16k).
+inline double decay_octave_hz(int j) { return 1000.0 * std::pow(2.0, (double) (j - 6)); }
 
 // dBFS of a mean square in int16 units, as to_dbfs; -140 for silence.
 inline float env_db(float mean_square) {
@@ -76,6 +80,11 @@ struct Biquad {
 // Amendment 3: one second-order section leaves a neighbour's tone at about -7 dB, and its fall
 // would count as an event there too); flat at the centre, 0 dB there.
 constexpr double OCTAVE_EDGE_OCT = 1.0 / 3.0;
+// The 16 kHz octave's upper edge (20.2 kHz by the rule above) is held at 18 kHz: that close to
+// Nyquist the bilinear transform's pre-warping stretches the analogue band to almost two octaves,
+// and an 8 kHz tone would leak in at about -16 dB; with 18 kHz it is down 19.4 dB (host test), like
+// the other octaves' neighbours. The IM73D122 is 3 dB down at 19 kHz anyway.
+constexpr double OCTAVE_TOP_EDGE_HZ = 18000.0;
 
 // Octave j's band-pass as two cascaded sections: the analogue fourth-order Butterworth band-pass
 // (a second-order low-pass prototype shifted to f0), bilinear with pre-warped edges, each section
@@ -83,7 +92,8 @@ constexpr double OCTAVE_EDGE_OCT = 1.0 / 3.0;
 inline void octave_sections(double f0, double fs, Biquad out[2]) {
   const double k = 2.0 * fs;
   const double w1 = k * std::tan(M_PI * f0 * std::pow(2.0, -OCTAVE_EDGE_OCT) / fs);
-  const double w2 = k * std::tan(M_PI * f0 * std::pow(2.0, OCTAVE_EDGE_OCT) / fs);
+  const double hi = std::min(f0 * std::pow(2.0, OCTAVE_EDGE_OCT), OCTAVE_TOP_EDGE_HZ);
+  const double w2 = k * std::tan(M_PI * hi / fs);
   const double w0 = std::sqrt(w1 * w2), bw = w2 - w1;
   // The prototype's upper pole e^(j 3pi/4) gives two band-pass poles; their conjugates come from
   // the lower one. Each section: s / (s^2 - 2 Re(p) s + |p|^2).
@@ -113,20 +123,20 @@ inline void octave_sections(double f0, double fs, Biquad out[2]) {
 
 // How many 10 ms frames the envelope of octave j is the mean over: at least one period of the
 // band's lower edge (f0 / sqrt 2), so a steady tone ripples by well under 0.5 dB (SPEC-082
-// Amendment 3): 5 (50 ms) at 31.5 Hz, 3 at 63 Hz, 2 at 125 Hz, 1 from 250 Hz up.
+// Amendment 3): 10 (100 ms) at 16 Hz, 5 at 31.5 Hz, 3 at 63 Hz, 2 at 125 Hz, 1 from 250 Hz up.
 inline int octave_smooth_frames(int j) {
   const double period_ms = 1000.0 / (decay_octave_hz(j) / std::sqrt(2.0));
   return (int) std::ceil(period_ms / 10.0 - 1e-9);
 }
-constexpr int MAX_SMOOTH_FRAMES = 5;
+constexpr int MAX_SMOOTH_FRAMES = 10;
 
-// The nine octave envelopes. push48 takes the 48 kHz samples, push6 the decimator's outputs, each
-// in order from the first; sink(band, db, end_index) gets one value every 10 ms per band: the mean
-// square of the last octave_smooth_frames(band) 10 ms frames, end_index the 48 kHz sample
-// (counted from the first push48 sample) that ends the newest.
+// The octave envelopes of the board's range (the others are not computed). push48 takes the 48 kHz
+// samples, push6 the decimator's outputs, each in order from the first; sink(band, db, end_index)
+// gets one value every 10 ms per band: the mean square of the last octave_smooth_frames(band) 10 ms
+// frames, end_index the 48 kHz sample (counted from the first push48 sample) that ends the newest.
 class OctaveEnvelopes {
  public:
-  OctaveEnvelopes() {
+  explicit OctaveEnvelopes(BoardRange range = FULL_RANGE) : range_(range) {
     for (int j = 0; j < DECAY_OCTAVES; j++) {
       octave_sections(decay_octave_hz(j), j < DECAY_LOW_OCTAVES ? 6000.0 : 48000.0, this->f_[j]);
       this->smooth_[j] = octave_smooth_frames(j);
@@ -135,14 +145,16 @@ class OctaveEnvelopes {
 
   template<typename Sink> void push48(const int16_t *in, size_t n, Sink &&sink) {
     for (int j = DECAY_LOW_OCTAVES; j < DECAY_OCTAVES; j++)
-      this->run_(j, in, n, ENV_48K, [&](size_t i) { return this->count48_ + (int64_t) i; }, sink);
+      if (this->range_.covers(j))
+        this->run_(j, in, n, ENV_48K, [&](size_t i) { return this->count48_ + (int64_t) i; }, sink);
     this->count48_ += (int64_t) n;
   }
 
   template<typename Sink> void push6(const float *in, size_t n, Sink &&sink) {
     for (int j = 0; j < DECAY_LOW_OCTAVES; j++)
-      this->run_(j, in, n, ENV_6K, [&](size_t i) { return Decimator8::input_index(this->count6_ + (int64_t) i); },
-                 sink);
+      if (this->range_.covers(j))
+        this->run_(j, in, n, ENV_6K,
+                   [&](size_t i) { return Decimator8::input_index(this->count6_ + (int64_t) i); }, sink);
     this->count6_ += (int64_t) n;
   }
 
@@ -196,6 +208,7 @@ class OctaveEnvelopes {
     f.z2 = std::fabs(z2) < 1e-15f ? 0.0f : z2;
   }
 
+  BoardRange range_;
   Biquad f_[DECAY_OCTAVES][2];
   float acc_[DECAY_OCTAVES]{};
   size_t cnt_[DECAY_OCTAVES]{};
@@ -502,12 +515,13 @@ class DecayDetector {
   // room, and the fit from the first falling frame would rest on two points.
   static constexpr DecayParams PARAMS{ENV_S, (int) (HOLD_S / ENV_S + 0.5f), (int) (FALL_S / ENV_S + 0.5f), 4};
 
-  DecayDetector() {
+  explicit DecayDetector(BoardRange range = FULL_RANGE) : range_(range) {
     for (int j = 0; j < DECAY_OCTAVES; j++) this->external_bg_[j] = NAN;
   }
 
+  // Octaves outside the board's range are ignored: the board does not send them.
   void push_envelope(int band, float db, int64_t tsf_us) {
-    if (band < 0 || band >= DECAY_OCTAVES) return;
+    if (band < 0 || band >= DECAY_OCTAVES || !this->range_.covers(band)) return;
     this->bg_[band].push(db);
     const float floor = this->background(band) + FLOOR_DB;  // NaN without a background
     DecayEvent ev;
@@ -542,6 +556,7 @@ class DecayDetector {
   using Track = DecayTrack<256>;
   static_assert(256 > (int) (FALL_S / ENV_S + 0.5f) + 32, "room for the fall and the hold's lag");
 
+  BoardRange range_;
   Track tracks_[DECAY_OCTAVES];
   BandBackground bg_[DECAY_OCTAVES];
   float external_bg_[DECAY_OCTAVES];
@@ -629,13 +644,17 @@ class BinDecayDetector {
 
 // Home Assistant's view (history, not live): reverberation = the median T20 of the last 20 events
 // at 500 Hz and 1 kHz; bands = per octave the median T20 and median EDT of its last 20 events and
-// the events counted since boot.
+// the events counted since boot. Octaves outside the board's range are null throughout.
 class ReverbStats {
  public:
   static constexpr int KEEP = 20;
 
+  explicit ReverbStats(BoardRange range = FULL_RANGE) : range_(range) {}
+
   void add(const DecayEvent &e) {
-    if (e.kind != DECAY_KIND_OCTAVE || e.band_or_bin < 0 || e.band_or_bin >= DECAY_OCTAVES) return;
+    if (e.kind != DECAY_KIND_OCTAVE || e.band_or_bin < 0 || e.band_or_bin >= DECAY_OCTAVES ||
+        !this->range_.covers(e.band_or_bin))
+      return;
     Band &b = this->bands_[e.band_or_bin];
     b.count++;
     if (e.t20 > 0.0f) b.t20.add(e.t20);
@@ -655,9 +674,10 @@ class ReverbStats {
     }
   }
 
-  // {"t20":[...],"edt":[...],"n":[...]}, the nine octaves 31.5 Hz-8 kHz in order: seconds with two
-  // decimals (null without a value), n the events counted since boot. Under Home Assistant's 255
-  // characters even at the clamps (99.99 s, 99 999 events). 0 if cap is too small.
+  // {"t20":[...],"edt":[...],"n":[...]}, the eleven octaves 16 Hz-16 kHz in order: seconds with two
+  // decimals (null without a value), n the events counted since boot (null for an octave the board
+  // does not cover). Under Home Assistant's 255 characters even at the clamps (99.99 s, 99 999
+  // events): 221. 0 if cap is too small.
   size_t format_bands(char *out, size_t cap) const {
     size_t len = 0;
     auto put = [&](const char *fmt, auto... args) {
@@ -682,8 +702,12 @@ class ReverbStats {
     put("%s", ",");
     seconds("edt", false);
     put("%s", ",\"n\":[");
-    for (int j = 0; j < DECAY_OCTAVES; j++)
-      put("%s%u", j ? "," : "", (unsigned) std::min<uint32_t>(this->bands_[j].count, 99999));
+    for (int j = 0; j < DECAY_OCTAVES; j++) {
+      if (this->range_.covers(j))
+        put("%s%u", j ? "," : "", (unsigned) std::min<uint32_t>(this->bands_[j].count, 99999));
+      else
+        put("%snull", j ? "," : "");
+    }
     put("%s", "]}");
     if (len >= cap) {
       if (cap > 0) out[0] = '\0';
@@ -714,6 +738,7 @@ class ReverbStats {
     Last t20, edt;
     uint32_t count{0};
   };
+  BoardRange range_;
   Band bands_[DECAY_OCTAVES];
   Last pool_;
 };

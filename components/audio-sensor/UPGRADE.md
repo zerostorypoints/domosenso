@@ -17,7 +17,13 @@ New ESPHome entities per board, all additive:
   Home Assistant (a `homeassistant` sensor; the device file's `id_prefix` substitution, by default
   the room with `_` for `-`), dBFS until Home Assistant has sent it.
 - `Live frames sent` (diagnostic), only with `live_gateway`: frames of all types queued for ESP-NOW
-  per second, about 35.
+  per second, about 35 (about 24 on an ES8311 board).
+
+What each board measures follows from its microphone, with no option: the IM73D122 (PDM) board
+sends type 2 (205 bins, 1.46–300 Hz) and decays in eleven octaves, 16 Hz–16 kHz; the ES8311 boards
+send no type 2 (their microphone's low-frequency phase is not yet checked against the PDM board's)
+and decays in 31.5 Hz–8 kHz. `Reverberation bands` lists the eleven octaves either way, `null` for
+those the board does not cover.
 
 Their ids are guessed like the spectrum's; a board's `entities` can name them (`spectrum_fine`,
 `reverberation`, `reverberation_bands`, `c_peak`, `crest`, `loudness`, `background`, `hum`,

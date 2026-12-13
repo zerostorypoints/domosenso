@@ -91,7 +91,7 @@ The grid unit is fixed: it does not change when a later firmware halves the hop.
 | type | content | rate | size | relay policy | latency class |
 |---|---|---|---|---|---|
 | 1 live | above | every hop (~23/s) | 66 B | newest per board | critical: sent first |
-| 2 bass | SPEC-082, typed-frames amendment, type 2 | ~12/s | 369 B (payload 350 B; one ESP-NOW v2 packet) | newest per board; the client groups the boards' frames by grid step | bulk |
+| 2 bass | SPEC-082, typed-frames amendment, type 2 | ~12/s, IM73D122 (PDM) boards only | 439 B (payload 420 B: 205 bins, 1.46–300 Hz; one ESP-NOW v2 packet) | newest per board; the client groups the boards' frames by grid step | bulk |
 | 3 decay | SPEC-082, typed-frames amendment, type 3 | rare events | 35 B (payload 16 B) | **kept**: a queue of 32 per board, by seq | bulk |
 | 4 levels | SPEC-082, typed-frames amendment, type 4 | 1/s | 41 B (payload 22 B) | newest per board | bulk |
 

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "bass_frame.h"
+#include "board_type.h"
 #include "decimator.h"
 #include "frame_grid.h"
 #include "live_frame.h"
@@ -80,7 +81,9 @@ static void synth_bins(float *re, float *im, int variant) {
 }
 
 static void test_pack_unpack() {
-  CHECK(LIVE_TYPE2 == 369 && BASS_PAYLOAD == 350 && BASS_BINS == 170);
+  CHECK(LIVE_TYPE2 == 439 && BASS_PAYLOAD == 420 && BASS_BINS == 205);
+  // Bin 205 is the last at or below SPEC-083's highest sound_modes_fmax (300 Hz, 1.46 Hz bins).
+  CHECK(205.0 * BASS_RATE / (double) BASS_FFT < 300.5 && 206.0 * BASS_RATE / (double) BASS_FFT > 301.0);
   CHECK(phase_byte(0.0f) == 0);
   CHECK(phase_byte((float) (M_PI / 2)) == 64);
   CHECK(phase_byte((float) -M_PI / 2) == -64);
@@ -98,13 +101,13 @@ static void test_pack_unpack() {
     CHECK(len == LIVE_TYPE2);
     CHECK(out[LIVE_TYPE2] == 0xAA);  // nothing written past the frame
     CHECK(out[3] == 2);
-    CHECK(out[LIVE_HEADER + 9] == 170);
+    CHECK(out[LIVE_HEADER + 9] == 205);
 
     BassFrame f;
     CHECK(decode_bass(out, len, f));
     CHECK(f.seq == 300 && f.grid == 4096 && f.send_tsf == 0x12345678u && f.flags == 1);
     CHECK(f.window_tsf_us == 3940000000000ull + (uint64_t) variant);
-    CHECK(f.bins == 170);
+    CHECK(f.bins == 205);
     double max_db = -1e9;
     for (size_t i = 0; i < BASS_BINS; i++) max_db = std::fmax(max_db, bass_bin_dbfs(re[i], im[i]));
     CHECK(f.ref_dbfs == (int8_t) std::ceil(max_db));
@@ -151,7 +154,8 @@ static void test_pack_unpack() {
 // ---- grid-tied windows on two boards -------------------------------------------------------
 
 struct Tone { double f, amp, phase; };
-static const Tone TONES[] = {{40.3, 6000.0, 0.4}, {100.7, 5000.0, -1.2}, {239.9, 4000.0, 2.5}};
+// The last near bin 205 (300 Hz), the top of the payload.
+static const Tone TONES[] = {{40.3, 6000.0, 0.4}, {100.7, 5000.0, -1.2}, {239.9, 4000.0, 2.5}, {299.7, 3000.0, -2.2}};
 
 // The signal at TSF time t (µs) as heard `delay_us` late.
 static double sound(double t_us, double delay_us) {
@@ -278,6 +282,17 @@ static void test_two_boards() {
   CHECK(bass_due(-1, 2) && !bass_due(-1, 3) && bass_due(8, 0) && !bass_due(6, 0) && !bass_due(10, 0));
 }
 
+// ---- the board type: only the IM73D122 board sends type 2 -----------------------------------
+
+static void test_board_type() {
+  const BoardRange pdm = board_range(Microphone::IM73D122);
+  const BoardRange other = board_range(Microphone::OTHER);
+  CHECK(pdm.bass && !other.bass);
+  // The worker's gate: an ES8311 (or any other) board builds no type 2 frame, ready or not.
+  CHECK(sends_bass(pdm, true) && !sends_bass(pdm, false));
+  CHECK(!sends_bass(other, true) && !sends_bass(other, false));
+}
+
 // ---- section 1a: the fine thirds -----------------------------------------------------------
 
 static void test_fine_bands() {
@@ -388,6 +403,7 @@ static void write_vectors(const char *path) {
 int main(int argc, char **argv) {
   test_pack_unpack();
   test_two_boards();
+  test_board_type();
   test_fine_bands();
 
   // Cost of one fine frame on this host: window, FFT, encode (the decimator is in its own test).
