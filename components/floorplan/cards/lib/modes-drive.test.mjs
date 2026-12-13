@@ -305,3 +305,58 @@ test("a solved space with no speakers: thirds drive every mode, no NaN", () => {
   for (const v of out.amp) assert.ok(Number.isFinite(v) && v > 0);
   assert.ok(out.lead >= 0);
 });
+
+// Under "fine" a third's energy is never dropped: modes the fit cannot see (past the last bin, or in
+// bins with fewer than 3 boards) take the third's share the fit's bins do not reach.
+const HIGH = [...SPREAD, { f: 240, m: 3, n: 2 }, { f: 260, m: 2, n: 3 }, { f: 300, m: 4, n: 0 }];
+
+function fineDrive(room, frames, thirds) {
+  const fit = fitBass(room, frames);
+  assert.ok(fit);
+  const drive = new ModeDrive(room);
+  let out;
+  for (let t = 0; t < 2; t += 0.021) out = drive.update(0.021, { thirds, fastThirds: thirds, fit });
+  assert.equal(out.source, "fine");
+  return { fit, out };
+}
+
+test("fine: a mode above the last bin (260 Hz, the 250 Hz third) still lights; the fit's own mode too", () => {
+  const boards = BOARDS.slice(0, 4);
+  const room = makeRoom(boards, ASYM, HIGH);
+  const { frames } = synthetic(room, boards, room.modes.map((m) => Math.sign(m.couple || 1)));
+  const thirds = new Float32Array(31).fill(NaN);
+  thirds[11] = 75;
+  const { fit, out } = fineDrive(room, frames, thirds);
+  const at = (f) => room.modes.findIndex((m) => m.f === f);
+  assert.equal(fit.covered[at(240)], 1);
+  assert.equal(fit.covered[at(260)], 0);
+  assert.ok(out.amp[at(240)] > 0.01, `240 Hz: ${out.amp[at(240)]}`);
+  assert.ok(out.amp[at(260)] > 0.01, `260 Hz: ${out.amp[at(260)]}`);
+});
+
+test("fine: the 315 Hz third is not dark", () => {
+  const boards = BOARDS.slice(0, 4);
+  const room = makeRoom(boards, ASYM, HIGH);
+  const { frames } = synthetic(room, boards, room.modes.map((m) => Math.sign(m.couple || 1)));
+  const thirds = new Float32Array(31).fill(NaN);
+  thirds[12] = 75;
+  const { out } = fineDrive(room, frames, thirds);
+  const j = room.modes.findIndex((m) => m.f === 300);
+  assert.ok(out.amp[j] > 0.01, `300 Hz: ${out.amp[j]}`);
+  assert.equal(out.lead, j);
+});
+
+test("fine: a partial fit (one of 3 boards at 255 near 80–100 Hz) lights those modes from thirds", () => {
+  const boards = BOARDS.slice(0, 3);
+  const room = makeRoom(boards, ASYM, SPREAD);
+  const { frames } = synthetic(room, boards, room.modes.map((m) => Math.sign(m.couple || 1)));
+  const c = frames.get("c");
+  const mag = c.mag.slice();
+  for (let i = 0; i < mag.length; i++) if ((i + 1) * BIN_HZ > 75 && (i + 1) * BIN_HZ < 110) mag[i] = 127.5;
+  frames.set("c", { ...c, mag });
+  const thirds = new Float32Array(31).fill(NaN);
+  thirds[5] = 70; thirds[6] = 72; thirds[7] = 72;
+  const { fit, out } = fineDrive(room, frames, thirds);
+  assert.deepEqual([...fit.covered], [1, 1, 1, 1, 0, 0]);
+  for (const j of [3, 4, 5]) assert.ok(out.amp[j] > 0.01, `mode ${room.modes[j].f} Hz: ${out.amp[j]}`);
+});

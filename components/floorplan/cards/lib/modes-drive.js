@@ -33,8 +33,13 @@ export function thirdOf(f) {
   return i >= 0 && i < THIRDS ? i : -1;
 }
 
-// The type-2 payload from `offset` (its first byte). `mag` is dB below `refDb` (0.5 dB steps; 127.5
-// means no reading), `phase` radians; index i is bin i + 1.
+// The type-2 payload from `offset` (its first byte); index i is bin i + 1.
+/**
+ * @param {DataView} view
+ * @param {number} offset the payload's first byte
+ * @returns {{tsf: bigint, refDb: number, mag: Float32Array, phase: Float32Array}} `mag` is dB below
+ *   refDb (0.5 dB steps; 127.5, the u8 255, means no reading), not absolute; `phase` is radians.
+ */
 export function parseBass(view, offset) {
   const tsf = view.getBigUint64(offset, true);
   const refDb = view.getInt8(offset + 8);
@@ -48,32 +53,57 @@ export function parseBass(view, offset) {
   return { tsf, refDb, mag, phase };
 }
 
-// Each third's energy (10^(dB/10)) shared among the modes whose half-power band overlaps it, by
-// |couple|² × the overlap's share of the band. A third whose modes all have coupling 0 (speakers on
-// their nodes) is shared by overlap alone, so the room still shows what it hears; a third with no
-// mode is dropped.
-export function shareThirds(room, thirdsDb) {
-  const modes = room.modes;
-  const out = new Float32Array(modes.length);
+const thirdEdges = (b) => { const c = thirdCentre(b); return [c * 2 ** (-1 / 6), c * 2 ** (1 / 6)]; };
+
+// Third b's share per mode (summing to 1), or null when no mode's half-power band overlaps it: by
+// |couple|² × the overlap's share of the mode's band. When every overlapping mode has coupling 0
+// (speakers on their nodes) by overlap alone, so the room still shows what it hears.
+function thirdWeights(modes, b) {
+  const [lo, hi] = thirdEdges(b);
   const overlap = new Float64Array(modes.length);
+  let sumW = 0, sumO = 0;
+  modes.forEach((m, j) => {
+    const w = halfWidth(m);
+    overlap[j] = Math.max(0, Math.min(hi, m.f + w) - Math.max(lo, m.f - w)) / (2 * w);
+    sumW += m.couple * m.couple * overlap[j];
+    sumO += overlap[j];
+  });
+  if (!(sumO > 0)) return null;
+  return overlap.map((o, j) => (sumW > 0 ? (modes[j].couple ** 2 * o) / sumW : o / sumO));
+}
+
+// Each third's energy (10^(dB/10)) shared among its modes by `thirdWeights`; a third with no mode
+// is dropped.
+export function shareThirds(room, thirdsDb) {
+  const out = new Float32Array(room.modes.length);
   for (let b = 0; b < THIRDS; b++) {
-    const level = thirdsDb?.[b];
-    if (!Number.isFinite(level)) continue;
-    const c = thirdCentre(b), lo = c * 2 ** (-1 / 6), hi = c * 2 ** (1 / 6);
-    let sumW = 0, sumO = 0;
-    modes.forEach((m, j) => {
-      const w = halfWidth(m);
-      overlap[j] = Math.max(0, Math.min(hi, m.f + w) - Math.max(lo, m.f - w)) / (2 * w);
-      sumW += m.couple * m.couple * overlap[j];
-      sumO += overlap[j];
-    });
-    if (!(sumO > 0)) continue;
-    const e = 10 ** (level / 10);
-    modes.forEach((m, j) => {
-      out[j] += sumW > 0 ? (e * m.couple * m.couple * overlap[j]) / sumW : (e * overlap[j]) / sumO;
-    });
+    if (!Number.isFinite(thirdsDb?.[b])) continue;
+    const w = thirdWeights(room.modes, b);
+    if (!w) continue;
+    const e = 10 ** (thirdsDb[b] / 10);
+    for (let j = 0; j < w.length; j++) out[j] += e * w[j];
   }
   return out;
+}
+
+// Under "fine", third b's energy e: the modes the fit covered (centre in the third) take the share
+// of e that the fit's bins reach, in proportion to their fit energy; the modes it did not cover
+// (past the last bin, or bins with fewer than 3 boards) share the rest by `thirdWeights`. Whatever
+// one side cannot take goes to the other, so the third's energy is never dropped.
+function shareFine(modes, third, fit, b, e, out) {
+  const w = thirdWeights(modes, b);
+  if (!w) return;
+  let sumFit = 0, sumU = 0;
+  for (let j = 0; j < modes.length; j++) {
+    if (fit.covered[j] && third[j] === b) sumFit += fit.energy[j];
+    else if (!fit.covered[j]) sumU += w[j];
+  }
+  if (!(sumFit > 0)) { for (let j = 0; j < w.length; j++) out[j] += e * w[j]; return; }
+  const r = sumU > 0 ? fit.reach[b] : 1;
+  for (let j = 0; j < modes.length; j++) {
+    if (fit.covered[j] && third[j] === b) out[j] += (e * r * fit.energy[j]) / sumFit;
+    else if (!fit.covered[j] && sumU > 0) out[j] += (e * (1 - r) * w[j]) / sumU;
+  }
 }
 
 // Gaussian elimination with partial pivoting on a small dense system; `M` is overwritten.
@@ -104,7 +134,8 @@ function solveSmall(M, rhs, n) {
 // best-coupled modes whose half-power band covers the bin, least squares with a ridge towards the
 // speakers' coupling (3 boards cannot pin 4 modes alone). A mode's energy is Σ |a|² over its bins;
 // its sign is a's against the speakers' drive (the bin's projection on the coupling pattern) in the
-// bin where |a| is largest. Null when fewer than 3 boards give a reading.
+// bin where |a| is largest. `covered` marks the modes fitted in at least one bin; `reach` is the share
+// of each third's band the fitted bins span. Null when fewer than 3 boards give a reading.
 export function fitBass(room, frames) {
   const modes = room.modes;
   if (!modes.length) return null;
@@ -132,6 +163,8 @@ export function fitBass(room, frames) {
   const energy = new Float32Array(modes.length);
   const sign = Int8Array.from(modes, (m) => signOf(m.couple));
   const best = new Float64Array(modes.length);
+  const covered = new Uint8Array(modes.length);
+  const reach = new Float32Array(THIRDS);
   const phiAt = modes.map((m) => keys.map((k) => m.atBoards.get(k)));
   let resid = 0, total = 0, fitted = 0;
   for (let i = 0; i < bins; i++) {
@@ -197,9 +230,15 @@ export function fitBass(room, frames) {
       total += re[b][i] ** 2 + im[b][i] ** 2;
     }
     fitted++;
+    for (const j of ms) covered[j] = 1;
+    // Each fitted bin stands for ±half a bin of the third it falls in.
+    for (let b = 0; b < THIRDS; b++) {
+      const [lo, hi] = thirdEdges(b);
+      reach[b] += Math.max(0, Math.min(hi, f + BIN_HZ / 2) - Math.max(lo, f - BIN_HZ / 2)) / (hi - lo);
+    }
   }
   if (!fitted) return null;
-  return { energy, sign, residual: total > 0 ? resid / total : 0 };
+  return { energy, sign, residual: total > 0 ? resid / total : 0, covered, reach: reach.map((r) => Math.min(1, r)) };
 }
 
 // The modes' shown amplitudes. Which mode plays comes from the fit (683 ms windows) or the thirds'
@@ -227,12 +266,9 @@ export class ModeDrive {
     const sign = Int8Array.from(modes, (m) => signOf(m.couple));
     const source = fit ? "fine" : "thirds";
     if (fit) {
-      const sum = new Float64Array(THIRDS);
-      for (let j = 0; j < n; j++) if (this.third[j] >= 0) sum[this.third[j]] += fit.energy[j];
       target = new Float32Array(n);
-      for (let j = 0; j < n; j++) {
-        const b = this.third[j];
-        if (b >= 0 && Number.isFinite(level[b]) && sum[b] > 0) target[j] = (10 ** (level[b] / 10) * fit.energy[j]) / sum[b];
+      for (let b = 0; b < THIRDS; b++) {
+        if (Number.isFinite(level[b])) shareFine(modes, this.third, fit, b, 10 ** (level[b] / 10), target);
       }
       sign.set(fit.sign);
     } else {
