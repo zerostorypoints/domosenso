@@ -110,10 +110,10 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 
 | place | shown while | shows | taps |
 |---|---|---|---|
-| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top right (`top: 16px; right: 16px`, at most half the screen less 32 px, growing leftwards, the text ending in an ellipsis), clear of the page's title at the top left; opaque black, outline and icon in the severity colour (several: the highest): one notice, its icon and short text; several, "N alerts", or, when all are `info`, the info icon and "N notices"; while it shows, its box is published to the page (below) | runs `keep` and opens the centre |
+| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | the right half of the ambient top zone (below): a transparent 48 px touch target at `top: 0; right: 16px`, the visible face 40 px high 4 px down, its text 20 px, at most half the screen less 32 px, growing leftwards, the text ending in an ellipsis; opaque black, outline and icon in the severity colour (several: the highest): one notice, its icon and short text; several, "N alerts", or, when all are `info`, the info icon and "N notices"; while it shows, its box is published to the page for the HiFiSync header (below) | runs `keep` and opens the centre |
 | **Button** | mode `controls` (not on the plan) | top right, always compact (44 px): a bell with the count of active notices as a badge, in the alert colour; grey without a count when there is none; its accessible name "Notices" and the count | opens the centre |
 | **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
-| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, opaque black, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
+| **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top (72 px), opaque black, over the zone and the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
 | **Full screen** | any mode, `ladder.alarm` not empty; also through a hub outage (below) | over everything: the first such notice's title, body and start; "+N"; sound | Acknowledge: `acknowledge`; Show: `acknowledge`, then `open`; both wait while the press does. No Dismiss, no `act` action |
 
 - **The centre's lines.** Active and quiet lines of class `condition` whose own `attention` is not `alarm`
@@ -132,10 +132,9 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   Home Assistant's theme; so are the pill's and the banner's.
 - **The button is always compact**, with or without the weather warnings button beside it: on a real
   controls view a labelled button covered a header tile's text.
-- **The pill at the top right**: on a real dashboard the ambient pages carry their title at the top left,
-  and the pill there covered it once its background became opaque. The pill shows only on the ambient
-  pages, the notices button and the weather warnings button (also top right) only on the controls, so they
-  never meet. A home that sets `corner-taps-card`'s optional `right` (the Ramka's own dashboard sets none)
+- **The pill at the top right**, in the zone's right half; the zone's title is in its left half. The pill
+  shows only on the ambient pages, the notices button and the weather warnings button (also top right)
+  only on the controls, so they never meet. A home that sets `corner-taps-card`'s optional `right` (the Ramka's own dashboard sets none)
   has its 72 px target (z-index 9999) over the pill's right end.
 - **Closing.** The centre closes by its Close button, by Show and Details, and when the mode leaves
   `controls` (the controls' idle timeout, a swipe). Every tap in it runs `keep`, at most once a second.
@@ -153,39 +152,69 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 - The pill, the banner and the full screen carry `data-own-tap` and `data-own-swipe` (`corner-taps-card`
   leaves their taps alone). Modes `calendar` and `off` show neither pill nor banner, as the weather banner.
 
-### The pill's box on the page
+## The ambient top zone
 
-The pill draws over whatever an ambient page has in its top right corner. While it shows, `notices-card`
-publishes its box as two CSS custom properties on `document.documentElement` (`cards/lib/notice-pill.js`):
+The rule: every ambient screen (Climate, Air, Plants, Photos, Status, the music player and the HiFiSync
+view) keeps a 48 px zone at its top, whether a notice shows or not, so nothing on the page moves when one
+appears. The zone holds no control, reading or label of the page; imagery may fill it (the photo layer
+and the HiFiSync view stay full screen). Its left half holds a quiet title, its right half the notice
+pill. The calendar, the controls, the preview dashboard's frames and a dashboard whose gestures card has
+no `zone` are unchanged.
 
-| property | value |
-|---|---|
-| `--ramka-notice-pill-w` | the pill's rendered width, its 16 px right margin and a 12 px gap, in px: how far from the screen's right edge it reaches |
-| `--ramka-notice-pill-h` | its bottom edge and the 12 px gap, in px |
+- **One switch, one constant** (`cards/lib/ramka-zone.js`: `ZONE_H = 48`, `ZONE_PROP = --ramka-zone-h`,
+  the window event `domosenso-ramka-zone`). `corner-taps-card`'s optional `zone: {entity, states}` (the
+  dashboard renders `input_select.<p>_mode` / `[ambient]`, not in the preview) turns it on while the
+  entity's state is among `states` on the card's dashboard: `--ramka-zone-h: 48px` on
+  `document.documentElement`, and the view (`hui-sections-view`) marked `data-ramka-zone`. The view's
+  `#ramka-tight` style adds the property to the container's top padding, and while the view is marked
+  the first section (`ramka-gestures-section`: the weather banner, the warnings button, the notices card,
+  the gestures card, none drawing in the grid) is floated out of the grid. Without the float that
+  section's 16 px row and its 8 px gap pushed every ambient screen 24 px past the bottom; measured in
+  Home Assistant 2026.9 before the zone (screens from 32 px, the document 744 px on a 720 px screen and
+  824 px on 800). Property, mark and padding change in the hass update that switches the screens: in
+  Home Assistant, sampled every animation frame across six mode switches, no frame showed the new
+  sections with the old padding or the reverse.
+- **The flexible card** of each ambient screen subtracts the zone in the template (`ambient_vh`:
+  `calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - var(--ramka-zone-h, 0px) - N px)`);
+  the calendar keeps its height. In the preview the heights are the frame's pixels, unchanged.
 
-Both are absent while no pill shows: no hub, the notice banner instead, the controls, another card owning
-the layers, the card gone. They are measured when the pill's icon, text or visibility changes, and again
-whenever the pill's box changes size (a ResizeObserver on the pill while it shows: the viewport turns or
-resizes, so `max-width` changes, or the web font arrives); never on a hass update alone. Each change raises
-the window event `domosenso-notice-pill`. This is part of
-the contract for any card on an ambient page: a card with labels in that corner reserves room in the one
-row that reaches into the box and nowhere else, and reads the properties with a fallback, so without a
-pill it renders exactly as before. `clearOfPill(host, row)` marks a card (`data-pill-clear`, with the
-overlap as `--pill-clear-x`, `--pill-clear-y`) while that row's own box reaches under the pill; a row lower
-on its page is never marked. The cards that do:
+  | screen | flexible card | 1100x720 before, after | 1280x800 before, after |
+  |---|---|---|---|
+  | Climate | `rooms-card` | 256, 208 | 336, 288 |
+  | Air | `air-card` | 448, 400 | 528, 480 |
+  | Plants | `plants-card` | 704, 656 | 784, 736 |
+  | Status | `status-card` | 704, 656 | 784, 736 |
+  | Music (player) | `now-playing-card` | 448, 400 | 528, 480 |
 
-| page, row | reserve | why |
-|---|---|---|
-| Climate, `clock-weather-card` (the forecast) | the forecast starts below the box; its days keep their width and place and shrink in height only, as large as the height left allows, the text at least 12 px, the icon taking the rest, the high and the low 5 px apart; nothing grows; the time and the current weather keep their size and place, and only when the current weather would reach under the box do they pack to the left and shrink to end left of it | the forecast needs the card's full width; shrinking the whole row sideways for the longest pill would set the day names under 12 px |
-| Plants, `plants-card` (the list's header) | the header starts below the box; on a page with empty row tracks (a last page with fewer plants) the header and the rows move down into them and keep their height as far as they can take the drop, and the rows share only the rest; a full page shares all of it. The tracks follow from the card's height and the rows per page alone (cqh), never from a measured row, so they hold on the first layout with the pill up, after a tile page turns into a list and after a resize | padding the header sideways would misalign its columns with the rows |
-| Plants, `plants-card` (a tile page, the default view) | the grid of tiles starts below the box | every tile keeps one size and the rows stay aligned; reserving room in the top-right tile alone would make it unlike its neighbours |
-| Music, `now-playing-card` (title, artist, album) | the block starts below the box; the free space between the blocks takes the drop first and the wave strip gives up only the rest; squeezed below half of its own height (14cqh) the strip is hidden, since its waves would read as a flat line | a long title runs to the right edge; a sideways reserve beside the longest pill would leave the title a few words |
-| Air, `air-card` (the tiles) | the grid of tiles starts below the box | the top-right tile's name sits under the pill; as on the Plants tile page, the tiles stay equal |
-| Music, the HiFiSync view's header (`cards/lib/hifisync-context.js`) | the header's right padding is at least `--ramka-notice-pill-w` | the view always fills the screen, so its header is always in the corner; CSS alone, the same padding without a pill |
+  The screens now begin at 56 px and end 8 px above the bottom. With the awnings' wind heading up (56 px
+  and its gap) they run 64 px past the bottom, as that heading always made them.
+- **The title** (`publishZoneTitle(text | null, owner)`, the last published owner shown): drawn by
+  `corner-taps-card` as one fixed element (`data-ramka-zone-title`: `top: 0; left: 16px; height: 48px`,
+  at most `calc(50vw - 32px)`, one line, ellipsis, 18 px, `--secondary-text-color`, taps pass through,
+  z-index 7), shown while the zone is on and nothing holds the left half. A card publishes through
+  `watchZoneTitle`: while the zone is on and the card is laid out (a hidden section has no client
+  rects; a ResizeObserver on the card says when that changes, no polling), and clears its title when it
+  leaves or hides. Each card's key `zone_title`, rendered on the dashboard only:
 
-The status page is left as it is: its right column's first tile touches the pill's box by its border, no
-label is under it. The photo page (its caption is at the bottom left) and the HiFiSync Room page, also
-showing "data out of date", have nothing under the pill; their browser cases guard that.
+  | screen | card, `zone_title` | the title | leaves the card |
+  |---|---|---|---|
+  | Climate | the top `clock-weather-card`, `true` | the date | its date line |
+  | Air | `air-card`, the room's `label` (also for one room with a label) | the room | its title row; the tiles take both rows |
+  | Plants | `plants-card`, the page's name | "Plants · 2 / 3 · to tend: 1" (the page only with more than one) | the strip's page counter and counts; its dots stay, each plant's state and the page's place |
+  | Status, Photos, music | none | none | |
+
+  Without the zone (the property absent) every card renders exactly as before; the tests pin it.
+- **The pill** sits in the right half (the places' table above). The notice banner, 72 px, covers the zone.
+- **The weather banner** (legacy and `beside`) sits in the left half while the zone is on: `top: 4px;
+  left: 16px`, 40 px high, its text 20 px, and holds the left half (`holdZoneLeft`), so the title gives
+  way while it shows. Without the zone it stays at 16 px. `replaced` keeps it hidden.
+- **The pill's box on the page** keeps one reader. While the pill shows, `notices-card` publishes
+  `--ramka-notice-pill-w` (its width, its 16 px right margin and a 12 px gap) and `--ramka-notice-pill-h`
+  (its bottom edge and the gap) on the document root, measured again when the pill's box changes size
+  (a ResizeObserver), with the window event `domosenso-notice-pill`. The HiFiSync view's header
+  (`cards/lib/hifisync-context.js`, shared with Ramka NG, which never sets the zone) pads its right side
+  by at least `--ramka-notice-pill-w`, so its page name stays left of the pill. No other card reserves
+  room for the pill.
 
 ## Sound and wake
 
@@ -227,10 +256,10 @@ showing "data out of date", have nothing under the pill; their browser cases gua
   nothing (but for the outage rule above); `weather-banner-card` and `weather-warnings-card` are as today (`weatherPlace` `legacy`).
 - **Hub mode, `weather` in the strings** (`replaced`): the weather banner draws nothing and the warnings
   button is hidden; its list opens only by Details.
-- **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays at the top
-  left, 72 px from the top, clear of the page title, with no notice or beside the pill (top right; each at
-  most half the screen less 32 px wide, so at least 32 px lie between them), 96 px under the notice banner;
-  without the hub (`legacy`) it stays at 16 px, as before the hub; the warnings
+- **Hub mode, no `weather` entry** (`beside`; SPEC-078's per-family rule): the weather banner stays in the
+  zone's left half (4 px from the top, 40 px high; each of it and the pill at most half the screen less
+  32 px wide, so at least 32 px lie between them), under the notice banner when one shows; without the
+  zone it stays at 16 px, as before; the warnings
   button stays, 72 px from the right edge, left of the notices button (compact, 44 px, as everywhere). Both weather cards get the keys `notices` and `notices_strings` to decide this; the preview
   dashboard renders neither those keys nor `notices-card` and is unchanged.
 
@@ -245,8 +274,9 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 | notices button, weather warnings button | dashboard, fixed | 6 | controls |
 | weather warnings list | dashboard, fixed | 9000 | controls, open |
 | music view, its tabs | body | 9800, 9801 | ambient, playing |
-| weather banner (top left) | body | 9850 | ambient; `legacy` and `beside` |
-| notice pill (top right), notice banner (full width, top) (`data-ramka-notices="top"`) | body | 9860 | ambient |
+| the zone's title (left half of the zone) | body | 7 | ambient, the zone on |
+| weather banner (the zone's left half) | body | 9850 | ambient; `legacy` and `beside` |
+| notice pill (the zone's right half), notice banner (full width, top) (`data-ramka-notices="top"`) | body | 9860 | ambient |
 | notice centre (`data-ramka-notices="centre"`) | body | 9870 | controls, open |
 | timer pill and sound button, timer alarm | body | 9900 | pill not on the controls; alarm everywhere |
 | the tap shield, the pause corner | body | 9998, 9999 | up to 3 s after a tap that opens the controls; ambient |
@@ -254,13 +284,12 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 
 - pill or notice banner over the music view and its tabs: above them; the banner covers the top 72 px.
 - pill and notice banner: never both; the banner carries the count. With the weather banner they meet
-  only in `beside`: the pill at the top right and the weather banner at the top left (72 px, clear of the
-  page title) stand apart (at least 32 px at their longest); under the notice banner the weather banner
-  moves down to 96 px.
-- pill and the page's title (top left): the pill leaves it alone, so does the weather banner in `beside`;
-  the notice banner covers it, by design.
-- pill and the ambient pages' labels in the top right corner: the cards keep them clear of the pill's
-  published box (above, "The pill's box on the page").
+  only in `beside`: the pill in the zone's right half and the weather banner in its left half stand apart
+  (at least 32 px at their longest); the notice banner covers the weather banner.
+- pill and the zone's title: each in its half; the weather banner replaces the title while it shows; the
+  notice banner covers both, by design.
+- pill and the ambient pages: the page starts below the zone; only the HiFiSync header and the photo
+  layer reach into it, the header keeping its page name left of the pill.
 - pill and the notices button, the weather warnings button (all top right): never both; the pill is the
   ambient pages', the buttons the controls'.
 - pill or notice banner and the timer pill: top against bottom left; no overlap at 1024 px width and up.
@@ -288,13 +317,14 @@ name or a number after a colon, so no form depends on gender or case: „Pokaż:
 
 | Artifact | Layer | Rendered when |
 |---|---|---|
-| `cards/lib/notices.js`, `cards/lib/notices-classic.js`, `cards/lib/notices-centre.js`, `cards/lib/layers.js`, `cards/lib/notice-pill.js`, `cards/notices-card.js` | managed | the home installs `ramka` |
-| `clock-weather-card`, `plants-card`, `cards/lib/hifisync-context.js`: room for the pill | managed | the home installs `ramka` |
+| `cards/lib/notices.js`, `cards/lib/notices-classic.js`, `cards/lib/notices-centre.js`, `cards/lib/layers.js`, `cards/lib/notice-pill.js`, `cards/lib/ramka-zone.js`, `cards/notices-card.js` | managed | the home installs `ramka` |
+| `corner-taps-card` (`zone`), `clock-weather-card`, `air-card`, `plants-card` (`zone_title`), `cards/lib/hifisync-context.js` (room for the pill) | managed | the home installs `ramka` |
+| the dashboard's `zone`, `zone_title` and flexible heights less `var(--ramka-zone-h, 0px)`; the golden fixtures `tests/fixtures/ramka_golden/dashboard.{en,de,pl}.yaml` (and the preview's comments only) | managed | the dashboard, not the preview |
 | `weather-banner-card`, `weather-warnings-card`: keys `notices`, `notices_strings` | managed | the dashboard, not the preview |
 | `script.<p>_notice_open`, `sensor.<p>_notice_demand`, automation `<p>_notice_wake`, the two changes to `<p>_presence_off` | managed | the home installs `ramka` |
 | `card.notices.*` translations | catalog | always |
 | the hub's `restore`, `responses` and acknowledgement rule; `weather.warning` revision 2 | managed | the home installs `notices`, `weather` |
-| `cards/testing/notices-harness.html`, `cards/testing/pill-pages-harness.html` and the `classic-*`, `pill-*` cases of `tools/ramka_ng_browser_check.mjs` | catalog | always |
+| `cards/testing/notices-harness.html`, `cards/testing/zone-pages-harness.html` and the `classic-*`, `zone-*` cases of `tools/ramka_ng_browser_check.mjs` | catalog | always |
 
 ## Compatibility and versions
 
@@ -303,14 +333,14 @@ an `UPGRADE.md` heading, a section in `docs/UPGRADE_NOTES.md` and rows in `docs/
 
 | component | version | contract change |
 |---|---|---|
-| `ramka` | 0.42.0 (0.41.0, the NG release, is released) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand`; the page-level properties `--ramka-notice-pill-w`, `--ramka-notice-pill-h` and the window event `domosenso-notice-pill` (below) |
+| `ramka` | 0.42.0 (0.41.0, the NG release, is released) | `custom:notices-card` and its keys; the two weather cards' keys; `script.<p>_notice_open`; `sensor.<p>_notice_demand`; the page-level properties `--ramka-notice-pill-w`, `--ramka-notice-pill-h` and the window event `domosenso-notice-pill` (below); the ambient top zone: `corner-taps-card`'s `zone`, the cards' `zone_title`, the property `--ramka-zone-h` and the window event `domosenso-ramka-zone` |
 | `notices` | 0.2.0 | response `restore`; attribute `responses`; `acknowledge` lowers an alarm to `interrupt` first |
 | `weather` | 0.5.0 | `weather.warning` revision 2: ceiling `interrupt`, a red warning interrupts |
 
 Stability: the card's and the weather cards' config keys STABLE; `script.<p>_notice_open`,
 `sensor.<p>_notice_demand` and the hub's attributes ADDITIVE-ONLY; the response enumeration stays STABLE,
-one value added. The pill's page-level properties and event are ADDITIVE-ONLY: a card may read them, with
-a fallback, and they keep their meaning. With a hub of 0.1.0 Show again is not offered and an acknowledged alarm becomes the pill.
+one value added. The pill's and the zone's page-level properties and events are ADDITIVE-ONLY: a card
+may read them, with a fallback, and they keep their meaning. With a hub of 0.1.0 Show again is not offered and an acknowledged alarm becomes the pill.
 
 ## Verification
 
@@ -332,35 +362,39 @@ a fallback, and they keep their meaning. With a hub of 0.1.0 Show again is not o
   `beside-controls`, `legacy`. Each fails when the element the case names is not the topmost at its centre
   point, the pill covers the page title's stand-in (top left) or shows on the controls, the notice banner
   does not cover it, the pill and the weather banner overlap or stand less than 16 px apart at their
-  longest, or the weather banner is not at 72 px or covers the page title (`beside`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
+  longest, the weather banner is not 4 px down and 40 px high in the zone or the title does not give way
+  to it (`beside`), the notice banner does not cover it (`beside-banner`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
   the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
   end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
-  Cases `pill-<page>-<pill>` on a third harness, `cards/testing/pill-pages-harness.html`, at the same two
-  sizes: the real `clock-weather-card` (at the top, and 300 px down: `climate-low`; a twin lower on the
-  page is the reference for size and place), `plants-card` on a list page, on a last list page with room
-  (`plants-few`, a twin below the screen the reference for the rows' height), on a full list page
-  (`plants-full`) and on a tile page (each list page reached from a tile page with the pill up), `now-playing-card`, `air-card`, `photo-frame-card`, and the HiFiSync
-  view's System page and Room page (data out of date) under the real `notices-card`, with no pill, one, the
-  longest (`max-width`) and without the hub (`legacy`). Each fails when the pill's box is published
-  without a pill or missing with one, a card reserves room it does not need (no pill, lower on its page)
-  or not where it does, the published box differs from the pill's real one, a label of the page lies under
-  the pill, is not topmost, is cut off without an ellipsis or is set under 12 px, a forecast day's high
-  and low stand less than 5 px apart under the pill (2 px without it), a list row is not the twin's height
-  on the last page, ends below the list, leaves an empty band under a full page or drifts from the header,
-  a list photo's shape differs from the twin's, or the music page's wave strip is under half its own
-  height without being hidden. Cases `pill-resize-{climate,music,plants-few,plants-full}-{shrink,grow}`
-  turn the viewport with the longest pill up (1280x800 to 800x1280 and back; the plants list opened
-  directly on its page) in one Chrome driven over the DevTools protocol, since `--dump-dom` renders no
-  frames and so runs no ResizeObserver; the checks run at both sizes. Each DevTools step has a timeout
+  Cases `zone-<page>-<kind>` on a third harness, `cards/testing/zone-pages-harness.html`, at the same two
+  sizes: a stand-in for Home Assistant's sections view (the shadow roots `corner-taps-card` walks, its
+  classes and padding) with the dashboard's gestures section (the real `weather-banner-card`,
+  `notices-card` and `corner-taps-card` with `zone`) and each ambient screen's sections at their template
+  heights, the real cards (`clock-weather-card`, `air-card`, `plants-card`, `status-card`,
+  `photo-frame-card`, `now-playing-card`, the HiFiSync view) and stand-ins for the charts, the rooms and
+  the mains. Pages `climate`, `air`, `plants`, `status`, `photos`, `now-playing`, `music` with no notice, one
+  and the longest; `climate` and `plants` without the hub; `air` and `plants` with the legacy weather
+  banner; `calendar` and `controls`; `climate` and `plants` with a gestures card without `zone` (`off`).
+  The scene loads with no notice, the page's boxes are measured, the notice arrives, and they are measured
+  again. Each fails when the property or the view's mark is on where the zone must not be or off where it
+  must, a page box lies in the zone, passes the bottom or moved with the notice, the document is taller
+  than the screen, the page does not start at 56 px with the zone and 32 px without it (as before) or does
+  not end 8 px above the bottom, the title is wrong for the page or outside the left half, the clock's
+  date line still shows in the zone, the pill's face is not 40 px high 4 px down 16 px off the right edge
+  in the right half, its touch target not the zone's 48 px, the longest not at its max width, the title
+  and the pill meet, the weather banner is not 40 px high 4 px down in the left half, or a HiFiSync header
+  label lies under the pill. Cases `zone-resize-{climate,air,plants,music}-{shrink,grow}`
+  turn the viewport with the longest pill up (1280x800 to 800x1280 and back) in one Chrome driven over
+  the DevTools protocol, since `--dump-dom` renders no frames and so runs no ResizeObserver; the checks
+  run at both sizes: the zone and the flexible card follow. Each DevTools step has a timeout
   and each case a deadline; a closed socket, an exited Chrome or a command's error reply fails the case,
   and the runner kills its Chrome when the case ends, exits or is interrupted.
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
   hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing
   timer; the alarm acknowledged; the hub without the weather producer. Every layer on each screen is
-  checked, and on every ambient page the page's title and the labels in the top right corner (the
-  Climate forecast, the Plants list header and tiles, the music page's title, the Air tiles, the music
-  view's header) stay clear of the pill.
+  checked. The ambient top zone has a scene per ambient screen with and without a notice: nothing of
+  the page in the zone, the title and the pill in their halves, the page's boxes the same in both.
 - **Device**, after staging: the three checks under *Sound and wake*. **Both installations of a home**
   (the server with the web app, the standalone tablet) are assessed; a gap goes into its rollout record.
 

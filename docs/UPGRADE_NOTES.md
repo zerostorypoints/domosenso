@@ -9,8 +9,8 @@ Three versions go together: ramka 0.42.0, notices 0.2.0 and weather 0.5.0. Updat
 before ramka or in the same `update`.
 
 - **ramka 0.42.0.** The classic dashboard gains `custom:notices-card` (a new Lovelace resource), which
-  draws the hub's notices in five places: a pill at the top right of the ambient pages (clear of the
-  page's title, in the severity colour of what it shows), a button on the controls, a
+  draws the hub's notices in five places: a pill in the right half of the ambient screens' top zone (in
+  the severity colour of what it shows), a button on the controls, a
   notice centre, a banner for attention `interrupt` and a full screen with sound for attention
   `alarm`. The package gains `script.<prefix>_notice_open`, `sensor.<prefix>_notice_demand` and the
   automation `<prefix>_notice_wake`, which lights a dark screen for a new `interrupt` or `alarm` notice
@@ -24,13 +24,16 @@ before ramka or in the same `update`.
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
   Details in the centre, and `input_select.<prefix>_weather_banner` has no effect; without `weather`
-  notices the weather banner stays at the top left at 72 px, clear of the page title, and moves to 96 px
-  under the notice banner (without the hub it stays at 16 px, as before). A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
-  pill's right end. Several notices that are all `info` read "N notices" under the info icon. While the
-  pill shows, its box is published on the document root (`--ramka-notice-pill-w`, `--ramka-notice-pill-h`)
-  and the cards with labels in that corner make room in the one row it covers: the Climate forecast, the
-  Plants list header or tiles, the music page's title and the Air tiles start below it, the music view's
-  header keeps its page name left of it; with no pill or no hub every page is as before. Dismiss counts as
+  notices the weather banner stays in the left half of the top zone (under the notice banner when one
+  shows). A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
+  pill's right end. Several notices that are all `info` read "N notices" under the info icon. The
+  ambient screens get a 48 px top zone (`corner-taps-card`'s new `zone`, `--ramka-zone-h` on the document
+  root): a quiet title on the left (the date on Climate, the room on Air, "Plants · 2 / 3 · to tend: 1" on
+  Plants), the pill or the weather banner, nothing of the page's own. Each ambient screen's flexible card
+  is 48 px shorter and the screens no longer run 24 px past the bottom; the calendar, the controls and the
+  preview are as before. A home's own card in the ambient sections can subtract
+  `var(--ramka-zone-h, 0px)` from its height. The music view's header keeps its page name left of the
+  pill (`--ramka-notice-pill-w`). Dismiss counts as
   a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
   the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.
 - **notices 0.2.0.** A new response, `restore` (Show again), undoes a notice's `dismiss` and `snooze`;

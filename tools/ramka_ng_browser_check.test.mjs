@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, PILL_PAGES, PILL_KINDS, PILL_RESIZES, PILL_RESIZE_PAGES, resizedCase } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase } from "./ramka_ng_browser_check.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -147,7 +147,7 @@ test("the classic notice layers have their cases on their own harness", () => {
     assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("state"), c.name.replace(/^classic-/, "").replace(/-\d+x\d+$/, ""));
     assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("size"), `${c.width}x${c.height}`);
   }
-  assert.ok(matrix().filter((c) => !/^(classic|pill)-/.test(c.name)).every((c) => !c.harness));
+  assert.ok(matrix().filter((c) => !/^(classic|zone)-/.test(c.name)).every((c) => !c.harness));
   assert.equal(selectCases(matrix(), ["classic"]).length, classic.length);
   // The weather family not the hub's: the beside states and the long centre over the weather button.
   const noWeather = ["beside", "beside-banner", "beside-controls", "centre-long", "centre-long-end"];
@@ -157,29 +157,32 @@ test("the classic notice layers have their cases on their own harness", () => {
   }
 });
 
-// The ambient pages' labels next to the classic pill (SPEC-080): the real cards on a third harness.
-test("the pill's pages have their cases on their own harness", () => {
-  const pill = matrix().filter((c) => c.name.startsWith("pill-") && !c.resize);
-  assert.deepEqual(PILL_PAGES, ["climate", "climate-low", "plants", "plants-tiles", "plants-few", "plants-full", "now-playing", "air", "photos", "music", "music-room"]);
-  assert.deepEqual(PILL_KINDS, ["none", "one", "long", "legacy"]);
-  assert.deepEqual(pill.map((c) => c.name).sort(),
-    PILL_PAGES.flatMap((p) => PILL_KINDS.flatMap((k) => CLASSIC_SIZES.map((z) => `pill-${p}-${k}-${z}`))).sort());
-  for (const c of pill) {
+// The classic Ramka's ambient top zone (SPEC-080): the real cards on a third harness.
+test("the ambient top zone has its cases on their own harness", () => {
+  const zone = matrix().filter((c) => c.name.startsWith("zone-") && !c.resize);
+  assert.deepEqual(ZONE_PAGES, ["climate", "air", "plants", "status", "photos", "now-playing", "music"]);
+  assert.deepEqual(ZONE_KINDS, ["none", "one", "long"]);
+  const pairs = [...ZONE_PAGES.flatMap((p) => ZONE_KINDS.map((k) => [p, k])), ...ZONE_EXTRA];
+  assert.deepEqual(zone.map((c) => c.name).sort(), pairs.flatMap(([p, k]) => CLASSIC_SIZES.map((z) => `zone-${p}-${k}-${z}`)).sort());
+  // Without the zone: the calendar and the controls, and a gestures card without `zone`.
+  for (const want of [["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["climate", "legacy"], ["air", "weather"]])
+    assert.ok(ZONE_EXTRA.some(([p, k]) => p === want[0] && k === want[1]), want.join(" "));
+  for (const c of zone) {
     const url = new URL(caseUrl("http://x", c));
-    assert.equal(url.pathname, "/components/ramka/cards/testing/pill-pages-harness.html");
+    assert.equal(url.pathname, "/components/ramka/cards/testing/zone-pages-harness.html");
     assert.equal(url.searchParams.get("size"), `${c.width}x${c.height}`);
-    assert.ok(c.name.startsWith(`pill-${url.searchParams.get("page")}-${url.searchParams.get("pill")}-`), c.name);
+    assert.ok(c.name.startsWith(`zone-${url.searchParams.get("page")}-${url.searchParams.get("kind")}-`), c.name);
   }
-  // The viewport turned with the longest pill up, both ways, on the pages whose reserve follows its width.
+  // The viewport turned with the longest pill up, both ways: the zone and the flexible card follow.
   const resized = matrix().filter((c) => c.resize);
-  assert.deepEqual(PILL_RESIZE_PAGES, ["climate", "music", "plants-few", "plants-full"]);
-  assert.deepEqual(resized.map((c) => c.name), PILL_RESIZE_PAGES.flatMap((p) => [`pill-resize-${p}-shrink`, `pill-resize-${p}-grow`]));
+  assert.deepEqual(ZONE_RESIZE_PAGES, ["climate", "air", "plants", "music"]);
+  assert.deepEqual(resized.map((c) => c.name), ZONE_RESIZE_PAGES.flatMap((p) => [`zone-resize-${p}-shrink`, `zone-resize-${p}-grow`]));
   for (const c of resized) {
-    assert.equal(c.query.pill, "long");
+    assert.equal(c.query.kind, "long");
     assert.deepEqual([c.width, c.height], c.resize[0]);
-    assert.deepEqual(c.resize, PILL_RESIZES[c.name.split("-").pop()]);
+    assert.deepEqual(c.resize, ZONE_RESIZES[c.name.split("-").pop()]);
   }
-  assert.equal(selectCases(matrix(), ["pill"]).length, pill.length + resized.length);
+  assert.equal(selectCases(matrix(), ["zone"]).length, zone.length + resized.length);
 });
 
 // The resize cases' DevTools session fails, never hangs: a stand-in Chrome (a small Node program that

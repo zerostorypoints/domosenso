@@ -31,10 +31,13 @@
 // compact 44 px one, a centre line rests in the bottom 72 px, the centre's Close is not topmost at rest
 // and scrolled to the end, its scroll cue is wrong, a text is cut off (sideways without an
 // ellipsis, at the bottom, or past the screen's edge), a button is under 44 px high, or the page
-// logged an error. The pill cases (cards/testing/pill-pages-harness.html: the real clock-weather-card,
-// plants-card and HiFiSync context view under the real notices-card), pill-<page>-<pill>-<W>x<H> at
-// CLASSIC_SIZES, fail when the pill's published box is wrong, a card reserves room it does not need,
-// or a label of the page lies under the pill, is not topmost, is cut off or is set under 12 px.
+// logged an error. The ambient top zone's cases (cards/testing/zone-pages-harness.html: the real
+// corner-taps-card, notices-card, weather-banner-card and each ambient screen's cards in a stand-in for
+// the sections view), zone-<page>-<kind>-<W>x<H> at CLASSIC_SIZES, fail when the zone is on where it must
+// not be or off where it must, a page box enters the zone, passes the bottom or moves with the notice,
+// the page does not end 8 px above the bottom, the zone's title, the pill or the weather banner is not
+// where the zone puts it, or the title and the pill meet; zone-resize-<page>-<way> run the checks again
+// after the viewport turns.
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -45,7 +48,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = "/components/ramka/cards/ng/testing/harness.html";
 const CLASSIC_HARNESS = "/components/ramka/cards/testing/notices-harness.html";
-const PILL_HARNESS = "/components/ramka/cards/testing/pill-pages-harness.html";
+const ZONE_HARNESS = "/components/ramka/cards/testing/zone-pages-harness.html";
 export const SIZES = ["1100x720", "1280x800", "1180x820", "820x1180"];
 export const SHORT_SIZES = ["1100x640", "1100x680"];
 export const THEMES = { night: "dark", day: "light" };
@@ -59,14 +62,16 @@ export const CENTRE_SIZES = ["1100x680", "820x1180"];
 export const CLASSIC_SIZES = ["1100x720", "1280x800"];
 export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
   "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
-// The ambient pages' labels next to the classic notice pill (SPEC-080): the real cards whose top row
-// sits in the pill's corner, without a pill, with one, with the longest, and without the hub.
-export const PILL_PAGES = ["climate", "climate-low", "plants", "plants-tiles", "plants-few", "plants-full", "now-playing", "air", "photos", "music", "music-room"];
-export const PILL_KINDS = ["none", "one", "long", "legacy"];
-// The viewport turns or resizes with the longest pill up: the scene at the first size, then the second; the
-// published box must follow the pill's real box, the labels stay clear and a plants list keeps its rows.
-export const PILL_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
-export const PILL_RESIZE_PAGES = ["climate", "music", "plants-few", "plants-full"];
+// The classic Ramka's ambient top zone (SPEC-080): every ambient screen without a notice, with one, with
+// the longest; without the hub and with the legacy weather banner on two screens; the calendar and the
+// controls (no zone); a dashboard whose gestures card has no `zone` (as before).
+export const ZONE_PAGES = ["climate", "air", "plants", "status", "photos", "now-playing", "music"];
+export const ZONE_KINDS = ["none", "one", "long"];
+export const ZONE_EXTRA = [["climate", "legacy"], ["plants", "legacy"], ["air", "weather"], ["plants", "weather"],
+  ["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"]];
+// The viewport turns or resizes with the longest pill up: the zone and the flexible card follow.
+export const ZONE_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
+export const ZONE_RESIZE_PAGES = ["climate", "air", "plants", "music"];
 // The hub's strings without a weather entry: the weather cards stand beside the notices. The beside
 // states and centre-long[-end] (the weather button under the open centre) use them.
 const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
@@ -144,20 +149,17 @@ export function matrix() {
       cases.push({ name: `classic-${state}-${s}`, query, width, height, harness: CLASSIC_HARNESS });
     }
   }
-  for (const page of PILL_PAGES) {
-    for (const pill of PILL_KINDS) {
-      for (const s of CLASSIC_SIZES) {
-        const [width, height] = size(s);
-        cases.push({ name: `pill-${page}-${pill}-${s}`, query: { page, pill, size: s }, width, height, harness: PILL_HARNESS });
-      }
+  const zonePairs = [...ZONE_PAGES.flatMap((page) => ZONE_KINDS.map((kind) => [page, kind])), ...ZONE_EXTRA];
+  for (const [page, kind] of zonePairs) {
+    for (const s of CLASSIC_SIZES) {
+      const [width, height] = size(s);
+      cases.push({ name: `zone-${page}-${kind}-${s}`, query: { page, kind, size: s }, width, height, harness: ZONE_HARNESS });
     }
   }
-  for (const page of PILL_RESIZE_PAGES) {
-    for (const [way, resize] of Object.entries(PILL_RESIZES)) {
+  for (const page of ZONE_RESIZE_PAGES) {
+    for (const [way, resize] of Object.entries(ZONE_RESIZES)) {
       const [[width, height]] = resize;
-      // A plants list opened directly on its page (the page cases reach it from a tile page).
-      const query = { page, pill: "long", ...(page.startsWith("plants") ? { open: "list" } : {}) };
-      cases.push({ name: `pill-resize-${page}-${way}`, query, width, height, resize, harness: PILL_HARNESS });
+      cases.push({ name: `zone-resize-${page}-${way}`, query: { page, kind: "long" }, width, height, resize, harness: ZONE_HARNESS });
     }
   }
   for (const [mode, theme] of Object.entries(THEMES)) {

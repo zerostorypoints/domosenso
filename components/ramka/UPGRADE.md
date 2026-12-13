@@ -5,12 +5,13 @@ Newest first. Each entry says what changed and what a home that already runs the
 ## 0.42.0 (2026-12-11): the classic Ramka reads the notices hub
 
 A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
-notices from the notices hub on the classic Ramka (SPEC-080). On the ambient pages a pill at the top
-right, clear of the page's title at the top left, names the one active notice at attention `glance` by
+notices from the notices hub on the classic Ramka (SPEC-080). On the ambient pages a pill in the right
+half of the ambient top zone (below) names the one active notice at attention `glance` by
 its icon and short text, or says "N alerts" for several; its outline and icon take the severity colour
 (info neutral, warning amber, critical red; several: the highest), as the banner and the centre's chip
-do. A long text grows it leftwards, at most half the screen less 32 px, and ends in an ellipsis. A tap
-brings up the controls and asks for the centre. The pill shows only on the ambient pages and the
+do. It is 40 px high, 4 px from the top and 16 px from the right edge, its text 20 px; its touch target
+is the zone's full 48 px. A long text grows it leftwards, at most half the screen less 32 px, and ends in
+an ellipsis. A tap brings up the controls and asks for the centre. The pill shows only on the ambient pages and the
 notices button only on the controls, so the two never meet at the top right. A home whose
 `corner-taps-card` sets the optional `right` (the Ramka's own dashboard sets none) has that 72 px
 top-right target over the pill's right end: a tap there leaves the dashboard. On the controls a 44 px bell button
@@ -62,22 +63,45 @@ sound; Acknowledge then only hides it on that screen until the hub is back. No c
 `alarm` notice yet.
 
 Several notices that are all `info` read "N notices" under the info icon instead of "N alerts" under
-the warning triangle (new key `card.notices.notices_count`). While the pill shows, `notices-card`
-publishes its box on the document root as `--ramka-notice-pill-w` (how far from the screen's right edge
-it reaches, with a 12 px gap) and `--ramka-notice-pill-h` (its bottom edge and the gap), and removes both
-when it hides. It measures them again whenever the pill's box changes size (the screen turns, the font
-arrives) and raises the window event `domosenso-notice-pill` on each change. A card on an ambient page
-with labels in that corner reserves room in the one row that reaches under the pill
-(`cards/lib/notice-pill.js`): on the Climate page `clock-weather-card`'s forecast starts below the pill
-and its days shrink in height only, nothing grows, the time and the current weather keeping their size and
-place unless the current weather would reach under the pill; on the Plants page the list's header (on a
-page with empty rows the rows move down into them and keep their height as far as those can take the drop;
-a full page's rows share it) or, on a tile page, the grid of tiles of `plants-card` starts below the pill;
-on the music page `now-playing-card`'s title, artist and album start below it, the free space taking the
-drop before the wave strip, which hides rather than shrink below half its height; on the Air page the grid of `air-card`'s tiles starts below it; the music view's
-HiFiSync header keeps its page name left of the pill. The same cards lower on their page,
-and every page with no pill or without the hub, render as before. A home's own card in that corner can
-read the two properties with a fallback (`var(--ramka-notice-pill-w, 0px)`). Nothing to do.
+the warning triangle (new key `card.notices.notices_count`).
+
+The ambient screens get a 48 px top zone of their own, whether a notice shows or not, so nothing on the
+page moves when one appears. While the mode is `ambient`, `corner-taps-card` (new optional key `zone:
+{entity, states}`, which the dashboard sets to `input_select.<prefix>_mode` / `[ambient]`) sets
+`--ramka-zone-h: 48px` on the document root, adds 48 px to the view's top padding in the same frame, and
+floats the first section (its cards draw nothing in the grid; before, its 16 px row and the gap after it
+pushed every ambient screen 24 px past the bottom of the screen). The flexible card of each ambient
+screen subtracts `var(--ramka-zone-h, 0px)` from its height. The zone holds no control, reading or label
+of the page: in its left half a quiet title (18 px, grey, one line, at most half the screen less 32 px,
+taps pass through), in its right half the pill. The title comes from the screen's card
+(`cards/lib/ramka-zone.js`; new optional key `zone_title`): on the Climate page the date
+(`clock-weather-card` with `zone_title: true`; its own date line goes), on the Air page the room
+(`air-card`, `zone_title: <label>`, also for a single room with a label; its title row goes), on the
+Plants page "Plants · 2 / 3 · to tend: 1" (`plants-card`, `zone_title: Plants`; the strip keeps its
+dots, each plant's state and the page's place, and drops the page counter and the counts). The status,
+photo and music screens have no title; the photo layer and the HiFiSync view still fill the screen,
+and the HiFiSync header keeps its page name left of the pill (`--ramka-notice-pill-w`, which
+`notices-card` still publishes while the pill shows). The calendar, the controls, the preview dashboard's
+frames and a dashboard whose `corner-taps-card` has no `zone` are as before.
+
+The flexible card's height before and after, at 1100x720 and 1280x800 (the classic dashboard in Home
+Assistant 2026.9, header hidden; the wind heading off):
+
+| Screen | Card | Before | After |
+| --- | --- | --- | --- |
+| Climate | `rooms-card` | 256 / 336 | 208 / 288 |
+| Air | `air-card` | 448 / 528 | 400 / 480 |
+| Plants | `plants-card` | 704 / 784 | 656 / 736 |
+| Status | `status-card` | 704 / 784 | 656 / 736 |
+| Music (player) | `now-playing-card` | 448 / 528 | 400 / 480 |
+| Photos | `photo-frame-card` (the whole screen) | unchanged | unchanged |
+| Calendar | `agenda-card` | 704 / 784 | unchanged |
+
+Before, each ambient screen began 32 px from the top and ran 24 px past the bottom; now it begins at
+56 px and ends 8 px above the bottom. The fixed cards keep their height (the Climate clock 184 px, the
+charts 248 px). With the awnings' wind heading up (56 px and its gap), the screens run 64 px past the
+bottom, as the heading did before (88 px with the old 24). A home whose own card sits in the classic
+dashboard's ambient sections can subtract `var(--ramka-zone-h, 0px)` from its height. Nothing to do.
 
 The two weather cards step aside per family. Given the hub's `notices` and `notices_strings` (the same
 keys as the notices card), `weather-banner-card` and `weather-warnings-card` read the hub's strings:
@@ -85,9 +109,10 @@ while they are not loaded, or without the keys, both behave as before. When the 
 for `weather` (its producer is the hub's), the banner draws nothing and the warnings button is gone;
 the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
 (`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
-`hide_when`. When the strings lack `weather`, both stay: the banner stays at the top left at 72 px, clear
-of the page title (pill or no pill; the notices pill is at the top right), and 96 px under their banner, and the warnings button sits 72 px from the right edge, left of the
-notices button.
+`hide_when`. When the strings lack `weather`, both stay: the banner stays in the zone's left half (4 px
+from the top, 40 px high, its text 20 px; the zone's title gives way to it while it shows, and the notice
+banner covers it), and the warnings button sits 72 px from the right edge, left of the notices button.
+Without the zone the banner stays at 16 px, as before.
 
 The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,
 `notices_respond`, `notices_strings`, `surface`, `mode`, `keep`, `open`, `screens`, `sheets` and, with

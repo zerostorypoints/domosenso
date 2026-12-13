@@ -8,8 +8,9 @@
   The classic Ramka's notice layers in a real browser (SPEC-080), for tools/ramka_ng_browser_check.mjs
   (cases classic-<state>-<W>x<H>). Serve the repository root over http (ES modules) and open
     components/ramka/cards/testing/notices-harness.html?state=<state>[&size=<W>x<H>][&notices_strings=<path>]
-  A black page of the window's size with a block standing for the ambient page (a page title at the top
-  left, .page .title, where the real ambient pages have theirs, and a clock); in it the real
+  A black page of the window's size with a block standing for the ambient page (its quiet title in the
+  left half of the ambient top zone, .page .title, where corner-taps-card draws it, and a clock); in the
+  ambient states the zone is on (lib/ramka-zone.js, as corner-taps-card sets it); in it the real
   notices-card, weather-banner-card, weather-warnings-card and timer-status-card over a fake hass
   (testing/notices-fixtures.mjs, testing/weather-fixtures.mjs), with the dashboard's config keys.
   Stand-ins: the HiFiSync music view (a body div with data-ramka-hifisync at LAYERS.music, its logo at
@@ -31,7 +32,8 @@
   shows or is missing, the page title covered by the pill (it must not be: the pill is at the top right)
   or not covered by the notice banner (it is, by design: full width at the top), the pill shown on the
   controls, the pill and the weather banner overlapping or less than 16 px apart with both at their
-  longest (beside), the weather banner off 72 px or over the page title in beside, the pill not growing leftwards from 16 px off the right edge, a weather card showing where the hub's strings cover weather, a pill or notice
+  longest (beside), the weather banner off 4 px (in the zone) or 16 px (out of it), the title not giving
+  way to it, the weather banner not covered by the notice banner (beside-banner), the pill not growing leftwards from 16 px off the right edge, a weather card showing where the hub's strings cover weather, a pill's face or notice
   banner that is not opaque (the page title or the music logo under it would show through), a notices
   button that is not 44 px wide, a centre that is not opaque, whose line rests in the bottom 72 px at
   rest or once scrolled to its end, whose Close is not topmost at rest and at the end, or whose scroll
@@ -47,7 +49,8 @@
   .page .clock { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; font-size: 140px;
     font-weight: 200; color: rgba(255,255,255,.8); }
   .page .date { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; font-size: 28px; color: rgba(255,255,255,.6); }
-  .page .title { position: absolute; top: 18px; left: 24px; font-size: 34px; font-weight: 500; color: rgba(255,255,255,.85); }
+  .page .title { position: absolute; top: 0; left: 16px; height: 48px; line-height: 48px; max-width: calc(50vw - 32px); font-size: 18px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #9e9e9e; }
   [data-ramka-hifisync] .logo { position: absolute; top: 20px; left: 24px; font-size: 30px; font-weight: 700; letter-spacing: .08em; color: #fff; }
   [data-ramka-hifisync] { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: linear-gradient(135deg, #3a1c71, #1a2a6c); font-size: 48px; color: rgba(255,255,255,.7); }
@@ -93,6 +96,7 @@
     const Wx = await import("./weather-fixtures.mjs");
     const { LAYERS } = await import("../lib/layers.js");
     const { loadStrings, stringsNow } = await import("../lib/notices.js");
+    const { setZone, zoneLeftHeld } = await import("../lib/ramka-zone.js");
     await Promise.all(["../notices-card.js", "../weather-banner-card.js", "../weather-warnings-card.js", "../timer-status-card.js"].map((m) => import(m)));
     document.querySelector("[data-ramka-corner]").style.zIndex = String(LAYERS.corners);
 
@@ -150,6 +154,8 @@
     if (!scene) throw new Error(`no state ${state}`);
     const lang = scene.lang ?? "en", mode = scene.mode ?? "ambient";
     let current = scene.before ?? scene.notices ?? [];
+    // The ambient top zone (SPEC-080): corner-taps-card turns it on while the mode is ambient.
+    setZone(mode === "ambient");
 
     // A weather warning is on in every state (in hub mode with weather in the strings it must not show).
     const WARNING = { ...Wx.THUNDER, onset: "2026-12-11T08:00:00+00:00", expires: "2026-12-11T22:00:00+00:00" };
@@ -285,6 +291,9 @@
     const timerVeil = timerLayer?.shadowRoot?.querySelector(".veil");
     const music = document.querySelector("[data-ramka-hifisync]"), shield = document.querySelector("[data-ramka-shield]");
     const clock = page.querySelector(".clock"), title = page.querySelector(".title");
+    // The zone's title gives way to the weather banner (corner-taps-card hides it while the left half is held).
+    title.style.display = zoneLeftHeld() ? "none" : "";
+    const pillFace = inLayer("top", ".pill .face");
     const mid = [W / 2, H / 2];
     const isCentre = state.startsWith("centre");
 
@@ -393,19 +402,11 @@
     } else if (state === "beside") {
       top("the top layer's pill", pill);
       top("the weather banner", weatherBanner);
-      // The weather banner at 72 px, clear of the page title at the top left (its translucent background
-      // would show the title through it), pill or no pill; the pill at the top right.
-      topPx("the weather banner", weatherBanner, 72);
+      // The weather banner in the zone's left half, 4 px down and 40 px high; the zone's title gives way.
+      topPx("the weather banner", weatherBanner, 4);
+      if (shown(weatherBanner) && Math.abs(weatherBanner.getBoundingClientRect().height - 40) > 0.5) out.push(`the weather banner is ${Math.round(weatherBanner.getBoundingClientRect().height)} px high, not 40`);
+      if (!zoneLeftHeld()) out.push("the weather banner does not hold the zone's left half");
       apart("the pill and the weather banner", pill, weatherBanner);
-      apart("the weather banner and the page title", weatherBanner, title);
-      // The weather banner lets taps through (pointer-events none): made hit-testable for the look.
-      if (shown(weatherBanner)) {
-        const host = outer(weatherBanner), was = host.style.pointerEvents;
-        host.style.pointerEvents = "auto";
-        const hit = hitAt(...centreOf(title));
-        host.style.pointerEvents = was;
-        if (within(hit, weatherBanner)) out.push("the weather banner covers the page title's centre");
-      }
       // Both at their longest (each at most half the screen less 32 px): still apart, at least 16 px
       // between them, the pill grown leftwards from 16 px off the right edge. The texts are put back
       // for the screenshot.
@@ -425,10 +426,9 @@
     } else if (state === "beside-banner") {
       top("the top layer's banner", banner);
       hidden(".pill", pill);
-      over("the notice banner over the page title", banner, title);
-      top("the weather banner", weatherBanner);
-      topPx("the weather banner", weatherBanner, 96);
-      apart("the notice banner and the weather banner", banner, weatherBanner);
+      // The notice banner (full width at the top) covers the zone and the weather banner in it (the
+      // title has given way to the weather banner).
+      over("the notice banner over the weather banner", banner, weatherBanner);
     } else if (state === "beside-controls") {
       // The pill is the ambient pages', the two buttons the controls': at the top right they never meet.
       hidden(".pill on the controls", pill);
@@ -438,7 +438,7 @@
       apart("the weather button and the notices button", weatherButton, button);
     } else if (state === "legacy") {
       top("the weather banner", weatherBanner);
-      topPx("the weather banner", weatherBanner, 16);
+      topPx("the weather banner", weatherBanner, 4);
       for (const n of ["top", "centre", "alarm"]) for (const el of layer(n)?.shadowRoot?.children ?? []) if (el.localName !== "style") hidden(`${n} layer's ${name(el)}`, el);
       hidden("notices-card's button", button);
     }
@@ -452,7 +452,7 @@
 
     // The pill and the notice banner are opaque: the page title and the music view's logo under them
     // must not show through.
-    for (const [label, el] of [["the pill", pill], ["the notice banner", banner]]) {
+    for (const [label, el] of [["the pill's face", pillFace], ["the notice banner", banner]]) {
       if (!shown(el)) continue;
       const bg = getComputedStyle(el).backgroundColor;
       if (alpha(bg) !== 1) out.push(`${label} is not opaque (${bg})`);

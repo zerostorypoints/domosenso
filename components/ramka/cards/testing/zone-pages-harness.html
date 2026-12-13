@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>loading</title>
+<!--
+  The classic Ramka's ambient top zone (SPEC-080), for tools/ramka_ng_browser_check.mjs (cases
+  zone-<page>-<kind>-<W>x<H> and zone-resize-<page>-<way>). Serve the repository root over http and open
+    components/ramka/cards/testing/zone-pages-harness.html?page=<page>&kind=<kind>[&size=<W>x<H>]
+
+  A stand-in for Home Assistant's sections view (home-assistant > ... > hui-sections-view, the shadow roots
+  corner-taps-card walks, with its .wrapper, .container, .content and .section classes and padding) holds
+  the dashboard's sections as the template renders them: the gestures section (the real
+  weather-banner-card, notices-card and corner-taps-card with `padding: 8` and `zone`, a zero-height
+  stand-in for weather-warnings-card) and the page's sections with their template heights
+  (calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - var(--ramka-zone-h, 0px) - N px)).
+  page: climate (the real clock-weather-card with zone_title, a stand-in for the rooms, two for the
+  charts), air (the real air-card with zone_title, two chart stand-ins), plants (the real plants-card,
+  nine plants, zone_title), status (the real status-card), photos (the real photo-frame-card),
+  now-playing (the real now-playing-card, the real clock-weather-card without zone_title, a mains
+  stand-in), music (the now-playing page under the real HiFiSync context view, full screen), calendar
+  (mode calendar, an agenda stand-in) and controls (mode controls, tile stand-ins).
+  kind: none (the hub, no notice), one (one notice), long (a notice whose text fills the pill's max
+  width), legacy (no hub), weather (no hub, a weather warning: the legacy weather banner), off (no `zone`
+  in corner-taps-card's config: a dashboard from before the zone).
+  Stand-ins: ha-icon (a ring), ha-card (a block in the card colour), the HiFiSync drawing, the forecast
+  subscription (four fixed days). Real Home Assistant is measured separately (docs/HOME_STAGING.md).
+
+  The scene loads with no notice; the page's boxes are measured; then the notices of `kind` arrive and the
+  boxes are measured again. The checks are window.__check(), run again by the resize cases after the
+  viewport changes. When the page settled the title says "OK" or "ERR: ..." for a logged error; the
+  page not of the case's size; --ramka-zone-h or the view's data-ramka-zone present where the zone must
+  not be or absent where it must; a page box (a card of a shown section) in the zone (above 48 px), past
+  the screen's bottom (with the zone), or moved by the notice; the document taller than the screen; the flexible card not
+  ending 8 px above the bottom; the page not starting at 56 px with the zone, or at 32 px without it, as
+  before; the zone's title wrong for the page, outside the zone's left half, or shown while the weather
+  banner holds it; the clock's own date line shown in the zone; the pill missing or shown where it must
+  not be, its face not 40 px high 4 px down 16 px off the right edge, outside the zone's right half, its
+  touch target not the zone's 48 px, the longest pill not at its max width; the title and the pill
+  overlapping; the weather banner not 40 px high 4 px down in the left half; a HiFiSync header label
+  under the pill. The figures (the zone, the title, the boxes) go into <meta name="ramka-zone">.
+-->
+<style>
+  html, body { margin: 0; background: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9e9e9e; --primary-color: #03a9f4;
+    --card-background-color: #1c1c1c; --secondary-background-color: #262626; --divider-color: #333; }
+  body { overflow: hidden auto; }
+</style>
+<script>
+  window.__errors = [];
+  const note = (m) => window.__errors.push(String(m).slice(0, 300));
+  addEventListener("error", (e) => note(e.message || e.error || "error"));
+  addEventListener("unhandledrejection", (e) => note(e.reason?.stack || e.reason || "rejected promise"));
+  const realError = console.error.bind(console);
+  console.error = (...a) => { note(a.join(" ")); realError(...a); };
+  (() => {
+    const Real = Date, base = Real.UTC(2026, 11, 11, 9, 30, 0), t0 = performance.now();
+    const now = () => base + (performance.now() - t0);
+    function Fake(...a) { return a.length ? new Real(...a) : new Real(now()); }
+    Fake.prototype = Real.prototype; Fake.now = now; Fake.parse = Real.parse; Fake.UTC = Real.UTC;
+    window.Date = Fake;
+  })();
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>:host{display:inline-flex;flex:none;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}
+        i{flex:1;margin:12%;border-radius:50%;border:2px solid currentColor}</style><i></i>`;
+    }
+  });
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback() { Object.assign(this.style, { background: "var(--card-background-color)", borderRadius: "12px" }); }
+  });
+  // Home Assistant's chain of shadow roots down to the sections view (corner-taps-card's findView).
+  for (const tag of ["home-assistant", "home-assistant-main", "ha-panel-lovelace", "hui-root", "hui-sections-view"]) {
+    customElements.define(tag, class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }); } });
+  }
+</script>
+</head>
+<body>
+<script type="module">
+  const finish = (extra = []) => {
+    const problems = [...window.__errors, ...extra];
+    document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
+  };
+  const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 100); });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const q = new URLSearchParams(location.search);
+    await scene(q.get("page") || "climate", q.get("kind") || "one", q);
+  } catch (e) {
+    finish([e?.stack || e]);
+  }
+
+  async function scene(page, kind, q) {
+    const F = await import("./notices-fixtures.mjs");
+    const Wx = await import("./weather-fixtures.mjs");
+    const { LAYERS } = await import("../lib/layers.js");
+    const { loadStrings } = await import("../lib/notices.js");
+    const { ZONE_H, ZONE_PROP } = await import("../lib/ramka-zone.js");
+    const TAGS = ["notices-card", "weather-banner-card", "corner-taps-card", "clock-weather-card", "air-card", "plants-card",
+      "status-card", "photo-frame-card", "now-playing-card"];
+    await Promise.all(TAGS.map((tag) => import(`../${tag}.js`)));
+
+    const KINDS = ["none", "one", "long", "legacy", "weather", "off"];
+    const PAGES = ["climate", "air", "plants", "status", "photos", "now-playing", "music", "calendar", "controls"];
+    if (!KINDS.includes(kind)) throw new Error(`no kind ${kind}`);
+    if (!PAGES.includes(page)) throw new Error(`no page ${page}`);
+    const mode = page === "calendar" || page === "controls" ? page : "ambient";
+    const hub = !["legacy", "weather", "off"].includes(kind);
+    const LONG = F.notice("demo-sensor.leak", { key: "device:laundry", text: { title: "Water detected under the washing machine in the basement laundry room, next to the boiler" } });
+    const arriving = { one: [F.CO2], long: [LONG] }[kind] ?? [];
+    let notices = [];
+    const ART = "/branding/assets/icon-180.png";
+    const NAMES = ["Fern", "Ivy", "Basil", "Monstera", "Calathea", "Pothos", "Aloe", "Ficus", "Yucca"];
+    const PLANTS = NAMES.map((name, i) => [`plant.p${i}`,
+      { state: "ok", attributes: { friendly_name: name, moisture: i === 2 ? 5 : 20 + i * 5, conductivity: 400 + i * 150, max_brightness: 600 + i * 300 } }]);
+    const num = (v) => ({ state: String(v), attributes: {} });
+    const STYLE = "input_select.ramka_weather_banner";
+    const WARNING = { ...Wx.THUNDER, onset: "2026-12-11T08:00:00+00:00", expires: "2026-12-11T22:00:00+00:00" };
+    const extra = { ...Object.fromEntries(PLANTS),
+      ...(kind === "weather" ? Wx.hass({ warnings: [WARNING] }).states : {}),
+      [STYLE]: { state: "always", attributes: {} },
+      "input_number.plants_page": num(0),
+      "weather.home": { state: "partlycloudy", attributes: { temperature: 4.2, wind_speed: 12, wind_speed_unit: "km/h" } },
+      "media_player.living_room": { state: "playing", attributes: { media_title: "A Love Supreme, Part I: Acknowledgement",
+        media_artist: "John Coltrane Quartet", media_album_name: "A Love Supreme", entity_picture: ART, volume_level: 0.42,
+        media_duration: 470, media_position: 95, media_position_updated_at: new Date().toISOString() } },
+      "sensor.air_score": num(84), "sensor.air_co2": num(1180), "sensor.air_pm25": num(7), "sensor.air_voc": num(140), "sensor.air_humidity": num(46),
+      "sensor.hall_temperature": { state: "21.4", attributes: { unit_of_measurement: "°C" } },
+      "sensor.printer_status": { state: "idle", attributes: {} },
+      "image.photo": { state: new Date().toISOString(), attributes: { entity_picture: ART } },
+      "input_text.photo": { state: "Sample event/photo-1.jpg", attributes: {} },
+    };
+    const makeHass = () => {
+      const h = F.hass({ notices, mode, hub, extra });
+      h.callWS = async () => ({});
+      h.hassUrl = (p) => p;
+      h.connection = { addEventListener() {}, removeEventListener() {},
+        subscribeMessage(cb) {
+          const days = ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"].map((d, i) => ({ datetime: `${d}T12:00:00Z`,
+            condition: ["partlycloudy", "cloudy", "rainy", "sunny"][i], temperature: 8 + i, templow: 1 + i }));
+          setTimeout(() => cb({ forecast: days }), 0);
+          return Promise.resolve(() => {});
+        } };
+      return h;
+    };
+
+    // --- The view ------------------------------------------------------------------------------
+    let root = document.body;
+    for (const tag of ["home-assistant", "home-assistant-main", "ha-panel-lovelace", "hui-root", "hui-sections-view"]) {
+      const el = document.createElement(tag);
+      (root.shadowRoot ?? root).append(el);
+      root = el;
+    }
+    const view = root;
+    view.shadowRoot.innerHTML = `<style>
+      :host { display: block; }
+      .wrapper { padding: 0 32px; max-width: 1400px; margin: 0 auto; box-sizing: border-box; }
+      .container { padding: 32px 0; }
+      .content { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 24px; column-gap: 24px; }
+      .section { grid-column: span 3; display: flex; flex-direction: column; row-gap: 8px; min-width: 0; }
+      .section[hidden] { display: none; }
+      .row { display: flex; gap: 8px; }
+      .row > .card { flex: 1; min-width: 0; }
+      .card > * { display: block; }
+      .card[hidden] { display: none; }
+      .stand { background: var(--card-background-color); border-radius: 12px; }
+    </style><div class="wrapper"><div class="container"><div class="content"></div></div></div>`;
+    const content = view.shadowRoot.querySelector(".content");
+    const V = (n) => `calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - var(--ramka-zone-h, 0px) - ${n}px)`;
+    const cards = [];
+    const section = (cls, ...items) => {
+      const sec = Object.assign(document.createElement("div"), { className: `section ${cls}` });
+      const inner = document.createElement("hui-section");
+      inner.style.display = "contents";
+      sec.append(inner);
+      content.append(sec);
+      for (const item of items) inner.append(item);
+      return sec;
+    };
+    const card = (tag, config, height) => {
+      const wrap = Object.assign(document.createElement("div"), { className: "card" });
+      if (height) wrap.style.height = height;
+      const el = document.createElement(tag);
+      el.setConfig(config);
+      if (height) el.style.height = "100%";
+      wrap.append(el);
+      // Home Assistant drops the wrapper of a card that hides itself (corner-taps-card) from the grid.
+      el.addEventListener("card-visibility-changed", () => { wrap.hidden = el.hidden; });
+      cards.push(el);
+      return wrap;
+    };
+    const stand = (height, label) => {
+      const wrap = Object.assign(document.createElement("div"), { className: "card stand" });
+      wrap.style.height = height;
+      wrap.dataset.stand = label;
+      return wrap;
+    };
+    const row = (...items) => { const r = Object.assign(document.createElement("div"), { className: "row" }); r.append(...items); return r; };
+
+    // The gestures section, first, as the template renders it.
+    const zeroStand = Object.assign(document.createElement("div"), { className: "card" });
+    zeroStand.dataset.stand = "weather-warnings-card";
+    const bannerWrap = card("weather-banner-card", { mode: F.MODE, modes: ["ambient"], style: STYLE,
+      ...(hub ? { notices: F.HUB, notices_strings: F.CONFIG.notices_strings } : {}) });
+    const weatherCard = bannerWrap.firstChild;
+    section("gestures", bannerWrap, zeroStand, card("notices-card", { ...F.CONFIG }),
+      card("corner-taps-card", { padding: 8, ...(kind === "off" ? {} : { zone: { entity: F.MODE, states: ["ambient"] } }) }));
+    // The page's sections; `flex` is the card whose height comes from the screen.
+    let flex = null, titled = null, music = null;
+    const pageSection = (...items) => section("page", ...items);
+    if (page === "climate") {
+      const top = card("clock-weather-card", { weather: "weather.home", forecast: 4, ...(kind === "off" ? {} : { zone_title: true }) }, "184px");
+      titled = top.firstChild;
+      pageSection(top);
+      pageSection(flex = stand(V(464), "rooms-card"));
+      pageSection(row(stand("248px", "line-style-card"), stand("248px", "line-style-card")));
+    } else if (page === "air") {
+      const lv = [[800], [1200], [null]];
+      flex = card("air-card", { height: V(272), lang: "en", title: "Living room", ...(kind === "off" ? {} : { zone_title: "Living room" }),
+        score: { name: "Air quality", entity: "sensor.air_score", unit: "/100", higher_is_better: true, levels: [[80], [60], [0]] },
+        tiles: [{ name: "CO₂", entity: "sensor.air_co2", unit: "ppm", levels: lv },
+          { name: "PM2.5", entity: "sensor.air_pm25", unit: "µg/m³", levels: [[10], [25], [null]] },
+          { name: "VOC", entity: "sensor.air_voc", unit: "ppb", levels: [[220], [660], [null]] },
+          { name: "Humidity", entity: "sensor.air_humidity", unit: "%", levels: [[60], [70], [null]] }] });
+      pageSection(flex);
+      pageSection(row(stand("248px", "statistics-graph"), stand("248px", "statistics-graph")));
+    } else if (page === "plants") {
+      flex = card("plants-card", { height: V(16), per_page: 6, page: "input_number.plants_page", list_rows: 7,
+        ...(kind === "off" ? {} : { zone_title: "Plants" }),
+        plants: PLANTS.map(([entity], i) => ({ entity, room: ["Hall", "Kitchen", "Living room"][i % 3] })) });
+      pageSection(flex);
+    } else if (page === "status") {
+      flex = card("status-card", { height: V(16), columns: 4, lang: "en", items: [
+        { name: "Hall", entity: "sensor.hall_temperature" }, { name: "3D printer", entity: "sensor.printer_status" },
+        { name: "Air", entity: "sensor.air_score" }, { name: "CO₂", entity: "sensor.air_co2" }] });
+      pageSection(flex);
+    } else if (page === "photos") {
+      pageSection(card("photo-frame-card", { entity: "image.photo", fade: 0, fit: "contain", blur_background: false, path_entity: "input_text.photo",
+        index: "/components/ramka/cards/testing/zone-photos-index.json" }));
+    } else if (page === "now-playing" || page === "music") {
+      flex = card("now-playing-card", { entity: "media_player.living_room", wave: true, height: V(272) });
+      pageSection(flex);
+      pageSection(row(card("clock-weather-card", { weather: "weather.home" }, "248px"), stand("248px", "mains-card")));
+    } else if (page === "calendar") {
+      pageSection(flex = stand("calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - 16px)", "agenda-card"));
+    } else if (page === "controls") {
+      for (let i = 0; i < 2; i++) pageSection(row(...Array.from({ length: 4 }, () => stand("120px", "tap-button-card"))));
+    }
+    if (page === "music") {
+      const { HiFiContextView } = await import("../lib/hifisync-context.js");
+      music = document.createElement("div");
+      music.setAttribute("data-ramka-hifisync", "");
+      Object.assign(music.style, { position: "fixed", inset: "0", zIndex: String(LAYERS.music) });
+      document.body.append(music);
+      new HiFiContextView(music, () => ({ update() {} }), {}).show({ page: "system", parts: [], locale: "en", name: "Living room", focus: null, stale: false });
+    }
+
+    const feed = () => { for (const c of cards) c.hass = makeHass(); };
+    feed();
+    if (hub) await loadStrings("/local/domosenso/notices/en.json", 7);
+    await wait(200);
+    feed();
+    await wait(300);
+    await frame(); await frame();
+
+    // The page's boxes: every card of a shown page section.
+    // A card that draws nothing in the grid (the photo frame: a full-screen layer, imagery may fill the zone) is left out.
+    const boxes = () => [...content.querySelectorAll(".section.page .card")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { label: el.dataset.stand ?? el.firstChild?.localName, top: r.top, bottom: r.bottom, left: r.left, right: r.right, size: r.width * r.height };
+    }).filter((b) => b.size > 0);
+    const before = boxes();
+    notices = arriving;
+    feed();
+    await wait(300);
+    await frame(); await frame();
+    const moved = [];
+    boxes().forEach((b, i) => {
+      const a = before[i];
+      if (!a || ["top", "bottom", "left", "right"].some((k) => Math.abs(a[k] - b[k]) > 0.5))
+        moved.push(`${b.label} moved with the notice (${a ? Math.round(a.top) : "?"}..${a ? Math.round(a.bottom) : "?"} -> ${Math.round(b.top)}..${Math.round(b.bottom)})`);
+    });
+
+    // --- The checks (again after a resize: window.__check) -------------------------------------
+    let first = true;
+    window.__check = () => {
+      const out = first ? [...moved] : [];
+      first = false;
+      const W = innerWidth, H = innerHeight;
+      const want = q.get("size");
+      if (want && want !== `${W}x${H}`) out.push(`the page is ${W}x${H}, not ${want}`);
+      const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+      const fmt = (r) => `${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)}`;
+      const overlap = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      const zoned = mode === "ambient" && kind !== "off";
+      const prop = document.documentElement.style.getPropertyValue(ZONE_PROP);
+      if (zoned && prop !== `${ZONE_H}px`) out.push(`${ZONE_PROP} is "${prop}", not ${ZONE_H}px`);
+      if (!zoned && prop) out.push(`${ZONE_PROP} is ${prop} without the zone`);
+      if (zoned !== view.hasAttribute("data-ramka-zone")) out.push(`the view's data-ramka-zone ${zoned ? "missing" : "present"}`);
+
+      const list = boxes();
+      if (!list.length && page !== "photos") out.push("no page box");
+      for (const b of list) {
+        if (zoned && b.top < ZONE_H - 0.5) out.push(`${b.label} in the zone (${fmt(b)})`);
+        // Without the zone the page is as before: on the calendar 16 px longer than the screen.
+        if (zoned && b.bottom > H + 0.5) out.push(`${b.label} past the bottom (${fmt(b)})`);
+      }
+      const firstTop = list.length ? Math.min(...list.map((b) => b.top)) : null;
+      if (firstTop == null) { /* the photo frame only */ } else if (zoned && Math.abs(firstTop - (ZONE_H + 8)) > 0.5) out.push(`the page starts at ${Math.round(firstTop)} px, not ${ZONE_H + 8}`);
+      else if (!zoned && Math.abs(firstTop - 32) > 0.5) out.push(`without the zone the page starts at ${Math.round(firstTop)} px, not 32 as before`);
+      const docH = document.documentElement.scrollHeight;
+      if (zoned && docH > H + 0.5) out.push(`the document is ${docH} px high on a ${H} px screen`);
+      if (zoned && flex) {
+        const bottom = Math.max(...list.map((b) => b.bottom));
+        if (Math.abs(bottom - (H - 8)) > 1) out.push(`the page ends at ${Math.round(bottom)} px, not ${H - 8}`);
+      }
+
+      // The zone's title.
+      const titleEl = document.querySelector("[data-ramka-zone-title]");
+      const title = shown(titleEl) ? titleEl.textContent : null;
+      const dateEl = titled?.shadowRoot?.querySelector(".date");
+      const wantTitle = !zoned || kind === "weather" ? null
+        : { climate: dateEl?.textContent || "(the date)", air: "Living room", plants: "Plants · …" }[page] ?? null;
+      const titleOk = page === "plants" && wantTitle ? title?.startsWith("Plants · ") : title === wantTitle;
+      if (!titleOk) out.push(`the zone's title is ${JSON.stringify(title)}, not ${JSON.stringify(wantTitle)}`);
+      const t = title ? titleEl.getBoundingClientRect() : null;
+      if (t) {
+        if (t.top < -0.5 || t.bottom > ZONE_H + 0.5 || t.left < 16 - 0.5 || t.right > W / 2 - 16 + 0.5) out.push(`the zone's title outside the left half (${fmt(t)})`);
+        if (titleEl.scrollWidth > titleEl.clientWidth + 1 && getComputedStyle(titleEl).textOverflow !== "ellipsis") out.push("the zone's title cut off without an ellipsis");
+      }
+      if (zoned && shown(dateEl)) out.push("the clock's own date line still shows in the zone");
+
+      // The pill.
+      const top = document.querySelector('[data-ramka-notices="top"]')?.shadowRoot;
+      const pill = top?.querySelector(".pill"), face = top?.querySelector(".pill .face");
+      const withPill = zoned && hub && arriving.length > 0;
+      if (withPill !== shown(pill)) out.push(withPill ? "no pill" : "a pill shows");
+      const p = shown(face) ? face.getBoundingClientRect() : null;
+      if (p) {
+        const b = pill.getBoundingClientRect();
+        if (Math.abs(p.top - 4) > 0.5 || Math.abs(p.height - 40) > 0.5) out.push(`the pill's face at ${fmt(p)}, not 40 px high 4 px down`);
+        if (Math.abs(p.right - (W - 16)) > 0.5) out.push(`the pill ends ${Math.round(W - p.right)} px from the right edge, not 16`);
+        if (p.left < W / 2 + 16 - 0.5) out.push(`the pill outside the right half (${fmt(p)})`);
+        if (Math.abs(b.top) > 0.5 || Math.abs(b.height - ZONE_H) > 0.5) out.push(`the pill's touch target at ${fmt(b)}, not the zone's ${ZONE_H} px`);
+        if (kind === "long" && Math.abs(p.width - (W / 2 - 32)) > 1) out.push(`the longest pill is ${Math.round(p.width)} px wide, not its max ${Math.round(W / 2 - 32)}`);
+        if (t && overlap(t, p)) out.push(`the zone's title and the pill overlap (${fmt(t)} and ${fmt(p)})`);
+      }
+
+      // The weather banner, in the zone's left half; the title has given way to it.
+      const wb = weatherCard.layer?.querySelector(".banner");
+      if (kind === "weather" && zoned) {
+        if (!shown(wb)) out.push("no weather banner");
+        else {
+          const w = wb.getBoundingClientRect();
+          if (Math.abs(w.top - 4) > 0.5 || Math.abs(w.height - 40) > 0.5 || Math.abs(w.left - 16) > 0.5 || w.right > W / 2 - 16 + 0.5)
+            out.push(`the weather banner at ${fmt(w)}, not 40 px high 4 px down in the left half`);
+        }
+      }
+
+      // The HiFiSync view keeps its header; its labels stay clear of the pill.
+      if (music && p) {
+        for (const el of music.shadowRoot.querySelectorAll("header .page, header .brand")) {
+          const r = el.getBoundingClientRect();
+          if (overlap(r, p)) out.push(`HiFiSync ${el.className} under the pill (${fmt(r)})`);
+        }
+      }
+      let meta = document.querySelector('meta[name="ramka-zone"]');
+      if (!meta) { meta = Object.assign(document.createElement("meta"), { name: "ramka-zone" }); document.head.append(meta); }
+      meta.content = JSON.stringify({ zone: prop || null, title, firstTop: firstTop == null ? null : Math.round(firstTop), docH,
+        boxes: list.map((b) => `${b.label} ${Math.round(b.top)}..${Math.round(b.bottom)}`) });
+      return [...window.__errors, ...out];
+    };
+    finish(window.__check());
+  }
+</script>
+</body>
+</html>

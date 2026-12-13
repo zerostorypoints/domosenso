@@ -210,29 +210,29 @@ one after the run.
 
 The classic Ramka's notice layers (SPEC-080) have their cases in the same runner, on their own page
 (`components/ramka/cards/testing/notices-harness.html`: the real `notices-card`, `timer-status-card`,
-`weather-banner-card` and `weather-warnings-card` over a fictional hub and a weather warning), each at
+`weather-banner-card` and `weather-warnings-card` over a fictional hub and a weather warning; in the
+ambient states the ambient top zone is on, as `corner-taps-card` sets it), each at
 1100x720 and 1280x800 (`node tools/ramka_ng_browser_check.mjs --out <dir> --only classic`):
 
-- `classic-none`, `classic-one`, `classic-many`: no notice, the pill (top right, clear of the page's title
-  at the top left, outlined in its severity colour) with one and with two;
+- `classic-none`, `classic-one`, `classic-many`: no notice, the pill (in the zone's right half, the page's
+  title stand-in in its left half, outlined in its severity colour) with one and with two;
 - `classic-button-none`: the controls' button, grey, compact;
 - `classic-centre`, `classic-centre-hidden`, `classic-centre-pl`, `classic-centre-long`: the centre with
   its parts, with two hidden lines and Show again, in Polish, and with more lines than the screen holds
   over the weather button; `classic-centre-long-end` the same scrolled to the list's end (the others'
   screenshots are at rest, what a person sees first);
 - `classic-banner`, `classic-banner-music`: the notice banner, and with a long title over the music view;
-  the banner covers the page's title at the top left, by design (full width at the top);
+  the banner covers the zone and the title in it, by design (full width at the top);
 - `classic-alarm`: the full screen raised over an open centre and the tap shield;
 - `classic-alarm-timer`: the full screen with a long title over the ringing timer;
 - `classic-alarm-acked`: once acknowledged, the notice banner under the timer's alarm;
 - `classic-alarm-outage`: the full screen kept through a hub outage over the music view, saying the data
   is out of date, without Show;
 - `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
-  notices, the weather banner at the top left at 72 px, clear of the page's title, beside the pill (top
-  right) and 96 px under the notice banner, the weather button beside the notices button (compact, as in
-  every state). Without the hub (`classic-legacy`) the weather banner stays at 16 px and covers the page's
-  title, as before the hub;
-- `classic-legacy`: no hub, the weather banner as before, no notice layer.
+  notices, the weather banner in the zone's left half (4 px down, 40 px high, the title giving way to it)
+  beside the pill, under the notice banner, the weather button beside the notices button (compact, as in
+  every state);
+- `classic-legacy`: no hub, the weather banner in the zone, no notice layer.
 
 Each case fails when the hub's strings or a notices layer are missing; an element its state names is not
 the topmost at its point (`document.elementFromPoint`, followed into shadow roots), each pair of layers
@@ -241,9 +241,9 @@ weather card shows where the hub's strings cover weather; two places that must s
 pill covers the page's title stand-in (hit-tested at its centre) or shows on the controls; the notice
 banner does not cover that title; in `classic-beside`, with both texts set to their longest for the
 check (the screenshot keeps the scene's own), the pill and the weather banner overlap or stand less than
-16 px apart, or the pill does not end 16 px from the right edge; the weather banner is not at 72 px or
-covers the page's title (hit-tested at its centre); the
-pill or the notice banner is not opaque (the page's title stand-in, and in the music states the music
+16 px apart, or the pill does not end 16 px from the right edge; the weather banner is not 4 px down and
+40 px high in the zone or does not hold its left half; in `classic-beside-banner` the notice banner does
+not cover it; the pill's face or the notice banner is not opaque (the page's title stand-in, and in the music states the music
 view's logo, sit under them); the notices button is not 44 px wide; the centre is not opaque, a line of
 it rests in the bottom 72 px at rest or once scrolled to its end, its Close is not topmost at rest and
 at the end, or its scroll cue is shown at the end or missing at rest while the list scrolls; a body layer is
@@ -264,45 +264,42 @@ The page has stand-ins, and the scenes prove nothing about what they replace:
 
 They stand in for neither the staging scenes of a real home nor the device checks of sound and wake.
 
-The ambient pages' labels next to the classic pill (SPEC-080, "The pill's box on the page") have cases
-`pill-<page>-<pill>` on a third page, `components/ramka/cards/testing/pill-pages-harness.html`, at the
-same two sizes (`--only pill`): the real `clock-weather-card` with a four-day forecast at the top of the
-screen (`climate`) and 300 px down (`climate-low`), with a twin lower on the page as the reference (under
-the pill nothing grows, and the time, the current weather and the days keep their size and place unless
-the current weather had to pack), the real `plants-card` on a list page (`plants`), on a last list page
-with room (`plants-few`: each row as tall as a twin's below the screen), on a full list page (`plants-full`:
-the rows fill the list) and on a tile page (`plants-tiles`), each list page reached from a tile page with
-the pill up, the real `now-playing-card` with a long title (`now-playing`), `air-card` with
-a score and four tiles (`air`), `photo-frame-card` with a caption (`photos`) and the real HiFiSync view on
-its System page (`music`) and its Room page out of date (`music-room`, `cards/lib/hifisync-context.js`),
-each under the real
-`notices-card` with no pill (`none`), one notice (`one`), a notice whose text fills the pill's
-`max-width` (`long`) and without the hub (`legacy`). A case fails when the pill's box
-(`--ramka-notice-pill-w`, `--ramka-notice-pill-h`) is published without a pill or missing with one; a card
-is marked `data-pill-clear` without a pill or lower on its page, or not marked where its row reaches under
-the pill; the published box differs from the pill's real box; or, with a pill, a label of the page
-overlaps the pill, is not topmost at its centre, is cut off without an ellipsis, or is set under 12 px; a
-forecast day's high and low stand less than 5 px apart under the pill (2 px without it); a list row ends
-below the list, drifts from the header or (`plants-few`) differs from the twin's, a full page leaves an
-empty band, or a list photo's shape differs from the twin's; or the music page's wave strip is under half
-its own height without being hidden. `pill-resize-{climate,music,plants-few,plants-full}-{shrink,grow}`
-turn the viewport with the longest pill up, 1280x800 to 800x1280 and back (the plants list opened directly
-on its page), in one Chrome driven over the DevTools protocol (a `--dump-dom` run renders no frames, so no
-ResizeObserver runs there), and check both sizes. Each DevTools step times out, each case has a deadline,
-and the runner kills its Chrome (profile `ramka-ng-cdp-*`) when a case ends and when it exits or is
-interrupted. Stand-ins:
-`ha-icon` and `ha-card` as above, the forecast subscription (four fixed days), no moisture history (the
-lines are empty), a catalog icon as the album art and the photo, a one-photo index
-(`cards/testing/pill-photos-index.json`), the HiFiSync drawing (an empty box, without the view's font and
-medallion).
+The classic Ramka's ambient top zone (SPEC-080, "The ambient top zone") has cases `zone-<page>-<kind>` on
+a third page, `components/ramka/cards/testing/zone-pages-harness.html`, at the same two sizes
+(`--only zone`): a stand-in for Home Assistant's sections view with the dashboard's gestures section (the
+real `weather-banner-card`, `notices-card` and `corner-taps-card` with `zone`) and each ambient screen's
+sections at their template heights, the real `clock-weather-card` (Climate, with `zone_title`, and the
+music page's clock), `air-card`, `plants-card`, `status-card`, `photo-frame-card`, `now-playing-card`
+and the HiFiSync view over the music page (`music`); pages `climate`, `air`, `plants`, `status`,
+`photos`, `now-playing`, `music` with no notice (`none`), one (`one`) and the longest (`long`); `climate`
+and `plants` without the hub (`legacy`), `air` and `plants` with the legacy weather banner (`weather`),
+`calendar` and `controls`, and `climate` and `plants` with a gestures card without `zone` (`off`). Each
+scene loads with no notice, measures the page's boxes, lets the notice arrive and measures again. A case
+fails when `--ramka-zone-h` or the view's `data-ramka-zone` is on where the zone must not be or off where
+it must; a page box lies in the zone, passes the bottom or moved with the notice; the document is
+taller than the screen; the page does not start at 56 px (32 px without the zone, as before) or does
+not end 8 px above the bottom; the zone's title is wrong for the page or outside the left half; the
+clock's own date line still shows; the pill's face is not 40 px high, 4 px down, 16 px from the right
+edge in the right half, its touch target is not 48 px, or the longest is not at its max width; the title
+and the pill meet; the weather banner is not 40 px high 4 px down in the left half; or a HiFiSync header
+label lies under the pill. The figures go into `<meta name="ramka-zone">`.
+`zone-resize-{climate,air,plants,music}-{shrink,grow}` turn the viewport with the longest pill up,
+1280x800 to 800x1280 and back, in one Chrome driven over the DevTools protocol (a `--dump-dom` run renders
+no frames, so no ResizeObserver runs there), and check both sizes. Each DevTools step times out, each case
+has a deadline, and the runner kills its Chrome (profile `ramka-ng-cdp-*`) when a case ends and when it
+exits or is interrupted. Stand-ins: the sections view (its classes and padding, not Home Assistant's
+own), `ha-icon` and `ha-card` as above, blocks for the rooms, the charts, the mains, the agenda and the
+tiles, the forecast subscription (four fixed days), a catalog icon as the album art and the photo, a
+one-photo index (`cards/testing/zone-photos-index.json`), the HiFiSync drawing (an empty box). The
+stand-in view does not prove Home Assistant's own layout or the switch's timing; the staging scenes do.
 
-In a home's staging, before the pull request, one scene per affected page with the pill up (one notice,
-and a long one): the Climate page (its forecast below the pill), the Plants page on a tile page and on a
-list page (the tiles, the header below the pill), the music page (its title below the pill), the Air page
-(its tiles below the pill), the music view (its header's page name left of the pill), the photo page,
-and the status page
-(left as it is: its first right-hand tile touches the pill only by its border). The same pages with no
-notice show the pages as before.
+In a home's staging, before the pull request, one scene per ambient screen (Climate, Air, Plants,
+Photos, Status, the music player, the HiFiSync view) without a notice and with one (and a long one), at
+1100x720 and 1280x800: nothing of the page in the top 48 px, the title (the date, the room, "Plants ·
+…") in the left half and the pill in the right half, the page's cards in the same place in both scenes,
+the bottom card ending 8 px above the screen's edge and nothing scrolling. Then the calendar and the
+controls, as before, and one mode switch from the controls to an ambient screen, watched for a frame
+with the old layout.
 
 ## Stop or remove this preview
 
