@@ -123,6 +123,18 @@ test("genres: more than six this week, the rest as one Other row that says how m
   assert.deepEqual(names, ["A", "B", "C", "D", "E", "Other (3)"]);
 });
 
+test("genres: Other has its hours but no bar, so many small genres never dwarf the real ones", async () => {
+  const week = Object.fromEntries(Array.from({ length: 30 }, (_, k) => [`G${k}`, k < 5 ? 4 - k * 0.5 : 1]));
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": st("40", { week_start: monday(), week, hours: week }) });
+  const rows = [...el.shadowRoot.querySelectorAll(".genres .src")];
+  const widths = rows.map((r) => r.querySelector(".bar b")?.style.width ?? null);
+  const otherHours = rows.at(-1).querySelector(".hrs").textContent;
+  el.remove();
+  assert.equal(widths[0], "100.0%");   // the top genre fills its bar
+  assert.equal(widths.at(-1), null);
+  assert.equal(otherHours, "25 h");
+});
+
 test("genres: no view without the genre hours sensor", async () => {
   const el = await deck({ "input_select.ms_view": st("Genres") });
   const got = shown(el);

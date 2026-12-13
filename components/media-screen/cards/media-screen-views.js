@@ -76,9 +76,9 @@ export function viewStyle(g) {
 .sound .scale { margin-top: ${s(38)}px; width: 100%; height: ${s(230)}px; }
 
 /* genres: the names as MusicBrainz gives them, so the name column is wider than Listening's */
-.genres .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; width: ${s(600)}px; }
+.genres .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; width: ${s(640)}px; }
 .genres .h { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
-.genres .wk { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; }
+.genres .wk { font-size: ${s(66)}px; color: var(--ink2); margin-top: ${s(30)}px; white-space: nowrap; }
 .genres .all { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
 .genres .shelf { position: absolute; left: ${s(760)}px; right: ${s(96)}px; top: ${s(84)}px; display: flex; flex-direction: column; gap: ${s(22)}px; }
 .genres .src { display: grid; grid-template-columns: ${s(440)}px 1fr ${s(150)}px; align-items: center; column-gap: ${s(28)}px; font-size: ${s(48)}px; line-height: 1; }
@@ -386,11 +386,12 @@ export class GenresView extends View {
     this.$(".h .v").textContent = fmt(shown.length);
     this.$(".wk").textContent = this.t(week ? "card.views.genres.week" : "card.views.genres.in_all");
     this.$(".all").textContent = t.allCount ? this.t("card.views.genres.all", { n: fmt(t.allCount), h: hrs(t.allHours) }) : "";
-    const rows = genreShelf(shown, 6), top = Math.max(...rows.map((x) => x.hours), 0.001);
+    // the bars against the top genre: Other (many small genres summed) has its hours but no bar
+    const rows = genreShelf(shown, 6), top = Math.max(...rows.filter((x) => x.label !== null).map((x) => x.hours), 0.001);
     this.$(".shelf").innerHTML = rows.map((x) => {
       const name = x.label === null ? this.t("card.views.genres.other", { n: fmt(x.count) }) : x.label;
       return `<div class="src" style="--c:${x.label === null ? "var(--ink3)" : "var(--tint)"}"><span class="name">${esc(name)}</span>
-      <span class="bar"><b style="width:${(100 * x.hours / top).toFixed(1)}%"></b></span><span class="hrs">${hrs(x.hours)} h</span></div>`;
+      <span class="${x.label === null ? "" : "bar"}">${x.label === null ? "" : `<b style="width:${(100 * x.hours / top).toFixed(1)}%"></b>`}</span><span class="hrs">${hrs(x.hours)} h</span></div>`;
     }).join("");
   }
 }
