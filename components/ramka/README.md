@@ -792,7 +792,10 @@ without it, nothing.
   `zone_title`): the date on Climate (`clock-weather-card`, whose own date line goes), the room on Air
   (`air-card`, whose title row goes), "Plants · 2 / 3 · to tend: 1" on Plants (`plants-card`, whose strip
   keeps only its dots); Status, Photos and the music screens have none. The calendar, the controls, the
-  preview's frames and a dashboard whose `corner-taps-card` has no `zone` are as before.
+  preview's frames and a dashboard whose `corner-taps-card` has no `zone` are as before. Outside kiosk
+  mode (Home Assistant's header, a docked sidebar) the title, the pill and the weather banner follow the
+  view's box, which `corner-taps-card` measures when the zone turns on and on resize
+  (`--ramka-zone-x`, `-y`, `-w`, `-r`).
 - The pill sits in the zone's right half: 40 px high, 4 px from the top and 16 px from the right edge,
   its text 20 px, its touch target the zone's 48 px. It shows only on the ambient pages and the button
   (also top right) only on the controls, so they never meet. A long text grows it leftwards, at most half
@@ -852,7 +855,8 @@ without it, nothing.
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
   `weather` entry both stay beside the notices card: the weather banner in the zone's left half (4 px
-  from the top, 40 px high; the zone's title gives way to it, the notice banner covers it), the warnings
+  from the top, 40 px high, after the zone's title, at least its icon wide; the notice banner covers it),
+  the warnings
   button left of the notices button; without the hub both are as before, the banner in the zone where
   there is one.
 - Known gap: the Ramka's own three kinds (charger, open contact, rinse aid) are produced only with the

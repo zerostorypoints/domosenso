@@ -12,7 +12,8 @@ The classic Ramka (the Lovelace dashboard of custom cards, `dashboard.<lang>.yam
 in five places: a pill on the ambient pages, a button on the controls, a centre, a banner for attention
 `interrupt` and a full screen for attention `alarm`. The ladder: an alarm, acknowledged, becomes the
 banner; the banner, answered with OK, becomes the pill; a notice leaves when its cause ends. A home
-without the hub sees the classic Ramka exactly as today.
+without the hub sees none of the notice surfaces; its ambient screens still change, as every home's do,
+by the ambient top zone (below).
 
 Placement test (`docs/PRINCIPLES.md`): Home Assistant has no surface that draws a notice by its attention
 and returns the answer to the hub; every home with a classic Ramka and the hub needs the same, so it is
@@ -205,9 +206,22 @@ no `zone` are unchanged.
 
   Without the zone (the property absent) every card renders exactly as before; the tests pin it.
 - **The pill** sits in the right half (the places' table above). The notice banner, 72 px, covers the zone.
-- **The weather banner** (legacy and `beside`) sits in the left half while the zone is on: `top: 4px;
-  left: 16px`, 40 px high, its text 20 px, and holds the left half (`holdZoneLeft`), so the title gives
-  way while it shows. Without the zone it stays at 16 px. `replaced` keeps it hidden.
+- **The left half is one row**: the title first, then the weather banner (legacy and `beside`) in what
+  is left of the half; neither is ever dropped. While the banner shows it holds the half
+  (`holdZoneLeft`): the title's maximum width then keeps the banner's least width (`BANNER_MIN`, 64 px:
+  its icon) and a 16 px gap free, and `corner-taps-card` puts the title's right edge on the root as
+  `--ramka-zone-title-end` (read when the title, its maximum width or the zone's box changes, and by a
+  ResizeObserver on the title). The banner starts 16 px after it, 4 px below the zone's top, 40 px high,
+  its text 20 px and ending in an ellipsis, at least its icon wide. Without the zone it stays at 16 px.
+  `replaced` keeps it hidden.
+- **The zone's box.** Outside kiosk mode Home Assistant's header and a docked sidebar move the view, and
+  the zone is the view's top padding. `corner-taps-card` measures the view's box when the zone turns on,
+  when the view resizes (a ResizeObserver) and when the window does, never on a hass update, and puts it on
+  the root: `--ramka-zone-x`, `--ramka-zone-y`, `--ramka-zone-w`, `--ramka-zone-r`. The title, the pill and
+  the weather banner place themselves with them (left and right edges 16 px in, top at the zone's top,
+  each at most half the zone less 32 px); without them they fall back to the page's corners. The notice
+  banner and the full screen still cover from the very top of the page: outside kiosk mode they cover
+  Home Assistant's header while they show, as they do today.
 - **The pill's box on the page** keeps one reader. While the pill shows, `notices-card` publishes
   `--ramka-notice-pill-w` (its width, its 16 px right margin and a 12 px gap) and `--ramka-notice-pill-h`
   (its bottom edge and the gap) on the document root, measured again when the pill's box changes size
@@ -286,8 +300,8 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 - pill and notice banner: never both; the banner carries the count. With the weather banner they meet
   only in `beside`: the pill in the zone's right half and the weather banner in its left half stand apart
   (at least 32 px at their longest); the notice banner covers the weather banner.
-- pill and the zone's title: each in its half; the weather banner replaces the title while it shows; the
-  notice banner covers both, by design.
+- pill and the zone's title: each in its half; the weather banner follows the title in the left half;
+  the notice banner covers all three, by design.
 - pill and the ambient pages: the page starts below the zone; only the HiFiSync header and the photo
   layer reach into it, the header keeping its page name left of the pill.
 - pill and the notices button, the weather warnings button (all top right): never both; the pill is the
@@ -328,7 +342,9 @@ name or a number after a colon, so no form depends on gender or case: „Pokaż:
 
 ## Compatibility and versions
 
-Additive for a home without the hub: its dashboard gains one card that draws nothing. Versions, each with
+For a home without the hub the notice surfaces are additive (its dashboard gains one card that draws
+nothing), but every home's ambient screens change with the ambient top zone: each flexible card is 48 px
+shorter and the screens get the zone's title. Versions, each with
 an `UPGRADE.md` heading, a section in `docs/UPGRADE_NOTES.md` and rows in `docs/COMPATIBILITY.md`:
 
 | component | version | contract change |
@@ -362,8 +378,8 @@ may read them, with a fallback, and they keep their meaning. With a hub of 0.1.0
   `beside-controls`, `legacy`. Each fails when the element the case names is not the topmost at its centre
   point, the pill covers the page title's stand-in (top left) or shows on the controls, the notice banner
   does not cover it, the pill and the weather banner overlap or stand less than 16 px apart at their
-  longest, the weather banner is not 4 px down and 40 px high in the zone or the title does not give way
-  to it (`beside`), the notice banner does not cover it (`beside-banner`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
+  longest, the weather banner is not 4 px down and 40 px high in the zone, or meets the title, or the title
+  is gone (`beside`), the notice banner does not cover it (`beside-banner`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
   the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
   end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
   Cases `zone-<page>-<kind>` on a third harness, `cards/testing/zone-pages-harness.html`, at the same two
@@ -383,7 +399,13 @@ may read them, with a fallback, and they keep their meaning. With a hub of 0.1.0
   date line still shows in the zone, the pill's face is not 40 px high 4 px down 16 px off the right edge
   in the right half, its touch target not the zone's 48 px, the longest not at its max width, the title
   and the pill meet, the weather banner is not 40 px high 4 px down in the left half, or a HiFiSync header
-  label lies under the pill. Cases `zone-resize-{climate,air,plants,music}-{shrink,grow}`
+  label lies under the pill; an element of a card with its own text, an icon or a control (through
+  shadow roots; imagery excepted, the photo's caption included) lies in the zone; with the weather banner
+  (`weather`, `header`: the longest title and banner) the title and the banner are not both shown in the
+  left half, at least 16 px apart; on `now-playing` a part of the playing track (title, artist, album,
+  wave, progress, times, volume, art) lies outside its card, over another, or is cut off. `header` shows
+  Home Assistant's header (56 px) and a docked sidebar (256 px) as stand-ins: the title, the banner and
+  the pill must lie in the zone's box below and beside them. Cases `zone-resize-{climate,air,plants,music}-{shrink,grow}`
   turn the viewport with the longest pill up (1280x800 to 800x1280 and back) in one Chrome driven over
   the DevTools protocol, since `--dump-dom` renders no frames and so runs no ResizeObserver; the checks
   run at both sizes: the zone and the flexible card follow. Each DevTools step has a timeout

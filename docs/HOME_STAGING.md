@@ -229,7 +229,7 @@ ambient states the ambient top zone is on, as `corner-taps-card` sets it), each 
 - `classic-alarm-outage`: the full screen kept through a hub outage over the music view, saying the data
   is out of date, without Show;
 - `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
-  notices, the weather banner in the zone's left half (4 px down, 40 px high, the title giving way to it)
+  notices, the weather banner in the zone's left half (4 px down, 40 px high, after the title)
   beside the pill, under the notice banner, the weather button beside the notices button (compact, as in
   every state);
 - `classic-legacy`: no hub, the weather banner in the zone, no notice layer.
@@ -242,7 +242,7 @@ pill covers the page's title stand-in (hit-tested at its centre) or shows on the
 banner does not cover that title; in `classic-beside`, with both texts set to their longest for the
 check (the screenshot keeps the scene's own), the pill and the weather banner overlap or stand less than
 16 px apart, or the pill does not end 16 px from the right edge; the weather banner is not 4 px down and
-40 px high in the zone or does not hold its left half; in `classic-beside-banner` the notice banner does
+40 px high in the zone, does not hold its left half or meets the title, or the title is gone; in `classic-beside-banner` the notice banner does
 not cover it; the pill's face or the notice banner is not opaque (the page's title stand-in, and in the music states the music
 view's logo, sit under them); the notices button is not 44 px wide; the centre is not opaque, a line of
 it rests in the bottom 72 px at rest or once scrolled to its end, its Close is not topmost at rest and
@@ -272,7 +272,9 @@ sections at their template heights, the real `clock-weather-card` (Climate, with
 music page's clock), `air-card`, `plants-card`, `status-card`, `photo-frame-card`, `now-playing-card`
 and the HiFiSync view over the music page (`music`); pages `climate`, `air`, `plants`, `status`,
 `photos`, `now-playing`, `music` with no notice (`none`), one (`one`) and the longest (`long`); `climate`
-and `plants` without the hub (`legacy`), `air` and `plants` with the legacy weather banner (`weather`),
+and `plants` without the hub (`legacy`), `air` and `plants` with the legacy weather banner and the longest
+title (`weather`), `air` and `plants` with Home Assistant's header (56 px) and a docked sidebar (256 px)
+stand-ins, the weather banner beside the longest pill (`header`),
 `calendar` and `controls`, and `climate` and `plants` with a gestures card without `zone` (`off`). Each
 scene loads with no notice, measures the page's boxes, lets the notice arrive and measures again. A case
 fails when `--ramka-zone-h` or the view's `data-ramka-zone` is on where the zone must not be or off where
@@ -281,8 +283,11 @@ taller than the screen; the page does not start at 56 px (32 px without the zone
 not end 8 px above the bottom; the zone's title is wrong for the page or outside the left half; the
 clock's own date line still shows; the pill's face is not 40 px high, 4 px down, 16 px from the right
 edge in the right half, its touch target is not 48 px, or the longest is not at its max width; the title
-and the pill meet; the weather banner is not 40 px high 4 px down in the left half; or a HiFiSync header
-label lies under the pill. The figures go into `<meta name="ramka-zone">`.
+and the pill meet; the weather banner is not 40 px high 4 px down in the left half, meets the title, or the
+title is gone; an element of a card with its own text, an icon or a control (through shadow roots; imagery
+excepted, the photo's caption included) lies in the zone; on `now-playing` a part of the playing track lies
+outside its card, over another or is cut off; or a HiFiSync header label lies under the pill. With the
+header and the sidebar the zone's box is the view's: below and beside them. The figures go into `<meta name="ramka-zone">`.
 `zone-resize-{climate,air,plants,music}-{shrink,grow}` turn the viewport with the longest pill up,
 1280x800 to 800x1280 and back, in one Chrome driven over the DevTools protocol (a `--dump-dom` run renders
 no frames, so no ResizeObserver runs there), and check both sizes. Each DevTools step times out, each case

@@ -23,7 +23,8 @@ logo under them does not show through. The pill draws in
 a layer of the page body (`data-ramka-notices="top"`, z-index 9860), above the music view and the
 weather banner, under the timer; the layers' order is `cards/lib/layers.js`. The card draws only in
 the hub mode of SPEC-078 (the hub's state, a numeric `kinds_index`, the strings of the card's language
-loaded): a home without the hub sees nothing new.
+loaded): a home without the hub sees none of the notice surfaces. The ambient top zone (below) changes
+every home's ambient screens, with the hub or without.
 
 The pill and the button open the notice centre: full screen over the controls, in its own body layer
 (`data-ramka-notices="centre"`, z-index 9870), the hub's notices in three parts (Needs attention,
@@ -82,7 +83,9 @@ dots, each plant's state and the page's place, and drops the page counter and th
 photo and music screens have no title; the photo layer and the HiFiSync view still fill the screen,
 and the HiFiSync header keeps its page name left of the pill (`--ramka-notice-pill-w`, which
 `notices-card` still publishes while the pill shows). The calendar, the controls, the preview dashboard's
-frames and a dashboard whose `corner-taps-card` has no `zone` are as before.
+frames and a dashboard whose `corner-taps-card` has no `zone` are as before. Outside kiosk mode the
+title, the pill and the weather banner sit in the zone below Home Assistant's header and beside a docked
+sidebar (`corner-taps-card` measures the view's box when the zone turns on and on resize).
 
 The flexible card's height before and after, at 1100x720 and 1280x800 (the classic dashboard in Home
 Assistant 2026.9, header hidden; the wind heading off):
@@ -110,8 +113,8 @@ for `weather` (its producer is the hub's), the banner draws nothing and the warn
 the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
 (`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
 `hide_when`. When the strings lack `weather`, both stay: the banner stays in the zone's left half (4 px
-from the top, 40 px high, its text 20 px; the zone's title gives way to it while it shows, and the notice
-banner covers it), and the warnings button sits 72 px from the right edge, left of the notices button.
+from the top, 40 px high, its text 20 px, after the zone's title in what is left of the half, at least its
+icon wide; the title then keeps that room free, and the notice banner covers both), and the warnings button sits 72 px from the right edge, left of the notices button.
 Without the zone the banner stays at 16 px, as before.
 
 The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,

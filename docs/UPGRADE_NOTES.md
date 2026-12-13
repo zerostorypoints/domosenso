@@ -56,8 +56,10 @@ before ramka or in the same `update`.
   sends no `presented` receipts, so the hub's daily cap does not count its banners. With the strings
   file of the user's language missing, the card draws nothing while the package still wakes the screen.
 
-A home without the `notices` component sees nothing new: the card draws nothing, the weather cards are
-as before and `sensor.<prefix>_notice_demand` stays `none`. The steps:
+A home without the `notices` component sees none of the notice surfaces: the card draws nothing, the
+weather cards are as before (but for the weather banner's place in the top zone) and
+`sensor.<prefix>_notice_demand` stays `none`. Every home's ambient screens change in ramka 0.42.0: the
+48 px top zone with its title, each flexible card 48 px shorter. The steps:
 [components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md),
 [components/notices/UPGRADE.md](../components/notices/UPGRADE.md),
 [components/weather/UPGRADE.md](../components/weather/UPGRADE.md).

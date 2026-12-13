@@ -177,6 +177,11 @@ is not.
 |---|---|
 | Element names `custom:<name>-card` (ramka: agenda, air, clock-weather, corner-taps, line-style, mains, now-playing, power, photo-frame, plants, rooms, status, tap-button; audio-sensor: ambient-wave, room-meter; floorplan: floorplan) | STABLE |
 | `data-own-tap` (SPEC-028): an element so marked handles its own taps; the Ramka's `corner-taps-card` does not treat a tap through it (its composed path) as a tap on the page. The floor plan card's layer chips and its bar (zoom, fit, maps) carry it with `layer_choice: one` | ADDITIVE-ONLY |
+| `--ramka-zone-h` (SPEC-080): on the document root `48px` while the classic Ramka's ambient top zone exists (set by `corner-taps-card`'s `zone`), absent otherwise; a card in the ambient sections may subtract `var(--ramka-zone-h, 0px)` from its height. With it, the zone's box `--ramka-zone-x`, `--ramka-zone-y`, `--ramka-zone-w`, `--ramka-zone-r` and the title's right edge `--ramka-zone-title-end` | ADDITIVE-ONLY |
+| The window event `domosenso-ramka-zone` (SPEC-080): raised when the zone, its box, its title or the holder of its left half changes | ADDITIVE-ONLY |
+| The zone's title contract (SPEC-080, `cards/lib/ramka-zone.js`): a card publishes one line with `publishZoneTitle(text \| null, owner)` (or `watchZoneTitle`), clears it when it hides or leaves, and hides the row it replaces only under `:host([data-zone])`; the last published title shows. Cards' key `zone_title` (clock-weather, air, plants) | ADDITIVE-ONLY |
+| `--ramka-notice-pill-w`, `--ramka-notice-pill-h` (SPEC-080): on the document root while the classic notice pill shows, how far from the page's right edge it reaches and its bottom edge, each with a 12 px gap; absent otherwise | ADDITIVE-ONLY |
+| The window event `domosenso-notice-pill` (SPEC-080): raised when the pill's published box changes | ADDITIVE-ONLY |
 | Config keys a card's `setConfig` reads, and their meaning | STABLE; new optional keys are free |
 | Resource type `module`, ES modules without a build step, JSON imported `with { type: "json" }` | STABLE |
 | Installed card modules: each relative static import and re-export gets `?v=<hash>` of the whole version directory, and each card's resource URL the same `?v=`; a dynamic `import()` appends its importer's own query (`new URL(import.meta.url).search`) | STABLE |
