@@ -313,6 +313,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     config.theme = this._scheme();
     // The Live map in the screen's own colours (SPEC-067 Amendment 3): a new cover sets them again.
     if (config.sound_map === "live") config.sound_colors = liveColours(this._palette());
+    // The modes panel says the lead tone in large type: the plan's own small legend would only repeat it,
+    // unreadable from the sofa (the owner: fewer small words).
+    if (config.sound_map === "modes") config.legend = false;
     // SPEC-083: the wide screen shows the space turned, its longer side across, the speakers on the
     // left; on every map, so changing the map never turns the room under the viewer.
     config.sound_turn = "auto";

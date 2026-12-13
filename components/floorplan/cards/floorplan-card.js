@@ -26,6 +26,7 @@
 //   zoom: true                         # false: no wheel, pinch, pan or zoom buttons (the page scrolls)
 //   chips: true                        # false: no layer chips; a host offers them (layerChips, pressLayer)
 //   tap_tips: true                     # false: a finger's tap on a marker shows no tooltip
+//   legend: true                       # false, a host's: no legend for its fixed sound map (it says it itself)
 //   sound_map: effect                  # optional, a host's: the media layer's sound map, fixed (no map buttons)
 //   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
 //   sound_live: false                  # optional, a host's: the sound maps follow the last second
@@ -100,7 +101,7 @@ import { BALLISTICS, riseOf, ease, dotRadius as liveDotRadius, noteCentroid, not
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
-import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf } from "./lib/modes-drive.js";
+import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -169,6 +170,7 @@ const HIT_S = 0.7;                 // a hit ring's life, seconds
 // computed on a raster about 400 px on its long side and the canvas scales it to the plan.
 const MODES_RASTER_PX = 400;
 const MODES_EVENT_MS = 100;        // `floorplan-modes` at most 10 times a second
+const MODES_FADE_S = 1;           // the held lead's lines crossfade over a second when it moves
 const MODES_FIT_MS = 1000;         // a fine fit older than this is gone: the drive falls back to thirds
 const MODES_POOR_FIT = 0.5;        // the fit's residual above this share of the bins' energy: the model fits poorly
 const MODES_DECAY_KEEP = 20;       // per octave or bin, the decays of the last this many type-3 events (the board's median of 20)
@@ -267,7 +269,7 @@ function receptionReport(state) {
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
 const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
-  "sound_modes_look", "sound_modes_height", "sound_modes_fmax"];
+  "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "legend"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -1201,8 +1203,9 @@ ${STYLE}
     if (!map) return this._mapHint() ? `<span class="map-hint">${esc(t(h, "card.floorplan.maps.one_layer"))}</span>` : "";
     if (map.hint) return `<span class="legend">${esc(t(h, `card.floorplan.wifi.hint.${map.hint}`))}</span>`;
     const chip = (attrs, on, text) => `<button ${attrs} aria-pressed="${on}" class="chip">${esc(text)}</button>`;
-    // A host's fixed sound map (Amendment 10): the legend alone, no choosers.
-    if (map.layer === "media" && this._fixedMap) return this._legendHtml(map) + this._bannerHtml(map);
+    // A host's fixed sound map (Amendment 10): the legend alone, no choosers; none with `legend: false`
+    // (a host that says it in its own large type, the media screen's modes panel).
+    if (map.layer === "media" && this._fixedMap) return (this._config.legend === false ? "" : this._legendHtml(map)) + this._bannerHtml(map);
     let html = `<span class="maps">${map.maps.map(([cls]) =>
       chip(`data-action="map" data-map="${cls}"`, cls === map.cls, t(h, `card.floorplan.maps.${cls}`))).join("")}</span>`;
     if (map.cls === "serving" || map.cls === "confidence") {
@@ -3236,15 +3239,23 @@ ${STYLE}
       const height = Math.max(1, Math.round((MODES_RASTER_PX * grid.H) / span));
       // A host's turn is already in the floor's coordinates (_turned): the modes were solved on the
       // turned space, so the raster follows the drawing's axes unturned.
-      const raster = fieldRaster(st.room, out.amp, out.sign, { width, height, rotate: false, lead: out.lead,
-        scale: st.scale, loud: st.loud, bright: st.bright, dt }, st.reuse);
+      // The held lead (it moves only when another tone wins for seconds) and, for relief, the shape
+      // from the eased amplitudes with the loudness from the fast ones: read from a sofa, the field
+      // keeps its shape through dynamic music and brightens with the bass. Wind and water move on the
+      // fast amplitudes, as their 3-flashes tests drive them.
+      const relief = look === "relief";
+      // Relief shows the list's tones where they are loudest (the owner, 2026-12-13), not the field's glow.
+      const groups = relief ? placeGroups(st.room, mostActive(st.room, out.activity, out.source), out.held) : undefined;
+      const raster = fieldRaster(st.room, relief ? out.shape : out.amp, out.sign, { width, height, rotate: false,
+        lead: out.held, prevLead: out.prevHeld, mix: Math.min(1, out.since / MODES_FADE_S), fast: relief ? out.amp : undefined,
+        scale: st.scale, loud: st.loud, bright: st.bright, dt, groups }, st.reuse);
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;
       st.raster = raster;
       if (ctx && grid.n) this._modesDraw(ctx, room, st, raster, { s, ox, oy, dpr, dt, now });
-      const lead = out.lead >= 0 ? st.room.modes[out.lead] : null;
-      const amp = lead ? out.amp[out.lead] : 0;
+      const lead = out.held >= 0 ? st.room.modes[out.held] : null;
+      const amp = lead ? out.amp[out.held] : 0;
       // The space whose lead is loudest speaks for the map (one panel on the host).
       if (!shown || amp > shown.amp) shown = { st, out, lead, amp, fit, look, raster };
     }
@@ -3345,17 +3356,28 @@ ${STYLE}
     this._modesEventAt = now;
     /**
      * @type {{lead: {f: number, note: string|null, third: number, index: number, decay: number,
-     *   decaySource: "estimated"|"measured", left: number} | null, ticks: {f: number, amp: number, index: number}[],
-     *   source: "fine"|"thirds", poorFit: boolean, quietLines: boolean}}
+     *   decaySource: "estimated"|"measured", left: number, since: number} | null, ticks: {f: number, amp: number, index: number}[],
+     *   source: "fine"|"thirds", poorFit: boolean, quietLines: boolean, top: {f: number, third: number,
+     *   note: string|null, index: number|null, share: number, lead: boolean}[]}}
      * `lead` null while the room is quiet; `index` the room's nth tone from 1, on the ticks too (two
      * tones of a symmetric room can share one f, so a host matches the lead by index); `third` the nominal
      * centre (Hz) of the third that holds it; `left` seconds until the lead is 60 dB down at its decay
-     * from where it stands now (decay × (60 + 20·log10 amp) / 60, at least 0).
+     * from where it stands now (decay × (60 + 20·log10 amp) / 60, at least 0); `since` seconds since
+     * the lead last moved (it is held: ModeDrive's HOLD_S). `top` the most active modes over the last
+     * seconds (mostActive): modes with the fine fit, thirds without (`note`, `index` null); a tick's
+     * `active` its mode's activity (with thirds only its third's: tickActivity).
      */
     const detail = {
       lead: lead ? { f: lead.f, note, third, index: lead.i + 1, decay: lead.decay, decaySource: lead.decaySource,
-        left: Math.max(0, (lead.decay * (60 + 20 * Math.log10(amp))) / 60) } : null,
-      ticks: st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j], index: m.i + 1 })),
+        left: Math.max(0, (lead.decay * (60 + 20 * Math.log10(amp))) / 60), since: out.since } : null,
+      ticks: ((act) => st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j], active: act[j], index: m.i + 1 })))(
+        tickActivity(st.room, out.activity, out.source)),
+      top: mostActive(st.room, out.activity, out.source).map((e) => {
+        const m = e.mode == null ? null : st.room.modes[e.mode];
+        return { f: m ? m.f : THIRD_OCTAVE[e.third], third: THIRD_OCTAVE[e.third], note: m ? this._modesNote(m.f) : null,
+          index: m ? m.i + 1 : null, share: e.share,
+          lead: !!lead && (m ? m.i === lead.i : thirdOf(lead.f) === e.third) };
+      }),
       source: out.source,
       poorFit: !!fit && fit.residual > MODES_POOR_FIT,
       quietLines: !!lead && look !== "water" && !!raster.lines,

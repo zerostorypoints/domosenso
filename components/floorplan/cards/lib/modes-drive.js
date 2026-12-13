@@ -19,6 +19,15 @@ const MIN_BOARDS = 3;
 const ATTACK_S = 0.03;
 const MIN_DECAY_S = 0.05;        // a room with no surface has decay 0: keep the release finite
 const LEAD_MIN = 0.003;
+// The held lead (what the screen names and draws lines for): dynamic music hands the loudest mode
+// between thirds every second, and a tone that changes that often cannot be read from the sofa.
+// The lead is the most active mode: its energy over the last seconds (ACT_S), so a tone that keeps
+// coming back outranks one that flares for a beat.
+const ACT_S = 4;
+const HOLD_S = 1.5;              // another mode must be more active than the held one this long in a row …
+const HOLD_DB = 2;               // … by this much (activity is energy: 10·log10)
+const HOLD_QUIET_S = 1.5;        // no mode at LEAD_MIN this long: the room is quiet, the lead lets go
+const SHAPE_S = 0.8;             // the field's shape follows the amplitudes over about a second
 
 // A mode's half-power half-width (Hz): 1.1 / T.
 const halfWidth = (mode) => 1.1 / Math.max(mode.decay, MIN_DECAY_S);
@@ -327,6 +336,34 @@ export class ModeDrive {
     this.p = new Float64Array(n); // pressure, √(energy) in SPL units
     this.third = Int8Array.from(room.modes, (m) => thirdOf(m.f));
     this.ref = new Reference(SCALE.tau, SCALE.floor);
+    this.shape = new Float32Array(n);
+    this.activity = new Float32Array(n);
+    this.held = -1;
+    this.prevHeld = -1;
+    this.since = 0;
+    this.beaten = 0;
+    this.quiet = 0;
+  }
+
+  // The held lead after this update: the most active mode, moved only after another has been more
+  // active for HOLD_S; `lead` (the loudest now) only says whether the room is quiet.
+  _hold(lead, act, dtS) {
+    this.since += dtS;
+    const switchTo = (j) => { this.prevHeld = this.held; this.held = j; this.since = 0; this.beaten = 0; this.quiet = 0; };
+    let top = -1;
+    for (let j = 0; j < act.length; j++) if (top < 0 || act[j] > act[top]) top = j;
+    if (this.held < 0) {
+      if (lead >= 0) switchTo(act[top] > 0 ? top : lead);
+      return;
+    }
+    const a = act[this.held];
+    // Quiet is the whole room: a held tone that faded while another plays is beaten, not quiet.
+    this.quiet = lead < 0 ? this.quiet + dtS : 0;
+    // A silence this long ends a piece: the next one's activity starts afresh.
+    if (this.quiet >= HOLD_QUIET_S) { this.activity.fill(0); switchTo(lead); return; }
+    const beaten = top >= 0 && top !== this.held && act[top] >= a * 10 ** (HOLD_DB / 10);
+    this.beaten = beaten ? this.beaten + dtS : 0;
+    if (this.beaten >= HOLD_S) switchTo(top);
   }
 
   update(dtS, { thirds, fastThirds, fit } = {}) {
@@ -366,6 +403,72 @@ export class ModeDrive {
       amp[j] = Math.min(1, this.p[j] / full);
       if (amp[j] >= LEAD_MIN && (lead < 0 || amp[j] > amp[lead])) lead = j;
     }
-    return { amp, lead, source, sign };
+    const k = 1 - Math.exp(-dtS / SHAPE_S);
+    const ka = 1 - Math.exp(-dtS / ACT_S);
+    for (let j = 0; j < n; j++) {
+      this.shape[j] += (amp[j] - this.shape[j]) * k;
+      this.activity[j] += (amp[j] * amp[j] - this.activity[j]) * ka;
+    }
+    this._hold(lead, this.activity, dtS);
+    // `lead` the loudest mode now; `held` the one a screen shows (moves rarely), `prevHeld` the one before
+    // it and `since` seconds since it moved, for a crossfade; `shape` the amplitudes eased over SHAPE_S,
+    // for the field's shape while `amp` gives its loudness; `activity` each mode's energy (amp²) over the
+    // last ACT_S, for a list of the most active modes.
+    return { amp, lead, source, sign, shape: this.shape.slice(), activity: this.activity.slice(), held: this.held, prevHeld: this.prevHeld, since: this.since };
   }
+}
+
+const ACTIVE_MAX = 4;
+const ACTIVE_FLOOR = 0.05;       // an entry under 5 % of the top's activity (−13 dB) is not listed
+
+/**
+ * The most active modes for a panel's list, the top first, at most 4: with the fine fit each mode
+ * (`mode` its index); with thirds only each third (`mode` null), since a third cannot tell its modes
+ * apart. `share` is the entry's activity against the top's (1 for the top).
+ * @returns {{mode: number|null, third: number, activity: number, share: number}[]}
+ */
+export function mostActive(room, activity, source) {
+  const modes = room.modes ?? [];
+  let entries;
+  if (source === "fine") {
+    entries = modes.map((m, j) => ({ mode: j, third: thirdOf(m.f), activity: activity[j] || 0 }));
+  } else {
+    const per = new Map();
+    modes.forEach((m, j) => { const b = thirdOf(m.f); per.set(b, (per.get(b) ?? 0) + (activity[j] || 0)); });
+    entries = [...per].map(([third, a]) => ({ mode: null, third, activity: a }));
+  }
+  entries.sort((a, b) => b.activity - a.activity);
+  const top = entries[0]?.activity ?? 0;
+  if (!(top > 0)) return [];
+  return entries.filter((e) => e.activity >= ACTIVE_FLOOR * top).slice(0, ACTIVE_MAX).map((e) => ({ ...e, share: e.activity / top }));
+}
+
+/**
+ * The list's entries (mostActive) as groups of modes for the plan (relief's places): a fine entry is
+ * its mode, a third every mode in it; `lead` where the held lead is (its mode with the fine fit, its
+ * third without), as the panel marks it.
+ * @returns {{modes: number[], share: number, lead: boolean}[]}
+ */
+export function placeGroups(room, top, held) {
+  const modes = room.modes ?? [];
+  const lead = held >= 0 && held < modes.length ? held : -1;
+  return (top ?? []).map((e) => {
+    const js = e.mode != null ? [e.mode] : modes.flatMap((m, j) => (thirdOf(m.f) === e.third ? [j] : []));
+    const isLead = lead >= 0 && (e.mode != null ? e.mode === lead : thirdOf(modes[lead].f) === e.third);
+    return { modes: js, share: e.share, lead: isLead };
+  });
+}
+
+/**
+ * Each mode's activity for the panel's ticks: its own with the fine fit; with thirds only its third's
+ * total, as the list counts it (a third cannot tell its modes apart, and split among many modes a busy
+ * third would stand short while a lone low mode stood tall).
+ * @returns {Float32Array}
+ */
+export function tickActivity(room, activity, source) {
+  const modes = room.modes ?? [];
+  if (source === "fine") return Float32Array.from(modes, (_, j) => activity[j] || 0);
+  const per = new Map();
+  modes.forEach((m, j) => { const b = thirdOf(m.f); per.set(b, (per.get(b) ?? 0) + (activity[j] || 0)); });
+  return Float32Array.from(modes, (m) => per.get(thirdOf(m.f)));
 }

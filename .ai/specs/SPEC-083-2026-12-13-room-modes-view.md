@@ -82,8 +82,18 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
   Each mode's shown amplitude is its fitted share times its third's fast level from the live frame
   (type 1, 21 ms hop): a kick lifts the field at once, the shape follows the notes. After the music
   lets go a mode falls at its decay time (−60 dB in T), never slower than the boards say.
-- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height; the lead mode is the
-  loudest. Its quiet lines (where `φ_lead` ≈ 0) are where the lead tone goes nearly silent.
+- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height. The lead
+  tone's loudest places (`|φ_lead|` from 0.85 of its peak) are where it booms most (Amendment 3,
+  2026-12-13, the owner: show where the sound is, not where it is silent; this replaced its quiet
+  lines, where `φ_lead` ≈ 0).
+- **Activity** (Amendment 2, 2026-12-13, the owner: list the most active modes, not only the one
+  playing now): each mode's energy over the last 4 s. The lead is the most active mode; it moves when
+  another has been 2 dB more active for 1.5 s, and a silence of 1.5 s starts the activity afresh.
+- **The held lead** (Amendment 1, 2026-12-13; its rule replaced by Amendment 2's, after the owner's video: with dynamic music the lead
+  moved between thirds every second and the field jumped with it): the shown lead moves only when
+  another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its loudest places
+  crossfade from the previous lead's over 1 s. Relief takes the field's shape from the amplitudes
+  eased over 0.8 s and its brightness from the fast ones, so the shape holds while the bass lifts it.
 
 ## The looks
 
@@ -91,32 +101,64 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
 walls; speakers as small cabinets, boards as rings, no lobes. No look flashes more than 3 times a
 second; with reduced motion `relief` is drawn at most once a second and the others fall back to it.
 
-- **Relief:** `P` as terrain lit from the top left (normals from the field's own gradient on the
-  cells, not the pixels), heights compressed (`tanh`) so peaks flatten instead of standing as domes;
-  a dark-to-light ramp from the scheme's field to its ink; the lead mode's quiet lines in the accent,
-  fading with the mode.
+- **Relief with the list's tones** (Amendment 3, the owner, 2026-12-13: the field's glow read as "the
+  speakers"): on the media screen relief shows the panel's most active tones (at most 4) where each is
+  loudest (`√(Σ amp²·φ² / max)` over its modes, a third's all of them, through the 0.85–1 smoothstep),
+  the lead in the accent and the others on the ramp's greys as lighter as they are more active, over a
+  dark ground with its faint hillshade; where two meet the more active shows. Each breathes with its own
+  eased amplitude. Without the list (no tones yet) relief falls back to the field below.
+- **Relief:** brightness where the pressure swings (`tanh(2P)²`: lobes light, nodes dark), lifted with
+  the loudness eased over 0.25 s, with a hillshade lit from the top left for depth (normals from the
+  field's own gradient on the cells, not the pixels); a dark-to-light ramp from the scheme's field to
+  its ink; the lead mode's loudest places in the accent (0.9 over the ramp, full from a lead amplitude of 0.33, a smoothstep from 0.85 to 1 of
+  `|φ_lead|`), fading with the mode.
 - **Water:** a caustic net (an iterated trigonometric water pattern) refracted by `∇P` and brighter
   where `|P|` is high; a faint idle swell between notes (decor, at most 6 % of the full); teal by
   default. Drawn in WebGL (the prototype's canvas loop is too slow for the screen's PC, inference);
   without WebGL it falls back to `relief`.
 - **Wind:** about 1 500 particles moving along `∇P` (where the air moves in a standing wave) at a speed
-  following the loudness, with 1.1 s trails; the lead mode's quiet lines faint underneath.
+  following the loudness, with 1.1 s trails; the lead mode's loudest places faint underneath.
+- **Later (Amendment 3, after the SPEC-082 firmware is flashed):** a ring of the accent leaves the
+  speakers on each bass onset from the fast frames, runs out at the speed of sound slowed for the
+  eye, reflects off the walls and fades: the rhythm and where the sound comes from. An illustration,
+  not a measurement; on HA's one-second data it would arrive late, so it waits for the firmware.
 - Colours: each look's default palette, or from the cover's tint as the Live map does
   (`sound_colors`, open question 1).
 
 ## On the media screen (1920×720)
 
-The Sound map view gains `Modes` (pl "Mody pokoju", de "Raummoden"). Left: the space turned so its
-longer side runs across, the speakers' wall on the left. Right, readable from 2–3 m:
+The Sound map view gains `Modes` (pl "Mody pokoju", de "Raummoden"). The screen's rule: what is read
+on the left, what is seen on the right. Right: the space turned so its longer side runs across, the
+speakers' wall on the left. Left, readable from 2–3 m:
 
 - the lead tone's note in large type (Polish names C, Cis … B, H with the octave), with type 2;
   with thirds only, the third ("bass around 100 Hz") instead;
 - its frequency (one decimal, the home's decimal comma), and "the room's 14th tone";
 - "keeps ringing 0.6 s": the time until the mode is 60 dB down at its decay, with a line that
   shortens; the decay marked "estimated" or "measured";
-- "on the orange lines G2 is nearly silent" (relief, wind);
-- every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays, the
-  lead in the accent.
+- "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
+- no small words (the owner, 2026-12-13: unreadable from the sofa): the ringing is its bar alone, the
+  places sentence and "the room's nth tone" are gone, a poor fit is said at 40 px on the list's top line, left of the dB; the list sits midway between the head and the axis; the plan's own
+  legend is off on the screen (`legend: false`, a host's option of the floor plan card).
+- the lead in the plan's orange everywhere on the panel (the owner, 2026-12-13): the title's value
+  ("bass around **80 Hz**", or the fine fit's frequency), its bar on the list and its tick, whatever the
+  cover's tint; the lead's tick 12 wide, full height, drawn over the others.
+- no caption over the list (the owner, 2026-12-13: fewer small words, they cannot be read from the
+  sofa); its top line holds the room's level in dB alone.
+- nothing in the panel moves when a line comes or goes (Amendment 3, the owner's screen, 2026-12-13):
+  the ringing and the sentence under it ("orange: where G2 booms loudest", one line, a poor fit takes
+  its place) keep their slots when empty, and the list's top line with the dB sits at a fixed place
+  with room for 4 rows under it. The head is one line of a fixed height: the note (96 px) beside its
+  frequency, or the third, or quiet; which of the room's tones it is shares the sentence's line once
+  the sentence is over and no list names the tones. The owner: the layout as constant as possible.
+- the most active tones over the last seconds, at most 4 (Amendment 2): with the fine fit each mode
+  by note and frequency, with thirds only each third, listed low to high, each with a bar whose length
+  and colour give its activity against the top's, the lead's row in the accent; the list sits just
+  above the axis, so lines that come and go above it never move it;
+- the room's level in dB (the Sound map's own level) on the list's top line, right;
+- every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays and taller
+  the more active it has been (12 dB of activity under the most active spans the height; with thirds
+  only, each tick its third's activity, as the list counts it), the lead in the accent.
 
 On the Ramka and Pocket the map is the same, without the panel (the floor plan's own legend names
 the lead tone).

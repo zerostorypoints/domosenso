@@ -84,13 +84,14 @@ Pocket's Screen settings set them. The view shows whenever its switch is on, mus
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
 
-**Modes** (SPEC-083) shows the room's own tones instead: the space on the left in the look of
-`input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), and on the right a panel read from
-the floor plan's `floorplan-modes` event: the lead tone's note in large type (with the boards' fine
-bass; with thirds only, its third, "bass around 100 Hz"), its frequency in the home's decimal
-separator, "the room's 14th tone", how long it keeps ringing (estimated or measured), where it is
-nearly silent, a poor fit when the model does not match, and every tone from 20 Hz to 250 Hz on a log
-axis, the lead in the accent (the quiet lines' orange when the screen's tint is grey). On every map the
+**Modes** (SPEC-083) shows the room's own tones instead: the panel on the left, the space on the
+right in the look of `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), each of the
+panel's most active tones where it booms loudest: the lead in orange, the others in the list's greys. The panel, read from the floor plan's `floorplan-modes` event, keeps
+every line in a fixed place and no small words: the lead tone's note beside its frequency (with the
+boards' fine bass; with thirds only, "bass around 100 Hz"), a bar for how long it keeps ringing, a
+poor fit when the model does not match, the room's level in dB over its most active tones, and every
+tone from 20 Hz to 250 Hz on a log axis, taller where more active, the lead in the accent (orange
+when the screen's tint is grey). The plan's own legend is off (`legend: false`). On every map the
 plan is turned (`sound_turn: auto`): its longer side across, speakers near a short wall on the left,
 on a long wall at the top. A host sets the boards'
 transport on the deck as the property `frame_source`; the deck hands it to the floor plan.

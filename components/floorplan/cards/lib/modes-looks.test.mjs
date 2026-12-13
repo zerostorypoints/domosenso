@@ -6,7 +6,7 @@ import {
   windLinePixels,
 } from "./modes-looks.js";
 import { roomModes } from "./modes.js";
-import { ModeDrive } from "./modes-drive.js";
+import { ModeDrive, mostActive, placeGroups, thirdOf } from "./modes-drive.js";
 
 // A 4 × 5 m box with two speakers on the short wall: real modes, solved quickly at fMax 150.
 const BOX = [[0, 0], [4, 0], [4, 5], [0, 5]];
@@ -182,11 +182,16 @@ function simulate(look) {
   const means = [];
   for (let f = 0; f < 60 * fps; f++) {
     const d = drive.update(dt, { fastThirds: thirdsAt(f * dt) });
-    const r = fieldRaster(room, d.amp, d.sign, { width: W, height: H, rotate: true, lead: d.lead, scale, loud, bright, dt });
+    // As the card drives it: the held lead's lines; relief's shape from the eased amplitudes and its
+    // loudness from the fast ones, wind's both from the fast ones.
+    const relief = look === "relief";
+    const groups = relief ? placeGroups(room, mostActive(room, d.activity, d.source), d.held) : undefined;
+    const r = fieldRaster(room, relief ? d.shape : d.amp, d.sign, { width: W, height: H, rotate: true, lead: d.held,
+      prevLead: d.prevHeld, mix: Math.min(1, d.since), fast: relief ? d.amp : undefined, scale, loud, bright, dt, groups });
     ({ scale, loud, bright } = r);
     let sum = 0, n = 0;
     if (look === "relief") {
-      reliefPixels(r, PALETTES.relief, r.glow, out);
+      reliefPixels(r, PALETTES.relief, r.glow, out, r.glowPrev);
       for (let i = 0; i < W * H; i++) if (r.inside[i]) { sum += lum(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]); n++; }
     } else {
       // The trail canvas as paintWind keeps it: faded by destination-out, segments drawn over.
@@ -280,35 +285,42 @@ test("paintRelief and paintWind draw the raster's image onto the context", () =>
   assert.ok(ctx.calls.some(([p]) => p === "drawImage"));
 });
 
-test("quiet lines come from the lead's 2D shape: narrow at a near-node height, none for a pure vertical mode", () => {
-  // Listening height half the ceiling: cos(π·1.25/2.5) = 0, so an nz = 1 mode is ~0 everywhere there.
+test("the lead's loudest places come from its 2D shape: its antinodes tinted, its nodes not; none for a pure vertical mode", () => {
+  // Listening height half the ceiling: cos(π·1.25/2.5) = 0, so an nz = 1 mode is ~0 everywhere there;
+  // its places still come from the 2D shape, not from that near-zero factor.
   const room = roomModes({ polygons: [BOX], ceiling: 2.5, speakers: SPEAKERS, boards: [] }, { fMax: 150, height: 1.25 });
   const n = room.modes.length;
   const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
-  const accentShare = (lead) => {
+  const shares = (lead) => {
     amp.fill(0);
     amp[lead] = 1;
     const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead });
     const out = new Uint8ClampedArray(W * H * 4), plain = new Uint8ClampedArray(W * H * 4);
     reliefPixels(r, PALETTES.relief, 1, out);
     reliefPixels(r, PALETTES.relief, 0, plain);
-    const lines = new Uint8ClampedArray(W * H * 4);
-    windLinePixels(r, PALETTES.wind, 1, lines);
-    let inside = 0, tinted = 0, wind = 0;
+    const hot = new Uint8ClampedArray(W * H * 4);
+    windLinePixels(r, PALETTES.wind, 1, hot);
+    let inside = 0, tinted = 0, wind = 0, peakTinted = 0, peaks = 0, nodeTinted = 0;
     for (let i = 0; i < W * H; i++) {
       if (!r.inside[i]) continue;
       inside++;
-      if (Math.abs(out[i * 4] - plain[i * 4]) > 20) tinted++;
-      if (lines[i * 4 + 3] > 50) wind++;
+      const t = Math.abs(out[i * 4] - plain[i * 4]) > 20;
+      if (t) tinted++;
+      if (hot[i * 4 + 3] > 50) wind++;
+      if (Math.abs(r.lead[i]) > 0.97) { peaks++; if (t) peakTinted++; }
+      if (Math.abs(r.lead[i]) < 0.5 && t) nodeTinted++;
     }
-    return [tinted / inside, wind / inside];
+    return { relief: tinted / inside, wind: wind / inside, peaks: peaks ? peakTinted / peaks : 0, nodes: nodeTinted };
   };
   const v = room.modes.findIndex((m) => m.nz === 1 && m.n2d >= 0);
-  const [relief, wind] = accentShare(v);
-  assert.ok(relief > 0 && relief < 0.2, `relief lines cover ${(100 * relief).toFixed(1)} %`);
-  assert.ok(wind > 0 && wind < 0.2, `wind lines cover ${(100 * wind).toFixed(1)} %`);
+  const s = shares(v);
+  assert.ok(s.relief > 0.03 && s.relief < 0.45, `relief tints ${(100 * s.relief).toFixed(1)} %`);
+  assert.ok(s.wind > 0.03 && s.wind < 0.45, `wind tints ${(100 * s.wind).toFixed(1)} %`);
+  assert.ok(s.peaks > 0.95, `antinodes tinted ${(100 * s.peaks).toFixed(1)} %`);
+  assert.equal(s.nodes, 0, "a node is never tinted");
   const pure = room.modes.findIndex((m) => m.n2d < 0);
-  assert.deepEqual(accentShare(pure), [0, 0]);
+  const p = shares(pure);
+  assert.deepEqual([p.relief, p.wind], [0, 0]);
 });
 
 test("fieldRaster reuses the caller's arrays and gives the same raster", () => {
@@ -365,4 +377,130 @@ test("resetWater drops a context's cached program, a cached failure included", (
   resetWater(gl);
   assert.equal(paintWater(gl, r, 0, PALETTES.water), false);
   assert.equal(built, 2, "rebuilt after reset");
+});
+
+// Read from the sofa (owner's video, 2026-12-13): loud places bright, quiet places dark, and the
+// whole plan brighter with the bass, so the field reads at 3 m and moves with the music.
+function lobeAndNode(loud) {
+  const room = box();
+  const k = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
+  const amp = new Float32Array(room.modes.length);
+  amp[k] = 1;
+  const r = fieldRaster(room, amp, new Int8Array(room.modes.length).fill(1), { width: W, height: H, rotate: true, lead: k, loud });
+  const out = new Uint8ClampedArray(W * H * 4);
+  reliefPixels(r, PALETTES.relief, 0, out);
+  let lobe = -Infinity, node = Infinity, iLobe = 0, iNode = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!r.inside[i]) continue;
+    const a = Math.abs(r.P[i]);
+    if (a > lobe) { lobe = a; iLobe = i; }
+    if (a < node) { node = a; iNode = i; }
+  }
+  const Y = (i) => lum(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]);
+  return { lobe: Y(iLobe), node: Y(iNode) };
+}
+
+test("relief: at full loudness a lobe is far brighter than a node", () => {
+  const { lobe, node } = lobeAndNode(1);
+  assert.ok(lobe - node > 140, `lobe ${lobe.toFixed(0)}, node ${node.toFixed(0)}`);
+});
+
+test("relief: a quiet passage dims the lobes; a node stays dark either way", () => {
+  const loud = lobeAndNode(1), soft = lobeAndNode(0.15);
+  assert.ok(loud.lobe - soft.lobe > 80, `lobe ${loud.lobe.toFixed(0)} vs ${soft.lobe.toFixed(0)}`);
+  assert.ok(soft.node < 40 && loud.node < 40, `nodes ${soft.node.toFixed(0)}, ${loud.node.toFixed(0)}`);
+});
+
+test("fieldRaster: `fast` sets the loudness while `amp` sets the shape", () => {
+  const room = box();
+  const n = room.modes.length;
+  const amp = new Float32Array(n), fast = new Float32Array(n);
+  amp[0] = 1; fast[0] = 0.2;
+  const r = fieldRaster(room, amp, new Int8Array(n).fill(1), { width: 40, height: 32, rotate: true, lead: 0, fast });
+  assert.ok(Math.abs(r.loud - 0.2) < 1e-6, `loud ${r.loud}`);
+});
+
+test("relief: the lead's loudest places crossfade from the previous lead's", () => {
+  const room = box();
+  const n = room.modes.length;
+  const j = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
+  const k = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 10) < 1);
+  assert.ok(j >= 0 && k >= 0 && j !== k);
+  const amp = new Float32Array(n).fill(0); amp[j] = 0.8; amp[k] = 0.8;
+  const accent = hexRgb(PALETTES.relief.accent);
+  const tinted = (mix) => {
+    const r = fieldRaster(room, amp, new Int8Array(n).fill(1), { width: W, height: H, rotate: true, lead: j, prevLead: k, mix });
+    const out = new Uint8ClampedArray(W * H * 4);
+    reliefPixels(r, PALETTES.relief, r.glow, out, r.glowPrev);
+    // Pixels at each lead's own antinodes (|φ| near 1 there, small for the other's).
+    let onJ = 0, onK = 0;
+    for (let i = 0; i < W * H; i++) {
+      if (!r.inside[i]) continue;
+      const d = Math.abs(out[i * 4] - accent[0]) + Math.abs(out[i * 4 + 1] - accent[1]) + Math.abs(out[i * 4 + 2] - accent[2]);
+      if (d > 60) continue;
+      if (Math.abs(r.lead[i]) > 0.97 && Math.abs(r.leadPrev[i]) < 0.3) onJ++;
+      if (Math.abs(r.leadPrev[i]) > 0.97 && Math.abs(r.lead[i]) < 0.3) onK++;
+    }
+    return { onJ, onK };
+  };
+  const start = tinted(0), end = tinted(1);
+  assert.ok(start.onK > 0 && start.onJ === 0, JSON.stringify(start));
+  assert.ok(end.onJ > 0 && end.onK === 0, JSON.stringify(end));
+});
+
+// The owner, 2026-12-13: the list's tones on the plan instead of the whole field's glow (which read as
+// "the speakers"): the lead in the accent, the others in the list's greys.
+test("relief with the list's tones: the lead's places in the accent, another's in grey, no glow elsewhere", () => {
+  const room = box();
+  const n = room.modes.length;
+  const two = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
+  const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
+  amp[two[0]] = 0.6; amp[two[1]] = 0.5;
+  const groups = [{ modes: [two[0]], share: 1, lead: true }, { modes: [two[1]], share: 0.5, lead: false }];
+  const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: two[0], groups });
+  assert.equal(r.places.length, 2);
+  const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
+  const [ar, ag, ab] = hexRgb(PALETTES.relief.accent);
+  let accent = 0, grey = 0, darkWhereLoud = 0, loud = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!r.inside[i]) continue;
+    const [R, G, B] = [out[i * 4], out[i * 4 + 1], out[i * 4 + 2]];
+    if (r.places[0].map[i] > 0.9 && Math.abs(R - ar) < 40 && Math.abs(G - ag) < 40 && Math.abs(B - ab) < 40) accent++;
+    if (r.places[1].map[i] > 0.9 && r.places[0].map[i] < 0.05 && Math.abs(R - B) < 40 && lum(R, G, B) > 60) grey++;
+    // Where neither tone has places the plan stays dark, however the field swings there.
+    if (r.places[0].map[i] < 0.01 && r.places[1].map[i] < 0.01) { loud++; if (lum(R, G, B) < 50) darkWhereLoud++; }
+  }
+  assert.ok(accent > 50, `accent pixels ${accent}`);
+  assert.ok(grey > 50, `grey pixels ${grey}`);
+  assert.ok(loud > 0 && darkWhereLoud / loud > 0.98, `${darkWhereLoud}/${loud} dark outside the places`);
+});
+
+test("relief places: a more active tone is lighter; where two meet the more active shows", () => {
+  const room = box();
+  const n = room.modes.length;
+  const j = room.modes.findIndex((m) => m.n2d >= 0);
+  const amp = new Float32Array(n).fill(0), signs = new Int8Array(n).fill(1);
+  amp[j] = 0.5;
+  const at = (share, other) => {
+    const groups = [{ modes: [j], share, lead: false }, ...(other ? [{ modes: [j], share: other, lead: true }] : [])];
+    const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups });
+    const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
+    const k = r.places[0].map.findIndex((v) => v > 0.99);
+    return [out[k * 4], out[k * 4 + 1], out[k * 4 + 2]];
+  };
+  assert.ok(lum(...at(1)) > lum(...at(0.3)) + 20, "more active, lighter");
+  const [ar] = hexRgb(PALETTES.relief.accent);
+  assert.ok(Math.abs(at(0.3, 1)[0] - ar) < 40, "the lead (more active) wins over a quieter tone in the same place");
+});
+
+test("placeGroups: a fine entry is its mode, a third its modes; the lead marked as the panel does", () => {
+  const room = box();
+  const third = thirdOf;
+  const j = room.modes.findIndex((m) => m.n2d >= 0);
+  const fine = placeGroups(room, [{ mode: j, third: third(room.modes[j].f), share: 1 }], j);
+  assert.deepEqual(fine, [{ modes: [j], share: 1, lead: true }]);
+  const th = placeGroups(room, [{ mode: null, third: third(room.modes[j].f), share: 0.7 }], j);
+  assert.ok(th[0].modes.includes(j) && th[0].modes.every((q) => third(room.modes[q].f) === third(room.modes[j].f)));
+  assert.equal(th[0].lead, true);
+  assert.equal(placeGroups(room, [{ mode: j, third: 0, share: 1 }], -1)[0].lead, false);
 });

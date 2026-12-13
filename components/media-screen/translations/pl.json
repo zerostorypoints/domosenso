@@ -74,18 +74,6 @@
         "modes": {
           "quiet": "w basie cisza",
           "third": "bas około {f} Hz",
-          "index": "{n}{ord} ton własny pomieszczenia",
-          "ordinal": {
-            "one": ".",
-            "two": ".",
-            "few": ".",
-            "other": "."
-          },
-          "ringing": "wybrzmiewa jeszcze {s} s",
-          "estimated": "(szacowany)",
-          "measured": "(zmierzony)",
-          "lines": "na pomarańczowych liniach {note} prawie nie słychać",
-          "lines_third": "na pomarańczowych liniach tego basu prawie nie słychać",
           "poor_fit": "model słabo tu pasuje"
         }
       },

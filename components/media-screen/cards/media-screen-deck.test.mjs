@@ -583,12 +583,14 @@ test("the Modes option maps to sound_map \"modes\" and passes sound_modes_look",
   const plan = q(el, ".sound_map .plan floorplan-card");
   assert.equal(plan.configs.at(-1).sound_map, "modes");
   assert.equal(plan.configs.at(-1).sound_modes_look, "water");
+  assert.equal(plan.configs.at(-1).legend, false, "the panel says it: no small legend on the plan");
   el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_modes_look": st("unavailable") });
   await wait(10);
   assert.equal(plan.configs.at(-1).sound_modes_look, "relief", "relief without the helper");
   el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st("Tone") });
   await wait(10);
   assert.ok(!("sound_modes_look" in plan.configs.at(-1)), "no look key on the other maps");
+  assert.ok(!("legend" in plan.configs.at(-1)), "the other maps keep their legend");
   el.remove();
 });
 
@@ -629,14 +631,14 @@ test("modes: the screen's decimal comma in Polish, and the home's number format 
   el.remove();
 });
 
-test("modes: without a cover the lead tick takes the quiet lines' orange; a coloured cover's tint else", async () => {
+test("modes: the lead takes the plan's orange, with or without a cover", async () => {
   definePlan();
   const el = await soundDeck(MODES_HELPERS);
   assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#E07A3F", "no cover: the grey tint would not stand out");
   el._card._colours = { ...el._palette(), tint: "#2a7fd4" };
   el.hass = hass(MODES_HELPERS);
   await wait(10);
-  assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#2a7fd4");
+  assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#E07A3F", "a coloured cover: still the plan's orange");
   el.remove();
 });
 

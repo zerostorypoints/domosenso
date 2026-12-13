@@ -19,38 +19,17 @@ function panel(detail, lang, decimal, fmax) {
 }
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
 
-test("panel with fine source (pl): note, frequency, the room's nth tone, ringing, quiet lines; estimated decay", () => {
-  const el = panel(FINE, "pl", ",");
-  assert.equal(el.querySelector(".note").textContent, "G2");
-  assert.equal(el.querySelector(".freq").textContent, "97,0 Hz");
-  // The area's name would need Polish declension: the neutral "pomieszczenia" needs none.
-  assert.equal(el.querySelector(".index").textContent, "14. ton własny pomieszczenia");
-  assert.match(el.querySelector(".ring").textContent, /wybrzmiewa jeszcze 0,6 s/);
-  assert.match(el.querySelector(".ring").textContent, /\(szacowany\)/);
-  assert.equal(el.querySelector(".lines").textContent, "na pomarańczowych liniach G2 prawie nie słychać");
-  assert.equal(el.querySelector(".poor"), null);
-});
-
-test("panel with fine source (en and de), a measured decay", () => {
-  const measured = { ...FINE, lead: { ...FINE.lead, decaySource: "measured" } };
-  const en = panel(measured, "en", ".");
-  assert.equal(en.querySelector(".freq").textContent, "97.0 Hz");
-  assert.equal(en.querySelector(".index").textContent, "the room's 14th tone");
-  assert.match(en.querySelector(".ring").textContent, /keeps ringing 0.6 s/);
-  assert.match(en.querySelector(".ring").textContent, /\(measured\)/);
-  assert.equal(en.querySelector(".lines").textContent, "on the orange lines G2 is nearly silent");
-  const de = panel(measured, "de", ",");
-  assert.equal(de.querySelector(".freq").textContent, "97,0 Hz");
-  assert.equal(de.querySelector(".index").textContent, "14. Eigenton des Raums");
-  assert.match(de.querySelector(".ring").textContent, /klingt noch 0,6 s nach/);
-  assert.match(de.querySelector(".ring").textContent, /\(gemessen\)/);
-  assert.equal(de.querySelector(".lines").textContent, "auf den orangen Linien ist G2 kaum zu hören");
-});
-
-test("en ordinals: 1st, 2nd, 3rd, 11th, 22nd", () => {
-  const nth = (index) => panel({ ...FINE, lead: { ...FINE.lead, index } }, "en", ".").querySelector(".index").textContent;
-  assert.deepEqual([1, 2, 3, 11, 22].map(nth),
-    ["the room's 1st tone", "the room's 2nd tone", "the room's 3rd tone", "the room's 11th tone", "the room's 22nd tone"]);
+test("panel with fine source: note and frequency on the head line, the ringing a bar without words", () => {
+  // The owner, 2026-12-13: small words cannot be read from the sofa; the ringing is the bar alone.
+  for (const [lang, dec, f] of [["pl", ",", "97,0 Hz"], ["en", ".", "97.0 Hz"], ["de", ",", "97,0 Hz"]]) {
+    const el = panel(FINE, lang, dec);
+    assert.equal(el.querySelector(".note").textContent, "G2");
+    assert.equal(el.querySelector(".freq").textContent, f);
+    assert.equal(text(el.querySelector(".ring")), "", lang);
+    assert.ok(el.querySelector(".ring .bar b"));
+    for (const gone of [".index", ".lines"]) assert.equal(el.querySelector(gone), null, gone);
+    assert.equal(el.querySelector(".poor"), null);
+  }
 });
 
 test("panel with thirds: 'bas około 100 Hz', no note anywhere", () => {
@@ -69,21 +48,23 @@ test("poorFit adds 'model słabo tu pasuje' (en 'the model fits poorly here')", 
 
 test("the panel ticks span 20 Hz to fmax on a log axis; the lead in the accent", () => {
   const el = panel(FINE, "en", ".", 250);
-  const ticks = [...el.querySelectorAll(".ticks .tick")];
+  // In the tones' order, by f (the lead is drawn last, over the others: put it back in its place).
+  const ticks = [...el.querySelectorAll(".ticks .tick")].sort((a, b) => Number(a.getAttribute("x")) - Number(b.getAttribute("x")));
   assert.equal(ticks.length, TICKS.length);
   const x = (t) => Number(t.getAttribute("x"));
   assert.equal(x(ticks[0]), 0, "20 Hz at the left edge");
   assert.equal(x(ticks[4]), 1000, "fmax at the right edge");
   const mid = 1000 * Math.log(97 / 20) / Math.log(250 / 20);
-  assert.ok(Math.abs(x(ticks[2]) - mid) < 1, `97 Hz on the log axis: ${x(ticks[2])} vs ${mid}`);
+  // The lead is 12 wide, centred where a 4-wide tick would stand: its left edge 4 earlier.
+  assert.ok(Math.abs(x(ticks[2]) + 4 - mid) < 1, `97 Hz on the log axis: ${x(ticks[2]) + 4} vs ${mid}`);
   assert.ok(ticks[2].classList.contains("lead"), "the lead tick");
   assert.equal(el.querySelectorAll(".ticks .tick.lead").length, 1);
   assert.ok(ticks[1].classList.contains("on"), "a tone that plays is lit");
   assert.ok(!ticks[3].classList.contains("on") && !ticks[0].classList.contains("on"), "silent tones are not");
-  assert.equal(x(panel(FINE, "en", ".", 125).querySelectorAll(".ticks .tick")[4]), 1000, "beyond fmax: clamped to the edge");
+  assert.equal(Math.max(...[...panel(FINE, "en", ".", 125).querySelectorAll(".ticks .tick")].map(x)), 1000, "beyond fmax: clamped to the edge");
 });
 
-test("the ringing line shortens with the time left", () => {
+test("the ringing bar shortens with the time left", () => {
   const w = (left) => panel({ ...FINE, lead: { ...FINE.lead, left } }, "en", ".").querySelector(".ring .bar b").style.width;
   assert.equal(w(0.8), "100%");
   assert.equal(w(0.4), "50%");
@@ -99,18 +80,9 @@ test("a quiet room (lead null): a calm line, the ticks unlit, never NaN", () => 
   assert.doesNotMatch(panel(null, "en", ".").textContent, /NaN|undefined/);
 });
 
-test("water draws no quiet lines: the panel does not mention them", () => {
-  assert.equal(panel({ ...FINE, quietLines: false }, "en", ".").querySelector(".lines"), null);
-});
 
 // ---- Task 7 review ------------------------------------------------------------------------------
 
-test("thirds' quiet lines in Polish take the genitive: 'tego basu prawie nie słychać'", () => {
-  assert.equal(panel(THIRDS, "pl", ",").querySelector(".lines").textContent,
-    "na pomarańczowych liniach tego basu prawie nie słychać");
-  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "auf den orangen Linien ist dieser Bass kaum zu hören");
-  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "on the orange lines this bass is nearly silent");
-});
 
 test("the lead tick is found by the mode's index: a degenerate room with two tones at one f lights one", () => {
   const ticks = [{ f: 40, amp: 0.3, index: 2 }, { f: 50, amp: 0.5, index: 3 }, { f: 50, amp: 0.5, index: 4 }];
@@ -131,7 +103,7 @@ test("the third under 40 Hz keeps its decimal when it is not whole: 31,5, not 32
   assert.equal(at(100), "bas około 100 Hz");
 });
 
-test("no ringing line once 0.05 s or less is left", () => {
+test("no ringing bar once 0.05 s or less is left", () => {
   const ring = (left) => panel({ ...FINE, lead: { ...FINE.lead, left } }, "en", ".").querySelector(".ring");
   assert.equal(ring(0.05), null);
   assert.equal(ring(0), null);
@@ -147,10 +119,107 @@ test("the panel's frequency marks have their own class, not the strip's .marks",
   assert.match(css, /\.modes-panel \.hz/);
 });
 
-test("the lead tick's colour: the cover's tint when it has one, else the quiet lines' orange", () => {
-  assert.equal(modesLead({ tint: "#ff8800" }), "#ff8800");
-  assert.equal(modesLead({ tint: "#2a7fd4" }), "#2a7fd4");
-  for (const grey of ["#d0d0d0", "#bdbdbd", "#3a3a3a", undefined]) assert.equal(modesLead({ tint: grey }), "#E07A3F", String(grey));
-  assert.equal(modesLead(null), "#E07A3F");
-  assert.match(viewStyle({ width: 1920, height: 720 }), /\.tick\.lead \{ fill: var\(--modes-lead, var\(--tint, var\(--ink\)\)\)/);
+test("the lead is the plan's orange everywhere: the title's value, its bar and its tick, whatever the cover", () => {
+  for (const c of [{ tint: "#ff8800" }, { tint: "#2a7fd4" }, { tint: "#d0d0d0" }, null]) assert.equal(modesLead(c), "#E07A3F");
+  const css = viewStyle({ width: 1920, height: 720 });
+  assert.match(css, /\.tick\.lead \{ fill: var\(--modes-lead/);
+  assert.match(css, /\.modes-panel \.note \.v \{ color: var\(--modes-lead/);
+  assert.match(css, /\.modes-panel \.freq \{[^}]*color: var\(--modes-lead/);
+  const el = panel(THIRDS, "pl", ",");
+  assert.equal(el.querySelector(".note .v").textContent, "100 Hz");
+  assert.equal(el.querySelector(".note").textContent, "bas około 100 Hz");
+  assert.equal(panel(THIRDS, "de", ",").querySelector(".note .v").textContent, "100 Hz");
+});
+
+test("the lead tick: wide, full height, drawn over the others", () => {
+  const rects = [...panel(FINE, "en", ".").querySelectorAll(".ticks rect")];
+  const last = rects.at(-1);
+  assert.ok(last.classList.contains("lead"));
+  assert.equal(last.getAttribute("width"), "12");
+  assert.equal(last.getAttribute("height"), "100");
+  assert.equal(rects.filter((r) => r.classList.contains("lead")).length, 1);
+});
+
+
+// The owner, 2026-12-13: the room's most active tones as a list, not only the one playing now; and
+// the ticks taller where a tone has been more active.
+test("the most active tones: thirds by band, fine by note and frequency; the lead's row marked; bars by share", () => {
+  const top = [{ f: 100, third: 100, note: null, index: null, share: 1, lead: true },
+    { f: 63, third: 63, note: null, index: null, share: 0.5, lead: false },
+    { f: 31.5, third: 31.5, note: null, index: null, share: 0.12, lead: false }];
+  const el = panel({ ...THIRDS, top }, "pl", ",");
+  const rows = [...el.querySelectorAll(".active .row")];
+  assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["31,5 Hz", "63 Hz", "100 Hz"]);
+  assert.ok(rows[2].classList.contains("lead") && !rows[1].classList.contains("lead"));
+  assert.deepEqual(rows.map((r) => r.querySelector(".bar b").style.width), ["12%", "50%", "100%"]);
+  assert.equal(el.querySelector(".active .cap").textContent, "", "no caption over the list: the bars say it");
+  const fine = panel({ ...FINE, top: [{ f: 97, third: 100, note: "G2", index: 14, share: 1, lead: true },
+    { f: 57.25, third: 63, note: "A♯1", index: 6, share: 0.4, lead: false }] }, "en", ".");
+  assert.deepEqual([...fine.querySelectorAll(".active .lab")].map((l) => text(l)), ["A♯1 57.3 Hz", "G2 97.0 Hz"]);
+  assert.equal(panel({ ...THIRDS, top: [] }, "en", ".").querySelector(".active"), null, "nothing played: no list");
+});
+
+test("ticks are taller where their tone has been more active; a silent one keeps a stub", () => {
+  const ticks = [{ f: 30, amp: 0, active: 0, index: 1 }, { f: 60, amp: 0.3, active: 0.09, index: 2 },
+    { f: 90, amp: 0.1, active: 0.0225, index: 3 }];
+  const el = panel({ ...THIRDS, ticks, top: [] }, "en", ".");
+  const h = [...el.querySelectorAll(".ticks rect")].map((r) => Number(r.getAttribute("height")));
+  assert.equal(h[1], 100, "the most active is full height");
+  assert.ok(h[2] < h[1] && h[2] > h[0], JSON.stringify(h));
+  assert.ok(h[0] >= 10 && h[0] <= 20, `stub ${h[0]}`);
+  for (const r of el.querySelectorAll(".ticks rect")) assert.equal(Number(r.getAttribute("y")) + Number(r.getAttribute("height")), 100);
+});
+
+// The owner, 2026-12-13: the list always low to high; activity by the bar's length and colour; text
+// coming and going above it must not move it.
+test("the most active tones are listed low to high; each bar's colour deepens with its share", () => {
+  const top = [{ f: 100, third: 100, note: null, index: null, share: 1, lead: true },
+    { f: 31.5, third: 31.5, note: null, index: null, share: 0.12, lead: false },
+    { f: 63, third: 63, note: null, index: null, share: 0.5, lead: false }];
+  const el = panel({ ...THIRDS, top }, "en", ".");
+  const rows = [...el.querySelectorAll(".active .row")];
+  assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["31.5 Hz", "63 Hz", "100 Hz"]);
+  const mix = rows.map((r) => Number(r.querySelector(".bar b").style.getPropertyValue("--share")));
+  assert.ok(mix[0] < mix[1] && mix[1] < mix[2], JSON.stringify(mix));
+});
+
+test("nothing moves when a line comes or goes: the list's top line (with the dB) at a fixed place, empty slots kept", () => {
+  // The owner, 2026-12-13: the sentence pushed the ringing bar down and the dB moved with the list's length.
+  assert.match(viewStyle({ width: 1920, height: 720 }), /\.modes-panel \.active \{[^}]*position: absolute;[^}]*top: calc\(100% - 474px\)/);
+  const rows = (n) => Array.from({ length: n }, (_, i) => ({ f: 40 + 20 * i, third: 40 + 20 * i, note: null, index: null, share: 1 - i / 5, lead: !i }));
+  for (const n of [1, 4]) assert.ok(panel({ ...THIRDS, top: rows(n) }, "en", ".").querySelector(".active .cap"), String(n));
+  // Ringing gone: its slot stays, so nothing below it moves up.
+  const bare = panel({ ...THIRDS, lead: { ...THIRDS.lead, left: 0 } }, "en", ".");
+  assert.equal(bare.querySelector(".ring"), null);
+  assert.equal(bare.querySelectorAll(".slot").length, 1);
+  // A poor fit is said on the list's top line, left of the dB: it never pushes anything.
+  const poor = panel({ ...THIRDS, poorFit: true }, "en", ".");
+  assert.ok(poor.querySelector(".active .cap .poor"));
+  const css = viewStyle({ width: 1920, height: 720 });
+  assert.match(css, /\.modes-panel \.head \{[^}]*height: 100px;[^}]*white-space: nowrap/);
+  assert.match(css, /\.modes-panel \.ring, \.modes-panel \.slot\.s-ring \{[^}]*height: 28px/);
+  // The one line left (a poor fit) in readable type: 40 px, not the 34 px the sofa could not read.
+  assert.match(css, /\.modes-panel \.active \.cap \.poor \{[^}]*font-size: 40px/);
+});
+
+test("ticks span 12 dB: 6 dB under the most active is about half-way, 12 dB or more a stub", () => {
+  const ticks = [{ f: 30, amp: 0, active: 1, index: 1 }, { f: 60, amp: 0, active: 0.25, index: 2 }, { f: 90, amp: 0, active: 0.06, index: 3 }];
+  const h = [...panel({ ...THIRDS, ticks, top: [] }, "en", ".").querySelectorAll(".ticks rect")].map((r) => Number(r.getAttribute("height")));
+  assert.equal(h[0], 100);
+  assert.ok(Math.abs(h[1] - 57) <= 1, `6 dB: ${h[1]}`);
+  assert.equal(h[2], 14);
+});
+
+test("the room's level in dB on the list's top line, with or without a list; none without a reading", () => {
+  const top = [{ f: 80, third: 80, note: null, index: null, share: 1, lead: true }];
+  const withList = document.createElement("div");
+  withList.innerHTML = modesPanel({ ...THIRDS, top }, "pl", ",", 250, 72.4);
+  assert.equal(text(withList.querySelector(".active .lvl")), "72 dB");
+  const none = document.createElement("div");
+  none.innerHTML = modesPanel({ ...THIRDS, top: [] }, "en", ".", 250, 61);
+  assert.equal(text(none.querySelector(".active .lvl")), "61 dB");
+  assert.equal(none.querySelectorAll(".active .row").length, 0);
+  const off = document.createElement("div");
+  off.innerHTML = modesPanel({ ...THIRDS, top: [] }, "en", ".", 250, NaN);
+  assert.equal(off.querySelector(".active"), null);
 });

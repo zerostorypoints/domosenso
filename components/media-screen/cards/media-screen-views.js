@@ -12,7 +12,6 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { toLch } from "./lib/harvest.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -134,27 +133,51 @@ export function viewStyle(g) {
   --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
   /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
   --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
-/* the room's modes (SPEC-083): the space on the left, its tones on the right, read from the sofa */
+/* the room's modes (SPEC-083): its tones on the left, the space on the right (the screen's rule:
+   what is read on the left, what is seen on the right), read from the sofa */
 .sound_map.modes .strip { display: none; }
-.sound_map.modes .plan { left: ${s(40)}px; right: ${s(96 + 780 + 64)}px; }
+.sound_map.modes .plan { left: ${s(96 + 780 + 48)}px; right: ${s(24)}px; top: ${s(8)}px; bottom: ${s(8)}px; }
 .sound_map .modes-panel { display: none; }
-.sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; right: ${s(96)}px; width: ${s(780)}px;
+.sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; left: ${s(96)}px; width: ${s(780)}px;
   top: ${s(48)}px; bottom: ${s(36)}px; }
-.modes-panel .note { font-size: ${s(240)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; }
+/* the head: one line of a fixed height whatever it holds (a note and its frequency, a third, quiet), so
+   nothing under it moves (the owner, 2026-12-13: the layout as constant as possible) */
+.modes-panel .head { display: flex; align-items: baseline; gap: ${s(28)}px; height: ${s(100)}px; white-space: nowrap; overflow: hidden; }
+.modes-panel .note { font-size: ${s(96)}px; font-weight: 500; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
 /* the tones' strip keeps the foot of the column whatever the lines above take */
 .modes-panel .axis { position: absolute; left: 0; right: 0; bottom: 0; }
-/* a third or the quiet line runs longer than a note: the scale's 84 px word, two lines at most */
-.modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; text-wrap: balance; }
+/* a third or quiet runs longer than a note: the scale's 84 px word, on the same one line */
+.modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; }
 .modes-panel .note.calm { color: var(--ink3); }
-.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); margin-top: ${s(16)}px; }
-.modes-panel .index, .modes-panel .ring, .modes-panel .lines, .modes-panel .poor { font-size: ${s(34)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
-.modes-panel .ring .bar { display: block; height: ${s(6)}px; margin-top: ${s(6)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
+.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--modes-lead, var(--ink2)); }
+.modes-panel .note .v { color: var(--modes-lead, inherit); }
+/* the ringing bar keeps its slot when it goes (an empty .slot), so nothing below it moves; no small
+   words (the owner: unreadable from the sofa) */
+.modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(28)}px; margin-top: ${s(12)}px; }
+/* a poor fit on the list's top line, left of the dB, in readable type */
+.modes-panel .active .cap .poor { font-size: ${s(40)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.modes-panel .ring .bar { display: block; height: ${s(10)}px; margin-top: ${s(9)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
 .modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
 .modes-panel .poor { color: var(--ink2); }
 .modes-panel .ticks { display: block; width: 100%; height: ${s(56)}px; }
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
+/* its top line (with the dB) at a fixed place, room for 4 rows under it: 1 to 4 rows and whatever is
+   said above never move it. Midway between the head's words and the axis's ticks, as the eye reads it
+   (the owner, 2026-12-13, twice: the rows read closer to the ticks, so the block sits a little above
+   the geometric middle). Cap 72 + 4 × (40 + 6) = 256, its top 218 + 256 = 474 over the foot. */
+.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(218 + 256)}px); }
+.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(72)}px; font-size: ${s(30)}px; color: var(--ink3); }
+.modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
+.modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
+.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; height: ${s(40)}px; font-size: ${s(36)}px; line-height: 1.1; color: var(--ink3); margin-top: ${s(6)}px; }
+.modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
+.modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.modes-panel .active .bar b { display: block; height: 100%;
+  background: color-mix(in srgb, var(--ink) calc(var(--share, 1) * 100%), color-mix(in srgb, var(--ink3) 55%, transparent)); }
+.modes-panel .active .row.lead { color: var(--ink); }
+.modes-panel .active .row.lead .bar b { background: var(--modes-lead, var(--tint, var(--ink))); }
 .modes-panel .hz { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
 .modes-panel .hz span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .modes-panel .hz span:first-child { transform: none; } .modes-panel .hz span:last-child { transform: translateX(-100%); }
@@ -477,53 +500,83 @@ const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as play
 const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
 const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
 // A third's nominal centre: whole hertz, but 31,5 keeps its decimal (rounded it reads as a 32 Hz band).
+const TICK_STUB = 14;            // a tone that has not played: a stub of the full height (%)
+const TICK_SPAN_DB = 12;          // the owner, 2026-12-13: at 24 dB the busy thirds all stood near full height
+const tickHeight = (active, most) => {
+  if (!(most > 0) || !(active > 0)) return TICK_STUB;
+  const r = Math.max(0, Math.min(1, 1 + (10 * Math.log10(active / most)) / TICK_SPAN_DB));
+  return Math.round(TICK_STUB + (100 - TICK_STUB) * r);
+};
 const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
 // The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
 const RING_MIN_S = 0.05;
-// The floor plan's quiet lines (modes-looks.js PALETTES' accent): the lead tick takes it when the
-// screen's tint is grey (no cover, a black-and-white cover, or the Black look), so it stands out
-// from the lit ticks drawn in --ink2 and matches the lines the panel names "orange".
-const QUIET_LINES = "#E07A3F";
+// The floor plan's lead places (modes-looks.js PALETTES' accent).
+const LEAD_ORANGE = "#E07A3F";
 
-/** The lead tick's colour from the screen's palette: its tint when it has a colour, else the quiet
- * lines' orange. Grey: OKLCH chroma under 0.02, harvest's own bar for a coloured cover part. */
-export function modesLead(colours) {
-  const tint = colours?.tint;
-  if (typeof tint !== "string" || !/^#[0-9a-f]{6}$/i.test(tint)) return QUIET_LINES;
-  return toLch(tint).C >= 0.02 ? tint : QUIET_LINES;
+/** The lead's colour on the panel: always the plan's orange, whatever the cover (the owner,
+ * 2026-12-13: the title's value, the lead's bar and tick and its places on the plan in one colour, so
+ * the eye ties them together; a cover's tint made them red beside an orange plan). */
+export function modesLead() {
+  return LEAD_ORANGE;
 }
-const ordinal = (lang, n) => tr({ language: lang }, `card.views.soundmap.modes.ordinal.${new Intl.PluralRules(lang, { type: "ordinal" }).select(n)}`);
 
 /** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
- * calm line in a quiet room), frequency, the room's nth tone, the time it keeps ringing, the quiet
- * lines, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
-export function modesPanel(detail, lang, decimal, fmax = 250) {
+ * calm line in a quiet room), frequency, a bar for the time it keeps ringing, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
+export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   const h = { language: lang };
   const k = (key, vars) => esc(tr(h, `card.views.soundmap.modes.${key}`, vars));
   const lead = detail?.lead ?? null;
   // Only the fine fit names a note: a third holds several tones, so it names the band alone.
   const fine = !!lead && detail.source === "fine" && !!lead.note;
   const rows = [];
-  if (!lead) rows.push(`<div class="note calm">${k("quiet")}</div>`);
-  else if (!fine) rows.push(`<div class="note third">${k("third", { f: thirdHz(lead.third ?? lead.f, decimal) })}</div>`);
-  else {
-    rows.push(`<div class="note">${esc(lead.note)}</div>`, `<div class="freq">${fixed(lead.f, 1, decimal)} Hz</div>`,
-      `<div class="index">${k("index", { n: lead.index, ord: ordinal(lang, lead.index) })}</div>`);
+  if (!lead) rows.push(`<div class="head"><div class="note calm">${k("quiet")}</div></div>`);
+  else if (!fine) {
+    // The value in the lead's colour, as its places on the plan: the sentence around it in the ink.
+    const mark = "\u0001";
+    const value = `<span class="v">${esc(thirdHz(lead.third ?? lead.f, decimal))} Hz</span>`;
+    rows.push(`<div class="head"><div class="note third">${k("third", { f: mark }).replace(`${mark} Hz`, value)}</div></div>`);
   }
+  else rows.push(`<div class="head"><div class="note">${esc(lead.note)}</div><div class="freq">${fixed(lead.f, 1, decimal)} Hz</div></div>`);
+  // How long the lead keeps ringing: the bar alone, emptying as it fades (the owner: no small words the
+  // sofa cannot read). Its slot stays when it goes, so nothing under it moves.
   if (lead && Number.isFinite(lead.left) && lead.left > RING_MIN_S && Number.isFinite(lead.decay)) {
     const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
-    rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
-      + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
+    rows.push(`<div class="ring"><span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
+  } else if (lead) rows.push(`<div class="slot s-ring"></div>`);
+  // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
+  // fine fit by note and frequency; each bar its activity against the top's.
+  const top = (detail?.top ?? []).filter((e) => Number.isFinite(e.f));
+  // The room's level (the owner: the view needs its dB) on the list's top line, right: pinned with the
+  // list, so it never moves either.
+  const lvl = Number.isFinite(levelDb) ? `<span class="lvl">${fmt(levelDb)}<small> dB</small></span>` : "";
+  // A poor fit (the plan may be wrong) on the same top line, left, in readable type: said only then.
+  const poor = lead && detail.poorFit ? `<span class="poor">${k("poor_fit")}</span>` : "<span></span>";
+  if (!top.length && (lvl || lead && detail.poorFit)) rows.push(`<div class="active"><div class="cap">${poor}${lvl}</div></div>`);
+  if (top.length) {
+    const row = (e) => {
+      const lab = e.note ? `<span class="n">${esc(e.note)}</span> ${fixed(e.f, 1, decimal)} Hz` : `${thirdHz(e.third ?? e.f, decimal)} Hz`;
+      const w = Math.round(Math.max(0, Math.min(1, e.share)) * 100);
+      // Activity by the bar's length and its colour (faint to the ink as the share grows).
+      return `<div class="row${e.lead ? " lead" : ""}"><span class="lab">${lab}</span><span class="bar"><b style="width: ${w}%; --share: ${(w / 100).toFixed(2)}"></b></span></div>`;
+    };
+    // Low to high, always: the order is the axis's; which is most active the bars say.
+    const byF = [...top].sort((a, b) => a.f - b.f);
+    // No caption over the list (the owner: fewer small words, unreadable from the sofa); the bars say it.
+    rows.push(`<div class="active"><div class="cap">${poor}${lvl}</div>${byF.map(row).join("")}</div>`);
   }
-  if (lead && detail.quietLines) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
-  if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;
+  const most = Math.max(0, ...(detail?.ticks ?? []).map((m) => (Number.isFinite(m.active) ? m.active : 0)));
   const ticks = (detail?.ticks ?? []).filter((m) => Number.isFinite(m.f)).map((m) => {
     // By index, not f: two tones of a symmetric room can share one frequency.
     const cls = lead && m.index === lead.index ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
-    return `<rect class="${cls}" x="${at(m.f)}" y="0" width="4" height="100"></rect>`;
-  }).join("");
+    // Taller where the tone has been more active: 12 dB of activity under the most active spans the
+    // height; below that a stub, so every tone of the room stays on the axis.
+    const h = tickHeight(m.active, most);
+    // The lead wide and drawn last, over the dense ticks around it: the eye finds it in the orange.
+    if (cls.endsWith("lead")) return { lead: true, svg: `<rect class="${cls}" x="${at(m.f) - 4}" y="0" width="12" height="100"></rect>` };
+    return { lead: false, svg: `<rect class="${cls}" x="${at(m.f)}" y="${100 - h}" width="4" height="${h}"></rect>` };
+  }).sort((a, b) => a.lead - b.lead).map((r) => r.svg).join("");
   const marks = [20, 50, 100, fmax].filter((f, i, all) => f <= fmax && all.indexOf(f) === i)
     .map((f) => `<span style="left: ${at(f) / 10}%">${f} Hz</span>`).join("");
   rows.push(`<div class="axis"><svg class="ticks" viewBox="0 0 ${TICK_W + 4} 100" preserveAspectRatio="none">${ticks}</svg><div class="hz">${marks}</div></div>`);
@@ -543,6 +596,11 @@ export class SoundMapView extends View {
   get holder() { return this.$(".plan"); }
   update(d) {
     this.$(".db .v").textContent = fmt(d.stripDb);
+    // The modes panel shows the level too; a new reading redraws it with the last detail.
+    if (fmt(d.stripDb) !== fmt(this._levelDb)) {
+      this._levelDb = d.stripDb;
+      if (this._modesArgs && this.el.classList.contains("modes")) this.modes(...this._modesArgs);
+    }
     const f = d.levelFigures;
     this.$(".figs").textContent = this.t("card.views.soundmap.figures", { min: fmt(f?.min), avg: fmt(f?.avg), max: fmt(f?.max) });
     this.$(".win").textContent = this.t("card.views.soundmap.window");
@@ -559,7 +617,8 @@ export class SoundMapView extends View {
   /** The modes panel from the floor plan's `floorplan-modes` detail, in the screen's language. */
   modes(detail, lang, decimal) {
     if (!this.el.classList.contains("modes")) return;
-    const html = modesPanel(detail, lang, decimal);
+    this._modesArgs = [detail, lang, decimal];
+    const html = modesPanel(detail, lang, decimal, 250, this._levelDb);
     if (html !== this._modesHtml) { this._modesHtml = html; this.$(".modes-panel").innerHTML = html; }
   }
   frame() {
