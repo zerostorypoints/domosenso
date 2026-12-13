@@ -95,12 +95,14 @@ class MediaScreenDeck extends HTMLElement {
 
   connectedCallback() {
     if (this._cfg && !this._built) this._build();
+    if (this._built) this._openFeed();
     if (!this._timer) this._timer = setInterval(() => this._refresh(), 1000);
     if (!this._loop) { this._loop = true; this._last = performance.now(); nextFrame((n) => this._frame(n)); }
   }
 
   disconnectedCallback() {
     clearInterval(this._timer); this._timer = null; this._loop = false;
+    this._closeFeed();
     if (this._mapOn) { this._mapOn = false; this._hass?.callService?.("input_boolean", "turn_off", { entity_id: MAP_FLAG }); }
   }
 
@@ -165,9 +167,13 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const base = String(this._cfg.live_feed ?? "").replace(/\/+$/, "");
     if (!base || this._feed !== undefined) return;
     this._feed = null;
+    const token = this._feedToken = {};
     try {
+      // The test hook `_importer` stands in for the browser's dynamic import.
       const load = this._importer ?? ((url) => import(/* @vite-ignore */ url));
-      const feed = (await load(`${base}/client.js`)).openLiveFeed(base);
+      const feed = await (await load(`${base}/client.js`)).openLiveFeed(base);
+      // Disconnected (or closed, or opened again) while the import was pending: nobody wants this feed.
+      if (this._feedToken !== token || !this.isConnected) { try { feed?.close?.(); } catch { /* already closed */ } return; }
       this._feed = feed;
       this._ownSource = { subscribe: (type, cb) => feed.subscribe(type, (grid, frames) => {
         // The feed keys boards by MAC, the floor plan by the HA device; a board Home Assistant does
@@ -180,6 +186,16 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     } catch (err) {
       console.warn("media-screen: live feed unavailable, using Home Assistant", err?.message ?? err);
     }
+  }
+
+  // A Lovelace re-render removes the element: close the feed (its worker, socket and frame loop) and
+  // take it from the floor plan, which keeps only a source a host set itself.
+  _closeFeed() {
+    this._feedToken = null;
+    const feed = this._feed;
+    this._feed = undefined; this._ownSource = null;
+    if (this._plan) this._plan.frame_source = this._frameSource ?? null;
+    try { feed?.close?.(); } catch { /* already closed */ }
   }
 
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
@@ -325,27 +341,26 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const state = this._state(c.spectrum_sensor);
     if (state && state !== this._specState) {
       this._specState = state;
-      const offset = Number.parseFloat(this._value(c.level_offset));
       const bands = parseSpectrum(state.state);
-      // audio-sensor's per-band calibration (SPEC-082 1b), as the floor plan applies it: 31 dB values on
-      // the offset sensor; none, a wrong count or a bad value leaves the bands to the offset alone.
-      const raw = this._state(c.level_offset)?.attributes?.band_offsets;
-      const per = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map(Number);
-      const perBand = per.length === bands.length && per.every(Number.isFinite) ? per : null;
-      const fed = Number.isFinite(offset) ? bands.map((b, i) => b + offset + (perBand?.[i] ?? 0)) : bands;
+      const fed = this._calibrated(bands);
       if (bands.length) { this._spec.feed(now, fed); this._liveBands.feed(now, fed); }
     }
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
     const ha = live ? (t) => this._liveBands.bands(t) : (t) => this._spec.bands(t);
     // SPEC-084: with the feed up and a fresh frame from the strip's board, the bars follow that frame
     // (read once per paint); otherwise Home Assistant's data as before.
-    const mac = this._feed ? macOf(this._hass, c.spectrum_sensor) : null;
+    const mac = this._feed && id === "live" ? macOf(this._hass, c.spectrum_sensor) : null;
     let fromFeed = false;
     const spectrumAt = mac ? (t) => {
       fromFeed = false;
       if (this._feedStatus() !== "down") {
         const f = this._feed.latest(mac);
-        if (f?.bands) { fromFeed = true; return Array.from(f.bands, (v) => (Number.isFinite(v) ? v : -127.5)); }
+        if (f?.bands) {
+          fromFeed = true;
+          const raw = Array.from(f.bands, (v) => (Number.isFinite(v) ? v : -127.5));
+          // Flag bit 1: the board already applied its offsets.
+          return (f.flags & 2) ? raw : this._calibrated(raw);
+        }
       }
       return ha(t);
     } : live ? ha : null;
@@ -359,6 +374,19 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       feedBars: () => fromFeed,
       soundMap: { id, octave: this._value(`input_select.${p}_sound_octave`) },
     };
+  }
+
+  // The bars in dB as the room hears them: the offset sensor's level offset plus audio-sensor's per-band
+  // calibration (SPEC-082 1b), as the floor plan applies it: 31 dB values on the offset sensor; none, a
+  // wrong count or a bad value leaves the bands to the offset alone. One rule for HA's spectrum and the
+  // live feed's frames, so the bars keep their shape when one falls back to the other.
+  _calibrated(bands) {
+    const c = this._cfg;
+    const offset = Number.parseFloat(this._value(c.level_offset));
+    const raw = this._state(c.level_offset)?.attributes?.band_offsets;
+    const per = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map(Number);
+    const perBand = per.length === bands.length && per.every(Number.isFinite) ? per : null;
+    return Number.isFinite(offset) ? bands.map((b, i) => b + offset + (perBand?.[i] ?? 0)) : bands;
   }
 
   async _loadFigures() {

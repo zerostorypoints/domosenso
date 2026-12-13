@@ -680,17 +680,18 @@ function fakeFeed(state = "live") {
     latest(mac) { feed.reads++; return feed.frames.get(mac) ?? null; },
     status() { return feed.state; },
     subscribe(type, cb) { feed.subs.push({ type, cb }); return () => {}; },
-    onDecay() {}, close() {} };
+    onDecay() {}, closed: 0, close() { feed.closed++; } };
   return feed;
 }
 const bandsOf = (db) => ({ bands: Float32Array.from({ length: 31 }, () => db), ageMs: 10 });
 async function liveDeck(feed, over = {}, importer) {
   definePlan();
   const el = document.createElement("media-screen-deck");
-  el._importer = importer ?? (async () => ({ openLiveFeed: () => feed }));
+  // the real openLiveFeed is async: the fake is too, so an unawaited feed is a Promise and fails
+  el._importer = importer ?? (async () => ({ openLiveFeed: async () => feed }));
   el.setConfig({ ...SOUND_CFG, live_feed: "http://screen.local:8124" });
   document.body.appendChild(el);
-  const h = () => withDevices(hass({ ...SOUND_HELPERS, ...over }));
+  const h = () => withDevices(hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Live"), ...over }));
   el.hass = h();
   await wait(60);
   el.hass = h();
@@ -703,7 +704,7 @@ test("live feed: the strip's bars come from the feed's newest frame and the map 
   const calls = []; el._hass.callService = (...a) => calls.push(a);
   el.hass = el._hass;
   const view = el._views.sound_map;
-  assert.deepEqual(Array.from(view.spectrumAt(Date.now())), Array(31).fill(-33));
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())), Array(31).fill(-33 + 95));
   assert.equal(view.feedBars(), true, "instant rise on the feed");
   const before = feed.reads; view.spectrumAt(Date.now());
   assert.equal(feed.reads - before, 1, "one reading of the feed per paint");
@@ -780,5 +781,65 @@ test("live feed: without live_feed nothing is imported", async () => {
   el.hass = hass(SOUND_HELPERS);
   await wait(30);
   assert.equal(imported, 0);
+  el.remove();
+});
+
+test("live feed: closed on disconnect, opened again on re-attach, the plan loses the feed's source", async () => {
+  const feed = fakeFeed("live"), again = fakeFeed("live");
+  let n = 0;
+  const el = await liveDeck(feed, {}, async () => ({ openLiveFeed: async () => (n++ ? again : feed) }));
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.ok(plan.frame_source);
+  el.remove();
+  assert.equal(feed.closed, 1);
+  assert.equal(plan.frame_source, null);
+  document.body.appendChild(el);
+  await wait(20);
+  assert.equal(n, 2, "opened again");
+  assert.equal(again.closed, 0);
+  el.remove();
+  assert.equal(again.closed, 1);
+});
+
+test("live feed: disconnected while the import is pending leaves no open feed", async () => {
+  const feed = fakeFeed("live");
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  definePlan();
+  const el = document.createElement("media-screen-deck");
+  el._importer = async () => { await gate; return { openLiveFeed: async () => feed }; };
+  el.setConfig({ ...SOUND_CFG, live_feed: "http://screen.local:8124" });
+  document.body.appendChild(el);
+  el.hass = withDevices(hass(SOUND_HELPERS));
+  el.remove();
+  release();
+  await wait(20);
+  assert.equal(feed.closed, 1);
+  assert.equal(el._feed, undefined);
+});
+
+test("live feed: the feed's bars get the same calibration as Home Assistant's, a board's applied offsets are not added twice", async () => {
+  const per = Array.from({ length: 31 }, (_, i) => i - 15);
+  const over = { "sensor.offset": st("95", { band_offsets: per }), "sensor.spec": st(Array(31).fill("-50").join(",")) };
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-50));
+  const el = await liveDeck(feed, over);
+  const view = el._views.sound_map;
+  const fromFeed = Array.from(view.spectrumAt(Date.now()));
+  assert.deepEqual(fromFeed, per.map((p) => -50 + 95 + p));
+  feed.state = "down";
+  const fromHa = Array.from(view.spectrumAt(Date.now()));
+  assert.deepEqual(fromHa.map(Math.round), fromFeed.map(Math.round), "same shape on the fallback");
+  feed.state = "live"; feed.frames.set(MAC, { ...bandsOf(-50), flags: 2 });
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())), Array(31).fill(-50), "flag 2: offsets already applied");
+  el.remove();
+});
+
+test("live feed: only the Live map reads the feed; the other maps keep Home Assistant's 10 s mean", async () => {
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
+  const el = await liveDeck(feed, { "input_select.ms_sound_map": st("Tone"), "input_boolean.ms_sound_live": st("off") });
+  const view = el._views.sound_map;
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())).map(Math.round), Array(31).fill(45));
+  assert.equal(view.feedBars(), false);
+  assert.equal(feed.reads, 0);
   el.remove();
 });

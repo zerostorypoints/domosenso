@@ -96,9 +96,9 @@ on a long wall at the top. A host sets the boards'
 transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
 
 **Live feed (SPEC-084).** With the input `live_feed` (the live-sound relay's address, for example
-`http://screen.local:8124`) the deck loads the relay's browser client and, while the feed is live, the
-bars follow the newest frame of the board `spectrum_sensor` belongs to (the board's MAC is read from
-its device), a rise at once, a fall in 150 ms, and the deck leaves the map flag below off. The feed
+`http://screen.local:8124`) the deck loads the relay's browser client and, while the feed is live, on
+the Live map the bars follow the newest frame of the board `spectrum_sensor` belongs to (its MAC is read
+from its device; the same calibration offsets as Home Assistant's data), a rise at once, a fall in 150 ms, and the deck leaves the map flag below off. The other maps keep Home Assistant's 10 s mean. The feed
 down or stale, or no fresh frame from that board, the bars come from Home Assistant as without it. If
 the client cannot be loaded (no relay installed) the deck logs once and stays on Home Assistant. The
 deck also hands the feed to the floor plan as its `frame_source`, boards keyed by their device id; a
@@ -106,8 +106,8 @@ deck also hands the feed to the floor plan as its `frame_source`, boards keyed b
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
-the bars follow the newest frame with a slow fall. Every drawn bar glides to its new height (a rise in
-about 60 ms, a fall in 150 ms) and the scale's top moves over seconds, so the bars stay lively but calm. The kiosk user needs no admin rights for it.
+the bars follow the newest frame with a slow fall (Home Assistant's, or the live feed's when set). Every drawn bar glides to its new height (a rise in
+about 60 ms, at once on the live feed, a fall in 150 ms) and the scale's top moves over seconds, so the bars stay lively but calm. The kiosk user needs no admin rights for it.
 
 ## Screen classes
 
