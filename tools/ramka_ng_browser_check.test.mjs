@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile } from "./ramka_ng_browser_check.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -258,4 +258,29 @@ test("a resize case whose Chrome cannot start fails at once", async () => {
   const verdict = await resizedCase("/nonexistent/chrome", "http://127.0.0.1:9/", [[800, 600], [600, 800]], "/nonexistent/shot.png", { stepMs: 2000, caseMs: 5000 });
   assert.equal(verdict.ok, false);
   assert.match(verdict.message, /chrome failed to start/);
+});
+
+test("a profile Chrome still writes into is removed on a later attempt; one that stays only warns", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-cleanup-"));
+  fs.mkdirSync(path.join(dir, "Default"));
+  // The first removal meets a file that appears meanwhile, as Chrome's helpers write after its exit.
+  let calls = 0;
+  const rm = (d, opts) => {
+    calls += 1;
+    if (calls === 1) {
+      fs.writeFileSync(path.join(d, "Default", "late"), "x");
+      throw Object.assign(new Error("ENOTEMPTY: directory not empty, rmdir"), { code: "ENOTEMPTY" });
+    }
+    fs.rmSync(d, opts);
+  };
+  const warnings = [];
+  assert.equal(await removeProfile(dir, { rm, delayMs: 1, warn: (m) => warnings.push(m) }), true);
+  assert.equal(calls, 2);
+  assert.equal(fs.existsSync(dir), false);
+  assert.deepEqual(warnings, []);
+  // Always busy: no throw, a warning, false.
+  const busy = () => { throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" }); };
+  assert.equal(await removeProfile("/nonexistent-profile", { rm: busy, attempts: 3, delayMs: 1, warn: (m) => warnings.push(m) }), false);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /ENOTEMPTY/);
 });

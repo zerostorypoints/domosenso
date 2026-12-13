@@ -328,13 +328,38 @@ export async function domPad(bin, profile, height = 720) {
 // Chrome is killed when the case ends and, while one runs, when this process exits or is interrupted.
 const CDP_PROFILE = "ramka-ng-cdp-";
 const liveChromes = new Set();
+// Profiles not yet removed; the exit handler removes what it still can.
+const leftProfiles = new Set();
+
+// Chrome's helper processes can still write into its profile after the main process has exited (seen on
+// the Linux runner: ENOTEMPTY on rmdir). The removal retries, then warns and goes on: a temporary
+// directory left behind never fails a case or the run.
+export async function removeProfile(dir, { rm = fs.rmSync, attempts = 5, delayMs = 200, warn = (m) => console.warn(m) } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      leftProfiles.delete(dir);
+      return true;
+    } catch (e) {
+      if (i >= attempts) {
+        leftProfiles.add(dir);
+        warn(`warn could not remove the temporary profile ${dir}: ${e?.code ?? e?.message ?? e}`);
+        return false;
+      }
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
 let exitHooks = false;
 function guardChrome(child) {
   liveChromes.add(child);
   child.on("exit", () => liveChromes.delete(child));
   if (exitHooks) return;
   exitHooks = true;
-  const killAll = () => { for (const c of liveChromes) { try { c.kill("SIGKILL"); } catch { /* gone */ } } };
+  const killAll = () => {
+    for (const c of liveChromes) { try { c.kill("SIGKILL"); } catch { /* gone */ } }
+    for (const dir of leftProfiles) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ } }
+  };
   process.on("exit", killAll);
   for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) process.on(signal, () => { killAll(); process.exit(code); });
 }
@@ -347,6 +372,7 @@ const withTimeout = (promise, ms, what) => {
 
 export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000 } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), CDP_PROFILE));
+  leftProfiles.add(profile);
   const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
     `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"]);
   guardChrome(child);
@@ -427,7 +453,7 @@ export async function resizedCase(bin, url, [first, second], shotPath, { stepMs 
     if (ws) { ws.onclose = ws.onerror = ws.onmessage = null; try { ws.close(); } catch { /* closed */ } }
     if (child.exitCode == null && child.signalCode == null) child.kill("SIGKILL");
     await withTimeout(exited, 5000, "chrome exit").catch(() => {});
-    fs.rmSync(profile, { recursive: true, force: true });
+    await removeProfile(profile);
   }
 }
 
@@ -468,7 +494,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     }
   } finally {
     server.close();
-    fs.rmSync(profile, { recursive: true, force: true });
+    await removeProfile(profile);
   }
   return { cases, failures };
 }
