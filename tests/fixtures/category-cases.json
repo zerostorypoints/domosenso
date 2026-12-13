@@ -615,6 +615,79 @@
     "entity_names": [],
     "is_hub": false
    }
+  },
+  {
+   "name": "an audio sensor board",
+   "category": "media",
+   "marker": "circle",
+   "device": {
+    "integrations": [
+     "esphome"
+    ],
+    "manufacturer": null,
+    "model": null,
+    "model_id": null,
+    "entity_domains": [
+     "sensor",
+     "switch",
+     "select",
+     "button",
+     "text_sensor"
+    ],
+    "device_classes": [],
+    "entity_names": [
+     "Spectrum"
+    ],
+    "is_hub": false
+   }
+  },
+  {
+   "name": "an audio sensor that is also a Bluetooth proxy",
+   "category": "media",
+   "marker": "circle",
+   "device": {
+    "integrations": [
+     "esphome"
+    ],
+    "manufacturer": null,
+    "model": null,
+    "model_id": null,
+    "entity_domains": [
+     "sensor",
+     "switch",
+     "select",
+     "button",
+     "text_sensor"
+    ],
+    "device_classes": [],
+    "entity_names": [
+     "Spectrum"
+    ],
+    "is_hub": true
+   }
+  },
+  {
+   "name": "an ESPHome Bluetooth proxy without a spectrum",
+   "category": "radio",
+   "marker": "diamond",
+   "device": {
+    "integrations": [
+     "esphome"
+    ],
+    "manufacturer": null,
+    "model": null,
+    "model_id": null,
+    "entity_domains": [
+     "sensor",
+     "switch",
+     "select",
+     "button",
+     "text_sensor"
+    ],
+    "device_classes": [],
+    "entity_names": [],
+    "is_hub": true
+   }
   }
  ]
 }

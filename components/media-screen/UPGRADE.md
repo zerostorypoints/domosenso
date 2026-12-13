@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 0.5.0 — the Sound map view; light or dark
+
+Additive. With the new input `floorplan_area` (the area the screen stands in) the screen gets a
+**Sound map** view (SPEC-067 Amendment 2): that room's live sound map from the floorplan card,
+beside the level now, min · avg · max over 15 minutes and a 31-band spectrum. New helpers, only with
+`floorplan_area`: `input_select.<prefix>_sound_map`, `input_select.<prefix>_sound_octave`,
+`input_boolean.<prefix>_sound_live`, and `sound_map` in the view choice and its own view switch.
+`input_select.<prefix>_scheme` (Dark | Light | Auto by the sun) chooses light or dark for every view.
+Pocket shows the controls under its view chips. Set `floorplan_area`, render and deploy; it needs
+floorplan 0.8.0 and, for fast data and the left-out switches, audio-sensor 0.6.0. A kiosk browser
+keeps the old code until its page is reloaded.
+
 ## 0.4.1 — the screen contract
 
 Additive. The screen contract, as the Ramka's (SPEC-026): `sensor.<prefix>_screen` lists the views
@@ -11,7 +23,8 @@ input `screen_area` names its room for a remote's automatic choice; without it a
 screen only when chosen on its settings.
 The genre lookup (0.4.0) is fixed: a streaming service's edition suffix is left out of the search
 ("Tusk (Deluxe Hi-Res Version; Deluxe Edition)" is looked up as "Tusk", and an album still unknown is tried once more without any bracket at
-its end); a compilation (each track another artist) is found by its exact
+its end); the album is preferred over a single or EP of the same name, and an album without genres
+on MusicBrainz takes its artist's; a compilation (each track another artist) is found by its exact
 title; a refused request (MusicBrainz's 503) is retried, stores nothing and is asked again every
 minute while the album plays; the cache moves to
 `sensor.<prefix>_genre_cache`, whose state is a number, so it survives a restart (the old cache
