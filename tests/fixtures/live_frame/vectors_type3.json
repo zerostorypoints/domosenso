@@ -5,7 +5,7 @@
   {"hex": "4453010300ffffffffffffffffffffd204000000000000000000000000d3040000e916",
     "type": 3, "seq": 65535, "grid": -1, "send_tsf": 1234, "flags": 0,
     "kind": 0, "index": 0, "start_tsf_us": 0, "edt_ms": 1235, "t20_ms": 0, "r2": 0.9137254901960784, "range_db": 22},
-  {"hex": "44530103012c0164a7020b00000000ffffffff01cd55e7aa8795030000dd022203ff29",
+  {"hex": "44530103012c0164a7020b00000000ffffffff000a55e7aa8795030000dd022203ff29",
     "type": 3, "seq": 300, "grid": 184723300, "send_tsf": 4294967295, "flags": 1,
-    "kind": 1, "index": 205, "start_tsf_us": 3940761134933, "edt_ms": 733, "t20_ms": 802, "r2": 1, "range_db": 41}
+    "kind": 0, "index": 10, "start_tsf_us": 3940761134933, "edt_ms": 733, "t20_ms": 802, "r2": 1, "range_db": 41}
 ]

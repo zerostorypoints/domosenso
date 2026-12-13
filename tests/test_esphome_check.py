@@ -134,7 +134,7 @@ def test_external_components_url_points_at_the_local_remote(catalog, tmp_path):
 
 # ---- audio-sensor's `live_gateway` (SPEC-084 section 2), through a real `esphome config` ----------
 # The package from the working tree, its external components loaded locally (not from the tag).
-# Slow (ESPHome validates the whole board), so only these three cases; skipped without uv.
+# Slow (ESPHome validates the whole board), so only these few cases; skipped without uv.
 AUDIO = REPO / "components" / "audio-sensor" / "esphome"
 needs_uvx = pytest.mark.skipif(shutil.which("uvx") is None, reason="needs uv (uvx esphome)")
 

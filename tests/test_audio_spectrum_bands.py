@@ -99,10 +99,11 @@ def test_decay_fit(tmp_path):
         assert int.from_bytes(raw[31:33], "little") == f["t20_ms"]
         assert abs(raw[33] / 255 - f["r2"]) < 1e-12
         assert raw[34] == f["range_db"]
-    assert [f["kind"] for f in frames] == [0, 0, 1]
+    # Octaves only: kind 1 (a type-2 bin) is reserved, no board sends it (SPEC-082 Amendment 3).
+    assert [f["kind"] for f in frames] == [0, 0, 0]
     assert frames[1]["t20_ms"] == 0 and frames[1]["grid"] == -1 and frames[1]["start_tsf_us"] == 0
-    # Octave index 0-10 is 16 Hz-16 kHz (6 = 1 kHz); bins run 1-205 (SPEC-082 Amendment 3).
-    assert [f["index"] for f in frames] == [6, 0, 205]
+    # Octave index 0-10 is 16 Hz-16 kHz (6 = 1 kHz; 0 and 10 only from the IM73D122 board).
+    assert [f["index"] for f in frames] == [6, 0, 10]
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")

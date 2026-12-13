@@ -30,14 +30,14 @@ static std::vector<int16_t> sine(double f, double amp, size_t n, double phase = 
 
 int main() {
   Decimator8 d;
-  // Passband: DC to 250 Hz (bins 1-170 of type 2) flat within 0.1 dB, DC at unity.
+  // Passband: DC to 300 Hz (type 2's bins 1-205) flat within 0.1 dB, DC at unity.
   double lo = 1e9, hi = -1e9;
-  for (double f = 0; f <= 250.0; f += 0.5) {
+  for (double f = 0; f <= 300.0; f += 0.5) {
     const double r = response_db(d, f);
     lo = std::fmin(lo, r);
     hi = std::fmax(hi, r);
   }
-  std::printf("passband 0-250 Hz: %.5f .. %.5f dB\n", lo, hi);
+  std::printf("passband 0-300 Hz: %.5f .. %.5f dB\n", lo, hi);
   CHECK(hi - lo < 0.1);
   CHECK(std::fabs(response_db(d, 0.0)) < 0.01);
   // Stopband: everything above the new Nyquist (3 kHz) at least 80 dB down.

@@ -1,6 +1,6 @@
 // Host test of type 3, blind decay (SPEC-082 Amendment 3): the octave envelopes, the event rule,
-// the EDT/T20 fit, the per-bin variant, the background, the Home Assistant statistics and the
-// frame. With a path argument it also writes the shared type 3 vectors the browser parser decodes.
+// the EDT/T20 fit, the noise floor, the filter-ringing floor, the Home Assistant statistics and the
+// frame (octaves only; kind 1 is reserved). With a path argument it also writes the shared type 3 vectors the browser parser decodes.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -74,7 +74,7 @@ static void test_t60_table() {
       const DecayEvent &e = ev[0];
       std::printf("  octave %d T60 %.2f: T20 %.3f EDT %.3f r2 %.3f range %.1f\n", band, t60, e.t20, e.edt, e.r2,
                   e.range_db);
-      CHECK(e.kind == DECAY_KIND_OCTAVE && e.band_or_bin == band);
+      CHECK(e.kind == DECAY_KIND_OCTAVE && e.band == band);
       CHECK(within(e.t20, t60, 0.05));
       CHECK(within(e.edt, t60, 0.10));
       CHECK(e.r2 >= 0.9f);
@@ -183,45 +183,78 @@ static void test_background_floor() {
   }
 }
 
-static void test_background_estimate() {
-  // Steady: the level itself.
+static void test_noise_floor() {
+  constexpr int SEC = 100;  // 10 ms frames a second
+  // Steady: the level itself, from the first full second.
   {
-    BandBackground b;
-    CHECK(std::isnan(b.l90()));
-    for (int i = 0; i < 99; i++) b.push(-40.0f);
-    CHECK(std::isnan(b.l90()));  // not yet a full second
+    NoiseFloor b;
+    CHECK(std::isnan(b.value()));
+    for (int i = 0; i < SEC - 1; i++) b.push(-40.0f);
+    CHECK(std::isnan(b.value()));  // not yet a full second
     b.push(-40.0f);
-    CHECK(std::fabs(b.l90() + 40.0f) < 1e-4f);
+    CHECK(std::fabs(b.value() + 40.0f) < 1e-4f);
   }
-  // Music 80 % of the frames, quiet gaps 20 %: the quiet level, as L90 of the 10 ms envelope.
+  // Music 80 % of the frames, quiet gaps 20 %: the gaps' level (each second's 10th percentile).
   {
-    BandBackground b;
+    NoiseFloor b;
     std::mt19937 rng(3);
     std::uniform_real_distribution<float> u(0.0f, 1.0f);
-    for (int i = 0; i < 6000; i++) b.push(u(rng) < 0.2f ? -50.0f + u(rng) : -20.0f + 6.0f * u(rng));
-    CHECK(b.l90() < -48.5f && b.l90() > -50.5f);
+    for (int i = 0; i < 60 * SEC; i++) b.push(u(rng) < 0.2f ? -50.0f + u(rng) : -20.0f + 6.0f * u(rng));
+    CHECK(b.value() < -48.5f && b.value() > -50.5f);
   }
-  // Only the last 60 s count: after a minute at -30 the old -60 is gone.
+  // Sustained music does not raise it: ten minutes at -60, then the music (-30) for ten more: the
+  // quiet minutes are still in the window, the floor stays. Once they leave it, it rises at most
+  // 3 dB a minute.
   {
-    BandBackground b;
-    for (int i = 0; i < 6000; i++) b.push(-60.0f);
-    for (int i = 0; i < 6000; i++) b.push(-30.0f);
-    CHECK(std::fabs(b.l90() + 30.0f) < 1e-4f);
+    NoiseFloor b;
+    for (int i = 0; i < 600 * SEC; i++) b.push(-60.0f);
+    for (int i = 0; i < 599 * SEC; i++) b.push(-30.0f);
+    std::printf("  floor after 10 min quiet + 9:59 of music: %.2f dB\n", b.value());
+    CHECK(std::fabs(b.value() + 60.0f) < 1e-3f);
+    for (int i = 0; i < 5 * 60 * SEC; i++) b.push(-30.0f);
+    std::printf("  ... 5 min later: %.2f dB (3 dB a minute: -45)\n", b.value());
+    CHECK(b.value() > -45.3f && b.value() < -44.7f);
+    for (int i = 0; i < 6 * 60 * SEC; i++) b.push(-30.0f);
+    CHECK(std::fabs(b.value() + 30.0f) < 1e-3f);  // caught up, never above the candidate
+    // It falls at once: one quiet second is enough.
+    for (int i = 0; i < SEC; i++) b.push(-55.0f);
+    CHECK(std::fabs(b.value() + 55.0f) < 1e-3f);
   }
-  // Task 3c sets the background from its levels; NaN hands back to the band's own estimate.
+  // DecayDetector's floor can be set from outside; NaN hands the band back to its own estimate.
   {
     DecayDetector d;
     for (int i = 0; i < 200; i++) d.push_envelope(6, -70.0f, i * 10000);
-    CHECK(std::fabs(d.background(6) + 70.0f) < 1e-4f);
-    d.set_background(6, -36.0f);
-    CHECK(d.background(6) == -36.0f);
+    CHECK(std::fabs(d.noise_floor(6) + 70.0f) < 1e-4f);
+    d.set_noise_floor(6, -36.0f);
+    CHECK(d.noise_floor(6) == -36.0f);
     Script s;
     s.hold(-10, 0.5);
     s.decay(-10, 0.5, -70, 1.0);
     const auto ev = run_script(d, 6, s, 0.0f, 17);
     CHECK(ev.empty());  // the floor is -26 dB: 16 dB of fall
-    d.set_background(6, NAN);
-    CHECK(std::fabs(d.background(6) + 70.0f) < 1e-4f);
+    d.set_noise_floor(6, NAN);
+    CHECK(std::fabs(d.noise_floor(6) + 70.0f) < 1e-4f);
+  }
+}
+
+// ---- I1: sustained music does not raise the floor ------------------------------------------------
+
+// Three minutes of steady music in the band (within a dB of -20 dBFS), then it stops (T60 0.5 s)
+// to the room's quiet -70: one event. A floor that followed the music (its own 10th percentile)
+// would sit above the hold and reject the stop.
+static void test_music_then_stop() {
+  for (int band : {2, 5, 6}) {
+    DecayDetector d;
+    Script s;
+    s.hold(-70.0f, 2.0);
+    s.hold(-20.0f, 180.0);
+    s.decay(-20.0f, 0.5, -70.0f, 2.0);
+    const auto ev = run_script(d, band, s, 0.5f, 31 + band);
+    std::printf("  3 min of music then a stop, octave %d: %zu event(s)", band, ev.size());
+    if (!ev.empty()) std::printf(", T20 %.3f EDT %.3f", ev[0].t20, ev[0].edt);
+    std::printf("\n");
+    CHECK(ev.size() == 1);
+    if (!ev.empty()) CHECK(within(ev[0].t20, 0.5, 0.05));
   }
 }
 
@@ -230,7 +263,8 @@ static void test_background_estimate() {
 // A tone at f held, then decaying with t60; white noise under it at noise_dbfs. Through the
 // decimator for the low octaves, as the worker does. Returns the events of `band`.
 static std::vector<DecayEvent> chain(double f, double t60, int band, double *seconds_per_hop = nullptr,
-                                     Microphone mic = Microphone::IM73D122, std::vector<DecayEvent> *all = nullptr) {
+                                     Microphone mic = Microphone::IM73D122, std::vector<DecayEvent> *all = nullptr,
+                                     uint32_t *filter_rejects = nullptr) {
   OctaveEnvelopes env(board_range(mic));
   Decimator8 dec;
   DecayDetector d(board_range(mic));
@@ -266,13 +300,38 @@ static std::vector<DecayEvent> chain(double f, double t60, int band, double *sec
     DecayEvent e;
     while (d.take(e)) {
       if (all != nullptr) all->push_back(e);
-      if (e.band_or_bin == band) out.push_back(e);
+      if (e.band == band) out.push_back(e);
     }
     busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
     hops++;
   }
   if (seconds_per_hop != nullptr) *seconds_per_hop = busy / hops;
+  if (filter_rejects != nullptr) *filter_rejects = d.rejects(DecayReject::FILTER);
   return out;
+}
+
+// I2: a tone that stops at once leaves only the band-pass's own ringing: no octave may report it
+// as a room's decay.
+static void test_filter_ringing_rejected() {
+  // The floor is twice the slowest pole pair's T60 of the octave's own band-pass, from the float
+  // coefficients it runs: about 1.0 s at 16 Hz, 0.51 s at 31.5 Hz, 0.26 s at 63 Hz, 0.13 s at
+  // 125 Hz, halving with each octave up.
+  std::printf("  filter floor per octave (s):");
+  for (int j = 0; j < DECAY_OCTAVES; j++) std::printf(" %.3f", octave_t60_floor(j));
+  std::printf("\n");
+  CHECK(octave_t60_floor(0) > 0.95 && octave_t60_floor(0) < 1.1);
+  CHECK(octave_t60_floor(1) > 0.47 && octave_t60_floor(1) < 0.55);
+  CHECK(octave_t60_floor(2) > 0.23 && octave_t60_floor(2) < 0.28);
+  CHECK(octave_t60_floor(3) > 0.115 && octave_t60_floor(3) < 0.14);
+  // Up to 4 kHz; the bilinear transform's warping near Nyquist changes 8 and 16 kHz's bandwidths.
+  for (int j = 1; j <= 8; j++) CHECK(within(octave_t60_floor(j), octave_t60_floor(j - 1) / 2, 0.05));
+  for (int j = 0; j < DECAY_OCTAVES; j++) {
+    const auto ev = chain(decay_octave_hz(j), 0.001, j);
+    std::printf("  instant stop at %.2f Hz: %zu event(s)", decay_octave_hz(j), ev.size());
+    if (!ev.empty()) std::printf(", T20 %.3f EDT %.3f", ev[0].t20, ev[0].edt);
+    std::printf("\n");
+    CHECK(ev.empty());
+  }
 }
 
 static void test_chain() {
@@ -281,7 +340,7 @@ static void test_chain() {
   for (const Case c : {Case{1000.0, 0.25, 6}, Case{1000.0, 0.5, 6}, Case{1000.0, 1.0, 6}, Case{500.0, 0.25, 5},
                        Case{500.0, 1.5, 5}, Case{62.5, 1.0, 2}, Case{62.5, 0.5, 2}, Case{125.0, 0.5, 3},
                        Case{125.0, 0.25, 3}, Case{31.25, 1.0, 1}, Case{4000.0, 0.25, 8},
-                       Case{15.625, 1.0, 0}, Case{16000.0, 0.5, 10}}) {
+                       Case{15.625, 1.5, 0}, Case{16000.0, 0.5, 10}}) {
     const auto ev = chain(c.f, c.t60, c.band);
     CHECK(ev.size() == 1);
     if (ev.empty()) continue;
@@ -289,6 +348,30 @@ static void test_chain() {
                 ev[0].t20, ev[0].edt, ev[0].r2, ev[0].range_db);
     CHECK(within(ev[0].t20, c.t60, 0.05));
     CHECK(within(ev[0].edt, c.t60, 0.05));
+  }
+  // Per octave through the real filters (SPEC-082 Amendment 3): T20 within 5 % just above the
+  // octave's filter floor (10 % above it; from 250 Hz up, where the floor is under 0.07 s, at the
+  // 0.25 s the 10 ms envelope resolves), EDT within 10 % there; and the fall's start within 25 ms of the tone's stop, the band-pass's
+  // delay and the smoothing taken out. Just below the floor (90 % of it): no event.
+  for (int j = 0; j < DECAY_OCTAVES; j++) {
+    const double f = decay_octave_hz(j), floor = octave_t60_floor(j);
+    const double above = j <= 3 ? 1.1 * floor : 0.25;
+    const auto ev = chain(f, above, j);
+    CHECK(ev.size() == 1);
+    if (!ev.empty()) {
+      const double start_ms = (double) (ev[0].start_tsf - (T0 + 2600000)) / 1000.0;
+      std::printf("  octave %d floor %.3f s: T60 %.3f gives T20 %.3f EDT %.3f, start %+.1f ms\n", j, floor, above,
+                  ev[0].t20, ev[0].edt, start_ms);
+      CHECK(within(ev[0].t20, above, 0.05));
+      CHECK(within(ev[0].edt, above, 0.10));
+      CHECK(std::fabs(start_ms) <= 25.0);
+    }
+    uint32_t filter_rejects = 0;
+    const auto below = chain(f, 0.9 * floor, j, nullptr, Microphone::IM73D122, nullptr, &filter_rejects);
+    std::printf("  octave %d T60 %.3f (under the floor): %zu event(s), %u rejected as filter ringing\n", j,
+                0.9 * floor, below.size(), filter_rejects);
+    CHECK(below.empty());
+    if (j <= 3) CHECK(filter_rejects >= 1);  // the fit alone would have taken it
   }
   // The octave filters at their centres: a steady tone reads its own RMS (sine: peak - 3 dB).
   float last[DECAY_OCTAVES];
@@ -358,7 +441,10 @@ static void test_chain() {
   std::printf("  smoothing (10 ms frames) per octave:");
   {
     OctaveEnvelopes e3;
-    for (int j = 0; j < DECAY_OCTAVES; j++) std::printf(" %d", e3.smooth_frames(j));
+    for (int j = 0; j < DECAY_OCTAVES; j++) {
+      std::printf(" %d", e3.smooth_frames(j));
+      CHECK(octave_smooth_frames(j) <= MAX_SMOOTH_FRAMES);  // the ring holds them
+    }
     CHECK(e3.smooth_frames(0) * 10 >= 90);   // >= 90 ms at 16 Hz
     CHECK(e3.smooth_frames(1) * 10 >= 45);   // >= 45 ms at 31.5 Hz
   }
@@ -384,7 +470,7 @@ static void test_chain() {
     for (const Case c : {Case{15.625, 1.0, 0}, Case{16000.0, 0.5, 10}}) {
       std::vector<DecayEvent> all;
       chain(c.f, c.t60, c.band, nullptr, Microphone::OTHER, &all);
-      for (const DecayEvent &e : all) CHECK(e.band_or_bin != 0 && e.band_or_bin != 10);
+      for (const DecayEvent &e : all) CHECK(e.band != 0 && e.band != 10);
     }
     CHECK(chain(31.25, 1.0, 1, nullptr, Microphone::OTHER).size() == 1);
     CHECK(chain(8000.0, 0.25, 9, nullptr, Microphone::OTHER).size() == 1);
@@ -392,63 +478,6 @@ static void test_chain() {
     DecayDetector d(r);
     const auto ev = run_script(d, 0, note(-10.0f, 0.5, 1.0, -70.0f), 0.0f, 1);
     CHECK(ev.empty());
-  }
-}
-
-// ---- type-2 bins -------------------------------------------------------------------------------
-
-static void test_bins() {
-  const double frame_s = 512.0 / 6000.0;
-  auto run = [&](double db_per_frame, int bin, std::vector<DecayEvent> &out) {
-    BinDecayDetector d;
-    float level[BASS_BINS];
-    float peak = -10.0f;
-    for (int f = 0; f < 40; f++) {
-      for (size_t i = 0; i < BASS_BINS; i++) level[i] = -90.0f + 0.01f * (float) i;
-      if (f >= 8) peak = std::fmax(-95.0f, peak - (f >= 14 ? (float) db_per_frame : 0.0f));
-      if (f >= 8) level[bin - 1] = peak;
-      if (f >= 8) level[bin - 2] = peak - 12.0f;  // the Hann main lobe's neighbours, under the peak
-      if (f >= 8) level[bin] = peak - 12.0f;
-      d.push_frame(level, T0 + (int64_t) std::llround(f * frame_s * 1e6));
-      DecayEvent e;
-      while (d.take(e)) out.push_back(e);
-    }
-  };
-  {
-    std::vector<DecayEvent> ev;
-    run(60.0 * frame_s / 1.0, 40, ev);  // T60 1.0 s: 5.1 dB a frame, 20 dB over 4 frames
-    CHECK(ev.size() == 1);
-    if (!ev.empty()) {
-      std::printf("  bin 40 T60 1.00: T20 %.3f EDT %.3f r2 %.3f range %.1f\n", ev[0].t20, ev[0].edt, ev[0].r2,
-                  ev[0].range_db);
-      CHECK(ev[0].kind == DECAY_KIND_BIN && ev[0].band_or_bin == 40);
-      CHECK(within(ev[0].t20, 1.0, 0.05));
-      CHECK(std::llabs(ev[0].start_tsf - (T0 + (int64_t) std::llround(13 * frame_s * 1e6))) <= 2);
-    }
-  }
-  {
-    std::vector<DecayEvent> ev;
-    run(12.0, 100, ev);  // 24 dB in two frames: too fast to be a decay the window can show
-    CHECK(ev.empty());
-  }
-  {
-    // Every bin falls at once (the music stops): at most BIN_EVENTS_PER_FRAME events, the loudest.
-    BinDecayDetector d;
-    float level[BASS_BINS];
-    std::vector<DecayEvent> ev;
-    for (int f = 0; f < 40; f++) {
-      const float drop = f >= 10 ? 5.0f * (float) (f - 9) : 0.0f;
-      for (size_t i = 0; i < BASS_BINS; i++) {
-        // Peaks every 4th bin, louder with i.
-        const float base = (i % 4 == 0) ? -20.0f + 0.05f * (float) i : -40.0f;
-        level[i] = std::fmax(-120.0f, base - drop);
-      }
-      d.push_frame(level, T0 + f * 85333);
-      DecayEvent e;
-      while (d.take(e)) ev.push_back(e);
-    }
-    CHECK(!ev.empty() && ev.size() <= BIN_EVENTS_PER_FRAME);
-    for (const DecayEvent &e : ev) CHECK(e.band_or_bin >= 140);  // the loudest peaks
   }
 }
 
@@ -480,6 +509,49 @@ static void test_fit() {
   CHECK(f.why == DecayReject::NONE);
 }
 
+// M1: a band held for ten hours (a quiet room's high octave) keeps its mean: the fall after it is
+// measured against the hold's true level, not a sum that float rounding has moved.
+static void test_long_hold() {
+  DecayTrack<256> t;
+  const DecayParams &p = DecayDetector::PARAMS;
+  float scratch[256];
+  DecayEvent ev;
+  DecayReject why = DecayReject::NONE;
+  float start_db = 0;
+  auto allow = [](int64_t, float) { return true; };
+  const int64_t frames = 10LL * 3600 * 100;
+  for (int64_t i = 0; i < frames; i++)
+    t.push(i % 2 ? -100.2f : -100.4f, 0, -INFINITY, p, scratch, ev, why, start_db, allow);
+  DecayTrack<256>::Step step = DecayTrack<256>::Step::NONE;
+  for (int i = 1; i <= 200 && step == DecayTrack<256>::Step::NONE; i++)
+    step = t.push(-100.3f - 1.2f * (float) i, 0, -INFINITY, p, scratch, ev, why, start_db, allow);
+  std::printf("  10 h held at -100.3 dB: the hold's level %.3f dB\n", start_db);
+  CHECK(step == DecayTrack<256>::Step::EVENT);
+  CHECK(std::fabs(start_db + 100.3f) < 0.02f);
+  CHECK(within(ev.t20, 0.5, 0.05));
+}
+
+// M9: an event the radio refused is kept and sent again; take() hands it once.
+static void test_queue() {
+  DecayQueue q;
+  DecayEvent e, got;
+  CHECK(!q.peek(got));
+  e.band = 3;
+  q.put(e);
+  e.band = 4;
+  q.put(e);
+  CHECK(q.peek(got) && got.band == 3);
+  CHECK(q.peek(got) && got.band == 3);  // a refused send: still there
+  q.pop();
+  CHECK(q.peek(got) && got.band == 4);
+  q.pop();
+  CHECK(!q.peek(got) && !q.take(got));
+  for (int i = 0; i < 20; i++) q.put(e);
+  CHECK(q.dropped() == 4);
+  q.clear();
+  CHECK(!q.take(got));
+}
+
 // ---- Home Assistant statistics ------------------------------------------------------------------
 
 static void test_reverb_stats() {
@@ -499,7 +571,7 @@ static void test_reverb_stats() {
         "\"edt\":[null,null,null,null,null,null,null,null,null,null,null],\"n\":[null,0,0,0,0,0,0,0,0,0,null]}");
   auto ev = [](int band, float t20, float edt) {
     DecayEvent e;
-    e.band_or_bin = (int16_t) band;
+    e.band = (int16_t) band;
     e.t20 = t20;
     e.edt = edt;
     return e;
@@ -509,9 +581,9 @@ static void test_reverb_stats() {
   for (int i = 0; i < 20; i++) s.add(ev(i % 2 ? 5 : 6, 0.40f + 0.01f * i, 0.3f));
   s.add(ev(3, 9.0f, 9.0f));      // another octave: not in the sensor
   s.add(ev(6, 0.0f, 0.8f));      // no T20: not in the sensor
-  DecayEvent bin = ev(40, 9.0f, 9.0f);
-  bin.kind = DECAY_KIND_BIN;
-  s.add(bin);                    // a bin: ignored
+  DecayEvent reserved = ev(4, 9.0f, 9.0f);
+  reserved.kind = 1;             // kind 1 is reserved (no per-bin decays): ignored
+  s.add(reserved);
   CHECK(std::fabs(s.reverberation() - 0.495f) < 1e-4f);
   n = s.format_bands(json, sizeof(json));
   std::printf("  bands: %s\n", json);
@@ -575,7 +647,7 @@ static void test_reverb_stats() {
 
 static void test_frame() {
   DecayEvent e;
-  e.band_or_bin = 5;
+  e.band = 5;
   e.start_tsf = 0x0123456789abLL;
   e.edt = 0.4876f;
   e.t20 = 0.5124f;
@@ -611,22 +683,21 @@ static void write_vectors(const char *path) {
   struct V { uint16_t seq; int64_t grid; uint32_t send_tsf; uint8_t flags; DecayEvent e; };
   std::vector<V> v(3);
   v[0] = {7, 184723202, 2309737967u, 1, {}};
-  v[0].e.band_or_bin = 6;  // 1 kHz
+  v[0].e.band = 6;  // 1 kHz
   v[0].e.start_tsf = 3940760917333LL;
   v[0].e.edt = 0.4876f;
   v[0].e.t20 = 0.5124f;
   v[0].e.r2 = 0.9871f;
   v[0].e.range_db = 31.6f;
   v[1] = {65535, -1, 1234u, 0, {}};  // no clock: grid -1, start 0, no T20
-  v[1].e.band_or_bin = 0;  // 16 Hz (IM73D122 boards only)
+  v[1].e.band = 0;  // 16 Hz (IM73D122 boards only)
   v[1].e.start_tsf = 0;
   v[1].e.edt = 1.2346f;
   v[1].e.t20 = 0.0f;
   v[1].e.r2 = 0.9123f;
   v[1].e.range_db = 22.2f;
-  v[2] = {300, 184723300, 4294967295u, 1, {}};  // a bin, coarse
-  v[2].e.kind = DECAY_KIND_BIN;
-  v[2].e.band_or_bin = 205;  // the highest bin, 300 Hz
+  v[2] = {300, 184723300, 4294967295u, 1, {}};
+  v[2].e.band = 10;  // 16 kHz (IM73D122 boards only)
   v[2].e.start_tsf = 3940761134933LL;
   v[2].e.edt = 0.7333f;
   v[2].e.t20 = 0.8017f;
@@ -662,9 +733,12 @@ int main(int argc, char **argv) {
   test_second_note_rejected();
   test_hold();
   test_background_floor();
-  test_background_estimate();
+  test_noise_floor();
   test_chain();
-  test_bins();
+  test_filter_ringing_rejected();
+  test_music_then_stop();
+  test_long_hold();
+  test_queue();
   test_reverb_stats();
   test_frame();
   if (argc > 1) write_vectors(argv[1]);

@@ -2,16 +2,23 @@
 // Type 3, blind decay (SPEC-082 Amendment 3): the board waits for the music to let go and fits the
 // fall. Std only, so the host test builds it unchanged.
 //
-// - Envelopes: octaves 16 Hz-16 kHz (11, index 0-10), a fourth-order band-pass each (two sections;
-//   the 16, 31.5 and 63 Hz octaves on the 6 kHz decimated path, the rest at 48 kHz), one value every
-//   10 ms: the mean square over at least one period of the band's lower edge, in dBFS. A board runs
-//   only the octaves its microphone covers (board_type.h): 0-10 on the IM73D122, 1-9 elsewhere.
+// - Envelopes: octaves 16 Hz-16 kHz (11, index 0-10), a fourth-order band-pass each (two sections,
+//   -3 dB edges at f0 x 2^(+-1/3), the 16 kHz octave's upper edge at 18 kHz; the 16, 31.5 and 63 Hz
+//   octaves on the 6 kHz decimated path, the rest at 48 kHz), one value every 10 ms: the mean square
+//   over at least one period of the band's lower edge, in dBFS, stamped with the instant it stands
+//   for (the band-pass's delay and half the smoothing taken out). A board runs only the octaves its
+//   microphone covers (board_type.h): 0-10 on the IM73D122, 1-9 elsewhere.
 // - Event: a band held for at least 300 ms (within 3 dB of the hold's mean), then falling at least
-//   20 dB within 2 s, the fall used only while it stays 10 dB or more above the band's background.
-// - Fit: least squares on the dB envelope, EDT (0 to -10 dB) and T20 (-5 to -25 dB, when the
-//   range reaches -25 dB), each as seconds to -60 dB. Rejected when r2 < 0.9 or the slope of the
-//   fitted range's two halves differ by more than 30 % of its slope (a new note came in).
-// - Per type-2 bin (coarse, 85 ms steps): the same rule and fit on a bin that is a clear peak.
+//   20 dB within 2 s, the fall used only while it stays 10 dB or more above the band's noise floor
+//   (the lowest per-second 10th percentile of the last 10 minutes, rising at most 3 dB a minute, so
+//   sustained music does not raise it).
+// - Fit: least squares on the dB envelope, EDT (0 to -10 dB, from the first frame below the hold)
+//   and T20 (-5 to -25 dB, when the range reaches -25 dB), each as seconds to -60 dB. Rejected when
+//   r2 < 0.9, when the slope of the fitted range's two halves differ by more than 30 % of its slope
+//   (a new note came in), or when either value is under twice the octave's band-pass's own T60
+//   (its ringing, not the room's).
+// - Octaves only: no per-bin decays (type 3 kind 1 is reserved). Type 2's 683 ms window smears a
+//   fall to about T60 1.2 s, longer than most rooms' modes.
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -45,19 +52,16 @@ constexpr float HOLD_S = 0.3f;
 constexpr float FALL_S = 2.0f;
 constexpr float FALL_MIN_DB = 20.0f;
 constexpr float T20_RANGE_DB = 25.0f;
-constexpr float FLOOR_DB = 10.0f;      // the fall counts only this far above the background
+constexpr float FLOOR_DB = 10.0f;      // the fall counts only this far above the noise floor
 // A rise this far above the fall's lowest frame is a new note: the fall ends before it. Wider than
 // the hold's 3 dB: a 10 ms envelope of a band of music ripples by a few dB.
 constexpr float RISE_DB = 6.0f;
 constexpr float MIN_R2 = 0.9f;
 constexpr float MAX_BEND = 0.3f;
 constexpr int BEND_MIN_POINTS = 3;  // per half
-// Per bin: a peak over the two bins either side (the Hann window's main lobe), within 40 dB of the
-// frame's loudest bin; when the music stops every peak falls at once, so at most this many events
-// a frame, the loudest.
-constexpr int BIN_PEAK_SPAN = 2;
-constexpr float BIN_CLEAR_DB = 40.0f;
-constexpr size_t BIN_EVENTS_PER_FRAME = 4;
+// A fit under this many times the band-pass's own T60 measures the filter's ringing (SPEC-082
+// Amendment 3).
+constexpr double FILTER_FLOOR_FACTOR = 2.0;
 
 // Octave j's centre: 1 kHz x 2^(j - 6), 15.625 Hz-16 kHz (nominal 16, 31.5 ... 16k).
 inline double decay_octave_hz(int j) { return 1000.0 * std::pow(2.0, (double) (j - 6)); }
@@ -76,8 +80,8 @@ struct Biquad {
 };
 
 // The -3 dB edges of each octave filter: a third of an octave either side of the centre. A fourth-
-// order Butterworth band-pass with these edges is down about 20 dB one octave away (SPEC-082
-// Amendment 3: one second-order section leaves a neighbour's tone at about -7 dB, and its fall
+// order Butterworth band-pass with these edges leaves a tone at a neighbouring octave's centre 18 dB
+// or more down (SPEC-082 Amendment 3; one second-order section left it at about -7 dB, and its fall
 // would count as an event there too); flat at the centre, 0 dB there.
 constexpr double OCTAVE_EDGE_OCT = 1.0 / 3.0;
 // The 16 kHz octave's upper edge (20.2 kHz by the rule above) is held at 18 kHz: that close to
@@ -121,6 +125,9 @@ inline void octave_sections(double f0, double fs, Biquad out[2]) {
   }
 }
 
+// The rate octave j's band-pass runs at.
+inline double octave_rate(int j) { return j < DECAY_LOW_OCTAVES ? 6000.0 : 48000.0; }
+
 // How many 10 ms frames the envelope of octave j is the mean over: at least one period of the
 // band's lower edge (f0 / sqrt 2), so a steady tone ripples by well under 0.5 dB (SPEC-082
 // Amendment 3): 10 (100 ms) at 16 Hz, 5 at 31.5 Hz, 3 at 63 Hz, 2 at 125 Hz, 1 from 250 Hz up.
@@ -128,18 +135,57 @@ inline int octave_smooth_frames(int j) {
   const double period_ms = 1000.0 / (decay_octave_hz(j) / std::sqrt(2.0));
   return (int) std::ceil(period_ms / 10.0 - 1e-9);
 }
-constexpr int MAX_SMOOTH_FRAMES = 10;
+constexpr int MAX_SMOOTH_FRAMES = 10;  // octave 0's; the envelopes' rings hold this many
+
+// The T60 of octave j's band-pass's own ringing: its slowest pole pair's, from the float
+// coefficients it runs (a section's poles have |p|^2 = a2, so 60 dB takes -6 / log10(a2) samples).
+// About 0.51 s at 16 Hz, halving with each octave up.
+inline double octave_filter_t60(int j) {
+  Biquad f[2];
+  const double fs = octave_rate(j);
+  octave_sections(decay_octave_hz(j), fs, f);
+  double t60 = 0;
+  for (const Biquad &q : f) t60 = std::max(t60, -6.0 / std::log10((double) q.a2) / fs);
+  return t60;
+}
+
+// The shortest T60 octave j reports: twice its band-pass's own (SPEC-082 Amendment 3). Below it the
+// fall measured is mostly the filter's: through the whole chain a T20 lands within 5 % just above
+// it, and a stop that only rings the filter would read about 0.3 s at 16 Hz (host test).
+inline double octave_t60_floor(int j) { return FILTER_FLOOR_FACTOR * octave_filter_t60(j); }
+
+// How late octave j's envelope is against the sound it measures, in s: the band-pass's group delay
+// at f0 (from its float coefficients) plus half its smoothing (the mean of the last frames stands
+// for their middle). About 112 ms at 16 Hz, 6 ms at 1 kHz.
+inline double octave_delay_s(int j) {
+  Biquad f[2];
+  const double fs = octave_rate(j), f0 = decay_octave_hz(j);
+  octave_sections(f0, fs, f);
+  auto phase = [&](double hz) {
+    const std::complex<double> zi = std::polar(1.0, -2.0 * M_PI * hz / fs);
+    std::complex<double> h = 1.0;
+    for (const Biquad &q : f)
+      h *= ((double) q.b0 + (double) q.b2 * zi * zi) / (1.0 + (double) q.a1 * zi + (double) q.a2 * zi * zi);
+    return std::arg(h);
+  };
+  const double df = f0 * 1e-4;
+  const double group = -(phase(f0 + df) - phase(f0 - df)) / (2.0 * M_PI * 2.0 * df);
+  const int smooth = std::min(octave_smooth_frames(j), MAX_SMOOTH_FRAMES);
+  return group + 0.5 * smooth * (double) ENV_S;
+}
 
 // The octave envelopes of the board's range (the others are not computed). push48 takes the 48 kHz
-// samples, push6 the decimator's outputs, each in order from the first; sink(band, db, end_index)
-// gets one value every 10 ms per band: the mean square of the last octave_smooth_frames(band) 10 ms
-// frames, end_index the 48 kHz sample (counted from the first push48 sample) that ends the newest.
+// samples, push6 the decimator's outputs, each in order from the first; sink(band, db, index) gets
+// one value every 10 ms per band: the mean square of the last octave_smooth_frames(band) 10 ms
+// frames, index the 48 kHz sample (counted from the first push48 sample) it stands for: the newest
+// frame's end less octave_delay_s(band), so a fall's start lands where the sound stopped.
 class OctaveEnvelopes {
  public:
   explicit OctaveEnvelopes(BoardRange range = FULL_RANGE) : range_(range) {
     for (int j = 0; j < DECAY_OCTAVES; j++) {
-      octave_sections(decay_octave_hz(j), j < DECAY_LOW_OCTAVES ? 6000.0 : 48000.0, this->f_[j]);
-      this->smooth_[j] = octave_smooth_frames(j);
+      octave_sections(decay_octave_hz(j), octave_rate(j), this->f_[j]);
+      this->smooth_[j] = std::min(octave_smooth_frames(j), MAX_SMOOTH_FRAMES);
+      this->delay_[j] = (int64_t) std::llround(octave_delay_s(j) * 48000.0);
     }
   }
 
@@ -180,7 +226,7 @@ class OctaveEnvelopes {
       g2 = gb2 * u - ga2 * y;
       acc += y * y;
       if (++cnt == frame) {
-        sink(j, this->smoothed_(j, acc / (float) frame), index(i));
+        sink(j, this->smoothed_(j, acc / (float) frame), index(i) - this->delay_[j]);
         acc = 0.0f;
         cnt = 0;
       }
@@ -213,6 +259,7 @@ class OctaveEnvelopes {
   float acc_[DECAY_OCTAVES]{};
   size_t cnt_[DECAY_OCTAVES]{};
   int smooth_[DECAY_OCTAVES]{};
+  int64_t delay_[DECAY_OCTAVES]{};  // 48 kHz samples
   float ring_[DECAY_OCTAVES][MAX_SMOOTH_FRAMES]{};
   int pos_[DECAY_OCTAVES]{};
   int filled_[DECAY_OCTAVES]{};
@@ -220,14 +267,19 @@ class OctaveEnvelopes {
   int64_t count6_{0};
 };
 
-// A band's background: L90 of its 10 ms envelope over the last 60 s, estimated cheaply as the
-// 10th percentile of the last 60 seconds' own 10th percentiles (each of 100 frames). Steady noise
-// gives the same value as the exact L90; music with quiet gaps in 10 % or more of a second gives
-// the gaps' level, as the exact L90 would. NaN until the first full second. Type 4's L90 does not
-// replace it: that one is broadband and A-weighted, and as an octave's floor it would sit above most
-// octaves' quiet level. DecayDetector::set_background can still set a band's floor from outside.
-class BandBackground {
+// A band's noise floor (SPEC-082 Amendment 3): the lowest of the last 10 minutes' per-second 10th
+// percentiles of its 10 ms envelope (each of 100 frames), allowed to rise at most 3 dB a minute. It
+// falls at once. Sustained music does not raise it while a quiet second is in the window, and after
+// ten minutes of music without one it creeps up slowly, so the stop after a long passage still
+// counts. NaN until the first full second. Type 4's L90 does not replace it: that one is broadband
+// and A-weighted, and as an octave's floor it would sit above most octaves' quiet level.
+// DecayDetector::set_noise_floor can still set a band's floor from outside.
+class NoiseFloor {
  public:
+  static constexpr int FRAMES = 100;     // one second of 10 ms frames
+  static constexpr int SECONDS = 600;    // 10 minutes
+  static constexpr float RISE_DB_PER_S = 3.0f / 60.0f;
+
   void push(float db) {
     this->sec_[this->sec_n_++] = db;
     if (this->sec_n_ < FRAMES) return;
@@ -236,26 +288,26 @@ class BandBackground {
     this->p10_[this->pos_] = this->sec_[FRAMES / 10];
     this->pos_ = (this->pos_ + 1) % SECONDS;
     if (this->count_ < SECONDS) this->count_++;
-    std::memcpy(this->scratch_, this->p10_, sizeof(float) * (size_t) this->count_);
-    const int k = this->count_ / 10;
-    std::nth_element(this->scratch_, this->scratch_ + k, this->scratch_ + this->count_);
-    this->l90_ = this->scratch_[k];
+    float lowest = this->p10_[0];
+    for (int i = 1; i < this->count_; i++) lowest = std::min(lowest, this->p10_[i]);
+    if (std::isnan(this->value_) || lowest <= this->value_)
+      this->value_ = lowest;
+    else
+      this->value_ = std::min(lowest, this->value_ + RISE_DB_PER_S);
   }
-  float l90() const { return this->l90_; }
+  float value() const { return this->value_; }
 
  private:
-  static constexpr int FRAMES = 100;   // one second of 10 ms frames
-  static constexpr int SECONDS = 60;
   float sec_[FRAMES]{};
   int sec_n_{0};
   float p10_[SECONDS]{};
-  float scratch_[SECONDS]{};
   int pos_{0};
   int count_{0};
-  float l90_{NAN};
+  float value_{NAN};
 };
 
-enum class DecayReject : uint8_t { NONE, NO_BACKGROUND, RANGE, SHORT, SLOPE, R2, BEND, COUNT };
+// FILTER: under the octave's filter floor (octave_t60_floor).
+enum class DecayReject : uint8_t { NONE, NO_FLOOR, RANGE, SHORT, SLOPE, R2, BEND, FILTER, COUNT };
 
 struct DecayFit {
   DecayReject why{DecayReject::NONE};
@@ -305,7 +357,7 @@ inline int first_at_or_below(const float *y, int a, int m, float v) {
 }
 
 // The fit of one fall: rel[0..m) in dB against the hold's level, one frame of frame_s apart.
-// min_points: frames from the start to -20 dB at least (4 for bins: "over at least 4 frames").
+// min_points: frames from the start to -20 dB at least.
 inline DecayFit fit_decay(const float *rel, int m, float frame_s, int min_points) {
   DecayFit f;
   float lo = 0.0f;
@@ -322,9 +374,9 @@ inline DecayFit fit_decay(const float *rel, int m, float frame_s, int min_points
     f.why = DecayReject::SHORT;
     return f;
   }
-  // EDT from the first falling frame: rel[0] is the hold's last top frame, still on the plateau,
-  // and with it the line would bend over the knee (about 8 % long at T60 0.25 s with 10 ms frames).
-  // Kept when only it and the -10 dB frame exist.
+  // EDT from the first frame below the hold (SPEC-082 Amendment 3): rel[0] is the hold's last top
+  // frame, still on the plateau, and with it the line would bend over the knee (about 8 % long at
+  // T60 0.25 s with 10 ms frames). Kept when only it and the -10 dB frame exist.
   const int e0 = i10 >= 2 ? 1 : 0;
   const DecayLine edt = fit_decay_line(rel, e0, i10, dt);
   if (!(edt.slope < 0)) {
@@ -380,14 +432,14 @@ struct DecayParams {
   int min_points;
 };
 
-// One band's (or bin's) hold-then-fall state machine over its frames. CAP: frames kept, at least
+// One band's hold-then-fall state machine over its frames. CAP: frames kept, at least
 // max_frames plus the lag between the hold's last top frame and the first falling one.
 template<int CAP> class DecayTrack {
  public:
   enum class Step : uint8_t { NONE, EVENT, REJECTED };
 
-  // floor: the level a fall must stay at or above (background + 10 dB); NaN = no background yet,
-  // -inf = none needed. allow(top_frame, level) may refuse a fall's start (the bins' peak rule).
+  // floor: the level a fall must stay at or above (noise floor + 10 dB); NaN = no floor yet, -inf =
+  // none needed. allow(top_frame, level) may refuse a fall's start.
   // On EVENT fills ev's times and fit and start_db (the hold's level); on REJECTED, why.
   template<typename Allow>
   Step push(float x, int64_t tsf, float floor, const DecayParams &p, float *scratch, DecayEvent &ev, DecayReject &why,
@@ -399,7 +451,7 @@ template<int CAP> class DecayTrack {
         this->begin_hold_(x, n, tsf);
         return Step::NONE;
       }
-      const float mean = this->hold_sum_ / (float) this->hold_n_;
+      const float mean = (float) (this->hold_sum_ / (double) this->hold_n_);
       if (std::fabs(x - mean) <= HOLD_DB) {
         this->hold_sum_ += x;
         this->hold_n_++;
@@ -417,7 +469,7 @@ template<int CAP> class DecayTrack {
       }
       if (std::isnan(floor)) {
         this->begin_hold_(x, n, tsf);
-        why = DecayReject::NO_BACKGROUND;
+        why = DecayReject::NO_FLOOR;
         return Step::REJECTED;
       }
       this->falling_ = true;
@@ -469,8 +521,10 @@ template<int CAP> class DecayTrack {
   float hist_[CAP]{};
   int64_t n_{0};
   bool falling_{false};
-  float hold_sum_{0};
-  int hold_n_{0};
+  // Double: a quiet band can hold for hours (360 000 frames an hour), and a float sum that large
+  // rounds each frame by several dB. One soft-double add a frame per band is cheap.
+  double hold_sum_{0};
+  int64_t hold_n_{0};
   int64_t hold_start_{0};
   int64_t top_n_{0};
   int64_t top_tsf_{0};
@@ -491,12 +545,22 @@ class DecayQueue {
     return true;
   }
   bool take(DecayEvent &e) {
-    if (this->count_ == 0) return false;
-    e = this->q_[this->head_];
-    this->head_ = (this->head_ + 1) % SIZE;
-    this->count_--;
+    if (!this->peek(e)) return false;
+    this->pop();
     return true;
   }
+  // The oldest, left in place (a send the radio refused tries again); pop() removes it.
+  bool peek(DecayEvent &e) const {
+    if (this->count_ == 0) return false;
+    e = this->q_[this->head_];
+    return true;
+  }
+  void pop() {
+    if (this->count_ == 0) return;
+    this->head_ = (this->head_ + 1) % SIZE;
+    this->count_--;
+  }
+  void clear() { this->head_ = this->count_ = 0; }
   uint32_t dropped() const { return this->dropped_; }
 
  private:
@@ -516,22 +580,31 @@ class DecayDetector {
   static constexpr DecayParams PARAMS{ENV_S, (int) (HOLD_S / ENV_S + 0.5f), (int) (FALL_S / ENV_S + 0.5f), 4};
 
   explicit DecayDetector(BoardRange range = FULL_RANGE) : range_(range) {
-    for (int j = 0; j < DECAY_OCTAVES; j++) this->external_bg_[j] = NAN;
+    for (int j = 0; j < DECAY_OCTAVES; j++) {
+      this->external_floor_[j] = NAN;
+      this->min_t60_[j] = (float) octave_t60_floor(j);
+    }
   }
 
   // Octaves outside the board's range are ignored: the board does not send them.
   void push_envelope(int band, float db, int64_t tsf_us) {
     if (band < 0 || band >= DECAY_OCTAVES || !this->range_.covers(band)) return;
-    this->bg_[band].push(db);
-    const float floor = this->background(band) + FLOOR_DB;  // NaN without a background
+    this->floor_[band].push(db);
+    const float floor = this->noise_floor(band) + FLOOR_DB;  // NaN without a floor yet
     DecayEvent ev;
     DecayReject why = DecayReject::NONE;
     float start_db = 0;
     const auto step = this->tracks_[band].push(db, tsf_us, floor, PARAMS, this->scratch_, ev, why, start_db,
                                                [](int64_t, float) { return true; });
     if (step == Track::Step::EVENT) {
+      // The band-pass's own ringing: either value under the octave's floor.
+      const float min_t60 = this->min_t60_[band];
+      if (ev.edt < min_t60 || (ev.t20 > 0.0f && ev.t20 < min_t60)) {
+        this->rejects_[(int) DecayReject::FILTER]++;
+        return;
+      }
       ev.kind = DECAY_KIND_OCTAVE;
-      ev.band_or_bin = (int16_t) band;
+      ev.band = (int16_t) band;
       this->queue_.put(ev);
     } else if (step == Track::Step::REJECTED) {
       this->rejects_[(int) why]++;
@@ -540,13 +613,13 @@ class DecayDetector {
 
   bool take(DecayEvent &e) { return this->queue_.take(e); }
 
-  // The background a fall must stay 10 dB above, set from outside (nothing does today: type 4's
+  // The noise floor a fall must stay 10 dB above, set from outside (nothing does today: type 4's
   // L90 is broadband); NaN hands the band back to its own estimate.
-  void set_background(int band, float db) {
-    if (band >= 0 && band < DECAY_OCTAVES) this->external_bg_[band] = db;
+  void set_noise_floor(int band, float db) {
+    if (band >= 0 && band < DECAY_OCTAVES) this->external_floor_[band] = db;
   }
-  float background(int band) const {
-    return std::isnan(this->external_bg_[band]) ? this->bg_[band].l90() : this->external_bg_[band];
+  float noise_floor(int band) const {
+    return std::isnan(this->external_floor_[band]) ? this->floor_[band].value() : this->external_floor_[band];
   }
 
   uint32_t rejects(DecayReject why) const { return this->rejects_[(int) why]; }
@@ -558,88 +631,12 @@ class DecayDetector {
 
   BoardRange range_;
   Track tracks_[DECAY_OCTAVES];
-  BandBackground bg_[DECAY_OCTAVES];
-  float external_bg_[DECAY_OCTAVES];
+  NoiseFloor floor_[DECAY_OCTAVES];
+  float external_floor_[DECAY_OCTAVES];
+  float min_t60_[DECAY_OCTAVES];  // octave_t60_floor
   float scratch_[256]{};
   DecayQueue queue_;
   uint32_t rejects_[(int) DecayReject::COUNT]{};
-};
-
-// The per-bin events (kind 1, coarse) from type 2's frames, one push per frame.
-class BinDecayDetector {
- public:
-  static constexpr float FRAME_S = (float) (BASS_EVERY_STEPS * 1024 / 8) / (float) BASS_RATE;  // 85.3 ms
-  static constexpr DecayParams PARAMS{FRAME_S, 4, 23, 4};  // hold 341 ms, fall 1.96 s, 4 frames to -20 dB
-
-  // level[i]: bin i + 1 in dBFS (bass_bin_dbfs); tsf_us: the window's centre in TSF µs, 0 without
-  // a clock.
-  void push_frame(const float *level, int64_t tsf_us) {
-    float top = -200.0f;
-    for (size_t i = 0; i < BASS_BINS; i++) {
-      const float v = std::isfinite(level[i]) ? std::max(level[i], -200.0f) : -200.0f;
-      this->lv_[i] = v;
-      top = std::max(top, v);
-    }
-    const int64_t n = this->n_++;
-    this->frame_max_[n % CAP] = top;
-    size_t found = 0;
-    for (size_t i = 0; i < BASS_BINS; i++) {
-      auto allow = [this, i](int64_t top_n, float l0) {
-        if (l0 < this->frame_max_[top_n % CAP] - BIN_CLEAR_DB) return false;
-        const float v = this->tracks_[i].at(top_n);
-        for (int d = -BIN_PEAK_SPAN; d <= BIN_PEAK_SPAN; d++) {
-          const int k = (int) i + d;
-          if (d == 0 || k < 0 || k >= (int) BASS_BINS) continue;
-          if (this->tracks_[k].at(top_n) > v) return false;
-        }
-        return true;
-      };
-      DecayEvent ev;
-      DecayReject why = DecayReject::NONE;
-      float start_db = 0;
-      const auto step =
-          this->tracks_[i].push(this->lv_[i], tsf_us, -INFINITY, PARAMS, this->scratch_, ev, why, start_db, allow);
-      if (step == Track::Step::EVENT) {
-        ev.kind = DECAY_KIND_BIN;
-        ev.band_or_bin = (int16_t) (i + 1);
-        this->found_[found] = ev;
-        this->found_db_[found] = start_db;
-        found++;
-      } else if (step == Track::Step::REJECTED) {
-        this->rejects_[(int) why]++;
-      }
-    }
-    // The loudest first, at most BIN_EVENTS_PER_FRAME.
-    for (size_t k = 0; k < found && k < BIN_EVENTS_PER_FRAME; k++) {
-      size_t best = k;
-      for (size_t j = k + 1; j < found; j++)
-        if (this->found_db_[j] > this->found_db_[best]) best = j;
-      std::swap(this->found_[k], this->found_[best]);
-      std::swap(this->found_db_[k], this->found_db_[best]);
-      this->queue_.put(this->found_[k]);
-    }
-    if (found > BIN_EVENTS_PER_FRAME) this->capped_ += (uint32_t) (found - BIN_EVENTS_PER_FRAME);
-  }
-
-  bool take(DecayEvent &e) { return this->queue_.take(e); }
-  uint32_t rejects(DecayReject why) const { return this->rejects_[(int) why]; }
-  uint32_t capped() const { return this->capped_; }
-
- private:
-  static constexpr int CAP = 32;
-  using Track = DecayTrack<CAP>;
-  static_assert(CAP > 23 + 4, "room for the fall and the hold's lag");
-
-  Track tracks_[BASS_BINS];
-  float lv_[BASS_BINS]{};
-  float frame_max_[CAP]{};
-  int64_t n_{0};
-  float scratch_[CAP]{};
-  DecayEvent found_[BASS_BINS];
-  float found_db_[BASS_BINS]{};
-  DecayQueue queue_;
-  uint32_t rejects_[(int) DecayReject::COUNT]{};
-  uint32_t capped_{0};
 };
 
 // Home Assistant's view (history, not live): reverberation = the median T20 of the last 20 events
@@ -652,14 +649,14 @@ class ReverbStats {
   explicit ReverbStats(BoardRange range = FULL_RANGE) : range_(range) {}
 
   void add(const DecayEvent &e) {
-    if (e.kind != DECAY_KIND_OCTAVE || e.band_or_bin < 0 || e.band_or_bin >= DECAY_OCTAVES ||
-        !this->range_.covers(e.band_or_bin))
+    if (e.kind != DECAY_KIND_OCTAVE || e.band < 0 || e.band >= DECAY_OCTAVES ||
+        !this->range_.covers(e.band))
       return;
-    Band &b = this->bands_[e.band_or_bin];
+    Band &b = this->bands_[e.band];
     b.count++;
     if (e.t20 > 0.0f) b.t20.add(e.t20);
     if (e.edt > 0.0f) b.edt.add(e.edt);
-    if (e.t20 > 0.0f && (e.band_or_bin == REVERB_OCTAVE_LO || e.band_or_bin == REVERB_OCTAVE_HI))
+    if (e.t20 > 0.0f && (e.band == REVERB_OCTAVE_LO || e.band == REVERB_OCTAVE_HI))
       this->pool_.add(e.t20);
   }
 

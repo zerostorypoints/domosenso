@@ -11,7 +11,7 @@ namespace audio_spectrum {
 enum class Microphone : uint8_t { OTHER = 0, IM73D122 = 1 };
 
 struct BoardRange {
-  bool bass;         // sends type 2 (and its per-bin decays)
+  bool bass;         // sends type 2
   int first_octave;  // type 3's octaves, index 0 = 16 Hz ... 10 = 16 kHz
   int last_octave;
   constexpr bool covers(int j) const { return j >= this->first_octave && j <= this->last_octave; }

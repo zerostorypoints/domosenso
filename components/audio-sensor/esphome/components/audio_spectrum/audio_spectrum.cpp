@@ -93,10 +93,6 @@ void AudioSpectrumComponent::setup() {
     this->reverb_stats_ = psram_new<bands::ReverbStats>(this->range_);
     this->reverb_copy_ = psram_new<bands::ReverbStats>(this->range_);
   }
-  // Bin decays come from type 2's frames: only on a board that sends them.
-  const bool bin_decay = this->live_enabled_ && this->range_.bass;
-  if (bin_decay)
-    this->bin_decay_ = psram_new<bands::BinDecayDetector>();
   if (this->levels_enabled_)
     this->levels_ = psram_new<bands::Levels>();
   if (this->fine_enabled_) {
@@ -108,7 +104,7 @@ void AudioSpectrumComponent::setup() {
       (this->fine_enabled_ && (this->dec_out_ == nullptr || this->dec_ring_ == nullptr)) ||
       (this->decay_enabled_ && (this->envelopes_ == nullptr || this->decay_ == nullptr ||
                                 this->reverb_stats_ == nullptr || this->reverb_copy_ == nullptr)) ||
-      (bin_decay && this->bin_decay_ == nullptr) || (this->levels_enabled_ && this->levels_ == nullptr)) {
+      (this->levels_enabled_ && this->levels_ == nullptr)) {
     ESP_LOGE(TAG, "Could not allocate buffers");
     this->mark_failed();
     return;
@@ -360,30 +356,23 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
 
   // Type 2 only from a board whose microphone's phase the fit can trust (board_type.h).
   const bool ready = bands::sends_bass(this->range_, this->live_ready_.load());
-  if (ready || this->bin_decay_ != nullptr) {
+  const bands::BassWindow w = bands::bass_window(
+      this->worker_clock_, steps, bands::Decimator8::input_index(this->dec_count_ - (int64_t) bands::BASS_FFT));
+  if (ready && !w.before_tsf_zero) {
     float *const re = this->bass_re_;
     float *const im = this->bass_im_;
     for (size_t i = 0; i < bands::BASS_BINS; i++) {
       re[i] = x[2 * (i + 1)];
       im[i] = x[2 * (i + 1) + 1];
     }
-    const bands::BassWindow w = bands::bass_window(
-        this->worker_clock_, steps, bands::Decimator8::input_index(this->dec_count_ - (int64_t) bands::BASS_FFT));
     bands::bass_levels(re, im, this->bass_level_);
-    // Type 3 per bin: each window stands for its centre, 341 ms after its start.
-    if (this->bin_decay_ != nullptr) {
-      constexpr int64_t half_window_us = (int64_t) (bands::BASS_FFT / 2) * 1000000 / 6000;
-      this->bin_decay_->push_frame(this->bass_level_, w.tsf_us > 0 ? (int64_t) w.tsf_us + half_window_us : 0);
-    }
-    if (ready) {
-      // Phases onto the grid instant the window starts on, the same TSF time on every board.
-      bands::shift_bins(re, im, bands::BASS_BINS, w.shift_us);
-      const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
-      bands::encode_live_header(this->bass_frame_, 2, this->live_seq_type2_++, steps, send_tsf,
-                                steps >= 0 ? 0x01 : 0x00);
-      const size_t len = bands::encode_bass_levels(this->bass_frame_, re, im, w.tsf_us, this->bass_level_);
-      this->live_send_(this->bass_frame_, len);
-    }
+    // Phases onto the grid instant the window starts on, the same TSF time on every board.
+    bands::shift_bins(re, im, bands::BASS_BINS, w.shift_us);
+    const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+    bands::encode_live_header(this->bass_frame_, 2, this->live_seq_type2_++, steps, send_tsf,
+                              steps >= 0 ? 0x01 : 0x00);
+    const size_t len = bands::encode_bass_levels(this->bass_frame_, re, im, w.tsf_us, this->bass_level_);
+    this->live_send_(this->bass_frame_, len);
   }
 
   // Section 1a: the fine thirds 0-9, for Spectrum fine and the 31.5-125 Hz octaves.
@@ -404,35 +393,41 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
   this->fine_slow_frames_++;
 }
 
-// SPEC-082 Amendment 3, type 3. steps: this frame's end in grid steps, -1 without a clock; the
-// header's grid, as for the other types.
+// SPEC-082 Amendment 3, type 3 (octaves only). steps: this frame's end in grid steps, -1 without a
+// clock; the header's grid, as for the other types. An event the radio refuses (no buffer) stays
+// queued and goes with the next frame; while the live path is down nothing is kept.
 void AudioSpectrumComponent::send_decays_(int64_t steps) {
+  const bool live = this->live_ready_.load();
   bands::DecayEvent e;
   while (this->decay_->take(e)) {
     {
       std::lock_guard<std::mutex> lock(this->mutex_);
       this->reverb_stats_->add(e);
     }
-    this->send_decay_(e, steps);
+    if (live)
+      this->decay_unsent_.put(e);
   }
-  if (this->bin_decay_ != nullptr) {
-    while (this->bin_decay_->take(e))
-      this->send_decay_(e, steps);
+  if (!live) {
+    this->decay_unsent_.clear();
+    return;
+  }
+  while (this->decay_unsent_.peek(e)) {
+    if (!this->send_decay_(e, steps))
+      break;
+    this->decay_unsent_.pop();
   }
 }
 
-void AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, int64_t steps) {
-  if (!this->live_ready_.load())
-    return;
+bool AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, int64_t steps) {
   const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
   bands::encode_live_header(this->decay_frame_, 3, this->live_seq_type3_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
   const size_t len = bands::encode_decay(this->decay_frame_, e);
-  this->live_send_(this->decay_frame_, len);
+  return this->live_send_(this->decay_frame_, len);
 }
 
 // SPEC-082 Amendment 3, type 4: a second of levels ended while the samples came in. The type 3
-// detector keeps its own per-octave background: this L90 is broadband and A-weighted, in dB SPL, and
-// as an octave's floor it would sit above most octaves' quiet level and drop their decays.
+// detector keeps its own per-octave noise floor: this L90 is broadband and A-weighted, in dB SPL,
+// and as an octave's floor it would sit above most octaves' quiet level and drop their decays.
 void AudioSpectrumComponent::process_levels_(int64_t steps) {
   bands::LevelsSecond second;
   if (!this->levels_->take(second))
@@ -867,9 +862,8 @@ void AudioSpectrumComponent::dump_config() {
   }
   LOG_TEXT_SENSOR("  ", "Spectrum fine", this->spectrum_fine_sensor_);
   if (this->decay_enabled_) {
-    ESP_LOGCONFIG(TAG, "  Blind decay: octaves %d-%d of 0-%d (16 Hz-16 kHz)%s", this->range_.first_octave,
-                  this->range_.last_octave, bands::DECAY_OCTAVES - 1,
-                  this->bin_decay_ != nullptr ? " and type-2 bins" : "");
+    ESP_LOGCONFIG(TAG, "  Blind decay: octaves %d-%d of 0-%d (16 Hz-16 kHz)", this->range_.first_octave,
+                  this->range_.last_octave, bands::DECAY_OCTAVES - 1);
   }
   LOG_SENSOR("  ", "Reverberation", this->reverberation_sensor_);
   LOG_TEXT_SENSOR("  ", "Reverberation bands", this->reverberation_bands_sensor_);

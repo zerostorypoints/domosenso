@@ -284,6 +284,24 @@ static void test_two_boards() {
 
 // ---- the board type: only the IM73D122 board sends type 2 -----------------------------------
 
+// Within 683 ms of the access point's TSF reset the window would start before TSF 0: no frame
+// (an unsigned window_tsf_us cannot say it). Without a clock the frame still goes, flagged.
+static void test_window_before_tsf_zero() {
+  SampleClock c;
+  c.valid = true;
+  c.anchor_index = 0;
+  c.anchor_tsf_us = 0;
+  c.us_per_sample = 1e6 / 48000.0;
+  BassWindow w = bass_window(c, 28, 0);
+  CHECK(w.before_tsf_zero && w.tsf_us == 0);
+  w = bass_window(c, BASS_WINDOW_STEPS, 0);
+  CHECK(!w.before_tsf_zero && w.tsf_us == 0);
+  w = bass_window(c, BASS_WINDOW_STEPS + 4, 0);
+  CHECK(!w.before_tsf_zero && w.tsf_us == 85333);
+  w = bass_window(c, -1, 0);
+  CHECK(!w.before_tsf_zero && w.tsf_us == 0);
+}
+
 static void test_board_type() {
   const BoardRange pdm = board_range(Microphone::IM73D122);
   const BoardRange other = board_range(Microphone::OTHER);
@@ -296,7 +314,7 @@ static void test_board_type() {
 // ---- section 1a: the fine thirds -----------------------------------------------------------
 
 static void test_fine_bands() {
-  // Bins 1.46 Hz wide; thirds 0-9 (20-160 Hz) lie within type 2's bins 1-170.
+  // Bins 1.46 Hz wide; thirds 0-9 (20-160 Hz) lie within type 2's bins 1-205.
   const BandMap fine(BASS_FFT, (float) BASS_RATE);
   const double df = BASS_RATE / (double) BASS_FFT;
   for (size_t b = 0; b < FINE_BANDS; b++) {
@@ -403,6 +421,7 @@ static void write_vectors(const char *path) {
 int main(int argc, char **argv) {
   test_pack_unpack();
   test_two_boards();
+  test_window_before_tsf_zero();
   test_board_type();
   test_fine_bands();
 

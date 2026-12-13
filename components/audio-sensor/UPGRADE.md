@@ -11,7 +11,9 @@ New ESPHome entities per board, all additive:
   three lowest octave sensors now come from it and read a few dB differently where the old shared
   bins over- or under-read.
 - `Reverberation` (s) and `Reverberation bands` (JSON per octave): decays found in the music, at
-  most once a minute.
+  most once a minute. The lowest octaves only count decays longer than twice their band-pass's own
+  ringing (about 1.0 s at 16 Hz, 0.51 s at 31.5 Hz, 0.26 s at 63 Hz, 0.13 s at 125 Hz), so a room
+  with short bass decays leaves them `null`.
 - `C peak`, `Crest`, `Loudness`, `Background`, `Hum`, `Clipping`: every 10 s. C peak, Loudness
   and Background are dB SPL: the board reads its own `input_number.<id_prefix>_spl_offset` from
   Home Assistant (a `homeassistant` sensor; the device file's `id_prefix` substitution, by default

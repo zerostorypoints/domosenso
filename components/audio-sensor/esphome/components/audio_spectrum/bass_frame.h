@@ -5,8 +5,10 @@
 // The decimated path: 48 kHz -> 6 kHz (decimator.h), a 4096-point Hann FFT (683 ms, bins 1.46 Hz),
 // a window starting on every 4th grid step (85 ms). Type 2 payload, little endian after the
 // 19-byte header: u64 window_tsf_us, i8 ref_dbfs, u8 bins (205), u8 mag[bins] (0.5 dB steps below
-// ref_dbfs, 255 = 127.5 dB or more below), i8 phase[bins] (phase x 256 / 2 pi); bin k (k = 1...)
-// is k x 6000 / 4096 Hz. Only the IM73D122 board sends it (board_type.h).
+// ref_dbfs: 0 = at the reference, 255 = 127.5 dB or more below), i8 phase[bins] (phase x 256 / 2 pi:
+// the DFT phase of bin k of the periodic-Hann window that starts at window_tsf_us, the FIR's delay
+// removed, the same convention on every board); bin k (k = 1...) is k x 6000 / 4096 Hz. Only the
+// IM73D122 board sends it (board_type.h).
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -140,6 +142,9 @@ inline bool bass_due(int64_t g, uint32_t unclocked_frames) {
 struct BassWindow {
   uint64_t tsf_us{0};   // the payload's window_tsf_us: the grid instant the window starts on; 0 without a clock
   double shift_us{0};   // the decimated window's first sample minus that instant
+  // The window would start before TSF 0 (within 683 ms of the access point's TSF reset): send no
+  // frame, window_tsf_us cannot say it.
+  bool before_tsf_zero{false};
 };
 
 // The window of the frame ending on grid step g starts on step g - 32. The decimated samples sit on
@@ -151,6 +156,10 @@ struct BassWindow {
 inline BassWindow bass_window(const SampleClock &clock, int64_t g, int64_t first_index) {
   BassWindow w;
   if (g < 0 || !clock.valid) return w;
+  if (g < BASS_WINDOW_STEPS) {
+    w.before_tsf_zero = true;
+    return w;
+  }
   const double t0 = step_tsf_us(g - BASS_WINDOW_STEPS);
   w.tsf_us = (uint64_t) std::llround(t0);
   w.shift_us = clock.tsf_at(first_index) - t0;

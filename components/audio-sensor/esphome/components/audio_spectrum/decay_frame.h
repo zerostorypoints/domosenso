@@ -1,8 +1,8 @@
 #pragma once
 // Type 3, a decay the board found in the music (SPEC-082 Amendment 3). Std only, so the host test
 // builds it unchanged. Payload, little endian after the 19-byte header (16 bytes): u8 kind (0
-// octave, 1 type-2 bin), u8 index (octave 0-10, 16 Hz-16 kHz, or bin 1-205), u64 start_tsf_us,
-// u16 edt_ms, u16 t20_ms (0 = absent), u8 r2 x 255, u8 range_db.
+// octave; 1, a type-2 bin, is reserved and never sent), u8 index (octave 0-10, 16 Hz-16 kHz),
+// u64 start_tsf_us, u16 edt_ms, u16 t20_ms (0 = absent), u8 r2 x 255, u8 range_db.
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,10 +15,11 @@ constexpr size_t DECAY_PAYLOAD = 16;
 constexpr size_t LIVE_TYPE3 = LIVE_HEADER + DECAY_PAYLOAD;  // 35
 
 constexpr uint8_t DECAY_KIND_OCTAVE = 0;
-constexpr uint8_t DECAY_KIND_BIN = 1;  // coarse: 85 ms steps of type 2's 683 ms windows
+// Kind 1 (a type-2 bin) is reserved: type 2's 683 ms window smears a fall to about T60 1.2 s, so no
+// board sends per-bin decays (SPEC-082 Amendment 3). A reader keeps decoding it.
 
 struct DecayEvent {
-  int16_t band_or_bin{0};  // octave 0-10, or bin 1-205 (kind says which)
+  int16_t band{0};  // octave 0-10
   uint8_t kind{DECAY_KIND_OCTAVE};
   int64_t start_tsf{0};    // TSF µs of the fall's start; 0 without a clock
   float edt{0};            // s to -60 dB, from the 0 to -10 dB fit
@@ -47,7 +48,7 @@ inline uint8_t decay_byte(float v) {
 inline size_t encode_decay(uint8_t *out, const DecayEvent &e) {
   uint8_t *p = out + LIVE_HEADER;
   p[0] = e.kind;
-  p[1] = (uint8_t) (e.band_or_bin < 0 ? 0 : (e.band_or_bin > 255 ? 255 : e.band_or_bin));
+  p[1] = (uint8_t) (e.band < 0 ? 0 : (e.band > 255 ? 255 : e.band));
   const uint64_t start = e.start_tsf > 0 ? (uint64_t) e.start_tsf : 0;
   for (int i = 0; i < 8; i++) p[2 + i] = (uint8_t) (start >> (8 * i));
   const uint16_t edt = decay_ms_field(e.edt);
