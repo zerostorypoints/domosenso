@@ -862,3 +862,72 @@ test("live feed: the plan reads the deck's feed (one socket per page), and loses
   el.remove();
   assert.equal(plan.live_source, null);
 });
+
+// ---- SPEC-084 fix wave: import retry, hass before attach, live_feed changes ------------------------
+
+test("live feed: a failed import of client.js is retried after 0.5 s with ?r=1, and the plan gets the feed", async () => {
+  const feed = fakeFeed("live");
+  const urls = [];
+  let fails = 1;
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const el = await liveDeck(feed, {}, async (url) => {
+      urls.push(url);
+      if (fails-- > 0) throw new Error("relay not up yet");
+      return { openLiveFeed: async () => feed };
+    });
+    assert.deepEqual(urls, ["http://screen.local:8124/client.js"]);
+    assert.equal(el._feed, null);
+    await wait(520);
+    assert.deepEqual(urls, ["http://screen.local:8124/client.js", "http://screen.local:8124/client.js?r=1"]);
+    assert.equal(el._feed, feed);
+    assert.equal(q(el, ".sound_map .plan floorplan-card").live_source, feed, "the handoff to the plan still happens");
+    el.remove();
+    assert.equal(feed.closed, 1);
+  } finally { console.warn = warn; }
+});
+
+test("live feed: the import retry stops on disconnect", async () => {
+  let tries = 0;
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const el = await liveDeck(null, {}, async () => { tries++; throw new Error("down"); });
+    el.remove();
+    await wait(1100);
+    assert.equal(tries, 1);
+  } finally { console.warn = warn; }
+});
+
+test("live feed: hass set before the deck is attached, an import that resolves at once: opened on attach", async () => {
+  const feed = fakeFeed("live");
+  let n = 0;
+  definePlan();
+  const el = document.createElement("media-screen-deck");
+  el._importer = async () => { n++; return { openLiveFeed: async () => feed }; };
+  el.setConfig({ ...SOUND_CFG, live_feed: "http://screen.local:8124" });
+  el.hass = withDevices(hass(SOUND_HELPERS));
+  await wait(10);
+  assert.equal(el._feed, undefined, "the early feed was closed and forgotten");
+  document.body.appendChild(el);
+  await wait(10);
+  assert.equal(el._feed, feed, "opened on attach");
+  assert.equal(feed.closed, 1, "only the early one was closed");
+  el.remove();
+});
+
+test("live feed: a changed live_feed closes the feed and opens the new one", async () => {
+  const one = fakeFeed("live"), two = fakeFeed("live");
+  const bases = [];
+  const el = await liveDeck(one, {}, async (url) => ({ openLiveFeed: async (base) => { bases.push(base); return bases.length > 1 ? two : one; } }));
+  assert.equal(el._feed, one);
+  el.setConfig({ ...SOUND_CFG, live_feed: "http://other.local:8124" });
+  await wait(10);
+  assert.equal(one.closed, 1);
+  assert.deepEqual(bases, ["http://screen.local:8124", "http://other.local:8124"]);
+  assert.equal(el._feed, two);
+  el.setConfig({ ...SOUND_CFG });
+  await wait(10);
+  assert.equal(two.closed, 1, "removed: closed");
+  assert.equal(el._feed, undefined);
+  el.remove();
+});

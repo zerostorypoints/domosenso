@@ -85,6 +85,9 @@ function toneFilter(c) {
 class MediaScreenDeck extends HTMLElement {
   setConfig(config) {
     if (!config || !config.media_player) throw new Error(t(null, "card.no_player"));
+    // A changed or removed live_feed closes the feed; _build (now or on attach) opens the new one.
+    if (this._feedBase !== (config.live_feed ?? null)) this._closeFeed();
+    this._feedBase = config.live_feed ?? null;
     this._cfg = { prefix: "media_screen", class: "bar-1920x720", ...config };
     this._geo = geometry(this._cfg.class);
     this._built = false; this._current = "now_playing"; this._since = Date.now();
@@ -162,18 +165,37 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   }
 
   // SPEC-084: the live feed from the relay (components do not import each other: the relay serves its
-  // own client). A failed import, say with no relay installed, leaves the deck on Home Assistant.
-  async _openFeed() {
-    const base = String(this._cfg.live_feed ?? "").replace(/\/+$/, "");
+  // own client). A failed import (no relay yet: the kiosk often boots first) leaves the deck on Home
+  // Assistant and is tried again with back-off 0.5 s doubling to 8 s while the deck is on the page;
+  // from the second try the URL carries `?r=<n>`, since a browser keeps a failed module import's
+  // result for its URL.
+  _openFeed() {
+    const base = String(this._cfg?.live_feed ?? "").replace(/\/+$/, "");
     if (!base || this._feed !== undefined) return;
     this._feed = null;
     const token = this._feedToken = {};
+    this._tryFeed(base, token, 0);
+  }
+
+  // Forget a pending open that nobody wants any more, so connectedCallback opens again.
+  _forgetOpen(token) {
+    if (this._feedToken !== token) return;
+    this._feed = undefined; this._feedToken = null;
+  }
+
+  async _tryFeed(base, token, n) {
     try {
       // The test hook `_importer` stands in for the browser's dynamic import.
       const load = this._importer ?? ((url) => import(/* @vite-ignore */ url));
-      const feed = await (await load(`${base}/client.js`)).openLiveFeed(base);
-      // Disconnected (or closed, or opened again) while the import was pending: nobody wants this feed.
-      if (this._feedToken !== token || !this.isConnected) { try { feed?.close?.(); } catch { /* already closed */ } return; }
+      const feed = await (await load(`${base}/client.js${n ? `?r=${n}` : ""}`)).openLiveFeed(base);
+      // Disconnected (or closed, or opened again) while the import was pending: nobody wants this
+      // feed. Still this open's own (hass was set before the deck was attached): forget it, so the
+      // attach opens it again.
+      if (this._feedToken !== token || !this.isConnected) {
+        try { feed?.close?.(); } catch { /* already closed */ }
+        this._forgetOpen(token);
+        return;
+      }
       this._feed = feed;
       this._ownSource = { subscribe: (type, cb) => feed.subscribe(type, (grid, frames) => {
         // The feed keys boards by MAC, the floor plan by the HA device; a board Home Assistant does
@@ -186,7 +208,14 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       // One socket per page: the floor plan's Live map reads this feed, it opens none of its own.
       if (this._plan) this._plan.live_source = feed;
     } catch (err) {
-      console.warn("media-screen: live feed unavailable, using Home Assistant", err?.message ?? err);
+      if (this._feedToken !== token) return;
+      if (!this.isConnected) { this._forgetOpen(token); return; }
+      if (!n) console.warn("media-screen: live feed unavailable, using Home Assistant", err?.message ?? err);
+      this._feedRetry = setTimeout(() => {
+        this._feedRetry = null;
+        if (this._feedToken !== token) return;
+        if (this.isConnected) this._tryFeed(base, token, n + 1); else this._forgetOpen(token);
+      }, Math.min(500 * 2 ** n, 8000));
     }
   }
 
@@ -194,6 +223,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   // take it from the floor plan, which keeps only a source a host set itself.
   _closeFeed() {
     this._feedToken = null;
+    clearTimeout(this._feedRetry);
+    this._feedRetry = null;
     const feed = this._feed;
     this._feed = undefined; this._ownSource = null;
     if (this._plan) { this._plan.frame_source = this._frameSource ?? null; this._plan.live_source = null; }

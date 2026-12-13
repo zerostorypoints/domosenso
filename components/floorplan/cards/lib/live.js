@@ -16,11 +16,21 @@ export const dbOf = (e) => 10 * Math.log10(e + 1e-20);
 
 // Seconds to 63 % of a step, rising and falling, per layer; reduced motion: 3 s both ways.
 export const BALLISTICS = {
-  dots: { up: 0.03, down: 1.0 },       // the rise is near instant (SPEC-084): the feed's frames are the news
-  lobes: { up: 0.03, down: 0.5 },
+  dots: { up: 0.25, down: 1.0 },
+  lobes: { up: 0.12, down: 0.5 },
   rings: { up: 0.04, fall: 20 },        // fall in dB a second
   reduced: { up: 3, down: 3 },
+  // The rise of dots and lobes when the room's newest frames came from the live feed (SPEC-084): near
+  // instant, the feed's frames are the news. Readings from Home Assistant keep the rises above.
+  feed: { up: 0.03 },
 };
+
+// The rise (seconds to 63 %) of the dots or the lobes: the feed's when the reading came from the live
+// feed, the layer's own otherwise; reduced motion wins.
+export function riseOf(layer, fromFeed, reduce = false) {
+  if (reduce) return BALLISTICS.reduced.up;
+  return fromFeed ? BALLISTICS.feed.up : BALLISTICS[layer].up;
+}
 
 // One energy eased towards another in dB: a quiet note is as calm as a loud one.
 export function ease(cur, target, dt, up, down) {

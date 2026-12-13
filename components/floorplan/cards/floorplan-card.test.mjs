@@ -4952,3 +4952,107 @@ test("live feed: the Live map paints at the 30 fps gate alone, other sound maps 
     }
   } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf; }
 });
+
+// ---- SPEC-084 fix wave: per-board rise, import retry, the Live gate --------------------------------
+
+test("live feed: the room knows which boards' frames came from the feed (the fast rise is theirs alone)", async () => {
+  const feed = fakeFeed({ "aa:bb:cc:dd:ee:01": frameAt(-20, 1000) });
+  const card = await liveCard({}, [["a", -50], ["b", -44]]);
+  card.live_source = feed;
+  card._soundReadings();
+  const [room] = card._sound.rooms;
+  assert.deepEqual(room.feed, [true, false], "board a from the feed, board b from Home Assistant");
+  card.live_source = null;
+  card._soundReadings();
+  assert.deepEqual(room.feed, [false, false], "no feed: every board eases as before");
+  card.remove();
+});
+
+test("live feed: a failed import of client.js is retried with back-off 0.5 s ... 8 s, ?r=<n> from the second try", async () => {
+  const feed = fakeFeed();
+  const urls = [];
+  let fails = 1;
+  const own = document.createElement("floorplan-card");
+  own._importer = async (url) => {
+    urls.push(url);
+    if (fails-- > 0) throw new Error("relay not up yet");
+    return { openLiveFeed: async () => feed };
+  };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    document.body.appendChild(own);
+    own.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124" });
+    await settle();
+    assert.deepEqual(urls, ["http://relay.test:8124/client.js"]);
+    assert.equal(own._liveFeed(), null);
+    await new Promise((r) => setTimeout(r, 560));
+    assert.deepEqual(urls, ["http://relay.test:8124/client.js", "http://relay.test:8124/client.js?r=1"]);
+    assert.equal(own._liveFeed(), feed, "the second try opened the feed");
+    own.remove();
+    assert.equal(feed.closed, 1);
+  } finally { console.warn = warn; }
+});
+
+test("live feed: the retry stops on disconnect and when a host hands over its feed", async () => {
+  const urls = [];
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const own = document.createElement("floorplan-card");
+    own._importer = async (url) => { urls.push(url); throw new Error("down"); };
+    document.body.appendChild(own);
+    own.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124" });
+    await settle();
+    own.remove();
+    await new Promise((r) => setTimeout(r, 560));
+    assert.equal(urls.length, 1, "no retry after the disconnect");
+
+    const handed = document.createElement("floorplan-card");
+    handed._importer = async (url) => { urls.push(url); throw new Error("down"); };
+    document.body.appendChild(handed);
+    handed.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124" });
+    await settle();
+    const host = fakeFeed();
+    handed.live_source = host;
+    await new Promise((r) => setTimeout(r, 560));
+    assert.equal(urls.length, 2, "no retry once a host's feed is set");
+    assert.equal(handed._liveFeed(), host);
+    handed.remove();
+  } finally { console.warn = warn; }
+});
+
+test("live feed: hass and config set before the card is attached, an import that resolves at once: opened on attach", async () => {
+  const feed = fakeFeed();
+  let n = 0;
+  const card = document.createElement("floorplan-card");
+  card._importer = async () => { n++; return { openLiveFeed: async () => feed }; };
+  card.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124" });
+  card.hass = liveHass([["a", -50]]);
+  await settle();
+  document.body.appendChild(card);
+  await settle();
+  assert.equal(n, 1);
+  assert.equal(card._liveFeed(), feed);
+  card.remove();
+});
+
+test("live feed: the Live map reads the boards only when its paint gate lets a paint through", async () => {
+  const raf = globalThis.requestAnimationFrame, caf = globalThis.cancelAnimationFrame;
+  let step = null;
+  globalThis.requestAnimationFrame = (fn) => { step = fn; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    const card = await liveCard({ sound_map: "live" });
+    card._soundFrame = null;
+    let reads = 0;
+    card._soundReadings = () => { reads++; };
+    card._paintSound = () => {};
+    card._startSound();
+    card._liveLast = performance.now();   // just painted
+    step(performance.now());
+    assert.equal(reads, 0, "gate closed: no reading");
+    card._liveLast = performance.now() - 40;
+    step(performance.now());
+    assert.equal(reads, 1, "gate open: one reading");
+    card.remove();
+  } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf; }
+});

@@ -149,7 +149,7 @@ const FRESH_MS = 5000;     // a board reports about ten times a second; older th
 // With `frame` ({bands: dBFS, flags}, the live feed's newest for this board, SPEC-084) the bands come
 // from it instead of the state: the same offsets apply (parity, the map must not jump between the feed
 // and Home Assistant), skipped when the board says it applied them itself (flags bit 1). The state
-// still names the calibration, the left-out switch and what the legend says.
+// still names the calibration, the left-out switch and what the legend says. `feed` says which it was.
 export function readSensor(hass, sensor, nowMs = Date.now(), frame = null) {
   const state = hass.states?.[sensor.spectrum];
   const bands = frame ? frame.bands : parseSpectrum(state?.state);
@@ -170,7 +170,7 @@ export function readSensor(hass, sensor, nowMs = Date.now(), frame = null) {
   const at = state ? Date.parse(state.last_reported ?? state.last_updated) : NaN;
   const applied = frame ? (frame.flags & 2) !== 0 : false;
   return { bands: Array.from(bands, (b, i) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : applied ? b : b + offset + (bandOffsets?.[i] ?? 0))), calibrated, leftOut,
-    fresh: frame ? true : nowMs - at < FRESH_MS };
+    fresh: frame ? true : nowMs - at < FRESH_MS, feed: !!frame };
 }
 
 // The last windowMs of a sensor's spectrum as a time-weighted energy mean: each sample counts for

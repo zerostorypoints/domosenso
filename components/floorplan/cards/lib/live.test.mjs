@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { THIRD_OCTAVE, LIVE_BASS, LIVE_STEP_M, soundDots, radiation } from "./sound.js";
 import {
   ease, share, dotRadius, noteCentroid, noteScale, parseColor, toLch, themeScheme, liveScheme, lobe,
-  ActivityMeter, HitMeter, BALLISTICS, dbOf,
+  ActivityMeter, HitMeter, BALLISTICS, dbOf, riseOf,
 } from "./live.js";
 
 const NB = THIRD_OCTAVE.length;
@@ -301,11 +301,26 @@ test("the speakers take a grey cover's tint as it is, not a raised colour", asyn
   assert.ok(Math.abs(blue.h - toLch([40, 90, 200]).h) < 3 && blue.C > 0.1);
 });
 
-test("the dots and lobes rise in 0.03 s: within 1 dB of a 20 dB step in 0.1 s (SPEC-084)", () => {
-  for (const b of [BALLISTICS.dots, BALLISTICS.lobes]) {
-    assert.equal(b.up, 0.03);
-    let v = 10 ** 6;
-    for (let i = 0; i < 3; i++) v = ease(v, 10 ** 8, 0.1 / 3, b.up, b.down);
-    assert.ok(80 - dbOf(v) < 1, `${b.up}: ${dbOf(v)}`);
+const stepAfter = (up, down, s = 0.1, n = 3) => {
+  let v = 10 ** 6;                                         // 60 dB, then a 20 dB step to 80
+  for (let i = 0; i < n; i++) v = ease(v, 10 ** 8, s / n, up, down);
+  return 80 - dbOf(v);
+};
+
+test("readings from Home Assistant ease as before: dots 0.25 s, lobes 0.12 s (SPEC-084 Ruling 34)", () => {
+  assert.equal(BALLISTICS.dots.up, 0.25);
+  assert.equal(BALLISTICS.lobes.up, 0.12);
+  for (const layer of ["dots", "lobes"]) {
+    assert.equal(riseOf(layer, false), BALLISTICS[layer].up);
+    assert.ok(stepAfter(riseOf(layer, false), BALLISTICS[layer].down) > 5, layer); // still far from the step
   }
+});
+
+test("readings from the live feed rise in 0.03 s: within 1 dB of a 20 dB step in 0.1 s (SPEC-084)", () => {
+  for (const layer of ["dots", "lobes"]) {
+    assert.equal(riseOf(layer, true), 0.03);
+    const left = stepAfter(riseOf(layer, true), BALLISTICS[layer].down);
+    assert.ok(left < 1, `${layer}: ${left} dB left`);
+  }
+  assert.equal(riseOf("dots", true, true), BALLISTICS.reduced.up, "reduced motion wins");
 });

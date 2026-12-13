@@ -95,7 +95,7 @@ import { accessPointCandidates, signalEntities, deviceObservations, disabledSign
 import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, paint, soundSpaces, OCTAVES, paintTone,
   octaveLevels, DEFAULT_OCTAVE, WINDOW_MS, mapWeights, zoneGrid, zoneBlend, zoneValues, zoneTone, soundScale,
   soundDots, fitBands, LIVE_BASS, THIRD_OCTAVE } from "./lib/sound.js";
-import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
+import { BALLISTICS, riseOf, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
   share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX, bassCentroid, NoteRange, lobeColour, notePalette, sensorWeights, Residual } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { createModesLoader } from "./lib/modes-cache.js";
@@ -419,28 +419,46 @@ class FloorplanCard extends HTMLElement {
     return this._liveSource ?? this._ownFeed ?? null;
   }
 
-  // The relay serves its own client (components do not import each other); a failed import, say with
-  // no relay installed, leaves the map on Home Assistant.
-  async _openFeed() {
+  // The relay serves its own client (components do not import each other). A failed import (no relay
+  // yet: the kiosk often boots first) leaves the map on Home Assistant and is tried again with back-off
+  // 0.5 s doubling to 8 s while the card is on the page; from the second try the URL carries `?r=<n>`,
+  // since a browser keeps a failed module import's result for its URL.
+  _openFeed() {
     const base = String(this._config?.live_feed ?? "").replace(/\/+$/, "");
     if (!base || this._liveSource || !this.isConnected || this._ownFeed || this._opening) return;
     const token = this._opening = {};
+    this._tryFeed(base, token, 0);
+  }
+
+  async _tryFeed(base, token, n) {
+    const wanted = () => this._opening === token && this.isConnected && !this._liveSource;
     try {
       // The test hook `_importer` stands in for the browser's dynamic import.
       const load = this._importer ?? ((url) => import(/* @vite-ignore */ url));
-      const feed = await (await load(`${base}/client.js`)).openLiveFeed(base);
+      const feed = await (await load(`${base}/client.js${n ? `?r=${n}` : ""}`)).openLiveFeed(base);
       // Disconnected, handed a host's feed or closed while the import was pending: nobody wants this one.
-      if (this._opening !== token || !this.isConnected || this._liveSource) { try { feed?.close?.(); } catch { /* already closed */ } return; }
+      if (!wanted()) {
+        try { feed?.close?.(); } catch { /* already closed */ }
+        if (this._opening === token) this._opening = null;
+        return;
+      }
       this._ownFeed = feed;
+      this._opening = null;
     } catch (err) {
-      console.warn("floorplan: live feed unavailable, using Home Assistant", err?.message ?? err);
-    } finally {
-      if (this._opening === token) this._opening = null;
+      if (!wanted()) { if (this._opening === token) this._opening = null; return; }
+      if (!n) console.warn("floorplan: live feed unavailable, using Home Assistant", err?.message ?? err);
+      this._feedRetry = setTimeout(() => {
+        this._feedRetry = null;
+        if (wanted()) this._tryFeed(base, token, n + 1);
+        else if (this._opening === token) this._opening = null;
+      }, Math.min(500 * 2 ** n, 8000));
     }
   }
 
   _closeFeed() {
     this._opening = null;
+    clearTimeout(this._feedRetry);
+    this._feedRetry = null;
     const feed = this._ownFeed;
     this._ownFeed = null;
     try { feed?.close?.(); } catch { /* already closed */ }
@@ -2517,6 +2535,7 @@ ${STYLE}
       });
       // The Live map follows each board's newest frame (dB SPL), not a window.
       room.frames = readings.map((r) => (r ? r.bands : null));
+      room.feed = readings.map((r) => r?.feed === true);   // which boards' frames came from the live feed
       room.targets = readings.map((r) => r?.energy ?? null);
       room.leftOut = readings.map((r) => r?.leftOut === true);
       room.calibrated = readings.every((r) => !r || r.calibrated);
@@ -2539,6 +2558,8 @@ ${STYLE}
       // One paint gate in the Live map: _paintLive's LIVE_FPS. A second one here (40 ms) would make
       // 60 Hz frames land every 50 ms, and the feed's near-instant rise would show at 20 fps.
       if (document.hidden || (!SOUND[map.cls].live && now - this._soundLast < SOUND_FRAME_MS)) return;
+      // The Live map reads the boards only when _paintLive will paint (its gate, its clock).
+      if (SOUND[map.cls].live && !this._liveDue(performance.now())) return;
       this._soundLast = now;
       this._soundReadings();
       this._paintSound(soundScale(map.cls, this._dark), map.cls);
@@ -2638,14 +2659,18 @@ ${STYLE}
   // The Live map (SPEC-028 Amendment 11), one frame: the room's bass as dots coloured by note, the
   // speakers' mids and treble as lobes, each sensor as a ring of its own level. Every layer eases
   // towards the newest frames (lib/live.js), so it is drawn every frame while the map shows.
+  // At most LIVE_FPS paints a second: 2 500 dots a frame held a kiosk's software raster at 25 fps and
+  // starved the rest of its screen; the dots' ballistics (0.25 s up, 0.03 s from the feed) need no more.
+  _liveDue(now) {
+    return !(this._liveLast && now - this._liveLast < 1000 / LIVE_FPS - 2);
+  }
+
   _paintLive() {
     const svg = this._svg;
     const rect = this._rect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const now = performance.now();
-    // At most LIVE_FPS paints a second: 2 500 dots a frame held a kiosk's software raster at 25 fps and
-    // starved the rest of its screen; the dots' ballistics (0.25 s up) need no more.
-    if (this._liveLast && now - this._liveLast < 1000 / LIVE_FPS - 2) return;
+    if (!this._liveDue(now)) return;
     const dt = Math.min(0.25, this._liveLast ? (now - this._liveLast) / 1000 : 0);
     this._liveLast = now;
     const reduce = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -2668,6 +2693,7 @@ ${STYLE}
       if (room.fresh) {
         room.fresh = false;
         const t = now;
+        live.fromFeed = frames.some((f, i) => f && room.feed?.[i]);
         // The room's level per band: the model's fit over the newest frames.
         if (live.dots) {
           const fit = fitBands(live.dots, frames, room.sensors.map(() => 1));
@@ -2693,9 +2719,13 @@ ${STYLE}
           if (hit && !reduce && live.activity.value > 0.05) live.rings.push({ i, t, k: 0.4 + 0.6 * live.activity.value });
         });
       }
+      // The feed's near-instant rise only for a room whose newest frames came from the feed (SPEC-084):
+      // boards on Home Assistant ease as they always did.
+      const dotUp = riseOf("dots", live.fromFeed, reduce);
+      const lobeUp = riseOf("lobes", live.fromFeed, reduce);
       for (let b = 0; b < THIRD_OCTAVE.length; b++) {
-        live.dotDisp[b] = ease(live.dotDisp[b], live.target[b], dt, dotsB.up, dotsB.down);
-        live.lobeDisp[b] = ease(live.lobeDisp[b], live.target[b], dt, lobesB.up, lobesB.down);
+        live.dotDisp[b] = ease(live.dotDisp[b], live.target[b], dt, dotUp, dotsB.down);
+        live.lobeDisp[b] = ease(live.lobeDisp[b], live.target[b], dt, lobeUp, lobesB.down);
       }
       live.ringDisp.forEach((v, i) => {
         const tgt = live.ringTarget[i];
