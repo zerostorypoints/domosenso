@@ -1,4 +1,5 @@
 import { createT } from './i18n.js';
+import { ZONE_EVENT, ZONE_GAP, zoneOn, reportLeftEnd } from './ramka-zone.js';
 import en from '../../translations/en.json' with { type: 'json' };
 import de from '../../translations/de.json' with { type: 'json' };
 import pl from '../../translations/pl.json' with { type: 'json' };
@@ -32,6 +33,21 @@ const CSS = `
      page name keeps clear of its published box; without one the padding is the shared one. */
   header { border-bottom: 1px solid var(--line); padding-right: max(clamp(17px, 4vw, 56px), var(--ramka-notice-pill-w, 0px)); }
   header strong { color: var(--ink); }
+  /* Without the classic Ramka's ambient top zone (NG, a classic dashboard without it) the group is no box:
+     brand, stale and page lie in the header as before. With the zone (SPEC-080) the page name follows the
+     brand in the zone's left half as one group, which never moves (not for the pill, not for the weather
+     banner, which starts after it); the right half is the pill's. */
+  .group { display: contents; }
+  .sep { display: none; }
+  .stale { order: 1; }
+  .page { order: 2; }
+  :host([data-zone]) header { justify-content: flex-start; padding-right: clamp(17px, 4vw, 56px); }
+  :host([data-zone]) .group { display: flex; align-items: center; gap: 10px; min-width: 0;
+    max-width: calc(var(--ramka-zone-x, 0px) + var(--ramka-zone-w, 100vw) / 2 - ${ZONE_GAP}px - clamp(17px, 4vw, 56px)); }
+  :host([data-zone]) .brand { flex: none; }
+  :host([data-zone]) .sep { display: inline; }
+  :host([data-zone]) .page { order: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :host([data-zone]) .stale { order: 0; white-space: nowrap; }
   .brand { display: flex; align-items: center; gap: 10px; }
   .medallion svg { display: block; width: clamp(30px, 4vw, 46px); height: auto; }
   .stale { color: var(--schematic-accent); text-align: center; }
@@ -98,8 +114,8 @@ export class HiFiContextView {
     this.callbacks = callbacks;
     this.root = host.attachShadow({mode: 'open'});
     this.root.innerHTML = `<style>${CSS}</style><main>
-      <header><span class="brand"><span class="medallion" aria-hidden="true"></span><strong>HiFiSync</strong></span>
-      <span class="stale" hidden></span><span class="page"></span></header>
+      <header><span class="group"><span class="brand"><span class="medallion" aria-hidden="true"></span><strong>HiFiSync</strong></span>
+      <span class="sep" aria-hidden="true">·</span><span class="page"></span><span class="stale" hidden></span></span></header>
       <div class="stage"><div class="copy"><span class="eyebrow"></span><h2></h2><p class="role"></p><p class="listeners" hidden></p><div class="measurements" hidden></div></div>
       <div class="picture"><div class="drawing"></div><div class="actions" hidden></div></div></div>
       <footer><span></span><span></span></footer>
@@ -115,6 +131,24 @@ export class HiFiContextView {
     this.pointers = new Map();
     this.zoomControls();
     this.gestures();
+    this.zone();
+  }
+
+  // The classic Ramka's zone, on the page's own window only (NG and other documents never have one): the
+  // host carries data-zone while it exists, and the group's right edge is reported where the weather banner
+  // starts, read when the zone changes and when the group resizes (its text, the font), never per show().
+  zone() {
+    const host = this.root.host, win = host.ownerDocument.defaultView;
+    if (typeof window === 'undefined' || win !== window) return;
+    const group = this.root.querySelector('.group');
+    this.zoneSync = () => {
+      const on = zoneOn();
+      host.toggleAttribute('data-zone', on);
+      reportLeftEnd(this, on && host.isConnected ? group.getBoundingClientRect().right : null);
+    };
+    window.addEventListener(ZONE_EVENT, this.zoneSync);
+    if (typeof ResizeObserver === 'function') (this.zoneRO = new ResizeObserver(this.zoneSync)).observe(group);
+    this.zoneSync();
   }
 
   text(key, vars) {
@@ -212,6 +246,12 @@ export class HiFiContextView {
   }
 
   dispose() {
+    if (this.zoneSync) {
+      window.removeEventListener(ZONE_EVENT, this.zoneSync);
+      this.zoneRO?.disconnect();
+      reportLeftEnd(this, null);
+      this.zoneSync = null;
+    }
     this.stopHeartbeat();
     this.draw.dispose?.();
   }

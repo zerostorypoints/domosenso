@@ -74,7 +74,7 @@ import {centreParts, hubMode, hubOutage, hubStrings, stringsNow, respond} from '
 import {centreOf, whenText} from './lib/notices-centre.js';
 import {TimerBrowserSound} from './timer-browser-sound.js';
 import {publishPill} from './lib/notice-pill.js';
-import {ZONE_H, ZONE_TOP, ZONE_RIGHT, ZONE_HALF} from './lib/ramka-zone.js';
+import {ZONE_H, ZONE_TOP, ZONE_RIGHT, ZONE_HALF, coverZone} from './lib/ramka-zone.js';
 
 // The alert colour (the button's, a failure's): critical's, from the one table.
 const ALERT = SEVERITY_COLOURS.critical;
@@ -354,6 +354,7 @@ class NoticesCard extends HTMLElement {
   _yield() {
     this._unobservePill();
     if (this._pillKey != null) { this._pillKey = null; publishPill(null); }
+    coverZone(this, false);
     this._silence();
     this._soundOff = false;
     this._centre?.destroy();
@@ -555,6 +556,8 @@ class NoticesCard extends HTMLElement {
     const banner = top.querySelector('.banner');
     const v = hass ? bannerView(ctx, hass, this._config) : null;
     banner.hidden = !v;
+    // The zone's title and the weather banner hide under it (lib/ramka-zone.js).
+    coverZone(this, !!v);
     if (!v) return;
     const {item, more, page} = v;
     banner.style.color = severityColour(item.notice?.severity);

@@ -251,6 +251,13 @@ test('in the zone the banner is 40 px high in its left half and holds it; out of
   assert.ok(css.includes(':host([data-zone]){left:calc(var(--ramka-zone-title-end,var(--ramka-zone-x,0px)) + 16px);min-width:64px;'), css);
   assert.ok(css.includes('max-width:calc(var(--ramka-zone-x,0px) + var(--ramka-zone-w,100vw) / 2 - var(--ramka-zone-title-end,var(--ramka-zone-x,0px)) - 32px)'), css);
   assert.ok(css.includes(':host([data-zone]) .banner{height:40px;box-sizing:border-box;padding:0 16px;font-size:20px}'), css);
+  // Under a notice banner it hides, keeping its place in the half.
+  const {coverZone} = await import('./lib/ramka-zone.js');
+  const notices = {};
+  coverZone(notices, true);
+  assert.deepEqual([host.style.visibility, zoneLeftHeld()], ['hidden', true]);
+  coverZone(notices, false);
+  assert.equal(host.style.visibility, '');
   el.hass = hass({warnings: [THUNDER], mode: 'controls'});
   assert.equal(zoneLeftHeld(), false, 'not shown: the whole half is the title\'s');
   el.hass = hass({warnings: [THUNDER]});

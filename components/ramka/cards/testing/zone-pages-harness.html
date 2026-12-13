@@ -109,10 +109,10 @@
     const { loadStrings } = await import("../lib/notices.js");
     const { ZONE_H, ZONE_PROP } = await import("../lib/ramka-zone.js");
     const TAGS = ["notices-card", "weather-banner-card", "corner-taps-card", "clock-weather-card", "air-card", "plants-card",
-      "status-card", "photo-frame-card", "now-playing-card"];
+      "status-card", "photo-frame-card", "now-playing-card", "rooms-card"];
     await Promise.all(TAGS.map((tag) => import(`../${tag}.js`)));
 
-    const KINDS = ["none", "one", "long", "legacy", "weather", "off", "header"];
+    const KINDS = ["none", "one", "long", "legacy", "weather", "off", "header", "header-banner"];
     const PAGES = ["climate", "air", "plants", "status", "photos", "now-playing", "music", "calendar", "controls"];
     if (!KINDS.includes(kind)) throw new Error(`no kind ${kind}`);
     if (!PAGES.includes(page)) throw new Error(`no page ${page}`);
@@ -120,12 +120,15 @@
     const hub = !["legacy", "weather", "off"].includes(kind);
     // header: Home Assistant's header (56 px) and a docked sidebar (256 px) shown, the hub without weather
     // in its strings (the weather banner beside the pill) and the longest notice: title, banner and pill.
-    const header = kind === "header";
+    const header = kind.startsWith("header");
+    // header-banner: a notice banner (attention interrupt) up; the zone's title and the weather banner hide.
+    const covered = kind === "header-banner";
     const STRINGS = header ? "/components/ramka/cards/testing/notices-strings-no-weather.json" : F.CONFIG.notices_strings;
     // The longest title and weather banner share the left half (weather, header).
     const crowded = kind === "weather" || header;
     const LONG = F.notice("demo-sensor.leak", { key: "device:laundry", text: { title: "Water detected under the washing machine in the basement laundry room, next to the boiler" } });
-    const arriving = { one: [F.CO2], long: [LONG], header: [LONG] }[kind] ?? [];
+    const INTERRUPT = { ...F.CO2, hub: { ...F.CO2.hub, attention: "interrupt" } };
+    const arriving = { one: [F.CO2], long: [LONG], header: [LONG], "header-banner": [INTERRUPT] }[kind] ?? [];
     let notices = [];
     const ART = "/branding/assets/icon-180.png";
     const NAMES = ["Fern", "Ivy", "Basil", "Monstera", "Calathea", "Pothos", "Aloe", "Ficus", "Yucca"];
@@ -135,6 +138,9 @@
     const STYLE = "input_select.ramka_weather_banner";
     const WARNING = { ...Wx.THUNDER, onset: "2026-12-11T08:00:00+00:00", expires: "2026-12-11T22:00:00+00:00",
       event: "Thunderstorm with large hail, gusts up to 110 km/h and flooding in low-lying areas" };
+    // Seven rooms in five columns, two rows: the staging's Climate screen.
+    const CLIMATE_ROOMS = [["Living room", 21.8, 46], ["Dining", 21.5, 47], ["Kitchen", 22.4, 52], ["Office", 21.0, 44],
+      ["Bedroom", 19.2, 50], ["Kids' room", 20.6, 48], ["Hall", 20.1, 45]];
     const ROOM = crowded ? "Living room and dining area on the ground floor, by the garden" : "Living room";
     const extra = { ...Object.fromEntries(PLANTS),
       ...(crowded ? Wx.hass({ warnings: [WARNING] }).states : {}),
@@ -144,6 +150,11 @@
       "media_player.living_room": { state: "playing", attributes: { media_title: "A Love Supreme, Part I: Acknowledgement",
         media_artist: "John Coltrane Quartet", media_album_name: "A Love Supreme", entity_picture: ART, volume_level: 0.42,
         media_duration: 470, media_position: 95, media_position_updated_at: new Date().toISOString() } },
+      "sensor.amp_source": { state: "Network", attributes: {} },
+      "sensor.amp_quality": { state: "hi_res", attributes: {} },
+      ...Object.fromEntries(CLIMATE_ROOMS.flatMap(([name, t, h], i) => [
+        [`sensor.room${i}_temperature`, { state: String(t), attributes: { unit_of_measurement: "°C" } }],
+        [`sensor.room${i}_humidity`, { state: String(h), attributes: { unit_of_measurement: "%" } }]])),
       "sensor.air_score": num(84), "sensor.air_co2": num(1180), "sensor.air_pm25": num(7), "sensor.air_voc": num(140), "sensor.air_humidity": num(46),
       "sensor.hall_temperature": { state: "21.4", attributes: { unit_of_measurement: "°C" } },
       "sensor.printer_status": { state: "idle", attributes: {} },
@@ -241,8 +252,11 @@
       const top = card("clock-weather-card", { weather: "weather.home", forecast: 4, ...(kind === "off" ? {} : { zone_title: true }) }, "184px");
       titled = top.firstChild;
       pageSection(top);
-      pageSection(flex = stand(V(464), "rooms-card"));
-      pageSection(row(stand("248px", "line-style-card"), stand("248px", "line-style-card")));
+      // The zone is shared: the rooms and the charts each give up half of it (the template's zone_half).
+      const half = "var(--ramka-zone-h, 0px) / 2";
+      pageSection(flex = card("rooms-card", { height: `calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - ${half} - 464px)`,
+        columns: 5, rooms: CLIMATE_ROOMS.map(([name], i) => ({ name, color: i + 1, temperature: `sensor.room${i}_temperature`, humidity: `sensor.room${i}_humidity` })) }));
+      pageSection(row(stand(`calc(248px - ${half})`, "line-style-card"), stand(`calc(248px - ${half})`, "line-style-card")));
     } else if (page === "air") {
       const lv = [[800], [1200], [null]];
       flex = card("air-card", { height: V(272), lang: "en", title: ROOM, ...(kind === "off" ? {} : { zone_title: ROOM }),
@@ -267,7 +281,9 @@
       pageSection(card("photo-frame-card", { entity: "image.photo", fade: 0, fit: "contain", blur_background: false, path_entity: "input_text.photo",
         index: "/components/ramka/cards/testing/zone-photos-index.json" }));
     } else if (page === "now-playing" || page === "music") {
-      flex = card("now-playing-card", { entity: "media_player.living_room", wave: true, height: V(272) });
+      // The source row (quality and source, bottom right) with a notice; without one, none.
+      flex = card("now-playing-card", { entity: "media_player.living_room", wave: true, height: V(272),
+        ...(kind === "none" ? {} : { source: "sensor.amp_source", quality: "sensor.amp_quality" }) });
       pageSection(flex);
       pageSection(row(card("clock-weather-card", { weather: "weather.home" }, "248px"), stand("248px", "mains-card")));
     } else if (page === "calendar") {
@@ -277,11 +293,12 @@
     }
     if (page === "music") {
       const { HiFiContextView } = await import("../lib/hifisync-context.js");
+      const MEDALLION = '<svg viewBox="0 0 46 46" width="46" height="46"><circle cx="23" cy="23" r="21" fill="none" stroke="#efad7a" stroke-width="3"/></svg>';
       music = document.createElement("div");
       music.setAttribute("data-ramka-hifisync", "");
       Object.assign(music.style, { position: "fixed", inset: "0", zIndex: String(LAYERS.music) });
       document.body.append(music);
-      new HiFiContextView(music, () => ({ update() {} }), {}).show({ page: "system", parts: [], locale: "en", name: "Living room", focus: null, stale: false });
+      new HiFiContextView(music, () => ({ update() {} }), {}, { medallion: MEDALLION }).show({ page: "system", parts: [], locale: "en", name: "Living room", focus: null, stale: false });
     }
 
     const feed = () => { for (const c of cards) c.hass = makeHass(); };
@@ -388,7 +405,7 @@
       const titleEl = document.querySelector("[data-ramka-zone-title]");
       const title = shown(titleEl) ? titleEl.textContent : null;
       const dateEl = titled?.shadowRoot?.querySelector(".date");
-      const wantTitle = !zoned ? null : { climate: dateEl?.textContent || "(the date)", air: ROOM, plants: "Plants" }[page] ?? null;
+      const wantTitle = !zoned || covered ? null : { climate: dateEl?.textContent || "(the date)", air: ROOM, plants: "Plants" }[page] ?? null;
       const titleOk = page === "plants" && wantTitle ? title?.startsWith(crowded ? "Plants of the whole house" : "Plants · ") : title === wantTitle;
       if (!titleOk) out.push(`the zone's title is ${JSON.stringify(title)}, not ${JSON.stringify(wantTitle)}`);
       const t = title ? titleEl.getBoundingClientRect() : null;
@@ -401,7 +418,8 @@
       // The pill.
       const top = document.querySelector('[data-ramka-notices="top"]')?.shadowRoot;
       const pill = top?.querySelector(".pill"), face = top?.querySelector(".pill .face");
-      const withPill = zoned && hub && arriving.length > 0;
+      const withPill = zoned && hub && arriving.length > 0 && !covered;
+      if (covered && !shown(top?.querySelector(".banner"))) out.push("no notice banner");
       if (withPill !== shown(pill)) out.push(withPill ? "no pill" : "a pill shows");
       const p = shown(face) ? face.getBoundingClientRect() : null;
       if (p) {
@@ -416,15 +434,20 @@
 
       // The weather banner: after the title in the zone's left half, at least its icon; neither dropped.
       const wb = weatherCard.layer?.querySelector(".banner");
-      if (crowded && zoned) {
+      if (covered) {
+        if (shown(wb)) out.push("the weather banner shows under the notice banner");
+      } else if (crowded && zoned) {
         if (!shown(wb)) out.push("no weather banner");
         else {
           const w = wb.getBoundingClientRect();
           if (Math.abs(w.top - (zone.top + 4)) > 0.5 || Math.abs(w.height - 40) > 0.5 || w.right > half - 16 + 0.5 || w.left < zone.left + 16 - 0.5)
             out.push(`the weather banner at ${fmt(w)}, not 40 px high 4 px into the zone's left half`);
           if (w.width < 60) out.push(`the weather banner is ${Math.round(w.width)} px wide, less than its icon`);
-          if (!t) out.push("the title gave way to the weather banner");
-          else {
+          // The warning outranks the title: at least 150 px of its text with the longest title.
+          const said = wb.querySelector("span").getBoundingClientRect().width;
+          if (kind === "weather" && said < 150) out.push(`the weather banner keeps ${Math.round(said)} px of text, less than 150`);
+          if (!t && !music) out.push("the title gave way to the weather banner");
+          else if (t) {
             if (overlap(t, w) || w.left < t.right + 15.5) out.push(`the zone's title and the weather banner meet (${fmt(t)} and ${fmt(w)})`);
           }
           if (p && overlap(w, p)) out.push("the weather banner and the pill overlap");
@@ -451,8 +474,48 @@
           if (overlap(rects[a], rects[b])) out.push(`the player's ${a} and ${b} overlap (${fmt(rects[a])} and ${fmt(rects[b])})`);
         }
         if (!(pick(".title")?.textContent || "").trim()) out.push("no track title");
+        // The last row keeps the card's side padding below it, with the source row and without.
+        const haCard = sr.querySelector("ha-card"), side = parseFloat(getComputedStyle(haCard).paddingLeft);
+        const meta = pick(".meta"), withSource = !!meta.textContent.trim();
+        if (withSource !== (kind !== "none")) out.push(`the source row ${withSource ? "shows" : "is missing"}`);
+        const last = (withSource ? meta : pick(".bottom")).getBoundingClientRect();
+        if (cardBox.bottom - last.bottom < side - 0.5) out.push(`the player's last row ends ${Math.round(cardBox.bottom - last.bottom)} px above the card's bottom, less than its side padding ${Math.round(side)}`);
+        np.dataset.gap = `${Math.round(cardBox.bottom - last.bottom)}/${Math.round(side)}`;
       }
 
+      // Climate: the rooms' smallest text stays readable on the landscape tablets (12 px; 1100x720 the least).
+      if (page === "climate" && zoned) {
+        const texts = [...flex.firstChild.shadowRoot.querySelectorAll(".name, .temp, .hum")].filter((el) => el.textContent.trim());
+        if (texts.length < 21) out.push(`the rooms card shows ${texts.length} texts, not 21`);
+        const least = Math.min(...texts.map((el) => parseFloat(getComputedStyle(el).fontSize)));
+        // The wall tablets' landscape sizes (a portrait window caps the type by its width, as before).
+        if (W >= 1100 && W > H && least < 12 - 0.05) out.push(`the rooms card's smallest text is ${least.toFixed(1)} px, below 12`);
+        flex.firstChild.dataset.least = least.toFixed(1);
+      }
+      // The HiFiSync view: with the zone its page name follows the brand in the left half and never moves
+      // with the pill; the weather banner keeps clear of the logo, the name and the page name.
+      if (music && zoned) {
+        const sr = music.shadowRoot, label = sr.querySelector("header .page");
+        const l = label.getBoundingClientRect();
+        if (!music.hasAttribute("data-zone")) out.push("the HiFiSync view has no data-zone");
+        if (!(l.width > 0) || l.right > half - 16 + 0.5) out.push(`the HiFiSync page name outside the zone's left half (${fmt(l)})`);
+        const brand = sr.querySelector("header strong").getBoundingClientRect();
+        if (l.left < brand.right) out.push("the HiFiSync page name is not after the product name");
+        const topLayer = document.querySelector('[data-ramka-notices="top"]');
+        if (topLayer) {
+          const was = topLayer.style.display;
+          topLayer.style.display = "none";
+          const bare = label.getBoundingClientRect();
+          topLayer.style.display = was;
+          if (["left", "top", "right", "bottom"].some((k) => Math.abs(bare[k] - l[k]) > 0.5)) out.push(`the HiFiSync page name moves with the pill (${fmt(l)} with it, ${fmt(bare)} without)`);
+        }
+        music.dataset.label = fmt(l);
+        if (shown(wb)) {
+          const w = wb.getBoundingClientRect();
+          for (const [name, el] of [["logo", sr.querySelector(".medallion")], ["name", sr.querySelector("header strong")], ["page name", label]])
+            if (overlap(w, el.getBoundingClientRect())) out.push(`the weather banner lies on the HiFiSync ${name} (${fmt(w)} and ${fmt(el.getBoundingClientRect())})`);
+        } else if (kind === "weather") out.push("no weather banner on the HiFiSync view");
+      }
       // The HiFiSync view keeps its header; its labels stay clear of the pill.
       if (music && p) {
         for (const el of music.shadowRoot.querySelectorAll("header .page, header .brand")) {
@@ -462,7 +525,7 @@
       }
       let meta = document.querySelector('meta[name="ramka-zone"]');
       if (!meta) { meta = Object.assign(document.createElement("meta"), { name: "ramka-zone" }); document.head.append(meta); }
-      meta.content = JSON.stringify({ zone: prop || null, box: fmt(zone), title, firstTop: firstTop == null ? null : Math.round(firstTop), docH,
+      meta.content = JSON.stringify({ zone: prop || null, box: fmt(zone), title, least: flex?.firstChild?.dataset?.least, label: music?.dataset?.label, gap: flex?.firstChild?.dataset?.gap, firstTop: firstTop == null ? null : Math.round(firstTop), docH,
         boxes: list.map((b) => `${b.label} ${Math.round(b.top)}..${Math.round(b.bottom)}`) });
       return [...window.__errors, ...out];
     };

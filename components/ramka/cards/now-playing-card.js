@@ -237,8 +237,8 @@ class NowPlayingCard extends HTMLElement {
       <style>
         /* Every size is a share of the card's own height (cqh), so the card fits whatever box
            the sections grid gives it: 6 rows on the tablet, more or less elsewhere. Widths that
-           do not fit end in an ellipsis. */
-        ha-card { height: 100%; box-sizing: border-box; padding: 4cqh 2.5cqw; overflow: hidden;
+           do not fit end in an ellipsis. Below the last row as much room as at the sides. */
+        ha-card { height: 100%; box-sizing: border-box; padding: 4cqh 2.5cqw max(4cqh, 2.5cqw); overflow: hidden;
                   container-type: size; }
         :host { display: block; height: 100%; container-type: size; }
         .row { display: flex; height: 100%; gap: 2.5cqw; align-items: stretch; }
@@ -268,7 +268,9 @@ class NowPlayingCard extends HTMLElement {
         .vol .vpct { white-space: nowrap; }
         .meta { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
                 font-size: 5.8cqh; margin-top: 0.5cqh; display: flex; justify-content: flex-end; align-items: center; gap: 1.2cqw; }
-        .eq { flex: none; height: 14cqh; margin: 1cqh 0; display: none; overflow: hidden; }
+        /* The wave gives way first when the rows need more height than the card has (a font with
+           taller lines), so the last row never runs into the bottom padding. */
+        .eq { flex: 0 1 14cqh; min-height: 0; margin: 1cqh 0; display: none; overflow: hidden; }
         .eq canvas { width: 100%; height: 100%; display: block; }
         .debug { position: absolute; left: 1cqw; bottom: 0.5cqh; font-size: 11px; opacity: 0.6;
                  font-family: monospace; display: none; }

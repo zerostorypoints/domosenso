@@ -47,7 +47,7 @@
 import {weatherStatus, allHold, inModes, WARNING} from './lib/weather-warnings.js';
 import {weatherPlace} from './lib/notices.js';
 import {classicCtx, syncStrings} from './lib/notices-classic.js';
-import {ZONE_EVENT, ZONE_TOP, ZONE_GAP, BANNER_MIN, TITLE_END, zoneOn, holdZoneLeft} from './lib/ramka-zone.js';
+import {ZONE_EVENT, ZONE_TOP, ZONE_GAP, BANNER_MIN, TITLE_END, zoneOn, zoneCovered, holdZoneLeft} from './lib/ramka-zone.js';
 
 // "legacy" without the hub key or outside hub mode; else the notices' place for the weather: "beside" or "replaced".
 function placeOf(hass, config) {
@@ -200,6 +200,8 @@ class WeatherBannerCard extends HTMLElement {
     const host = this._root.host;
     const zone = host !== this && zoneOn();
     host.toggleAttribute('data-zone', zone);
+    // Hidden while the notice banner covers the zone; it keeps its place in the left half meanwhile.
+    host.style.visibility = zone && zoneCovered() ? 'hidden' : '';
     // In the zone: 4 px below the zone's top edge, after the zone's title (lib/ramka-zone.js).
     host.style.top = zone ? `calc(${ZONE_TOP} + ${bannerTop(this._hass, this._config)}px)` : `${bannerTop(this._hass, this._config)}px`;
     const style = styleOf(this._hass, this._config);

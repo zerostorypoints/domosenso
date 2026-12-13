@@ -65,11 +65,14 @@ export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "
 // The classic Ramka's ambient top zone (SPEC-080): every ambient screen without a notice, with one, with
 // the longest; without the hub and with the legacy weather banner on two screens; the calendar and the
 // controls (no zone); a dashboard whose gestures card has no `zone` (as before); Home Assistant's header and a
-// docked sidebar shown (`header`: the title, the weather banner and the pill in the zone below the header).
+// docked sidebar shown (`header`: the title, the weather banner and the pill in the zone below the header;
+// `header-banner`: a notice banner up, the title and the weather banner hidden under it); the HiFiSync view
+// with the weather banner (`music-weather`).
 export const ZONE_PAGES = ["climate", "air", "plants", "status", "photos", "now-playing", "music"];
 export const ZONE_KINDS = ["none", "one", "long"];
 export const ZONE_EXTRA = [["climate", "legacy"], ["plants", "legacy"], ["air", "weather"], ["plants", "weather"],
-  ["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["air", "header"], ["plants", "header"]];
+  ["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["air", "header"], ["plants", "header"],
+  ["music", "weather"], ["air", "header-banner"]];
 // The viewport turns or resizes with the longest pill up: the zone and the flexible card follow.
 export const ZONE_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
 export const ZONE_RESIZE_PAGES = ["climate", "air", "plants", "music"];

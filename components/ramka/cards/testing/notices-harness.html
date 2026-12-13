@@ -291,12 +291,10 @@
     const timerVeil = timerLayer?.shadowRoot?.querySelector(".veil");
     const music = document.querySelector("[data-ramka-hifisync]"), shield = document.querySelector("[data-ramka-shield]");
     const clock = page.querySelector(".clock"), title = page.querySelector(".title");
-    // The zone's left half is one row, as corner-taps-card lays it out: the title, kept short enough for the
-    // weather banner while the banner holds the half, and its right edge put where the banner starts.
-    if (mode === "ambient") {
-      title.style.maxWidth = zoneLeftHeld() ? "calc(50vw - 112px)" : "calc(50vw - 32px)";
-      document.documentElement.style.setProperty("--ramka-zone-title-end", `${Math.ceil(title.getBoundingClientRect().right)}px`);
-    }
+    // The title and the weather banner in one row are corner-taps-card's (zone-pages-harness.html checks them
+    // with the real card, `weather` and `header`): this stand-in title is left out while the banner holds the
+    // left half, so the banner starts at the zone's left edge here.
+    title.style.display = zoneLeftHeld() ? "none" : "";
     const pillFace = inLayer("top", ".pill .face");
     const mid = [W / 2, H / 2];
     const isCentre = state.startsWith("centre");
@@ -411,8 +409,6 @@
       if (shown(weatherBanner) && Math.abs(weatherBanner.getBoundingClientRect().height - 40) > 0.5) out.push(`the weather banner is ${Math.round(weatherBanner.getBoundingClientRect().height)} px high, not 40`);
       if (!zoneLeftHeld()) out.push("the weather banner does not hold the zone's left half");
       apart("the pill and the weather banner", pill, weatherBanner);
-      apart("the zone's title and the weather banner", title, weatherBanner);
-      if (!shown(title)) out.push("the zone's title gave way to the weather banner");
       // Both at their longest (each at most half the screen less 32 px): still apart, at least 16 px
       // between them, the pill grown leftwards from 16 px off the right edge. The texts are put back
       // for the screenshot.
@@ -432,8 +428,9 @@
     } else if (state === "beside-banner") {
       top("the top layer's banner", banner);
       hidden(".pill", pill);
-      // The notice banner (full width at the top) covers the zone and the weather banner in it.
-      over("the notice banner over the weather banner", banner, weatherBanner);
+      // The notice banner (full width at the top) covers the zone; the weather banner in it is hidden while it
+      // shows (outside kiosk mode the banner would not reach it).
+      hidden("the weather banner under the notice banner", weatherBanner);
     } else if (state === "beside-controls") {
       // The pill is the ambient pages', the two buttons the controls': at the top right they never meet.
       hidden(".pill on the controls", pill);

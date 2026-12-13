@@ -4565,7 +4565,10 @@ def ramka_screens(dashboard) -> dict[str, list]:
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
     layer contained instead of switched by show_when, and no live rotation for air or status details."""
-    text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(f"{VIEWPORT} - {ZONE}", f"{height}px")
+    text = json.dumps({k: v for k, v in section.items() if k != "visibility"})
+    # Climate shares the zone between its rooms and its charts, half each.
+    text = text.replace(f"{VIEWPORT} - {ZONE} / 2", f"{height}px").replace(f"248px - {ZONE} / 2", "248px")
+    text = text.replace(f"{VIEWPORT} - {ZONE}", f"{height}px")
     section = json.loads(text.replace(VIEWPORT, f"{height}px"))
     for card in section["cards"]:
         # The ambient top zone (SPEC-080) is the dashboard's: the preview's frames have none.
@@ -6065,17 +6068,25 @@ def test_ambient_screens_give_the_zone_its_height_and_the_calendar_keeps_its_own
     absent otherwise); the calendar, whose mode has no zone, keeps its height."""
     screens = ramka_screens(demo["dashboard.en.yaml"])
     flexible = {
-        "music": ("now-playing-card", "272px"), "climate": ("rooms-card", "464px"), "air": ("air-card", "272px"),
+        "music": ("now-playing-card", "272px"), "air": ("air-card", "272px"),
         "plants": ("plants-card", "16px"), "status": ("status-card", "16px"),
     }
     for screen, (kind, rest) in flexible.items():
         heights = [c["height"] for s in screens[screen] for c in cards_of(s, kind)]
         assert heights == [f"calc({VIEWPORT} - {ZONE} - {rest})"], screen
+    # Climate shares it: the rooms and the two charts each give up half (24 px), the clock keeps its rows.
+    [rooms] = [c for s in screens["climate"] for c in cards_of(s, "rooms-card")]
+    assert rooms["height"] == f"calc({VIEWPORT} - {ZONE} / 2 - 464px)"
+    charts = [c for s in screens["climate"] for c in cards_of(s, "line-style-card")]
+    assert [c["height"] for c in charts] == [f"calc(248px - {ZONE} / 2)"] * 2
+    assert all(c["grid_options"] == {"columns": 18, "rows": "auto"} and c["card"]["grid_options"]["rows"] == 4 for c in charts)
+    [clock] = [c for s in screens["climate"] for c in cards_of(s, "clock-weather-card")]
+    assert clock["grid_options"]["rows"] == 3 and "height" not in clock
     [agenda] = [c for s in screens["calendar"] for c in cards_of(s, "agenda-card")]
     assert agenda["height"] == f"calc({VIEWPORT} - 16px)"
     # Every other height on the dashboard is the calendar's or an ambient screen's flexible card.
     text = json.dumps(demo["dashboard.en.yaml"])
-    assert text.count(ZONE) == len(flexible)
+    assert text.count(ZONE) == len(flexible) + 3
 
 
 def test_the_gestures_card_makes_the_zone_while_the_mode_is_ambient(demo):

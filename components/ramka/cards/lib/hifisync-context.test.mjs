@@ -125,3 +125,23 @@ test('the header leaves the notice pill its corner, and is unchanged without one
   assert.ok(css.includes('header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: clamp(12px, 2.7vh, 28px) clamp(17px, 4vw, 56px); color: var(--muted);'), 'the shared rule as before');
   assert.ok(css.includes('header { border-bottom: 1px solid var(--line); padding-right: max(clamp(17px, 4vw, 56px), var(--ramka-notice-pill-w, 0px)); }'));
 });
+
+// NG and a classic dashboard without the zone: the header renders exactly as before the zone. The group
+// is no box (display: contents) and the order keeps brand, stale, page from left to right; every rule the
+// zone adds is under :host([data-zone]), which only the classic page's own window sets.
+test('without the zone the header is as before: the group is no box, the order as before', () => {
+  const window = new Window();
+  const element = window.document.createElement('section');
+  window.document.body.append(element);
+  const view = new HiFiContextView(element, () => ({update() {}}), {});
+  view.show({page: 'system', parts: [], locale: 'en', name: 'Room', focus: null, stale: true});
+  const css = element.shadowRoot.querySelector('style').textContent.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+  assert.equal(element.hasAttribute('data-zone'), false);
+  for (const rule of ['.group { display: contents; }', '.sep { display: none; }', '.stale { order: 1; }', '.page { order: 2; }']) assert.ok(css.includes(rule), rule);
+  const zoneRules = css.split('}').map((r) => r.trim()).filter((r) => /zone/.test(r.split('{')[0]));
+  assert.ok(zoneRules.length >= 6);
+  for (const r of zoneRules) assert.ok(r.startsWith(':host([data-zone]'), r);
+  const header = element.shadowRoot.querySelector('header');
+  assert.equal(header.querySelector('.page').textContent, 'System');
+  assert.equal(header.querySelector('.stale').hidden, false);
+});

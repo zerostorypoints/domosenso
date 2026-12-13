@@ -73,7 +73,7 @@
 // sent the controls back to ambient). The handlers now work through the instance that
 // Home Assistant still feeds with hass; an orphan gets no hass and drops out by itself.
 
-import { ZONE_EVENT, ZONE_H, ZONE_TOP, ZONE_LEFT, ZONE_HALF, ZONE_HALF_SHARED, TITLE_END, setZone, placeZone, zoneOn, zoneTitle,
+import { ZONE_EVENT, ZONE_H, ZONE_TOP, ZONE_LEFT, ZONE_HALF, ZONE_HALF_SHARED, setZone, placeZone, reportLeftEnd, zoneOn, zoneCovered, zoneTitle,
   zoneLeftHeld } from "./lib/ramka-zone.js";
 
 function cornerTapsPage() {
@@ -98,7 +98,8 @@ function onBoard(page) {
 function drawTitle(page) {
   const el = page.title;
   if (!el) return;
-  const text = zoneOn() ? zoneTitle() : null;
+  // Hidden while the notice banner covers the zone (outside kiosk mode it would show below it).
+  const text = zoneOn() && !zoneCovered() ? zoneTitle() : null;
   if (text !== page.titleText) {
     page.titleText = text;
     el.textContent = text ?? "";
@@ -108,16 +109,15 @@ function drawTitle(page) {
   measureTitle(page);
 }
 
-// The title's right edge: read when the title or the zone's box changed (and by a ResizeObserver on the
-// title when its width changes: the font arrives, the text), never on a hass update.
-function measureTitle(page) {
+// The title's right edge: read when the title, its maximum width or the zone's box changed, and by the
+// ResizeObserver on the title when its width changes (the font arrives); never on a hass update.
+function measureTitle(page, resized = false) {
   const el = page.title, style = document.documentElement.style;
   const box = ["x", "y", "w"].map((k) => style.getPropertyValue(`--ramka-zone-${k}`)).join();
-  const key = `${page.titleText}|${el.style.maxWidth}|${box}|${el.offsetWidth ?? ""}`;
-  if (key === page.titleKey) return;
+  const key = `${page.titleText}|${el.style.maxWidth}|${box}`;
+  if (key === page.titleKey && !resized) return;
   page.titleKey = key;
-  if (page.titleText && zoneOn()) style.setProperty(TITLE_END, `${Math.ceil(el.getBoundingClientRect().right)}px`);
-  else style.removeProperty(TITLE_END);
+  reportLeftEnd(page, page.titleText && zoneOn() ? el.getBoundingClientRect().right : null);
 }
 
 // The page-level title element, made by the first instance with `zone`.
@@ -133,7 +133,7 @@ function ensureTitle(page) {
   document.body.appendChild(el);
   page.title = el;
   window.addEventListener(ZONE_EVENT, () => drawTitle(page));
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => measureTitle(page)).observe(el);
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => measureTitle(page, true)).observe(el);
 }
 
 // The view's box on the page (Home Assistant's header and a docked sidebar move it outside kiosk mode):
@@ -328,6 +328,9 @@ class CornerTapsCard extends HTMLElement {
         page.card._syncMusic();
         page.card._syncZone();
       }
+      // Home Assistant's header can appear or go with a navigation (kiosk mode by a URL parameter) and move
+      // the view only vertically, which its ResizeObserver does not see.
+      placeView(page);
     };
     window.addEventListener("location-changed", sync);
     window.addEventListener("popstate", sync);

@@ -18,9 +18,12 @@
 //                         themselves with these (ZONE_TOP, ZONE_LEFT, ZONE_RIGHT, ZONE_HALF); absent, they
 //                         fall back to the page's corners, as before the zone.
 //   the left half         one row: the title first, then the weather banner in what is left of the half.
-//                         The banner holds the left half (holdZoneLeft) while it shows; the title then keeps
-//                         BANNER_MIN px and a gap free for it, and its right edge is put on the document root
+//                         The banner holds the left half (holdZoneLeft) while it shows; the title is then
+//                         capped at TITLE_SHARE (40 %) of the half and the banner gets the rest; its right edge is put on the document root
 //                         as --ramka-zone-title-end, where the banner starts. Neither is ever dropped.
+//                         Whatever else lies in the left half (the HiFiSync view's "HiFiSync · page" group)
+//                         reports its right edge the same way (reportLeftEnd); the banner starts after the
+//                         furthest one.
 //
 // Every change is announced on window as ZONE_EVENT. The state is the window's, so every copy of this
 // module on the page shares it.
@@ -31,6 +34,11 @@
 //   zoneTitle() -> string | null
 //   holdZoneLeft(owner, on), zoneLeftHeld() -> boolean
 //   placeZone(rect | null)            the view's box (x, y, w, r), or null to clear it
+//   coverZone(owner, on), zoneCovered() -> boolean
+//                                     the notice banner covers the zone while it shows (notices-card): the
+//                                     title and the weather banner hide under it, in and out of kiosk mode
+//   reportLeftEnd(owner, px | null)   a left-half occupant's right edge; --ramka-zone-title-end is the
+//                                     furthest reported while the zone exists
 //   watchZoneTitle(host, text, box) -> {start(), stop(), update()}
 //                                     for a card: while the zone exists `host` carries data-zone (its CSS
 //                                     hides the row the title replaces) and, while the card also shows (it
@@ -48,13 +56,15 @@ export const ZONE_TOP = "var(--ramka-zone-y, 0px)";
 export const ZONE_LEFT = `calc(var(--ramka-zone-x, 0px) + ${ZONE_GAP}px)`;
 export const ZONE_RIGHT = `calc(var(--ramka-zone-r, 0px) + ${ZONE_GAP}px)`;
 export const ZONE_HALF = `calc(var(--ramka-zone-w, 100vw) / 2 - ${2 * ZONE_GAP}px)`;
-// The title while the weather banner shares the half: the banner's least width and the gap kept free.
-export const ZONE_HALF_SHARED = `calc(var(--ramka-zone-w, 100vw) / 2 - ${3 * ZONE_GAP + BANNER_MIN}px)`;
+// The title while the weather banner shares the half: 40 % of the half; the warning, which outranks the
+// decorative title, gets the rest.
+export const TITLE_SHARE = 0.4;
+export const ZONE_HALF_SHARED = `calc((var(--ramka-zone-w, 100vw) / 2 - ${2 * ZONE_GAP}px) * ${TITLE_SHARE})`;
 export const TITLE_END = "--ramka-zone-title-end";
 const BOX = ["--ramka-zone-x", "--ramka-zone-y", "--ramka-zone-w", "--ramka-zone-r"];
 const SHARED = Symbol.for("domosenso-ramka-zone-title");
 
-const state = () => (window.__ramkaZone ??= { titles: new Map(), seq: 0, left: new Set() });
+const state = () => (window.__ramkaZone ??= { titles: new Map(), seq: 0, left: new Set(), ends: new Map(), covers: new Set() });
 const announce = () => window.dispatchEvent(new Event(ZONE_EVENT));
 
 export function zoneOn() {
@@ -68,6 +78,7 @@ export function setZone(on) {
   else {
     style.removeProperty(ZONE_PROP);
     for (const p of [...BOX, TITLE_END]) style.removeProperty(p);
+    (state().ends ??= new Map()).clear();
   }
   announce();
   return true;
@@ -86,6 +97,17 @@ export function placeZone(rect) {
   });
   if (changed) announce();
   return changed;
+}
+
+export function reportLeftEnd(owner, px) {
+  const ends = (state().ends ??= new Map());
+  if (px == null || !zoneOn()) ends.delete(owner);
+  else ends.set(owner, Math.ceil(px));
+  const style = document.documentElement.style;
+  const v = ends.size ? `${Math.max(...ends.values())}px` : "";
+  if (style.getPropertyValue(TITLE_END) === v) return;
+  if (v) style.setProperty(TITLE_END, v);
+  else style.removeProperty(TITLE_END);
 }
 
 function current() {
@@ -114,6 +136,18 @@ export function holdZoneLeft(owner, on) {
   if (on) left.add(owner);
   else left.delete(owner);
   announce();
+}
+
+export function coverZone(owner, on) {
+  const covers = (state().covers ??= new Set());
+  if (on === covers.has(owner)) return;
+  if (on) covers.add(owner);
+  else covers.delete(owner);
+  announce();
+}
+
+export function zoneCovered() {
+  return (state().covers ??= new Set()).size > 0;
 }
 
 export function zoneLeftHeld() {

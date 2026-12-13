@@ -511,6 +511,11 @@ test("acknowledged, it gives way to the banner and the sound stops", async () =>
   assert.deepEqual([card.alarm.querySelector(".veil").hidden, card.top.querySelector(".banner").hidden], [true, false]);
   assert.ok(sound.stopped >= 1);
   assert.deepEqual(card.top.querySelector(".banner .title").textContent, "Smoke in the hall");
+  // The banner covers the zone: the title and the weather banner hide under it (lib/ramka-zone.js).
+  const { zoneCovered } = await import("./lib/ramka-zone.js");
+  assert.equal(zoneCovered(), true);
+  card.hass = hass({ notices: [] });
+  assert.equal(zoneCovered(), false, "uncovered when the banner goes");
 });
 test("locked sound says so; a touch of the full screen unlocks and plays", async () => {
   await loaded();

@@ -245,8 +245,9 @@ views:
       # ---- Climate: ambient, music view off, page "climate" ----------------------------------
       # Clock, current weather and a four-day forecast on top; the rooms in large type in the
       # middle (height from the screen); temperature and humidity of every room as 7-day charts at
-      # the bottom. 48 + 8 + 184 + 8 + rooms + 8 + 248 + 8 = 100dvh less the header, if shown (48: the
-      # ambient top zone, SPEC-080).
+      # the bottom. 48 + 8 + 184 + 8 + rooms + 8 + charts + 8 = 100dvh less the header, if shown (48: the
+      # ambient top zone, SPEC-080, shared: the rooms and the charts each give up 24 px, so the charts
+      # are 224 px and the clock keeps its 184).
       - type: grid
         column_span: 3
         visibility: &climate
@@ -281,7 +282,7 @@ views:
           # colours on, the values take their comfort ranges' colours (within: the neutral colour) and
           # an Air quality widget the Air page's limits and colours, so both views agree.
           - type: custom:rooms-card
-            height: calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - var(--ramka-zone-h, 0px) - 464px)
+            height: calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)) - var(--ramka-zone-h, 0px) / 2 - 464px)
             columns: 5
             entity: sensor.ramka_climate_rooms
             slots: input_number.ramka_climate_slots
@@ -341,9 +342,12 @@ views:
               slots: input_number.ramka_climate_slots
               key: extra
               after: [{entity: sensor.outside_humidity, name: "Na zewnątrz"}]
-            grid_options: {columns: 18, rows: 4}
+            # 248 px (4 rows) less half the zone; the chart fills it (its own rows: below).
+            height: calc(248px - var(--ramka-zone-h, 0px) / 2)
+            grid_options: {columns: 18, rows: auto}
             card:
               type: statistics-graph
+              grid_options: {columns: full, rows: 4}
               entities:
                 - entity: sensor.living_room_humidity
                   name: "Living room"
@@ -377,9 +381,12 @@ views:
               slots: input_number.ramka_climate_slots
               key: main
               after: [{entity: sensor.outside_temperature, name: "Na zewnątrz"}]
-            grid_options: {columns: 18, rows: 4}
+            # 248 px (4 rows) less half the zone; the chart fills it (its own rows: below).
+            height: calc(248px - var(--ramka-zone-h, 0px) / 2)
+            grid_options: {columns: 18, rows: auto}
             card:
               type: statistics-graph
+              grid_options: {columns: full, rows: 4}
               entities:
                 - entity: sensor.living_room_temperature
                   name: "Living room"

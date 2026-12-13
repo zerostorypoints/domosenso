@@ -129,3 +129,33 @@ test("placeZone: the view's box on the root, announced once per change, cleared 
     assert.deepEqual(["x", "y", "w", "r", "title-end"].map((k) => root.getPropertyValue(`--ramka-zone-${k}`)), ["", "", "", "", ""]);
   } finally { window.removeEventListener(ZONE_EVENT, count); setZone(false); }
 });
+
+test("reportLeftEnd: the furthest occupant of the left half, only while the zone exists; coverZone", async () => {
+  const { setZone, reportLeftEnd, coverZone, zoneCovered, ZONE_EVENT } = await import("./ramka-zone.js");
+  const root = document.documentElement.style;
+  const title = {}, hifi = {};
+  setZone(false);
+  reportLeftEnd(title, 300);
+  assert.equal(root.getPropertyValue("--ramka-zone-title-end"), "", "no zone: nothing");
+  setZone(true);
+  try {
+    reportLeftEnd(title, 299.2);
+    reportLeftEnd(hifi, 250);
+    assert.equal(root.getPropertyValue("--ramka-zone-title-end"), "300px");
+    reportLeftEnd(title, null);
+    assert.equal(root.getPropertyValue("--ramka-zone-title-end"), "250px");
+    let events = 0;
+    const count = () => events++;
+    window.addEventListener(ZONE_EVENT, count);
+    coverZone(title, true);
+    coverZone(title, true);
+    assert.deepEqual([zoneCovered(), events], [true, 1]);
+    coverZone(title, false);
+    assert.deepEqual([zoneCovered(), events], [false, 2]);
+    window.removeEventListener(ZONE_EVENT, count);
+    setZone(false);
+    assert.equal(root.getPropertyValue("--ramka-zone-title-end"), "");
+    setZone(true);
+    assert.equal(root.getPropertyValue("--ramka-zone-title-end"), "", "the reports went with the zone");
+  } finally { setZone(false); }
+});

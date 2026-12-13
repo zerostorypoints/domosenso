@@ -436,11 +436,11 @@ test("the quiet title: top left of the zone, one line, not interactive; the last
   assert.equal(el.textContent, "Sunday 13 December <b>x</b>", "text, never markup");
   assert.equal(el.style.display, "block");
   assert.equal(document.documentElement.style.getPropertyValue("--ramka-zone-title-end"), "220px", "where the weather banner starts");
-  // The weather banner shares the left half: the title stays and keeps the banner's least width free.
+  // The weather banner shares the left half: the title stays, capped at 40 % of the half.
   const banner = {};
   holdZoneLeft(banner, true);
   assert.equal(el.style.display, "block");
-  assert.equal(el.style.maxWidth, "calc(var(--ramka-zone-w, 100vw) / 2 - 112px)");
+  assert.equal(el.style.maxWidth, "calc((var(--ramka-zone-w, 100vw) / 2 - 32px) * 0.4)");
   holdZoneLeft(banner, false);
   assert.equal(el.style.maxWidth, "calc(var(--ramka-zone-w, 100vw) / 2 - 32px)");
   // The text is written only when it changes.
@@ -452,6 +452,13 @@ test("the quiet title: top left of the zone, one line, not interactive; the last
   window.dispatchEvent(new Event("domosenso-ramka-zone"));
   assert.equal(writes, 0, "no rewrite of the same text");
   delete el.textContent;
+  // A notice banner covers the zone: the title hides under it, and comes back after.
+  const { coverZone } = await import("./lib/ramka-zone.js");
+  const notices = {};
+  coverZone(notices, true);
+  assert.equal(el.style.display, "none", "hidden while the notice banner shows");
+  coverZone(notices, false);
+  assert.equal(el.style.display, "block");
   // No zone (the controls): no title, no title edge.
   hass.states[MODE] = { state: "controls" };
   card.hass = { ...hass };
@@ -469,8 +476,22 @@ test("the zone's box: measured from the view when the zone turns on and on resiz
     assert.deepEqual(["x", "y", "w"].map((k) => root.getPropertyValue(`--ramka-zone-${k}`)), ["256px", "56px", "844px"]);
     let reads = 0;
     view.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 1100, bottom: 720, width: 1100, height: 720 }; };
-    card.hass = { ...hass };
+    // The title too: neither its width nor its box is read per hass update (its ResizeObserver does that).
+    const { publishZoneTitle } = await import("./lib/ramka-zone.js");
+    const owner = {};
+    publishZoneTitle("Kitchen", owner);
+    const el = titleEl();
+    el.getBoundingClientRect = () => { reads++; return { left: 272, right: 400, top: 56, bottom: 104, width: 128, height: 48 }; };
+    Object.defineProperty(el, "offsetWidth", { configurable: true, get: () => { reads++; return 128; } });
+    for (let i = 0; i < 5; i++) card.hass = { ...hass };
     assert.equal(reads, 0, "a hass update reads no layout");
+    publishZoneTitle(null, owner);
+    reads = 0;
+    // A navigation can move the view only vertically (Home Assistant's header appears): placed again.
+    view.getBoundingClientRect = () => ({ left: 256, top: 0, right: 1100, bottom: 720, width: 844, height: 720 });
+    window.dispatchEvent(new Event("location-changed"));
+    assert.equal(root.getPropertyValue("--ramka-zone-y"), "0px", "re-measured on location-changed");
+    view.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 1100, bottom: 720, width: 1100, height: 720 }; };
     window.dispatchEvent(new Event("resize"));
     assert.equal(root.getPropertyValue("--ramka-zone-x"), "0px");
     hass.states[MODE] = { state: "controls" };
