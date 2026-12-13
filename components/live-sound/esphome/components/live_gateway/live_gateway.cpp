@@ -32,7 +32,9 @@ void LiveGateway::setup() {
   // secondary console is off (ESPHome's default without a USB logger), so no text mixes in.
   usb_serial_jtag_driver_config_t config{};
   config.tx_buffer_size = USB_TX_BUFFER;
-  config.rx_buffer_size = 64;  // nothing is read; the driver wants a buffer
+  // Nothing is read, but IDF 5.5's driver refuses an RX buffer of 64 bytes or less
+  // ("should larger than 64", ESP_ERR_INVALID_ARG): the component then failed at boot.
+  config.rx_buffer_size = 128;
   const esp_err_t err = usb_serial_jtag_driver_install(&config);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "USB-Serial-JTAG driver install failed: %s", esp_err_to_name(err));
