@@ -103,3 +103,18 @@ test("an IndexedDB open that never answers is a no-op store within about 1 s", a
     assert.ok(room.modes.length > 0);
   } finally { globalThis.indexedDB = prev; }
 });
+
+test("an AbortSignal aborts a load: it rejects with AbortError and its worker is terminated", async () => {
+  const hold = [];
+  let terminated = 0;
+  const loader = createModesLoader({ worker: () => ({ ...fakeWorker({ hold }), terminate() { terminated++; } }), store: memStore() });
+  const ctl = new AbortController();
+  const r = loader.load(space(), OPTS, ctl.signal).then(() => "resolved", (e) => e.name);
+  await new Promise((res) => setTimeout(res, 20));
+  ctl.abort();
+  assert.equal(await r, "AbortError");
+  assert.equal(terminated, 1);
+  const pre = new AbortController();
+  pre.abort();
+  assert.equal(await loader.load(space(), OPTS, pre.signal).then(() => "resolved", (e) => e.name), "AbortError");
+});

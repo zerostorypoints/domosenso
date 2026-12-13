@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBass, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ } from "./modes-drive.js";
+import { parseBass, parseDecay, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ } from "./modes-drive.js";
 import { roomModes } from "./modes.js";
 
 // A hand-made room: the drive and the fit read only the modes' f, decay, couple and atBoards, so the
@@ -359,4 +359,31 @@ test("fine: a partial fit (one of 3 boards at 255 near 80–100 Hz) lights those
   const { fit, out } = fineDrive(room, frames, thirds);
   assert.deepEqual([...fit.covered], [1, 1, 1, 1, 0, 0]);
   for (const j of [3, 4, 5]) assert.ok(out.amp[j] > 0.01, `mode ${room.modes[j].f} Hz: ${out.amp[j]}`);
+});
+
+test("roomThirds: the boards' thirds averaged by energy per band, NaN ignored, silence counted, left-out boards skipped", () => {
+  const a = Array(31).fill(60), b = Array(31).fill(70), c = Array(31).fill(90);
+  a[3] = NaN;
+  b[4] = Number.NEGATIVE_INFINITY;
+  const out = roomThirds([a, b, null, c], [0, 0, 0, 1]);
+  assert.equal(out.length, 31);
+  assert.ok(Math.abs(out[0] - 10 * Math.log10((1e6 + 1e7) / 2)) < 1e-9);
+  assert.equal(out[3], 70, "a's NaN is no reading");
+  assert.ok(Math.abs(out[4] - (60 - 10 * Math.log10(2))) < 1e-9, "b's silence is energy 0");
+  assert.ok(roomThirds([null], []).every(Number.isNaN));
+  assert.equal(roomThirds([Array(31).fill(Number.NEGATIVE_INFINITY)])[0], Number.NEGATIVE_INFINITY);
+});
+
+test("parseDecay reads a type-3 payload: kind, index, start TSF, EDT and T20 in s, r2, range", () => {
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 1); v.setUint8(1, 66); v.setBigUint64(2, 123456789n, true);
+  v.setUint16(10, 410, true); v.setUint16(12, 0, true); v.setUint8(14, 240); v.setUint8(15, 27);
+  const d = parseDecay(v, 0);
+  assert.deepEqual({ ...d, r2: Math.round(d.r2 * 1000) }, { kind: "bin", index: 66, f: 66 * BIN_HZ, startTsf: 123456789n,
+    edt: 0.41, t20: 0, r2: Math.round((240 / 255) * 1000), range: 27 });
+  v.setUint8(0, 0); v.setUint8(1, 2); v.setUint16(12, 520, true);
+  const o = parseDecay(v, 0);
+  assert.equal(o.kind, "octave");
+  assert.equal(o.f, 125);
+  assert.equal(o.t20, 0.52);
 });

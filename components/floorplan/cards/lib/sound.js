@@ -65,6 +65,10 @@ export const SOUND = {
   // Live (Amendment 11): the room model's bass as dots, the speakers' lobes and the sensors' rings,
   // in a host's colours (lib/live.js); `ramp` is unused, kept so a scale table can still be built.
   live: { weights: ZERO, lo: 30, hi: 100, unit: "dB", live: true, ramp: HEARING },
+  // The room's modes (SPEC-083): computed from the plan, driven by the boards, in one of three looks
+  // (lib/modes-looks.js). Host-only: a host sets it with `sound_map`; the card's map buttons do not
+  // offer it (MAPS.media leaves it out).
+  modes: { weights: ZERO, lo: 30, hi: 100, unit: "dB", modes: true, hostOnly: true },
 };
 
 // The Tone map's three groups as band weights (dB): bass to 160 Hz, mids to 2 kHz, treble above.

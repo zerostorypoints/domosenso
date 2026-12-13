@@ -33,12 +33,14 @@ export const defaultWorker = typeof Worker !== "undefined"
   : null;
 
 // Cancellation is per loader: a new load aborts the previous one, whose late worker result is ignored.
+// `signal` aborts a load from outside too (the card's space changed, or it left the page).
 export function createModesLoader({ worker = defaultWorker, store = idbStore() } = {}) {
   let current = null;
   return {
-    load(space, opts = {}) {
+    load(space, opts = {}, signal) {
       current?.abort();
       const run = { aborted: false, worker: null, reject: null, abort() {
+        if (run.aborted) return;
         run.aborted = true;
         run.worker?.terminate?.();
         run.reject?.(abortError());
@@ -46,6 +48,8 @@ export function createModesLoader({ worker = defaultWorker, store = idbStore() }
       current = run;
       return new Promise((resolve, reject) => {
         run.reject = reject;
+        if (signal?.aborted) { run.abort(); return; }
+        signal?.addEventListener?.("abort", () => run.abort(), { once: true });
         compute(space, opts, run, worker, store).then(resolve, reject);
       });
     },

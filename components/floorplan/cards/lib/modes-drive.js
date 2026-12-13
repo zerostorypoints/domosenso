@@ -53,6 +53,57 @@ export function parseBass(view, offset) {
   return { tsf, refDb, mag, phase };
 }
 
+// The type-3 octaves' nominal centres (Hz), as `applyDecays` keys them.
+const DECAY_OCTAVES = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000];
+
+// The type-3 payload from `offset` (SPEC-082 Amendment 3): a decay the board saw when the music let
+// go, in an octave band (index 0–8: 31.5 Hz–8 kHz) or a type-2 bin. EDT and T20 are seconds to
+// −60 dB; T20 is 0 when the fall's range did not allow it.
+/**
+ * @param {DataView} view
+ * @param {number} offset the payload's first byte
+ * @returns {{kind: "octave" | "bin", index: number, f: number, startTsf: bigint, edt: number,
+ *   t20: number, r2: number, range: number}} `f` the octave's centre or the bin's frequency (Hz)
+ */
+export function parseDecay(view, offset) {
+  const kind = view.getUint8(offset) === 1 ? "bin" : "octave";
+  const index = view.getUint8(offset + 1);
+  return {
+    kind, index,
+    f: kind === "bin" ? index * BIN_HZ : DECAY_OCTAVES[index] ?? NaN,
+    startTsf: view.getBigUint64(offset + 2, true),
+    edt: view.getUint16(offset + 10, true) / 1000,
+    t20: view.getUint16(offset + 12, true) / 1000,
+    r2: view.getUint8(offset + 14) / 255,
+    range: view.getUint8(offset + 15),
+  };
+}
+
+/**
+ * The room's third-octave levels from its boards' newest frames: per band the energetic mean
+ * (10·log10 of the mean of 10^(dB/10)) over the boards that read it. The drive takes the room's
+ * level, not one board's, and a mean of energies keeps a board in a mode's null from pulling the
+ * band down by tens of dB as a mean of dB would. A NaN band is no reading and is skipped; −∞ (a band
+ * the board reads as silent) counts as energy 0. Boards marked in `outliers` (left out by hand) and
+ * missing frames are skipped. A band no board reads is NaN; one every board reads as silent is −∞.
+ * @param {(ArrayLike<number> | null)[]} frames per board, 31 dB SPL values or null
+ * @param {ArrayLike<number>} [outliers] per board, 1 to leave it out
+ * @returns {Float64Array} 31 dB values
+ */
+export function roomThirds(frames, outliers = []) {
+  const sum = new Float64Array(THIRDS), count = new Float64Array(THIRDS);
+  frames.forEach((f, i) => {
+    if (!f || outliers[i]) return;
+    for (let b = 0; b < THIRDS; b++) {
+      const v = f[b];
+      if (Number.isNaN(v) || v === undefined || v === Infinity) continue;
+      sum[b] += v === Number.NEGATIVE_INFINITY ? 0 : 10 ** (v / 10);
+      count[b]++;
+    }
+  });
+  return sum.map((s, b) => (count[b] ? 10 * Math.log10(s / count[b]) : NaN));
+}
+
 const thirdEdges = (b) => { const c = thirdCentre(b); return [c * 2 ** (-1 / 6), c * 2 ** (1 / 6)]; };
 
 // Third b's share per mode (summing to 1), or null when no mode's half-power band overlaps it: by

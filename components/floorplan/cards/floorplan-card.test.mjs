@@ -5,7 +5,7 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
-import { SOUND, sensorLevel } from "./lib/sound.js";
+import { SOUND, sensorLevel, THIRD_OCTAVE as THIRD_CENTRES } from "./lib/sound.js";
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -4269,7 +4269,8 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 });
 
 test("host: the card class names the keys a host may set", () => {
-  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors"]);
+  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
+    "sound_modes_look", "sound_modes_height", "sound_modes_fmax"]);
 });
 
 // ---- Amendment 11: the Live map -------------------------------------------------------------------
@@ -4380,4 +4381,226 @@ test("sound maps: a host's theme key overrides the theme's dark mode, and change
   await settle();
   assert.ok(style().includes(BERLIN[0]), "dark: berlin");
   window.localStorage.clear();
+});
+
+// ---- SPEC-083: the room's modes (a host's map) ---------------------------------------------------------
+
+// A 2D context that takes every call (a test DOM has none); its canvas makes more like itself, as the
+// looks paint through offscreen canvases. `log` collects the images drawn.
+function stubCtx(log = []) {
+  const noop = () => {};
+  const make = () => {
+    const canvas = { width: 0, height: 0, ownerDocument: { createElement: () => make().canvas } };
+    const ctx = { canvas, setTransform: noop, clearRect: noop, save: noop, restore: noop, clip: noop, beginPath: noop,
+      arc: noop, stroke: noop, fill: noop, fillRect: noop, rect: noop, moveTo: noop, lineTo: noop,
+      drawImage: (...a) => log.push(a), putImageData: noop,
+      createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) };
+    canvas.getContext = () => ctx;
+    return ctx;
+  };
+  return make();
+}
+const THREE_BOARDS = [["a", 1, 3], ["b", 4, 3], ["c", 2.5, 1]];
+// fmax 120 keeps the solver quick in a test; the map is the same.
+async function modesCard(extra = {}, { boards = THREE_BOARDS, speakers = TWO_SPEAKERS } = {}) {
+  window.localStorage.clear();
+  const plan = planOf(boards.map(([id, x, y]) => audioPt(id, x, y)));
+  if (speakers) plan.floors[0].speakers = speakers;
+  const hass = audioHass(boards.map(([id]) => [id, -40]));
+  const card = await make({ plan, layers: ["media"], sound_map: "modes", sound_modes_fmax: 120, ...extra }, hass);
+  await settle();
+  const log = [];
+  const ctx = stubCtx(log);
+  card._soundLayer.getContext = () => ctx;
+  const events = [];
+  card.addEventListener("floorplan-modes", (e) => events.push(e));
+  return { card, plan, hass, log, events };
+}
+// Two frames: the first starts the modes' load, the second paints them once they arrived.
+async function modesFrames(card, now = 1000) {
+  card._soundReadings();
+  card._paintModes(now);
+  await card._modesSettled();
+  card._soundReadings();
+  card._paintModes(now + 200);
+  return now + 200;
+}
+// A type-2 payload (SPEC-082 Amendment 3): every bin `down` dB under -20 dBFS, phase `phase` steps.
+function bassView(down = 10, phase = 0, bins = 170) {
+  const v = new DataView(new ArrayBuffer(10 + 2 * bins));
+  v.setBigUint64(0, 1n, true);
+  v.setInt8(8, -20);
+  v.setUint8(9, bins);
+  for (let i = 0; i < bins; i++) { v.setUint8(10 + i, 2 * down); v.setInt8(10 + bins + i, phase); }
+  return v;
+}
+function fakeFrames() {
+  const subs = { 2: new Set(), 3: new Set() };
+  let unsubscribed = 0;
+  return {
+    subs,
+    get unsubscribed() { return unsubscribed; },
+    subscribe(type, cb) { subs[type].add(cb); return () => { unsubscribed++; subs[type].delete(cb); }; },
+    emit(type, frames) { for (const cb of subs[type]) cb(0n, frames); },
+  };
+}
+
+test("modes: sound_map modes is accepted from a host and not offered among the card's map chips", async () => {
+  assert.equal(SOUND.modes.hostOnly, true);
+  assert.equal(SOUND.modes.modes, true);
+  const { card } = await hostCard({ sound_map: "modes" });
+  assert.equal(card._map().cls, "modes");
+  assert.equal($(card, ".bar [data-action=map]"), null, "a host's map: no buttons");
+  assert.match($(card, ".bar .legend").getAttribute("title"), new RegExp(EN("card.floorplan.maps.modes")));
+  const own = (await hostCard({})).card;
+  const chips = [...own.shadowRoot.querySelectorAll(".bar [data-action=map]")].map((b) => b.getAttribute("data-map"));
+  assert.ok(chips.length > 0 && !chips.includes("modes"), chips.join());
+  window.localStorage.clear();
+});
+
+test("modes: soundKeys includes the three modes keys", () => {
+  const keys = customElements.get("floorplan-card").soundKeys;
+  for (const k of ["sound_modes_look", "sound_modes_height", "sound_modes_fmax"]) assert.ok(keys.includes(k), k);
+});
+
+test("modes: an unknown look paints relief, water without WebGL too; fmax 400 is clamped to 300", async () => {
+  const { card, log } = await modesCard({ sound_modes_look: "lava" });
+  await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  assert.equal(st.look, "relief");
+  assert.ok(log.length > 0, "the field was drawn");
+  card.setConfig({ ...card._given, sound_modes_look: "water" });
+  card._paintModes(5000);
+  assert.equal([...card._modes.values()][0].look, "relief", "a test DOM has no WebGL");
+  card.setConfig({ ...card._given, sound_modes_fmax: 400 });
+  assert.equal(card._modesOptions().fMax, 300);
+  card.setConfig({ ...card._given, sound_modes_fmax: 50 });
+  assert.equal(card._modesOptions().fMax, 100);
+  card.setConfig({ ...card._given, sound_modes_fmax: undefined, sound_modes_height: undefined });
+  assert.deepEqual(card._modesOptions(), { look: "water", fMax: 250, height: 1 });
+  card.remove();
+});
+
+test("modes: with a fake FrameSource the event says source fine; without, thirds and note null", async () => {
+  const { card, events } = await modesCard();
+  const t = await modesFrames(card);
+  const last = () => events.at(-1).detail;
+  assert.ok(events.length > 0);
+  assert.equal(events[0].bubbles, true);
+  assert.equal(events[0].composed, true);
+  assert.deepEqual(Object.keys(last()).sort(), ["lead", "poorFit", "quietLines", "source", "ticks"]);
+  assert.equal(last().source, "thirds");
+  assert.equal(last().lead.note, null, "thirds never name a note");
+  assert.ok(THIRD_CENTRES.includes(last().lead.third), String(last().lead.third));
+  assert.deepEqual(Object.keys(last().lead).sort(), ["decay", "decaySource", "f", "index", "left", "note", "third"]);
+  assert.equal(last().lead.decaySource, "estimated");
+  assert.equal(last().ticks.length, [...card._modes.values()][0].room.modes.length);
+  assert.equal(last().poorFit, false);
+  assert.match($(card, ".bar .legend .live").textContent, /bass around \d+ Hz/);
+
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  assert.equal(frames.subs[2].size, 1);
+  frames.emit(2, new Map(THREE_BOARDS.map(([id]) => [`d_${id}`, bassView()])));
+  card._paintModes(t + 200);
+  assert.equal(last().source, "fine");
+  assert.match(last().lead.note, /^[A-H]/);
+  assert.ok(Number.isInteger(last().lead.index) && last().lead.index >= 1);
+  assert.equal(typeof last().poorFit, "boolean");
+  // Two boards in a window: thirds again for that window.
+  frames.emit(2, new Map([["d_a", bassView()], ["d_b", bassView()]]));
+  card._paintModes(t + 400);
+  assert.equal(last().source, "thirds");
+  card.frame_source = null;
+  assert.equal(frames.unsubscribed, 2, "types 2 and 3 let go");
+  card.remove();
+});
+
+test("modes: a plan without speakers paints and emits without NaN", async () => {
+  const { card, events, log } = await modesCard({}, { speakers: null });
+  await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  assert.equal(st.room.modes.length > 0, true);
+  assert.ok(st.room.modes.every((m) => m.couple === 1));
+  assert.ok(log.length > 0);
+  const d = events.at(-1).detail;
+  const nums = [d.lead.f, d.lead.third, d.lead.index, d.lead.decay, d.lead.left, ...d.ticks.flatMap((x) => [x.f, x.amp])];
+  assert.ok(nums.every(Number.isFinite), "no NaN in the event");
+  assert.ok(d.lead.left >= 0);
+  assert.ok([...st.raster.P].every(Number.isFinite), "no NaN in the field");
+  card.remove();
+});
+
+test("modes: at most 10 events a second; reduced motion paints relief at most once a second", async () => {
+  const { card, events, log } = await modesCard({ sound_modes_look: "wind" });
+  let t = await modesFrames(card);
+  const before = events.length;
+  for (let i = 0; i < 30; i++) card._paintModes((t += 1000 / 30));
+  assert.ok(events.length - before <= 10, `${events.length - before} events in a second`);
+  assert.equal([...card._modes.values()][0].look, "wind");
+  globalThis.matchMedia = () => ({ matches: true });
+  try {
+    card._paintModes((t += 1000));
+    assert.equal([...card._modes.values()][0].look, "relief");
+    const drawn = log.length;
+    card._paintModes(t + 500);
+    assert.equal(log.length, drawn, "not again within a second");
+    card._paintModes(t + 1001);
+    assert.ok(log.length > drawn);
+  } finally {
+    delete globalThis.matchMedia;
+  }
+  card.remove();
+});
+
+test("modes: a new space aborts the old load; leaving the page aborts the rest", async () => {
+  const { card } = await modesCard();
+  card._soundReadings();
+  card._paintModes(1000);
+  const [first] = card._modes.values();
+  card.setConfig({ ...card._given, sound_modes_fmax: 110 });
+  card._paintModes(2000);
+  assert.equal(first.ctl.signal.aborted, true, "the old key's load is dropped");
+  assert.equal(card._modes.size, 1);
+  const [second] = card._modes.values();
+  assert.notEqual(second, first);
+  card.remove();
+  assert.equal(second.ctl.signal.aborted, true);
+  assert.equal(card._modes.size, 0);
+  await first.promise.catch(() => {});
+});
+
+test("modes: decays from each board's reverberation sensor, then the type-3 events, are measured", async () => {
+  const { card, hass, events } = await modesCard();
+  hass.entities["sensor.a_reverberation"] = { entity_id: "sensor.a_reverberation", device_id: "d_a" };
+  hass.states["sensor.a_reverberation"] = { state: "0.5", attributes: { bands: { 63: { t20: 0.9, edt: 0.8, events: 12 } } } };
+  let t = await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  const in63 = st.room.modes.filter((m) => m.f >= 63 / Math.SQRT2 && m.f < 63 * Math.SQRT2);
+  assert.ok(in63.length > 0);
+  assert.ok(in63.every((m) => m.decay === 0.9 && m.decaySource === "measured"));
+  assert.ok(st.room.modes.filter((m) => m.f >= 63 * Math.SQRT2).every((m) => m.decaySource === "estimated"));
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 0); v.setUint8(1, 1); v.setUint16(10, 700, true); v.setUint16(12, 600, true); v.setUint8(14, 250); v.setUint8(15, 30);
+  frames.emit(3, new Map([["d_b", v]]));
+  card._paintModes((t += 200));
+  assert.ok(in63.every((m) => m.decay === 0.6), "the boards' own events over the sensor's median");
+  assert.ok(["estimated", "measured"].includes(events.at(-1).detail.lead.decaySource));
+  card.remove();
+});
+
+test("modes: the legend names the lead's note with the fine fit, in the home's decimals", async () => {
+  const { card, hass } = await modesCard();
+  hass.language = "pl";
+  hass.locale = { language: "pl" };
+  const t = await modesFrames(card);
+  assert.match($(card, ".bar .legend .live").textContent, /^bas około \d+ Hz$/);
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  frames.emit(2, new Map(THREE_BOARDS.map(([id]) => [`d_${id}`, bassView()])));
+  card._paintModes(t + 200);
+  assert.match($(card, ".bar .legend .live").textContent, /^(C|Cis|D|Dis|E|F|Fis|G|Gis|A|B|H)\d · \d+,\d Hz$/);
+  card.remove();
 });
