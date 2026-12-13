@@ -158,8 +158,9 @@ sound_turn: auto                   # optional, for a host only: the space turned
   only the legend, and a host may change them with `setConfig` while the card is shown without the plan
   reloading. An unknown value is ignored. `customElements.get("floorplan-card").soundKeys` lists them.
 - `sound_turn: auto` (SPEC-083, the media screen's wide screen) turns the shown space by quarter
-  turns so its longer side runs across and its speakers' centroid sits on the left (with no speakers
-  of its own, only the longer side across). The walls, the fields, the speakers, the markers and taps
+  turns so its longer side runs across. Speakers whose centroid is within a third of the long side
+  of a short wall go to the left; speakers on or near a long wall (or in the middle) go to the top;
+  with no speakers of its own, only the longer side goes across. The walls, the fields, the speakers, the markers and taps
   share the turned frame; text stays upright. Off while editing. A change of it reloads the plan.
 - `sound_map: modes` (SPEC-083) shows the room's own tones: computed from the plan for the space of
   each audio sensor (its open space), in a worker, kept in the browser's IndexedDB per plan (the first

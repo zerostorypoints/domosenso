@@ -4483,7 +4483,10 @@ test("modes: an unknown look paints relief, water without WebGL too; fmax 400 is
 
 test("modes: with a fake FrameSource the event says source fine; without, thirds and note null", async () => {
   const { card, events } = await modesCard();
-  const t = await modesFrames(card);
+  // One clock for the frames and the fits' stamps (the card's _modesNow), so the test passes alone or
+  // after others and the fit's staleness is checked for real.
+  let t = await modesFrames(card);
+  card._modesNow = () => t;
   const last = () => events.at(-1).detail;
   assert.ok(events.length > 0);
   assert.equal(events[0].bubbles, true);
@@ -4505,15 +4508,26 @@ test("modes: with a fake FrameSource the event says source fine; without, thirds
   const frames = fakeFrames();
   card.frame_source = frames;
   assert.equal(frames.subs[2].size, 1);
-  frames.emit(2, new Map(THREE_BOARDS.map(([id]) => [`d_${id}`, bassView()])));
-  card._paintModes(t + 200);
+  const three = () => new Map(THREE_BOARDS.map(([id]) => [`d_${id}`, bassView()]));
+  frames.emit(2, three());
+  t += 200;
+  card._paintModes(t);
   assert.equal(last().source, "fine");
   assert.match(last().lead.note, /^[A-H]/);
   assert.ok(Number.isInteger(last().lead.index) && last().lead.index >= 1);
   assert.equal(typeof last().poorFit, "boolean");
+  // A fit older than a second is gone: thirds until the next window.
+  t += 1200;
+  card._paintModes(t);
+  assert.equal(last().source, "thirds", "a stale fit falls back to thirds");
+  frames.emit(2, three());
+  t += 200;
+  card._paintModes(t);
+  assert.equal(last().source, "fine", "a fresh window fits again");
   // Two boards in a window: thirds again for that window.
   frames.emit(2, new Map([["d_a", bassView()], ["d_b", bassView()]]));
-  card._paintModes(t + 400);
+  t += 200;
+  card._paintModes(t);
   assert.equal(last().source, "thirds");
   card.frame_source = null;
   assert.equal(frames.unsubscribed, 2, "types 2 and 3 let go");
@@ -4760,7 +4774,11 @@ test("turn: the modes raster lines up with the walls; a point inside maps to one
   const pxPerCell = rw / raster.width;
   assert.ok(Math.abs(rasterPx[0] - svgPx[0]) <= pxPerCell && Math.abs(rasterPx[1] - svgPx[1]) <= pxPerCell,
     `svg ${svgPx} raster ${rasterPx}`);
-  // Outside the walls (the plan's own (1, 6) unturned would be here: beyond the turned space) nothing.
+  // Outside the walls nothing: where the plan's own (1, 6) would be unturned is beyond the turned
+  // space, outside the raster's image and its grid.
+  const [ox, oy] = clientAt(card, 1, 6);
+  assert.ok(ox < rx || ox > rx + rw || oy < ry || oy > ry + rh, `(1, 6) unturned at ${ox},${oy} is off the field's image`);
+  assert.ok((6 - grid.y0) / (grid.H * grid.h) > 1, "and beyond the grid");
   card.remove();
 });
 

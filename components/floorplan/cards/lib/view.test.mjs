@@ -58,9 +58,27 @@ test("turnFor: a tall room turns a quarter so its longer side runs across; the s
   // Quarter turns clockwise on the screen (y down).
   assert.equal(turnFor(tall([{ x: 1.5, y: 0.2 }])).k, 3, "speakers at the top: a quarter anticlockwise puts them left");
   assert.equal(turnFor(tall([{ x: 1.5, y: 5.8 }])).k, 1, "speakers at the bottom: a quarter clockwise");
-  // On a long wall no landscape turn puts them left: both quarter turns leave them mid-height; the first wins.
-  assert.equal(turnFor(tall([{ x: 2.9, y: 2 }, { x: 2.9, y: 4 }])).k, 1, "speakers on the right");
+  // On a long wall no landscape turn puts them left: that wall goes to the top.
+  assert.equal(turnFor(tall([{ x: 2.9, y: 2 }, { x: 2.9, y: 4 }])).k, 3, "speakers on the right long wall: to the top");
   assert.equal(turnFor(tall()).k, 1, "no speakers: only the long side across");
+});
+
+test("turnFor: speakers on a long wall, a little off its middle, go to the top; a few cm never flip the turn", () => {
+  // A centroid 0.2 m off the middle is still far from either short wall (< 1/3 of the long side: 2 m).
+  for (const y of [2.6, 3, 3.4]) {
+    const right = turnFor(tall([{ x: 2.9, y: y - 1 }, { x: 2.9, y: y + 1 }]));
+    assert.equal(right.k, 3, `right wall, centroid y ${y}`);
+    assert.ok(turnPoint(right, [2.9, y])[1] < 0.2, "at the top");
+    const left = turnFor(tall([{ x: 0.1, y: y - 1 }, { x: 0.1, y: y + 1 }]));
+    assert.equal(left.k, 1, `left wall, centroid y ${y}`);
+    assert.ok(turnPoint(left, [0.1, y])[1] < 0.2, "at the top");
+  }
+  const wide = (speakers) => ({ rooms: [{ area_id: "r", polygon: sq(0, 0, 6, 3) }], points: [], speakers });
+  assert.equal(turnFor(wide([{ x: 2.6, y: 2.9 }, { x: 3.6, y: 2.9 }])).k, 2, "the bottom long wall turns to the top");
+  assert.equal(turnFor(wide([{ x: 2.6, y: 0.1 }, { x: 3.6, y: 0.1 }])).k, 0, "already at the top");
+  // Near a short wall (within a third of the long side), the left wins, wherever along it.
+  assert.equal(turnFor(tall([{ x: 2.8, y: 1.5 }])).k, 3, "near the top short wall, off to one side: left");
+  assert.equal(turnFor(wide([{ x: 5.0, y: 2.5 }])).k, 2, "within a third of the right short wall: left");
 });
 
 test("turnFor: a wide room stays, or turns half with its speakers on the right; no speakers, never half", () => {

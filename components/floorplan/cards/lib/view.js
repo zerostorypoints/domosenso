@@ -155,10 +155,15 @@ export function turnPoint(turn, [x, y]) {
 }
 
 /**
- * The turn for a floor as shown: among the quarter turns that make the box's longer side horizontal
- * (all four for a square), the one with the speakers' centroid furthest left; ties, and a floor
- * without speakers of its own, take the smallest turn (so 0 or 1 without speakers). Speakers outside
- * the box (another room's, on a scoped floor) do not count.
+ * The turn for a floor as shown, among the quarter turns that make the box's longer side horizontal
+ * (all four for a square):
+ * - speakers whose centroid is clearly near a short wall (under a third of the long side from it,
+ *   on the turned plan) go to the left: the turn with the smallest x′;
+ * - otherwise (on or near a long wall, or in the middle) they go to the top: the smallest y′. The
+ *   third keeps a few centimetres of placement from flipping the turn;
+ * - without speakers of its own, the smallest such turn (0 or a quarter).
+ * Speakers outside the box (+0.5 m: another room's, on a scoped floor) do not count. Exact ties keep
+ * the smaller turn.
  * @param {{rooms?: {polygon: number[][]}[], points?: {x: number, y: number}[], speakers?: {x: number, y: number}[]}} floor
  * @returns {{k: number, x0: number, y0: number, x1: number, y1: number}}
  */
@@ -171,12 +176,12 @@ export function turnFor(floor) {
   const across = [0, 1, 2, 3].filter((k) => (k % 2 ? h >= w - 1e-9 : w >= h - 1e-9));
   if (!own.length) return { k: across[0], ...box };
   const c = [own.reduce((a, s) => a + s.x, 0) / own.length, own.reduce((a, s) => a + s.y, 0) / own.length];
-  let best = null;
-  for (const k of across) {
-    const x = turnPoint({ k, ...box }, c)[0];
-    if (!best || x < best.x - 1e-6) best = { k, x };
-  }
-  return { k: best.k, ...box };
+  const long = Math.max(w, h);
+  const turned = across.map((k) => { const [x, y] = turnPoint({ k, ...box }, c); return { k, x: x - box.x0, y: y - box.y0 }; });
+  // Turned, the box's short walls are its left (x′ 0) and right (x′ = long) sides.
+  const nearShort = turned.filter((t) => t.x < long / 3);
+  const pick = (list, by) => list.reduce((a, b) => (b[by] < a[by] - 1e-9 ? b : a));
+  return { k: nearShort.length ? pick(nearShort, "x").k : pick(turned, "y").k, ...box };
 }
 
 /**

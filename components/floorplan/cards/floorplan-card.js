@@ -36,7 +36,8 @@
 //   sound_modes_fmax: 250              # with modes: the highest mode, Hz (100–300)
 //   (a host changes these with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
 //   sound_turn: auto                   # a host's only (SPEC-083, the media screen): the shown space turned by
-//                                      # quarter turns, its longer side across, the speakers on the left;
+//                                      # quarter turns, its longer side across, speakers near a short wall
+//                                      # on the left, on a long wall at the top;
 //                                      # text stays upright. Not in edit mode. A change reloads the plan.
 //   A host may set the property `frame_source` (the boards' transport, lib/modes-drive.js FrameSource).
 //
@@ -2991,10 +2992,15 @@ ${STYLE}
     this._modesLast = 0;
   }
 
+  // The clock a fit is stamped with: _paintModes' frame time is performance.now() too (a test sets it).
+  _modesNow() {
+    return performance.now();
+  }
+
   // Type 2: one grid window's fine bass from every board; fitted per space to the boards that are its
   // own. Fewer than 3 boards (or no bins they share) give no fit: that window is driven by thirds.
   _modesBass(frames) {
-    const now = performance.now();
+    const now = this._modesNow();
     for (const st of this._modes?.values() ?? []) {
       if (!st.room) continue;
       const own = new Map();
