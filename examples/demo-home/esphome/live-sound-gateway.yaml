@@ -1,0 +1,21 @@
+# live-sound-gateway: the live-sound gateway on the screen host's USB. Written once by `domosenso add`
+# from live-sound 0.1.0, this home's file from now on; the package is the catalog's at that tag.
+substitutions:
+  gateway_name: "live-sound-gateway"
+  # The access point the audio boards use: the gateway joins it to share their channel.
+  bssid: "aa:bb:cc:dd:ee:01"
+  # The boards whose frames the gateway counts (name, Wi-Fi station MAC).
+  boards:
+    - {name: "Living room", mac: "aa:bb:cc:dd:ee:10"}
+    - {name: "Kids room", mac: "aa:bb:cc:dd:ee:11"}
+
+packages:
+  gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key

@@ -96,3 +96,88 @@ def test_device_template_names_a_labelled_board_by_its_label():
     assert left == {"room": "den-left", "area": "Den", "friendly_name": "Audio sensor Den left"}
     assert right["friendly_name"] == "Right mic" and right["area"] == "Den"
     assert "(Den left)" in files["audio-sensor-den-left.yaml"].splitlines()[0]
+
+
+# ---- the singleton form (SPEC-015, SPEC-084): a `devices` entry without `each` writes one file -----
+
+def _device_component(tmp_path, devices, inputs_decl=None):
+    comp = tmp_path / "comp"
+    (comp / "esphome").mkdir(parents=True)
+    (comp / "translations").mkdir()
+    (comp / "translations" / "en.json").write_text('{"meta": {"description": "x"}}')
+    manifest = {"id": "comp", "version": "0.1.0", "inputs": inputs_decl or {},
+                "artifacts": {"esphome": {"devices": devices}}}
+    (comp / "component.yaml").write_text(yaml.safe_dump(manifest))
+    (comp / "esphome" / "device.yaml.j2").write_text(
+        "# [[ component.id ]] [[ component.version ]]\nname: [[ item.gateway_name ]]\nbssid: [[ item.bssid ]]\n")
+    return comp
+
+
+def test_singleton_device_renders_one_file_named_from_the_inputs(tmp_path):
+    from domosenso_render import render_device_files
+
+    comp = _device_component(tmp_path, {"template": "esphome/device.yaml.j2", "file": "<gateway_name>.yaml"})
+    files = render_device_files(comp, {"gateway_name": "gw-one", "bssid": "aa:bb:cc:dd:ee:01", "unused": None})
+    assert files == [("gw-one.yaml", "# comp 0.1.0\nname: gw-one\nbssid: aa:bb:cc:dd:ee:01\n")]
+
+
+@pytest.mark.parametrize("value", [None, "Not A Slug", 7])
+def test_singleton_device_file_field_must_be_a_slug(tmp_path, value):
+    from domosenso_render import RenderError, render_device_files
+
+    comp = _device_component(tmp_path, {"template": "esphome/device.yaml.j2", "file": "<gateway_name>.yaml"})
+    inputs = {"bssid": "aa:bb:cc:dd:ee:01"} | ({} if value is None else {"gateway_name": value})
+    with pytest.raises(RenderError, match="gateway_name must be a slug"):
+        render_device_files(comp, inputs)
+
+
+def test_each_device_files_unchanged(tmp_path):
+    from domosenso_render import RenderError, render_device_files
+
+    comp = _device_component(tmp_path, {"template": "esphome/device.yaml.j2", "each": "gateways",
+                                        "file": "gw-<gateway_name>.yaml"})
+    files = render_device_files(comp, {"gateways": [{"gateway_name": "a", "bssid": "x"},
+                                                    {"gateway_name": "b", "bssid": "y"}]})
+    assert [name for name, _ in files] == ["gw-a.yaml", "gw-b.yaml"]
+    with pytest.raises(RenderError, match="must be a list"):
+        render_device_files(comp, {"gateways": {"gateway_name": "a"}})
+    with pytest.raises(RenderError, match=r"gateways\[0\]\.gateway_name must be a slug"):
+        render_device_files(comp, {"gateways": [{"gateway_name": "A B"}]})
+
+
+def test_live_sound_device_template_renders_the_demo_homes_file():
+    """live-sound's singleton device file (SPEC-084) with the demo home's inputs gives the committed
+    gateway device file that esphome-check validates."""
+    from domosenso_render import render_device_files
+
+    comp = REPO / "components" / "live-sound"
+    inputs = yaml.safe_load((REPO / "examples/demo-home/inputs/live-sound.yaml").read_text(encoding="utf-8"))
+    rendered = dict(render_device_files(comp, inputs))
+    assert list(rendered) == ["live-sound-gateway.yaml"]
+    committed = REPO / "examples/demo-home/esphome/live-sound-gateway.yaml"
+    assert rendered["live-sound-gateway.yaml"] == committed.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("inputs, message", [
+    ({"gateway_name": "gw"}, "bssid is required"),
+    ({"gateway_name": "gw", "bssid": "aa:bb:cc:dd:ee"}, "bssid must be a MAC"),
+    ({"gateway_name": "gw", "bssid": "aa:bb:cc:dd:ee:01", "boards": [{"name": "Sofa", "mac": "aa:bb:cc:dd:ee:zz"}]},
+     r"boards\[0\]\.mac must be a MAC"),
+    ({"gateway_name": "gw", "bssid": "aa:bb:cc:dd:ee:01", "boards": [{"mac": "aa:bb:cc:dd:ee:10"}]},
+     r"boards\[0\]\.name is required"),
+])
+def test_live_sound_device_template_refuses_bad_inputs(inputs, message):
+    from domosenso_render import RenderError, render_device_files
+
+    with pytest.raises(RenderError, match=message):
+        render_device_files(REPO / "components" / "live-sound", inputs)
+
+
+def test_live_sound_device_template_without_boards_lowercases_the_bssid():
+    from domosenso_render import render_device_files
+
+    ((name, text),) = render_device_files(REPO / "components" / "live-sound",
+                                          {"gateway_name": "gw-two", "bssid": "AA:BB:CC:DD:EE:0F"})
+    assert name == "gw-two.yaml"
+    data = yaml.safe_load(text.replace("!secret ", ""))
+    assert data["substitutions"] == {"gateway_name": "gw-two", "bssid": "aa:bb:cc:dd:ee:0f", "boards": []}

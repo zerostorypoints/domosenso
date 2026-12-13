@@ -291,32 +291,39 @@ _PLACEHOLDER = re.compile(r"<([a-z_]+)>")
 def render_device_files(component_dir: Path, inputs: dict) -> list[tuple[str, str]]:
     """The ESPHome device files of `artifacts.esphome.devices` (SPEC-015): `(file name, text)` per item of
     the list input `each`, the template rendered with `item` and `component` (`id`, `version`) besides the
-    usual globals, and `<field>` in `file` replaced by that item's field."""
+    usual globals, and `<field>` in `file` replaced by that item's field. Without `each` (one device per
+    home, SPEC-084's gateway) exactly one file: `item` is the component's inputs and `<field>` takes a
+    top-level input."""
     component_dir = Path(component_dir)
     manifest = yaml.safe_load((component_dir / "component.yaml").read_text(encoding="utf-8")) or {}
     devices = ((manifest.get("artifacts") or {}).get("esphome") or {}).get("devices")
     if not devices:
         return []
     inputs = drop_none(inputs)
-    items = inputs.get(devices["each"])
-    if items is None and ((manifest.get("inputs") or {}).get(devices["each"]) or {}).get("default") == []:
-        # An optional list of nodes (awnings: only a home on its ESPHome firmware has one, SPEC-058).
-        items = []
-    if not isinstance(items, list):
-        raise RenderError(f"input {devices['each']!r} must be a list: it names the ESPHome device files")
+    each = devices.get("each")
+    if each is None:
+        labelled = [("inputs", inputs)]
+    else:
+        items = inputs.get(each)
+        if items is None and ((manifest.get("inputs") or {}).get(each) or {}).get("default") == []:
+            # An optional list of nodes (awnings: only a home on its ESPHome firmware has one, SPEC-058).
+            items = []
+        if not isinstance(items, list):
+            raise RenderError(f"input {each!r} must be a list: it names the ESPHome device files")
+        labelled = [(f"{each}[{n}]", item) for n, item in enumerate(items)]
     en = _load_translations(component_dir, "en")
     template = Path(devices["template"])
     env = _make_env(component_dir, inputs, "en", en, en, root=template.parent.as_posix())
     env.globals["component"] = {"id": manifest.get("id"), "version": manifest.get("version")}
     written: list[tuple[str, str]] = []
-    for n, item in enumerate(items):
+    for label, item in labelled:
         if not isinstance(item, dict):
-            raise RenderError(f"{devices['each']}[{n}] must be a mapping")
+            raise RenderError(f"{label} must be a mapping")
 
-        def field(match: re.Match, item=item, n=n) -> str:
+        def field(match: re.Match, item=item, label=label) -> str:
             value = item.get(match.group(1))
             if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", value):
-                raise RenderError(f"{devices['each']}[{n}].{match.group(1)} must be a slug for {devices['file']}")
+                raise RenderError(f"{label}.{match.group(1)} must be a slug for {devices['file']}")
             return value
 
         name = _PLACEHOLDER.sub(field, devices["file"])
@@ -328,7 +335,7 @@ def render_device_files(component_dir: Path, inputs: dict) -> list[tuple[str, st
         written.append((name, text))
     names = [name for name, _ in written]
     if len(set(names)) != len(names):
-        raise RenderError(f"two items of {devices['each']} give the same device file name")
+        raise RenderError(f"two items of {each} give the same device file name")
     return written
 
 

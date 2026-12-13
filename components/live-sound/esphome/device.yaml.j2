@@ -1,0 +1,41 @@
+[#- SPEC-084: the gateway's device file, written once by `domosenso add` into the home's esphome_dir
+   as <gateway_name>.yaml (artifacts.esphome.devices without `each`: one file, `item` = the inputs).
+   The home owns it afterwards. MACs are written in lower case. -#]
+[%- macro mac_check(label, value) -%]
+  [%- set pairs = (value | string).split(':') -%]
+  [%- set ns = namespace(ok=(pairs | length == 6)) -%]
+  [%- for pair in pairs -%][%- if pair | length != 2 or (pair | lower | reject('in', '0123456789abcdef') | list) -%][%- set ns.ok = false -%][%- endif -%][%- endfor -%]
+  [%- if not ns.ok -%][[ fail(label ~ ' must be a MAC like aa:bb:cc:dd:ee:ff: ' ~ value) ]][%- endif -%]
+[%- endmacro -%]
+[%- if not item.get('bssid') -%][[ fail('bssid is required: the access point the boards use') ]][%- endif -%][[ mac_check('bssid', item.bssid) ]]
+[%- set boards = item.get('boards') or [] -%]
+[%- for board in boards -%]
+  [%- if not board.get('name') -%][[ fail('boards[' ~ loop.index0 ~ '].name is required') ]][%- endif -%][[ mac_check('boards[' ~ loop.index0 ~ '].mac', board.get('mac')) ]]
+[%- endfor -%]
+[%- set gateway_name = item.gateway_name -%]
+# [[ gateway_name ]]: the live-sound gateway on the screen host's USB. Written once by `domosenso add`
+# from [[ component.id ]] [[ component.version ]], this home's file from now on; the package is the catalog's at that tag.
+substitutions:
+  gateway_name: [[ gateway_name | yaml ]]
+  # The access point the audio boards use: the gateway joins it to share their channel.
+  bssid: [[ item.bssid | lower | yaml ]]
+[%- if boards %]
+  # The boards whose frames the gateway counts (name, Wi-Fi station MAC).
+  boards:
+[%- for board in boards %]
+    - {name: [[ board.name | yaml ]], mac: [[ board.mac | lower | yaml ]]}
+[%- endfor %]
+[%- else %]
+  boards: []
+[%- endif %]
+
+packages:
+  gateway: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/live-sound-gateway.yaml@[[ component.id ]]/[[ component.version ]]
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key

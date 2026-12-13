@@ -47,6 +47,9 @@ artifacts:
   esphome:
     packages:                             # remote package, github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/<version>
       - {file: esphome/live-sound-gateway.yaml, project: domosenso.live-sound-gateway}
+    instance: examples/demo-home/esphome/live-sound-gateway.yaml   # the demo home's device file, as `devices` renders it from its inputs
+    devices:                              # `domosenso add` writes the gateway's thin device file once (no `each`: one per home); the home owns it
+      {template: esphome/device.yaml.j2, file: <gateway_name>.yaml}
     secrets: [wifi_ssid, wifi_password, api_encryption_key]
   # The gateway component the package loads with external_components (esphome/components/live_gateway);
   # ESPHome pulls it from the tag (a fixed `ref`, checked against `version`).

@@ -18,11 +18,15 @@ flowchart LR
 - **Hardware:** any ESP32-S3 module with native USB (USB-Serial-JTAG), plugged into the screen
   host. On a board with two USB ports, use the one marked USB (not UART): that port carries the
   records, the log goes to UART0.
-- **Device file** (the home's, written once): `bssid` is required, `boards` lists the boards by name
-  and Wi-Fi station MAC (on the board's ESPHome device page in Home Assistant, or in its log):
+- **Device file** (the home's): `domosenso add` writes `<gateway_name>.yaml` once into the home's
+  ESPHome directory from the inputs (`esphome/device.yaml.j2`); the home owns it afterwards, so a
+  later change of `boards` is made in that file by hand. `bssid` is required, `boards` lists the
+  boards by name and Wi-Fi station MAC (on the board's ESPHome device page in Home Assistant, or in
+  its log); MACs are written in lower case. What `add` writes, for reference:
 
   ```yaml
   substitutions:
+    gateway_name: "live-sound-gateway"
     bssid: "aa:bb:cc:dd:ee:01"
     boards:
       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
@@ -34,7 +38,7 @@ flowchart LR
       key: !secret api_encryption_key
   ota:
     - platform: esphome
-      encryption:
+      encryption:  # uploads authenticated with the API key
   ```
 
 - **One channel:** ESP-NOW peers must share a Wi-Fi channel. The gateway joins the access point in
