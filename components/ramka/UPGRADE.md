@@ -198,6 +198,17 @@ severity's icon. Ramka NG draws the battery one as its battery line icon and the
   WebView and in Frame's; check that an `interrupt` and an `alarm` light a dark screen, that the screen sleeps
   again after `off_delay_s` in an empty room for an `interrupt`, and that an alarm keeps it lit.
 
+## 0.41.1 (2026-12-13): the Ramka NG settings fit a portrait screen
+
+- On a portrait screen (820 px wide) the NG settings page kept two columns of cards about 300 px
+  wide: the segments for this screen, back to Ambient, when someone walks up and the look ran past
+  their cards, up to 86 px in English and 122 px in Polish, and in the right-hand column past the
+  screen's edge. With the System or the home's own font, wider than Geist, more so. The page now has
+  two columns only while a card is at least 420 px wide, else one; a row of buttons that still
+  cannot hold its labels (a longer translation, a wider font) wraps inside its card. Landscape
+  layouts are unchanged.
+- What a home does: `update ramka`, render and deploy. Nothing to change in the inputs.
+
 ## 0.41.0 (2026-12-11): the Ramka's charger, open contacts and rinse aid as home notices
 
 The Ramka raises its first home notices (SPEC-076, SPEC-078), only for the three sources it owns. It

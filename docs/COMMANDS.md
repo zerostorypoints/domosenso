@@ -49,7 +49,10 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
   (SPEC-055).
 - `deploy <target> --plan | --apply`, `rollback <target>`: copy the home to a target declared in
   `domosenso.yaml` (`local-docker` staging, `ssh-docker` production), `check_config`, restart,
-  Lovelace resources; an `orphan` blocks `--apply`. `deploy production` refuses `dev-render` files unless
+  Lovelace resources; an `orphan` blocks `--apply`. A component that needs a newer Home Assistant than
+  the target's prints `requires-ha` and stops `--apply` (`FAIL Home Assistant too old: <id>`,
+  SPEC-081): update Home Assistant, or keep the older component by restoring `domosenso.lock` and the
+  component's files from git (`update` does not go back). `deploy production` refuses `dev-render` files unless
   `--apply --allow-dirty --confirm <hash>` of the plan read (SPEC-019).
 - `snapshot <target>`, `compare <a> <b>`, `verify <target> --baseline <snapshot>`: record a running
   home, compare two snapshots against `domosenso/equivalence.yaml`, check a target after a change
@@ -88,5 +91,5 @@ it; an input set to `null` counts as absent. A nested YAML flow list needs space
 | `pytest` | the tools, the catalog's data (scenes, demo states, media sources), the privacy scan | a tool regressed, catalog data disagrees with itself, or a household word is in the repository |
 | `npm test` | every card: rendering, translations per language, no literals | a card regressed or a string is not translated |
 | `catalog_check --strict` | manifests against the schema, artifact paths, translation completeness, scene and device references | `--strict` makes a key missing in `de` or `pl` fail as well |
-| `ha-check <id>` | renders the component from `examples/demo-home/inputs/<id>.yaml`, installs it into a fresh minimal config and runs `check_config` in the `homeassistant/home-assistant:2026.9.2` image | the line `fresh: N errors (K from blueprint log lines)` is above 0; read the `error [...]` lines |
+| `ha-check <id>` | renders the component from `examples/demo-home/inputs/<id>.yaml`, installs it into a fresh minimal config and runs `check_config` in the `homeassistant/home-assistant:2026.12.2` image | the line `fresh: N errors (K from blueprint log lines)` is above 0; read the `error [...]` lines |
 | `esphome-check <id>` | the demo home's device files against a throwaway git remote tagged `<id>/<version>`, and the factory image, with `esphome config` | a `config FAIL` line names the file and its output |

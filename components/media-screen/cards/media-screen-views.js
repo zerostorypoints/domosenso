@@ -1,14 +1,17 @@
 // The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
-// level), Listening (this week's hours per source, each in its own colour, quality share) and Vinyl (the side
+// level), Listening (this week's hours per source, each in its own colour, quality share), Genres (this
+// week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
 
 import { RollingMean, levelWord } from "./lib/dose.js";
-import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
+import { parseLrc, lyricAt, lrclibUrl, lrclibSearchUrl, pickSynced, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
+import { SmoothBands } from "./lib/window.js";
+import { genreTotals, genreShelf } from "./lib/genres.js";
 
 const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/,/g, " ") : "–");
 /** Hours: one decimal below 10, none above; no trailing .0. */
@@ -45,16 +48,19 @@ export function viewStyle(g) {
   height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; }
 .lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
   display: flex; flex-direction: column; justify-content: center; }
-.lyrics .prev, .lyrics .next { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(53)}px; text-wrap: balance;
+/* sized to be read across the room (2026-12-13: "people cannot read it from the distance"); the previous
+   line is gone to make the room: only the sung line and the next one */
+.lyrics .next { font-size: ${s(60)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(69)}px; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.lyrics .prev { opacity: 0.55; }
-.lyrics .cur { font-size: ${s(92)}px; line-height: 1.08; margin: ${s(28)}px 0; min-height: ${s(100)}px; text-wrap: balance;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
-.lyrics .cur.long { font-size: ${s(74)}px; } .lyrics .cur.longer { font-size: ${s(60)}px; }
+.lyrics .cur { font-size: ${s(124)}px; line-height: 1.08; margin: ${s(24)}px 0; min-height: ${s(134)}px; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
+.lyrics .cur.long { font-size: ${s(100)}px; } .lyrics .cur.longer { font-size: ${s(76)}px; }
 .lyrics .status { font-size: ${s(64)}px; color: var(--ink3); }
 .lyrics .count { display: flex; gap: ${s(18)}px; height: ${s(16)}px; margin-bottom: ${s(10)}px; }
 .lyrics .count i { width: ${s(14)}px; height: ${s(14)}px; border-radius: 50%; background: var(--tint); opacity: 0; transition: opacity 0.3s ease; }
 .lyrics .count i.on { opacity: 0.85; }
+.lyrics .note { font-size: ${s(26)}px; margin-top: ${s(28)}px; }
+.lyrics .untimed .cur { font-size: ${s(60)}px; line-height: 1.15; color: var(--ink2); margin: ${s(10)}px 0; min-height: ${s(69)}px; }
 .lyrics .caption { left: ${g.cover + g.side}px; }
 
 /* sound */
@@ -68,6 +74,18 @@ export function viewStyle(g) {
 .sound .label { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(18)}px; }
 .sound .kbps { margin-top: ${s(64)}px; }
 .sound .scale { margin-top: ${s(38)}px; width: 100%; height: ${s(230)}px; }
+
+/* genres: the names as MusicBrainz gives them, so the name column is wider than Listening's */
+.genres .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; width: ${s(640)}px; }
+.genres .h { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.genres .wk { font-size: ${s(66)}px; color: var(--ink2); margin-top: ${s(30)}px; white-space: nowrap; }
+.genres .all { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
+.genres .shelf { position: absolute; left: ${s(760)}px; right: ${s(96)}px; top: ${s(84)}px; display: flex; flex-direction: column; gap: ${s(22)}px; }
+.genres .src { display: grid; grid-template-columns: ${s(440)}px 1fr ${s(150)}px; align-items: center; column-gap: ${s(28)}px; font-size: ${s(48)}px; line-height: 1; }
+.genres .src .name { color: var(--c); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.genres .src .bar { height: ${s(30)}px; border-radius: ${s(15)}px; background: color-mix(in srgb, var(--ink3) 14%, transparent); }
+.genres .src .bar b { display: block; height: 100%; min-width: ${s(30)}px; border-radius: ${s(15)}px; background: var(--c); }
+.genres .src .hrs { color: var(--ink2); text-align: right; }
 
 /* listening */
 .listening .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; }
@@ -94,6 +112,21 @@ export function viewStyle(g) {
 .vinyl .min small { font-size: ${s(64)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
 .vinyl .say { font-size: ${s(84)}px; color: var(--ink2); margin-top: ${s(30)}px; line-height: 1.1; }
 .vinyl .hint { font-size: ${s(42)}px; color: var(--ink3); margin-top: ${s(26)}px; }
+/* sound map (SPEC-067 Amendment 2): the measurements on the left, the room on the right */
+.sound_map .strip { position: absolute; left: ${s(96)}px; top: ${s(72)}px; bottom: ${s(48)}px; width: ${s(600)}px;
+  display: flex; flex-direction: column; }
+.sound_map .db { font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.sound_map .db small { font-size: ${s(60)}px; color: var(--ink3); letter-spacing: 0; margin-left: ${s(14)}px; }
+.sound_map .figs { font-size: ${s(46)}px; color: var(--ink2); margin-top: ${s(34)}px; white-space: nowrap; }
+.sound_map .win { font-size: ${s(34)}px; margin-top: ${s(10)}px; }
+.sound_map .spec { width: 100%; height: ${s(140)}px; margin-top: auto; flex: 0 0 auto; }
+.sound_map .marks { display: flex; justify-content: space-between; font-size: ${s(28)}px; margin-top: ${s(8)}px; }
+.sound_map .mapline { font-size: ${s(36)}px; margin-top: ${s(18)}px; }
+.sound_map .plan { position: absolute; left: ${s(760)}px; right: ${s(40)}px; top: ${s(24)}px; bottom: ${s(24)}px; }
+.sound_map .plan floorplan-card { display: block; width: 100%; height: 100%;
+  --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
+  /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
+  --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -172,7 +205,7 @@ export class RoomView extends View {
 export class LyricsView extends View {
   constructor(deck) {
     super(deck, "lyrics");
-    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div></div><div class="cap"></div>`;
+    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
     this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
@@ -186,6 +219,14 @@ export class LyricsView extends View {
     if (!url || !globalThis.fetch) { this.status = "none"; return; }
     let rec = null;
     try { const r = await fetch(url); if (r.ok) rec = await r.json(); } catch (err) { /* offline: no lyrics */ }
+    // No timed lyrics for the exact track (another album, a length a few seconds off): search for them.
+    if (!rec?.syncedLyrics && !rec?.instrumental) {
+      try {
+        const r = await fetch(lrclibSearchUrl(track));
+        const hit = r.ok ? pickSynced(await r.json(), track.duration) : null;
+        if (hit) rec = hit;
+      } catch (err) { /* offline: keep what the lookup gave */ }
+    }
     this.cache.set(key, rec);
     if (this.key === key) this._use(rec);
   }
@@ -210,7 +251,8 @@ export class LyricsView extends View {
     if (!this.player) return;
     if (this.status) {   // looking, none found, instrumental: one quiet line where the lyrics would be
       if (this.shown === this.status) return; this.shown = this.status;
-      this.$(".prev").textContent = ""; this.$(".next").textContent = "";
+      this.$(".next").textContent = ""; this.$(".note").textContent = "";
+      this.$(".lines").classList.remove("untimed");
       this.$$(".count i").forEach((d) => d.classList.toggle("on", false));
       const cur = this.$(".cur"); cur.className = "cur serif status"; cur.style.opacity = 1;
       cur.textContent = this.t({ looking: "card.views.lyrics_looking", none: "card.views.lyrics_none", instrumental: "card.views.lyrics_instrumental" }[this.status]);
@@ -231,14 +273,19 @@ export class LyricsView extends View {
       i = pos !== null && dur > 0 ? Math.min(list.length - 1, Math.floor((pos / dur) * list.length)) : 0;
     }
     this.$$(".count i").forEach((d, k) => d.classList.toggle("on", k < count));
+    // Untimed lyrics are only spread over the song: no line is the sung one, so none is lit, and a quiet
+    // note says the place is a guess (they read as wrong lines otherwise, on every return to the view).
+    const untimed = !this.lines && !!this.plain;
+    this.$(".lines").classList.toggle("untimed", untimed);
+    this.$(".note").textContent = untimed ? this.t("card.views.lyrics_untimed") : "";
     if (!list || i === this.shown) return;
     this.shown = i;
     const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");
     // the new line at once (no fade-out first: it would read late), then a short fade in
-    this.$(".prev").textContent = list[i - 1] ?? "";
     cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
     cur.textContent = text;
     this.$(".next").textContent = list[i + 1] ?? "";
+    if (untimed) return;
     cur.style.transition = "none"; cur.style.opacity = 0.45;
     void cur.offsetWidth;   // the browser takes 0.45 before the fade starts
     cur.style.transition = ""; cur.style.opacity = 1;
@@ -325,6 +372,30 @@ export class ListeningView extends View {
   }
 }
 
+/** Genres (2026-12-13): this week's genres as MusicBrainz names them, the largest first; a new week
+ * with nothing yet shows all time. On the left how many genres, under it all time in one line. */
+export class GenresView extends View {
+  constructor(deck) {
+    super(deck, "genres");
+    this.el.innerHTML = `<div class="hours"><div class="h"><span class="v">–</span></div><div class="wk serif"></div><div class="all quiet"></div></div><div class="shelf"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  update(d) {
+    const t = d.genres || genreTotals(null);
+    const week = t.week.length > 0, shown = week ? t.week : t.all;
+    this.$(".h .v").textContent = fmt(shown.length);
+    this.$(".wk").textContent = this.t(week ? "card.views.genres.week" : "card.views.genres.in_all");
+    this.$(".all").textContent = t.allCount ? this.t("card.views.genres.all", { n: fmt(t.allCount), h: hrs(t.allHours) }) : "";
+    // the bars against the top genre: Other (many small genres summed) has its hours but no bar
+    const rows = genreShelf(shown, 6), top = Math.max(...rows.filter((x) => x.label !== null).map((x) => x.hours), 0.001);
+    this.$(".shelf").innerHTML = rows.map((x) => {
+      const name = x.label === null ? this.t("card.views.genres.other", { n: fmt(x.count) }) : x.label;
+      return `<div class="src" style="--c:${x.label === null ? "var(--ink3)" : "var(--tint)"}"><span class="name">${esc(name)}</span>
+      <span class="${x.label === null ? "" : "bar"}">${x.label === null ? "" : `<b style="width:${(100 * x.hours / top).toFixed(1)}%"></b>`}</span><span class="hrs">${hrs(x.hours)} h</span></div>`;
+    }).join("");
+  }
+}
+
 export class VinylView extends View {
   constructor(deck) {
     super(deck, "vinyl");
@@ -365,3 +436,49 @@ export class VinylView extends View {
   }
 }
 
+
+/** The Sound map (SPEC-067 Amendment 2): on the left the room level now, its last 15 minutes and the
+ * spectrum over the map's window; on the right the screen's room as the floor plan's sound map, the
+ * floorplan-card the deck places in .plan. */
+export class SoundMapView extends View {
+  constructor(deck) {
+    super(deck, "sound_map");
+    this.el.innerHTML = `<div class="strip"><div class="db"><span class="v">–</span><small>dB</small></div>
+      <div class="figs"></div><div class="win quiet"></div><canvas class="spec"></canvas>
+      <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+    // The bars glide to each new frame (a quick rise, a slower fall, a slow scale): fast but calm.
+    this.smooth = new SmoothBands(); this.drawnAt = 0;
+  }
+  get holder() { return this.$(".plan"); }
+  update(d) {
+    this.$(".db .v").textContent = fmt(d.stripDb);
+    const f = d.levelFigures;
+    this.$(".figs").textContent = this.t("card.views.soundmap.figures", { min: fmt(f?.min), avg: fmt(f?.avg), max: fmt(f?.max) });
+    this.$(".win").textContent = this.t("card.views.soundmap.window");
+    const marks = this.el.querySelectorAll(".marks span");
+    ["31_hz", "1_khz", "16_khz"].forEach((k, i) => { marks[i].textContent = this.t(`card.views.soundmap.mark.${k}`); });
+    const m = d.soundMap;
+    const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
+    this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
+    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
+  }
+  frame() {
+    // Live bars fall between frames: drawn every frame; the steady mean until its bars have settled.
+    if (!this.dirty && !this.spectrumAt && this.smooth.settled) return; this.dirty = false;
+    const cv = this.$(".spec"), s = this.s, W = cv.clientWidth || s(600), H = s(140);
+    if (cv.width !== W) cv.width = W; cv.height = H;
+    const x = cv.getContext?.("2d"); if (!x) return;
+    x.clearRect(0, 0, W, H);
+    const now = performance.now(), dt = this.drawnAt ? now - this.drawnAt : 0; this.drawnAt = now;
+    const shown = this.smooth.step(this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum, dt);
+    if (!shown) return;
+    // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
+    const bands = shown.bands, top = shown.top, gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
+    const cs = getComputedStyle(this.el); x.fillStyle = cs.getPropertyValue("--tint").trim() || "#ccc";
+    bands.forEach((db, k) => {
+      const h = Math.max(s(3), H * Math.max(0, Math.min(1, (db - top + 40) / 40)));
+      x.fillRect(k * (w + gap), H - h, w, h);
+    });
+  }
+}

@@ -52,7 +52,7 @@ from domosenso_cli import main as cli
 from notices import validate_notice, validate_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = 'homeassistant/home-assistant:2026.9.2'  # the image of tools/lights-presence-check.py
+IMAGE = 'homeassistant/home-assistant:2026.12.2'  # the image of tools/lights-presence-check.py
 FIXTURE_SENSOR = ROOT / 'tests/fixtures/catalog/components/demo-sensor'
 FIXTURE_NOTICES = ROOT / 'tests/fixtures/notices'
 HUB = 'sensor.domosenso_notices'

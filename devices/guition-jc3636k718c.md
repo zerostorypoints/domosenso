@@ -37,7 +37,7 @@ has what was measured.
 - **The display needs the vendor's full ST77916 init table.** A partial one gives a fading, noisy
   image.
 - **The power switch is the only power cycle.** Download mode: switch off, hold BOOT, switch on,
-  release BOOT.
+  release BOOT. After `esptool` the board stays in download mode until the switch goes off and on.
 - **The charger's state is not readable.** Its status line drives only the board's own LED. The
   battery rail reads 4.39-4.41 V on USB and 4.06 V on the battery (one unit, 2026-11-28), so the
   firmware takes a rail above 4.25 V as "on USB"; there is no "full" state.

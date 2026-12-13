@@ -97,7 +97,34 @@ const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 3
  * ink (text, off-white towards the field) and surface (the square without a cover).
  * Black and warm are fixed looks; Black takes a calm accent for its lines (accents.js).
  */
-export function harvest(cols, { style = 'cover', strength = 7, accent } = {}) {
+export function harvest(cols, { style = 'cover', strength = 7, accent, scheme = 'dark', neutralText = false } = {}) {
+  const c = dark(cols, { style, strength, accent, neutralText });
+  return scheme === 'light' ? light(c, neutralText) : c;
+}
+
+function darken(L, C, h, bg, min) {
+  let c = hex(L, C, h);
+  while (contrast(c, bg) < min && L > 0.01) { L -= 0.01; c = hex(L, C, h); }
+  return c;
+}
+
+// The light scheme (2026-12-12, for a glossy screen in daylight): the dark look's hues on a near-white
+// field of the same hue, text near black (12:1 for the title), the accent darkened until it reads 4.5:1.
+function light(d, neutralText = false) {
+  const f = toLch(d.field), hue = f.C > 0.004 ? f.h : 0, fc = f.C > 0.004 ? Math.min(f.C * 0.6, 0.02) : 0;
+  const field = fc ? hex(0.975, fc, hue) : '#fafafa';
+  // neutral text (the owner, 2026-12-13): the text greys carry no hue; the rest still follows the cover.
+  const ic = neutralText ? 0 : Math.min(fc, 0.014), t = toLch(d.tint), fl = toLch(d.fill);
+  return {
+    field, fillAlpha: d.fillAlpha,
+    tint: darken(Math.min(t.L, 0.56), t.C, t.h, field, 4.5),
+    fill: hex(0.6, fl.C, fl.h),
+    ink: darken(0.22, ic, hue, field, 12), ink2: darken(0.38, ic, hue, field, 7), ink3: darken(0.5, ic, hue, field, 4.5),
+    surface: hex(0.9, Math.max(fc, fc ? 0.012 : 0), hue),
+  };
+}
+
+function dark(cols, { style, strength, accent, neutralText = false }) {
   if (style === 'black' && ACCENTS[accent]) return { ...FIXED.black, tint: ACCENTS[accent], fill: ACCENTS[accent] };
   if (FIXED[style]) return { ...FIXED[style] };
   const dom = cols.reduce((a, b) => (b.w > a.w ? b : a));
@@ -120,7 +147,7 @@ export function harvest(cols, { style = 'cover', strength = 7, accent } = {}) {
   // read as a colour, not as grey; the line's own colour stays quieter.
   const fill = second ? hex(0.64, Math.min(Math.max(second.C * 1.4, 0.11), 0.17), second.h) : tint;
   const fillAlpha = second ? 0.28 : 0.14;
-  const ic = Math.min(fc, 0.014);
+  const ic = neutralText ? 0 : Math.min(fc, 0.014);
   return {
     field, tint, fill, fillAlpha,
     ink: ensure(0.96, ic, hue, field, 7), ink2: ensure(0.84, ic, hue, field, 7), ink3: ensure(0.72, ic, hue, field, 4.5),

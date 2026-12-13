@@ -64,6 +64,23 @@ weather cards are as before (but for the weather banner's place in the top zone)
 [components/notices/UPGRADE.md](../components/notices/UPGRADE.md),
 [components/weather/UPGRADE.md](../components/weather/UPGRADE.md).
 
+## 2026-12-12: the minimum Home Assistant version is enforced (SPEC-081)
+
+No component changes. What a home notices in the `domosenso` command:
+
+- **`deploy --apply` refuses a Home Assistant that is too old.** `deploy --plan` prints
+  `requires-ha <id> <version> target <version>` for a component that needs a newer Home Assistant than
+  the target's, and `--apply` ends `FAIL Home Assistant too old: <id>` before anything is copied when
+  it would write that component. Update Home Assistant, or restore `domosenso.lock` and the
+  component's files from git. A component that is already there and stays as it is only prints the line.
+- **An invalid option in a component's file stops the deploy.** Home Assistant writes it only to the
+  log and leaves the entity out; the deploy used to say `check_config 0 errors`. It now ends
+  `FAIL check_config: <n> errors` and puts the backup back. The same in one of the home's own files
+  prints `warning [log] Invalid config for ...` and stops nothing.
+- `add`, `update` and `status` print `requires-ha`. They do not ask Home Assistant.
+
+Update the `domosenso` command before the components: an older one does none of this.
+
 ## Ramka NG reads the notices hub (SPEC-078, development)
 
 ramka 0.41.0 raises the Ramka's own three notices (`sensor.ramka_notices`: the tablet's charger, a
@@ -313,6 +330,13 @@ the ESPHome device files and copies a container service's files into the home on
 `service`, `firmware` and `esphome-secret` lines. `bermuda-presence` 0.2.1 and `awnings` 0.2.1 use
 them. Additive: a home needs no action ([bermuda-presence](../components/bermuda-presence/UPGRADE.md),
 [awnings](../components/awnings/UPGRADE.md)).
+
+## 2026-12-12: lights 0.6.0 needs Home Assistant 2026.12
+
+The room lights define their colour temperature in kelvin, with options Home Assistant has since
+2026.12.0. A home on an older Home Assistant stays on lights 0.5.1; `domosenso update` does not check
+`ha_min` ([components/lights/UPGRADE.md](../components/lights/UPGRADE.md)). The catalog's checks and
+`examples/home-template` move from Home Assistant 2026.9.2 to 2026.12.2 with it.
 
 ## 2026-10-22: ramka 0.2.0, optional pages and a screen size
 

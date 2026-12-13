@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLrc, lineAt, lrclibUrl, positionNow } from './lyrics.js';
+import { parseLrc, lineAt, lrclibUrl, positionNow, lrclibSearchUrl, pickSynced } from './lyrics.js';
 
 const LRC = `[ar:Someone]
 [00:12.50]First line
@@ -57,4 +57,22 @@ test('by default a line shows 1.2 s before its stamp', async () => {
   assert.equal(LEAD_S, 1.2);
   assert.equal(lyricAt([{ t: 10, text: 'a' }, { t: 20, text: 'b' }], 18.9).i, 1);
   assert.equal(lyricAt([{ t: 10, text: 'a' }, { t: 20, text: 'b' }], 18.7).i, 0);
+});
+
+test('the LRCLIB search asks by title and artist only (the exact lookup failed on album or duration)', () => {
+  const u = new URL(lrclibSearchUrl({ title: 'So What', artist: 'Miles Davis', album: 'Kind of Blue', duration: 562 }));
+  assert.equal(u.origin + u.pathname, 'https://lrclib.net/api/search');
+  assert.equal(u.searchParams.get('track_name'), 'So What');
+  assert.equal(u.searchParams.get('artist_name'), 'Miles Davis');
+  assert.equal(u.searchParams.get('album_name'), null);
+  assert.equal(lrclibSearchUrl({ title: 'x', artist: '' }), null);
+});
+
+test('from the search, the timed lyrics nearest the track length, within 3 s; none timed or too far: null', () => {
+  const r = (id, duration, synced) => ({ id, duration, syncedLyrics: synced ? '[00:01.00]x' : null, plainLyrics: 'x' });
+  assert.equal(pickSynced([r(1, 562, false), r(2, 565, true), r(3, 561, true)], 562).id, 3);
+  assert.equal(pickSynced([r(1, 562, false), r(2, 570, true)], 562), null);
+  assert.equal(pickSynced([r(2, 300, true)], undefined).id, 2);
+  assert.equal(pickSynced(null, 562), null);
+  assert.equal(pickSynced([], 562), null);
 });

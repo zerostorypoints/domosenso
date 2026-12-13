@@ -69,7 +69,7 @@ test('views explain ownership, default and configured pages',async({page})=>{
 });
 
 test('hardware and journal routes render on narrow screens',async({page},info)=>{
- for(const path of ['/components/','/components/ramka/','/components/pocket/','/devices/hlk-ld2410c/','/devices/cc1101/','/journal/','/journal/ramka-0-3-0/','/journal/ramka-0-4-0/','/journal/bermuda-bluetooth-proxy-setup/','/journal/atom-echos3r-home-assistant-assist/','/journal/mi-flora-home-assistant-setup/','/devices/m5stack-atom-echos3r/','/devices/esp32-s3-im73d122/','/devices/shelly-pm-mini-gen3/','/devices/m5stack-module-cc1101/','/components/gate-remote/','/components/timers/','/components/knob/','/devices/guition-jc3636k718c/']){
+ for(const path of ['/components/','/components/ramka/','/components/pocket/','/devices/hlk-ld2410c/','/devices/cc1101/','/journal/','/journal/ramka-0-3-0/','/journal/ramka-0-4-0/','/journal/bermuda-bluetooth-proxy-setup/','/journal/atom-echos3r-home-assistant-assist/','/journal/mi-flora-home-assistant-setup/','/devices/m5stack-atom-echos3r/','/devices/esp32-s3-im73d122/','/devices/shelly-pm-mini-gen3/','/devices/m5stack-module-cc1101/','/components/gate-remote/','/components/timers/','/components/knob/','/devices/guition-jc3636k718c/','/components/watchdog/']){
   const response=await page.goto(path);expect(response?.status()).toBe(200);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href',`https://domosenso.org${path}`);

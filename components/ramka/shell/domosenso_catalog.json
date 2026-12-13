@@ -148,7 +148,7 @@
      "stability": "experimental"
     }
    ],
-   "page": false
+   "page": true
   },
   "weather": {
    "notices": [

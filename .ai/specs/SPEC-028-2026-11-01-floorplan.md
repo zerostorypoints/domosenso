@@ -691,6 +691,248 @@ line between them and hatched those of them without a sensor of their own.
   *(straight-line distance is my call; on the home that asked, a corner of the corridor is the only
   place it would differ)*.
 
+## Amendment 8 (sound maps on the Audio and media layer, fitted to every audio sensor of a space)
+
+- Status: draft 2026-12-11, for the maintainer's approval. Source: the maintainer, 2026-11-01:
+  "visualize the SPL on the floor plan … two modes: dominant frequencies and loudness", then, after
+  a first prototype that radiated from the sensor, "it looks like the sensor would be a source of
+  audio wave, while it only records the room response … I am still interested in how to visualize
+  the room response for the played music". A first draft (2026-11-02, one sensor per space) was
+  built as a prototype on branch `claude/floorplan-sound-map` and run on a real home with one audio
+  sensor; it was shelved before review. This draft replaces it, after SPEC-080 let a home place
+  several audio-sensor boards in one area: the map is now driven by every sensor of the space at
+  once, and the model is fitted to them.
+- A feasibility study behind it (sparse microphones are below spatial Nyquist above ~63 Hz;
+  corners and ceilings over-read bass; sound radiates from the speakers) lives in that home's
+  repository, not here.
+- Placement test: Home Assistant has no spatial view of sound (1); any home with audio-sensor
+  boards and a floor plan can use it (2): **the floorplan component**. The speakers' positions, the
+  ceiling and the sensors' heights are the home's, in its plan document.
+- What it is for: understanding how the room shapes the music (where the bass piles up, where it
+  cancels, how the level falls off), not decoration. Step 1 shows **level** only; phase, arrival
+  times and the real wave need synchronised raw audio and are a later spec (Out of scope).
+
+### Maps
+
+- The `media` layer gets six maps, shown when it is the one layer shown, live (no Now / 24 h; the
+  switch is hidden on them):
+
+  | map (id) | what | scale |
+  |---|---|---|
+  | **Sound level** (`spl`) | dB SPL, all bands | 30–100 dB in magma by hearing level (2026-12-12; was 30–90 evenly, where 70 dB looked red): dark under 50 dB, purples for normal listening (60–75), red at 85 dB, pale at 100 |
+  | **Loudness** (`loudness`) | A-weighted | 20–85 dB(A), viridis |
+  | **Room effect** (`effect`) | each spot against the space's median sensor, all bands | ±10 dB, diverging (±6 until 2026-12-12: a front board 9 dB under the middle saturated) |
+  | **Bass** (`bass`) | the same, the bands up to 160 Hz | ±10 dB, diverging |
+  | **Tone** (`tone`) | the balance of bass (to 160 Hz), mids (to 2 kHz) and treble per spot as red, green and blue: each group against the space's mean in it, minus the three's mean (±6 dB full colour), lit by the spot's level against the space's mean (−9 dB dim, +9 dB full); grey where the balance is the space's | key: three swatches |
+  | **Band** (`band`) | one octave against the space's mean in that octave; a chooser of the ten octaves 31.5, 63, 125, 250, 500 Hz, 1, 2, 4, 8, 16 kHz (each the energy sum of its three third-octaves), default 125 Hz | ±10 dB, diverging |
+
+  **Colours by theme** (the maintainer, 2026-12-12: the white middle glared on the black media screen):
+  on a dark theme (`hass.themes.darkMode`) Room effect, Bass and Band use Crameri's **berlin** (nine
+  samples from cmcrameri: light blue, near-black middle, light pink), so a spot like the room's middle
+  sinks into the card and only differences glow; a light theme keeps ColorBrewer's RdBu.
+
+  **Per-band calibration** (2026-12-12, audio-sensor SPEC-082 1b): a board's offset sensor may carry
+  `band_offsets`, 31 dB values; each band reads `dBFS + offset + band_offsets[band]`. None, a wrong
+  count or a bad value: the offset alone.
+
+  On every sound map each audio sensor carries **ten live octave bars** under its marker (31.5 Hz to
+  16 kHz, its own reading): the space's loudest octave at full height, 40 dB below it at the foot.
+  Diverging is blue–white–red. The browser remembers the map and the octave (`localStorage`, like
+  the other maps).
+- **Where:** each space that holds a placed audio sensor: its room, or every room of its open space
+  (Amendment 7); one field per space. Other rooms are hatched ("no audio sensor in the room").
+- **Audio sensor:** a placed point whose device (or a device in its `also`) has a `sensor.*_spectrum`
+  entity whose state is 31 comma-separated third-octave levels in dBFS (audio-sensor's spectrum).
+  A point outside every room of the space is not in its fit.
+- **Offset to dB SPL:** the `sensor.*_spl_offset` with `attributes.component: audio-sensor` whose
+  `attributes.spectrum` is that spectrum entity's id (SPEC-080 Amendment 1); one board, one offset,
+  however many boards share an area. **Decision:** no lookup by area (five boards in one area
+  would share the first offset found). Without a match, or at 0, the README's estimate of 95 dB, and
+  the sensor's marker and the legend say "estimated SPL". `attributes.calibrated: true` drops the
+  note for that sensor.
+- **Readings:** per sensor, the card keeps a **10 s window** of the spectra it received and averages
+  them **by energy, weighted by time** (each spectrum counts until the next one arrives, the newest
+  until now): the map moves slowly whatever the board's Spectrum rate select says (the Ramka sets it
+  to fast while its music view is open; the card never changes it). A **Live** chip on every sound
+  map shortens the window to **1 s**, so the levels follow the programme (a film's effects); the
+  spatial pattern stays the model's. The choice is kept in the browser. A sensor is **fresh** while its
+  newest spectrum is **under 5 s** old (`last_reported`, else `last_updated`); a stale sensor, one
+  that is `unavailable`, or one whose state is not 31 numbers leaves the fit, and the map draws from
+  the rest. With no fresh sensor in a space, no field, and the legend says so.
+
+### Model and fit (`lib/sound.js`, pure)
+
+- **Sources are the speakers** (`floors[].speakers`), never the sensors: the sensors only sample the
+  field. **Without speakers on the floor, no field:** the space shows its sensors' points with their
+  readings and a hint to place the speakers. *(The 2026-11-02 draft let the sensors stand in for the
+  speakers; the map then radiated from the microphones, which is what the maintainer asked to
+  avoid.)*
+- **Pattern** per third-octave band b, `F_b(x)`: the model's energy at x relative to the space's
+  mean, computed once per plan, speakers, sensors, heights and options (not per frame). A blend of
+  - **modes** of a box fitted to the space (x along its longest wall, the extent of its rooms, the
+    height `floors[].ceiling`, default 2.6 m), all speakers driving them in phase at 0.9 m, each mode
+    damped by the band's decay (δ = 6.91/T), the band's mean |p|² over five frequencies; and
+  - the **statistical** field: each speaker's direct sound, half the power each, beaming forward
+    (none at 200 Hz, 85 % of a cardioid from 4 kHz) towards the centre of the room it stands in,
+    plus the reverberant field 4/R (Hopkins–Stryker), R from Sabine with the space's area, the
+    ceiling and its box's walls;
+
+  modes alone up to 160 Hz (**regime** `modal`), statistical alone from 400 Hz (`statistical`),
+  log-blended between (`blend`). RT60 0.45 s mid-band (card option `sound_rt60`), 1.35× below
+  100 Hz down to 0.9× above 3 kHz. The map is a slice at 1.1 m (seated ears); each sensor's own
+  factor `A_ib` is taken at its own height, `points[].z`, default 0.8 m.
+- **Fit**, per band b, over the fresh sensors i with energy `E_ib` (dB SPL after the offset):
+  1. **Level:** `dB S_b = Σ w_i (dB E_ib − dB A_ib) / Σ w_i`, the weighted least-squares fit in dB
+     of `S_b · A_ib` to the readings; `A_ib` is floored at a tenth of the mean, so a sensor in a
+     modelled null cannot blow the level up. Weight `w_i = 0.5` for a sensor within **1.0 m** of a
+     speaker (in the plan), else 1: it stands in the direct field, where an error in a speaker's
+     position or aim costs most. **Outliers:** with three or more sensors heard in a band, one whose
+     `dB E_ib − dB A_ib` lies more than **6 dB** from the others' weighted median leaves that band's
+     fit (no level, no residual, no correction); a sensor left out in most of its bands is greyed on
+     the map with its reading and residual still shown, and the legend counts it ("left out: 1"). A
+     board with a wrong gain then cannot bend the level and paint the room around itself.
+  2. **Residual:** `r_ib = dB E_ib − dB(S_b · A_ib)`, spread over the space with a Gaussian kernel
+     around each sensor, `k_i(x) = exp(−(d_i/ρ_b)²)`, `ρ_b ≈ c/(4 f_b)` (a quarter wavelength,
+     c = 343 m/s), clamped to 0.5 m and to 1.5 m or the space's longest side, whichever is shorter (one board must not colour half the room): `R_b(x) = Σ k_i r_ib / (Σ k_i + 0.5)`,
+     which fades to 0 away from the sensors.
+  **Owner's ruling (2026-12-12):** the sensors calibrate the model; they do not paint it. The map
+  draws the fitted model alone, `R_b = 0`, at **one opacity** over the space (steps 2 and 4 are
+  kept as functions, not drawn): a halo around each sensor read as the sound coming from the
+  sensors. A sensor's disagreement shows as its marker's residual and the legend's fit.
+  **Zones (owner's ruling, 2026-12-12, supersedes the drawing of the model below).** Two point
+  speakers through a room model did not look like the room to its owner, nor did a model
+  corrected around each sensor. The map draws no model: each spot of the space takes the live
+  value of its **nearest fresh sensor**, the edges blended over **0.35 m** (each sensor weighted
+  `exp(−(d_i − d_min)/0.35 m)`), and the colour fades from **2.5 m** beyond the nearest sensor to
+  **25 %** at **4.5 m**, so a far corner is not painted with confidence. Speakers are not needed
+  for it. A sensor's value per map: its reading weighted by the map's bands (dB); on the relative
+  maps against the mean energy of the space's fresh sensors; on Tone each of its three groups
+  against that group's mean over the sensors, its level against the overall mean. Markers show
+  the reading alone (no residual); the legend shows "estimated SPL" while a board is uncalibrated
+  and "no level" in silence. **No sensor is left out by itself** (the maintainer, 2026-12-12, after two tries of a 6 dB rule
+  on the zones: it read the room's real spread — 20 dB between a sensor beside a speaker and the far
+  corners — as faults, and the median it measured against jumped, so half the room recoloured at
+  random). The relative maps (Room effect, Bass, Band, Tone) are each sensor's level against the
+  **median** of the heard sensors: a sensor far off the others shows as its own hot or cold spot and
+  moves nobody else's colour. A board that misleads is left out **by hand**: audio-sensor's
+  `input_boolean.<prefix>_sound_map_left_out`, carried on the board's offset sensor as `left_out`;
+  its zone goes to its neighbours, it has no part in the median, its marker is greyed with its
+  reading, and the legend says "left out by hand: 1". The fit, the outlier rule and the live-tuned model below stay in the
+  library for the measurement work (sweeps, calibration) but are not drawn.
+  **The live-tuned model (owner-approved 2026-12-12).** The pattern is split per band into four
+  parts, each normalised as before so that their plain sum is today's `F_b`: the **left** and the
+  **right** speaker's direct sound, the **room sound** (the reverberant term `4/R_b`, even over the
+  space) and, where the band is modal, the **resonances**. The sensors set the parts' strengths:
+  - Per octave group (the ten octaves' three third-octaves; the lowest third-octave joins the
+    first), three gains in dB against the room sound, `u = (left, right, resonances)`, fitted by
+    least squares in dB over the group's bands and the sensors in the fit (the level `S_b` profiled
+    out per band, the outlier rule applied first), with a prior pulling each gain to 0 dB
+    (penalty `(u/6 dB)²` per gain, against the squared dB residuals: the data must outweigh it, so
+    a gain the sensors barely see stays near 0 dB) and each bounded to ±12 dB. A part a
+    group does not have (no resonances above 400 Hz) keeps 0 dB. Fewer than three sensors heard:
+    every gain stays 0 dB, today's model.
+  - The gains describe the room, so they move slowly: refitted at most once a second and followed
+    with a 10 s time constant; the level `S_b` is fitted to the tuned pattern on every frame and
+    follows the programme.
+  - The legend adds, from the octaves 250 Hz–4 kHz (where both speakers' direct sound is modelled),
+    the mean left-over-right balance and the mean direct-over-room-sound gain: "L/R +1.2 dB ·
+    direct −2.0 dB".
+  3. **Field:** `dB L_b(x) = dB S_b + dB F_b(x) + R_b(x)`; each map weights and sums the bands as
+     before (Z, A-weighting, the bass bands, one octave), absolute or against the space's mean.
+  4. **Confidence** per cell and band: `Σ k_i / (Σ k_i + 0.5)`, times 1 (statistical), 0.8 (blend)
+     or 0.6 (modal), floored at 0.15 inside the space; a map's confidence is its bands' mean weighted
+     by their energy there. **The field's opacity fades with it**: where no sensor is near and the
+     model is weak, the map is faint rather than confidently coloured.
+  - One sensor alone: the residual is spread around it only and the level is the single-sensor
+    scale of the first draft. All bands silent (energy 0): no level, no field, never `−∞`.
+  *(The kernel's shape, the 0.5 in the denominators, the regime factors and the 0.15 floor are
+  starting values chosen for the tests on synthetic rooms; they may be tuned without a new
+  amendment as long as the tests below hold.)*
+
+### Drawing and legend
+
+- One field per space, 0.15 m cells, painted at most 25 times a second onto a canvas behind the
+  plan, clipped to the space's rooms, which let it show through. The plan's SVG is not rebuilt
+  per frame; sound entities stay out of its value stamp. Speakers are drawn as small squares.
+- **Sensor markers** show the sensor's reading on the shown map and its residual against the model
+  (e.g. `68 dB · +2.1`); a sensor out of the fit (stale, unavailable) is drawn greyed, without a
+  reading.
+- **Legend:** the map, its scale, and the fit: its RMS residual over the fresh sensors (`fit ±2.1
+  dB`) and, on the Band map, the octave's regime (`modal`, `blend`, `statistical`); "estimated SPL"
+  when any sensor of the space has no calibrated offset; "place the speakers on the plan" without
+  speakers.
+
+### Document and command
+
+- **Document** (`schema: 1`, new optional keys, ADDITIVE-ONLY):
+  - `floors[].speakers`: a list of `{x, y}` in metres, the floor's loudspeakers;
+  - `floors[].ceiling`: metres, > 0, the floor's ceiling height (default 2.6 for the model);
+  - `points[].z`: metres, > 0, a point's height above the floor (default 0.8; read only by the sound
+    maps; whether it stays under the ceiling is not checked).
+  A `domosenso` command older than this catalog refuses a plan that uses them, as with earlier
+  optional keys.
+- **Command:** `push --plan` prints `sound change <floor>` when a floor's speakers or ceiling, or the
+  height of any of its points, differ from the target's (positions rounded like points). **Decision:** a point's `z` is
+  reported here, not as `point change`, because only the sound maps read it.
+- Speakers are set in `domosenso/floorplan.json` and pushed; placing them in the card's edit mode
+  is not part of this amendment (Out of scope).
+
+### Consumes
+
+- audio-sensor: `sensor.*_spectrum` (31 third-octave dBFS levels), `sensor.<prefix>_spl_offset` with
+  attributes `component`, `spectrum`, `calibrated` (SPEC-080 and its Amendment 1). Read only.
+
+### Versions, compatibility
+
+- The next floorplan version, the maintainer's call (no version is bumped with this amendment).
+  COMPATIBILITY's schema row gains `speakers`, `ceiling` and `z`; the floorplan command row the push
+  line `sound change`; the card's config `sound_rt60`. All additive: a plan without them reads as
+  before, and the media layer without an audio sensor shows no map.
+- Needs an audio-sensor that sets `spectrum` on its offset sensors (SPEC-080 Amendment 1) for a
+  calibrated reading; with an older audio-sensor the maps run on the estimate. `UPGRADE.md` says so.
+- README: placing the speakers, the ceiling and the sensors' heights; calibrating each board's
+  offset against a reference meter with pink noise.
+- Translations (en, de, pl): the map names, the octaves, the regimes, "fit ±{db} dB", "estimated
+  SPL", "place the speakers on the plan", "no audio sensor in the room".
+
+### Tests
+
+- `lib/sound.test.mjs`: spectrum parsing; the offset found by the spectrum attribute (two boards in
+  one area, two offsets); the estimate without one; room constants; treble loudest in front of the
+  speakers and not at a sensor behind them; bass peaks and nulls around a zero mean; a sensor's
+  height changes its modal factor; regime per band; no speakers, no field; half weight near a
+  speaker; one sensor reproduces the single-sensor map; a sensor that agrees with the model leaves
+  no correction; a loud sensor lifts its neighbourhood, not the far side; confidence fades with
+  distance and keeps its floor; silence gives no level and no `−∞`; the window averages by time,
+  not by frame count, and forgets after 10 s; a stale or unavailable sensor leaves the fit; open
+  spaces as one field.
+- `floorplan-card.test.mjs`: every placed sensor of an open space feeds one field; a sensor outside
+  the space is not in its fit; no speakers draws the points and the hint; the Band map's ten
+  octaves; the legend's fit and regime; a marker's reading and residual.
+- `test_cli_floorplan.py`, `test_floorplan_schema.py`: the `sound change` line; `speakers`,
+  `ceiling` and `z` accepted, a `z` or `ceiling` of 0 or a string refused.
+- A real home's prototype: several boards in one open space, the maps looked at against what is
+  heard there, the fit's RMS residual per band noted in that home's repository.
+
+### Out of scope
+
+- The real wave: phase, arrival times, source localisation; synchronised capture between boards
+  (they are not synchronised; the 10 s window makes steady music comparable without a shared clock,
+  and nothing in the fit assumes simultaneous readings to better than one window).
+- A per-board frequency-response calibration (the offset is broadband); firmware changes.
+- Room modes of an irregular room beyond its box, furniture, doors to other rooms; impulse-response
+  measurements (RT60, C50/C80) per position; a field across several spaces or floors.
+- A frame-by-frame picture of the music: only the level lives, the pattern is static per band.
+- Placing speakers and setting heights in the card's edit mode.
+
+### Open questions
+
+- Speakers in edit mode (a draggable point kind), a speaker's height and aim.
+- Whether the fit's starting values (kernel, regime factors) hold on more than one room *(verified
+  on synthetic rooms only, once built)*.
+- Whether a box fitted to an open space of several rooms is good enough below 160 Hz; the residual
+  and its RMS show how much it is not *(inference)*.
+
 ## Amendment 9 (openings: doors, windows and doorways on the plan, linked to their sensors)
 
 - Status: draft 2026-11-03, for the maintainer's approval. Source: the maintainer, 2026-11-03:
@@ -792,3 +1034,172 @@ glance).
 
 - Whether `kind: opening` replaces open spaces (Amendment 7) for rooms joined by a full-width
   passage, or both stay.
+
+## Amendment 10 (a host fixes the sound map: `sound_map`, `sound_octave`, `sound_live`)
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12,
+  asking for the media screen's own room as a sound map view, its map chosen in Home Assistant
+  (SPEC-067 Amendment 2). Today the sound map, the Band map's octave and Live are each browser's
+  own choice (`localStorage`); a host that shows the card on a screen nobody touches needs to set
+  them from its own settings.
+- **Card config** (all optional, ADDITIVE-ONLY):
+
+  | key | value | effect |
+  |---|---|---|
+  | `sound_map` | `spl`, `loudness`, `effect`, `bass`, `band`, `tone` | the media layer's map is this one; the bar offers no map buttons, no octave chooser and no Live chip, only the legend; nothing is read from or written to `localStorage` for it |
+  | `sound_octave` | one of the ten octaves in Hz (`31.5` … `16000`) | the Band map's octave; else the stored one, else 125 Hz |
+  | `sound_live` | `true` / `false` | the 1 s window instead of 10 s; else the stored choice |
+
+  An unknown `sound_map` or `sound_octave` is ignored (the card falls back to the stored choice and
+  the buttons), never an error: a host's helper may carry an option a newer catalog added.
+  A new config (`setConfig` again with another value) takes effect at once without rebuilding the
+  plan: a host changes them while the card is shown.
+- **For a host:** the card class carries `static soundKeys = ["sound_map", "sound_octave", "sound_live"]`
+  (a host probes it before relying on the keys).
+- With `area` set the field covers that area's room alone (its open space's other rooms are not in
+  the field and their sensors leave it, as with any point outside the shown rooms), and the octave
+  bars and legend stay as on the full plan.
+- **Tests** (`floorplan-card.test.mjs`): `sound_map` shows that map and no map buttons; an unknown
+  value falls back; `sound_octave` sets the Band map's octave; `sound_live` sets the window; a
+  second `setConfig` changes the map without a new plan; `localStorage` is not written.
+- **Versions:** the next floorplan version, the maintainer's call. COMPATIBILITY's card config row
+  gains the three keys. README: the keys, for a host such as the media screen.
+
+## Amendment 11 (the Live sound map: the room, the speakers and the sensors, each in its own form)
+
+- Status: draft 2026-12-12, for the maintainer's approval. Source: the maintainer, 2026-12-12, after
+  three prototypes of the media screen's Sound map view: the zone maps are clear but "static-lazy"; a
+  loud, busy part of a track should show more motion, a calm one less, attractive "but not wrong".
+  Picked on the prototype: the room model's bass as dots coloured by note, every 12 cm; the speakers'
+  directivity as lobes; each sensor as a ring of its own level; no flashing.
+- **An exception to the zones ruling (Amendment 8), for this map alone, the maintainer's call
+  (2026-12-12): "from the model, as the prototype".** The other six maps keep the zones. The Live map
+  says what it is: the sensors set the levels, the model sets where the bass piles up.
+- **Approaches weighed:** (A, chosen) three forms by origin over one colour scheme; (B) the zones
+  with faster ballistics: honest but still five patches, no "where the bass is"; (C) travelling
+  waves from the speakers: the sound crosses the room in 15 ms, the boards report every 85 ms,
+  so a drawn wave would be invented; (D) one heat map of the model (the earlier SPL/Tone maps):
+  rejected by the maintainer, a palette that is not the screen's.
+
+### The map
+
+- `live` in `SOUND` (after `tone`, legend "Live", pl "Na żywo", de "Live"); on the Audio and media
+  layer as the other maps, and in `sound_map` (Amendment 10). It needs speakers on the floor; a
+  space without them draws nothing but the sensors' rings.
+- **Three layers, one clock.** Each sensor's newest frame (the board's `fast` rate while watched),
+  not the 1 s/10 s window; per band the room's level `S_b` is `fitBands` over those frames (the
+  outlier rule as on the fit). What the map shows eases towards it in dB (below), painted at most
+  25 times a second, as the other maps.
+  - **The room: bass dots.** A hexagonal lattice every **0.12 m** inside the space (rows 0.104 m
+    apart, every other row offset by half a step), clipped to its walls. At each dot the bass
+    energy `e = Σ_{b ≤ 315 Hz} S_b · F_b(dot)`, `F_b` the model's pattern (`soundGrid`'s, at the
+    dots: `soundDots`, computed once per space, kept for the page as the zone grids). Radius
+    `r = r_max · s^1.2`, `s = clamp(2^((10·log10 e − 94)/10), 0, 1)` (Stevens: area follows
+    loudness in sones; 94 dB the full dot), `r_max` half the step (the loudest dots touch);
+    below 0.35 px not drawn. Colour by **note**: the energy centroid of the dot's bands, from
+    31.5 Hz to 100 Hz and up, between the scheme's `low` and `high` colours, blended in OKLCH
+    (hue the short way round) in 33 steps. One opacity (0.92).
+  - **The speakers: lobes.** Per speaker its power pattern over angle in the bands from 400 Hz
+    (`beaming`: none in the bass, most of a cardioid in the treble), weighted by `S_b`, as a closed
+    curve around the speaker; reach in each direction `3 m · clamp(2^((L − 86)/10), 0, 1)`, `L` the room's
+    level in those bands (dB SPL) weighted by the speaker's radiation that way. Each speaker faces
+    away from the wall it stands at (the nearest wall's inward normal). Filled with `fill` at the scheme's
+    fill opacity, stroked with `high`, clipped to the space. The speaker's square in `high`.
+  - **The sensors: rings.** At each sensor a ring whose radius is its own level (all bands, dB SPL)
+    on the same 2^((L − 94)/10) rule, `ink`; attack 40 ms, release 20 dB/s. A **hit**: the board's
+    rise above 400 Hz (dB summed over the bands, frame to frame) above 1.7 times its running mean
+    plus 8 dB, the board louder than 45 dB, at most one per 250 ms, adds a still ring (0.7 s, fading, not moving outwards), only while the
+    **activity** is above 0.05.
+- **The scale follows the room, partly (the maintainer, 2026-12-12, on the screen: at 66 dB the dots
+  were specks).** The full levels above (94 dB dots, 86 dB lobes, 92 dB rings) are moved 60 % of the
+  way towards the room's own level of that layer, followed over 8 s both ways and never under 50 dB.
+  A living room at 66 dB then shows dots of about 0.4 of the step, a drop at 88 dB of 0.8; a sudden
+  loud passage fills them at once while the scale catches up. Followed all the way, a calm verse and a
+  loud chorus ended the same size. **Second look from the sofa (2026-12-12):** the bass did not show on the dots
+  and the speakers faced each other. The dots now follow 70 % less 3 dB (about 0.55 of their largest
+  at 61 dB, a +6 dB kick near full), rise in 0.25 s and fall in 1 s, and the largest dot is 0.8 of the
+  step (neighbours merge into a patch: 12 cm is 8 px on the bar); a stereo pair faces the listener,
+  square to the line between the speakers. **Third look (2026-12-12):** at 72 dB the dots were full everywhere and one
+  colour. The dots now follow the room all the way (full 8 dB over its bass: the mean dot about half its
+  largest at any volume). Measured, the room's dots hold bass centroids between bands 5 and 10, so the
+  fixed note scale put nearly all at its top: the scale now stretches 65 % over the notes the dots hold
+  now (10th to 90th percentile, eased over 1.5 s) and keeps 35 % of a fixed 40–125 Hz scale. The notes
+  span at least 140° of hue at an OKLCH chroma of at least 0.11; the speakers take the hue opposite the
+  notes' middle, so a lobe never reads as bass. **Fourth look (2026-12-12), the maintainer's pick from three side by side:**
+  the dots are grey by default (`sound_colors.notes: grey`): the note shows as lightness alone (darker
+  low, lighter high; reversed on a light field), and colour is left to the speakers, which take the
+  cover's tint. `fixed` (violet to yellow, whatever the cover) and `cover` (the cover's two colours)
+  stay as options: next to each other dots of different hues read as noise from the sofa. **Fifth look (2026-12-12):** dark patches in the middle, and the speakers
+  still blended with the dots. Measured, the model's bass at two of five sensors stood 2–4 dB off the
+  boards, steadily: each sensor's error (measured less modelled bass, followed over 10 s, at most
+  ±8 dB) is spread over the room by inverse distance (0.6 m softening) and scales every dot's energy,
+  so at a sensor the map says what its board says and the model only shapes the room between them.
+  The speakers' reach no longer veils the dots: it recolours the dots under it in the speakers'
+  colour (OKLCH chroma 0.17) and has a solid edge. **Sixth look (2026-12-12):** the middle's dark bands did not look natural.
+  The model's box has hard walls and one tone per mode, so its nodes are straight lines up to 10 dB
+  deep; a room's furniture, open walls, damping and the many tones of a third-octave fill and blur
+  them. The bass pattern is smoothed over the lattice (a Gaussian of 0.25 m) and compressed below each
+  band's mean by a soft knee to at most 6 dB (x dB under becomes 6·(1 − e^(−x/6))), which puts its
+  10th to 90th percentile at about 7–8 dB, the spread the boards measure; the sensors' modelled bass is
+  read from the softened dots around them, so the boards' fit and the dots agree. **Seventh look (2026-12-12):** grey dots are lit by their loudness, not the
+  note: a dot's lightness follows its radius (darkest at nothing, lightest at the largest dot), so a
+  node is small and dim and a loud spot large and bright, one reading twice; `fixed` and `cover` keep
+  colour by note. **Eighth look (2026-12-12):** the kiosk's frame rate fell from 53 to 25 with
+  every dot visible (its software raster, not the script: 4 ms of script a frame), and the half-circles
+  were hard to see. The dots are filled as one path per colour, the Live map paints at most 30 times a
+  second, and each speaker's reach has a faint wash (alpha 0.14) and a two-tone edge: a 7 px rim in the
+  text colour under a 3.5 px line in the speakers' colour. **Ninth look (2026-12-12):** a near-grey cover (#c2bcbd) gave red speakers
+  because the tint's chroma was raised to 0.17. The speakers now take the tint as it is (its hue and
+  chroma, lightness moved to read on the field); a tint under 0.04 chroma gives white speakers on a dark
+  field, black on a light one, and the grey dots stay off both ends (OKLCH lightness 0.32–0.78 on dark,
+  0.8–0.38 on light). The media screen's live bars fall at 30 dB/s (was 12). The notes keep 0.3 of OKLCH lightness from the field (darker on a
+  light screen).
+- **Motion follows the music, never the beat (WCAG 2.3.1).** Displayed energies ease in dB:
+  dots up 0.35 s / down 1.2 s, lobes 0.12 s / 0.5 s, rings 40 ms / 20 dB/s; the dots' opacity
+  never changes. **Activity** `a = clamp((p − 0.4)/1.2) · (0.25 + 0.75 · clamp((L₃ − 62)/26))`,
+  `p` the sone-weighted mean |Δ band dB| per frame over 3 s, `L₃` the 3 s level: a quiet intro
+  ≈ 0, a verse ≈ 0.5, a drop ≈ 0.9; it gates the hit rings. Measured on the prototype's 80 s
+  programme: no more than 0.05 opposing swings of ≥ 10 % luminance a second in any section
+  (the drop was 2 a second before the easing). With `prefers-reduced-motion`: every layer eases
+  over 3 s both ways and no hit rings.
+- **Colours: a scheme, not a ramp.** `ink`, `ink2`, `ink3`, `low`, `high`, `fill`, `fill_alpha`,
+  `field`, from the host (config below) or, without one, from the theme: `primary-text-color`,
+  `secondary-text-color`, `divider-color`, `primary-color` (both `low` and `high`, lightness apart
+  by 0.25 in OKLCH), `card-background-color`.
+- **Legend:** "Live", the fit's calibration note as on the other maps; no scale (the dots are not
+  read as numbers; the markers keep their reading and octave bars).
+
+### Card config (ADDITIVE-ONLY)
+
+| key | value | effect |
+|---|---|---|
+| `sound_colors` | `{ink, ink2, ink3, low, high, fill, fill_alpha, field}` (hex; `fill_alpha` 0–1) | the Live map's scheme; missing keys from the theme |
+
+`soundKeys` gains `sound_colors`; a new value applies at once, as the other keys.
+
+### Library (pure, tested)
+
+`lib/sound.js`: `soundDots(polys, speakers, sensors, opts, step = 0.12)` (the lattice, `F_b` for the
+bass bands at each dot, every band at each sensor for `fitBands`, each speaker's facing) and
+`radiation(b, cos)`. `lib/live.js`: `ease(cur, target, dt, up, down)` (in dB), `dotRadius`,
+`noteCentroid`, `noteScale(low, high)` (33 OKLCH steps), `themeScheme`, `liveScheme`, `lobe(S)`,
+`ActivityMeter`, `HitMeter`.
+
+### Tests
+
+- `sound.test.mjs`: the lattice's spacing and offset, nothing outside the walls; `F_b`'s mean
+  over the dots is 1; a louder `S_b` gives larger dots, a lower centroid the `low` colour; the
+  OKLCH scale's ends are the given colours; `ease` reaches 63 % of a step in `up` seconds; the
+  lobe is round in the bass and forward in the treble; `activity` ≈ 0 on a steady tone, high on
+  a programme with large changes; **a flash test**: the prototype's programme through the
+  ballistics gives ≤ 3 flashes a second in every section (the WCAG limit; the target is far under).
+- `floorplan-card.test.mjs`: `sound_map: live` draws the three layers' canvas and no zone image;
+  `sound_colors` changes the colours without a new plan; without speakers only the rings.
+- A real home's prototype: the media screen's Sound map view on Live, from 2–3 m, a quiet and a
+  loud track.
+
+### Out of scope
+
+- Phase, arrival times and intensity: they need the boards' clocks in step (audio-sensor, a
+  separate spec). The Live map then may add the speakers' measured direct sound.
+- The Live map in the floor plan's own 24 h history.

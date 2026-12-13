@@ -48,9 +48,35 @@
       },
       "lyrics_looking": "Suche den Songtext",
       "lyrics_none": "Kein Songtext zu diesem Titel gefunden",
+      "lyrics_untimed": "Text ohne Zeitmarken: ungefähr hier",
       "lyrics_instrumental": "Instrumental",
       "other": "Andere",
-      "genre": "{genre}, laut MusicBrainz"
+      "genre": "{genre}, laut MusicBrainz",
+      "soundmap": {
+        "figures": "min {min} · Ø {avg} · max {max}",
+        "window": "letzte 15 min",
+        "band": "{map} · {octave}",
+        "map": {
+          "spl": "Schallpegel",
+          "loudness": "Lautheit",
+          "effect": "Raumeinfluss",
+          "bass": "Bass",
+          "band": "Oktavband",
+          "tone": "Klang",
+          "live": "Live"
+        },
+        "mark": {
+          "31_hz": "31 Hz",
+          "1_khz": "1 kHz",
+          "16_khz": "16 kHz"
+        }
+      },
+      "genres": {
+        "week": "Genres diese Woche",
+        "in_all": "Genres insgesamt",
+        "all": "Insgesamt: {n} Genres, {h} h",
+        "other": "Andere ({n})"
+      }
     },
     "side_minutes": "{n} min in die Seite",
     "side_ended": "Seite nach {n} min zu Ende"

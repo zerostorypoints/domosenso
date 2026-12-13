@@ -8,7 +8,9 @@
 //
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
-// settings-{night,day}-<W>x<H>. `empty` is Ambient far with no room sensor in the config;
+// settings-{night,day}-<W>x<H>, settings-pl-night-<W>x<H> (in Polish), settings-system-day-<W>x<H>
+// (the system font; the harness fails a settings button outside its card). `empty` is Ambient far
+// with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
 // paused music and a long condition (the harness fails when a card cuts a text off);
 // header-ambient-<screen>-<W>x<H> and header-dash-<page>-<W>x<H> every Ambient screen and Dashboard
@@ -171,6 +173,13 @@ export function matrix() {
       const [width, height] = size(s);
       cases.push({ name: `settings-${mode}-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme }, width, height });
     }
+  }
+  // Settings with the longest labels (Polish) and with the system font, wider than Geist on Linux:
+  // every button stays inside its card.
+  for (const s of SIZES) {
+    const [width, height] = size(s);
+    cases.push({ name: `settings-pl-night-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme: "dark", lang: "pl" }, width, height });
+    cases.push({ name: `settings-system-day-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme: "light", font: "system" }, width, height });
   }
   return cases;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEWS, availableViews, chooseView, stepView } from './rotation.js';
+import { VIEWS, availableViews, chooseView, stepView, idleRotation } from './rotation.js';
 
 const all = Object.fromEntries(VIEWS.map((v) => [v, true]));
 
@@ -32,4 +32,39 @@ test('a swipe steps to the next or previous available view, round', () => {
   assert.equal(stepView(avail, 'listening', 1), 'now_playing');
   assert.equal(stepView(avail, 'lyrics', 1), 'room');   // the current one is not available: the next after it in order
   assert.equal(stepView([], 'room', 1), 'now_playing');
+});
+
+test('the Sound map shows always when the screen can draw it, music or not; after Listening', () => {
+  assert.deepEqual(availableViews({ playing: false, vinyl: false, soundMap: true }, all), ['now_playing', 'room', 'listening', 'sound_map']);
+  assert.deepEqual(availableViews({ playing: true, vinyl: true, soundMap: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'sound_map', 'vinyl']);
+});
+
+test('no Sound map without the floor plan card', () => {
+  assert.ok(!availableViews({ playing: true, soundMap: false }, all).includes('sound_map'));
+  assert.ok(!availableViews({ playing: true }, all).includes('sound_map'));
+});
+
+test('nothing playing: the clock and the statistics take turns, whatever the rotation helper says', () => {
+  const avail = ['now_playing', 'room', 'listening', 'sound_map'];
+  assert.deepEqual(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: avail }),
+    { rotation: true, available: ['now_playing', 'room', 'listening'] });   // the Sound map is live sound, not a statistic: it would keep every board fast in silence
+  assert.deepEqual(idleRotation({ rotation: true, chosen: 'now_playing', playing: false, available: avail }),
+    { rotation: true, available: avail });   // rotation on: the owner's set, the Sound map included
+});
+
+test('nothing playing, the Sound map chosen by hand: it stays', () => {
+  const avail = ['now_playing', 'room', 'listening', 'sound_map'];
+  assert.deepEqual(idleRotation({ rotation: false, chosen: 'sound_map', playing: false, available: avail }), { rotation: false, available: avail });
+});
+
+test('music plays: the helpers decide, as before', () => {
+  const avail = ['now_playing', 'lyrics', 'room'];
+  assert.deepEqual(idleRotation({ rotation: false, chosen: 'room', playing: true, available: avail }), { rotation: false, available: avail });
+});
+
+test('Genres comes after Listening, and only with genre hours to show', () => {
+  assert.equal(VIEWS.indexOf('genres'), VIEWS.indexOf('listening') + 1);
+  assert.deepEqual(availableViews({ playing: false, genres: true }, all), ['now_playing', 'room', 'listening', 'genres']);
+  assert.ok(!availableViews({ playing: false, genres: false }, all).includes('genres'));
+  assert.ok(!availableViews({ playing: false, genres: true }, { ...all, genres: false }).includes('genres'));
 });

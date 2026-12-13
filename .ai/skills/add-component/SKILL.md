@@ -206,11 +206,12 @@ write, name all three and that the board's vendor firmware is replaced as a whol
   mode (power switch off, hold BOOT, switch on, release); the 16 MB factory backup with `esptool
   read-flash` (keep it outside every repository); the factory image over USB from a catalog
   checkout at the tag (`uvx --from esphome==<tested> esphome run
-  components/knob/esphome/knob.factory.yaml --device <port>`); Wi-Fi through Improv
-  (web.esphome.io) or the knob's access point; then **at once** the device file over the air
-  (`uvx esphome@<tested> run <name>.yaml --device knob-<mac>.local`), because the factory image
-  has an open access point and OTA without a password. You run `config` and `compile` of the
-  device file; the flashes are theirs.
+  components/knob/esphome/knob.factory.yaml --device <port>`); then **at once** the device file,
+  over USB too (`uvx esphome@<tested> run <name>.yaml --device <port>`), because the factory image
+  has an open access point and OTA without a password. Over the air ESPHome refuses this flash: the
+  device file encrypts OTA and the factory image offers no key. After each USB flash they switch the
+  board off and on, without BOOT: it stays in download mode, dark, until then. Later versions go
+  over the air. You run `config` and `compile` of the device file; the flashes are theirs.
 - **Adoption:** Settings → Devices & services → Discovered → ESPHome, with the API key. *Allow the
   device to perform Home Assistant actions* is **not** needed: tell them to leave it off.
 - **Integration:** HACS → Custom repositories → `https://github.com/docere-priv/domosenso-knob`,

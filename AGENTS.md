@@ -41,7 +41,7 @@ do the work, people approve it.
 
 - Home Assistant runs as a **Container**: no add-ons (apps). Every service a component needs ships
   as a compose service.
-- Pinned versions: Home Assistant `2026.9.2`, ESPHome `2026.9.1`. Checks run against these.
+- Pinned versions: Home Assistant `2026.12.2`, ESPHome `2026.9.1`. Checks run against these.
 - Original code and documentation: Apache-2.0, copyright 2026 ZeroStoryPoints GmbH. Preserve
   LICENSE, NOTICE and third-party notices; dependencies and separately licensed assets keep their terms.
 - The English framework website lives in `website/` and deploys separately to Cloudflare Pages.

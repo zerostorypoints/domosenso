@@ -195,7 +195,20 @@ select holds, so another board can feed a music visual without a render. With `�
 `unavailable` (and `binary_sensor.music_sensor_online` is off): a home can choose to have no music
 source. A select that is `unknown` (a first start) or unavailable reads the `music: true` board, or
 nothing when no board is marked, so the aliases never depend on the helper being there.
-Two boards cannot share an area.
+Several boards can share an area (SPEC-080): give each a `label`, which the select, the music
+source and the helper names show instead of the area. Labels are unique; without them two boards
+in one area fail to render (`duplicate label`). `sensor.music_source` holds the label and carries
+the area as its `area` attribute. Example, one listening room measured from three places:
+
+```yaml
+sensors:
+  - {room: lounge, area: Lounge, music: true, label: "Lounge · centre"}
+  - {room: lounge-left, area: Lounge, board: esp32-s3-im73d122, label: "Lounge · behind left"}
+  - {room: lounge-right, area: Lounge, board: esp32-s3-im73d122, label: "Lounge · behind right"}
+```
+
+Each board stays separate: its own calibration, entities and selectable music source. Nothing
+combines them (no average, no comparison between positions).
 There is no `initial:` on any helper: a restart keeps the choice.
 
 Every board has `input_boolean.<id_prefix>_spl_calibrated` (off = the offset is an estimate) and
@@ -207,6 +220,50 @@ and run `script.audio_sensor_apply_calibration`: it writes the offset and the no
 board's helpers and turns its flag on. Typing the offset straight into
 `input_number.<id_prefix>_spl_offset` works as before. With `—` selected the
 script does nothing, and the spectrum rate goes back to `normal` on the board the select left.
+
+### Calibrating with the measuring tool (SPEC-082)
+
+`measure/room_measure.py` does the same with a USB measurement microphone, without REW: it plays
+pink noise through a Home Assistant media player (the WAV is served from the computer it runs on),
+records the microphone there with its calibration file, reads each board's spectrum over the
+websocket, and compares them band by band. Run it on the computer the microphone is plugged into,
+with the boards to calibrate standing beside the microphone, the player's volume set low first:
+
+```sh
+uv run components/audio-sensor/measure/room_measure.py --ha-url http://homeassistant.local:8123 \
+  --token-file ~/.ha-token calibrate --player media_player.lounge --reference UMIK \
+  --cal ~/umik/7000001.txt --boards "Lounge · left" "Lounge · right" --anchor "Lounge · centre"
+```
+
+- Absolute level: the microphone's dBFS reading needs one known point. `--anchor <board>` takes a
+  board whose offset is already right (its calibrated flag on; it must stand beside the microphone
+  too);
+  `--reference-spl-offset <dB>` gives it directly (dB SPL = the microphone's dBFS + this, from a
+  sound level calibrator). Without either the offsets are relative to each other only. The
+  calibration file's Sens Factor is not used: no primary source ties it to an absolute level.
+- Output: one line per board (`spl_offset`, the bands with 10 dB over the floor, the frames read),
+  and `calibration.json` with every band: the reference, the board, the floor, and the band
+  offsets that Part 1b of SPEC-082 will store. `--apply` writes the offsets, the calibrated flag and
+  a note, as `script.audio_sensor_apply_calibration` does.
+- Volume: the noise starts with an adjust phase (`--adjust`, 30 s). Every 2 s a line says
+  `LOUDER`, `a bit louder`, `GOOD: hold this volume` or `TOO LOUD`, from how far the noise stands
+  over the silence at the microphone and at the weakest board (25 dB is good). Then
+  `measure <n> s: hold the volume` starts the part that is analysed; `measuring <n> s left` lines
+  follow and warn if the level moves.
+- Band offsets (SPEC-082 1b): `--apply` and `apply --write` also fill each board's
+  `input_text.<id_prefix>_band_offsets` (31 corrections, a band without enough signal 0); its offset
+  sensor carries them as the attribute `band_offsets`, and the ambient wave card adds them per band.
+  A board whose helper is missing (audio-sensor not rendered since) is skipped with a `skip` line.
+- A relative run and a meter reading: read a calibrated meter on the reference microphone during
+  the noise (REW's SPL meter, Z weighting, slow), then `apply calibration.json --meter-spl <dB>`
+  prints each board's offset and writes `calibration-absolute.json`; `--write` sets them.
+- Safety: the tool never sets the volume, stops playback when the microphone clips or (with a
+  known offset) reads over `--max-spl` (90 dB SPL), and on any error. A player without a stop
+  action (a DLNA renderer) is stopped with a short silent clip.
+- `play pink|tone|sweep|silence --player <entity>` plays one stimulus alone; `stimulus <kind>
+  --out <file>` writes it.
+
+Playing, stopping and `--apply` are writes to Home Assistant.
 
 ## The music source contract
 
@@ -500,6 +557,17 @@ while its music view shows. The automation re-applies the profile when Home Assi
 the music source changes (the board it leaves goes back to `normal`), and on any change of a
 board's select: a board coming back online, a change made on the board, and the board's own
 safety, which drops `fast` to `normal` after an hour.
+
+A sound map reads every board, not only the music board. The flag
+`input_boolean.audio_sensor_map_watching` (the Media screen's Sound map turns it on while it shows)
+puts **every** board on `fast`, whatever the choice, and back to `normal` 10 s after it turns off. With
+five boards that is about sixty state changes a second while the map shows, so only while someone
+looks; each board's own one-hour safety still applies and is re-applied like the music board's.
+
+Each board also has the switch `input_boolean.<prefix>_sound_map_left_out` ("… left out of sound
+maps"): on, the floor plan's sound maps leave that board out, its marker greyed and its area taken by
+its neighbours. The board's offset sensor carries it as the attribute `left_out`, next to
+`spectrum` and `calibrated`. A fresh switch is off: every board counts.
 
 The card's `fps` (the Ramka's "Redraw rate") is how often the browser draws. It cannot make the
 data newer; on a weak tablet a lower value still saves work.

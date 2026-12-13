@@ -215,7 +215,7 @@ Present, in this order:
   guition-jc3636k718c` once they own one). Turning sets the volume or the brightness without
   looking; a hold opens a menu of Rooms, Climate & air, Media and Lights; a swipe up runs their own
   quick actions. Say what it takes: the board replaced by the catalog's firmware (a factory backup
-  first, one USB flash, then over the air), the HACS integration `domosenso_knob`, a charger or
+  first, two USB flashes, then over the air), the HACS integration `domosenso_knob`, a charger or
   stand (Wi-Fi is always on, a battery lasts hours), and that it is tested on one unit so far. It
   works better with the home inputs' rooms (each room's player), and Climate & air shows levels
   only with `climate-air`'s thresholds;
