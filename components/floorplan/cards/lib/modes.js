@@ -481,5 +481,6 @@ export function unpackRoom({ meta, buffers }) {
 // The buffers of a packed room, for postMessage's transfer list.
 export const packedTransfer = (packed) => {
   const { mask, index, shapes } = packed.buffers;
-  return [mask.buffer, index.buffer, ...shapes.map((s) => s.buffer)];
+  // A Set: a duplicate in a transfer list makes postMessage throw.
+  return [...new Set([mask.buffer, index.buffer, ...shapes.map((s) => s.buffer)])];
 };

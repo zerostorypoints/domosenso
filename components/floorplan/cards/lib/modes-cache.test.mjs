@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { modesKey, createModesLoader, loadModes, SOLVER_VERSION } from "./modes-cache.js";
+import { modesKey, createModesLoader, loadModes, idbStore, SOLVER_VERSION } from "./modes-cache.js";
 import { roomModes, packRoom, sampleMode } from "./modes.js";
 
 const BOX = [[0, 0], [4, 0], [4, 5], [0, 5]];
@@ -81,4 +81,25 @@ test("a second call aborts the first; the first's result is never returned", asy
   hold[1]();
   const room = await p2;
   assert.equal(room.ceiling, 3);
+});
+
+test("a worker that fires onerror falls back to computing in-process", async () => {
+  const bad = { postMessage() { queueMicrotask(() => bad.onerror?.({ message: "boom" })); }, terminate() {} };
+  const room = await loadModes(space(), OPTS, { worker: () => bad, store: memStore() });
+  assert.ok(room.modes.length > 0);
+  const thrower = await loadModes(space(), OPTS, { worker: () => { throw new Error("no worker"); }, store: memStore() });
+  assert.ok(thrower.modes.length > 0);
+});
+
+test("an IndexedDB open that never answers is a no-op store within about 1 s", async () => {
+  const prev = globalThis.indexedDB;
+  globalThis.indexedDB = { open: () => ({}) };
+  try {
+    const store = idbStore();
+    const t0 = Date.now();
+    assert.equal(await store.get("k"), undefined);
+    assert.ok(Date.now() - t0 < 1500);
+    const room = await loadModes(space(), OPTS, { worker: null, store });
+    assert.ok(room.modes.length > 0);
+  } finally { globalThis.indexedDB = prev; }
 });

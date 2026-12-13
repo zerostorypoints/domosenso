@@ -71,31 +71,44 @@ async function compute(space, opts, run, makeWorker, store) {
   return unpackRoom(packed);
 }
 
+// A worker that cannot start or fails mid-solve must not take the map down: the same solver runs here.
 function viaWorker(makeWorker, run, key, space, opts) {
+  const inline = () => packRoom(roomModes(space, opts));
   return new Promise((resolve, reject) => {
-    const w = makeWorker();
+    let w;
+    try { w = makeWorker(); } catch { resolve(inline()); return; }
     run.worker = w;
+    const fail = () => {
+      w.terminate?.();
+      if (run.aborted) return;
+      try { resolve(inline()); } catch (e) { reject(e); }
+    };
     w.onmessage = ({ data }) => {
       if (data.key !== key || run.aborted) return;
       w.terminate?.();
       resolve(data.packed);
     };
-    w.onerror = (e) => { w.terminate?.(); reject(e instanceof Error ? e : new Error(e?.message ?? "modes worker failed")); };
-    w.postMessage({ key, space, opts });
+    w.onerror = (e) => { e?.preventDefault?.(); fail(); };
+    w.onmessageerror = fail;
+    try { w.postMessage({ key, space, opts }); } catch { fail(); }
   });
 }
 
 // IndexedDB, with every failure turned into a no-op (private windows, kiosk profiles, quota).
-export function idbStore() {
+export function idbStore({ timeoutMs = 1000 } = {}) {
   let db = null;
+  // A browser that never answers open() (a stuck upgrade, a locked profile) must not hold the map.
   const open = () => (db ??= new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    const done = (v) => { clearTimeout(timer); resolve(v); };
     try {
       const req = globalThis.indexedDB.open("domosenso-floorplan", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("modes");
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
-    } catch { resolve(null); }
+      req.onsuccess = () => done(req.result);
+      // preventDefault keeps the browser from logging the failure.
+      req.onerror = (e) => { e?.preventDefault?.(); done(null); };
+      req.onblocked = () => done(null);
+    } catch { done(null); }
   }));
   const request = (mode, fn) => open().then((d) => new Promise((resolve) => {
     if (!d) return resolve(undefined);
@@ -103,7 +116,8 @@ export function idbStore() {
       const tx = d.transaction("modes", mode);
       const r = fn(tx.objectStore("modes"));
       tx.oncomplete = () => resolve(r?.result);
-      tx.onerror = tx.onabort = () => resolve(undefined);
+      tx.onerror = (e) => { e?.preventDefault?.(); resolve(undefined); };
+      tx.onabort = () => resolve(undefined);
     } catch { resolve(undefined); }
   }));
   return {
