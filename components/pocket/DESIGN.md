@@ -230,7 +230,7 @@ feed; Pocket does not translate them.
   turns the screen's rotation off: a person's choice wins over the clock), then rows with switches
   (the screen, Rotation) and "Screen settings ›", a sheet of the screen's helpers as drop-down rows and
   switches. With the screen's Sound map view (SPEC-067 Amendment 2) a chip "Sound map" among the
-  others. While the screen is set to the Sound map, its own rows sit right under the view chips: Map
+  others; with its Genres view (genre lookup on) a chip "Genres" after Listening. While the screen is set to the Sound map, its own rows sit right under the view chips: Map
   as chips (Room effect, Sound level, Loudness, Bass, Band, Tone, Live, Room modes: the helper's
   options), Octave as chips (only while the map is Band), Look as chips (Relief, Water light, Wind:
   the Modes map's `<prefix>_sound_modes_look`, only while the map is Room modes, SPEC-083) and a Live

@@ -1,15 +1,15 @@
 // Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
-export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'sound_map', 'vinyl'];
+export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'genres', 'sound_map', 'vinyl'];
 
-/** The views that are on and have something to show. ctx: {playing, vinyl, soundMap}. Lyrics show while
+/** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres}. Lyrics show while
  * music plays, also to say that none were found; the Sound map always, when the screen can draw it
- * (SPEC-067 Amendment 2: the floor plan card with its host keys). */
+ * (SPEC-067 Amendment 2: the floor plan card with its host keys); Genres with genre hours to show. */
 export function availableViews(ctx, enabled) {
   const has = {
     now_playing: true, lyrics: ctx.playing, room: true,
-    sound: ctx.playing, listening: true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
+    sound: ctx.playing, listening: true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }

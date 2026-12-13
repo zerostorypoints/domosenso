@@ -88,6 +88,12 @@
           "lines_third": "on the orange lines this bass is nearly silent",
           "poor_fit": "the model fits poorly here"
         }
+      },
+      "genres": {
+        "week": "genres this week",
+        "in_all": "genres in all",
+        "all": "All time: {n} genres, {h} h",
+        "other": "Other ({n})"
       }
     },
     "side_minutes": "{n} min into the side",

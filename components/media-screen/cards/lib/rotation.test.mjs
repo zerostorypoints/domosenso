@@ -61,3 +61,10 @@ test('music plays: the helpers decide, as before', () => {
   const avail = ['now_playing', 'lyrics', 'room'];
   assert.deepEqual(idleRotation({ rotation: false, chosen: 'room', playing: true, available: avail }), { rotation: false, available: avail });
 });
+
+test('Genres comes after Listening, and only with genre hours to show', () => {
+  assert.equal(VIEWS.indexOf('genres'), VIEWS.indexOf('listening') + 1);
+  assert.deepEqual(availableViews({ playing: false, genres: true }, all), ['now_playing', 'room', 'listening', 'genres']);
+  assert.ok(!availableViews({ playing: false, genres: false }, all).includes('genres'));
+  assert.ok(!availableViews({ playing: false, genres: true }, { ...all, genres: false }).includes('genres'));
+});

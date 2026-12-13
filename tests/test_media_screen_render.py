@@ -183,3 +183,22 @@ def test_neutral_text_reaches_the_card_only_when_chosen(tmp_path):
     assert "text_tint" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
     neutral = render(tmp_path / "b", {"media_player": "media_player.x", "text_tint": "neutral"})
     assert neutral["dashboard.en.yaml"]["views"][0]["cards"][0]["text_tint"] == "neutral"
+
+
+def test_genres_view_only_with_genre_lookup(tmp_path):
+    """The Genres view (2026-12-13): its option, switch, contract entry and settings tile only with genre_lookup."""
+    plain = _package(render(tmp_path / "a", {"media_player": "media_player.x"}))
+    assert "Genres" not in plain["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_view_genres" not in plain["input_boolean"]
+    files = render(tmp_path / "b", {"media_player": "media_player.x", "genre_lookup": "musicbrainz", "floorplan_area": "living_room"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options[options.index("Listening") + 1:options.index("Listening") + 3] == ["Genres", "Sound map"]
+    assert "media_screen_view_genres" in pkg["input_boolean"]
+    sensors = [s for block in pkg["template"] for s in block.get("sensor", [])]
+    content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
+    assert "genres" in content["attributes"]["views"]
+    screen = next(s for s in sensors if s["unique_id"] == "media_screen_screen")
+    assert "'genres'" in screen["attributes"]["screens"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert "input_boolean.media_screen_view_genres" in settings

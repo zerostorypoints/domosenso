@@ -26,9 +26,10 @@ import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
+import { genreTotals } from "./lib/genres.js";
 import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -37,7 +38,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
@@ -141,7 +142,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._card = document.createElement("media-screen-card");
     this._card.setConfig(c);
     root.querySelector(".np").appendChild(this._card);
-    this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), vinyl: new VinylView(this) };
+    this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), genres: new GenresView(this), vinyl: new VinylView(this) };
     if (c.floorplan_area) this._views.sound_map = new SoundMapView(this);
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
@@ -202,7 +203,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
     this._card.side = side;   // now playing shows the side too (in Record, on the disc)
-    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap() };
+    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap(), genres: false };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -212,8 +213,11 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       genre: known(this._value(`sensor.${c.prefix}_genre`)) && this._state(`sensor.${c.prefix}_genre`)?.attributes?.album === tr.album
         ? this._value(`sensor.${c.prefix}_genre`) : "",
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
+      // the hours per genre (genre_lookup), as MusicBrainz names them
+      genres: genreTotals(this._state(`sensor.${c.prefix}_genre_hours`)?.attributes, new Date(now)),
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
+    this._ctx.genres = d.genres.allCount > 0;
     if (this._views.sound_map) Object.assign(d, this._soundMapData(this._num(c.room_level_sensor) ?? levelDb, now));
     for (const v of Object.values(this._views)) v.update(d);
     this._refresh();

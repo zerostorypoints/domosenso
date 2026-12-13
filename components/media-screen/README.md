@@ -64,6 +64,14 @@ text near black (12:1 for the title), the accent darkened to 4.5:1. Auto is ligh
 (`sun.sun`). The Sound map's floor plan follows: its lines and labels in the screen's inks, Room effect,
 Bass and Band in RdBu on light and berlin on dark. Pocket offers it under the view chips.
 
+### The Genres view
+
+With `genre_lookup: musicbrainz` a Genres view follows Listening: this week's hours per genre, the
+names exactly as MusicBrainz gives them (a new genre shows under its own name at once), the largest
+first, six rows at most with the rest as "Other (n)"; how many genres this week on the left and all
+time in one line beneath. A new week with nothing yet shows all time. Its switch is
+`input_boolean.<prefix>_view_genres`.
+
 ### The Sound map view (SPEC-067 Amendment 2)
 
 With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:

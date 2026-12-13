@@ -88,6 +88,12 @@
           "lines_third": "auf den orangen Linien ist dieser Bass kaum zu hören",
           "poor_fit": "das Modell passt hier schlecht"
         }
+      },
+      "genres": {
+        "week": "Genres diese Woche",
+        "in_all": "Genres insgesamt",
+        "all": "Insgesamt: {n} Genres, {h} h",
+        "other": "Andere ({n})"
       }
     },
     "side_minutes": "{n} min in die Seite",

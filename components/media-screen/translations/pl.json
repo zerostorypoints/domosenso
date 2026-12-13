@@ -88,6 +88,12 @@
           "lines_third": "na pomarańczowych liniach tego basu prawie nie słychać",
           "poor_fit": "model słabo tu pasuje"
         }
+      },
+      "genres": {
+        "week": "gatunki w tym tygodniu",
+        "in_all": "gatunki w sumie",
+        "all": "Od początku: gatunki {n}, {h} h",
+        "other": "Inne ({n})"
       }
     },
     "side_minutes": "{n} min tej strony",

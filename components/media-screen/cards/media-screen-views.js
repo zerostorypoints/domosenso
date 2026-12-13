@@ -1,6 +1,7 @@
 // The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
-// level), Listening (this week's hours per source, each in its own colour, quality share) and Vinyl (the side
+// level), Listening (this week's hours per source, each in its own colour, quality share), Genres (this
+// week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
 
@@ -10,6 +11,7 @@ import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
+import { genreTotals, genreShelf } from "./lib/genres.js";
 import { toLch } from "./lib/harvest.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -79,6 +81,18 @@ export function viewStyle(g) {
 .sound .label { font-size: ${s(36)}px; color: var(--ink3); margin-top: ${s(18)}px; }
 .sound .kbps { margin-top: ${s(64)}px; }
 .sound .scale { margin-top: ${s(38)}px; width: 100%; height: ${s(230)}px; }
+
+/* genres: the names as MusicBrainz gives them, so the name column is wider than Listening's */
+.genres .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; width: ${s(640)}px; }
+.genres .h { font-size: ${s(230)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.genres .wk { font-size: ${s(66)}px; color: var(--ink2); margin-top: ${s(30)}px; white-space: nowrap; }
+.genres .all { font-size: ${s(42)}px; margin-top: ${s(34)}px; }
+.genres .shelf { position: absolute; left: ${s(760)}px; right: ${s(96)}px; top: ${s(84)}px; display: flex; flex-direction: column; gap: ${s(22)}px; }
+.genres .src { display: grid; grid-template-columns: ${s(440)}px 1fr ${s(150)}px; align-items: center; column-gap: ${s(28)}px; font-size: ${s(48)}px; line-height: 1; }
+.genres .src .name { color: var(--c); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.genres .src .bar { height: ${s(30)}px; border-radius: ${s(15)}px; background: color-mix(in srgb, var(--ink3) 14%, transparent); }
+.genres .src .bar b { display: block; height: 100%; min-width: ${s(30)}px; border-radius: ${s(15)}px; background: var(--c); }
+.genres .src .hrs { color: var(--ink2); text-align: right; }
 
 /* listening */
 .listening .hours { position: absolute; left: ${s(96)}px; top: ${s(92)}px; }
@@ -386,6 +400,30 @@ export class ListeningView extends View {
     const q = (d.quality || []).filter((x) => x.hours > 0.05), qt = q.reduce((s, x) => s + x.hours, 0);
     this.$(".qbar").innerHTML = q.map((x) => `<b style="width:${(100 * x.hours / (qt || 1)).toFixed(2)}%"></b>`).join("");
     this.$(".qtext").innerHTML = q.map((x) => `<span>${esc(x.label)} ${fmt(100 * x.hours / (qt || 1))} %</span>`).join("");
+  }
+}
+
+/** Genres (2026-12-13): this week's genres as MusicBrainz names them, the largest first; a new week
+ * with nothing yet shows all time. On the left how many genres, under it all time in one line. */
+export class GenresView extends View {
+  constructor(deck) {
+    super(deck, "genres");
+    this.el.innerHTML = `<div class="hours"><div class="h"><span class="v">–</span></div><div class="wk serif"></div><div class="all quiet"></div></div><div class="shelf"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  update(d) {
+    const t = d.genres || genreTotals(null);
+    const week = t.week.length > 0, shown = week ? t.week : t.all;
+    this.$(".h .v").textContent = fmt(shown.length);
+    this.$(".wk").textContent = this.t(week ? "card.views.genres.week" : "card.views.genres.in_all");
+    this.$(".all").textContent = t.allCount ? this.t("card.views.genres.all", { n: fmt(t.allCount), h: hrs(t.allHours) }) : "";
+    // the bars against the top genre: Other (many small genres summed) has its hours but no bar
+    const rows = genreShelf(shown, 6), top = Math.max(...rows.filter((x) => x.label !== null).map((x) => x.hours), 0.001);
+    this.$(".shelf").innerHTML = rows.map((x) => {
+      const name = x.label === null ? this.t("card.views.genres.other", { n: fmt(x.count) }) : x.label;
+      return `<div class="src" style="--c:${x.label === null ? "var(--ink3)" : "var(--tint)"}"><span class="name">${esc(name)}</span>
+      <span class="${x.label === null ? "" : "bar"}">${x.label === null ? "" : `<b style="width:${(100 * x.hours / top).toFixed(1)}%"></b>`}</span><span class="hrs">${hrs(x.hours)} h</span></div>`;
+    }).join("");
   }
 }
 
