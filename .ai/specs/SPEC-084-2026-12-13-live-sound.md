@@ -1,6 +1,6 @@
 # SPEC-084: live-sound, a direct ESP-NOW path from the audio boards to the screens
 
-- **Status:** proposed 2026-12-13, awaiting the owner's approval. Nothing of it is built before.
+- **Status:** approved 2026-12-13 by the owner.
 - **Source:** a home owner, 2026-12-13, with five audio-sensor boards in one living room and a
   media screen on a screen host (SPEC-064): with dynamic music the spectrum strip and the floor
   plan's Live map trail the sound clearly. The owner picked a direct stream that bypasses Home
