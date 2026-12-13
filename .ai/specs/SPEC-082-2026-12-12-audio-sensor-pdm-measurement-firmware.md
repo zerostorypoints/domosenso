@@ -474,6 +474,27 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
   spectrum (9–14 s measured by the transport's session, 2026-12-13) says Home Assistant takes only
   slow values.
 
+### Payload layouts (little endian, after the transport's 19-byte header)
+
+| type | offset | field | type | meaning |
+|---|---|---|---|---|
+| 2 | 0 | `window_tsf_us` | u64 | TSF time of the window's first sample |
+| 2 | 8 | `ref_dbfs` | i8 | the frame's reference level |
+| 2 | 9 | `bins` | u8 | number of bins that follow (170); bin k is `k × 6000/4096` Hz, k = 1… |
+| 2 | 10 | `mag[bins]` | u8 | dB below `ref_dbfs` in 0.5 dB steps (0 = at the reference; 255 = 127.5 dB or more below) |
+| 2 | 10 + bins | `phase[bins]` | i8 | `phase × 256 / 2π`, against the window's first sample |
+| 3 | 0 | `kind` | u8 | 0 octave band, 1 type-2 bin |
+| 3 | 1 | `index` | u8 | octave 0–8 (31.5 Hz–8 kHz) or bin 1–170 |
+| 3 | 2 | `start_tsf_us` | u64 | start of the fall |
+| 3 | 10 | `edt_ms`, `t20_ms` | u16, u16 | seconds to −60 dB × 1000; `t20_ms` 0 when absent |
+| 3 | 14 | `r2`, `range_db` | u8, u8 | r² × 255; the fall's range in dB |
+| 4 | 0 | `laeq, lceq, lcpeak, crest, loudness, l90, hum50, hum100, hum150` | 9 × i16 | dB × 10 (SPL for levels, dB above neighbours for hum) |
+| 4 | 18 | `clips` | u16 | clipped samples in the second |
+| 4 | 20 | `spl_offset` | i16 | dB × 10, the offset applied |
+
+Type 2 is 350 B, type 3 16 B, type 4 22 B. New fields go at the end; a reader takes the length it
+knows.
+
 ### Devices, compatibility, tests
 
 - Both boards (PDM and the Atom) through the common package; the Atom's PSRAM is enough
