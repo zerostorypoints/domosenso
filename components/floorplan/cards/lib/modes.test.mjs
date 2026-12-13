@@ -208,6 +208,12 @@ test("estimated decay from Sabine: a 60 m³ box with default absorption gives 0.
   assert.ok(Math.abs(m.f - 63) < 12);
   assert.ok(m.decay >= 0.4 && m.decay <= 0.9, `T ${m.decay}`);
   assert.equal(m.decaySource, "estimated");
+  // The 125 Hz octave (88–177 Hz) has α = 0.15; 63 Hz has 0.12.
+  const m100 = room.modes.find((x) => x.f > 88.4 && x.f < 112);
+  assert.ok(m100);
+  assert.ok(Math.abs(m100.decay - (0.161 * room.volume) / (room.surface * 0.15)) < 1e-9);
+  const m63 = room.modes.find((x) => x.f > 44.5 && x.f < 88.4);
+  assert.ok(Math.abs(m63.decay - (0.161 * room.volume) / (room.surface * 0.12)) < 1e-9);
 });
 
 test("applyDecays: a measured octave sets its modes, a per-mode value wins, the rest stay estimated", () => {

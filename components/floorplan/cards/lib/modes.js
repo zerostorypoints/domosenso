@@ -322,9 +322,9 @@ export function modes2d(grid, { fMax, c = 343 }) {
     .filter((m) => m.f <= fMax);
 }
 
-// Default absorption per octave centred 16, 31.5, 63, 125, 250 Hz. Inference: a furnished living room
+// Default absorption per octave centred 31.5, 63, 125, 250, 500 Hz. Inference: a furnished living room
 // (soft furnishings absorb more as frequency rises); replaced per octave by measured T20 values.
-const OCTAVE_HZ = [16, 31.5, 63, 125, 250];
+const OCTAVE_HZ = [31.5, 63, 125, 250, 500];
 const ABSORPTION = [0.10, 0.12, 0.15, 0.18, 0.22];
 const BOARD_Z = 0.8;   // m, the schema default of a board's point
 const SPEAKER_Z = 0.9; // m, the schema has no speaker height yet
@@ -423,6 +423,7 @@ export function roomModes(space, { fMax = 250, c = 343 } = {}) {
   list.sort((a, b) => a.f - b.f);
   const boards = space.boards ?? [], speakers = space.speakers ?? [];
   room.modes = list.map((m, i) => {
+    // n2d −1 is the 2D constant (the pure ceiling mode), which has no entry in modes2d.
     const mode = { ...m, i, atBoards: new Map(), atSpeakers: [], couple: 1, decay: 0, decaySource: "estimated" };
     for (const b of boards) mode.atBoards.set(b.key, sampleMode(room, mode, b.x, b.y, b.z ?? BOARD_Z));
     mode.atSpeakers = speakers.map((s) => sampleMode(room, mode, s.x, s.y, s.z ?? SPEAKER_Z));
