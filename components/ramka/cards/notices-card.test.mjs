@@ -901,9 +901,9 @@ test("the pill sits at the top right, at most half the screen wide, its text end
   const card = mount(hass({ notices: [CO2] }));
   const css = card.top.querySelector("style").textContent;
   const rule = css.match(/\.pill\{([^}]*)\}/)[1];
-  assert.match(rule, /(^|;)right:16px(;|$)/);
+  assert.ok(rule.split(";").includes("right:calc(var(--ramka-zone-r, 0px) + 16px)"), rule);
   assert.doesNotMatch(rule, /(^|;)\s*left:/);
-  assert.match(rule, /max-width:calc\(50vw - 32px\)/);
+  assert.ok(rule.split(";").includes("max-width:calc(var(--ramka-zone-w, 100vw) / 2 - 32px)"), rule);
   assert.match(css.match(/\.pill \.text\{([^}]*)\}/)[1], /text-overflow:ellipsis/);
 });
 
@@ -914,7 +914,7 @@ test("the pill sits in the zone: 40 px high 4 px down, inside a transparent 48 p
   const card = mount(hass({ notices: [CO2] }));
   const css = card.top.querySelector("style").textContent;
   const button = css.match(/\.pill\{([^}]*)\}/)[1];
-  for (const want of ["top:0", "height:48px", "padding:4px 0", "background:transparent", "border:0"]) assert.match(button, new RegExp(`(^|;)${want.replace(/[()]/g, "\\$&")}(;|$)`), want);
+  for (const want of ["top:var(--ramka-zone-y, 0px)", "height:48px", "padding:4px 0", "background:transparent", "border:0"]) assert.ok(button.split(";").includes(want), want);
   const face = css.match(/\.pill \.face\{([^}]*)\}/)[1];
   for (const want of ["height:40px", "box-sizing:border-box", "background:#000", "border:2px solid currentColor", "font-size:20px"]) assert.ok(face.split(";").includes(want), want);
   const pill = card.top.querySelector(".pill");

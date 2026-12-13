@@ -111,3 +111,21 @@ test("watchZoneTitle: published while the zone exists and the card shows, cleare
     globalThis.ResizeObserver = real;
   }
 });
+
+test("placeZone: the view's box on the root, announced once per change, cleared with the zone", async () => {
+  const { setZone, placeZone, ZONE_EVENT } = await import("./ramka-zone.js");
+  setZone(true);
+  let events = 0;
+  const count = () => events++;
+  window.addEventListener(ZONE_EVENT, count);
+  const root = document.documentElement.style;
+  try {
+    assert.equal(placeZone({ x: 256, y: 56, w: 844, r: 0 }), true);
+    assert.deepEqual(["x", "y", "w", "r"].map((k) => root.getPropertyValue(`--ramka-zone-${k}`)), ["256px", "56px", "844px", "0px"]);
+    assert.equal(placeZone({ x: 256, y: 56, w: 844, r: 0 }), false, "the same box: nothing");
+    assert.equal(events, 1);
+    root.setProperty("--ramka-zone-title-end", "300px");
+    setZone(false);
+    assert.deepEqual(["x", "y", "w", "r", "title-end"].map((k) => root.getPropertyValue(`--ramka-zone-${k}`)), ["", "", "", "", ""]);
+  } finally { window.removeEventListener(ZONE_EVENT, count); setZone(false); }
+});

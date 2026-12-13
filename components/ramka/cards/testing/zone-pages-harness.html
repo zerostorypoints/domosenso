@@ -23,7 +23,9 @@
   (mode calendar, an agenda stand-in) and controls (mode controls, tile stand-ins).
   kind: none (the hub, no notice), one (one notice), long (a notice whose text fills the pill's max
   width), legacy (no hub), weather (no hub, a weather warning: the legacy weather banner), off (no `zone`
-  in corner-taps-card's config: a dashboard from before the zone).
+  in corner-taps-card's config: a dashboard from before the zone), header (Home Assistant's header, 56 px,
+  and a docked sidebar, 256 px, as stand-ins; the hub without weather in its strings, so the weather banner
+  stands beside the longest pill). weather and header use the longest title and weather banner.
   Stand-ins: ha-icon (a ring), ha-card (a block in the card colour), the HiFiSync drawing, the forecast
   subscription (four fixed days). Real Home Assistant is measured separately (docs/HOME_STAGING.md).
 
@@ -38,8 +40,11 @@
   banner holds it; the clock's own date line shown in the zone; the pill missing or shown where it must
   not be, its face not 40 px high 4 px down 16 px off the right edge, outside the zone's right half, its
   touch target not the zone's 48 px, the longest pill not at its max width; the title and the pill
-  overlapping; the weather banner not 40 px high 4 px down in the left half; a HiFiSync header label
-  under the pill. The figures (the zone, the title, the boxes) go into <meta name="ramka-zone">.
+  overlapping; the weather banner not 40 px high 4 px down in the left half, narrower than its icon, meeting
+  the title or the title gone; an element of a card with its own text, an icon or a control (through shadow
+  roots; imagery excepted, the photo's caption included) in the zone; on now-playing a part of the playing
+  track outside its card, over another or cut off; a HiFiSync header label under the pill. The zone's box
+  is the view's top 48 px (below the header, beside the sidebar). The figures (the zone, the title, the boxes) go into <meta name="ramka-zone">.
 -->
 <style>
   html, body { margin: 0; background: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
@@ -69,7 +74,12 @@
     }
   });
   customElements.define("ha-card", class extends HTMLElement {
-    connectedCallback() { Object.assign(this.style, { background: "var(--card-background-color)", borderRadius: "12px" }); }
+    // A block, as Home Assistant's own: its :host style, which the card's own rules override (an inline
+    // element ignored the cards' `height: 100%`; an inline style would beat their display).
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>:host{display:block;background:var(--card-background-color);border-radius:12px}</style><slot></slot>`;
+    }
   });
   // Home Assistant's chain of shadow roots down to the sections view (corner-taps-card's findView).
   for (const tag of ["home-assistant", "home-assistant-main", "ha-panel-lovelace", "hui-root", "hui-sections-view"]) {
@@ -102,14 +112,20 @@
       "status-card", "photo-frame-card", "now-playing-card"];
     await Promise.all(TAGS.map((tag) => import(`../${tag}.js`)));
 
-    const KINDS = ["none", "one", "long", "legacy", "weather", "off"];
+    const KINDS = ["none", "one", "long", "legacy", "weather", "off", "header"];
     const PAGES = ["climate", "air", "plants", "status", "photos", "now-playing", "music", "calendar", "controls"];
     if (!KINDS.includes(kind)) throw new Error(`no kind ${kind}`);
     if (!PAGES.includes(page)) throw new Error(`no page ${page}`);
     const mode = page === "calendar" || page === "controls" ? page : "ambient";
     const hub = !["legacy", "weather", "off"].includes(kind);
+    // header: Home Assistant's header (56 px) and a docked sidebar (256 px) shown, the hub without weather
+    // in its strings (the weather banner beside the pill) and the longest notice: title, banner and pill.
+    const header = kind === "header";
+    const STRINGS = header ? "/components/ramka/cards/testing/notices-strings-no-weather.json" : F.CONFIG.notices_strings;
+    // The longest title and weather banner share the left half (weather, header).
+    const crowded = kind === "weather" || header;
     const LONG = F.notice("demo-sensor.leak", { key: "device:laundry", text: { title: "Water detected under the washing machine in the basement laundry room, next to the boiler" } });
-    const arriving = { one: [F.CO2], long: [LONG] }[kind] ?? [];
+    const arriving = { one: [F.CO2], long: [LONG], header: [LONG] }[kind] ?? [];
     let notices = [];
     const ART = "/branding/assets/icon-180.png";
     const NAMES = ["Fern", "Ivy", "Basil", "Monstera", "Calathea", "Pothos", "Aloe", "Ficus", "Yucca"];
@@ -117,9 +133,11 @@
       { state: "ok", attributes: { friendly_name: name, moisture: i === 2 ? 5 : 20 + i * 5, conductivity: 400 + i * 150, max_brightness: 600 + i * 300 } }]);
     const num = (v) => ({ state: String(v), attributes: {} });
     const STYLE = "input_select.ramka_weather_banner";
-    const WARNING = { ...Wx.THUNDER, onset: "2026-12-11T08:00:00+00:00", expires: "2026-12-11T22:00:00+00:00" };
+    const WARNING = { ...Wx.THUNDER, onset: "2026-12-11T08:00:00+00:00", expires: "2026-12-11T22:00:00+00:00",
+      event: "Thunderstorm with large hail, gusts up to 110 km/h and flooding in low-lying areas" };
+    const ROOM = crowded ? "Living room and dining area on the ground floor, by the garden" : "Living room";
     const extra = { ...Object.fromEntries(PLANTS),
-      ...(kind === "weather" ? Wx.hass({ warnings: [WARNING] }).states : {}),
+      ...(crowded ? Wx.hass({ warnings: [WARNING] }).states : {}),
       [STYLE]: { state: "always", attributes: {} },
       "input_number.plants_page": num(0),
       "weather.home": { state: "partlycloudy", attributes: { temperature: 4.2, wind_speed: 12, wind_speed_unit: "km/h" } },
@@ -147,6 +165,15 @@
     };
 
     // --- The view ------------------------------------------------------------------------------
+    if (header) {
+      const css = document.createElement("style");
+      css.textContent = `:root { --header-height: 56px; }
+        home-assistant { display: block; margin: 56px 0 0 256px; }
+        .ha-header { position: fixed; top: 0; left: 0; right: 0; height: 56px; background: #1e2a33; z-index: 4; }
+        .ha-sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 256px; background: #182027; z-index: 4; }`;
+      document.head.append(css);
+      for (const cls of ["ha-header", "ha-sidebar"]) document.body.append(Object.assign(document.createElement("div"), { className: cls }));
+    }
     let root = document.body;
     for (const tag of ["home-assistant", "home-assistant-main", "ha-panel-lovelace", "hui-root", "hui-sections-view"]) {
       const el = document.createElement(tag);
@@ -203,9 +230,9 @@
     const zeroStand = Object.assign(document.createElement("div"), { className: "card" });
     zeroStand.dataset.stand = "weather-warnings-card";
     const bannerWrap = card("weather-banner-card", { mode: F.MODE, modes: ["ambient"], style: STYLE,
-      ...(hub ? { notices: F.HUB, notices_strings: F.CONFIG.notices_strings } : {}) });
+      ...(hub ? { notices: F.HUB, notices_strings: STRINGS } : {}) });
     const weatherCard = bannerWrap.firstChild;
-    section("gestures", bannerWrap, zeroStand, card("notices-card", { ...F.CONFIG }),
+    section("gestures", bannerWrap, zeroStand, card("notices-card", { ...F.CONFIG, notices_strings: STRINGS }),
       card("corner-taps-card", { padding: 8, ...(kind === "off" ? {} : { zone: { entity: F.MODE, states: ["ambient"] } }) }));
     // The page's sections; `flex` is the card whose height comes from the screen.
     let flex = null, titled = null, music = null;
@@ -218,7 +245,7 @@
       pageSection(row(stand("248px", "line-style-card"), stand("248px", "line-style-card")));
     } else if (page === "air") {
       const lv = [[800], [1200], [null]];
-      flex = card("air-card", { height: V(272), lang: "en", title: "Living room", ...(kind === "off" ? {} : { zone_title: "Living room" }),
+      flex = card("air-card", { height: V(272), lang: "en", title: ROOM, ...(kind === "off" ? {} : { zone_title: ROOM }),
         score: { name: "Air quality", entity: "sensor.air_score", unit: "/100", higher_is_better: true, levels: [[80], [60], [0]] },
         tiles: [{ name: "CO₂", entity: "sensor.air_co2", unit: "ppm", levels: lv },
           { name: "PM2.5", entity: "sensor.air_pm25", unit: "µg/m³", levels: [[10], [25], [null]] },
@@ -228,7 +255,7 @@
       pageSection(row(stand("248px", "statistics-graph"), stand("248px", "statistics-graph")));
     } else if (page === "plants") {
       flex = card("plants-card", { height: V(16), per_page: 6, page: "input_number.plants_page", list_rows: 7,
-        ...(kind === "off" ? {} : { zone_title: "Plants" }),
+        ...(kind === "off" ? {} : { zone_title: crowded ? "Plants of the whole house and the balcony" : "Plants" }),
         plants: PLANTS.map(([entity], i) => ({ entity, room: ["Hall", "Kitchen", "Living room"][i % 3] })) });
       pageSection(flex);
     } else if (page === "status") {
@@ -259,7 +286,7 @@
 
     const feed = () => { for (const c of cards) c.hass = makeHass(); };
     feed();
-    if (hub) await loadStrings("/local/domosenso/notices/en.json", 7);
+    if (hub) await loadStrings(STRINGS.replace("<lang>", "en"), 7);
     await wait(200);
     feed();
     await wait(300);
@@ -284,6 +311,28 @@
     });
 
     // --- The checks (again after a resize: window.__check) -------------------------------------
+    // Everything of a card a person reads or touches: an element with its own text, an icon, a control;
+    // through shadow roots. Imagery (img, canvas, svg, video) is left out, its own text included.
+    const IMAGERY = new Set(["img", "canvas", "svg", "video", "picture"]);
+    const parts = (root, out = []) => {
+      for (const el of root.querySelectorAll("*")) {
+        if (IMAGERY.has(el.localName) || el.closest("svg")) continue;
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (own || el.localName === "ha-icon" || el.localName === "button" || el.localName === "input" || el.getAttribute("role") === "button") out.push(el);
+        if (el.shadowRoot && el.localName !== "ha-icon") parts(el.shadowRoot, out);
+      }
+      return out;
+    };
+    const visible = (el) => {
+      for (let n = el; n && n.nodeType === 1; n = n.parentNode?.host && !n.parentElement ? n.parentNode.host : n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const say = (el) => `${el.localName}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""} "${(el.textContent || "").trim().slice(0, 18)}"`;
+
     let first = true;
     window.__check = () => {
       const out = first ? [...moved] : [];
@@ -293,22 +342,27 @@
       if (want && want !== `${W}x${H}`) out.push(`the page is ${W}x${H}, not ${want}`);
       const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
       const fmt = (r) => `${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)}`;
-      const overlap = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      const overlap = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) + 0.5 && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 0.5;
       const zoned = mode === "ambient" && kind !== "off";
       const prop = document.documentElement.style.getPropertyValue(ZONE_PROP);
       if (zoned && prop !== `${ZONE_H}px`) out.push(`${ZONE_PROP} is "${prop}", not ${ZONE_H}px`);
       if (!zoned && prop) out.push(`${ZONE_PROP} is ${prop} without the zone`);
       if (zoned !== view.hasAttribute("data-ramka-zone")) out.push(`the view's data-ramka-zone ${zoned ? "missing" : "present"}`);
+      // The zone's box: the view's top ZONE_H px, below a header and beside a sidebar.
+      const v = view.getBoundingClientRect();
+      const zone = { left: v.left, right: v.right, top: v.top, bottom: v.top + ZONE_H };
+      const half = v.left + v.width / 2;
+      const inZone = (r) => r.left >= zone.left - 0.5 && r.right <= zone.right + 0.5 && r.top >= zone.top - 0.5 && r.bottom <= zone.bottom + 0.5;
 
       const list = boxes();
       if (!list.length && page !== "photos") out.push("no page box");
       for (const b of list) {
-        if (zoned && b.top < ZONE_H - 0.5) out.push(`${b.label} in the zone (${fmt(b)})`);
+        if (zoned && b.top < zone.bottom - 0.5) out.push(`${b.label} in the zone (${fmt(b)})`);
         // Without the zone the page is as before: on the calendar 16 px longer than the screen.
         if (zoned && b.bottom > H + 0.5) out.push(`${b.label} past the bottom (${fmt(b)})`);
       }
       const firstTop = list.length ? Math.min(...list.map((b) => b.top)) : null;
-      if (firstTop == null) { /* the photo frame only */ } else if (zoned && Math.abs(firstTop - (ZONE_H + 8)) > 0.5) out.push(`the page starts at ${Math.round(firstTop)} px, not ${ZONE_H + 8}`);
+      if (firstTop == null) { /* the photo frame only */ } else if (zoned && Math.abs(firstTop - (zone.top + ZONE_H + 8)) > 0.5) out.push(`the page starts at ${Math.round(firstTop)} px, not ${Math.round(zone.top) + ZONE_H + 8}`);
       else if (!zoned && Math.abs(firstTop - 32) > 0.5) out.push(`without the zone the page starts at ${Math.round(firstTop)} px, not 32 as before`);
       const docH = document.documentElement.scrollHeight;
       if (zoned && docH > H + 0.5) out.push(`the document is ${docH} px high on a ${H} px screen`);
@@ -316,18 +370,30 @@
         const bottom = Math.max(...list.map((b) => b.bottom));
         if (Math.abs(bottom - (H - 8)) > 1) out.push(`the page ends at ${Math.round(bottom)} px, not ${H - 8}`);
       }
+      // Inside the cards: nothing a person reads or touches in the zone (the photo's caption included; the
+      // photo layer and the HiFiSync view, imagery, may fill it).
+      if (zoned) {
+        const roots = [...content.querySelectorAll(".section.page .card > *")].filter((c) => c.shadowRoot).map((c) => c.shadowRoot);
+        const caption = document.querySelector(".caption");
+        const found = [...roots.flatMap((r) => parts(r)), ...(caption ? parts(caption) : [])];
+        if (page !== "photos" && !found.length) out.push("no part of a card found");
+        for (const el of found) {
+          if (!visible(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.bottom > zone.top + 0.5 && r.top < zone.bottom - 0.5 && r.right > zone.left && r.left < zone.right) out.push(`${say(el)} in the zone (${fmt(r)})`);
+        }
+      }
 
       // The zone's title.
       const titleEl = document.querySelector("[data-ramka-zone-title]");
       const title = shown(titleEl) ? titleEl.textContent : null;
       const dateEl = titled?.shadowRoot?.querySelector(".date");
-      const wantTitle = !zoned || kind === "weather" ? null
-        : { climate: dateEl?.textContent || "(the date)", air: "Living room", plants: "Plants · …" }[page] ?? null;
-      const titleOk = page === "plants" && wantTitle ? title?.startsWith("Plants · ") : title === wantTitle;
+      const wantTitle = !zoned ? null : { climate: dateEl?.textContent || "(the date)", air: ROOM, plants: "Plants" }[page] ?? null;
+      const titleOk = page === "plants" && wantTitle ? title?.startsWith(crowded ? "Plants of the whole house" : "Plants · ") : title === wantTitle;
       if (!titleOk) out.push(`the zone's title is ${JSON.stringify(title)}, not ${JSON.stringify(wantTitle)}`);
       const t = title ? titleEl.getBoundingClientRect() : null;
       if (t) {
-        if (t.top < -0.5 || t.bottom > ZONE_H + 0.5 || t.left < 16 - 0.5 || t.right > W / 2 - 16 + 0.5) out.push(`the zone's title outside the left half (${fmt(t)})`);
+        if (!inZone(t) || Math.abs(t.left - (zone.left + 16)) > 0.5 || t.right > half - 16 + 0.5) out.push(`the zone's title outside the zone's left half (${fmt(t)}; zone ${fmt(zone)})`);
         if (titleEl.scrollWidth > titleEl.clientWidth + 1 && getComputedStyle(titleEl).textOverflow !== "ellipsis") out.push("the zone's title cut off without an ellipsis");
       }
       if (zoned && shown(dateEl)) out.push("the clock's own date line still shows in the zone");
@@ -340,23 +406,51 @@
       const p = shown(face) ? face.getBoundingClientRect() : null;
       if (p) {
         const b = pill.getBoundingClientRect();
-        if (Math.abs(p.top - 4) > 0.5 || Math.abs(p.height - 40) > 0.5) out.push(`the pill's face at ${fmt(p)}, not 40 px high 4 px down`);
-        if (Math.abs(p.right - (W - 16)) > 0.5) out.push(`the pill ends ${Math.round(W - p.right)} px from the right edge, not 16`);
-        if (p.left < W / 2 + 16 - 0.5) out.push(`the pill outside the right half (${fmt(p)})`);
-        if (Math.abs(b.top) > 0.5 || Math.abs(b.height - ZONE_H) > 0.5) out.push(`the pill's touch target at ${fmt(b)}, not the zone's ${ZONE_H} px`);
-        if (kind === "long" && Math.abs(p.width - (W / 2 - 32)) > 1) out.push(`the longest pill is ${Math.round(p.width)} px wide, not its max ${Math.round(W / 2 - 32)}`);
+        if (Math.abs(p.top - (zone.top + 4)) > 0.5 || Math.abs(p.height - 40) > 0.5) out.push(`the pill's face at ${fmt(p)}, not 40 px high 4 px into the zone`);
+        if (Math.abs(p.right - (zone.right - 16)) > 0.5) out.push(`the pill ends ${Math.round(zone.right - p.right)} px from the zone's right edge, not 16`);
+        if (p.left < half + 16 - 0.5) out.push(`the pill outside the zone's right half (${fmt(p)})`);
+        if (!inZone(b) || Math.abs(b.height - ZONE_H) > 0.5) out.push(`the pill's touch target at ${fmt(b)}, not the zone's ${ZONE_H} px (${fmt(zone)})`);
+        if ((kind === "long" || header) && Math.abs(p.width - (v.width / 2 - 32)) > 1) out.push(`the longest pill is ${Math.round(p.width)} px wide, not its max ${Math.round(v.width / 2 - 32)}`);
         if (t && overlap(t, p)) out.push(`the zone's title and the pill overlap (${fmt(t)} and ${fmt(p)})`);
       }
 
-      // The weather banner, in the zone's left half; the title has given way to it.
+      // The weather banner: after the title in the zone's left half, at least its icon; neither dropped.
       const wb = weatherCard.layer?.querySelector(".banner");
-      if (kind === "weather" && zoned) {
+      if (crowded && zoned) {
         if (!shown(wb)) out.push("no weather banner");
         else {
           const w = wb.getBoundingClientRect();
-          if (Math.abs(w.top - 4) > 0.5 || Math.abs(w.height - 40) > 0.5 || Math.abs(w.left - 16) > 0.5 || w.right > W / 2 - 16 + 0.5)
-            out.push(`the weather banner at ${fmt(w)}, not 40 px high 4 px down in the left half`);
+          if (Math.abs(w.top - (zone.top + 4)) > 0.5 || Math.abs(w.height - 40) > 0.5 || w.right > half - 16 + 0.5 || w.left < zone.left + 16 - 0.5)
+            out.push(`the weather banner at ${fmt(w)}, not 40 px high 4 px into the zone's left half`);
+          if (w.width < 60) out.push(`the weather banner is ${Math.round(w.width)} px wide, less than its icon`);
+          if (!t) out.push("the title gave way to the weather banner");
+          else {
+            if (overlap(t, w) || w.left < t.right + 15.5) out.push(`the zone's title and the weather banner meet (${fmt(t)} and ${fmt(w)})`);
+          }
+          if (p && overlap(w, p)) out.push("the weather banner and the pill overlap");
         }
+      }
+
+      // The player: a playing track, every part inside the card, none over another, no text cut off.
+      if (page === "now-playing") {
+        const np = flex.firstChild, sr = np.shadowRoot, cardBox = sr.querySelector("ha-card").getBoundingClientRect();
+        const pick = (sel) => sr.querySelector(sel);
+        const PARTS = { title: ".title", artist: ".artist", album: ".album", wave: ".eq", progress: ".bar", times: ".times", volume: ".vol", art: ".art" };
+        const rects = {};
+        for (const [name, sel] of Object.entries(PARTS)) {
+          const el = pick(sel);
+          if (!el || !visible(el)) { out.push(`the player's ${name} not shown`); continue; }
+          const r = el.getBoundingClientRect();
+          rects[name] = r;
+          if (r.left < cardBox.left - 0.5 || r.right > cardBox.right + 0.5 || r.top < cardBox.top - 0.5 || r.bottom > cardBox.bottom + 0.5) out.push(`the player's ${name} outside its card (${fmt(r)}; card ${fmt(cardBox)})`);
+          if (["artist", "album"].includes(name) && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== "ellipsis") out.push(`the player's ${name} cut off`);
+        }
+        const names = Object.keys(rects);
+        for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+          const [a, b] = [names[i], names[j]];
+          if (overlap(rects[a], rects[b])) out.push(`the player's ${a} and ${b} overlap (${fmt(rects[a])} and ${fmt(rects[b])})`);
+        }
+        if (!(pick(".title")?.textContent || "").trim()) out.push("no track title");
       }
 
       // The HiFiSync view keeps its header; its labels stay clear of the pill.
@@ -368,7 +462,7 @@
       }
       let meta = document.querySelector('meta[name="ramka-zone"]');
       if (!meta) { meta = Object.assign(document.createElement("meta"), { name: "ramka-zone" }); document.head.append(meta); }
-      meta.content = JSON.stringify({ zone: prop || null, title, firstTop: firstTop == null ? null : Math.round(firstTop), docH,
+      meta.content = JSON.stringify({ zone: prop || null, box: fmt(zone), title, firstTop: firstTop == null ? null : Math.round(firstTop), docH,
         boxes: list.map((b) => `${b.label} ${Math.round(b.top)}..${Math.round(b.bottom)}`) });
       return [...window.__errors, ...out];
     };

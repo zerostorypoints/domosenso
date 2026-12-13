@@ -10,8 +10,17 @@
 //   the title             a card owning an ambient screen publishes its title (publishZoneTitle); one
 //                         page-level element (corner-taps-card) draws the last one published by a card
 //                         still holding one. A card clears its own when its section hides or it leaves.
-//   the left half held    another element in the zone's left half (the weather banner) holds it; the
-//                         title gives way while it does.
+//   the zone's box        corner-taps-card measures the view's box when the zone turns on and when the view
+//                         resizes (never on a hass update) and puts it on the document root: --ramka-zone-x,
+//                         --ramka-zone-y (its left and top edge), --ramka-zone-w (its width), --ramka-zone-r
+//                         (from its right edge to the page's). Outside kiosk mode Home Assistant's header and a
+//                         docked sidebar move the view, so the body-level title, pill and weather banner place
+//                         themselves with these (ZONE_TOP, ZONE_LEFT, ZONE_RIGHT, ZONE_HALF); absent, they
+//                         fall back to the page's corners, as before the zone.
+//   the left half         one row: the title first, then the weather banner in what is left of the half.
+//                         The banner holds the left half (holdZoneLeft) while it shows; the title then keeps
+//                         BANNER_MIN px and a gap free for it, and its right edge is put on the document root
+//                         as --ramka-zone-title-end, where the banner starts. Neither is ever dropped.
 //
 // Every change is announced on window as ZONE_EVENT. The state is the window's, so every copy of this
 // module on the page shares it.
@@ -21,6 +30,7 @@
 //   publishZoneTitle(text | null, owner?)  the owner defaults to one shared key
 //   zoneTitle() -> string | null
 //   holdZoneLeft(owner, on), zoneLeftHeld() -> boolean
+//   placeZone(rect | null)            the view's box (x, y, w, r), or null to clear it
 //   watchZoneTitle(host, text, box) -> {start(), stop(), update()}
 //                                     for a card: while the zone exists `host` carries data-zone (its CSS
 //                                     hides the row the title replaces) and, while the card also shows (it
@@ -31,6 +41,17 @@
 export const ZONE_H = 48;
 export const ZONE_PROP = "--ramka-zone-h";
 export const ZONE_EVENT = "domosenso-ramka-zone";
+// The weather banner's least width in the left half: its icon and padding.
+export const BANNER_MIN = 64;
+export const ZONE_GAP = 16;
+export const ZONE_TOP = "var(--ramka-zone-y, 0px)";
+export const ZONE_LEFT = `calc(var(--ramka-zone-x, 0px) + ${ZONE_GAP}px)`;
+export const ZONE_RIGHT = `calc(var(--ramka-zone-r, 0px) + ${ZONE_GAP}px)`;
+export const ZONE_HALF = `calc(var(--ramka-zone-w, 100vw) / 2 - ${2 * ZONE_GAP}px)`;
+// The title while the weather banner shares the half: the banner's least width and the gap kept free.
+export const ZONE_HALF_SHARED = `calc(var(--ramka-zone-w, 100vw) / 2 - ${3 * ZONE_GAP + BANNER_MIN}px)`;
+export const TITLE_END = "--ramka-zone-title-end";
+const BOX = ["--ramka-zone-x", "--ramka-zone-y", "--ramka-zone-w", "--ramka-zone-r"];
 const SHARED = Symbol.for("domosenso-ramka-zone-title");
 
 const state = () => (window.__ramkaZone ??= { titles: new Map(), seq: 0, left: new Set() });
@@ -44,9 +65,27 @@ export function setZone(on) {
   if (on === zoneOn()) return false;
   const style = document.documentElement.style;
   if (on) style.setProperty(ZONE_PROP, `${ZONE_H}px`);
-  else style.removeProperty(ZONE_PROP);
+  else {
+    style.removeProperty(ZONE_PROP);
+    for (const p of [...BOX, TITLE_END]) style.removeProperty(p);
+  }
   announce();
   return true;
+}
+
+export function placeZone(rect) {
+  const style = document.documentElement.style;
+  const values = rect ? [rect.x, rect.y, rect.w, rect.r].map((v) => `${Math.round(v)}px`) : [];
+  let changed = false;
+  BOX.forEach((p, i) => {
+    const v = values[i] ?? "";
+    if (style.getPropertyValue(p) === v) return;
+    changed = true;
+    if (v) style.setProperty(p, v);
+    else style.removeProperty(p);
+  });
+  if (changed) announce();
+  return changed;
 }
 
 function current() {

@@ -165,7 +165,7 @@ test("the ambient top zone has its cases on their own harness", () => {
   const pairs = [...ZONE_PAGES.flatMap((p) => ZONE_KINDS.map((k) => [p, k])), ...ZONE_EXTRA];
   assert.deepEqual(zone.map((c) => c.name).sort(), pairs.flatMap(([p, k]) => CLASSIC_SIZES.map((z) => `zone-${p}-${k}-${z}`)).sort());
   // Without the zone: the calendar and the controls, and a gestures card without `zone`.
-  for (const want of [["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["climate", "legacy"], ["air", "weather"]])
+  for (const want of [["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["climate", "legacy"], ["air", "weather"], ["air", "header"]])
     assert.ok(ZONE_EXTRA.some(([p, k]) => p === want[0] && k === want[1]), want.join(" "));
   for (const c of zone) {
     const url = new URL(caseUrl("http://x", c));

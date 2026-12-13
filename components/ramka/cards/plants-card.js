@@ -469,8 +469,9 @@ class PlantsCard extends HTMLElement {
 
   _strip(rows, page, pages, onPage) {
     const need = rows.filter((x) => x.r.state === "need").length;
+    // The page only with more than one, the count only when something needs tending; no plants: the bare title.
     this._zoneText = this._config.zone_title ? [this._config.zone_title, pages > 1 ? `${page + 1} / ${pages}` : "",
-      t(this._hass, "card.plants.needCount", { count: need })].filter(Boolean).join(" · ") : null;
+      need ? t(this._hass, "card.plants.needCount", { count: need }) : ""].filter(Boolean).join(" · ") : null;
     this._zone?.update();
     let strip = this._card.querySelector(".strip");
     if (pages <= 1) { if (strip) strip.remove(); return; }

@@ -74,6 +74,7 @@ import {centreParts, hubMode, hubOutage, hubStrings, stringsNow, respond} from '
 import {centreOf, whenText} from './lib/notices-centre.js';
 import {TimerBrowserSound} from './timer-browser-sound.js';
 import {publishPill} from './lib/notice-pill.js';
+import {ZONE_H, ZONE_TOP, ZONE_RIGHT, ZONE_HALF} from './lib/ramka-zone.js';
 
 // The alert colour (the button's, a failure's): critical's, from the one table.
 const ALERT = SEVERITY_COLOURS.critical;
@@ -97,10 +98,12 @@ let pageSound = null;
 // weather warnings button (also top right) on the controls only, so they never meet. At most half the
 // screen wide less 32 px, as the left half's contents: they keep at least 32 px apart. A long text grows
 // it leftwards and ends in an ellipsis. The visible pill (.face) is 40 px high, 4 px down; the button
-// around it is transparent and the zone's full 48 px high, so the touch target does not shrink.
+// around it is transparent and the zone's full 48 px high, so the touch target does not shrink. It takes
+// the zone's box (lib/ramka-zone.js): outside kiosk mode the view sits below Home Assistant's header and
+// beside a docked sidebar; without the zone it falls back to the page's top right corner.
 const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
-  .pill{pointer-events:auto;position:fixed;top:0;right:16px;height:48px;max-width:calc(50vw - 32px);box-sizing:border-box;display:flex;align-items:center;padding:4px 0;margin:0;border:0;background:transparent;color:${ALERT}}
+  .pill{pointer-events:auto;position:fixed;top:${ZONE_TOP};right:${ZONE_RIGHT};height:${ZONE_H}px;max-width:${ZONE_HALF};box-sizing:border-box;display:flex;align-items:center;padding:4px 0;margin:0;border:0;background:transparent;color:${ALERT}}
   .pill .face{display:flex;align-items:center;gap:10px;height:40px;box-sizing:border-box;min-width:0;max-width:100%;padding:0 16px;border-radius:999px;background:#000;border:2px solid currentColor;font-size:20px;line-height:1.2;white-space:nowrap;overflow:hidden}
   .pill .face ha-icon{--mdc-icon-size:24px}
   .pill[hidden],.count[hidden]{display:none}

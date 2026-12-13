@@ -520,3 +520,39 @@ test("zone_title with one page: the page name and what to tend", () => {
     assert.equal(zoneTitle(), "Plants · to tend: 1");
   } finally { setZone(false); card.remove(); }
 });
+
+test("zone_title: nothing to tend, no count; no plants, the bare title", () => {
+  setZone(true);
+  const fine = discoverCard({ lang: "en", plants: [plant("Fern")], config: { zone_title: "Plants" }, attach: true });
+  fine.getClientRects = () => [{ width: 1084, height: 656 }];
+  const empty = discoverCard({ lang: "en", plants: [], config: { zone_title: "Plants" }, attach: true });
+  empty.getClientRects = () => [{ width: 1084, height: 656 }];
+  try {
+    fine._zone.update();
+    empty._zone.update();
+    assert.equal(fine._zoneText, "Plants");
+    assert.equal(empty._zoneText, "Plants");
+    assert.ok(empty.shadowRoot.querySelector(".none"), "the no-plants message stays in the card");
+  } finally { setZone(false); fine.remove(); empty.remove(); }
+});
+
+// Every rule the zone added to the three cards is scoped to the zone: without it they render as before.
+test("the zone's rules in clock-weather, air and plants are all under :host([data-zone])", async () => {
+  await import("./clock-weather-card.js");
+  await import("./air-card.js");
+  const rules = (el) => el.shadowRoot.querySelector("style").textContent.replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("}").map((r) => r.trim()).filter((r) => r.includes("zone"));
+  const clock = document.createElement("clock-weather-card");
+  clock.setConfig({ weather: "weather.home", zone_title: true });
+  clock.hass = { locale: { language: "en" }, states: { "weather.home": { state: "sunny", attributes: {} } }, config: { time_zone: "UTC" } };
+  const air = document.createElement("air-card");
+  air.setConfig({ title: "Hall", zone_title: "Hall", tiles: [{ name: "CO₂", entity: "sensor.co2", unit: "ppm", levels: [[800], [1200], [null]] }] });
+  air.hass = { locale: { language: "en" }, states: { "sensor.co2": { state: "500", attributes: {} } } };
+  const plants = discoverCard({ lang: "en", plants: [plant("Fern")], config: { zone_title: "Plants" } });
+  const expected = { clock: 1, air: 2, plants: 1 };
+  for (const [name, el] of Object.entries({ clock, air, plants })) {
+    const found = rules(el);
+    assert.equal(found.length, expected[name], `${name}: ${found.join(" | ")}`);
+    for (const r of found) assert.ok(r.startsWith(":host([data-zone])"), `${name}: ${r}`);
+  }
+});

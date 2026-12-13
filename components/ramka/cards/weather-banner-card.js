@@ -36,8 +36,9 @@
 //                                                 # without the key: as always
 //
 // In the classic Ramka's ambient top zone (SPEC-080, lib/ramka-zone.js) the banner sits in the zone's left
-// half, 4 px from the top and 40 px high, and the zone's quiet title gives way to it while it shows (one
-// thing on the left); the notice banner (full width at the top) covers it. Without the zone it stays at
+// half, 4 px below its top and 40 px high, after the zone's quiet title (which keeps its least width free
+// while the banner holds the half): the banner shows at least its icon, its text ending in an ellipsis; the
+// notice banner (full width at the top) covers it. Without the zone it stays at
 // 16 px, as before.
 //
 // Nothing is drawn while the warning is off, the mode is another one, or the entities do not exist
@@ -46,7 +47,7 @@
 import {weatherStatus, allHold, inModes, WARNING} from './lib/weather-warnings.js';
 import {weatherPlace} from './lib/notices.js';
 import {classicCtx, syncStrings} from './lib/notices-classic.js';
-import {ZONE_EVENT, zoneOn, holdZoneLeft} from './lib/ramka-zone.js';
+import {ZONE_EVENT, ZONE_TOP, ZONE_GAP, BANNER_MIN, TITLE_END, zoneOn, holdZoneLeft} from './lib/ramka-zone.js';
 
 // "legacy" without the hub key or outside hub mode; else the notices' place for the weather: "beside" or "replaced".
 function placeOf(hass, config) {
@@ -189,6 +190,9 @@ class WeatherBannerCard extends HTMLElement {
         span{overflow:hidden;text-overflow:ellipsis}
         :host([data-zone]) .banner{height:40px;box-sizing:border-box;padding:0 16px;font-size:20px}
         :host([data-zone]) .banner.compact{padding:0 8px}
+        :host([data-zone]){left:calc(var(${TITLE_END},var(--ramka-zone-x,0px)) + ${ZONE_GAP}px);min-width:${BANNER_MIN}px;box-sizing:border-box;
+          max-width:calc(var(--ramka-zone-x,0px) + var(--ramka-zone-w,100vw) / 2 - var(${TITLE_END},var(--ramka-zone-x,0px)) - ${2 * ZONE_GAP}px)}
+        :host([data-zone]) .banner{min-width:0}
       </style><div class="banner" hidden><ha-icon></ha-icon><span></span></div>`;
     }
     const banner = this._root.querySelector('.banner');
@@ -196,7 +200,8 @@ class WeatherBannerCard extends HTMLElement {
     const host = this._root.host;
     const zone = host !== this && zoneOn();
     host.toggleAttribute('data-zone', zone);
-    host.style.top = `${bannerTop(this._hass, this._config)}px`;
+    // In the zone: 4 px below the zone's top edge, after the zone's title (lib/ramka-zone.js).
+    host.style.top = zone ? `calc(${ZONE_TOP} + ${bannerTop(this._hass, this._config)}px)` : `${bannerTop(this._hass, this._config)}px`;
     const style = styleOf(this._hass, this._config);
     const now = Date.now();
     // The message's clock follows the warning, whether or not this copy shows it now. Forgotten

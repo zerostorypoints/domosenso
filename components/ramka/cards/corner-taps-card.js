@@ -73,7 +73,8 @@
 // sent the controls back to ambient). The handlers now work through the instance that
 // Home Assistant still feeds with hass; an orphan gets no hass and drops out by itself.
 
-import { ZONE_EVENT, setZone, zoneOn, zoneTitle, zoneLeftHeld } from "./lib/ramka-zone.js";
+import { ZONE_EVENT, ZONE_H, ZONE_TOP, ZONE_LEFT, ZONE_HALF, ZONE_HALF_SHARED, TITLE_END, setZone, placeZone, zoneOn, zoneTitle,
+  zoneLeftHeld } from "./lib/ramka-zone.js";
 
 function cornerTapsPage() {
   return (window.__cornerTapsPage ??= { card: null, installed: false, base: null, els: [], pause: null });
@@ -92,13 +93,72 @@ function onBoard(page) {
   return page.base != null && window.location.pathname.split("/").slice(0, 2).join("/") === page.base;
 }
 
-// The zone's quiet title: the last one published, while the zone exists and nothing else holds the left half.
+// The zone's quiet title: the last one published, while the zone exists. When the weather banner shares the
+// left half the title keeps room for it, and its right edge (where the banner starts) goes on the root.
 function drawTitle(page) {
   const el = page.title;
   if (!el) return;
-  const text = zoneOn() && !zoneLeftHeld() ? zoneTitle() : null;
-  if (text) el.textContent = text;
+  const text = zoneOn() ? zoneTitle() : null;
+  if (text !== page.titleText) {
+    page.titleText = text;
+    el.textContent = text ?? "";
+  }
   el.style.display = text ? "block" : "none";
+  el.style.maxWidth = zoneLeftHeld() ? ZONE_HALF_SHARED : ZONE_HALF;
+  measureTitle(page);
+}
+
+// The title's right edge: read when the title or the zone's box changed (and by a ResizeObserver on the
+// title when its width changes: the font arrives, the text), never on a hass update.
+function measureTitle(page) {
+  const el = page.title, style = document.documentElement.style;
+  const box = ["x", "y", "w"].map((k) => style.getPropertyValue(`--ramka-zone-${k}`)).join();
+  const key = `${page.titleText}|${el.style.maxWidth}|${box}|${el.offsetWidth ?? ""}`;
+  if (key === page.titleKey) return;
+  page.titleKey = key;
+  if (page.titleText && zoneOn()) style.setProperty(TITLE_END, `${Math.ceil(el.getBoundingClientRect().right)}px`);
+  else style.removeProperty(TITLE_END);
+}
+
+// The page-level title element, made by the first instance with `zone`.
+function ensureTitle(page) {
+  if (page.title) return;
+  const el = document.createElement("div");
+  el.setAttribute("data-ramka-zone-title", "");
+  Object.assign(el.style, {
+    position: "fixed", top: ZONE_TOP, left: ZONE_LEFT, height: `${ZONE_H}px`, lineHeight: `${ZONE_H}px`, maxWidth: ZONE_HALF,
+    zIndex: "7", pointerEvents: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+    fontSize: "18px", color: "var(--secondary-text-color, #9e9e9e)", display: "none",
+  });
+  document.body.appendChild(el);
+  page.title = el;
+  window.addEventListener(ZONE_EVENT, () => drawTitle(page));
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => measureTitle(page)).observe(el);
+}
+
+// The view's box on the page (Home Assistant's header and a docked sidebar move it outside kiosk mode):
+// measured when the zone turns on, when the view resizes and when the window does; never per hass update.
+function placeView(page) {
+  const view = page.view;
+  if (!view || !zoneOn()) { placeZone(null); return; }
+  const r = view.getBoundingClientRect();
+  const pageW = document.documentElement.clientWidth || window.innerWidth;
+  placeZone({ x: r.left, y: r.top + (window.scrollY || 0), w: r.width, r: pageW - r.right });
+}
+
+function watchView(page) {
+  if (page.viewWatched === page.view) return;
+  page.viewRO?.disconnect();
+  page.viewWatched = page.view;
+  if (!page.view) return;
+  if (typeof ResizeObserver === "function") {
+    page.viewRO = new ResizeObserver(() => placeView(page));
+    page.viewRO.observe(page.view);
+  }
+  if (!page.resizeHooked) {
+    page.resizeHooked = true;
+    window.addEventListener("resize", () => placeView(page));
+  }
 }
 
 // The play button: a dimmed circle with a triangle, small enough not to spoil a photo.
@@ -121,7 +181,8 @@ class CornerTapsCard extends HTMLElement {
     const apply = () => {
       const view = findView();
       if (!view || !view.shadowRoot) { if (tries++ < 20) setTimeout(apply, 250); return; }
-      this._syncZone();
+      // The card on the page now, which may not be the instance that scheduled this retry.
+      (cornerTapsPage().card ?? this)._syncZone();
       if (view.shadowRoot.querySelector("#ramka-tight")) return;
       const style = document.createElement("style");
       style.id = "ramka-tight";
@@ -129,7 +190,8 @@ class CornerTapsCard extends HTMLElement {
         .container { padding: ${zone ? `calc(${px} + var(--ramka-zone-h, 0px)) 0 ${px}` : `${px} 0`} !important; row-gap: ${px} !important; column-gap: ${px} !important; }
         .content { row-gap: ${px} !important; column-gap: ${px} !important; }
         .section.ramka-floating-section { position: absolute; inset: 0 0 auto; height: 0; }` : "";
-      const zoned = zone ? `${this._config.padding == null ? `.container { padding-top: calc(${px} + var(--ramka-zone-h, 0px)) !important; }` : ""}
+      // Without `padding`, Home Assistant's own top padding stays in every other mode.
+      const zoned = zone ? `${this._config.padding == null ? `:host([data-ramka-zone]) .container { padding-top: calc(${px} + var(--ramka-zone-h, 0px)) !important; }` : ""}
         :host([data-ramka-zone]) .section.ramka-gestures-section { position: absolute; inset: 0 0 auto; height: 0; }` : "";
       style.textContent = [tight, zoned].filter(Boolean).join("\n        ");
       view.shadowRoot.appendChild(style);
@@ -154,13 +216,21 @@ class CornerTapsCard extends HTMLElement {
   // view's mark change together, in the hass update that switches the screens.
   _syncZone() {
     const zone = this._config.zone;
-    if (!zone) return;
     const page = cornerTapsPage();
+    // A rebuilt card whose config lost `zone` takes the zone away.
+    if (!zone) {
+      if (page.card === this && setZone(false)) page.view?.removeAttribute("data-ramka-zone");
+      return;
+    }
+    ensureTitle(page);
     const on = !!this._hass && onBoard(page) && this._holds(zone);
-    setZone(on);
+    const turned = setZone(on);
     // Found again only when Home Assistant has built a new view (navigation, a dashboard rebuild).
-    if (!page.view?.isConnected) page.view = findView();
+    let rebuilt = false;
+    if (!page.view?.isConnected) { page.view = findView(); rebuilt = true; }
     page.view?.toggleAttribute("data-ramka-zone", on);
+    watchView(page);
+    if (on && (turned || rebuilt)) placeView(page);
     drawTitle(page);
   }
 
@@ -249,18 +319,6 @@ class CornerTapsCard extends HTMLElement {
       document.body.appendChild(el);
       page.els.push(el);
       page.pause = el;
-    }
-    if (c.zone) {
-      const el = document.createElement("div");
-      el.setAttribute("data-ramka-zone-title", "");
-      Object.assign(el.style, {
-        position: "fixed", top: "0", left: "16px", height: "48px", lineHeight: "48px", maxWidth: "calc(50vw - 32px)",
-        zIndex: "7", pointerEvents: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        fontSize: "18px", color: "var(--secondary-text-color, #9e9e9e)", display: "none",
-      });
-      document.body.appendChild(el);
-      page.title = el;
-      window.addEventListener(ZONE_EVENT, () => drawTitle(page));
     }
     // Off this dashboard (navigation inside the app) the corners must not cover anything.
     const sync = () => {

@@ -427,23 +427,74 @@ test("the quiet title: top left of the zone, one line, not interactive; the last
   const { card, hass } = makeCard({ zone: ZONE }, "ambient");
   const el = titleEl();
   assert.ok(el, "drawn by the card, once per page");
-  for (const [k, v] of Object.entries({ position: "fixed", top: "0px", left: "16px", height: "48px", lineHeight: "48px",
-    maxWidth: "calc(50vw - 32px)", pointerEvents: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-    fontSize: "18px", zIndex: "7" })) assert.equal(el.style[k], v, k);
+  for (const [k, v] of Object.entries({ position: "fixed", top: "var(--ramka-zone-y, 0px)", left: "calc(var(--ramka-zone-x, 0px) + 16px)",
+    height: "48px", lineHeight: "48px", maxWidth: "calc(var(--ramka-zone-w, 100vw) / 2 - 32px)", pointerEvents: "none", whiteSpace: "nowrap",
+    overflow: "hidden", textOverflow: "ellipsis", fontSize: "18px", zIndex: "7" })) assert.equal(el.style[k], v, k);
   assert.equal(el.style.display, "none", "no title yet");
+  el.getBoundingClientRect = () => ({ left: 16, right: 220, top: 0, bottom: 48, width: 204, height: 48 });
   publishZoneTitle("Sunday 13 December <b>x</b>", {});
   assert.equal(el.textContent, "Sunday 13 December <b>x</b>", "text, never markup");
   assert.equal(el.style.display, "block");
-  // The weather banner holds the left half: one thing on the left.
+  assert.equal(document.documentElement.style.getPropertyValue("--ramka-zone-title-end"), "220px", "where the weather banner starts");
+  // The weather banner shares the left half: the title stays and keeps the banner's least width free.
   const banner = {};
   holdZoneLeft(banner, true);
-  assert.equal(el.style.display, "none");
-  holdZoneLeft(banner, false);
   assert.equal(el.style.display, "block");
-  // No zone (the controls): no title.
+  assert.equal(el.style.maxWidth, "calc(var(--ramka-zone-w, 100vw) / 2 - 112px)");
+  holdZoneLeft(banner, false);
+  assert.equal(el.style.maxWidth, "calc(var(--ramka-zone-w, 100vw) / 2 - 32px)");
+  // The text is written only when it changes.
+  let writes = 0;
+  let proto = Object.getPrototypeOf(el), desc;
+  while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, "textContent"))) proto = Object.getPrototypeOf(proto);
+  Object.defineProperty(el, "textContent", { configurable: true, get: () => desc.get.call(el), set: (v) => { writes++; desc.set.call(el, v); } });
+  card.hass = { ...hass };
+  window.dispatchEvent(new Event("domosenso-ramka-zone"));
+  assert.equal(writes, 0, "no rewrite of the same text");
+  delete el.textContent;
+  // No zone (the controls): no title, no title edge.
   hass.states[MODE] = { state: "controls" };
   card.hass = { ...hass };
   assert.equal(el.style.display, "none");
+  assert.equal(document.documentElement.style.getPropertyValue("--ramka-zone-title-end"), "");
+});
+
+test("the zone's box: measured from the view when the zone turns on and on resize, cleared with it", async () => {
+  await zoneReset();
+  const view = fakeView();
+  view.getBoundingClientRect = () => ({ left: 256, top: 56, right: 1100, bottom: 720, width: 844, height: 664 });
+  const root = document.documentElement.style;
+  const { card, hass } = makeCard({ zone: ZONE }, "ambient");
+  try {
+    assert.deepEqual(["x", "y", "w"].map((k) => root.getPropertyValue(`--ramka-zone-${k}`)), ["256px", "56px", "844px"]);
+    let reads = 0;
+    view.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 1100, bottom: 720, width: 1100, height: 720 }; };
+    card.hass = { ...hass };
+    assert.equal(reads, 0, "a hass update reads no layout");
+    window.dispatchEvent(new Event("resize"));
+    assert.equal(root.getPropertyValue("--ramka-zone-x"), "0px");
+    hass.states[MODE] = { state: "controls" };
+    card.hass = { ...hass };
+    assert.equal(root.getPropertyValue("--ramka-zone-x"), "");
+  } finally { view.closest?.("home-assistant"); document.querySelector("home-assistant")?.remove(); }
+});
+
+test("a rebuilt card whose config lost zone takes the zone away; zone without padding keeps HA's padding off the zone", async () => {
+  await zoneReset();
+  const view = fakeView();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const { card } = makeCard({ zone: ZONE }, "ambient");
+    card.connectedCallback();
+    const css = view.shadowRoot.querySelector("#ramka-tight").textContent;
+    assert.match(css, /:host\(\[data-ramka-zone\]\) \.container \{ padding-top: calc\(8px \+ var\(--ramka-zone-h, 0px\)\) !important; \}/);
+    assert.doesNotMatch(css.replace(/:host\(\[data-ramka-zone\]\) \.container/g, ""), /\.container/);
+    assert.equal(zoneProp(), "48px");
+    const { card: rebuilt } = makeCard({}, "ambient");
+    assert.equal(zoneProp(), "", "the property goes");
+    assert.equal(view.hasAttribute("data-ramka-zone"), false, "and the mark");
+    void rebuilt;
+  } finally { mock.timers.reset(); document.querySelector("home-assistant")?.remove(); }
 });
 
 test("leaving the dashboard ends the zone", async () => {
