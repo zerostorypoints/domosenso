@@ -30,7 +30,7 @@ views:
       - {type: tile, entity: input_number.[[ p ]]_rotation_s, features_position: bottom, features: [{type: numeric-input, style: slider}]}
       - {type: tile, entity: input_number.[[ p ]]_lyrics_offset, features_position: bottom, features: [{type: numeric-input, style: slider}]}
 [%- set sound_area = inputs.get('floorplan_area') %]
-[%- for id in ['now_playing', 'lyrics', 'room', 'sound', 'listening'] + (['sound_map'] if sound_area else []) + ['vinyl'] %]
+[%- for id in ['now_playing', 'lyrics', 'room', 'sound', 'listening'] + (['genres'] if (inputs.get('genre_lookup') or 'none') == 'musicbrainz' else []) + (['sound_map'] if sound_area else []) + ['vinyl'] %]
       - {type: tile, entity: input_boolean.[[ p ]]_view_[[ id ]]}
 [%- endfor %]
 [%- if sound_area %]
@@ -38,6 +38,8 @@ views:
       - {type: tile, entity: input_select.[[ p ]]_sound_map, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_sound_octave, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_boolean.[[ p ]]_sound_live}
+      # SPEC-083: the Modes map's look.
+      - {type: tile, entity: input_select.[[ p ]]_sound_modes_look, features_position: bottom, features: [{type: select-options}]}
 [%- endif %]
 [%- if inputs.get('room_level_sensor') %]
       - {type: tile, entity: sensor.[[ p ]]_hearing_week}

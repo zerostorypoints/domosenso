@@ -165,6 +165,17 @@
         "estimated": "estimated SPL",
         "place_speakers": "place the speakers on the plan",
         "no_level": "no level: the audio sensors are silent or not reporting",
+        "modes": "Room modes",
+        "modes_legend": "the room's own tones, computed from the plan and driven by the audio sensors of the space",
+        "modes_loading": "working out the room's tones…",
+        "modes_note": "{note} · {f} Hz",
+        "modes_third": "bass around {f} Hz",
+        "modes_notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
+        "modes_look": {
+          "relief": "Relief",
+          "water": "Water light",
+          "wind": "Wind"
+        },
         "one_layer": "Maps: show one layer alone"
       },
       "opening": {

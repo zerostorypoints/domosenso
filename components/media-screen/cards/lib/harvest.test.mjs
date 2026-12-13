@@ -117,3 +117,14 @@ test('dark is the default and unchanged', () => {
   for (const style of ['cover', 'black', 'warm'])
     assert.deepEqual(harvest(cols(COVERS.blue), { style, scheme: 'dark' }), harvest(cols(COVERS.blue), { style }));
 });
+
+test('neutral text (text_tint neutral): the text greys carry no hue, the cover still colours the rest', () => {
+  for (const scheme of ['dark', 'light']) {
+    const tinted = harvest(cols(COVERS.blue), { style: 'cover', strength: 7, scheme });
+    const plain = harvest(cols(COVERS.blue), { style: 'cover', strength: 7, scheme, neutralText: true });
+    assert.ok(toLch(tinted.ink).C > 0.004, `${scheme}: the default text leans to the cover`);
+    for (const k of ['ink', 'ink2', 'ink3']) assert.ok(toLch(plain[k]).C < 0.002, `${scheme} ${k} ${plain[k]}`);
+    assert.equal(plain.tint, tinted.tint);
+    assert.equal(plain.field, tinted.field);
+  }
+});

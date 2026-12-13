@@ -98,6 +98,60 @@ test("listening: this week's hours per source from the statistics, widest first"
   assert.equal(big, "58");
 });
 
+const monday = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+test("genres: this week's genres as MusicBrainz names them, the largest first, with their hours", async () => {
+  const gh = st("31.1", { week_start: monday(), week: { Jazz: 3.774, Electronic: 4.607, Ambient: 2.618, "Stoner Rock": 1.071 },
+    hours: { Jazz: 5, Electronic: 6, Ambient: 3, "Stoner Rock": 1.1, Rock: 2 } });
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": gh });
+  const rows = [...el.shadowRoot.querySelectorAll(".genres .src")].map((r) => [r.querySelector(".name").textContent, r.querySelector(".hrs").textContent]);
+  const got = { shown: shown(el), big: q(el, ".genres .h .v").textContent, all: q(el, ".genres .all").textContent };
+  el.remove();
+  assert.deepEqual(got.shown, ["genres"]);
+  assert.deepEqual(rows, [["Electronic", "4.6 h"], ["Jazz", "3.8 h"], ["Ambient", "2.6 h"], ["Stoner Rock", "1.1 h"]]);
+  assert.equal(got.big, "4");
+  assert.match(got.all, /5 genres/);
+  assert.match(got.all, /17 h/);
+});
+
+test("genres: more than six this week, the rest as one Other row that says how many", async () => {
+  const week = Object.fromEntries(["A", "B", "C", "D", "E", "F", "G", "H"].map((g, k) => [g, 8 - k]));
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": st("36", { week_start: monday(), week, hours: week }) });
+  const names = [...el.shadowRoot.querySelectorAll(".genres .src .name")].map((n) => n.textContent);
+  el.remove();
+  assert.deepEqual(names, ["A", "B", "C", "D", "E", "Other (3)"]);
+});
+
+test("genres: Other has its hours but no bar, so many small genres never dwarf the real ones", async () => {
+  const week = Object.fromEntries(Array.from({ length: 30 }, (_, k) => [`G${k}`, k < 5 ? 4 - k * 0.5 : 1]));
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": st("40", { week_start: monday(), week, hours: week }) });
+  const rows = [...el.shadowRoot.querySelectorAll(".genres .src")];
+  const widths = rows.map((r) => r.querySelector(".bar b")?.style.width ?? null);
+  const otherHours = rows.at(-1).querySelector(".hrs").textContent;
+  el.remove();
+  assert.equal(widths[0], "100.0%");   // the top genre fills its bar
+  assert.equal(widths.at(-1), null);
+  assert.equal(otherHours, "25 h");
+});
+
+test("genres: no view without the genre hours sensor", async () => {
+  const el = await deck({ "input_select.ms_view": st("Genres") });
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, []);
+});
+
+test("genres: a new week with nothing yet shows the genres of all time, and says so", async () => {
+  const el = await deck({ "input_select.ms_view": st("Genres"),
+    "sensor.ms_genre_hours": st("8", { week_start: "2000-01-03", week: { Jazz: 3 }, hours: { Jazz: 5, Rock: 3 } }) });
+  const names = [...el.shadowRoot.querySelectorAll(".genres .src .name")].map((n) => n.textContent);
+  const label = q(el, ".genres .wk").textContent;
+  el.remove();
+  assert.deepEqual(names, ["Jazz", "Rock"]);
+  assert.equal(label, "genres in all");
+});
+
 test("rotation walks through the available views", async () => {
   const el = await deck({ "input_boolean.ms_rotation": st("on"), "input_number.ms_rotation_s": st("15") });
   el._since -= 16000; el._refresh();
@@ -191,6 +245,20 @@ test("colour boost: a pale panel gets saturation and contrast on the whole scree
   assert.match(got, /filter: saturate\(1\.3\) contrast\(1\.08\)/);
 });
 
+test("tone curve: a panel with washed-out midtones gets them darker (colour_gamma 130 = exponent 1.3); none by default", async () => {
+  const tone = (el) => ({ fn: [...el.shadowRoot.querySelectorAll("#ms-tone feFuncR, #ms-tone feFuncG, #ms-tone feFuncB")].map((f) => f.getAttribute("exponent")),
+    deck: el.shadowRoot.querySelector("style").textContent.includes("filter: url(#ms-tone)") });
+  let el = await deck();
+  const plain = tone(el); el.remove();
+  const curved = document.createElement("media-screen-deck");
+  curved.setConfig({ ...CONFIG, colour_gamma: 130 });
+  document.body.appendChild(curved);
+  curved.hass = hass(); await wait(60); curved.hass = hass();
+  const got = tone(curved); curved.remove();
+  assert.deepEqual(plain, { fn: [], deck: false });
+  assert.deepEqual(got, { fn: ["1.3", "1.3", "1.3"], deck: true });
+});
+
 test("a swipe to the left goes to the next view and sets the view helper", async () => {
   const calls = [];
   const el = await deck({ "input_select.ms_view": st("Room") });
@@ -263,7 +331,7 @@ test("sound map: the view embeds the floor plan with the room alone and the help
   assert.ok(plan, "the floor plan on the right");
   assert.deepEqual(plan.configs.at(-1), { type: "custom:floorplan-card", area: "living_room", context: false, layers: ["media"],
     edit: false, zoom: false, chips: false, tap_tips: false, values: true, wifi: false, traffic: false,
-    sound_map: "tone", sound_octave: 63, sound_live: true, theme: "dark" });
+    sound_map: "tone", sound_octave: 63, sound_live: true, theme: "dark", sound_turn: "auto" });
   el.remove();
 });
 
@@ -502,4 +570,102 @@ test("live: the strip's mapline names the map", async () => {
   await wait(30);
   assert.equal(q(el, ".sound_map .mapline").textContent, "Live");
   el.remove();
+});
+
+// SPEC-083: the room's modes on the Sound map view.
+const MODES_HELPERS = { ...SOUND_HELPERS, "input_select.ms_sound_map": st("Modes"), "input_select.ms_sound_modes_look": st("Water") };
+const MODES_DETAIL = { lead: { f: 97, note: "G2", third: 100, index: 14, decay: 0.8, decaySource: "estimated", left: 0.6 },
+  ticks: [{ f: 34.3, amp: 0.2 }, { f: 97, amp: 0.4 }], source: "fine", poorFit: false, quietLines: true };
+
+test("the Modes option maps to sound_map \"modes\" and passes sound_modes_look", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.equal(plan.configs.at(-1).sound_map, "modes");
+  assert.equal(plan.configs.at(-1).sound_modes_look, "water");
+  el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_modes_look": st("unavailable") });
+  await wait(10);
+  assert.equal(plan.configs.at(-1).sound_modes_look, "relief", "relief without the helper");
+  el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st("Tone") });
+  await wait(10);
+  assert.ok(!("sound_modes_look" in plan.configs.at(-1)), "no look key on the other maps");
+  el.remove();
+});
+
+test("modes: the panel shows the card's floorplan-modes event, in the screen's language; hidden on other maps", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  const view = q(el, ".view.sound_map");
+  assert.ok(view.classList.contains("modes"), "the view in its modes layout");
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .note").textContent, "G2");
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97.0 Hz");
+  assert.equal(q(el, ".sound_map .mapline").textContent, "Room modes");
+  el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st("Tone") });
+  await wait(10);
+  assert.ok(!view.classList.contains("modes"), "the strip layout again");
+  assert.equal(q(el, ".sound_map .modes-panel").textContent.trim(), "", "the panel emptied");
+  el.remove();
+});
+
+test("modes: the screen's decimal comma in Polish, and the home's number format when it names one", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  el.hass = { ...hass(MODES_HELPERS), language: "pl" };
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97,0 Hz");
+  el.hass = { ...hass(MODES_HELPERS), language: "pl", locale: { language: "pl", number_format: "decimal_comma" } };
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97,0 Hz");
+  el.hass = { ...hass(MODES_HELPERS), locale: { language: "en", number_format: "comma_decimal" } };
+  plan.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail: MODES_DETAIL, bubbles: true, composed: true }));
+  await wait(10);
+  assert.equal(q(el, ".sound_map .modes-panel .freq").textContent, "97.0 Hz", "comma_decimal: 1,234.5");
+  el.remove();
+});
+
+test("modes: without a cover the lead tick takes the quiet lines' orange; a coloured cover's tint else", async () => {
+  definePlan();
+  const el = await soundDeck(MODES_HELPERS);
+  assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#E07A3F", "no cover: the grey tint would not stand out");
+  el._card._colours = { ...el._palette(), tint: "#2a7fd4" };
+  el.hass = hass(MODES_HELPERS);
+  await wait(10);
+  assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#2a7fd4");
+  el.remove();
+});
+
+test("sound map: the deck turns the plan on every map (sound_turn auto: the longer side across the wide screen)", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  for (const map of ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"]) {
+    el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st(map) });
+    await wait(10);
+    assert.equal(plan.configs.at(-1).sound_turn, "auto", map);
+  }
+  el.remove();
+});
+
+test("modes: a host's frame source reaches the floor plan, before or after it is made", async () => {
+  definePlan();
+  const src = { subscribe: () => () => {} };
+  const el = await soundDeck(MODES_HELPERS);
+  el.frame_source = src;
+  assert.equal(q(el, ".sound_map .plan floorplan-card").frame_source, src);
+  el.remove();
+  const early = document.createElement("media-screen-deck");
+  early.frame_source = src;
+  early.setConfig(SOUND_CFG);
+  document.body.appendChild(early);
+  early.hass = hass(MODES_HELPERS);
+  await wait(60);
+  early.hass = hass(MODES_HELPERS);
+  assert.equal(q(early, ".sound_map .plan floorplan-card").frame_source, src);
+  early.remove();
 });

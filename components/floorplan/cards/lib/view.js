@@ -120,3 +120,82 @@ export function valueText(hass, entityId) {
   const unit = st.attributes?.unit_of_measurement;
   return unit ? `${st.state} ${unit}` : st.state;
 }
+
+// ---- A host's turn (SPEC-083 `sound_turn: auto`) ---------------------------------------------------
+// The media screen is wide (1920×720): the space it shows turns by quarter turns so its longer side
+// runs across and its speakers sit on the left, as a listener faces them. The plan's coordinates are
+// turned where the card reads its floor, so the walls, the fields, the speakers, the markers and the
+// hit-testing all live in one turned frame, and text is laid out upright in it. A turn never mirrors:
+// a door's hinge side and an opening's room stay true.
+
+const SPEAKER_SLACK_M = 0.5;     // a speaker on or just outside a wall is still this space's
+
+// The shown space's box: its rooms, else its points.
+function boxOf(floor) {
+  let pts = (floor?.rooms || []).flatMap((r) => r.polygon);
+  if (!pts.length) pts = (floor?.points || []).map((p) => [p.x, p.y]);
+  if (!pts.length) return null;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/**
+ * `turn.k` quarter turns clockwise on the screen (y down) about the shown space's box, which keeps
+ * its top-left corner. Without a box (an empty floor) no turn.
+ * @param {{k: number, x0: number, y0: number, x1: number, y1: number}} turn
+ * @param {[number, number]} p plan metres
+ * @returns {[number, number]}
+ */
+export function turnPoint(turn, [x, y]) {
+  const { k, x0, y0, x1, y1 } = turn;
+  if (k === 1) return [x0 + (y1 - y), y0 + (x - x0)];
+  if (k === 2) return [x0 + x1 - x, y0 + y1 - y];
+  if (k === 3) return [x0 + (y - y0), y0 + (x1 - x)];
+  return [x, y];
+}
+
+/**
+ * The turn for a floor as shown, among the quarter turns that make the box's longer side horizontal
+ * (all four for a square):
+ * - speakers whose centroid is clearly near a short wall (under a third of the long side from it,
+ *   on the turned plan) go to the left: the turn with the smallest x′;
+ * - otherwise (on or near a long wall, or in the middle) they go to the top: the smallest y′. The
+ *   third keeps a few centimetres of placement from flipping the turn;
+ * - without speakers of its own, the smallest such turn (0 or a quarter).
+ * Speakers outside the box (+0.5 m: another room's, on a scoped floor) do not count. Exact ties keep
+ * the smaller turn.
+ * @param {{rooms?: {polygon: number[][]}[], points?: {x: number, y: number}[], speakers?: {x: number, y: number}[]}} floor
+ * @returns {{k: number, x0: number, y0: number, x1: number, y1: number}}
+ */
+export function turnFor(floor) {
+  const box = boxOf(floor);
+  if (!box) return { k: 0, x0: 0, y0: 0, x1: 0, y1: 0 };
+  const w = box.x1 - box.x0, h = box.y1 - box.y0;
+  const own = (floor.speakers || []).filter((s) => s.x >= box.x0 - SPEAKER_SLACK_M && s.x <= box.x1 + SPEAKER_SLACK_M
+    && s.y >= box.y0 - SPEAKER_SLACK_M && s.y <= box.y1 + SPEAKER_SLACK_M);
+  const across = [0, 1, 2, 3].filter((k) => (k % 2 ? h >= w - 1e-9 : w >= h - 1e-9));
+  if (!own.length) return { k: across[0], ...box };
+  const c = [own.reduce((a, s) => a + s.x, 0) / own.length, own.reduce((a, s) => a + s.y, 0) / own.length];
+  const long = Math.max(w, h);
+  const turned = across.map((k) => { const [x, y] = turnPoint({ k, ...box }, c); return { k, x: x - box.x0, y: y - box.y0 }; });
+  // Turned, the box's short walls are its left (x′ 0) and right (x′ = long) sides.
+  const nearShort = turned.filter((t) => t.x < long / 3);
+  const pick = (list, by) => list.reduce((a, b) => (b[by] < a[by] - 1e-9 ? b : a));
+  return { k: nearShort.length ? pick(nearShort, "x").k : pick(turned, "y").k, ...box };
+}
+
+/**
+ * The floor turned: rooms' polygons, points, speakers, openings' and walls' `at`; every other key
+ * kept. A turn of 0 gives the floor itself.
+ */
+export function turnFloor(floor, turn) {
+  if (!floor || !turn?.k) return floor;
+  const at = (p) => turnPoint(turn, p);
+  const xy = (o) => { const [x, y] = at([o.x, o.y]); return { ...o, x, y }; };
+  const out = { ...floor, rooms: (floor.rooms || []).map((r) => ({ ...r, polygon: r.polygon.map(at) })),
+    points: (floor.points || []).map(xy) };
+  if (floor.speakers) out.speakers = floor.speakers.map(xy);
+  if (floor.openings) out.openings = floor.openings.map((o) => ({ ...o, at: at(o.at) }));
+  if (floor.walls) out.walls = floor.walls.map((w) => ({ ...w, at: at(w.at) }));
+  return out;
+}

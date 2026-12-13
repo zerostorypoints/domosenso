@@ -165,6 +165,17 @@
         "estimated": "geschätzter Pegel",
         "place_speakers": "Lautsprecher im Plan platzieren",
         "no_level": "kein Pegel: die Audiosensoren sind still oder melden nichts",
+        "modes": "Raummoden",
+        "modes_legend": "die Eigentöne des Raums, aus dem Plan berechnet und von den Audiosensoren des Raums angetrieben",
+        "modes_loading": "die Eigentöne des Raums werden berechnet…",
+        "modes_note": "{note} · {f} Hz",
+        "modes_third": "Bass um {f} Hz",
+        "modes_notes": "C Cis D Dis E F Fis G Gis A B H",
+        "modes_look": {
+          "relief": "Relief",
+          "water": "Wasserlicht",
+          "wind": "Wind"
+        },
         "one_layer": "Karten: eine Ebene allein zeigen"
       },
       "opening": {

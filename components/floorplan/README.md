@@ -141,6 +141,11 @@ tap_tips: true                     # false: a finger's tap on a marker shows no 
 sound_map: effect                  # optional, for a host: the sound map fixed (spl, loudness, effect, bass, band, tone); no map buttons
 sound_octave: 125                  # optional, for a host: the Band map's octave in Hz (31.5 … 16000)
 sound_live: false                  # optional, for a host: the sound maps follow the last second
+sound_map: modes                   # optional, for a host only: the room's modes (SPEC-083), not among the map buttons
+sound_modes_look: relief           # with modes: relief (default), water (WebGL, else relief) or wind
+sound_modes_height: 1.0            # with modes: the listening height the field is drawn at, m
+sound_modes_fmax: 250              # with modes: the highest mode computed, Hz (100–300)
+sound_turn: auto                   # optional, for a host only: the space turned, its longer side across
 ```
 
 **For a host page** (the pocket's area page and floor plan view, on a phone):
@@ -152,6 +157,25 @@ sound_live: false                  # optional, for a host: the sound maps follow
   touches (the media screen's Sound map view): they override the browser's own choices, the bar keeps
   only the legend, and a host may change them with `setConfig` while the card is shown without the plan
   reloading. An unknown value is ignored. `customElements.get("floorplan-card").soundKeys` lists them.
+- `sound_turn: auto` (SPEC-083, the media screen's wide screen) turns the shown space by quarter
+  turns so its longer side runs across. Speakers whose centroid is within a third of the long side
+  of a short wall go to the left; speakers on or near a long wall (or in the middle) go to the top;
+  with no speakers of its own, only the longer side goes across. The walls, the fields, the speakers, the markers and taps
+  share the turned frame; text stays upright. Off while editing. A change of it reloads the plan.
+- `sound_map: modes` (SPEC-083) shows the room's own tones: computed from the plan for the space of
+  each audio sensor (its open space), in a worker, kept in the browser's IndexedDB per plan (the first
+  load of a space takes a few seconds; the legend says so meanwhile). The boards' third-octaves drive
+  them, averaged by energy across the boards of the space. A host may set the property `frame_source`
+  (the boards' transport): with type-2 frames from at least 3 boards the modes are fitted to the fine
+  bass, and the lead tone gets its note; type-3 events and each board's
+  `sensor.<device>_reverberation_bands` (a text sensor whose state is JSON
+  `{"t20":[…],"edt":[…],"n":[…]}`, the eleven octaves 16 Hz–16 kHz, `null` without events; T20, else
+  EDT) replace the estimated decays. The card fires
+  `floorplan-modes` (bubbling, composed, at most 10 a second) with the lead tone (`f`, `note` with the
+  fine fit else null, `third` in Hz, `index` from 1, `decay` and `decaySource`, `left`: seconds until
+  it is 60 dB down), every mode's `ticks` (`f`, `amp` 0–1, `index` as the lead's), the `source` (`fine` or `thirds`),
+  `poorFit` (the fit's residual above half the bins' energy) and `quietLines` (the look draws the
+  lead's quiet lines). Under reduced motion it draws relief at most once a second.
 - With `area`, `context: true` also draws the floor's other rooms faded (outline and name only: no
   points, readings or taps) and fits 1.5 m more on every side, so the room is seen among its
   neighbours.

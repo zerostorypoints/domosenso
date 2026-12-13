@@ -5,7 +5,7 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
-import { SOUND, sensorLevel } from "./lib/sound.js";
+import { SOUND, sensorLevel, THIRD_OCTAVE as THIRD_CENTRES } from "./lib/sound.js";
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -4269,7 +4269,8 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 });
 
 test("host: the card class names the keys a host may set", () => {
-  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors"]);
+  assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
+    "sound_modes_look", "sound_modes_height", "sound_modes_fmax"]);
 });
 
 // ---- Amendment 11: the Live map -------------------------------------------------------------------
@@ -4380,4 +4381,425 @@ test("sound maps: a host's theme key overrides the theme's dark mode, and change
   await settle();
   assert.ok(style().includes(BERLIN[0]), "dark: berlin");
   window.localStorage.clear();
+});
+
+// ---- SPEC-083: the room's modes (a host's map) ---------------------------------------------------------
+
+// A 2D context that takes every call (a test DOM has none); its canvas makes more like itself, as the
+// looks paint through offscreen canvases. `log` collects the images drawn.
+function stubCtx(log = []) {
+  const noop = () => {};
+  const make = () => {
+    const canvas = { width: 0, height: 0, ownerDocument: { createElement: () => make().canvas } };
+    const ctx = { canvas, setTransform: noop, clearRect: noop, save: noop, restore: noop, clip: noop, beginPath: noop,
+      arc: noop, stroke: noop, fill: noop, fillRect: noop, rect: noop, moveTo: noop, lineTo: noop,
+      drawImage: (...a) => log.push(a), putImageData: noop,
+      createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) };
+    canvas.getContext = () => ctx;
+    return ctx;
+  };
+  return make();
+}
+const THREE_BOARDS = [["a", 1, 3], ["b", 4, 3], ["c", 2.5, 1]];
+// fmax 120 keeps the solver quick in a test; the map is the same.
+async function modesCard(extra = {}, { boards = THREE_BOARDS, speakers = TWO_SPEAKERS } = {}) {
+  window.localStorage.clear();
+  const plan = planOf(boards.map(([id, x, y]) => audioPt(id, x, y)));
+  if (speakers) plan.floors[0].speakers = speakers;
+  const hass = audioHass(boards.map(([id]) => [id, -40]));
+  const card = await make({ plan, layers: ["media"], sound_map: "modes", sound_modes_fmax: 120, ...extra }, hass);
+  await settle();
+  const log = [];
+  const ctx = stubCtx(log);
+  card._soundLayer.getContext = () => ctx;
+  const events = [];
+  card.addEventListener("floorplan-modes", (e) => events.push(e));
+  return { card, plan, hass, log, events };
+}
+// Two frames: the first starts the modes' load, the second paints them once they arrived.
+async function modesFrames(card, now = 1000) {
+  card._soundReadings();
+  card._paintModes(now);
+  await card._modesSettled();
+  card._soundReadings();
+  card._paintModes(now + 200);
+  return now + 200;
+}
+// A type-2 payload (SPEC-082 Amendment 3): every bin `down` dB under -20 dBFS, phase `phase` steps.
+function bassView(down = 10, phase = 0, bins = 170) {
+  const v = new DataView(new ArrayBuffer(10 + 2 * bins));
+  v.setBigUint64(0, 1n, true);
+  v.setInt8(8, -20);
+  v.setUint8(9, bins);
+  for (let i = 0; i < bins; i++) { v.setUint8(10 + i, 2 * down); v.setInt8(10 + bins + i, phase); }
+  return v;
+}
+function fakeFrames() {
+  const subs = { 2: new Set(), 3: new Set() };
+  let unsubscribed = 0;
+  return {
+    subs,
+    get unsubscribed() { return unsubscribed; },
+    subscribe(type, cb) { subs[type].add(cb); return () => { unsubscribed++; subs[type].delete(cb); }; },
+    emit(type, frames) { for (const cb of subs[type]) cb(0n, frames); },
+  };
+}
+
+test("modes: sound_map modes is accepted from a host and not offered among the card's map chips", async () => {
+  assert.equal(SOUND.modes.hostOnly, true);
+  assert.equal(SOUND.modes.modes, true);
+  const { card } = await hostCard({ sound_map: "modes" });
+  assert.equal(card._map().cls, "modes");
+  assert.equal($(card, ".bar [data-action=map]"), null, "a host's map: no buttons");
+  assert.match($(card, ".bar .legend").getAttribute("title"), new RegExp(EN("card.floorplan.maps.modes")));
+  const own = (await hostCard({})).card;
+  const chips = [...own.shadowRoot.querySelectorAll(".bar [data-action=map]")].map((b) => b.getAttribute("data-map"));
+  assert.ok(chips.length > 0 && !chips.includes("modes"), chips.join());
+  window.localStorage.clear();
+});
+
+test("modes: soundKeys includes the three modes keys", () => {
+  const keys = customElements.get("floorplan-card").soundKeys;
+  for (const k of ["sound_modes_look", "sound_modes_height", "sound_modes_fmax"]) assert.ok(keys.includes(k), k);
+});
+
+test("modes: an unknown look paints relief, water without WebGL too; fmax 400 is clamped to 300", async () => {
+  const { card, log } = await modesCard({ sound_modes_look: "lava" });
+  await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  assert.equal(st.look, "relief");
+  assert.ok(log.length > 0, "the field was drawn");
+  card.setConfig({ ...card._given, sound_modes_look: "water" });
+  card._paintModes(5000);
+  assert.equal([...card._modes.values()][0].look, "relief", "a test DOM has no WebGL");
+  card.setConfig({ ...card._given, sound_modes_fmax: 400 });
+  assert.equal(card._modesOptions().fMax, 300);
+  card.setConfig({ ...card._given, sound_modes_fmax: 50 });
+  assert.equal(card._modesOptions().fMax, 100);
+  card.setConfig({ ...card._given, sound_modes_fmax: undefined, sound_modes_height: undefined });
+  assert.deepEqual(card._modesOptions(), { look: "water", fMax: 250, height: 1 });
+  card.remove();
+});
+
+test("modes: with a fake FrameSource the event says source fine; without, thirds and note null", async () => {
+  const { card, events } = await modesCard();
+  // One clock for the frames and the fits' stamps (the card's _modesNow), so the test passes alone or
+  // after others and the fit's staleness is checked for real.
+  let t = await modesFrames(card);
+  card._modesNow = () => t;
+  const last = () => events.at(-1).detail;
+  assert.ok(events.length > 0);
+  assert.equal(events[0].bubbles, true);
+  assert.equal(events[0].composed, true);
+  assert.deepEqual(Object.keys(last()).sort(), ["lead", "poorFit", "quietLines", "source", "ticks"]);
+  assert.equal(last().source, "thirds");
+  assert.equal(last().lead.note, null, "thirds never name a note");
+  assert.ok(THIRD_CENTRES.includes(last().lead.third), String(last().lead.third));
+  assert.deepEqual(Object.keys(last().lead).sort(), ["decay", "decaySource", "f", "index", "left", "note", "third"]);
+  assert.equal(last().lead.decaySource, "estimated");
+  assert.equal(last().ticks.length, [...card._modes.values()][0].room.modes.length);
+  // Each tick carries its tone's index (from 1, as lead.index): a host finds the lead by it, since two
+  // tones of a symmetric room can share one f.
+  assert.deepEqual(last().ticks.map((x) => x.index), last().ticks.map((_, j) => j + 1));
+  assert.equal(last().ticks[last().lead.index - 1].f, last().lead.f);
+  assert.equal(last().poorFit, false);
+  assert.match($(card, ".bar .legend .live").textContent, /bass around \d+ Hz/);
+
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  assert.equal(frames.subs[2].size, 1);
+  const three = () => new Map(THREE_BOARDS.map(([id]) => [`d_${id}`, bassView()]));
+  frames.emit(2, three());
+  t += 200;
+  card._paintModes(t);
+  assert.equal(last().source, "fine");
+  assert.match(last().lead.note, /^[A-H]/);
+  assert.ok(Number.isInteger(last().lead.index) && last().lead.index >= 1);
+  assert.equal(typeof last().poorFit, "boolean");
+  // A fit older than a second is gone: thirds until the next window.
+  t += 1200;
+  card._paintModes(t);
+  assert.equal(last().source, "thirds", "a stale fit falls back to thirds");
+  frames.emit(2, three());
+  t += 200;
+  card._paintModes(t);
+  assert.equal(last().source, "fine", "a fresh window fits again");
+  // Two boards in a window: thirds again for that window.
+  frames.emit(2, new Map([["d_a", bassView()], ["d_b", bassView()]]));
+  t += 200;
+  card._paintModes(t);
+  assert.equal(last().source, "thirds");
+  card.frame_source = null;
+  assert.equal(frames.unsubscribed, 2, "types 2 and 3 let go");
+  card.remove();
+});
+
+test("modes: a plan without speakers paints and emits without NaN", async () => {
+  const { card, events, log } = await modesCard({}, { speakers: null });
+  await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  assert.equal(st.room.modes.length > 0, true);
+  assert.ok(st.room.modes.every((m) => m.couple === 1));
+  assert.ok(log.length > 0);
+  const d = events.at(-1).detail;
+  const nums = [d.lead.f, d.lead.third, d.lead.index, d.lead.decay, d.lead.left, ...d.ticks.flatMap((x) => [x.f, x.amp])];
+  assert.ok(nums.every(Number.isFinite), "no NaN in the event");
+  assert.ok(d.lead.left >= 0);
+  assert.ok([...st.raster.P].every(Number.isFinite), "no NaN in the field");
+  card.remove();
+});
+
+test("modes: at most 10 events a second; reduced motion paints relief at most once a second", async () => {
+  const { card, events, log } = await modesCard({ sound_modes_look: "wind" });
+  let t = await modesFrames(card);
+  const before = events.length;
+  for (let i = 0; i < 30; i++) card._paintModes((t += 1000 / 30));
+  assert.ok(events.length - before <= 10, `${events.length - before} events in a second`);
+  assert.equal([...card._modes.values()][0].look, "wind");
+  globalThis.matchMedia = () => ({ matches: true });
+  try {
+    card._paintModes((t += 1000));
+    assert.equal([...card._modes.values()][0].look, "relief");
+    const drawn = log.length;
+    card._paintModes(t + 500);
+    assert.equal(log.length, drawn, "not again within a second");
+    card._paintModes(t + 1001);
+    assert.ok(log.length > drawn);
+  } finally {
+    delete globalThis.matchMedia;
+  }
+  card.remove();
+});
+
+test("modes: a new space aborts the old load; leaving the page aborts the rest", async () => {
+  const { card } = await modesCard();
+  card._soundReadings();
+  card._paintModes(1000);
+  const [first] = card._modes.values();
+  card.setConfig({ ...card._given, sound_modes_fmax: 110 });
+  card._paintModes(2000);
+  assert.equal(first.ctl.signal.aborted, true, "the old key's load is dropped");
+  assert.equal(card._modes.size, 1);
+  const [second] = card._modes.values();
+  assert.notEqual(second, first);
+  card.remove();
+  assert.equal(second.ctl.signal.aborted, true);
+  assert.equal(card._modes.size, 0);
+  await first.promise.catch(() => {});
+});
+
+test("modes: decays from each board's reverberation bands sensor, then the type-3 events, are measured", async () => {
+  const { card, hass, events } = await modesCard();
+  // SPEC-082: the eleven octaves 16 Hz–16 kHz as compact JSON in the state; 63 Hz is index 2.
+  hass.entities["sensor.a_reverberation_bands"] = { entity_id: "sensor.a_reverberation_bands", device_id: "d_a" };
+  hass.states["sensor.a_reverberation_bands"] = { state: JSON.stringify({
+    t20: [null, null, 0.9, null, null, null, null, null, null, null, null],
+    edt: [null, null, 0.8, null, null, null, null, null, null, null, null],
+    n: [0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0] }), attributes: {} };
+  let t = await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  const in63 = st.room.modes.filter((m) => m.f >= 63 / Math.SQRT2 && m.f < 63 * Math.SQRT2);
+  assert.ok(in63.length > 0);
+  assert.ok(in63.every((m) => m.decay === 0.9 && m.decaySource === "measured"));
+  assert.ok(st.room.modes.filter((m) => m.f >= 63 * Math.SQRT2).every((m) => m.decaySource === "estimated"));
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 0); v.setUint8(1, 2); v.setUint16(10, 700, true); v.setUint16(12, 600, true); v.setUint8(14, 250); v.setUint8(15, 30);
+  frames.emit(3, new Map([["d_b", v]]));
+  card._paintModes((t += 200));
+  assert.ok(in63.every((m) => m.decay === 0.6), "the boards' own events over the sensor's median");
+  assert.ok(["estimated", "measured"].includes(events.at(-1).detail.lead.decaySource));
+  card.remove();
+});
+
+test("modes: the legend names the lead's note with the fine fit, in the home's decimals", async () => {
+  const { card, hass } = await modesCard();
+  hass.language = "pl";
+  hass.locale = { language: "pl" };
+  const t = await modesFrames(card);
+  assert.match($(card, ".bar .legend .live").textContent, /^bas około \d+ Hz$/);
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  frames.emit(2, new Map(THREE_BOARDS.map(([id]) => [`d_${id}`, bassView()])));
+  card._paintModes(t + 200);
+  assert.match($(card, ".bar .legend .live").textContent, /^(C|Cis|D|Dis|E|F|Fis|G|Gis|A|B|H)\d · \d+,\d Hz$/);
+  card.remove();
+});
+
+test("modes: type-3 events before the room has loaded are ignored, not seeded into its medians", async () => {
+  const { card } = await modesCard();
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  card._soundReadings();
+  card._paintModes(1000);
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 0); v.setUint8(1, 1); v.setUint16(10, 700, true); v.setUint16(12, 600, true);
+  frames.emit(3, new Map([["d_a", v]]));
+  const [st] = card._modes.values();
+  assert.equal(st.room, null, "still loading");
+  assert.equal(st.decays.octaves.size, 0);
+  await card._modesSettled();
+  card._paintModes(1200);
+  assert.ok(st.room.modes.every((m) => m.decaySource === "estimated"));
+  card.remove();
+});
+
+test("modes: the decays are worked out again only on a new hass or a type-3 event", async () => {
+  const { card, hass } = await modesCard();
+  let t = await modesFrames(card);
+  const [st] = card._modes.values();
+  let runs = 0;
+  const apply = card._modesMeasured.bind(card);
+  card._modesMeasured = (...a) => { runs++; return apply(...a); };
+  card._paintModes((t += 100));
+  card._paintModes((t += 100));
+  assert.equal(runs, 0, "same hass, no event: the last result stands");
+  card.hass = { ...hass, states: { ...hass.states } };
+  card._paintModes((t += 100));
+  assert.equal(runs, 1);
+  const frames = fakeFrames();
+  card.frame_source = frames;
+  const v = new DataView(new ArrayBuffer(16));
+  v.setUint8(0, 0); v.setUint8(1, 1); v.setUint16(12, 600, true);
+  frames.emit(3, new Map([["d_a", v]]));
+  card._paintModes((t += 100));
+  assert.equal(runs, 2);
+  assert.ok(st.room.modes.some((m) => m.decay === 0.6));
+  card.remove();
+});
+
+test("modes: water on a lost WebGL context falls back to relief, never touching the context", async () => {
+  const { card, log } = await modesCard({ sound_modes_look: "water" });
+  const touched = [];
+  // A lost context: only isContextLost and its canvas may be asked; any GL call is recorded.
+  card._modesGlNow = new Proxy({ isContextLost: () => true, canvas: { width: 0, height: 0 } }, {
+    get(target, name) { if (!(name in target)) touched.push(String(name)); return target[name] ?? (() => null); },
+  });
+  await modesFrames(card);
+  assert.deepEqual(touched, [], "paintWater was not reached");
+  assert.ok(log.length > 0, "relief drew instead");
+  card.remove();
+});
+
+// ---- SPEC-083: a host turns the plan (sound_turn: auto), the longer side across ------------------
+
+// A tall space (fictional): two rooms one above the other, 3 m by 7 m, a board in each, the
+// speakers at the top wall. Turned a quarter anticlockwise: x' = y, y' = 3 − x.
+const tallPlan = (speakers = [{ x: 1.2, y: 0.3 }, { x: 1.8, y: 0.3 }]) => ({ schema: 1, floors: [{ floor_id: "ground",
+  rooms: [{ area_id: "living_room", polygon: sq(0, 0, 3, 4) }, { area_id: "kitchen", polygon: sq(0, 4, 3, 3) }],
+  points: [audioPt("a", 1, 2), audioPt("b", 2, 5.5)], open_spaces: [["living_room", "kitchen"]], speakers }] });
+const viewBoxOf = (card) => $(card, "svg").getAttribute("viewBox").split(" ").map(Number);
+const near = (a, b, tol = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+test("turn: sound_turn auto turns a tall space so it runs across, the speakers' wall on the left", async () => {
+  window.localStorage.clear();
+  const hass = audioHass([["a", -40], ["b", -40]]);
+  const plain = await make({ plan: tallPlan(), layers: ["media"], sound_map: "spl" }, hass);
+  await settle();
+  const [, , w0, h0] = viewBoxOf(plain);
+  assert.ok(h0 > w0, "unturned: the plan's own axes, tall");
+  const rect0 = $(plain, "rect.speaker");
+  assert.deepEqual([+rect0.getAttribute("x"), +rect0.getAttribute("y")], [1.07, 0.17]);
+  plain.remove();
+
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_map: "spl", sound_turn: "auto" }, hass);
+  await settle();
+  const [, , w, h] = viewBoxOf(card);
+  assert.ok(w > h, `turned: the longer side across (${w} × ${h})`);
+  // Speaker (1.2, 0.3) → (0.3, 1.8): its 0.26 m cabinet's corner at (0.17, 1.67).
+  const speakers = [...card.shadowRoot.querySelectorAll("rect.speaker")].map((r) => [+r.getAttribute("x"), +r.getAttribute("y")]);
+  assert.ok(near(speakers[0], [0.17, 1.67], 1e-3), JSON.stringify(speakers));
+  assert.ok(speakers.every(([x]) => x < 1), "both speakers at the left edge");
+  // The boards' markers where the turn puts them: (1, 2) → (2, 2), (2, 5.5) → (5.5, 1).
+  assert.match(markerOf(card, "d_a").getAttribute("transform"), /^translate\(2 2\)$/);
+  assert.match(markerOf(card, "d_b").getAttribute("transform"), /^translate\(5\.5 1\)$/);
+  assert.deepEqual(card._floor.rooms[1].polygon, [[4, 3], [4, 0], [7, 0], [7, 3]]);
+  card.remove();
+});
+
+test("turn: text stays upright; names, readings and labels are placed in the turned frame, never rotated", async () => {
+  window.localStorage.clear();
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_map: "spl", sound_turn: "auto" }, audioHass([["a", -40], ["b", -40]]));
+  await settle();
+  const texts = [...card.shadowRoot.querySelectorAll("svg text")];
+  assert.ok(texts.length >= 2, "the room names at least");
+  for (const node of texts) {
+    for (let n = node; n && n.tagName?.toLowerCase() !== "svg"; n = n.parentNode) {
+      assert.doesNotMatch(n.getAttribute?.("transform") ?? "", /rotate|matrix/, "no rotated text or group");
+    }
+  }
+  const kitchen = texts.find((x) => x.textContent === "Kitchen");
+  assert.ok(+kitchen.getAttribute("x") > 4, "the kitchen's name in the kitchen's turned place, right of the living room");
+  card.remove();
+});
+
+test("turn: a tap finds the room under it in the turned frame; zoom and fit stay in it", async () => {
+  window.localStorage.clear();
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_turn: "auto" }, audioHass([["a", -40], ["b", -40]]));
+  await settle();
+  const rooms = [];
+  card.addEventListener("room-tap", (e) => rooms.push(e.detail.area_id));
+  tap(card, 5.5, 1.5);           // turned: the kitchen; the plan's own (5.5, 1.5) is outside both rooms
+  tap(card, 1, 1.5);
+  assert.deepEqual(rooms, ["kitchen", "living_room"]);
+  assert.deepEqual(card._fit(), card._view, "the fitted view is the turned one");
+  card.remove();
+});
+
+test("turn: the modes raster lines up with the walls; a point inside maps to one pixel in both", async () => {
+  window.localStorage.clear();
+  const plan = tallPlan();
+  const hass = audioHass([["a", -40], ["b", -40], ["c", -40]]);
+  plan.floors[0].points.push(audioPt("c", 2, 3));
+  const card = await make({ plan, layers: ["media"], sound_map: "modes", sound_modes_fmax: 120, sound_turn: "auto" }, hass);
+  await settle();
+  const log = [];
+  const ctx = stubCtx(log);
+  card._soundLayer.getContext = () => ctx;
+  await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  const { grid } = st.room;
+  assert.ok(grid.W > grid.H, "the modes were solved on the turned space: wider than tall");
+  const raster = st.raster;
+  const drawn = log.at(-1);         // relief: the raster's image into the space's rect (device pixels, dpr 1)
+  const [, rx, ry, rw, rh] = drawn;
+  // The plan point (1, 6) in the kitchen turns to (6, 2).
+  const p = [6, 2];
+  const svgPx = clientAt(card, ...p);
+  const u = Math.floor(((p[0] - grid.x0) / (grid.W * grid.h)) * raster.width);
+  const v = Math.floor(((p[1] - grid.y0) / (grid.H * grid.h)) * raster.height);
+  assert.equal(raster.inside[v * raster.width + u], 1, "inside the field");
+  const rasterPx = [rx + ((u + 0.5) / raster.width) * rw, ry + ((v + 0.5) / raster.height) * rh];
+  const pxPerCell = rw / raster.width;
+  assert.ok(Math.abs(rasterPx[0] - svgPx[0]) <= pxPerCell && Math.abs(rasterPx[1] - svgPx[1]) <= pxPerCell,
+    `svg ${svgPx} raster ${rasterPx}`);
+  // Outside the walls nothing: where the plan's own (1, 6) would be unturned is beyond the turned
+  // space, outside the raster's image and its grid.
+  const [ox, oy] = clientAt(card, 1, 6);
+  assert.ok(ox < rx || ox > rx + rw || oy < ry || oy > ry + rh, `(1, 6) unturned at ${ox},${oy} is off the field's image`);
+  assert.ok((6 - grid.y0) / (grid.H * grid.h) > 1, "and beyond the grid");
+  card.remove();
+});
+
+test("turn: without sound_turn, or in a plan with nothing to turn, the card draws the plan's own axes", async () => {
+  window.localStorage.clear();
+  const card = await make({ plan: planOf([audioPt("a", 1, 3)]), layers: ["media"], sound_turn: "auto" }, audioHass([["a", -40]]));
+  await settle();
+  assert.equal(card._floor, card._doc.floors[0], "a wide floor without speakers needs no turn: the plan itself");
+  card.remove();
+});
+
+test("turn: edit mode draws and edits the plan's own axes, and the view is fitted again each way", async () => {
+  window.localStorage.clear();
+  const hass = audioHass([["a", -40], ["b", -40]]);
+  hass.user = { is_admin: true };
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_turn: "auto" }, hass);
+  await settle();
+  assert.ok(viewBoxOf(card)[2] > viewBoxOf(card)[3]);
+  click($(card, "[data-action=edit]"));
+  await settle();
+  assert.deepEqual(card._floor.rooms[0].polygon, sq(0, 0, 3, 4), "editing: the plan's coordinates");
+  assert.ok(viewBoxOf(card)[3] > viewBoxOf(card)[2], "fitted to the unturned plan");
+  card.remove();
 });

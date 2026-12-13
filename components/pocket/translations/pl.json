@@ -955,6 +955,7 @@
           "room": "Pokój",
           "sound": "Dźwięk",
           "listening": "Słuchanie",
+          "genres": "Gatunki",
           "vinyl": "Winyl",
           "sound_map": "Mapa dźwięku"
         },
@@ -970,7 +971,8 @@
           "soundMap": "Mapa",
           "soundOctave": "Oktawa",
           "soundLive": "Na żywo",
-          "scheme": "Jasny czy ciemny"
+          "scheme": "Jasny czy ciemny",
+          "soundModesLook": "Wygląd"
         },
         "option": {
           "sleeve": "Okładka",
@@ -996,7 +998,11 @@
           "live": "Na żywo",
           "dark": "Ciemny",
           "light": "Jasny",
-          "auto": "Wg światła dnia"
+          "auto": "Wg światła dnia",
+          "modes": "Mody pokoju",
+          "relief": "Rzeźba",
+          "water": "Światło wody",
+          "wind": "Wiatr"
         },
         "sound": "Mapa dźwięku",
         "left_out": "Pominięte na mapie"

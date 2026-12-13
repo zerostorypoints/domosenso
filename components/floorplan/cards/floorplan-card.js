@@ -30,10 +30,20 @@
 //   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
 //   sound_live: false                  # optional, a host's: the sound maps follow the last second
 //   theme: light                       # optional, a host's: light | dark over the theme's dark mode (sound map colours)
-//   (a host changes these four with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
+//   sound_map: modes                   # a host's only (SPEC-083): the room's modes, never among the map buttons
+//   sound_modes_look: relief           # with modes: relief | water | wind
+//   sound_modes_height: 1.0            # with modes: the listening height, m
+//   sound_modes_fmax: 250              # with modes: the highest mode, Hz (100–300)
+//   (a host changes these with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
+//   sound_turn: auto                   # a host's only (SPEC-083, the media screen): the shown space turned by
+//                                      # quarter turns, its longer side across, speakers near a short wall
+//                                      # on the left, on a long wall at the top;
+//                                      # text stays upright. Not in edit mode. A change reloads the plan.
+//   A host may set the property `frame_source` (the boards' transport, lib/modes-drive.js FrameSource).
 //
 // Events, bubbling out of the card: `room-tap` ({area_id}) for a tap on a room in view mode, and
-// `floorplan-status` ({status}: loading, none, unsupported, no_area, ready) when the status changes;
+// `floorplan-status` ({status}: loading, none, unsupported, no_area, ready) when the status changes,
+// `floorplan-modes` (the modes map's lead tone, its modes and source; see _modesEvent) up to 10 a second;
 // the host element carries the status as data-status too.
 //
 // With one of the plants, climate or light layers shown (Amendment 7) the bar offers its maps: the
@@ -63,7 +73,7 @@ import {
 import { categoryById, categoryName, colourOf, PLACEABLE } from "./lib/categories.js";
 import { esc, dotHtml } from "./lib/html.js";
 import { HOUSEHOLD_RANGES, householdReport, roomMinutes, roomShares, roomGradient } from "./lib/household.js";
-import { fitView, frame, toPlan, snapCorner, gridOnWall, nearestWall, entityMap, pointEntities, valueText } from "./lib/view.js";
+import { fitView, frame, toPlan, snapCorner, gridOnWall, nearestWall, entityMap, pointEntities, valueText, turnFor, turnFloor } from "./lib/view.js";
 import { trayHtml } from "./lib/tray.js";
 import { KINDS, STYLES, opensInto, kindOf, widthOf, styleOf, openingState, openingShape, wallSpan, addOpening,
   moveOpening, setOpening, swapHinge, swapSide, fillWall, removeOpening, openingSensors, linkedSpots } from "./lib/openings.js";
@@ -83,6 +93,10 @@ import { SOUND, soundSensors, readSensor, SpectrumWindow, sensorLevel, lut, pain
 import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, themeScheme, liveScheme, lobe, ActivityMeter, HitMeter,
   share, dbOf, Reference, fullAt, readable, LOBE_REACH_M, DOT_MAX, bassCentroid, NoteRange, lobeColour, notePalette, sensorWeights, Residual } from "./lib/live.js";
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
+import { createModesLoader } from "./lib/modes-cache.js";
+import { applyDecays } from "./lib/modes.js";
+import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf } from "./lib/modes-drive.js";
+import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
 import { resolveReading, appendSamples, removeSample } from "./lib/survey-api.js";
@@ -138,6 +152,14 @@ const DOTS = new Map();            // the Live map's dots by their inputs, for t
 const LIVE_DOT_ALPHA = 0.92;       // the Live map's dots: one opacity, never changing (no flashing)
 const LIVE_FPS = 30;              // the Live map paints at most this often
 const HIT_S = 0.7;                 // a hit ring's life, seconds
+// The modes map (SPEC-083). Relief at about 480 × 384 costs some 10 ms a frame on a Mac: the field is
+// computed on a raster about 400 px on its long side and the canvas scales it to the plan.
+const MODES_RASTER_PX = 400;
+const MODES_EVENT_MS = 100;        // `floorplan-modes` at most 10 times a second
+const MODES_FIT_MS = 1000;         // a fine fit older than this is gone: the drive falls back to thirds
+const MODES_POOR_FIT = 0.5;        // the fit's residual above this share of the bins' energy: the model fits poorly
+const MODES_DECAY_KEEP = 20;       // per octave or bin, the decays of the last this many type-3 events (the board's median of 20)
+const MODES_GL_PX = 960;           // the water's WebGL canvas, at most this on its long side
 const LINK_MS = 2000;              // the survey page reads the laptop's Wi-Fi link this often
 const PHONE_SPOTS = 3;             // next spots offered to a phone survey (SPEC-045): unmeasured rooms and handover zones only,
 const PHONE_APART_M = 4;           // at least this far apart; a phone walk is coarser than the laptop's 2 m grid
@@ -231,7 +253,8 @@ function receptionReport(state) {
 
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
-const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors"];
+const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
+  "sound_modes_look", "sound_modes_height", "sound_modes_fmax"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -336,7 +359,9 @@ class FloorplanCard extends HTMLElement {
   // value leaves the stored one (a helper may carry an option a newer catalog added).
   _hostSound() {
     const c = this._config;
-    this._fixedMap = MAPS.media.some(([cls]) => cls === c.sound_map) ? c.sound_map : null;
+    // A host-only map (the room's modes) is a host's to set: never among the buttons, always accepted here.
+    this._fixedMap = MAPS.media.some(([cls]) => cls === c.sound_map) || SOUND[c.sound_map]?.hostOnly ? c.sound_map : null;
+    if (!SOUND[this._fixedMap]?.modes) this._stopModes?.();
     const j = OCTAVES.indexOf(Number(c.sound_octave));
     if (c.sound_octave !== undefined && c.sound_octave !== null && j >= 0) this._octave = j;
     else if (this._hostOctave) this._octave = (() => { const o = load(OCTAVE_KEY, DEFAULT_OCTAVE); return Number.isInteger(o) && OCTAVES[o] ? o : DEFAULT_OCTAVE; })();
@@ -358,6 +383,7 @@ class FloorplanCard extends HTMLElement {
     this._onResize ??= () => this._fill();
     window.addEventListener("resize", this._onResize);
     this._startPolling();
+    this._subscribeFrames();
   }
 
   // The survey page's link, read every LINK_MS while the card is on the page.
@@ -414,6 +440,8 @@ class FloorplanCard extends HTMLElement {
     this._tickTimer = null;
     this._tickMs = 0;
     this._stopSound();
+    this._stopModes();
+    this._unsubscribeFrames();
   }
 
   // `fill`: as tall as the screen below the card's top; true when the height changed.
@@ -550,6 +578,7 @@ class FloorplanCard extends HTMLElement {
     if (!layer) return null;
     if (layer === "radio") return this._wifiMap();
     const wanted = layer === "media" && this._fixedMap ? this._fixedMap : this._maps[layer];
+    if (layer === "media" && wanted === this._fixedMap && SOUND[wanted]?.hostOnly) return { layer, cls: wanted, rule: null, maps: MAPS[layer] };
     const [cls, rule] = MAPS[layer].find(([c]) => c === wanted) ?? MAPS[layer][0];
     return { layer, cls, rule, maps: MAPS[layer] };
   }
@@ -787,7 +816,24 @@ class FloorplanCard extends HTMLElement {
         this._displayFloors.set(floor, visible);
       }
     }
-    return this._config.area ? this._scope(visible) : visible;
+    return this._turned(this._config.area ? this._scope(visible) : visible);
+  }
+
+  // A host's turn (sound_turn: auto, SPEC-083): the shown floor in turned coordinates, so the walls,
+  // the fields, the speakers, the markers, the labels' layout, the fit and the taps all share one
+  // frame. Kept per floor object (the memos downstream are keyed on it). Never while editing: an
+  // edit writes plan coordinates back.
+  _turned(floor) {
+    if (this._config.sound_turn !== "auto" || this._mode === "edit" || !floor) return floor;
+    this._turns ??= new WeakMap();
+    let memo = this._turns.get(floor);
+    if (!memo) {
+      const turn = turnFor(floor);
+      memo = { turn, floor: turnFloor(floor, turn) };
+      this._turns.set(floor, memo);
+    }
+    this._turn = memo.turn;
+    return memo.floor;
   }
 
   // The view fitted to the floor drawn; with `area` and `context`, CONTEXT_M more on every side, so
@@ -802,8 +848,11 @@ class FloorplanCard extends HTMLElement {
   // With `area` and `context`: the floor's other rooms, drawn first, faded, with their names and
   // nothing else (no points, no readings, no taps): where the room is in the home.
   _drawContext(svg, px) {
-    const full = this._doc?.floors.find((f) => f.floor_id === this._floorId);
-    if (!this._config.area || !this._config.context || !full) return;
+    const plan = this._doc?.floors.find((f) => f.floor_id === this._floorId);
+    if (!this._config.area || !this._config.context || !plan) return;
+    // The floor's other rooms in the shown space's turn (the same about the same box).
+    const full = this._floor && this._turn && this._config.sound_turn === "auto" && this._mode !== "edit"
+      ? turnFloor(plan, this._turn) : plan;
     const group = el("g", { class: "context" }, svg);
     for (const room of full.rooms) {
       if (room.area_id === this._config.area) continue;
@@ -1136,6 +1185,13 @@ ${STYLE}
     if (TRAFFIC_MAPS.includes(map.cls)) return this._trafficLegendHtml(map);
     if (map.layer === "radio") return this._wifiLegendHtml(map);
     if (map.cls === "lamps") return `<span class="legend">${esc(t(h, "card.floorplan.maps.lamps_legend"))}</span>`;
+    if (SOUND[map.cls]?.modes) {
+      // The room's modes (SPEC-083): no scale; the live part names the lead tone, note or third.
+      const look = t(h, `card.floorplan.maps.modes_look.${this._modesOptions().look}`);
+      return `<span class="legend" title="${esc(`${t(h, "card.floorplan.maps.modes")} (${look}), ${t(h, "card.floorplan.maps.modes_legend")}`)}">`
+        + `<span class="live">${esc(this._soundLive ?? "")}</span>`
+        + `<span class="hatch"></span><span>${esc(t(h, "card.floorplan.maps.no_audio"))}</span></span>`;
+    }
     if (SOUND[map.cls]?.live) {
       // The Live map (Amendment 11): no scale (the dots are not read as numbers), the fit's note.
       return `<span class="legend" title="${esc(`${t(h, "card.floorplan.maps.live")}, ${t(h, "card.floorplan.maps.live_legend")}`)}">`
@@ -2398,6 +2454,7 @@ ${STYLE}
       const map = this._map();
       if (!this.isConnected || !this._sound || !SOUND[map?.cls]) {
         this._soundFrame = null;
+        this._stopModes();
         this._clearSoundLayer();
         return;
       }
@@ -2427,6 +2484,10 @@ ${STYLE}
   // the zones are painted only when some sensor's energy moved, or the map, the octave or the view
   // changed: a still room costs nothing. Each cell's opacity is SOUND_ALPHA times its fade.
   _paintSound(scale, cls) {
+    if (scale.modes) {
+      this._paintModes();
+      return;
+    }
     if (scale.live) {
       this._paintLive();
       return;
@@ -2613,37 +2674,7 @@ ${STYLE}
         // The speakers: their mids and treble by direction, from the speaker into the room.
         const reach = lobe(live.lobeDisp, 45, LOBE_REACH_M, lobeFull);
         const speaker = this._liveLobe(scheme, notes);
-        // The speakers' reach recolours the dots under it (source-atop paints only over what is drawn)
-        // and gets a solid edge: no veil over the dots, so speaker and bass never mix into one tone
-        // (the owner, 2026-12-12: "the speakers' colours and the dots still blend").
-        const shapes = room.sources.map(([sx, sy], n) => {
-          const [fx, fy] = live.dots.facings[n];
-          const base = Math.atan2(fy, fx);
-          const path = new Path2D();
-          path.moveTo(sx, sy);
-          reach.forEach((d, j) => {
-            const a = base - Math.PI / 2 + (Math.PI * j) / (reach.length - 1);
-            path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
-          });
-          path.closePath();
-          return path;
-        });
-        ctx.globalCompositeOperation = "source-atop";
-        ctx.fillStyle = rgba(speaker, 1);
-        shapes.forEach((path) => ctx.fill(path));
-        ctx.globalCompositeOperation = "source-over";
-        // A faint wash marks the half-circle as one shape, and a two-tone edge (a wide rim in the
-        // text colour under the speakers' colour) reads from the sofa on any dots (2026-12-12: "hard
-        // to see the half-circle").
-        ctx.fillStyle = rgba(speaker, 0.14);
-        shapes.forEach((path) => ctx.fill(path));
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = rgba(scheme.ink, 0.9);
-        ctx.lineWidth = 7 * px;
-        shapes.forEach((path) => ctx.stroke(path));
-        ctx.strokeStyle = rgba(speaker, 1);
-        ctx.lineWidth = 3.5 * px;
-        shapes.forEach((path) => ctx.stroke(path));
+        this._liveSpeakers(ctx, room, live, scheme, { reach, speaker, px, now, rgba, reduce });
       }
       ctx.restore();
       // Each sensor: a ring of its own level, and a still ring where a hit arrived.
@@ -2674,6 +2705,147 @@ ${STYLE}
       this._soundRelayout = false;
       this._render();
     }
+  }
+
+  // The speakers, in the style the scheme names (lib/live.js SPEAKER_KINDS). Two filled half-circles
+  // with an edge read as a pair of breasts at a party (the owner, 2026-12-13): the other styles keep
+  // the reach's shape out of a closed outline.
+  _liveSpeakers(ctx, room, live, scheme, { reach, speaker, px, now, rgba, reduce }) {
+    const kind = scheme.speakers ?? "lobe";
+    const m = reach.length - 1;
+    const peak = Math.max(...reach);
+    const k = peak / LOBE_REACH_M;
+    const aim = room.sources.map(([sx, sy], n) => {
+      const [fx, fy] = live.dots.facings[n];
+      return Math.atan2(fy, fx);
+    });
+    if (kind === "lobe") {
+      const shapes = room.sources.map(([sx, sy], n) => {
+        const path = new Path2D();
+        path.moveTo(sx, sy);
+        reach.forEach((d, j) => {
+          const a = aim[n] - Math.PI / 2 + (Math.PI * j) / m;
+          path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
+        });
+        path.closePath();
+        return path;
+      });
+      // The reach recolours the dots under it (source-atop paints only over what is drawn) and gets
+      // a two-tone edge that reads from the sofa on any dots.
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.fillStyle = rgba(speaker, 1);
+      shapes.forEach((path) => ctx.fill(path));
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = rgba(speaker, 0.14);
+      shapes.forEach((path) => ctx.fill(path));
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = rgba(scheme.ink, 0.9);
+      ctx.lineWidth = 7 * px;
+      shapes.forEach((path) => ctx.stroke(path));
+      ctx.strokeStyle = rgba(speaker, 1);
+      ctx.lineWidth = 3.5 * px;
+      shapes.forEach((path) => ctx.stroke(path));
+      return;
+    }
+    // The pattern's shape, 0..1 by direction, for the styles that light by angle.
+    const shape = Array.from(reach, (d) => (peak > 0 ? d / peak : 0));
+    if (kind === "waves") {
+      // A wavefront leaves each speaker every WAVE_EVERY s, carrying the level of the moment it left,
+      // and travels at a slow, readable speed: the room's recent loudness spreads out as rings, bright
+      // in the directions the speaker radiates.
+      const WAVE_EVERY = 0.32, SPEED = 1.5, life = LOBE_REACH_M / SPEED;
+      live.waves ??= [];
+      if (!reduce && (!live.waveAt || now - live.waveAt >= WAVE_EVERY * 1000)) {
+        live.waveAt = now;
+        live.waves.push({ t: now, k });
+      }
+      live.waves = live.waves.filter((w) => (now - w.t) / 1000 < life);
+      room.sources.forEach(([sx, sy], n) => {
+        const g = ctx.createConicGradient(aim[n] - Math.PI / 2, sx, sy);
+        shape.forEach((v, j) => g.addColorStop((0.5 * j) / m, rgba(speaker, v)));
+        g.addColorStop(0.5 + 1e-6, rgba(speaker, 0));
+        g.addColorStop(1, rgba(speaker, 0));
+        ctx.strokeStyle = g;
+        ctx.lineCap = "round";
+        const waves = reduce ? [{ t: now - 0.5 * life * 1000, k }] : live.waves;
+        for (const w of waves) {
+          const age = (now - w.t) / 1000 / life;
+          const r = 0.12 + age * LOBE_REACH_M;
+          ctx.globalAlpha = (0.35 + 0.65 * w.k) * (1 - age) ** 1.2;
+          ctx.lineWidth = (2.5 + 4 * w.k) * px;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, aim[n] - Math.PI / 2, aim[n] + Math.PI / 2);
+          ctx.stroke();
+        }
+      });
+      ctx.globalAlpha = 1;
+    } else if (kind === "beams") {
+      // Each speaker lights a wedge aimed at the stereo seat (the apex of an equilateral triangle
+      // with the pair), as wide as the pattern stays above half its peak, as long as it reaches. The
+      // dots under it take the speakers' colour, fading with distance; the wedge has no edge.
+      const [[ax, ay], [bx, by]] = [room.sources[0], room.sources[room.sources.length - 1]];
+      const span = Math.hypot(bx - ax, by - ay);
+      const [fx, fy] = live.dots.facings[0];
+      const seat = [(ax + bx) / 2 + fx * span * 0.87, (ay + by) / 2 + fy * span * 0.87];
+      let half = 0;
+      for (let j = 0; j <= m; j++) if (shape[j] >= 0.5) half = Math.max(half, Math.abs(j / m - 0.5) * Math.PI);
+      half = Math.max(0.2, Math.min(0.7, half * 0.6));
+      const wedges = room.sources.map(([sx, sy], n) => {
+        const to = room.sources.length > 1 && span > 0.5 ? Math.atan2(seat[1] - sy, seat[0] - sx) : aim[n];
+        const len = Math.max(0.3, peak * 1.2);
+        const path = new Path2D();
+        path.moveTo(sx, sy);
+        path.arc(sx, sy, len, to - half, to + half);
+        path.closePath();
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, len);
+        g.addColorStop(0, rgba(speaker, 1));
+        g.addColorStop(0.55, rgba(speaker, 0.75));
+        g.addColorStop(1, rgba(speaker, 0));
+        return { path, g, sx, sy, len };
+      });
+      ctx.globalCompositeOperation = "source-atop";
+      wedges.forEach(({ path, g }) => { ctx.fillStyle = g; ctx.fill(path); });
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.16;
+      wedges.forEach(({ path, g }) => { ctx.fillStyle = g; ctx.fill(path); });
+      ctx.globalAlpha = 1;
+    } else if (kind === "rays") {
+      // A fan of strokes from the speaker, one each 7.5°, each as long as the speaker reaches that way
+      // and fading towards its end: the pattern drawn as directions, not as a filled area.
+      room.sources.forEach(([sx, sy], n) => {
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(0.3, peak));
+        g.addColorStop(0, rgba(speaker, 1));
+        g.addColorStop(1, rgba(speaker, 0.1));
+        ctx.strokeStyle = g;
+        ctx.lineCap = "round";
+        ctx.lineWidth = (2 + 2.5 * k) * px;
+        const path = new Path2D();
+        const N = 24;
+        for (let i = 0; i <= N; i++) {
+          const j = Math.round((i / N) * m);
+          const d = reach[j];
+          if (d < 0.15) continue;
+          const a = aim[n] - Math.PI / 2 + (Math.PI * j) / m;
+          path.moveTo(sx + 0.15 * Math.cos(a), sy + 0.15 * Math.sin(a));
+          path.lineTo(sx + d * Math.cos(a), sy + d * Math.sin(a));
+        }
+        ctx.stroke(path);
+      });
+    }
+    // The cabinet itself, small and square to where it faces.
+    room.sources.forEach(([sx, sy], n) => {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(aim[n]);
+      ctx.fillStyle = rgba(speaker, 1);
+      ctx.strokeStyle = rgba(scheme.field ?? [0, 0, 0], 1);
+      ctx.lineWidth = 2 * px;
+      ctx.beginPath();
+      ctx.rect(-0.08, -0.13, 0.16, 0.26);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   // A space's Live state: its dots (the model, kept for the page) and what each layer shows now.
@@ -2725,6 +2897,362 @@ ${STYLE}
       this._liveLobeNow = lobeColour(notePalette(scheme.notes ?? "grey", scheme), scheme.field, scheme.high);
     }
     return this._liveLobeNow;
+  }
+
+  // ---- the room's modes (SPEC-083) --------------------------------------------------------------
+
+  // A host's boards transport (lib/modes-drive.js FrameSource), set as a property, not in the config:
+  // its type-2 frames drive the fine fit, its type-3 events measure the decays. Without one the map
+  // runs on the boards' thirds.
+  set frame_source(source) {
+    if (source === this._frameSource) return;
+    this._unsubscribeFrames();
+    this._frameSource = source ?? null;
+    this._subscribeFrames();
+  }
+
+  get frame_source() {
+    return this._frameSource ?? null;
+  }
+
+  _subscribeFrames() {
+    const src = this._frameSource;
+    if (!src || this._frameSubs || typeof src.subscribe !== "function") return;
+    this._frameSubs = [src.subscribe(2, (grid, frames) => this._modesBass(frames)),
+      src.subscribe(3, (grid, frames) => this._modesDecayEvents(frames))];
+  }
+
+  _unsubscribeFrames() {
+    for (const off of this._frameSubs ?? []) if (typeof off === "function") off();
+    this._frameSubs = null;
+  }
+
+  // The modes map's options: the look asked for (pickLook decides what is drawn), fMax 100–300 Hz
+  // (default 250) and the listening height (default 1.0 m).
+  _modesOptions() {
+    const c = this._config ?? {};
+    const given = (v) => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v));
+    const fMax = given(c.sound_modes_fmax) ? Math.min(300, Math.max(100, Number(c.sound_modes_fmax))) : 250;
+    const height = given(c.sound_modes_height) && Number(c.sound_modes_height) > 0 ? Number(c.sound_modes_height) : 1.0;
+    const look = ["relief", "water", "wind"].includes(c.sound_modes_look) ? c.sound_modes_look : "relief";
+    return { look, fMax, height };
+  }
+
+  // A sound space as the solver reads it: its polygons, the floor's ceiling, its own speakers (with
+  // their z when the plan has one) and its boards keyed by device id, as the transport names them.
+  _modesSpace(room) {
+    const floor = this._floor;
+    const ceiling = Number(floor?.ceiling) > 0 ? Number(floor.ceiling) : 2.5;
+    const speakers = (floor?.speakers ?? []).filter((p) => room.shapes.some((poly) => pointInPolygon([p.x, p.y], poly)))
+      .map((p) => ({ x: p.x, y: p.y, ...(Number.isFinite(p.z) && p.z > 0 ? { z: p.z } : {}) }));
+    const boards = room.sensors.map((b) => ({ key: b.device_id, x: b.at[0], y: b.at[1], ...(b.z !== undefined ? { z: b.z } : {}) }));
+    return { polygons: room.shapes, ceiling, speakers, boards };
+  }
+
+  // A space's modes state, started on first sight: its load runs in a worker (1–8 s) and is aborted
+  // when the space or the options change, or the card leaves the page. A result for a key that is no
+  // longer wanted is dropped, so the map never paints another space's modes.
+  _modesState(room, opts) {
+    // The space and its key are worked out once per room, plan floor and options, not every frame.
+    const memo = room.modesMemo;
+    if (!memo || memo.floor !== this._floor || memo.fMax !== opts.fMax || memo.height !== opts.height) {
+      const space = this._modesSpace(room);
+      room.modesMemo = { floor: this._floor, fMax: opts.fMax, height: opts.height, space,
+        key: JSON.stringify([space, opts.fMax, opts.height]) };
+    }
+    const { space, key } = room.modesMemo;
+    const modes = (this._modes ??= new Map());
+    let st = modes.get(key);
+    if (st) return st;
+    const ctl = new AbortController();
+    st = { key, ctl, room: null, failed: false, drive: null, reuse: {}, scale: undefined, loud: undefined, bright: undefined,
+      wind: null, look: null, raster: null, fit: null, fitAt: 0, decays: { octaves: new Map(), modes: new Map() }, decayKey: "" };
+    const loader = createModesLoader(this._modesStore ? { store: this._modesStore } : undefined);
+    st.promise = loader.load(space, { fMax: opts.fMax, height: opts.height }, ctl.signal).then((r) => {
+      if (this._modes?.get(key) !== st) return;
+      st.room = r;
+      st.drive = new ModeDrive(r);
+      st.decayKey = "";
+      st.decayHass = null;
+    }, (e) => {
+      if (e?.name !== "AbortError") st.failed = true;
+    });
+    modes.set(key, st);
+    return st;
+  }
+
+  // Resolves once every load started so far has settled (tests; a host waiting for the first frame).
+  _modesSettled() {
+    return Promise.all([...(this._modes?.values() ?? [])].map((st) => st.promise));
+  }
+
+  _stopModes() {
+    for (const st of this._modes?.values() ?? []) st.ctl.abort();
+    this._modes?.clear();
+    this._modesLast = 0;
+  }
+
+  // The clock a fit is stamped with: _paintModes' frame time is performance.now() too (a test sets it).
+  _modesNow() {
+    return performance.now();
+  }
+
+  // Type 2: one grid window's fine bass from every board; fitted per space to the boards that are its
+  // own. Fewer than 3 boards (or no bins they share) give no fit: that window is driven by thirds.
+  _modesBass(frames) {
+    const now = this._modesNow();
+    for (const st of this._modes?.values() ?? []) {
+      if (!st.room) continue;
+      const own = new Map();
+      for (const [id, view] of frames ?? []) {
+        if (!st.room.modes[0]?.atBoards.has(id)) continue;
+        try { own.set(id, parseBass(view, 0)); } catch { /* a short payload is no reading */ }
+      }
+      st.fit = fitBass(st.room, own);
+      st.fitAt = now;
+    }
+  }
+
+  // Type 3: decays the boards measured when the music let go, kept per octave or bin (the newest
+  // MODES_DECAY_KEEP); their median replaces the estimate (applyDecays, on the next frame).
+  _modesDecayEvents(frames) {
+    for (const st of this._modes?.values() ?? []) {
+      // Until its room has loaded a space does not know its boards: an event then is not its own.
+      if (!st.room) continue;
+      const boards = st.room.modes[0]?.atBoards;
+      st.decayDirty = true;
+      for (const [id, view] of frames ?? []) {
+        if (boards && !boards.has(id)) continue;
+        let d;
+        try { d = parseDecay(view, 0); } catch { continue; }
+        const T = d.t20 > 0 ? d.t20 : d.edt;
+        if (!(T > 0) || !Number.isFinite(d.f)) continue;
+        const into = d.kind === "bin" ? st.decays.modes : st.decays.octaves;
+        const list = into.get(d.f) ?? [];
+        list.push(T);
+        if (list.length > MODES_DECAY_KEEP) list.shift();
+        into.set(d.f, list);
+      }
+    }
+  }
+
+  // The measured decays for a space: per octave the mean over its boards of each
+  // `sensor.<device>_reverberation_bands` (SPEC-082's JSON text sensor), then the type-3 events' medians over them.
+  // Applied only when they changed.
+  // Worked out again only on a new hass (a reverberation sensor may have changed) or a type-3 event.
+  _modesDecays(st, room) {
+    if (st.decayHass === this._hass && !st.decayDirty) return;
+    st.decayHass = this._hass;
+    st.decayDirty = false;
+    this._modesMeasured(st, room);
+  }
+
+  _modesMeasured(st, room) {
+    const h = this._hass;
+    const octaves = new Map();
+    const add = (hz, v) => {
+      if (!(hz > 0) || !(v > 0)) return;
+      const [s, n] = octaves.get(hz) ?? [0, 0];
+      octaves.set(hz, [s + v, n + 1]);
+    };
+    // Each board's reverberation bands sensor, by its device as soundSensors finds the spectrum;
+    // found again only when the registry changes.
+    if (this._reverbIds?.entities !== h.entities) {
+      const ids = new Map();
+      for (const [id, entry] of Object.entries(h.entities ?? {})) {
+        if (entry?.device_id && id.startsWith("sensor.") && id.endsWith("_reverberation_bands")) ids.set(entry.device_id, id);
+      }
+      this._reverbIds = { entities: h.entities, ids };
+    }
+    for (const sensor of room.sensors) {
+      const id = this._reverbIds.ids.get(sensor.device_id);
+      for (const [hz, v] of parseReverbBands(id && h.states?.[id]?.state)) add(hz, v);
+    }
+    const median = (l) => { const s = [...l].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+    const measured = {
+      octaves: new Map([...octaves].map(([hz, [s, n]]) => [hz, s / n])),
+      modes: new Map([...st.decays.modes].map(([f, l]) => [f, median(l)])),
+    };
+    for (const [hz, l] of st.decays.octaves) measured.octaves.set(hz, median(l));
+    const key = JSON.stringify([[...measured.octaves], [...measured.modes]]);
+    if (key === st.decayKey) return;
+    st.decayKey = key;
+    applyDecays(st.room, measured);
+  }
+
+  // The note nearest f in the home's language's names (Polish and German: C, Cis … B, H) with its
+  // octave, A4 = 440 Hz.
+  _modesNote(f) {
+    const names = t(this._hass, "card.floorplan.maps.modes_notes").split(" ");
+    const midi = Math.round(69 + 12 * Math.log2(f / 440));
+    return `${names[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+  }
+
+  // One frame of the modes map: per space, its drive on the boards' newest thirds (and the fine fit
+  // while one is fresh), the field in the chosen look, clipped to the space, the boards' rings over it;
+  // then the event for the host's panel. Under reduced motion at most once a second, relief only.
+  _paintModes(now = performance.now()) {
+    const reduce = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const gap = reduce ? 1000 : 1000 / LIVE_FPS;
+    if (this._modesLast && now - this._modesLast < gap - 2) return;
+    const dt = Math.min(reduce ? 1 : 0.25, this._modesLast ? (now - this._modesLast) / 1000 : 0);
+    this._modesLast = now;
+    const h = this._hass;
+    const opts = this._modesOptions();
+    const rect = this._rect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const ctx = this._soundCanvas(rect, dpr, this._svg);
+    const { s, ox, oy } = frame(this._view, rect);
+    const wanted = new Set();
+    let shown = null;
+    let text = "";
+    for (const room of this._sound.rooms) {
+      room.energies = (room.targets ?? []).map((v) => v ?? null);
+      room.outliers = Uint8Array.from(room.leftOut ?? room.keys, (v) => (v === true ? 1 : 0));
+      const st = this._modesState(room, opts);
+      wanted.add(st.key);
+      if (!st.room) {
+        text ||= st.failed ? "" : t(h, "card.floorplan.maps.modes_loading");
+        continue;
+      }
+      this._modesDecays(st, room);
+      const fit = st.fit && now - st.fitAt < MODES_FIT_MS ? st.fit : null;
+      const out = st.drive.update(dt, { thirds: roomThirds(room.frames ?? [], room.outliers), fit });
+      const look = pickLook(opts.look, { webgl: opts.look === "water" && !reduce && !!this._modesGl(), reduce });
+      if (look !== st.look) st.wind = null;
+      st.look = look;
+      const { grid } = st.room;
+      const span = Math.max(grid.W, grid.H, 1);
+      const width = Math.max(1, Math.round((MODES_RASTER_PX * grid.W) / span));
+      const height = Math.max(1, Math.round((MODES_RASTER_PX * grid.H) / span));
+      // A host's turn is already in the floor's coordinates (_turned): the modes were solved on the
+      // turned space, so the raster follows the drawing's axes unturned.
+      const raster = fieldRaster(st.room, out.amp, out.sign, { width, height, rotate: false, lead: out.lead,
+        scale: st.scale, loud: st.loud, bright: st.bright, dt }, st.reuse);
+      st.scale = raster.scale;
+      st.loud = raster.loud;
+      st.bright = raster.bright;
+      st.raster = raster;
+      if (ctx && grid.n) this._modesDraw(ctx, room, st, raster, { s, ox, oy, dpr, dt, now });
+      const lead = out.lead >= 0 ? st.room.modes[out.lead] : null;
+      const amp = lead ? out.amp[out.lead] : 0;
+      // The space whose lead is loudest speaks for the map (one panel on the host).
+      if (!shown || amp > shown.amp) shown = { st, out, lead, amp, fit, look, raster };
+    }
+    for (const [key, st] of this._modes ?? []) {
+      if (wanted.has(key)) continue;
+      st.ctl.abort();
+      this._modes.delete(key);
+    }
+    if (shown) text = this._modesEvent(shown, now) || text;
+    this._soundMarkers(SOUND.spl, mapWeights(SOUND.spl, this._octave));
+    this._soundLive = text;
+    const box = this.shadowRoot.querySelector(".legend .live");
+    if (box && box.textContent !== text) box.textContent = text;
+    if (this._soundRelayout) {
+      this._soundRelayout = false;
+      this._render();
+    }
+  }
+
+  // The look, in device pixels inside the space's clip (the looks' scratch canvases are sized in the
+  // pixels they are drawn at), and each board as a ring: no lobes, no dots.
+  _modesDraw(ctx, room, st, raster, { s, ox, oy, dpr, dt, now }) {
+    const { grid } = st.room;
+    const toDev = (x, y) => [dpr * (ox + (x - this._view.x) * s), dpr * (oy + (y - this._view.y) * s)];
+    const [x0, y0] = toDev(grid.x0, grid.y0);
+    const rect = { x: x0, y: y0, w: dpr * s * grid.W * grid.h, h: dpr * s * grid.H * grid.h };
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
+    ctx.save();
+    if (room.path) ctx.clip(room.path);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const palette = PALETTES[st.look];
+    if (st.look === "wind") {
+      if (!st.wind || st.wind.w !== raster.width || st.wind.h !== raster.height) {
+        st.wind = windState(raster);
+        st.wind.w = raster.width;
+        st.wind.h = raster.height;
+      }
+      windStep(st.wind, raster, dt);
+      paintWind(ctx, raster, st.wind, dt, palette, raster.glow, rect);
+    } else if (st.look === "water" && this._modesWater(ctx, raster, rect, now)) {
+      // drawn
+    } else {
+      paintRelief(ctx, raster, PALETTES.relief, raster.glow, rect);
+    }
+    ctx.restore();
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
+    ctx.strokeStyle = palette.light ?? palette.streak;
+    ctx.lineWidth = 2 / s;
+    room.sensors.forEach((sensor, i) => {
+      if (!room.frames?.[i]) return;
+      ctx.beginPath();
+      ctx.arc(sensor.at[0], sensor.at[1], 0.12, 0, 2 * Math.PI);
+      ctx.stroke();
+    });
+  }
+
+  // Water's WebGL canvas, made once; null where the browser has no WebGL (pickLook then draws relief).
+  // A lost context is restored by the browser; resetWater makes the shader build again on it.
+  _modesGl() {
+    if (this._modesGlNow !== undefined) return this._modesGlNow;
+    let gl = null;
+    try {
+      const canvas = document.createElement("canvas");
+      gl = canvas.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true }) ?? null;
+      if (gl) {
+        canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+        canvas.addEventListener("webglcontextrestored", () => resetWater(gl));
+      }
+    } catch { gl = null; }
+    this._modesGlNow = gl;
+    return gl;
+  }
+
+  _modesWater(ctx, raster, rect, now) {
+    const gl = this._modesGl();
+    // A lost context draws nothing while paintWater's cached program still says it did: relief instead.
+    if (!gl || gl.isContextLost?.()) return false;
+    const k = Math.min(1, MODES_GL_PX / Math.max(rect.w, rect.h, 1));
+    const w = Math.max(1, Math.round(rect.w * k)), hgt = Math.max(1, Math.round(rect.h * k));
+    if (gl.canvas.width !== w) gl.canvas.width = w;
+    if (gl.canvas.height !== hgt) gl.canvas.height = hgt;
+    if (!paintWater(gl, raster, now / 1000, PALETTES.water)) return false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(gl.canvas, rect.x, rect.y, rect.w, rect.h);
+    return true;
+  }
+
+  // `floorplan-modes` for a host's panel, at most 10 a second; returns the legend's line, which names
+  // the lead tone: its note with the fine fit, else its third ("bass around 100 Hz"), never a note.
+  _modesEvent({ st, out, lead, amp, fit, look, raster }, now) {
+    const h = this._hass;
+    const third = lead ? THIRD_OCTAVE[thirdOf(lead.f)] ?? null : null;
+    const note = lead && out.source === "fine" ? this._modesNote(lead.f) : null;
+    const text = !lead ? t(h, "card.floorplan.maps.no_level")
+      : note ? t(h, "card.floorplan.maps.modes_note", { note, f: numberText(h, lead.f, 1) })
+      : t(h, "card.floorplan.maps.modes_third", { f: numberText(h, third ?? lead.f, 0) });
+    if (this._modesEventAt && now - this._modesEventAt < MODES_EVENT_MS) return text;
+    this._modesEventAt = now;
+    /**
+     * @type {{lead: {f: number, note: string|null, third: number, index: number, decay: number,
+     *   decaySource: "estimated"|"measured", left: number} | null, ticks: {f: number, amp: number, index: number}[],
+     *   source: "fine"|"thirds", poorFit: boolean, quietLines: boolean}}
+     * `lead` null while the room is quiet; `index` the room's nth tone from 1, on the ticks too (two
+     * tones of a symmetric room can share one f, so a host matches the lead by index); `third` the nominal
+     * centre (Hz) of the third that holds it; `left` seconds until the lead is 60 dB down at its decay
+     * from where it stands now (decay × (60 + 20·log10 amp) / 60, at least 0).
+     */
+    const detail = {
+      lead: lead ? { f: lead.f, note, third, index: lead.i + 1, decay: lead.decay, decaySource: lead.decaySource,
+        left: Math.max(0, (lead.decay * (60 + 20 * Math.log10(amp))) / 60) } : null,
+      ticks: st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j], index: m.i + 1 })),
+      source: out.source,
+      poorFit: !!fit && fit.residual > MODES_POOR_FIT,
+      quietLines: !!lead && look !== "water" && !!raster.lines,
+    };
+    this.dispatchEvent(new window.CustomEvent("floorplan-modes", { detail, bubbles: true, composed: true }));
+    return text;
   }
 
   // The canvas behind the plan, sized to it; null (and hidden) while no space has a field.
@@ -3314,6 +3842,8 @@ ${STYLE}
     this._say(null);
     this._doc = autoPlace(this._doc, this._hass, this._floorId, this._placeable);
     this._loadDisabled();
+    // A host's turn is off while editing (_turned): the view moves to the plan's own axes.
+    if (this._config.sound_turn === "auto") this._view = this._fit();
   }
 
   _leaveEdit(doc) {
@@ -3322,6 +3852,7 @@ ${STYLE}
     this._disabled = null;
     this._editSession++;
     this._resetPicks();
+    if (this._config.sound_turn === "auto") this._view = this._fit();
   }
 
   // The plan's switched-off Wi-Fi signal sensors, read once per edit session: config/entity_registry/list

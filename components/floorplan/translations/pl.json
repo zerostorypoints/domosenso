@@ -165,6 +165,17 @@
         "estimated": "szacowany SPL",
         "place_speakers": "umieść głośniki na planie",
         "no_level": "brak poziomu: czujniki audio milczą lub nie przesyłają odczytów",
+        "modes": "Mody pokoju",
+        "modes_legend": "własne tony pokoju, policzone z planu i napędzane przez czujniki dźwięku w tej przestrzeni",
+        "modes_loading": "liczę tony własne pokoju…",
+        "modes_note": "{note} · {f} Hz",
+        "modes_third": "bas około {f} Hz",
+        "modes_notes": "C Cis D Dis E F Fis G Gis A B H",
+        "modes_look": {
+          "relief": "Rzeźba",
+          "water": "Światło wody",
+          "wind": "Wiatr"
+        },
         "one_layer": "Mapy: pokaż jedną warstwę"
       },
       "opening": {

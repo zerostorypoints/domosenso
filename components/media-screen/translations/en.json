@@ -63,13 +63,37 @@
           "bass": "Bass",
           "band": "Band",
           "tone": "Tone",
-          "live": "Live"
+          "live": "Live",
+          "modes": "Room modes"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
+        },
+        "modes": {
+          "quiet": "the bass is quiet",
+          "third": "bass around {f} Hz",
+          "index": "the room's {n}{ord} tone",
+          "ordinal": {
+            "one": "st",
+            "two": "nd",
+            "few": "rd",
+            "other": "th"
+          },
+          "ringing": "keeps ringing {s} s",
+          "estimated": "(estimated)",
+          "measured": "(measured)",
+          "lines": "on the orange lines {note} is nearly silent",
+          "lines_third": "on the orange lines this bass is nearly silent",
+          "poor_fit": "the model fits poorly here"
         }
+      },
+      "genres": {
+        "week": "genres this week",
+        "in_all": "genres in all",
+        "all": "All time: {n} genres, {h} h",
+        "other": "Other ({n})"
       }
     },
     "side_minutes": "{n} min into the side",

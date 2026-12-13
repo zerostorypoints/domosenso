@@ -10,7 +10,8 @@
 [%- set card = {'type': 'custom:media-screen-deck', 'media_player': inputs.media_player, 'prefix': p, 'class': inputs['class'] | default('bar-1920x720')} -%]
 [%- for k in opt %][% if inputs.get(k) %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
 [#- A pale panel: only a value other than 100 reaches the card. #]
-[%- for k in ['colour_saturation', 'colour_contrast'] %][% if inputs.get(k) and inputs[k] != 100 %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
+[%- for k in ['colour_saturation', 'colour_contrast', 'colour_gamma'] %][% if inputs.get(k) and inputs[k] != 100 %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
+[%- if inputs.get('text_tint') == 'neutral' %][% set _ = card.update({'text_tint': 'neutral'}) %][% endif -%]
 kiosk_mode:
   kiosk: true
 title: [[ name | yaml ]]

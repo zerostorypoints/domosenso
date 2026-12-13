@@ -40,6 +40,9 @@ still paper texture; uneven light shows less on it. **Corner correction**
 (`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
 **Colour boost** (inputs `colour_saturation` and `colour_contrast`, in %, 100 as drawn): a pale panel gets
 more saturation and contrast on the whole screen, the cover included (one CSS filter on the deck).
+**Tone curve** (input `colour_gamma`, the exponent in %, 100 as drawn): a panel with washed-out midtones gets
+them darker (130 = exponent 1.3 on R, G and B; black and white stay), one SVG filter on the deck.
+**Text tint** (input `text_tint`): `cover` (default) leans the text's greys to the cover's hue; `neutral` keeps them plain grey.
 
 ### Why it looks like this
 
@@ -61,6 +64,14 @@ text near black (12:1 for the title), the accent darkened to 4.5:1. Auto is ligh
 (`sun.sun`). The Sound map's floor plan follows: its lines and labels in the screen's inks, Room effect,
 Bass and Band in RdBu on light and berlin on dark. Pocket offers it under the view chips.
 
+### The Genres view
+
+With `genre_lookup: musicbrainz` a Genres view follows Listening: this week's hours per genre, the
+names exactly as MusicBrainz gives them (a new genre shows under its own name at once), the largest
+first, six rows at most with the rest as "Other (n)"; how many genres this week on the left and all
+time in one line beneath. A new week with nothing yet shows all time. Its switch is
+`input_boolean.<prefix>_view_genres`.
+
 ### The Sound map view (SPEC-067 Amendment 2)
 
 With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:
@@ -72,6 +83,17 @@ map is `input_select.<prefix>_sound_map` (Room effect first), the Band map's oct
 Pocket's Screen settings set them. The view shows whenever its switch is on, music or not, and needs
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
+
+**Modes** (SPEC-083) shows the room's own tones instead: the space on the left in the look of
+`input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), and on the right a panel read from
+the floor plan's `floorplan-modes` event: the lead tone's note in large type (with the boards' fine
+bass; with thirds only, its third, "bass around 100 Hz"), its frequency in the home's decimal
+separator, "the room's 14th tone", how long it keeps ringing (estimated or measured), where it is
+nearly silent, a poor fit when the model does not match, and every tone from 20 Hz to 250 Hz on a log
+axis, the lead in the accent (the quiet lines' orange when the screen's tint is grey). On every map the
+plan is turned (`sound_turn: auto`): its longer side across, speakers near a short wall on the left,
+on a long wall at the top. A host sets the boards'
+transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live

@@ -63,13 +63,37 @@
           "bass": "Bas",
           "band": "Pasmo",
           "tone": "Barwa",
-          "live": "Na żywo"
+          "live": "Na żywo",
+          "modes": "Mody pokoju"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
+        },
+        "modes": {
+          "quiet": "w basie cisza",
+          "third": "bas około {f} Hz",
+          "index": "{n}{ord} ton własny pomieszczenia",
+          "ordinal": {
+            "one": ".",
+            "two": ".",
+            "few": ".",
+            "other": "."
+          },
+          "ringing": "wybrzmiewa jeszcze {s} s",
+          "estimated": "(szacowany)",
+          "measured": "(zmierzony)",
+          "lines": "na pomarańczowych liniach {note} prawie nie słychać",
+          "lines_third": "na pomarańczowych liniach tego basu prawie nie słychać",
+          "poor_fit": "model słabo tu pasuje"
         }
+      },
+      "genres": {
+        "week": "gatunki w tym tygodniu",
+        "in_all": "gatunki w sumie",
+        "all": "Od początku: gatunki {n}, {h} h",
+        "other": "Inne ({n})"
       }
     },
     "side_minutes": "{n} min tej strony",

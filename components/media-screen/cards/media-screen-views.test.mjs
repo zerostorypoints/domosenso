@@ -1,0 +1,156 @@
+// The Sound map view's room-modes panel (SPEC-083): modesPanel turns the floor plan card's
+// `floorplan-modes` detail into the panel's lines, in the screen's language and decimal separator.
+import "./testing/dom-env.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { modesPanel, modesLead, viewStyle } from "./media-screen-views.js";
+
+const TICKS = [{ f: 20, amp: 0, index: 1 }, { f: 34.3, amp: 0.2, index: 5 }, { f: 97, amp: 0.4, index: 14 },
+  { f: 120, amp: 0.001, index: 18 }, { f: 250, amp: 0, index: 40 }];
+const FINE = { lead: { f: 97, note: "G2", third: 100, index: 14, decay: 0.8, decaySource: "estimated", left: 0.62 },
+  ticks: TICKS, source: "fine", poorFit: false, quietLines: true };
+const THIRDS = { lead: { f: 97, note: null, third: 100, index: 14, decay: 0.8, decaySource: "measured", left: 0.62 },
+  ticks: TICKS, source: "thirds", poorFit: false, quietLines: true };
+
+function panel(detail, lang, decimal, fmax) {
+  const el = document.createElement("div");
+  el.innerHTML = modesPanel(detail, lang, decimal, fmax);
+  return el;
+}
+const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+
+test("panel with fine source (pl): note, frequency, the room's nth tone, ringing, quiet lines; estimated decay", () => {
+  const el = panel(FINE, "pl", ",");
+  assert.equal(el.querySelector(".note").textContent, "G2");
+  assert.equal(el.querySelector(".freq").textContent, "97,0 Hz");
+  // The area's name would need Polish declension: the neutral "pomieszczenia" needs none.
+  assert.equal(el.querySelector(".index").textContent, "14. ton własny pomieszczenia");
+  assert.match(el.querySelector(".ring").textContent, /wybrzmiewa jeszcze 0,6 s/);
+  assert.match(el.querySelector(".ring").textContent, /\(szacowany\)/);
+  assert.equal(el.querySelector(".lines").textContent, "na pomarańczowych liniach G2 prawie nie słychać");
+  assert.equal(el.querySelector(".poor"), null);
+});
+
+test("panel with fine source (en and de), a measured decay", () => {
+  const measured = { ...FINE, lead: { ...FINE.lead, decaySource: "measured" } };
+  const en = panel(measured, "en", ".");
+  assert.equal(en.querySelector(".freq").textContent, "97.0 Hz");
+  assert.equal(en.querySelector(".index").textContent, "the room's 14th tone");
+  assert.match(en.querySelector(".ring").textContent, /keeps ringing 0.6 s/);
+  assert.match(en.querySelector(".ring").textContent, /\(measured\)/);
+  assert.equal(en.querySelector(".lines").textContent, "on the orange lines G2 is nearly silent");
+  const de = panel(measured, "de", ",");
+  assert.equal(de.querySelector(".freq").textContent, "97,0 Hz");
+  assert.equal(de.querySelector(".index").textContent, "14. Eigenton des Raums");
+  assert.match(de.querySelector(".ring").textContent, /klingt noch 0,6 s nach/);
+  assert.match(de.querySelector(".ring").textContent, /\(gemessen\)/);
+  assert.equal(de.querySelector(".lines").textContent, "auf den orangen Linien ist G2 kaum zu hören");
+});
+
+test("en ordinals: 1st, 2nd, 3rd, 11th, 22nd", () => {
+  const nth = (index) => panel({ ...FINE, lead: { ...FINE.lead, index } }, "en", ".").querySelector(".index").textContent;
+  assert.deepEqual([1, 2, 3, 11, 22].map(nth),
+    ["the room's 1st tone", "the room's 2nd tone", "the room's 3rd tone", "the room's 11th tone", "the room's 22nd tone"]);
+});
+
+test("panel with thirds: 'bas około 100 Hz', no note anywhere", () => {
+  const el = panel({ ...THIRDS, lead: { ...THIRDS.lead, note: "G2" } }, "pl", ",");
+  assert.equal(el.querySelector(".note").textContent, "bas około 100 Hz");
+  assert.ok(el.querySelector(".note").classList.contains("third"));
+  assert.doesNotMatch(text(el), /G2|ton własny|97/, "no note, no mode, no fine frequency");
+  assert.equal(panel(THIRDS, "en", ".").querySelector(".note").textContent, "bass around 100 Hz");
+});
+
+test("poorFit adds 'model słabo tu pasuje' (en 'the model fits poorly here')", () => {
+  assert.equal(panel({ ...FINE, poorFit: true }, "pl", ",").querySelector(".poor").textContent, "model słabo tu pasuje");
+  assert.equal(panel({ ...FINE, poorFit: true }, "en", ".").querySelector(".poor").textContent, "the model fits poorly here");
+  assert.equal(panel({ ...FINE, poorFit: true }, "de", ",").querySelector(".poor").textContent, "das Modell passt hier schlecht");
+});
+
+test("the panel ticks span 20 Hz to fmax on a log axis; the lead in the accent", () => {
+  const el = panel(FINE, "en", ".", 250);
+  const ticks = [...el.querySelectorAll(".ticks .tick")];
+  assert.equal(ticks.length, TICKS.length);
+  const x = (t) => Number(t.getAttribute("x"));
+  assert.equal(x(ticks[0]), 0, "20 Hz at the left edge");
+  assert.equal(x(ticks[4]), 1000, "fmax at the right edge");
+  const mid = 1000 * Math.log(97 / 20) / Math.log(250 / 20);
+  assert.ok(Math.abs(x(ticks[2]) - mid) < 1, `97 Hz on the log axis: ${x(ticks[2])} vs ${mid}`);
+  assert.ok(ticks[2].classList.contains("lead"), "the lead tick");
+  assert.equal(el.querySelectorAll(".ticks .tick.lead").length, 1);
+  assert.ok(ticks[1].classList.contains("on"), "a tone that plays is lit");
+  assert.ok(!ticks[3].classList.contains("on") && !ticks[0].classList.contains("on"), "silent tones are not");
+  assert.equal(x(panel(FINE, "en", ".", 125).querySelectorAll(".ticks .tick")[4]), 1000, "beyond fmax: clamped to the edge");
+});
+
+test("the ringing line shortens with the time left", () => {
+  const w = (left) => panel({ ...FINE, lead: { ...FINE.lead, left } }, "en", ".").querySelector(".ring .bar b").style.width;
+  assert.equal(w(0.8), "100%");
+  assert.equal(w(0.4), "50%");
+  assert.equal(w(0.06), "8%");
+});
+
+test("a quiet room (lead null): a calm line, the ticks unlit, never NaN", () => {
+  const el = panel({ lead: null, ticks: TICKS.map((t) => ({ ...t, amp: 0 })), source: "thirds", poorFit: false, quietLines: false }, "pl", ",");
+  assert.equal(el.querySelector(".note").textContent, "w basie cisza");
+  assert.equal(el.querySelector(".freq"), null);
+  assert.equal(el.querySelectorAll(".ticks .tick.on").length, 0);
+  assert.doesNotMatch(text(el), /NaN|undefined|Infinity/);
+  assert.doesNotMatch(panel(null, "en", ".").textContent, /NaN|undefined/);
+});
+
+test("water draws no quiet lines: the panel does not mention them", () => {
+  assert.equal(panel({ ...FINE, quietLines: false }, "en", ".").querySelector(".lines"), null);
+});
+
+// ---- Task 7 review ------------------------------------------------------------------------------
+
+test("thirds' quiet lines in Polish take the genitive: 'tego basu prawie nie słychać'", () => {
+  assert.equal(panel(THIRDS, "pl", ",").querySelector(".lines").textContent,
+    "na pomarańczowych liniach tego basu prawie nie słychać");
+  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "auf den orangen Linien ist dieser Bass kaum zu hören");
+  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "on the orange lines this bass is nearly silent");
+});
+
+test("the lead tick is found by the mode's index: a degenerate room with two tones at one f lights one", () => {
+  const ticks = [{ f: 40, amp: 0.3, index: 2 }, { f: 50, amp: 0.5, index: 3 }, { f: 50, amp: 0.5, index: 4 }];
+  const el = panel({ ...FINE, lead: { ...FINE.lead, f: 50, index: 4 }, ticks }, "en", ".");
+  const all = [...el.querySelectorAll(".ticks .tick")];
+  assert.equal(el.querySelectorAll(".ticks .tick.lead").length, 1);
+  assert.ok(all[2].classList.contains("lead"), "the fourth tone, not the third at the same f");
+  assert.ok(all[1].classList.contains("on") && !all[1].classList.contains("lead"));
+});
+
+test("the third under 40 Hz keeps its decimal when it is not whole: 31,5, not 32", () => {
+  const at = (third, lang = "pl", dec = ",") => panel({ ...THIRDS, lead: { ...THIRDS.lead, f: third, third } }, lang, dec)
+    .querySelector(".note").textContent;
+  assert.equal(at(31.5), "bas około 31,5 Hz");
+  assert.equal(at(31.5, "en", "."), "bass around 31.5 Hz");
+  assert.equal(at(25), "bas około 25 Hz");
+  assert.equal(at(63), "bas około 63 Hz");
+  assert.equal(at(100), "bas około 100 Hz");
+});
+
+test("no ringing line once 0.05 s or less is left", () => {
+  const ring = (left) => panel({ ...FINE, lead: { ...FINE.lead, left } }, "en", ".").querySelector(".ring");
+  assert.equal(ring(0.05), null);
+  assert.equal(ring(0), null);
+  assert.ok(ring(0.06));
+});
+
+test("the panel's frequency marks have their own class, not the strip's .marks", () => {
+  const el = panel(FINE, "en", ".", 250);
+  assert.equal(el.querySelector(".marks"), null);
+  assert.deepEqual([...el.querySelectorAll(".hz span")].map((x) => x.textContent), ["20 Hz", "50 Hz", "100 Hz", "250 Hz"]);
+  const css = viewStyle({ width: 1920, height: 720 });
+  assert.doesNotMatch(css, /\.modes-panel \.marks/);
+  assert.match(css, /\.modes-panel \.hz/);
+});
+
+test("the lead tick's colour: the cover's tint when it has one, else the quiet lines' orange", () => {
+  assert.equal(modesLead({ tint: "#ff8800" }), "#ff8800");
+  assert.equal(modesLead({ tint: "#2a7fd4" }), "#2a7fd4");
+  for (const grey of ["#d0d0d0", "#bdbdbd", "#3a3a3a", undefined]) assert.equal(modesLead({ tint: grey }), "#E07A3F", String(grey));
+  assert.equal(modesLead(null), "#E07A3F");
+  assert.match(viewStyle({ width: 1920, height: 720 }), /\.tick\.lead \{ fill: var\(--modes-lead, var\(--tint, var\(--ink\)\)\)/);
+});

@@ -207,6 +207,10 @@ export function noteScale(low, high, steps = 33) {
 // hue. `grey`: lightness alone, the colour left to the speakers.
 const FIXED = [[0.42, 0.17, 290], [0.6, 0.21, 345], [0.75, 0.17, 50], [0.92, 0.16, 100]];
 export const NOTE_KINDS = ["fixed", "grey", "cover"];
+// How the speakers are drawn: "lobe" (a filled reach with an edge), "waves" (wavefronts leaving the
+// speaker, bright where it radiates), "beams" (a lit wedge aimed at the stereo seat), "rays" (a fan of
+// strokes, one per direction).
+export const SPEAKER_KINDS = ["lobe", "waves", "beams", "rays"];
 export function notePalette(kind, scheme, steps = 33) {
   const dark = toLch(scheme.field).L <= 0.6;
   if (kind === "cover") return noteScale(scheme.low, scheme.high, steps);
@@ -273,6 +277,7 @@ export function liveScheme(config, theme) {
     if (c) out[name] = c;
   }
   if (NOTE_KINDS.includes(config?.notes)) out.notes = config.notes;
+  if (SPEAKER_KINDS.includes(config?.speakers)) out.speakers = config.speakers;
   const a = Number(config?.fill_alpha);
   if (Number.isFinite(a) && a >= 0 && a <= 1) out.fillAlpha = a;
   return out;
