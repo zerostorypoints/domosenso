@@ -24,7 +24,7 @@ const LEAD_MIN = 0.003;
 // The lead is the most active mode: its energy over the last seconds (ACT_S), so a tone that keeps
 // coming back outranks one that flares for a beat.
 const ACT_S = 4;
-const HOLD_S = 1.5;              // another mode must be more active than the held one this long in a row …
+const HOLD_S = 0.8;              // another mode must be more active than the held one this long in a row (the owner, 2026-12-13: 1.5 s felt slow) …
 const HOLD_DB = 2;               // … by this much (activity is energy: 10·log10)
 const HOLD_QUIET_S = 1.5;        // no mode at LEAD_MIN this long: the room is quiet, the lead lets go
 const SHAPE_S = 0.8;             // the field's shape follows the amplitudes over about a second

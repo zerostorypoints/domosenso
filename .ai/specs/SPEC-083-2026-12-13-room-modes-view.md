@@ -88,7 +88,8 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
   lines, where `φ_lead` ≈ 0).
 - **Activity** (Amendment 2, 2026-12-13, the owner: list the most active modes, not only the one
   playing now): each mode's energy over the last 4 s. The lead is the most active mode; it moves when
-  another has been 2 dB more active for 1.5 s, and a silence of 1.5 s starts the activity afresh.
+  another has been 2 dB more active for 0.8 s (1.5 s until the owner found it slow, 2026-12-13), and a
+  silence of 1.5 s starts the activity afresh.
 - **The held lead** (Amendment 1, 2026-12-13; its rule replaced by Amendment 2's, after the owner's video: with dynamic music the lead
   moved between thirds every second and the field jumped with it): the shown lead moves only when
   another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its loudest places
