@@ -164,9 +164,10 @@ export function viewStyle(g) {
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
 /* its top line (with the dB) at a fixed place, room for 4 rows under it: 1 to 4 rows and whatever is
-   said above never move it. Midway between the head (with the ringing bar, 140) and the axis (96 at the
-   foot): the owner, 2026-12-13. Cap 72 + 4 × (40 + 6) = 256, its top 168 + 256 = 424 over the foot. */
-.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(168 + 256)}px); }
+   said above never move it. Midway between the head's words and the axis's ticks, as the eye reads it
+   (the owner, 2026-12-13, twice: the rows read closer to the ticks, so the block sits a little above
+   the geometric middle). Cap 72 + 4 × (40 + 6) = 256, its top 218 + 256 = 474 over the foot. */
+.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(218 + 256)}px); }
 .modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(72)}px; font-size: ${s(30)}px; color: var(--ink3); }
 .modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
 .modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
