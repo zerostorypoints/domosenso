@@ -436,6 +436,11 @@ modes play (SPEC-083).
   reference level (i8 dBFS in the payload), 0 = at least 127 dB below it; phase **i8**, 360°/256 =
   1.4° (39 µs at 100 Hz), measured against the window's first sample. The TSF time of that first
   sample (µs) in the payload. 420 B, one ESP-NOW v2 packet.
+- **Only the IM73D122 board sends type 2.** The fit compares phase across boards, and a microphone of
+  another type has another low-frequency phase response (its high-pass and package), which would
+  bias the signs. An ES8311 board sends none until a bench check measures its phase against a PDM
+  board on a 20–300 Hz sweep at a shared spot; a stable difference then becomes a fixed per-type
+  correction and the board joins.
 - **What the phase is good for:** the difference of one bin's phase between two boards of the same
   grid window. A drift of the board's audio clock against TSF of 20 ppm moves a 683 ms window by
   14 µs (0.5° at 100 Hz): no correction needed (inference; the bench measures it).
