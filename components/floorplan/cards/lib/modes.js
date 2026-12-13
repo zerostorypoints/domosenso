@@ -1,0 +1,319 @@
+// A space's room modes from its floor plan (SPEC-083, "The modes (general)"): the floor as square
+// cells, the Neumann Laplacian on them (rigid walls), and its lowest eigenpairs. Pure: no DOM, so it
+// runs in a worker and under `node --test`.
+
+import { pointInPolygon } from "./geometry.js";
+
+const SIGMA = 1e-3;      // 1/m²: shift that makes L + σI positive definite (L is singular: the constant)
+const BLOCK = 40;        // Lanczos steps between convergence checks
+const TOL = 1e-6;        // residual, relative to the largest eigenvalue
+const SEED = 0x9e3779b9; // fixed start vector: the same plan gives the same modes
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// About 6 000 cells for any space, but never coarser than 0.12 m (error at 250 Hz) nor finer than
+// 0.06 m (cost).
+export function cellSize(area) {
+  return clamp(Math.sqrt(area / 6000), 0.06, 0.12);
+}
+
+// Cells whose centre lies inside any of the polygons. `index[k]` is the grid cell (row * W + col) of
+// solver cell k, numbered along the grid's shorter side so the matrix's bandwidth is that side.
+export function spaceGrid(polygons, h) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of polygons) {
+    for (const [x, y] of poly) {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+  }
+  // The slack keeps a side that is a whole number of cells from gaining an empty column to rounding.
+  const W = Math.max(1, Math.ceil((x1 - x0) / h - 1e-9));
+  const H = Math.max(1, Math.ceil((y1 - y0) / h - 1e-9));
+  const mask = new Uint8Array(W * H);
+  let n = 0;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const c = [x0 + (i + 0.5) * h, y0 + (j + 0.5) * h];
+      if (polygons.some((poly) => pointInPolygon(c, poly))) { mask[j * W + i] = 1; n++; }
+    }
+  }
+  const index = new Int32Array(n);
+  let k = 0;
+  if (W <= H) {
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (mask[j * W + i]) index[k++] = j * W + i;
+  } else {
+    for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) if (mask[j * W + i]) index[k++] = j * W + i;
+  }
+  return { x0, y0, h, W, H, mask, index, n };
+}
+
+// The 5-point Laplacian with zero normal gradient at the walls, as neighbour lists in solver order.
+function laplacian(grid) {
+  const { W, H, mask, index, n, h } = grid;
+  const at = new Int32Array(W * H).fill(-1);
+  for (let k = 0; k < n; k++) at[index[k]] = k;
+  const nb = [];
+  const deg = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const cell = index[k];
+    const i = cell % W, j = (cell - i) / W;
+    const list = [];
+    if (i > 0 && mask[cell - 1]) list.push(at[cell - 1]);
+    if (i < W - 1 && mask[cell + 1]) list.push(at[cell + 1]);
+    if (j > 0 && mask[cell - W]) list.push(at[cell - W]);
+    if (j < H - 1 && mask[cell + W]) list.push(at[cell + W]);
+    nb.push(list);
+    deg[k] = list.length;
+  }
+  const inv = 1 / (h * h);
+  const apply = (x, out) => {
+    for (let k = 0; k < n; k++) {
+      let s = deg[k] * x[k];
+      for (const m of nb[k]) s -= x[m];
+      out[k] = s * inv;
+    }
+    return out;
+  };
+  return { nb, deg, inv, apply };
+}
+
+// Banded Cholesky G Gᵀ of L + σI; rows stored as the b + 1 entries left of and on the diagonal.
+function bandedCholesky(lap, n, sigma) {
+  let b = 0;
+  lap.nb.forEach((list, k) => { for (const m of list) b = Math.max(b, Math.abs(k - m)); });
+  const w = b + 1;
+  const G = new Float64Array(n * w); // G[k * w + (k - j)] = entry (k, j)
+  for (let k = 0; k < n; k++) {
+    G[k * w] = lap.deg[k] * lap.inv + sigma;
+    for (const m of lap.nb[k]) if (m < k) G[k * w + (k - m)] = -lap.inv;
+  }
+  for (let k = 0; k < n; k++) {
+    const lo = Math.max(0, k - b);
+    for (let j = lo; j <= k; j++) {
+      let s = G[k * w + (k - j)];
+      const from = Math.max(lo, j - b);
+      for (let p = from; p < j; p++) s -= G[k * w + (k - p)] * G[j * w + (j - p)];
+      G[k * w + (k - j)] = j === k ? Math.sqrt(s) : s / G[j * w];
+    }
+  }
+  return (rhs, out) => {
+    for (let k = 0; k < n; k++) {
+      let s = rhs[k];
+      for (let p = Math.max(0, k - b); p < k; p++) s -= G[k * w + (k - p)] * out[p];
+      out[k] = s / G[k * w];
+    }
+    for (let k = n - 1; k >= 0; k--) {
+      let s = out[k];
+      for (let p = k + 1; p <= Math.min(n - 1, k + b); p++) s -= G[p * w + (p - k)] * out[p];
+      out[k] = s / G[k * w];
+    }
+    return out;
+  };
+}
+
+// Eigenvalues (ascending) of the symmetric tridiagonal matrix with diagonal d and off-diagonal e
+// (e[i] couples i and i+1), by the implicit QL algorithm (EISPACK tql2). The rotations act on the
+// given rows of V only: a convergence check needs only the last row, the Ritz vectors all of them.
+function tql2(d, e, V) {
+  const n = d.length;
+  const eps = 2 ** -52;
+  let f = 0, tst1 = 0;
+  for (let l = 0; l < n; l++) {
+    tst1 = Math.max(tst1, Math.abs(d[l]) + Math.abs(e[l]));
+    let m = l;
+    while (m < n - 1 && Math.abs(e[m]) > eps * tst1) m++;
+    if (m > l) {
+      do {
+        let g = d[l];
+        let p = (d[l + 1] - g) / (2 * e[l]);
+        let r = Math.hypot(p, 1);
+        if (p < 0) r = -r;
+        d[l] = e[l] / (p + r);
+        d[l + 1] = e[l] * (p + r);
+        const dl1 = d[l + 1];
+        let h = g - d[l];
+        for (let i = l + 2; i < n; i++) d[i] -= h;
+        f += h;
+        p = d[m];
+        let c = 1, c2 = 1, c3 = 1, s = 0, s2 = 0;
+        const el1 = e[l + 1];
+        for (let i = m - 1; i >= l; i--) {
+          c3 = c2; c2 = c; s2 = s;
+          g = c * e[i]; h = c * p;
+          r = Math.hypot(p, e[i]);
+          e[i + 1] = s * r; s = e[i] / r; c = p / r;
+          p = c * d[i] - s * g;
+          d[i + 1] = h + s * (c * g + s * d[i]);
+          for (const row of V) {
+            const t = row[i + 1];
+            row[i + 1] = s * row[i] + c * t;
+            row[i] = c * row[i] - s * t;
+          }
+        }
+        p = (-s * s2 * c3 * el1 * e[l]) / dl1;
+        e[l] = s * p; d[l] = c * p;
+      } while (Math.abs(e[l]) > eps * tst1);
+    }
+    d[l] += f; e[l] = 0;
+  }
+  const order = Array.from(d.keys()).sort((a, b) => d[a] - d[b]);
+  return { values: order.map((i) => d[i]), rows: V.map((row) => order.map((i) => row[i])) };
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+const axpy = (y, a, x) => { for (let i = 0; i < y.length; i++) y[i] += a * x[i]; };
+// Classical Gram–Schmidt against an orthonormal basis, four vectors per sweep over w: the basis is
+// read once per pass instead of twice, which is the solver's cost on a large space.
+function orthogonalise(w, basis) {
+  const n = w.length;
+  const m = basis.length;
+  const c = new Float64Array(m);
+  let j = 0;
+  for (; j + 3 < m; j += 4) {
+    const a = basis[j], b = basis[j + 1], d = basis[j + 2], e = basis[j + 3];
+    let sa = 0, sb = 0, sd = 0, se = 0;
+    for (let i = 0; i < n; i++) { const x = w[i]; sa += a[i] * x; sb += b[i] * x; sd += d[i] * x; se += e[i] * x; }
+    c[j] = sa; c[j + 1] = sb; c[j + 2] = sd; c[j + 3] = se;
+  }
+  for (; j < m; j++) c[j] = dot(basis[j], w);
+  j = 0;
+  for (; j + 3 < m; j += 4) {
+    const a = basis[j], b = basis[j + 1], d = basis[j + 2], e = basis[j + 3];
+    const ca = c[j], cb = c[j + 1], cd = c[j + 2], ce = c[j + 3];
+    for (let i = 0; i < n; i++) w[i] -= ca * a[i] + cb * b[i] + cd * d[i] + ce * e[i];
+  }
+  for (; j < m; j++) axpy(w, -c[j], basis[j]);
+}
+
+// One Lanczos run on (L + σI)⁻¹, deflated against the locked eigenvectors, until every Ritz pair up to
+// the first one past λMax has converged. Returns the converged pairs with λ ≤ λMax.
+function lanczosRun(ctx, locked, lambdaMax, random) {
+  const { n, solve, apply, lambdaTop } = ctx;
+  const limit = n - locked.length;
+  if (limit <= 0) return [];
+  let q = new Float64Array(n);
+  for (let i = 0; i < n; i++) q[i] = random() - 0.5;
+  orthogonalise(q, locked); orthogonalise(q, locked);
+  const qn = Math.sqrt(dot(q, q));
+  if (qn === 0) return [];
+  for (let i = 0; i < n; i++) q[i] /= qn;
+  const Q = [q];
+  const alpha = [], beta = [];
+  const w = new Float64Array(n);
+  const tmp = new Float64Array(n);
+  let breakdown = false;
+  for (;;) {
+    const stop = Math.min(limit, Q.length - 1 + BLOCK);
+    while (alpha.length < stop && !breakdown) {
+      const j = alpha.length;
+      solve(Q[j], w);
+      orthogonalise(w, locked);
+      const a = dot(Q[j], w);
+      alpha.push(a);
+      axpy(w, -a, Q[j]);
+      if (j > 0) axpy(w, -beta[j - 1], Q[j - 1]);
+      // Full reorthogonalisation keeps the basis orthogonal to rounding, so no ghost copies. A second
+      // pass only when the first cancelled most of w (Daniel–Gragg–Kaufman–Stewart): it is the cost.
+      const before = Math.sqrt(dot(w, w));
+      orthogonalise(w, Q); orthogonalise(w, locked);
+      let bn = Math.sqrt(dot(w, w));
+      if (bn < 0.7 * before) {
+        orthogonalise(w, Q); orthogonalise(w, locked);
+        bn = Math.sqrt(dot(w, w));
+      }
+      beta.push(bn);
+      if (bn < 1e-12 * Math.abs(a) || alpha.length === limit) { breakdown = true; break; }
+      Q.push(Float64Array.from(w, (v) => v / bn));
+    }
+    const k = alpha.length;
+    const e = beta.slice(0, k - 1).concat([0]);
+    const last = new Float64Array(k); last[k - 1] = 1;
+    const est = tql2(alpha.slice(), e, [last]);
+    // A y − θ y = β zₖ q₊ for the Ritz pair (θ, y) of A = (L + σI)⁻¹, so the residual in L is
+    // ‖L y − λ y‖ = |β zₖ| · ‖(L + σI) q₊‖ / θ, exact and without forming y.
+    let bk = 0;
+    if (!breakdown) {
+      const next = Q[k];
+      apply(next, tmp);
+      let s = 0;
+      for (let r = 0; r < n; r++) s += (tmp[r] + SIGMA * next[r]) ** 2;
+      bk = beta[k - 1] * Math.sqrt(s);
+    }
+    // θ descending is λ ascending.
+    const pairs = [];
+    let passed = false;
+    for (let i = k - 1; i >= 0; i--) {
+      const theta = est.values[i];
+      if (!(theta > 0)) break;
+      if (Math.abs(bk * est.rows[0][i]) / theta >= TOL * lambdaTop) break;
+      const lambda = 1 / theta - SIGMA;
+      if (lambda > lambdaMax) { passed = true; break; }
+      pairs.push(i);
+    }
+    if (!passed && !breakdown && k < limit) continue;
+    // Converged (or the Krylov space is exhausted): build and check the Ritz vectors.
+    const V = Array.from({ length: k }, (_, r) => { const row = new Float64Array(k); row[r] = 1; return row; });
+    const full = tql2(alpha.slice(), beta.slice(0, k - 1).concat([0]), V);
+    const out = [];
+    let failed = false;
+    const Ly = new Float64Array(n);
+    for (const i of pairs) {
+      const y = new Float64Array(n);
+      for (let r = 0; r < k; r++) axpy(y, full.rows[r][i], Q[r]);
+      const yn = Math.sqrt(dot(y, y));
+      for (let r = 0; r < n; r++) y[r] /= yn;
+      apply(y, Ly);
+      const lambda = dot(y, Ly);
+      let res = 0;
+      for (let r = 0; r < n; r++) res += (Ly[r] - lambda * y[r]) ** 2;
+      if (Math.sqrt(res) < TOL * lambdaTop) out.push({ lambda, y });
+      else failed = true;
+    }
+    if (failed && !breakdown && k < limit) continue;
+    return out;
+  }
+}
+
+// The space's 2D modes up to fMax, ascending, without the constant one. Each shape is on the solver's
+// cells (grid.index order), scaled so its largest magnitude is +1. Degenerate pairs (a square's (1,0)
+// and (0,1)) come out as two modes: a single Lanczos start vector sees one direction of each
+// eigenspace, so further runs deflated against the found vectors pick up the rest.
+export function modes2d(grid, { fMax, c = 343 }) {
+  const { n, h } = grid;
+  if (!n) return [];
+  const lap = laplacian(grid);
+  const solve = bandedCholesky(lap, n, SIGMA);
+  const lambdaTop = 8 / (h * h); // Gershgorin bound of L
+  const lambdaMax = (2 * Math.PI * fMax / c) ** 2;
+  const ctx = { n, solve, apply: lap.apply, lambdaTop };
+  const random = mulberry32(SEED);
+  const locked = [];
+  const found = [];
+  for (;;) {
+    const pairs = lanczosRun(ctx, locked, lambdaMax, random);
+    if (!pairs.length) break;
+    for (const p of pairs) { locked.push(p.y); found.push(p); }
+  }
+  return found
+    // The constant mode (one per disconnected part) has λ at rounding level.
+    .filter((p) => p.lambda > TOL * lambdaTop)
+    .sort((a, b) => a.lambda - b.lambda)
+    .map(({ lambda, y }) => {
+      let peak = 0;
+      for (let i = 0; i < n; i++) if (Math.abs(y[i]) > Math.abs(peak)) peak = y[i];
+      return { f: (c * Math.sqrt(lambda)) / (2 * Math.PI), shape: Float32Array.from(y, (v) => v / peak) };
+    })
+    .filter((m) => m.f <= fMax);
+}
