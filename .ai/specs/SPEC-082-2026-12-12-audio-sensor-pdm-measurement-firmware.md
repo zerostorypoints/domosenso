@@ -609,10 +609,16 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 - **Band-pass:** each octave is two second-order sections, −3 dB edges at f0·2^±1/3 (the 16 kHz
   octave's upper edge at 18 kHz, where the bilinear transform at 48 kHz would otherwise let 8 kHz in),
   a tone at a neighbouring octave's centre ≥ 18 dB down, so its fall does not count there.
-- **The filter's own ringing** sets a floor: its T60 is about 0.43 s at 16 Hz, 0.21 s at 31.5 Hz,
-  0.11 s at 63 Hz, 0.05 s at 125 Hz (calculated). A fit with T60 under twice that floor is rejected;
-  time-reversed filtering of the captured fall (Jacobsen) may lower the floor, and then the tests
-  prove the lower one. The envelope smoothing is at least one period of the band's
+- **The filter's own ringing** sets a floor. Its T60 is that of the slower of the two cascaded
+  pole pairs (the tail, where T20 fits, follows it): T60 = −6 / log10(a2) / fs from the running
+  coefficients (|p|² = a2), measured from them 0.51 s at 16 Hz, 0.26 s at 31.5 Hz, 0.13 s at 63 Hz,
+  0.064 s at 125 Hz, the same method for every octave above. (The mean of the two pairs, about
+  0.43 s at 16 Hz, sits below the tail; with it the 5 % accuracy just above the floor fails.) An
+  event is rejected when its EDT or its T20 is under twice that floor: 1.02 s at 16 Hz, 0.51 s at
+  31.5 Hz, 0.26 s at 63 Hz, 0.13 s at 125 Hz. Time-reversed filtering of the captured fall
+  (Jacobsen) may lower the floor later, with tests proving the lower one (after the first flash).
+- **Start time:** `start_tsf_us` is the stop with the band's group delay at f0 and half its envelope
+  smoothing removed, within 25 ms of the true stop in every octave. The envelope smoothing is at least one period of the band's
   lower edge (≥ 90 ms at 16 Hz, ≥ 45 ms at 31.5 Hz), which keeps its ripple under ±0.5 dB.
 
 ### Type 4: levels and background
