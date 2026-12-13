@@ -42,6 +42,7 @@ still paper texture; uneven light shows less on it. **Corner correction**
 more saturation and contrast on the whole screen, the cover included (one CSS filter on the deck).
 **Tone curve** (input `colour_gamma`, the exponent in %, 100 as drawn): a panel with washed-out midtones gets
 them darker (130 = exponent 1.3 on R, G and B; black and white stay), one SVG filter on the deck.
+**Text tint** (input `text_tint`): `cover` (default) leans the text's greys to the cover's hue; `neutral` keeps them plain grey.
 
 ### Why it looks like this
 

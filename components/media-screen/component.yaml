@@ -70,6 +70,8 @@ inputs:
   # Washed-out midtones: a tone curve on every colour channel, the exponent in % (130 darkens midtones and shadows,
   # black and white stay); 100 is as drawn.
   colour_gamma: {type: int, default: 100, example: 130}
+  # The text's greys: cover leans them to the cover's hue; neutral keeps them plain grey (the rest still follows the cover).
+  text_tint: {type: "cover | neutral", default: cover, example: neutral}
 
 assistant:
   version: 1
