@@ -132,6 +132,19 @@ test("lyrics: untimed lyrics do not pretend to follow the song — no current li
   assert.deepEqual(got, [true, "Lyrics without timing: roughly here"]);
 });
 
+test("lyrics: read from across the room — no previous line, the sung line at 124, 100 or 76 px (720 px high)", async () => {
+  fetched = [];
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [q(el, ".lyrics .prev"), q(el, ".lyrics .cur").textContent, q(el, ".lyrics .next").textContent];
+  el.remove();
+  assert.deepEqual(got, [null, "Second line", "Third line"]);
+  const { viewStyle } = await import("./media-screen-views.js");
+  const css = viewStyle({ height: 720, cover: 720, side: 96, inset: 56 });
+  const size = (sel) => Number(css.match(new RegExp(`\\${sel} \\{[^}]*?font-size: (\\d+)px`))?.[1]);
+  assert.deepEqual([size(".lyrics .cur"), size(".lyrics .cur.long"), size(".lyrics .cur.longer"), size(".lyrics .next")], [124, 100, 76, 60]);
+});
+
 test("lyrics show while music plays even when none are found, and say so", async () => {
   const saved = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });

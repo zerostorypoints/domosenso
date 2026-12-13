@@ -46,19 +46,19 @@ export function viewStyle(g) {
   height: calc(${g.cover}px - 2 * var(--inset, ${g.inset}px)); object-fit: cover; }
 .lyrics .lines { position: absolute; left: ${g.cover + g.side}px; right: ${g.side}px; top: 0; bottom: ${s(120)}px;
   display: flex; flex-direction: column; justify-content: center; }
-.lyrics .prev, .lyrics .next { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(53)}px; text-wrap: balance;
+/* sized to be read across the room (2026-12-13: "people cannot read it from the distance"); the previous
+   line is gone to make the room: only the sung line and the next one */
+.lyrics .next { font-size: ${s(60)}px; line-height: 1.15; color: var(--ink3); min-height: ${s(69)}px; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.lyrics .prev { opacity: 0.55; }
-.lyrics .cur { font-size: ${s(92)}px; line-height: 1.08; margin: ${s(28)}px 0; min-height: ${s(100)}px; text-wrap: balance;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
-.lyrics .cur.long { font-size: ${s(74)}px; } .lyrics .cur.longer { font-size: ${s(60)}px; }
+.lyrics .cur { font-size: ${s(124)}px; line-height: 1.08; margin: ${s(24)}px 0; min-height: ${s(134)}px; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.2s ease; }
+.lyrics .cur.long { font-size: ${s(100)}px; } .lyrics .cur.longer { font-size: ${s(76)}px; }
 .lyrics .status { font-size: ${s(64)}px; color: var(--ink3); }
 .lyrics .count { display: flex; gap: ${s(18)}px; height: ${s(16)}px; margin-bottom: ${s(10)}px; }
 .lyrics .count i { width: ${s(14)}px; height: ${s(14)}px; border-radius: 50%; background: var(--tint); opacity: 0; transition: opacity 0.3s ease; }
 .lyrics .count i.on { opacity: 0.85; }
 .lyrics .note { font-size: ${s(26)}px; margin-top: ${s(28)}px; }
-.lyrics .untimed .cur { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink2); margin: ${s(10)}px 0; min-height: ${s(53)}px; }
-.lyrics .untimed .prev { opacity: 1; }
+.lyrics .untimed .cur { font-size: ${s(60)}px; line-height: 1.15; color: var(--ink2); margin: ${s(10)}px 0; min-height: ${s(69)}px; }
 .lyrics .caption { left: ${g.cover + g.side}px; }
 
 /* sound */
@@ -191,7 +191,7 @@ export class RoomView extends View {
 export class LyricsView extends View {
   constructor(deck) {
     super(deck, "lyrics");
-    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
+    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
     this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
@@ -237,7 +237,7 @@ export class LyricsView extends View {
     if (!this.player) return;
     if (this.status) {   // looking, none found, instrumental: one quiet line where the lyrics would be
       if (this.shown === this.status) return; this.shown = this.status;
-      this.$(".prev").textContent = ""; this.$(".next").textContent = ""; this.$(".note").textContent = "";
+      this.$(".next").textContent = ""; this.$(".note").textContent = "";
       this.$(".lines").classList.remove("untimed");
       this.$$(".count i").forEach((d) => d.classList.toggle("on", false));
       const cur = this.$(".cur"); cur.className = "cur serif status"; cur.style.opacity = 1;
@@ -268,7 +268,6 @@ export class LyricsView extends View {
     this.shown = i;
     const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");
     // the new line at once (no fade-out first: it would read late), then a short fade in
-    this.$(".prev").textContent = list[i - 1] ?? "";
     cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
     cur.textContent = text;
     this.$(".next").textContent = list[i + 1] ?? "";
