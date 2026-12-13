@@ -27,6 +27,8 @@ export function spaceGrid(polygons, h) {
       x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
   }
+  // No polygon: an explicit empty grid, so callers never see Infinity.
+  if (!(x1 >= x0)) return { x0: 0, y0: 0, h, W: 0, H: 0, mask: new Uint8Array(0), index: new Int32Array(0), n: 0 };
   // The slack keeps a side that is a whole number of cells from gaining an empty column to rounding.
   const W = Math.max(1, Math.ceil((x1 - x0) / h - 1e-9));
   const H = Math.max(1, Math.ceil((y1 - y0) / h - 1e-9));
@@ -301,7 +303,9 @@ export function modes2d(grid, { fMax, c = 343 }) {
   const random = mulberry32(SEED);
   const locked = [];
   const found = [];
-  for (;;) {
+  // Each run sees one direction of every eigenspace; 8 runs outlast any multiplicity a plan has (a
+  // square's is 2, a cube's 3) and bound the time if rounding keeps yielding a stray pair.
+  for (let run = 0; run < 8; run++) {
     const pairs = lanczosRun(ctx, locked, lambdaMax, random);
     if (!pairs.length) break;
     for (const p of pairs) { locked.push(p.y); found.push(p); }
@@ -316,4 +320,132 @@ export function modes2d(grid, { fMax, c = 343 }) {
       return { f: (c * Math.sqrt(lambda)) / (2 * Math.PI), shape: Float32Array.from(y, (v) => v / peak) };
     })
     .filter((m) => m.f <= fMax);
+}
+
+// Default absorption per octave centred 16, 31.5, 63, 125, 250 Hz. Inference: a furnished living room
+// (soft furnishings absorb more as frequency rises); replaced per octave by measured T20 values.
+const OCTAVE_HZ = [16, 31.5, 63, 125, 250];
+const ABSORPTION = [0.10, 0.12, 0.15, 0.18, 0.22];
+const BOARD_Z = 0.8;   // m, the schema default of a board's point
+const SPEAKER_Z = 0.9; // m, the schema has no speaker height yet
+
+// Octave edges are the centre times 2^±1/2; a frequency past the table takes the nearest end.
+function absorptionAt(f) {
+  let best = 0;
+  OCTAVE_HZ.forEach((hz, i) => { if (Math.abs(Math.log(f / hz)) < Math.abs(Math.log(f / OCTAVE_HZ[best]))) best = i; });
+  return ABSORPTION[best];
+}
+
+// Sabine: T = 0.161 V / (S ᾱ), the time for −60 dB.
+function sabine(room, f) {
+  return room.surface > 0 ? (0.161 * room.volume) / (room.surface * absorptionAt(f)) : 0;
+}
+
+// Cells on the grid's boundary: each edge between an inside cell and the outside (or the grid's edge).
+function perimeter(grid) {
+  const { W, H, mask, h } = grid;
+  let edges = 0;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      if (!mask[j * W + i]) continue;
+      if (i === 0 || !mask[j * W + i - 1]) edges++;
+      if (i === W - 1 || !mask[j * W + i + 1]) edges++;
+      if (j === 0 || !mask[(j - 1) * W + i]) edges++;
+      if (j === H - 1 || !mask[(j + 1) * W + i]) edges++;
+    }
+  }
+  return edges * h;
+}
+
+const polygonArea = (poly) => {
+  let a = 0;
+  poly.forEach(([x, y], i) => { const [x2, y2] = poly[(i + 1) % poly.length]; a += x * y2 - x2 * y; });
+  return Math.abs(a) / 2;
+};
+
+// A 2D mode's shape on the whole grid (row * W + col), 0 outside, so a point can be sampled without
+// the solver's ordering. n2d −1 is the constant.
+function denseShape(room, n2d) {
+  const { grid } = room;
+  const cached = room.dense[n2d + 1];
+  if (cached) return cached;
+  const out = new Float32Array(grid.W * grid.H);
+  for (let k = 0; k < grid.n; k++) out[grid.index[k]] = n2d < 0 ? 1 : room.shapes2d[n2d].shape[k];
+  return (room.dense[n2d + 1] = out);
+}
+
+// The 3D mode's value at a point: bilinear on the 2D shape between cell centres (only inside cells
+// count: a wall is rigid, so the value beside it is the nearest cell's) times cos(nz π z / H).
+export function sampleMode(room, mode, x, y, z) {
+  const { grid } = room;
+  const shape = denseShape(room, mode.n2d);
+  const gx = (x - grid.x0) / grid.h - 0.5, gy = (y - grid.y0) / grid.h - 0.5;
+  const i0 = Math.floor(gx), j0 = Math.floor(gy);
+  const fx = gx - i0, fy = gy - j0;
+  let sum = 0, weight = 0;
+  for (let dj = 0; dj < 2; dj++) {
+    for (let di = 0; di < 2; di++) {
+      const i = i0 + di, j = j0 + dj;
+      if (i < 0 || j < 0 || i >= grid.W || j >= grid.H || !grid.mask[j * grid.W + i]) continue;
+      const w = (di ? fx : 1 - fx) * (dj ? fy : 1 - fy);
+      sum += w * shape[j * grid.W + i];
+      weight += w;
+    }
+  }
+  const plan = weight > 0 ? sum / weight : 0;
+  return mode.nz ? plan * Math.cos((mode.nz * Math.PI * z) / room.height) : plan;
+}
+
+// The modes of one space up to fMax: each 2D mode times cos(nz π z / H) for nz = 0, 1, 2… while
+// f = √(f2d² + (nz c / 2H)²) ≤ fMax. The 2D constant exists for nz > 0 only (the pure ceiling mode;
+// n2d −1). `space`: polygons of one open space, ceiling, speakers {x, y, z?}, boards {key, x, y, z?}.
+export function roomModes(space, { fMax = 250, c = 343 } = {}) {
+  const polygons = space.polygons ?? [];
+  const H = space.ceiling ?? 2.5;
+  const area = polygons.reduce((s, p) => s + polygonArea(p), 0);
+  const grid = spaceGrid(polygons, cellSize(area));
+  if (!grid.n) return { grid, modes: [], volume: 0, surface: 0 };
+  const cellArea = grid.n * grid.h * grid.h;
+  const room = {
+    grid, height: H, c, modes: [], shapes2d: modes2d(grid, { fMax, c }), dense: [],
+    volume: cellArea * H,
+    surface: 2 * cellArea + perimeter(grid) * H,
+  };
+  const list = [];
+  for (let nz = 0; (nz * c) / (2 * H) <= fMax; nz++) {
+    const fz = (nz * c) / (2 * H);
+    if (nz > 0) list.push({ f: fz, n2d: -1, nz });
+    room.shapes2d.forEach((m, n2d) => {
+      const f = Math.hypot(m.f, fz);
+      if (f <= fMax) list.push({ f, n2d, nz });
+    });
+  }
+  list.sort((a, b) => a.f - b.f);
+  const boards = space.boards ?? [], speakers = space.speakers ?? [];
+  room.modes = list.map((m, i) => {
+    const mode = { ...m, i, atBoards: new Map(), atSpeakers: [], couple: 1, decay: 0, decaySource: "estimated" };
+    for (const b of boards) mode.atBoards.set(b.key, sampleMode(room, mode, b.x, b.y, b.z ?? BOARD_Z));
+    mode.atSpeakers = speakers.map((s) => sampleMode(room, mode, s.x, s.y, s.z ?? SPEAKER_Z));
+    // Speakers play the bass in phase, so their pressures add: the mean is the mode's drive.
+    if (speakers.length) mode.couple = mode.atSpeakers.reduce((s, v) => s + v, 0) / speakers.length;
+    mode.decay = sabine(room, mode.f);
+    return mode;
+  });
+  return room;
+}
+
+// Measured decays over the estimate: `octaves` maps an octave centre (Hz) to its T20, `modes` maps a
+// mode's frequency to its own T. A mode takes its own value (key within 0.5 Hz), else its octave's
+// (f within centre × 2^±1/2), else the Sabine estimate again, so stale values never linger.
+export function applyDecays(room, measured) {
+  const octaves = [...(measured.octaves ?? [])];
+  const perMode = [...(measured.modes ?? [])];
+  for (const m of room.modes) {
+    let own = null, bestD = 0.5 + 1e-9;
+    for (const [f, t] of perMode) if (Math.abs(f - m.f) < bestD) { bestD = Math.abs(f - m.f); own = t; }
+    const oct = octaves.find(([hz]) => m.f >= hz / Math.SQRT2 && m.f < hz * Math.SQRT2);
+    const t = own ?? oct?.[1];
+    if (t !== undefined && t !== null) { m.decay = t; m.decaySource = "measured"; }
+    else { m.decay = sabine(room, m.f); m.decaySource = "estimated"; }
+  }
 }
