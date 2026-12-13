@@ -433,9 +433,9 @@ modes play (SPEC-083).
   hop does; a type-2 window starts on every 4th step (`grid % 4 == 0`).
 - **Payload:** bins 1–205 (1.46–300 Hz, the highest `sound_modes_fmax` SPEC-083 allows; the owner's
   call 2026-12-13: the IM73D122 boards measure the full range they can). Per bin: magnitude **u8**, 0.5 dB steps under a per-frame
-  reference level (i8 dBFS in the payload), 0 = at least 127 dB below it; phase **i8**, 360°/256 =
-  1.4° (39 µs at 100 Hz), measured against the window's first sample. The TSF time of that first
-  sample (µs) in the payload. 420 B, one ESP-NOW v2 packet.
+  reference level (i8 dBFS in the payload), 0 = at the reference, 255 = 127.5 dB or more below; phase
+  **i8**, 360°/256 = 1.4° (39 µs at 100 Hz): the DFT phase of bin k of the periodic-Hann window that
+  starts at `window_tsf_us` (the FIR's delay removed), the same convention on every board. 420 B, one ESP-NOW v2 packet.
 - **Only the IM73D122 board sends type 2.** The fit compares phase across boards, and a microphone of
   another type has another low-frequency phase response (its high-pass and package), which would
   bias the signs. An ES8311 board sends none until a bench check measures its phase against a PDM
@@ -462,13 +462,16 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
   the same for any other microphone until its datasheet is. Octaves a board does not send stay `null`
   in its `_reverberation_bands`.
 - **Event:** a band held for at least 300 ms (within 3 dB) then falling at least 20 dB within 2 s, the
-  fall ending at least 10 dB above the band's own background (per octave, kept by the type-3 code:
-type 4's broadband L90 is no octave floor and would drop real decays). The fit, least squares on the dB
-  envelope: **EDT** (0 to −10 dB) and **T20** (−5 to −25 dB, when the range allows), each as
+  fall ending at least 10 dB above the band's own **noise floor**: per octave, an estimate that
+  sustained music does not raise (the lowest per-second 10th percentile over the last 10 minutes,
+  allowed to rise at most 3 dB a minute), so the stop after a long passage counts. Type 4's broadband
+  L90 is no octave floor. The fit, least squares on the dB
+  envelope: **EDT** (0 to −10 dB, from the first frame below the hold) and **T20** (−5 to −25 dB, when the range allows), each as
   seconds to −60 dB, with the fit's r². Rejected when r² < 0.9 or the slope bends by more than 30 %
   between halves (a new note came in).
-- **Per mode, when clear:** the same fit on a type-2 bin whose magnitude falls ≥ 20 dB over at least
-  4 frames; reported with its bin. Coarse (85 ms steps), marked as such.
+- **No per-bin decays** (review 2026-12-13): the 683 ms window of type 2 smears a fall to a floor of
+  about T60 1.2 s, longer than most rooms' modes, so a per-bin T20 would describe the window. Modes
+  take the octave values (SPEC-083); a per-mode decay waits for a measurement with a known stimulus.
 - **Payload** (under 100 B): band or bin, the start's TSF, EDT, T20 (0 when absent), r², range in dB.
 - **In Home Assistant** (history, not live): `sensor.<device>_reverberation` (s): the median T20 of
   the last 20 events of the 500 Hz and 1 kHz octaves; and `sensor.<device>_reverberation_bands`, a
@@ -476,11 +479,14 @@ type 4's broadband L90 is no octave floor and would drop real decays). The fit, 
   characters, the eleven octaves 16 Hz–16 kHz in order: `{"t20":[…],"edt":[…],"n":[…]}`, seconds
   with two decimals (`null` with no events), `n` the events counted. Both published when a value
   changes by 0.02 s, at most once a minute.
-- **Band-pass:** each octave is two cascaded second-order sections (fourth order), so a tone an
-  octave away is down about 20 dB and its fall does not count as an event in the neighbour (one
-  section leaves it at about −7 dB). The envelope smoothing is at least one period of the band's
+- **Band-pass:** each octave is two second-order sections, −3 dB edges at f0·2^±1/3 (the 16 kHz
+  octave's upper edge at 18 kHz, where the bilinear transform at 48 kHz would otherwise let 8 kHz in),
+  a tone at a neighbouring octave's centre ≥ 18 dB down, so its fall does not count there.
+- **The filter's own ringing** sets a floor: its T60 is about 0.43 s at 16 Hz, 0.21 s at 31.5 Hz,
+  0.11 s at 63 Hz, 0.05 s at 125 Hz (calculated). A fit with T60 under twice that floor is rejected;
+  time-reversed filtering of the captured fall (Jacobsen) may lower the floor, and then the tests
+  prove the lower one. The envelope smoothing is at least one period of the band's
   lower edge (≥ 90 ms at 16 Hz, ≥ 45 ms at 31.5 Hz), which keeps its ripple under ±0.5 dB.
-- **Bin events** count only for a clear spectral peak, at most 4 per frame.
 
 ### Type 4: levels and background
 
@@ -509,9 +515,9 @@ type 4's broadband L90 is no octave floor and would drop real decays). The fit, 
 | 2 | 8 | `ref_dbfs` | i8 | the frame's reference level |
 | 2 | 9 | `bins` | u8 | number of bins that follow (205); bin k is `k × 6000/4096` Hz, k = 1… |
 | 2 | 10 | `mag[bins]` | u8 | dB below `ref_dbfs` in 0.5 dB steps (0 = at the reference; 255 = 127.5 dB or more below) |
-| 2 | 10 + bins | `phase[bins]` | i8 | `phase × 256 / 2π`, against the window's first sample |
+| 2 | 10 + bins | `phase[bins]` | i8 | `phase × 256 / 2π`, referred to `window_tsf_us` as above |
 | 3 | 0 | `kind` | u8 | 0 octave band, 1 type-2 bin |
-| 3 | 1 | `index` | u8 | octave 0–10 (16 Hz–16 kHz) or bin 1–205 |
+| 3 | 1 | `index` | u8 | octave 0–10 (16 Hz–16 kHz); `kind` 1 (bin) reserved |
 | 3 | 2 | `start_tsf_us` | u64 | start of the fall |
 | 3 | 10 | `edt_ms`, `t20_ms` | u16, u16 | seconds to −60 dB × 1000; `t20_ms` 0 when absent |
 | 3 | 14 | `r2`, `range_db` | u8, u8 | r² × 255; the fall's range in dB |
@@ -533,7 +539,9 @@ knows.
   new fields at the end, the version byte for anything else).
 - **Tests (host, pytest):** type 2 pack and unpack; two synthetic boards with a known delay give the
   phase difference within 2° at 40–240 Hz; the grid-tied window start. The decay fitter on synthetic
-  exponentials with noise (T60 0.25–1.5 s within 5 %, rejected when a second note starts). C and K
+  exponentials with noise (T60 0.25–1.5 s within 5 %, rejected when a second note starts), and the
+  whole chain through the filters per octave (within 5 % above each octave's floor, rejected below
+  it); three minutes of steady music then a stop gives one event. C and K
   weighting against the IEC 61672 and BS.1770 tables within tolerance; L90; hum on a synthetic 50 Hz.
   `esphome-check` for every board. **Bench** (after a go-ahead): CPU (`Spectrum load`) with the
   transport's phase 3, airtime, TSF still valid; a clap's decay against the capture tool's T20 on the
