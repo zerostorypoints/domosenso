@@ -10,8 +10,8 @@
 //   microphone covers (board_type.h): 0-10 on the IM73D122, 1-9 elsewhere.
 // - Event: a band held for at least 300 ms (within 3 dB of the hold's mean), then falling at least
 //   20 dB within 2 s, the fall used only while it stays 10 dB or more above the band's noise floor
-//   (the lowest per-second 10th percentile of the last 10 minutes, rising at most 3 dB a minute, so
-//   sustained music does not raise it).
+//   (the lowest 5 s Leq of the last 10 minutes, rising at most 3 dB a minute, so sustained music
+//   does not raise it).
 // - Fit: least squares on the dB envelope, EDT (0 to -10 dB, from the first frame below the hold)
 //   and T20 (-5 to -25 dB, when the range reaches -25 dB), each as seconds to -60 dB. Rejected when
 //   r2 < 0.9, when the slope of the fitted range's two halves differ by more than 30 % of its slope
@@ -267,40 +267,54 @@ class OctaveEnvelopes {
   int64_t count6_{0};
 };
 
-// A band's noise floor (SPEC-082 Amendment 3): the lowest of the last 10 minutes' per-second 10th
-// percentiles of its 10 ms envelope (each of 100 frames), allowed to rise at most 3 dB a minute. It
-// falls at once. Sustained music does not raise it while a quiet second is in the window, and after
-// ten minutes of music without one it creeps up slowly, so the stop after a long passage still
-// counts. NaN until the first full second. Type 4's L90 does not replace it: that one is broadband
-// and A-weighted, and as an octave's floor it would sit above most octaves' quiet level.
-// DecayDetector::set_noise_floor can still set a band's floor from outside.
+// A band's noise floor (SPEC-082 Amendment 3): the lowest of the last 10 minutes' 5 s Leqs
+// (consecutive windows, each the energy mean of its 500 envelope frames; 120 of them), allowed to
+// rise at most 3 dB a minute. It falls at once. Why 5 s: in the low octaves the 10 ms envelope of
+// noise swings widely (16 Hz: about 0.75 of bandwidth-time per frame). A per-second 10th
+// percentile's minimum sits 20-35 dB under the noise; even a 1 s Leq spreads several dB in a narrow
+// low band, and the minimum of 600 of them reads 3-5 dB low at 16 Hz. The minimum of 5 s Leqs stays
+// within 2 dB. Frames at -140 (env_db's floor: digital silence) are left out of a window's Leq, and a
+// window with nothing else is not counted at all. Sustained music does not raise the floor while a
+// quiet 5 s is in the window, and after ten minutes of music without one it creeps up slowly, so the
+// stop after a long passage still counts. NaN until the first counted window. Type 4's L90 does not
+// replace it: that one is broadband and A-weighted, and as an octave's floor it would sit above
+// most octaves' quiet level. DecayDetector::set_noise_floor can still set a band's floor from
+// outside.
 class NoiseFloor {
  public:
-  static constexpr int FRAMES = 100;     // one second of 10 ms frames
-  static constexpr int SECONDS = 600;    // 10 minutes
-  static constexpr float RISE_DB_PER_S = 3.0f / 60.0f;
+  static constexpr int FRAMES = 500;     // one window: 5 s of 10 ms frames
+  static constexpr int WINDOWS = 120;    // 10 minutes
+  static constexpr float RISE_DB_PER_WINDOW = 3.0f / 60.0f * 5.0f;  // 3 dB a minute
+  static constexpr float SILENCE_DB = -140.0f;  // env_db's floor
 
   void push(float db) {
-    this->sec_[this->sec_n_++] = db;
-    if (this->sec_n_ < FRAMES) return;
-    this->sec_n_ = 0;
-    std::nth_element(this->sec_, this->sec_ + FRAMES / 10, this->sec_ + FRAMES);
-    this->p10_[this->pos_] = this->sec_[FRAMES / 10];
-    this->pos_ = (this->pos_ + 1) % SECONDS;
-    if (this->count_ < SECONDS) this->count_++;
-    float lowest = this->p10_[0];
-    for (int i = 1; i < this->count_; i++) lowest = std::min(lowest, this->p10_[i]);
+    if (db > SILENCE_DB) {
+      this->sum_ += std::pow(10.0f, db / 10.0f);
+      this->n_++;
+    }
+    if (++this->frames_ < FRAMES) return;
+    const int n = this->n_;
+    const float sum = this->sum_;
+    this->frames_ = this->n_ = 0;
+    this->sum_ = 0.0f;
+    if (n == 0) return;  // digital silence: not counted
+    this->leq_[this->pos_] = 10.0f * std::log10(sum / (float) n);
+    this->pos_ = (this->pos_ + 1) % WINDOWS;
+    if (this->count_ < WINDOWS) this->count_++;
+    float lowest = this->leq_[0];
+    for (int i = 1; i < this->count_; i++) lowest = std::min(lowest, this->leq_[i]);
     if (std::isnan(this->value_) || lowest <= this->value_)
       this->value_ = lowest;
     else
-      this->value_ = std::min(lowest, this->value_ + RISE_DB_PER_S);
+      this->value_ = std::min(lowest, this->value_ + RISE_DB_PER_WINDOW);
   }
   float value() const { return this->value_; }
 
  private:
-  float sec_[FRAMES]{};
-  int sec_n_{0};
-  float p10_[SECONDS]{};
+  float sum_{0.0f};  // the window's energy so far, in mean-square units relative to full scale
+  int n_{0};         // frames above SILENCE_DB in it
+  int frames_{0};    // frames in it
+  float leq_[WINDOWS]{};
   int pos_{0};
   int count_{0};
   float value_{NAN};

@@ -689,8 +689,8 @@ band-passes, 10 ms steps, octave index 0 = 16 Hz … 10 = 16 kHz): all eleven on
 board, 31.5 Hz–8 kHz (1–9) on the ES8311 boards, whose microphone's datasheet is not read. The
 16 kHz octave's upper edge is held at 18 kHz, to keep an 8 kHz tone out of it. When a band held
 for 300 ms then falls 20 dB within 2 s, staying 10 dB above that octave's own noise floor (the
-lowest per-second 10th percentile of the last 10 minutes, rising at most 3 dB a minute, so the stop
-after a long passage still counts), it fits EDT and T20 (rejected below r² 0.9, when the slope
+lowest 5 s Leq of the last 10 minutes, rising at most 3 dB a minute, so the stop after a long
+passage still counts), it fits EDT and T20 (rejected below r² 0.9, when the slope
 bends: a new note, or when either is under twice the octave's band-pass's own ringing: about 1.0 s
 at 16 Hz, 0.51 s at 31.5 Hz, 0.26 s at 63 Hz, 0.13 s at 125 Hz). Octaves only: type 2's 683 ms
 window would smear a single bin's fall to about 1.2 s, so no board sends per-bin decays (type 3

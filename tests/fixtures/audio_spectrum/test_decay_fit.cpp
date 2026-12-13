@@ -56,10 +56,10 @@ static std::vector<DecayEvent> run_script(DecayDetector &d, int band, const Scri
   return out;
 }
 
-// Quiet lead-in (the background), a held level, the decay to the background, quiet after.
+// Quiet lead-in (the background, long enough for the noise floor's first window), a held level, the decay to the background, quiet after.
 static Script note(float level, double hold_s, double t60, float background) {
   Script s;
-  s.hold(background, 2.0);
+  s.hold(background, 5.0);  // the noise floor's first 5 s window
   s.hold(level, hold_s);
   s.decay(level, t60, background, 1.0);
   return s;
@@ -81,9 +81,9 @@ static void test_t60_table() {
       CHECK(within(e.edt, t60, 0.10));
       CHECK(e.r2 >= 0.9f);
       CHECK(e.range_db >= 25.0f && e.range_db <= 61.0f);
-      // The fall starts at the end of the hold (frame 249 ends it: 2 s lead-in + 0.5 s), where the
+      // The fall starts at the end of the hold (frame 549 ends it: 5 s lead-in + 0.5 s), where the
       // EDT line leaves the hold's level: within a frame or two with 0.3 dB of noise.
-      const int64_t want = T0 + 249 * 10000;
+      const int64_t want = T0 + 549 * 10000;
       CHECK(std::llabs(e.start_tsf - want) <= 20000);
     }
   }
@@ -110,7 +110,7 @@ static void test_second_note_rejected() {
   {
     DecayDetector d;
     Script s;
-    s.hold(-70, 2.0);
+    s.hold(-70, 5.0);
     s.hold(-10, 0.5);
     for (int i = 1; i <= 10; i++) s.db.push_back(-10.0f - 1.2f * i);  // T60 0.5 s, to -22 dBFS
     s.hold(-5, 0.2);
@@ -122,7 +122,7 @@ static void test_second_note_rejected() {
   {
     DecayDetector d;
     Script s;
-    s.hold(-70, 2.0);
+    s.hold(-70, 5.0);
     s.hold(-10, 0.5);
     for (int i = 1; i <= 10; i++) s.db.push_back(-10.0f - 1.2f * i);
     s.hold(-22, 0.15);
@@ -174,7 +174,7 @@ static void test_background_floor() {
       CHECK(within(ev[0].edt, 0.5, 0.05));
     }
   }
-  // No background yet (no full second seen): no event.
+  // No floor yet (no full 5 s window seen): no event.
   {
     DecayDetector d;
     Script s;
@@ -186,46 +186,73 @@ static void test_background_floor() {
 }
 
 static void test_noise_floor() {
-  constexpr int SEC = 100;  // 10 ms frames a second
-  // Steady: the level itself, from the first full second.
+  constexpr int SEC = 100;                 // 10 ms frames a second
+  constexpr int WIN = NoiseFloor::FRAMES;  // a 5 s window
+  CHECK(WIN == 5 * SEC && NoiseFloor::WINDOWS == 120);
+  // Steady: the level itself, from the first full window.
   {
     NoiseFloor b;
     CHECK(std::isnan(b.value()));
-    for (int i = 0; i < SEC - 1; i++) b.push(-40.0f);
-    CHECK(std::isnan(b.value()));  // not yet a full second
+    for (int i = 0; i < WIN - 1; i++) b.push(-40.0f);
+    CHECK(std::isnan(b.value()));  // not yet a full window
     b.push(-40.0f);
     CHECK(std::fabs(b.value() + 40.0f) < 1e-4f);
   }
-  // Music 80 % of the frames, quiet gaps 20 %: the gaps' level (each second's 10th percentile).
+  // A window's level is its energy mean (Leq), not its quietest frames: half the frames at -40 and
+  // half at -60 read -43 (10 log10 of the mean of 1e-4 and 1e-6), not -60.
+  {
+    NoiseFloor b;
+    for (int i = 0; i < WIN; i++) b.push(i % 2 ? -40.0f : -60.0f);
+    CHECK(std::fabs(b.value() - 10.0f * std::log10(0.5f * (1e-4f + 1e-6f))) < 1e-3f);
+  }
+  // Music most of the time, a quiet 5 s now and then (one window in five): the quiet level. Quiet
+  // seconds that do not fill a window are not enough: the window's Leq is the music's.
   {
     NoiseFloor b;
     std::mt19937 rng(3);
     std::uniform_real_distribution<float> u(0.0f, 1.0f);
-    for (int i = 0; i < 60 * SEC; i++) b.push(u(rng) < 0.2f ? -50.0f + u(rng) : -20.0f + 6.0f * u(rng));
+    for (int w = 0; w < 60; w++)
+      for (int i = 0; i < WIN; i++) b.push(w % 5 == 4 ? -50.0f + u(rng) : -20.0f + 6.0f * u(rng));
     CHECK(b.value() < -48.5f && b.value() > -50.5f);
+    NoiseFloor c;
+    for (int w = 0; w < 60; w++)
+      for (int i = 0; i < WIN; i++) c.push(i < SEC ? -50.0f : -20.0f);  // 1 quiet second in each 5
+    CHECK(c.value() > -22.0f);
   }
-  // Sustained music does not raise it: ten minutes at -60, then the music (-30) for ten more: the
-  // quiet minutes are still in the window, the floor stays. Once they leave it, it rises at most
-  // 3 dB a minute.
+  // Frames at -140 (digital silence) are left out of a window's Leq; a window of nothing else is not
+  // counted at all.
+  {
+    NoiseFloor b;
+    for (int i = 0; i < WIN; i++) b.push(i < 150 ? -140.0f : -50.0f);
+    CHECK(std::fabs(b.value() + 50.0f) < 1e-3f);
+    for (int i = 0; i < 3 * WIN; i++) b.push(-140.0f);
+    CHECK(std::fabs(b.value() + 50.0f) < 1e-3f);
+    NoiseFloor silent;
+    for (int i = 0; i < 3 * WIN; i++) silent.push(-140.0f);
+    CHECK(std::isnan(silent.value()));
+  }
+  // Sustained music does not raise it: ten minutes at -60, then the music (-30): while a quiet
+  // window is among the last 120, the floor stays. Once they leave it, it rises at most 3 dB a
+  // minute (0.25 dB a window).
   {
     NoiseFloor b;
     for (int i = 0; i < 600 * SEC; i++) b.push(-60.0f);
-    for (int i = 0; i < 599 * SEC; i++) b.push(-30.0f);
-    std::printf("  floor after 10 min quiet + 9:59 of music: %.2f dB\n", b.value());
+    for (int i = 0; i < 595 * SEC; i++) b.push(-30.0f);
+    std::printf("  floor after 10 min quiet + 9:55 of music: %.2f dB\n", b.value());
     CHECK(std::fabs(b.value() + 60.0f) < 1e-3f);
     for (int i = 0; i < 5 * 60 * SEC; i++) b.push(-30.0f);
     std::printf("  ... 5 min later: %.2f dB (3 dB a minute: -45)\n", b.value());
     CHECK(b.value() > -45.3f && b.value() < -44.7f);
     for (int i = 0; i < 6 * 60 * SEC; i++) b.push(-30.0f);
     CHECK(std::fabs(b.value() + 30.0f) < 1e-3f);  // caught up, never above the candidate
-    // It falls at once: one quiet second is enough.
-    for (int i = 0; i < SEC; i++) b.push(-55.0f);
+    // It falls at once: one quiet window is enough.
+    for (int i = 0; i < WIN; i++) b.push(-55.0f);
     CHECK(std::fabs(b.value() + 55.0f) < 1e-3f);
   }
   // DecayDetector's floor can be set from outside; NaN hands the band back to its own estimate.
   {
     DecayDetector d;
-    for (int i = 0; i < 200; i++) d.push_envelope(6, -70.0f, i * 10000);
+    for (int i = 0; i < NoiseFloor::FRAMES; i++) d.push_envelope(6, -70.0f, i * 10000);
     CHECK(std::fabs(d.noise_floor(6) + 70.0f) < 1e-4f);
     d.set_noise_floor(6, -36.0f);
     CHECK(d.noise_floor(6) == -36.0f);
@@ -248,7 +275,7 @@ static void test_music_then_stop() {
   for (int band : {2, 5, 6}) {
     DecayDetector d;
     Script s;
-    s.hold(-70.0f, 2.0);
+    s.hold(-70.0f, 5.0);
     s.hold(-20.0f, 180.0);
     s.decay(-20.0f, 0.5, -70.0f, 2.0);
     const auto ev = run_script(d, band, s, 0.5f, 31 + band);
@@ -274,7 +301,7 @@ static std::vector<DecayEvent> chain(double f, double t60, int band, double *sec
   std::normal_distribution<double> noise(0.0, 32768.0 * std::pow(10.0, -66.0 / 20.0));
   const double fs = 48000.0;
   const double amp = 32768.0 * std::pow(10.0, -10.0 / 20.0);
-  const int64_t lead = (int64_t) (2.0 * fs), held = (int64_t) (0.6 * fs), total = lead + held + (int64_t) (3.0 * fs);
+  const int64_t lead = (int64_t) (5.0 * fs), held = (int64_t) (0.6 * fs), total = lead + held + (int64_t) (3.0 * fs);
   std::vector<DecayEvent> out;
   std::vector<int16_t> buf(2048);
   std::vector<float> dec_out(2048 / 8 + 1);
@@ -310,6 +337,55 @@ static std::vector<DecayEvent> chain(double f, double t60, int band, double *sec
   if (seconds_per_hop != nullptr) *seconds_per_hop = busy / hops;
   if (filter_rejects != nullptr) *filter_rejects = d.rejects(DecayReject::FILTER);
   return out;
+}
+
+// The noise floor of real filtered noise: ten minutes of white noise through the decimator and the
+// octave envelopes. In the low octaves the 10 ms envelope swings widely (16 Hz: about 0.75 of
+// bandwidth-time per frame), so a floor from near-minima would sit 20-35 dB under the noise, and the
+// minimum of 1 s Leqs 3-5 dB under it at 16 Hz; the minimum of 5 s Leqs stays within 2 dB of the
+// noise's mean level.
+static void test_noise_floor_of_noise() {
+  const auto t1 = std::chrono::steady_clock::now();
+  OctaveEnvelopes env(board_range(Microphone::IM73D122));
+  Decimator8 dec;
+  DecayDetector d(board_range(Microphone::IM73D122));
+  // White noise at about -47 dBFS broadband (about -80 dBFS in the 16 Hz octave), from a fast
+  // xorshift: the sum of two uniforms, Gaussian enough once band-passed.
+  uint32_t x = 2463534242u;
+  auto uniform = [&x]() {
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return (float) x * (1.0f / 4294967296.0f) - 0.5f;
+  };
+  const float scale = 146.0f * 2.449f;  // rms of the sum of two uniforms on [-0.5, 0.5): 1/sqrt(6)
+  const int64_t total = (int64_t) 48000 * 600, settle = (int64_t) 48000 * 5;
+  double energy[DECAY_OCTAVES]{};
+  int64_t frames[DECAY_OCTAVES]{};
+  int64_t at = 0;  // first sample of the hop being fed
+  std::vector<int16_t> buf(2048);
+  std::vector<float> dec_out(2048 / 8 + 1);
+  for (; at < total; at += 2048) {
+    for (int i = 0; i < 2048; i++) buf[i] = (int16_t) std::lround(scale * (uniform() + uniform()));
+    size_t n = 0;
+    dec.push(buf.data(), buf.size(), dec_out.data(), n);
+    auto sink = [&](int b, float db, int64_t stamped_index) {
+      if (at >= settle) {
+        energy[b] += std::pow(10.0, db / 10.0);
+        frames[b]++;
+      }
+      d.push_envelope(b, db, T0 + (int64_t) std::llround((double) stamped_index * 1e6 / 48000.0));
+    };
+    env.push48(buf.data(), buf.size(), sink);
+    env.push6(dec_out.data(), n, sink);
+  }
+  const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
+  for (int j : {0, 1, 2}) {
+    const double mean = 10.0 * std::log10(energy[j] / (double) frames[j]);
+    std::printf("  10 min of noise, octave %d: mean %.1f dBFS, floor %.1f dBFS\n", j, mean, d.noise_floor(j));
+    CHECK(std::fabs(d.noise_floor(j) - mean) <= 2.0);
+  }
+  std::printf("  (10 min of noise ran in %.2f s)\n", secs);
 }
 
 // I2: a tone that stops at once leaves only the band-pass's own ringing: no octave may report it
@@ -361,7 +437,7 @@ static void test_chain() {
     const auto ev = chain(f, above, j);
     CHECK(ev.size() == 1);
     if (!ev.empty()) {
-      const double start_ms = (double) (ev[0].start_tsf - (T0 + 2600000)) / 1000.0;
+      const double start_ms = (double) (ev[0].start_tsf - (T0 + 5600000)) / 1000.0;
       std::printf("  octave %d floor %.3f s: T60 %.3f gives T20 %.3f EDT %.3f, start %+.1f ms\n", j, floor, above,
                   ev[0].t20, ev[0].edt, start_ms);
       CHECK(within(ev[0].t20, above, 0.05));
@@ -820,6 +896,7 @@ int main(int argc, char **argv) {
   test_chain();
   test_filter_ringing_rejected();
   test_music_then_stop();
+  test_noise_floor_of_noise();
   test_long_hold();
   test_queue();
   test_reverb_stats();
