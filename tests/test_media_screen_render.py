@@ -202,3 +202,11 @@ def test_genres_view_only_with_genre_lookup(tmp_path):
     assert "'genres'" in screen["attributes"]["screens"]
     settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert "input_boolean.media_screen_view_genres" in settings
+
+
+def test_live_feed_reaches_the_deck_only_when_set(tmp_path):
+    """SPEC-084: the relay's address goes to the deck; null leaves the key out."""
+    on = render(tmp_path / "a", {"media_player": "media_player.x", "live_feed": "http://screen.local:8124"})
+    assert on["dashboard.en.yaml"]["views"][0]["cards"][0]["live_feed"] == "http://screen.local:8124"
+    off = render(tmp_path / "b", {"media_player": "media_player.x"})
+    assert "live_feed" not in off["dashboard.en.yaml"]["views"][0]["cards"][0]

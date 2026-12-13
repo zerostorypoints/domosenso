@@ -95,6 +95,15 @@ plan is turned (`sound_turn: auto`): its longer side across, speakers near a sho
 on a long wall at the top. A host sets the boards'
 transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
 
+**Live feed (SPEC-084).** With the input `live_feed` (the live-sound relay's address, for example
+`http://screen.local:8124`) the deck loads the relay's browser client and, while the feed is live, the
+bars follow the newest frame of the board `spectrum_sensor` belongs to (the board's MAC is read from
+its device), a rise at once, a fall in 150 ms, and the deck leaves the map flag below off. The feed
+down or stale, or no fresh frame from that board, the bars come from Home Assistant as without it. If
+the client cannot be loaded (no relay installed) the deck logs once and stays on Home Assistant. The
+deck also hands the feed to the floor plan as its `frame_source`, boards keyed by their device id; a
+`frame_source` a host sets itself wins.
+
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
 the bars follow the newest frame with a slow fall. Every drawn bar glides to its new height (a rise in

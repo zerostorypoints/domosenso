@@ -62,6 +62,7 @@ inputs:
   # SPEC-067 Amendment 2: the area the screen stands in, for the Sound map view (that room as the
   # floorplan component's sound map); none by default: no view, no helpers. Needs the floorplan card.
   floorplan_area: {type: string, default: null, example: living_room}
+  live_feed: {type: string, default: null, example: "http://screen.local:8124"}   # SPEC-084: the live-sound relay's address; null keeps Home Assistant's data
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
   # A pale panel: the whole screen's saturation and contrast in % (a CSS filter on the deck); 100 is as drawn.

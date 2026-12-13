@@ -551,7 +551,7 @@ export class SoundMapView extends View {
     const m = d.soundMap;
     const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
     this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
-    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
+    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.feedBars = d.feedBars; this.dirty = true;
     const modes = m?.id === "modes";
     this.el.classList.toggle("modes", modes);
     if (!modes && this._modesHtml) { this._modesHtml = ""; this.$(".modes-panel").innerHTML = ""; }
@@ -570,7 +570,10 @@ export class SoundMapView extends View {
     const x = cv.getContext?.("2d"); if (!x) return;
     x.clearRect(0, 0, W, H);
     const now = performance.now(), dt = this.drawnAt ? now - this.drawnAt : 0; this.drawnAt = now;
-    const shown = this.smooth.step(this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum, dt);
+    const target = this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum;
+    // The live feed's rise is instant (SPEC-084); Home Assistant's data keeps its quick glide.
+    this.smooth.riseMs = this.feedBars?.() ? 0 : 60;
+    const shown = this.smooth.step(target, dt);
     if (!shown) return;
     // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
     const bands = shown.bands, top = shown.top, gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;

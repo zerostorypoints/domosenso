@@ -669,3 +669,116 @@ test("modes: a host's frame source reaches the floor plan, before or after it is
   assert.equal(q(early, ".sound_map .plan floorplan-card").frame_source, src);
   early.remove();
 });
+
+// ---- SPEC-084: the strip and the plan read the live feed ---------------------------------------------
+
+const MAC = "aa:bb:cc:dd:ee:01";
+const withDevices = (h) => ({ ...h, entities: { "sensor.spec": { device_id: "dev-front" } },
+  devices: { "dev-front": { connections: [["mac", MAC.toUpperCase()]] } } });
+function fakeFeed(state = "live") {
+  const feed = { state, frames: new Map(), reads: 0, subs: [],
+    latest(mac) { feed.reads++; return feed.frames.get(mac) ?? null; },
+    status() { return feed.state; },
+    subscribe(type, cb) { feed.subs.push({ type, cb }); return () => {}; },
+    onDecay() {}, close() {} };
+  return feed;
+}
+const bandsOf = (db) => ({ bands: Float32Array.from({ length: 31 }, () => db), ageMs: 10 });
+async function liveDeck(feed, over = {}, importer) {
+  definePlan();
+  const el = document.createElement("media-screen-deck");
+  el._importer = importer ?? (async () => ({ openLiveFeed: () => feed }));
+  el.setConfig({ ...SOUND_CFG, live_feed: "http://screen.local:8124" });
+  document.body.appendChild(el);
+  const h = () => withDevices(hass({ ...SOUND_HELPERS, ...over }));
+  el.hass = h();
+  await wait(60);
+  el.hass = h();
+  return el;
+}
+
+test("live feed: the strip's bars come from the feed's newest frame and the map flag stays off", async () => {
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
+  const el = await liveDeck(feed, { [MAP_FLAG]: st("off") });
+  const calls = []; el._hass.callService = (...a) => calls.push(a);
+  el.hass = el._hass;
+  const view = el._views.sound_map;
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())), Array(31).fill(-33));
+  assert.equal(view.feedBars(), true, "instant rise on the feed");
+  const before = feed.reads; view.spectrumAt(Date.now());
+  assert.equal(feed.reads - before, 1, "one reading of the feed per paint");
+  assert.equal(calls.filter((c) => c[1] === "turn_on").length, 0, "no map flag while live");
+  el.remove();
+});
+
+test("live feed: down, or no frame for the strip's board, the bars come from spectrum_sensor as today", async () => {
+  const feed = fakeFeed("down"); feed.frames.set(MAC, bandsOf(-33));
+  const el = await liveDeck(feed);
+  const view = el._views.sound_map;
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())).map(Math.round), Array(31).fill(45));
+  assert.equal(view.feedBars(), false);
+  feed.state = "live"; feed.frames.clear();
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())).map(Math.round), Array(31).fill(45), "latest() null: HA");
+  el.remove();
+});
+
+test("live feed: down, the map flag behaves as today (turned on while the map shows)", async () => {
+  const feed = fakeFeed("down");
+  const calls = [];
+  const el = await liveDeck(feed, { [MAP_FLAG]: st("off") });
+  el._hass.callService = (...a) => calls.push(a);
+  el._mapAt = 0; el._watchMap();
+  assert.ok(calls.some((c) => c[1] === "turn_on"));
+  el.remove();
+});
+
+test("live feed: a frame from a known MAC reaches the plan's source under the device's id, the DataView unchanged", async () => {
+  const feed = fakeFeed("live");
+  const el = await liveDeck(feed);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.ok(plan.frame_source, "the deck fills the plan's source");
+  const got = [];
+  plan.frame_source.subscribe(2, (grid, frames) => got.push([grid, frames]));
+  assert.equal(feed.subs[0].type, 2);
+  const dv = new DataView(new ArrayBuffer(4)), other = new DataView(new ArrayBuffer(4));
+  feed.subs[0].cb(7n, new Map([[MAC, dv], ["aa:bb:cc:dd:ee:99", other]]));
+  assert.equal(got.length, 1);
+  assert.equal(got[0][0], 7n);
+  assert.deepEqual([...got[0][1].keys()], ["dev-front"], "unknown boards dropped");
+  assert.equal(got[0][1].get("dev-front"), dv, "the same DataView");
+  el.remove();
+});
+
+test("live feed: an explicitly set frame_source wins", async () => {
+  const feed = fakeFeed("live");
+  const mine = { subscribe: () => () => {} };
+  const el = await liveDeck(feed);
+  el.frame_source = mine;
+  assert.equal(q(el, ".sound_map .plan floorplan-card").frame_source, mine);
+  el.remove();
+});
+
+test("live feed: a failed import leaves the deck on Home Assistant, logged once, nothing thrown", async () => {
+  const logs = []; const orig = console.warn; console.warn = (...a) => logs.push(a);
+  try {
+    const el = await liveDeck(null, {}, async () => { throw new Error("no relay"); });
+    await wait(20);
+    for (let i = 0; i < 3; i++) el.hass = withDevices(hass(SOUND_HELPERS));
+    assert.equal(logs.length, 1);
+    assert.deepEqual(Array.from(el._views.sound_map.spectrumAt(Date.now())).map(Math.round), Array(31).fill(45));
+    el.remove();
+  } finally { console.warn = orig; }
+});
+
+test("live feed: without live_feed nothing is imported", async () => {
+  definePlan();
+  let imported = 0;
+  const el = document.createElement("media-screen-deck");
+  el._importer = async () => { imported++; return {}; };
+  el.setConfig(SOUND_CFG);
+  document.body.appendChild(el);
+  el.hass = hass(SOUND_HELPERS);
+  await wait(30);
+  assert.equal(imported, 0);
+  el.remove();
+});

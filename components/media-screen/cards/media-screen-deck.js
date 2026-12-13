@@ -24,7 +24,7 @@ import { createT, language } from "./lib/i18n.js";
 import { geometry } from "./lib/classes.js";
 import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
-import { logoFor, sourceName } from "./lib/source.js";
+import { logoFor, sourceName, macOf, deviceIdOfMac } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
 import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
@@ -156,7 +156,33 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) this.swipe(dx < 0 ? 1 : -1);
     });
     this._built = true;
+    this._openFeed();
   }
+
+  // SPEC-084: the live feed from the relay (components do not import each other: the relay serves its
+  // own client). A failed import, say with no relay installed, leaves the deck on Home Assistant.
+  async _openFeed() {
+    const base = String(this._cfg.live_feed ?? "").replace(/\/+$/, "");
+    if (!base || this._feed !== undefined) return;
+    this._feed = null;
+    try {
+      const load = this._importer ?? ((url) => import(/* @vite-ignore */ url));
+      const feed = (await load(`${base}/client.js`)).openLiveFeed(base);
+      this._feed = feed;
+      this._ownSource = { subscribe: (type, cb) => feed.subscribe(type, (grid, frames) => {
+        // The feed keys boards by MAC, the floor plan by the HA device; a board Home Assistant does
+        // not know is dropped. The DataViews pass through as they are.
+        const byDevice = new Map();
+        for (const [mac, view] of frames) { const id = deviceIdOfMac(this._hass, mac); if (id) byDevice.set(id, view); }
+        if (byDevice.size) cb(grid, byDevice);
+      }) };
+      if (this._plan && !this._frameSource) this._plan.frame_source = this._ownSource;
+    } catch (err) {
+      console.warn("media-screen: live feed unavailable, using Home Assistant", err?.message ?? err);
+    }
+  }
+
+  _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
 
   // Dark, Light or Auto (by the sun), the same rule the now playing card follows (lib/scheme.js).
   _scheme() {
@@ -249,10 +275,13 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
    * the one place it plugs in: kept here and handed to the floor plan, now or when it is made. */
   set frame_source(source) {
     this._frameSource = source ?? null;
-    if (this._plan) this._plan.frame_source = this._frameSource;
+    if (this._plan) this._plan.frame_source = this._planSource();
   }
 
   get frame_source() { return this._frameSource ?? null; }
+
+  // An explicitly set source wins; else the live feed's, once it has opened.
+  _planSource() { return this._frameSource ?? this._ownSource ?? null; }
 
   // The home's decimal separator: Home Assistant's number format when it names one, else the language's.
   _decimal() {
@@ -271,7 +300,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       this._plan = document.createElement("floorplan-card");
       // The modes map's lead tone for the panel (SPEC-083), up to 10 a second from the card.
       this._plan.addEventListener("floorplan-modes", (e) => view.modes(e.detail, language(this._hass), this._decimal()));
-      if (this._frameSource) this._plan.frame_source = this._frameSource;
+      if (this._planSource()) this._plan.frame_source = this._planSource();
       view.holder.appendChild(this._plan);
     }
     if (key !== this._planKey) { this._planKey = key; this._plan.setConfig(config); }
@@ -307,13 +336,27 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       if (bands.length) { this._spec.feed(now, fed); this._liveBands.feed(now, fed); }
     }
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
+    const ha = live ? (t) => this._liveBands.bands(t) : (t) => this._spec.bands(t);
+    // SPEC-084: with the feed up and a fresh frame from the strip's board, the bars follow that frame
+    // (read once per paint); otherwise Home Assistant's data as before.
+    const mac = this._feed ? macOf(this._hass, c.spectrum_sensor) : null;
+    let fromFeed = false;
+    const spectrumAt = mac ? (t) => {
+      fromFeed = false;
+      if (this._feedStatus() !== "down") {
+        const f = this._feed.latest(mac);
+        if (f?.bands) { fromFeed = true; return Array.from(f.bands, (v) => (Number.isFinite(v) ? v : -127.5)); }
+      }
+      return ha(t);
+    } : live ? ha : null;
     return {
       stripDb: levelDb,
       // The figures only while the view shows: nobody reads them otherwise.
       levelFigures: this._current === "sound_map" ? levelFigures(this._rows5, this._samples, now, FIGURES_MS) : null,
       spectrum: this._spec.bands(now),
       // Live: the newest frame with a slow fall, asked again on every drawn frame; else the 10 s mean.
-      spectrumAt: live ? (t) => this._liveBands.bands(t) : (t) => this._spec.bands(t),
+      spectrumAt: spectrumAt ?? ((t) => this._spec.bands(t)),
+      feedBars: () => fromFeed,
       soundMap: { id, octave: this._value(`input_select.${p}_sound_octave`) },
     };
   }
@@ -384,7 +427,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   _watchMap() {
     const v = this._value(MAP_FLAG);
     if (v === undefined || v === "unavailable" || v === "unknown" || !this._hass.callService) return;
-    const want = this._current === "sound_map" && !document.hidden;
+    // The live feed carries the fast data itself: the flag stays off while it is live.
+    const want = this._current === "sound_map" && !document.hidden && this._feedStatus() !== "live";
     if (want && v !== "on" && Date.now() - (this._mapAt ?? 0) > 5000) {
       this._mapAt = Date.now(); this._mapOn = true;
       this._hass.callService("input_boolean", "turn_on", { entity_id: MAP_FLAG });
