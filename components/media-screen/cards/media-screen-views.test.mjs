@@ -170,13 +170,13 @@ test("the most active tones: thirds by band, fine by note and frequency; the lea
     { f: 31.5, third: 31.5, note: null, index: null, share: 0.12, lead: false }];
   const el = panel({ ...THIRDS, top }, "pl", ",");
   const rows = [...el.querySelectorAll(".active .row")];
-  assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["100 Hz", "63 Hz", "31,5 Hz"]);
-  assert.ok(rows[0].classList.contains("lead") && !rows[1].classList.contains("lead"));
-  assert.deepEqual(rows.map((r) => r.querySelector(".bar b").style.width), ["100%", "50%", "12%"]);
+  assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["31,5 Hz", "63 Hz", "100 Hz"]);
+  assert.ok(rows[2].classList.contains("lead") && !rows[1].classList.contains("lead"));
+  assert.deepEqual(rows.map((r) => r.querySelector(".bar b").style.width), ["12%", "50%", "100%"]);
   assert.equal(el.querySelector(".active .cap").textContent, "najaktywniejsze w ostatnich sekundach");
   const fine = panel({ ...FINE, top: [{ f: 97, third: 100, note: "G2", index: 14, share: 1, lead: true },
     { f: 57.25, third: 63, note: "A♯1", index: 6, share: 0.4, lead: false }] }, "en", ".");
-  assert.deepEqual([...fine.querySelectorAll(".active .lab")].map((l) => text(l)), ["G2 97.0 Hz", "A♯1 57.3 Hz"]);
+  assert.deepEqual([...fine.querySelectorAll(".active .lab")].map((l) => text(l)), ["A♯1 57.3 Hz", "G2 97.0 Hz"]);
   assert.equal(panel({ ...THIRDS, top: [] }, "en", ".").querySelector(".active"), null, "nothing played: no list");
 });
 
@@ -189,4 +189,21 @@ test("ticks are taller where their tone has been more active; a silent one keeps
   assert.ok(h[2] < h[1] && h[2] > h[0], JSON.stringify(h));
   assert.ok(h[0] >= 10 && h[0] <= 20, `stub ${h[0]}`);
   for (const r of el.querySelectorAll(".ticks rect")) assert.equal(Number(r.getAttribute("y")) + Number(r.getAttribute("height")), 100);
+});
+
+// The owner, 2026-12-13: the list always low to high; activity by the bar's length and colour; text
+// coming and going above it must not move it.
+test("the most active tones are listed low to high; each bar's colour deepens with its share", () => {
+  const top = [{ f: 100, third: 100, note: null, index: null, share: 1, lead: true },
+    { f: 31.5, third: 31.5, note: null, index: null, share: 0.12, lead: false },
+    { f: 63, third: 63, note: null, index: null, share: 0.5, lead: false }];
+  const el = panel({ ...THIRDS, top }, "en", ".");
+  const rows = [...el.querySelectorAll(".active .row")];
+  assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["31.5 Hz", "63 Hz", "100 Hz"]);
+  const mix = rows.map((r) => Number(r.querySelector(".bar b").style.getPropertyValue("--share")));
+  assert.ok(mix[0] < mix[1] && mix[1] < mix[2], JSON.stringify(mix));
+});
+
+test("the list sits above the axis whatever is said above it: it is laid out from the bottom", () => {
+  assert.match(viewStyle(1), /\.modes-panel \.active \{[^}]*margin-top: auto/);
 });

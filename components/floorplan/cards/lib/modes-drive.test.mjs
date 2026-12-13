@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBass, parseDecay, parseReverbBands, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ, mostActive } from "./modes-drive.js";
+import { parseBass, parseDecay, parseReverbBands, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ, mostActive, tickActivity } from "./modes-drive.js";
 import { roomModes } from "./modes.js";
 
 // A hand-made room: the drive and the fit read only the modes' f, decay, couple and atBoards, so the
@@ -488,4 +488,14 @@ test("mostActive: fine lists modes, thirds list thirds (never a mode they cannot
   // Below 5 % of the top an entry is not listed; a silent room lists nothing.
   assert.ok(mostActive(room, Float32Array.from([1, 0.01, 0, 0, 0, 0]), "fine").length === 1);
   assert.deepEqual(mostActive(room, new Float32Array(6), "fine"), []);
+});
+
+test("tickActivity: fine gives each mode its own; thirds give each mode its third's total, so a busy third stands tall", () => {
+  const room = makeRoom();
+  const act = Float32Array.from([0.02, 0.001, 0.3, 0.2, 0.05, 0.1]);
+  assert.deepEqual([...tickActivity(room, act, "fine")], [...act]);
+  const t = tickActivity(room, act, "thirds");
+  // 57 and 58 Hz share the 63 Hz third: both read 0.5.
+  assert.ok(Math.abs(t[2] - 0.5) < 1e-6 && Math.abs(t[3] - 0.5) < 1e-6);
+  assert.ok(Math.abs(t[5] - 0.1) < 1e-6);
 });

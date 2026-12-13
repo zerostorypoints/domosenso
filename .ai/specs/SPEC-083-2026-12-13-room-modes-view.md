@@ -125,11 +125,12 @@ speakers' wall on the left. Left, readable from 2–3 m:
   shortens; the decay marked "estimated" or "measured";
 - "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
 - the most active tones over the last seconds, at most 4 (Amendment 2): with the fine fit each mode
-  by note and frequency, with thirds only each third, each with a bar of its activity against the top's,
-  the lead's row in the accent;
+  by note and frequency, with thirds only each third, listed low to high, each with a bar whose length
+  and colour give its activity against the top's, the lead's row in the accent; the list sits just
+  above the axis, so lines that come and go above it never move it;
 - every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays and taller
-  the more active it has been (24 dB of activity under the most active spans the height), the lead in
-  the accent.
+  the more active it has been (24 dB of activity under the most active spans the height; with thirds
+  only, each tick its third's activity, as the list counts it), the lead in the accent.
 
 On the Ramka and Pocket the map is the same, without the panel (the floor plan's own legend names
 the lead tone).

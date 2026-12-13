@@ -156,12 +156,14 @@ export function viewStyle(g) {
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
-.modes-panel .active { margin-top: ${s(28)}px; }
+/* pinned above the axis: lines that come and go above (the quiet-lines sentence, the ringing) never move it */
+.modes-panel .active { margin-top: auto; margin-bottom: ${s(132)}px; }
 .modes-panel .active .cap { font-size: ${s(30)}px; color: var(--ink3); }
 .modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; font-size: ${s(36)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
 .modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
 .modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
-.modes-panel .active .bar b { display: block; height: 100%; background: var(--ink3); }
+.modes-panel .active .bar b { display: block; height: 100%;
+  background: color-mix(in srgb, var(--ink) calc(var(--share, 1) * 100%), color-mix(in srgb, var(--ink3) 55%, transparent)); }
 .modes-panel .active .row.lead { color: var(--ink); }
 .modes-panel .active .row.lead .bar b { background: var(--modes-lead, var(--tint, var(--ink))); }
 .modes-panel .hz { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
@@ -546,9 +548,12 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
     const row = (e) => {
       const lab = e.note ? `<span class="n">${esc(e.note)}</span> ${fixed(e.f, 1, decimal)} Hz` : `${thirdHz(e.third ?? e.f, decimal)} Hz`;
       const w = Math.round(Math.max(0, Math.min(1, e.share)) * 100);
-      return `<div class="row${e.lead ? " lead" : ""}"><span class="lab">${lab}</span><span class="bar"><b style="width: ${w}%"></b></span></div>`;
+      // Activity by the bar's length and its colour (faint to the ink as the share grows).
+      return `<div class="row${e.lead ? " lead" : ""}"><span class="lab">${lab}</span><span class="bar"><b style="width: ${w}%; --share: ${(w / 100).toFixed(2)}"></b></span></div>`;
     };
-    rows.push(`<div class="active"><div class="cap">${k("active")}</div>${top.map(row).join("")}</div>`);
+    // Low to high, always: the order is the axis's; which is most active the bars say.
+    const byF = [...top].sort((a, b) => a.f - b.f);
+    rows.push(`<div class="active"><div class="cap">${k("active")}</div>${byF.map(row).join("")}</div>`);
   }
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;

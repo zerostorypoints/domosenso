@@ -95,7 +95,7 @@ import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, 
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
-import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive } from "./lib/modes-drive.js";
+import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -3252,12 +3252,13 @@ ${STYLE}
      * from where it stands now (decay × (60 + 20·log10 amp) / 60, at least 0); `since` seconds since
      * the lead last moved (it is held: ModeDrive's HOLD_S). `top` the most active modes over the last
      * seconds (mostActive): modes with the fine fit, thirds without (`note`, `index` null); a tick's
-     * `active` its mode's activity.
+     * `active` its mode's activity (with thirds only its third's: tickActivity).
      */
     const detail = {
       lead: lead ? { f: lead.f, note, third, index: lead.i + 1, decay: lead.decay, decaySource: lead.decaySource,
         left: Math.max(0, (lead.decay * (60 + 20 * Math.log10(amp))) / 60), since: out.since } : null,
-      ticks: st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j], active: out.activity[j], index: m.i + 1 })),
+      ticks: ((act) => st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j], active: act[j], index: m.i + 1 })))(
+        tickActivity(st.room, out.activity, out.source)),
       top: mostActive(st.room, out.activity, out.source).map((e) => {
         const m = e.mode == null ? null : st.room.modes[e.mode];
         return { f: m ? m.f : THIRD_OCTAVE[e.third], third: THIRD_OCTAVE[e.third], note: m ? this._modesNote(m.f) : null,

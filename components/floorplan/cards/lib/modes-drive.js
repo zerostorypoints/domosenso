@@ -442,3 +442,17 @@ export function mostActive(room, activity, source) {
   if (!(top > 0)) return [];
   return entries.filter((e) => e.activity >= ACTIVE_FLOOR * top).slice(0, ACTIVE_MAX).map((e) => ({ ...e, share: e.activity / top }));
 }
+
+/**
+ * Each mode's activity for the panel's ticks: its own with the fine fit; with thirds only its third's
+ * total, as the list counts it (a third cannot tell its modes apart, and split among many modes a busy
+ * third would stand short while a lone low mode stood tall).
+ * @returns {Float32Array}
+ */
+export function tickActivity(room, activity, source) {
+  const modes = room.modes ?? [];
+  if (source === "fine") return Float32Array.from(modes, (_, j) => activity[j] || 0);
+  const per = new Map();
+  modes.forEach((m, j) => { const b = thirdOf(m.f); per.set(b, (per.get(b) ?? 0) + (activity[j] || 0)); });
+  return Float32Array.from(modes, (m) => per.get(thirdOf(m.f)));
+}
