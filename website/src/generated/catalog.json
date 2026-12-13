@@ -1278,9 +1278,9 @@
     },
     {
       "id": "plants",
-      "version": "0.7.0",
-      "sourceTag": "plants/0.7.0",
-      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.7.1",
+      "sourceTag": "plants/0.7.1",
+      "sourceCommit": "a38b4cee9f4bc1d294fda5c72ff65c569929722b",
       "summary": "Soil moisture, conductivity, light and temperature of houseplants from Mi Flora sensors",
       "requirements": [
         {
@@ -1374,8 +1374,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/plants",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/plants/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/a38b4cee9f4bc1d294fda5c72ff65c569929722b/components/plants",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/a38b4cee9f4bc1d294fda5c72ff65c569929722b/components/plants/UPGRADE.md"
     },
     {
       "id": "pocket",
