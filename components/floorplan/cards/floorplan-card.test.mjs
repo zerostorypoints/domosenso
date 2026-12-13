@@ -4495,6 +4495,10 @@ test("modes: with a fake FrameSource the event says source fine; without, thirds
   assert.deepEqual(Object.keys(last().lead).sort(), ["decay", "decaySource", "f", "index", "left", "note", "third"]);
   assert.equal(last().lead.decaySource, "estimated");
   assert.equal(last().ticks.length, [...card._modes.values()][0].room.modes.length);
+  // Each tick carries its tone's index (from 1, as lead.index): a host finds the lead by it, since two
+  // tones of a symmetric room can share one f.
+  assert.deepEqual(last().ticks.map((x) => x.index), last().ticks.map((_, j) => j + 1));
+  assert.equal(last().ticks[last().lead.index - 1].f, last().lead.f);
   assert.equal(last().poorFit, false);
   assert.match($(card, ".bar .legend .live").textContent, /bass around \d+ Hz/);
 

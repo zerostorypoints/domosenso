@@ -167,7 +167,7 @@ sound_modes_fmax: 250              # with modes: the highest mode computed, Hz (
   EDT) replace the estimated decays. The card fires
   `floorplan-modes` (bubbling, composed, at most 10 a second) with the lead tone (`f`, `note` with the
   fine fit else null, `third` in Hz, `index` from 1, `decay` and `decaySource`, `left`: seconds until
-  it is 60 dB down), every mode's `ticks` (`f`, `amp` 0–1), the `source` (`fine` or `thirds`),
+  it is 60 dB down), every mode's `ticks` (`f`, `amp` 0–1, `index` as the lead's), the `source` (`fine` or `thirds`),
   `poorFit` (the fit's residual above half the bins' energy) and `quietLines` (the look draws the
   lead's quiet lines). Under reduced motion it draws relief at most once a second.
 - With `area`, `context: true` also draws the floor's other rooms faded (outline and name only: no

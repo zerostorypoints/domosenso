@@ -9,6 +9,7 @@ import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
+import { toLch } from "./lib/harvest.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -135,10 +136,10 @@ export function viewStyle(g) {
 .modes-panel .ticks { display: block; width: 100%; height: ${s(56)}px; }
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
-.modes-panel .tick.lead { fill: var(--tint); opacity: 1; }
-.modes-panel .marks { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
-.modes-panel .marks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.modes-panel .marks span:first-child { transform: none; } .modes-panel .marks span:last-child { transform: translateX(-100%); }
+.modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
+.modes-panel .hz { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
+.modes-panel .hz span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.modes-panel .hz span:first-child { transform: none; } .modes-panel .hz span:last-child { transform: translateX(-100%); }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -419,6 +420,22 @@ export class VinylView extends View {
 const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as playing
 const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
 const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
+// A third's nominal centre: whole hertz, but 31,5 keeps its decimal (rounded it reads as a 32 Hz band).
+const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
+// The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
+const RING_MIN_S = 0.05;
+// The floor plan's quiet lines (modes-looks.js PALETTES' accent): the lead tick takes it when the
+// screen's tint is grey (no cover, a black-and-white cover, or the Black look), so it stands out
+// from the lit ticks drawn in --ink2 and matches the lines the panel names "orange".
+const QUIET_LINES = "#E07A3F";
+
+/** The lead tick's colour from the screen's palette: its tint when it has a colour, else the quiet
+ * lines' orange. Grey: OKLCH chroma under 0.02, harvest's own bar for a coloured cover part. */
+export function modesLead(colours) {
+  const tint = colours?.tint;
+  if (typeof tint !== "string" || !/^#[0-9a-f]{6}$/i.test(tint)) return QUIET_LINES;
+  return toLch(tint).C >= 0.02 ? tint : QUIET_LINES;
+}
 const ordinal = (lang, n) => tr({ language: lang }, `card.views.soundmap.modes.ordinal.${new Intl.PluralRules(lang, { type: "ordinal" }).select(n)}`);
 
 /** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
@@ -432,12 +449,12 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
   const fine = !!lead && detail.source === "fine" && !!lead.note;
   const rows = [];
   if (!lead) rows.push(`<div class="note calm">${k("quiet")}</div>`);
-  else if (!fine) rows.push(`<div class="note third">${k("third", { f: Math.round(lead.third ?? lead.f) })}</div>`);
+  else if (!fine) rows.push(`<div class="note third">${k("third", { f: thirdHz(lead.third ?? lead.f, decimal) })}</div>`);
   else {
     rows.push(`<div class="note">${esc(lead.note)}</div>`, `<div class="freq">${fixed(lead.f, 1, decimal)} Hz</div>`,
       `<div class="index">${k("index", { n: lead.index, ord: ordinal(lang, lead.index) })}</div>`);
   }
-  if (lead && Number.isFinite(lead.left) && Number.isFinite(lead.decay)) {
+  if (lead && Number.isFinite(lead.left) && lead.left > RING_MIN_S && Number.isFinite(lead.decay)) {
     const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
     rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
       + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
@@ -447,12 +464,13 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;
   const ticks = (detail?.ticks ?? []).filter((m) => Number.isFinite(m.f)).map((m) => {
-    const cls = lead && m.f === lead.f ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
+    // By index, not f: two tones of a symmetric room can share one frequency.
+    const cls = lead && m.index === lead.index ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
     return `<rect class="${cls}" x="${at(m.f)}" y="0" width="4" height="100"></rect>`;
   }).join("");
   const marks = [20, 50, 100, fmax].filter((f, i, all) => f <= fmax && all.indexOf(f) === i)
     .map((f) => `<span style="left: ${at(f) / 10}%">${f} Hz</span>`).join("");
-  rows.push(`<div class="axis"><svg class="ticks" viewBox="0 0 ${TICK_W + 4} 100" preserveAspectRatio="none">${ticks}</svg><div class="marks">${marks}</div></div>`);
+  rows.push(`<div class="axis"><svg class="ticks" viewBox="0 0 ${TICK_W + 4} 100" preserveAspectRatio="none">${ticks}</svg><div class="hz">${marks}</div></div>`);
   return rows.join("");
 }
 

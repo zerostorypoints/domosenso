@@ -28,7 +28,7 @@ import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -154,6 +154,8 @@ ${viewStyle(g)}</style>
     const s = this._root.style;
     for (const k of COLOURS) if (colours[k] && s.getPropertyValue(`--${k}`) !== colours[k]) s.setProperty(`--${k}`, colours[k]);
     s.setProperty("--fill-alpha", String(colours.fillAlpha ?? 0.14));
+    const lead = modesLead(colours);
+    if (s.getPropertyValue("--modes-lead") !== lead) s.setProperty("--modes-lead", lead);
     this._root.classList.toggle("with-grain", this._value(`input_boolean.${p}_grain`) === "on");
     const margin = this._num(`input_number.${p}_cover_margin`);
     if (margin !== null) s.setProperty("--inset", `${Math.round(margin * this._geo.height / 720)}px`);

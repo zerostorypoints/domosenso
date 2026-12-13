@@ -3,9 +3,10 @@
 import "./testing/dom-env.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { modesPanel } from "./media-screen-views.js";
+import { modesPanel, modesLead, viewStyle } from "./media-screen-views.js";
 
-const TICKS = [{ f: 20, amp: 0 }, { f: 34.3, amp: 0.2 }, { f: 97, amp: 0.4 }, { f: 120, amp: 0.001 }, { f: 250, amp: 0 }];
+const TICKS = [{ f: 20, amp: 0, index: 1 }, { f: 34.3, amp: 0.2, index: 5 }, { f: 97, amp: 0.4, index: 14 },
+  { f: 120, amp: 0.001, index: 18 }, { f: 250, amp: 0, index: 40 }];
 const FINE = { lead: { f: 97, note: "G2", third: 100, index: 14, decay: 0.8, decaySource: "estimated", left: 0.62 },
   ticks: TICKS, source: "fine", poorFit: false, quietLines: true };
 const THIRDS = { lead: { f: 97, note: null, third: 100, index: 14, decay: 0.8, decaySource: "measured", left: 0.62 },
@@ -86,7 +87,7 @@ test("the ringing line shortens with the time left", () => {
   const w = (left) => panel({ ...FINE, lead: { ...FINE.lead, left } }, "en", ".").querySelector(".ring .bar b").style.width;
   assert.equal(w(0.8), "100%");
   assert.equal(w(0.4), "50%");
-  assert.equal(w(0), "0%");
+  assert.equal(w(0.06), "8%");
 });
 
 test("a quiet room (lead null): a calm line, the ticks unlit, never NaN", () => {
@@ -100,4 +101,56 @@ test("a quiet room (lead null): a calm line, the ticks unlit, never NaN", () => 
 
 test("water draws no quiet lines: the panel does not mention them", () => {
   assert.equal(panel({ ...FINE, quietLines: false }, "en", ".").querySelector(".lines"), null);
+});
+
+// ---- Task 7 review ------------------------------------------------------------------------------
+
+test("thirds' quiet lines in Polish take the genitive: 'tego basu prawie nie słychać'", () => {
+  assert.equal(panel(THIRDS, "pl", ",").querySelector(".lines").textContent,
+    "na pomarańczowych liniach tego basu prawie nie słychać");
+  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "auf den orangen Linien ist dieser Bass kaum zu hören");
+  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "on the orange lines this bass is nearly silent");
+});
+
+test("the lead tick is found by the mode's index: a degenerate room with two tones at one f lights one", () => {
+  const ticks = [{ f: 40, amp: 0.3, index: 2 }, { f: 50, amp: 0.5, index: 3 }, { f: 50, amp: 0.5, index: 4 }];
+  const el = panel({ ...FINE, lead: { ...FINE.lead, f: 50, index: 4 }, ticks }, "en", ".");
+  const all = [...el.querySelectorAll(".ticks .tick")];
+  assert.equal(el.querySelectorAll(".ticks .tick.lead").length, 1);
+  assert.ok(all[2].classList.contains("lead"), "the fourth tone, not the third at the same f");
+  assert.ok(all[1].classList.contains("on") && !all[1].classList.contains("lead"));
+});
+
+test("the third under 40 Hz keeps its decimal when it is not whole: 31,5, not 32", () => {
+  const at = (third, lang = "pl", dec = ",") => panel({ ...THIRDS, lead: { ...THIRDS.lead, f: third, third } }, lang, dec)
+    .querySelector(".note").textContent;
+  assert.equal(at(31.5), "bas około 31,5 Hz");
+  assert.equal(at(31.5, "en", "."), "bass around 31.5 Hz");
+  assert.equal(at(25), "bas około 25 Hz");
+  assert.equal(at(63), "bas około 63 Hz");
+  assert.equal(at(100), "bas około 100 Hz");
+});
+
+test("no ringing line once 0.05 s or less is left", () => {
+  const ring = (left) => panel({ ...FINE, lead: { ...FINE.lead, left } }, "en", ".").querySelector(".ring");
+  assert.equal(ring(0.05), null);
+  assert.equal(ring(0), null);
+  assert.ok(ring(0.06));
+});
+
+test("the panel's frequency marks have their own class, not the strip's .marks", () => {
+  const el = panel(FINE, "en", ".", 250);
+  assert.equal(el.querySelector(".marks"), null);
+  assert.deepEqual([...el.querySelectorAll(".hz span")].map((x) => x.textContent), ["20 Hz", "50 Hz", "100 Hz", "250 Hz"]);
+  const css = viewStyle({ width: 1920, height: 720 });
+  assert.doesNotMatch(css, /\.modes-panel \.marks/);
+  assert.match(css, /\.modes-panel \.hz/);
+});
+
+test("the lead tick's colour: the cover's tint when it has one, else the quiet lines' orange", () => {
+  assert.equal(modesLead({ tint: "#ff8800" }), "#ff8800");
+  assert.equal(modesLead({ tint: "#2a7fd4" }), "#2a7fd4");
+  for (const grey of ["#d0d0d0", "#bdbdbd", "#3a3a3a", undefined]) assert.equal(modesLead({ tint: grey }), "#E07A3F", String(grey));
+  assert.equal(modesLead(null), "#E07A3F");
+  assert.match(viewStyle({ width: 1920, height: 720 }), /\.tick\.lead \{ fill: var\(--modes-lead, var\(--tint, var\(--ink\)\)\)/);
 });

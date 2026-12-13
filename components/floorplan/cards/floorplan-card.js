@@ -3206,16 +3206,17 @@ ${STYLE}
     this._modesEventAt = now;
     /**
      * @type {{lead: {f: number, note: string|null, third: number, index: number, decay: number,
-     *   decaySource: "estimated"|"measured", left: number} | null, ticks: {f: number, amp: number}[],
+     *   decaySource: "estimated"|"measured", left: number} | null, ticks: {f: number, amp: number, index: number}[],
      *   source: "fine"|"thirds", poorFit: boolean, quietLines: boolean}}
-     * `lead` null while the room is quiet; `index` the room's nth tone from 1; `third` the nominal
+     * `lead` null while the room is quiet; `index` the room's nth tone from 1, on the ticks too (two
+     * tones of a symmetric room can share one f, so a host matches the lead by index); `third` the nominal
      * centre (Hz) of the third that holds it; `left` seconds until the lead is 60 dB down at its decay
      * from where it stands now (decay × (60 + 20·log10 amp) / 60, at least 0).
      */
     const detail = {
       lead: lead ? { f: lead.f, note, third, index: lead.i + 1, decay: lead.decay, decaySource: lead.decaySource,
         left: Math.max(0, (lead.decay * (60 + 20 * Math.log10(amp))) / 60) } : null,
-      ticks: st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j] })),
+      ticks: st.room.modes.map((m, j) => ({ f: m.f, amp: out.amp[j], index: m.i + 1 })),
       source: out.source,
       poorFit: !!fit && fit.residual > MODES_POOR_FIT,
       quietLines: !!lead && look !== "water" && !!raster.lines,
