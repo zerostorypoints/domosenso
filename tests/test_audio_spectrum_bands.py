@@ -77,3 +77,26 @@ def test_bass_frame(tmp_path):
         for i in range(170):
             assert f["mag"][i] == raw[29 + i] / 2
             assert abs(f["phase"][i] - int.from_bytes(raw[199 + i:200 + i], "little", signed=True) * 2 * math.pi / 256) < 1e-12
+
+
+@pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
+def test_decay_fit(tmp_path):
+    # Type 3, blind decay (SPEC-082 Amendment 3); also writes the shared type 3 vectors that the
+    # browser parser decodes.
+    vectors = FIXTURES.parent / "live_frame" / "vectors_type3.json"
+    _build_and_run(tmp_path, FIXTURES / "test_decay_fit.cpp", [vectors])
+    frames = json.loads(vectors.read_text())
+    assert len(frames) == 3
+    for f in frames:
+        raw = bytes.fromhex(f["hex"])
+        assert len(raw) == 35 and raw[:4] == b"DS\x01\x03"
+        assert int.from_bytes(raw[5:7], "little") == f["seq"]
+        assert int.from_bytes(raw[7:15], "little", signed=True) == f["grid"]
+        assert raw[19] == f["kind"] and raw[20] == f["index"]
+        assert int.from_bytes(raw[21:29], "little") == f["start_tsf_us"]
+        assert int.from_bytes(raw[29:31], "little") == f["edt_ms"]
+        assert int.from_bytes(raw[31:33], "little") == f["t20_ms"]
+        assert abs(raw[33] / 255 - f["r2"]) < 1e-12
+        assert raw[34] == f["range_db"]
+    assert [f["kind"] for f in frames] == [0, 0, 1]
+    assert frames[1]["t20_ms"] == 0 and frames[1]["grid"] == -1 and frames[1]["start_tsf_us"] == 0

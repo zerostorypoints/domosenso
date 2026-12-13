@@ -129,6 +129,14 @@ audio_spectrum:
   live_gateway: ${live_gateway}
   live_frames_sent:
     name: Live frames sent
+  # Blind decay (SPEC-082 Amendment 3, type 3): when the music lets go, the board fits each
+  # octave's fall (EDT, T20). Reverberation is the median T20 of the last 20 at 500 Hz and 1 kHz,
+  # at most once a minute; Reverberation bands the same per octave, as JSON. With a gateway each
+  # decay also goes out as a type 3 frame.
+  reverberation:
+    name: Reverberation
+  reverberation_bands:
+    name: Reverberation bands
 
 switch:
   # Turns the fast readings on. Off after a boot, and off by itself after an hour, so a forgotten

@@ -1,0 +1,529 @@
+// Host test of type 3, blind decay (SPEC-082 Amendment 3): the octave envelopes, the event rule,
+// the EDT/T20 fit, the per-bin variant, the background, the Home Assistant statistics and the
+// frame. With a path argument it also writes the shared type 3 vectors the browser parser decodes.
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "decay_fit.h"
+#include "decay_frame.h"
+#include "decimator.h"
+#include "live_frame.h"
+
+using namespace audio_spectrum;
+
+static int failures = 0;
+#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); failures++; } } while (0)
+
+static bool within(double got, double want, double rel) { return std::fabs(got - want) <= rel * std::fabs(want); }
+
+// ---- the envelope script: levels in dB per 10 ms frame, fed to push_envelope ------------------
+
+struct Script {
+  std::vector<float> db;
+  void hold(float level, double seconds) {
+    for (int i = 0, n = (int) std::lround(seconds * 100.0); i < n; i++) db.push_back(level);
+  }
+  // From `from` down at 60 dB per t60 seconds until `floor`, which it then stays at for `after` s.
+  void decay(float from, double t60, float floor, double after) {
+    for (int i = 1;; i++) {
+      const float v = from - (float) (60.0 * (i * 0.01) / t60);
+      if (v <= floor) break;
+      db.push_back(v);
+    }
+    hold(floor, after);
+  }
+};
+
+static const int64_t T0 = 1000000000000LL;  // a TSF µs value as a board sees it
+
+static std::vector<DecayEvent> run_script(DecayDetector &d, int band, const Script &s, float noise_db, unsigned seed) {
+  std::mt19937 rng(seed);
+  std::normal_distribution<float> n(0.0f, noise_db);
+  std::vector<DecayEvent> out;
+  for (size_t i = 0; i < s.db.size(); i++) {
+    d.push_envelope(band, s.db[i] + (noise_db > 0 ? n(rng) : 0.0f), T0 + (int64_t) i * 10000);
+    DecayEvent e;
+    while (d.take(e)) out.push_back(e);
+  }
+  return out;
+}
+
+// Quiet lead-in (the background), a held level, the decay to the background, quiet after.
+static Script note(float level, double hold_s, double t60, float background) {
+  Script s;
+  s.hold(background, 2.0);
+  s.hold(level, hold_s);
+  s.decay(level, t60, background, 1.0);
+  return s;
+}
+
+static void test_t60_table() {
+  for (int band : {4, 5}) {
+    for (double t60 : {0.25, 0.5, 1.0, 1.5}) {
+      DecayDetector d;
+      const Script s = note(-10.0f, 0.5, t60, -70.0f);
+      const auto ev = run_script(d, band, s, 0.3f, (unsigned) (t60 * 1000) + band);
+      CHECK(ev.size() == 1);
+      if (ev.empty()) continue;
+      const DecayEvent &e = ev[0];
+      std::printf("  octave %d T60 %.2f: T20 %.3f EDT %.3f r2 %.3f range %.1f\n", band, t60, e.t20, e.edt, e.r2,
+                  e.range_db);
+      CHECK(e.kind == DECAY_KIND_OCTAVE && e.band_or_bin == band);
+      CHECK(within(e.t20, t60, 0.05));
+      CHECK(within(e.edt, t60, 0.10));
+      CHECK(e.r2 >= 0.9f);
+      CHECK(e.range_db >= 25.0f && e.range_db <= 61.0f);
+      // The fall starts at the end of the hold (frame 249 ends it: 2 s lead-in + 0.5 s), where the
+      // EDT line leaves the hold's level: within a frame or two with 0.3 dB of noise.
+      const int64_t want = T0 + 249 * 10000;
+      CHECK(std::llabs(e.start_tsf - want) <= 20000);
+    }
+  }
+}
+
+static void test_second_note_rejected() {
+  // A louder note comes in when the fall is at -12 dB: the fall ends short of 20 dB.
+  {
+    DecayDetector d;
+    Script s;
+    s.hold(-70, 2.0);
+    s.hold(-10, 0.5);
+    for (int i = 1; i <= 10; i++) s.db.push_back(-10.0f - 1.2f * i);  // T60 0.5 s, to -22 dBFS
+    s.hold(-5, 0.2);
+    const auto ev = run_script(d, 5, s, 0.3f, 7);
+    CHECK(ev.empty());
+    CHECK(d.rejects(DecayReject::RANGE) >= 1);
+  }
+  // A note holds the fall at -12 dB for 150 ms, then it falls on: the slope bends.
+  {
+    DecayDetector d;
+    Script s;
+    s.hold(-70, 2.0);
+    s.hold(-10, 0.5);
+    for (int i = 1; i <= 10; i++) s.db.push_back(-10.0f - 1.2f * i);
+    s.hold(-22, 0.15);
+    s.decay(-22, 0.5, -70, 1.0);
+    const auto ev = run_script(d, 5, s, 0.3f, 8);
+    CHECK(ev.empty());
+    CHECK(d.rejects(DecayReject::BEND) + d.rejects(DecayReject::R2) >= 1);
+  }
+}
+
+static void test_hold() {
+  {
+    DecayDetector d;
+    const auto ev = run_script(d, 5, note(-10, 0.25, 0.5, -70), 0.3f, 11);
+    CHECK(ev.empty());  // held 250 ms: no event
+  }
+  {
+    DecayDetector d;
+    const auto ev = run_script(d, 5, note(-10, 0.32, 0.5, -70), 0.3f, 12);
+    CHECK(ev.size() == 1);  // 320 ms: an event
+  }
+}
+
+static void test_background_floor() {
+  // Held 25 dB over the background: the fall reaches the background + 10 dB after 15 dB.
+  {
+    DecayDetector d;
+    const auto ev = run_script(d, 5, note(-10, 0.5, 0.5, -35), 0.3f, 13);
+    CHECK(ev.empty());
+    CHECK(d.rejects(DecayReject::RANGE) >= 1);
+  }
+  // 38 dB over it: 28 dB of fall above the floor, an event with T20.
+  {
+    DecayDetector d;
+    const auto ev = run_script(d, 5, note(-10, 0.5, 0.5, -48), 0.3f, 14);
+    CHECK(ev.size() == 1);
+    if (!ev.empty()) {
+      CHECK(ev[0].t20 > 0.0f);
+      CHECK(ev[0].range_db >= 25.0f && ev[0].range_db <= 29.0f);
+    }
+  }
+  // 32 dB over it: 22 dB, an event without T20 (the range does not allow -25 dB).
+  {
+    DecayDetector d;
+    const auto ev = run_script(d, 5, note(-10, 0.5, 0.5, -42), 0.0f, 15);
+    CHECK(ev.size() == 1);
+    if (!ev.empty()) {
+      CHECK(ev[0].t20 == 0.0f);
+      CHECK(within(ev[0].edt, 0.5, 0.05));
+    }
+  }
+  // No background yet (no full second seen): no event.
+  {
+    DecayDetector d;
+    Script s;
+    s.hold(-10, 0.5);
+    s.decay(-10, 0.5, -70, 1.0);
+    const auto ev = run_script(d, 5, s, 0.0f, 16);
+    CHECK(ev.empty());
+  }
+}
+
+static void test_background_estimate() {
+  // Steady: the level itself.
+  {
+    BandBackground b;
+    CHECK(std::isnan(b.l90()));
+    for (int i = 0; i < 99; i++) b.push(-40.0f);
+    CHECK(std::isnan(b.l90()));  // not yet a full second
+    b.push(-40.0f);
+    CHECK(std::fabs(b.l90() + 40.0f) < 1e-4f);
+  }
+  // Music 80 % of the frames, quiet gaps 20 %: the quiet level, as L90 of the 10 ms envelope.
+  {
+    BandBackground b;
+    std::mt19937 rng(3);
+    std::uniform_real_distribution<float> u(0.0f, 1.0f);
+    for (int i = 0; i < 6000; i++) b.push(u(rng) < 0.2f ? -50.0f + u(rng) : -20.0f + 6.0f * u(rng));
+    CHECK(b.l90() < -48.5f && b.l90() > -50.5f);
+  }
+  // Only the last 60 s count: after a minute at -30 the old -60 is gone.
+  {
+    BandBackground b;
+    for (int i = 0; i < 6000; i++) b.push(-60.0f);
+    for (int i = 0; i < 6000; i++) b.push(-30.0f);
+    CHECK(std::fabs(b.l90() + 30.0f) < 1e-4f);
+  }
+  // Task 3c sets the background from its levels; NaN hands back to the band's own estimate.
+  {
+    DecayDetector d;
+    for (int i = 0; i < 200; i++) d.push_envelope(5, -70.0f, i * 10000);
+    CHECK(std::fabs(d.background(5) + 70.0f) < 1e-4f);
+    d.set_background(5, -36.0f);
+    CHECK(d.background(5) == -36.0f);
+    Script s;
+    s.hold(-10, 0.5);
+    s.decay(-10, 0.5, -70, 1.0);
+    const auto ev = run_script(d, 5, s, 0.0f, 17);
+    CHECK(ev.empty());  // the floor is -26 dB: 16 dB of fall
+    d.set_background(5, NAN);
+    CHECK(std::fabs(d.background(5) + 70.0f) < 1e-4f);
+  }
+}
+
+// ---- the whole chain: audio through the octave envelopes into the detector ---------------------
+
+// A tone at f held, then decaying with t60; white noise under it at noise_dbfs. Through the
+// decimator for the low octaves, as the worker does. Returns the events of `band`.
+static std::vector<DecayEvent> chain(double f, double t60, int band, double *seconds_per_hop = nullptr) {
+  OctaveEnvelopes env;
+  Decimator8 dec;
+  DecayDetector d;
+  std::mt19937 rng(21);
+  std::normal_distribution<double> noise(0.0, 32768.0 * std::pow(10.0, -66.0 / 20.0));
+  const double fs = 48000.0;
+  const double amp = 32768.0 * std::pow(10.0, -10.0 / 20.0);
+  const int64_t lead = (int64_t) (2.0 * fs), held = (int64_t) (0.6 * fs), total = lead + held + (int64_t) (3.0 * fs);
+  std::vector<DecayEvent> out;
+  std::vector<int16_t> buf(2048);
+  std::vector<float> dec_out(2048 / 8 + 1);
+  double busy = 0;
+  int hops = 0;
+  for (int64_t start = 0; start < total; start += 2048) {
+    for (int i = 0; i < 2048; i++) {
+      const int64_t k = start + i;
+      double a = 0;
+      if (k >= lead) {
+        const double t = (double) (k - lead - held) / fs;
+        a = amp * (t <= 0 ? 1.0 : std::pow(10.0, -3.0 * t / t60));
+      }
+      const double v = a * std::sin(2.0 * M_PI * f * (double) k / fs) + noise(rng);
+      buf[i] = (int16_t) std::lround(std::fmax(-32768.0, std::fmin(32767.0, v)));
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    size_t n = 0;
+    dec.push(buf.data(), buf.size(), dec_out.data(), n);
+    auto sink = [&](int b, float db, int64_t end_index) {
+      d.push_envelope(b, db, T0 + (int64_t) std::llround((double) end_index * 1e6 / fs));
+    };
+    env.push48(buf.data(), buf.size(), sink);
+    env.push6(dec_out.data(), n, sink);
+    DecayEvent e;
+    while (d.take(e))
+      if (e.band_or_bin == band) out.push_back(e);
+    busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
+    hops++;
+  }
+  if (seconds_per_hop != nullptr) *seconds_per_hop = busy / hops;
+  return out;
+}
+
+static void test_chain() {
+  struct Case { double f, t60; int band; };
+  for (const Case c : {Case{1000.0, 0.5, 5}, Case{1000.0, 1.0, 5}, Case{500.0, 0.25, 4}, Case{500.0, 1.5, 4},
+                       Case{62.5, 1.0, 1}, Case{125.0, 0.5, 2}}) {
+    const auto ev = chain(c.f, c.t60, c.band);
+    CHECK(ev.size() == 1);
+    if (ev.empty()) continue;
+    std::printf("  chain %.1f Hz T60 %.2f: octave %d T20 %.3f EDT %.3f r2 %.3f range %.1f\n", c.f, c.t60, c.band,
+                ev[0].t20, ev[0].edt, ev[0].r2, ev[0].range_db);
+    CHECK(within(ev[0].t20, c.t60, 0.05));
+  }
+  // The octave filters at their centres: a steady tone reads its own RMS (sine: peak - 3 dB).
+  float last[DECAY_OCTAVES];
+  for (int j = 0; j < DECAY_OCTAVES; j++) {
+    const double f = decay_octave_hz(j);
+    std::vector<int16_t> buf(48000);
+    for (size_t k = 0; k < buf.size(); k++)
+      buf[k] = (int16_t) std::lround(3276.8 * std::sin(2.0 * M_PI * f * (double) k / 48000.0));  // -20 dBFS peak
+    std::vector<float> dec_out(48000 / 8 + 1);
+    size_t n = 0;
+    Decimator8 d8;
+    d8.push(buf.data(), buf.size(), dec_out.data(), n);
+    // The power mean of the second half: a 10 ms frame holds less than a period of the lowest
+    // octaves, so a single frame ripples.
+    double sum = 0;
+    int count = 0;
+    auto sink = [&](int b, float db, int64_t end_index) {
+      if (b == j && end_index >= 24000) {
+        sum += std::pow(10.0, db / 10.0);
+        count++;
+      }
+    };
+    OctaveEnvelopes e2;
+    e2.push48(buf.data(), buf.size(), sink);
+    e2.push6(dec_out.data(), n, sink);
+    const float got = count > 0 ? (float) (10.0 * std::log10(sum / count)) : NAN;
+    last[j] = got;
+    CHECK(std::fabs(got - (-23.01f)) < 0.3f);
+  }
+  std::printf("  octave levels of a -20 dBFS sine at each centre:");
+  for (int j = 0; j < DECAY_OCTAVES; j++) std::printf(" %.2f", last[j]);
+  std::printf("\n");
+  double per_hop = 0;
+  chain(1000.0, 0.5, 5, &per_hop);
+  std::printf("  cost per hop (2048 samples: decimator, 9 octave envelopes, detector): %.1f us\n", per_hop * 1e6);
+}
+
+// ---- type-2 bins -------------------------------------------------------------------------------
+
+static void test_bins() {
+  const double frame_s = 512.0 / 6000.0;
+  auto run = [&](double db_per_frame, int bin, std::vector<DecayEvent> &out) {
+    BinDecayDetector d;
+    float level[BASS_BINS];
+    float peak = -10.0f;
+    for (int f = 0; f < 40; f++) {
+      for (size_t i = 0; i < BASS_BINS; i++) level[i] = -90.0f + 0.01f * (float) i;
+      if (f >= 8) peak = std::fmax(-95.0f, peak - (f >= 14 ? (float) db_per_frame : 0.0f));
+      if (f >= 8) level[bin - 1] = peak;
+      if (f >= 8) level[bin - 2] = peak - 12.0f;  // the Hann main lobe's neighbours, under the peak
+      if (f >= 8) level[bin] = peak - 12.0f;
+      d.push_frame(level, T0 + (int64_t) std::llround(f * frame_s * 1e6));
+      DecayEvent e;
+      while (d.take(e)) out.push_back(e);
+    }
+  };
+  {
+    std::vector<DecayEvent> ev;
+    run(60.0 * frame_s / 1.0, 40, ev);  // T60 1.0 s: 5.1 dB a frame, 20 dB over 4 frames
+    CHECK(ev.size() == 1);
+    if (!ev.empty()) {
+      std::printf("  bin 40 T60 1.00: T20 %.3f EDT %.3f r2 %.3f range %.1f\n", ev[0].t20, ev[0].edt, ev[0].r2,
+                  ev[0].range_db);
+      CHECK(ev[0].kind == DECAY_KIND_BIN && ev[0].band_or_bin == 40);
+      CHECK(within(ev[0].t20, 1.0, 0.05));
+      CHECK(std::llabs(ev[0].start_tsf - (T0 + (int64_t) std::llround(13 * frame_s * 1e6))) <= 2);
+    }
+  }
+  {
+    std::vector<DecayEvent> ev;
+    run(12.0, 100, ev);  // 24 dB in two frames: too fast to be a decay the window can show
+    CHECK(ev.empty());
+  }
+  {
+    // Every bin falls at once (the music stops): at most BIN_EVENTS_PER_FRAME events, the loudest.
+    BinDecayDetector d;
+    float level[BASS_BINS];
+    std::vector<DecayEvent> ev;
+    for (int f = 0; f < 40; f++) {
+      const float drop = f >= 10 ? 5.0f * (float) (f - 9) : 0.0f;
+      for (size_t i = 0; i < BASS_BINS; i++) {
+        // Peaks every 4th bin, louder with i.
+        const float base = (i % 4 == 0) ? -20.0f + 0.05f * (float) i : -40.0f;
+        level[i] = std::fmax(-120.0f, base - drop);
+      }
+      d.push_frame(level, T0 + f * 85333);
+      DecayEvent e;
+      while (d.take(e)) ev.push_back(e);
+    }
+    CHECK(!ev.empty() && ev.size() <= BIN_EVENTS_PER_FRAME);
+    for (const DecayEvent &e : ev) CHECK(e.band_or_bin >= 140);  // the loudest peaks
+  }
+}
+
+// ---- fit edge cases ------------------------------------------------------------------------------
+
+static void test_fit() {
+  std::vector<float> rel;
+  for (int i = 0; i < 60; i++) rel.push_back(-120.0f * 0.01f * i);  // T60 0.5 s, to -70.8 dB
+  DecayFit f = fit_decay(rel.data(), (int) rel.size(), 0.01f, 3);
+  CHECK(f.why == DecayReject::NONE);
+  CHECK(within(f.t20, 0.5, 1e-4) && within(f.edt, 0.5, 1e-4) && f.r2 > 0.9999f);
+  f = fit_decay(rel.data(), 15, 0.01f, 3);  // to -16.8 dB
+  CHECK(f.why == DecayReject::RANGE);
+  std::vector<float> up(30, 0.0f);
+  for (int i = 0; i < 30; i++) up[i] = (i < 2) ? 0.0f : -30.0f + 0.1f * i;  // a step down, then rising
+  f = fit_decay(up.data(), 30, 0.01f, 3);
+  CHECK(f.why != DecayReject::NONE);
+  // Two slopes (a quieter note sustains under the fall): straight enough for r2, bent halves.
+  std::vector<float> bent;
+  for (int i = 0; i < 13; i++) bent.push_back(-1.2f * i);
+  for (int i = 1; i < 60; i++) bent.push_back(-14.4f - 0.5f * i);
+  f = fit_decay(bent.data(), (int) bent.size(), 0.01f, 3);
+  std::printf("  two slopes: r2 %.3f\n", f.r2);
+  CHECK(f.r2 >= 0.9f);
+  CHECK(f.why == DecayReject::BEND);
+}
+
+// ---- Home Assistant statistics ------------------------------------------------------------------
+
+static void test_reverb_stats() {
+  ReverbStats s;
+  CHECK(std::isnan(s.reverberation()));
+  char json[256];
+  size_t n = s.format_bands(json, sizeof(json));
+  CHECK(n > 0 && std::string(json).find("\"500\":[null,null,0]") != std::string::npos);
+  auto ev = [](int band, float t20, float edt) {
+    DecayEvent e;
+    e.band_or_bin = (int16_t) band;
+    e.t20 = t20;
+    e.edt = edt;
+    return e;
+  };
+  // 25 events at 500 Hz and 1 kHz: the last 20 count (0.40 ... 0.59 after 5 older 2.0 s).
+  for (int i = 0; i < 5; i++) s.add(ev(4, 2.0f, 2.0f));
+  for (int i = 0; i < 20; i++) s.add(ev(i % 2 ? 4 : 5, 0.40f + 0.01f * i, 0.3f));
+  s.add(ev(2, 9.0f, 9.0f));      // another octave: not in the sensor
+  s.add(ev(5, 0.0f, 0.8f));      // no T20: not in the sensor
+  DecayEvent bin = ev(40, 9.0f, 9.0f);
+  bin.kind = DECAY_KIND_BIN;
+  s.add(bin);                    // a bin: ignored
+  CHECK(std::fabs(s.reverberation() - 0.495f) < 1e-4f);
+  n = s.format_bands(json, sizeof(json));
+  std::printf("  bands: %s\n", json);
+  CHECK(n == std::strlen(json));
+  CHECK(std::string(json).find("\"125\":[9.00,9.00,1]") != std::string::npos);
+  CHECK(std::string(json).find("\"1000\":[0.49,0.30,11]") != std::string::npos);
+  CHECK(json[0] == '{' && json[n - 1] == '}');
+  // Worst case: every octave long and counted beyond 99 999: still under Home Assistant's 255.
+  ReverbStats w;
+  for (int b = 0; b < DECAY_OCTAVES; b++)
+    for (int i = 0; i < 100100; i++) w.add(ev(b, 123.456f, 123.456f));
+  n = w.format_bands(json, sizeof(json));
+  std::printf("  worst bands (%zu chars): %s\n", n, json);
+  CHECK(n > 0 && n < 255);
+  // Published on a change of 0.02 s; the first value always.
+  CHECK(reverb_due(0.5f, NAN));
+  CHECK(!reverb_due(NAN, 0.5f));
+  CHECK(!reverb_due(0.51f, 0.5f));
+  CHECK(reverb_due(0.52f, 0.5f));
+  CHECK(reverb_due(0.48f, 0.5f));
+}
+
+// ---- the frame -----------------------------------------------------------------------------------
+
+static void test_frame() {
+  DecayEvent e;
+  e.band_or_bin = 5;
+  e.start_tsf = 0x0123456789abLL;
+  e.edt = 0.4876f;
+  e.t20 = 0.5124f;
+  e.r2 = 0.987f;
+  e.range_db = 31.6f;
+  uint8_t out[64];
+  std::memset(out, 0xee, sizeof(out));
+  encode_live_header(out, 3, 513, 184723202, 0x89abcdefu, 0x01);
+  CHECK(encode_decay(out, e) == 35);
+  CHECK(out[35] == 0xee);  // nothing past the frame
+  DecayFrame f;
+  CHECK(decode_decay(out, 35, f));
+  CHECK(f.seq == 513 && f.grid == 184723202 && f.send_tsf == 0x89abcdefu && f.flags == 1);
+  CHECK(f.kind == 0 && f.index == 5 && f.start_tsf_us == 0x0123456789abULL);
+  CHECK(f.edt_ms == 488 && f.t20_ms == 512 && f.r2 == 252 && f.range_db == 32);
+  CHECK(!decode_decay(out, 34, f));
+  out[3] = 2;
+  CHECK(!decode_decay(out, 35, f));
+  out[3] = 3;
+  CHECK(decode_decay(out, 40, f));  // a longer payload: fields a later version adds
+  // Clamps: absent T20 is 0, a present value never 0, long ones at 65 535, negatives 0.
+  CHECK(decay_ms_field(0.0f) == 0 && decay_ms_field(NAN) == 0 && decay_ms_field(0.0001f) == 1);
+  CHECK(decay_ms_field(99.0f) == 65535);
+  CHECK(decay_byte(300.0f) == 255 && decay_byte(-1.0f) == 0);
+  e.start_tsf = -5;
+  encode_decay(out, e);
+  CHECK(decode_decay(out, 35, f) && f.start_tsf_us == 0);
+}
+
+// ---- shared vectors ------------------------------------------------------------------------------
+
+static void write_vectors(const char *path) {
+  struct V { uint16_t seq; int64_t grid; uint32_t send_tsf; uint8_t flags; DecayEvent e; };
+  std::vector<V> v(3);
+  v[0] = {7, 184723202, 2309737967u, 1, {}};
+  v[0].e.band_or_bin = 5;
+  v[0].e.start_tsf = 3940760917333LL;
+  v[0].e.edt = 0.4876f;
+  v[0].e.t20 = 0.5124f;
+  v[0].e.r2 = 0.9871f;
+  v[0].e.range_db = 31.6f;
+  v[1] = {65535, -1, 1234u, 0, {}};  // no clock: grid -1, start 0, no T20
+  v[1].e.band_or_bin = 0;
+  v[1].e.start_tsf = 0;
+  v[1].e.edt = 1.2346f;
+  v[1].e.t20 = 0.0f;
+  v[1].e.r2 = 0.9123f;
+  v[1].e.range_db = 22.2f;
+  v[2] = {300, 184723300, 4294967295u, 1, {}};  // a bin, coarse
+  v[2].e.kind = DECAY_KIND_BIN;
+  v[2].e.band_or_bin = 170;
+  v[2].e.start_tsf = 3940761134933LL;
+  v[2].e.edt = 0.7333f;
+  v[2].e.t20 = 0.8017f;
+  v[2].e.r2 = 1.0f;
+  v[2].e.range_db = 41.4f;
+  std::FILE *f = std::fopen(path, "w");
+  if (f == nullptr) { std::printf("FAIL cannot write %s\n", path); failures++; return; }
+  std::fprintf(f, "[\n");
+  for (size_t i = 0; i < v.size(); i++) {
+    uint8_t out[LIVE_TYPE3];
+    encode_live_header(out, 3, v[i].seq, v[i].grid, v[i].send_tsf, v[i].flags);
+    const size_t len = encode_decay(out, v[i].e);
+    DecayFrame d;
+    CHECK(decode_decay(out, len, d));
+    std::fprintf(f, "  {\"hex\": \"");
+    for (size_t k = 0; k < len; k++) std::fprintf(f, "%02x", out[k]);
+    std::fprintf(f, "\",\n    \"type\": 3, \"seq\": %u, \"grid\": %lld, \"send_tsf\": %u, \"flags\": %u,\n", d.seq,
+                 (long long) d.grid, d.send_tsf, d.flags);
+    std::fprintf(f,
+                 "    \"kind\": %u, \"index\": %u, \"start_tsf_us\": %llu, \"edt_ms\": %u, \"t20_ms\": %u, "
+                 "\"r2\": %.17g, \"range_db\": %u}%s\n",
+                 d.kind, d.index, (unsigned long long) d.start_tsf_us, d.edt_ms, d.t20_ms, (double) d.r2 / 255.0,
+                 d.range_db, i + 1 < v.size() ? "," : "");
+  }
+  std::fprintf(f, "]\n");
+  std::fclose(f);
+}
+
+int main(int argc, char **argv) {
+  test_fit();
+  test_t60_table();
+  test_second_note_rejected();
+  test_hold();
+  test_background_floor();
+  test_background_estimate();
+  test_chain();
+  test_bins();
+  test_reverb_stats();
+  test_frame();
+  if (argc > 1) write_vectors(argv[1]);
+  if (failures == 0) std::printf("ok decay fit\n");
+  return failures == 0 ? 0 : 1;
+}

@@ -15,6 +15,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 namespace esphome::audio_spectrum {
 
@@ -59,6 +60,12 @@ template<typename T> static T *alloc_psram(size_t count) {
   return static_cast<T *>(heap_caps_aligned_calloc(16, count, sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
 }
 
+// An object in PSRAM for the device's lifetime (never freed); nullptr when there is no room.
+template<typename T> static T *psram_new() {
+  void *p = heap_caps_aligned_alloc(alignof(T) < 16 ? 16 : alignof(T), sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p == nullptr ? nullptr : new (p) T();
+}
+
 void AudioSpectrumComponent::setup() {
   this->ring_buffer_ = ring_buffer::RingBuffer::create(RING_BUFFER_BYTES);
   this->samples_ = alloc_psram<int16_t>(FFT_SIZE);
@@ -66,17 +73,32 @@ void AudioSpectrumComponent::setup() {
   this->fft_ = alloc_psram<float>(2 * FFT_SIZE);
   this->fft_table_ = alloc_psram<float>(FFT_SIZE);
   this->onset_window_ = alloc_psram<float>(bands::ONSET_FFT);
-  // The fine path runs for whatever takes it: type 2, Spectrum fine, the 31.5-125 Hz octaves.
+  // Blind decay runs for its frames (type 3) or its sensors; it costs the worker a few per cent.
+  this->decay_enabled_ = this->live_enabled_ || this->reverberation_sensor_ != nullptr ||
+                         this->reverberation_bands_sensor_ != nullptr;
+  // The fine path runs for whatever takes it: type 2, Spectrum fine, the 31.5-125 Hz octaves, and
+  // the decay's 31.5 and 63 Hz envelopes.
   this->fine_enabled_ = this->live_enabled_ || this->spectrum_fine_sensor_ != nullptr ||
                         this->octave_sensors_[0] != nullptr || this->octave_sensors_[1] != nullptr ||
-                        this->octave_sensors_[2] != nullptr;
+                        this->octave_sensors_[2] != nullptr || this->decay_enabled_;
+  if (this->decay_enabled_) {
+    this->envelopes_ = psram_new<bands::OctaveEnvelopes>();
+    this->decay_ = psram_new<bands::DecayDetector>();
+    this->reverb_stats_ = psram_new<bands::ReverbStats>();
+    this->reverb_copy_ = psram_new<bands::ReverbStats>();
+  }
+  if (this->live_enabled_)
+    this->bin_decay_ = psram_new<bands::BinDecayDetector>();
   if (this->fine_enabled_) {
     this->dec_out_ = alloc_psram<float>(FFT_SIZE / bands::Decimator8::FACTOR + 1);
     this->dec_ring_ = alloc_psram<float>(bands::BASS_FFT);
   }
   if (this->ring_buffer_ == nullptr || this->samples_ == nullptr || this->window_ == nullptr ||
       this->fft_ == nullptr || this->fft_table_ == nullptr || this->onset_window_ == nullptr ||
-      (this->fine_enabled_ && (this->dec_out_ == nullptr || this->dec_ring_ == nullptr))) {
+      (this->fine_enabled_ && (this->dec_out_ == nullptr || this->dec_ring_ == nullptr)) ||
+      (this->decay_enabled_ && (this->envelopes_ == nullptr || this->decay_ == nullptr ||
+                                this->reverb_stats_ == nullptr || this->reverb_copy_ == nullptr)) ||
+      (this->live_enabled_ && this->bin_decay_ == nullptr)) {
     ESP_LOGE(TAG, "Could not allocate buffers");
     this->mark_failed();
     return;
@@ -228,8 +250,13 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
   // Then the long FFT on every 4th grid step: types 2-4 never ahead of type 1 (SPEC-084).
   if (this->fine_enabled_)
     this->process_fine_(bands::grid_steps(grid, (int64_t) HOP));
+  // Then the decays found while the samples came in.
+  if (this->decay_enabled_)
+    this->send_decays_(bands::grid_steps(grid, (int64_t) HOP));
 
-  const uint64_t busy = (uint64_t) (esp_timer_get_time() - start);
+  // The decimator and the decay envelopes ran in advance_(), before this frame: counted here too.
+  const uint64_t busy = (uint64_t) (esp_timer_get_time() - start) + this->feed_us_;
+  this->feed_us_ = 0;
   std::lock_guard<std::mutex> lock(this->mutex_);
   this->latest_grid_ = grid;
   if (onsets) {
@@ -257,6 +284,13 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
 void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
   if (!this->fine_enabled_)
     return;
+  const int64_t start = esp_timer_get_time();
+  // Type 3's envelope frames, each stamped with the TSF time of its last sample (0 without a clock).
+  auto envelope = [this](int band, float db, int64_t end_index) {
+    const int64_t tsf =
+        this->worker_clock_.valid ? (int64_t) std::llround(this->worker_clock_.tsf_at(end_index)) : 0;
+    this->decay_->push_envelope(band, db, tsf);
+  };
   while (count > 0) {
     const size_t chunk = count < FFT_SIZE ? count : FFT_SIZE;
     size_t n = 0;
@@ -267,9 +301,14 @@ void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
         this->dec_pos_ = 0;
     }
     this->dec_count_ += (int64_t) n;
+    if (this->decay_enabled_) {
+      this->envelopes_->push48(samples, chunk, envelope);
+      this->envelopes_->push6(this->dec_out_, n, envelope);
+    }
     samples += chunk;
     count -= chunk;
   }
+  this->feed_us_ += (uint64_t) (esp_timer_get_time() - start);
 }
 
 // SPEC-082 Amendment 3, type 2, and section 1a: a 4096-point FFT of the newest 683 ms at 6 kHz,
@@ -303,36 +342,72 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
     return;
   }
 
-  if (this->live_ready_.load()) {
-    float re[bands::BASS_BINS], im[bands::BASS_BINS];
+  const bool ready = this->live_ready_.load();
+  if (ready || this->bin_decay_ != nullptr) {
+    float *const re = this->bass_re_;
+    float *const im = this->bass_im_;
     for (size_t i = 0; i < bands::BASS_BINS; i++) {
       re[i] = x[2 * (i + 1)];
       im[i] = x[2 * (i + 1) + 1];
     }
-    // Phases onto the grid instant the window starts on, the same TSF time on every board.
     const bands::BassWindow w = bands::bass_window(
         this->worker_clock_, steps, bands::Decimator8::input_index(this->dec_count_ - (int64_t) bands::BASS_FFT));
-    bands::shift_bins(re, im, bands::BASS_BINS, w.shift_us);
-    uint8_t frame[bands::LIVE_TYPE2];
-    const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
-    bands::encode_live_header(frame, 2, this->live_seq_type2_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
-    const size_t len = bands::encode_bass(frame, re, im, w.tsf_us);
-    this->live_send_(frame, len);
+    bands::bass_levels(re, im, this->bass_level_);
+    // Type 3 per bin: each window stands for its centre, 341 ms after its start.
+    if (this->bin_decay_ != nullptr) {
+      constexpr int64_t half_window_us = (int64_t) (bands::BASS_FFT / 2) * 1000000 / 6000;
+      this->bin_decay_->push_frame(this->bass_level_, w.tsf_us > 0 ? (int64_t) w.tsf_us + half_window_us : 0);
+    }
+    if (ready) {
+      // Phases onto the grid instant the window starts on, the same TSF time on every board.
+      bands::shift_bins(re, im, bands::BASS_BINS, w.shift_us);
+      const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+      bands::encode_live_header(this->bass_frame_, 2, this->live_seq_type2_++, steps, send_tsf,
+                                steps >= 0 ? 0x01 : 0x00);
+      const size_t len = bands::encode_bass_levels(this->bass_frame_, re, im, w.tsf_us, this->bass_level_);
+      this->live_send_(this->bass_frame_, len);
+    }
   }
 
   // Section 1a: the fine thirds 0-9, for Spectrum fine and the 31.5-125 Hz octaves.
   for (size_t k = 0; k <= bands::BASS_FFT / 2; k++) {
     x[k] = x[2 * k] * x[2 * k] + x[2 * k + 1] * x[2 * k + 1];
   }
-  double fine_ms[bands::NUM_BANDS] = {};
-  bands::accumulate_bands(x, *this->fine_map_, bands::BASS_FFT, fine_ms);
+  std::memset(this->fine_ms_, 0, sizeof(this->fine_ms_));
+  bands::accumulate_bands(x, *this->fine_map_, bands::BASS_FFT, this->fine_ms_);
   std::lock_guard<std::mutex> lock(this->mutex_);
   for (size_t i = 0; i < bands::FINE_BANDS; i++) {
-    this->fine_period_ms_[i] += fine_ms[i];
-    this->fine_slow_ms_[i] += fine_ms[i];
+    this->fine_period_ms_[i] += this->fine_ms_[i];
+    this->fine_slow_ms_[i] += this->fine_ms_[i];
   }
   this->fine_period_frames_++;
   this->fine_slow_frames_++;
+}
+
+// SPEC-082 Amendment 3, type 3. steps: this frame's end in grid steps, -1 without a clock; the
+// header's grid, as for the other types.
+void AudioSpectrumComponent::send_decays_(int64_t steps) {
+  bands::DecayEvent e;
+  while (this->decay_->take(e)) {
+    {
+      std::lock_guard<std::mutex> lock(this->mutex_);
+      this->reverb_stats_->add(e);
+    }
+    this->send_decay_(e, steps);
+  }
+  if (this->bin_decay_ != nullptr) {
+    while (this->bin_decay_->take(e))
+      this->send_decay_(e, steps);
+  }
+}
+
+void AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, int64_t steps) {
+  if (!this->live_ready_.load())
+    return;
+  const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  bands::encode_live_header(this->decay_frame_, 3, this->live_seq_type3_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
+  const size_t len = bands::encode_decay(this->decay_frame_, e);
+  this->live_send_(this->decay_frame_, len);
 }
 
 void AudioSpectrumComponent::loop() {
@@ -641,6 +716,10 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   if (this->load_sensor_ != nullptr) {
     this->load_sensor_->publish_state((float) ((double) busy_us / ((double) elapsed_ms * 1000.0) * 100.0));
   }
+  this->publish_reverberation_();
+  // In bytes on ESP-IDF: what the worker's 8 KB stack has never used since boot.
+  ESP_LOGD(TAG, "Worker stack: %u bytes never used of %" PRIu32, (unsigned) uxTaskGetStackHighWaterMark(this->worker_handle_),
+           WORKER_STACK);
   if (this->live_enabled_) {
     const uint32_t sent = this->live_sent_.exchange(0);
     const uint32_t refused = this->live_refused_.exchange(0);
@@ -649,6 +728,32 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
     }
     if (this->live_frames_sensor_ != nullptr)
       this->live_frames_sensor_->publish_state((float) ((double) sent * 1000.0 / (double) elapsed_ms));
+  }
+}
+
+// Once a minute at most (from publish_slow_): the sensor when it moved by 0.02 s, the bands when
+// their text changed.
+void AudioSpectrumComponent::publish_reverberation_() {
+  if (this->reverb_stats_ == nullptr ||
+      (this->reverberation_sensor_ == nullptr && this->reverberation_bands_sensor_ == nullptr))
+    return;
+  {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    *this->reverb_copy_ = *this->reverb_stats_;
+  }
+  if (this->reverberation_sensor_ != nullptr) {
+    const float value = this->reverb_copy_->reverberation();
+    if (bands::reverb_due(value, this->reverb_published_)) {
+      this->reverb_published_ = value;
+      this->reverberation_sensor_->publish_state(value);
+    }
+  }
+  if (this->reverberation_bands_sensor_ != nullptr) {
+    const size_t len = this->reverb_copy_->format_bands(this->bands_json_, sizeof(this->bands_json_));
+    if (len > 0 && std::strcmp(this->bands_json_, this->bands_published_) != 0) {
+      std::memcpy(this->bands_published_, this->bands_json_, len + 1);
+      this->reverberation_bands_sensor_->publish_state(this->bands_json_, len);
+    }
   }
 }
 
@@ -682,6 +787,12 @@ void AudioSpectrumComponent::dump_config() {
                   bands::BASS_RATE / (double) bands::BASS_FFT, (unsigned) bands::BASS_EVERY_STEPS);
   }
   LOG_TEXT_SENSOR("  ", "Spectrum fine", this->spectrum_fine_sensor_);
+  if (this->decay_enabled_) {
+    ESP_LOGCONFIG(TAG, "  Blind decay: %d octaves%s", bands::DECAY_OCTAVES,
+                  this->bin_decay_ != nullptr ? " and type-2 bins" : "");
+  }
+  LOG_SENSOR("  ", "Reverberation", this->reverberation_sensor_);
+  LOG_TEXT_SENSOR("  ", "Reverberation bands", this->reverberation_bands_sensor_);
   if (this->live_enabled_) {
     const uint8_t *mac = this->live_gateway_.data();
     ESP_LOGCONFIG(TAG, "  Live gateway: %02x:%02x:%02x:%02x:%02x:%02x (ESP-NOW, 24 Mbps)", mac[0], mac[1], mac[2],

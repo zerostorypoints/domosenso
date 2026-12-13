@@ -4,6 +4,8 @@
 
 #include "bass_frame.h"
 #include "clock_fit.h"
+#include "decay_fit.h"
+#include "decay_frame.h"
 #include "decimator.h"
 #include "frame_grid.h"
 #include "live_frame.h"
@@ -57,6 +59,9 @@ class AudioSpectrumComponent : public Component {
     this->live_enabled_ = true;
   }
   void set_live_frames_sensor(sensor::Sensor *sensor) { this->live_frames_sensor_ = sensor; }
+  // SPEC-082 Amendment 3, type 3: the median T20 at 500 Hz and 1 kHz, and per octave as JSON.
+  void set_reverberation_sensor(sensor::Sensor *sensor) { this->reverberation_sensor_ = sensor; }
+  void set_reverberation_bands_sensor(text_sensor::TextSensor *sensor) { this->reverberation_bands_sensor_ = sensor; }
   // From the Spectrum rate select's lambda; the frames gathered so far are dropped, so the first
   // publish after a change is not a mix of both rates.
   void set_profile(const bands::Profile &profile);
@@ -71,6 +76,10 @@ class AudioSpectrumComponent : public Component {
   // decimator; on every 4th grid step the long FFT, type 2 and the fine thirds.
   void feed_fine_(const int16_t *samples, size_t count);
   void process_fine_(int64_t steps);
+  // Type 3: the decays found since the last frame, after type 1 and 2 (SPEC-084).
+  void send_decays_(int64_t steps);
+  void send_decay_(const bands::DecayEvent &e, int64_t steps);
+  void publish_reverberation_();
   void publish_fine_(uint32_t now);
   void update_clock_(uint32_t now);
   void publish_clock_state_(const char *state);
@@ -93,6 +102,8 @@ class AudioSpectrumComponent : public Component {
   text_sensor::TextSensor *onsets_sensor_{nullptr};
   sensor::Sensor *live_frames_sensor_{nullptr};
   text_sensor::TextSensor *spectrum_fine_sensor_{nullptr};
+  sensor::Sensor *reverberation_sensor_{nullptr};
+  text_sensor::TextSensor *reverberation_bands_sensor_{nullptr};
 
   // The live path. loop() brings ESP-NOW up and re-adds the peer after a roam; the worker sends.
   std::array<uint8_t, 6> live_gateway_{};
@@ -105,6 +116,7 @@ class AudioSpectrumComponent : public Component {
   std::atomic<uint32_t> live_refused_{0};
   uint16_t live_seq_type1_{0};       // the worker's own; seq counts per type (SPEC-084 section 1)
   uint16_t live_seq_type2_{0};
+  uint16_t live_seq_type3_{0};
 
   std::unique_ptr<ring_buffer::RingBuffer> ring_buffer_;
   std::unique_ptr<bands::BandMap> band_map_;
@@ -131,6 +143,21 @@ class AudioSpectrumComponent : public Component {
   int64_t dec_count_{0};          // decimated samples since boot; sample m stands for input_index(m)
   uint32_t unclocked_frames_{0};
   std::unique_ptr<bands::BandMap> fine_map_;
+  // The fine path's per-frame buffers, the worker's own: members, not on the worker's 8 KB stack.
+  float bass_re_[bands::BASS_BINS]{};
+  float bass_im_[bands::BASS_BINS]{};
+  float bass_level_[bands::BASS_BINS]{};
+  uint8_t bass_frame_[bands::LIVE_TYPE2]{};
+  double fine_ms_[bands::NUM_BANDS]{};
+  uint64_t feed_us_{0};           // the decimator's and the envelopes' time since the last frame
+
+  // Blind decay (type 3), the worker's own; PSRAM. Runs with a gateway or a reverberation sensor;
+  // the per-bin detector only with a gateway (its events go nowhere else).
+  bool decay_enabled_{false};
+  bands::OctaveEnvelopes *envelopes_{nullptr};
+  bands::DecayDetector *decay_{nullptr};
+  bands::BinDecayDetector *bin_decay_{nullptr};
+  uint8_t decay_frame_[bands::LIVE_TYPE3]{};
 
   // The shared time line (SPEC-082 Amendment 2). The microphone task leaves its newest
   // (sample count, esp_timer) pair in callback_pair_; loop() fits both lines and hands the worker
@@ -173,6 +200,7 @@ class AudioSpectrumComponent : public Component {
   uint32_t main_period_frames_{0};
   double fine_slow_ms_[bands::FINE_BANDS]{};
   uint32_t fine_slow_frames_{0};
+  bands::ReverbStats *reverb_stats_{nullptr};  // PSRAM; the worker adds, loop() copies
 
   // loop()'s own copies, so publishing happens outside the lock and allocates nothing.
   double fast_copy_[bands::NUM_BANDS]{};
@@ -187,6 +215,10 @@ class AudioSpectrumComponent : public Component {
   double fine_copy_[bands::FINE_BANDS]{};
   double main_copy_[bands::NUM_BANDS]{};
   double combined_[bands::NUM_BANDS]{};
+  bands::ReverbStats *reverb_copy_{nullptr};   // PSRAM
+  float reverb_published_{NAN};
+  char bands_json_[256]{};
+  char bands_published_[256]{};
 };
 
 }  // namespace esphome::audio_spectrum

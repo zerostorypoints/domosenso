@@ -50,15 +50,20 @@ inline int8_t phase_byte(float rad) {
   return (int8_t) (v >= 128 ? v - 256 : v);
 }
 
+// Each bin's level (bass_bin_dbfs) into level[i]; re[i], im[i] are bin i + 1.
+inline void bass_levels(const float re[BASS_BINS], const float im[BASS_BINS], float level[BASS_BINS]) {
+  for (size_t i = 0; i < BASS_BINS; i++) level[i] = bass_bin_dbfs(re[i], im[i]);
+}
+
 // Writes type 2's payload to out[LIVE_HEADER...]; the header is encode_live_header's (type 2).
-// re[i], im[i] are bin i + 1 as for bass_bin_dbfs. Returns the frame's length, header included.
-inline size_t encode_bass(uint8_t *out, const float re[BASS_BINS], const float im[BASS_BINS], uint64_t window_tsf_us) {
+// re[i], im[i] are bin i + 1 as for bass_bin_dbfs, level[i] their bass_levels. Returns the frame's
+// length, header included.
+inline size_t encode_bass_levels(uint8_t *out, const float re[BASS_BINS], const float im[BASS_BINS],
+                                 uint64_t window_tsf_us, const float level[BASS_BINS]) {
   uint8_t *p = out + LIVE_HEADER;
   for (int i = 0; i < 8; i++) p[i] = (uint8_t) (window_tsf_us >> (8 * i));
-  float level[BASS_BINS];
   float top = -INFINITY;
   for (size_t i = 0; i < BASS_BINS; i++) {
-    level[i] = bass_bin_dbfs(re[i], im[i]);
     if (level[i] > top) top = level[i];
   }
   // The reference: the loudest bin rounded up, so every bin is at or below it.
@@ -74,6 +79,13 @@ inline size_t encode_bass(uint8_t *out, const float re[BASS_BINS], const float i
     p[10 + BASS_BINS + i] = (uint8_t) phase_byte(std::atan2(im[i], re[i]));
   }
   return LIVE_TYPE2;
+}
+
+// The same with the levels on the caller's stack (the host tests); the worker keeps its own.
+inline size_t encode_bass(uint8_t *out, const float re[BASS_BINS], const float im[BASS_BINS], uint64_t window_tsf_us) {
+  float level[BASS_BINS];
+  bass_levels(re, im, level);
+  return encode_bass_levels(out, re, im, window_tsf_us, level);
 }
 
 struct BassFrame {

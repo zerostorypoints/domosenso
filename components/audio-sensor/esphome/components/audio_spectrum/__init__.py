@@ -11,6 +11,7 @@ from esphome.const import (
     STATE_CLASS_MEASUREMENT,
     UNIT_DECIBEL,
     UNIT_PERCENT,
+    UNIT_SECOND,
 )
 
 DEPENDENCIES = ["microphone"]
@@ -27,6 +28,8 @@ CONF_SAMPLE_RATE_ERROR = "sample_rate_error"
 CONF_ONSETS = "onsets"
 CONF_LIVE_GATEWAY = "live_gateway"
 CONF_LIVE_FRAMES_SENT = "live_frames_sent"
+CONF_REVERBERATION = "reverberation"
+CONF_REVERBERATION_BANDS = "reverberation_bands"
 
 # The band maths (spectrum_bands.h) assume this rate: the third-octave edges are fixed bins.
 SAMPLE_RATE = 48000
@@ -132,6 +135,19 @@ CONFIG_SCHEMA = cv.All(
                 state_class=STATE_CLASS_MEASUREMENT,
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
+            # SPEC-082 Amendment 3, type 3 (blind decay): the median T20 of the last 20 decays at
+            # 500 Hz and 1 kHz, published on a change of 0.02 s, at most once a minute. ESPHome
+            # entities carry no attributes, so the spec's `bands` attribute is its own text sensor:
+            # JSON, per octave [median T20, median EDT, events counted], null without a value.
+            cv.Optional(CONF_REVERBERATION): sensor.sensor_schema(
+                unit_of_measurement=UNIT_SECOND,
+                accuracy_decimals=2,
+                state_class=STATE_CLASS_MEASUREMENT,
+                icon="mdi:waveform",
+            ),
+            cv.Optional(CONF_REVERBERATION_BANDS): text_sensor.text_sensor_schema(
+                icon="mdi:waveform",
+            ),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     _live_only_with_gateway,
@@ -182,6 +198,15 @@ async def to_code(config):
         cg.add(var.set_onsets_sensor(await text_sensor.new_text_sensor(config_)))
     if config_ := config.get(CONF_SPECTRUM_FINE):
         cg.add(var.set_spectrum_fine_sensor(await text_sensor.new_text_sensor(config_)))
+
+    if config_ := config.get(CONF_REVERBERATION):
+        cg.add(var.set_reverberation_sensor(await sensor.new_sensor(config_)))
+    if config_ := config.get(CONF_REVERBERATION_BANDS):
+        cg.add(
+            var.set_reverberation_bands_sensor(
+                await text_sensor.new_text_sensor(config_)
+            )
+        )
 
     if (gateway := config.get(CONF_LIVE_GATEWAY)) is not None:
         cg.add(var.set_live_gateway(cg.ArrayInitializer(*gateway.parts)))
