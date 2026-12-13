@@ -452,11 +452,14 @@ export function mostActive(room, activity, source) {
 export function placeGroups(room, top, held) {
   const modes = room.modes ?? [];
   const lead = held >= 0 && held < modes.length ? held : -1;
-  return (top ?? []).map((e) => {
+  const out = (top ?? []).map((e) => {
     const js = e.mode != null ? [e.mode] : modes.flatMap((m, j) => (thirdOf(m.f) === e.third ? [j] : []));
     const isLead = lead >= 0 && (e.mode != null ? e.mode === lead : thirdOf(modes[lead].f) === e.third);
     return { modes: js, share: e.share, lead: isLead };
   });
+  // The plan draws the lead (the panel's title) even when it has fallen off the list: its own mode.
+  if (lead >= 0 && !out.some((g) => g.lead)) out.push({ modes: [lead], share: 0, lead: true });
+  return out;
 }
 
 /**

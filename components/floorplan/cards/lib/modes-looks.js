@@ -224,74 +224,77 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   // The previous lead's places fade out as the new one's fade in (the held lead moved).
   const before = prevLead !== leadIdx ? leadLines(room, amp, prevLead, L2, geo, reuse, "prevCells") : { glow: 0, lines: false };
   const lines = now.lines || before.lines;
-  const places = groups ? listPlaces(room, amp, groups, geo, reuse, dt) : null;
+  const places = groups ? leadLevel(room, amp, groups, geo, reuse, dt) : null;
   return { width, height, P, GX, GY, inside: geo.inside, lead: L, leadPrev: L2, lines, metres: geo.metres, scale: s, loud: l, bright: b,
     glow: now.lines ? now.glow * m : 0, glowPrev: before.lines ? before.glow * (1 - m) : 0, places };
 }
 
-// The list's tones on the plan (the owner, 2026-12-13: the list's tones where the speakers' glow was).
-// Each tone's map is worked out again every 0.25 s, one tone at a time (all four in one frame cost the
-// screen's PC a visible hitch 4 times a second: 57 → 46 fps), and all at once when the list changes;
-// its glow follows every frame.
-const PLACES_MAX = 4;
-const PLACES_EVERY_S = 0.25;
-function listPlaces(room, amp, groups, geo, reuse, dt) {
-  const list = groups.slice(0, PLACES_MAX);
-  const key = list.map((g) => (g.modes ?? []).join(",")).join("|") + `@${geo.inside.length}`;
-  const cache = reuse ? (reuse.placesCache ??= { key: null, age: 0, next: 0, maps: [] }) : { key: null, age: 0, next: 0, maps: [] };
-  cache.age += Number.isFinite(dt) ? dt : 0;
-  if (cache.key !== key) {
-    cache.maps = list.map((g, q) => groupMap(room, amp, g, geo, reuse, q));
-    cache.key = key;
-    cache.age = 0;
-    cache.next = 0;
-  } else if (list.length && cache.age >= PLACES_EVERY_S / list.length) {
-    const q = cache.next % list.length;
-    cache.maps[q] = groupMap(room, amp, list[q], geo, reuse, q);
-    cache.next = q + 1;
-    cache.age = 0;
+// The lead tone over the whole room (the owner, 2026-12-13: four tones at once overlapped strangely;
+// 25 Hz lit only the corners though its wave fills the room; 160–200 Hz drew stripes from the walls that
+// nobody hears). Its level in dB, LEVEL_RANGE_DB from the loudest place to none. Each mode's energy is
+// part its shape, part spread evenly (at least DIFFUSE_MIN: direct sound and the other modes fill a
+// mode's nodes), the even part growing to all of it from DIFFUSE_LO_HZ to DIFFUSE_HI_HZ, where a room's
+// many close modes add up to a nearly even field. Worked out every 0.25 s; a new lead fades in.
+const LEVEL_EVERY_S = 0.25, LEVEL_FADE_S = 0.6, LEVEL_RANGE_DB = 12;
+const DIFFUSE_MIN = 0.4, DIFFUSE_LO_HZ = 120, DIFFUSE_HI_HZ = 200;
+function leadLevel(room, amp, groups, geo, reuse, dt) {
+  const g = groups.find((x) => x.lead && x.modes?.length) ?? null;
+  const n = geo.inside.length;
+  const st = reuse ? (reuse.levelState ??= {}) : {};
+  if (!g) { st.key = null; return []; }
+  const key = `${g.modes.join(",")}@${n}`;
+  const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+  if (st.out?.length !== n) { st.out = new Float32Array(n); st.prev = new Float32Array(n); st.cur = new Float32Array(n); st.key = null; st.fade = 1; }
+  if (st.key !== key) {
+    // A new lead fades in from the one before; the first after none shows at once (its glow eases in).
+    const first = st.key == null;
+    st.prev.set(st.out);
+    levelMap(room, amp, g, geo, reuse, st.cur);
+    st.key = key; st.age = 0; st.fade = first ? 1 : 0;
+  } else {
+    st.age += step;
+    if (st.age >= LEVEL_EVERY_S) { levelMap(room, amp, g, geo, reuse, st.cur); st.age = 0; }
   }
-  return list.map((g, q) => {
-    let energy = 0;
-    for (const j of g.modes ?? []) { const a = Number.isFinite(amp?.[j]) ? amp[j] : 0; energy += a * a; }
-    const m = cache.maps[q];
-    return { map: m.map, share: clamp(g.share, 0, 1), lead: !!g.lead, glow: m.any ? Math.min(1, GLOW_GAIN * Math.sqrt(energy)) : 0 };
-  });
+  st.fade = Math.min(1, st.fade + step / LEVEL_FADE_S);
+  const m = st.fade * st.fade * (3 - 2 * st.fade);
+  const { out, prev, cur } = st;
+  for (let k = 0; k < n; k++) out[k] = prev[k] + (cur[k] - prev[k]) * m;
+  let energy = 0;
+  for (const j of g.modes) { const a = Number.isFinite(amp?.[j]) ? amp[j] : 0; energy += a * a; }
+  return [{ map: out, share: clamp(g.share, 0, 1), lead: true, glow: Math.min(1, GLOW_GAIN * Math.sqrt(energy)) }];
 }
 
-// One tone's places: where its modes together are loudest, E = Σ amp²·φ² over their 2D shapes, as
-// √(E / max E). Many modes sum to one peak in a corner (every mode of a box peaks there), so the places
-// are the loudest share of the space (PLACES_LO to PLACES_HI of its cells, through a smoothstep), not
-// a fixed level under the peak: each listed tone shows about a tenth of the room.
-const PLACES_LO = 0.8, PLACES_HI = 0.98;   // wide: soft edges
-function groupMap(room, amp, group, geo, reuse, q) {
+function levelMap(room, amp, group, geo, reuse, out) {
   const modes = room.modes ?? [];
   const { grid } = room;
-  const dense = scratchArray(reuse, `placeCells${q}`, grid.W * grid.H);
-  const map = scratchArray(reuse, `places${q}`, geo.inside.length);
-  let any = false;
-  for (const j of group.modes ?? []) {
+  const vals = scratchArray(reuse, "levelVals", grid.n);
+  const dense = scratchArray(reuse, "levelCells", grid.W * grid.H);
+  let even = 0, any = false;
+  for (const j of group.modes) {
     const mode = modes[j];
-    if (!mode || mode.n2d < 0) continue;
+    if (!mode) continue;
     const a = Number.isFinite(amp?.[j]) ? amp[j] : 0;
-    // A silent mode still marks its places faintly: a listed tone is never invisible.
-    const w = Math.max(a * a, 1e-6);
-    const shape = room.shapes2d[mode.n2d].shape;
-    for (let k = 0; k < grid.n; k++) dense[grid.index[k]] += w * shape[k] * shape[k];
+    const w = Math.max(a * a, 1e-6);     // a silent listed mode still has its shape
     any = true;
+    if (mode.n2d < 0) { even += w; continue; }   // a pure vertical mode is the same over the plan
+    const u = clamp((mode.f - DIFFUSE_LO_HZ) / (DIFFUSE_HI_HZ - DIFFUSE_LO_HZ), 0, 1);
+    const d = DIFFUSE_MIN + (1 - DIFFUSE_MIN) * u * u * (3 - 2 * u);
+    const shape = room.shapes2d[mode.n2d].shape;
+    let mean = 0;
+    for (let k = 0; k < grid.n; k++) mean += shape[k] * shape[k];
+    even += w * d * (mean / grid.n);
+    const sw = w * (1 - d);
+    if (sw > 0) for (let k = 0; k < grid.n; k++) vals[k] += sw * shape[k] * shape[k];
   }
-  if (!any) { map.fill(0); return { map, any }; }
-  const vals = new Float32Array(grid.n);
-  for (let k = 0; k < grid.n; k++) vals[k] = Math.sqrt(dense[grid.index[k]]);
-  const sorted = vals.slice().sort();
-  const at = (p) => sorted[Math.min(grid.n - 1, Math.floor(p * grid.n))];
-  const lo = at(PLACES_LO), hi = Math.max(at(PLACES_HI), lo + 1e-9);
+  if (!any) { out.fill(0); return; }
+  let max = 0;
+  for (let k = 0; k < grid.n; k++) max = Math.max(max, vals[k] + even);
+  if (!(max > 0)) { out.fill(0); return; }
   for (let k = 0; k < grid.n; k++) {
-    const t = clamp((vals[k] - lo) / (hi - lo), 0, 1);
-    dense[grid.index[k]] = t * t * (3 - 2 * t);
+    const db = 10 * Math.log10(Math.max(1e-12, (vals[k] + even) / max));
+    dense[grid.index[k]] = clamp(1 + db / LEVEL_RANGE_DB, 0, 1);
   }
-  sampleInto(map, dense, geo);
-  return { map, any };
+  sampleInto(out, dense, geo);
 }
 
 // One lead's 2D shape into L (largest magnitude 1), not × cos(nz π z / H): that factor near 0 would
@@ -333,7 +336,7 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
   // music's loudness: read from the sofa, loud places bright and quiet places dark; the hillshade
   // adds the relief's depth on top.
   const lift = 0.2 + 0.8 * bright;
-  if (raster.places) return placesPixels(raster, lut, gain, lift, [ar, ag, ab], out);
+  if (raster.places) return levelPixels(raster, lut, gain, [ar, ag, ab], out);
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
@@ -355,60 +358,29 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
   return out;
 }
 
-// Relief with the list's tones (raster.places): the whole field's glow stays underneath at FIELD_UNDER
-// (the owner, 2026-12-13: without it the plan looked strange, the full glow read as the speakers:
-// something in between); each tone lights its places over it, the lead in the accent, the others on the
-// ramp's greys as their bars on the list (more active, lighter) and softer, so the field shows through.
-// Where two meet, the more active one shows.
-const PLACE_GREY_LO = 0.35, PLACE_GREY_HI = 0.85;   // the ramp's t for a share of 0 and of 1
-function placesPixels(raster, lut, gain, lift, accent, out) {
+// Relief with the lead's level (raster.places): a dark ground with its faint hillshade, the accent over
+// the whole room as loud as the lead is there (its map, 0 at LEVEL_RANGE_DB under the loudest place).
+const LEVEL_ALPHA = 0.85;
+function levelPixels(raster, lut, gain, accent, out) {
   const { P, GX, GY, inside, places } = raster;
-  // Up to four tones in locals: the loop below runs for every pixel of every frame, and property reads
-  // on the tone objects there cost the screen's PC a fifth of its frames.
-  const nt = Math.min(4, places.length);
-  const maps = [], weight = new Float32Array(4), glow = new Float32Array(4), alpha = new Float32Array(4), rgb = new Float32Array(12);
-  for (let q = 0; q < nt; q++) {
-    const p = places[q];
-    maps.push(p.map);
-    glow[q] = p.glow;
-    weight[q] = p.glow * (0.5 + p.share);
-    alpha[q] = (p.lead ? PLACE_ALPHA : PLACE_GREY_ALPHA) * p.glow;
-    if (p.lead) rgb.set(accent, q * 3);
-    else {
-      const t = PLACE_GREY_LO + (PLACE_GREY_HI - PLACE_GREY_LO) * p.share;
-      const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
-      rgb.set([lut[i * 3], lut[i * 3 + 1], lut[i * 3 + 2]], q * 3);
-    }
-  }
-  const m0 = maps[0], m1 = maps[1], m2 = maps[2], m3 = maps[3];
-  const under = FIELD_UNDER * 0.95 * lift, top = LUT_SIZE - 1;
+  const map = places[0]?.map;
+  const a0 = map ? LEVEL_ALPHA * clamp(places[0].glow, 0, 1) : 0;
+  const [ar, ag, ab] = accent, top = LUT_SIZE - 1;
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
     const nx = -2.6 * gain * GX[k], ny = -2.6 * gain * GY[k];
     const nl = Math.sqrt(nx * nx + ny * ny + 1);
     const shade = Math.max(0, (nx * -0.55 + ny * -0.6 + 0.58) / nl) / 0.58;
-    const a2 = Math.tanh(2 * P[k]), swing = a2 * a2;
-    let t = 0.03 + under * swing + 0.1 * (Math.min(1.4, shade) - 1) * (0.3 + swing);
+    let t = 0.03 + 0.04 * (Math.min(1.4, shade) - 1);
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     const i = Math.round(t * top) * 3;
     let r = lut[i], g = lut[i + 1], b = lut[i + 2];
-    let best = -1, bestW = 0, v;
-    if (nt > 0 && (v = m0[k] * weight[0]) > bestW) { bestW = v; best = 0; }
-    if (nt > 1 && (v = m1[k] * weight[1]) > bestW) { bestW = v; best = 1; }
-    if (nt > 2 && (v = m2[k] * weight[2]) > bestW) { bestW = v; best = 2; }
-    if (nt > 3 && (v = m3[k] * weight[3]) > bestW) { bestW = v; best = 3; }
-    if (best >= 0) {
-      const a = alpha[best] * maps[best][k], c = best * 3;
-      r += (rgb[c] - r) * a; g += (rgb[c + 1] - g) * a; b += (rgb[c + 2] - b) * a;
-    }
+    if (a0) { const a = a0 * map[k]; r += (ar - r) * a; g += (ag - g) * a; b += (ab - b) * a; }
     out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
   }
   return out;
 }
-const PLACE_ALPHA = 0.85;
-const PLACE_GREY_ALPHA = 0.55;
-const FIELD_UNDER = 0.5;
 
 // The relief ramp tabulated once per palette: the per-pixel loop allocates nothing.
 const LUT_SIZE = 1024;
