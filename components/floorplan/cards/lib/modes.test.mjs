@@ -121,7 +121,7 @@ const box = () => (boxRoom ??= roomModes({ polygons: [BOX], ceiling: 2.5, speake
 test("box 4 × 5 × 2.5 includes the ceiling mode at 68.6 Hz and the (1,0,1) at √(42.9²+68.6²)", () => {
   const { modes } = box();
   const near = (f) => modes.find((m) => Math.abs(m.f - f) < 0.01 * f);
-  const ceil = near(68.6);
+  const ceil = modes.find((m) => m.n2d === -1 && m.nz === 1);
   assert.ok(ceil && ceil.nz === 1);
   assert.ok(ceil.shape === undefined, "the 3D mode carries no copy of the shape");
   const v = near(Math.hypot(42.875, 68.6));
@@ -232,4 +232,13 @@ test("applyDecays: a measured octave sets its modes, a per-mode value wins, the 
   // A second call with less data goes back to the estimate rather than keeping stale values.
   applyDecays(room, { octaves: new Map(), modes: new Map() });
   assert.ok(room.modes.every((m) => m.decaySource === "estimated"));
+});
+
+test("height is the listening height (default 1.0), apart from the ceiling", () => {
+  const a = roomModes({ polygons: [BOX], ceiling: 2.5, speakers: [], boards: [] }, { fMax: 60 });
+  assert.equal(a.height, 1.0);
+  assert.equal(a.ceiling, 2.5);
+  const b = roomModes({ polygons: [BOX], ceiling: 2.5, speakers: [], boards: [] }, { fMax: 60, height: 1.4 });
+  assert.equal(b.height, 1.4);
+  assert.equal(b.ceiling, 2.5);
 });

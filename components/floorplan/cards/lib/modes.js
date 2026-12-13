@@ -393,21 +393,22 @@ export function sampleMode(room, mode, x, y, z) {
     }
   }
   const plan = weight > 0 ? sum / weight : 0;
-  return mode.nz ? plan * Math.cos((mode.nz * Math.PI * z) / room.height) : plan;
+  return mode.nz ? plan * Math.cos((mode.nz * Math.PI * z) / room.ceiling) : plan;
 }
 
 // The modes of one space up to fMax: each 2D mode times cos(nz π z / H) for nz = 0, 1, 2… while
 // f = √(f2d² + (nz c / 2H)²) ≤ fMax. The 2D constant exists for nz > 0 only (the pure ceiling mode;
-// n2d −1). `space`: polygons of one open space, ceiling, speakers {x, y, z?}, boards {key, x, y, z?}.
-export function roomModes(space, { fMax = 250, c = 343 } = {}) {
+// n2d −1). `height` is the listening height the field is drawn at (room.height); room.ceiling is the
+// room's own height. `space`: polygons of one open space, ceiling, speakers {x, y, z?}, boards {key, x, y, z?}.
+export function roomModes(space, { fMax = 250, c = 343, height = 1.0 } = {}) {
   const polygons = space.polygons ?? [];
   const H = space.ceiling ?? 2.5;
   const area = polygons.reduce((s, p) => s + polygonArea(p), 0);
   const grid = spaceGrid(polygons, cellSize(area));
-  if (!grid.n) return { grid, modes: [], volume: 0, surface: 0 };
+  if (!grid.n) return { grid, modes: [], volume: 0, surface: 0, ceiling: H, height, c };
   const cellArea = grid.n * grid.h * grid.h;
   const room = {
-    grid, height: H, c, modes: [], shapes2d: modes2d(grid, { fMax, c }), dense: [],
+    grid, ceiling: H, height, c, modes: [], shapes2d: modes2d(grid, { fMax, c }), dense: [],
     volume: cellArea * H,
     surface: 2 * cellArea + perimeter(grid) * H,
   };
@@ -450,3 +451,35 @@ export function applyDecays(room, measured) {
     else { m.decay = sabine(room, m.f); m.decaySource = "estimated"; }
   }
 }
+
+// One serialisation for the worker's reply and the cache: `meta` is plain data (structured-clonable,
+// no typed arrays), `buffers` are the Float32Array/Int32Array/Uint8Array parts, transferable. The
+// lazy dense shapes are not sent: they are rebuilt on first sample.
+export function packRoom(room) {
+  const { grid, shapes2d = [], modes, dense, ...rest } = room;
+  const { mask, index, ...gridMeta } = grid;
+  return {
+    meta: {
+      ...rest, grid: gridMeta,
+      shapes2d: shapes2d.map((m) => ({ f: m.f })),
+      modes: modes.map((m) => ({ ...m, atBoards: [...m.atBoards] })),
+    },
+    buffers: { mask, index, shapes: shapes2d.map((m) => m.shape) },
+  };
+}
+
+export function unpackRoom({ meta, buffers }) {
+  return {
+    ...meta,
+    grid: { ...meta.grid, mask: buffers.mask, index: buffers.index },
+    shapes2d: meta.shapes2d.map((m, i) => ({ f: m.f, shape: buffers.shapes[i] })),
+    dense: [],
+    modes: meta.modes.map((m) => ({ ...m, atBoards: new Map(m.atBoards) })),
+  };
+}
+
+// The buffers of a packed room, for postMessage's transfer list.
+export const packedTransfer = (packed) => {
+  const { mask, index, shapes } = packed.buffers;
+  return [mask.buffer, index.buffer, ...shapes.map((s) => s.buffer)];
+};
