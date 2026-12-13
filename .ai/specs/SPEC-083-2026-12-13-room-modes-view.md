@@ -84,7 +84,10 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
   lets go a mode falls at its decay time (−60 dB in T), never slower than the boards say.
 - **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height. Its quiet lines (where
   `φ_lead` ≈ 0) are where the lead tone goes nearly silent.
-- **The held lead** (Amendment 1, 2026-12-13, after the owner's video: with dynamic music the lead
+- **Activity** (Amendment 2, 2026-12-13, the owner: list the most active modes, not only the one
+  playing now): each mode's energy over the last 4 s. The lead is the most active mode; it moves when
+  another has been 2 dB more active for 1.5 s, and a silence of 1.5 s starts the activity afresh.
+- **The held lead** (Amendment 1, 2026-12-13; its rule replaced by Amendment 2's, after the owner's video: with dynamic music the lead
   moved between thirds every second and the field jumped with it): the shown lead moves only when
   another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its quiet lines
   crossfade from the previous lead's over 1 s. Relief takes the field's shape from the amplitudes
@@ -121,8 +124,12 @@ speakers' wall on the left. Left, readable from 2–3 m:
 - "keeps ringing 0.6 s": the time until the mode is 60 dB down at its decay, with a line that
   shortens; the decay marked "estimated" or "measured";
 - "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
-- every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays, the
-  lead in the accent.
+- the most active tones over the last seconds, at most 4 (Amendment 2): with the fine fit each mode
+  by note and frequency, with thirds only each third, each with a bar of its activity against the top's,
+  the lead's row in the accent;
+- every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays and taller
+  the more active it has been (24 dB of activity under the most active spans the height), the lead in
+  the accent.
 
 On the Ramka and Pocket the map is the same, without the panel (the floor plan's own legend names
 the lead tone).

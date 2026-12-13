@@ -86,7 +86,8 @@
           "measured": "(measured)",
           "lines": "on the orange lines {note} is nearly silent",
           "lines_third": "on the orange lines this bass is nearly silent",
-          "poor_fit": "the model fits poorly here"
+          "poor_fit": "the model fits poorly here",
+          "active": "most active in the last seconds"
         }
       },
       "genres": {

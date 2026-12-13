@@ -156,6 +156,14 @@ export function viewStyle(g) {
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
+.modes-panel .active { margin-top: ${s(28)}px; }
+.modes-panel .active .cap { font-size: ${s(30)}px; color: var(--ink3); }
+.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; font-size: ${s(36)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
+.modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
+.modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.modes-panel .active .bar b { display: block; height: 100%; background: var(--ink3); }
+.modes-panel .active .row.lead { color: var(--ink); }
+.modes-panel .active .row.lead .bar b { background: var(--modes-lead, var(--tint, var(--ink))); }
 .modes-panel .hz { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
 .modes-panel .hz span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .modes-panel .hz span:first-child { transform: none; } .modes-panel .hz span:last-child { transform: translateX(-100%); }
@@ -478,6 +486,13 @@ const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as play
 const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
 const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
 // A third's nominal centre: whole hertz, but 31,5 keeps its decimal (rounded it reads as a 32 Hz band).
+const TICK_STUB = 14;            // a tone that has not played: a stub of the full height (%)
+const TICK_SPAN_DB = 24;
+const tickHeight = (active, most) => {
+  if (!(most > 0) || !(active > 0)) return TICK_STUB;
+  const r = Math.max(0, Math.min(1, 1 + (10 * Math.log10(active / most)) / TICK_SPAN_DB));
+  return Math.round(TICK_STUB + (100 - TICK_STUB) * r);
+};
 const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
 // The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
 const RING_MIN_S = 0.05;
@@ -522,12 +537,29 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
   const fresh = !(lead?.since >= LINES_SAY_S);
   if (lead && detail.quietLines && fresh) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
   if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
+  // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
+  // fine fit by note and frequency; each bar its activity against the top's.
+  const top = (detail?.top ?? []).filter((e) => Number.isFinite(e.f));
+  if (top.length) {
+    // Under the large note the list leaves no room for "the room's nth tone": its rows say which tones.
+    if (fine) rows.splice(rows.findIndex((r) => r.startsWith('<div class="index">')), 1);
+    const row = (e) => {
+      const lab = e.note ? `<span class="n">${esc(e.note)}</span> ${fixed(e.f, 1, decimal)} Hz` : `${thirdHz(e.third ?? e.f, decimal)} Hz`;
+      const w = Math.round(Math.max(0, Math.min(1, e.share)) * 100);
+      return `<div class="row${e.lead ? " lead" : ""}"><span class="lab">${lab}</span><span class="bar"><b style="width: ${w}%"></b></span></div>`;
+    };
+    rows.push(`<div class="active"><div class="cap">${k("active")}</div>${top.map(row).join("")}</div>`);
+  }
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;
+  const most = Math.max(0, ...(detail?.ticks ?? []).map((m) => (Number.isFinite(m.active) ? m.active : 0)));
   const ticks = (detail?.ticks ?? []).filter((m) => Number.isFinite(m.f)).map((m) => {
     // By index, not f: two tones of a symmetric room can share one frequency.
     const cls = lead && m.index === lead.index ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
-    return `<rect class="${cls}" x="${at(m.f)}" y="0" width="4" height="100"></rect>`;
+    // Taller where the tone has been more active: 24 dB of activity under the most active spans the
+    // height; below that a stub, so every tone of the room stays on the axis.
+    const h = tickHeight(m.active, most);
+    return `<rect class="${cls}" x="${at(m.f)}" y="${100 - h}" width="4" height="${h}"></rect>`;
   }).join("");
   const marks = [20, 50, 100, fmax].filter((f, i, all) => f <= fmax && all.indexOf(f) === i)
     .map((f) => `<span style="left: ${at(f) / 10}%">${f} Hz</span>`).join("");

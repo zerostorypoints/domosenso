@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBass, parseDecay, parseReverbBands, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ } from "./modes-drive.js";
+import { parseBass, parseDecay, parseReverbBands, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ, mostActive } from "./modes-drive.js";
 import { roomModes } from "./modes.js";
 
 // A hand-made room: the drive and the fit read only the modes' f, decay, couple and atBoards, so the
@@ -415,26 +415,37 @@ function run(drive, thirds, seconds, dt = 0.05) {
 }
 const band = (b, db) => { const t = new Float32Array(31).fill(NaN); t[b] = db; return t; };
 
-test("held lead: alternating thirds every second keep it; a steady louder third takes it after 3 s", () => {
+test("held lead: thirds alternating every second move it at most once; a steady third takes it", () => {
   const room = makeRoom();
   const drive = new ModeDrive(room);
-  const a = run(drive, band(5, 75), 4);
-  const first = a.held;
+  const first = run(drive, band(5, 75), 4).held;
   assert.ok(first >= 0 && room.modes[first].f < 60, `held ${first}`);
+  let moves = 0, last = first, out;
   for (let k = 0; k < 4; k++) {
-    let out = run(drive, band(7, 80), 1);
-    assert.notEqual(out.lead, first, "the instant lead moved");
-    assert.equal(out.held, first, `held through the challenge, round ${k}`);
-    out = run(drive, band(5, 75), 1);
-    assert.equal(out.held, first);
+    for (const t of [band(7, 80), band(5, 75)]) {
+      for (let s = 0; s < 1 - 1e-9; s += 0.05) {
+        out = drive.update(0.05, { thirds: t, fastThirds: t });
+        if (out.held !== last) { moves++; last = out.held; }
+      }
+    }
   }
-  let out = run(drive, band(7, 80), 2.5);
-  assert.equal(out.held, first, "2.5 s is not enough");
-  out = run(drive, band(7, 80), 1);
-  assert.equal(out.held, out.lead);
-  assert.ok(room.modes[out.held].f > 85);
-  assert.equal(out.prevHeld, first);
-  assert.ok(out.since < 1, `since ${out.since}`);
+  assert.ok(moves <= 1, `${moves} moves in 8 s of alternation`);
+  out = run(drive, band(7, 80), 10);
+  assert.ok(room.modes[out.held].f > 85, `held ${room.modes[out.held].f} Hz`);
+});
+
+test("activity: the modes' energy over the last seconds; a new third climbs over seconds, not at once", () => {
+  const room = makeRoom();
+  const drive = new ModeDrive(room);
+  const a = run(drive, band(7, 80), 10);
+  const top = a.activity.indexOf(Math.max(...a.activity));
+  assert.ok(room.modes[top].f > 85);
+  const b = run(drive, band(5, 80), 0.5);
+  const low = room.modes.findIndex((m) => m.f === 57);
+  assert.ok(b.activity[low] < b.activity[top], "half a second does not overturn ten");
+  const c = run(drive, band(5, 80), 12);
+  assert.ok(c.activity[low] > c.activity[top] || c.activity[room.modes.findIndex((m) => m.f === 58)] > c.activity[top]);
+  for (const v of c.activity) assert.ok(v >= 0 && v <= 1);
 });
 
 test("held lead: −1 after 1.5 s of quiet, then the next tone at once", () => {
@@ -459,4 +470,22 @@ test("shape follows amp over about a second: a new third does not snap the field
   assert.ok(out.shape[j] < 0.25 * out.amp[j], `shape ${out.shape[j]} vs amp ${out.amp[j]}`);
   const later = run(drive, band(7, 80), 4);
   assert.ok(Math.abs(later.shape[j] - later.amp[j]) < 0.05 * later.amp[j]);
+});
+
+test("mostActive: fine lists modes, thirds list thirds (never a mode they cannot tell apart); at most 4, the top first", () => {
+  const room = makeRoom();
+  const act = Float32Array.from([0.02, 0.001, 0.3, 0.2, 0.05, 0.1]);
+  const fine = mostActive(room, act, "fine");
+  assert.deepEqual(fine.map((e) => e.mode), [2, 3, 5, 4]);
+  assert.equal(fine[0].share, 1);
+  assert.ok(Math.abs(fine[1].share - 0.2 / 0.3) < 1e-6);
+  const thirds = mostActive(room, act, "thirds");
+  // 57 and 58 Hz share the 63 Hz third (0.5); 93 the 100 Hz third, 85.8 the 80 Hz one; 34.3 Hz (the
+  // 31.5 Hz third, 0.02) is 4 % of the top: not listed.
+  assert.deepEqual(thirds.map((e) => e.third), [5, 7, 6]);
+  assert.equal(thirds[0].mode, null);
+  assert.ok(Math.abs(thirds[0].share - 1) < 1e-9);
+  // Below 5 % of the top an entry is not listed; a silent room lists nothing.
+  assert.ok(mostActive(room, Float32Array.from([1, 0.01, 0, 0, 0, 0]), "fine").length === 1);
+  assert.deepEqual(mostActive(room, new Float32Array(6), "fine"), []);
 });

@@ -4491,7 +4491,7 @@ test("modes: with a fake FrameSource the event says source fine; without, thirds
   assert.ok(events.length > 0);
   assert.equal(events[0].bubbles, true);
   assert.equal(events[0].composed, true);
-  assert.deepEqual(Object.keys(last()).sort(), ["lead", "poorFit", "quietLines", "source", "ticks"]);
+  assert.deepEqual(Object.keys(last()).sort(), ["lead", "poorFit", "quietLines", "source", "ticks", "top"]);
   assert.equal(last().source, "thirds");
   assert.equal(last().lead.note, null, "thirds never name a note");
   assert.ok(THIRD_CENTRES.includes(last().lead.third), String(last().lead.third));

@@ -86,7 +86,8 @@
           "measured": "(zmierzony)",
           "lines": "na pomarańczowych liniach {note} prawie nie słychać",
           "lines_third": "na pomarańczowych liniach tego basu prawie nie słychać",
-          "poor_fit": "model słabo tu pasuje"
+          "poor_fit": "model słabo tu pasuje",
+          "active": "najaktywniejsze w ostatnich sekundach"
         }
       },
       "genres": {

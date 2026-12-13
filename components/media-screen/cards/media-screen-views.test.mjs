@@ -161,3 +161,32 @@ test("the quiet-lines sentence shows for 6 s after the lead moves, then the plan
   assert.ok(at(5.9));
   assert.equal(at(6.1), null);
 });
+
+// The owner, 2026-12-13: the room's most active tones as a list, not only the one playing now; and
+// the ticks taller where a tone has been more active.
+test("the most active tones: thirds by band, fine by note and frequency; the lead's row marked; bars by share", () => {
+  const top = [{ f: 100, third: 100, note: null, index: null, share: 1, lead: true },
+    { f: 63, third: 63, note: null, index: null, share: 0.5, lead: false },
+    { f: 31.5, third: 31.5, note: null, index: null, share: 0.12, lead: false }];
+  const el = panel({ ...THIRDS, top }, "pl", ",");
+  const rows = [...el.querySelectorAll(".active .row")];
+  assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["100 Hz", "63 Hz", "31,5 Hz"]);
+  assert.ok(rows[0].classList.contains("lead") && !rows[1].classList.contains("lead"));
+  assert.deepEqual(rows.map((r) => r.querySelector(".bar b").style.width), ["100%", "50%", "12%"]);
+  assert.equal(el.querySelector(".active .cap").textContent, "najaktywniejsze w ostatnich sekundach");
+  const fine = panel({ ...FINE, top: [{ f: 97, third: 100, note: "G2", index: 14, share: 1, lead: true },
+    { f: 57.25, third: 63, note: "A♯1", index: 6, share: 0.4, lead: false }] }, "en", ".");
+  assert.deepEqual([...fine.querySelectorAll(".active .lab")].map((l) => text(l)), ["G2 97.0 Hz", "A♯1 57.3 Hz"]);
+  assert.equal(panel({ ...THIRDS, top: [] }, "en", ".").querySelector(".active"), null, "nothing played: no list");
+});
+
+test("ticks are taller where their tone has been more active; a silent one keeps a stub", () => {
+  const ticks = [{ f: 30, amp: 0, active: 0, index: 1 }, { f: 60, amp: 0.3, active: 0.09, index: 2 },
+    { f: 90, amp: 0.1, active: 0.0009, index: 3 }];
+  const el = panel({ ...THIRDS, ticks, top: [] }, "en", ".");
+  const h = [...el.querySelectorAll(".ticks rect")].map((r) => Number(r.getAttribute("height")));
+  assert.equal(h[1], 100, "the most active is full height");
+  assert.ok(h[2] < h[1] && h[2] > h[0], JSON.stringify(h));
+  assert.ok(h[0] >= 10 && h[0] <= 20, `stub ${h[0]}`);
+  for (const r of el.querySelectorAll(".ticks rect")) assert.equal(Number(r.getAttribute("y")) + Number(r.getAttribute("height")), 100);
+});

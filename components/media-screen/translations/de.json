@@ -86,7 +86,8 @@
           "measured": "(gemessen)",
           "lines": "auf den orangen Linien ist {note} kaum zu hören",
           "lines_third": "auf den orangen Linien ist dieser Bass kaum zu hören",
-          "poor_fit": "das Modell passt hier schlecht"
+          "poor_fit": "das Modell passt hier schlecht",
+          "active": "am aktivsten in den letzten Sekunden"
         }
       },
       "genres": {

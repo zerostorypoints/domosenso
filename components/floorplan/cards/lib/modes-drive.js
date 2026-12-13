@@ -21,8 +21,11 @@ const MIN_DECAY_S = 0.05;        // a room with no surface has decay 0: keep the
 const LEAD_MIN = 0.003;
 // The held lead (what the screen names and draws lines for): dynamic music hands the loudest mode
 // between thirds every second, and a tone that changes that often cannot be read from the sofa.
-const HOLD_S = 3;                // another mode must beat the held one this long in a row …
-const HOLD_DB = 3;               // … by this much
+// The lead is the most active mode: its energy over the last seconds (ACT_S), so a tone that keeps
+// coming back outranks one that flares for a beat.
+const ACT_S = 4;
+const HOLD_S = 1.5;              // another mode must be more active than the held one this long in a row …
+const HOLD_DB = 2;               // … by this much (activity is energy: 10·log10)
 const HOLD_QUIET_S = 1.5;        // no mode at LEAD_MIN this long: the room is quiet, the lead lets go
 const SHAPE_S = 0.8;             // the field's shape follows the amplitudes over about a second
 
@@ -334,6 +337,7 @@ export class ModeDrive {
     this.third = Int8Array.from(room.modes, (m) => thirdOf(m.f));
     this.ref = new Reference(SCALE.tau, SCALE.floor);
     this.shape = new Float32Array(n);
+    this.activity = new Float32Array(n);
     this.held = -1;
     this.prevHeld = -1;
     this.since = 0;
@@ -341,21 +345,25 @@ export class ModeDrive {
     this.quiet = 0;
   }
 
-  // The held lead after this update's instant lead: see HOLD_S.
-  _hold(lead, amp, dtS) {
+  // The held lead after this update: the most active mode, moved only after another has been more
+  // active for HOLD_S; `lead` (the loudest now) only says whether the room is quiet.
+  _hold(lead, act, dtS) {
     this.since += dtS;
     const switchTo = (j) => { this.prevHeld = this.held; this.held = j; this.since = 0; this.beaten = 0; this.quiet = 0; };
+    let top = -1;
+    for (let j = 0; j < act.length; j++) if (top < 0 || act[j] > act[top]) top = j;
     if (this.held < 0) {
-      if (lead >= 0) switchTo(lead);
+      if (lead >= 0) switchTo(act[top] > 0 ? top : lead);
       return;
     }
-    const a = amp[this.held];
+    const a = act[this.held];
     // Quiet is the whole room: a held tone that faded while another plays is beaten, not quiet.
     this.quiet = lead < 0 ? this.quiet + dtS : 0;
-    if (this.quiet >= HOLD_QUIET_S) { switchTo(lead); return; }
-    const beaten = lead >= 0 && lead !== this.held && amp[lead] >= a * 10 ** (HOLD_DB / 20);
+    // A silence this long ends a piece: the next one's activity starts afresh.
+    if (this.quiet >= HOLD_QUIET_S) { this.activity.fill(0); switchTo(lead); return; }
+    const beaten = top >= 0 && top !== this.held && act[top] >= a * 10 ** (HOLD_DB / 10);
     this.beaten = beaten ? this.beaten + dtS : 0;
-    if (this.beaten >= HOLD_S) switchTo(lead);
+    if (this.beaten >= HOLD_S) switchTo(top);
   }
 
   update(dtS, { thirds, fastThirds, fit } = {}) {
@@ -396,11 +404,41 @@ export class ModeDrive {
       if (amp[j] >= LEAD_MIN && (lead < 0 || amp[j] > amp[lead])) lead = j;
     }
     const k = 1 - Math.exp(-dtS / SHAPE_S);
-    for (let j = 0; j < n; j++) this.shape[j] += (amp[j] - this.shape[j]) * k;
-    this._hold(lead, amp, dtS);
+    const ka = 1 - Math.exp(-dtS / ACT_S);
+    for (let j = 0; j < n; j++) {
+      this.shape[j] += (amp[j] - this.shape[j]) * k;
+      this.activity[j] += (amp[j] * amp[j] - this.activity[j]) * ka;
+    }
+    this._hold(lead, this.activity, dtS);
     // `lead` the loudest mode now; `held` the one a screen shows (moves rarely), `prevHeld` the one before
     // it and `since` seconds since it moved, for a crossfade; `shape` the amplitudes eased over SHAPE_S,
-    // for the field's shape while `amp` gives its loudness.
-    return { amp, lead, source, sign, shape: this.shape.slice(), held: this.held, prevHeld: this.prevHeld, since: this.since };
+    // for the field's shape while `amp` gives its loudness; `activity` each mode's energy (amp²) over the
+    // last ACT_S, for a list of the most active modes.
+    return { amp, lead, source, sign, shape: this.shape.slice(), activity: this.activity.slice(), held: this.held, prevHeld: this.prevHeld, since: this.since };
   }
+}
+
+const ACTIVE_MAX = 4;
+const ACTIVE_FLOOR = 0.05;       // an entry under 5 % of the top's activity (−13 dB) is not listed
+
+/**
+ * The most active modes for a panel's list, the top first, at most 4: with the fine fit each mode
+ * (`mode` its index); with thirds only each third (`mode` null), since a third cannot tell its modes
+ * apart. `share` is the entry's activity against the top's (1 for the top).
+ * @returns {{mode: number|null, third: number, activity: number, share: number}[]}
+ */
+export function mostActive(room, activity, source) {
+  const modes = room.modes ?? [];
+  let entries;
+  if (source === "fine") {
+    entries = modes.map((m, j) => ({ mode: j, third: thirdOf(m.f), activity: activity[j] || 0 }));
+  } else {
+    const per = new Map();
+    modes.forEach((m, j) => { const b = thirdOf(m.f); per.set(b, (per.get(b) ?? 0) + (activity[j] || 0)); });
+    entries = [...per].map(([third, a]) => ({ mode: null, third, activity: a }));
+  }
+  entries.sort((a, b) => b.activity - a.activity);
+  const top = entries[0]?.activity ?? 0;
+  if (!(top > 0)) return [];
+  return entries.filter((e) => e.activity >= ACTIVE_FLOOR * top).slice(0, ACTIVE_MAX).map((e) => ({ ...e, share: e.activity / top }));
 }
