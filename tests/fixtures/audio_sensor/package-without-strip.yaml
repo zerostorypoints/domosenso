@@ -111,16 +111,22 @@ input_select:
       - fast
 
 # The spectrum (31 values, five times a second) is only for the live wave, never for history; its
-# frame index and the onsets (SPEC-082 Amendment 2) change as often.
+# frame index and the onsets (SPEC-082 Amendment 2) change as often. Spectrum fine (31 values every
+# second) and Reverberation bands (a JSON text) are no history either (SPEC-082 Amendment 3); the
+# slow numbers beside them (Reverberation, the levels every 10 s, the octaves) stay recorded.
 recorder:
   exclude:
     entities:
       - sensor.living_room_audio_sensor_living_room_spectrum
       - sensor.living_room_audio_sensor_living_room_spectrum_time
       - sensor.living_room_audio_sensor_living_room_onsets
+      - sensor.living_room_audio_sensor_living_room_spectrum_fine
+      - sensor.living_room_audio_sensor_living_room_reverberation_bands
       - sensor.kids_room_audio_sensor_kids_room_spectrum
       - sensor.kids_room_audio_sensor_kids_room_spectrum_time
       - sensor.kids_room_audio_sensor_kids_room_onsets
+      - sensor.kids_room_audio_sensor_kids_room_spectrum_fine
+      - sensor.kids_room_audio_sensor_kids_room_reverberation_bands
       - sensor.music_spectrum
 
 template:

@@ -50,11 +50,23 @@ existing Atom observations below do not establish performance of the PDM assembl
 | Onsets | the strongest hit per band since the last Spectrum, with its 10.7 ms step: `step,dB` four times (< 150 Hz, 150–800 Hz, 0.8–4 kHz, > 4 kHz) |
 | Clock | `tsf <access point BSSID>` while the board is on the shared clock, `none` otherwise (diagnostic) |
 | Sample rate error | the board's sample rate against the access point's clock, in ppm (diagnostic, every 10 s) |
+| Spectrum fine | 31 third-octave levels in dBFS like Spectrum, once a second, the mean of that second; 20–160 Hz from a 6 kHz path with 1.46 Hz bins (SPEC-082 §1a), so the lowest thirds no longer share bins; excluded from the recorder |
+| Reverberation | seconds: the median T20 of the last 20 decays the board found in the music at 500 Hz and 1 kHz; on a change of 0.02 s, at most once a minute (below) |
+| Reverberation bands | the same per octave as JSON, `{"t20":[…],"edt":[…],"n":[…]}`, nine octaves 31.5 Hz–8 kHz, seconds with two decimals or `null`, `n` the decays counted; excluded from the recorder |
+| C peak | dB SPL, every 10 s: the largest C-weighted sample of the 10 s |
+| Crest | dB, every 10 s: C peak over the 10 s C-weighted Leq (a sine: 3 dB; music: 10–20 dB; a squashed master less) |
+| Loudness | dB SPL, every 10 s: the largest momentary loudness (BS.1770 K weighting, 400 ms) of the 10 s, in dB like the others, not LUFS |
+| Background | dB SPL, every 10 s: L90, the level the room's A-weighted 1 s level stays above 90 % of the last minute |
+| Hum | dB, every 10 s: the loudest of the 50, 100 and 150 Hz bins over their neighbours (mains hum; near 0 without) |
+| Clipping | clipped samples (at full scale) in the 10 s; above 0 means the microphone or the gain is overdriven |
+| Live frames sent | only with `live_gateway`: live frames of all types queued for ESP-NOW per second (about 35: type 1 about 23, type 2 about 12, type 4 one, type 3 now and then), each minute; queued, not proven delivered (diagnostic) |
 | Wi-Fi signal, Uptime, Connected AP (BSSID), Mic gain | diagnostics |
 | Restart, Safe mode boot | buttons |
 
 Levels stay in dBFS on the board (0 dBFS is clipping). Home Assistant adds a per-board SPL offset to
-get dB SPL, so calibrating against a reference microphone needs no flash.
+get dB SPL, so calibrating against a reference microphone needs no flash. The exceptions are C peak,
+Loudness and Background: the board reads the same offset (`input_number.<id_prefix>_spl_offset`)
+from Home Assistant and publishes them in dB SPL; until Home Assistant has sent it they read dBFS.
 
 Measured on one Atom board at `normal`: 31 bands about five times a second (4.71), the spectrum worker at about 19 % of one
 core (measured with the earlier 8192-point FFT; 4096 points: about 22 %). The FFT is 4096 points
@@ -629,7 +641,9 @@ this repository at the component's tag, so the `ref` in `external_components` is
 `spectrum_bands.h` with no ESPHome dependency, so `tests/test_audio_spectrum_bands.py` builds and
 checks them on the host. When the spectrum goes out (the profiles and the publish rule) is in
 `publish_policy.h`, the shared clock's line fits in `clock_fit.h`, the frame grid in `frame_grid.h`
-and the onset detector in `onsets.h`, all host-tested the same way.
+and the onset detector in `onsets.h`; the live frames in `live_frame.h` (header, type 1),
+`bass_frame.h` and `decimator.h` (type 2), `decay_fit.h` and `decay_frame.h` (type 3),
+`weighting.h`, `levels.h` and `levels_frame.h` (type 4); all host-tested the same way.
 
 ## One time line for all boards (SPEC-082 Amendment 2)
 
@@ -657,6 +671,38 @@ Onsets steps are quarter hops on the same grid: step *s* ends at *s* × 10 666.6
   (`tests/fixtures/audio_spectrum/test_clock_grid.cpp`); how closely two boards' TSFs agree is not
   measured yet (tens of µs reported elsewhere; inference). The bench in SPEC-082 Amendment 2 decides.
 - **Recorder:** Spectrum time and Onsets change with every Spectrum and are excluded like it.
+
+## The live path, decays and levels (SPEC-084, SPEC-082 Amendment 3)
+
+**`live_gateway`.** A board whose inputs item sets `live_gateway: aa:bb:cc:dd:ee:ff` (the
+`live-sound` gateway's MAC) gets the substitution in its device file and sends every frame by
+ESP-NOW, unicast at 24 Mbps, from the spectrum worker, before Home Assistant hears of it. Types:
+1 (the bands and onsets of every hop, about 23 a second), 2 (the room's bass as 170 complex bins,
+1.46–248 Hz, every 85 ms on the shared grid), 3 (a decay, when one is found), 4 (levels, once a
+second). Each type has its own sequence number. The byte layouts are in SPEC-084 (header, type 1)
+and SPEC-082 Amendment 3 (types 2–4); `tests/fixtures/live_frame/vectors*.json` are worked
+examples. Without `live_gateway` nothing is sent and the firmware behaves as before; the sensors
+above work either way. An existing device file gets the line by hand (UPGRADE.md).
+
+**Decays (type 3).** The worker follows nine octave envelopes (31.5 Hz–8 kHz, fourth-order
+band-passes, 10 ms steps). When a band held for 300 ms then falls 20 dB within 2 s, staying 10 dB
+above that octave's own background, it fits EDT and T20 (rejected below r² 0.9 or when the slope
+bends: a new note). No test signal: the music has to stop or a note end cleanly, so Reverberation
+fills slowly, faster with music that has pauses.
+
+**Levels (type 4).** Every sample goes through A, C and K weighting at 48 kHz (A and C within
+0.05 dB of IEC 61672 to 4 kHz, within its class 1 limits above; K as BS.1770 publishes it). Each
+second: LAeq, LCeq, LCpeak, crest, the momentary loudness of the last 400 ms, L90 of the last 60
+LAeq values, hum from the type-2 spectra, and the clipped samples; type 4 carries them in dB SPL by
+the offset it says it used. Home Assistant gets the slow view every 10 s (the table above). Type 3
+keeps its per-octave backgrounds: L90 is broadband and A-weighted, too high a floor for most
+octaves.
+
+**Cost.** Spectrum load now also counts the decimator, the decay envelopes and the levels, which
+run as the samples are read, so it reads higher than before the change for the same work plus the
+new. The worker logs the bytes of its 8 KB stack never used, once a minute at INFO (a warning
+under 1 KB); the package's logger is at WARN, so set `logger: level: INFO` in a device file to see
+it on the bench.
 
 ## Limits
 

@@ -3,6 +3,43 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## Unreleased: the live path, fine bass, decays and levels (SPEC-084, SPEC-082 §1a and Amendment 3)
+
+New ESPHome entities per board, all additive:
+
+- `Spectrum fine`: 31 thirds once a second, 20–160 Hz from a 6 kHz path with 1.46 Hz bins. The
+  three lowest octave sensors now come from it and read a few dB differently where the old shared
+  bins over- or under-read.
+- `Reverberation` (s) and `Reverberation bands` (JSON per octave): decays found in the music, at
+  most once a minute.
+- `C peak`, `Crest`, `Loudness`, `Background`, `Hum`, `Clipping`: every 10 s. C peak, Loudness
+  and Background are dB SPL: the board reads its own `input_number.<id_prefix>_spl_offset` from
+  Home Assistant (a `homeassistant` sensor; the device file's `id_prefix` substitution, by default
+  the room with `_` for `-`), dBFS until Home Assistant has sent it.
+- `Live frames sent` (diagnostic), only with `live_gateway`: frames of all types queued for ESP-NOW
+  per second, about 35.
+
+Their ids are guessed like the spectrum's; a board's `entities` can name them (`spectrum_fine`,
+`reverberation`, `reverberation_bands`, `c_peak`, `crest`, `loudness`, `background`, `hum`,
+`clipping`, `live_frames_sent`). The package excludes `Spectrum fine` and `Reverberation bands`
+from the recorder; the numbers are recorded.
+
+`Spectrum load` now also counts the decimator, the decay envelopes and the levels, which run while
+the samples are read: it reads higher than before for the same spectrum. The worker logs its
+stack's never-used bytes once a minute at INFO (a warning under 1 KB).
+
+New input `sensors[].live_gateway` (SPEC-084): the live-sound gateway's MAC. `domosenso add` writes
+it into a new device file; nothing is sent without it.
+
+What a home does:
+
+- Flash the boards with the new firmware (a human, after the owner's go-ahead).
+- A board whose inputs set an `id_prefix` other than the room with `_`: add `id_prefix: <it>` to the
+  device file's `substitutions:`, or C peak, Loudness and Background stay dBFS.
+- To send to a live-sound gateway: add `live_gateway: "aa:bb:cc:dd:ee:ff"` (its MAC) to the
+  device file's `substitutions:` by hand, and to the inputs item for the record.
+- To watch the stack on the bench: `logger: level: INFO` in the device file.
+
 ## Unreleased: one time line for all boards (SPEC-082 Amendment 2)
 
 The firmware puts every board on its access point's clock (TSF) and cuts its spectrum frames on a

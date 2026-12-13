@@ -12,7 +12,7 @@
 [%- endfor -%]
 [%- set strip_keys = ['leds', 'pin', 'follow', 'ambient_light', 'entities'] -%]
 [%- set strip_guess = {'light': ('light', 'music_strip'), 'palette': ('select', 'strip_palette'), 'custom_palette': ('text', 'strip_custom_palette'), 'intensity': ('number', 'strip_intensity'), 'mounting': ('select', 'strip_mounting'), 'power_limit': ('number', 'strip_power_limit'), 'current': ('sensor', 'strip_current')} -%]
-[%- set known = ['spectrum', 'level', 'peak', 'fast_level', 'fast_peak', 'live_tracking', 'mic_gain', 'wifi_signal', 'uptime', 'bssid', 'restart', 'load', 'spectrum_rate', 'spectrum_time', 'onsets', 'clock', 'sample_rate_error'] -%]
+[%- set known = ['spectrum', 'level', 'peak', 'fast_level', 'fast_peak', 'live_tracking', 'mic_gain', 'wifi_signal', 'uptime', 'bssid', 'restart', 'load', 'spectrum_rate', 'spectrum_time', 'onsets', 'clock', 'sample_rate_error', 'spectrum_fine', 'live_frames_sent', 'reverberation', 'reverberation_bands', 'c_peak', 'crest', 'loudness', 'background', 'hum', 'clipping'] -%]
 [#- A board's ids: the prefix of what this component creates, and the guessed ids of the ESPHome entities when `entities` does not name them (the area slug and the device name slug that Home Assistant builds them from). -#]
 [%- from '_audio-ids.jinja' import to_slug, device_slug -%]
 [%- macro guess(board, domain, entity_slug) -%][[ domain ]].[[ to_slug(board.area) ]]_[[ device_slug(board) ]]_[[ entity_slug ]][%- endmacro -%]
@@ -74,6 +74,8 @@
     'spectrum_rate': (board.entities | default({})).spectrum_rate | default(guess(board, 'select', 'spectrum_rate')),
     'spectrum_time': (board.entities | default({})).spectrum_time | default(guess(board, 'sensor', 'spectrum_time')),
     'onsets': (board.entities | default({})).onsets | default(guess(board, 'sensor', 'onsets')),
+    'spectrum_fine': (board.entities | default({})).spectrum_fine | default(guess(board, 'sensor', 'spectrum_fine')),
+    'reverberation_bands': (board.entities | default({})).reverberation_bands | default(guess(board, 'sensor', 'reverberation_bands')),
     'offset': 'input_number.' ~ prefix ~ '_spl_offset',
     'calibrated': 'input_boolean.' ~ prefix ~ '_spl_calibrated',
     'note': 'input_text.' ~ prefix ~ '_spl_note',
@@ -304,7 +306,9 @@ input_select:
 [%- endfor %]
 
 # The spectrum (31 values, five times a second) is only for the live wave, never for history; its
-# frame index and the onsets (SPEC-082 Amendment 2) change as often.
+# frame index and the onsets (SPEC-082 Amendment 2) change as often. Spectrum fine (31 values every
+# second) and Reverberation bands (a JSON text) are no history either (SPEC-082 Amendment 3); the
+# slow numbers beside them (Reverberation, the levels every 10 s, the octaves) stay recorded.
 recorder:
   exclude:
     entities:
@@ -312,6 +316,8 @@ recorder:
       - [[ b.spectrum ]]
       - [[ b.spectrum_time ]]
       - [[ b.onsets ]]
+      - [[ b.spectrum_fine ]]
+      - [[ b.reverberation_bands ]]
 [%- endfor %]
 [%- if boards %]
       - sensor.music_spectrum

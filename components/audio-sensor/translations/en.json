@@ -30,6 +30,21 @@
           "What does sound level do?"
         ]
       }
+    },
+    "entities": {
+      "spectrum_fine": "Spectrum fine: 31 third-octave levels in dBFS once a second; 20-160 Hz from a finer path with 1.46 Hz bins. Not recorded.",
+      "reverberation": "Reverberation: seconds, the median T20 of the last 20 decays the board found in the music at 500 Hz and 1 kHz.",
+      "reverberation_bands": "Reverberation bands: T20, EDT and the number of decays per octave from 31.5 Hz to 8 kHz, as JSON. Not recorded.",
+      "c_peak": "C peak: the largest C-weighted sample of the last 10 s, in dB SPL.",
+      "crest": "Crest: C peak over the C-weighted level of the same 10 s, in dB; how punchy the sound is.",
+      "loudness": "Loudness: the largest momentary loudness (BS.1770 K weighting, 400 ms) of the last 10 s, in dB SPL.",
+      "background": "Background: L90, the level the room stays above 90 % of the last minute, in dB SPL.",
+      "hum": "Hum: the loudest of the 50, 100 and 150 Hz bins above their neighbours, in dB; near 0 without mains hum.",
+      "clipping": "Clipping: samples at full scale in the last 10 s; above 0 the microphone is overdriven.",
+      "live_frames_sent": "Live frames sent: frames of all types queued for the live gateway per second, about 35 (diagnostic)."
+    },
+    "inputs": {
+      "live_gateway": "The live-sound gateway's MAC address (aa:bb:cc:dd:ee:ff). With it the board also sends every frame straight to the screens by ESP-NOW; without it nothing is sent."
     }
   },
   "card": {

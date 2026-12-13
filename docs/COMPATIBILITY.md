@@ -338,3 +338,22 @@ options and `sensor.music_source`'s state are the boards' labels; for a home wit
 equal the areas, as before. New attributes: `sensor.music_source.area`,
 `sensor.<id_prefix>_spl_offset.label`, `sensor.<id_prefix>_spl_offset.spectrum` (the board's
 spectrum entity id; Amendment 1). Labels are unique; areas need not be.
+
+### Live frames from the audio-sensor boards (SPEC-084, SPEC-082 Amendment 3; unreleased)
+
+The frames a board sends by ESP-NOW with `sensors[].live_gateway` set, read by the live-sound
+gateway, relay and browser client. Little endian; a reader ignores an unknown version or type and
+takes the length it knows of a payload (bytes past it are fields it does not know).
+`tests/fixtures/live_frame/vectors*.json` are worked examples.
+
+| surface | level |
+|---|---|
+| Frame header, version 1 (19 bytes: `D`,`S`, version, type, flags (bit 0 clock valid, bit 1 calibrated offsets applied, 0 in v1), seq u16 per board and type, grid i64 in steps of 1 024 samples at 48 kHz from TSF 0 (−1 without a clock), send_tsf u32) and the type numbers 1–4 ([SPEC-084](../.ai/specs/SPEC-084-2026-12-13-live-sound.md) §1) | ADDITIVE-ONLY: a new type or flag bit is additive; anything else is version 2 |
+| Type 1 payload: 31 band bytes (dBFS × −2, 255 = below −127 dBFS) and 16 onset bytes (4 blocks × 4 bands, block-major, flux × 8) (SPEC-084 §1) | ADDITIVE-ONLY: new fields at the end |
+| Type 2 payload (bass): `window_tsf_us` u64, `ref_dbfs` i8, `bins` u8, `mag[bins]` u8 (0.5 dB below the reference), `phase[bins]` i8 (× 256 / 2π, against the grid instant the window starts on); bin k = k × 6000/4096 Hz (SPEC-082 Amendment 3) | ADDITIVE-ONLY: new fields at the end; a reader takes `bins` from the payload |
+| Type 3 payload (decay): `kind` u8 (0 octave, 1 type-2 bin), `index` u8, `start_tsf_us` u64, `edt_ms` u16, `t20_ms` u16 (0 = absent), `r2` u8 (× 255), `range_db` u8 (SPEC-082 Amendment 3) | ADDITIVE-ONLY: new fields at the end; a new `kind` is additive |
+| Type 4 payload (levels): 9 × i16 dB × 10 (`laeq`, `lceq`, `lcpeak`, `crest`, `loudness`, `l90`, `hum50`, `hum100`, `hum150`; dB SPL for levels, dB above neighbours for hum; −32768 = no value), `clips` u16, `spl_offset` i16 dB × 10 (SPEC-082 Amendment 3) | ADDITIVE-ONLY: new fields at the end |
+
+The audio-sensor entities that come with them (`Spectrum fine`, `Reverberation`, `Reverberation
+bands`, `C peak`, `Crest`, `Loudness`, `Background`, `Hum`, `Clipping`, `Live frames sent`) are
+declared in its manifest's `upstream` list (additive-only, stable once released).
