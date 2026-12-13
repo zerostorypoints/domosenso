@@ -834,7 +834,16 @@ test("live feed: the feed's bars get the same calibration as Home Assistant's, a
   el.remove();
 });
 
-test("live feed: only the Live map reads the feed; the other maps keep Home Assistant's 10 s mean", async () => {
+test("live feed: sound_live on with another map selected uses the feed", async () => {
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
+  const el = await liveDeck(feed, { "input_select.ms_sound_map": st("Tone"), "input_boolean.ms_sound_live": st("on") });
+  const view = el._views.sound_map;
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())), Array(31).fill(-33 + 95));
+  assert.equal(view.feedBars(), true);
+  el.remove();
+});
+
+test("live feed: with the Live map and sound_live both off the bars keep Home Assistant's 10 s mean", async () => {
   const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
   const el = await liveDeck(feed, { "input_select.ms_sound_map": st("Tone"), "input_boolean.ms_sound_live": st("off") });
   const view = el._views.sound_map;

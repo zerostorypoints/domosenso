@@ -349,7 +349,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const ha = live ? (t) => this._liveBands.bands(t) : (t) => this._spec.bands(t);
     // SPEC-084: with the feed up and a fresh frame from the strip's board, the bars follow that frame
     // (read once per paint); otherwise Home Assistant's data as before.
-    const mac = this._feed && id === "live" ? macOf(this._hass, c.spectrum_sensor) : null;
+    const mac = this._feed && live ? macOf(this._hass, c.spectrum_sensor) : null;
     let fromFeed = false;
     const spectrumAt = mac ? (t) => {
       fromFeed = false;

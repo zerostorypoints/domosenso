@@ -96,9 +96,9 @@ on a long wall at the top. A host sets the boards'
 transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
 
 **Live feed (SPEC-084).** With the input `live_feed` (the live-sound relay's address, for example
-`http://screen.local:8124`) the deck loads the relay's browser client and, while the feed is live, on
-the Live map the bars follow the newest frame of the board `spectrum_sensor` belongs to (its MAC is read
-from its device; the same calibration offsets as Home Assistant's data), a rise at once, a fall in 150 ms, and the deck leaves the map flag below off. The other maps keep Home Assistant's 10 s mean. The feed
+`http://screen.local:8124`) the deck loads the relay's browser client and, while the feed is live, wherever
+the bars show the newest frame (the Live map, or `sound_live` on) they follow the newest frame of the board `spectrum_sensor` belongs to (its MAC is read
+from its device; the same calibration offsets as Home Assistant's data), a rise at once, a fall in 150 ms, and the deck leaves the map flag below off. Otherwise the bars keep Home Assistant's 10 s mean. The feed
 down or stale, or no fresh frame from that board, the bars come from Home Assistant as without it. If
 the client cannot be loaded (no relay installed) the deck logs once and stays on Home Assistant. The
 deck also hands the feed to the floor plan as its `frame_source`, boards keyed by their device id; a
