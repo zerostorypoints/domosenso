@@ -40,6 +40,8 @@ still paper texture; uneven light shows less on it. **Corner correction**
 (`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
 **Colour boost** (inputs `colour_saturation` and `colour_contrast`, in %, 100 as drawn): a pale panel gets
 more saturation and contrast on the whole screen, the cover included (one CSS filter on the deck).
+**Tone curve** (input `colour_gamma`, the exponent in %, 100 as drawn): a panel with washed-out midtones gets
+them darker (130 = exponent 1.3 on R, G and B; black and white stay), one SVG filter on the deck.
 
 ### Why it looks like this
 

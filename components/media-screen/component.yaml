@@ -67,6 +67,9 @@ inputs:
   # A pale panel: the whole screen's saturation and contrast in % (a CSS filter on the deck); 100 is as drawn.
   colour_saturation: {type: int, default: 100, example: 130}
   colour_contrast: {type: int, default: 100, example: 108}
+  # Washed-out midtones: a tone curve on every colour channel, the exponent in % (130 darkens midtones and shadows,
+  # black and white stay); 100 is as drawn.
+  colour_gamma: {type: int, default: 100, example: 130}
 
 assistant:
   version: 1

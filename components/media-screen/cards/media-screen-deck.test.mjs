@@ -191,6 +191,20 @@ test("colour boost: a pale panel gets saturation and contrast on the whole scree
   assert.match(got, /filter: saturate\(1\.3\) contrast\(1\.08\)/);
 });
 
+test("tone curve: a panel with washed-out midtones gets them darker (colour_gamma 130 = exponent 1.3); none by default", async () => {
+  const tone = (el) => ({ fn: [...el.shadowRoot.querySelectorAll("#ms-tone feFuncR, #ms-tone feFuncG, #ms-tone feFuncB")].map((f) => f.getAttribute("exponent")),
+    deck: el.shadowRoot.querySelector("style").textContent.includes("filter: url(#ms-tone)") });
+  let el = await deck();
+  const plain = tone(el); el.remove();
+  const curved = document.createElement("media-screen-deck");
+  curved.setConfig({ ...CONFIG, colour_gamma: 130 });
+  document.body.appendChild(curved);
+  curved.hass = hass(); await wait(60); curved.hass = hass();
+  const got = tone(curved); curved.remove();
+  assert.deepEqual(plain, { fn: [], deck: false });
+  assert.deepEqual(got, { fn: ["1.3", "1.3", "1.3"], deck: true });
+});
+
 test("a swipe to the left goes to the next view and sets the view helper", async () => {
   const calls = [];
   const el = await deck({ "input_select.ms_view": st("Room") });

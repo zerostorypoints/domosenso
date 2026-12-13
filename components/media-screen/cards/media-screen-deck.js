@@ -66,6 +66,19 @@ function boost(c) {
   return ` filter: saturate(${sat / 100}) contrast(${con / 100});`;
 }
 
+// Washed-out midtones (the owner, 2026-12-13): colour_gamma in % as the exponent of a tone curve on R, G
+// and B (an SVG filter in the shadow root, on .deck); black and white stay. Nothing at 100 or unset.
+function toneExponent(c) {
+  const g = Number(c.colour_gamma ?? 100);
+  return g > 0 && g !== 100 ? g / 100 : null;
+}
+function toneFilter(c) {
+  const e = toneExponent(c);
+  if (!e) return "";
+  const fn = (ch) => `<feFunc${ch} type="gamma" amplitude="1" exponent="${e}" offset="0"/>`;
+  return `<svg width="0" height="0" style="position:absolute"><filter id="ms-tone" color-interpolation-filters="sRGB"><feComponentTransfer>${fn("R")}${fn("G")}${fn("B")}</feComponentTransfer></filter></svg>`;
+}
+
 class MediaScreenDeck extends HTMLElement {
   setConfig(config) {
     if (!config || !config.media_player) throw new Error(t(null, "card.no_player"));
@@ -109,7 +122,7 @@ class MediaScreenDeck extends HTMLElement {
     const g = this._geo, c = this._cfg;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>:host { display: block;${boost(c)} } * { box-sizing: border-box; }
-.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none; }
+.deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none;${toneExponent(c) ? " filter: url(#ms-tone);" : ""} }
 .np { position: absolute; inset: 0; transition: opacity 1.2s ease; }
 .np.off { opacity: 0; }
 .over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -121,7 +134,7 @@ class MediaScreenDeck extends HTMLElement {
 .light .corner { background: radial-gradient(ellipse ${Math.round(1100 * g.height / 720)}px ${Math.round(820 * g.height / 720)}px at 0 0, #fff 0%, rgba(255,255,255,0.55) 35%, rgba(255,255,255,0) 100%); }
 .light .grain { mix-blend-mode: multiply; filter: invert(1); }
 ${viewStyle(g)}</style>
-<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
+${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div><div class="over"><div class="grain"></div><div class="corner"></div></div></div>`;
     this._root = root.querySelector(".deck");
     this._card = document.createElement("media-screen-card");
     this._card.setConfig(c);
