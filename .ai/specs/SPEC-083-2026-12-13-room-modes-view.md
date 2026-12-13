@@ -1,0 +1,186 @@
+# SPEC-083: The room's modes, shown as they play
+
+- **Status:** draft 2026-12-13, for the owner's approval.
+- **Source:** a home owner, 2026-12-13, after a prototype of three looks on a 1920×720 media screen
+  (terrain, water light, wind) over one living room's computed modes: "we build it as a new kind of
+  visualisation, with all three modes; the room's modes must be computed in a general way." Path B
+  picked: the boards send fine complex bass (SPEC-082 Amendment 2), with a fallback on thirds.
+- **Builds on:** SPEC-028 Amendments 8, 10, 11 (sound maps, `sound_map`, the Live map), SPEC-067
+  Amendments 2–3 (the media screen's Sound map view), SPEC-080 (several boards per area), SPEC-082
+  Amendment 2 (type 2–4 frames), the transport (the latency design, to become a catalog spec: the
+  relay hands the browser each board's newest frames, grouped by grid index).
+
+## Goal
+
+A home with a floor plan, speakers on it and audio-sensor boards gets a sound map that shows **which
+of its room's own tones are playing and where in the room each one is loud or silent**, in one of
+three looks, with the playing tone, its frequency and how long it keeps ringing beside it on the
+media screen.
+
+Placement test (`docs/PRINCIPLES.md`): (1) Home Assistant has no room acoustics and no such view;
+(2) any home with the floor plan, speakers and boards can use it, the modes computed from its own
+plan: **the component** (floorplan, media-screen); (3) the plan, the positions and the measurements
+stay in the home.
+
+Why not the Live map's model: it fits the space in a box (`sound.js`, "one box around them all"), so
+an L-shaped room or a living room open to a kitchen gets the box's modes, not its own. The ranking
+of the prototype's looks came from the owner: one continuous field lit like a material reads from
+the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compared to breasts).
+
+## Approaches weighed
+
+- **Where the modes are computed.** (A, chosen) in the browser, from the plan the card already
+  loads, in a worker, cached per space: every home gets them without a new dependency or service.
+  (B) in the `domosenso floorplan push` tool: needs numpy and scipy in the catalog tool and a stored
+  result that goes stale with every plan edit. (C) on the relay: a second solver to keep equal.
+- **Where the modes are fitted to the boards.** (A, chosen) in the browser: it holds the modes; the
+  fit is 5 boards × 170 bins, small. The relay only groups frames by grid index (it does). (B) a
+  relay module: the relay would need the plan and the solver too.
+- **How the music drives them.** (A, chosen) fine complex bins where boards send them, thirds
+  otherwise, the panel saying which. (B) thirds only: no note, no mode. (C) the player's metadata:
+  no pitch in it.
+
+## The modes (general)
+
+- **The space:** the rooms of one open space (`open_spaces`), as the sound maps already join them.
+  Walls rigid; a closed door is wall; an opening to another room is wall too (inference: a doorway
+  leaks below its own width's half-wavelength, about 100 Hz for 0.9 m; out of scope). Ceiling flat at
+  the floor's `ceiling` (default 2.5 m).
+- **2D solve:** cells of size `h = clamp(√(area / 6000), 0.06, 0.12) m` whose centre lies inside the
+  space; the 5-point Laplacian with zero normal gradient at the walls; the lowest eigenpairs by
+  Lanczos with full reorthogonalisation (shift 0, the constant mode dropped) until the
+  2D frequency passes `f_max` (default 250 Hz). Second-order error at 200 Hz and `h` = 0.08 m about
+  0.4 % (arithmetic: (kh)²/24).
+- **3D:** each 2D mode times `cos(nπz/H)`, `n` = 0, 1, 2…, `f = √(f₂D² + (nc/2H)²)`, kept while
+  `f ≤ f_max`; `c` = 343 m/s. The field is drawn at the listening height `modes_height` (default
+  1.0 m); a board's coupling uses its point's `z`, a speaker's its `z` (default 0.9 m, inference: the
+  schema's speakers have no height yet).
+- **Per mode:** frequency, shape on the cells, value at each board and each speaker, the speakers'
+  coupling (the sum of the shape at the speakers, both in phase for bass), and a decay time: from the
+  boards' type-3 events when measured (per mode, else its octave's T20), else estimated from Sabine
+  with the space's volume and a default absorption per octave (shown as "estimated").
+- **Cost and cache:** a 50 m² space at 0.08 m is about 8 000 cells and some 60 2D modes; budget under
+  3 s on the media screen's PC (inference; measured on staging), in a worker, once. Stored in
+  IndexedDB under a hash of the space's polygons, `ceiling`, `h` and `f_max`; recomputed when the plan
+  changes.
+
+## The drive
+
+- **With type 2 (fine bins):** for each grid window with frames from at least 3 boards, each bin's
+  complex values at the boards `p_b` are fitted as `p_b ≈ Σ_m a_m φ_m(board)` over the modes whose
+  half-power band (`f_m ± 1.1/T_m`) covers the bin, at most 4, by least squares with a ridge towards
+  the speakers' coupling (it keeps 3 boards and 4 modes stable). Each mode's amplitude is the energy
+  sum over its bins, in dB SPL (the frame's offset); its sign is the fit's. The fit's residual is
+  kept: when it is large the panel says "the model fits poorly here".
+- **Without (thirds only, today's firmware and other homes):** each third's room level `S_b`
+  (`fitBands`, as the Live map) is shared out among the modes inside the third, by the speakers'
+  coupling and each mode's band overlap. The panel names the **third** ("bass around 100 Hz"), never
+  a note.
+- **Timing:** the fine window is 683 ms long, so which mode plays comes slowly; how loud comes fast.
+  Each mode's shown amplitude is its fitted share times its third's fast level from the live frame
+  (type 1, 21 ms hop): a kick lifts the field at once, the shape follows the notes. After the music
+  lets go a mode falls at its decay time (−60 dB in T), never slower than the boards say.
+- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height; the lead mode is the
+  loudest. Its quiet lines (where `φ_lead` ≈ 0) are where the lead tone goes nearly silent.
+
+## The looks
+
+`sound_modes_look`: `relief` (default), `water`, `wind`. Each paints the space's field, clipped to its
+walls; speakers as small cabinets, boards as rings, no lobes. No look flashes more than 3 times a
+second; with reduced motion `relief` is drawn at most once a second and the others fall back to it.
+
+- **Relief:** `P` as terrain lit from the top left (normals from the field's own gradient on the
+  cells, not the pixels), heights compressed (`tanh`) so peaks flatten instead of standing as domes;
+  a dark-to-light ramp from the scheme's field to its ink; the lead mode's quiet lines in the accent,
+  fading with the mode.
+- **Water:** a caustic net (an iterated trigonometric water pattern) refracted by `∇P` and brighter
+  where `|P|` is high; a faint idle swell between notes (decor, at most 6 % of the full); teal by
+  default. Drawn in WebGL (the prototype's canvas loop is too slow for the screen's PC, inference);
+  without WebGL it falls back to `relief`.
+- **Wind:** about 1 500 particles moving along `∇P` (where the air moves in a standing wave) at a speed
+  following the loudness, with 1.1 s trails; the lead mode's quiet lines faint underneath.
+- Colours: each look's default palette, or from the cover's tint as the Live map does
+  (`sound_colors`, open question 1).
+
+## On the media screen (1920×720)
+
+The Sound map view gains `Modes` (pl "Mody pokoju", de "Raummoden"). Left: the space turned so its
+longer side runs across, the speakers' wall on the left. Right, readable from 2–3 m:
+
+- the lead tone's note in large type (Polish names C, Cis … B, H with the octave), with type 2;
+  with thirds only, the third ("bass around 100 Hz") instead;
+- its frequency (one decimal, the home's decimal comma), and "the room's 14th tone";
+- "keeps ringing 0.6 s": the time until the mode is 60 dB down at its decay, with a line that
+  shortens; the decay marked "estimated" or "measured";
+- "on the orange lines G2 is nearly silent" (relief, wind);
+- every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays, the
+  lead in the accent.
+
+On the Ramka and Pocket the map is the same, without the panel (the floor plan's own legend names
+the lead tone).
+
+## Inputs
+
+| where | key | type | default | note |
+|---|---|---|---|---|
+| floorplan card | `sound_map: modes` | enum value | — | new value next to `live` |
+| floorplan card | `sound_modes_look` | `relief`/`water`/`wind` | `relief` | |
+| floorplan card | `sound_modes_height` | m | 1.0 | listening height |
+| floorplan card | `sound_modes_fmax` | Hz | 250 | 100–300 |
+| media-screen inputs | `sound_map: Modes`, `sound_modes_look` | as above | | passed to the embedded card |
+
+Example (fictional): the demo home's lounge, `sound_map: modes`, `sound_modes_look: water`.
+
+## Provides, consumes
+
+- Provides: the card keys above (`additive`, then `stable`); no entities.
+- Consumes: the plan (`rooms`, `open_spaces`, `openings`, `points` with `z`, `speakers`, `ceiling`),
+  the boards' `Spectrum` and offsets (as the Live map), and when the transport runs, its type 1–3
+  frames from the relay; type-3 decays also from `sensor.<device>_reverberation`'s attributes.
+
+## Artifacts and ownership
+
+| artifact | layer |
+|---|---|
+| `components/floorplan/cards/lib/modes.js` (solver, cache, fit, drive), `lib/modes-worker.js`, `lib/modes-looks.js` (three looks, WebGL for water) | managed (installed cards) |
+| `floorplan-card.js` (the `modes` map), `media-screen` view and panel, translations en/de/pl | managed |
+| the IndexedDB cache | the browser (regenerated) |
+
+## Compatibility
+
+Additive: a new map value and keys; existing maps and configs unchanged. `docs/COMPATIBILITY.md` gains
+the keys. Without boards on the new firmware the map runs on thirds and says so. The version and the
+release are the maintainer's call.
+
+## Tests
+
+- **Solver (node):** a rectangle against the analytic `f = c/2·√((m/Lx)² + (n/Ly)²)` within 0.5 % to
+  200 Hz and shapes correlated above 0.99; a 3D box with the ceiling modes; an L-shape's first modes
+  against a fine-grid reference; two rooms joined by `open_spaces` give one set, a closed door two;
+  the cache key changes with the plan.
+- **Fit (node):** synthetic boards from known modes, signs and noise recover the amplitudes within
+  1 dB and every sign, with 3, 4 and 5 boards; the thirds fallback keeps each third's energy.
+- **Drive:** a mode falls at its decay after a release; a kick on type 1 lifts the field within one
+  frame.
+- **Looks:** no NaN on a silent room, an empty space, a space without speakers; the luminance of a
+  simulated programme changes by more than 10 % at most 3 times a second; reduced motion respected.
+- **Panel:** note names and octaves, decimal comma, "estimated"/"measured", the thirds wording.
+- **Staging / the home's test instance:** frame time and the solver's time on the media screen's PC;
+  a look at night from the sofa, as for the Live map.
+
+## Out of scope
+
+Furniture and per-surface absorption, sloped ceilings, sound through closed doors and doorways,
+modes above `f_max`, direction, the relay's other analyses (delays between boards, field coherence and
+the Schroeder frequency, room changes: a later spec), anything needing a reference of the signal
+played.
+
+## Open questions
+
+1. Colours: each look's own palette (as the prototype), or the cover's tint as the Live map?
+2. Default look: `relief` (proposed: the clearest reading of the modes on the prototype).
+3. Should the Ramka and Pocket offer the map at all (their PCs are slower; water needs WebGL)?
+4. `f_max` 250 Hz by default: above about 200 Hz a living room's modes overlap so much that the
+   pattern blurs (inference); the later Schroeder measurement could set it per room.
+5. Speakers' height: add `z` to the schema's speakers (a schema change, its own amendment), or keep
+   0.9 m?
