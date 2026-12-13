@@ -12,10 +12,8 @@
   levels as typed frames" gives the payloads of types 2–4), SPEC-083 (the room's modes view, a
   consumer of type 2), SPEC-064 (screen-host, the PC the relay runs on), SPEC-067 (media screen),
   SPEC-028 Amendments 10–11 (the floor plan's Live map).
-- **Amendment numbers (to settle at merge):** both SPEC-082 amendments above are numbered
-  "Amendment 2" on different branches (the time line on `claude/audio-sensor-fast-choice`, the
-  typed frames on `claude/sound-map-live`). This spec names them by title; the typed frames will
-  most likely become Amendment 3 when the branches meet.
+- **Amendment numbers:** the time line is SPEC-082 Amendment 2, the typed frames ("the room's
+  bass, decays and levels as typed frames") are SPEC-082 Amendment 3.
 
 ## Goal
 
@@ -135,8 +133,10 @@ in the first `live-sound` minor version after the firmware release, with an `UPG
   payload into a ring of 64 records; `loop()` writes them to USB-Serial-JTAG. The logger is on
   UART0 only: no text on that port. A full ring counts a drop.
 - **USB record:** `A5 5A` · len u16 (bytes after len up to the CRC: 8 + 6 + 1 + payload) · rx_tsf
-  u64 · source MAC 6 · rssi i8 · payload · CRC-16/CCITT-FALSE (u16) over len … payload. A 66-byte
-  frame gives an 87-byte record. A reader resyncs on the next `A5 5A` whose CRC holds.
+  u64 · source MAC 6 · rssi i8 · payload · CRC-16/CCITT-FALSE (u16). Byte order: all multi-byte
+  fields of the record (len, rx_tsf, CRC) are little endian. The CRC (poly 0x1021, init 0xFFFF, no
+  reflection, xorout 0) is computed over the bytes from len through the end of the payload (not the
+  sync word, not the CRC) and stored low byte first. A 66-byte frame gives an 87-byte record. A reader resyncs on the next `A5 5A` whose CRC holds.
 - Over Wi-Fi it is an ordinary ESPHome device (API, OTA) with diagnostics: per board listed in the
   substitution `boards` (name and MAC), `<board> live frames` (/s) and `<board> live RSSI` (dBm);
   `Live channel`, `Live BSSID`, `Live drops`. That is how Home Assistant sees whether the live path
@@ -161,9 +161,15 @@ in the first `live-sound` minor version after the firmware release, with an `UPG
 - Port **8124** on the screen host's LAN address (not `localhost`; inference, to verify in the first
   prototype: the kiosk's Chrome then treats it as the same private address space as Home
   Assistant and does not prompt for local network access; a kiosk policy is the fallback):
-  - `/live`: WebSocket, binary. Message = rx_ms f64 (relay's wall clock, ms) · age_us i32 (gateway
-    receive TSF − the frame's grid end in µs; −1 when unknown) · MAC 6 · rssi i8 · the frame's
-    bytes (version 1 form; a version 0 frame is passed re-encoded as type 1). 19-byte prefix.
+  - `/live`: WebSocket, binary. Message = rx_ms f64 (relay's wall clock, ms) · age_us i32 · MAC 6 ·
+    rssi i8 · the frame's bytes (version 1 form; a version 0 frame is passed re-encoded as type 1).
+    19-byte prefix; the multi-byte prefix fields (rx_ms, age_us) are little endian, like the frame.
+    `age_us` in integer form: `frame_start_us = floor(grid × 128000 / 6)` (grid in 1 024-sample
+    steps from TSF 0, as in section 1); `age_us = rx_tsf − frame_start_us` as signed 64-bit, then
+    clamped to the i32 range. A frame with `grid` −1 (clock unknown) gets `age_us = INT32_MIN`,
+    which the client reads as age unknown. A negative age (clock skew) is passed through as is; the
+    client treats age < 0 as 0 for the stale rule. `send_tsf` (u32, wraps every ~71.6 min) is not
+    used for age; it is for diagnostics only.
   - `/health`: JSON, boards seen with frames/s per type, last age, last RSSI; record drops; uptime.
   - `/client.js`, `/worker.js`: the browser client, served by the relay so the cards and the relay
     never disagree on the format.
@@ -179,8 +185,9 @@ in the first `live-sound` minor version after the firmware release, with an `UPG
   workers are not allowed) owns the WebSocket, so painting on the main thread never delays receipt.
 - The worker keeps the newest message per (board, type) and posts them at most once per animation
   frame the page asks for; reconnect back-off 0.5 s doubling to 8 s.
-- **Stale:** a frame older than 150 ms (by `age_us`, plus time since receipt) is not drawn;
-  `latest` returns nothing for it. A frame with unknown age (`grid` −1) is drawn and marked
+- **Stale:** a frame older than 150 ms (by `max(age_us, 0)`, plus time since receipt) is not
+  drawn; `latest` returns nothing for it. A frame with unknown age (`age_us` = INT32_MIN, from
+  `grid` −1) is drawn and marked
   (`ageMs` null), not dropped. `status()` is `live`, `stale`, or `down` after 1 000 ms with no
   frame; the card then falls back to Home Assistant, per board.
 - `subscribe(2, cb)` fires once per grid step with every board's type-2 frame of that step, when
@@ -315,4 +322,4 @@ fallback, already consumed by media-screen and floorplan; `input_boolean.audio_s
 3. Keeping `fast` honoured in Home Assistant while live (the owner's pick): the kiosk's frontend can
    still back up when another view holds `fast`; the live feed cannot, but Home-Assistant-driven
    parts of the screen may lag. Measured in phase 2.
-4. The SPEC-082 amendment numbers (above), settled when the branches merge.
+4. (settled: SPEC-082 Amendments 2 and 3, see the header.)
