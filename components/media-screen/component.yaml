@@ -64,6 +64,9 @@ inputs:
   floorplan_area: {type: string, default: null, example: living_room}
   # The Listening view's colour per source (name -> #hex); well-known sources have a fixed colour.
   source_colours: {type: "map[string, string]", default: {}, example: {Spotify: "#86b38f"}}
+  # A pale panel: the whole screen's saturation and contrast in % (a CSS filter on the deck); 100 is as drawn.
+  colour_saturation: {type: int, default: 100, example: 130}
+  colour_contrast: {type: int, default: 100, example: 108}
 
 assistant:
   version: 1

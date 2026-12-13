@@ -9,6 +9,8 @@
 [#- SPEC-067: the deck holds the unchanged now playing card and the views beside it. #]
 [%- set card = {'type': 'custom:media-screen-deck', 'media_player': inputs.media_player, 'prefix': p, 'class': inputs['class'] | default('bar-1920x720')} -%]
 [%- for k in opt %][% if inputs.get(k) %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
+[#- A pale panel: only a value other than 100 reaches the card. #]
+[%- for k in ['colour_saturation', 'colour_contrast'] %][% if inputs.get(k) and inputs[k] != 100 %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
 kiosk_mode:
   kiosk: true
 title: [[ name | yaml ]]

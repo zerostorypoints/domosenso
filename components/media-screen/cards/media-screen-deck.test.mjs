@@ -178,6 +178,19 @@ test("nothing playing: a swipe moves on without changing the chosen view", async
   assert.deepEqual(calls, []);
 });
 
+test("colour boost: a pale panel gets saturation and contrast on the whole screen; none by default", async () => {
+  const filterOf = (el) => (el.shadowRoot.querySelector("style").textContent.match(/:host \{[^}]*\}/) || [""])[0];
+  let el = await deck();
+  const plain = filterOf(el); el.remove();
+  const boosted = document.createElement("media-screen-deck");
+  boosted.setConfig({ ...CONFIG, colour_saturation: 130, colour_contrast: 108 });
+  document.body.appendChild(boosted);
+  boosted.hass = hass(); await wait(60); boosted.hass = hass();
+  const got = filterOf(boosted); boosted.remove();
+  assert.ok(!plain.includes("filter"));
+  assert.match(got, /filter: saturate\(1\.3\) contrast\(1\.08\)/);
+});
+
 test("a swipe to the left goes to the next view and sets the view helper", async () => {
   const calls = [];
   const el = await deck({ "input_select.ms_view": st("Room") });

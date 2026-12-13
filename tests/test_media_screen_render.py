@@ -155,3 +155,13 @@ def test_light_or_dark_helper_and_settings_tile(tmp_path):
     assert helper["name"] == "Media screen light or dark"
     entities = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     assert "input_select.media_screen_scheme" in entities
+
+
+def test_colour_boost_reaches_the_card_only_when_set(tmp_path):
+    """A pale panel (owner, 2026-12-13): colour_saturation and colour_contrast, in %, go to the deck; 100 or unset adds nothing."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    card = plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert "colour_saturation" not in card and "colour_contrast" not in card
+    boosted = render(tmp_path / "b", {"media_player": "media_player.x", "colour_saturation": 130, "colour_contrast": 108})
+    card = boosted["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert (card["colour_saturation"], card["colour_contrast"]) == (130, 108)

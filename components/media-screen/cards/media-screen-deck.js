@@ -58,6 +58,14 @@ export function liveColours(c) {
 }
 const known = (v) => v !== undefined && v !== null && !["unknown", "unavailable", ""].includes(String(v));
 
+// A pale panel (the owner, 2026-12-13): colour_saturation and colour_contrast in %, as one CSS filter on
+// the whole deck, the cover included; nothing at 100 or unset.
+function boost(c) {
+  const sat = Number(c.colour_saturation ?? 100), con = Number(c.colour_contrast ?? 100);
+  if (!(sat > 0 && con > 0) || (sat === 100 && con === 100)) return "";
+  return ` filter: saturate(${sat / 100}) contrast(${con / 100});`;
+}
+
 class MediaScreenDeck extends HTMLElement {
   setConfig(config) {
     if (!config || !config.media_player) throw new Error(t(null, "card.no_player"));
@@ -100,7 +108,7 @@ class MediaScreenDeck extends HTMLElement {
   _build() {
     const g = this._geo, c = this._cfg;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-    root.innerHTML = `<style>:host { display: block; } * { box-sizing: border-box; }
+    root.innerHTML = `<style>:host { display: block;${boost(c)} } * { box-sizing: border-box; }
 .deck { position: relative; width: ${g.width}px; height: ${g.height}px; overflow: hidden; background: var(--field, #000); touch-action: pan-y; user-select: none; }
 .np { position: absolute; inset: 0; transition: opacity 1.2s ease; }
 .np.off { opacity: 0; }

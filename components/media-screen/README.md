@@ -38,6 +38,8 @@ Colour scheme (`input_select.<prefix>_background_style`, named "colour scheme" i
 | **Warm card** | a fixed look: warm charcoal `#2b2621`, ivory text, amber line `#d9a35b`; lifted, it hides a cold backlight glow best | **Grain** (`input_boolean.<prefix>_grain`): a
 still paper texture; uneven light shows less on it. **Corner correction**
 (`input_number.<prefix>_corner`): darkens the top-left against a panel that glows there.
+**Colour boost** (inputs `colour_saturation` and `colour_contrast`, in %, 100 as drawn): a pale panel gets
+more saturation and contrast on the whole screen, the cover included (one CSS filter on the deck).
 
 ### Why it looks like this
 
