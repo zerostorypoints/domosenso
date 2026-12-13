@@ -26,7 +26,11 @@ before ramka or in the same `update`.
   Details in the centre, and `input_select.<prefix>_weather_banner` has no effect; without `weather`
   notices the weather banner stays at the top left at 72 px, clear of the page title, and moves to 96 px
   under the notice banner (without the hub it stays at 16 px, as before). A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
-  pill's right end. Dismiss counts as
+  pill's right end. Several notices that are all `info` read "N notices" under the info icon. While the
+  pill shows, its box is published on the document root (`--ramka-notice-pill-w`, `--ramka-notice-pill-h`)
+  and the cards with labels in that corner make room in the one row it covers: the Climate forecast and
+  the Plants list header start below it, the music view's header keeps its page name left of it; with no
+  pill or no hub every page is as before. Dismiss counts as
   a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
   the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.
 - **notices 0.2.0.** A new response, `restore` (Show again), undoes a notice's `dismiss` and `snooze`;

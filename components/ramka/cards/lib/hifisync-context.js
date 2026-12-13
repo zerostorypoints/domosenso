@@ -28,7 +28,9 @@ const CSS = `
     padding: clamp(12px, 2.7vh, 28px) clamp(17px, 4vw, 56px); color: var(--muted);
     font-size: 14px; touch-action: none;
   }
-  header { border-bottom: 1px solid var(--line); }
+  /* The classic Ramka's notice pill (notices-card, SPEC-080) covers the top right corner while it shows: the
+     page name keeps clear of its published box; without one the padding is the shared one. */
+  header { border-bottom: 1px solid var(--line); padding-right: max(clamp(17px, 4vw, 56px), var(--ramka-notice-pill-w, 0px)); }
   header strong { color: var(--ink); }
   .brand { display: flex; align-items: center; gap: 10px; }
   .medallion svg { display: block; width: clamp(30px, 4vw, 46px); height: auto; }

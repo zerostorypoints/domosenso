@@ -488,3 +488,45 @@ test("a list item may say medium: hydroculture", () => {
   assert.equal(action(card), "");
   assert.equal(card.shadowRoot.querySelector(".meta").textContent, "Hydroculture · water by the gauge");
 });
+
+// The classic Ramka's notice pill (notices-card, SPEC-080) at the top right covers the list's header
+// when the list is the top of the Plants page. While the pill's published box reaches into the header,
+// the header alone starts below it (the photo column's width follows the rows' new height); lower on
+// its page and without a pill nothing changes.
+test("no notice pill: the list's header and rows as before, the card unmarked", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  publishPill(null);
+  globalThis.localStorage = window.localStorage;
+  window.localStorage.setItem("domosenso.ramka.plants.page", "1");
+  const card = discoverCard({ lang: "en", plants: ["A", "B", "C", "D", "E"].map((n) => plant(n)), attach: true });
+  try {
+    const css = card.shadowRoot.querySelector("style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    assert.ok(css.includes(".row.top { background: none; border: none; color: var(--secondary-text-color); font-size: calc(3 * var(--u)); }"));
+    const added = css.split("}").filter((r) => r.includes("pill-"));
+    assert.ok(added.length > 0);
+    for (const r of added) assert.match(r.trim(), /^:host\(\[data-pill-clear\]\)/, r);
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)");
+  } finally { card.remove(); delete globalThis.localStorage; }
+});
+
+test("the notice pill over the list's header marks the card; lower on its page it does not", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  globalThis.localStorage = window.localStorage;
+  window.localStorage.setItem("domosenso.ramka.plants.page", "1");
+  const card = discoverCard({ lang: "en", plants: ["A", "B", "C", "D", "E"].map((n) => plant(n)), attach: true });
+  try {
+    let top = 22;
+    card.shadowRoot.querySelector(".row.top").getBoundingClientRect = () => ({ left: 30, right: window.innerWidth - 30, top, bottom: top + 24, width: window.innerWidth - 60, height: 24 });
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), true);
+    assert.equal(card.style.getPropertyValue("--pill-clear-y"), "50px");
+    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh - var(--pill-clear-y)) / 5)");
+    publishPill(null);
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)");
+    top = 300;
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+  } finally { card.remove(); publishPill(null); delete globalThis.localStorage; }
+});

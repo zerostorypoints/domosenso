@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, PILL_PAGES, PILL_KINDS } from "./ramka_ng_browser_check.mjs";
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);
@@ -144,7 +144,7 @@ test("the classic notice layers have their cases on their own harness", () => {
     assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("state"), c.name.replace(/^classic-/, "").replace(/-\d+x\d+$/, ""));
     assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("size"), `${c.width}x${c.height}`);
   }
-  assert.ok(matrix().filter((c) => !c.name.startsWith("classic-")).every((c) => !c.harness));
+  assert.ok(matrix().filter((c) => !/^(classic|pill)-/.test(c.name)).every((c) => !c.harness));
   assert.equal(selectCases(matrix(), ["classic"]).length, classic.length);
   // The weather family not the hub's: the beside states and the long centre over the weather button.
   const noWeather = ["beside", "beside-banner", "beside-controls", "centre-long", "centre-long-end"];
@@ -152,4 +152,20 @@ test("the classic notice layers have their cases on their own harness", () => {
     const strings = new URL(caseUrl("http://x", c)).searchParams.get("notices_strings");
     assert.equal(strings, noWeather.includes(c.query.state) ? "/components/ramka/cards/testing/notices-strings-no-weather.json" : null, c.name);
   }
+});
+
+// The ambient pages' labels next to the classic pill (SPEC-080): the real cards on a third harness.
+test("the pill's pages have their cases on their own harness", () => {
+  const pill = matrix().filter((c) => c.name.startsWith("pill-"));
+  assert.deepEqual(PILL_PAGES, ["climate", "climate-low", "plants", "music"]);
+  assert.deepEqual(PILL_KINDS, ["none", "one", "long", "legacy"]);
+  assert.deepEqual(pill.map((c) => c.name).sort(),
+    PILL_PAGES.flatMap((p) => PILL_KINDS.flatMap((k) => CLASSIC_SIZES.map((z) => `pill-${p}-${k}-${z}`))).sort());
+  for (const c of pill) {
+    const url = new URL(caseUrl("http://x", c));
+    assert.equal(url.pathname, "/components/ramka/cards/testing/pill-pages-harness.html");
+    assert.equal(url.searchParams.get("size"), `${c.width}x${c.height}`);
+    assert.ok(c.name.startsWith(`pill-${url.searchParams.get("page")}-${url.searchParams.get("pill")}-`), c.name);
+  }
+  assert.equal(selectCases(matrix(), ["pill"]).length, 32);
 });

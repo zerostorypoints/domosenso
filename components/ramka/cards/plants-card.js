@@ -38,8 +38,14 @@
 // the pebbles above the reservoir, so the tile drops the water and fertiliser bars and the moisture
 // line and says it is watered by its gauge. Without `page` the card turns its pages every page_s and keeps the index in the
 // browser, so the next pass of the ambient loop continues where the last one stopped.
+//
+// The classic Ramka's notice pill (notices-card, SPEC-080) sits at the top right of the screen. While its
+// published box (lib/notice-pill.js) reaches into the list's header, as at the top of the Plants page,
+// the header alone starts below the pill and the rows share the height left. Lower on its page, on a
+// tile page, or with no pill, the card is as before.
 
 import { createT } from "./lib/i18n.js";
+import { clearOfPill } from "./lib/notice-pill.js";
 import {
   GAUGES, HOUR, DAY, plantsOf, legacyHistory, statisticIds, moistureRows, readingStatus, readingLabels,
   gaugePos, plantRows, plantPages, pageRows, plantName, plantRoom,
@@ -115,6 +121,7 @@ class PlantsCard extends HTMLElement {
   connectedCallback() {
     if (this._config) this._schedule();
     this._scheduleAge();
+    this._pill?.start();
   }
 
   disconnectedCallback() {
@@ -124,6 +131,7 @@ class PlantsCard extends HTMLElement {
     this._ageTimer = null;
     this._readingDialog?.remove();
     this._readingDialog = null;
+    this._pill?.stop();
   }
 
   _scheduleAge() {
@@ -307,6 +315,8 @@ class PlantsCard extends HTMLElement {
                overflow: hidden; }
         .row .photo { height: 100%; border-radius: 0; }
         .row.top { background: none; border: none; color: var(--secondary-text-color); font-size: calc(3 * var(--u)); }
+        /* Under the notice pill: the header starts below its box (--rh then leaves that height out). */
+        :host([data-pill-clear]) .row.top { padding-top: var(--pill-clear-y); }
         /* Fit the name, room and action inside one row, even on a full list page. */
         .rowname { display: flex; flex-direction: column; min-width: 0;
                    --row-text: min(var(--u), calc(var(--rh) / 14)); line-height: 1.1; }
@@ -356,6 +366,10 @@ class PlantsCard extends HTMLElement {
     this._pageEl = root.querySelector(".page");
     this._listEl = document.createElement("div");
     this._listEl.className = "list";
+    // Decided on the header's top and right edges, which its padding does not move.
+    this._pill = clearOfPill(this, () => (this._listEl.isConnected ? this._listEl.querySelector(".row.top") : null),
+      () => { if (this._listRows) this._rowHeight(); });
+    if (this.isConnected) this._pill.start();
   }
 
   _pos(b, v) {
@@ -390,13 +404,19 @@ class PlantsCard extends HTMLElement {
   }
 
   // The rows of one list page, under a header row; built again only when the plants on it change.
+  _rowHeight() {
+    const per = this._listRows;
+    const pill = this.hasAttribute("data-pill-clear") ? " - var(--pill-clear-y)" : "";
+    this._listEl.style.setProperty("--rh", `calc((100cqh - ${12 + per * 1.2}cqh${pill}) / ${per})`);
+  }
+
   _buildList(rows) {
     const el = this._listEl;
     const per = this._listRows;
     el.style.gridTemplateRows = `auto repeat(${per}, 1fr)`;
     // The photo is square: as wide as a row is high (the card's height less the header, the strip
     // and the gaps, shared by the rows).
-    el.style.setProperty("--rh", `calc((100cqh - ${12 + per * 1.2}cqh) / ${per})`);
+    this._rowHeight();
     const head = [t(this._hass, "card.plants.list.plant"), ...GAUGES.map((g) => t(this._hass, g.label)),
       t(this._hass, "card.plants.list.days", { count: this._config.days || 7 })];
     const gauge = (g) => `<div class="g" data-k="${g.key}"><span class="gl"></span>
@@ -527,6 +547,7 @@ class PlantsCard extends HTMLElement {
         this._listEl.replaceWith(this._pageEl);
         this._buildPage(shown, bars);
       }
+      this._pill.check();
     }
     shown.forEach(({ p, r }, i) => {
       const el = this._els[i];

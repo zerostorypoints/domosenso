@@ -927,3 +927,33 @@ test("the banner and the centre's chip use the same table as the pill", async ()
   assert.match(css, new RegExp(`\\.chip\\{[^}]*color:${SEVERITY_COLOURS.info}`));
   for (const s of ["warning", "critical"]) assert.match(css, new RegExp(`\\.line\\[data-severity="${s}"\\] \\.chip\\{[^}]*color:${SEVERITY_COLOURS[s]}`), s);
 });
+
+// The pill's box on the page (lib/notice-pill.js): the ambient pages' cards keep their labels clear of
+// it. Published while the pill shows, measured only when its text or visibility changes; absent with
+// a banner, on the controls, without the hub and once the card leaves.
+test("the pill publishes its box while it shows, and only then", async () => {
+  await loaded();
+  const root = document.documentElement.style;
+  const box = () => [root.getPropertyValue("--ramka-notice-pill-w"), root.getPropertyValue("--ramka-notice-pill-h")];
+  const card = mount(hass({ notices: [CO2] }));
+  const pill = card.top.querySelector(".pill");
+  assert.notDeepEqual(box(), ["", ""]);
+  let measured = 0;
+  pill.getBoundingClientRect = () => { measured += 1; return { width: 300, bottom: 60, top: 16, left: 784, right: 1084, height: 44 }; };
+  card.hass = hass({ notices: [CO2, DRY] });
+  assert.deepEqual([box(), measured], [["328px", "72px"], 1]);
+  card.hass = hass({ notices: [CO2, DRY] });          // the same text: not measured again
+  assert.equal(measured, 1);
+  card.hass = hass({ notices: [RED, CO2] });          // the banner instead
+  assert.deepEqual(box(), ["", ""]);
+  card.hass = hass({ notices: [CO2, DRY] });
+  assert.deepEqual(box(), ["328px", "72px"]);
+  card.hass = hass({ notices: [CO2, DRY], mode: "controls" });
+  assert.deepEqual(box(), ["", ""]);
+  card.hass = hass({ notices: [CO2, DRY] });
+  card.remove();
+  assert.deepEqual(box(), ["", ""], "the card left the page");
+  const nohub = mount(hass({ notices: [CO2], hub: false }));
+  assert.deepEqual(box(), ["", ""], "no hub");
+  nohub.remove();
+});

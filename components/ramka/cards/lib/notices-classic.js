@@ -14,7 +14,8 @@
 //   severityColour(severity) -> string        SEVERITY_COLOURS[severityOf(severity)]
 //   topPlace(ctx, hass, config)               "none" | "pill" | "banner": what the top layer shows
 //   pillView(ctx, hass, config)               null | {icon, text, count, severity}: severity the notice's, or
-//                                             the highest (severityOf) among several
+//                                             the highest (severityOf) among several; several of severity
+//                                             info only: the info icon and "N notices", else "N alerts"
 //   bannerView(ctx, hass, config)             null | {item, more, page}: the first notice at `interrupt`,
 //                                             the count of the other active ones (banner and pill), its
 //                                             page when this screen has it (pageOf), else null
@@ -104,6 +105,8 @@ export function pillView(ctx, hass, config = {}) {
   const {pill} = ladder(ctx);
   const severity = RANK[Math.max(...pill.map((i) => RANK.indexOf(severityOf(i.notice?.severity))))];
   if (pill.length === 1) return {icon: pill[0].icon, text: pill[0].label, count: 1, severity};
+  // Several notices of severity info only: how many notices, under the info icon, not "N alerts".
+  if (severity === 'info') return {icon: 'mdi:information-outline', text: ctx.t('card.notices.notices_count', {count: pill.length}), count: pill.length, severity};
   return {icon: 'mdi:alert', text: ctx.t('card.notices.alerts', {count: pill.length}), count: pill.length, severity};
 }
 

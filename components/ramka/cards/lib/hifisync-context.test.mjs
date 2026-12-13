@@ -113,3 +113,15 @@ test('the count line belongs to the Room page only', () => {
   show({page: 'system', room: null, listenerCount: 2});
   assert.equal(line().hidden, true);
 });
+
+// The classic Ramka's notice pill (notices-card, SPEC-080) sits over this view's top right corner, where
+// the page name is. The header keeps its right padding unless the pill's published width is larger;
+// without the property the computed padding is the same as before.
+test('the header leaves the notice pill its corner, and is unchanged without one', () => {
+  const window = new Window();
+  const element = window.document.createElement('section');
+  new HiFiContextView(element, () => ({update() {}}), {});
+  const css = element.shadowRoot.querySelector('style').textContent.replace(/\s+/g, ' ');
+  assert.ok(css.includes('header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: clamp(12px, 2.7vh, 28px) clamp(17px, 4vw, 56px); color: var(--muted);'), 'the shared rule as before');
+  assert.ok(css.includes('header { border-bottom: 1px solid var(--line); padding-right: max(clamp(17px, 4vw, 56px), var(--ramka-notice-pill-w, 0px)); }'));
+});

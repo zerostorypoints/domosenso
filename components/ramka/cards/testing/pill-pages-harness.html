@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>loading</title>
+<!--
+  The ambient pages' labels next to the classic Ramka's notice pill (SPEC-080), for
+  tools/ramka_ng_browser_check.mjs (cases pill-<page>-<pill>-<W>x<H>). Serve the repository root over
+  http and open
+    components/ramka/cards/testing/pill-pages-harness.html?page=<page>&pill=<pill>[&size=<W>x<H>]
+  page: climate (the real clock-weather-card with a four-day forecast, at the top as on the Climate
+  page: 8 px in, 184 px high), plants (the real plants-card on a list page, 8 px in, the screen's height
+  less 16 px), music (the real HiFiSync context view, lib/hifisync-context.js, on the System page, over
+  the whole screen at the music view's z-index), climate-low (the clock card 300 px down: lower on its
+  page). pill: none (the hub without a notice), one (one notice), long (a notice whose text fills the
+  pill's max-width), legacy (no hub). The real notices-card draws the pill over a fake hass
+  (testing/notices-fixtures.mjs). Stand-ins: ha-icon (a ring of its size), ha-card (a block in the card
+  colour), the HiFiSync drawing (an empty box), the forecast subscription (four fixed days).
+
+  When the page settled the title says "OK" or "ERR: ..." for a logged error; a pill that is missing or
+  shows where it must not; the pill's published box (--ramka-notice-pill-w/-h) present without a pill
+  or absent with one; a card marked data-pill-clear without a pill or when it is lower on its page;
+  with a pill: a label of the page that overlaps the pill's box, is not the topmost at its centre, is
+  cut off without an ellipsis, or is set under 12 px.
+-->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #111; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9e9e9e; --primary-color: #03a9f4;
+    --card-background-color: #1c1c1c; --secondary-background-color: #262626; --divider-color: #333; }
+  .slot { position: fixed; left: 8px; right: 8px; }
+</style>
+<script>
+  window.__errors = [];
+  const note = (m) => window.__errors.push(String(m).slice(0, 300));
+  addEventListener("error", (e) => note(e.message || e.error || "error"));
+  addEventListener("unhandledrejection", (e) => note(e.reason?.stack || e.reason || "rejected promise"));
+  const realError = console.error.bind(console);
+  console.error = (...a) => { note(a.join(" ")); realError(...a); };
+  (() => {
+    const Real = Date, base = Real.UTC(2026, 11, 11, 9, 30, 0), t0 = performance.now();
+    const now = () => base + (performance.now() - t0);
+    function Fake(...a) { return a.length ? new Real(...a) : new Real(now()); }
+    Fake.prototype = Real.prototype; Fake.now = now; Fake.parse = Real.parse; Fake.UTC = Real.UTC;
+    window.Date = Fake;
+  })();
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>:host{display:inline-flex;flex:none;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}
+        i{flex:1;margin:12%;border-radius:50%;border:2px solid currentColor}</style><i></i>`;
+    }
+  });
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback() { Object.assign(this.style, { background: "var(--card-background-color)", borderRadius: "12px" }); }
+  });
+</script>
+</head>
+<body>
+<script type="module">
+  const finish = (extra = []) => {
+    const problems = [...window.__errors, ...extra];
+    document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
+  };
+  try {
+    const q = new URLSearchParams(location.search);
+    const page = q.get("page") || "climate", pillKind = q.get("pill") || "one";
+    const F = await import("./notices-fixtures.mjs");
+    const { LAYERS } = await import("../lib/layers.js");
+    const { loadStrings } = await import("../lib/notices.js");
+    const { PILL_W, PILL_H } = await import("../lib/notice-pill.js");
+    await import("../notices-card.js");
+
+    const LONG = F.notice("demo-sensor.leak", { key: "device:laundry", text: { title: "Water detected under the washing machine in the basement laundry room, next to the boiler" } });
+    const notices = { none: [], one: [F.CO2], long: [LONG], legacy: [] }[pillKind];
+    if (!notices) throw new Error(`no pill ${pillKind}`);
+    const extra = {};
+    // The plants: six, so a list page follows the tiles (more than four plants).
+    const PLANTS = ["Fern", "Ivy", "Basil", "Monstera", "Calathea", "Pothos"].map((name, i) => [`plant.p${i}`,
+      { state: "ok", attributes: { friendly_name: name, moisture: 20 + i * 7, conductivity: 300 + i * 150, max_brightness: 400 + i * 300 } }]);
+    Object.assign(extra, Object.fromEntries(PLANTS), {
+      "weather.home": { state: "partlycloudy", attributes: { temperature: 4.2, wind_speed: 12, wind_speed_unit: "km/h" } },
+      "input_number.plants_page": { state: "2", attributes: {} },
+    });
+    const makeHass = () => {
+      const h = F.hass({ notices, extra, hub: pillKind !== "legacy" });
+      h.callWS = async () => ({});
+      h.connection = { addEventListener() {}, removeEventListener() {},
+        subscribeMessage(cb) {
+          const days = ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"].map((d, i) => ({ datetime: `${d}T12:00:00Z`,
+            condition: ["partlycloudy", "cloudy", "rainy", "sunny"][i], temperature: 8 + i, templow: 1 + i }));
+          setTimeout(() => cb({ forecast: days }), 0);
+          return Promise.resolve(() => {});
+        } };
+      return h;
+    };
+
+    const notice = document.createElement("notices-card");
+    notice.setConfig({ ...F.CONFIG });
+    let card, host;
+    if (page === "climate" || page === "climate-low") {
+      await import("../clock-weather-card.js");
+      const slot = Object.assign(document.createElement("div"), { className: "slot" });
+      Object.assign(slot.style, { top: page === "climate" ? "8px" : "300px", height: "184px" });
+      card = document.createElement("clock-weather-card");
+      card.setConfig({ weather: "weather.home", forecast: 4 });
+      slot.append(card);
+      document.body.append(slot);
+      host = card;
+    } else if (page === "plants") {
+      await import("../plants-card.js");
+      const slot = Object.assign(document.createElement("div"), { className: "slot" });
+      Object.assign(slot.style, { top: "8px", bottom: "8px" });
+      card = document.createElement("plants-card");
+      card.setConfig({ plants: PLANTS.map(([entity], i) => ({ entity, room: ["Hall", "Kitchen", "Living room"][i % 3] })),
+        per_page: 4, page: "input_number.plants_page", list_rows: 7 });
+      slot.append(card);
+      document.body.append(slot);
+      host = card;
+    } else if (page === "music") {
+      const { HiFiContextView } = await import("../lib/hifisync-context.js");
+      host = document.createElement("div");
+      host.setAttribute("data-ramka-hifisync", "");
+      Object.assign(host.style, { position: "fixed", inset: "0", zIndex: String(LAYERS.music) });
+      document.body.append(host);
+      const view = new HiFiContextView(host, () => ({ update() {} }), {});
+      view.show({ page: "system", parts: [], locale: "en", name: "Living room", focus: null, stale: false });
+    } else throw new Error(`no page ${page}`);
+    document.body.append(notice);
+    for (const c of [card, notice]) if (c) c.hass = makeHass();
+    if (pillKind !== "legacy") await loadStrings("/local/domosenso/notices/en.json", 7);
+    await new Promise((r) => setTimeout(r, 200));
+    for (const c of [card, notice]) if (c) c.hass = makeHass();
+    const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 100); });
+    await new Promise((r) => setTimeout(r, 200));
+    await frame(); await frame();
+
+    // --- The checks ---------------------------------------------------------------------------
+    const out = [];
+    const W = innerWidth, H = innerHeight;
+    const want = q.get("size");
+    if (want && want !== `${W}x${H}`) out.push(`the page is ${W}x${H}, not ${want}`);
+    const shown = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+    const pill = document.querySelector('[data-ramka-notices="top"]')?.shadowRoot?.querySelector(".pill");
+    const root = document.documentElement.style;
+    const published = !!root.getPropertyValue(PILL_W) && !!root.getPropertyValue(PILL_H);
+    const withPill = pillKind === "one" || pillKind === "long";
+    if (withPill !== shown(pill)) out.push(withPill ? "no pill" : "a pill shows");
+    if (withPill !== published) out.push(withPill ? "the pill's box is not published" : `the pill's box is published (${root.getPropertyValue(PILL_W)})`);
+    const marked = host?.hasAttribute("data-pill-clear");
+    if ((!withPill || page === "climate-low") && marked) out.push(`${host.localName} is marked data-pill-clear`);
+    if (withPill && (page === "climate" || page === "plants") && !marked) out.push(`${host.localName} is not marked data-pill-clear`);
+
+    const deep = (r, sel) => [...r.querySelectorAll(sel)];
+    const labels = page.startsWith("climate") ? deep(card.shadowRoot, ".dname, .day ha-icon, .hi, .lo, .time, .date, .temp")
+      : page === "plants" ? deep(card.shadowRoot, ".row.top span").filter((s) => s.textContent.trim())
+      : deep(host.shadowRoot, "header .page, header .brand");
+    if (!labels.length) out.push("no labels found");
+    const hitAt = (x, y) => {
+      let el = document.elementFromPoint(x, y);
+      while (el?.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; }
+      return el;
+    };
+    const within = (node, target) => { for (let n = node; n; n = n.parentNode || n.host) if (n === target) return true; return false; };
+    const p = shown(pill) ? pill.getBoundingClientRect() : null;
+    const say = (el) => `${el.className || el.localName} "${el.textContent.trim().slice(0, 16)}"`;
+    for (const el of labels) {
+      if (!shown(el)) { out.push(`${say(el)} not shown`); continue; }
+      const r = el.getBoundingClientRect();
+      if (p && Math.min(r.right, p.right) > Math.max(r.left, p.left) && Math.min(r.bottom, p.bottom) > Math.max(r.top, p.top))
+        out.push(`${say(el)} under the pill (${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)})`);
+      const hit = hitAt(r.left + r.width / 2, r.top + r.height / 2);
+      if (!within(hit, el)) out.push(`${say(el)} not topmost at its centre`);
+      const cs = getComputedStyle(el);
+      if (el.localName !== "ha-icon") {
+        if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth && cs.textOverflow !== "ellipsis") out.push(`${say(el)} cut off`);
+        if (parseFloat(cs.fontSize) < 12) out.push(`${say(el)} at ${cs.fontSize}`);
+      }
+    }
+    finish(out);
+  } catch (e) {
+    finish([e?.stack || e]);
+  }
+</script>
+</body>
+</html>

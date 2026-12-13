@@ -264,6 +264,27 @@ The page has stand-ins, and the scenes prove nothing about what they replace:
 
 They stand in for neither the staging scenes of a real home nor the device checks of sound and wake.
 
+The ambient pages' labels next to the classic pill (SPEC-080, "The pill's box on the page") have cases
+`pill-<page>-<pill>` on a third page, `components/ramka/cards/testing/pill-pages-harness.html`, at the
+same two sizes (`--only pill`): the real `clock-weather-card` with a four-day forecast at the top of the
+screen (`climate`) and 300 px down (`climate-low`), the real `plants-card` on a list page (`plants`) and
+the real HiFiSync view on its System page (`music`, `cards/lib/hifisync-context.js`), each under the real
+`notices-card` with no pill (`none`), one notice (`one`), a notice whose text fills the pill's
+`max-width` (`long`) and without the hub (`legacy`). A case fails when the pill's box
+(`--ramka-notice-pill-w`, `--ramka-notice-pill-h`) is published without a pill or missing with one; a card
+is marked `data-pill-clear` without a pill or lower on its page, or not marked where its row reaches under
+the pill; or, with a pill, a label of the page (the forecast's day names, icons and temperatures, the time
+and the current weather; the list header's texts; the view's brand and page name) overlaps the pill, is
+not topmost at its centre, is cut off without an ellipsis, or is set under 12 px. Stand-ins: `ha-icon` and
+`ha-card` as above, the forecast subscription (four fixed days), no moisture history (the list's lines are
+empty), the HiFiSync drawing (an empty box, without the view's font and medallion).
+
+In a home's staging, before the pull request, one scene per affected page with the pill up (one notice,
+and a long one): the Climate page (its forecast below the pill), the Plants page on a list page (its
+header below the pill), the music view (its header's page name left of the pill), and the status page
+(left as it is: its first right-hand tile touches the pill only by its border). The same pages with no
+notice show the pages as before.
+
 ## Stop or remove this preview
 
 ```sh

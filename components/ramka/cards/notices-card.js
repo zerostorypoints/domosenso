@@ -73,6 +73,7 @@ import {classicCtx, syncStrings, severityColour, SEVERITY_COLOURS, pillView, ban
 import {centreParts, hubMode, hubOutage, hubStrings, stringsNow, respond} from './lib/notices.js';
 import {centreOf, whenText} from './lib/notices-centre.js';
 import {TimerBrowserSound} from './timer-browser-sound.js';
+import {publishPill} from './lib/notice-pill.js';
 
 // The alert colour (the button's, a failure's): critical's, from the one table.
 const ALERT = SEVERITY_COLOURS.critical;
@@ -184,6 +185,8 @@ class NoticesCard extends HTMLElement {
     // longer on the page does not draw (it draws when it connects again).
     this._onStrings = () => { if (this.isConnected) this._render(); };
     this._sound = null;
+    // What the published pill box was measured for (icon and text); null: none published.
+    this._pillKey = null;
     this._ringing = false;
     // The last alarm the full screen showed from the hub, kept through a hub outage; heldOff: its
     // Acknowledge was tapped during the outage.
@@ -345,6 +348,7 @@ class NoticesCard extends HTMLElement {
   // The card gives up its layers (it left the page, or another card took them): the sound stops, its
   // timer goes, the centre stops listening, and the layers it still owns leave the body.
   _yield() {
+    if (this._pillKey != null) { this._pillKey = null; publishPill(null); }
     this._silence();
     this._soundOff = false;
     this._centre?.destroy();
@@ -503,7 +507,7 @@ class NoticesCard extends HTMLElement {
     const pill = top.querySelector('.pill');
     const p = hass ? pillView(ctx, hass, this._config) : null;
     pill.hidden = !p;
-    if (!p) return;
+    if (!p) { this._publish(null); return; }
     // The outline and the icon in the severity's colour (several: the highest); the text stays white.
     pill.style.color = severityColour(p.severity);
     pill.querySelector('ha-icon').setAttribute('icon', p.icon);
@@ -512,6 +516,17 @@ class NoticesCard extends HTMLElement {
     // One notice says its own text; several say their count in the text already.
     count.hidden = true;
     count.textContent = '';
+    this._publish(pill, `${p.icon}\n${p.text}`);
+  }
+
+  // The pill's box on the page (lib/notice-pill.js), for the ambient pages' cards to keep their labels
+  // clear of it: measured when the pill's text or visibility changes, not on every hass update.
+  _publish(pill, key = null) {
+    if (key === this._pillKey) return;
+    this._pillKey = key;
+    if (!pill) { publishPill(null); return; }
+    const r = pill.getBoundingClientRect();
+    publishPill({width: r.width, bottom: r.bottom});
   }
 
   _renderBanner(top, ctx) {

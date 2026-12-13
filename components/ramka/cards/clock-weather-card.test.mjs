@@ -358,3 +358,51 @@ test("health: without last_changed the line below has no time", () => {
   assert.equal(q(card, ".cond").textContent, "Screen won't wake");
   assert.match(q(card, ".cond2").textContent, /^Partly cloudy · /);
 });
+
+// The classic Ramka's notice pill (notices-card, SPEC-080) at the top right covers the forecast's last
+// days when this card is the top of the Climate page. While the pill's published box reaches into the
+// card, the forecast alone starts below it and its days shrink to the height left; elsewhere on its page
+// and without a pill nothing changes.
+const FORECAST_RULES = [
+  ".forecast { display: flex; gap: 2cqw; flex: none; height: 100%; align-items: stretch; }",
+  ".day { display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 10cqw; }",
+  ".day ha-icon { --mdc-icon-size: calc(42cqh * var(--k, 1)); color: var(--primary-color); }",
+  ".dname { font-size: calc(12cqh * var(--k, 1)); color: var(--secondary-text-color); text-transform: uppercase; line-height: 1; }",
+  ".hi { font-size: calc(16cqh * var(--k, 1)); font-weight: 600; line-height: 1; }",
+  ".lo { font-size: calc(12cqh * var(--k, 1)); color: var(--secondary-text-color); line-height: 1; }",
+];
+
+test("no notice pill: the forecast's rules as before, the card unmarked", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  publishPill(null);
+  const card = makeCard({ lang: "en" });
+  document.body.append(card);
+  try {
+  const css = q(card, "style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+  for (const rule of FORECAST_RULES) assert.ok(css.includes(rule), rule);
+  // Every added rule applies only while the card is marked.
+  const added = css.split("}").filter((r) => r.includes("pill-") || r.includes("--kf"));
+  assert.ok(added.length > 0);
+  for (const r of added) assert.match(r.trim(), /^:host\(\[data-pill-clear\]\)/, r);
+  assert.equal(card.hasAttribute("data-pill-clear"), false);
+  assert.equal(q(card, "ha-card").style.getPropertyValue("--kf"), "");
+  } finally { card.remove(); }
+});
+
+test("the notice pill over the card marks it; lower on its page it does not", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  const card = makeCard({ lang: "en" });
+  let top = 8;
+  card.getBoundingClientRect = () => ({ left: 8, right: window.innerWidth - 8, top, bottom: top + 184, width: window.innerWidth - 16, height: 184 });
+  document.body.append(card);
+  try {
+  publishPill({ width: 300, bottom: 60 });
+  assert.equal(card.hasAttribute("data-pill-clear"), true);
+  assert.equal(card.style.getPropertyValue("--pill-clear-y"), "64px");
+  publishPill(null);
+  assert.equal(card.hasAttribute("data-pill-clear"), false);
+  top = 300;
+  publishPill({ width: 300, bottom: 60 });
+  assert.equal(card.hasAttribute("data-pill-clear"), false);
+  } finally { card.remove(); publishPill(null); }
+});

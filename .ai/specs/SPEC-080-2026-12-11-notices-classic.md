@@ -110,7 +110,7 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
 
 | place | shown while | shows | taps |
 |---|---|---|---|
-| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top right (`top: 16px; right: 16px`, at most half the screen less 32 px, growing leftwards, the text ending in an ellipsis), clear of the page's title at the top left; opaque black, outline and icon in the severity colour (several: the highest): one notice, its icon and short text; several, "N alerts" | runs `keep` and opens the centre |
+| **Pill** | mode `ambient`, `ladder.banner` empty, `ladder.pill` not empty | top right (`top: 16px; right: 16px`, at most half the screen less 32 px, growing leftwards, the text ending in an ellipsis), clear of the page's title at the top left; opaque black, outline and icon in the severity colour (several: the highest): one notice, its icon and short text; several, "N alerts", or, when all are `info`, the info icon and "N notices"; while it shows, its box is published to the page (below) | runs `keep` and opens the centre |
 | **Button** | mode `controls` (not on the plan) | top right, always compact (44 px): a bell with the count of active notices as a badge, in the alert colour; grey without a count when there is none; its accessible name "Notices" and the count | opens the centre |
 | **Centre** | open and mode `controls` | full screen: Needs attention, Quiet, Hidden (`centreParts`), an empty part left out, "Nothing needs attention" when all are empty | below |
 | **Banner** | mode `ambient`, `ladder.banner` not empty | full width at the top, opaque black, over the page: the first such notice's icon, title and body; "+N" for the other active notices | OK: `acknowledge`; Show: `open`; the text or "+N": as the pill |
@@ -152,6 +152,34 @@ hub's state, a numeric `kinds_index`, the strings loaded) and nothing otherwise.
   `script.<p>_screen_show` with that page.
 - The pill, the banner and the full screen carry `data-own-tap` and `data-own-swipe` (`corner-taps-card`
   leaves their taps alone). Modes `calendar` and `off` show neither pill nor banner, as the weather banner.
+
+### The pill's box on the page
+
+The pill draws over whatever an ambient page has in its top right corner. While it shows, `notices-card`
+publishes its box as two CSS custom properties on `document.documentElement` (`cards/lib/notice-pill.js`):
+
+| property | value |
+|---|---|
+| `--ramka-notice-pill-w` | the pill's rendered width, its 16 px right margin and a 12 px gap, in px: how far from the screen's right edge it reaches |
+| `--ramka-notice-pill-h` | its bottom edge and the 12 px gap, in px |
+
+Both are absent while no pill shows: no hub, the notice banner instead, the controls, another card owning
+the layers, the card gone. They change only when the pill's icon, text or visibility does (measured once
+after layout; a `domosenso-notice-pill` window event says so), not on every hass update. This is part of
+the contract for any card on an ambient page: a card with labels in that corner reserves room in the one
+row that reaches into the box and nowhere else, and reads the properties with a fallback, so without a
+pill it renders exactly as before. `clearOfPill(host, row)` marks a card (`data-pill-clear`, with the
+overlap as `--pill-clear-x`, `--pill-clear-y`) while that row's own box reaches under the pill; a row lower
+on its page is never marked. The cards that do:
+
+| page, row | reserve | why |
+|---|---|---|
+| Climate, `clock-weather-card` (the forecast) | the forecast starts below the box and its days shrink to the height left (`--kf`); the time and the current weather pack to the left and shrink, if they must, to end left of the box | the forecast needs the card's full width; shrinking the whole row sideways for the longest pill would set the day names under 12 px |
+| Plants, `plants-card` (the list's header) | the header starts below the box; the rows share the height left | padding the header sideways would misalign its columns with the rows |
+| Music, the HiFiSync view's header (`cards/lib/hifisync-context.js`) | the header's right padding is at least `--ramka-notice-pill-w` | the view always fills the screen, so its header is always in the corner; CSS alone, the same padding without a pill |
+
+The status page is left as it is: its right column's first tile touches the pill's box by its border, no
+label is under it.
 
 ## Sound and wake
 
@@ -225,6 +253,8 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
   moves down to 96 px.
 - pill and the page's title (top left): the pill leaves it alone, so does the weather banner in `beside`;
   the notice banner covers it, by design.
+- pill and the ambient pages' labels in the top right corner: the cards keep them clear of the pill's
+  published box (above, "The pill's box on the page").
 - pill and the notices button, the weather warnings button (all top right): never both; the pill is the
   ambient pages', the buttons the controls'.
 - pill or notice banner and the timer pill: top against bottom left; no overlap at 1024 px width and up.
@@ -242,22 +272,23 @@ Body layers beat everything inside the dashboard; among themselves the z-index d
 ## Texts
 
 Notice texts come from the hub's strings file. The card's own are `card.notices.*` in `en`, `de`, `pl`:
-`centre`, `alerts`, `active`, `quiet`, `hidden`, `none`, `later`, `ok`, `dismiss`, `restore`, `acknowledge`,
+`centre`, `alerts`, `notices_count`, `active`, `quiet`, `hidden`, `none`, `later`, `ok`, `dismiss`, `restore`, `acknowledge`,
 `open`, `details`, `close`, `since`, `until`, `until_end`, `stale`, `respond_failed`, `respond_timeout`,
 `sound_off`, `page.{climate,air,plants,photos,status}`. German is Swiss Standard German. Polish puts a
 name or a number after a colon, so no form depends on gender or case: „Pokaż: {page}", „Alerty:
-{count}", as the Ramka's „Otwarte: {name}".
+{count}", „Powiadomienia: {count}", as the Ramka's „Otwarte: {name}".
 
 ## Artifacts and layers
 
 | Artifact | Layer | Rendered when |
 |---|---|---|
-| `cards/lib/notices.js`, `cards/lib/notices-classic.js`, `cards/lib/notices-centre.js`, `cards/lib/layers.js`, `cards/notices-card.js` | managed | the home installs `ramka` |
+| `cards/lib/notices.js`, `cards/lib/notices-classic.js`, `cards/lib/notices-centre.js`, `cards/lib/layers.js`, `cards/lib/notice-pill.js`, `cards/notices-card.js` | managed | the home installs `ramka` |
+| `clock-weather-card`, `plants-card`, `cards/lib/hifisync-context.js`: room for the pill | managed | the home installs `ramka` |
 | `weather-banner-card`, `weather-warnings-card`: keys `notices`, `notices_strings` | managed | the dashboard, not the preview |
 | `script.<p>_notice_open`, `sensor.<p>_notice_demand`, automation `<p>_notice_wake`, the two changes to `<p>_presence_off` | managed | the home installs `ramka` |
 | `card.notices.*` translations | catalog | always |
 | the hub's `restore`, `responses` and acknowledgement rule; `weather.warning` revision 2 | managed | the home installs `notices`, `weather` |
-| `cards/testing/notices-harness.html` and the `classic-*` cases of `tools/ramka_ng_browser_check.mjs` | catalog | always |
+| `cards/testing/notices-harness.html`, `cards/testing/pill-pages-harness.html` and the `classic-*`, `pill-*` cases of `tools/ramka_ng_browser_check.mjs` | catalog | always |
 
 ## Compatibility and versions
 
@@ -297,11 +328,19 @@ one value added. With a hub of 0.1.0 Show again is not offered and an acknowledg
   longest, or the weather banner is not at 72 px or covers the page title (`beside`), a text is cut without an ellipsis, a button is under 44 px, the pill or the banner is not opaque,
   the notices button is not 44 px wide, or the centre's Close is not topmost at rest and scrolled to the
   end, or its scroll cue is wrong. The centre's screenshots are at rest (`centre-long-end`: at the end).
+  Cases `pill-<page>-<pill>` on a third harness, `cards/testing/pill-pages-harness.html`, at the same two
+  sizes: the real `clock-weather-card` (at the top, and 300 px down: `climate-low`), `plants-card` on a
+  list page and the HiFiSync view's System page under the real `notices-card`, with no pill, one, the
+  longest (`max-width`) and without the hub (`legacy`). Each fails when the pill's box is published
+  without a pill or missing with one, a card reserves room it does not need (no pill, lower on its page)
+  or not where it does, or a label of the page lies under the pill, is not topmost, is cut off without an
+  ellipsis or is set under 12 px.
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
   hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing
   timer; the alarm acknowledged; the hub without the weather producer. Every layer on each screen is
-  checked, and on every ambient page the page's title stays clear of the pill.
+  checked, and on every ambient page the page's title and the labels in the top right corner (the
+  Climate forecast, the Plants list header, the music view's header) stay clear of the pill.
 - **Device**, after staging: the three checks under *Sound and wake*. **Both installations of a home**
   (the server with the web app, the standalone tablet) are assessed; a gap goes into its rollout record.
 

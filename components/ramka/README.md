@@ -787,6 +787,18 @@ without it, nothing.
   centre's chip do. A home that sets `corner-taps-card`'s optional `right` (a top-right target leaving the
   kiosk dashboard; the Ramka's own dashboard sets none) has that 72 px target over the pill's right end: a
   tap there leaves the dashboard instead of opening the centre.
+- Several notices that are all `info` read "N notices" under the info icon, not "N alerts" under the
+  warning triangle.
+- While the pill shows, its box is published to the page as `--ramka-notice-pill-w` (how far from the
+  screen's right edge it reaches, with a 12 px gap) and `--ramka-notice-pill-h` (its bottom edge and the
+  gap) on the document root; both are absent otherwise. A card on an ambient page with labels in that
+  corner reserves room in the one row that reaches under the pill, and nothing else moves
+  (`cards/lib/notice-pill.js`, SPEC-080): the Climate page's forecast (`clock-weather-card`) starts below
+  the pill and its days shrink to the height left, the time and the current weather pack to the left; the
+  Plants list's header (`plants-card`) starts below the pill; the music view's HiFiSync header keeps its
+  page name left of the pill. The same card lower on its page, or any page with no pill or no hub, is
+  unchanged. The status page is left as it is: its first right-hand tile only touches the pill by its
+  border.
 - The pill and the banner are opaque black, so a page title or the music view's logo under them does not
   show through. The button is always compact (44 px, the bell with the count as a badge), with or without
   the weather warnings button beside it; its accessible name says "Notices" and the count. In the centre

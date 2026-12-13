@@ -453,6 +453,7 @@
     "notices": {
       "centre": "Powiadomienia",
       "alerts": "Alerty: {count}",
+      "notices_count": "Powiadomienia: {count}",
       "active": "Wymaga uwagi",
       "quiet": "Ciche",
       "hidden": "Ukryte",
