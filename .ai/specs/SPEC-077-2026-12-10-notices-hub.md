@@ -171,11 +171,11 @@ the clock. It applies these rules in this order. Timestamps are compared as mome
      `snooze` without `until` gets `at` plus 15 minutes when it is stored.
    - `acknowledge`: counted when the receipt's `at` is not before the notice's `since`, so one
      acknowledgement does not cover a later episode of a notice without `occurrence`; `hub.acknowledged` is
-     true, and (SPEC-080) each counted one lowers `hub.attention` by one level from the level shown before
+     true, and (SPEC-083) each counted one lowers `hub.attention` by one level from the level shown before
      quiet hours and the cap (the lower of the kind's ceiling and the policy's override), never below
      `glance`: an `alarm` is an `interrupt` after one and `glance` after two, and the lowered level is then
      subject to quiet hours and the daily cap.
-   - `restore` (added by SPEC-080): undoes the notice's earlier `dismiss` and `snooze` receipts, so
+   - `restore` (added by SPEC-083): undoes the notice's earlier `dismiss` and `snooze` receipts, so
      `hub.hidden` is false and `hub.hidden_until` null again; it leaves the strikes of the kind as they are.
    - `presented`, `useful`, `not_useful`, `wrong` and `answer` are kept for the source and the policy
      and do not hide a notice. `mute` is a response to a kind, below. `wrong` is stored like the others;

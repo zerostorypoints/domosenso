@@ -24,7 +24,7 @@
 //                                            # colour, ahead of a weather warning; since when leads the
 //                                            # line below
 //
-//   zone_title: true                         # optional (SPEC-080, the Climate page's top clock): in the
+//   zone_title: true                         # optional (SPEC-083, the Climate page's top clock): in the
 //                                            # classic Ramka's ambient top zone (lib/ramka-zone.js) the
 //                                            # date is the screen's title and leaves the card; without
 //                                            # the zone the card is as before

@@ -7,7 +7,7 @@
 [%- from '_home.jinja' import merged as inputs with context -%]
 [%- from '_ng.jinja' import ng_screens, ng_tablet, ng_air_keys with context -%]
 [%- set p = inputs.prefix -%]
-[#- SPEC-080: how long the notice demand must have read `none` before a rise from it wakes the screen.
+[#- SPEC-083: how long the notice demand must have read `none` before a rise from it wakes the screen.
     A template reload re-creates the demand, which reads `none` for a moment and then rises again: that
     is no new notice. -#]
 [%- set NOTICE_SETTLED_S = 10 -%]
@@ -19,7 +19,7 @@
 [%- macro classic_only() -%][% if ng_tablet %]
       - condition: template
         value_template: "{{ not is_state('input_select.[[ p ]]_ng_[[ ng_tablet.id ]]_frontend', 'ng') }}"[% endif %][%- endmacro -%]
-[#- SPEC-080: a notice at attention alarm holds the screen lit, under the classic Ramka only. One `not`
+[#- SPEC-083: a notice at attention alarm holds the screen lit, under the classic Ramka only. One `not`
     condition (a list item, indented by the caller); with a tablet NG screen it holds only while that
     screen opens the classic Ramka, so under NG an alarm notice holds nothing. -#]
 [%- macro alarm_held() -%]
@@ -1673,7 +1673,7 @@ template:
           notices: "{{ [] }}"
 [%- endif %]
 
-  # SPEC-080, the wake: how loud the notices hub is for this screen. The highest hub.attention among
+  # SPEC-083, the wake: how loud the notices hub is for this screen. The highest hub.attention among
   # the hub's notices that are not hidden: alarm, else interrupt, else none (glance and silent wake
   # nothing); `count` is the notices at interrupt or above. automation.[[ p ]]_notice_wake lights a
   # dark screen when it rises or grows; [[ p ]]_presence_off keeps the screen lit while it is alarm.
@@ -2529,7 +2529,7 @@ script:
           entity_id: input_select.[[ p ]]_mode
         data:
           option: ambient
-  # SPEC-080: a notice's Show {page} on the classic Ramka (custom:notices-card's `open`). Leaves the
+  # SPEC-083: a notice's Show {page} on the classic Ramka (custom:notices-card's `open`). Leaves the
   # controls as script.[[ p ]]_swipe_up does (hold timer cancelled, the music face off, mode ambient)
   # and shows the page through script.[[ p ]]_screen_show. Only while the tablet shows the classic
   # Ramka, and only a page among the screens of sensor.[[ p ]]_screen; anything else does nothing.
@@ -3270,7 +3270,7 @@ automation:
         to: "off"
         for:
           seconds: "{{ states('input_number.[[ p ]]_off_delay_s') | int([[ d.off_delay_s ]]) }}"
-      # SPEC-080: an alarm notice kept the screen lit; once it is acknowledged or ends, the same delay.
+      # SPEC-083: an alarm notice kept the screen lit; once it is acknowledged or ends, the same delay.
       - trigger: state
         entity_id: sensor.[[ p ]]_notice_demand
         from: alarm
@@ -3282,7 +3282,7 @@ automation:
           - condition: state
             entity_id: input_select.[[ p ]]_mode
             state: "off"
-      # SPEC-080: never while a notice at attention alarm is shown on the classic Ramka; and nobody
+      # SPEC-083: never while a notice at attention alarm is shown on the classic Ramka; and nobody
       # is present (the trigger above fires with anyone in the room too).
       [[ no_alarm_hold() | indent(6) ]]
       - condition: state
@@ -3299,7 +3299,7 @@ automation:
           option: "off"
       - action: script.[[ p ]]_screen_off
 
-  # 2a. SPEC-080: a notice at attention interrupt or alarm lights a dark screen. When the hub's
+  # 2a. SPEC-083: a notice at attention interrupt or alarm lights a dark screen. When the hub's
   #    demand rises (none to interrupt, interrupt to alarm) or a further such notice comes, while the
   #    tablet shows the classic Ramka: off becomes ambient and the screen is woken. A page cannot
   #    wake a sleeping screen; this automation can. Not from a missing, unknown or unavailable state
@@ -3408,7 +3408,7 @@ automation:
         timeout: "00:02:00"
         continue_on_timeout: false
       # Nobody: wait off_delay_s for an arrival, as if presence had dropped at the start; not under a
-      # notice at attention alarm on the classic Ramka (SPEC-080), which is woken at once below.
+      # notice at attention alarm on the classic Ramka (SPEC-083), which is woken at once below.
       - if:
           - condition: state
             entity_id: [[ radar.presence ]]
@@ -3419,7 +3419,7 @@ automation:
             timeout:
               seconds: "{{ states('input_number.[[ p ]]_off_delay_s') | int([[ d.off_delay_s ]]) }}"
             continue_on_timeout: true
-      # Wake for someone present, or (SPEC-080) for a notice at attention alarm on the classic Ramka:
+      # Wake for someone present, or (SPEC-083) for a notice at attention alarm on the classic Ramka:
       # an alarm that rose across the restart is no rise for [[ p ]]_notice_wake.
       - choose:
           - conditions:
@@ -3490,7 +3490,7 @@ automation:
                 state: "off"
                 for:
                   seconds: "{{ states('input_number.[[ p ]]_off_delay_s') | int([[ d.off_delay_s ]]) }}"
-              # SPEC-080: not under a notice at attention alarm on the classic Ramka.
+              # SPEC-083: not under a notice at attention alarm on the classic Ramka.
               [[ no_alarm_hold() | indent(14) ]]
               - action: timer.cancel
                 target:

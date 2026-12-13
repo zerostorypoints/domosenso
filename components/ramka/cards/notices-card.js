@@ -1,4 +1,4 @@
-// The home's notices on the classic Ramka (SPEC-080): one card draws every place where the hub's
+// The home's notices on the classic Ramka (SPEC-083): one card draws every place where the hub's
 // notices show. Rendered once, in the dashboard's first section; it takes no row (position: fixed).
 //
 //   - Pill: on the ambient pages (mode `ambient`) while a notice at attention `glance` is active and
@@ -93,7 +93,7 @@ let owner = null;
 // The page's sound, made when a card first needs it.
 let pageSound = null;
 
-// The pill in the right half of the ambient top zone (SPEC-080, 48 px): the zone's quiet title or the
+// The pill in the right half of the ambient top zone (SPEC-083, 48 px): the zone's quiet title or the
 // weather banner is in its left half. It shows on the ambient pages only, the notices button and the
 // weather warnings button (also top right) on the controls only, so they never meet. At most half the
 // screen wide less 32 px, as the left half's contents: they keep at least 32 px apart. A long text grows

@@ -1,11 +1,11 @@
-// The notice centre of the classic Ramka (SPEC-080, "The places"): full screen over the controls, the
+// The notice centre of the classic Ramka (SPEC-083, "The places"): full screen over the controls, the
 // hub's notices in three parts (centreParts): Needs attention, Quiet, Hidden, an empty part left out,
 // "Nothing needs attention" when all are empty. A line holds the notice's icon, title, body and a meta
 // line (its reasons, since when, "data out of date" when stale, until when for a hidden line), what a
 // press said (a failure or a timeout, lib/notices-classic.js pressesOf), then its buttons
 // (lineButtons): Show {page}, Details, Later, Dismiss, Show again.
 // The panel ends 72 px above the screen's bottom: the timer's sound button and the pause corner stay
-// above the centre there, so no line may rest under them (SPEC-080, Layers). In it the header (title
+// above the centre there, so no line may rest under them (SPEC-083, Layers). In it the header (title
 // and Close) stays in place and only the list scrolls; while the list can scroll further down its lower
 // end fades into the backdrop (class `more`, moreBelow), as Ramka NG's centre does. Each active line's
 // chip takes its notice's severity colour (critical red, warning amber, info neutral; another severity:

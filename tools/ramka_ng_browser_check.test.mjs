@@ -157,7 +157,7 @@ test("the classic notice layers have their cases on their own harness", () => {
   }
 });
 
-// The classic Ramka's ambient top zone (SPEC-080): the real cards on a third harness.
+// The classic Ramka's ambient top zone (SPEC-083): the real cards on a third harness.
 test("the ambient top zone has its cases on their own harness", () => {
   const zone = matrix().filter((c) => c.name.startsWith("zone-") && !c.resize);
   assert.deepEqual(ZONE_PAGES, ["climate", "air", "plants", "status", "photos", "now-playing", "music"]);

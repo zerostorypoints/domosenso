@@ -1,4 +1,4 @@
-// What the classic Ramka's notices card draws from the hub (SPEC-080, "The places"). The rules
+// What the classic Ramka's notices card draws from the hub (SPEC-083, "The places"). The rules
 // themselves (hub mode, the strings, the ladder) are lib/notices.js's; this turns a classic card's
 // config into the ctx those rules read, and decides the places by the dashboard's mode.
 //

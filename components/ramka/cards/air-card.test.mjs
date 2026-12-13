@@ -481,7 +481,7 @@ test("air details return to the ambient page after 45 seconds without interactio
   }
 });
 
-// ---- SPEC-080: the ambient top zone ------------------------------------------------------------------
+// ---- SPEC-083: the ambient top zone ------------------------------------------------------------------
 import { setZone, zoneTitle } from "./lib/ramka-zone.js";
 
 test("zone_title: in the zone the room is the screen's title and the card's title row goes", () => {

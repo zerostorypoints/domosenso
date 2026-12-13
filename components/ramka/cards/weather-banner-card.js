@@ -29,13 +29,13 @@
 //                                                 # shows instead ("Wind: awnings rolled in")
 //     style: input_select.ramka_weather_banner    # optional; without it, or unknown: off
 //     seconds: input_number.ramka_weather_banner_s  # optional; without it: 30
-//     notices: sensor.domosenso_notices           # optional (SPEC-080): the notices hub; with it and the
+//     notices: sensor.domosenso_notices           # optional (SPEC-083): the notices hub; with it and the
 //     notices_strings: /local/domosenso/notices/<lang>.json   # strings, the banner steps aside for the
 //                                                 # notices card per family: hidden when the hub's strings
 //                                                 # cover weather (replaced), else it stays (beside);
 //                                                 # without the key: as always
 //
-// In the classic Ramka's ambient top zone (SPEC-080, lib/ramka-zone.js) the banner sits in the zone's left
+// In the classic Ramka's ambient top zone (SPEC-083, lib/ramka-zone.js) the banner sits in the zone's left
 // half, 4 px below its top and 40 px high, after the zone's quiet title (which keeps its least width free
 // while the banner holds the half): the banner shows at least its icon, its text ending in an ellipsis; the
 // notice banner (full width at the top) covers it. Without the zone it stays at

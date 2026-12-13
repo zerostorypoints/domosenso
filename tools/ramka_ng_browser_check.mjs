@@ -22,7 +22,7 @@
 // header-hub-{one,many,bell}-<W>x<H> (the pill, the bell) and ambient-hub-many-<W>x<H> (no bell).
 // On the top layer (an open sheet, else the header) the harness fails a text cut off without its
 // ellipsis, a sheet scrolling sideways, a button under the touch size or covered, a row's overlap.
-// The classic Ramka's notice layers (SPEC-080) on their own harness (cards/testing/notices-harness.html:
+// The classic Ramka's notice layers (SPEC-083) on their own harness (cards/testing/notices-harness.html:
 // the real notices-card, timer-status-card and weather cards over a fake hass, stand-ins for the
 // music view, the tap shield and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state>
 // one of CLASSIC_STATES. Each fails when an element its state names is not the topmost at its point
@@ -64,7 +64,7 @@ export const CENTRE_SIZES = ["1100x680", "820x1180"];
 export const CLASSIC_SIZES = ["1100x720", "1280x800"];
 export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
   "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
-// The classic Ramka's ambient top zone (SPEC-080): every ambient screen without a notice, with one, with
+// The classic Ramka's ambient top zone (SPEC-083): every ambient screen without a notice, with one, with
 // the longest; without the hub and with the legacy weather banner on two screens; the calendar and the
 // controls (no zone); a dashboard whose gestures card has no `zone` (as before); Home Assistant's header and a
 // docked sidebar shown (`header`: the title, the weather banner and the pill in the zone below the header;
@@ -147,7 +147,7 @@ export function matrix() {
     cases.push({ name: `header-hub-bell-${s}`, query: { ...dash, theme: "dark", ...hub("bell"), expect: ".top .bell", absent: ".top .attn" }, width, height });
     cases.push({ name: `ambient-hub-many-${s}`, query: { ui: "ambient", placement: "far", theme: "dark", music: "paused", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
   }
-  // The classic Ramka's notice layers (SPEC-080) and every pair of layers that can meet.
+  // The classic Ramka's notice layers (SPEC-083) and every pair of layers that can meet.
   for (const state of CLASSIC_STATES) {
     for (const s of CLASSIC_SIZES) {
       const [width, height] = size(s);

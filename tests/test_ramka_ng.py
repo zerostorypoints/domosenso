@@ -883,7 +883,7 @@ def test_ng_config_carries_every_page_source(tmp_path):
             tile_levels = [lv for c in ac for t in c["tiles"] + ([c["score"]] if "score" in c else []) for lv in t["levels"]]
             assert all(lim in [lv[0] for lv in tile_levels] for lim in limits), reading
         assert set(air["policy"]) == {"score", "co2", "pm2_5", "voc", "nox"}
-        # zone_title is the classic Ramka's ambient top zone (SPEC-080); NG has its own header.
+        # zone_title is the classic Ramka's ambient top zone (SPEC-083); NG has its own header.
         assert card["plants"] == _without(_cards(classic, "plants-card")[0], "type", "height", "grid_options", "zone_title")
         status = _cards(classic, "status-card")[0]
         assert card["status"] == _without(status, "type", "height", "grid_options", "mode_entity", "rotation_hold")

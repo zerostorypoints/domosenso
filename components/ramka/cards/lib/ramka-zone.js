@@ -1,4 +1,4 @@
-// The classic Ramka's ambient top zone (SPEC-080, "The ambient top zone"): every ambient screen keeps its
+// The classic Ramka's ambient top zone (SPEC-083, "The ambient top zone"): every ambient screen keeps its
 // top ZONE_H px free of the page's own controls, readings and labels. Not a bar: no background, no line.
 // The left half carries a quiet page title, the right half the system's (the notice pill).
 //

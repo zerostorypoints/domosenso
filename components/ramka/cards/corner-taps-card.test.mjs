@@ -349,7 +349,7 @@ test("with reload_path a press goes to that path first (a Ramka NG start page), 
   } finally { window.history.pushState = push; delete window.__cornerTapsReloadSeen; }
 });
 
-// ---- The ambient top zone (SPEC-080) ---------------------------------------------------------------
+// ---- The ambient top zone (SPEC-083) ---------------------------------------------------------------
 const ZONE = { entity: MODE, states: ["ambient"] };
 const zoneProp = () => document.documentElement.style.getPropertyValue("--ramka-zone-h");
 const titleEl = () => window.__cornerTapsPage?.title;

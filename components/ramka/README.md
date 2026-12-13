@@ -767,7 +767,7 @@ lovelace:
 
 ## Notices on the classic Ramka (0.42.0)
 
-The dashboard renders `custom:notices-card` once in its first section (SPEC-080). With the notices hub
+The dashboard renders `custom:notices-card` once in its first section (SPEC-083). With the notices hub
 (its state, a numeric `kinds_index`, the strings of the user's language loaded: Home Assistant's
 profile language, not the dashboard's) it draws five places;
 without it, nothing.
@@ -782,7 +782,7 @@ without it, nothing.
 
 - The ambient screens (Climate, Air, Plants, Photos, Status, the music player and the HiFiSync view)
   have a 48 px top zone whether a notice shows or not, so nothing on the page moves when one appears
-  (SPEC-080). `corner-taps-card`'s `zone` (`{entity, states}`; the dashboard sets
+  (SPEC-083). `corner-taps-card`'s `zone` (`{entity, states}`; the dashboard sets
   `input_select.<prefix>_mode` / `[ambient]`) turns it on: `--ramka-zone-h: 48px` on the document root,
   48 px more top padding on the view in the same frame, and the first section floated out of the grid. Each
   ambient screen's flexible card subtracts `var(--ramka-zone-h, 0px)` (Climate shares it: its rooms and

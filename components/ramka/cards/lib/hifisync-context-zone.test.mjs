@@ -1,4 +1,4 @@
-// The HiFiSync view's header in the classic Ramka's ambient top zone (SPEC-080), on the page's own window;
+// The HiFiSync view's header in the classic Ramka's ambient top zone (SPEC-083), on the page's own window;
 // hifisync-context.test.mjs pins its rendering without the zone (NG and a classic dashboard without it).
 import assert from 'node:assert/strict';
 import test from 'node:test';

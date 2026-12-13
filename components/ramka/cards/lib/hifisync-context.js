@@ -29,12 +29,12 @@ const CSS = `
     padding: clamp(12px, 2.7vh, 28px) clamp(17px, 4vw, 56px); color: var(--muted);
     font-size: 14px; touch-action: none;
   }
-  /* The classic Ramka's notice pill (notices-card, SPEC-080) covers the top right corner while it shows: the
+  /* The classic Ramka's notice pill (notices-card, SPEC-083) covers the top right corner while it shows: the
      page name keeps clear of its published box; without one the padding is the shared one. */
   header { border-bottom: 1px solid var(--line); padding-right: max(clamp(17px, 4vw, 56px), var(--ramka-notice-pill-w, 0px)); }
   header strong { color: var(--ink); }
   /* Without the classic Ramka's ambient top zone (NG, a classic dashboard without it) the group is no box:
-     brand, stale and page lie in the header as before. With the zone (SPEC-080) the page name follows the
+     brand, stale and page lie in the header as before. With the zone (SPEC-083) the page name follows the
      brand in the zone's left half as one group, which never moves (not for the pill, not for the weather
      banner, which starts after it); the right half is the pill's. */
   .group { display: contents; }

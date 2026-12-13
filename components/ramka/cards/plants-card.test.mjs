@@ -489,7 +489,7 @@ test("a list item may say medium: hydroculture", () => {
   assert.equal(card.shadowRoot.querySelector(".meta").textContent, "Hydroculture · water by the gauge");
 });
 
-// ---- SPEC-080: the ambient top zone ------------------------------------------------------------------
+// ---- SPEC-083: the ambient top zone ------------------------------------------------------------------
 import { setZone, zoneTitle } from "./lib/ramka-zone.js";
 
 test("zone_title: in the zone the page name, the page and what to tend are the screen's title; the dots stay", () => {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>loading</title>
 <!--
-  The classic Ramka's notice layers in a real browser (SPEC-080), for tools/ramka_ng_browser_check.mjs
+  The classic Ramka's notice layers in a real browser (SPEC-083), for tools/ramka_ng_browser_check.mjs
   (cases classic-<state>-<W>x<H>). Serve the repository root over http (ES modules) and open
     components/ramka/cards/testing/notices-harness.html?state=<state>[&size=<W>x<H>][&notices_strings=<path>]
   A black page of the window's size with a block standing for the ambient page (its quiet title in the
@@ -154,7 +154,7 @@
     if (!scene) throw new Error(`no state ${state}`);
     const lang = scene.lang ?? "en", mode = scene.mode ?? "ambient";
     let current = scene.before ?? scene.notices ?? [];
-    // The ambient top zone (SPEC-080): corner-taps-card turns it on while the mode is ambient.
+    // The ambient top zone (SPEC-083): corner-taps-card turns it on while the mode is ambient.
     setZone(mode === "ambient");
 
     // A weather warning is on in every state (in hub mode with weather in the strings it must not show).

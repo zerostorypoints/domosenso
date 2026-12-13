@@ -208,7 +208,7 @@ spill tests. At 1100x680 the centre is taller than the screen and must show its 
 fade, `.card.more`); in portrait it fits and must not. The screenshots are not committed: open each
 one after the run.
 
-The classic Ramka's notice layers (SPEC-080) have their cases in the same runner, on their own page
+The classic Ramka's notice layers (SPEC-083) have their cases in the same runner, on their own page
 (`components/ramka/cards/testing/notices-harness.html`: the real `notices-card`, `timer-status-card`,
 `weather-banner-card` and `weather-warnings-card` over a fictional hub and a weather warning; in the
 ambient states the ambient top zone is on, as `corner-taps-card` sets it), each at
@@ -265,7 +265,7 @@ The page has stand-ins, and the scenes prove nothing about what they replace:
 
 They stand in for neither the staging scenes of a real home nor the device checks of sound and wake.
 
-The classic Ramka's ambient top zone (SPEC-080, "The ambient top zone") has cases `zone-<page>-<kind>` on
+The classic Ramka's ambient top zone (SPEC-083, "The ambient top zone") has cases `zone-<page>-<kind>` on
 a third page, `components/ramka/cards/testing/zone-pages-harness.html`, at the same two sizes
 (`--only zone`): a stand-in for Home Assistant's sections view with the dashboard's gestures section (the
 real `weather-banner-card`, `notices-card` and `corner-taps-card` with `zone`) and each ambient screen's

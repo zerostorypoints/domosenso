@@ -1,4 +1,4 @@
-// The body layers of the classic Ramka, bottom to top (SPEC-080, "Layers"). A body layer beats
+// The body layers of the classic Ramka, bottom to top (SPEC-083, "Layers"). A body layer beats
 // everything inside Home Assistant's dashboard; among the layers the z-index decides. The other
 // cards keep their own literals; lib/layers.test.mjs pins them to this table.
 //

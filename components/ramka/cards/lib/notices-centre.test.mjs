@@ -26,7 +26,7 @@ const shadow = () => { const host = document.createElement("div"); document.body
 
 // Found in the browser (classic-centre-hidden-1100x720): the list scrolled down to the screen's edge, so
 // a line rested under the timer's sound button and the pause corner. The panel ends 72 px above the
-// bottom (SPEC-080: the centre keeps its last 72 px free of lines). Found in a home's staging: the
+// bottom (SPEC-083: the centre keeps its last 72 px free of lines). Found in a home's staging: the
 // title and Close scrolled away with the lines; the header stays and only the list scrolls.
 test("the panel ends 72 px above the bottom; the header stays, only the list scrolls", () => {
   const root = shadow();

@@ -41,7 +41,7 @@ def without_frontend_condition(package):
     for automation in package.get("automation") or []:
         if first(automation.get("conditions")):
             automation["conditions"] = automation["conditions"][1:]
-    # SPEC-080's alarm hold (macro alarm_held): with a tablet NG screen an `and` of exactly the classic
+    # SPEC-083's alarm hold (macro alarm_held): with a tablet NG screen an `and` of exactly the classic
     # `_frontend` condition and the demand's alarm; without one, the demand's alarm alone. Nothing else
     # is folded away.
     classic = re.compile(r"\{\{ not is_state\('input_select\.\w+_ng_\w+_frontend', 'ng'\) \}\}")
@@ -299,7 +299,7 @@ def test_controls_weather_warnings_button(demo, tmp_path):
     assert card["hide_when"] == [{"entity": "input_boolean.ramka_controls_plan", "state": "on"}]
 
 
-# ---- SPEC-080: the classic Ramka reads the notices hub ----------------------------------------
+# ---- SPEC-083: the classic Ramka reads the notices hub ----------------------------------------
 NOTICES_CARD = {"type": "custom:notices-card", "notices": "sensor.domosenso_notices",
                 "notices_respond": "script.domosenso_notice_respond",
                 "notices_strings": "/local/domosenso/notices/<lang>.json", "surface": "ramka",
@@ -4571,7 +4571,7 @@ def framed(section, height=720):
     text = text.replace(f"{VIEWPORT} - {ZONE}", f"{height}px")
     section = json.loads(text.replace(VIEWPORT, f"{height}px"))
     for card in section["cards"]:
-        # The ambient top zone (SPEC-080) is the dashboard's: the preview's frames have none.
+        # The ambient top zone (SPEC-083) is the dashboard's: the preview's frames have none.
         card.pop("zone_title", None)
         if card.get("type") == "custom:photo-frame-card":
             del card["show_when"]
@@ -4976,7 +4976,7 @@ def test_reconcile_after_start_wakes_or_sleeps_the_restored_frame(demo):
 
     wake, sleep = choose["choose"]
     on, off = automation(package, "presence_on"), automation(package, "presence_off")
-    # SPEC-080: someone present, or a notice at attention alarm (test_reconcile_after_start_wakes_for_an_alarm)
+    # SPEC-083: someone present, or a notice at attention alarm (test_reconcile_after_start_wakes_for_an_alarm)
     assert wake["conditions"] == [{"condition": "or", "conditions": [
         {"condition": "state", "entity_id": presence, "state": "on"}, off["conditions"][1]["conditions"][0]]}]
     resume = wake["sequence"][0]
@@ -4985,9 +4985,9 @@ def test_reconcile_after_start_wakes_or_sleeps_the_restored_frame(demo):
     assert any(n.get("action") == on["actions"][-1]["action"] for n in walk(wake["sequence"])), "always repair the Android screen policy"
 
     held, alarm, *actions = sleep["sequence"]
-    assert alarm == off["conditions"][1], "SPEC-080: not under a notice at attention alarm (presence_off's hold)"
+    assert alarm == off["conditions"][1], "SPEC-083: not under a notice at attention alarm (presence_off's hold)"
     assert sleep["conditions"] == [{"condition": "state", "entity_id": presence, "state": "off"}]
-    assert absence_wait["if"] == [*sleep["conditions"], off["conditions"][1]], "SPEC-080: not under an alarm"
+    assert absence_wait["if"] == [*sleep["conditions"], off["conditions"][1]], "SPEC-083: not under an alarm"
     assert absence_wait["then"][0]["timeout"] == off["triggers"][0]["for"], "off_delay_s, counted from the start"
     assert held == {"condition": "state", "entity_id": presence, "state": "off", "for": off["triggers"][0]["for"]}
     assert actions == off["actions"], "an off helper does not prove the physical screen is asleep"
@@ -5009,7 +5009,7 @@ def test_start_sleeps_absent_room_despite_restored_off_mode(demo):
     sleep = automation(demo["package.yaml"], "reconcile_after_start")["actions"][-1]["choose"][1]
     held, alarm, *actuation = sleep["sequence"]
     assert held["state"] == "off" and "for" in held
-    # SPEC-080: only a notice at attention alarm holds the screen; never the restored mode.
+    # SPEC-083: only a notice at attention alarm holds the screen; never the restored mode.
     assert alarm == {"condition": "not", "conditions": [
         {"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]}
     assert not any("condition" in step for step in actuation)
@@ -6061,7 +6061,7 @@ def test_screen_client_automations_are_listed_as_provided():
         assert name in provides["automations"]
 
 
-# ---- SPEC-080: the ambient top zone ----------------------------------------------------------------------
+# ---- SPEC-083: the ambient top zone ----------------------------------------------------------------------
 
 def test_ambient_screens_give_the_zone_its_height_and_the_calendar_keeps_its_own(demo):
     """Each ambient screen's one flexible card gives up --ramka-zone-h (48 px while the mode is ambient,

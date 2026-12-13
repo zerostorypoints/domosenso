@@ -2,7 +2,7 @@
 
 ## 0.2.0 (2026-12-11): Show again, and an alarm acknowledged in two steps
 
-- `script.domosenso_notice_respond` accepts `response: restore` (SPEC-080). It undoes the notice's
+- `script.domosenso_notice_respond` accepts `response: restore` (SPEC-083). It undoes the notice's
   earlier `dismiss` and `snooze` receipts: `hub.hidden` is false and `hub.hidden_until` null again. The
   strikes of the kind stay as they are.
 - `sensor.domosenso_notices` gains the attribute `responses`, the list of response values the hub stores,

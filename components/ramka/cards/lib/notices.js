@@ -1,4 +1,4 @@
-// Shared by the NG and the classic cards since SPEC-080 (moved from ng/core/notices.js, which re-exports it).
+// Shared by the NG and the classic cards since SPEC-083 (moved from ng/core/notices.js, which re-exports it).
 // The home's notices from the hub (SPEC-077, SPEC-078): what the pill, the rail dots and the notice
 // centre draw in hub mode. Config keys `notices` (sensor.domosenso_notices), `notices_respond`
 // (script.domosenso_notice_respond) and `notices_strings` (/local/domosenso/notices/<lang>.json,
@@ -27,7 +27,7 @@
 //   coveredFamilies(strings) -> Set<string>             the families whose owner has an entry in the strings
 //   respond(ctx, item, response) -> Promise             through the script of notices_respond
 //   attentionOf(item) -> "silent"|"glance"|"interrupt"|"alarm"   the hub's level; a notice without it, or an
-//                                                       unknown value, counts as glance (SPEC-080)
+//                                                       unknown value, counts as glance (SPEC-083)
 //   ladder(ctx) -> {alarm, banner, pill}                the active hub items by level, in the hub's order
 //                                                       (hubItems; not the centre's natural order)
 //   canRestore(ctx) -> boolean                          the hub offers `restore` (hub 0.1.0 does not)

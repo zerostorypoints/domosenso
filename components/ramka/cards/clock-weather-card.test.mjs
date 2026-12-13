@@ -359,7 +359,7 @@ test("health: without last_changed the line below has no time", () => {
   assert.match(q(card, ".cond2").textContent, /^Partly cloudy · /);
 });
 
-// ---- SPEC-080: the ambient top zone ------------------------------------------------------------------
+// ---- SPEC-083: the ambient top zone ------------------------------------------------------------------
 import { setZone, zoneTitle } from "./lib/ramka-zone.js";
 const css = (card) => card.shadowRoot.querySelector("style").textContent.replace(/\s+/g, " ");
 

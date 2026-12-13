@@ -7,7 +7,7 @@
 //   type: custom:air-card
 //   height: calc(100dvh - 280px)
 //   title: Air · Dining room
-//   zone_title: Dining room   # optional (SPEC-080): in the classic Ramka's ambient top zone this is the
+//   zone_title: Dining room   # optional (SPEC-083): in the classic Ramka's ambient top zone this is the
 //                             # screen's title and the title row goes; without the zone as before
 //   score:                                       # optional: the big tile on the left
 //     name: Air quality
@@ -78,7 +78,7 @@ class AirCard extends HTMLElement {
     return { columns: "full", rows: this._config.height ? "auto" : 6 };
   }
 
-  // SPEC-080: in the classic Ramka's ambient top zone `zone_title` (the room) is the screen's title and the
+  // SPEC-083: in the classic Ramka's ambient top zone `zone_title` (the room) is the screen's title and the
   // card's own title row goes; without the zone the card is as before.
   connectedCallback() {
     this._zone?.start();

@@ -31,7 +31,7 @@
 //                                      # the statistics of the plant's moisture sensor)
 //   list: true                         # optional: false drops the list pages
 //   list_rows: 7                       # optional: rows per list page
-//   zone_title: Plants                 # optional (SPEC-080): in the classic Ramka's ambient top zone
+//   zone_title: Plants                 # optional (SPEC-083): in the classic Ramka's ambient top zone
 //                                      # "Plants · 2 / 3 · to tend: 1" is the screen's title and the
 //                                      # strip keeps only its dots (each plant's state, the page's
 //                                      # place); without the zone as before

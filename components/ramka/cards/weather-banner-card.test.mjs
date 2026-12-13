@@ -217,7 +217,7 @@ test('replaced: with weather in the hub\'s strings the banner draws nothing', as
   assert.ok(weatherBanner(withHub([]), config));            // without the key: as today
 });
 
-// SPEC-080, the ambient top zone: in the zone the banner (legacy or beside) sits in its left half, 4 px from
+// SPEC-083, the ambient top zone: in the zone the banner (legacy or beside) sits in its left half, 4 px from
 // the top, 40 px high, and the zone's quiet title gives way to it; under the notice banner it is simply
 // covered. Without the zone (no Ramka gestures card, the preview's frames) it stays at 16 px as before.
 test('beside: it stays; at 16 px without the zone, 4 px in it, whatever the notices show', async () => {

@@ -282,7 +282,7 @@ artifacts:
     - templates/assistant-bindings.yaml.j2
     - templates/package.yaml.j2          # -> package.yaml, the home's packages/
     - templates/dashboard.lang.yaml.j2   # -> dashboard.<lang>.yaml, one YAML dashboard per language; its first
-                                         #    section holds custom:notices-card (SPEC-080), drawing nothing without the hub
+                                         #    section holds custom:notices-card (SPEC-083), drawing nothing without the hub
     - templates/ramka-settings.lang.yaml.j2   # -> dashboards/ramka-settings.<lang>.yaml, the admins' live settings (0.4.0)
     - templates/ramka-preview.lang.yaml.j2    # -> dashboards/ramka-preview.<lang>.yaml, unless preview_dashboard is false;
                                               #    extends dashboard.lang.yaml.j2 and calls its screen blocks
@@ -310,7 +310,7 @@ artifacts:
     - cards/info-select-row.js    # custom:ramka-info-select-row, an entities-card row with an info tooltip (settings page)
     - cards/line-style-card.js
     - cards/mains-card.js
-    - cards/notices-card.js     # custom:notices-card, the home's notices from the hub on the classic Ramka (SPEC-080)
+    - cards/notices-card.js     # custom:notices-card, the home's notices from the hub on the classic Ramka (SPEC-083)
     - cards/ng/ramka-app.js          # custom:ramka-app, Ramka NG's app shell with its pages and widgets (SPEC-072; the dashboard ramka-ng.<lang>.yaml)
     - cards/ng/ramka-start-card.js   # custom:ramka-start-card, a screen's start page forwarding to today's Ramka or to Ramka NG (SPEC-072)
     - cards/now-playing-card.js
@@ -432,8 +432,8 @@ provides:                       # <prefix> from inputs
     - {id: "sensor.<prefix>_screen", stability: stable, note: "the screen contract (SPEC-026, amendment of 2026-12-05): state = the screen on the wall (an ambient page, music, off, controls or calendar); attributes component, screen_contract (1), label, area, screens ([{id, label, icon}], the live pages then music), paused (false while takeover music holds the screen), pausable (pause works now), views (false while the music card shows); a remote such as the knob reads it; while the tablet NG screen opens Ramka NG, screens are the NG pages this home has (overview, home, controls, climate, air, music, photos, plants, status, calendar, settings) and the state the shown one (SPEC-072)"}
     - {id: "sensor.<prefix>_screen_content", stability: frozen, note: "the screen content contract v1 (SPEC-065): the Ramka as content a screen can show; state the name; attributes screen_content (1), component, label, path (/<dashboard_path>), classes (empty: any size)"}
     - {id: "script.<prefix>_screen_show", stability: stable, note: "field screen, an id from the sensor's screens; only in ambient; shows that page paused, or the now-playing card for music; under Ramka NG overview is Ambient, any other id that Dashboard page (SPEC-072)"}
-    - {id: "script.<prefix>_notice_open", stability: additive-only, note: "0.42.0 (SPEC-080): field page, an id from the screens of sensor.<prefix>_screen; custom:notices-card's Show {page}; only while the tablet shows the classic Ramka: cancels the controls' hold timer, turns the music face off, selects mode ambient and calls script.<prefix>_screen_show with the page"}
-    - {id: sensor.<prefix>_notice_demand, unique_id: <prefix>_notice_demand, stability: additive-only, note: "0.42.0 (SPEC-080): state none, interrupt or alarm, the highest hub.attention among the notices of sensor.domosenso_notices whose hub.hidden is not true; attributes component (ramka), count (the notices at interrupt or above); none without the hub entity; while the hub entity is unavailable or unknown, its last state and count. automation <prefix>_notice_wake lights a dark screen when it rises or count grows (not from a missing, unknown or unavailable state) and sleeps it again when nobody has been present for off_delay_s, the mode is not controls and it is not alarm; on the classic Ramka <prefix>_presence_off does not sleep the screen while it is alarm and <prefix>_reconcile_after_start wakes it for alarm"}
+    - {id: "script.<prefix>_notice_open", stability: additive-only, note: "0.42.0 (SPEC-083): field page, an id from the screens of sensor.<prefix>_screen; custom:notices-card's Show {page}; only while the tablet shows the classic Ramka: cancels the controls' hold timer, turns the music face off, selects mode ambient and calls script.<prefix>_screen_show with the page"}
+    - {id: sensor.<prefix>_notice_demand, unique_id: <prefix>_notice_demand, stability: additive-only, note: "0.42.0 (SPEC-083): state none, interrupt or alarm, the highest hub.attention among the notices of sensor.domosenso_notices whose hub.hidden is not true; attributes component (ramka), count (the notices at interrupt or above); none without the hub entity; while the hub entity is unavailable or unknown, its last state and count. automation <prefix>_notice_wake lights a dark screen when it rises or count grows (not from a missing, unknown or unavailable state) and sleeps it again when nobody has been present for off_delay_s, the mode is not controls and it is not alarm; on the classic Ramka <prefix>_presence_off does not sleep the screen while it is alarm and <prefix>_reconcile_after_start wakes it for alarm"}
     - {id: "script.<prefix>_paused_views", stability: stable, note: "deprecated (SPEC-026, amendment of 2026-12-07): with a page that has views, a script that does nothing; removed in 0.38.0"}
     - {id: "shell_command.<prefix>_{index,pick,albums}", stability: stable, note: "with photo_dir; pick takes count and album (SPEC-021 amendment 1)"}
   dashboards:
@@ -498,7 +498,7 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   # SPEC-078, with notices: Ramka NG's pill and notice centre read the hub and respond through its
   # script, with the strings file of the card's language (www/domosenso/notices/<lang>.json, the
   # command's notices index). Without the hub's state, a numeric kinds_index or the file, the card
-  # reads sensor.<prefix>_attention as before. SPEC-080: the classic Ramka's custom:notices-card and
+  # reads sensor.<prefix>_attention as before. SPEC-083: the classic Ramka's custom:notices-card and
   # the two weather cards read the same hub and strings; without them they are as before and
   # sensor.<prefix>_notice_demand stays none.
   - {component: notices, id: sensor.domosenso_notices}

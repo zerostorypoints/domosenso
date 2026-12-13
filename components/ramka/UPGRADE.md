@@ -5,7 +5,7 @@ Newest first. Each entry says what changed and what a home that already runs the
 ## 0.42.0 (2026-12-11): the classic Ramka reads the notices hub
 
 A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
-notices from the notices hub on the classic Ramka (SPEC-080). On the ambient pages a pill in the right
+notices from the notices hub on the classic Ramka (SPEC-083). On the ambient pages a pill in the right
 half of the ambient top zone (below) names the one active notice at attention `glance` by
 its icon and short text, or says "N alerts" for several; its outline and icon take the severity colour
 (info neutral, warning amber, critical red; several: the highest), as the banner and the centre's chip

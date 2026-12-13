@@ -175,7 +175,7 @@ test("the button keeps the controls up, once a second", async () => {
   assert.deepEqual(h.calls, [["script", "ramka_show_controls", {}]]);
 });
 // Found in a home's staging: on a real controls view the labelled button covered a header tile's text.
-// The ruling (SPEC-080): the button is always the compact one, with or without the weather button.
+// The ruling (SPEC-083): the button is always the compact one, with or without the weather button.
 test("the button is always compact: 44 px, the bell, the count as a badge; its name carries label and count", async () => {
   for (const files of [STRINGS, { en: { "climate-air": STRINGS.en["climate-air"] } }]) {
     clearStrings(); restore(); restore = stubFetch(files);
@@ -912,7 +912,7 @@ test("the pill sits at the top right, at most half the screen wide, its text end
   assert.match(css.match(/\.pill \.text\{([^}]*)\}/)[1], /text-overflow:ellipsis/);
 });
 
-// SPEC-080, the ambient top zone (48 px): the pill is 40 px high, 4 px from the top, its text 20 px; the
+// SPEC-083, the ambient top zone (48 px): the pill is 40 px high, 4 px from the top, its text 20 px; the
 // button around it is the zone's full height and transparent, so the touch target stays 48 px.
 test("the pill sits in the zone: 40 px high 4 px down, inside a transparent 48 px touch target", async () => {
   await loaded();

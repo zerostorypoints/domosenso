@@ -247,7 +247,7 @@ Standard responses need no declaration; the class decides which apply:
 | `snooze` | condition, reminder, suggestion | hidden until `until`; default 15 min, as Home Status defers today |
 | `dismiss` | condition, suggestion | hidden until it resolves and starts again, or re-alerts |
 | `useful` / `not_useful` / `wrong` | suggestion | recorded for the source; `wrong` also asks the source to withdraw |
-| `restore` | condition, reminder, suggestion | undoes a dismiss or snooze; the strikes stay (added by SPEC-080) |
+| `restore` | condition, reminder, suggestion | undoes a dismiss or snooze; the strikes stay (added by SPEC-083) |
 | `mute` | any kind the home may mute | the kind drops to `silent` in the home's policy until turned back up |
 | `answer` | question | recorded with `value` |
 

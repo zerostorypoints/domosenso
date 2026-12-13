@@ -46,7 +46,7 @@
 //   reload_path: /ramka-start-en/wall       # optional: the press goes to this path first (pushState),
 //                                           # then reloads: the screen's Ramka NG start page, which
 //                                           # forwards to the frontend its select now holds
-//   zone:                                   # optional (SPEC-080): the ambient top zone, while these
+//   zone:                                   # optional (SPEC-083): the ambient top zone, while these
 //     entity: input_select.ramka_mode       # hold on this dashboard: --ramka-zone-h (lib/ramka-zone.js)
 //     states: [ambient]                     # on the page, the view's top padding grown by it, this
 //                                           # card's section out of the grid, and the screen's quiet

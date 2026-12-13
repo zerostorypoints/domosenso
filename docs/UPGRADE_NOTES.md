@@ -3,7 +3,7 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
-## The classic Ramka reads the notices hub (SPEC-080, development)
+## The classic Ramka reads the notices hub (SPEC-083, development)
 
 Three versions go together: ramka 0.42.0, notices 0.2.0 and weather 0.5.0. Update notices and weather
 before ramka or in the same `update`.
@@ -24,16 +24,18 @@ before ramka or in the same `update`.
   the keys `notices` and `notices_strings`: while `weather` produces notices for the hub the weather
   banner draws nothing, the warnings button is hidden, the warnings list opens from a weather notice's
   Details in the centre, and `input_select.<prefix>_weather_banner` has no effect; without `weather`
-  notices the weather banner stays in the left half of the top zone (under the notice banner when one
-  shows). A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
+  notices the weather banner stays in the left half of the top zone, after the zone's title (hidden while
+  the notice banner shows). A home whose `corner-taps-card` sets the optional `right` has that top-right target over the
   pill's right end. Several notices that are all `info` read "N notices" under the info icon. The
   ambient screens get a 48 px top zone (`corner-taps-card`'s new `zone`, `--ramka-zone-h` on the document
   root): a quiet title on the left (the date on Climate, the room on Air, "Plants · 2 / 3 · to tend: 1" on
   Plants), the pill or the weather banner, nothing of the page's own. Each ambient screen's flexible card
-  is 48 px shorter and the screens no longer run 24 px past the bottom; the calendar, the controls and the
+  is 48 px shorter (on Climate the rooms and the two charts 24 px each) and the screens no longer run
+  24 px past the bottom; the calendar, the controls and the
   preview are as before. A home's own card in the ambient sections can subtract
-  `var(--ramka-zone-h, 0px)` from its height. The music view's header keeps its page name left of the
-  pill (`--ramka-notice-pill-w`). Dismiss counts as
+  `var(--ramka-zone-h, 0px)` from its height. In the music view's header the page name follows the
+  product name in the zone's left half; without the zone it keeps left of the pill
+  (`--ramka-notice-pill-w`). Dismiss counts as
   a strike at the hub: after three (the hub's `strikes`) a kind is `silent` and its notices stand only in
   the centre's Quiet part, until `script.domosenso_notice_set_policy` is called for the kind.
 - **notices 0.2.0.** A new response, `restore` (Show again), undoes a notice's `dismiss` and `snooze`;
@@ -59,7 +61,8 @@ before ramka or in the same `update`.
 A home without the `notices` component sees none of the notice surfaces: the card draws nothing, the
 weather cards are as before (but for the weather banner's place in the top zone) and
 `sensor.<prefix>_notice_demand` stays `none`. Every home's ambient screens change in ramka 0.42.0: the
-48 px top zone with its title, each flexible card 48 px shorter. The steps:
+48 px top zone with its title, each flexible card 48 px shorter (on Climate the rooms and the charts
+24 px each). The steps:
 [components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md),
 [components/notices/UPGRADE.md](../components/notices/UPGRADE.md),
 [components/weather/UPGRADE.md](../components/weather/UPGRADE.md).

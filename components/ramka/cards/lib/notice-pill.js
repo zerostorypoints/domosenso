@@ -1,4 +1,4 @@
-// The classic Ramka's notice pill (notices-card, SPEC-080) sits in the right half of the ambient pages' top
+// The classic Ramka's notice pill (notices-card, SPEC-083) sits in the right half of the ambient pages' top
 // zone. While it shows, its box is published on the page; its one reader is the HiFiSync full-screen view,
 // which covers the zone with its own header and keeps that header's right label clear of the pill:
 //

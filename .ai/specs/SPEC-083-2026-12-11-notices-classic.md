@@ -1,4 +1,4 @@
-# SPEC-080: The classic Ramka as a surface of the notices hub
+# SPEC-083: The classic Ramka as a surface of the notices hub
 
 - **Status:** implemented on `claude/notices-classic`, awaiting review
 - **Source:** [SPEC-076](SPEC-076-2026-12-10-home-notices.md) (the notice), [SPEC-077](SPEC-077-2026-12-10-notices-hub.md)

@@ -1272,7 +1272,7 @@ template:
           component: ramka
           notices: "{{ [] }}"
 
-  # SPEC-080, the wake: how loud the notices hub is for this screen. The highest hub.attention among
+  # SPEC-083, the wake: how loud the notices hub is for this screen. The highest hub.attention among
   # the hub's notices that are not hidden: alarm, else interrupt, else none (glance and silent wake
   # nothing); `count` is the notices at interrupt or above. automation.ramka_notice_wake lights a
   # dark screen when it rises or grows; ramka_presence_off keeps the screen lit while it is alarm.
@@ -1941,7 +1941,7 @@ script:
           entity_id: input_select.ramka_mode
         data:
           option: ambient
-  # SPEC-080: a notice's Show {page} on the classic Ramka (custom:notices-card's `open`). Leaves the
+  # SPEC-083: a notice's Show {page} on the classic Ramka (custom:notices-card's `open`). Leaves the
   # controls as script.ramka_swipe_up does (hold timer cancelled, the music face off, mode ambient)
   # and shows the page through script.ramka_screen_show. Only while the tablet shows the classic
   # Ramka, and only a page among the screens of sensor.ramka_screen; anything else does nothing.
@@ -3226,7 +3226,7 @@ automation:
         to: "off"
         for:
           seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
-      # SPEC-080: an alarm notice kept the screen lit; once it is acknowledged or ends, the same delay.
+      # SPEC-083: an alarm notice kept the screen lit; once it is acknowledged or ends, the same delay.
       - trigger: state
         entity_id: sensor.ramka_notice_demand
         from: alarm
@@ -3238,7 +3238,7 @@ automation:
           - condition: state
             entity_id: input_select.ramka_mode
             state: "off"
-      # SPEC-080: never while a notice at attention alarm is shown on the classic Ramka; and nobody
+      # SPEC-083: never while a notice at attention alarm is shown on the classic Ramka; and nobody
       # is present (the trigger above fires with anyone in the room too).
       - condition: not
         conditions:
@@ -3259,7 +3259,7 @@ automation:
           option: "off"
       - action: script.ramka_screen_off
 
-  # 2a. SPEC-080: a notice at attention interrupt or alarm lights a dark screen. When the hub's
+  # 2a. SPEC-083: a notice at attention interrupt or alarm lights a dark screen. When the hub's
   #    demand rises (none to interrupt, interrupt to alarm) or a further such notice comes, while the
   #    tablet shows the classic Ramka: off becomes ambient and the screen is woken. A page cannot
   #    wake a sleeping screen; this automation can. Not from a missing, unknown or unavailable state
@@ -3372,7 +3372,7 @@ automation:
         timeout: "00:02:00"
         continue_on_timeout: false
       # Nobody: wait off_delay_s for an arrival, as if presence had dropped at the start; not under a
-      # notice at attention alarm on the classic Ramka (SPEC-080), which is woken at once below.
+      # notice at attention alarm on the classic Ramka (SPEC-083), which is woken at once below.
       - if:
           - condition: state
             entity_id: binary_sensor.dining_ble_proxy_dining_presence
@@ -3387,7 +3387,7 @@ automation:
             timeout:
               seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
             continue_on_timeout: true
-      # Wake for someone present, or (SPEC-080) for a notice at attention alarm on the classic Ramka:
+      # Wake for someone present, or (SPEC-083) for a notice at attention alarm on the classic Ramka:
       # an alarm that rose across the restart is no rise for ramka_notice_wake.
       - choose:
           - conditions:
@@ -3464,7 +3464,7 @@ automation:
                 state: "off"
                 for:
                   seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
-              # SPEC-080: not under a notice at attention alarm on the classic Ramka.
+              # SPEC-083: not under a notice at attention alarm on the classic Ramka.
               - condition: not
                 conditions:
                   - condition: state

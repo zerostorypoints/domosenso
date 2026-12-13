@@ -114,7 +114,7 @@ test('the count line belongs to the Room page only', () => {
   assert.equal(line().hidden, true);
 });
 
-// The classic Ramka's notice pill (notices-card, SPEC-080) sits over this view's top right corner, where
+// The classic Ramka's notice pill (notices-card, SPEC-083) sits over this view's top right corner, where
 // the page name is. The header keeps its right padding unless the pill's published width is larger;
 // without the property the computed padding is the same as before.
 test('the header leaves the notice pill its corner, and is unchanged without one', () => {

@@ -21,7 +21,7 @@
 //     hide_when:                             # optional: hidden while all of these hold (the plan)
 //       - {entity: input_boolean.ramka_controls_plan, state: "on"}
 //     keep: script.ramka_show_controls       # optional: run on each tap on the button or the list
-//     notices: sensor.domosenso_notices      # optional (SPEC-080): the notices hub. With it and its strings:
+//     notices: sensor.domosenso_notices      # optional (SPEC-083): the notices hub. With it and its strings:
 //     notices_strings: /local/domosenso/notices/<lang>.json   # weather in them (replaced): no button, the
 //                                            # list opens by the window event domosenso-ramka-sheet
 //                                            # ({sheet: "warnings"}); not in them (beside): the button stays,
