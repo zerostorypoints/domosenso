@@ -525,23 +525,25 @@ test("a third's places cover about a tenth of the room, not one corner (many mod
   assert.ok(lit / inside > 0.04 && lit / inside < 0.2, `${(100 * lit / inside).toFixed(1)} % lit`);
 });
 
-test("places are worked out again 4 times a second or when the list changes; the glow every frame", () => {
+test("places are worked out again one tone per step, each every 0.25 s; all when the list changes; the glow every frame", () => {
   const room = box();
   const n = room.modes.length;
-  const js = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
+  const js = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 4);
   const signs = new Int8Array(n).fill(1);
   const reuse = {};
-  const run = (a0, a1, groups, dt) => {
-    const amp = new Float32Array(n); amp[js[0]] = a0; amp[js[1]] = a1;
+  const run = (lead, groups, dt) => {
+    const amp = new Float32Array(n).fill(0.01); amp[lead] = 0.6;
     return fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: -1, groups, dt }, reuse);
   };
-  const both = [{ modes: js, share: 1, lead: false }];
-  const first = Float32Array.from(run(0.6, 0.01, both, 0).places[0].map);
-  const soon = run(0.01, 0.6, both, 0.1);
-  assert.deepEqual(Float32Array.from(soon.places[0].map), first, "within 0.25 s: the same places");
+  const two = [{ modes: [js[0], js[1]], share: 1, lead: false }, { modes: [js[2], js[3]], share: 0.5, lead: false }];
+  const snap = (r) => r.places.map((p) => Float32Array.from(p.map));
+  const first = snap(run(js[0], two, 0));
+  const soon = run(js[1], two, 0.05);
+  assert.deepEqual(snap(soon), first, "within 0.125 s (0.25 s over two tones): the same places");
   assert.ok(soon.places[0].glow > 0, "the glow follows at once");
-  const later = run(0.01, 0.6, both, 0.2);
-  assert.notDeepEqual(Float32Array.from(later.places[0].map), first, "after 0.25 s: worked out again");
-  const changed = run(0.01, 0.6, [{ modes: [js[0]], share: 1, lead: false }], 0.01);
+  const one = snap(run(js[1], two, 0.1));
+  assert.notDeepEqual(one[0], first[0], "then the first tone is worked out again…");
+  assert.deepEqual(one[1], first[1], "…and only it");
+  const changed = run(js[1], [{ modes: [js[0]], share: 1, lead: false }], 0.01);
   assert.equal(changed.places.length, 1);
 });

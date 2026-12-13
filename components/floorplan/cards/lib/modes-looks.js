@@ -230,19 +230,25 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
 }
 
 // The list's tones on the plan (the owner, 2026-12-13: the list's tones where the speakers' glow was).
-// Each tone's maps are worked out again 4 times a second, or at once when the list changes: per frame
-// they cost the screen's PC a fifth of its frames (57 → 45 fps); its glow follows every frame.
+// Each tone's map is worked out again every 0.25 s, one tone at a time (all four in one frame cost the
+// screen's PC a visible hitch 4 times a second: 57 → 46 fps), and all at once when the list changes;
+// its glow follows every frame.
 const PLACES_MAX = 4;
 const PLACES_EVERY_S = 0.25;
 function listPlaces(room, amp, groups, geo, reuse, dt) {
   const list = groups.slice(0, PLACES_MAX);
   const key = list.map((g) => (g.modes ?? []).join(",")).join("|") + `@${geo.inside.length}`;
-  const cache = reuse ? (reuse.placesCache ??= { key: null, age: Infinity, maps: [] }) : { key: null, age: Infinity, maps: [] };
+  const cache = reuse ? (reuse.placesCache ??= { key: null, age: 0, next: 0, maps: [] }) : { key: null, age: 0, next: 0, maps: [] };
   cache.age += Number.isFinite(dt) ? dt : 0;
-  const fresh = cache.key !== key || cache.age >= PLACES_EVERY_S;
-  if (fresh) {
+  if (cache.key !== key) {
     cache.maps = list.map((g, q) => groupMap(room, amp, g, geo, reuse, q));
     cache.key = key;
+    cache.age = 0;
+    cache.next = 0;
+  } else if (list.length && cache.age >= PLACES_EVERY_S / list.length) {
+    const q = cache.next % list.length;
+    cache.maps[q] = groupMap(room, amp, list[q], geo, reuse, q);
+    cache.next = q + 1;
     cache.age = 0;
   }
   return list.map((g, q) => {
