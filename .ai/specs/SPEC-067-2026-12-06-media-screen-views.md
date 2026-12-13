@@ -43,6 +43,13 @@ every board fast) unless rotation is on or it is the chosen view. A swipe then m
 the view helper. Views cross-fade (1.2 s). The colour scheme, grain and corner
 correction of SPEC-065 apply to every view.
 
+**Genres** (the maintainer, 2026-12-13), after Listening, with `genre_lookup` only: this week's hours
+per genre from `sensor.<prefix>_genre_hours`, the names as MusicBrainz gives them (no families: a genre
+heard for the first time shows under its own name), the largest first, six rows at most (the rest one
+"Other (n)" row); on the left how many genres this week, under it all time in one line. Available while
+the sensor has hours; a new week with nothing yet shows all time and says so. It takes part in the idle
+round. Its switch `input_boolean.<prefix>_view_genres`, option "Genres", Pocket chip "Genres".
+
 The card's dashboard shows `custom:media-screen-deck`, which holds the unchanged
 `media-screen-card` and the views; the settings page gains the view, the six switches, rotation
 and its interval.

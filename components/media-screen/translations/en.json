@@ -70,6 +70,12 @@
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
         }
+      },
+      "genres": {
+        "week": "genres this week",
+        "in_all": "genres in all",
+        "all": "All time: {n} genres, {h} h",
+        "other": "Other ({n})"
       }
     },
     "side_minutes": "{n} min into the side",

@@ -98,6 +98,48 @@ test("listening: this week's hours per source from the statistics, widest first"
   assert.equal(big, "58");
 });
 
+const monday = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+test("genres: this week's genres as MusicBrainz names them, the largest first, with their hours", async () => {
+  const gh = st("31.1", { week_start: monday(), week: { Jazz: 3.774, Electronic: 4.607, Ambient: 2.618, "Stoner Rock": 1.071 },
+    hours: { Jazz: 5, Electronic: 6, Ambient: 3, "Stoner Rock": 1.1, Rock: 2 } });
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": gh });
+  const rows = [...el.shadowRoot.querySelectorAll(".genres .src")].map((r) => [r.querySelector(".name").textContent, r.querySelector(".hrs").textContent]);
+  const got = { shown: shown(el), big: q(el, ".genres .h .v").textContent, all: q(el, ".genres .all").textContent };
+  el.remove();
+  assert.deepEqual(got.shown, ["genres"]);
+  assert.deepEqual(rows, [["Electronic", "4.6 h"], ["Jazz", "3.8 h"], ["Ambient", "2.6 h"], ["Stoner Rock", "1.1 h"]]);
+  assert.equal(got.big, "4");
+  assert.match(got.all, /5 genres/);
+  assert.match(got.all, /17 h/);
+});
+
+test("genres: more than six this week, the rest as one Other row that says how many", async () => {
+  const week = Object.fromEntries(["A", "B", "C", "D", "E", "F", "G", "H"].map((g, k) => [g, 8 - k]));
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": st("36", { week_start: monday(), week, hours: week }) });
+  const names = [...el.shadowRoot.querySelectorAll(".genres .src .name")].map((n) => n.textContent);
+  el.remove();
+  assert.deepEqual(names, ["A", "B", "C", "D", "E", "Other (3)"]);
+});
+
+test("genres: no view without the genre hours sensor", async () => {
+  const el = await deck({ "input_select.ms_view": st("Genres") });
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, []);
+});
+
+test("genres: a new week with nothing yet shows the genres of all time, and says so", async () => {
+  const el = await deck({ "input_select.ms_view": st("Genres"),
+    "sensor.ms_genre_hours": st("8", { week_start: "2000-01-03", week: { Jazz: 3 }, hours: { Jazz: 5, Rock: 3 } }) });
+  const names = [...el.shadowRoot.querySelectorAll(".genres .src .name")].map((n) => n.textContent);
+  const label = q(el, ".genres .wk").textContent;
+  el.remove();
+  assert.deepEqual(names, ["Jazz", "Rock"]);
+  assert.equal(label, "genres in all");
+});
+
 test("rotation walks through the available views", async () => {
   const el = await deck({ "input_boolean.ms_rotation": st("on"), "input_number.ms_rotation_s": st("15") });
   el._since -= 16000; el._refresh();

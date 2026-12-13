@@ -70,6 +70,12 @@
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
         }
+      },
+      "genres": {
+        "week": "gatunki w tym tygodniu",
+        "in_all": "gatunki w sumie",
+        "all": "Od początku: gatunki {n}, {h} h",
+        "other": "Inne ({n})"
       }
     },
     "side_minutes": "{n} min tej strony",

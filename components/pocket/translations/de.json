@@ -955,6 +955,7 @@
           "room": "Raum",
           "sound": "Klang",
           "listening": "Hören",
+          "genres": "Genres",
           "vinyl": "Vinyl",
           "sound_map": "Klangkarte"
         },
