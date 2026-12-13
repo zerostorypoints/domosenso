@@ -336,5 +336,12 @@ Owner-managed thin files are never overwritten to implement a board selection ch
 `sensors[].label` (default: the area) is additive. `input_select.audio_sensor_music_source`'s
 options and `sensor.music_source`'s state are the boards' labels; for a home without labels they
 equal the areas, as before. New attributes: `sensor.music_source.area`,
-`sensor.<id_prefix>_spl_offset.label`, `sensor.<id_prefix>_spl_offset.spectrum` (the board's
-spectrum entity id; Amendment 1). Labels are unique; areas need not be.
+`sensor.<id_prefix>_spl_offset.label`. Labels are unique; areas need not be.
+
+### Audio-sensor sound map switches and per-band calibration (SPEC-080 Amendment 1, SPEC-082 1b, 0.7.0)
+
+Additive. Per board: `input_boolean.<id_prefix>_sound_map_left_out` and
+`input_text.<id_prefix>_band_offsets`; `sensor.<id_prefix>_spl_offset` gains the attributes
+`spectrum` (the board's spectrum entity id), `left_out` and `band_offsets` (31 numbers, zeros while
+the helper is empty); `sensor.music_spl_offset` gains `band_offsets`. Always rendered:
+`input_boolean.audio_sensor_map_watching`. The firmware is unchanged.
