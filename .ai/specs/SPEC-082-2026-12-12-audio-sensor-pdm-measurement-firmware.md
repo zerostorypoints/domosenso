@@ -458,8 +458,16 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
   4 frames; reported with its bin. Coarse (85 ms steps), marked as such.
 - **Payload** (under 100 B): band or bin, the start's TSF, EDT, T20 (0 when absent), r², range in dB.
 - **In Home Assistant** (history, not live): `sensor.<device>_reverberation` (s): the median T20 of
-  the last 20 events of the 500 Hz and 1 kHz octaves; attributes `bands` (per octave: median T20,
-  median EDT, events counted). Published when it changes by 0.02 s, at most once a minute.
+  the last 20 events of the 500 Hz and 1 kHz octaves; and `sensor.<device>_reverberation_bands`, a
+  text sensor (ESPHome entities carry no attributes) whose state is compact JSON under 255
+  characters, the nine octaves 31.5 Hz–8 kHz in order: `{"t20":[…],"edt":[…],"n":[…]}`, seconds
+  with two decimals (`null` with no events), `n` the events counted. Both published when a value
+  changes by 0.02 s, at most once a minute.
+- **Band-pass:** each octave is two cascaded second-order sections (fourth order), so a tone an
+  octave away is down about 20 dB and its fall does not count as an event in the neighbour (one
+  section leaves it at about −7 dB). The envelope smoothing is at least one period of the band's
+  lower edge (≥ 45 ms at 31.5 Hz), which keeps its ripple under ±0.5 dB.
+- **Bin events** count only for a clear spectral peak, at most 4 per frame.
 
 ### Type 4: levels and background
 
