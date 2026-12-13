@@ -431,10 +431,11 @@ modes play (SPEC-083).
   instant. The grid is the transport's header field `grid`: steps of 1 024 samples at 48 kHz
   (128 000/6 µs, about 21.3 ms) counted from TSF 0, a fixed unit that does not change when the live
   hop does; a type-2 window starts on every 4th step (`grid % 4 == 0`).
-- **Payload:** bins 1–170 (1.46–248 Hz). Per bin: magnitude **u8**, 0.5 dB steps under a per-frame
+- **Payload:** bins 1–205 (1.46–300 Hz, the highest `sound_modes_fmax` SPEC-083 allows; the owner's
+  call 2026-12-13: the IM73D122 boards measure the full range they can). Per bin: magnitude **u8**, 0.5 dB steps under a per-frame
   reference level (i8 dBFS in the payload), 0 = at least 127 dB below it; phase **i8**, 360°/256 =
   1.4° (39 µs at 100 Hz), measured against the window's first sample. The TSF time of that first
-  sample (µs) in the payload. About 360 B, one ESP-NOW v2 packet.
+  sample (µs) in the payload. 420 B, one ESP-NOW v2 packet.
 - **What the phase is good for:** the difference of one bin's phase between two boards of the same
   grid window. A drift of the board's audio clock against TSF of 20 ppm moves a 683 ms window by
   14 µs (0.5° at 100 Hz): no correction needed (inference; the bench measures it).
@@ -447,8 +448,10 @@ modes play (SPEC-083).
 
 Blind: no test signal; the board waits for the music to stop or a note to end.
 
-- **Envelopes:** octave bands 31.5 Hz–8 kHz (9 bands), second-order band-passes at 48 kHz (the 31.5
-  and 63 Hz octaves from the 6 kHz path), RMS over 10 ms, in dB.
+- **Envelopes:** octave bands **16 Hz–16 kHz (11 bands)** on the IM73D122 board (−3 dB at 20 Hz and
+  19 kHz; a decay time does not depend on the band's gain, so the roll-off at 16 Hz needs no
+  correction), band-passes at 48 kHz (the 16, 31.5 and 63 Hz octaves from the 6 kHz path), in dB. A
+  microphone with a narrower datasheet range sends only the octaves it covers.
 - **Event:** a band held for at least 300 ms (within 3 dB) then falling at least 20 dB within 2 s, the
   fall ending at least 10 dB above the band's background (type 4). The fit, least squares on the dB
   envelope: **EDT** (0 to −10 dB) and **T20** (−5 to −25 dB, when the range allows), each as
@@ -460,13 +463,13 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 - **In Home Assistant** (history, not live): `sensor.<device>_reverberation` (s): the median T20 of
   the last 20 events of the 500 Hz and 1 kHz octaves; and `sensor.<device>_reverberation_bands`, a
   text sensor (ESPHome entities carry no attributes) whose state is compact JSON under 255
-  characters, the nine octaves 31.5 Hz–8 kHz in order: `{"t20":[…],"edt":[…],"n":[…]}`, seconds
+  characters, the eleven octaves 16 Hz–16 kHz in order: `{"t20":[…],"edt":[…],"n":[…]}`, seconds
   with two decimals (`null` with no events), `n` the events counted. Both published when a value
   changes by 0.02 s, at most once a minute.
 - **Band-pass:** each octave is two cascaded second-order sections (fourth order), so a tone an
   octave away is down about 20 dB and its fall does not count as an event in the neighbour (one
   section leaves it at about −7 dB). The envelope smoothing is at least one period of the band's
-  lower edge (≥ 45 ms at 31.5 Hz), which keeps its ripple under ±0.5 dB.
+  lower edge (≥ 90 ms at 16 Hz, ≥ 45 ms at 31.5 Hz), which keeps its ripple under ±0.5 dB.
 - **Bin events** count only for a clear spectral peak, at most 4 per frame.
 
 ### Type 4: levels and background
@@ -489,11 +492,11 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 |---|---|---|---|---|
 | 2 | 0 | `window_tsf_us` | u64 | the grid instant the window is aligned to (a step with `grid % 4 == 0`, in TSF µs); every phase is referred to it, with the FIR's group delay removed, so boards compare without knowing the filter |
 | 2 | 8 | `ref_dbfs` | i8 | the frame's reference level |
-| 2 | 9 | `bins` | u8 | number of bins that follow (170); bin k is `k × 6000/4096` Hz, k = 1… |
+| 2 | 9 | `bins` | u8 | number of bins that follow (205); bin k is `k × 6000/4096` Hz, k = 1… |
 | 2 | 10 | `mag[bins]` | u8 | dB below `ref_dbfs` in 0.5 dB steps (0 = at the reference; 255 = 127.5 dB or more below) |
 | 2 | 10 + bins | `phase[bins]` | i8 | `phase × 256 / 2π`, against the window's first sample |
 | 3 | 0 | `kind` | u8 | 0 octave band, 1 type-2 bin |
-| 3 | 1 | `index` | u8 | octave 0–8 (31.5 Hz–8 kHz) or bin 1–170 |
+| 3 | 1 | `index` | u8 | octave 0–10 (16 Hz–16 kHz) or bin 1–205 |
 | 3 | 2 | `start_tsf_us` | u64 | start of the fall |
 | 3 | 10 | `edt_ms`, `t20_ms` | u16, u16 | seconds to −60 dB × 1000; `t20_ms` 0 when absent |
 | 3 | 14 | `r2`, `range_db` | u8, u8 | r² × 255; the fall's range in dB |
@@ -501,7 +504,7 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 | 4 | 18 | `clips` | u16 | clipped samples in the second |
 | 4 | 20 | `spl_offset` | i16 | dB × 10, the offset applied |
 
-Type 2 is 350 B, type 3 16 B, type 4 22 B. New fields go at the end; a reader takes the length it
+Type 2 is 420 B, type 3 16 B, type 4 22 B. New fields go at the end; a reader takes the length it
 knows.
 
 ### Devices, compatibility, tests
