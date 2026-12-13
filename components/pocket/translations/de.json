@@ -955,6 +955,7 @@
           "room": "Raum",
           "sound": "Klang",
           "listening": "Hören",
+          "genres": "Genres",
           "vinyl": "Vinyl",
           "sound_map": "Klangkarte"
         },
@@ -993,6 +994,7 @@
           "bass": "Bass",
           "band": "Oktavband",
           "tone": "Klang",
+          "live": "Live",
           "dark": "Dunkel",
           "light": "Hell",
           "auto": "Nach Tageslicht"

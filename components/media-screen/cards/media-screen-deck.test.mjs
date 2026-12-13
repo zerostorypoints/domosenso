@@ -98,12 +98,105 @@ test("listening: this week's hours per source from the statistics, widest first"
   assert.equal(big, "58");
 });
 
+const monday = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+test("genres: this week's genres as MusicBrainz names them, the largest first, with their hours", async () => {
+  const gh = st("31.1", { week_start: monday(), week: { Jazz: 3.774, Electronic: 4.607, Ambient: 2.618, "Stoner Rock": 1.071 },
+    hours: { Jazz: 5, Electronic: 6, Ambient: 3, "Stoner Rock": 1.1, Rock: 2 } });
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": gh });
+  const rows = [...el.shadowRoot.querySelectorAll(".genres .src")].map((r) => [r.querySelector(".name").textContent, r.querySelector(".hrs").textContent]);
+  const got = { shown: shown(el), big: q(el, ".genres .h .v").textContent, all: q(el, ".genres .all").textContent };
+  el.remove();
+  assert.deepEqual(got.shown, ["genres"]);
+  assert.deepEqual(rows, [["Electronic", "4.6 h"], ["Jazz", "3.8 h"], ["Ambient", "2.6 h"], ["Stoner Rock", "1.1 h"]]);
+  assert.equal(got.big, "4");
+  assert.match(got.all, /5 genres/);
+  assert.match(got.all, /17 h/);
+});
+
+test("genres: more than six this week, the rest as one Other row that says how many", async () => {
+  const week = Object.fromEntries(["A", "B", "C", "D", "E", "F", "G", "H"].map((g, k) => [g, 8 - k]));
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": st("36", { week_start: monday(), week, hours: week }) });
+  const names = [...el.shadowRoot.querySelectorAll(".genres .src .name")].map((n) => n.textContent);
+  el.remove();
+  assert.deepEqual(names, ["A", "B", "C", "D", "E", "Other (3)"]);
+});
+
+test("genres: Other has its hours but no bar, so many small genres never dwarf the real ones", async () => {
+  const week = Object.fromEntries(Array.from({ length: 30 }, (_, k) => [`G${k}`, k < 5 ? 4 - k * 0.5 : 1]));
+  const el = await deck({ "input_select.ms_view": st("Genres"), "sensor.ms_genre_hours": st("40", { week_start: monday(), week, hours: week }) });
+  const rows = [...el.shadowRoot.querySelectorAll(".genres .src")];
+  const widths = rows.map((r) => r.querySelector(".bar b")?.style.width ?? null);
+  const otherHours = rows.at(-1).querySelector(".hrs").textContent;
+  el.remove();
+  assert.equal(widths[0], "100.0%");   // the top genre fills its bar
+  assert.equal(widths.at(-1), null);
+  assert.equal(otherHours, "25 h");
+});
+
+test("genres: no view without the genre hours sensor", async () => {
+  const el = await deck({ "input_select.ms_view": st("Genres") });
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, []);
+});
+
+test("genres: a new week with nothing yet shows the genres of all time, and says so", async () => {
+  const el = await deck({ "input_select.ms_view": st("Genres"),
+    "sensor.ms_genre_hours": st("8", { week_start: "2000-01-03", week: { Jazz: 3 }, hours: { Jazz: 5, Rock: 3 } }) });
+  const names = [...el.shadowRoot.querySelectorAll(".genres .src .name")].map((n) => n.textContent);
+  const label = q(el, ".genres .wk").textContent;
+  el.remove();
+  assert.deepEqual(names, ["Jazz", "Rock"]);
+  assert.equal(label, "genres in all");
+});
+
 test("rotation walks through the available views", async () => {
   const el = await deck({ "input_boolean.ms_rotation": st("on"), "input_number.ms_rotation_s": st("15") });
   el._since -= 16000; el._refresh();
   const got = shown(el);
   el.remove();
   assert.deepEqual(got, ["lyrics"]);
+});
+
+test("lyrics: no timed lyrics for the exact track, LRCLIB's search finds timed ones of the same length", async () => {
+  const saved = globalThis.fetch; const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes("/api/search")) return { ok: true, json: async () => [{ id: 9, duration: 562, syncedLyrics: LRC.syncedLyrics, plainLyrics: "x" }] };
+    return { ok: true, json: async () => ({ syncedLyrics: null, plainLyrics: "one\ntwo\nthree", instrumental: false }) };
+  };
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [urls.length, q(el, ".lyrics .cur").textContent, q(el, ".lyrics .lines").classList.contains("untimed")];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [2, "Second line", false]);
+});
+
+test("lyrics: untimed lyrics do not pretend to follow the song — no current line, a quiet note says so", async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (url) => String(url).includes("/api/search")
+    ? { ok: true, json: async () => [] }
+    : { ok: true, json: async () => ({ syncedLyrics: null, plainLyrics: "one\ntwo\nthree\nfour", instrumental: false }) };
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [q(el, ".lyrics .lines").classList.contains("untimed"), q(el, ".lyrics .note").textContent];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [true, "Lyrics without timing: roughly here"]);
+});
+
+test("lyrics: read from across the room — no previous line, the sung line at 124, 100 or 76 px (720 px high)", async () => {
+  fetched = [];
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [q(el, ".lyrics .prev"), q(el, ".lyrics .cur").textContent, q(el, ".lyrics .next").textContent];
+  el.remove();
+  assert.deepEqual(got, [null, "Second line", "Third line"]);
+  const { viewStyle } = await import("./media-screen-views.js");
+  const css = viewStyle({ height: 720, cover: 720, side: 96, inset: 56 });
+  const size = (sel) => Number(css.match(new RegExp(`\\${sel} \\{[^}]*?font-size: (\\d+)px`))?.[1]);
+  assert.deepEqual([size(".lyrics .cur"), size(".lyrics .cur.long"), size(".lyrics .cur.longer"), size(".lyrics .next")], [124, 100, 76, 60]);
 });
 
 test("lyrics show while music plays even when none are found, and say so", async () => {
@@ -114,6 +207,56 @@ test("lyrics show while music plays even when none are found, and say so", async
   const got = [shown(el), q(el, ".lyrics .cur").textContent];
   el.remove(); globalThis.fetch = saved;
   assert.deepEqual(got, [["lyrics"], "No lyrics found for this track"]);
+});
+
+test("nothing playing: the clock and the statistics take turns though rotation is off", async () => {
+  const idle = { "media_player.lr": st("idle"), "input_number.ms_rotation_s": st("15") };
+  const el = await deck(idle);
+  const first = shown(el);
+  el._since -= 16000; el._refresh();
+  const second = shown(el);
+  el._since -= 16000; el._refresh();
+  const third = shown(el);
+  el.remove();
+  assert.deepEqual([first, second, third], [[], ["room"], ["listening"]]);
+});
+
+test("nothing playing: a swipe moves on without changing the chosen view", async () => {
+  const calls = [];
+  const el = await deck({ "media_player.lr": st("idle") });
+  el._hass.callService = async (...a) => calls.push(a);
+  el.swipe(1);
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, ["room"]);
+  assert.deepEqual(calls, []);
+});
+
+test("colour boost: a pale panel gets saturation and contrast on the whole screen; none by default", async () => {
+  const filterOf = (el) => (el.shadowRoot.querySelector("style").textContent.match(/:host \{[^}]*\}/) || [""])[0];
+  let el = await deck();
+  const plain = filterOf(el); el.remove();
+  const boosted = document.createElement("media-screen-deck");
+  boosted.setConfig({ ...CONFIG, colour_saturation: 130, colour_contrast: 108 });
+  document.body.appendChild(boosted);
+  boosted.hass = hass(); await wait(60); boosted.hass = hass();
+  const got = filterOf(boosted); boosted.remove();
+  assert.ok(!plain.includes("filter"));
+  assert.match(got, /filter: saturate\(1\.3\) contrast\(1\.08\)/);
+});
+
+test("tone curve: a panel with washed-out midtones gets them darker (colour_gamma 130 = exponent 1.3); none by default", async () => {
+  const tone = (el) => ({ fn: [...el.shadowRoot.querySelectorAll("#ms-tone feFuncR, #ms-tone feFuncG, #ms-tone feFuncB")].map((f) => f.getAttribute("exponent")),
+    deck: el.shadowRoot.querySelector("style").textContent.includes("filter: url(#ms-tone)") });
+  let el = await deck();
+  const plain = tone(el); el.remove();
+  const curved = document.createElement("media-screen-deck");
+  curved.setConfig({ ...CONFIG, colour_gamma: 130 });
+  document.body.appendChild(curved);
+  curved.hass = hass(); await wait(60); curved.hass = hass();
+  const got = tone(curved); curved.remove();
+  assert.deepEqual(plain, { fn: [], deck: false });
+  assert.deepEqual(got, { fn: ["1.3", "1.3", "1.3"], deck: true });
 });
 
 test("a swipe to the left goes to the next view and sets the view helper", async () => {
@@ -346,6 +489,22 @@ test("sound map: on Live the bars jump to a louder frame at once and fall back s
   el.remove();
 });
 
+test("sound map: one band jumping 20 dB does not shrink every other bar in the same frame", async () => {
+  definePlan();
+  const spec = (loud) => st(Array.from({ length: 31 }, (_, k) => String(k === 10 ? loud : -60)).join(","));
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const view = el._views.sound_map, cv = view.$(".spec");
+  let rects = [];
+  cv.getContext = () => ({ clearRect() { rects = []; }, fillRect(x, y, w, h) { rects.push(h); }, set fillStyle(_) {} });
+  view.frame();
+  const before = rects[0];
+  assert.ok(Math.abs(before - cv.height * 0.75) < 1, `a band 10 dB under the top stands at three quarters (${before})`);
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-30) });
+  view.frame();
+  assert.ok(rects[0] > cv.height * 0.6, `the quiet bars glide, not drop to a quarter at once (${rects[0]})`);
+  el.remove();
+});
+
 test("sound map: the spectrum carries the board's per-band calibration on top of its offset (SPEC-082 1b)", async () => {
   definePlan();
   const band = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10.3 : i === 30 ? -12.9 : 0));
@@ -374,5 +533,41 @@ test("scheme: Light makes the deck light and hands the floor plan its light colo
   await wait(30);
   assert.equal(plan.configs.at(-1).theme, "dark");
   assert.ok(!q(el, ".deck").classList.contains("light"));
+  el.remove();
+});
+
+// ---- SPEC-067 Amendment 3: the Sound map view on Live, in the screen's colours ---------------------
+
+test("live: the Live map gets the screen's palette as sound_colors; other maps get none", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Live") });
+  await wait(30);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  const config = plan.configs.at(-1);
+  assert.equal(config.sound_map, "live");
+  const c = config.sound_colors;
+  for (const k of ["ink", "ink2", "ink3", "high", "low", "fill", "field"]) assert.match(c[k], /^#[0-9a-f]{6}$/i, k);
+  assert.ok(c.fill_alpha > 0 && c.fill_alpha < 1);
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Bass") });
+  await wait(10);
+  assert.equal(plan.configs.at(-1).sound_colors, undefined);
+  el.remove();
+});
+
+test("live: the notes' low end is the cover's second colour, or the quiet text with one hue", async () => {
+  const { liveColours } = await import("./media-screen-deck.js");
+  const two = liveColours({ ink: "#ffffff", ink2: "#dddddd", ink3: "#999999", tint: "#ff8800", fill: "#203060", fillAlpha: 0.2, field: "#101820" });
+  assert.equal(two.high, "#ff8800");
+  assert.equal(two.low, "#203060");
+  assert.equal(two.fill_alpha, 0.2);
+  const one = liveColours({ ink: "#ffffff", ink2: "#dddddd", ink3: "#999999", tint: "#ff8800", fill: "#ff8800", field: "#101820" });
+  assert.equal(one.low, "#999999");
+});
+
+test("live: the strip's mapline names the map", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Live") });
+  await wait(30);
+  assert.equal(q(el, ".sound_map .mapline").textContent, "Live");
   el.remove();
 });

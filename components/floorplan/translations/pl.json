@@ -154,6 +154,7 @@
         "tone_treble": "góra",
         "shape": "L/P {lr} dB · bezpośredni {direct} dB",
         "live": "Na żywo",
+        "live_legend": "bas pomieszczenia przez model pomieszczenia, poziomy ze wszystkich czujników audio; średnica i góra głośników; własny poziom każdego czujnika",
         "octave_hz": "{value} Hz",
         "octave_khz": "{value} kHz",
         "fit_rms": "odchyłka ±{db} dB",

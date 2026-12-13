@@ -56,9 +56,10 @@ export class SpectrumWindow {
 }
 
 // Live bars: the newest frame, with a peak's fall — a louder band shows at once, a quieter one comes
-// down at `fallDbS` dB a second, never under the newest frame. No frame for `staleMs`: null.
+// down at `fallDbS` dB a second, never under the newest frame. 30 dB/s (the owner, 2026-12-12, the
+// bars "lag"): at 12 a kick's bar trailed the music by most of a second. No frame for `staleMs`: null.
 export class LiveBands {
-  constructor(fallDbS = 12, staleMs = 5000) { this.fall = fallDbS; this.staleMs = staleMs; this.held = null; this.last = null; this.at = 0; }
+  constructor(fallDbS = 30, staleMs = 5000) { this.fall = fallDbS; this.staleMs = staleMs; this.held = null; this.last = null; this.at = 0; }
 
   feed(t, bands) {
     if (!Array.isArray(bands) || bands.length !== 31 || !bands.every(finite)) return;
@@ -72,5 +73,31 @@ export class LiveBands {
     if (!this.held || now - this.at > this.staleMs) return null;
     const drop = this.fall * Math.max(0, now - this.at) / 1000;
     return this.held.map((v, k) => Math.max(this.last[k], v - drop));
+  }
+}
+
+/** What the bars show, eased towards each new spectrum frame by frame: a rise in about 60 ms (still
+ *  quick enough to follow a beat), a fall in 150 ms (short: the owner found slow-falling bars lagging),
+ *  and the scale's top (the loudest band) in seconds, so one band jumping does not rescale every other bar at once. dt in ms. */
+export class SmoothBands {
+  constructor(riseMs = 60, fallMs = 150, topUpMs = 400, topDownMs = 2000) {
+    Object.assign(this, { riseMs, fallMs, topUpMs, topDownMs });
+    this.shown = null; this.top = null; this.settled = true;
+  }
+
+  step(target, dt) {
+    if (!Array.isArray(target) || !target.length || !target.every(finite)) {
+      this.shown = null; this.top = null; this.settled = true;
+      return null;
+    }
+    const ease = (from, to, upMs, downMs) => from + (to - from) * (1 - Math.exp(-Math.max(0, dt) / (to > from ? upMs : downMs)));
+    const peak = Math.max(...target);
+    if (!this.shown || this.shown.length !== target.length) { this.shown = target.slice(); this.top = peak; }
+    else {
+      this.shown = this.shown.map((v, k) => ease(v, target[k], this.riseMs, this.fallMs));
+      this.top = ease(this.top, peak, this.topUpMs, this.topDownMs);
+    }
+    this.settled = Math.abs(this.top - peak) < 0.05 && this.shown.every((v, k) => Math.abs(v - target[k]) < 0.05);
+    return { bands: this.shown, top: this.top };
   }
 }

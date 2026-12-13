@@ -48,6 +48,7 @@
       },
       "lyrics_looking": "Szukam tekstu",
       "lyrics_none": "Nie znaleziono tekstu tego utworu",
+      "lyrics_untimed": "Tekst bez znaczników czasu: mniej więcej tutaj",
       "lyrics_instrumental": "Instrumentalny",
       "other": "Inne",
       "genre": "{genre}, wg MusicBrainz",
@@ -61,13 +62,20 @@
           "effect": "Wpływ pokoju",
           "bass": "Bas",
           "band": "Pasmo",
-          "tone": "Barwa"
+          "tone": "Barwa",
+          "live": "Na żywo"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
         }
+      },
+      "genres": {
+        "week": "gatunki w tym tygodniu",
+        "in_all": "gatunki w sumie",
+        "all": "Od początku: gatunki {n}, {h} h",
+        "other": "Inne ({n})"
       }
     },
     "side_minutes": "{n} min tej strony",

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { levelFigures, SpectrumWindow } from './window.js';
+import { levelFigures, SpectrumWindow, SmoothBands } from './window.js';
 
 const MIN = 60000;
 
@@ -43,4 +43,53 @@ test('a one-second window holds only the last second; nothing fresh is null', ()
   assert.equal(w.bands(60000), null, "the newest older than the window");
   w.feed(61000, [1, 2]);
   assert.equal(w.bands(61500), null, "a spectrum that is not 31 bands is not fed");
+});
+
+const flat = (db) => Array(31).fill(db);
+
+test('smooth bars: the first frame is shown as it is', () => {
+  const s = new SmoothBands();
+  const out = s.step(flat(60), 16);
+  assert.deepEqual(out.bands, flat(60));
+  assert.equal(out.top, 60);
+});
+
+test('smooth bars: a jump up is eased over a few frames, not shown at once', () => {
+  const s = new SmoothBands();
+  s.step(flat(40), 16);
+  const one = s.step(flat(80), 16).bands[0];
+  assert.ok(one > 40 && one < 70, `one frame after a 40 dB jump: ${one}`);
+  let v; for (let i = 0; i < 30; i++) v = s.step(flat(80), 16).bands[0];
+  assert.ok(v > 79, `half a second later it has arrived: ${v}`);
+});
+
+test('smooth bars: a drop falls slower than a rise climbs', () => {
+  const up = new SmoothBands(), down = new SmoothBands();
+  up.step(flat(40), 16); down.step(flat(80), 16);
+  let a, b; for (let i = 0; i < 6; i++) { a = up.step(flat(80), 16).bands[0]; b = down.step(flat(40), 16).bands[0]; }
+  assert.ok(a - 40 > 80 - b, `rise ${a - 40} dB, fall ${80 - b} dB in 100 ms`);
+});
+
+test('smooth bars: the scale top moves slowly, so one loud band does not shrink every other bar at once', () => {
+  const s = new SmoothBands();
+  s.step(flat(60), 16);
+  const loud = flat(60); loud[3] = 90;
+  const top = s.step(loud, 16).top;
+  assert.ok(top < 65, `top a frame after one band jumped 30 dB: ${top}`);
+});
+
+test('smooth bars: a long gap between frames does not overshoot; missing bands return null', () => {
+  const s = new SmoothBands();
+  s.step(flat(40), 16);
+  assert.equal(s.step(flat(80), 60000).bands[0], 80);
+  assert.equal(s.step(null, 16), null);
+  assert.equal(s.settled, true);
+});
+
+test('smooth bars: settled once the shown bars reach the target', () => {
+  const s = new SmoothBands();
+  s.step(flat(40), 16); s.step(flat(80), 16);
+  assert.equal(s.settled, false);
+  for (let i = 0; i < 400; i++) s.step(flat(80), 16);
+  assert.equal(s.settled, true);
 });
