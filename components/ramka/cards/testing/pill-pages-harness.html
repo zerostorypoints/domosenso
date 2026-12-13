@@ -203,8 +203,6 @@
     await frame(); await frame();
     if (listPage != null && plantsPage !== listPage) {
       // The tile page under the pill (marked when one shows), then the list page it turns into.
-      const withPill = pillKind === "one" || pillKind === "long";
-      if (withPill && !card.hasAttribute("data-pill-clear")) throw new Error("the tile page before the list is not marked");
       plantsPage = listPage;
       feed();
       await wait(300);
@@ -230,10 +228,6 @@
         const wantW = `${Math.ceil(p.width + 28)}px`, wantH = `${Math.ceil(p.bottom + 12)}px`;
         if (pw !== wantW || ph !== wantH) out.push(`published ${pw} x ${ph}, the pill's box needs ${wantW} x ${wantH}`);
       }
-      const marks = ["climate", "plants", "plants-tiles", "plants-few", "plants-full", "now-playing", "air"];
-      const marked = host?.hasAttribute("data-pill-clear");
-      if ((!withPill || !marks.includes(page)) && marked) out.push(`${host.localName} is marked data-pill-clear`);
-      if (withPill && marks.includes(page) && !marked) out.push(`${host.localName} is not marked data-pill-clear`);
 
       const deep = (r, sel) => [...r.querySelectorAll(sel)];
       const sr = card?.shadowRoot;
@@ -278,64 +272,6 @@
         }
       }
       if (caption) caption.style.pointerEvents = "none";
-      // Under the pill nothing of the clock card grows, and unless the current weather had to pack to the
-      // left, the time, the current weather and each day keep their size and place (the twin lower down).
-      // A list page: the rows keep their height on the last page (the twin's), stay inside the list, follow
-      // the header at the list's gap, and each photo stays square (as wide as its row is high).
-      if (listPage != null) {
-        const rowEls = [...sr.querySelectorAll(".list .row:not(.top)")];
-        const rows = (c) => [...c.shadowRoot.querySelectorAll(".list .row:not(.top)")].map((r) => r.getBoundingClientRect().height);
-        if (page === "plants-few") {
-          const a = rows(card), b = rows(twin);
-          if (a.length !== 4 || b.length !== 4) out.push(`the last list page has ${a.length} rows, not 4`);
-          a.forEach((h, i) => { if (Math.abs(h - b[i]) > 1) out.push(`row ${i + 1} is ${h.toFixed(1)} px, without the pill ${b[i].toFixed(1)}`); });
-        }
-        if (page === "plants-full" && rowEls.length !== 5) out.push(`the full list page has ${rowEls.length} rows, not 5`);
-        const list = sr.querySelector(".list").getBoundingClientRect(), top = sr.querySelector(".row.top").getBoundingClientRect();
-        const rowGap = parseFloat(getComputedStyle(sr.querySelector(".list")).rowGap) || 0;
-        if (rowEls.length) {
-          const first = rowEls[0].getBoundingClientRect(), last = rowEls.at(-1).getBoundingClientRect();
-          if (last.bottom > list.bottom + 1) out.push(`the last row ends ${Math.round(last.bottom - list.bottom)} px below the list`);
-          if (page === "plants-full" && list.bottom - last.bottom > 2) out.push(`an empty band of ${Math.round(list.bottom - last.bottom)} px below the full page's rows`);
-          if (first.top - top.bottom > rowGap + 1.5) out.push(`${Math.round(first.top - top.bottom)} px between the header and the first row`);
-        }
-        // The photo column follows the rows' height: its shape as on the same page without the pill (--rh is
-        // an estimate of 1fr in cqh, a few per cent short of square even without the pill).
-        const shape = (c) => { const r = c.shadowRoot.querySelector(".list .row:not(.top)"); return r.querySelector(".photo").getBoundingClientRect().width / r.getBoundingClientRect().height; };
-        if (rowEls.length && Math.abs(shape(card) - shape(twin)) > 0.02) out.push(`the photo's shape ${shape(card).toFixed(3)}, without the pill ${shape(twin).toFixed(3)}`);
-      }
-      // The music page's wave strip: at its own height (14cqh, the card's probe .eqh) or squeezed to no less
-      // than half of it, else hidden; never over the title block or the bar.
-      if (page === "now-playing") {
-        const eq = sr.querySelector(".eq"), cs = getComputedStyle(eq);
-        if (cs.display !== "none" && cs.visibility !== "hidden") {
-          const own = sr.querySelector(".eqh").getBoundingClientRect().height, h = eq.getBoundingClientRect().height;
-          if (h < own / 2 - 0.5) out.push(`the wave strip ${h.toFixed(1)} px high, under half its ${own.toFixed(1)} px`);
-          if (!marked && Math.abs(h - own) > 1) out.push(`the wave strip ${h.toFixed(1)} px high without the pill, not ${own.toFixed(1)}`);
-        }
-        const e = eq.getBoundingClientRect(), blocks = [...sr.querySelectorAll(".text > div")];
-        if (gap(blocks[0].getBoundingClientRect(), e) < -0.5 || gap(e, blocks[2].getBoundingClientRect()) < -0.5) out.push("the wave strip overlaps the text");
-      }
-      if (twin && page.startsWith("climate")) {
-        const one = (c, sel) => c.shadowRoot.querySelector(sel);
-        const packed = one(card, "ha-card").classList.contains("packed");
-        const font = (c, sel) => parseFloat(getComputedStyle(one(c, sel)).fontSize);
-        const box = (c, sel) => one(c, sel).getBoundingClientRect();
-        for (const sel of [".time", ".temp", ".date"]) {
-          if (font(card, sel) > font(twin, sel) + 0.1) out.push(`${sel} grew under the pill (${font(card, sel)} > ${font(twin, sel)} px)`);
-          if (!packed && Math.abs(font(card, sel) - font(twin, sel)) > 0.1) out.push(`${sel} changed size (${font(card, sel)} vs ${font(twin, sel)} px)`);
-          if (!packed && Math.abs(box(card, sel).left - box(twin, sel).left) > 1) out.push(`${sel} moved (${Math.round(box(card, sel).left)} vs ${Math.round(box(twin, sel).left)})`);
-        }
-        const d = box(card, ".day"), t = box(twin, ".day");
-        if (Math.abs(d.width - t.width) > 1 || Math.abs(d.left - t.left) > 1) out.push(`a day moved or narrowed (${Math.round(d.left)}+${Math.round(d.width)} vs ${Math.round(t.left)}+${Math.round(t.width)})`);
-        if (d.height > t.height + 1) out.push("a day grew taller");
-      }
-      // The forecast's high and low: 5 px apart under the pill (SPEC-080), at least 2 px without it.
-      if (page.startsWith("climate")) for (const day of deep(sr, ".day")) {
-        const hi = day.querySelector(".hi").getBoundingClientRect(), lo = day.querySelector(".lo").getBoundingClientRect();
-        const least = marked ? 4.5 : 2;
-        if (gap(hi, lo) < least) out.push(`a day's high and low ${gap(hi, lo).toFixed(1)} px apart`);
-      }
       return [...window.__errors, ...out];
     };
     finish(window.__check());

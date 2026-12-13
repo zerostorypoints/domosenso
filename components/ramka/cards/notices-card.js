@@ -520,7 +520,7 @@ class NoticesCard extends HTMLElement {
     this._publish(pill, `${p.icon}\n${p.text}`);
   }
 
-  // The pill's box on the page (lib/notice-pill.js), for the ambient pages' cards to keep their labels
+  // The pill's box on the page (lib/notice-pill.js), for the HiFiSync view's header to keep its right label
   // clear of it: measured when the pill's text or visibility changes, not on every hass update, and again
   // when its box changes (the viewport turns or resizes: max-width is half of it; the web font arrives),
   // through a ResizeObserver that exists only while the pill shows.

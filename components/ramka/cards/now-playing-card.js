@@ -35,26 +35,14 @@
 // sines of different periods drift at a few pixels a second; the loop stops when playback does.
 // A `visual` is another card (audio-sensor's ambient-wave-card) drawing a real signal there; it
 // decides itself when to be still (its own `active:`), so this card only creates and feeds it.
-//
-// The classic Ramka's notice pill (notices-card, SPEC-080) sits at the top right of the screen. While its
-// published box (lib/notice-pill.js) reaches into the title, artist and album block, as at the top of the
-// music page, that block starts below the pill. The drop comes first from the free space between the
-// blocks; the wave strip gives up only what is left, and below EQ_MIN of its own height it is hidden
-// rather than drawn as a flat line. Lower on its page, or with no pill, the card is as before.
 
 import { createT } from "./lib/i18n.js";
-import { clearOfPill } from "./lib/notice-pill.js";
 import { QOBUZ_SVG, serviceIcon, mmss, positionOf, qualityParts, visualWanted } from "./lib/now-playing.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
-
-// The wave strip's own height is 14cqh (an empty probe of that height, .eqh, reads it at the card's
-// current size). Squeezed under the pill below half of it, the waves' swing (at most a third of the strip) is a few pixels around
-// lines 1.5 px thick: a flat line that reads as a fault, so the strip is hidden instead.
-const EQ_MIN = 0.5;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -98,10 +86,6 @@ class NowPlayingCard extends HTMLElement {
 
   connectedCallback() {
     this._connected = true;
-    // Decided on the title block's top and right edges, which its padding does not move.
-    this._pill ??= clearOfPill(this, () => this.shadowRoot?.querySelector(".text > div") ?? null, () => this._eqFit());
-    this._pill.start();
-    this._eqWatch();
     this._timer = setInterval(() => this._progress(), 1000);
     if (this._built) this._visualSync(true);
   }
@@ -111,9 +95,6 @@ class NowPlayingCard extends HTMLElement {
   // still in flight and the element waits are dropped and come back on reconnect.
   disconnectedCallback() {
     this._connected = false;
-    this._pill?.stop();
-    this._eqRO?.disconnect();
-    this._eqRO = null;
     clearInterval(this._timer);
     this._waveStop();
     this._visualWaits = null;
@@ -289,12 +270,6 @@ class NowPlayingCard extends HTMLElement {
                 font-size: 5.8cqh; margin-top: 0.5cqh; display: flex; justify-content: flex-end; align-items: center; gap: 1.2cqw; }
         .eq { flex: none; height: 14cqh; margin: 1cqh 0; display: none; overflow: hidden; }
         .eq canvas { width: 100%; height: 100%; display: block; }
-        .eqh { position: absolute; width: 0; height: 14cqh; visibility: hidden; pointer-events: none; }
-        /* Under the notice pill: the title block starts below its box; the free space between the blocks
-           takes the drop first, then the wave strip shrinks (hidden below EQ_MIN of its height: _eqFit). */
-        :host([data-pill-clear]) .text > div:first-child { padding-top: var(--pill-clear-y); }
-        :host([data-pill-clear]) .eq { flex: 0 1 auto; min-height: 0; }
-        :host([data-pill-clear]) .eq[data-squeezed] { visibility: hidden; }
         .debug { position: absolute; left: 1cqw; bottom: 0.5cqh; font-size: 11px; opacity: 0.6;
                  font-family: monospace; display: none; }
       </style>
@@ -309,7 +284,6 @@ class NowPlayingCard extends HTMLElement {
               <div class="album"></div>
             </div>
             <div class="eq"><canvas></canvas></div>
-            <i class="eqh" aria-hidden="true"></i>
             <div>
               <div class="bar"><div class="fill"></div></div>
               <div class="times"><span class="pos">0:00</span><span class="dur">0:00</span></div>
@@ -323,28 +297,6 @@ class NowPlayingCard extends HTMLElement {
     this._q = (sel) => root.querySelector(sel);
     if (this._config.height) this.style.height = this._config.height;
     if (window.ResizeObserver) new ResizeObserver(() => this._fitTitle()).observe(this);
-    this._pill?.check();
-    if (this._connected) this._eqWatch();
-  }
-
-  // The wave strip's size is watched while the card is on the page: under the pill it hides when squeezed
-  // below EQ_MIN of its own height and shows again when the room comes back (a resize, the pill gone).
-  _eqWatch() {
-    const eq = this.shadowRoot?.querySelector(".eq");
-    if (!eq || this._eqRO || typeof ResizeObserver !== "function") return;
-    this._eqRO = new ResizeObserver(() => this._eqFit());
-    this._eqRO.observe(eq);
-  }
-
-  _eqFit() {
-    const eq = this.shadowRoot?.querySelector(".eq");
-    if (!eq) return;
-    let squeezed = false;
-    if (this.hasAttribute("data-pill-clear")) {
-      const own = this.shadowRoot.querySelector(".eqh").getBoundingClientRect().height;
-      squeezed = eq.getBoundingClientRect().height < EQ_MIN * own;
-    }
-    eq.toggleAttribute("data-squeezed", squeezed);
   }
 
   _update() {
