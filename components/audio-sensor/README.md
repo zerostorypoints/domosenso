@@ -57,7 +57,7 @@ existing Atom observations below do not establish performance of the PDM assembl
 | Crest | dB, every 10 s: C peak over the 10 s C-weighted Leq (a sine: 3 dB; music: 10–20 dB; a squashed master less) |
 | Loudness | dB SPL, every 10 s: the largest momentary loudness (BS.1770 K weighting, 400 ms) of the 10 s, in dB like the others, not LUFS |
 | Background | dB SPL, every 10 s: L90, the level the room's A-weighted 1 s level stays above 90 % of the last minute |
-| Hum | dB, every 10 s: the loudest of the 50, 100 and 150 Hz bins over their neighbours (mains hum; near 0 without) |
+| Hum | dB, every 10 s: the loudest of the 50, 100 and 150 Hz harmonics, each the 10 s mean of its bin (the largest of the 3 bins nearest the frequency) over the mean of the bins 3 and 4 away on either side (mains hum; near 0 without) |
 | Clipping | clipped samples (at full scale) in the 10 s; above 0 means the microphone or the gain is overdriven |
 | Live frames sent | only with `live_gateway`: live frames of all types queued for ESP-NOW per second (about 35: type 1 about 23, type 2 about 12, type 4 one, type 3 now and then), each minute; queued, not proven delivered (diagnostic) |
 | Wi-Fi signal, Uptime, Connected AP (BSSID), Mic gain | diagnostics |
@@ -693,7 +693,9 @@ fills slowly, faster with music that has pauses.
 **Levels (type 4).** Every sample goes through A, C and K weighting at 48 kHz (A and C within
 0.05 dB of IEC 61672 to 4 kHz, within its class 1 limits above; K as BS.1770 publishes it). Each
 second: LAeq, LCeq, LCpeak, crest, the momentary loudness of the last 400 ms, L90 of the last 60
-LAeq values, hum from the type-2 spectra, and the clipped samples; type 4 carries them in dB SPL by
+LAeq values, hum from the type-2 spectra, and the clipped samples. Type 4's loudness is the 400 ms
+ending the second; a field without a value (hum before the first type-2 window) reads −32768, and
+silence or anything out of range is clamped to ±32767 (dB × 10). Type 4 carries them in dB SPL by
 the offset it says it used. Home Assistant gets the slow view every 10 s (the table above). Type 3
 keeps its per-octave backgrounds: L90 is broadband and A-weighted, too high a floor for most
 octaves.

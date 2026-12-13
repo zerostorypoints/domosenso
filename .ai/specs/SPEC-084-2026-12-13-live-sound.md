@@ -242,7 +242,7 @@ file, which `add` writes once, and `relay_port` in the host service's config):
 
 `audio-sensor`: per board `live_gateway` (string, MAC, default none; example
 `aa:bb:cc:dd:ee:ff`), written into its device file.
-`media-screen`: `live_feed` (string, URL, default none; example `http://192.168.1.20:8124`).
+`media-screen`: `live_feed` (string, URL, default none; example `http://screen-host.local:8124`).
 
 ## Provides
 

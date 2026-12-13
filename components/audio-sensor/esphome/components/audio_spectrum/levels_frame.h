@@ -4,7 +4,8 @@
 // (laeq, lceq, lcpeak, crest, loudness, l90, hum50, hum100, hum150; dB SPL for the levels, dB
 // above the neighbours for hum), u16 clips (clipped samples in the second), i16 spl_offset (dB x 10,
 // the offset applied). A dB field reads -32768 for no value (a hum before the first type-2 window);
-// silence and anything beyond the range read -32767 or 32767.
+// silence and anything beyond the range read -32767 or 32767. `loudness` is the momentary value of
+// the 400 ms ending the second (Home Assistant's Loudness is the 10 s maximum instead).
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
