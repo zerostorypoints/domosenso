@@ -797,10 +797,11 @@ without it, nothing.
   row that reaches under the pill, and nothing else moves (`cards/lib/notice-pill.js`, SPEC-080): the
   Climate page's forecast (`clock-weather-card`) starts below the pill and its days shrink in height only,
   nothing grows, and the time and the current weather keep their size and place unless the current weather
-  would reach under the pill; on the Plants page the list's header (the rows keep their height while the
-  page has empty row tracks to take the drop), or on a tile page the grid of tiles, starts below the pill
-  (`plants-card`); on the music page the title, artist
-  and album start below it and the wave strip gives up as much (`now-playing-card`); on the Air page the
+  would reach under the pill; on the Plants page the list's header (on a page with empty rows the rows move down into
+  them and keep their height as far as those can take the drop; a full page's rows share it), or on a tile
+  page the grid of tiles, starts below the pill (`plants-card`); on the music page the title, artist
+  and album start below it, the free space taking the drop before the wave strip, which hides rather than
+  shrink below half its height (`now-playing-card`); on the Air page the
   grid of tiles starts below it (`air-card`); the music view's HiFiSync header keeps its page name left of
   the pill. The same card lower on its page, or any page with no pill or no hub, is unchanged. The status
   page is left as it is (its first right-hand tile only touches the pill by its border); the photo page

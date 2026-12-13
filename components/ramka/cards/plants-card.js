@@ -40,9 +40,10 @@
 // browser, so the next pass of the ambient loop continues where the last one stopped.
 //
 // The classic Ramka's notice pill (notices-card, SPEC-080) sits at the top right of the screen. While its
-// published box (lib/notice-pill.js) reaches into the list's header, as at the top of the Plants page,
-// the header alone starts below the pill and the rows share the height left; on a tile page the grid of
-// tiles starts below it, every tile the same size. Lower on its page, or with no pill, the card is as before.
+// published box (lib/notice-pill.js) reaches into the list, as at the top of the Plants page, the header
+// starts below the pill: the rows keep their height while the page's empty rows can take the drop and
+// share only what they cannot (a full page shares all of it); on a tile page the grid of tiles starts
+// below it, every tile the same size. Lower on its page, or with no pill, the card is as before.
 
 import { createT } from "./lib/i18n.js";
 import { clearOfPill } from "./lib/notice-pill.js";
@@ -315,8 +316,12 @@ class PlantsCard extends HTMLElement {
                overflow: hidden; }
         .row .photo { height: 100%; border-radius: 0; }
         .row.top { background: none; border: none; color: var(--secondary-text-color); font-size: calc(3 * var(--u)); }
-        /* Under the notice pill: the header starts below its box (--rh then leaves that height out). */
-        :host([data-pill-clear]) .row.top { padding-top: var(--pill-clear-y); }
+        /* Under the notice pill the header and the rows start lower by its box's overlap (--pill-clear-y):
+           --pill-shift of it moves them down into the page's empty row tracks (inline, set by _rowHeight),
+           the rest pads the header, and the rows share that rest (--rh leaves it out). */
+        :host([data-pill-clear]) .list { --pill-excess: calc(var(--pill-clear-y) - var(--pill-shift, 0px)); }
+        :host([data-pill-clear]) .list > .row { position: relative; top: var(--pill-shift, 0px); }
+        :host([data-pill-clear]) .row.top { padding-top: var(--pill-excess); }
         /* On a tile page the grid starts below it: every tile keeps one size, the top-right tile's text clear. */
         :host([data-pill-clear]) .page { padding-top: var(--pill-clear-y); }
         /* Fit the name, room and action inside one row, even on a full list page. */
@@ -368,16 +373,9 @@ class PlantsCard extends HTMLElement {
     this._pageEl = root.querySelector(".page");
     this._listEl = document.createElement("div");
     this._listEl.className = "list";
-    // Decided on the list header's or the tile grid's top and right edges, which their padding does not move.
-    this._pill = clearOfPill(this, () => {
-      if (!this._listEl.isConnected) return this._pageEl.isConnected ? this._pageEl : null;
-      // A list row's height without the pill: what the rows keep under it while the page has room.
-      if (!this.hasAttribute("data-pill-clear")) {
-        const h = this._listEl.querySelector(".row:not(.top)")?.getBoundingClientRect().height || 0;
-        if (h > 0) this._rowPx = h;
-      }
-      return this._listEl.querySelector(".row.top");
-    }, () => { if (this._listRows && this._listEl.isConnected) this._rowHeight(); });
+    // Decided on the list's or the tile grid's top and right edges, which neither the shift nor the padding
+    // under the pill moves (the list's rows move inside it).
+    this._pill = clearOfPill(this, () => (this._listEl.isConnected ? this._listEl : this._pageEl.isConnected ? this._pageEl : null));
     if (this.isConnected) this._pill.start();
   }
 
@@ -412,26 +410,21 @@ class PlantsCard extends HTMLElement {
     this._els = Array.from(el.querySelectorAll(".plant"));
   }
 
-  // The rows of one list page, under a header row; built again only when the plants on it change.
-  // The list's tracks and the photo column's width (--rh, a row's height: the photo is square). Under the
-  // notice pill the header drops by --pill-clear-y: the rows keep their height while the page's empty row
-  // tracks (a last page with fewer plants) can take the drop, and share the shortfall only when they cannot.
+  // The list's tracks and the photo column's width (--rh, a row's height: the photo is square), from the
+  // card's height and the rows per page alone, so they are right on the first layout, after a page change
+  // and after a resize, with or without the pill. Without it a row and its gap take 88cqh / per (the card
+  // less the header, the strip and the paddings). Under the pill the header must drop by d
+  // (--pill-clear-y): the page's empty tracks, e = per - shown of them, take as much of it as they can by
+  // moving the header and the rows down (--pill-shift), the rows keeping their height; the rest pads the
+  // header and the per rows share it. The shift s solves s + (d - s) * e / per = e * 88cqh / per (the last
+  // row ends at the list's bottom): s = e * (88cqh - d) / shown, between 0 and d. A full page has no
+  // empty track: the rows share all of d.
   _rowHeight() {
-    const el = this._listEl, per = this._listRows, shown = this._listShown ?? per;
-    const plain = `calc((100cqh - ${12 + per * 1.2}cqh) / ${per})`;
-    if (!this.hasAttribute("data-pill-clear")) {
-      el.style.gridTemplateRows = `auto repeat(${per}, 1fr)`;
-      el.style.setProperty("--rh", plain);
-      return;
-    }
-    const drop = parseFloat(this.style.getPropertyValue("--pill-clear-y")) || 0;
-    const row = this._rowPx || 0;
-    const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
-    const room = row > 0 && shown < per && drop <= (per - shown) * (row + gap);
-    el.style.gridTemplateRows = row > 0
-      ? `auto repeat(${shown}, minmax(0, ${row}px))${shown < per ? " minmax(0, 1fr)" : ""}`
-      : `auto repeat(${per}, 1fr)`;
-    el.style.setProperty("--rh", room ? plain : `calc((100cqh - ${12 + per * 1.2}cqh - var(--pill-clear-y)) / ${per})`);
+    const el = this._listEl, per = this._listRows, shown = Math.max(1, this._listShown ?? per), empty = Math.max(0, per - shown);
+    el.style.gridTemplateRows = `auto repeat(${per}, 1fr)`;
+    el.style.setProperty("--rh", `calc((100cqh - ${12 + per * 1.2}cqh - var(--pill-excess, 0px)) / ${per})`);
+    el.style.setProperty("--pill-shift", empty
+      ? `clamp(0px, calc(${empty} * (88cqh - var(--pill-clear-y, 0px)) / ${shown}), var(--pill-clear-y, 0px))` : "0px");
   }
 
   _buildList(rows) {

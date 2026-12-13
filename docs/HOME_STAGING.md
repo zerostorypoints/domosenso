@@ -270,7 +270,9 @@ same two sizes (`--only pill`): the real `clock-weather-card` with a four-day fo
 screen (`climate`) and 300 px down (`climate-low`), with a twin lower on the page as the reference (under
 the pill nothing grows, and the time, the current weather and the days keep their size and place unless
 the current weather had to pack), the real `plants-card` on a list page (`plants`), on a last list page
-with room (`plants-few`: each row as tall as a twin's below the screen) and on a tile page (`plants-tiles`), the real `now-playing-card` with a long title (`now-playing`), `air-card` with
+with room (`plants-few`: each row as tall as a twin's below the screen), on a full list page (`plants-full`:
+the rows fill the list) and on a tile page (`plants-tiles`), each list page reached from a tile page with
+the pill up, the real `now-playing-card` with a long title (`now-playing`), `air-card` with
 a score and four tiles (`air`), `photo-frame-card` with a caption (`photos`) and the real HiFiSync view on
 its System page (`music`) and its Room page out of date (`music-room`, `cards/lib/hifisync-context.js`),
 each under the real
@@ -279,10 +281,16 @@ each under the real
 (`--ramka-notice-pill-w`, `--ramka-notice-pill-h`) is published without a pill or missing with one; a card
 is marked `data-pill-clear` without a pill or lower on its page, or not marked where its row reaches under
 the pill; the published box differs from the pill's real box; or, with a pill, a label of the page
-overlaps the pill, is not topmost at its centre, is cut off without an ellipsis, or is set under 12 px; or
-a forecast day's high and low touch. `pill-resize-{climate,music}-{shrink,grow}` turn the viewport with
-the longest pill up, 1280x800 to 800x1280 and back, in one Chrome driven over the DevTools protocol (a
-`--dump-dom` run renders no frames, so no ResizeObserver runs there), and check both sizes. Stand-ins:
+overlaps the pill, is not topmost at its centre, is cut off without an ellipsis, or is set under 12 px; a
+forecast day's high and low stand less than 5 px apart under the pill (2 px without it); a list row ends
+below the list, drifts from the header or (`plants-few`) differs from the twin's, a full page leaves an
+empty band, or a list photo's shape differs from the twin's; or the music page's wave strip is under half
+its own height without being hidden. `pill-resize-{climate,music,plants-few,plants-full}-{shrink,grow}`
+turn the viewport with the longest pill up, 1280x800 to 800x1280 and back (the plants list opened directly
+on its page), in one Chrome driven over the DevTools protocol (a `--dump-dom` run renders no frames, so no
+ResizeObserver runs there), and check both sizes. Each DevTools step times out, each case has a deadline,
+and the runner kills its Chrome (profile `ramka-ng-cdp-*`) when a case ends and when it exits or is
+interrupted. Stand-ins:
 `ha-icon` and `ha-card` as above, the forecast subscription (four fixed days), no moisture history (the
 lines are empty), a catalog icon as the album art and the photo, a one-photo index
 (`cards/testing/pill-photos-index.json`), the HiFiSync drawing (an empty box, without the view's font and

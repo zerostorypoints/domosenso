@@ -443,3 +443,48 @@ test("the notice pill over the title block: it starts below the pill; unchanged 
     assert.equal(card.hasAttribute("data-pill-clear"), false, "removed: not listening");
   } finally { card.remove(); publishPill(null); }
 });
+
+// Under the pill the wave strip keeps its height while the free space between the blocks takes the drop;
+// squeezed below half of its own height (14cqh, read from an empty probe of that height) it is hidden, not drawn as a
+// flat line, and it shows again when the room comes back. The strip's observer goes with the card.
+test("the wave strip under the pill: kept while there is room, hidden below half its height", async () => {
+  const { publishPill } = await import("./lib/notice-pill.js");
+  const Real = globalThis.ResizeObserver;
+  const observers = [];
+  globalThis.ResizeObserver = class {
+    constructor(cb) { this.cb = cb; this.els = new Set(); observers.push(this); }
+    observe(el) { this.els.add(el); }
+    disconnect() { this.els.clear(); }
+    fire() { if (this.els.size) this.cb([]); }
+  };
+  publishPill(null);
+  const card = makeCard({ connect: true });
+  try {
+    const css = q(card, "style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    assert.ok(css.includes(":host([data-pill-clear]) .eq { flex: 0 1 auto; min-height: 0; }"));
+    assert.ok(css.includes(":host([data-pill-clear]) .eq[data-squeezed] { visibility: hidden; }"));
+    const eq = q(card, ".eq");
+    const strip = observers.find((o) => o.els.has(eq));
+    assert.ok(strip, "the strip is watched while on the page");
+    // The strip's own height 57.7 px, its minimum 28.9 px.
+    q(card, ".eqh").getBoundingClientRect = () => ({ left: 400, right: 400, top: 0, bottom: 57.7, width: 0, height: 57.7 });
+    let eqH = 57.7;
+    eq.getBoundingClientRect = () => ({ left: 400, right: 880, top: 200, bottom: 200 + eqH, width: 480, height: eqH });
+    q(card, ".text > div").getBoundingClientRect = () => ({ left: 400, right: window.innerWidth - 30, top: 26, bottom: 180, width: 500, height: 154 });
+    publishPill({ width: 300, bottom: 60 });
+    assert.equal(card.hasAttribute("data-pill-clear"), true);
+    assert.equal(eq.hasAttribute("data-squeezed"), false, "room between the blocks: the strip keeps its height");
+    eqH = 30; strip.fire();
+    assert.equal(eq.hasAttribute("data-squeezed"), false, "above the minimum: shown");
+    eqH = 17; strip.fire();
+    assert.equal(eq.hasAttribute("data-squeezed"), true, "below the minimum: hidden");
+    eqH = 40; strip.fire();
+    assert.equal(eq.hasAttribute("data-squeezed"), false, "room again (a resize): shown");
+    eqH = 17; strip.fire();
+    publishPill(null);
+    assert.equal(card.hasAttribute("data-pill-clear"), false);
+    assert.equal(eq.hasAttribute("data-squeezed"), false, "no pill: the strip as before");
+    card.remove();
+    assert.equal(strip.els.size, 0, "removed: the strip's observer is gone");
+  } finally { card.remove(); publishPill(null); globalThis.ResizeObserver = Real; mock.timers.reset(); }
+});

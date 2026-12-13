@@ -61,12 +61,12 @@ export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "
   "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
 // The ambient pages' labels next to the classic notice pill (SPEC-080): the real cards whose top row
 // sits in the pill's corner, without a pill, with one, with the longest, and without the hub.
-export const PILL_PAGES = ["climate", "climate-low", "plants", "plants-tiles", "plants-few", "now-playing", "air", "photos", "music", "music-room"];
+export const PILL_PAGES = ["climate", "climate-low", "plants", "plants-tiles", "plants-few", "plants-full", "now-playing", "air", "photos", "music", "music-room"];
 export const PILL_KINDS = ["none", "one", "long", "legacy"];
-// The viewport turns or resizes with the longest pill up: the scene in a frame of the first size, then the
-// second; the published box must follow the pill's real box and the labels stay clear.
+// The viewport turns or resizes with the longest pill up: the scene at the first size, then the second; the
+// published box must follow the pill's real box, the labels stay clear and a plants list keeps its rows.
 export const PILL_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
-export const PILL_RESIZE_PAGES = ["climate", "music"];
+export const PILL_RESIZE_PAGES = ["climate", "music", "plants-few", "plants-full"];
 // The hub's strings without a weather entry: the weather cards stand beside the notices. The beside
 // states and centre-long[-end] (the weather button under the open centre) use them.
 const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
@@ -155,7 +155,9 @@ export function matrix() {
   for (const page of PILL_RESIZE_PAGES) {
     for (const [way, resize] of Object.entries(PILL_RESIZES)) {
       const [[width, height]] = resize;
-      cases.push({ name: `pill-resize-${page}-${way}`, query: { page, pill: "long" }, width, height, resize, harness: PILL_HARNESS });
+      // A plants list opened directly on its page (the page cases reach it from a tile page).
+      const query = { page, pill: "long", ...(page.startsWith("plants") ? { open: "list" } : {}) };
+      cases.push({ name: `pill-resize-${page}-${way}`, query, width, height, resize, harness: PILL_HARNESS });
     }
   }
   for (const [mode, theme] of Object.entries(THEMES)) {
@@ -304,26 +306,90 @@ export async function domPad(bin, profile, height = 720) {
 // resize could never reach the page there. The page loads at the first size and settles; the viewport
 // becomes the second size; after a second, the harness's own check (window.__check) runs again and the
 // screenshot is taken at the second size. Real time, no virtual-time budget.
-async function resizedCase(bin, url, [first, second], shotPath) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-cdp-"));
+//
+// Every step has a timeout (`stepMs`: the DevTools port, the fetch of /json/new, the socket's opening,
+// each command) and the case a deadline (`caseMs`). A socket that closes, a Chrome that exits or fails
+// to start, and a command's error reply fail the case at once, with every command still waiting. The
+// Chrome is killed when the case ends and, while one runs, when this process exits or is interrupted.
+const CDP_PROFILE = "ramka-ng-cdp-";
+const liveChromes = new Set();
+let exitHooks = false;
+function guardChrome(child) {
+  liveChromes.add(child);
+  child.on("exit", () => liveChromes.delete(child));
+  if (exitHooks) return;
+  exitHooks = true;
+  const killAll = () => { for (const c of liveChromes) { try { c.kill("SIGKILL"); } catch { /* gone */ } } };
+  process.on("exit", killAll);
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) process.on(signal, () => { killAll(); process.exit(code); });
+}
+
+const withTimeout = (promise, ms, what) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms); })])
+    .finally(() => clearTimeout(timer));
+};
+
+export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000 } = {}) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), CDP_PROFILE));
   const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
     `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"]);
+  guardChrome(child);
+  const exited = new Promise((resolve) => { child.on("exit", resolve); child.on("error", resolve); });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  try {
-    const port = await new Promise((resolve, reject) => {
+  // The first failure from outside the steps (Chrome gone, socket closed); every waiting step rejects.
+  let broken = null, ws = null;
+  const waiting = new Map();
+  const listeners = new Set();
+  const fail = (error) => {
+    if (broken) return;
+    broken = error;
+    for (const { reject } of waiting.values()) reject(error);
+    waiting.clear();
+    for (const l of listeners) l(error);
+  };
+  const guarded = (promise) => new Promise((resolve, reject) => {
+    if (broken) { reject(broken); return; }
+    listeners.add(reject);
+    promise.then(resolve, reject).finally(() => listeners.delete(reject));
+  });
+  child.on("error", (e) => fail(new Error(`chrome failed to start: ${e.message}`)));
+  child.on("exit", (code, signal) => fail(new Error(`chrome exited (${signal ?? code})`)));
+  const body = async () => {
+    const port = await withTimeout(guarded(new Promise((resolve) => {
       let err = "";
-      const timer = setTimeout(() => reject(new Error(`no DevTools port: ${err.slice(-200)}`)), 30000);
-      child.stderr.on("data", (d) => { err += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(err); if (m) { clearTimeout(timer); resolve(m[1]); } });
-    });
-    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+      child.stderr.on("data", (d) => { err += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(err); if (m) resolve(m[1]); });
+    })), stepMs, "no DevTools port:");
+    const res = await guarded(fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT", signal: AbortSignal.timeout(stepMs) }));
+    const target = await withTimeout(guarded(res.json()), stepMs, "/json/new");
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await withTimeout(guarded(new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = () => reject(new Error("DevTools socket failed to open"));
+    })), stepMs, "DevTools socket");
+    ws.onclose = () => fail(new Error("DevTools socket closed"));
+    ws.onerror = () => fail(new Error("DevTools socket error"));
     let id = 0;
-    const waiting = new Map();
-    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } };
-    const send = (method, params = {}) => new Promise((r) => { const n = ++id; waiting.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      const w = m.id && waiting.get(m.id);
+      if (!w) return;
+      waiting.delete(m.id);
+      if (m.error) w.reject(new Error(`${w.method}: ${m.error.message ?? JSON.stringify(m.error)}`));
+      else w.resolve(m.result ?? {});
+    };
+    const send = (method, params = {}) => withTimeout(new Promise((resolve, reject) => {
+      if (broken) { reject(broken); return; }
+      const n = ++id;
+      waiting.set(n, { resolve, reject, method });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    }), stepMs, method);
     const size = ([width, height]) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true })).result?.result?.value;
+    const evaluate = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(`page threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+      return r.result?.value;
+    };
     await size(first);
     await send("Page.navigate", { url });
     let title = "loading";
@@ -333,15 +399,19 @@ async function resizedCase(bin, url, [first, second], shotPath) {
     await sleep(1000);
     const after = await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
     const shot = await send("Page.captureScreenshot", { format: "png" });
-    if (shot.result?.data) fs.writeFileSync(shotPath, Buffer.from(shot.result.data, "base64"));
-    ws.close();
+    if (shot.data) fs.writeFileSync(shotPath, Buffer.from(shot.data, "base64"));
     const problems = [...before.map((m) => `${first.join("x")}: ${m}`), ...JSON.parse(after ?? "[]").map((m) => `${second.join("x")}: ${m}`)];
     return { ok: problems.length === 0, message: problems.join(" | ") };
+  };
+  try {
+    return await withTimeout(body(), caseMs, "case");
   } catch (e) {
     return { ok: false, message: String(e?.message ?? e) };
   } finally {
-    child.kill("SIGKILL");
-    await sleep(200);
+    fail(new Error("case over"));
+    if (ws) { ws.onclose = ws.onerror = ws.onmessage = null; try { ws.close(); } catch { /* closed */ } }
+    if (child.exitCode == null && child.signalCode == null) child.kill("SIGKILL");
+    await withTimeout(exited, 5000, "chrome exit").catch(() => {});
     fs.rmSync(profile, { recursive: true, force: true });
   }
 }

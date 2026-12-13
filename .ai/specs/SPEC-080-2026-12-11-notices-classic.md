@@ -177,9 +177,9 @@ on its page is never marked. The cards that do:
 | page, row | reserve | why |
 |---|---|---|
 | Climate, `clock-weather-card` (the forecast) | the forecast starts below the box; its days keep their width and place and shrink in height only, as large as the height left allows, the text at least 12 px, the icon taking the rest, the high and the low 5 px apart; nothing grows; the time and the current weather keep their size and place, and only when the current weather would reach under the box do they pack to the left and shrink to end left of it | the forecast needs the card's full width; shrinking the whole row sideways for the longest pill would set the day names under 12 px |
-| Plants, `plants-card` (the list's header) | the header starts below the box; the rows keep their height while the page's empty row tracks (a last page with fewer plants) can take the drop, and share the shortfall only when they cannot | padding the header sideways would misalign its columns with the rows |
+| Plants, `plants-card` (the list's header) | the header starts below the box; on a page with empty row tracks (a last page with fewer plants) the header and the rows move down into them and keep their height as far as they can take the drop, and the rows share only the rest; a full page shares all of it. The tracks follow from the card's height and the rows per page alone (cqh), never from a measured row, so they hold on the first layout with the pill up, after a tile page turns into a list and after a resize | padding the header sideways would misalign its columns with the rows |
 | Plants, `plants-card` (a tile page, the default view) | the grid of tiles starts below the box | every tile keeps one size and the rows stay aligned; reserving room in the top-right tile alone would make it unlike its neighbours |
-| Music, `now-playing-card` (title, artist, album) | the block starts below the box; the wave strip under it gives up the same height | a long title runs to the right edge; a sideways reserve beside the longest pill would leave the title a few words |
+| Music, `now-playing-card` (title, artist, album) | the block starts below the box; the free space between the blocks takes the drop first and the wave strip gives up only the rest; squeezed below half of its own height (14cqh) the strip is hidden, since its waves would read as a flat line | a long title runs to the right edge; a sideways reserve beside the longest pill would leave the title a few words |
 | Air, `air-card` (the tiles) | the grid of tiles starts below the box | the top-right tile's name sits under the pill; as on the Plants tile page, the tiles stay equal |
 | Music, the HiFiSync view's header (`cards/lib/hifisync-context.js`) | the header's right padding is at least `--ramka-notice-pill-w` | the view always fills the screen, so its header is always in the corner; CSS alone, the same padding without a pill |
 
@@ -338,15 +338,22 @@ a fallback, and they keep their meaning. With a hub of 0.1.0 Show again is not o
   Cases `pill-<page>-<pill>` on a third harness, `cards/testing/pill-pages-harness.html`, at the same two
   sizes: the real `clock-weather-card` (at the top, and 300 px down: `climate-low`; a twin lower on the
   page is the reference for size and place), `plants-card` on a list page, on a last list page with room
-  (`plants-few`, a twin below the screen the reference for the rows' height) and on a tile page, `now-playing-card`, `air-card`, `photo-frame-card`, and the HiFiSync
+  (`plants-few`, a twin below the screen the reference for the rows' height), on a full list page
+  (`plants-full`) and on a tile page (each list page reached from a tile page with the pill up), `now-playing-card`, `air-card`, `photo-frame-card`, and the HiFiSync
   view's System page and Room page (data out of date) under the real `notices-card`, with no pill, one, the
   longest (`max-width`) and without the hub (`legacy`). Each fails when the pill's box is published
   without a pill or missing with one, a card reserves room it does not need (no pill, lower on its page)
   or not where it does, the published box differs from the pill's real one, a label of the page lies under
-  the pill, is not topmost, is cut off without an ellipsis or is set under 12 px, or a forecast day's high
-  and low touch. Cases `pill-resize-{climate,music}-{shrink,grow}` turn the viewport with the longest pill
-  up (1280x800 to 800x1280 and back) in one Chrome driven over the DevTools protocol, since `--dump-dom`
-  renders no frames and so runs no ResizeObserver; the checks run at both sizes.
+  the pill, is not topmost, is cut off without an ellipsis or is set under 12 px, a forecast day's high
+  and low stand less than 5 px apart under the pill (2 px without it), a list row is not the twin's height
+  on the last page, ends below the list, leaves an empty band under a full page or drifts from the header,
+  a list photo's shape differs from the twin's, or the music page's wave strip is under half its own
+  height without being hidden. Cases `pill-resize-{climate,music,plants-few,plants-full}-{shrink,grow}`
+  turn the viewport with the longest pill up (1280x800 to 800x1280 and back; the plants list opened
+  directly on its page) in one Chrome driven over the DevTools protocol, since `--dump-dom` renders no
+  frames and so runs no ResizeObserver; the checks run at both sizes. Each DevTools step has a timeout
+  and each case a deadline; a closed socket, an exited Chrome or a command's error reply fails the case,
+  and the runner kills its Chrome when the case ends, exits or is interrupted.
 - **Staging, in a real home** (`docs/HOME_STAGING.md`, "Screen changes"), before the pull request, the
   scenes committed in that home's repository: no notice; one; several; the centre open; the centre with
   hidden lines; the banner; the banner with the real music view; the alarm; the alarm over the ringing

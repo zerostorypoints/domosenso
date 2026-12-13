@@ -506,25 +506,28 @@ test("no notice pill: the list's header and rows as before, the card unmarked", 
     assert.ok(added.length > 0);
     for (const r of added) assert.match(r.trim(), /^:host\(\[data-pill-clear\]\)/, r);
     assert.equal(card.hasAttribute("data-pill-clear"), false);
-    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)");
+    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh - var(--pill-excess, 0px)) / 5)");
+    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--pill-shift"), "0px");
   } finally { card.remove(); delete globalThis.localStorage; }
 });
 
-test("the notice pill over the list's header marks the card; lower on its page it does not", async () => {
+test("the notice pill over the list marks the card; lower on its page it does not", async () => {
   const { publishPill } = await import("./lib/notice-pill.js");
   globalThis.localStorage = window.localStorage;
   window.localStorage.setItem("domosenso.ramka.plants.page", "1");
   const card = discoverCard({ lang: "en", plants: ["A", "B", "C", "D", "E"].map((n) => plant(n)), attach: true });
   try {
     let top = 22;
-    card.shadowRoot.querySelector(".row.top").getBoundingClientRect = () => ({ left: 30, right: window.innerWidth - 30, top, bottom: top + 24, width: window.innerWidth - 60, height: 24 });
+    card.shadowRoot.querySelector(".list").getBoundingClientRect = () => ({ left: 30, right: window.innerWidth - 30, top, bottom: top + 600, width: window.innerWidth - 60, height: 600 });
     publishPill({ width: 300, bottom: 60 });
     assert.equal(card.hasAttribute("data-pill-clear"), true);
     assert.equal(card.style.getPropertyValue("--pill-clear-y"), "50px");
-    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh - var(--pill-clear-y)) / 5)");
+    const css = card.shadowRoot.querySelector("style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    assert.ok(css.includes(":host([data-pill-clear]) .list { --pill-excess: calc(var(--pill-clear-y) - var(--pill-shift, 0px)); }"));
+    assert.ok(css.includes(":host([data-pill-clear]) .list > .row { position: relative; top: var(--pill-shift, 0px); }"));
+    assert.ok(css.includes(":host([data-pill-clear]) .row.top { padding-top: var(--pill-excess); }"));
     publishPill(null);
     assert.equal(card.hasAttribute("data-pill-clear"), false);
-    assert.equal(card.shadowRoot.querySelector(".list").style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)");
     top = 300;
     publishPill({ width: 300, bottom: 60 });
     assert.equal(card.hasAttribute("data-pill-clear"), false);
@@ -556,37 +559,70 @@ test("the notice pill over a tile page: the grid starts below it; a removed card
 });
 
 // Under the pill a list page keeps its rows' height while its empty row tracks can take the header's
-// drop (a last page with fewer plants than rows); a full page shares the drop among its rows.
-test("the list's rows keep their height under the pill while the page has room", async () => {
+// drop (a last page with fewer plants than rows); a full page shares the drop among its rows. The tracks
+// come from the card's height and the rows per page (cqh), never from a row's measured height: the same
+// on the first layout with the pill already up, after a tile page turns into a list and after a resize.
+test("the list's rows under the pill: from the card's height and row count, whatever came first", async () => {
   const { publishPill } = await import("./lib/notice-pill.js");
-  globalThis.localStorage = window.localStorage;
+  delete globalThis.localStorage;
   const nine = ["A", "B", "C", "D", "E", "F", "G", "H", "I"].map((n) => plant(n));   // tiles 0-1, lists 2-3 of 5 rows
-  const open = (page) => {
-    window.localStorage.setItem("domosenso.ramka.plants.page", String(page));
-    const card = discoverCard({ lang: "en", plants: nine, config: { per_page: 6 }, attach: true });
-    const list = card.shadowRoot.querySelector(".list");
-    list.querySelector(".row.top").getBoundingClientRect = () => ({ left: 30, right: window.innerWidth - 30, top: 22, bottom: 46, width: window.innerWidth - 60, height: 24 });
-    for (const r of list.querySelectorAll(".row:not(.top)")) r.getBoundingClientRect = () => ({ height: 90 });
-    return [card, list];
+  const pageState = (v) => ({ "input_number.pg": { state: String(v), attributes: {} } });
+  const config = { per_page: 6, page: "input_number.pg" };
+  // Every list and tile grid on the screen's top, under a 300 px pill; a list row measured would be seen.
+  const proto = HTMLElement.prototype, real = proto.getBoundingClientRect;
+  let rowReads = 0, top = 22;
+  proto.getBoundingClientRect = function () {
+    if (this.classList?.contains("row")) rowReads++;
+    if (this.classList?.contains("list") || this.classList?.contains("page"))
+      return { left: 30, right: window.innerWidth - 30, top, bottom: top + 600, width: window.innerWidth - 60, height: 600 };
+    return real.call(this);
   };
+  const SHIFT = "clamp(0px, calc(1 * (88cqh - var(--pill-clear-y, 0px)) / 4), var(--pill-clear-y, 0px))";
+  const RH = "calc((100cqh - 18cqh - var(--pill-excess, 0px)) / 5)";
   const cards = [];
   try {
-    const [full, fullList] = open(2);
-    cards.push(full);
-    assert.equal(fullList.querySelectorAll(".row:not(.top)").length, 5);
     publishPill({ width: 300, bottom: 60 });
-    assert.equal(full.hasAttribute("data-pill-clear"), true);
-    assert.equal(fullList.style.gridTemplateRows, "auto repeat(5, minmax(0, 90px))", "a full page: the rows share the drop");
-    assert.equal(fullList.style.getPropertyValue("--rh"), "calc((100cqh - 18cqh - var(--pill-clear-y)) / 5)");
-    publishPill(null);
-    assert.equal(fullList.style.gridTemplateRows, "auto repeat(5, 1fr)");
-    assert.equal(fullList.style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)");
-    full.remove();
-    const [last, lastList] = open(3);
+    // A list page connected with the pill already up.
+    const last = discoverCard({ lang: "en", plants: nine, config, states: pageState(3), attach: true });
     cards.push(last);
+    const lastList = last.shadowRoot.querySelector(".list");
     assert.equal(lastList.querySelectorAll(".row:not(.top)").length, 4);
-    publishPill({ width: 300, bottom: 60 });
-    assert.equal(lastList.style.gridTemplateRows, "auto repeat(4, minmax(0, 90px)) minmax(0, 1fr)", "room: the empty track takes the drop");
-    assert.equal(lastList.style.getPropertyValue("--rh"), "calc((100cqh - 18cqh) / 5)", "the photo keeps its size");
-  } finally { for (const c of cards) c.remove(); publishPill(null); delete globalThis.localStorage; }
+    assert.equal(last.hasAttribute("data-pill-clear"), true);
+    assert.equal(lastList.style.gridTemplateRows, "auto repeat(5, 1fr)");
+    assert.equal(lastList.style.getPropertyValue("--rh"), RH);
+    assert.equal(lastList.style.getPropertyValue("--pill-shift"), SHIFT, "the empty track takes the drop");
+    // A tile page turning into that list with the pill up: the same tracks.
+    const turned = discoverCard({ lang: "en", plants: nine, config, states: pageState(0), attach: true });
+    cards.push(turned);
+    assert.ok(turned.shadowRoot.querySelector(".page").isConnected);
+    assert.equal(turned.hasAttribute("data-pill-clear"), true, "the tile grid under the pill");
+    turned.hass = { ...turned._hass, states: { ...turned._hass.states, ...pageState(3) } };
+    const turnedList = turned.shadowRoot.querySelector(".list");
+    assert.ok(turnedList.isConnected);
+    assert.equal(turned.hasAttribute("data-pill-clear"), true);
+    assert.equal(turnedList.style.gridTemplateRows, "auto repeat(5, 1fr)");
+    assert.equal(turnedList.style.getPropertyValue("--rh"), RH);
+    assert.equal(turnedList.style.getPropertyValue("--pill-shift"), SHIFT);
+    // A full page: no empty track, the rows share the drop.
+    turned.hass = { ...turned._hass, states: { ...turned._hass.states, ...pageState(2) } };
+    assert.equal(turnedList.querySelectorAll(".row:not(.top)").length, 5);
+    assert.equal(turnedList.style.getPropertyValue("--pill-shift"), "0px");
+    assert.equal(turnedList.style.getPropertyValue("--rh"), RH);
+    // A resize while marked (the pill's overlap changes): only --pill-clear-y follows; the tracks are
+    // expressions of the card's height, never a stale size.
+    window.innerWidth = 800;
+    top = 10;
+    window.dispatchEvent(new Event("resize"));
+    assert.equal(last.style.getPropertyValue("--pill-clear-y"), "62px");
+    assert.equal(lastList.style.getPropertyValue("--pill-shift"), SHIFT);
+    assert.equal(lastList.style.gridTemplateRows, "auto repeat(5, 1fr)");
+    assert.equal(rowReads, 0, "no list row is measured");
+    publishPill(null);
+    assert.equal(last.hasAttribute("data-pill-clear"), false);
+  } finally {
+    proto.getBoundingClientRect = real;
+    window.innerWidth = 1024;
+    for (const c of cards) c.remove();
+    publishPill(null);
+  }
 });
